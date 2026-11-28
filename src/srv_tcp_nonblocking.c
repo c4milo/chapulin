@@ -253,6 +253,7 @@ int srv_tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
     // caller requirement.
     memset(r, 0, sizeof *r);
     r->t.cfg = *cfg;
+    r->t.self = &r->t; // the one address this session answers at (session.h)
     // srv_config_ok's transport_ok requires on_record_out, and srv_out.c's
     // emit calls it without a NULL test on the strength of that: a server
     // whose flight reaches nobody completes no handshake.

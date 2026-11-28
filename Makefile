@@ -799,7 +799,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \

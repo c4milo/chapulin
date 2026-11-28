@@ -1,0 +1,14 @@
+invariant: INV-78
+file: src/tcp_seal.c
+catches: tcp_nonblocking_loop_test
+reason: a copy of a connected session seals a record at the sequence
+  number that the session it was copied from seals its next one at: one
+  nonce under one key, twice.
+
+--- old
+    if (t->self != t) {
+        // A copy of a session holds this write key and its sequence number,
+        // so a seal here could use a nonce a second time (session.h).
+        return CH_EINVAL;
+    }
+--- new

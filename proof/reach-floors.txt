@@ -682,10 +682,12 @@ tcp_read_joined 506
 # CH_ASSERT arms or ch_assert_fail. tcp_seal_suite reaches the AES-GCM arm
 # of records_per_key that the default build compiles out. tcp_seal_rest
 # took 155 (53.1%, 155/292) the same day, once the tlsi_seal_alert stub
-# answered CH_ECAP too.
+# answered CH_ECAP too. It took 208 (62.1%, 208/335) on 2026-11-28, once it
+# proved the seal's refusal of a session at another address
+# (docs/decisions.md 251), which reaches the seal's entry.
 tcp_seal 213
 tcp_seal_suite 227
-tcp_seal_rest 155
+tcp_seal_rest 208
 # key_update_seal took its floor on 2026-11-27, measured by `python3 -u
 # proof/coverage.py --reach --only key_update_seal` in an amd64 Linux
 # container with the pinned cbmc: 32.0% (57/178). It reaches every

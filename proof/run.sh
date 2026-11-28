@@ -2759,7 +2759,10 @@ launch fast:2 full tcp_nonblocking_in 4 "fill_nondet.0:129,no_secret_left.0:33" 
 # proof/prove-one.sh <name>, cbmc 6.11.0, kissat): tcp_read 1511
 # properties, 11 s, 0.09 GB peak; tcp_read_parts 1511 properties, 336 s,
 # 0.95 GB, and 197 s and 228 s in two runs of earlier forms of the
-# harness; tcp_read_joined 1533 properties, 1052 s, 1.03 GB.
+# harness; tcp_read_joined 1533 properties, 1052 s, 1.03 GB. With a
+# session at its own address or at another (docs/decisions.md 251),
+# measured the same day: tcp_read 1524 properties, 14 s; tcp_read_parts
+# 1524, 383 s, 0.54 GB; tcp_read_joined 1546, 942 s, 0.70 GB.
 launch fast full tcp_read 2 "fill_held.1:15,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 launch fast full tcp_read_parts 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
@@ -2781,7 +2784,17 @@ launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPOR
 # cbmc 6.11.0, kissat): tcp_seal 534 properties, 162 s of CPU, 1.26 GB
 # peak; tcp_seal_suite 558, 198 s, 1.27 GB; tcp_seal_rest 466, 14 s,
 # 0.04 GB. With the tlsi_seal_alert stub's CH_ECAP, tcp_seal_rest took
-# 475 properties, 17 s of CPU and 0.04 GB the same day.
+# 475 properties, 17 s of CPU and 0.04 GB the same day. With the session's
+# address (docs/decisions.md 251), the two seal formulas take a session at
+# its own address, and tcp_seal_rest one at either, with the seal's
+# refusal at another: with either address the seal's formula gave no
+# verdict in 400 s. Measured on 2026-11-28 in the same container, beside
+# other work: tcp_seal 570 properties, 183 s of CPU, 1.26 GB;
+# tcp_seal_suite 594, 340 s to 365 s in three runs, 1.55 GB; tcp_seal_rest
+# 512, 41 s, 0.11 GB. tcp_seal_suite's formula is the size it was before
+# the address, 1,500,946 variables then and 1,500,947 now, and its solve
+# took 208 s then. The check workflow's runner solved it in 170 s at
+# 50588c3 (run 46042879100), 0.8 times this container's seconds.
 launch fast full tcp_seal 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
 launch fast full tcp_seal_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c

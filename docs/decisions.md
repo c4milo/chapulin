@@ -20773,3 +20773,51 @@ does nothing more.
       session. `tx` is there already.
     - **Fail the session on a ticket longer than `tx`.** It ends a connection over a message
       that a client may ignore.
+
+251. **A connected tcp-nonblocking session answers at the address its init call wrote, and a
+    copy of it refuses.** A session holds its write key and the sequence number of the next
+    record. A program that copies a `ch_tcp` and seals from both copies uses one nonce twice
+    under one key. Two records under one nonce give an observer the XOR of their plaintexts,
+    and with either AEAD of this tree the key that authenticates them. Entries 247 and 248
+    left that to the caller, and docs/zig.md said that a session must not move. Camilo ruled
+    on 2026-11-28 that the session checks it.
+
+    - **The field.** `ch_tls.self` holds the session's own address. `ch_tcp_init` and
+      `ch_srv_tcp_init` write it. It sits under `CH_TRANSPORT_TCP_NONBLOCKING`, so no other
+      transport's session changes.
+    - **The calls that check.** `ch_read_in_place`, `ch_seal_in_place`, `ch_close_out` and
+      `ch_fail_out`: each call that opens or seals under a
+      connected session's keys. At another address each returns `CH_EINVAL`, writes nothing
+      and changes nothing, as every refusal on entry does (INV-13). The handshake's calls do
+      not check. A copy made while the handshake runs holds the first session's address, so
+      it refuses once it is connected.
+    - **What a copy may still do.** `ch_tcp_close` wipes a copy as it wipes any session. The
+      reporting calls answer from a copy. Bytes that a caller copies back to the session's own
+      address are the session again.
+    - **What the check does not hold.** A caller that writes saved bytes back over a session
+      sets its sequence numbers back, at the right address, and the next seal uses a nonce a
+      second time. No field of the session can show that. The rule stays the caller's: a
+      session's bytes are written by chapulin alone.
+    - **What it costs.** One pointer a session: 8 bytes in an x86-64 object, where
+      `sizeof(ch_tcp)` goes from 1,648 to 1,656 in the default client's build and from 3,024 to
+      3,032 in a build of both roles. Each init call makes one store more, and each call that
+      checks makes one load and one compare. Counted under callgrind as `insn-gate-host` counts
+      them, with gcc 14 on x86-64: each of the 6 handshake rows rises by 2 to 6 instructions,
+      of 3.6 million or more, and each of the 58 rows of primitives and the 179 record rows
+      runs the same number.
+    - **The checks.** `test/tcp_nonblocking_address_tests.h` copies each end of a connected
+      pair. Each call above must refuse the copy with nothing written, and the session it was
+      copied from must still read and seal. `proof/tcp_read_harness.c` and
+      `proof/tcp_seal_harness.c` take a session whose `self` is its address or another, and
+      prove that a call at another address changes no field. INV-78 names the mutants.
+
+    Rejected:
+
+    - **The rule alone.** It is one sentence in a document, and the failure it guards is
+      silent: both copies seal records that the peer opens.
+    - **A check in the handshake's calls too.** A copy that finishes the handshake holds the
+      first session's address, and the calls above refuse it before it seals a byte of the
+      application's. So the handshake's calls carry no check.
+    - **A count of seals kept outside the session**, which would also refuse a session set
+      back. chapulin has no storage outside the session, and the caller that set the session
+      back would hold that count too.

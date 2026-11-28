@@ -9,6 +9,9 @@
 // - every refusal on entry, CH_EINVAL, CH_EPROTO and the CH_ECAP of an n
 //   above ch_writable_len, writes no byte of buf or side and changes no
 //   field of the session;
+// - a connected session at another address than the one its init call
+//   wrote (session.h, self) gets CH_EINVAL from the seal, the close and
+//   the failure, so a copy of a session seals nothing (INV-78);
 // - a seal that no key can make fails the session through
 //   tlsi_fail_into with internal_error into side, and writes no byte of
 //   buf;
@@ -31,7 +34,10 @@
 // the solver a divider: tcp_seal and tcp_seal_suite prove the seal, and
 // tcp_seal_rest (-DCH_PROOF_SEAL_REST) ch_writable_len's answer, the close
 // and the failure. At one formula the seal took 291 s to 342 s of CPU,
-// over the fast tier's five minutes.
+// over the fast tier's five minutes. The two seal formulas take a session
+// at its own address, and tcp_seal_rest one at its own address or at
+// another, with the seal's refusal there: with an address of either kind
+// the seal's formula gave no verdict in 400 s.
 //
 // What is real and what is a stub. tcp_seal.c is real, and so are the
 // rules of tls_write_rules.h it reads. The harness states the KeyUpdate
@@ -232,6 +238,12 @@ static session_fields fields_of(const ch_tls_priv *s) {
     return f;
 }
 
+// Whether the call found a connected session at another address than its
+// own: a copy, which seals nothing (session.h, self).
+static int copied(session_fields f) {
+    return f.state == CH_ST_CONNECTED && t.self != (const void *)&t;
+}
+
 static int fields_kept(session_fields f) {
     return f.state == t.state && f.owed == t.key_update_owed && f.seq == t.wr.seq &&
            f.epochs == t.send_epochs;
@@ -351,8 +363,12 @@ static void check_close(void) {
     session_fields before = fields_of(&t);
     int rc = tls_close_out(&t, out, out_cap, len);
     if (rc == CH_EINVAL) {
-        __CPROVER_assert(out == NULL || len == NULL || out_cap < CH_ALERT_RECORD_LEN,
+        __CPROVER_assert(out == NULL || len == NULL || out_cap < CH_ALERT_RECORD_LEN ||
+                             copied(before),
                          "close: CH_EINVAL for the refusals on entry alone");
+    }
+    if (copied(before)) {
+        __CPROVER_assert(rc == CH_EINVAL, "close: a connected session at another address refuses");
     }
     if (rc == CH_EINVAL || rc == CH_EPROTO) {
         __CPROVER_assert(fields_kept(before) && wipes == 0, "close: a refusal changes nothing");
@@ -380,8 +396,10 @@ static void check_fail(void) {
     uint8_t description = nondet_u8();
     session_fields before = fields_of(&t);
     int rc = tls_fail_out(&t, description, out, out_cap, len);
-    if (description == ALERT_CLOSE_NOTIFY || description == ALERT_USER_CANCELED) {
-        __CPROVER_assert(rc == CH_EINVAL, "fail: the two closure alerts are refused");
+    if (description == ALERT_CLOSE_NOTIFY || description == ALERT_USER_CANCELED || copied(before)) {
+        __CPROVER_assert(
+            rc == CH_EINVAL,
+            "fail: the two closure alerts and a session at another address are refused");
     }
     if (rc == CH_EINVAL || rc == CH_EPROTO) {
         __CPROVER_assert(fields_kept(before) && fails == 0, "fail: a refusal changes nothing");
@@ -402,6 +420,24 @@ static void check_fail(void) {
     }
 }
 
+#ifdef CH_PROOF_SEAL_REST
+// The seal on a connected session at another address than its own, with
+// every argument one that a session at its own address takes: refused,
+// with no byte sealed and no field changed.
+static void check_seal_copied(void) {
+    __CPROVER_assume(copied(fields_of(&t)));
+    cap = nondet_size_t();
+    __CPROVER_assume(cap <= CH_PROOF_SEAL_BUF);
+    buf = store;
+    side_given = side_store;
+    session_fields before = fields_of(&t);
+    int rc = tls_seal_in_place(&t, buf, cap, nondet_size_t(), side_store, SIDE_ARRAY, &res);
+    __CPROVER_assert(rc == CH_EINVAL, "seal: a connected session at another address refuses");
+    __CPROVER_assert(fields_kept(before) && seals == 0 && key_updates == 0 && fails == 0,
+                     "seal: and seals nothing");
+}
+#endif
+
 int main(void) {
     t.state = nondet_u8();
     __CPROVER_assume(t.state <= CH_ST_FAILED);
@@ -410,6 +446,9 @@ int main(void) {
     t.key_update_owed = nondet_u8() & 1;
     t.send_epochs = (uint64_t)nondet_i64();
     t.wr.seq = (uint64_t)nondet_i64();
+    // The session's own address (session.h, self). tcp_seal_rest gives it
+    // another one too, and proves what each call answers there.
+    t.self = &t;
 #ifdef CH_SUITE_AES_GCM
     t.wr.suite = (uint16_t)nondet_u32();
 #endif
@@ -417,15 +456,21 @@ int main(void) {
     // ch_writable_len over any session and any cap, then its answer, the
     // close and the failure.
     (void)tls_writable_len(&t, nondet_size_t());
-    switch (nondet_u8() % 3) {
+    if (nondet_u8() & 1) {
+        t.self = &res;
+    }
+    switch (nondet_u8() % 4) {
     case 0:
         check_writable_len();
         break;
     case 1:
         check_close();
         break;
-    default:
+    case 2:
         check_fail();
+        break;
+    default:
+        check_seal_copied();
         break;
     }
 #else

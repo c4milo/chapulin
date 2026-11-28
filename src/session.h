@@ -366,6 +366,14 @@ typedef struct {
     // every byte the handshake wrote lies below it, and tlsi_give_back_buf
     // wipes those bytes alone (docs/decisions.md 249).
     size_t buf_written_len;
+    // This session's own address, which ch_tcp_init and ch_srv_tcp_init
+    // write. A connected session answers ch_read_in_place,
+    // ch_seal_in_place, ch_close_out and ch_fail_out only at that address.
+    // A copy of a session holds the write key and its sequence number, so
+    // a seal from the copy and a seal from the session it was copied from
+    // would use one nonce twice, and the copy refuses (docs/decisions.md
+    // 251).
+    const void *self;
 #endif
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     // The negotiated version: RFC 9368's QUIC version in use once version

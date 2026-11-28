@@ -1974,6 +1974,42 @@ last `ROLE=server` stub, as the entry said it would.
 - See [decisions: Engineering](decisions.md#engineering), entries 247
   and 250.
 
+### INV-78 — a connected tcp-nonblocking session opens and seals at its own address alone
+
+- **Claim.** A session of `TRANSPORT=tcp-nonblocking` holds the address
+  its init call wrote, and `ch_read_in_place`, `ch_seal_in_place`,
+  `ch_close_out` and `ch_fail_out` refuse a connected
+  session at any other address with `CH_EINVAL`, with no byte written and
+  no field changed. So a copy of a session seals no record: the copy holds
+  the write key and its sequence number, and a seal from it would use a
+  nonce that the first session uses too. The claim does not cover a caller
+  that writes saved bytes back to the session's own address
+  (docs/decisions.md 251).
+- **Mechanism.** `session.h` states `self`. `tcp_init` in
+  `tcp_nonblocking.c` and `srv_tcp_init` in `srv_tcp_nonblocking.c` write
+  it after they copy the configuration. `tls_read_in_place` in
+  `tcp_read.c`, and `seal_refusal`, `tls_close_out` and
+  `tls_fail_out` in `tcp_seal.c`, compare it with the session's address
+  before they read a key.
+- **Check.** `bin/tcp_nonblocking_loop_test` and its two other builds run
+  `test/tcp_nonblocking_address_tests.h`: a copy of a connected client and
+  one of a connected server refuse each call with every output as it was,
+  the sessions they were copied from still read and seal, and a session's
+  bytes copied back to its own address read the next record.
+  `proof/tcp_read_harness.c` and `proof/tcp_seal_harness.c` give `self`
+  the session's address or another one, and prove that a call on a
+  connected session at another address answers `CH_EINVAL` and changes
+  nothing.
+- **Violation.** A PR drops the check from the read,
+  `inv78-read-answers-at-another-address`, from the seal,
+  `inv78-seal-answers-at-another-address`, from the close,
+  `inv78-close-answers-at-another-address`, or from the failure,
+  `inv78-fail-answers-at-another-address`. A PR leaves `self` unwritten in
+  a client's init, `inv78-client-init-writes-no-address`, or in a
+  server's, `inv78-server-init-writes-no-address`, and then no session
+  reads. `bin/tcp_nonblocking_loop_test` catches each.
+- See [decisions: Engineering](decisions.md#engineering), entry 251.
+
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 
 - **Claim.** `rsa_mont64.c`, the Montgomery arithmetic on 64-bit words

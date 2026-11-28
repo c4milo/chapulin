@@ -12,7 +12,9 @@
 // the same bound, and one record took the formula past 6 GB that way. And
 // that the call keeps what tcp_nonblocking.h states:
 // - CH_EINVAL, and CH_EPROTO on a session that is not connected, change
-//   neither p, the session nor result;
+//   neither p, the session nor result. A connected session at another
+//   address than the one its init call wrote (session.h, self) gets
+//   CH_EINVAL, so a copy of a session opens nothing (INV-78);
 // - CH_TCP_AGAIN opens no record, consumes nothing, and changes neither p
 //   nor the session, the bytes of a message in parts among it;
 // - CH_OK takes one record: it consumes exactly that record's bytes, at
@@ -231,6 +233,8 @@ static void any_session(void) {
     t.key_update_run = nondet_u8();
     t.key_update_owed = nondet_u8();
     t.cfg.buf_len = nondet_size_t();
+    // The session's own address, or another one (session.h, self).
+    t.self = (nondet_u8() & 1) ? (const void *)&t : (const void *)&res;
 #ifdef CH_PROOF_READ_HELD
     t.held_fill = nondet_size_t();
     __CPROVER_assume(t.held_fill > 0);
@@ -284,8 +288,10 @@ int main(void) {
     p_len = n;
     reply_base = reply;
 
-    int reads = result != NULL && reply != NULL && reply_cap >= CH_ALERT_RECORD_LEN &&
-                !(p == NULL && n != 0) && state == CH_ST_CONNECTED && t.read_closed == 0;
+    int at_own_address = t.self == (const void *)&t;
+    int given = result != NULL && reply != NULL && reply_cap >= CH_ALERT_RECORD_LEN &&
+                !(p == NULL && n != 0);
+    int reads = given && state == CH_ST_CONNECTED && t.read_closed == 0 && at_own_address;
     int have_j = p != NULL && n > 0;
     size_t j = nondet_size_t();
     uint8_t orig = 0;
@@ -303,6 +309,9 @@ int main(void) {
     __CPROVER_assert(opened_end <= n, "the call opens nothing past n");
     if (have_j && j >= opened_end) {
         __CPROVER_assert(p[j] == orig, "bytes past the record the call opened stay as they were");
+    }
+    if (given && state == CH_ST_CONNECTED && !at_own_address) {
+        __CPROVER_assert(rc == CH_EINVAL, "a connected session at another address refuses");
     }
     if (!reads) {
         check_refused(rc, state, result, &before);

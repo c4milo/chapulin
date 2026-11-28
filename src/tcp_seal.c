@@ -140,6 +140,11 @@ static int seal_refusal(const ch_tls_priv *t, const uint8_t *buf, size_t n, cons
     if (t->state != CH_ST_CONNECTED) {
         return CH_EPROTO;
     }
+    if (t->self != t) {
+        // A copy of a session holds this write key and its sequence number,
+        // so a seal here could use a nonce a second time (session.h).
+        return CH_EINVAL;
+    }
     return CH_OK;
 }
 
@@ -182,6 +187,9 @@ int tls_close_out(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len) {
     if (out == NULL || out_len == NULL || cap < CH_ALERT_RECORD_LEN) {
         return CH_EINVAL;
     }
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session writes no close_notify (session.h)
+    }
     *out_len = 0;
     if (t->state != CH_ST_CONNECTED) {
         return CH_EPROTO;
@@ -198,6 +206,9 @@ int tls_fail_out(ch_tls_priv *t, uint8_t description, uint8_t *out, size_t cap, 
     if (!is_error_alert(description) || out == NULL || out_len == NULL ||
         cap < CH_ALERT_RECORD_LEN) {
         return CH_EINVAL;
+    }
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session writes no alert (session.h)
     }
     *out_len = 0;
     if (t->state != CH_ST_CONNECTED) {

@@ -436,6 +436,11 @@ docs/decisions.md 247 and 248):
   `out` and closes the session, and `ch_fail_out(&tls, description, out,
   cap, &out_len)` writes a fatal alert there and fails it. Send that
   record after every record you sealed before the call.
+- Do not copy or move a session after its init call. A session holds its
+  write key and the sequence number of its next record, so a seal from a
+  copy would use a nonce a second time. The session records its address
+  at init, and a connected session at another address answers `CH_EINVAL`
+  from each of these calls (docs/decisions.md 251).
 - `CH_ALERT_RECORD_LEN`, 24, is what `ch_close_out` and `ch_fail_out`
   write, and what a failing `ch_read_in_place` writes into its `reply`,
   unless the peer's fatal alert failed it: that read writes nothing. A

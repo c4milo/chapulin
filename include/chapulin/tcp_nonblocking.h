@@ -69,6 +69,15 @@
 // ch_fail_out before the handshake completes, changes nothing either.
 // Every other code leaves the session dead.
 //
+// A session answers at one address. ch_tcp_init and ch_srv_tcp_init
+// record where the session is, and ch_read_in_place, ch_seal_in_place,
+// ch_close_out and ch_fail_out return CH_EINVAL for a connected session at
+// any other address, with nothing written and nothing changed. A copy of
+// a session holds the write key and its sequence number, so a seal from
+// the copy and a seal from the session would use one nonce twice
+// (docs/decisions.md 251). So a caller does not move or copy a session
+// after its init call. ch_tcp_close wipes a copy as it wipes any session.
+//
 // The call that fails emits its failure's alert the way it emits its
 // other records. ch_tcp_in stages it as one record, which ch_tcp_out
 // hands over on the failed session. ch_srv_tcp_in pushes it through
@@ -252,8 +261,9 @@ typedef struct {
 //     every later call reads nothing. It returns CH_ECLOSED after
 //     ch_close_out as well. It is not an error.
 //   - CH_EINVAL for a NULL result or reply, a reply_cap below
-//     CH_ALERT_RECORD_LEN, or a NULL p with n above 0. CH_EPROTO on a
-//     session that is not connected. Neither reads p or changes the
+//     CH_ALERT_RECORD_LEN, a NULL p with n above 0, or a connected session
+//     at another address than its init call recorded (above). CH_EPROTO on
+//     a session that is not connected. Neither reads p or changes the
 //     session.
 //   - Every other code leaves the session dead, with the alert its
 //     failure chose in reply, CH_ALERT_RECORD_LEN bytes that result's
@@ -307,8 +317,9 @@ typedef struct {
 //   - CH_OK when it sealed them all, or for an n of 0, which seals and
 //     writes nothing, an owed KeyUpdate included.
 //   - CH_EINVAL for a NULL result or side, a side_cap below
-//     CH_KEY_UPDATE_RECORD_LEN, or a NULL buf with n above 0. CH_EPROTO on
-//     a session that is not connected. CH_ECAP for an n above
+//     CH_KEY_UPDATE_RECORD_LEN, a NULL buf with n above 0, or a connected
+//     session at another address than its init call recorded (above).
+//     CH_EPROTO on a session that is not connected. CH_ECAP for an n above
 //     ch_writable_len(t, cap). None of the three writes buf or side or
 //     changes the session.
 //   - CH_ECAP with the session failed when no key can seal the write: a
@@ -334,11 +345,12 @@ int CH_MUST_USE ch_seal_in_place(ch_tls *t, uint8_t *buf, size_t cap, size_t n, 
 //
 // Returns CH_OK, or CH_ECAP when the write key had no sequence number left
 // (RFC 9846 §5.3), which closes the session too with *out_len 0. Returns
-// CH_EINVAL for a NULL out or out_len or a cap below CH_ALERT_RECORD_LEN,
-// and CH_EPROTO on a session that is not connected. Neither changes the
-// session or writes out, and CH_EINVAL writes no *out_len either; every
-// other answer writes it. A session whose handshake still runs, or that
-// failed, ends with ch_tcp_close.
+// CH_EINVAL for a NULL out or out_len, a cap below CH_ALERT_RECORD_LEN, or
+// a connected session at another address than its init call recorded
+// (above), and CH_EPROTO on a session that is not connected. Neither
+// changes the session or writes out, and CH_EINVAL writes no *out_len
+// either; every other answer writes it. A session whose handshake still
+// runs, or that failed, ends with ch_tcp_close.
 int CH_MUST_USE ch_close_out(ch_tls *t, uint8_t *out, size_t cap, size_t *out_len);
 
 // ch_fail on this transport: fails a connected session with the fatal
@@ -351,10 +363,11 @@ int CH_MUST_USE ch_close_out(ch_tls *t, uint8_t *out, size_t cap, size_t *out_le
 // description is one of the error alerts of RFC 9846 §6.2
 // (rfc9846.txt:3796-3823): every AlertDescription but close_notify (0)
 // and user_canceled (90). Returns CH_EINVAL for any other value, a NULL
-// out or out_len, or a cap below CH_ALERT_RECORD_LEN, and CH_EPROTO on a
-// session that is not connected. Neither changes the session or writes
-// out, and CH_EINVAL writes no *out_len either; every other answer writes
-// it. Otherwise the session fails, and the call returns CH_OK, or CH_ECAP
+// out or out_len, a cap below CH_ALERT_RECORD_LEN, or a connected session
+// at another address than its init call recorded (above), and CH_EPROTO
+// on a session that is not connected. Neither changes the session or
+// writes out, and CH_EINVAL writes no *out_len either; every other answer
+// writes it. Otherwise the session fails, and the call returns CH_OK, or CH_ECAP
 // with *out_len 0 when the write key had no sequence number left. It writes no
 // KeyUpdate first, as ch_close_out writes none (docs/decisions.md 164).
 int CH_MUST_USE ch_fail_out(ch_tls *t, uint8_t description, uint8_t *out, size_t cap,

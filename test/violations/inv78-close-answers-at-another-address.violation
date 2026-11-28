@@ -1,0 +1,11 @@
+invariant: INV-78
+file: src/tcp_seal.c
+catches: tcp_nonblocking_loop_test
+reason: a copy of a connected session seals a close_notify at the
+  sequence number of the next record of the session it was copied from.
+
+--- old
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session writes no close_notify (session.h)
+    }
+--- new

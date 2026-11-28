@@ -3540,7 +3540,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     over the ciphertext, `REC_HDR` bytes after the record's start
     (docs/decisions.md 247);
   - it returns only the codes `tcp_nonblocking.h` lists, and a refusal
-    on entry changes neither `p`, the session nor the result;
+    on entry changes neither `p`, the session nor the result. A connected
+    session at another address than the one its init call wrote gets
+    `CH_EINVAL` (INV-78);
   - `CH_OK` consumes exactly the record's bytes, with the plaintext
     inside them, and a record that gives plaintext leaves no message in
     parts; `CH_TCP_AGAIN` opens nothing and changes neither `p` nor the
@@ -3565,8 +3567,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   unconstrained. The stub of `rec_open` opens any body of 1 byte or more,
   so a plaintext of 8 bytes holds what a header in parts lacks, a byte of
   its body and a rest of 4 bytes. `tx` is the build's whole array, 622
-  bytes. 11 s and 0.09 GB of `tcp_read`, 336 s and 0.95 GB of
-  `tcp_read_parts`, and 1052 s and 1.03 GB of `tcp_read_joined`, on a
+  bytes. 14 s and 0.11 GB of `tcp_read`, 383 s and 0.54 GB of
+  `tcp_read_parts`, and 942 s and 0.70 GB of `tcp_read_joined`, on a
   4-core amd64 host beside other work.
 - **Not proved:** `rec_open`, `rec_seal`, `hspost_handle`, `hspost_part`
   and `hsr_refuse_alert` are contract stubs, and `ct_wipe` writes its
@@ -3609,13 +3611,17 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     cap (INV-38, INV-74, docs/decisions.md 248);
   - `ch_close_out` and `ch_fail_out` close or fail a connected session
     alone, wiped, and write the alert record's length, or 0 when the
-    alert's seal is refused at the last sequence number.
+    alert's seal is refused at the last sequence number;
+  - a connected session at another address than the one its init call
+    wrote gets `CH_EINVAL` from the seal, the close and the failure, and
+    nothing changes (INV-78).
 - **Bound:** buf of at most 72 B; the record limit takes every value, and
   the content check follows limits of 1 to 4 bytes, so three records and
   two moves at a limit of 1 or 2. `tcp_seal_rest` takes a cap of 11 bits.
-  162 s and 1.26 GB of `tcp_seal`, 198 s and 1.27 GB of `tcp_seal_suite`, and
-  17 s and 0.04 GB of `tcp_seal_rest`, in CPU time on a 4-core amd64 host
-  beside other work.
+  183 s and 1.26 GB of `tcp_seal`, 340 s and 1.55 GB of `tcp_seal_suite`, and
+  41 s and 0.11 GB of `tcp_seal_rest`, in CPU time on a 4-core amd64 host
+  beside other work. `tcp_seal` and `tcp_seal_suite` take a session at its
+  own address, and `tcp_seal_rest` one at its own address or at another.
 - **Not proved:** `rec_seal`, `hspost_seal_key_update`, `tlsi_fail_into`,
   `tlsi_seal_alert` and `tlsi_wipe` are contract stubs here.
   [tcp_read](#tcp_read-tcp_read_parts-and-tcp_read_joined) proves the bodies of `tlsi_fail_into` and of

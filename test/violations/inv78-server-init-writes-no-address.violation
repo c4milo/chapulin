@@ -1,0 +1,9 @@
+invariant: INV-78
+file: src/srv_tcp_nonblocking.c
+catches: tcp_nonblocking_loop_test
+reason: ch_srv_tcp_init leaves self unwritten, so a connected server
+  answers no in-place call at any address.
+
+--- old
+    r->t.self = &r->t; // the one address this session answers at (session.h)
+--- new

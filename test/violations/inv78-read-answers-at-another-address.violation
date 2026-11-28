@@ -1,0 +1,11 @@
+invariant: INV-78
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: a copy of a connected session opens a record, under the read key
+  and the sequence number of the session it was copied from.
+
+--- old
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session opens no record (session.h)
+    }
+--- new

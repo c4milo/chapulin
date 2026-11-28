@@ -349,6 +349,9 @@ int tls_read_in_place(ch_tls_priv *t, uint8_t *p, size_t n, uint8_t *reply, size
     if (t->state != CH_ST_CONNECTED && t->state != CH_ST_CLOSED) {
         return CH_EPROTO;
     }
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session opens no record (session.h)
+    }
     memset(result, 0, sizeof *result);
     if (t->state == CH_ST_CLOSED || t->read_closed) {
         return CH_ECLOSED; // nothing after a close is read (RFC 9846 §6.1)

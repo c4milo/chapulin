@@ -36,6 +36,7 @@ int tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
     // tcp_nonblocking.h makes "r and cfg are not NULL" a caller requirement.
     memset(r, 0, sizeof *r);
     r->t.cfg = *cfg;
+    r->t.self = &r->t; // the one address this session answers at (session.h)
     // A presented ticket becomes the session copy's PSK, which every rule
     // below and the handshake read (handshake_post.h). No call sends
     // through send or reads through recv, so one that is set is refused

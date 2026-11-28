@@ -203,6 +203,9 @@ static void connect_session(const bench_row *row) {
     t->cfg.send = send_copy;
     t->cfg.recv = recv_copy;
 #endif
+#ifndef BENCH_COPY
+    t->self = t; // what ch_tcp_init writes (session.h)
+#endif
     t->cfg.cpu = BENCH_CPU;
     t->rd.cpu = BENCH_CPU;
     t->wr.cpu = BENCH_CPU;

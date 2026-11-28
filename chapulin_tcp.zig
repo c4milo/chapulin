@@ -25,7 +25,9 @@ const has_tcp = @hasDecl(c, "ch_tcp_whole_len");
 
 /// A client whose lists hold the anchors and ALPN names limits allows
 /// (chapulin.Limits; pass .{} for the defaults). Do not move it after init:
-/// cfg.io points at its hook, and cfg's lists at its own arrays.
+/// cfg.io points at its hook, and cfg's lists at its own arrays. A
+/// connected session at another address than init's answers error.Invalid
+/// from read, seal, end and fail (tcp_nonblocking.h).
 pub const Client = if (has_client) ClientSession else @compileError("tcp.Client needs TRANSPORT=tcp-nonblocking with ROLE=client or ROLE=both");
 fn ClientSession(comptime limits: chapulin.Limits) type {
     return Session(.client, limits);

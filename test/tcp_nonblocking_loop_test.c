@@ -360,6 +360,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
     return rounds;
 }
 
+#include "tcp_nonblocking_address_tests.h"
 #include "tcp_nonblocking_alert_tests.h"
 #include "tcp_nonblocking_buffer_tests.h"
 #include "tcp_nonblocking_close_tests.h"
@@ -447,6 +448,7 @@ int main(void) {
 
     // A post-handshake message in parts, held in the session or read past.
     test_read_message_in_parts(&client, &server);
+    test_session_address(&client, &server);
 
     // The server's group order over hellos no client here writes.
     test_server_group_order();

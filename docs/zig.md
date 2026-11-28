@@ -628,7 +628,10 @@ allocation. Each holds the C session, `tcp`, the `hook`, the source
 call, `io`, the storage of its lists under `limits`, `lists`, and, on the
 client, the latest ticket. Do not move a session after `init`: `cfg.io`
 points at its hook, `cfg.rand_io` at its `random`, and `cfg`'s lists at
-its `lists`.
+its `lists`. The C session holds its own address too. A connected session
+at another address, a copy among them, answers `error.Invalid` from
+`read`, `seal`, `end` and `fail`, because a seal from a copy would use a
+nonce a second time (docs/decisions.md 251).
 
 A session holds no receive buffer. `init` takes `handshake_buf`, which
 becomes `cfg.buf`, and the handshake alone uses it. The session wipes it
