@@ -77,6 +77,13 @@
 # under the paths the package build above used and takes its object from
 # the cache.
 #
+# One Zig cache directory holds the builds of one content of the files an
+# #include of the staged package can name, and no other (use_cache below).
+# Zig 0.16.0 can install a stale object from a directory that saw two.
+# With --cache-of DIR PARENT the script names that directory for the C
+# files under DIR, makes it under PARENT, and builds nothing:
+# test/zig-cache-check.sh holds the rule through it.
+#
 # Last, one image links colibri's two Zig objects of different
 # transports, the tcp-nonblocking ROLE=both object and the QUIC one, and
 # runs each half, as test/lib-pair-check.sh does with make's objects
@@ -104,6 +111,13 @@ cc=${CC:-cc}
 out=bin/zig
 consumer=$out/consumer
 package=$consumer/package
+# The Zig cache directory of this run, which use_cache names.
+cache=
+# How many Zig cache directories a run leaves: its own, and the one the
+# run before it used. test/violations.py runs the script on the tree as it
+# is and then on one edit, again and again, so the first of each pair finds
+# its directory.
+caches_kept=2
 mk() { make -s --no-print-directory CC="$cc" "$@"; }
 
 # Zig compiles for the macOS version it runs on, and cc links for the
@@ -193,8 +207,14 @@ cross=(
 case ${1:-} in
 "") ;;
 --roster) configs+=("${roster[@]}") ;;
+--cache-of)
+    [ $# -eq 3 ] || {
+        echo "usage: $0 --cache-of DIR PARENT" >&2
+        exit 2
+    }
+    ;;
 *)
-    echo "usage: $0 [--roster]" >&2
+    echo "usage: $0 [--roster | --cache-of DIR PARENT]" >&2
     exit 2
     ;;
 esac
@@ -246,6 +266,68 @@ stage_package() {
     cp test/zig-consumer/* test/webpki_corpus.h test/pem_fixtures.h "$consumer/" || fail "copying test/zig-consumer failed"
 }
 
+# The files an #include of the C files under a directory can name,
+# sorted: each header, and each source that another file includes, as
+# sha3_hw.c includes sha3.c.
+include_targets() { # $1 = the directory
+    local name
+    {
+        find "$1" -type f -name '*.h'
+        grep -rhoE --include='*.[ch]' '#[[:space:]]*include[[:space:]]*"[^"]+\.c"' "$1" |
+            sed 's/.*[/"]\([^/"]*\)"$/\1/' | sort -u | while read -r name; do
+            find "$1" -type f -name "$name"
+        done
+    } | sort -u
+}
+
+# Names in cache the Zig cache directory for the C files under a
+# directory, makes it under a parent directory, and deletes every other
+# one there but the newest caches_kept - 1.
+#
+# The directory's name holds a hash of the files include_targets lists,
+# their names and their bytes, so no directory holds the builds of two
+# contents of them. Zig 0.16.0 needs that. A zig build that compiles some
+# of an object's sources and takes the others from its cache records the
+# headers of the compiled sources alone. A later edit to a header that
+# only the other sources include changes no file the record names, and zig
+# build installs the object it built before the edit. Two sources with a
+# header each show it: build, edit the first source, build, edit the
+# second header, build. test/violations.py met it as a verdict that
+# differed from run to run. In one directory, after a first build, a
+# violation in pem_files.h and then one in tls_write_rules.h ran the
+# second on the object of the unedited tree, and reported it unguarded.
+#
+# A source that nothing includes is not in the hash: zig build names every
+# source it compiles before it reads its cache, so an edit to one compiles
+# it again in the directory it has.
+use_cache() { # $1 = the directory of the C files, $2 = the parent directory
+    local sum=sha256sum key dir
+    command -v sha256sum > /dev/null 2>&1 || sum="shasum -a 256"
+    # A macro in the place of the file name would hide the file from
+    # include_targets.
+    if grep -rhE --include='*.[ch]' '^[[:space:]]*#[[:space:]]*include' "$1" |
+        grep -qvE 'include[[:space:]]*["<]'; then
+        fail "an #include under $1 names its file through a macro, which include_targets cannot read"
+    fi
+    # shellcheck disable=SC2086 # sum is a command and its option
+    key=$(include_targets "$1" | xargs $sum | $sum | cut -c1-16)
+    [ "${#key}" -eq 16 ] || fail "hashing the files an #include can name failed"
+    cache=$2/cache-$key
+    mkdir -p "$cache" || fail "making $cache failed"
+    # The newest directory is the one this run uses.
+    touch "$cache"
+    # shellcheck disable=SC2012 # ls orders by time, and each name is cache- and 16 hex digits
+    ls -dt "$2"/cache-* | tail -n +$((caches_kept + 1)) | while read -r dir; do
+        rm -rf "$dir"
+    done
+}
+
+if [ "${1:-}" = --cache-of ]; then
+    use_cache "$2" "$3"
+    printf '%s\n' "$cache"
+    exit 0
+fi
+
 # The options of one configuration as test/zig-consumer takes them: the
 # make variables, then each hardware statement as NAME=true.
 zig_row() {
@@ -261,7 +343,7 @@ zig_row() {
 consume() {
     local name=$1 prefix=$2
     shift 2
-    (cd "$consumer" && "$zig" build --summary none --prefix "$root/$prefix" --cache-dir "$root/$out/cache" "$@") \
+    (cd "$consumer" && "$zig" build --summary none --prefix "$root/$prefix" --cache-dir "$cache" "$@") \
         > "$prefix/zig-consumer.log" 2>&1 || {
         cat "$prefix/zig-consumer.log" >&2
         fail "$name: test/zig-consumer does not build against the package's module and object"
@@ -311,7 +393,7 @@ build_zig() {
     for v in "${vars[@]}"; do options+=("-D$v"); done
     for v in "${statements[@]}"; do options+=("-D$v=true"); done
     (cd "$package" && "$zig" build install lib-lists --summary none --prefix "$root/$out/$name" \
-        --cache-dir "$root/$out/cache" "${options[@]}") > "$out/$name/zig-build.log" 2>&1 || {
+        --cache-dir "$cache" "${options[@]}") > "$out/$name/zig-build.log" 2>&1 || {
         cat "$out/$name/zig-build.log" >&2
         fail "$name: zig build ${options[*]} failed"
     }
@@ -328,7 +410,7 @@ build_cross() {
     for v in "${vars[@]}"; do options+=("-D$v"); done
     mkdir -p "$out/$name"
     (cd "$package" && "$zig" build install --summary none --prefix "$root/$out/$name" \
-        --cache-dir "$root/$out/cache" "${options[@]}") > "$out/$name/zig-build.log" 2>&1 || {
+        --cache-dir "$cache" "${options[@]}") > "$out/$name/zig-build.log" 2>&1 || {
         cat "$out/$name/zig-build.log" >&2
         fail "$name: zig build ${options[*]} failed"
     }
@@ -356,7 +438,7 @@ check_optional_headers() {
     read -r -a defines <<< "$(tr '\n' ' ' < "$out/$name/lib-def.txt")"
     for header in "${optional_headers[@]}"; do
         ! grep -qxF "$header" "$out/$name/lib-headers.txt" || continue
-        "$zig" translate-c -lc --cache-dir "$root/$out/cache" -Isrc -Iinclude/chapulin -Iinclude -I. "${defines[@]}" "$header" \
+        "$zig" translate-c -lc --cache-dir "$cache" -Isrc -Iinclude/chapulin -Iinclude -I. "${defines[@]}" "$header" \
             > "$out/$name/${header##*/}.zig" 2> "$out/$name/${header##*/}.err" || {
             cat "$out/$name/${header##*/}.err" >&2
             fail "$name: zig translate-c $header failed"
@@ -506,6 +588,7 @@ collect() {
 command -v "$zig" > /dev/null || fail "$zig is missing; the pin is ZIG_VERSION in tools/toolchain.env"
 mkdir -p "$out"
 stage_package
+use_cache "$consumer" "$root/$out"
 host=$(mk print-host-target)
 lib_cflags=$(mk print-lib-cflags)
 jobs=$(getconf _NPROCESSORS_ONLN 2> /dev/null || echo 4)

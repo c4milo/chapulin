@@ -1,0 +1,11 @@
+invariant: INV-36
+file: test/zig-build-check.sh
+catches: test/zig-cache-check.sh
+reason: use_cache takes a tree whose #include names its file through a
+  macro. include_targets reads file names alone, so the file such a
+  line includes would be in no hash.
+
+--- old
+        fail "an #include under $1 names its file through a macro, which include_targets cannot read"
+--- new
+        true

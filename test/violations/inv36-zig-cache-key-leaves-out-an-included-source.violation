@@ -1,0 +1,11 @@
+invariant: INV-36
+file: test/zig-build-check.sh
+catches: test/zig-cache-check.sh
+reason: include_targets lists the headers alone. zig build names a source
+  that another source includes only where it also compiles that source
+  by itself, so an edit to one can build in the directory it had.
+
+--- old
+            find "$1" -type f -name "$name"
+--- new
+            true

@@ -3553,6 +3553,17 @@ last `ROLE=server` stub, as the entry said it would.
   other host. The call keeps the rule for a backend that writes the
   flag alone. It runs after the null store, because on the x86_64
   backend the store overwrites zeros written before it.
+  `test/zig-build-check.sh` runs each zig build in a cache directory
+  that holds the builds of one content of the files an `#include` can
+  name: each header, and each source that another source includes. Zig
+  0.16.0 can install an object it built before a header edit where one
+  directory holds two contents (`use_cache` in the script).
+  `test/zig-cache-check.sh` holds the rule on a tree of its own, and
+  runs no zig. It catches `inv36-zig-cache-key-leaves-out-the-bytes`,
+  `inv36-zig-cache-key-leaves-out-an-included-source`,
+  `inv36-zig-cache-takes-a-macro-include`,
+  `inv36-zig-cache-keeps-one-directory` and
+  `inv36-zig-build-check-builds-in-another-cache`.
 - **Violation.** A PR changes an axis in the Makefile and not in
   `build.zig`, or the reverse, or teaches the localizer a symbol it leaves
   global, or translates the module under other defines or headers than

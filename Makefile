@@ -7686,7 +7686,9 @@ lint: lint-toolchain lint-pins lint-proof-cover lint-size-floor lint-pinned-chec
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
 # fmt checks the Zig sources, `zig build test` runs the localizer's unit
 # tests, test/localize-check.sh compares the localizer with llvm-objcopy
-# -G and nmedit -s over objects of both formats, and
+# -G and nmedit -s over objects of both formats,
+# test/zig-cache-check.sh holds the next script to one Zig cache
+# directory for each content of the files an #include can name, and
 # test/zig-build-check.sh builds the default object, the four colibri
 # links, stompy's and a SUITE=aesgcm tcp-nonblocking object both ways and
 # requires the same sources, defines, exports and build record, builds
@@ -7701,7 +7703,14 @@ lint: lint-toolchain lint-pins lint-proof-cover lint-size-floor lint-pinned-chec
 # (docs/decisions.md 73). The SUITE=aesgcm object added 2 to 5 s to the
 # second and under 3 s to the others, at load averages of 18 to 37, and
 # nothing measurable to make -j8 check after that edit: 79 to 81 s with
-# the object and without it, at load averages of 18 to 56.
+# the object and without it, at load averages of 18 to 56. Those figures
+# are of one Zig cache directory for every build. The script now builds
+# in one for each content of those files (use_cache in it), so an edit to
+# a header costs what a run with no Zig build costs. On a cloud machine
+# of 4 x86-64 cores, one run each: 5.6 s with everything built, 12.6 s
+# after an edit to tls_write.c with one directory and with one for each
+# content, and after an edit to cfg.h 92 s with one directory and 153 s
+# with one for each content.
 #
 # The two scripts build from every library source and header, the Zig
 # sources, the Makefile and git's file list, with zig, $(CC), the LLVM
@@ -7722,6 +7731,7 @@ lint-zig-build-run:
 	@$(ZIG) fmt --check $(ZIG_SRCS) || { echo "lint-zig-build: zig fmt would rewrite the files above"; exit 1; }
 	@$(ZIG) build test --summary none --cache-dir bin/zig/root-cache
 	+@ZIG='$(ZIG)' CC='$(CC)' LLVM_NM='$(LLVM_NM)' ./test/localize-check.sh
+	@./test/zig-cache-check.sh
 	+@ZIG='$(ZIG)' CC='$(CC)' ./test/zig-build-check.sh
 
 # INV-19: bounded stack. The budget is the measured worst library

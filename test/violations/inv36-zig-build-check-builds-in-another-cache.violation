@@ -1,0 +1,11 @@
+invariant: INV-36
+file: test/zig-build-check.sh
+catches: test/zig-cache-check.sh
+reason: the consumer's zig build names one cache directory for every content
+  of the headers, the directory the script had before use_cache, where
+  Zig 0.16.0 can install an object it built before a header edit.
+
+--- old
+    (cd "$consumer" && "$zig" build --summary none --prefix "$root/$prefix" --cache-dir "$cache" "$@") \
+--- new
+    (cd "$consumer" && "$zig" build --summary none --prefix "$root/$prefix" --cache-dir "$root/$out/cache" "$@") \

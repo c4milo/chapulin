@@ -567,7 +567,7 @@ def select_script_builds(out, changed):
 
 # The files make lint-zig-build reads beside the packaged sources: the Zig
 # build, the Zig API the package's module is built from, the localizer it
-# runs, what the two scripts compile, the helper that lists the lengths
+# runs, what its scripts compile, the helper that lists the lengths
 # the public headers name, and the corpus the loops take the r2 chain
 # from. The Zig project under test/zig-consumer/ is selected by its
 # prefix below.
@@ -575,6 +575,7 @@ ZIG_API_FILES = {"chapulin.zig", "chapulin_tcp.zig", "chapulin_quic.zig",
                  "chapulin_quic_token.zig", "chapulin_ticket.zig", "chapulin_pem.zig",
                  "chapulin_dnssec.zig", "chapulin_cpu.zig", "chapulin_cfg.zig"}
 ZIG_BUILD_FILES = {"build.zig", "build.zig.zon", "test/zig-build-check.sh",
+                   "test/zig-cache-check.sh",
                    "test/localize-check.sh", "test/build_test.c",
                    "tools/public-constants.py",
                    "test/webpki_corpus.h"} | LIB_PAIR_FILES | ZIG_API_FILES
@@ -583,15 +584,17 @@ ZIG_BUILD_FILES = {"build.zig", "build.zig.zon", "test/zig-build-check.sh",
 def select_zig(out, changed, lib):
     """make lint-zig-build, which builds packaged objects with build.zig and
     holds each to make's: a source some object packages can break it, and
-    so can the Zig build, the localizer and the files the two scripts
-    compile."""
+    so can the Zig build, the localizer and the files its scripts compile.
+    test/zig-cache-check.sh is its third script, which holds the choice of
+    the Zig cache directory."""
     for path in changed:
         if (path in lib or path in ZIG_BUILD_FILES
                 or path.startswith(("tools/localize_", "test/localize/", "test/zig-consumer/"))):
             out.add("modes", "make lint-zig-build",
                     f"{path} is packaged by some object or read by the Zig "
                     f"build's check, which builds objects both ways",
-                    ["test/zig-build-check.sh", "test/localize-check.sh"])
+                    ["test/zig-build-check.sh", "test/localize-check.sh",
+                     "test/zig-cache-check.sh"])
         # test/tx-record-builds.sh runs build.zig's TX_RECORD refusals
         # beside make's and the headers'. A library header or the Makefile
         # selects every gate already, so the Zig build and the script are

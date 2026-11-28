@@ -1,0 +1,11 @@
+invariant: INV-36
+file: test/zig-build-check.sh
+catches: test/zig-cache-check.sh
+reason: a run deletes every Zig cache directory but its own. test/violations.py
+  runs the script on the tree as it is and then on one edit, so each
+  baseline would build every object again.
+
+--- old
+caches_kept=2
+--- new
+caches_kept=1

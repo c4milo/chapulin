@@ -1,0 +1,12 @@
+invariant: INV-36
+file: test/zig-build-check.sh
+catches: test/zig-cache-check.sh
+reason: the name of a Zig cache directory hashes the names of the files an
+  #include can name and not their bytes, so an edited header builds in
+  the directory of the header before the edit, where Zig 0.16.0 can
+  install the object it built before the edit.
+
+--- old
+    key=$(include_targets "$1" | xargs $sum | $sum | cut -c1-16)
+--- new
+    key=$(include_targets "$1" | $sum | cut -c1-16)
