@@ -732,31 +732,31 @@ A row draws two times on one scale. The pale bar is the copying call's time, and
 dashed line, at 100%. The solid bar is the in-place call's time. So a solid bar that ends before
 the line is a row where the in-place call is faster. Beside its bars a row gives each call's median
 time in ns, and the in-place call's speed in multiples of the copying call's. The bench connects
-each session by hand, so the chart times no handshake. A read row is the time per record over 64
-records. A write row is the time per call over 16 calls, and a write of 64 KiB is four records.
+each session by hand, so the chart times no handshake. A read row is the time per record and a
+write row the time per call, and a write of 64 KiB is four records.
 
-On the virtual Intel Xeon of this chart, one row's figure moved by up to 2.5 times from one run of
+On the virtual Intel Xeon of this chart, one row's figure moved by up to 2.1 times from one run of
 a program to another, in streaks of consecutive runs. So the bench runs the two programs back to
 back 256 times, once at each 16-byte stack position of a page. A row's speed is the median of the
 256 ratios. The solid bar is 1 over that speed long, and its whisker spans the ratios' 25th to
 75th percentile.
 
-In place, AES-128-GCM reads run 1.08 to 1.36 times as fast as `ch_read`, and writes 1.13 to 1.30
-times as fast as `ch_write`. AES-256-GCM reads run 1.07 to 1.31 times as fast, and writes 1.03 to
-1.29 times. ChaCha20-Poly1305 reads and writes run 1.02 to 1.09 times as fast. At 16 KiB the
-in-place read saves about the same time with each AEAD, 434 to 438 ns a record, and the in-place
-write 354 to 380 ns a call. The ChaCha20-Poly1305 AEAD takes longer, so that time is a smaller
-share of its record.
+A sample times 64 records or 16 calls, and more for a small row, so that it times 256 KiB of
+plaintext or more: 2,622 records or calls at 100 bytes. Before 584cc24 every sample timed 64
+records or 16 calls, which is 1.8 µs for a write of 100 bytes. The first calls of a sample run
+slower when other rows ran since the row's last sample, and in about half of the processes they
+cost 0.7 µs more. The in-place AES-256-GCM write of 100 bytes then read 1.4 times the AES-128-GCM
+one in 14 of 30 processes and about 1.1 times in the others, and its pairs' quartiles were 0.83 to
+1.13. With 64 calls a sample or more the two groups were one. That row's quartiles are now 1.00
+to 1.06, and no row's quartiles are more than 0.07 apart.
 
-The AES-256-GCM writes of 100 bytes and 1 KiB spread the most: their pairs' quartiles are 0.83 to
-1.13 and 1.11 to 1.43 times. The chart marks the write of 100 bytes with †. The in-place program's
-median for it, 167 ns, is above the copying program's, 144 ns, and the median pair reads 1.03. With
-`BENCH_BUILD_DIR` set, the bench keeps each run's figures in `rows`. In this chart's run, 159 of
-that row's 256 in-place figures were above 150 ns, with a median of 172 ns. The rest had a median
-of 128 ns. Of its copying figures, 67 were above 160 ns, and the rest had a median of 142 ns. The
-stack position does not pick the group: a second run put other positions in the slower one. What
-picks it is not known. The run of 2026-11-27 on 412b149 read 1.03 for that row too, with quartiles
-of 0.84 to 1.12.
+In place, AES-128-GCM reads run 1.07 to 1.35 times as fast as `ch_read`, and writes 1.02 to 1.30
+times as fast as `ch_write`. AES-256-GCM reads run 1.07 to 1.31 times as fast, and writes 1.03 to
+1.23 times. ChaCha20-Poly1305 reads and writes run 1.01 to 1.09 times as fast. At 16 KiB the
+in-place read saves about the same time with each AEAD, 424 to 449 ns a record, and the in-place
+write 348 to 354 ns a call. The ChaCha20-Poly1305 AEAD takes longer, so that time is a smaller
+share of its record. At 100 bytes a call copies little, and the in-place calls run 1.01 to 1.07
+times as fast.
 
 ### arm64 AES-GCM beside OpenSSL
 

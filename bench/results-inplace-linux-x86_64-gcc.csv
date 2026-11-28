@@ -1,32 +1,32 @@
-# bench/inplace.sh on Intel(R) Xeon(R) Processor @ 2.10GHz (x86_64), Linux 6.18.44-fc-v880, 2026-11-28, tree 50588c3
+# bench/inplace.sh on Intel(R) Xeon(R) Processor @ 2.10GHz (x86_64), Linux 6.18.44-fc-v880, 2026-11-28, tree 584cc24
 # gcc-14 (Ubuntu 14.2.0-4ubuntu2~24.04.1) 14.2.0; gcc-14 -Wall -Wextra -Wpedantic -Werror -std=c11 -O2 -D_DEFAULT_SOURCE -Wvla -fno-strict-aliasing; objects: TRUST=webpki SUITE=aesgcm TX_RECORD=16384 RAND=extern, TRANSPORT=tcp-blocking for copy and TRANSPORT=tcp-nonblocking for in_place; ch_cfg.cpu 0xf3f: CH_CPU_PROBED, CH_CPU_CONSTANT_TIME_AES, CH_CPU_CONSTANT_TIME_MULTIPLY, CH_CPU_AVX2, CH_CPU_VAES, CH_CPU_CONSTANT_TIME_SHA256, CH_CPU_AVX512_IFMA, CH_CPU_AVX512, CH_CPU_BMI2_ADX, CH_CPU_BMI1
-# load average (1, 5, 15 min) before: 0.70 0.47 0.23; after: 0.98 0.67 0.33; pinned: taskset -c 3
+# load average (1, 5, 15 min) before: 0.55 0.51 1.03; after: 1.00 0.84 1.01; pinned: taskset -c 3
 # copy_ns and in_place_ns: per call for a write and per record for a read, the median over 256 runs of each program, one at each 16-byte stack position of a page under setarch -R, of 51 samples each, each run's figure the median of its samples; speed: the median over the pairs of runs, one of each program back to back, of the copying run's figure over the in-place run's; speed_p25 and speed_p75: the pairs' 25th and 75th percentiles
 direction,aead,bytes,copy_ns,in_place_ns,speed,speed_p25,speed_p75
-read,aes128gcm,100,126.7,117.5,1.082,1.056,1.116
-read,aes128gcm,1024,206.4,185.1,1.119,1.092,1.143
-read,aes128gcm,4096,501.4,391.8,1.278,1.258,1.306
-read,aes128gcm,16384,1659.4,1224.8,1.358,1.330,1.395
-write,aes128gcm,100,133.2,117.5,1.128,1.100,1.166
-write,aes128gcm,1024,212.3,184.6,1.152,1.128,1.181
-write,aes128gcm,4096,468.4,393.6,1.191,1.180,1.226
-write,aes128gcm,16384,1546.2,1192.2,1.297,1.284,1.337
-write,aes128gcm,65536,6834.2,5633.3,1.210,1.190,1.248
-read,aes256gcm,100,135.6,126.8,1.068,1.050,1.094
-read,aes256gcm,1024,219.4,199.6,1.100,1.082,1.128
-read,aes256gcm,4096,550.8,438.4,1.258,1.242,1.295
-read,aes256gcm,16384,1845.6,1407.2,1.308,1.289,1.356
-write,aes256gcm,100,143.8,167.0,1.030,0.835,1.131
-write,aes256gcm,1024,300.9,215.7,1.295,1.109,1.434
-write,aes256gcm,4096,557.1,460.8,1.200,1.167,1.308
-write,aes256gcm,16384,1805.3,1433.2,1.256,1.239,1.293
-write,aes256gcm,65536,7842.2,6634.7,1.187,1.164,1.219
-read,chacha20poly1305,100,520.9,509.1,1.024,1.008,1.049
-read,chacha20poly1305,1024,772.9,745.1,1.032,1.000,1.064
-read,chacha20poly1305,4096,1684.7,1563.2,1.071,1.048,1.102
-read,chacha20poly1305,16384,5142.6,4708.7,1.094,1.070,1.127
-write,chacha20poly1305,100,507.5,488.4,1.041,1.004,1.075
-write,chacha20poly1305,1024,856.3,838.0,1.025,1.000,1.053
-write,chacha20poly1305,4096,1612.9,1519.7,1.061,1.036,1.093
-write,chacha20poly1305,16384,5060.7,4680.4,1.081,1.058,1.115
-write,chacha20poly1305,65536,20967.5,19817.7,1.061,1.033,1.088
+read,aes128gcm,100,116.2,108.1,1.074,1.050,1.096
+read,aes128gcm,1024,194.8,174.9,1.117,1.092,1.141
+read,aes128gcm,4096,494.1,387.2,1.277,1.263,1.307
+read,aes128gcm,16384,1666.8,1229.7,1.353,1.322,1.388
+write,aes128gcm,100,109.5,106.7,1.022,0.995,1.051
+write,aes128gcm,1024,202.1,180.8,1.109,1.090,1.150
+write,aes128gcm,4096,460.3,390.4,1.179,1.170,1.214
+write,aes128gcm,16384,1545.7,1192.6,1.296,1.279,1.322
+write,aes128gcm,65536,6897.9,5653.3,1.213,1.183,1.242
+read,aes256gcm,100,132.3,123.2,1.073,1.044,1.096
+read,aes256gcm,1024,216.2,195.0,1.111,1.088,1.135
+read,aes256gcm,4096,550.7,438.1,1.258,1.238,1.289
+read,aes256gcm,16384,1856.2,1407.8,1.310,1.280,1.347
+write,aes256gcm,100,117.5,113.7,1.032,1.002,1.059
+write,aes256gcm,1024,228.6,207.8,1.104,1.079,1.125
+write,aes256gcm,4096,561.5,459.8,1.217,1.178,1.238
+write,aes256gcm,16384,1818.8,1470.3,1.234,1.213,1.265
+write,aes256gcm,65536,7876.6,6643.8,1.181,1.161,1.209
+read,chacha20poly1305,100,509.6,503.9,1.008,0.986,1.028
+read,chacha20poly1305,1024,777.1,753.9,1.032,1.002,1.058
+read,chacha20poly1305,4096,1658.9,1549.0,1.067,1.036,1.100
+read,chacha20poly1305,16384,5127.9,4703.4,1.088,1.062,1.116
+write,chacha20poly1305,100,484.4,480.4,1.007,0.987,1.028
+write,chacha20poly1305,1024,764.5,745.5,1.024,0.989,1.050
+write,chacha20poly1305,4096,1630.8,1539.8,1.057,1.026,1.094
+write,chacha20poly1305,16384,5060.4,4706.9,1.077,1.045,1.108
+write,chacha20poly1305,65536,20947.8,19827.9,1.056,1.031,1.084

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 770" width="960" height="770" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 750" width="960" height="750" role="img" aria-labelledby="t d">
 <title id="t">Reads and writes in place on the Intel Xeon Processor @ 2.10GHz</title>
-<desc id="d">On the Intel Xeon Processor @ 2.10GHz under gcc 14.2.0, Reads and writes in place are faster than the copying calls in 27 of 27 rows. Each row gives the copying call's time, the in-place call's time and the in-place call's speed in multiples of the copying call's, with the 25th and 75th percentile of the speed. Reads, per record: 100 bytes AES-128-GCM copying 127 ns, in place 118 ns, 1.08x (1.06 to 1.12), AES-256-GCM copying 136 ns, in place 127 ns, 1.07x (1.05 to 1.09), ChaCha20-Poly1305 copying 521 ns, in place 509 ns, 1.02x (1.01 to 1.05); 1 KiB AES-128-GCM copying 206 ns, in place 185 ns, 1.12x (1.09 to 1.14), AES-256-GCM copying 219 ns, in place 200 ns, 1.10x (1.08 to 1.13), ChaCha20-Poly1305 copying 773 ns, in place 745 ns, 1.03x (1.00 to 1.06); 4 KiB AES-128-GCM copying 501 ns, in place 392 ns, 1.28x (1.26 to 1.31), AES-256-GCM copying 551 ns, in place 438 ns, 1.26x (1.24 to 1.29), ChaCha20-Poly1305 copying 1,685 ns, in place 1,563 ns, 1.07x (1.05 to 1.10); 16 KiB AES-128-GCM copying 1,659 ns, in place 1,225 ns, 1.36x (1.33 to 1.40), AES-256-GCM copying 1,846 ns, in place 1,407 ns, 1.31x (1.29 to 1.36), ChaCha20-Poly1305 copying 5,143 ns, in place 4,709 ns, 1.09x (1.07 to 1.13). Writes, per call: 100 bytes AES-128-GCM copying 133 ns, in place 118 ns, 1.13x (1.10 to 1.17), AES-256-GCM copying 144 ns, in place 167 ns, 1.03x (0.83 to 1.13), ChaCha20-Poly1305 copying 508 ns, in place 488 ns, 1.04x (1.00 to 1.07); 1 KiB AES-128-GCM copying 212 ns, in place 185 ns, 1.15x (1.13 to 1.18), AES-256-GCM copying 301 ns, in place 216 ns, 1.29x (1.11 to 1.43), ChaCha20-Poly1305 copying 856 ns, in place 838 ns, 1.02x (1.00 to 1.05); 4 KiB AES-128-GCM copying 468 ns, in place 394 ns, 1.19x (1.18 to 1.23), AES-256-GCM copying 557 ns, in place 461 ns, 1.20x (1.17 to 1.31), ChaCha20-Poly1305 copying 1,613 ns, in place 1,520 ns, 1.06x (1.04 to 1.09); 16 KiB AES-128-GCM copying 1,546 ns, in place 1,192 ns, 1.30x (1.28 to 1.34), AES-256-GCM copying 1,805 ns, in place 1,433 ns, 1.26x (1.24 to 1.29), ChaCha20-Poly1305 copying 5,061 ns, in place 4,680 ns, 1.08x (1.06 to 1.11); 64 KiB, 4 records AES-128-GCM copying 6,834 ns, in place 5,633 ns, 1.21x (1.19 to 1.25), AES-256-GCM copying 7,842 ns, in place 6,635 ns, 1.19x (1.16 to 1.22), ChaCha20-Poly1305 copying 20,968 ns, in place 19,818 ns, 1.06x (1.03 to 1.09).</desc>
+<desc id="d">On the Intel Xeon Processor @ 2.10GHz under gcc 14.2.0, Reads and writes in place are faster than the copying calls in 27 of 27 rows. Each row gives the copying call's time, the in-place call's time and the in-place call's speed in multiples of the copying call's, with the 25th and 75th percentile of the speed. Reads, per record: 100 bytes AES-128-GCM copying 116 ns, in place 108 ns, 1.07x (1.05 to 1.10), AES-256-GCM copying 132 ns, in place 123 ns, 1.07x (1.04 to 1.10), ChaCha20-Poly1305 copying 510 ns, in place 504 ns, 1.01x (0.99 to 1.03); 1 KiB AES-128-GCM copying 195 ns, in place 175 ns, 1.12x (1.09 to 1.14), AES-256-GCM copying 216 ns, in place 195 ns, 1.11x (1.09 to 1.14), ChaCha20-Poly1305 copying 777 ns, in place 754 ns, 1.03x (1.00 to 1.06); 4 KiB AES-128-GCM copying 494 ns, in place 387 ns, 1.28x (1.26 to 1.31), AES-256-GCM copying 551 ns, in place 438 ns, 1.26x (1.24 to 1.29), ChaCha20-Poly1305 copying 1,659 ns, in place 1,549 ns, 1.07x (1.04 to 1.10); 16 KiB AES-128-GCM copying 1,667 ns, in place 1,230 ns, 1.35x (1.32 to 1.39), AES-256-GCM copying 1,856 ns, in place 1,408 ns, 1.31x (1.28 to 1.35), ChaCha20-Poly1305 copying 5,128 ns, in place 4,703 ns, 1.09x (1.06 to 1.12). Writes, per call: 100 bytes AES-128-GCM copying 110 ns, in place 107 ns, 1.02x (0.99 to 1.05), AES-256-GCM copying 118 ns, in place 114 ns, 1.03x (1.00 to 1.06), ChaCha20-Poly1305 copying 484 ns, in place 480 ns, 1.01x (0.99 to 1.03); 1 KiB AES-128-GCM copying 202 ns, in place 181 ns, 1.11x (1.09 to 1.15), AES-256-GCM copying 229 ns, in place 208 ns, 1.10x (1.08 to 1.12), ChaCha20-Poly1305 copying 764 ns, in place 746 ns, 1.02x (0.99 to 1.05); 4 KiB AES-128-GCM copying 460 ns, in place 390 ns, 1.18x (1.17 to 1.21), AES-256-GCM copying 562 ns, in place 460 ns, 1.22x (1.18 to 1.24), ChaCha20-Poly1305 copying 1,631 ns, in place 1,540 ns, 1.06x (1.03 to 1.09); 16 KiB AES-128-GCM copying 1,546 ns, in place 1,193 ns, 1.30x (1.28 to 1.32), AES-256-GCM copying 1,819 ns, in place 1,470 ns, 1.23x (1.21 to 1.26), ChaCha20-Poly1305 copying 5,060 ns, in place 4,707 ns, 1.08x (1.04 to 1.11); 64 KiB, 4 records AES-128-GCM copying 6,898 ns, in place 5,653 ns, 1.21x (1.18 to 1.24), AES-256-GCM copying 7,877 ns, in place 6,644 ns, 1.18x (1.16 to 1.21), ChaCha20-Poly1305 copying 20,948 ns, in place 19,828 ns, 1.06x (1.03 to 1.08).</desc>
 <style>
 svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --first:#2a78d6; --second:#eb6834; --third:#009e73; --unit:#52514e; }
 @media (prefers-color-scheme: dark) {
@@ -20,11 +20,11 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 .track { opacity: 0.28; }
 .whisker { stroke: var(--ink2); stroke-width: 1.2; }
 </style>
-<rect width="960" height="770" rx="8" fill="var(--surface)"/>
+<rect width="960" height="750" rx="8" fill="var(--surface)"/>
 <text class="title" x="24" y="34">Reads and writes in place are faster than the copying calls in 27 of 27 rows</text>
 <text class="sub" x="24" y="56">Each row draws two times on one scale. The pale bar is the copying call's time. The solid bar is the in-place call's time, so a shorter solid bar is faster.</text>
 <text class="sub" x="24" y="74">The whisker spans the 25th to the 75th percentile of 256 pairs of runs. The figures are each call's median time in ns, and the median pair's speed.</text>
-<text class="sub" x="24" y="92">Intel Xeon Processor @ 2.10GHz, gcc 14.2.0, Linux, run on 2026-11-28, tree 50588c3.</text>
+<text class="sub" x="24" y="92">Intel Xeon Processor @ 2.10GHz, gcc 14.2.0, Linux, run on 2026-11-28, tree 584cc24.</text>
 <text class="sub" x="24" y="110">Copying: ch_read and ch_write over callbacks that copy, TRANSPORT=tcp-blocking.</text>
 <text class="sub" x="24" y="128">In place: ch_read_in_place and ch_seal_in_place, TRANSPORT=tcp-nonblocking.</text>
 <rect x="24" y="144" width="12" height="12" rx="2" fill="var(--first)"/>
@@ -40,130 +40,130 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 <text class="legend" x="517" y="175">the in-place call's time, on the same scale</text>
 <line x1="174.0" y1="202" x2="174.0" y2="698" stroke="var(--grid)" stroke-width="1"/>
 <text class="tick" x="174.0" y="712" text-anchor="middle">0%</text>
-<line x1="288.6" y1="202" x2="288.6" y2="698" stroke="var(--grid)" stroke-width="1"/>
-<text class="tick" x="288.6" y="712" text-anchor="middle">25%</text>
-<line x1="403.2" y1="202" x2="403.2" y2="698" stroke="var(--grid)" stroke-width="1"/>
-<text class="tick" x="403.2" y="712" text-anchor="middle">50%</text>
-<line x1="517.8" y1="202" x2="517.8" y2="698" stroke="var(--grid)" stroke-width="1"/>
-<text class="tick" x="517.8" y="712" text-anchor="middle">75%</text>
-<line x1="632.3" y1="202" x2="632.3" y2="698" stroke="var(--grid)" stroke-width="1"/>
-<text class="tick" x="632.3" y="712" text-anchor="middle">100%</text>
-<text class="tick" x="403.2" y="728" text-anchor="middle">time, as a share of the copying call's</text>
+<line x1="305.0" y1="202" x2="305.0" y2="698" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="305.0" y="712" text-anchor="middle">25%</text>
+<line x1="435.9" y1="202" x2="435.9" y2="698" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="435.9" y="712" text-anchor="middle">50%</text>
+<line x1="566.9" y1="202" x2="566.9" y2="698" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="566.9" y="712" text-anchor="middle">75%</text>
+<line x1="697.8" y1="202" x2="697.8" y2="698" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="697.8" y="712" text-anchor="middle">100%</text>
+<text class="tick" x="435.9" y="728" text-anchor="middle">time, as a share of the copying call's</text>
 <text class="section" x="24" y="227">Reads, per record</text>
 <text class="row" x="174" y="227">ch_read, then ch_read_in_place</text>
 <text class="col" x="800" y="227" text-anchor="end">copying, ns</text>
 <text class="col" x="874" y="227" text-anchor="end">in place, ns</text>
 <text class="col" x="936" y="227" text-anchor="end">speed</text>
 <text class="row" x="164" y="262.0" text-anchor="end">100 bytes</text>
-<g><title>100 bytes, AES-128-GCM copying 127 ns, in place 118 ns, 1.08x (1.06 to 1.12)</title>
-<g class="track"><path d="M174.0,240.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,240.0 h420.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-420.6 z" fill="var(--first)"/>
-<path class="whisker" d="M584.7,245.0 H608.0 M584.7,242.0 v6 M608.0,242.0 v6" fill="none"/>
-<text class="num" x="800" y="249.0" text-anchor="end">127</text>
+<g><title>100 bytes, AES-128-GCM copying 116 ns, in place 108 ns, 1.07x (1.05 to 1.10)</title>
+<g class="track"><path d="M174.0,240.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,240.0 h484.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-484.7 z" fill="var(--first)"/>
+<path class="whisker" d="M651.9,245.0 H672.9 M651.9,242.0 v6 M672.9,242.0 v6" fill="none"/>
+<text class="num" x="800" y="249.0" text-anchor="end">116</text>
 <text class="arrow" x="814.0" y="249.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="249.0" text-anchor="end">118</text>
-<text class="num speed" x="936" y="249.0" text-anchor="end">1.08×</text>
+<text class="num" x="874" y="249.0" text-anchor="end">108</text>
+<text class="num speed" x="936" y="249.0" text-anchor="end">1.07×</text>
 </g>
-<g><title>100 bytes, AES-256-GCM copying 136 ns, in place 127 ns, 1.07x (1.05 to 1.09)</title>
-<g class="track"><path d="M174.0,253.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,253.0 h426.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-426.2 z" fill="var(--second)"/>
-<path class="whisker" d="M593.0,258.0 H610.5 M593.0,255.0 v6 M610.5,255.0 v6" fill="none"/>
-<text class="num" x="800" y="262.0" text-anchor="end">136</text>
+<g><title>100 bytes, AES-256-GCM copying 132 ns, in place 123 ns, 1.07x (1.04 to 1.10)</title>
+<g class="track"><path d="M174.0,253.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,253.0 h485.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-485.2 z" fill="var(--second)"/>
+<path class="whisker" d="M651.9,258.0 H675.7 M651.9,255.0 v6 M675.7,255.0 v6" fill="none"/>
+<text class="num" x="800" y="262.0" text-anchor="end">132</text>
 <text class="arrow" x="814.0" y="262.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="262.0" text-anchor="end">127</text>
+<text class="num" x="874" y="262.0" text-anchor="end">123</text>
 <text class="num speed" x="936" y="262.0" text-anchor="end">1.07×</text>
 </g>
-<g><title>100 bytes, ChaCha20-Poly1305 copying 521 ns, in place 509 ns, 1.02x (1.01 to 1.05)</title>
-<g class="track"><path d="M174.0,266.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,266.0 h444.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-444.6 z" fill="var(--third)"/>
-<path class="whisker" d="M610.9,271.0 H628.7 M610.9,268.0 v6 M628.7,268.0 v6" fill="none"/>
-<text class="num" x="800" y="275.0" text-anchor="end">521</text>
+<g><title>100 bytes, ChaCha20-Poly1305 copying 510 ns, in place 504 ns, 1.01x (0.99 to 1.03)</title>
+<g class="track"><path d="M174.0,266.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,266.0 h516.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-516.7 z" fill="var(--third)"/>
+<path class="whisker" d="M683.5,271.0 H705.2 M683.5,268.0 v6 M705.2,268.0 v6" fill="none"/>
+<text class="num" x="800" y="275.0" text-anchor="end">510</text>
 <text class="arrow" x="814.0" y="275.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="275.0" text-anchor="end">509</text>
-<text class="num speed" x="936" y="275.0" text-anchor="end">1.02×</text>
+<text class="num" x="874" y="275.0" text-anchor="end">504</text>
+<text class="num speed" x="936" y="275.0" text-anchor="end">1.01×</text>
 </g>
 <text class="row" x="164" y="310.0" text-anchor="end">1 KiB</text>
-<g><title>1 KiB, AES-128-GCM copying 206 ns, in place 185 ns, 1.12x (1.09 to 1.14)</title>
-<g class="track"><path d="M174.0,288.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,288.0 h406.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-406.6 z" fill="var(--first)"/>
-<path class="whisker" d="M575.0,293.0 H593.7 M575.0,290.0 v6 M593.7,290.0 v6" fill="none"/>
-<text class="num" x="800" y="297.0" text-anchor="end">206</text>
+<g><title>1 KiB, AES-128-GCM copying 195 ns, in place 175 ns, 1.12x (1.09 to 1.14)</title>
+<g class="track"><path d="M174.0,288.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,288.0 h465.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-465.9 z" fill="var(--first)"/>
+<path class="whisker" d="M633.1,293.0 H653.7 M633.1,290.0 v6 M653.7,290.0 v6" fill="none"/>
+<text class="num" x="800" y="297.0" text-anchor="end">195</text>
 <text class="arrow" x="814.0" y="297.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="297.0" text-anchor="end">185</text>
+<text class="num" x="874" y="297.0" text-anchor="end">175</text>
 <text class="num speed" x="936" y="297.0" text-anchor="end">1.12×</text>
 </g>
-<g><title>1 KiB, AES-256-GCM copying 219 ns, in place 200 ns, 1.10x (1.08 to 1.13)</title>
-<g class="track"><path d="M174.0,301.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,301.0 h413.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-413.7 z" fill="var(--second)"/>
-<path class="whisker" d="M580.3,306.0 H597.6 M580.3,303.0 v6 M597.6,303.0 v6" fill="none"/>
-<text class="num" x="800" y="310.0" text-anchor="end">219</text>
+<g><title>1 KiB, AES-256-GCM copying 216 ns, in place 195 ns, 1.11x (1.09 to 1.14)</title>
+<g class="track"><path d="M174.0,301.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,301.0 h468.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-468.5 z" fill="var(--second)"/>
+<path class="whisker" d="M635.5,306.0 H655.4 M635.5,303.0 v6 M655.4,303.0 v6" fill="none"/>
+<text class="num" x="800" y="310.0" text-anchor="end">216</text>
 <text class="arrow" x="814.0" y="310.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="310.0" text-anchor="end">200</text>
-<text class="num speed" x="936" y="310.0" text-anchor="end">1.10×</text>
+<text class="num" x="874" y="310.0" text-anchor="end">195</text>
+<text class="num speed" x="936" y="310.0" text-anchor="end">1.11×</text>
 </g>
-<g><title>1 KiB, ChaCha20-Poly1305 copying 773 ns, in place 745 ns, 1.03x (1.00 to 1.06)</title>
-<g class="track"><path d="M174.0,314.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,314.0 h441.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-441.1 z" fill="var(--third)"/>
-<path class="whisker" d="M604.8,319.0 H632.3 M604.8,316.0 v6 M632.3,316.0 v6" fill="none"/>
-<text class="num" x="800" y="323.0" text-anchor="end">773</text>
+<g><title>1 KiB, ChaCha20-Poly1305 copying 777 ns, in place 754 ns, 1.03x (1.00 to 1.06)</title>
+<g class="track"><path d="M174.0,314.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,314.0 h504.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-504.6 z" fill="var(--third)"/>
+<path class="whisker" d="M669.1,319.0 H696.8 M669.1,316.0 v6 M696.8,316.0 v6" fill="none"/>
+<text class="num" x="800" y="323.0" text-anchor="end">777</text>
 <text class="arrow" x="814.0" y="323.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="323.0" text-anchor="end">745</text>
+<text class="num" x="874" y="323.0" text-anchor="end">754</text>
 <text class="num speed" x="936" y="323.0" text-anchor="end">1.03×</text>
 </g>
 <text class="row" x="164" y="358.0" text-anchor="end">4 KiB</text>
-<g><title>4 KiB, AES-128-GCM copying 501 ns, in place 392 ns, 1.28x (1.26 to 1.31)</title>
-<g class="track"><path d="M174.0,336.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,336.0 h355.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-355.6 z" fill="var(--first)"/>
-<path class="whisker" d="M524.9,341.0 H538.3 M524.9,338.0 v6 M538.3,338.0 v6" fill="none"/>
-<text class="num" x="800" y="345.0" text-anchor="end">501</text>
+<g><title>4 KiB, AES-128-GCM copying 494 ns, in place 387 ns, 1.28x (1.26 to 1.31)</title>
+<g class="track"><path d="M174.0,336.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,336.0 h407.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-407.2 z" fill="var(--first)"/>
+<path class="whisker" d="M574.8,341.0 H588.7 M574.8,338.0 v6 M588.7,338.0 v6" fill="none"/>
+<text class="num" x="800" y="345.0" text-anchor="end">494</text>
 <text class="arrow" x="814.0" y="345.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="345.0" text-anchor="end">392</text>
+<text class="num" x="874" y="345.0" text-anchor="end">387</text>
 <text class="num speed" x="936" y="345.0" text-anchor="end">1.28×</text>
 </g>
 <g><title>4 KiB, AES-256-GCM copying 551 ns, in place 438 ns, 1.26x (1.24 to 1.29)</title>
-<g class="track"><path d="M174.0,349.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,349.0 h361.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-361.3 z" fill="var(--second)"/>
-<path class="whisker" d="M527.9,354.0 H543.0 M527.9,351.0 v6 M543.0,351.0 v6" fill="none"/>
+<g class="track"><path d="M174.0,349.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,349.0 h413.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-413.4 z" fill="var(--second)"/>
+<path class="whisker" d="M580.4,354.0 H597.1 M580.4,351.0 v6 M597.1,351.0 v6" fill="none"/>
 <text class="num" x="800" y="358.0" text-anchor="end">551</text>
 <text class="arrow" x="814.0" y="358.0" text-anchor="middle">→</text>
 <text class="num" x="874" y="358.0" text-anchor="end">438</text>
 <text class="num speed" x="936" y="358.0" text-anchor="end">1.26×</text>
 </g>
-<g><title>4 KiB, ChaCha20-Poly1305 copying 1,685 ns, in place 1,563 ns, 1.07x (1.05 to 1.10)</title>
-<g class="track"><path d="M174.0,362.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,362.0 h424.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-424.9 z" fill="var(--third)"/>
-<path class="whisker" d="M589.9,367.0 H611.3 M589.9,364.0 v6 M611.3,364.0 v6" fill="none"/>
-<text class="num" x="800" y="371.0" text-anchor="end">1,685</text>
+<g><title>4 KiB, ChaCha20-Poly1305 copying 1,659 ns, in place 1,549 ns, 1.07x (1.04 to 1.10)</title>
+<g class="track"><path d="M174.0,362.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,362.0 h487.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-487.9 z" fill="var(--third)"/>
+<path class="whisker" d="M650.2,367.0 H679.6 M650.2,364.0 v6 M679.6,364.0 v6" fill="none"/>
+<text class="num" x="800" y="371.0" text-anchor="end">1,659</text>
 <text class="arrow" x="814.0" y="371.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="371.0" text-anchor="end">1,563</text>
+<text class="num" x="874" y="371.0" text-anchor="end">1,549</text>
 <text class="num speed" x="936" y="371.0" text-anchor="end">1.07×</text>
 </g>
 <text class="row" x="164" y="406.0" text-anchor="end">16 KiB</text>
-<g><title>16 KiB, AES-128-GCM copying 1,659 ns, in place 1,225 ns, 1.36x (1.33 to 1.40)</title>
-<g class="track"><path d="M174.0,384.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,384.0 h334.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-334.5 z" fill="var(--first)"/>
-<path class="whisker" d="M502.6,389.0 H518.6 M502.6,386.0 v6 M518.6,386.0 v6" fill="none"/>
-<text class="num" x="800" y="393.0" text-anchor="end">1,659</text>
+<g><title>16 KiB, AES-128-GCM copying 1,667 ns, in place 1,230 ns, 1.35x (1.32 to 1.39)</title>
+<g class="track"><path d="M174.0,384.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,384.0 h384.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-384.1 z" fill="var(--first)"/>
+<path class="whisker" d="M551.4,389.0 H570.2 M551.4,386.0 v6 M570.2,386.0 v6" fill="none"/>
+<text class="num" x="800" y="393.0" text-anchor="end">1,667</text>
 <text class="arrow" x="814.0" y="393.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="393.0" text-anchor="end">1,225</text>
-<text class="num speed" x="936" y="393.0" text-anchor="end">1.36×</text>
+<text class="num" x="874" y="393.0" text-anchor="end">1,230</text>
+<text class="num speed" x="936" y="393.0" text-anchor="end">1.35×</text>
 </g>
-<g><title>16 KiB, AES-256-GCM copying 1,846 ns, in place 1,407 ns, 1.31x (1.29 to 1.36)</title>
-<g class="track"><path d="M174.0,397.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,397.0 h347.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-347.4 z" fill="var(--second)"/>
-<path class="whisker" d="M512.0,402.0 H529.6 M512.0,399.0 v6 M529.6,399.0 v6" fill="none"/>
-<text class="num" x="800" y="406.0" text-anchor="end">1,846</text>
+<g><title>16 KiB, AES-256-GCM copying 1,856 ns, in place 1,408 ns, 1.31x (1.28 to 1.35)</title>
+<g class="track"><path d="M174.0,397.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,397.0 h396.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-396.9 z" fill="var(--second)"/>
+<path class="whisker" d="M562.9,402.0 H583.2 M562.9,399.0 v6 M583.2,399.0 v6" fill="none"/>
+<text class="num" x="800" y="406.0" text-anchor="end">1,856</text>
 <text class="arrow" x="814.0" y="406.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="406.0" text-anchor="end">1,407</text>
+<text class="num" x="874" y="406.0" text-anchor="end">1,408</text>
 <text class="num speed" x="936" y="406.0" text-anchor="end">1.31×</text>
 </g>
-<g><title>16 KiB, ChaCha20-Poly1305 copying 5,143 ns, in place 4,709 ns, 1.09x (1.07 to 1.13)</title>
-<g class="track"><path d="M174.0,410.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,410.0 h416.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-416.0 z" fill="var(--third)"/>
-<path class="whisker" d="M580.7,415.0 H602.3 M580.7,412.0 v6 M602.3,412.0 v6" fill="none"/>
-<text class="num" x="800" y="419.0" text-anchor="end">5,143</text>
+<g><title>16 KiB, ChaCha20-Poly1305 copying 5,128 ns, in place 4,703 ns, 1.09x (1.06 to 1.12)</title>
+<g class="track"><path d="M174.0,410.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,410.0 h478.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-478.4 z" fill="var(--third)"/>
+<path class="whisker" d="M643.4,415.0 H667.2 M643.4,412.0 v6 M667.2,412.0 v6" fill="none"/>
+<text class="num" x="800" y="419.0" text-anchor="end">5,128</text>
 <text class="arrow" x="814.0" y="419.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="419.0" text-anchor="end">4,709</text>
+<text class="num" x="874" y="419.0" text-anchor="end">4,703</text>
 <text class="num speed" x="936" y="419.0" text-anchor="end">1.09×</text>
 </g>
 <text class="section" x="24" y="453">Writes, per call</text>
@@ -172,146 +172,144 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 <text class="col" x="874" y="453" text-anchor="end">in place, ns</text>
 <text class="col" x="936" y="453" text-anchor="end">speed</text>
 <text class="row" x="164" y="488.0" text-anchor="end">100 bytes</text>
-<g><title>100 bytes, AES-128-GCM copying 133 ns, in place 118 ns, 1.13x (1.10 to 1.17)</title>
-<g class="track"><path d="M174.0,466.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,466.0 h403.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-403.3 z" fill="var(--first)"/>
-<path class="whisker" d="M567.1,471.0 H590.7 M567.1,468.0 v6 M590.7,468.0 v6" fill="none"/>
-<text class="num" x="800" y="475.0" text-anchor="end">133</text>
+<g><title>100 bytes, AES-128-GCM copying 110 ns, in place 107 ns, 1.02x (0.99 to 1.05)</title>
+<g class="track"><path d="M174.0,466.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,466.0 h509.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-509.5 z" fill="var(--first)"/>
+<path class="whisker" d="M672.4,471.0 H700.4 M672.4,468.0 v6 M700.4,468.0 v6" fill="none"/>
+<text class="num" x="800" y="475.0" text-anchor="end">110</text>
 <text class="arrow" x="814.0" y="475.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="475.0" text-anchor="end">118</text>
-<text class="num speed" x="936" y="475.0" text-anchor="end">1.13×</text>
+<text class="num" x="874" y="475.0" text-anchor="end">107</text>
+<text class="num speed" x="936" y="475.0" text-anchor="end">1.02×</text>
 </g>
-<g><title>100 bytes, AES-256-GCM copying 144 ns, in place 167 ns, 1.03x (0.83 to 1.13)</title>
-<g class="track"><path d="M174.0,479.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,479.0 h442.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-442.0 z" fill="var(--second)"/>
-<path class="whisker" d="M579.2,484.0 H722.9 M579.2,481.0 v6 M722.9,481.0 v6" fill="none"/>
-<text class="num" x="800" y="488.0" text-anchor="end">144</text>
+<g><title>100 bytes, AES-256-GCM copying 118 ns, in place 114 ns, 1.03x (1.00 to 1.06)</title>
+<g class="track"><path d="M174.0,479.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,479.0 h504.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-504.6 z" fill="var(--second)"/>
+<path class="whisker" d="M668.6,484.0 H696.8 M668.6,481.0 v6 M696.8,481.0 v6" fill="none"/>
+<text class="num" x="800" y="488.0" text-anchor="end">118</text>
 <text class="arrow" x="814.0" y="488.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="488.0" text-anchor="end">167</text>
+<text class="num" x="874" y="488.0" text-anchor="end">114</text>
 <text class="num speed" x="936" y="488.0" text-anchor="end">1.03×</text>
-<text class="num" x="939" y="488.0">†</text>
 </g>
-<g><title>100 bytes, ChaCha20-Poly1305 copying 508 ns, in place 488 ns, 1.04x (1.00 to 1.07)</title>
-<g class="track"><path d="M174.0,492.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,492.0 h437.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-437.3 z" fill="var(--third)"/>
-<path class="whisker" d="M600.4,497.0 H630.5 M600.4,494.0 v6 M630.5,494.0 v6" fill="none"/>
-<text class="num" x="800" y="501.0" text-anchor="end">508</text>
+<g><title>100 bytes, ChaCha20-Poly1305 copying 484 ns, in place 480 ns, 1.01x (0.99 to 1.03)</title>
+<g class="track"><path d="M174.0,492.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,492.0 h517.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-517.2 z" fill="var(--third)"/>
+<path class="whisker" d="M683.5,497.0 H704.7 M683.5,494.0 v6 M704.7,494.0 v6" fill="none"/>
+<text class="num" x="800" y="501.0" text-anchor="end">484</text>
 <text class="arrow" x="814.0" y="501.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="501.0" text-anchor="end">488</text>
-<text class="num speed" x="936" y="501.0" text-anchor="end">1.04×</text>
+<text class="num" x="874" y="501.0" text-anchor="end">480</text>
+<text class="num speed" x="936" y="501.0" text-anchor="end">1.01×</text>
 </g>
 <text class="row" x="164" y="536.0" text-anchor="end">1 KiB</text>
-<g><title>1 KiB, AES-128-GCM copying 212 ns, in place 185 ns, 1.15x (1.13 to 1.18)</title>
-<g class="track"><path d="M174.0,514.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,514.0 h394.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-394.9 z" fill="var(--first)"/>
-<path class="whisker" d="M562.1,519.0 H580.3 M562.1,516.0 v6 M580.3,516.0 v6" fill="none"/>
-<text class="num" x="800" y="523.0" text-anchor="end">212</text>
+<g><title>1 KiB, AES-128-GCM copying 202 ns, in place 181 ns, 1.11x (1.09 to 1.15)</title>
+<g class="track"><path d="M174.0,514.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,514.0 h469.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-469.3 z" fill="var(--first)"/>
+<path class="whisker" d="M629.5,519.0 H654.6 M629.5,516.0 v6 M654.6,516.0 v6" fill="none"/>
+<text class="num" x="800" y="523.0" text-anchor="end">202</text>
 <text class="arrow" x="814.0" y="523.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="523.0" text-anchor="end">185</text>
-<text class="num speed" x="936" y="523.0" text-anchor="end">1.15×</text>
+<text class="num" x="874" y="523.0" text-anchor="end">181</text>
+<text class="num speed" x="936" y="523.0" text-anchor="end">1.11×</text>
 </g>
-<g><title>1 KiB, AES-256-GCM copying 301 ns, in place 216 ns, 1.29x (1.11 to 1.43)</title>
-<g class="track"><path d="M174.0,527.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,527.0 h350.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-350.9 z" fill="var(--second)"/>
-<path class="whisker" d="M493.6,532.0 H587.3 M493.6,529.0 v6 M587.3,529.0 v6" fill="none"/>
-<text class="num" x="800" y="536.0" text-anchor="end">301</text>
+<g><title>1 KiB, AES-256-GCM copying 229 ns, in place 208 ns, 1.10x (1.08 to 1.12)</title>
+<g class="track"><path d="M174.0,527.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,527.0 h471.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-471.5 z" fill="var(--second)"/>
+<path class="whisker" d="M639.6,532.0 H659.5 M639.6,529.0 v6 M659.5,529.0 v6" fill="none"/>
+<text class="num" x="800" y="536.0" text-anchor="end">229</text>
 <text class="arrow" x="814.0" y="536.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="536.0" text-anchor="end">216</text>
-<text class="num speed" x="936" y="536.0" text-anchor="end">1.29×</text>
+<text class="num" x="874" y="536.0" text-anchor="end">208</text>
+<text class="num speed" x="936" y="536.0" text-anchor="end">1.10×</text>
 </g>
-<g><title>1 KiB, ChaCha20-Poly1305 copying 856 ns, in place 838 ns, 1.02x (1.00 to 1.05)</title>
-<g class="track"><path d="M174.0,540.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,540.0 h444.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-444.2 z" fill="var(--third)"/>
-<path class="whisker" d="M609.3,545.0 H632.3 M609.3,542.0 v6 M632.3,542.0 v6" fill="none"/>
-<text class="num" x="800" y="549.0" text-anchor="end">856</text>
+<g><title>1 KiB, ChaCha20-Poly1305 copying 764 ns, in place 746 ns, 1.02x (0.99 to 1.05)</title>
+<g class="track"><path d="M174.0,540.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,540.0 h508.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-508.5 z" fill="var(--third)"/>
+<path class="whisker" d="M672.9,545.0 H703.6 M672.9,542.0 v6 M703.6,542.0 v6" fill="none"/>
+<text class="num" x="800" y="549.0" text-anchor="end">764</text>
 <text class="arrow" x="814.0" y="549.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="549.0" text-anchor="end">838</text>
+<text class="num" x="874" y="549.0" text-anchor="end">746</text>
 <text class="num speed" x="936" y="549.0" text-anchor="end">1.02×</text>
 </g>
 <text class="row" x="164" y="584.0" text-anchor="end">4 KiB</text>
-<g><title>4 KiB, AES-128-GCM copying 468 ns, in place 394 ns, 1.19x (1.18 to 1.23)</title>
-<g class="track"><path d="M174.0,562.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,562.0 h381.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-381.8 z" fill="var(--first)"/>
-<path class="whisker" d="M547.8,567.0 H562.4 M547.8,564.0 v6 M562.4,564.0 v6" fill="none"/>
-<text class="num" x="800" y="571.0" text-anchor="end">468</text>
+<g><title>4 KiB, AES-128-GCM copying 460 ns, in place 390 ns, 1.18x (1.17 to 1.21)</title>
+<g class="track"><path d="M174.0,562.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,562.0 h441.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-441.3 z" fill="var(--first)"/>
+<path class="whisker" d="M605.5,567.0 H621.7 M605.5,564.0 v6 M621.7,564.0 v6" fill="none"/>
+<text class="num" x="800" y="571.0" text-anchor="end">460</text>
 <text class="arrow" x="814.0" y="571.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="571.0" text-anchor="end">394</text>
-<text class="num speed" x="936" y="571.0" text-anchor="end">1.19×</text>
+<text class="num" x="874" y="571.0" text-anchor="end">390</text>
+<text class="num speed" x="936" y="571.0" text-anchor="end">1.18×</text>
 </g>
-<g><title>4 KiB, AES-256-GCM copying 557 ns, in place 461 ns, 1.20x (1.17 to 1.31)</title>
-<g class="track"><path d="M174.0,575.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,575.0 h378.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-378.9 z" fill="var(--second)"/>
-<path class="whisker" d="M524.4,580.0 H566.7 M524.4,577.0 v6 M566.7,577.0 v6" fill="none"/>
-<text class="num" x="800" y="584.0" text-anchor="end">557</text>
+<g><title>4 KiB, AES-256-GCM copying 562 ns, in place 460 ns, 1.22x (1.18 to 1.24)</title>
+<g class="track"><path d="M174.0,575.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,575.0 h427.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-427.4 z" fill="var(--second)"/>
+<path class="whisker" d="M597.1,580.0 H618.7 M597.1,577.0 v6 M618.7,577.0 v6" fill="none"/>
+<text class="num" x="800" y="584.0" text-anchor="end">562</text>
 <text class="arrow" x="814.0" y="584.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="584.0" text-anchor="end">461</text>
-<text class="num speed" x="936" y="584.0" text-anchor="end">1.20×</text>
+<text class="num" x="874" y="584.0" text-anchor="end">460</text>
+<text class="num speed" x="936" y="584.0" text-anchor="end">1.22×</text>
 </g>
-<g><title>4 KiB, ChaCha20-Poly1305 copying 1,613 ns, in place 1,520 ns, 1.06x (1.04 to 1.09)</title>
-<g class="track"><path d="M174.0,588.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,588.0 h429.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-429.0 z" fill="var(--third)"/>
-<path class="whisker" d="M593.3,593.0 H616.4 M593.3,590.0 v6 M616.4,590.0 v6" fill="none"/>
-<text class="num" x="800" y="597.0" text-anchor="end">1,613</text>
+<g><title>4 KiB, ChaCha20-Poly1305 copying 1,631 ns, in place 1,540 ns, 1.06x (1.03 to 1.09)</title>
+<g class="track"><path d="M174.0,588.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,588.0 h492.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-492.6 z" fill="var(--third)"/>
+<path class="whisker" d="M652.8,593.0 H684.5 M652.8,590.0 v6 M684.5,590.0 v6" fill="none"/>
+<text class="num" x="800" y="597.0" text-anchor="end">1,631</text>
 <text class="arrow" x="814.0" y="597.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="597.0" text-anchor="end">1,520</text>
+<text class="num" x="874" y="597.0" text-anchor="end">1,540</text>
 <text class="num speed" x="936" y="597.0" text-anchor="end">1.06×</text>
 </g>
 <text class="row" x="164" y="632.0" text-anchor="end">16 KiB</text>
-<g><title>16 KiB, AES-128-GCM copying 1,546 ns, in place 1,192 ns, 1.30x (1.28 to 1.34)</title>
-<g class="track"><path d="M174.0,610.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,610.0 h350.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-350.4 z" fill="var(--first)"/>
-<path class="whisker" d="M516.8,615.0 H531.0 M516.8,612.0 v6 M531.0,612.0 v6" fill="none"/>
+<g><title>16 KiB, AES-128-GCM copying 1,546 ns, in place 1,193 ns, 1.30x (1.28 to 1.32)</title>
+<g class="track"><path d="M174.0,610.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,610.0 h401.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-401.2 z" fill="var(--first)"/>
+<path class="whisker" d="M570.2,615.0 H583.5 M570.2,612.0 v6 M583.5,612.0 v6" fill="none"/>
 <text class="num" x="800" y="619.0" text-anchor="end">1,546</text>
 <text class="arrow" x="814.0" y="619.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="619.0" text-anchor="end">1,192</text>
+<text class="num" x="874" y="619.0" text-anchor="end">1,193</text>
 <text class="num speed" x="936" y="619.0" text-anchor="end">1.30×</text>
 </g>
-<g><title>16 KiB, AES-256-GCM copying 1,805 ns, in place 1,433 ns, 1.26x (1.24 to 1.29)</title>
-<g class="track"><path d="M174.0,623.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,623.0 h361.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-361.9 z" fill="var(--second)"/>
-<path class="whisker" d="M528.5,628.0 H543.9 M528.5,625.0 v6 M543.9,625.0 v6" fill="none"/>
-<text class="num" x="800" y="632.0" text-anchor="end">1,805</text>
+<g><title>16 KiB, AES-256-GCM copying 1,819 ns, in place 1,470 ns, 1.23x (1.21 to 1.26)</title>
+<g class="track"><path d="M174.0,623.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,623.0 h421.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-421.5 z" fill="var(--second)"/>
+<path class="whisker" d="M588.1,628.0 H605.8 M588.1,625.0 v6 M605.8,625.0 v6" fill="none"/>
+<text class="num" x="800" y="632.0" text-anchor="end">1,819</text>
 <text class="arrow" x="814.0" y="632.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="632.0" text-anchor="end">1,433</text>
-<text class="num speed" x="936" y="632.0" text-anchor="end">1.26×</text>
+<text class="num" x="874" y="632.0" text-anchor="end">1,470</text>
+<text class="num speed" x="936" y="632.0" text-anchor="end">1.23×</text>
 </g>
-<g><title>16 KiB, ChaCha20-Poly1305 copying 5,061 ns, in place 4,680 ns, 1.08x (1.06 to 1.11)</title>
-<g class="track"><path d="M174.0,636.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,636.0 h421.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-421.0 z" fill="var(--third)"/>
-<path class="whisker" d="M585.1,641.0 H607.2 M585.1,638.0 v6 M607.2,638.0 v6" fill="none"/>
-<text class="num" x="800" y="645.0" text-anchor="end">5,061</text>
+<g><title>16 KiB, ChaCha20-Poly1305 copying 5,060 ns, in place 4,707 ns, 1.08x (1.04 to 1.11)</title>
+<g class="track"><path d="M174.0,636.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,636.0 h483.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-483.4 z" fill="var(--third)"/>
+<path class="whisker" d="M646.8,641.0 H675.3 M646.8,638.0 v6 M675.3,638.0 v6" fill="none"/>
+<text class="num" x="800" y="645.0" text-anchor="end">5,060</text>
 <text class="arrow" x="814.0" y="645.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="645.0" text-anchor="end">4,680</text>
+<text class="num" x="874" y="645.0" text-anchor="end">4,707</text>
 <text class="num speed" x="936" y="645.0" text-anchor="end">1.08×</text>
 </g>
 <text class="row" x="164" y="680.0" text-anchor="end">64 KiB, 4 records</text>
-<g><title>64 KiB, 4 records, AES-128-GCM copying 6,834 ns, in place 5,633 ns, 1.21x (1.19 to 1.25)</title>
-<g class="track"><path d="M174.0,658.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--first)"/></g>
-<path d="M174.0,658.0 h375.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-375.8 z" fill="var(--first)"/>
-<path class="whisker" d="M541.3,663.0 H559.2 M541.3,660.0 v6 M559.2,660.0 v6" fill="none"/>
-<text class="num" x="800" y="667.0" text-anchor="end">6,834</text>
+<g><title>64 KiB, 4 records, AES-128-GCM copying 6,898 ns, in place 5,653 ns, 1.21x (1.18 to 1.24)</title>
+<g class="track"><path d="M174.0,658.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--first)"/></g>
+<path d="M174.0,658.0 h428.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-428.8 z" fill="var(--first)"/>
+<path class="whisker" d="M595.7,663.0 H616.8 M595.7,660.0 v6 M616.8,660.0 v6" fill="none"/>
+<text class="num" x="800" y="667.0" text-anchor="end">6,898</text>
 <text class="arrow" x="814.0" y="667.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="667.0" text-anchor="end">5,633</text>
+<text class="num" x="874" y="667.0" text-anchor="end">5,653</text>
 <text class="num speed" x="936" y="667.0" text-anchor="end">1.21×</text>
 </g>
-<g><title>64 KiB, 4 records, AES-256-GCM copying 7,842 ns, in place 6,635 ns, 1.19x (1.16 to 1.22)</title>
-<g class="track"><path d="M174.0,671.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--second)"/></g>
-<path d="M174.0,671.0 h383.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-383.1 z" fill="var(--second)"/>
-<path class="whisker" d="M550.0,676.0 H567.8 M550.0,673.0 v6 M567.8,673.0 v6" fill="none"/>
-<text class="num" x="800" y="680.0" text-anchor="end">7,842</text>
+<g><title>64 KiB, 4 records, AES-256-GCM copying 7,877 ns, in place 6,644 ns, 1.18x (1.16 to 1.21)</title>
+<g class="track"><path d="M174.0,671.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--second)"/></g>
+<path d="M174.0,671.0 h440.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-440.5 z" fill="var(--second)"/>
+<path class="whisker" d="M607.3,676.0 H625.2 M607.3,673.0 v6 M625.2,673.0 v6" fill="none"/>
+<text class="num" x="800" y="680.0" text-anchor="end">7,877</text>
 <text class="arrow" x="814.0" y="680.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="680.0" text-anchor="end">6,635</text>
-<text class="num speed" x="936" y="680.0" text-anchor="end">1.19×</text>
+<text class="num" x="874" y="680.0" text-anchor="end">6,644</text>
+<text class="num speed" x="936" y="680.0" text-anchor="end">1.18×</text>
 </g>
-<g><title>64 KiB, 4 records, ChaCha20-Poly1305 copying 20,968 ns, in place 19,818 ns, 1.06x (1.03 to 1.09)</title>
-<g class="track"><path d="M174.0,684.0 h455.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-455.3 z" fill="var(--third)"/></g>
-<path d="M174.0,684.0 h429.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-429.0 z" fill="var(--third)"/>
-<path class="whisker" d="M595.3,689.0 H617.7 M595.3,686.0 v6 M617.7,686.0 v6" fill="none"/>
-<text class="num" x="800" y="693.0" text-anchor="end">20,968</text>
+<g><title>64 KiB, 4 records, ChaCha20-Poly1305 copying 20,948 ns, in place 19,828 ns, 1.06x (1.03 to 1.08)</title>
+<g class="track"><path d="M174.0,684.0 h520.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-520.8 z" fill="var(--third)"/></g>
+<path d="M174.0,684.0 h493.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-493.0 z" fill="var(--third)"/>
+<path class="whisker" d="M657.2,689.0 H682.1 M657.2,686.0 v6 M682.1,686.0 v6" fill="none"/>
+<text class="num" x="800" y="693.0" text-anchor="end">20,948</text>
 <text class="arrow" x="814.0" y="693.0" text-anchor="middle">→</text>
-<text class="num" x="874" y="693.0" text-anchor="end">19,818</text>
+<text class="num" x="874" y="693.0" text-anchor="end">19,828</text>
 <text class="num speed" x="936" y="693.0" text-anchor="end">1.06×</text>
 </g>
-<line x1="632.3" y1="198" x2="632.3" y2="698" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
-<text class="tick" x="24" y="748">† The two medians order this row's calls one way and the median pair the other: its runs fall into two groups of times.</text>
+<line x1="697.8" y1="198" x2="697.8" y2="698" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
 </svg>
