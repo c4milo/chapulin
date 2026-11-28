@@ -799,7 +799,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -7452,7 +7452,64 @@ san-check:
 	else \
 	  echo "SKIP san host object: $(CC) fails the host test"; \
 	fi
+	$(MAKE) --no-print-directory san-tcp-nonblocking O=$(O)
 	$(MAKE) san-selftest
+
+# The tcp-nonblocking session under the sanitizers, which san-check runs
+# after its other suites. After its handshake such a session opens and
+# seals each record where it lies in the caller's storage
+# (docs/decisions.md 247 and 248), so a byte past a record is the
+# caller's memory, or nobody's. test/tcp_nonblocking_exact_fit_tests.h
+# puts each call's bytes at the end of heap of their exact length, where
+# AddressSanitizer stops at the first byte past them, a read as well as a
+# write. The loop runs every call of the transport on both roles, with a
+# message in parts, a copy of a session and an input that ends (INV-73,
+# INV-74, INV-77, INV-78, INV-79). The second binary is the KEX=pq client
+# under RAND=session. The third is the ROLE=server object alone. The
+# fourth is the TRUST=webpki loop at TX_RECORD=16384, whose records hold
+# 16 KiB each way. Where the compiler passes the host test, three host
+# objects follow: the loop on a host object's vector paths, every AEAD
+# path that opens a record in place under each ch_cfg.cpu value this CPU
+# holds, and the TRUST=webpki loop under the AES-GCM suites, which writes
+# across a key's ceiling. Each binary runs as soon as it is built, so a
+# finding stops the target at the first binary that has it. The target is
+# one of its own, so that a person runs these seven binaries without the
+# rest of the lane. Each line takes its sources from the variable the
+# binary's own rule reads, as san-check's lines do.
+SAN_LOOP_DEFS := -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING
+.PHONY: san-tcp-nonblocking
+san-tcp-nonblocking:
+	@mkdir -p bin/san
+	$(CC) $(SAN_CFLAGS) $(SAN_LOOP_DEFS) $(EXPORTER_DEF) -DCH_KEYLOG -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/tcp_nonblocking_loop_test test/tcp_nonblocking_loop_test.c $(TCP_NONBLOCKING_LOOP_SRCS)
+	@echo "== tcp_nonblocking_loop_test (SAN -O$(O))"; ./bin/san/tcp_nonblocking_loop_test
+	$(CC) $(filter-out $(HOST_RAND_DEF),$(SAN_CFLAGS)) -DCH_RAND_SESSION $(SAN_LOOP_DEFS) -DCH_KEX_PQ $(EXPORTER_DEF) \
+	  -DCH_KEYLOG -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/tcp_nonblocking_loop_session \
+	  test/tcp_nonblocking_loop_test.c $(TCP_NONBLOCKING_LOOP_SRCS)
+	@echo "== tcp_nonblocking_loop_session (SAN -O$(O))"; ./bin/san/tcp_nonblocking_loop_session
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_TRANSPORT_TCP_NONBLOCKING -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/srv_tcp_nonblocking_test test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCKING_SRCS)
+	@echo "== srv_tcp_nonblocking_test (SAN -O$(O))"; ./bin/san/srv_tcp_nonblocking_test
+	$(CC) $(SAN_CFLAGS) $(SAN_LOOP_DEFS) -DCH_TRUST_WEBPKI -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/webpki_loop_tx_record test/webpki_loop_test.c $(WEBPKI_LOOP_SRCS)
+	@echo "== webpki_loop_tx_record (SAN -O$(O))"; ./bin/san/webpki_loop_tx_record
+	@[ -z "$(HOST_TARGET)" ] || $(MAKE) -s --no-print-directory sha512-avx2-unit \
+	  SHA512_AVX2_UNIT_DIR=bin/san SHA512_AVX2_UNIT_CFLAGS='$(SAN_HOST_CFLAGS)' > /dev/null
+	@set -e; if [ -n "$(HOST_TARGET)" ]; then \
+	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DTEST_WIDEMUL_COUNTED $(SAN_LOOP_DEFS) $(EXPORTER_DEF) -DCH_KEYLOG \
+	    -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o bin/san/tcp_nonblocking_loop_host \
+	    test/tcp_nonblocking_loop_test.c $(call san_host_srcs,$(call widemul_counted,$(TCP_NONBLOCKING_LOOP_SRCS))); \
+	  echo "== tcp_nonblocking_loop_host (SAN -O$(O))"; ./bin/san/tcp_nonblocking_loop_host; \
+	  $(CC) $(SAN_HOST_CFLAGS) $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	    -o bin/san/record_in_place_test test/record_in_place_test.c $(call san_host_srcs,$(AES_SUITE_TEST_SRCS)); \
+	  echo "== record_in_place_test (SAN -O$(O))"; ./bin/san/record_in_place_test; \
+	  $(CC) $(SAN_HOST_CFLAGS) $(SAN_LOOP_DEFS) -DCH_TRUST_WEBPKI -DTEST_WEBPKI_TICKET_COUNTED $(HOST_SUITE_DEF) \
+	    -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_loop_aes test/webpki_loop_test.c \
+	    $(call san_host_srcs,$(filter-out src/webpki_ticket.c,$(WEBPKI_LOOP_AES_SRCS))) test/webpki_ticket_count.c; \
+	  echo "== webpki_loop_aes (SAN -O$(O))"; ./bin/san/webpki_loop_aes; \
+	else \
+	  echo "SKIP san-tcp-nonblocking host objects: $(CC) fails the host test"; \
+	fi
 
 # Proves the sanitizer has teeth on every run, not once in a scratch
 # branch: a committed, deliberate out-of-bounds read that must abort.

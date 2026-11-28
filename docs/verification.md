@@ -8852,11 +8852,37 @@ padding and block boundaries of the 128-byte block checked either side.
 
 ### Sanitizers
 
-AddressSanitizer and UndefinedBehaviorSanitizer run over every
-deterministic suite (`make san-check`), with a committed canary proving
-the sanitizer is armed. The lane compiles each suite from the variable
-the suite's own rule reads, which `make check` builds, so a source the
-suite comes to need fails check before it fails the lane (INV-40).
+AddressSanitizer and UndefinedBehaviorSanitizer run over the
+deterministic suites that `make san-check` lists, with a committed
+canary proving the sanitizer is armed. The lane compiles each suite from
+the variable the suite's own rule reads, which `make check` builds, so a
+source the suite comes to need fails check before it fails the lane
+(INV-40).
+
+The lane ends with `make san-tcp-nonblocking`: the `tcp-nonblocking`
+loops, whose sessions open and seal each record in the caller's storage
+(docs/decisions.md 247 and 248). It runs seven binaries:
+
+- `tcp_nonblocking_loop_test`, every call of the transport on both
+  roles;
+- `tcp_nonblocking_loop_session`, the `KEX=pq` client under
+  `RAND=session`;
+- `srv_tcp_nonblocking_test`, the `ROLE=server` object alone;
+- `webpki_loop_tx_record`, the `TRUST=webpki` loop with records of
+  16 KiB;
+- `tcp_nonblocking_loop_host`, the loop on a host object's vector paths;
+- `record_in_place_test`, every AEAD path that opens a record in place
+  under each `ch_cfg.cpu` value the CPU holds;
+- `webpki_loop_aes`, the `TRUST=webpki` loop under the AES-GCM suites.
+
+The last three run where the compiler passes the host test.
+`test/tcp_nonblocking_exact_fit_tests.h` gives each in-place call heap
+buffers of the exact length of its bytes: a whole record, each prefix of
+a record, a message in parts, a failed record, a write of one to three
+records with its side, and the three alert records. AddressSanitizer
+then stops the binary at the first byte a call reads or writes past
+them. A canary after a longer buffer, which the other tests use, shows a
+write alone. The lane does not run the QUIC loops or the blocking loops.
 
 ### Line coverage
 

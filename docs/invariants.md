@@ -1812,6 +1812,11 @@ last `ROLE=server` stub, as the entry said it would.
   lengths on both sides of each kernel's threshold, and requires each
   open with a wrong tag to leave zeros or the ciphertext. The Zig API's
   `loop.zig` runs a client and a server through `read` (docs/zig.md).
+  `make san-check` runs the loops under AddressSanitizer and
+  UndefinedBehaviorSanitizer. There
+  `test/tcp_nonblocking_exact_fit_tests.h` reads each record, each prefix
+  of a record and a failed record from heap of their exact length, so a
+  read or a wipe one byte past the caller's bytes stops the binary.
 - **Violation.** A PR keeps the buffer at connect:
   `inv73-tcp-nonblocking-connect-keeps-handshake-buffer` on the client and
   `inv73-tcp-nonblocking-server-connect-keeps-handshake-buffer` on the
@@ -1886,7 +1891,11 @@ last `ROLE=server` stub, as the entry said it would.
   `SUITE=aesgcm` across an AES-GCM key's ceiling (docs/zig.md).
   `bin/webpki_loop_tx_record` seals a handshake message of two records and
   a byte on the connected server and counts three records of
-  `CH_TX_HANDSHAKE_PT` bytes at most.
+  `CH_TX_HANDSHAKE_PT` bytes at most. `make san-check` runs both loops
+  under AddressSanitizer and UndefinedBehaviorSanitizer. There
+  `test/tcp_nonblocking_exact_fit_tests.h` seals writes of one to three
+  records into heap of the exact length of the records, with a side of
+  one KeyUpdate record.
 - **Violation.** A PR seals the records where the run left them,
   `inv74-seal-skips-the-move`, or without each record's sequence
   number, `inv74-seal-sequence-back-to-front`. A PR seals under the
