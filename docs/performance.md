@@ -726,25 +726,37 @@ two programs link objects that differ in `TRANSPORT` alone, and it writes
 `bench/results-inplace-<os>-<arch>-<compiler>.csv`. `tools/inplace_chart.py` draws each CSV, and
 `make lint-bench-numbers` fails when a chart is not what its CSV draws (INV-76).
 
-![Bars of the in-place read's and write's speed in multiples of the copying calls' on a virtual Intel Xeon, under gcc 14](img/inplace-linux-x86_64-gcc.svg)
+![Bars of the copying calls' times and of the in-place read's and write's times on a virtual Intel Xeon, under gcc 14](img/inplace-linux-x86_64-gcc.svg)
 
-A bar is the in-place call's speed in multiples of the copying call's. A bar past the dashed line at
-1 is a row where the in-place call is faster. The bench connects each session by hand, so the
-chart times no handshake. A read row is the time per record over 64 records. A write row is the
-time per call over 16 calls, and a write of 64 KiB is four records.
+A row draws two times on one scale. The pale bar is the copying call's time, and it ends at the
+dashed line, at 100%. The solid bar is the in-place call's time. So a solid bar that ends before
+the line is a row where the in-place call is faster. Beside its bars a row gives each call's median
+time in ns, and the in-place call's speed in multiples of the copying call's. The bench connects
+each session by hand, so the chart times no handshake. A read row is the time per record over 64
+records. A write row is the time per call over 16 calls, and a write of 64 KiB is four records.
 
-On the virtual Intel Xeon of this chart, one row's figure moved by up to 2.1 times from one run of
-a program to another, in streaks of consecutive runs. So the bench runs the two programs back to back 256
-times, once at each 16-byte stack position of a page. A bar is the median of the 256 ratios, and
-its whisker spans their 25th to 75th percentile.
+On the virtual Intel Xeon of this chart, one row's figure moved by up to 2.5 times from one run of
+a program to another, in streaks of consecutive runs. So the bench runs the two programs back to
+back 256 times, once at each 16-byte stack position of a page. A row's speed is the median of the
+256 ratios. The solid bar is 1 over that speed long, and its whisker spans the ratios' 25th to
+75th percentile.
 
-In place, AES-128-GCM reads run 1.07 to 1.35 times as fast as `ch_read`, and writes 1.12 to 1.30
-times as fast as `ch_write`. AES-256-GCM reads run 1.08 to 1.31 times as fast, and writes 1.03 to
-1.29 times. ChaCha20-Poly1305 reads and writes run 1.01 to 1.10 times as fast. At 16 KiB the
-in-place read saves about the same time with each AEAD, 440 to 472 ns a record. The
-ChaCha20-Poly1305 AEAD takes longer, so that time is a smaller share of its record. The AES-256-GCM
-writes of 100 bytes and 1 KiB spread the most: their pairs' quartiles are 0.84 to 1.12 and 1.08 to
-1.44 times.
+In place, AES-128-GCM reads run 1.08 to 1.36 times as fast as `ch_read`, and writes 1.13 to 1.30
+times as fast as `ch_write`. AES-256-GCM reads run 1.07 to 1.31 times as fast, and writes 1.03 to
+1.29 times. ChaCha20-Poly1305 reads and writes run 1.02 to 1.09 times as fast. At 16 KiB the
+in-place read saves about the same time with each AEAD, 434 to 438 ns a record, and the in-place
+write 354 to 380 ns a call. The ChaCha20-Poly1305 AEAD takes longer, so that time is a smaller
+share of its record.
+
+The AES-256-GCM writes of 100 bytes and 1 KiB spread the most: their pairs' quartiles are 0.83 to
+1.13 and 1.11 to 1.43 times. The chart marks the write of 100 bytes with †. The in-place program's
+median for it, 167 ns, is above the copying program's, 144 ns, and the median pair reads 1.03. With
+`BENCH_BUILD_DIR` set, the bench keeps each run's figures in `rows`. In this chart's run, 159 of
+that row's 256 in-place figures were above 150 ns, with a median of 172 ns. The rest had a median
+of 128 ns. Of its copying figures, 67 were above 160 ns, and the rest had a median of 142 ns. The
+stack position does not pick the group: a second run put other positions in the slower one. What
+picks it is not known. The run of 2026-11-27 on 412b149 read 1.03 for that row too, with quartiles
+of 0.84 to 1.12.
 
 ### arm64 AES-GCM beside OpenSSL
 
