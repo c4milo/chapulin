@@ -24,6 +24,16 @@
 # runner and the count holds every image's instructions. --list names the
 # rows; it runs no kernel, so the runner's own CPU runs it.
 #
+# A row's count can move with the address of its stack. Linux places each
+# process's stack at a random address, in steps of 16 bytes. With that
+# randomization on, rsa_pkcs1_verify_4096 counted 3 instructions more in 17
+# of 240 runs, and such a run failed the nightly of 2026-11-27 with no
+# change to the tree. With it off, that row counted 3 more at 12 of the 256
+# positions of a page, and under gcc 14 rsa_pss_sign_3072 counted 84 fewer
+# at every second position. So each row runs with address randomization
+# off (setarch -R) and an environment of its own (env -i), which put its
+# stack at one address in every run (docs/decisions.md 235).
+#
 # SDE shows what the instructions are, not how long they take, so the
 # counts hold the work of a kernel and nothing of its timing. Skips
 # without SDE64, the path of sde64.
@@ -48,6 +58,11 @@ RECORDS=(record_kernels:0x1f record_ifma:0x11f record_avx512:0x31f)
 PRIMITIVE_GROUPS=(hash cipher aead verify secret_key)
 RECORD_GROUPS=(aes128gcm aes256gcm chacha20poly1305)
 JOBS=$(nproc)
+SETARCH=$(command -v setarch || true)
+if [ -z "$SETARCH" ]; then
+    echo "FAIL SDE insn count: no setarch, which holds each row's stack at one address" >&2
+    exit 1
+fi
 
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
@@ -60,7 +75,8 @@ BENCH_BUILD_DIR="$W/record" RECORD_EXTRA_FLAGS="-DBENCH_SDE" bench/record.sh --b
 count_row() { # $1 = label; the rest = the program and its arguments before the groups
     local label=$1 out
     shift
-    out=$("$SDE64" "$SDE_CPU" -icount -start_ssc_mark 111 -stop_ssc_mark 222 -- "$@" 2>&1) || {
+    out=$(env -i "$SETARCH" -R "$SDE64" "$SDE_CPU" -icount -start_ssc_mark 111 \
+        -stop_ssc_mark 222 -- "$@" 2>&1) || {
         echo "FAIL SDE insn count: $* failed at $label" >&2
         printf '%s\n' "$out" | tail -20 >&2
         return 1

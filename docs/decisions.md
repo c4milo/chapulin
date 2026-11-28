@@ -19935,6 +19935,42 @@ does nothing more.
     ruled on 2026-11-17 that the gate stays exact: a commit that moves a row records the fresh
     count and says why, and a real rise of a few instructions still fails.
 
+    Addendum, 2026-11-28. Nightly run 46051741807 failed `insn-sde` on 50588c3 with no change to
+    the code it counts: `rsa_pkcs1_verify_4096/0` under 0xd3f read 197,050 where the file held
+    197,047. The next nightly on the same commit, run 46140942362, read 197,047. A row's count
+    under SDE can move with the address of its stack, and Linux places each process's stack at a
+    random address, in steps of 16 bytes.
+
+    - **What was measured.** Under gcc 14 and the pinned SDE, that row read 208,814 in 17 of 240
+      runs and 208,811 in the others. With address randomization off (`setarch -R`) it read one
+      count in each of 12 runs at one address. With the stack moved 16 bytes a step, it read
+      208,814 at 12 of the 256 positions of a page, in three groups of four positions, 640 bytes
+      apart. `rsa_pss_sign_3072/0` read 7,281,832 at every second position and 7,281,916 at the
+      others.
+    - **Where the 3 are.** SDE's trace of each instruction (`-debugtrace`) lists the same
+      instructions at a position of either count, the program's and glibc's. So neither ran more
+      code, and the 3 are in SDE's count of the same instructions. That row clears one array of
+      512 bytes on its stack with `rep stosq`, which gcc wrote, and the trace lists it once for
+      each of its 64 steps. No test here shows that this instruction holds the 3.
+    - **The change.** `bench/insn-sde.sh` runs each row under `env -i setarch -R`, so a row's
+      stack is at one address in every run. Two runs of the script then wrote the same two
+      files. Two runs of the script before the change each differed from them in one cell of 653.
+    - **What it does not hold.** The address is the runner's. A kernel, a glibc or an SDE that
+      moves a process's first stack address by 16 bytes can move a row once, and the commit that
+      follows records it, as the addendum above rules. The recorded files hold counts from runs
+      with randomization on, so the first nightly after this change can read a cell at its other
+      count.
+
+    Rejected:
+
+    - **The least of a row's counts at several addresses.** `rsa_pss_sign_3072/0` counts fewer at
+      half of the positions and `rsa_pkcs1_verify_4096/0` more at 12 of 256, so the least is no
+      more the row's count than the first is.
+    - **The program's own code alone, as `tools/callgrind-own.py` counts.** SDE's `-icount` gives
+      one count for a thread and none for an image, and the trace shows that glibc's instructions
+      did not move.
+    - **A tolerance of a few instructions.** The gate stays exact.
+
 236. **No wipe of the stack below follows a SHA-3 call on the public stream of a matrix entry.**
     Decision 219 wipes 1,024 bytes of the stack below each SHA-3 call that ran the permutation,
     in an object that runs `keccak_f1600_plain`. The instruction gate of decision 235 showed what
