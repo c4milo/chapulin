@@ -20801,10 +20801,11 @@ does nothing more.
     - **What it costs.** One pointer a session: 8 bytes in an x86-64 object, where
       `sizeof(ch_tcp)` goes from 1,648 to 1,656 in the default client's build and from 3,024 to
       3,032 in a build of both roles. Each init call makes one store more, and each call that
-      checks makes one load and one compare. Counted under callgrind as `insn-gate-host` counts
-      them, with gcc 14 on x86-64: each of the 6 handshake rows rises by 2 to 6 instructions,
-      of 3.6 million or more, and each of the 58 rows of primitives and the 179 record rows
-      runs the same number.
+      checks makes one load and one compare. CI's `insn-gate-host` counted the handshakes of
+      8c78a0b under gcc 15.2 (run 46191173886). On x86-64 each classic handshake rises by 6
+      instructions and each hybrid one by 2. On arm64 each rises by 10. The smallest handshake
+      runs 1.8 million instructions. Each row of primitives and each record row, 179 on
+      x86-64 and 163 on arm64, runs the same number.
     - **The checks.** `test/tcp_nonblocking_address_tests.h` copies each end of a connected
       pair. Each call above must refuse the copy with nothing written, and the session it was
       copied from must still read and seal. `proof/tcp_read_harness.c` and
