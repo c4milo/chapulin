@@ -678,8 +678,12 @@ tcp_seal_rest 155
 # container with the pinned cbmc: 32.0% (57/178). It reaches every
 # location of hspost_seal_key_update and key_update_sealed but the
 # CH_ASSERT arms. The rest of handshake_post.c is in its goto model and
-# off the call's path.
-key_update_seal 57
+# off the call's path. That count was wrong. Nightly run 46051741807 on
+# 50588c3 read 31.2% (55/176) and failed the floor, and the pinned cbmc
+# on amd64 Linux reads 55 of 176 at 9fe0ca1, the commit that added the
+# harness, and at 50588c3. The 20 locations of the two functions are
+# reached but their two CH_ASSERT arms, as the first note says.
+key_update_seal 55
 # The three srv_out floors were taken on 2026-10-31, measured by
 # proof/coverage.py in the pinned amd64 container: srv_out 90.7%
 # (165/182), srv_out_nonblocking 90.2% (174/193) and srv_out_quic 85.5%
