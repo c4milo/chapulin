@@ -53,9 +53,11 @@
 // own direction with ch_close_out, which writes this side's close_notify
 // into the caller's storage as one record and leaves the session
 // CH_ST_CLOSED, whichever side closed first. ch_tcp_close after it is
-// safe. A KeyUpdate whose sender asked for an answer gets it from the next
-// ch_seal_in_place, before that call's data (RFC 9846 §4.7.3,
-// docs/decisions.md 138).
+// safe. When the caller's transport ends, the caller calls ch_close_in,
+// which fails a session whose peer sent no close_notify (below,
+// docs/decisions.md 252). A KeyUpdate whose sender asked for an answer
+// gets it from the next ch_seal_in_place, before that call's data (RFC
+// 9846 §4.7.3, docs/decisions.md 138).
 //
 // Result codes match quic.h's meanings. CH_OK means the call did what it
 // says. CH_EINVAL from ch_tcp_init means it refused the configuration,
@@ -71,12 +73,13 @@
 //
 // A session answers at one address. ch_tcp_init and ch_srv_tcp_init
 // record where the session is, and ch_read_in_place, ch_seal_in_place,
-// ch_close_out and ch_fail_out return CH_EINVAL for a connected session at
-// any other address, with nothing written and nothing changed. A copy of
-// a session holds the write key and its sequence number, so a seal from
-// the copy and a seal from the session would use one nonce twice
-// (docs/decisions.md 251). So a caller does not move or copy a session
-// after its init call. ch_tcp_close wipes a copy as it wipes any session.
+// ch_close_out, ch_fail_out and ch_close_in return CH_EINVAL for a
+// connected session at any other address, with nothing written and
+// nothing changed. A copy of a session holds the write key and its
+// sequence number, so a seal from the copy and a seal from the session
+// would use one nonce twice (docs/decisions.md 251). So a caller does not
+// move or copy a session after its init call. ch_tcp_close wipes a copy
+// as it wipes any session.
 //
 // The call that fails emits its failure's alert the way it emits its
 // other records. ch_tcp_in stages it as one record, which ch_tcp_out
@@ -372,6 +375,35 @@ int CH_MUST_USE ch_close_out(ch_tls *t, uint8_t *out, size_t cap, size_t *out_le
 // KeyUpdate first, as ch_close_out writes none (docs/decisions.md 164).
 int CH_MUST_USE ch_fail_out(ch_tls *t, uint8_t description, uint8_t *out, size_t cap,
                             size_t *out_len);
+
+// Tells the session that the caller's transport ended: its read of the
+// socket answered 0 bytes. The session reads no socket, so it learns the
+// end from this call alone, and the caller makes it once for a connection
+// whose input ends.
+//
+// A peer that ends its data sends close_notify first (RFC 9846 §6.1,
+// rfc9846.txt:3857-3858). After an end with none, the receiver cannot
+// know that it has all the data the peer sent (rfc9846.txt:3853-3855):
+// somebody may have cut the connection. So:
+//   - CH_OK when a ch_read_in_place read the peer's close_notify before
+//     this call, or this side closed with ch_close_out. The call writes
+//     no record and changes nothing, so a session whose peer closed still
+//     seals.
+//   - CH_EIO otherwise, and the session fails as any failure fails it. The
+//     call seals decode_error into out, one record of
+//     CH_ALERT_RECORD_LEN bytes that *out_len counts, records it for
+//     ch_alert_sent, wipes every key and the bytes of a message in parts,
+//     and leaves the session CH_ST_FAILED. *out_len is 0 when the write
+//     key had no sequence number left. The caller sends the record when
+//     its transport still takes bytes, and tells its application that the
+//     data may not be all the peer sent.
+//   - CH_EINVAL for a NULL out or out_len, a cap below
+//     CH_ALERT_RECORD_LEN, or a connected session at another address than
+//     its init call recorded (above), and CH_EPROTO on a session whose
+//     handshake still runs or that failed. Neither changes the session or
+//     writes out, and CH_EINVAL writes no *out_len either; every other
+//     answer writes it.
+int CH_MUST_USE ch_close_in(ch_tls *t, uint8_t *out, size_t cap, size_t *out_len);
 
 #endif // CH_TRANSPORT_TCP_NONBLOCKING
 #endif

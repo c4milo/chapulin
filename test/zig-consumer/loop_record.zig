@@ -418,6 +418,15 @@ fn callerFails() !void {
     var short: [tcp.alert_record_len - 1]u8 = undefined;
     try check(client.fail(.decode_error, &short) == error.Invalid and client.state() == .connected and client.alert_sent() == null, "fail into a short output changed the session");
     try check(client.end(&short) == error.Invalid and client.state() == .connected, "end into a short output changed the session");
+    try check(client.input_end(&short) == error.Invalid and client.state() == .connected, "input_end into a short reply changed the session");
+    // The input ends with no close_notify from the server: the client fails
+    // with decode_error in its reply, and the server reads that alert.
+    try check(client.input_end(to_server.free()) == error.Io and client.state() == .failed, "an input that ended with no close_notify did not fail the session");
+    try check(client.reply_len() == tcp.alert_record_len and client.alert_sent() == .decode_error, "the cut input's alert is not decode_error in reply");
+    to_server.push(client.reply_len());
+    try check(server.read(to_server.pending(), &reply) == error.Proto and server.alert_received() == .decode_error, "the server did not read the client's decode_error");
+    client.close();
+    server.close();
 }
 
 fn failureAlerts() !void {

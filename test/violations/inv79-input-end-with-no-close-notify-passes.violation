@@ -1,0 +1,12 @@
+invariant: INV-79
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: ch_close_in answers CH_OK for an input that ended with no
+  close_notify, so a stream that somebody cut reads as a whole one (RFC
+  9846 §6.1).
+
+--- old
+    (void)tlsi_fail_into(t, ALERT_DECODE_ERROR, out, out_len);
+    return CH_EIO;
+--- new
+    return CH_OK;

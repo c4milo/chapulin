@@ -672,6 +672,13 @@ tcp_nonblocking_in 253
 tcp_read 462
 tcp_read_parts 503
 tcp_read_joined 506
+# tcp_close_in took its floor on 2026-11-28, measured by `python3 -u
+# proof/coverage.py --reach --only tcp_close_in` in an amd64 Linux
+# container with the pinned cbmc: 21.0% (144/687). It reaches every
+# location of tls_close_in but its CH_ASSERT arm. The read's functions
+# are in its goto model and off the call's path, with the stubs they
+# call.
+tcp_close_in 144
 # tcp_seal, tcp_seal_suite and tcp_seal_rest took their floors on
 # 2026-11-27, measured by `python3 -u proof/coverage.py --reach --only
 # <name>` in an amd64 Linux container with the pinned cbmc: 78.9%

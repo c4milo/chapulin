@@ -365,4 +365,30 @@ int tls_read_in_place(ch_tls_priv *t, uint8_t *p, size_t n, uint8_t *reply, size
     return rc;
 }
 
+// tcp_nonblocking.h states the contract. The caller's transport ended. A
+// peer that ends its data sends a close_notify first (RFC 9846 §6.1,
+// rfc9846.txt:3857-3858), and after an end with none the receiver cannot
+// know that it has all the data the peer sent (rfc9846.txt:3853-3855). So
+// the session fails, as the blocking transport's ch_read fails one whose
+// recv ends: CH_EIO, with the decode_error io.c's reader starts with
+// (tls.c, dispatch_one_record).
+int tls_close_in(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len) {
+    CH_ASSERT(t->state <= CH_ST_FAILED); // the guard ch_read_in_place states
+    if (out == NULL || out_len == NULL || cap < CH_ALERT_RECORD_LEN) {
+        return CH_EINVAL;
+    }
+    if (t->state == CH_ST_CONNECTED && t->self != t) {
+        return CH_EINVAL; // a copy of a session seals nothing (session.h)
+    }
+    *out_len = 0;
+    if (t->state != CH_ST_CONNECTED && t->state != CH_ST_CLOSED) {
+        return CH_EPROTO;
+    }
+    if (t->state == CH_ST_CLOSED || t->read_closed) {
+        return CH_OK; // the peer's close_notify came first, or this side closed
+    }
+    (void)tlsi_fail_into(t, ALERT_DECODE_ERROR, out, out_len);
+    return CH_EIO;
+}
+
 #endif // CH_TRANSPORT_TCP_NONBLOCKING

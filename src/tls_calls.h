@@ -30,6 +30,7 @@ int tls_read_in_place(ch_tls_priv *t, uint8_t *p, size_t n, uint8_t *reply, size
 int tls_seal_in_place(ch_tls_priv *t, uint8_t *buf, size_t cap, size_t n, uint8_t *side,
                       size_t side_cap, ch_seal_result *result);
 int tls_close_out(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len);
+int tls_close_in(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len);
 int tls_fail_out(ch_tls_priv *t, uint8_t description, uint8_t *out, size_t cap, size_t *out_len);
 #endif
 size_t tls_writable_len(const ch_tls_priv *t, size_t cap);

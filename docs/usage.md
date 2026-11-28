@@ -436,6 +436,13 @@ docs/decisions.md 247 and 248):
   `out` and closes the session, and `ch_fail_out(&tls, description, out,
   cap, &out_len)` writes a fatal alert there and fails it. Send that
   record after every record you sealed before the call.
+- `ch_close_in(&tls, out, cap, &out_len)` tells the session that your
+  socket's input ended. Call it once, when your read answers 0 bytes.
+  `CH_OK` says the peer sent its close_notify first, or you closed.
+  `CH_EIO` says the input ended with no close_notify, which may be a
+  connection that somebody cut (RFC 9846 §6.1): the session failed, and
+  `out` holds its alert. Report that end as an error, and not as the end
+  of the peer's data (docs/decisions.md 252).
 - Do not copy or move a session after its init call. A session holds its
   write key and the sequence number of its next record, so a seal from a
   copy would use a nonce a second time. The session records its address

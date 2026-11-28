@@ -780,6 +780,13 @@ class Session {
     Status fail_out(uint8_t description, Bytes out, size_t &out_len) {
         return static_cast<Status>(ch_fail_out(&tls_, description, out.data, out.size, &out_len));
     }
+
+    // Forwards ch_close_in: the caller's transport ended. CH_EIO, with
+    // decode_error written into out, when the peer sent no close_notify
+    // (tcp_nonblocking.h).
+    Status close_in(Bytes out, size_t &out_len) {
+        return static_cast<Status>(ch_close_in(&tls_, out.data, out.size, &out_len));
+    }
 #else
     // Sends this side's close_notify under live keys and wipes; safe to
     // call more than once, and the destructor calls it too. A read that

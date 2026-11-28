@@ -235,7 +235,11 @@ static void any_session(void) {
     t.cfg.buf_len = nondet_size_t();
     // The session's own address, or another one (session.h, self).
     t.self = (nondet_u8() & 1) ? (const void *)&t : (const void *)&res;
-#ifdef CH_PROOF_READ_HELD
+#if defined(CH_PROOF_CLOSE_IN)
+    // Either a message in tx or the rest of a ticket to read past.
+    t.held_fill = nondet_size_t();
+    t.skip_left = t.held_fill == 0 ? nondet_size_t() : 0;
+#elif defined(CH_PROOF_READ_HELD)
     t.held_fill = nondet_size_t();
     __CPROVER_assume(t.held_fill > 0);
 #else
@@ -262,6 +266,73 @@ static void any_session(void) {
     held_byte = t.tx[held_k];
 }
 
+#ifdef CH_PROOF_CLOSE_IN
+// tls_close_in, the body of ch_close_in, over the session main made
+// (proof/tcp_close_in_harness.c).
+static void check_close_in(uint8_t state) {
+    size_t cap = nondet_size_t();
+    __CPROVER_assume(cap <= CH_PROOF_REPLY);
+    uint8_t *to = NULL;
+    if (nondet_u8() & 1) {
+        to = out + ((nondet_u8() & 1) ? 0 : sizeof out - cap);
+    }
+    // A length no answer writes.
+    size_t out_len = CH_ALERT_RECORD_LEN + 1;
+    size_t *len = (nondet_u8() & 1) ? NULL : &out_len;
+    reply_base = to;
+    uint8_t read_closed = t.read_closed;
+    int own = t.self == (const void *)&t;
+    int given = to != NULL && len != NULL && cap >= CH_ALERT_RECORD_LEN;
+
+    int rc = tls_close_in(&t, to, cap, len);
+
+    __CPROVER_assert(rc == CH_OK || rc == CH_EIO || rc == CH_EINVAL || rc == CH_EPROTO,
+                     "close in: a code its header lists");
+    if (rc == CH_EINVAL) {
+        __CPROVER_assert(!given || (state == CH_ST_CONNECTED && !own),
+                         "close in: CH_EINVAL for the refusals on entry alone");
+        __CPROVER_assert(out_len == CH_ALERT_RECORD_LEN + 1,
+                         "close in: CH_EINVAL writes no length");
+    }
+    if (rc == CH_EPROTO) {
+        __CPROVER_assert(given && state != CH_ST_CONNECTED && state != CH_ST_CLOSED && out_len == 0,
+                         "close in: CH_EPROTO off a session that is connected or closed");
+    }
+    if (rc == CH_OK) {
+        __CPROVER_assert(
+            given && out_len == 0 &&
+                (state == CH_ST_CLOSED || (state == CH_ST_CONNECTED && read_closed)),
+            "close in: CH_OK after the peer's close_notify or this side's close alone");
+    }
+    if (rc != CH_EIO) {
+        __CPROVER_assert(t.state == state && t.held_fill == fill_before &&
+                             t.skip_left == skip_before && seal_count == 0,
+                         "close in: every answer but CH_EIO changes nothing");
+        return;
+    }
+    __CPROVER_assert(given && own && state == CH_ST_CONNECTED && read_closed == 0,
+                     "close in: CH_EIO for an end with no close_notify alone");
+    __CPROVER_assert(t.state == CH_ST_FAILED && t.keys == 0 && t.held_fill == 0 && t.skip_left == 0,
+                     "close in: the failure leaves the session dead, with no message in parts");
+    __CPROVER_assert(t.rd_secret[secret_k] == 0 && t.wr_secret[secret_k] == 0 &&
+                         t.res_master[secret_k] == 0,
+                     "close in: and holding no secret (INV-17)");
+    if (fill_before > 0) {
+        __CPROVER_assert(t.tx[held_k] == 0, "close in: the bytes tx held are wiped");
+    }
+    __CPROVER_assert(out_len == 0 || out_len == CH_ALERT_RECORD_LEN,
+                     "close in: one alert record or nothing");
+    if (t.alert_received != 0) {
+        __CPROVER_assert(seal_count == 0 && out_len == 0,
+                         "close in: no alert after the peer's fatal alert (RFC 9846 §6.2)");
+    } else {
+        __CPROVER_assert(seal_count == 1 && sealed_alert == ALERT_DECODE_ERROR &&
+                             t.alert_sent == ALERT_DECODE_ERROR,
+                         "close in: decode_error sealed, and alert_sent names it");
+    }
+}
+#endif
+
 int main(void) {
     any_session();
     uint8_t state = t.state;
@@ -269,6 +340,10 @@ int main(void) {
     // The rest of the state session.h states.
     int held_ok = held_state_ok(&t);
     __CPROVER_assume(held_ok);
+#ifdef CH_PROOF_CLOSE_IN
+    check_close_in(state);
+    return 0;
+#endif
     uint8_t limit_sent = t.limit_sent;
 
     size_t n = nondet_size_t();

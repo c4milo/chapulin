@@ -1,0 +1,12 @@
+invariant: INV-79
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: ch_close_in reports the cut with CH_EIO and leaves the session
+  connected with its keys, so the session goes on after an end that its
+  peer did not announce (INV-13, INV-17).
+
+--- old
+    (void)tlsi_fail_into(t, ALERT_DECODE_ERROR, out, out_len);
+    return CH_EIO;
+--- new
+    return CH_EIO;

@@ -1,0 +1,15 @@
+invariant: INV-79
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: ch_close_in fails a session whose peer sent its close_notify
+  first, so a connection that ended as RFC 9846 §6.1 asks reads as an
+  error and the side that still seals loses its keys.
+
+--- old
+    if (t->state == CH_ST_CLOSED || t->read_closed) {
+        return CH_OK; // the peer's close_notify came first, or this side closed
+    }
+--- new
+    if (t->state == CH_ST_CLOSED) {
+        return CH_OK;
+    }

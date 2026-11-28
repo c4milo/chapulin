@@ -3567,8 +3567,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   unconstrained. The stub of `rec_open` opens any body of 1 byte or more,
   so a plaintext of 8 bytes holds what a header in parts lacks, a byte of
   its body and a rest of 4 bytes. `tx` is the build's whole array, 622
-  bytes. 14 s and 0.11 GB of `tcp_read`, 383 s and 0.54 GB of
-  `tcp_read_parts`, and 942 s and 0.70 GB of `tcp_read_joined`, on a
+  bytes. 14 s and 0.11 GB of `tcp_read`, 272 s and 0.59 GB of
+  `tcp_read_parts`, and 876 s and 0.60 GB of `tcp_read_joined`, on a
   4-core amd64 host beside other work.
 - **Not proved:** `rec_open`, `rec_seal`, `hspost_handle`, `hspost_part`
   and `hsr_refuse_alert` are contract stubs, and `ct_wipe` writes its
@@ -3580,6 +3580,35 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `bin/record_in_place_test` holds each AEAD path's open in place. The
   session's layout is the default client build's; a server role differs
   only in the struct's layout.
+
+#### tcp_close_in
+
+- **Harness:** `tcp_close_in` (fast)
+- **Build:** the client, `TRANSPORT=tcp-nonblocking`.
+- **Proves:** `ch_close_in` (`tcp_read.c`), with `session.c`'s
+  `tlsi_fail_into`, `tlsi_seal_alert` and `tlsi_wipe` real, is memory safe
+  and free of UB over any session, with a message in parts or none, at its
+  own address or another, an out and an out_len that may each be NULL, and
+  any cap. Also:
+  - `CH_OK`, with a length of 0 and nothing changed, on a closed session
+    and on a connected one that read the peer's close_notify, and on no
+    other;
+  - `CH_EIO` on a connected session at its own address that read no
+    close_notify, and on no other. The session is dead and holds no secret
+    and no message in parts, with the bytes `tx` held wiped, and
+    decode_error is sealed into out as one alert record, or nothing after
+    the peer's fatal alert or at the last sequence number (INV-79);
+  - `CH_EINVAL` for a NULL out or out_len, a short cap, or a connected
+    session at another address, with no length written (INV-78), and
+    `CH_EPROTO` on every other state, with a length of 0. Neither changes
+    the session.
+- **Bound:** `tx` is the build's whole array, and `held_fill` takes every
+  value. 1581 properties, 2 s and 0.05 GB on a 4-core amd64 host.
+- **Not proved:** `rec_seal` and `ct_wipe` are the stubs of
+  [tcp_read](#tcp_read-tcp_read_parts-and-tcp_read_joined). The caller's
+  part rests on the caller: chapulin cannot see a socket end, and
+  `bin/tcp_nonblocking_loop_test` holds what the call answers after each
+  kind of end.
 
 #### tcp_seal, tcp_seal_suite and tcp_seal_rest
 

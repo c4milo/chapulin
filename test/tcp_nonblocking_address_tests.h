@@ -52,6 +52,7 @@ static void address_copy_refuses(ch_tcp_priv *copy, uint8_t *wire, size_t wire_l
     CHECK(ch_close_out(tls_public(&copy->t), out, sizeof out, &out_len) == CH_EINVAL);
     CHECK(ch_fail_out(tls_public(&copy->t), ALERT_INTERNAL_ERROR, out, sizeof out, &out_len) ==
           CH_EINVAL);
+    CHECK(ch_close_in(tls_public(&copy->t), out, sizeof out, &out_len) == CH_EINVAL);
     CHECK(out_len == ADDRESS_MARK && out[0] == ADDRESS_MARK);
 
     CHECK(ch_tcp_state(tcp_public(copy)) == CH_ST_CONNECTED);

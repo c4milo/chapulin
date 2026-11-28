@@ -20785,8 +20785,8 @@ does nothing more.
     - **The field.** `ch_tls.self` holds the session's own address. `ch_tcp_init` and
       `ch_srv_tcp_init` write it. It sits under `CH_TRANSPORT_TCP_NONBLOCKING`, so no other
       transport's session changes.
-    - **The calls that check.** `ch_read_in_place`, `ch_seal_in_place`, `ch_close_out` and
-      `ch_fail_out`: each call that opens or seals under a
+    - **The calls that check.** `ch_read_in_place`, `ch_seal_in_place`, `ch_close_out`,
+      `ch_fail_out` and `ch_close_in` (entry 252): each call that opens or seals under a
       connected session's keys. At another address each returns `CH_EINVAL`, writes nothing
       and changes nothing, as every refusal on entry does (INV-13). The handshake's calls do
       not check. A copy made while the handshake runs holds the first session's address, so
@@ -20821,3 +20821,44 @@ does nothing more.
     - **A count of seals kept outside the session**, which would also refuse a session set
       back. chapulin has no storage outside the session, and the caller that set the session
       back would hold that count too.
+
+252. **`ch_close_in` tells a tcp-nonblocking session that its input ended.** The session reads
+    no socket (entry 247), so it cannot see the transport end. RFC 9846 §6.1 has the
+    close_notify alert tell the end of the peer's data from a connection that somebody cut.
+    Before this entry each caller kept that rule itself: when its socket reported the end, it
+    asked `ch_read_closed`, and took an end with no close_notify as an error. A caller that
+    did not ask took a cut stream for a whole one. Camilo ruled on 2026-11-28 to give the rule
+    one call.
+
+    - **The call.** `ch_close_in(t, out, cap, out_len)`. The caller makes it once, when its
+      transport reports the end of its input. It returns `CH_OK` and writes no record when the
+      peer's close_notify arrived first, or when this side closed with `ch_close_out`. Else it
+      fails the session as any failure does: it seals decode_error into `out`, wipes every
+      key, and returns `CH_EIO`. Those are the code and the alert of the blocking transport's
+      `ch_read` when its `recv` ends.
+    - **A message in parts.** An input that ends inside a post-handshake message (entry 250)
+      ends with no close_notify, so the call fails the session, and the wipe takes the bytes
+      `tx` held.
+    - **The refusals.** `CH_EINVAL` for a NULL `out` or `out_len`, a `cap` below
+      `CH_ALERT_RECORD_LEN`, or a connected session at another address (entry 251). `CH_EPROTO` on a
+      session whose handshake still runs or that failed. Neither changes the session.
+    - **What stays the caller's.** The caller makes the call. chapulin cannot see the socket,
+      so a caller that never tells the session takes a cut stream for a whole one, as before.
+      The rule is now one call whose result the caller passes on, where it was a question the
+      caller had to know to ask.
+    - **What it costs.** No call that reads or seals changes. Counted under callgrind as
+      `insn-gate-host` counts them, with gcc 14 on x86-64: each of the 64 rows of primitives
+      and handshakes and each of the 179 record rows runs the same number of instructions as
+      before this entry.
+    - **The checks.** `test/tcp_nonblocking_input_end_tests.h` ends the input of each side
+      with no close_notify, after data and inside a message in parts, and the peer must read
+      the decode_error. It ends the input after the peer's close_notify and after this side's,
+      and requires `CH_OK` with no byte written. `proof/tcp_close_in_harness.c` proves the
+      call. INV-79 names the mutants.
+
+    Rejected:
+
+    - **An n of 0 to `ch_read_in_place` as the end.** A completion loop calls with no bytes
+      when a read completes empty, and that call answers `CH_TCP_AGAIN` today.
+    - **The rule alone.** Each wrapper stated it in its own words, and no check held a wrapper
+      that left it out.

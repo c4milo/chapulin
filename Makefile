@@ -799,7 +799,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -1084,7 +1084,7 @@ TRANSPORT_ADD := src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame
                  src/tcp_read.c src/tcp_seal.c
 PUBLIC_TRANSPORT := ch_tcp_init ch_tcp_in ch_tcp_out ch_tcp_state ch_tcp_tls ch_tcp_close \
                     ch_tcp_whole_len ch_read_in_place ch_seal_in_place ch_writable_len ch_close_out ch_fail_out \
-                    ch_ticket_obfuscated_age \
+                    ch_close_in ch_ticket_obfuscated_age \
                     ch_alert_sent ch_alert_received
 else ifeq ($(TRANSPORT),tcp-blocking)
 TRANSPORT_DEF :=
@@ -1210,8 +1210,8 @@ ROLE_ADD    := $(filter-out src/srv_handshake.c,$(ROLE_ADD)) src/srv_tcp_nonbloc
 # not ch_srv_accept, which is the blocking one.
 PUBLIC_ROLE := ch_srv_tcp_init ch_srv_tcp_in ch_srv_check \
                ch_tcp_state ch_tcp_tls ch_tcp_close ch_tcp_whole_len \
-               ch_read_in_place ch_seal_in_place ch_writable_len ch_close_out ch_fail_out ch_alert_sent \
-               ch_alert_received
+               ch_read_in_place ch_seal_in_place ch_writable_len ch_close_out ch_fail_out ch_close_in \
+               ch_alert_sent ch_alert_received
 else
 PUBLIC_ROLE := ch_srv_accept ch_srv_check ch_read ch_write ch_write_parts ch_writable_len ch_close ch_fail \
                ch_alert_sent ch_alert_received
@@ -2852,7 +2852,7 @@ LIB_HOOKS = ch_assert_fail $(if $(filter extern,$(RAND)),ch_rand_bytes) \
 DECLARES_tls.h := ch_connect ch_read ch_write ch_write_parts ch_writable_len ch_close ch_fail ch_export
 DECLARES_tcp_nonblocking.h := ch_tcp_init ch_tcp_in ch_tcp_out ch_tcp_state ch_tcp_tls \
                               ch_tcp_close ch_tcp_whole_len ch_read_in_place ch_seal_in_place \
-                              ch_close_out ch_fail_out
+                              ch_close_out ch_fail_out ch_close_in
 DECLARES_quic.h := ch_quic_init ch_quic_initial_keys ch_quic_crypto_in ch_quic_crypto_out \
                    ch_quic_switch_version ch_quic_negotiated_version ch_quic_seal \
                    ch_quic_seal_close ch_quic_open ch_quic_retry_ok ch_quic_key_update \

@@ -1978,7 +1978,7 @@ last `ROLE=server` stub, as the entry said it would.
 
 - **Claim.** A session of `TRANSPORT=tcp-nonblocking` holds the address
   its init call wrote, and `ch_read_in_place`, `ch_seal_in_place`,
-  `ch_close_out` and `ch_fail_out` refuse a connected
+  `ch_close_out`, `ch_fail_out` and `ch_close_in` refuse a connected
   session at any other address with `CH_EINVAL`, with no byte written and
   no field changed. So a copy of a session seals no record: the copy holds
   the write key and its sequence number, and a seal from it would use a
@@ -1987,8 +1987,8 @@ last `ROLE=server` stub, as the entry said it would.
   (docs/decisions.md 251).
 - **Mechanism.** `session.h` states `self`. `tcp_init` in
   `tcp_nonblocking.c` and `srv_tcp_init` in `srv_tcp_nonblocking.c` write
-  it after they copy the configuration. `tls_read_in_place` in
-  `tcp_read.c`, and `seal_refusal`, `tls_close_out` and
+  it after they copy the configuration. `tls_read_in_place` and
+  `tls_close_in` in `tcp_read.c`, and `seal_refusal`, `tls_close_out` and
   `tls_fail_out` in `tcp_seal.c`, compare it with the session's address
   before they read a key.
 - **Check.** `bin/tcp_nonblocking_loop_test` and its two other builds run
@@ -2007,8 +2007,38 @@ last `ROLE=server` stub, as the entry said it would.
   `inv78-fail-answers-at-another-address`. A PR leaves `self` unwritten in
   a client's init, `inv78-client-init-writes-no-address`, or in a
   server's, `inv78-server-init-writes-no-address`, and then no session
-  reads. `bin/tcp_nonblocking_loop_test` catches each.
+  reads. A PR drops the check from the end of the input,
+  `inv78-input-end-answers-at-another-address`.
+  `bin/tcp_nonblocking_loop_test` catches each.
 - See [decisions: Engineering](decisions.md#engineering), entry 251.
+
+### INV-79 — a tcp-nonblocking session whose input ends with no close_notify fails
+
+- **Claim.** `ch_close_in` is the caller's word that its transport ended.
+  On a connected session that read no close_notify it fails the session:
+  `CH_EIO`, decode_error sealed into the caller's `out`, every key wiped,
+  and the bytes of a message in parts with them. After the peer's
+  close_notify, or after this side's `ch_close_out`, it returns `CH_OK`
+  and writes nothing, and the session stays as it was. So an end of input
+  that the peer did not announce never reads as the end of the peer's data
+  (RFC 9846 §6.1, docs/decisions.md 252). The claim holds for a caller
+  that makes the call: chapulin reads no socket.
+- **Mechanism.** `tls_close_in` in `tcp_read.c` reads `state` and
+  `read_closed`, and fails through `tlsi_fail_into`, the funnel of every
+  failure (INV-13, INV-17).
+- **Check.** `bin/tcp_nonblocking_loop_test` and its two other builds run
+  `test/tcp_nonblocking_input_end_tests.h`: an end with no close_notify on
+  a client and on a server, after a data record and inside a message in
+  parts, each with the peer reading the decode_error; an end after the
+  peer's close_notify and one after this side's close; and each refusal.
+  `proof/tcp_close_in_harness.c` proves the call over any session.
+- **Violation.** A PR takes an end with no close_notify for a whole
+  stream, `inv79-input-end-with-no-close-notify-passes`. A PR fails a
+  session whose peer closed first,
+  `inv79-input-end-after-close-notify-fails`. A PR leaves the session
+  alive after the failure's code, `inv79-input-end-keeps-the-keys`.
+  `bin/tcp_nonblocking_loop_test` catches each.
+- See [decisions: Engineering](decisions.md#engineering), entry 252.
 
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 

@@ -51,6 +51,10 @@ int ch_close_out(ch_tls *t, uint8_t *out, size_t cap, size_t *out_len) {
     return tls_close_out(tls_priv(t), out, cap, out_len);
 }
 
+int ch_close_in(ch_tls *t, uint8_t *out, size_t cap, size_t *out_len) {
+    return tls_close_in(tls_priv(t), out, cap, out_len);
+}
+
 int ch_fail_out(ch_tls *t, uint8_t description, uint8_t *out, size_t cap, size_t *out_len) {
     return tls_fail_out(tls_priv(t), description, out, cap, out_len);
 }

@@ -2762,7 +2762,10 @@ launch fast:2 full tcp_nonblocking_in 4 "fill_nondet.0:129,no_secret_left.0:33" 
 # harness; tcp_read_joined 1533 properties, 1052 s, 1.03 GB. With a
 # session at its own address or at another (docs/decisions.md 251),
 # measured the same day: tcp_read 1524 properties, 14 s; tcp_read_parts
-# 1524, 383 s, 0.54 GB; tcp_read_joined 1546, 942 s, 0.70 GB.
+# 1524, 383 s, 0.54 GB; tcp_read_joined 1546, 942 s, 0.70 GB. With
+# tls_close_in in the file (docs/decisions.md 252): tcp_read 1572
+# properties, 14 s; tcp_read_parts 1572, 272 s, 0.59 GB; tcp_read_joined
+# 1594, 876 s, 0.60 GB.
 launch fast full tcp_read 2 "fill_held.1:15,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 launch fast full tcp_read_parts 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
@@ -2807,6 +2810,13 @@ launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records
 # (proof/prove-one.sh under /usr/bin/time -v, cbmc 6.11.0, kissat): 379
 # properties, 0.3 s of CPU, 0.02 GB peak.
 launch fast full key_update_seal 2 "fill_nondet.0:28" -DCH_TRANSPORT_TCP_NONBLOCKING src/handshake_post.c
+# ch_close_in's body, tls_close_in (tcp_read.c), over the session and the
+# stubs of proof/tcp_read_harness.c, with session.c's failure and wipe
+# real. any_session.0 stores a header's 4 bytes.
+# Measured on 2026-11-28 in an amd64 Linux container of 4 cores and 16 GB
+# (PROVE_NO_CACHE=1 /usr/bin/time -v bash proof/prove-one.sh tcp_close_in,
+# cbmc 6.11.0, kissat): 1581 properties, 2 s, 0.05 GB peak.
+launch fast full tcp_close_in 2 "any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 # hspost_part's body (handshake_post.c), the header of a post-handshake
 # message in parts that ch_read_in_place holds or reads past
 # (docs/decisions.md 250). The call reaches no other function. main.0

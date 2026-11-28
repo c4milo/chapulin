@@ -27,7 +27,7 @@ const has_tcp = @hasDecl(c, "ch_tcp_whole_len");
 /// (chapulin.Limits; pass .{} for the defaults). Do not move it after init:
 /// cfg.io points at its hook, and cfg's lists at its own arrays. A
 /// connected session at another address than init's answers error.Invalid
-/// from read, seal, end and fail (tcp_nonblocking.h).
+/// from read, seal, end, fail and input_end (tcp_nonblocking.h).
 pub const Client = if (has_client) ClientSession else @compileError("tcp.Client needs TRANSPORT=tcp-nonblocking with ROLE=client or ROLE=both");
 fn ClientSession(comptime limits: chapulin.Limits) type {
     return Session(.client, limits);
@@ -84,6 +84,7 @@ pub const ReadError = error{ Invalid, Proto, Auth, Cap, KeyUpdateLimit };
 pub const SealError = error{ Invalid, Proto, Cap };
 pub const EndError = error{ Invalid, Proto, Cap };
 pub const FailError = error{ Invalid, Proto, Cap };
+pub const InputEndError = error{ Invalid, Proto, Io };
 pub const ExportError = error{Invalid};
 
 const Side = enum { client, server };
@@ -409,6 +410,17 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             var n: usize = 0;
             try chapulin.from_code(FailError, c.ch_fail_out(self.tls(), @intFromEnum(description), output.ptr, output.len, &n));
             return n;
+        }
+
+        /// ch_close_in: the caller's transport ended. Returns when the
+        /// peer's close_notify came first or this side called end. With no
+        /// close_notify the session fails: error.Io, and reply holds its
+        /// alert, which reply_len() counts (RFC 9846 §6.1). error.Invalid
+        /// and error.Proto leave the session as it was.
+        pub fn input_end(self: *Self, reply: []u8) InputEndError!void {
+            self.io.reply_len = 0;
+            const rc = c.ch_close_in(self.tls(), reply.ptr, reply.len, &self.io.reply_len);
+            try chapulin.from_code(InputEndError, rc);
         }
 
         /// ch_tcp_close, then the ticket slot zeroed: every secret

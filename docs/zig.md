@@ -630,8 +630,8 @@ client, the latest ticket. Do not move a session after `init`: `cfg.io`
 points at its hook, `cfg.rand_io` at its `random`, and `cfg`'s lists at
 its `lists`. The C session holds its own address too. A connected session
 at another address, a copy among them, answers `error.Invalid` from
-`read`, `seal`, `end` and `fail`, because a seal from a copy would use a
-nonce a second time (docs/decisions.md 251).
+`read`, `seal`, `end`, `fail` and `input_end`, because a seal from a copy
+would use a nonce a second time (docs/decisions.md 251).
 
 A session holds no receive buffer. `init` takes `handshake_buf`, which
 becomes `cfg.buf`, and the handshake alone uses it. The session wipes it
@@ -659,6 +659,7 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `side_len()` | the bytes the last `seal` wrote into `side_buf`, which a seal that failed the session also sets | none |
 | `end(output)` | `ch_close_out`; returns the alert's length | Invalid, Proto, Cap |
 | `fail(description, output)` | `ch_fail_out`; returns the alert's length | Invalid, Proto, Cap |
+| `input_end(reply)` | `ch_close_in`; on `error.Io` the alert is in `reply`, and `reply_len()` counts it | Invalid, Proto, Io |
 | `close()` | `ch_tcp_close`, then the ticket slot zeroed | none |
 | `export_keying_material(label, context, out)` | `ch_export` | Invalid |
 | `alpn_selected()` | the name `ch_alpn_selected` indexes; null for `CH_ALPN_NONE` | none |
@@ -810,6 +811,14 @@ direction alone (RFC 9846 §6.1): `read` reports `peer_closed`,
 `read_closed()` is true, and `seal` still seals until this side calls
 `end`. A side that called `end` reads nothing more. The name is
 `std.crypto.tls.Client.end`'s, which sends close_notify too.
+
+`input_end(reply)` tells the session that the caller's transport ended:
+that is `ch_close_in`. Call it once, when the read of your socket answers
+0 bytes. It returns when the peer's close_notify came first, or when this
+side called `end`. With no close_notify the stream may be cut short (RFC
+9846 §6.1): the session fails, `reply` holds its decode_error alert,
+`alert_record_len` bytes that `reply_len()` counts, and the call answers
+`error.Io` (docs/decisions.md 252).
 
 `fail(description, output)` fails a connected session with the fatal
 alert `description`, an `AlertDescription`, names, for an error the caller found itself: that
