@@ -20649,8 +20649,12 @@ does nothing more.
       before entry 247: the pinned classic handshakes run 323 to 374 instructions fewer, and the
       hybrid ones 598 more. The hybrid bench lends each side the smallest buffer it may, and the
       handshake writes nearly all of it, so the wipe of bytes the handshake wrote takes 583
-      instructions there. No record row moved. `bench/results-insn-host-*.csv` take the counts that
-      CI's `insn-gate-host` prints under its own compiler.
+      instructions there. No record row moved. `bench/results-insn-host-*.csv` hold the counts that
+      CI's `insn-gate-host` printed under gcc 15.2 on 50588c3. Runs 46042879100, 46051780255 and
+      46137360776 printed the same counts. Against the counts recorded before entry 247, the
+      classic handshakes run 326 to 380 instructions fewer on arm64 and 319 to 368 fewer on x86-64.
+      The hybrid ones run 577 to 585 more on arm64 and 603 to 604 more on x86-64, at most 0.021% of
+      a handshake.
     - **What it saves.** A host whose `cfg.buf` holds more than its handshake writes wipes the
       written bytes alone. Entry 247 measured 255 ns for the whole wipe of colibri's 20,480 bytes.
     - **The checks.** The page-backed test of `test/tcp_nonblocking_buffer_tests.h` fills each
