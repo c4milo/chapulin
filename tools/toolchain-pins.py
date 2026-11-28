@@ -53,8 +53,9 @@ ACTIONS = sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
 SCRIPTS = sorted((ROOT / ".github" / "actions").glob("*/*.sh"))
 # The scripts that mirror a CI lane on a development machine. They source
 # tools/toolchain.env and fetch the same toolchains the actions do.
+# tools/dev-tools.sh is one: it installs what the check job installs.
 LOCAL_SCRIPTS = sorted(
-    p for d in ("bench", "proof", "test") for p in (ROOT / d).glob("*.sh")
+    p for d in ("bench", "proof", "test", "tools") for p in (ROOT / d).glob("*.sh")
 )
 # The Dockerfile of a local lane's image. It installs what the actions
 # install, from build arguments the lane's script reads from the pins file,

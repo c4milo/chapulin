@@ -6,7 +6,11 @@
 set -euo pipefail
 
 if [ ! -x ~/kissat-inst/kissat ]; then
-  curl -fsSL -o "$RUNNER_TEMP/kissat.tar.gz" "https://github.com/arminbiere/kissat/archive/refs/tags/$VERSION.tar.gz"
+  # tools/dev-tools.sh leaves the tarball here where a machine cannot
+  # download the release's archive. The hash check holds that file too.
+  if [ ! -f "$RUNNER_TEMP/kissat.tar.gz" ]; then
+    curl -fsSL -o "$RUNNER_TEMP/kissat.tar.gz" "https://github.com/arminbiere/kissat/archive/refs/tags/$VERSION.tar.gz"
+  fi
   echo "$SHA256  $RUNNER_TEMP/kissat.tar.gz" | sha256sum -c -
   tar xzf "$RUNNER_TEMP/kissat.tar.gz"
   cd "kissat-$VERSION"

@@ -87,6 +87,18 @@ Domain vocabulary keeps the RFCs' own spelling: `pt`, `aad`, `iv`,
   in half a minute. It needs docker and skips without it.
   docs/decisions.md 92 says what the image holds and which lints it
   leaves to `make check` on the Mac and to CI.
+- `make dev-tools` installs the tools `make check` runs, on an x86-64
+  Linux machine with apt and no docker, such as a cloud session. It runs
+  `tools/dev-tools.sh`, which runs the install scripts CI's check job
+  runs, at the versions `tools/toolchain.env` pins: LLVM, Zig, cppcheck,
+  shellcheck, semgrep, CBMC, elan with Mathlib's compiled files, and
+  commitlint. Each tool goes where CI puts it, and each download is
+  checked against its pinned hash. `eval "$(tools/dev-tools.sh env)"`
+  then puts those places on a shell's `PATH`. `tools/dev-tools.sh kissat
+  valgrind sde` installs the three that `make check` does not run. It
+  installs no C compiler: `make check` compiles with `cc`, and CI's is
+  the gcc of Ubuntu 26.04. Where a machine's `cc` is an older gcc, name
+  a newer one, as in `make check CC=gcc-14`.
 - Dev tooling lives in `tools/`: the lint helper scripts and the node
   packages commitlint needs. Nothing there is built into the library.
 - The lint tools are required, not optional. clang-tidy, clang-format,

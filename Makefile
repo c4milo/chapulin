@@ -9017,6 +9017,15 @@ COMMITLINT := tools/node_modules/.bin/commitlint --config tools/commitlint.confi
 hooks:
 	git config core.hooksPath .githooks
 
+# The tools make check runs, installed on an x86-64 Linux machine with apt
+# as CI's check job installs them, at the pins: tools/dev-tools.sh runs the
+# scripts the job's actions run. A shell finds the tools after
+# eval "$(tools/dev-tools.sh env)". test/docker-check.sh is the lane for a
+# machine with docker, and it needs none of this.
+.PHONY: dev-tools
+dev-tools:
+	@tools/dev-tools.sh
+
 lint-commits:
 ifeq ($(wildcard tools/node_modules/.bin/commitlint),)
 	$(call REQUIRE,commitlint,install node then run: npm ci --prefix tools)
