@@ -15,10 +15,18 @@
 // builds them, so a record carries up to 16 KiB. A row is one direction,
 // one AEAD and one size of plaintext:
 //
-// - write: WRITE_CALLS calls of that many bytes, one record each up to
-//   16 KiB and four records at 64 KiB; the figure is per call;
-// - read: READ_RECORDS records of that many bytes, one a call; the figure
-//   is per record.
+// - write: calls of that many bytes, one record each up to 16 KiB and four
+//   records at 64 KiB; the figure is per call;
+// - read: records of that many bytes, one a call; the figure is per record.
+//
+// A sample times WRITE_CALLS calls or READ_RECORDS records, and more for a
+// small row, so that it times SAMPLE_BYTES_MIN bytes of plaintext or more
+// (sample_units). The first calls of a sample run slower than the rest
+// when other rows ran since the row's last sample. With 16 calls a sample,
+// a write of 100 bytes timed 1.8 us of calls, and in about half of the
+// processes those first calls cost 0.7 us more: the AES-256-GCM row then
+// read 1.4 times the AES-128-GCM row, and about 1.1 times in the other
+// processes. With 64 calls a sample or more the two groups were one.
 //
 // The session is connected by hand, with no handshake: the state, the keys
 // of one secret in both directions, the suite and the peer's limit. A
@@ -68,6 +76,9 @@
 #define WRITE_CALLS 16
 #define RECORD_MAX 16384
 #define WRITE_MAX (4 * RECORD_MAX)
+// The least plaintext a sample times: WRITE_CALLS writes of one whole
+// record.
+#define SAMPLE_BYTES_MIN (WRITE_CALLS * RECORD_MAX)
 // The receive buffer each session's cfg.buf_len names, colibri's 20 KiB.
 // The copying read takes each record into it.
 #define RECEIVE_LEN 20480
@@ -204,15 +215,26 @@ static void connect_session(const bench_row *row) {
     rec_dir_init_suite(&t->rd, secret, row->aead->suite);
 }
 
-// READ_RECORDS records of the row's size, sealed under the secret from
-// sequence number 0, as the peer sent them.
+// The calls a write sample times, or the records a read sample opens:
+// WRITE_CALLS or READ_RECORDS, and more where that many would time less
+// than SAMPLE_BYTES_MIN bytes of plaintext.
+static size_t sample_units(const bench_row *row) {
+    size_t least = row->write ? WRITE_CALLS : READ_RECORDS;
+    size_t units = (SAMPLE_BYTES_MIN + row->bytes - 1) / row->bytes;
+    return units > least ? units : least;
+}
+
+// The records a read sample opens, of the row's size, sealed under the
+// secret from sequence number 0, as the peer sent them.
 static void seal_records(const bench_row *row) {
     rec_dir peer;
     memset(&peer, 0, sizeof peer);
     peer.cpu = BENCH_CPU;
     rec_dir_init_suite(&peer, secret, row->aead->suite);
     wire_len = 0;
-    for (size_t i = 0; i < READ_RECORDS; i++) {
+    size_t records = sample_units(row);
+    CH_ASSERT(records * (row->bytes + REC_OVERHEAD) <= sizeof wire);
+    for (size_t i = 0; i < records; i++) {
         size_t len = 0;
         if (rec_seal(&peer, REC_APPDATA, plaintext, row->bytes, wire + wire_len,
                      sizeof wire - wire_len, &len) != 0) {
@@ -226,33 +248,36 @@ static void seal_records(const bench_row *row) {
 static double read_sample(const bench_row *row) {
     ch_tls *t = tls_public(session_tls(&session));
     feed_offset = 0;
+    size_t records = sample_units(row);
     double start = now_ns();
-    for (size_t i = 0; i < READ_RECORDS; i++) {
+    for (size_t i = 0; i < records; i++) {
         if (ch_read(t, read_out, sizeof read_out) != (int)row->bytes) {
             fail("ch_read did not return the record's plaintext", row);
         }
     }
-    return (now_ns() - start) / READ_RECORDS;
+    return (now_ns() - start) / (double)records;
 }
 
 static double write_sample(const bench_row *row) {
     ch_tls *t = tls_public(session_tls(&session));
+    size_t calls = sample_units(row);
     double start = now_ns();
-    for (size_t i = 0; i < WRITE_CALLS; i++) {
+    for (size_t i = 0; i < calls; i++) {
         out_len = 0;
         if (ch_write(t, plaintext, row->bytes) != CH_OK) {
             fail("ch_write refused the write", row);
         }
     }
-    return (now_ns() - start) / WRITE_CALLS;
+    return (now_ns() - start) / (double)calls;
 }
 #else
 static double read_sample(const bench_row *row) {
     ch_tls *t = tls_public(session_tls(&session));
     uint8_t reply[CH_ALERT_RECORD_LEN];
     size_t offset = 0;
+    size_t records = sample_units(row);
     double start = now_ns();
-    for (size_t i = 0; i < READ_RECORDS; i++) {
+    for (size_t i = 0; i < records; i++) {
         ch_read_result result;
         if (ch_read_in_place(t, wire + offset, wire_len - offset, reply, sizeof reply, &result) !=
                 CH_OK ||
@@ -261,20 +286,21 @@ static double read_sample(const bench_row *row) {
         }
         offset += result.consumed;
     }
-    return (now_ns() - start) / READ_RECORDS;
+    return (now_ns() - start) / (double)records;
 }
 
 static double write_sample(const bench_row *row) {
     ch_tls *t = tls_public(session_tls(&session));
+    size_t calls = sample_units(row);
     double start = now_ns();
-    for (size_t i = 0; i < WRITE_CALLS; i++) {
+    for (size_t i = 0; i < calls; i++) {
         ch_seal_result result;
         if (ch_seal_in_place(t, out, sizeof out, row->bytes, side, sizeof side, &result) != CH_OK ||
             result.side_len != 0) {
             fail("ch_seal_in_place did not seal the write alone", row);
         }
     }
-    return (now_ns() - start) / WRITE_CALLS;
+    return (now_ns() - start) / (double)calls;
 }
 #endif
 
