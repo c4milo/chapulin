@@ -204,12 +204,12 @@ void ch_tcp_close(ch_tcp *r);
 size_t ch_tcp_whole_len(const uint8_t *p, size_t n);
 
 // What one ch_read_in_place did, in bytes of the caller's p. consumed:
-// the bytes at the front of p the call took, which the caller drops.
-// pt_off and pt_len: where the plaintext of an application data record
-// lies in p, which the call opened there; pt_len is 0 for a record that
-// carries no data, a ticket, a KeyUpdate or an empty record, and pt_off is
-// 0 then. reply_len: the bytes the call wrote into reply, the alert of
-// its failure or 0.
+// the bytes at the front of p the call took, one record, which the caller
+// drops. pt_off and pt_len: where the plaintext of an application data
+// record lies in p, which the call opened there; pt_len is 0 for a record
+// that carries no data, a ticket, a KeyUpdate, a part of either or an
+// empty record, and pt_off is 0 then. reply_len: the bytes the call wrote
+// into reply, the alert of its failure or 0.
 typedef struct {
     size_t consumed;
     size_t pt_off;
@@ -220,40 +220,41 @@ typedef struct {
 // Opens the next record in p, the n bytes the caller holds, where it
 // lies: the plaintext replaces the ciphertext, REC_HDR bytes after the
 // record's start, and no byte is copied out (docs/decisions.md 247). It
-// reads at most one record, except to finish a post-handshake message
-// (below), so the caller calls it again for each record.
+// reads one record, so the caller calls it again for each record.
 //
-// p is not const: the call writes the bytes of each record it opens. A
+// p is not const: the call writes the bytes of the record it opens. A
 // record that does not open, because its tag does not match or its
 // fields are wrong, has every byte wiped, so no unverified plaintext
 // stays in p. A call that fails for any other reason wipes the bytes of
-// the records it opened too. Bytes past the records the call reads stay
+// the record it opened too. Bytes past the record the call reads stay
 // as they were.
 //
 // A post-handshake message, a NewSessionTicket or a KeyUpdate, may arrive
-// in parts across records (RFC 9846 §5.1). The call then opens every
-// whole record p holds until the message is whole, and joins the parts
-// where they lie. When p ends first it returns CH_TCP_AGAIN: the session
-// holds no copy, so the caller presents the same bytes again, unchanged,
-// at the front of its next p, with more bytes after them. The records of
-// one message take at most cfg.buf_len bytes of p together, and a message
-// that needs more fails with unexpected_message.
+// in parts across records (RFC 9846 §5.1). The session keeps the bytes of
+// such a message in its own storage until the message is whole, so each
+// call takes its record, and the caller drops that record as it drops any
+// other. No call reads a byte of p that an earlier call consumed
+// (docs/decisions.md 250). The session holds one message in parts of at
+// most CH_TX_HELLO bytes (public_sizes.h). A client reads past a
+// NewSessionTicket in parts that is longer, and gives cfg.on_ticket no
+// ticket for it: a ticket is an optimization, and the session stays
+// connected. A ticket that arrives whole in one record has no such limit.
+// Any other message in parts of that length fails the session.
 //
 // Returns:
-//   - CH_OK when the call took one record, or the records that finished a
-//     message: result->consumed is above 0, and pt_off and pt_len name the
-//     plaintext, if any.
-//   - CH_TCP_AGAIN when p holds less than a whole record after the bytes
-//     a message in parts already holds. result->consumed is 0. It is not
-//     an error, and the session stays connected.
+//   - CH_OK when the call took one record: result->consumed is its
+//     length, and pt_off and pt_len name the plaintext, if any.
+//   - CH_TCP_AGAIN when p holds less than one whole record.
+//     result->consumed is 0, and the call changed nothing. It is not an
+//     error, and the session stays connected.
 //   - CH_ECLOSED once the peer's direction is closed: the call that reads
 //     the peer's close_notify consumes it and wipes the read key, and
 //     every later call reads nothing. It returns CH_ECLOSED after
 //     ch_close_out as well. It is not an error.
 //   - CH_EINVAL for a NULL result or reply, a reply_cap below
-//     CH_ALERT_RECORD_LEN, a NULL p with n above 0, or an n below the
-//     bytes a message in parts holds. CH_EPROTO on a session that is not
-//     connected. Neither reads p or changes the session.
+//     CH_ALERT_RECORD_LEN, or a NULL p with n above 0. CH_EPROTO on a
+//     session that is not connected. Neither reads p or changes the
+//     session.
 //   - Every other code leaves the session dead, with the alert its
 //     failure chose in reply, CH_ALERT_RECORD_LEN bytes that result's
 //     reply_len counts, and ch_alert_sent names it. The caller sends

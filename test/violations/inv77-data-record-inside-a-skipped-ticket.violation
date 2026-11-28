@@ -1,0 +1,13 @@
+invariant: INV-77
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: a record of application data is read while the session reads past a
+  ticket in parts, so a record of another type comes between the parts
+  of a handshake message, which RFC 9846 §5.1 forbids.
+
+--- old
+    if (in_parts(t)) {
+        c->alert = ALERT_UNEXPECTED_MESSAGE;
+--- new
+    if (t->held_fill != 0) {
+        c->alert = ALERT_UNEXPECTED_MESSAGE;

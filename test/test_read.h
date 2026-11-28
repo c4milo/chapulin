@@ -26,8 +26,8 @@
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
 #include "tcp_nonblocking.h"
 
-// Room for two of the longest records a peer may send, the bytes of a
-// message in parts and the record after them.
+// Room for two of the longest records a peer may send: the record a
+// read takes, and what recv handed over after it.
 #define TEST_READ_STASH ((size_t)2 * (REC_HDR + 0x4000 + 256))
 // The sessions one test binary reads with at once: a client and a server.
 #define TEST_READ_SESSIONS 4

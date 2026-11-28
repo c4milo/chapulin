@@ -1,0 +1,11 @@
+invariant: INV-77
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: skip_left counts the whole of a ticket that tx cannot hold, the bytes
+  the record already gave among them, so the session reads past the
+  first bytes of the message after it.
+
+--- old
+            t->skip_left = total - left;
+--- new
+            t->skip_left = total;

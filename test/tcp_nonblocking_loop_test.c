@@ -369,6 +369,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
 #include "tcp_nonblocking_group_tests.h"
 #include "tcp_nonblocking_loop_cpu.h"
 #include "tcp_nonblocking_loop_widemul.h"
+#include "tcp_nonblocking_parts_tests.h"
 #include "tcp_nonblocking_read_tests.h"
 #include "tcp_nonblocking_record_end_tests.h"
 #include "tcp_nonblocking_resume_tests.h"
@@ -443,6 +444,9 @@ int main(void) {
 
     // The handshake buffer's rules, and a header no peer may send (INV-73).
     test_handshake_buffer(&client, &server);
+
+    // A post-handshake message in parts, held in the session or read past.
+    test_read_message_in_parts(&client, &server);
 
     // The server's group order over hellos no client here writes.
     test_server_group_order();

@@ -1,15 +1,14 @@
 invariant: INV-13
 file: src/tcp_read.c
 catches: tcp_nonblocking_loop_test
-reason: ch_read_in_place returns CH_TCP_AGAIN for a message split across
-  records without writing held_len, so the next call opens the held
-  record a second time, its tag no longer matches, and the session dies
-  on a legal peer (RFC 9846 §5.1, docs/decisions.md 247).
+reason: ch_read_in_place takes the record that starts a message in parts and
+  keeps none of its bytes, so the session reads the rest of the message
+  as a message of its own, and loses the ticket or dies on a legal peer
+  (RFC 9846 §5.1, docs/decisions.md 250).
 
 --- old
-        t->held_len = w->off;
-    }
-    return CH_TCP_AGAIN;
+    size_t took = 0;
+    fill_held(t, rest, left, left, &took);
+    return CH_OK;
 --- new
-    }
-    return CH_TCP_AGAIN;
+    return CH_OK;

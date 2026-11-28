@@ -109,6 +109,16 @@ _Static_assert(CH_TX_STAGE >= CH_TX_HELLO, "TX staging must hold the largest hel
 _Static_assert(CH_TX_HELLO <= 0x4000, "a handshake record body caps at 2^14");
 #endif
 
+#ifdef CH_TRANSPORT_TCP_NONBLOCKING
+// The most bytes of one post-handshake message in parts that a connected
+// session keeps, its header included (ch_tls.held_fill,
+// docs/decisions.md 250). The message waits in the staging array, which
+// holds CH_TX_STAGE bytes or more and stages nothing once the session
+// connects. The bound is the hello's, a constant of public_sizes.h, so
+// tcp_nonblocking.h states it to a caller.
+#define CH_HELD_MAX CH_TX_HELLO
+#endif
+
 // The session. A caller allocates it and reads it through session_report.h's calls and alert.h's,
 // never through a field: every field is the library's (docs/usage.md).
 typedef struct {
@@ -337,15 +347,19 @@ typedef struct {
     size_t pt_off;
     size_t pt_len;
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
-    // A post-handshake message that arrived in part (tcp_read.c). held_len
-    // counts the bytes at the front of the caller's input that this
-    // session has opened and the caller has not consumed: the records of
-    // the message so far. The last held_fill bytes of them are the
-    // message's bytes so far. ch_read_in_place returned CH_TCP_AGAIN, and
-    // the caller presents those held_len bytes again, unchanged, at the
-    // front of its next input. Both are 0 when no message is in part.
-    size_t held_len;
+    // A post-handshake message that arrived in part (tcp_read.c,
+    // docs/decisions.md 250). held_fill counts its bytes so far, which
+    // wait at the front of tx: a connected session stages nothing there
+    // (CH_TX_STAGE), so the bytes the session authenticated stay in it,
+    // and no call reads them from the caller's input again. tx holds one
+    // message of CH_HELD_MAX bytes at most. skip_left counts the bytes
+    // still to come of a NewSessionTicket in parts that is longer, which
+    // the session reads past. At most one of the two is above 0, and both
+    // are 0 when no message is in parts. While held_fill is 4 or more, tx
+    // holds the message's header, and the message takes more bytes than
+    // held_fill and at most CH_HELD_MAX.
     size_t held_fill;
+    size_t skip_left;
     // How many bytes at the front of cfg.buf this session wrote. hsr_feed,
     // the one call that writes cfg.buf in this transport, raises it to
     // pt_len after each write, and its compaction writes below pt_len. So

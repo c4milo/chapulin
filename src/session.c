@@ -69,8 +69,13 @@ void tlsi_wipe(ch_tls_priv *t) {
     t->pt_off = 0;
     t->pt_len = 0;
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
-    t->held_len = 0;
+    // The bytes of a message in parts, which held a ticket's fields: the
+    // whole array, as tcp_read.c wipes it, and only when it holds any.
+    if (t->held_fill != 0) {
+        ct_wipe(t->tx, sizeof t->tx);
+    }
     t->held_fill = 0;
+    t->skip_left = 0;
     tlsi_give_back_buf(t);
 #endif
 }

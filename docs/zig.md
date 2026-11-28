@@ -731,22 +731,26 @@ because the call writes each record's plaintext over its ciphertext. The
 `Read` it returns says:
 
 - `consumed`: input bytes taken, which the caller drops. 0 while `input`
-  holds less than the next whole record; one whole record; or the records
-  that finished a post-handshake message in parts.
+  holds less than the next whole record, and one whole record otherwise.
 - `plaintext`: the record's plaintext, a slice of `input`, empty when the
-  record held a ticket or a KeyUpdate. It stays valid until the caller
-  drops or overwrites those bytes.
+  record held a ticket, a KeyUpdate or a part of either. It stays valid
+  until the caller drops or overwrites those bytes.
 - `reply_len`: 0 for a read that succeeds. A failed read reports its
   alert through `reply_len()`.
 - `peer_closed`: the peer's close_notify arrived, now or earlier, or this
   side closed. The read that reads the close_notify consumes it.
 
 A caller calls `read` until `consumed` is 0, and then waits for more
-bytes. When `consumed` is 0, the caller keeps the bytes it holds,
-unchanged, and calls again with more bytes after them. That holds for the
-records of a NewSessionTicket or a KeyUpdate in parts too: the call joins
-the parts in `input`, and the session keeps no copy of them. The records
-of one such message take at most the handshake buffer's length together.
+bytes. When `consumed` is 0, the call opened nothing: the caller keeps the
+bytes it holds and calls again with more bytes after them.
+
+A NewSessionTicket or a KeyUpdate may arrive in parts across records. The
+session keeps the bytes of such a message in its own storage until the
+message is whole, so `read` takes each record, and no call reads a byte
+that an earlier call consumed (docs/decisions.md 250). The session holds
+one message in parts of at most `CH_TX_HELLO` bytes. A client reads past a
+ticket in parts that is longer, and `on_ticket` gets no ticket for it. A
+ticket that arrives whole in one record has no such limit.
 
 An error reports no `Read`. It leaves the session dead, except
 `error.Invalid` for a `reply` shorter than `alert_record_len`, or an

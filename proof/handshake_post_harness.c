@@ -238,7 +238,7 @@ int main(void) {
     size_t used = nondet_size_t();
     // What hspost_read sets before it calls the parser.
     uint8_t alert = ALERT_UNEXPECTED_MESSAGE;
-    int rc = handle_post_handshake(&session, pt, n, &used, &alert);
+    int rc = handle_post_handshake(&session, pt, n, 1, &used, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO || rc == CH_KEY_UPDATE_LIMIT,
                      "the parser succeeds, refuses the peer's bytes, or meets the run limit");
     // The parser writes two alerts, each only on a failure: decode_error
@@ -277,6 +277,21 @@ int main(void) {
         // rekeyed a direction was the last message of its record (RFC
         // 9846 §5.1).
         __CPROVER_assert(rekeys == 0 || used == n, "a KeyUpdate ends the input");
+        // What the parser leaves is less than one message: fewer bytes
+        // than a header, or a header that names more bytes than follow it
+        // and a length that could fit. So an input that is one whole
+        // message is taken whole. proof/tcp_read_harness.c's stub of
+        // hspost_handle states both.
+        size_t left = n - used;
+        if (left >= 4) {
+            size_t len = ((size_t)pt[used + 1] << 16) | ((size_t)pt[used + 2] << 8) | pt[used + 3];
+            __CPROVER_assert(4 + len > left && len <= 0x4000 && 4 + len <= session.cfg.buf_len,
+                             "what the parser leaves is a part of one message that could fit");
+        }
+        if (n >= 4) {
+            size_t first = ((size_t)pt[1] << 16) | ((size_t)pt[2] << 8) | pt[3];
+            __CPROVER_assert(4 + first != n || used == n, "one whole message is taken whole");
+        }
     }
     // The check every client entry runs on a presented ticket, over the
     // same slots, any of them unset: it reads each set slot for its length

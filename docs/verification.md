@@ -3521,46 +3521,63 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   zeros with one `memset`. `bin/tcp_nonblocking_loop_test` and the
   `.violation` mutants test the rest.
 
-#### tcp_read
+#### tcp_read, tcp_read_parts and tcp_read_joined
 
-- **Harness:** `tcp_read` (fast)
+- **Harnesses:** `tcp_read` (fast), `tcp_read_parts` (fast), `tcp_read_joined` (slow)
 - **Build:** the client, `TRANSPORT=tcp-nonblocking`.
 - **Proves:** `ch_read_in_place` (`tcp_read.c`), with `session.c`'s
   `tlsi_fail_into`, `tlsi_seal_alert`, `tlsi_wipe` and
   `tlsi_close_read_side` and `buf.c`'s reader real, is
-  memory safe and free of UB over a havocked connected session and
-  caller bytes at the start or at the end of a fixed array, so an access
-  below `p[0]` or at `p[n]` fails a bounds check. Also:
-  - every record it opens, every run of handshake bytes it hands
-    `hspost_handle` and every memmove lies inside `p[0..n)`, and it
-    calls `rec_open` with the plaintext over the ciphertext, `REC_HDR`
-    bytes after the record's start (docs/decisions.md 247);
+  memory safe and free of UB over a connected session and caller bytes
+  at the start or at the end of a fixed array, so an access below `p[0]`
+  or at `p[n]` fails a bounds check. `tcp_read` takes a session between
+  messages, with any `skip_left`, and `tcp_read_parts` a session that
+  holds a message in parts, with every `held_fill` above 0.
+  `tcp_read_joined` is `tcp_read_parts` with two checks more: the message
+  that reaches `hspost_handle` from `tx` holds the bytes `tx` held and
+  then the front of the record's plaintext, byte for byte. Also:
+  - the call opens one record, at the front of `p`, with the plaintext
+    over the ciphertext, `REC_HDR` bytes after the record's start
+    (docs/decisions.md 247);
   - it returns only the codes `tcp_nonblocking.h` lists, and a refusal
     on entry changes neither `p`, the session nor the result;
-  - `CH_OK` consumes exactly the bytes it opened, held bytes included,
-    with the plaintext inside them; `CH_TCP_AGAIN` consumes nothing and
-    holds exactly the bytes it opened; a close_notify sets
-    `read_closed` and wipes the read secrets (INV-22);
-  - a message in parts reaches `hspost_handle` as the held bytes and
-    then the new plaintext, and what it leaves ends the held bytes, so
-    `held_fill <= held_len <= cfg.buf_len` holds across calls;
-  - a failure leaves the session dead with no secret and nothing held,
-    seals one alert into `reply` unless the peer's fatal alert arrived,
-    with a reply length of one alert record or, when the seal is refused,
-    0, wipes every byte it opened, and changes no byte past them (INV-13,
-    INV-17, INV-73).
-- **Bound:** caller bytes of at most 20 B and four records a call, which
-  unwinding assertions prove; a record's length field is unconstrained,
-  and the stub of `rec_open` opens any body of 1 byte or more, so three
-  whole records or a message in parts fit one call. 145 to 181 s and
-  0.47 GB on a 4-core amd64 host.
-- **Not proved:** `rec_open`, `rec_seal`, `hspost_handle` and
-  `hsr_refuse_alert` are contract stubs, and `ct_wipe` writes its zeros
-  with one `memset`. Inputs past 20 bytes rest on
+  - `CH_OK` consumes exactly the record's bytes, with the plaintext
+    inside them, and a record that gives plaintext leaves no message in
+    parts; `CH_TCP_AGAIN` opens nothing and changes neither `p` nor the
+    session; a close_notify sets `read_closed` and wipes the read secrets
+    (INV-22);
+  - a message in parts reaches `hspost_handle` from `tx` as one whole
+    message of the length its header names, at most `CH_HELD_MAX`, with
+    `ends_record` set only when its last bytes took the whole plaintext.
+    The handshake bytes after it reach `hspost_handle` where they lie, as
+    a run that ends where the plaintext ends. What that run leaves starts
+    the next message in parts: `tx` holds those bytes, byte for byte, or
+    `skip_left` counts what a ticket too long for `tx` still owes;
+  - the state `session.h` states between calls holds after a call that
+    found it (INV-77);
+  - a failure leaves the session dead with no secret and no message in
+    parts, with the bytes `tx` held wiped, seals one alert into `reply`
+    unless the peer's fatal alert arrived, with a reply length of one
+    alert record or, when the seal is refused, 0, wipes every byte it
+    opened, and changes no byte past them (INV-13, INV-17, INV-73).
+- **Bound:** caller bytes of at most 20 B in `tcp_read` and 14 B in
+  `tcp_read_parts` and `tcp_read_joined`, one record each, whose length field is
+  unconstrained. The stub of `rec_open` opens any body of 1 byte or more,
+  so a plaintext of 8 bytes holds what a header in parts lacks, a byte of
+  its body and a rest of 4 bytes. `tx` is the build's whole array, 622
+  bytes. 11 s and 0.09 GB of `tcp_read`, 336 s and 0.95 GB of
+  `tcp_read_parts`, and 1052 s and 1.03 GB of `tcp_read_joined`, on a
+  4-core amd64 host beside other work.
+- **Not proved:** `rec_open`, `rec_seal`, `hspost_handle`, `hspost_part`
+  and `hsr_refuse_alert` are contract stubs, and `ct_wipe` writes its
+  zeros with one `memset`. [hspost_part](#hspost_part-and-hspost_part_both)
+  proves `hspost_part`, and `handshake_post` what `hspost_handle` leaves
+  of a run. Inputs past those bounds rest on
   `bin/tcp_nonblocking_loop_test`, which reads records of every length
-  it seals, and `bin/record_in_place_test` holds each AEAD path's open in
-  place. The session's layout is the default client build's; a server
-  role differs only in the struct's layout.
+  it seals and messages in parts longer than `tx`, and
+  `bin/record_in_place_test` holds each AEAD path's open in place. The
+  session's layout is the default client build's; a server role differs
+  only in the struct's layout.
 
 #### tcp_seal, tcp_seal_suite and tcp_seal_rest
 
@@ -3601,7 +3618,7 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   beside other work.
 - **Not proved:** `rec_seal`, `hspost_seal_key_update`, `tlsi_fail_into`,
   `tlsi_seal_alert` and `tlsi_wipe` are contract stubs here.
-  [tcp_read](#tcp_read) proves the bodies of `tlsi_fail_into` and of
+  [tcp_read](#tcp_read-tcp_read_parts-and-tcp_read_joined) proves the bodies of `tlsi_fail_into` and of
   `tlsi_seal_alert` for a fatal alert, and
   [key_update_seal](#key_update_seal) the body of `hspost_seal_key_update`.
   The close_notify that `tlsi_seal_alert` seals rests on
@@ -3629,6 +3646,30 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   rec_seal stub writes any length when it refuses a record, which
   `record.h` allows. `bin/tcp_nonblocking_loop_test` seals and reads the
   KeyUpdate under the real record layer.
+
+#### hspost_part and hspost_part_both
+
+- **Harnesses:** `hspost_part` (fast), `hspost_part_both` (fast)
+- **Build:** `TRANSPORT=tcp-nonblocking`, and `hspost_part_both` under
+  `-DCH_ROLE_SERVER -DCH_ROLE_BOTH` with the session's server mark at any
+  value.
+- **Proves:** `hspost_part` (`handshake_post.c`), which reads the header
+  of a post-handshake message in parts for `ch_read_in_place`, is memory
+  safe and free of UB over any 4 header bytes, any `hold_cap` and any
+  `cfg.buf_len`. Also:
+  - a header that names more than 2^14 bytes, or more than `cfg.buf_len`
+    with its own, is refused with the caller's alert, and nothing is
+    written;
+  - a message of at most `hold_cap` bytes is held, and a longer one is
+    read past only when it is a NewSessionTicket on a client's session;
+  - a longer KeyUpdate is refused with decode_error, and a longer ticket
+    on a server's session or a message of another type with the caller's
+    alert (INV-77).
+- **Bound:** none. The call has no loop and reads the 4 header bytes
+  alone. 364 and 388 properties, under 1 s each on a 4-core amd64 host.
+- **Not proved:** nothing the call reaches is a stub.
+  `bin/tcp_nonblocking_loop_test` runs each answer through
+  `ch_read_in_place`.
 
 ### QUIC
 

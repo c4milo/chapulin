@@ -1776,8 +1776,8 @@ last `ROLE=server` stub, as the entry said it would.
   after the record's start. A record that fails has every byte wiped
   there, and a failure of another kind wipes the bytes the call opened,
   so no unverified plaintext stays in the caller's input. A
-  post-handshake message in parts waits in the caller's input, whose
-  records take at most `cfg.buf_len` bytes together. `cfg.buf` serves the
+  post-handshake message in parts waits in the session and not in
+  `cfg.buf` (INV-77). `cfg.buf` serves the
   handshake alone: the session wipes the bytes at its front that it
   wrote, `buf_written_len` of them, and sets its copy of the pointer to
   NULL when it connects, when it fails and when `ch_tcp_close` ends it,
@@ -1797,9 +1797,8 @@ last `ROLE=server` stub, as the entry said it would.
   fail a connected session before they read a byte. `tls.h` declares no
   `ch_read` in this transport.
 - **Check.** `bin/tcp_nonblocking_loop_test` and its two other builds
-  read a ticket, a wait, a partial record, a ticket in two records held
-  in the caller's input, an input shorter than the held bytes, a record
-  whose tag fails and a header no peer may send, each in place, and
+  read a ticket, a wait, a partial record, a ticket in two records, a
+  record whose tag fails and a header no peer may send, each in place, and
   require each handshake buffer to be all zero and named by no session
   once the session connects, fails or closes. It also fills a pair of
   page-backed buffers with a sentinel before a handshake, and requires
@@ -1832,8 +1831,8 @@ last `ROLE=server` stub, as the entry said it would.
   of a host object decrypt a pass before it hashes it, which only an open in
   place meets: `inv73-aes-gcm-open-writes-before-it-hashes`, which
   `bin/record_in_place_test` catches.
-- See [decisions: Engineering](decisions.md#engineering), entries 247
-  and 249.
+- See [decisions: Engineering](decisions.md#engineering), entries 247,
+  249 and 250.
 
 ### INV-74 — a tcp-nonblocking session seals in place, every record of a write or none
 
@@ -1907,6 +1906,73 @@ last `ROLE=server` stub, as the entry said it would.
   `CH_TX_PT`, `inv38-nonblocking-handshake-record-past-stage`, which
   `bin/webpki_loop_tx_record` catches.
 - See [decisions: Engineering](decisions.md#engineering), entry 248.
+
+### INV-77 — a connected tcp-nonblocking session keeps a message in parts, and reads no byte of the caller's a second time
+
+- **Claim.** `ch_read_in_place` takes one record each call. The bytes of a
+  post-handshake message that a record leaves in parts wait in the
+  session's own `tx`, at most `CH_HELD_MAX` of them, which is
+  `CH_TX_HELLO`. So no call reads a byte of the caller's input that an
+  earlier call consumed, and a caller that changes those bytes changes
+  nothing the session reads. A client reads past a NewSessionTicket in
+  parts that `tx` cannot hold, and gives the application no ticket for
+  it. Any other message in parts of that length fails the session. A
+  KeyUpdate that the session finishes from the bytes it holds must end
+  its record, and no record of another type comes between the parts of a
+  message (RFC 9846 §5.1). A message that leaves `tx` leaves the whole
+  array wiped, and so does a session that fails or closes with a message
+  in parts (docs/decisions.md 250).
+- **Mechanism.** In `tcp_read.c`, `take_handshake` gives the front of a
+  record's handshake bytes to the message in parts: `skip_ticket` reads
+  past what a long ticket still owes, and `join_held` copies into `tx`
+  what the header lacks and then what the body lacks, and hands a whole
+  message to `hspost_handle` with `ends_record` set only when it took
+  every byte of the record. The whole messages after it are handled where
+  they lie, and `hold_rest` holds what they leave. `hspost_part` in
+  `handshake_post.c` reads a header and answers hold, read past or
+  refuse. `wipe_held` and `session.c`'s `tlsi_wipe` wipe `tx`. `session.h`
+  states `held_fill` and `skip_left`, and `CH_HELD_MAX`.
+- **Check.** `bin/tcp_nonblocking_loop_test` and its two other builds run
+  `test/tcp_nonblocking_parts_tests.h` on pairs whose handshake buffers
+  hold a message longer than `tx`. They read a KeyUpdate in two records
+  and open the next record under the next key. They read a ticket whose
+  header comes in parts, several messages in two records, and a ticket
+  longer than `tx` with its header whole and in parts, which gives no
+  ticket and leaves the ticket after it whole. The caller writes over
+  each record once it dropped it, and each ticket must reach
+  `cfg.on_ticket` field for field. They require each refusal with its
+  alert and with `tx` wiped: a record of application data inside a
+  message, a KeyUpdate with bytes after it, a long KeyUpdate, a long
+  message of another type, a long ticket on a server's session, a length
+  past 2^14, and a header in parts that names no body.
+  `proof/tcp_read_harness.c` proves the read for a session between
+  messages, and `proof/tcp_read_parts_harness.c` for a session that holds
+  a message, over every `held_fill`. `proof/tcp_read_joined_harness.c`
+  proves that a joined message holds the bytes `tx` held and then the
+  front of the record's plaintext. `proof/hspost_part_harness.c` proves
+  `hspost_part` in a client's object and in one of both roles.
+  `proof/handshake_post_harness.c` proves what `hspost_handle` leaves of a
+  run, which the read's harness states in its stub.
+- **Violation.** A PR drops the bytes of a message in parts,
+  `inv13-tcp-nonblocking-read-drops-a-split-message`, or keeps them in
+  `cfg.buf`, `inv73-tcp-nonblocking-split-message-waits-in-buffer`. A PR
+  joins a message from the wrong bytes of its record,
+  `inv77-joined-message-takes-the-wrong-bytes`. A PR lets a KeyUpdate from
+  held bytes pass with bytes after it,
+  `inv77-key-update-from-held-bytes-with-bytes-after`, or reads a record
+  of application data inside a ticket it reads past,
+  `inv77-data-record-inside-a-skipped-ticket`. A PR counts a long
+  ticket's first bytes twice,
+  `inv77-skipped-ticket-counts-its-held-bytes-twice`. A PR leaves a
+  message's bytes in `tx` once it is handled,
+  `inv77-held-message-leaves-tx-unwiped`, or when the session fails or
+  closes, `inv77-failure-keeps-the-held-bytes`. A PR lets a server read
+  past a long ticket, `inv77-server-reads-past-a-long-ticket`, or answers
+  a long KeyUpdate with another alert,
+  `inv77-long-key-update-keeps-unexpected-message`.
+  `bin/tcp_nonblocking_loop_test` catches each.
+- See [decisions: Engineering](decisions.md#engineering), entries 247
+  and 250.
 
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 
@@ -4118,15 +4184,13 @@ last `ROLE=server` stub, as the entry said it would.
 
   A failed QUIC session stays dead: it keeps only the write keys INV-17
   names, for one CONNECTION_CLOSE per level, and no call revives it.
-- `CH_TCP_AGAIN` is the one returned after work was done, so its
-  terms are exact. `ch_read_in_place` returns it only when the caller's
-  input holds less than the next whole record, after the bytes a
-  message in parts already holds, and it consumes nothing then. Every
-  record opened before that has been handled: a NewSessionTicket went to
-  `on_ticket`, a KeyUpdate changed the keys, and the first part of a
-  message split across records waits in the caller's input, with
-  `ch_tls.held_len` counting the bytes the caller presents again and
-  `held_fill` the message's bytes so far (INV-73).
+- `CH_TCP_AGAIN` has exact terms. `ch_read_in_place` returns it only
+  when the caller's input holds less than one whole record, and the call
+  then opened nothing and changed nothing. Every record an earlier call
+  took has been handled: a NewSessionTicket went to `on_ticket`, a
+  KeyUpdate changed the keys, and the first part of a message split
+  across records waits in the session's `tx`, with `ch_tls.held_fill`
+  counting its bytes (INV-77).
 - **Mechanism.** Fail-closed policy with one funnel per driver family:
   `tlsi_fail` for the record layer and the blocking drivers,
   `tcp_nonblocking_fail` for the tcp-nonblocking handshake drivers and

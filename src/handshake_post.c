@@ -357,13 +357,15 @@ static int take_key_update(ch_tls_priv *t, const uint8_t *body, size_t msg_len, 
 //
 // A KeyUpdate changes the read key, so it must end its record (RFC 9846
 // §5.1, rfc9846.txt:3464-3470), and one that does not is refused before
-// it rekeys or answers. pt[0..n) ends where the newest record ends:
-// hspost_read appends a record only while these bytes end in a partial
-// message, so every byte after a whole message came from the record that
-// holds that message's last byte. A KeyUpdate split across two records
-// under one key ends the second, which is legal.
-static int handle_post_handshake(ch_tls_priv *t, const uint8_t *pt, size_t n, size_t *used,
-                                 uint8_t *alert) {
+// it rekeys or answers. ends_record says whether pt[0..n) ends where the
+// newest record ends. On the blocking transport it does: hspost_read
+// appends a record only while these bytes end in a partial message, so
+// each byte after a whole message came from that message's last record.
+// A tcp-nonblocking session finishes a message in parts from the front
+// of a record, and bytes may follow it there (tcp_read.c). A KeyUpdate
+// split across two records under one key ends the second, which is legal.
+static int handle_post_handshake(ch_tls_priv *t, const uint8_t *pt, size_t n, int ends_record,
+                                 size_t *used, uint8_t *alert) {
     size_t off = 0;
     while (n - off >= 4) {
         uint8_t type = pt[off];
@@ -379,7 +381,8 @@ static int handle_post_handshake(ch_tls_priv *t, const uint8_t *pt, size_t n, si
         if (type == HS_NEW_SESSION_TICKET) {
             rc = take_ticket(t, body, msg_len, alert);
         } else if (type == HS_KEY_UPDATE) {
-            rc = take_key_update(t, body, msg_len, off + 4 + msg_len == n, alert);
+            int ends_input = ends_record && off + 4 + msg_len == n;
+            rc = take_key_update(t, body, msg_len, ends_input, alert);
         }
         if (rc != CH_OK) {
             return rc;
@@ -391,8 +394,32 @@ static int handle_post_handshake(ch_tls_priv *t, const uint8_t *pt, size_t n, si
 }
 
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
-int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, size_t *used, uint8_t *alert) {
-    return handle_post_handshake(t, pt, n, used, alert);
+int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, int ends_record, size_t *used,
+                  uint8_t *alert) {
+    return handle_post_handshake(t, pt, n, ends_record, used, alert);
+}
+
+int hspost_part(const ch_tls_priv *t, const uint8_t *header, size_t hold_cap, size_t *total,
+                int *skip, uint8_t *alert) {
+    uint8_t type = header[0];
+    size_t msg_len = ((size_t)header[1] << 16) | ((size_t)header[2] << 8) | header[3];
+    if (msg_len > 0x4000 || HSPOST_HEADER_LEN + msg_len > t->cfg.buf_len) {
+        return CH_EPROTO; // could never fit, the answer handle_post_handshake gives
+    }
+    *total = HSPOST_HEADER_LEN + msg_len;
+    *skip = 0;
+    if (*total <= hold_cap) {
+        return CH_OK;
+    }
+    if (type == HS_KEY_UPDATE) {
+        *alert = ALERT_DECODE_ERROR; // its body is one byte (take_key_update)
+        return CH_EPROTO;
+    }
+    *skip = type == HS_NEW_SESSION_TICKET; // any other message type is refused
+#ifdef CH_ROLE_SERVER
+    *skip = *skip != 0 && t->server == 0; // a server takes no ticket (take_ticket)
+#endif
+    return *skip != 0 ? CH_OK : CH_EPROTO;
 }
 #else
 // Opens, in place, the record io_read_record wrote at cfg.buf + fill, of
@@ -432,7 +459,7 @@ static int drain_run(ch_tls_priv *t, size_t pt_len, uint8_t *alert) {
     // byte progress; an endless stream of empty fragments is an attack.
     for (int quiet = 0; quiet < CH_QUIET_CAP;) {
         size_t used = 0;
-        int rc = handle_post_handshake(t, buf, fill, &used, alert);
+        int rc = handle_post_handshake(t, buf, fill, 1, &used, alert); // ends its record
         if (rc != CH_OK) {
             return rc;
         }

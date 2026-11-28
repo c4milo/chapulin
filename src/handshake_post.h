@@ -164,20 +164,46 @@ static inline int hspost_ticket_age_ok(const ch_cfg *cfg) {
 #ifndef CH_TRANSPORT_TCP_NONBLOCKING
 int hspost_read(ch_tls_priv *t, size_t pt_len);
 #else
+// The bytes of a handshake message's header: its type, then its length in
+// 3 bytes (RFC 9846 §4, rfc9846.txt:1011-1014).
+#define HSPOST_HEADER_LEN 4
+
 // Handles the whole post-handshake messages at the front of pt[0..n), a
 // NewSessionTicket or a KeyUpdate each, and writes through used how many
 // bytes they took. A trailing partial message is not an error: the caller
-// keeps it and joins the next record's bytes to it. pt[0..n) ends where
-// the newest record's plaintext ends, so a KeyUpdate that does not end
-// those bytes does not end its record (RFC 9846 §5.1,
-// rfc9846.txt:3464-3470). A message that could never fit, of more than
-// 2^14 bytes or more than cfg.buf_len with its header, is refused.
+// keeps it and joins the next record's bytes to it. ends_record says
+// whether pt[0..n) ends where the newest record's plaintext ends. A
+// KeyUpdate must end its record (RFC 9846 §5.1, rfc9846.txt:3464-3470),
+// so one that does not end pt[0..n), or one in bytes that do not end the
+// record, is refused. A message that could never fit, of more than 2^14
+// bytes or more than cfg.buf_len with its header, is refused.
 //
 // Returns CH_OK, or the code of a refusal hspost_read states, with the
 // alert it owes in *alert where that is another alert than the
 // unexpected_message the caller set. It fails no session and sends
 // nothing: ch_read_in_place does both (tcp_read.c).
-int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, size_t *used, uint8_t *alert);
+int hspost_handle(ch_tls_priv *t, const uint8_t *pt, size_t n, int ends_record, size_t *used,
+                  uint8_t *alert);
+
+// Reads the header of a message in parts, HSPOST_HEADER_LEN bytes, for a
+// session that holds hold_cap bytes of one message (session.h, held_fill).
+// Writes the message's length with its header to *total, and to *skip
+// whether the session reads past it.
+//
+// A message of at most hold_cap bytes is held, and *skip is 0. A longer
+// one is a NewSessionTicket that a client reads past, and *skip is 1: a
+// ticket is an optimization, and handle_ticket drops the ones this client
+// cannot present in the same way (docs/decisions.md 250). No other long
+// message parses. A KeyUpdate's body is one byte, so a longer one owes
+// decode_error (RFC 9846 §6, rfc9846.txt:3785-3788). A server takes no
+// ticket, and no other type exists here, so each keeps the
+// unexpected_message the caller set, the answers hspost_handle gives the
+// whole message.
+//
+// Returns CH_OK, or CH_EPROTO for a message that could never fit
+// (hspost_handle) and for a long message that is no ticket of a client's.
+int hspost_part(const ch_tls_priv *t, const uint8_t *header, size_t hold_cap, size_t *total,
+                int *skip, uint8_t *alert);
 #endif
 
 // The most KeyUpdates one session sends. RFC 9846 §4.7.3 forbids a sender

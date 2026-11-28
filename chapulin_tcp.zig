@@ -320,12 +320,13 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
 
         /// Opens the next record of input where it lies: ch_read_in_place.
         /// The caller passes the bytes it holds and drops the first
-        /// consumed of them after the call. A Read whose consumed is 0 says
-        /// input holds less than the next whole record: the caller keeps
-        /// the bytes, unchanged, and calls again with more after them. That
-        /// holds for the records of a post-handshake message in parts too,
-        /// which the session keeps no copy of. A caller calls read until
-        /// consumed is 0.
+        /// consumed of them after the call, one record. A Read whose
+        /// consumed is 0 says input holds less than one whole record: the
+        /// call opened nothing, and the caller calls again with more bytes
+        /// after the ones it holds. The session keeps the bytes of a
+        /// post-handshake message in parts itself, so no call reads a byte
+        /// that an earlier call consumed (docs/decisions.md 250). A caller
+        /// calls read until consumed is 0.
         ///
         /// reply takes the alert of a read that fails, alert_record_len
         /// bytes, which reply_len() counts, and a reply shorter than that is

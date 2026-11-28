@@ -1,0 +1,11 @@
+invariant: INV-77
+file: src/handshake_post.c
+catches: tcp_nonblocking_loop_test
+reason: a KeyUpdate in parts whose header names more bytes than tx holds is
+  refused with unexpected_message, where a KeyUpdate of any length but
+  one byte does not parse and owes decode_error (RFC 9846 §6).
+
+--- old
+        *alert = ALERT_DECODE_ERROR; // its body is one byte (take_key_update)
+--- new
+        *alert = ALERT_UNEXPECTED_MESSAGE;

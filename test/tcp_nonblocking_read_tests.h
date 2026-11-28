@@ -8,7 +8,8 @@
 // The order is the one a completion-loop caller meets: a record that
 // carries no application data, then nothing, then a data record, then a
 // ticket in two records with the first alone at first, and last a record
-// whose tag does not match.
+// whose tag does not match. test/tcp_nonblocking_parts_tests.h holds the
+// other shapes of a message in parts.
 #ifndef CH_TEST_TCP_NONBLOCKING_READ_TESTS_H
 #define CH_TEST_TCP_NONBLOCKING_READ_TESTS_H
 
@@ -21,9 +22,13 @@ static struct {
 
 static size_t tickets_seen;
 
+// Counts a ticket, and requires it to be build_ticket's, field for field:
+// a ticket that the session joined from parts reaches the application as
+// the bytes the server sent.
 static void count_ticket(void *io, const ch_ticket *ticket) {
     (void)io;
-    (void)ticket;
+    CHECK(ticket->lifetime_s == 3600 && ticket->age_add == 7);
+    CHECK(ticket->identity_len == 8 && memcmp(ticket->identity, "ticket-1", 8) == 0);
     tickets_seen++;
 }
 
@@ -136,10 +141,11 @@ static void read_ticket_then_data(ch_tcp_priv *client, ch_tcp_priv *server) {
     held.off += result.consumed;
 }
 
-// A ticket split across two records. The first alone is a wait, and the
-// session keeps no copy: the caller presents the same bytes again with
-// the second record after them, and the data record after that is read
-// on its own.
+// A ticket split across two records. The call that reads the first takes
+// the record, and the session keeps the ticket's bytes so far in its own
+// tx (docs/decisions.md 250). The caller then writes over every byte of
+// the record it dropped, and the ticket still arrives whole with the
+// second record: the session read no byte of the caller's a second time.
 static void read_split_ticket(ch_tcp_priv *client, ch_tcp_priv *server) {
     uint8_t reply[CH_ALERT_RECORD_LEN];
     ch_read_result result;
@@ -148,20 +154,24 @@ static void read_split_ticket(ch_tcp_priv *client, ch_tcp_priv *server) {
     size_t half = ticket_len / 2;
 
     size_t first = hold_sealed(server, REC_HANDSHAKE, ticket_msg, half);
-    CHECK(read_held(client, held.len - held.off, &result, reply) == CH_TCP_AGAIN);
-    CHECK(result.consumed == 0 && tickets_seen == 1);
-    CHECK(client->t.held_len == first && client->t.held_fill == half);
+    CHECK(read_held(client, held.len - held.off, &result, reply) == CH_OK);
+    CHECK(result.consumed == first && result.pt_len == 0 && tickets_seen == 1);
+    CHECK(client->t.held_fill == half && client->t.skip_left == 0);
+    CHECK(memcmp(client->t.tx, ticket_msg, half) == 0);
+    memset(held.bytes + held.off, 0x5a, first);
+    held.off += result.consumed;
 
-    // Fewer bytes than the session holds names no record it can read.
-    CHECK(read_held(client, first - 1, &result, reply) == CH_EINVAL);
-    CHECK(ch_tcp_state(tcp_public(client)) == CH_ST_CONNECTED);
+    // Nothing more yet: a wait, with the session connected.
+    CHECK(read_held(client, 0, &result, reply) == CH_TCP_AGAIN);
+    CHECK(result.consumed == 0 && ch_tcp_state(tcp_public(client)) == CH_ST_CONNECTED);
 
     static const uint8_t chau[4] = {'c', 'h', 'a', 'u'};
     size_t second = hold_sealed(server, REC_HANDSHAKE, ticket_msg + half, ticket_len - half);
     size_t data_record = hold_sealed(server, REC_APPDATA, chau, sizeof chau);
     CHECK(read_held(client, held.len - held.off, &result, reply) == CH_OK);
-    CHECK(result.consumed == first + second && result.pt_len == 0);
-    CHECK(tickets_seen == 2 && client->t.held_len == 0 && client->t.held_fill == 0);
+    CHECK(result.consumed == second && result.pt_len == 0);
+    CHECK(tickets_seen == 2 && client->t.held_fill == 0 && client->t.skip_left == 0);
+    CHECK(all_zero(client->t.tx, ticket_len)); // the ticket's bytes left tx wiped
     held.off += result.consumed;
 
     CHECK(read_held(client, held.len - held.off, &result, reply) == CH_OK);

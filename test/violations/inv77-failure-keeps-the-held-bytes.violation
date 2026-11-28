@@ -1,0 +1,12 @@
+invariant: INV-77
+file: src/session.c
+catches: tcp_nonblocking_loop_test
+reason: a session that fails or closes with a message in parts leaves the
+  message's bytes in tx, a ticket's fields among them (INV-17 wipes what
+  a dead session held).
+
+--- old
+    if (t->held_fill != 0) {
+        ct_wipe(t->tx, sizeof t->tx);
+    }
+--- new

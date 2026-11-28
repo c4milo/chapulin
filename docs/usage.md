@@ -396,6 +396,10 @@ docs/decisions.md 247 and 248):
   first `result.consumed` bytes, and call again while the call answers
   `CH_OK`. `CH_TCP_AGAIN` says `p` holds less than the next whole record:
   keep the bytes, unchanged, and call again with more bytes after them.
+  Each call takes one record. A record with no application data answers
+  `CH_OK` with a `result.pt_len` of 0: drop it like any other. The
+  session keeps the bytes of a post-handshake message that comes in parts,
+  so no call reads a byte that you dropped (docs/decisions.md 250).
   `CH_ECLOSED` says the peer closed its direction. A record that fails is
   wiped in `p`, and its alert goes into `reply`, which must hold
   `CH_ALERT_RECORD_LEN` bytes. Send that alert after every record you

@@ -1,0 +1,10 @@
+invariant: INV-77
+file: src/handshake_post.c
+catches: tcp_nonblocking_loop_test
+reason: a server reads past a NewSessionTicket in parts that tx cannot hold,
+  where a server refuses every ticket: RFC 9846 §4.7.1 gives the message
+  to the server to send.
+
+--- old
+    *skip = *skip != 0 && t->server == 0; // a server takes no ticket (take_ticket)
+--- new

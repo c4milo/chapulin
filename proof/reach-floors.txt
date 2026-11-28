@@ -657,8 +657,21 @@ tcp_nonblocking_in 253
 # a connected session's NULL cfg.buf skips, and ch_assert_fail. It took
 # 411 (84.7%, 411/485) the same day, once tlsi_fail_into and
 # tlsi_seal_alert of session.c sealed its alert, and a tcp-nonblocking
-# build compiled tlsi_send_alert and tlsi_fail out.
-tcp_read 411
+# build compiled tlsi_send_alert and tlsi_fail out. It took 462 (73.4%,
+# 462/629) on 2026-11-28, once the session kept a message in parts
+# (docs/decisions.md 250). The formula takes a session between messages.
+# So in tcp_read.c it leaves join_held, take_header, held_total and
+# wipe_held to tcp_read_parts, with the arm of take_handshake that calls
+# join_held, and reaches every other location but the CH_ASSERT arms.
+# tcp_read_parts, the formula of a session that holds a message, and
+# tcp_read_joined, the same formula with the checks of a joined message's
+# bytes, took their floors the same day: 79.8% (503/630) and 79.9%
+# (506/633). In tcp_read.c each leaves take_alert, and the arms of
+# take_other that a session between messages takes, to tcp_read, and
+# reaches every other location but the CH_ASSERT arms.
+tcp_read 462
+tcp_read_parts 503
+tcp_read_joined 506
 # tcp_seal, tcp_seal_suite and tcp_seal_rest took their floors on
 # 2026-11-27, measured by `python3 -u proof/coverage.py --reach --only
 # <name>` in an amd64 Linux container with the pinned cbmc: 78.9%
@@ -684,6 +697,12 @@ tcp_seal_rest 155
 # harness, and at 50588c3. The 20 locations of the two functions are
 # reached but their two CH_ASSERT arms, as the first note says.
 key_update_seal 55
+# hspost_part and hspost_part_both took their floors on 2026-11-28,
+# measured the same way: 20.9% (37/177) and 20.9% (38/182). Each reaches
+# every location of hspost_part. The rest of handshake_post.c is in its
+# goto model and off the call's path, as for key_update_seal.
+hspost_part 37
+hspost_part_both 38
 # The three srv_out floors were taken on 2026-10-31, measured by
 # proof/coverage.py in the pinned amd64 container: srv_out 90.7%
 # (165/182), srv_out_nonblocking 90.2% (174/193) and srv_out_quic 85.5%

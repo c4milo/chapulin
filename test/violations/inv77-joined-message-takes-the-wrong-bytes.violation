@@ -1,0 +1,12 @@
+invariant: INV-77
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: the bytes a message in parts takes from a record come from the
+  record's first bytes whatever the header took before them, so a ticket
+  whose header came in parts reaches the application with other bytes
+  than the server sent, or does not parse.
+
+--- old
+        t->tx[t->held_fill + i] = pt[*took + i];
+--- new
+        t->tx[t->held_fill + i] = pt[i];

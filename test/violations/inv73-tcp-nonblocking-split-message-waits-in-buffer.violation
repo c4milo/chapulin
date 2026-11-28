@@ -2,10 +2,10 @@ invariant: INV-73
 file: src/tcp_read.c
 catches: tcp_nonblocking_loop_test
 reason: a connected session keeps the first part of a split post-handshake
-  message in cfg.buf, as ch_read did before decision 247, so a connected
-  session writes a buffer it gave back.
+  message in cfg.buf, as ch_read did before decision 247, and not in its
+  own tx, so a connected session writes a buffer it gave back.
 
 --- old
-    memmove(w->p + end - left, run + used, left);
+        t->tx[t->held_fill + i] = pt[*took + i];
 --- new
-    memmove(t->cfg.buf, run + used, left);
+        t->cfg.buf[t->held_fill + i] = pt[*took + i];

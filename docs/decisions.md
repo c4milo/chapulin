@@ -20531,7 +20531,8 @@ does nothing more.
       the memory this entry removes; and a SHA-256 of the held bytes, which would refuse a
       caller that changes them, at 32 bytes a session. Camilo declined the hash: a forged
       KeyUpdate breaks the session, and a forged ticket cannot resume, because its PSK comes
-      from the resumption master secret.
+      from the resumption master secret. Entry 250 amends this: the message waits in the
+      session's own `tx`.
     - **The KeyUpdate answer stays in `ch_write`.** The issue's comment named a KeyUpdate answer
       among the replies the read returns. Entry 138 gives a run of the peer's requests one
       answer from the next `ch_write`, so that a peer cannot make the write side rekey for each
@@ -20709,3 +20710,66 @@ does nothing more.
     - **A wipe of the bytes from protected records alone.** It leaves the cleartext ClientHello and
       ServerHello in the buffer, which breaks entry 247's rule, and the hybrid rows still rose by
       155 to 195.
+250. **A connected tcp-nonblocking session keeps a post-handshake message in parts, and reads
+    past a ticket it cannot hold.** Entry 247 left such a message in the caller's input. The read
+    returned `CH_TCP_AGAIN`, and the caller presented the same bytes again, unchanged. So the
+    session read bytes a second time that it had authenticated once and that the caller had held
+    since. A caller that changed them by a fault of its own gave the session a KeyUpdate or a
+    ticket that no peer sent, and chapulin had no check for it. Camilo ruled on 2026-11-28 to
+    keep the message in the session, and to read past a ticket that the session cannot hold.
+    This entry amends entry 247.
+
+    - **Where the message waits.** In `ch_tls.tx`. In this transport the array stages the
+      handshake alone (entry 248), so a connected session stages nothing there, and the message
+      costs no byte of `ch_tcp`. `held_fill` counts the message's bytes so far. `skip_left` takes
+      the place of `held_len`, so `sizeof(ch_tcp)` stays as it was.
+    - **One record a call.** `ch_read_in_place` takes one record each call. A record whose
+      handshake bytes end inside a message is consumed like any other, and the caller drops it.
+      `CH_TCP_AGAIN` now says one thing: the input holds less than one whole record, and the call
+      opened nothing. The refusal of an input shorter than the held bytes is gone, with the rule
+      it served.
+    - **The bound.** The session holds one message of at most `CH_HELD_MAX` bytes, which is
+      `CH_TX_HELLO`: 617 bytes in the default client's object and 2,416 in colibri's. Entry 247's
+      bound was `cfg.buf_len`, 20,480 bytes in colibri's server. A message that arrives whole in
+      one record is read where it lies, and has no such bound.
+    - **A ticket the session cannot hold.** A client reads past a NewSessionTicket in parts
+      whose header names more than `CH_HELD_MAX` bytes. `skip_left` counts the bytes it still
+      owes, and `cfg.on_ticket` gets no ticket for it. A ticket is an optimization, and
+      `handle_ticket` already drops each ticket this client cannot present. Any other message in
+      parts of that length fails the session, with the answer `hspost_handle` gives the whole
+      message: decode_error for a KeyUpdate, whose body is one byte, and unexpected_message for
+      a ticket on a server's session and for every other type.
+    - **The KeyUpdate rule.** A KeyUpdate must end its record (RFC 9846 §5.1). A message that the
+      session finishes from the bytes it holds ends its record only when it took every handshake
+      byte of that record. `hspost_handle` takes that as `ends_record`, and refuses a KeyUpdate
+      with bytes after it before the read key moves.
+    - **The wipe.** A message that leaves `tx`, handled, refused or read past, leaves the whole
+      array wiped. So does a session that fails or closes with a message in parts. Entry 249
+      wipes the written bytes of `cfg.buf` alone, because every handshake pays for that wipe.
+      This wipe runs for a message in parts alone.
+    - **What it costs.** Counted under callgrind as `insn-gate-host` counts them, with gcc 14 on
+      x86-64 against a311d17: each of the 64 rows of primitives and handshakes and each of the
+      179 record rows runs the same number of instructions. A message in parts costs one copy of
+      its bytes into `tx`, where entry 247 moved them inside the caller's input.
+    - **The checks.** `test/tcp_nonblocking_parts_tests.h` reads a KeyUpdate in two records, a
+      ticket whose header comes in parts, several messages in two records, and a ticket longer
+      than `tx` with its header whole and in parts. The caller writes over each record it
+      dropped, and each ticket reaches `cfg.on_ticket` field for field. The tests also require
+      each refusal above, with its alert and with `tx` wiped. `proof/tcp_read_harness.c` proves
+      the read for a session between messages, and `proof/tcp_read_parts_harness.c` for a
+      session that holds a message. `proof/tcp_read_joined_harness.c` proves in the slow tier
+      that a joined message holds the bytes `tx` held and then the record's.
+      `proof/hspost_part_harness.c` proves the rule for a long message in both roles. The proof
+      of the second found a fault in the first form of this change: a header in parts that
+      names a message with no body met a `CH_ASSERT`. `parts_empty_message` holds the fix.
+      INV-77 names the mutants.
+
+    Rejected:
+
+    - **A hash of the held bytes**, which entry 247 declined at 32 bytes a session. It refuses a
+      caller that changed the bytes, and the caller still holds them. With the bytes in the
+      session, no check is needed.
+    - **A buffer of the caller's size inside `ch_tcp`**, which entry 247 declined at up to 16 KB a
+      session. `tx` is there already.
+    - **Fail the session on a ticket longer than `tx`.** It ends a connection over a message
+      that a client may ignore.

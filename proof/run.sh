@@ -2743,16 +2743,26 @@ launch fast full tcp_nonblocking 4 "fill_nondet.0:129,no_secret_left.0:33" --obj
 launch fast:2 full tcp_nonblocking_in 4 "fill_nondet.0:129,no_secret_left.0:33" --object-bits 10 -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/ct.c src/buf.c
 # ch_read_in_place's body, tls_read_in_place (tcp_read.c), with session.c's
 # wipes and buf.c's reader real, and rec_open, rec_seal, hspost_handle,
-# hsr_refuse_alert and ct_wipe contract stubs. read_records.0 is the record
-# loop; the global bound of 2 covers the CH_ASSERT macros' one-pass loops.
-# The caller's p sits at either end of a fixed array: as a heap object of
-# n bytes, one record took cbmc past 6 GB before the solver started.
-# Measured on 2026-11-27 in an amd64 Linux container of 4 cores and 16 GB
-# (PROVE_ONLY=tcp_read PROVE_NO_CACHE=1 /usr/bin/time -v bash
-# proof/run.sh fast, and proof/prove-one.sh tcp_read, kissat): 1480
-# properties, 145 s and 181 s in two runs, 0.47 GB peak. At 24 bytes of
-# caller input the same formula took 359 s and 0.77 GB.
-launch fast full tcp_read 2 "read_records.0:4" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
+# hspost_part, hsr_refuse_alert and ct_wipe contract stubs
+# (proof/tcp_read_stubs.h). The call takes one record, so no loop walks
+# records: fill_held.1 copies a message's bytes into tx, any_session.0
+# stores a header's 4 bytes, and the global bound of 2 covers the
+# CH_ASSERT macros' one-pass loops. The caller's p sits at either end of a
+# fixed array: as a heap object of n bytes, one record took cbmc past 6 GB
+# before the solver started. tcp_read takes a session between messages
+# and 20 bytes of caller input. tcp_read_parts takes a session that holds
+# a message in parts, at every held_fill, and 14 bytes: it stores into tx
+# at an index the solver does not know. tcp_read_joined is tcp_read_parts
+# with two checks more, of the bytes of a joined message, and runs in the
+# slow tier. Measured on 2026-11-28 in an amd64 Linux container of 4 cores
+# and 16 GB, beside other work (PROVE_NO_CACHE=1 /usr/bin/time -v bash
+# proof/prove-one.sh <name>, cbmc 6.11.0, kissat): tcp_read 1511
+# properties, 11 s, 0.09 GB peak; tcp_read_parts 1511 properties, 336 s,
+# 0.95 GB, and 197 s and 228 s in two runs of earlier forms of the
+# harness; tcp_read_joined 1533 properties, 1052 s, 1.03 GB.
+launch fast full tcp_read 2 "fill_held.1:15,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
+launch fast full tcp_read_parts 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
+launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_read.c src/session.c src/buf.c
 # ch_seal_in_place's, ch_writable_len's, ch_close_out's and ch_fail_out's
 # bodies (tcp_seal.c), with rec_seal, hspost_seal_key_update,
 # tlsi_fail_into, tlsi_seal_alert and tlsi_wipe contract stubs. tcp_seal
@@ -2784,6 +2794,15 @@ launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records
 # (proof/prove-one.sh under /usr/bin/time -v, cbmc 6.11.0, kissat): 379
 # properties, 0.3 s of CPU, 0.02 GB peak.
 launch fast full key_update_seal 2 "fill_nondet.0:28" -DCH_TRANSPORT_TCP_NONBLOCKING src/handshake_post.c
+# hspost_part's body (handshake_post.c), the header of a post-handshake
+# message in parts that ch_read_in_place holds or reads past
+# (docs/decisions.md 250). The call reaches no other function. main.0
+# stores the header's 4 bytes. hspost_part_both builds the formula again
+# for an object of both roles, where the session's server mark takes any
+# value. Measured on 2026-11-28 in the same container: hspost_part 364
+# properties, 0.2 s, 0.02 GB peak; hspost_part_both 388, 0.3 s, 0.02 GB.
+launch fast full hspost_part 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/handshake_post.c
+launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/handshake_post.c
 # The ROLE=server flight handlers, with srv_accept's layering turned
 # around: the fifteen handlers are real here and everything they call is
 # a contract stub, so the two formulas together cover the driver and the

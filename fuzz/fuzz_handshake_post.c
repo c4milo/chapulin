@@ -106,7 +106,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     size_t used = 0;
     uint8_t alert = 0;
-    (void)handle_post_handshake(&t, data, size, &used, &alert);
+    (void)handle_post_handshake(&t, data, size, 1, &used, &alert);
 
     if (size == 0) {
         return 0;

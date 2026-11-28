@@ -1,0 +1,11 @@
+invariant: INV-77
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: a KeyUpdate that the session finishes from the bytes it holds counts
+  as the end of its record whatever follows it there, so the read key
+  moves under bytes the old key sealed (RFC 9846 §5.1).
+
+--- old
+    int rc = hspost_handle(t, t->tx, total, *took == pt_len, &used, &c->alert);
+--- new
+    int rc = hspost_handle(t, t->tx, total, 1, &used, &c->alert);

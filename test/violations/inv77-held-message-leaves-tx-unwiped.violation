@@ -1,0 +1,12 @@
+invariant: INV-77
+file: src/tcp_read.c
+catches: tcp_nonblocking_loop_test
+reason: a message that the session held leaves its bytes in tx once it is
+  handled, so a ticket's fields stay in the session for its whole life.
+
+--- old
+    wipe_held(t);
+    CH_ASSERT(rc != CH_OK || used == total);
+--- new
+    t->held_fill = 0;
+    CH_ASSERT(rc != CH_OK || used == total);
