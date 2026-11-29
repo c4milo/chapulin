@@ -2216,6 +2216,33 @@ x86-64 AVX-512 gcc,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"AES-256
 x86-64 AVX-512 gcc,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.085
 x86-64 AVX-512 gcc,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.143
 x86-64 AVX-512 gcc,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.146
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",1.009
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.406
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.931
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.257
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",1.033
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.501
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,X25519 key generation,2.403
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,X25519 shared secret,1.009
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,P-256 key generation,0.998
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,P-256 shared secret,1.211
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,1.181
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.426
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,1.169
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,2.118
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,2.466
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,2.295
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,2.236
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,1.433
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,1.512
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.396
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,2.453
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.020
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.041
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",1.016
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.086
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.155
+x86-64 AVX-512 gcc,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.151
 x86-64 AVX-512 clang,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec-dirty,"SHA-256, 16 KiB",0.975
 x86-64 AVX-512 clang,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec-dirty,"SHA-256, 64 bytes",1.174
 x86-64 AVX-512 clang,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec-dirty,"SHA-384, 16 KiB",0.583
@@ -2756,6 +2783,33 @@ x86-64 AVX-512 clang,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"AES-2
 x86-64 AVX-512 clang,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.054
 x86-64 AVX-512 clang,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.084
 x86-64 AVX-512 clang,20,Intel(R) Xeon(R) 6975P-C,2026-11-18,6497602-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.086
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",1.006
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.361
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.957
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.369
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",1.048
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.519
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,X25519 key generation,2.545
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,X25519 shared secret,1.062
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,P-256 key generation,1.007
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,P-256 shared secret,1.266
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,1.196
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.478
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,1.814
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,2.121
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,2.353
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,2.438
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,2.332
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,1.649
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,1.240
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.439
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,2.647
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.044
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.081
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",0.996
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.068
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.071
+x86-64 AVX-512 clang,21,Intel(R) Xeon(R) 6975P-C,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.078
 arm64 gcc,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-256, 16 KiB",0.935
 arm64 gcc,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-256, 64 bytes",1.672
 arm64 gcc,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-384, 16 KiB",0.935
@@ -2891,6 +2945,33 @@ arm64 gcc,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"AES-256-GCM, the key set a
 arm64 gcc,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.030
 arm64 gcc,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.065
 arm64 gcc,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.061
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",0.959
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.493
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.936
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.309
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",0.917
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.194
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,X25519 key generation,1.636
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,X25519 shared secret,1.016
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,P-256 key generation,0.826
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,P-256 shared secret,0.928
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,0.956
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.132
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,1.807
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,0.678
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,0.663
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,1.354
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,1.345
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,0.968
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,1.025
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.096
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,1.642
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.020
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.057
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",1.029
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.027
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.064
+arm64 gcc,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.063
 arm64 clang,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-256, 16 KiB",0.935
 arm64 clang,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-256, 64 bytes",1.652
 arm64 clang,1,ARM Neoverse-N2,2026-11-18,f20bd24-dirty,"SHA-384, 16 KiB",0.954
@@ -3026,3 +3107,30 @@ arm64 clang,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"AES-256-GCM, the key set
 arm64 clang,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.028
 arm64 clang,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.048
 arm64 clang,5,ARM Neoverse-N2,2026-11-20,afa7a67-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.046
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",0.987
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.548
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.953
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.442
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",0.970
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.269
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,X25519 key generation,1.869
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,X25519 shared secret,0.949
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,P-256 key generation,0.962
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,P-256 shared secret,1.095
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,1.120
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.326
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,1.882
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,0.927
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,0.963
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,1.503
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,1.479
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,1.067
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,0.849
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.279
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,1.749
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.028
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.058
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",1.029
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.027
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.047
+arm64 clang,6,ARM Neoverse-N2,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.046

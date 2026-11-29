@@ -16,6 +16,23 @@ bench/record.sh times AES-GCM and one record's stages, and
 docs/performance.md, "Where a record's time goes", reads its CSVs; this
 note does not repeat them.
 
+## The AVX-512 and arm64 server runs of 2ca6be68
+
+Bench run 46236702077 recorded the Xeon 6975P-C and the Neoverse N2 again on 2026-11-29, before
+v0.11.0. The charted code changed after both earlier runs, and chapulin's rows read as they did:
+on the N2 each time is within 1% of the run of afa7a675, and on the Xeon within 5% of the run of
+64976029. The ratios that moved follow OpenSSL's rows.
+
+- On the Xeon, OpenSSL's ML-KEM-768 encapsulation row is now decision 239's, a key made from its
+  bytes at each call. It reads 29.3 µs where the reused key read 14.4, so the ratio went from
+  0.91 to 0.45 under gcc and from 0.83 to 0.43 under clang.
+- On the Xeon chapulin is faster than OpenSSL in 25 of 27 rows under each compiler, where the
+  last run read 26. P-256 key generation under gcc reads 9.52 µs against 9.50, and the
+  AES-256-GCM seal under clang 1.13 µs against 1.13.
+- On the N2 chapulin is faster in 18 of 27 rows under gcc, where the last run read 19, and in 19
+  under clang. ML-KEM-768's decapsulation takes 26.1 µs under gcc in both runs, and OpenSSL's
+  went from 26.8 µs to 25.3.
+
 ## The arm64 server run of f5782fe3
 
 Bench run 44612268440 recorded the Neoverse N2 again after decision 243, under gcc 15.2 and clang
@@ -1602,23 +1619,24 @@ What the columns of the x86-64 CPU without AVX-512 show, where they differ from 
 
 What the AVX-512 machine's columns show:
 
-- Both compilers' columns are one run of 2026-11-18 on the tree of 64976029, on an Intel Xeon
-  6975P-C (bench run 44399684739), beside OpenSSL 3.6.5, the release `tools/toolchain.env` pins.
+- Both compilers' columns are one run of 2026-11-29 on the tree of 2ca6be68, on an Intel Xeon
+  6975P-C (bench run 46236702077), beside OpenSSL 3.6.5, the release `tools/toolchain.env` pins.
   Its rows run under `ch_cfg.cpu 0xf3f`: the bits the CPU without AVX-512 states, `CH_CPU_BMI1`
   among them, `CH_CPU_AVX512_IFMA` and `CH_CPU_AVX512`. The ChaCha20-Poly1305 rows run under
   `0x11f` and the AES-GCM rows under `0x31f`.
-- The column takes any CPU with AVX-512 IFMA that the job draws, since 2026-11-17. The run before
-  this one drew a Xeon Platinum 8370C, and the runs before that a Xeon Platinum 8573C, so the
-  ratios of one model do not compare with another's. In lab runs of 2026-11-18, 22 of 31 runners
-  with AVX-512 IFMA were a 6975P-C. The history chart draws the points of the CPU that its last
-  point states, so it holds this run alone. Two runs on one model run on two hosts, so they
-  compare by their ratios to OpenSSL alone.
-- ChaCha20-Poly1305 takes 0.87 of OpenSSL's time to seal under gcc and 0.92 under clang, and the
+- The column takes any CPU with AVX-512 IFMA that the job draws, since 2026-11-17. This run
+  asked the job for a 6975P-C, the model of the run of 64976029. The run before that one drew a
+  Xeon Platinum 8370C, and the runs before that a Xeon Platinum 8573C, so the ratios of one model
+  do not compare with another's. In lab runs of 2026-11-18, 22 of 31 runners with AVX-512 IFMA
+  were a 6975P-C. The history chart draws the points of the CPU that its last point states, so it
+  holds these two runs. Two runs on one model run on two hosts, so they compare by their ratios
+  to OpenSSL alone.
+- ChaCha20-Poly1305 takes 0.87 of OpenSSL's time to seal under gcc and 0.93 under clang, and the
   same to open. Each seal and open of 2,048 bytes or more runs in one pass: each pass of sixteen
   blocks in 512-bit vectors also absorbs four Poly1305 groups in eight AVX-512 IFMA lanes
   (decision 226), and under clang each group's four chunks run after the half rounds (decision
-  238). Of a 16 KiB record under gcc the keystream alone takes 2.68 µs and Poly1305 alone 0.86,
-  and the seal 3.42.
+  238). Of a 16 KiB record under gcc the keystream alone takes 2.66 µs and Poly1305 alone 0.92,
+  and the seal 3.44.
 - In cycles that seal took fewer than OpenSSL's on each of five CPU models with AVX-512 IFMA before
   decision 238: 0.72 to 0.87 of them under gcc and 0.74 to 0.97 under clang. On the 8370C the
   column's run of 0315cbf4 read 1.09 and 1.18 times OpenSSL's time. There the IFMA Poly1305 lowers
@@ -1635,35 +1653,36 @@ What the AVX-512 machine's columns show:
   under `CH_CPU_BMI1` beside `CH_CPU_BMI2_ADX` it runs on ANDN and RORX (decision 217). SHA-384
   takes 1.07 times OpenSSL's time over 16 KiB under gcc and 1.04 times under clang, on
   `sha512_avx2.c` (decisions 128 and 230).
-- ML-DSA-87's key generation, signature and verification take 0.66, 0.70 and 0.40 of OpenSSL's
-  time under gcc, and 0.77, 0.67 and 0.37 under clang. Key generation takes 133 µs under gcc and
-  156 µs under clang. ML-KEM-768's encapsulation takes 0.91 of OpenSSL 3.6.5's time under gcc and
-  0.83 of it under clang, and its key generation and decapsulation 0.40 to 0.67 of it. Its decode,
+- ML-DSA-87's key generation, signature and verification take 0.66, 0.72 and 0.41 of OpenSSL's
+  time under gcc, and 0.81, 0.70 and 0.38 under clang. Key generation takes 133 µs under gcc and
+  163 µs under clang. ML-KEM-768's encapsulation takes 0.45 of OpenSSL's encapsulation to a key
+  made from bytes under gcc and 0.43 of it under clang (decision 239), and its key generation and
+  decapsulation 0.41 to 0.70 of OpenSSL's. Its decode,
   key check and rank 3's compressions run on AVX2 (decision 232). On the 8573C its encapsulation
   took 1.00 and 0.96 of OpenSSL's time before decision 232, and 0.93 and 0.88 after it.
-- P-256's shared secret takes 0.82 of OpenSSL's time under gcc and 0.79 under clang. Its key
-  generation takes 1.00 and 0.99 of OpenSSL's time, its signature 0.84 under both compilers, and
+- P-256's shared secret takes 0.83 of OpenSSL's time under gcc and 0.79 under clang. Its key
+  generation takes 1.00 and 0.99 of OpenSSL's time, its signature 0.85 and 0.84, and
   its verification 0.70 and 0.68 (decisions 196, 204, 205, 212, 224 and 232). P-384 verifies in
-  0.84 and 0.55 of OpenSSL's time. Under `CH_CPU_BMI2_ADX` P-256's product and square run on
+  0.86 and 0.55 of OpenSSL's time. Under `CH_CPU_BMI2_ADX` P-256's product and square run on
   MULX, ADCX and ADOX (decision 171). On the 8370C the shared secret took 1.03 times OpenSSL's
   time under gcc and the key generation 1.10 times.
 - X25519 takes 0.42 of OpenSSL's time for key generation and 0.99 of it for a shared secret under
   gcc, and 0.39 and 0.94 under clang. Under `CH_CPU_BMI2_ADX` a shared secret runs on
   `x25519_adx.c`'s four 64-bit words, whose products are MULX's (decision 165).
-- RSA verifies in 0.47 and 0.40 of OpenSSL's time under gcc and 0.46 and 0.41 under clang. Under
+- RSA verifies in 0.47 and 0.41 of OpenSSL's time under gcc and 0.47 and 0.43 under clang. Under
   `CH_CPU_AVX512_IFMA` the public operation runs in `rsa_ifma.c`'s 52-bit digits on AVX-512 IFMA
-  (decision 119). An RSA-2048 PSS signature takes 269 µs under gcc and 244 µs under clang, where
-  OpenSSL's PKCS#1 v1.5 signature takes 260 and 254 µs. An RSA-3072 one takes 622 and 579 µs,
-  where OpenSSL's takes 723 and 705 (decision 120).
-- AES-GCM takes 0.92 to 1.00 of OpenSSL's time under gcc and 0.93 to 0.99 under clang: the
-  AES-256-GCM seal under gcc reads 1.09 µs against 1.10. Under `CH_CPU_AVX512` beside the VAES
+  (decision 119). An RSA-2048 PSS signature takes 272 µs under gcc and 251 µs under clang, where
+  OpenSSL's PKCS#1 v1.5 signature takes 261 µs under each. An RSA-3072 one takes 623 and 596 µs,
+  where OpenSSL's takes 747 and 735 (decision 120).
+- AES-GCM takes 0.92 to 0.98 of OpenSSL's time under gcc and 0.93 to 1.00 under clang: the
+  AES-256-GCM seal under clang reads 1.13 µs against 1.13. Under `CH_CPU_AVX512` beside the VAES
   and AES bits each seal and open runs whole in one call of `gcm_avx512_kernel.c`: 32 blocks a
   step in eight 512-bit registers, with GHASH between the AES rounds (decision 130).
 
 What the arm64 machine's columns show:
 
-- Both compilers' columns are one run of 2026-11-20 on the tree of afa7a675, on an Arm Neoverse
-  N2, the core of GitHub's `ubuntu-26.04-arm` runner (bench run 44671153926), beside OpenSSL
+- Both compilers' columns are one run of 2026-11-29 on the tree of 2ca6be68, on an Arm Neoverse
+  N2, the core of GitHub's `ubuntu-26.04-arm` runner (bench run 46236702077), beside OpenSSL
   3.6.5. The gcc column is gcc 15.2. The run of de8ea4b5 was gcc 13.3 on `ubuntu-24.04-arm`, and
   gcc 13 builds no SVE2 copy of the NEON ChaCha20 (decision 242). Its rows run under
   `ch_cfg.cpu 0x3067`: `CH_CPU_PROBED`, the AES and multiply bits, `CH_CPU_CONSTANT_TIME_SHA256`,
@@ -1672,17 +1691,19 @@ What the arm64 machine's columns show:
   The AES-GCM rows run under `0x2003` and the ChaCha20-Poly1305 rows under `0x1007`.
 - ChaCha20-Poly1305 over 16 KiB takes 0.94 of OpenSSL's time under gcc and 0.96 under clang, on
   `chacha20_sve2.c`'s copy (decision 242). The run of de8ea4b5 read 1.38 and 1.34.
-- chapulin takes more time than OpenSSL on 8 rows under each compiler. RSA verification takes
-  1.47 and 1.50 times OpenSSL's time under gcc, and 1.08 and 1.03 times under clang. P-256's key
-  generation, shared secret and signature take 1.05 to 1.21 times it under gcc.
+- chapulin takes more time than OpenSSL on 9 rows under gcc and on 8 under clang. RSA
+  verification takes 1.48 and 1.51 times OpenSSL's time under gcc, and 1.08 and 1.04 times under
+  clang. P-256's key generation, shared secret and signature take 1.05 to 1.21 times it under gcc.
+  ML-KEM-768's decapsulation takes 1.03 times it under gcc, where the run of afa7a675 read 0.97:
+  chapulin's time is 26.1 µs in both runs, and OpenSSL's went from 26.8 µs to 25.3.
 - Decision 243 gave gcc 15 back the time it took from SHA-2 and P-256. SHA-384 over 16 KiB takes
   1.07 times OpenSSL's time, where the run of 6d4a8172 read 1.15. SHA-256 takes 1.04 under gcc and
   1.01 under clang, where it read 1.10 and 1.07. P-256 key generation takes 1.21, where it read
   1.24.
 - SHA3-256 over 16 KiB takes 1.09 and 1.03 times OpenSSL's time (decisions 240 and 241).
-  ML-KEM-768's encapsulation takes 0.73 and 0.66 of OpenSSL's encapsulation to a key made from
+  ML-KEM-768's encapsulation takes 0.74 and 0.68 of OpenSSL's encapsulation to a key made from
   bytes (decision 239).
 - AES-GCM takes 0.94 to 0.98 of OpenSSL's time, on `gcm_arm64_eor3.c`'s passes under the EOR3
   bit (decisions 158 and 244). The run of f5782fe3, with the SHA-3 bit clear and no EOR3 bit,
-  read 0.97 to 1.00. ML-DSA-87 verifies in 0.61 and 0.57 of OpenSSL's time, and P-384 in 0.56
-  and 0.54 of it.
+  read 0.97 to 1.00. ML-DSA-87 verifies in 0.61 and 0.57 of OpenSSL's time, and P-384 in 0.55
+  and 0.53 of it.

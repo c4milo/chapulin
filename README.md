@@ -65,7 +65,7 @@ code, with fast paths for its CPU:
 
 ## Performance
 
-Intel Xeon 6975P-C: chapulin is faster than OpenSSL 3.6.5 in 26 of 27 rows under gcc and 26 of 27 under clang.
+Intel Xeon 6975P-C: chapulin is faster than OpenSSL 3.6.5 in 25 of 27 rows under gcc and 25 of 27 under clang.
 
 The rows are the primitives TLS runs: hashes, key exchange, signatures,
 ML-KEM and ML-DSA, and AES-GCM and ChaCha20-Poly1305 records. A bar is
@@ -89,7 +89,7 @@ the dashed line at 1 is faster than OpenSSL.
 </details>
 
 <details>
-<summary>ARM Neoverse-N2: chapulin is faster than OpenSSL 3.6.5 in 19 of 27 rows under gcc and 19 of 27 under clang</summary>
+<summary>ARM Neoverse-N2: chapulin is faster than OpenSSL 3.6.5 in 18 of 27 rows under gcc and 19 of 27 under clang</summary>
 
 ![Bars of chapulin's speed in multiples of OpenSSL's on an Arm Neoverse N2, under gcc and clang](docs/img/speed-vs-openssl-arm64.svg)
 
