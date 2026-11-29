@@ -19935,7 +19935,7 @@ does nothing more.
     ruled on 2026-11-17 that the gate stays exact: a commit that moves a row records the fresh
     count and says why, and a real rise of a few instructions still fails.
 
-    Addendum, 2026-11-28. Nightly run 46051741807 failed `insn-sde` on 50588c3 with no change to
+    Addendum, 2026-11-28. Nightly run 46051741807 failed `insn-sde` on a90651a with no change to
     the code it counts: `rsa_pkcs1_verify_4096/0` under 0xd3f read 197,050 where the file held
     197,047. The next nightly on the same commit, run 46140942362, read 197,047. A row's count
     under SDE can move with the address of its stack, and Linux places each process's stack at a
@@ -20648,7 +20648,7 @@ does nothing more.
       or its socket output, 49,161 bytes each.
     - **What it costs.** On an Intel Xeon with AVX-512 IFMA and VAES, gcc 14 at `-O2`, a seal of
       plaintext the caller wrote in place takes less time than `ch_write` over a send that
-      copies, as the Zig API's did, at c18fc98: 15 to 22% less for AES-128-GCM and AES-256-GCM
+      copies, as the Zig API's did, at 2fb40e5: 15 to 22% less for AES-128-GCM and AES-256-GCM
       from 4 KiB to 64 KiB, 1 to 5% less at 100 bytes and 1 KiB, and 4 to 7% less for
       ChaCha20-Poly1305 from 4 KiB, with 0.5% less at 100 bytes and 1 KiB. A caller that copies
       its plaintext into the buffer first takes up to 14% less for one record of 100 bytes to
@@ -20657,10 +20657,10 @@ does nothing more.
       takes the one-record numbers. Each number is the least of 1,200 rounds of 16 writes, the
       builds run in turns on one core, three times each. Counted under callgrind as
       `insn-gate-host` counts them, each gated handshake runs the same number of instructions as
-      at c18fc98, under each of the four `ch_cfg.cpu` values, so
+      at 2fb40e5, under each of the four `ch_cfg.cpu` values, so
       `bench/results-insn-host-*.csv` keeps its counts.
 249. **The handshake state's secrets start on `ct_wipe`'s word, and a session wipes the bytes of
-    `cfg.buf` it wrote.** CI's `insn-gate-host` failed on main at 059bb8b
+    `cfg.buf` it wrote.** CI's `insn-gate-host` failed on main at ccf0ca7
     ([#235](https://github.com/c4milo/chapulin/issues/235)): on arm64 each gated hybrid handshake
     rose by about 1,312 instructions over its recorded count. Camilo ruled on 2026-11-27 to align
     the state, to wipe only the bytes the session wrote, and to record the rise that stays. This
@@ -20687,7 +20687,7 @@ does nothing more.
       hybrid ones 598 more. The hybrid bench lends each side the smallest buffer it may, and the
       handshake writes nearly all of it, so the wipe of bytes the handshake wrote takes 583
       instructions there. No record row moved. `bench/results-insn-host-*.csv` hold the counts that
-      CI's `insn-gate-host` printed under gcc 15.2 on 50588c3. Runs 46042879100, 46051780255 and
+      CI's `insn-gate-host` printed under gcc 15.2 on a90651a. Runs 46042879100, 46051780255 and
       46137360776 printed the same counts. Against the counts recorded before entry 247, the
       classic handshakes run 326 to 380 instructions fewer on arm64 and 319 to 368 fewer on x86-64.
       The hybrid ones run 577 to 585 more on arm64 and 603 to 604 more on x86-64, at most 0.021% of
@@ -20748,7 +20748,7 @@ does nothing more.
       wipes the written bytes of `cfg.buf` alone, because every handshake pays for that wipe.
       This wipe runs for a message in parts alone.
     - **What it costs.** Counted under callgrind as `insn-gate-host` counts them, with gcc 14 on
-      x86-64 against a311d17: each of the 64 rows of primitives and handshakes and each of the
+      x86-64 against 956a94e: each of the 64 rows of primitives and handshakes and each of the
       179 record rows runs the same number of instructions. A message in parts costs one copy of
       its bytes into `tx`, where entry 247 moved them inside the caller's input.
     - **The checks.** `test/tcp_nonblocking_parts_tests.h` reads a KeyUpdate in two records, a
@@ -20802,7 +20802,7 @@ does nothing more.
       `sizeof(ch_tcp)` goes from 1,648 to 1,656 in the default client's build and from 3,024 to
       3,032 in a build of both roles. Each init call makes one store more, and each call that
       checks makes one load and one compare. CI's `insn-gate-host` counted the handshakes of
-      8c78a0b under gcc 15.2 (run 46191173886). On x86-64 each classic handshake rises by 6
+      92e7eb8 under gcc 15.2 (run 46191173886). On x86-64 each classic handshake rises by 6
       instructions and each hybrid one by 2. On arm64 each rises by 10. The smallest handshake
       runs 1.8 million instructions. Each row of primitives and each record row, 179 on
       x86-64 and 163 on arm64, runs the same number.

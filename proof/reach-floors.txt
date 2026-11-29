@@ -701,9 +701,9 @@ tcp_seal_rest 208
 # location of hspost_seal_key_update and key_update_sealed but the
 # CH_ASSERT arms. The rest of handshake_post.c is in its goto model and
 # off the call's path. That count was wrong. Nightly run 46051741807 on
-# 50588c3 read 31.2% (55/176) and failed the floor, and the pinned cbmc
-# on amd64 Linux reads 55 of 176 at 9fe0ca1, the commit that added the
-# harness, and at 50588c3. The 20 locations of the two functions are
+# a90651a read 31.2% (55/176) and failed the floor, and the pinned cbmc
+# on amd64 Linux reads 55 of 176 at 350c690, the commit that added the
+# harness, and at a90651a. The 20 locations of the two functions are
 # reached but their two CH_ASSERT arms, as the first note says.
 key_update_seal 55
 # hspost_part and hspost_part_both took their floors on 2026-11-28,

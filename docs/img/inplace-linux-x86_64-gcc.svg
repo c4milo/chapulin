@@ -24,7 +24,7 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 <text class="title" x="24" y="34">Reads and writes in place are faster than the copying calls in 27 of 27 rows</text>
 <text class="sub" x="24" y="56">Each row draws two times on one scale. The pale bar is the copying call's time. The solid bar is the in-place call's time, so a shorter solid bar is faster.</text>
 <text class="sub" x="24" y="74">The whisker spans the 25th to the 75th percentile of 256 pairs of runs. The figures are each call's median time in ns, and the median pair's speed.</text>
-<text class="sub" x="24" y="92">Intel Xeon Processor @ 2.10GHz, gcc 14.2.0, Linux, run on 2026-11-28, tree 584cc24.</text>
+<text class="sub" x="24" y="92">Intel Xeon Processor @ 2.10GHz, gcc 14.2.0, Linux, run on 2026-11-28, tree 4f2a0bc.</text>
 <text class="sub" x="24" y="110">Copying: ch_read and ch_write over callbacks that copy, TRANSPORT=tcp-blocking.</text>
 <text class="sub" x="24" y="128">In place: ch_read_in_place and ch_seal_in_place, TRANSPORT=tcp-nonblocking.</text>
 <rect x="24" y="144" width="12" height="12" rx="2" fill="var(--first)"/>

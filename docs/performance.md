@@ -742,7 +742,7 @@ back 256 times, once at each 16-byte stack position of a page. A row's speed is 
 75th percentile.
 
 A sample times 64 records or 16 calls, and more for a small row, so that it times 256 KiB of
-plaintext or more: 2,622 records or calls at 100 bytes. Before 584cc24 every sample timed 64
+plaintext or more: 2,622 records or calls at 100 bytes. Before 4f2a0bc every sample timed 64
 records or 16 calls, which is 1.8 µs for a write of 100 bytes. The first calls of a sample run
 slower when other rows ran since the row's last sample, and in about half of the processes they
 cost 0.7 µs more. The in-place AES-256-GCM write of 100 bytes then read 1.4 times the AES-128-GCM

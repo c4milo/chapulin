@@ -2797,7 +2797,7 @@ launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPOR
 # 512, 41 s, 0.11 GB. tcp_seal_suite's formula is the size it was before
 # the address, 1,500,946 variables then and 1,500,947 now, and its solve
 # took 208 s then. The check workflow's runner solved it in 170 s at
-# 50588c3 (run 46042879100), 0.8 times this container's seconds.
+# a90651a (run 46042879100), 0.8 times this container's seconds.
 launch fast full tcp_seal 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
 launch fast full tcp_seal_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
