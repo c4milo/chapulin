@@ -492,22 +492,26 @@ jobs:
           fetch-depth: 0 # commitlint lints commit ranges, not just HEAD
 
       - name: Audit main's required status checks
-        # Settings > Branches decides which checks must pass before a merge,
-        # and no diff shows that setting change. .github/required-status-checks.txt
+        # GitHub's settings decide which checks must pass before a merge,
+        # and no diff shows a setting change. .github/required-status-checks.txt
         # records the set. This step reads the live set through the API and
         # fails when the two differ, or when a required name is not a job id
         # in this file: a renamed job would otherwise leave main waiting on a
         # check that never reports, and a job added here would run without
         # blocking a merge. https://github.com/c4milo/chapulin/issues/91
         #
-        # The branch endpoint, not branches/main/protection: that one needs
-        # repository administration, which no GITHUB_TOKEN can hold, while
-        # the branch object carries required_status_checks for any reader of
-        # a public repository, so the job's read-only token is enough. The
-        # repository uses classic branch protection and no rulesets, so
-        # rules/branches/main returns nothing today; a move to rulesets
-        # empties this read and fails the step, which is the signal to read
-        # that endpoint instead.
+        # GitHub holds required checks in two places, and main requires the
+        # checks of both, so the step reads both and compares their union.
+        # The first is a ruleset that targets main, under Settings > Rules:
+        # rules/branches/main returns each active rule, and a rule of type
+        # required_status_checks names its contexts. The second is the
+        # classic rule under Settings > Branches, whose required_status_checks
+        # the branch object carries. The step reads the branch endpoint, not
+        # branches/main/protection: that one needs repository administration,
+        # which no GITHUB_TOKEN can hold. Any reader of a public repository
+        # may read both endpoints, so the job's read-only token is enough.
+        # A read that fails stops the step, so a set it could not read is
+        # never taken for an empty one.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -515,8 +519,12 @@ jobs:
           roster=.github/required-status-checks.txt
           workflow=.github/workflows/check.yml
           want=$(sed 's/#.*//; s/[[:space:]]*$//; /^$/d' "$roster" | sort -u)
-          live=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" \
+          rules=$(gh api --paginate "repos/$GITHUB_REPOSITORY/rules/branches/main" \
+            --jq '.[] | select(.type == "required_status_checks")
+                  | .parameters.required_status_checks[].context' | sort -u)
+          classic=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" \
             --jq '.protection.required_status_checks.checks // [] | .[].context' | sort -u)
+          live=$(printf '%s\n%s\n' "$rules" "$classic" | sed '/^$/d' | sort -u)
           # Job ids sit at two-space indent under jobs:, which is how YAML
           # delimits them. A job-level name: key would replace the id as the
           # context name, so none may exist while this matches on ids.
@@ -525,7 +533,9 @@ jobs:
                       in_jobs && /^  [A-Za-z0-9_-]+:/ { sub(/:.*/, ""); sub(/^  /, ""); print }' \
                    "$workflow" | sort -u)
           echo "roster ($roster): $(paste -sd ' ' - <<< "$want")"
-          echo "live (Settings > Branches > main): $(paste -sd ' ' - <<< "$live")"
+          echo "rulesets that target main (Settings > Rules): $(paste -sd ' ' - <<< "$rules")"
+          echo "branch protection of main (Settings > Branches): $(paste -sd ' ' - <<< "$classic")"
+          echo "live, both together: $(paste -sd ' ' - <<< "$live")"
           rc=0
           if [ -z "$want" ]; then
             echo "::error file=$roster::the roster is empty; main must require at least one check"
