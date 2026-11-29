@@ -974,6 +974,33 @@ x86-64 gcc,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"AES-256-
 x86-64 gcc,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.419
 x86-64 gcc,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.159
 x86-64 gcc,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.170
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",1.008
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.710
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.949
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.427
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",0.965
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.308
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,X25519 key generation,2.263
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,X25519 shared secret,1.002
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,P-256 key generation,1.042
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,P-256 shared secret,1.031
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,1.139
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.240
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,1.595
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,1.080
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,1.184
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,2.529
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,2.643
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,1.777
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,1.766
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.795
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,3.174
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.439
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.482
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",1.379
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.419
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.161
+x86-64 gcc,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.175
 x86-64 clang,1,AMD EPYC 7763 64-Core Processor,2026-10-08,24dd0b5-dirty,"SHA-256, 16 KiB",1.003
 x86-64 clang,1,AMD EPYC 7763 64-Core Processor,2026-10-08,24dd0b5-dirty,"SHA-256, 64 bytes",1.147
 x86-64 clang,1,AMD EPYC 7763 64-Core Processor,2026-10-08,24dd0b5-dirty,"SHA-384, 16 KiB",0.454
@@ -1676,6 +1703,33 @@ x86-64 clang,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"AES-25
 x86-64 clang,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.571
 x86-64 clang,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.131
 x86-64 clang,26,AMD EPYC 7763 64-Core Processor,2026-11-17,c8df21f-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.138
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-256, 16 KiB",1.006
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-256, 64 bytes",1.542
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-384, 16 KiB",0.958
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA-384, 64 bytes",1.463
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA3-256, 16 KiB",0.956
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"SHA3-256, 64 bytes",1.329
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,X25519 key generation,2.424
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,X25519 shared secret,1.045
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,P-256 key generation,1.077
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,P-256 shared secret,1.086
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-256 sign,1.187
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-256 verify,1.298
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ECDSA P-384 verify,2.036
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,RSA-2048 PKCS#1 v1.5 verify,1.131
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,RSA-3072 PKCS#1 v1.5 verify,1.225
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 key generation,2.619
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 encapsulation,2.809
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-KEM-768 decapsulation,2.000
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 key generation,1.490
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 sign,1.903
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,ML-DSA-87 verify,3.537
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record sealed",1.634
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-128-GCM, the key set and one 16 KiB record opened",1.649
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record sealed",1.562
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"AES-256-GCM, the key set and one 16 KiB record opened",1.573
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag",1.129
+x86-64 clang,27,AMD EPYC 7763 64-Core Processor,2026-11-29,2ca6be6-dirty,"ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag",1.135
 x86-64 AVX-512 gcc,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec,"SHA-256, 16 KiB",1.014
 x86-64 AVX-512 gcc,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec,"SHA-256, 64 bytes",1.166
 x86-64 AVX-512 gcc,1,INTEL(R) XEON(R) PLATINUM 8573C,2026-10-09,d699bec,"SHA-384, 16 KiB",0.505
