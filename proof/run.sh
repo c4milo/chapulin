@@ -1923,6 +1923,15 @@ launch fast full webpki_pin 5 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33" -DCH
 # 3 to 8: 1269 properties, 46 s, 1.2 GB; an assert of 0 at the CH_OK
 # tail fails that one assert (1 of 1270, 64 s, 3.9 GB).
 launch fast full webpki_leaf_pin 6 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33" -DCH_TRUST_WEBPKI src/webpki.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# peer_chain: the copy of a verified path to the caller's room, its
+# reader and ch_peer_certificate (peer_chain.c, docs/decisions.md 259),
+# over any list of up to 30 bytes, any path_entries, any room of up to 34
+# bytes, any index and any session. It proves the three calls' memory
+# accesses and peer_chain.h's contracts: a refusal leaves no certificate,
+# each kept certificate reads back byte for byte, a certificate the
+# reader gives lies inside the room, and a session reports one only when
+# it is connected, read a chain and selected no PSK.
+launch fast full peer_chain 8 "fill_nondet.0:35,memcmp.0:31,peer_chain_certificate.0:11" -DCH_TRUST_WEBPKI src/buf.c src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full x509der 452 "fill_nondet.0:449,ct_memeq.0:68" src/buf.c src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full x509der_ecdsa 452 "fill_nondet.0:449,ct_memeq.0:68" src/buf.c src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full x509der_mldsa 452 "fill_nondet.0:2625,ct_memeq.0:68" src/buf.c src/ct.c proof/ct_wipe_stub.c

@@ -55,7 +55,9 @@ AUDITED = {
         "field back. Delete this entry if the file ever gains a function."
     ),
     "session_report.c": (
-        "session_report.h's fourteen read calls (docs/decisions.md 185). "
+        "the fourteen read calls of session_report.h (docs/decisions.md "
+        "185). ch_peer_certificate, the header's one call that does more, "
+        "is peer_chain.c's, which a harness compiles. "
         "Each converts the caller's ch_tls storage with tls_priv_const and "
         "returns one field of it, and ch_suite returns the constant "
         "CH_TLS_CHACHA20_POLY1305_SHA256 outside SUITE=aesgcm. No call "

@@ -88,6 +88,13 @@ static int alpn_ok(const ch_cfg *cfg) {
 // pointer too: that is a PSK or a pin with a field missing, and the same
 // rule a TRUST=webpki client applies to the pin fields.
 static int client_fields_unset(const ch_cfg *cfg) {
+#ifdef CH_TRUST_WEBPKI
+    // The room for a server's certificates (webpki_cfg.h): this server
+    // reads no certificate.
+    if (cfg->peer_chain != NULL || cfg->peer_chain_cap != 0) {
+        return 0;
+    }
+#endif
     return cfg->psk == NULL && cfg->psk_len == 0 && cfg->psk_id == NULL && cfg->psk_id_len == 0 &&
            cfg->ticket == NULL && cfg->ticket_age_ms == 0 && cfg->server_pubkey == NULL &&
            cfg->server_pubkey_len == 0 && cfg->server_pubkey2 == NULL &&

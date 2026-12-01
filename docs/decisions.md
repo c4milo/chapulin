@@ -21353,3 +21353,62 @@ does nothing more.
       bytes for a name that the caller already holds.
     - **A choice by index into a list the caller fixed before the handshake.** A program
       written against OpenSSL holds no list before its callback runs.
+259. **A client's caller can read the certificates that its session verified.** A session
+     hashes the server's Certificate message into its transcript and keeps none of it. A
+     program written against OpenSSL reads the server's certificate after the handshake:
+     libpq compares its names and hashes it for channel binding, and curl prints its fields
+     (entry 256). Camilo ruled on 2026-12-01 that the core gives its caller the DER of the
+     chain it verified, and readers of a certificate's fields. This entry holds the first
+     half. The readers get their lines here when they are built.
+
+    - **The room.** `ch_cfg.peer_chain` is `peer_chain_cap` bytes of the caller's, as
+      `cfg.buf` is. A `TRUST=webpki` client copies the certificates there. NULL with a
+      length of 0 copies nothing, and that session runs as it did before this entry.
+    - **What the session copies.** The certificates of the path it verified, the leaf
+      first: `webpki_leaf_info.path_entries` of them. A session with anchors verified
+      each one's signature and dates. An entry that the server sent after the path is
+      not copied, because the walk read its framing alone. A session under pins alone
+      read the leaf alone, so it copies that one.
+    - **When it copies.** After the path verified, and before the server's
+      CertificateVerify. The message's bytes are in `cfg.buf` only then.
+    - **When it reports.** `ch_peer_certificate` answers only for a connected session,
+      so only after the server's CertificateVerify and Finished verified. It answers
+      nothing for a session that a PSK authenticated or whose server sent a raw public
+      key. Such a session read no certificate. The room's bytes mean nothing to a caller
+      that reads them without the call.
+    - **The room's size.** At least `cfg.buf_len` bytes, which every init call checks. A
+      Certificate message that the session takes fits `cfg.buf`, so its certificates fit
+      the room, and no handshake fails for the room's size.
+    - **The room's layout** is `peer_chain.h`'s own: a count, then each certificate
+      behind a 3-byte length. The copy leaves out each entry's extensions vector.
+    - **The file pair.** `peer_chain.[ch]` holds the copy, the reader and the call. It
+      reads no DER and calls nothing of `webpki.c`, so a server can hold it for a
+      client's chain when entry 257 is built. Until then a server's configuration
+      refuses a room.
+    - **The cost.** `ch_cfg` gains a pointer and a length under `TRUST=webpki`, so that
+      mode's `ch_tls` gains both. `bench/sram.sh` has not measured it, for entry 258's
+      reason. So the `TRUST=webpki` rows of docs/performance.md's Memory table are two
+      words behind until it runs.
+    - **The checks.** `bin/webpki_chain_test` copies each accepted corpus path and reads
+      it back. `bin/webpki_auth_test` and `bin/webpki_session_test` hold the refusals,
+      and `bin/webpki_loop_tcp_nonblocking` reads the chain after whole handshakes. The
+      `peer_chain` harness proves the three calls over any list, room and session.
+      INV-84 holds the rule, and its 13 mutants are each CAUGHT, one of them by the
+      harness alone.
+    - **The Zig API** has no call for it yet.
+
+    Rejected:
+
+    - **A callback that hands over each certificate inside the handshake.** The caller
+      would hold a certificate before the server proved that it has the key.
+    - **The chain kept in the session.** Every `ch_tls` would grow by a Certificate
+      message's length, for a caller that reads no certificate too.
+    - **A pointer into `cfg.buf`.** The next handshake message overwrites it.
+    - **The leaf alone.** A program reads the issuers as well: `SSL_get_peer_cert_chain`
+      gives them.
+    - **A room of any size, with a failed handshake where the chain does not fit.** A
+      server's chain would then decide whether a connection opens, after the session
+      verified it.
+    - **The call defined in `session_report.c`.** Each call there reads one field, and
+      that is why the file has no harness (entry 185). This call branches and reads the
+      room, so it sits in a file that a harness compiles.

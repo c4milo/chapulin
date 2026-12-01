@@ -1,0 +1,15 @@
+invariant: INV-84
+file: src/srv.c
+catches: webpki_loop_tcp_nonblocking
+reason: A server's configuration passes with a room. This server reads no
+  certificate, so the room is never written and the caller expects
+  certificates that no call reports.
+
+--- old
+    if (cfg->peer_chain != NULL || cfg->peer_chain_cap != 0) {
+        return 0;
+    }
+--- new
+    if (cfg->peer_chain != NULL && cfg->peer_chain_cap == 0) {
+        return 0;
+    }

@@ -40,6 +40,13 @@
 //    the walk takes, four entries of up to 3072 bytes. A caller whose
 //    server sends a larger message sizes buf_len to hold all of it
 //    (docs/decisions.md 65).
+//  - peer_chain: peer_chain_cap bytes of the caller's, where the session
+//    copies the certificates of the path it verified, for
+//    ch_peer_certificate (session_report.h, docs/decisions.md 259). NULL
+//    with a cap of 0 copies nothing. A room is at least buf_len bytes, so
+//    the certificates of any Certificate message the session takes fit
+//    it. The caller owns the room and keeps it while it reads a
+//    certificate there.
 //  - cipher_suites: cipher_suite_count code points, under SUITE=aesgcm
 //    alone: the suites the ClientHello offers, in the caller's order of
 //    preference. NULL with a count of 0 offers suite.h's

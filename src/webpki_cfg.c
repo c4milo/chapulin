@@ -179,6 +179,15 @@ static int client_suites_ok(const ch_cfg *cfg) {
 }
 #endif
 
+// The room for the verified certificates: none, or one that holds any
+// Certificate message cfg.buf holds (webpki_cfg.h).
+static int peer_chain_ok(const ch_cfg *cfg) {
+    if (cfg->peer_chain == NULL) {
+        return cfg->peer_chain_cap == 0;
+    }
+    return cfg->peer_chain_cap >= cfg->buf_len;
+}
+
 // The clock rule. A NULL now_seconds, which a caller who never set the
 // field leaves there, reads as 0 through cfg_clock_read, so this one test
 // refuses both no clock and a clock that answers 0.
@@ -196,7 +205,7 @@ int webpki_cfg_ok(const ch_cfg *cfg) {
     }
 #endif
     return spki_pins_ok(cfg) && trust_ok(cfg) && webpki_resumption_ok(cfg) &&
-           pin_slots_unset(cfg) && alpn_ok(cfg);
+           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg);
 }
 
 #endif // CH_TRUST_WEBPKI

@@ -233,6 +233,8 @@
         "src/p384_wide_point.h",
         "src/p384_wide_verify.c",
         "src/p384_wide_verify.h",
+        "src/peer_chain.c",
+        "src/peer_chain.h",
         "src/pem.c",
         "src/pem.h",
         "src/pem_blocks.c",

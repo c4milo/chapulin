@@ -116,6 +116,7 @@ const client_replaced = [_][]const u8{
 const webpki_srcs = [_][]const u8{
     "webpki_time.c", "webpki_name.c", "webpki_spki.c",   "webpki_sigalg.c", "webpki_ext.c",
     "webpki_cert.c", "webpki.c",      "webpki_ticket.c", "webpki_pin.c",    "webpki_cfg.c",
+    "peer_chain.c",
 };
 const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
@@ -183,7 +184,7 @@ const public_report_always = [_][]const u8{
     "ch_state", "ch_group",      "ch_suite",        "ch_psk_selected",       "ch_pin_slot",
     "ch_epoch", "ch_epoch_seen", "ch_epoch_status", "ch_epoch_store_failed",
 };
-const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
+const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_peer_certificate", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
 /// The two calls alert.h declares, which every object exports, whatever
 /// its transport and role.
 const public_alert = [_][]const u8{ "ch_alert_sent", "ch_alert_received" };
@@ -879,7 +880,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     const public_report_names = concat(b, &.{
         &public_report_always,
         if (config.trust == .webpki or quic or config.role != .client) &.{"ch_alpn_selected"} else &.{},
-        if (config.trust == .webpki) &.{"ch_server_cert_type"} else &.{},
+        if (config.trust == .webpki) &.{ "ch_server_cert_type", "ch_peer_certificate" } else &.{},
         if (config.role != .client) &.{"ch_sni_len"} else &.{},
         if (quic) &.{} else &.{ "ch_read_closed", "ch_peer_limit" },
     });

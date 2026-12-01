@@ -1,0 +1,12 @@
+invariant: INV-84
+file: src/handshake_auth.c
+catches: webpki_auth_test
+reason: The session copies one entry more than the walk read. The verifier
+  checked no signature and no date of that certificate.
+
+--- old
+    int rc =
+        peer_chain_keep(list, list_len, h->leaf.path_entries, cfg->peer_chain, cfg->peer_chain_cap);
+--- new
+    int rc = peer_chain_keep(list, list_len, (uint8_t)(h->leaf.path_entries + 1), cfg->peer_chain,
+                             cfg->peer_chain_cap);

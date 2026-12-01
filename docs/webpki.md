@@ -689,6 +689,45 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
   keys (`client_certificate_type`) are not offered, because this client
   sends no certificate.
 
+## The certificates the session verified
+
+A session keeps no certificate: it hashes the Certificate message and
+reads the leaf's key. A caller that reads the certificates after the
+handshake gives the session a room for them (`docs/decisions.md` 259,
+INV-84).
+
+```c
+static uint8_t chain_room[CH_MIN_RXBUF]; /* at least cfg.buf_len bytes */
+
+cfg.peer_chain = chain_room;
+cfg.peer_chain_cap = sizeof chain_room;
+/* ... the handshake ... */
+const uint8_t *der = NULL;
+size_t der_len = 0;
+for (size_t i = 0; ch_peer_certificate(&session, i, &der, &der_len) == CH_OK; i++) {
+    /* der_len bytes of DER at der: index 0 is the leaf */
+}
+```
+
+- **What the room holds.** The certificates of the path the walk
+  verified, the leaf first, each as the server sent it. An entry that
+  the server sent after the path is not there. Under pins alone the
+  session read the leaf alone, so the room holds that one.
+- **When the call answers.** Only for a connected session. It answers
+  `CH_EINVAL` for a session that resumed with a ticket, and for one
+  whose server sent a raw public key: neither read a certificate. A
+  caller that resumes keeps what it read on the full handshake.
+- **The room's size.** At least `cfg.buf_len` bytes, which the init call
+  checks. A Certificate message that the session takes then always
+  fits.
+- **Whose bytes.** The room is the caller's. `ch_peer_certificate` gives
+  pointers into it, and the caller keeps the room while it reads them. A
+  caller reads the room through the call alone: the session writes it
+  before the server's CertificateVerify verified, and the call answers
+  only after.
+- **Servers.** A server's configuration refuses a room, because this
+  server reads no certificate.
+
 ## Bounds
 
 Every cap and the measurement behind it. *Derived* means a formula over

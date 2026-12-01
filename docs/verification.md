@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-144 of the 190 C sources in the tree root are compiled into a
+145 of the 191 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -80,7 +80,7 @@ The other 46 sources are in no such harness:
 | `mlkem_hw.c`, `mlkem_poly_hw.c` | Each is its file compiled once more for a host object, with its SHA-3 and SHAKE calls on `sha3_hw.c` and under the names `keccak_hw.h` gives (decision 99). Each has a body where `sha3_hw.c` has one. | The file's own harnesses prove the same text under its own names, but for the host arms of `mlkem.c`'s four NTT wrappers, each one call into `mlkem_vector.c`, and of its noise wrapper, which squeezes the PRF stream and calls `mlkem_vector.c` once ([The vector NTT](#the-vector-ntt)), and `bin/mlkem_hw_equiv_test` holds each copy's keys, ciphertexts and secrets to its file's. |
 | `hkdf_hw.c`, `keysched_hw.c` | Each is its file compiled once more for a host object, with its SHA-256 calls on `sha256_hw.c`, its SHA-384 calls on `sha512_hw.c`, and under the names `hash_hw.h` gives (decisions 93 and 128). | The file's own harnesses prove the same text under its own names, `bin/sha2_equiv_test` holds each copy's output to its file's, and `test/hash-builds.sh` reads which hash each calls. |
 | `build.c` | It holds one const record and no function, so there is no path for a harness to drive. | `lib-check` reads every field back. |
-| `session_report.c` | Each call converts the caller's storage once and reads one field of it, with no branch and no index (decision 185). | The loop tests read the calls against the fields after each handshake, and `lib-check` requires each call in the object's export list. |
+| `session_report.c` | Each call converts the caller's storage once and reads one field of it, with no branch and no index (decision 185). `ch_peer_certificate`, which `session_report.h` declares too, does more, so it is `peer_chain.c`'s and the [peer_chain](#peer_chain) harness proves it. | The loop tests read the calls against the fields after each handshake, and `lib-check` requires each call in the object's export list. |
 | `poly1305_native.c`, `mlkem_poly_native.c` | Each is its file compiled once more for a host object, on the native multiply and under the names `widemul_native.h` gives (decisions 87 and 89). | The file's own harnesses, which compile it on the native multiply because `proof/run.sh` passes them `CH_NATIVE_WIDEMUL`: the same text under other names, but for the arms of `poly1305.c`'s `whole_blocks` that hand whole groups of blocks to the vector paths, and on x86-64 `poly1305_update_avx2` and `poly1305_update_ifma`, which only `poly1305_native.c` compiles ([The host object's two multiplies](#the-host-objects-two-multiplies)). |
 | `p256_adx_point.c`, `p256_adx_mul.c`, `p256_adx_verify_point.c`, `p256_adx_verify.c` | Each is a wide P-256 file compiled once more under the names `p256_adx_names.h` gives, whose products and squares are `p256_adx_field.c`'s (decision 171). It has a body on x86-64 alone. | The wide file's own harnesses prove the same text over the stubs of the field or of the points, and `bin/p256_adx_equiv_test` and `bin/p256_adx_verify_equiv_test` hold the copy to the files under their own names on a CPU with BMI2 and ADX. |
 | `p256_arm64_point.c`, `p256_arm64_mul.c`, `p256_arm64_verify_point.c`, `p256_arm64_verify.c` | Each is a wide P-256 file compiled once more under the names `p256_arm64_names.h` gives, whose products and squares are `p256_arm64_field.c`'s (decision 215). It has a body on arm64 alone. | The wide file's own harnesses prove the same text over the stubs of the field or of the points, and `bin/p256_arm64_equiv_test` and `bin/p256_arm64_verify_equiv_test` hold the copy to the files under their own names on arm64. |
@@ -4650,6 +4650,43 @@ harness proves.
     over `CH_WEBPKI_CERT_MAX`. A pin on its key completes the handshake,
     and a server that presents the same chain and signs with another key
     is refused with decrypt_error.
+
+#### peer_chain
+
+- **Harness:** `peer_chain` (fast)
+- **Proves:** the hand-over of the certificates a session verified
+  (`docs/decisions.md` entry 259), in `peer_chain.c`: the copy
+  `peer_chain_keep`, the reader `peer_chain_certificate` and the report
+  `ch_peer_certificate`, with `buf.c` real:
+  - the copy returns `CH_OK`, `CH_ECAP` or `CH_EPROTO`. A refusal leaves
+    the room's count at 0 where the room has a byte, and `CH_OK` leaves
+    it at `path_entries`, which is then 1 or more;
+  - after `CH_OK` the reader gives each of the first two certificates as
+    the list's entry holds it, byte for byte, and refuses the index
+    `path_entries`. The harness reads the list's entries with code of
+    its own, and passes over each entry's extensions;
+  - over a room of any bytes, the reader returns `CH_OK` or `CH_EINVAL`.
+    A refusal writes nothing. On `CH_OK` the index is under the room's
+    count, and the certificate is 1 byte or more inside the room;
+  - the report answers `CH_OK` only for a session that is connected,
+    gave a room, selected no PSK and read an X.509 chain. Every other
+    session, and a NULL out pointer, gets `CH_EINVAL` with nothing
+    written.
+- **Bound:** lists ≤ 30 B, which hold five entries of one certificate
+  byte each, rooms ≤ 34 B, any `path_entries`, any index, and any value
+  of the three session fields the report reads.
+- **Not proved:** that the count the session passes is the path the
+  walk verified, and that the copy runs after the verification. Those
+  are two lines of `handshake_auth.c`, which INV-84's mutants hold.
+- **Tested instead:** whole chains and whole handshakes:
+  - `bin/webpki_chain_test` copies the path of each accepted corpus row
+    and reads each certificate back, in a room of the path's exact
+    length and in one a byte shorter;
+  - `bin/webpki_auth_test` runs the server's flight under pins, and
+    requires a room that is unwritten after a refused path and after a
+    raw public key;
+  - `bin/webpki_loop_tcp_nonblocking` reads the chain after a full
+    handshake, a resumed one, a refused one and one under pins alone.
 
 #### webpki_ticket
 

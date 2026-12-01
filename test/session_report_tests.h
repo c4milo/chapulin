@@ -11,6 +11,44 @@
 #include "session_convert.h"
 #include "session_report.h"
 
+#ifdef CH_TRUST_WEBPKI
+// ch_peer_certificate answers only for a session that wrote its room: one
+// that is connected, read an X.509 chain and selected no PSK. The room
+// here is written by hand, one certificate of two bytes (peer_chain.h),
+// so each refusal is the session's and not the room's.
+static void test_peer_certificate_report(void) {
+    static ch_tls_priv t;
+    static uint8_t room[] = {1, 0, 0, 2, 0x30, 0x00};
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    memset(&t, 0, sizeof t);
+    t.cfg.peer_chain = room;
+    t.cfg.peer_chain_cap = sizeof room;
+    t.state = CH_ST_CONNECTED;
+    t.server_cert_type = CH_CERT_TYPE_X509;
+    CHECK(ch_peer_certificate(tls_public(&t), 0, &der, &der_len) == CH_OK);
+    CHECK(der == room + 4 && der_len == 2);
+    CHECK(ch_peer_certificate(tls_public(&t), 1, &der, &der_len) == CH_EINVAL);
+    CHECK(ch_peer_certificate(tls_public(&t), 0, NULL, &der_len) == CH_EINVAL);
+    CHECK(ch_peer_certificate(tls_public(&t), 0, &der, NULL) == CH_EINVAL);
+    for (uint8_t state = 0; state < UINT8_MAX; state++) {
+        t.state = state;
+        CHECK(state == CH_ST_CONNECTED ||
+              ch_peer_certificate(tls_public(&t), 0, &der, &der_len) == CH_EINVAL);
+    }
+    t.state = CH_ST_CONNECTED;
+    t.psk_selected = 1;
+    CHECK(ch_peer_certificate(tls_public(&t), 0, &der, &der_len) == CH_EINVAL);
+    t.psk_selected = 0;
+    t.server_cert_type = CH_CERT_TYPE_RAW_PUBLIC_KEY;
+    CHECK(ch_peer_certificate(tls_public(&t), 0, &der, &der_len) == CH_EINVAL);
+    t.server_cert_type = CH_CERT_TYPE_X509;
+    t.cfg.peer_chain = NULL;
+    t.cfg.peer_chain_cap = 0;
+    CHECK(ch_peer_certificate(tls_public(&t), 0, &der, &der_len) == CH_EINVAL);
+}
+#endif
+
 static void test_session_report(void) {
     static ch_tls_priv t;
     memset(&t, 0, sizeof t);
@@ -43,6 +81,7 @@ static void test_session_report(void) {
 #ifdef CH_TRUST_WEBPKI
     t.server_cert_type = CH_CERT_TYPE_RAW_PUBLIC_KEY;
     CHECK(ch_server_cert_type(tls_public(&t)) == CH_CERT_TYPE_RAW_PUBLIC_KEY);
+    test_peer_certificate_report();
 #endif
 #ifdef CH_ROLE_SERVER
     t.sni_len = 17;

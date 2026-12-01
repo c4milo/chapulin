@@ -9,6 +9,8 @@
 #ifndef CH_TEST_WEBPKI_CHAIN_PATH_H
 #define CH_TEST_WEBPKI_CHAIN_PATH_H
 
+#include "peer_chain.h"
+
 // One accepted row and the path the walk must report for it.
 typedef struct {
     const char *name;
@@ -125,6 +127,103 @@ static void test_anchor_name_alone(void) {
     CHECK(impostor->anchors[0].spki_len != r2->anchors[0].spki_len ||
           memcmp(impostor->anchors[0].spki, r2->anchors[0].spki, r2->anchors[0].spki_len) != 0);
     CHECK(impostor->message == r2->message);
+}
+
+// The bytes peer_chain_keep writes for a path: the count, then each
+// certificate behind its u24 length (peer_chain.h).
+static size_t kept_len(const entries *e, uint8_t path_entries) {
+    size_t n = 1;
+    for (uint8_t i = 0; i < path_entries && i < e->count; i++) {
+        n += 3 + e->cert_len[i];
+    }
+    return n;
+}
+
+// One accepted row: the room holds the certificates of the path the walk
+// read, each byte for byte, and no certificate after them, where the
+// list holds one. A room of the path's exact length takes it, and one
+// byte less takes nothing.
+static void check_kept_path(const webpki_corpus_chain *row) {
+    static uint8_t room[CH_MIN_RXBUF];
+    const uint8_t *list = NULL;
+    size_t list_len = 0;
+    webpki_leaf_info leaf;
+    entries e;
+    memset(&e, 0, sizeof e);
+    CHECK(row_list(row, &list, &list_len) && split_list(list, list_len, &e));
+    CHECK(walk_under(row, row->anchors, row->anchor_count, &leaf) == CH_OK);
+    CHECK(leaf.path_entries <= e.count);
+    memset(room, 0xaa, sizeof room);
+    CHECK(peer_chain_keep(list, list_len, leaf.path_entries, room, sizeof room) == CH_OK);
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    for (uint8_t i = 0; i < leaf.path_entries && i < e.count; i++) {
+        CHECK(peer_chain_certificate(room, sizeof room, i, &der, &der_len) == CH_OK);
+        CHECK(der_len == e.cert_len[i] && memcmp(der, e.cert[i], der_len) == 0);
+        CHECK(der > room && der + der_len <= room + sizeof room);
+    }
+    der = NULL;
+    CHECK(peer_chain_certificate(room, sizeof room, leaf.path_entries, &der, &der_len) ==
+          CH_EINVAL);
+    CHECK(der == NULL);
+    size_t need = kept_len(&e, leaf.path_entries);
+    CHECK(room[need] == 0xaa); // nothing is written past the path
+    CHECK(peer_chain_keep(list, list_len, leaf.path_entries, room, need) == CH_OK);
+    CHECK(peer_chain_certificate(room, need, leaf.path_entries - 1, &der, &der_len) == CH_OK);
+    room[0] = 0xaa;
+    CHECK(peer_chain_keep(list, list_len, leaf.path_entries, room, need - 1) == CH_ECAP);
+    CHECK(room[0] == 0);
+    CHECK(peer_chain_certificate(room, need - 1, 0, &der, &der_len) == CH_EINVAL);
+}
+
+static void test_kept_path(void) {
+    for (size_t i = 0; i < sizeof expected_paths / sizeof expected_paths[0]; i++) {
+        const webpki_corpus_chain *row = row_by_name(expected_paths[i].name);
+        if (row != NULL) {
+            check_kept_path(row);
+        }
+    }
+    // A list that holds fewer entries than the path names, and a room of
+    // no byte.
+    const webpki_corpus_chain *r2 = row_named(ROW_R2, "r2");
+    const uint8_t *list = NULL;
+    size_t list_len = 0;
+    entries e;
+    static uint8_t room[CH_MIN_RXBUF];
+    memset(&e, 0, sizeof e);
+    CHECK(row_list(r2, &list, &list_len) && split_list(list, list_len, &e));
+    CHECK(e.count >= 2);
+    room[0] = 0xaa;
+    CHECK(peer_chain_keep(list, list_len, (uint8_t)(e.count + 1), room, sizeof room) == CH_EPROTO);
+    CHECK(room[0] == 0);
+    CHECK(peer_chain_keep(list, list_len, 1, room, 0) == CH_ECAP);
+    // A path of no certificate, and a list cut inside its first entry.
+    room[0] = 0xaa;
+    CHECK(peer_chain_keep(list, list_len, 0, room, sizeof room) == CH_EPROTO && room[0] == 0);
+    room[0] = 0xaa;
+    CHECK(peer_chain_keep(list, 3 + e.cert_len[0] + 1, 1, room, sizeof room) == CH_EPROTO);
+    CHECK(room[0] == 0);
+    // A room that no peer_chain_keep wrote: a count past its certificates,
+    // a certificate of no byte, one that runs past the room, and no room.
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    CHECK(peer_chain_keep(list, list_len, 1, room, sizeof room) == CH_OK);
+    room[0] = 2; // the room holds one certificate
+    CHECK(peer_chain_certificate(room, kept_len(&e, 1), 0, &der, &der_len) == CH_OK);
+    CHECK(der == room + 4 && der_len == e.cert_len[0]);
+    CHECK(peer_chain_certificate(room, kept_len(&e, 1), 1, &der, &der_len) == CH_EINVAL);
+    CHECK(peer_chain_certificate(room, kept_len(&e, 1) - 1, 0, &der, &der_len) == CH_EINVAL);
+    CHECK(peer_chain_certificate(room, 0, 0, &der, &der_len) == CH_EINVAL);
+    room[1] = 0;
+    room[2] = 0;
+    room[3] = 0;
+    CHECK(peer_chain_certificate(room, sizeof room, 0, &der, &der_len) == CH_EINVAL);
+    // A count under the certificates the room holds: the count bounds the
+    // index, whatever bytes follow.
+    CHECK(peer_chain_keep(list, list_len, 2, room, sizeof room) == CH_OK);
+    CHECK(peer_chain_certificate(room, sizeof room, 1, &der, &der_len) == CH_OK);
+    room[0] = 1;
+    CHECK(peer_chain_certificate(room, sizeof room, 1, &der, &der_len) == CH_EINVAL);
 }
 
 #endif

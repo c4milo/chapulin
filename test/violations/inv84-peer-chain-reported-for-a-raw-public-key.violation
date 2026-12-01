@@ -1,0 +1,11 @@
+invariant: INV-84
+file: src/peer_chain.c
+catches: webpki_session_test
+reason: A session whose server sent a raw public key answers from its room.
+  It copied no certificate, so the room holds bytes of another session.
+
+--- old
+    return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED && p->psk_selected == 0 &&
+           p->server_cert_type == CH_CERT_TYPE_X509;
+--- new
+    return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED && p->psk_selected == 0;

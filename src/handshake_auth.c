@@ -32,6 +32,7 @@
 // content needs (docs/webpki.md, "Algorithms").
 #include "p256.h"
 #include "p384.h"
+#include "peer_chain.h"
 #include "sha512.h"
 #include "webpki.h"
 #include "webpki_pin.h"
@@ -303,6 +304,25 @@ static int webpki_server_key(handshake_state *h, const uint8_t *list, size_t lis
     }
     return CH_OK;
 }
+
+// Copies the certificates of the path webpki_server_key verified to the
+// caller's room, where it gave one (webpki_cfg.h, peer_chain). A raw
+// public key is no certificate, so none is copied for it, and
+// ch_peer_certificate answers for an X.509 path alone. A room the path
+// does not fit is this side's failure, which webpki_cfg.h's rule for the
+// room rules out.
+static int keep_server_path(handshake_state *h, const uint8_t *list, size_t list_len) {
+    const ch_cfg *cfg = &h->t->cfg;
+    if (cfg->peer_chain == NULL || h->t->server_cert_type != CH_CERT_TYPE_X509) {
+        return CH_OK;
+    }
+    int rc =
+        peer_chain_keep(list, list_len, h->leaf.path_entries, cfg->peer_chain, cfg->peer_chain_cap);
+    if (rc != CH_OK) {
+        h->alert = ALERT_INTERNAL_ERROR;
+    }
+    return rc;
+}
 #endif
 
 int hsa_server_auth(handshake_state *h) {
@@ -332,6 +352,10 @@ int hsa_server_auth(handshake_state *h) {
     // Web PKI mode: the server key must pass before anything else
     // happens.
     rc = webpki_server_key(h, list, list_len);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    rc = keep_server_path(h, list, list_len);
     if (rc != CH_OK) {
         return rc;
     }
