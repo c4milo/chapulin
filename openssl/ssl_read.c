@@ -73,7 +73,9 @@ static int open_next(SSL *s) {
     ch_tls *t = ch_tcp_tls(&s->session);
     for (;;) {
         uint8_t reply[CH_ALERT_RECORD_LEN];
-        ch_read_result opened;
+        // A call that refuses on entry writes no result, so the result
+        // starts at zero: no reply to send.
+        ch_read_result opened = {0};
         int rc = ch_read_in_place(t, s->input + s->input_off, s->input_len - s->input_off, reply,
                                   sizeof reply, &opened);
         if (rc == CH_TCP_AGAIN) {
