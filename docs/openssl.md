@@ -109,6 +109,7 @@ the connection sends a byte, and queues an error that names the setting.
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
+| A host name, an ALPN list or a suite list set after the handshake started | Takes it | The setter fails. chapulin holds pointers to the ones the layer checked. |
 | `SSL_VERIFY_PEER` on a server | Asks for a client certificate | `SSL_accept` fails. chapulin's server asks for none. |
 | A ceiling under TLS 1.3, `SSL_OP_NO_TLSv1_3` | Runs TLS 1.2 | The setter returns 0, or the handshake fails. |
 | `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
