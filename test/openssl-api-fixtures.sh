@@ -2,7 +2,8 @@
 # Writes test/openssl_api_fixtures/: the test identity that the tests of
 # the OpenSSL API (test/openssl_api_test.c, test/openssl-api.sh) run
 # under. The files are committed, so `make check` needs no openssl
-# binary. Run this script again only to replace them.
+# binary. Run this script again only to replace them: with no argument it
+# writes every file, and with `names` the last three alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -11,6 +12,11 @@
 #   key.pem         its key, PKCS #8, as `openssl genpkey` writes it
 #   rsa_chain.pem   an RSA-2048 leaf for the same names, under root.pem
 #   rsa_key.pem     its key, PKCS #8
+#   names_root.pem  a P-256 root of its own
+#   names_chain.pem a P-256 leaf under names_root.pem, whose subject has
+#                   five attributes, two of them in one set, and whose
+#                   subjectAltName has six names of four kinds
+#   names_key.pem   its key
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -36,11 +42,32 @@ make_leaf() { # $1: key file, $2: chain file
         -days "$DAYS" -sha256 -extfile leaf.cnf -out "$2"
 }
 
+# The identity the tests read a certificate's names from. Its subject
+# and its names are test/openssl_api_names_tests.h's expected values.
+make_names() {
+    make_root names_root "OpenSSL API names root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out names_key.pem
+    "$OPENSSL" req -new -key names_key.pem -multivalue-rdn \
+        -subj "/C=CO/O=Example Org/OU=first+CN=second of one set/CN=layer.example.test" -out leaf.csr
+    printf '%s\n' \
+        "subjectAltName=DNS:layer.example.test,DNS:*.example.test,IP:192.0.2.7,IP:2001:db8::7,email:admin@example.test,URI:https://example.test/a" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA names_root.pem -CAkey names_root.key -CAcreateserial \
+        -days "$DAYS" -sha256 -extfile leaf.cnf -out names_chain.pem
+    rm -f names_root.key names_root.srl leaf.csr leaf.cnf
+}
+
+if [ "${1:-}" = names ]; then
+    make_names
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
 make_leaf key.pem chain.pem
 "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa_key.pem
 make_leaf rsa_key.pem rsa_chain.pem
+make_names
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

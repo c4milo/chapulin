@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: A number the layer has no object for answers -1, as a name with no
+  such attribute does. A program then takes a name it cannot ask about
+  for a name that lacks the attribute.
+
+--- old
+        ERR_clear_error(); // -2 is the answer for a number the layer lacks
+        return -2;
+--- new
+        ERR_clear_error(); // -2 is the answer for a number the layer lacks
+        return -1;

@@ -458,7 +458,7 @@ Other targets:
 
   ```sh
   make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking \
-      ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on \
+      ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on \
       OPENSSL_API=3
   ```
 

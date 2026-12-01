@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/objects.c
+catches: test/openssl-api-check.sh
+reason: OBJ_find_sigid_algs gives the digest of the table's first row for
+  every signature algorithm. A channel binding then hashes a
+  certificate with a digest its signature does not name.
+
+--- old
+            *pdig_nid = signature_rows[i].digest;
+--- new
+            *pdig_nid = signature_rows[0].digest;

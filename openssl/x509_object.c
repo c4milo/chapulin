@@ -12,7 +12,7 @@
 #include "error_queue.h"
 
 X509 *x509_from_der(const uint8_t *der, size_t der_len) {
-    X509 *x = OPENSSL_malloc(sizeof *x + der_len);
+    X509 *x = OPENSSL_zalloc(sizeof *x + der_len);
     if (x == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
@@ -20,6 +20,20 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     atomic_init(&x->references, 1);
     x->der_len = der_len;
     memcpy(x->der, der, der_len);
+    // The fields are ranges of the X509's own copy, so they live as long
+    // as it does.
+    if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
+                 "chapulin's readers do not take these bytes as one certificate");
+        X509_free(x);
+        return NULL;
+    }
+    x->subject = x509_name_read(&x->fields.subject);
+    x->issuer = x509_name_read(&x->fields.issuer);
+    if (x->subject == NULL || x->issuer == NULL) {
+        X509_free(x);
+        return NULL;
+    }
     return x;
 }
 
@@ -31,7 +45,21 @@ void X509_free(X509 *a) {
     if (a == NULL || atomic_fetch_sub(&a->references, 1) > 1) {
         return;
     }
+    OPENSSL_free(a->subject);
+    OPENSSL_free(a->issuer);
     OPENSSL_free(a);
+}
+
+long X509_get_version(const X509 *x) {
+    return (long)x->fields.version - 1;
+}
+
+CH_OPENSSL_API_CONST X509_NAME *X509_get_subject_name(const X509 *a) {
+    return a->subject;
+}
+
+CH_OPENSSL_API_CONST X509_NAME *X509_get_issuer_name(const X509 *a) {
+    return a->issuer;
 }
 
 int i2d_X509(const X509 *a, unsigned char **out) {

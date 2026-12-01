@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: Each attribute of a name is written to the first entry. A program
+  then reads the last attribute as every one, and a common name that
+  is not the certificate's first.
+
+--- old
+            attribute_take(&attribute, entries != NULL ? &entries[count] : NULL);
+--- new
+            attribute_take(&attribute, entries != NULL ? &entries[0] : NULL);

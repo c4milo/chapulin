@@ -3142,12 +3142,13 @@ cxx-check: $(LIB_OBJ) chapulin.hpp test/hpp_test.cpp bin/srv_flight_test
 # layer defines ch_assert_fail and names each session's random source.
 OPENSSL_API ?= 3
 OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm \
-                    EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on
+                    EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on
 OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c openssl/bio_address.c \
                     openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
+                    openssl/objects.c openssl/x509_name.c openssl/x509_signature.c \
                     openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c openssl/ssl_peer.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
@@ -3158,7 +3159,7 @@ OPENSSL_API_TEST_C := test/openssl_api_test.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_basics_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
-                     test/openssl_api_peer_tests.h \
+                     test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
@@ -6059,8 +6060,8 @@ check-openssl-api:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP openssl-api-check: $(CC) fails the host test"
 else
-	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) sh -c '$(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on OPENSSL_API=3 && \
-	  $(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on OPENSSL_API=4' > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) sh -c '$(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on OPENSSL_API=3 && \
+	  $(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on OPENSSL_API=4' > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
 # The DNSSEC axis (https://github.com/c4milo/chapulin/issues/189), on
 # both objects cocuyo reaches through colibri: the tcp-nonblocking client and

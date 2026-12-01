@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: EVP_get_digestbyname takes the first letters of a name for the name.
+  A program that asks for a digest the layer lacks is then given
+  another one, and the empty name gives MD5.
+
+--- old
+        if (strcasecmp(name, names[i].short_name) == 0 ||
+            strcasecmp(name, names[i].long_name) == 0) {
+--- new
+        if (strncasecmp(name, names[i].short_name, strlen(name)) == 0 ||
+            strcasecmp(name, names[i].long_name) == 0) {

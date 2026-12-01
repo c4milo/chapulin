@@ -16,16 +16,64 @@
 
 #include "chapulin_object.h"
 
+#if CH_OPENSSL_API != 3
+// What an ASN1_STRING holds, which openssl/asn1.h shows a program at
+// line 3 alone.
+struct asn1_string_st {
+    int length;
+    int type;
+    unsigned char *data;
+    long flags;
+};
+#endif
+
+// An object identifier of a certificate: the content of its OBJECT
+// IDENTIFIER inside the X509's bytes, and its number, or NID_undef.
+struct asn1_object_st {
+    const uint8_t *oid;
+    size_t oid_len;
+    int nid;
+};
+
+// One attribute of a name: its type and its value, whose bytes lie in
+// the X509's.
+struct X509_name_entry_st {
+    ASN1_OBJECT object;
+    ASN1_STRING value;
+};
+
+// A name: its attributes in the certificate's order.
+struct X509_name_st {
+    int count;
+    X509_NAME_ENTRY entries[];
+};
+
 struct x509_st {
     atomic_int references;
+    // The ranges of the certificate's fields inside der, which
+    // chapulin's reader found (x509_fields.h).
+    ch_x509_fields fields;
+    X509_NAME *subject;
+    X509_NAME *issuer;
     size_t der_len;
     uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
 };
 
-// A copy of the der_len bytes at der as an X509 with one reference.
-// Returns NULL, with ERR_R_MALLOC_FAILURE queued, when the allocation
-// fails.
+// A copy of the der_len bytes at der as an X509 with one reference, with
+// its fields found and its two names read. Returns NULL with an error
+// queued: ERR_R_MALLOC_FAILURE when an allocation fails, and
+// ERR_R_UNSUPPORTED for bytes that chapulin's readers do not take as one
+// certificate.
 X509 *x509_from_der(const uint8_t *der, size_t der_len);
+
+// Reads the Name whose whole TLV is tlv, bytes of an X509, as an
+// X509_NAME (x509_name.c). Returns NULL with an error queued, as
+// x509_from_der does.
+X509_NAME *x509_name_read(const ch_x509_range *tlv);
+
+// The number of the object identifier whose content is the oid_len bytes
+// at oid, or NID_undef for one the layer has no row for (objects.c).
+int object_nid(const uint8_t *oid, size_t oid_len);
 
 // The certificates of one verified path, the leaf first. A connection
 // and each session made from it hold a reference.
@@ -38,8 +86,8 @@ typedef struct {
 // The certificates that a connected session reports
 // (ch_peer_certificate), as a chain with one reference. Returns NULL
 // with *failed 0 when the session reports none: a PSK authenticated it.
-// Returns NULL with *failed 1, and ERR_R_MALLOC_FAILURE queued, when an
-// allocation fails.
+// Returns NULL with *failed 1, and an error queued, where x509_from_der
+// does for one of them.
 peer_chain *peer_chain_read(const ch_tls *report, int *failed);
 // One more reference to chain, which may be NULL. Returns chain.
 peer_chain *peer_chain_keep(peer_chain *chain);

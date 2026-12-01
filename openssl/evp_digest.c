@@ -6,6 +6,8 @@
 // computes nothing itself.
 #include "evp_digest.h"
 
+#include <strings.h>
+
 #include <openssl/crypto.h>
 
 #include "chapulin_object.h"
@@ -24,6 +26,35 @@ static const EVP_MD digest_sha224 = {0, SHA224_LEN};
 static const EVP_MD digest_sha256 = {CH_HASH_ALGORITHM_SHA256, CH_SHA256_LEN};
 static const EVP_MD digest_sha384 = {CH_HASH_ALGORITHM_SHA384, CH_SHA384_LEN};
 static const EVP_MD digest_sha512 = {CH_HASH_ALGORITHM_SHA512, CH_SHA512_LEN};
+
+// One digest by each of the two names OpenSSL gives it.
+typedef struct {
+    const char *short_name;
+    const char *long_name;
+    const EVP_MD *digest;
+} digest_name;
+
+const EVP_MD *EVP_get_digestbyname(const char *name) {
+    static const digest_name names[] = {
+        {SN_md5,    LN_md5,    &digest_md5   },
+        {SN_sha1,   LN_sha1,   &digest_sha1  },
+        {SN_sha224, LN_sha224, &digest_sha224},
+        {SN_sha256, LN_sha256, &digest_sha256},
+        {SN_sha384, LN_sha384, &digest_sha384},
+        {SN_sha512, LN_sha512, &digest_sha512},
+    };
+    if (name == NULL) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        // OpenSSL matches an algorithm's name in any letter case.
+        if (strcasecmp(name, names[i].short_name) == 0 ||
+            strcasecmp(name, names[i].long_name) == 0) {
+            return names[i].digest;
+        }
+    }
+    return NULL;
+}
 
 const EVP_MD *EVP_md5(void) {
     return &digest_md5;

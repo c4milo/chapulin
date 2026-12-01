@@ -5,17 +5,23 @@
 //
 // An X509 is a copy of a certificate that chapulin's session verified,
 // in DER. The layer has no call that makes one from bytes of a
-// program's, and none that changes one.
+// program's, and none that changes one. chapulin's readers find its
+// fields (x509_fields.h): the layer reads no byte of it itself.
 #ifndef OPENSSL_X509_H
 #define OPENSSL_X509_H
 
+#include <openssl/asn1.h>
+#include <openssl/chapulin_line.h>
 #include <openssl/evp.h>
+#include <openssl/objects.h>
 #include <openssl/types.h>
 #include <openssl/x509_vfy.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef struct X509_name_entry_st X509_NAME_ENTRY;
 
 #define X509_FILETYPE_PEM 1
 #define X509_FILETYPE_ASN1 2
@@ -41,6 +47,63 @@ int i2d_X509(const X509 *a, unsigned char **out);
 // not NULL. Returns 1, or 0 with an error queued: for a digest that
 // EVP_DigestInit_ex refuses, and when an allocation fails.
 int X509_digest(const X509 *data, const EVP_MD *type, unsigned char *md, unsigned int *len);
+
+// The certificate's version, less 1: one of the three values below.
+#define X509_VERSION_1 0
+#define X509_VERSION_2 1
+#define X509_VERSION_3 2
+long X509_get_version(const X509 *x);
+
+// The subject and the issuer of the certificate. Each belongs to the
+// X509 and lives as long as it.
+CH_OPENSSL_API_CONST X509_NAME *X509_get_subject_name(const X509 *a);
+CH_OPENSSL_API_CONST X509_NAME *X509_get_issuer_name(const X509 *a);
+
+// A name is a list of entries, in the order the certificate has them.
+// Each entry is one attribute: its type, an object identifier, and its
+// value, a string. The layer converts no string: a value is the bytes
+// the certificate holds, of the type ASN1_STRING_type states.
+//  - X509_NAME_entry_count returns how many entries the name has.
+//  - X509_NAME_get_index_by_NID returns the index of the first entry
+//    after lastpos whose type has the number nid, or -1 where the name
+//    has none, and -2 for a number that is none of the layer's. A
+//    lastpos of -1 starts at the first entry.
+//  - X509_NAME_get_entry returns the entry at loc, or NULL for an index
+//    the name does not have.
+//  - X509_NAME_get_text_by_NID copies the value of the first entry with
+//    that number to buf, cut to len - 1 bytes, with a terminator. It
+//    returns the bytes copied, the value's length where buf is NULL, and
+//    -1 where the name has no such entry. A value may hold a byte of 0,
+//    which ends the text for a program that reads to the terminator. So
+//    read a name that a decision rests on with X509_NAME_ENTRY_get_data
+//    and its length. OpenSSL 4 marks the call deprecated for that.
+// OpenSSL 4 gives a name, an entry, its object and its string as const,
+// and OpenSSL 3 without: CH_OPENSSL_API_CONST is that word at line 4.
+int X509_NAME_entry_count(const X509_NAME *name);
+int X509_NAME_get_index_by_NID(const X509_NAME *name, int nid, int lastpos);
+CH_OPENSSL_API_CONST X509_NAME_ENTRY *X509_NAME_get_entry(const X509_NAME *name, int loc);
+#if CH_OPENSSL_API < 4
+int X509_NAME_get_text_by_NID(const X509_NAME *name, int nid, char *buf, int len);
+#elif !defined(OPENSSL_NO_DEPRECATED_4_0)
+OSSL_DEPRECATEDIN_4_0 int X509_NAME_get_text_by_NID(const X509_NAME *name, int nid, char *buf,
+                                                    int len);
+#endif
+CH_OPENSSL_API_CONST ASN1_OBJECT *X509_NAME_ENTRY_get_object(const X509_NAME_ENTRY *ne);
+CH_OPENSSL_API_CONST ASN1_STRING *X509_NAME_ENTRY_get_data(const X509_NAME_ENTRY *ne);
+
+// The certificate's signature algorithm.
+//  - X509_get_signature_nid returns its number, or NID_undef for one
+//    the layer has no number for.
+//  - X509_get_signature_info writes the digest's number, the key type's
+//    number, the bits of security and the flags below, each where its
+//    pointer is not NULL. It returns 1, or 0 with nothing written for an
+//    algorithm the layer cannot tell the digest of: one it has no number
+//    for, and RSASSA-PSS, whose digest is in its parameters.
+#define X509_SIG_INFO_VALID 0x1
+#define X509_SIG_INFO_TLS 0x2
+int X509_get_signature_nid(const X509 *x);
+int X509_get_signature_info(CH_OPENSSL_API_CONST X509 *x, int *mdnid, int *pknid, int *secbits,
+                            uint32_t *flags);
 
 #ifdef __cplusplus
 }

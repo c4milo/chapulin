@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: X509_NAME_get_index_by_NID starts at the first entry whatever
+  lastpos says. A program that walks every common name then reads the
+  first one for ever.
+
+--- old
+    for (int i = lastpos < 0 ? 0 : lastpos + 1; i < name->count; i++) {
+--- new
+    for (int i = lastpos < 0 ? 0 : lastpos; i < name->count; i++) {

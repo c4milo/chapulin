@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: X509_NAME_get_text_by_NID copies a whole value into a room that is
+  shorter, and writes past the program's buffer.
+
+--- old
+    int copied = value->length < len - 1 ? value->length : len - 1;
+--- new
+    int copied = value->length < len ? value->length : len;
