@@ -80,7 +80,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 216 and 223 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 218 and 225 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -89,7 +89,7 @@ header states its calls' contracts. By group:
 | Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key` |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
-| Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected` |
+| Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
@@ -126,7 +126,8 @@ an error that names the setting.
 | A context that made an `SSL` | Takes more roots and identities | The loaders return 0. Sessions point into both. |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
-| A server's ALPN | A callback selects | The server's list is `SSL_CTX_set_alpn_protos`' list, and chapulin selects the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
+| A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
+| A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
@@ -144,9 +145,9 @@ its own, and a program that needs one of them cannot move to the layer today.
 - **The peer's certificate.** `SSL_get1_peer_certificate`, the `X509_` getters and
   `SSL_get0_verified_chain`. chapulin gives its caller no certificate. curl, nginx and
   PostgreSQL read one.
-- **A server's choices by callback.** `SSL_CTX_set_alpn_select_cb`,
-  `SSL_CTX_set_tlsext_servername_callback` and `SSL_CTX_set_client_hello_cb`. chapulin selects
-  ALPN itself and holds one identity for each kind of key, with no choice by name.
+- **A server's choice of identity by callback.** `SSL_CTX_set_tlsext_servername_callback` and
+  `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
+  choice by name. The ALPN callback is there (decision 255).
 - **Client certificates.** chapulin's server asks for none and its client sends none.
 - **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
   updates an AES-GCM key at its limit, and it has no call that starts one.
@@ -168,12 +169,12 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 41 | 40 |
+| PostgreSQL 18.6, the server's TLS | 81 | 43 | 38 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 37 | 33 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
 | curl 8.23.0, the TLS backend | 243 | 69 | 174 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 61 | 67 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 63 | 65 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
@@ -192,8 +193,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
   the name does not verify, or where the program loaded no root.
 - **A server's choice at the ClientHello.** PostgreSQL's server registers an ALPN callback on
   every connection, and refuses a client whose list holds no `postgresql`. Seastar registers
-  one too. chapulin's server selects from a list that its caller gives before the handshake,
-  and calls nothing during it.
+  one too. The core's server now asks its caller to choose from the client's list (decision
+  255), and the layer has `SSL_CTX_set_alpn_select_cb` over it.
 - **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
   client for a certificate. chapulin's server asks for none, and its client sends none.
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
@@ -210,7 +211,7 @@ Camilo ruled on these on 2026-12-01, and decision 253 holds each ruling. The cor
 caller the verified chain's DER and readers of a certificate's fields. The core's server
 reports the client's ALPN list and takes its caller's choice. The core gets mutual TLS, as
 [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it. The core gets no client
-that does not verify. None of the three changes is built yet.
+that does not verify. The ALPN choice is built (decision 255). The other two are not.
 
 ## Memory
 
@@ -418,6 +419,7 @@ What the columns say:
 - `make lint-tidy`, `make lint-cppcheck` and `make lint-format` read the layer's sources with the
   library's, under the library's rules. Two checks are off for the layer, each with its reason
   in the Makefile: a call's macros and parameters are OpenSSL's text.
-- The layer carries no CBMC harness and no Lean model. It holds no TLS rule and parses no byte
-  of a peer's: the proofs stay with the code that does. So the layer's memory safety rests on
-  the tests above.
+- The layer carries no CBMC harness and no Lean model. It holds no TLS rule, and the proofs
+  stay with the code that does. It parses one thing of a peer's: `SSL_select_next_proto` walks
+  the ALPN list that a server's callback was given, after chapulin held that list to its
+  syntax. So the layer's memory safety rests on the tests above.

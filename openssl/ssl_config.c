@@ -162,6 +162,13 @@ static int start_server(SSL *s) {
     cfg->srv.cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
     cfg->srv.cipher_suite_count = s->suites.count;
     cfg->srv.on_record_out = queue_record;
+    if (s->ctx->alpn_select_cb != NULL) {
+        // The callback chooses from the client's list, so the server holds
+        // no list of its own: chapulin takes one or the other (srv_cfg.h).
+        cfg->alpn_protocols = NULL;
+        cfg->alpn_count = 0;
+        cfg->srv.choose_alpn = alpn_choose;
+    }
     if (ch_srv_tcp_init(&s->session, cfg) != CH_OK) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
                               "chapulin refused the server's configuration: an identity it "

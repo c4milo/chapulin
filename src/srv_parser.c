@@ -382,8 +382,11 @@ int srv_parse_client_hello(uint32_t cpu, const uint8_t *body, size_t n, client_h
     p.alert = alert;
     sha256_init(&p.frozen);
     // 0 is the first protocol in the caller's list, so the no-selection
-    // value goes in before any reader can report one.
+    // value goes in before any reader can report one, and a hello with no
+    // ALPN extension reports no list.
     ch->alpn_selected = CH_ALPN_NONE;
+    ch->alpn_list = NULL;
+    ch->alpn_list_len = 0;
 
     rbuf r;
     rb_init(&r, body, n);

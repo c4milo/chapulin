@@ -1,0 +1,12 @@
+invariant: INV-81
+file: src/srv_alpn.c
+catches: srv_flight_test
+reason: The session keeps its copy of choose_alpn after it asked, so the
+  second ClientHello after a HelloRetryRequest asks again and the caller
+  can give one handshake two answers.
+
+--- old
+    // The session asks once. This is its own copy of the pointer.
+    t->cfg.srv.choose_alpn = NULL;
+--- new
+    // The session asks once. This is its own copy of the pointer.

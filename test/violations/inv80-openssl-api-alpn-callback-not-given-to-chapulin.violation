@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server's ALPN callback is kept and never called, so the program
+  believes it chose its connections' protocols and chose none.
+
+--- old
+    if (s->ctx->alpn_select_cb != NULL) {
+--- new
+    if (0) {

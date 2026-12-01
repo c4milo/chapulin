@@ -132,6 +132,10 @@ static int read_alpn(rbuf *e, hello_parse *p) {
     if (e->err || list_len < 2 || list_len > rb_left(e)) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
     }
+    // The list's own bytes, read through a copy of the reader so that the
+    // walk below still reads each name.
+    rbuf whole = *e;
+    const uint8_t *list = rb_bytes(&whole, list_len);
     size_t used = 0;
     while (used < list_len) {
         size_t name_len = rb_u8(e);
@@ -145,6 +149,8 @@ static int read_alpn(rbuf *e, hello_parse *p) {
     if (used != list_len) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
     }
+    p->ch->alpn_list = list;
+    p->ch->alpn_list_len = list_len;
     return CH_OK;
 }
 

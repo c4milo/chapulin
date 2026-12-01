@@ -681,7 +681,7 @@ before the patch lands than after.
 | Group | X25519MLKEM768 (0x11ec), then x25519 (0x001d), then secp256r1 (0x0017) | The hybrid first, for every client that lists it ("Key exchange" below, `docs/decisions.md` entry 54). X25519 is the §9.1 SHOULD at `rfc9846.txt:4549-4550`. secp256r1, the §9.1 MUST at `:4548-4549`, comes last, only for a client that lists neither of the others, and runs over the constant-time `p256_ecdh.[ch]` (`docs/decisions.md` entry 63). |
 | Signature scheme | `ecdsa_secp256r1_sha256` (0x0403), then `rsa_pss_rsae_sha256` (0x0804) | Both are §9.1 CertificateVerify obligations at `rfc9846.txt:4545-4547`. The selected scheme picks which provisioned identity signs. |
 | Key exchange mode | `psk_dhe_ke` when a PSK is selected, certificate authentication otherwise | `rfc9846.txt:1150-1152` requires selecting a mode the client listed. |
-| ALPN | the caller's list, or none | The server cannot know which protocol the endpoint speaks. |
+| ALPN | the caller's list, the caller's choice from the client's list, or none | The server cannot know which protocol the endpoint speaks. |
 
 The preference order is the default, `suite_default_order` in `suite.h`, and
 `ch_srv_cfg.cipher_suites` replaces it: a caller that learns at run time what
@@ -695,6 +695,13 @@ carries the three groups and the two signature schemes. Every one of those
 branches reads a value the peer sent in the clear, so none of them is a
 constant-time defect; INV-16 requires each branch to name the public value it
 reads at the call site.
+
+A caller names its protocols one of two ways. `ch_cfg.alpn_protocols` is a list
+that the caller fixes before the handshake, and the server takes the first of
+its names that the client lists. `ch_srv_cfg.choose_alpn` is a call the session
+makes when the first ClientHello carries an ALPN list: the caller reads the
+client's names and answers with one of them, with none, or with a refusal
+(`docs/decisions.md` entry 255, INV-81). A configuration sets one or the other.
 
 ### What the server refuses
 

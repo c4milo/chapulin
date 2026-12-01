@@ -1,0 +1,15 @@
+invariant: INV-81
+file: src/srv_alpn.c
+catches: proof/prove-one.sh srv_alpn
+reason: The walk of the client's list compares an entry whose length runs
+  past the list, where the reader gave no bytes. The parser holds the list
+  to its syntax, so no test hands the walk such a list, and the proof
+  takes any bytes.
+
+--- old
+        if (entry == NULL) {
+            return 0;
+        }
+        if (entry_len == name_len && ct_memeq(entry, name, name_len)) {
+--- new
+        if (entry_len == name_len && ct_memeq(entry, name, name_len)) {

@@ -1,0 +1,14 @@
+invariant: INV-80
+file: openssl/ssl_alpn.c
+catches: test/openssl-api-check.sh
+reason: SSL_select_next_proto takes an entry whose length byte runs past
+  its list, so it reads and selects bytes that are no part of the
+  list.
+
+--- old
+    if (name_len > list_len - *off - 1) {
+        return -1;
+    }
+    *name = list + *off + 1;
+--- new
+    *name = list + *off + 1;

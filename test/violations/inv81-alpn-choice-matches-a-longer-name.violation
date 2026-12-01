@@ -1,0 +1,11 @@
+invariant: INV-81
+file: src/srv_alpn.c
+catches: srv_flight_test
+reason: The walk of the client's list compares the first bytes of an entry
+  and not its length, so the first bytes of a listed name pass for a
+  name the client did not list.
+
+--- old
+        if (entry_len == name_len && ct_memeq(entry, name, name_len)) {
+--- new
+        if (entry_len >= name_len && ct_memeq(entry, name, name_len)) {

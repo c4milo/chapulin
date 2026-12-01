@@ -54,10 +54,12 @@ static int alpn_name_repeats(const ch_cfg *cfg, size_t i) {
 // list with a count of 0 passes. An offer is 1 to CH_ALPN_MAX entries,
 // each a name alpn_name_ok accepts and none repeating another. A count
 // without a list, or a list without a count, is a configuration with a
-// field missing.
+// field missing. A caller that chooses from the client's list holds no
+// list of its own (srv_cfg.h, choose_alpn): the two would be two answers
+// to one hello.
 static int alpn_ok(const ch_cfg *cfg) {
-    if (cfg->alpn_protocols == NULL) {
-        return cfg->alpn_count == 0;
+    if (cfg->alpn_protocols == NULL || cfg->srv.choose_alpn != NULL) {
+        return cfg->alpn_protocols == NULL && cfg->alpn_count == 0;
     }
     if (cfg->alpn_count == 0 || cfg->alpn_count > CH_ALPN_MAX) {
         return 0;

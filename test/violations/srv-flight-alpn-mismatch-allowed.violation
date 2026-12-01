@@ -12,9 +12,9 @@ reason: srv_select stops refusing a client whose ALPN list holds no name the
   both and requires alert 120.
 
 --- old
-    if (alpn_mismatch(&h->t->cfg, ch)) {
+    if (srv_alpn_mismatch(&h->t->cfg, ch)) {
         h->alert = ALERT_NO_APPLICATION_PROTOCOL;
         return CH_EPROTO;
     }
 --- new
-    (void)alpn_mismatch(&h->t->cfg, ch);
+    (void)srv_alpn_mismatch(&h->t->cfg, ch);

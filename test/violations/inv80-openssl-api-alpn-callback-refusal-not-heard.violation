@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_alpn.c
+catches: test/openssl-api-check.sh
+reason: An ALPN callback that answers SSL_TLSEXT_ERR_ALERT_FATAL is read as
+  one that selects no protocol, so the handshake that the program
+  refused completes.
+
+--- old
+        return 1; // chapulin ends the handshake with no_application_protocol
+--- new
+        return 0;

@@ -225,11 +225,28 @@ int SSL_CTX_check_private_key(const SSL_CTX *ctx);
 // bytes, and no name twice, so a list outside that returns 1. A
 // protos_len of 0 offers none.
 //
-// A server's list is the same list: the server selects the first of its
-// own names that the client offers. OpenSSL's server selects in a
-// callback, which this layer does not declare (docs/openssl.md, "What
-// the layer leaves out").
+// A server with no ALPN callback takes the same list: it selects the
+// first of its own names that the client offers. OpenSSL's server reads
+// no such list.
 int SSL_CTX_set_alpn_protos(SSL_CTX *ctx, const unsigned char *protos, unsigned int protos_len);
+
+// A server's choice from the list a client offered. The server calls cb
+// once in a handshake, when the client offers a list: in holds the
+// client's names, each behind one byte of its length, inlen bytes in
+// all, and arg is the pointer given here. cb answers:
+//  - SSL_TLSEXT_ERR_OK with *out and *outlen one name. The layer keeps a
+//    copy. chapulin sends the name where the client offered it, and
+//    fails the handshake with internal_error where the client did not,
+//    or where the name is longer than 32 bytes. OpenSSL sends what cb
+//    selected.
+//  - SSL_TLSEXT_ERR_NOACK for no protocol.
+//  - Any other value to end the handshake with no_application_protocol.
+// A context with a cb selects by it alone, and its list above is not
+// read. cb must not call a function of the SSL's handshake.
+typedef int (*SSL_CTX_alpn_select_cb_func)(SSL *ssl, const unsigned char **out,
+                                           unsigned char *outlen, const unsigned char *in,
+                                           unsigned int inlen, void *arg);
+void SSL_CTX_set_alpn_select_cb(SSL_CTX *ctx, SSL_CTX_alpn_select_cb_func cb, void *arg);
 #if CH_OPENSSL_API >= 4
 void SSL_CTX_get0_alpn_protos(SSL_CTX *ctx, const unsigned char **protos, unsigned int *protos_len);
 #endif

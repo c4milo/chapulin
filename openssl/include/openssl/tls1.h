@@ -18,6 +18,12 @@ extern "C" {
 #define TLSEXT_NAMETYPE_host_name 0
 #define TLSEXT_MAXLEN_host_name 255
 
+// What an extension callback answers (SSL_CTX_set_alpn_select_cb).
+#define SSL_TLSEXT_ERR_OK 0
+#define SSL_TLSEXT_ERR_ALERT_WARNING 1
+#define SSL_TLSEXT_ERR_ALERT_FATAL 2
+#define SSL_TLSEXT_ERR_NOACK 3
+
 // The three cipher suites of this layer, by their RFC 9846 names.
 #define TLS1_3_RFC_AES_128_GCM_SHA256 "TLS_AES_128_GCM_SHA256"
 #define TLS1_3_RFC_AES_256_GCM_SHA384 "TLS_AES_256_GCM_SHA384"

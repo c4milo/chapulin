@@ -1,0 +1,11 @@
+invariant: INV-81
+file: src/srv.c
+catches: webpki_loop_tcp_nonblocking
+reason: A configuration with a choose_alpn and a list of its own passes the
+  init call. The parser then selects from the list and the caller from
+  the client's names, two answers to one hello.
+
+--- old
+    if (cfg->alpn_protocols == NULL || cfg->srv.choose_alpn != NULL) {
+--- new
+    if (cfg->alpn_protocols == NULL) {

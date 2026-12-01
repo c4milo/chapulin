@@ -5366,7 +5366,8 @@ last `ROLE=server` stub, as the entry said it would.
   calls a program makes. `test/openssl_api_refusal_tests.h` holds a case
   for each refusal, with the reason code each must queue, and
   `test/openssl_api_verify_tests.h` the cases of the verify mode and the
-  verify callback. `test/openssl_api_digest_tests.h` holds the digests
+  verify callback, and `test/openssl_api_alpn_tests.h` those of a
+  server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
   then compares the archive's linkable names with the line's list, and
   requires a header of the layer to declare each listed name.
@@ -5379,7 +5380,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 54 files
+  program's bytes. Each of the 58 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5389,12 +5390,60 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 53.
+  `test/openssl-api-check.sh` catches 57.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
   `test/openssl-api.sh` catches it with `openssl s_client`.
 - See [decisions: Engineering](decisions.md#engineering), entry 253.
+
+### INV-81 — a server's caller chooses its protocol from the client's ALPN list alone, once in a handshake
+
+- **Claim.** A server whose caller sets `ch_srv_cfg.choose_alpn` sends
+  the client no protocol name that the client did not list
+  (docs/decisions.md 255). RFC 7301 §3.2 has the server select from the
+  client's list. The session asks its caller at most once in a
+  handshake, so a HelloRetryRequest gives the caller no second answer.
+  The caller's refusal ends the handshake with no_application_protocol.
+  A choice is 1 to `CH_ALPN_NAME_MAX` bytes, the most a ticket seals, so
+  a ticket holds the name its session ran. And a configuration names its
+  protocols one way: a `choose_alpn` beside a list of the caller's own is
+  refused before a byte is read.
+- **Mechanism.** `read_alpn` in `srv_parser_ext.c` records the client's
+  entries in `client_hello.alpn_list`, after it held them to RFC 7301
+  §3.1's syntax. `srv_alpn_ask` in `srv_alpn.c` runs at the end of
+  `srv_read_client_hello`. It clears the session's copy of the pointer
+  when it asks. `choice_ok` walks the list through the bounds-checked
+  reader and compares each whole entry with the choice. A choice it takes
+  becomes the session's list of one protocol, so the EncryptedExtensions,
+  the ticket and `ch_alpn_selected` read it as they read a name of the
+  caller's own list. `alpn_ok` in `srv.c` refuses the pair at init.
+- **Check.** *test + proof.* `bin/srv_flight_test` runs
+  `test/srv_alpn_tests.h`: each answer of one call, a name that is the
+  first bytes of a listed name, one that is a listed name and one byte
+  more, the pair at `CH_ALPN_NAME_MAX`, a second ask, and the hellos that
+  ask nothing. `bin/srv_test` holds what the parser records.
+  `bin/webpki_loop_tcp_nonblocking` runs `test/webpki_loop_alpn.h`: whole
+  handshakes against this tree's client, which reads the name it was
+  told, a ticket that resumes under the same choice and is declined
+  under another, both alerts as the client reads them, and the init
+  refusal. The `srv_alpn` harness proves the walk over any list bytes
+  (docs/verification.md).
+- **Violation.** A PR takes a choice without the compare, compares a
+  part of an entry, asks twice, does not hear a refusal, or lets a
+  configuration name its protocols two ways.
+  `inv81-alpn-choice-not-in-the-clients-list`,
+  `inv81-alpn-choice-matches-a-longer-name`,
+  `inv81-alpn-choice-longer-than-a-ticket-seals`,
+  `inv81-alpn-asked-again-after-a-retry` and
+  `inv81-alpn-refusal-not-heard` fail `bin/srv_flight_test`.
+  `inv81-alpn-choice-beside-a-list` fails
+  `bin/webpki_loop_tcp_nonblocking`, and `inv81-alpn-list-not-reported`
+  fails `bin/srv_test`. `inv81-alpn-walk-reads-past-a-broken-list`
+  removes the walk's check of an entry that runs past the list. The
+  parser gives the walk no such list, so no test fails, and the
+  `srv_alpn` harness does.
+- See [decisions: Engineering](decisions.md#engineering), entry 255.
 
 ## Timing
 

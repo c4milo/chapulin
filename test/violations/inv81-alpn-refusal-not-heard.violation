@@ -1,0 +1,11 @@
+invariant: INV-81
+file: src/srv_alpn.c
+catches: srv_flight_test
+reason: A caller that refuses the hello with 1 or with a value under 0 is
+  not heard, and the handshake goes on with the protocol the caller
+  happened to write, or with none.
+
+--- old
+    if (refused != 0) {
+--- new
+    if (refused > 1) {

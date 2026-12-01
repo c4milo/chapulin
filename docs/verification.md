@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-143 of the 189 C sources in the tree root are compiled into a
+144 of the 190 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3151,6 +3151,25 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   UB over an unconstrained extension body, any extension type and any
   offset the walk can hand it, and each answers `CH_OK` or `CH_EPROTO`.
 - **Bound:** bodies ≤ 24 B.
+
+#### srv_alpn
+
+- **Harness:** `srv_alpn` (fast)
+- **Proves:** `srv_alpn_ask` and `srv_alpn_mismatch` (`srv_alpn.c`) stay
+  safe and free of UB over any client list, whatever its bytes, and over
+  every answer a caller's `choose_alpn` can give (docs/decisions.md 255,
+  INV-81):
+  - the session asks its caller once, or not at all where the caller set
+    no `choose_alpn` or the hello carries no ALPN extension;
+  - a choice it takes is a name of 1 to `CH_ALPN_NAME_MAX` bytes that
+    stands in the client's list behind a length byte of its length, and
+    the session's list is then that one protocol;
+  - a refusal, a choice the client did not list and no choice each leave
+    the session's list empty, with the alert `srv_alpn.h` names.
+- **Bound:** lists ≤ 12 B. A list of 40 bytes, which holds a name of
+  `CH_ALPN_NAME_MAX` bytes, did not converge in 10 minutes.
+- **Not proved:** the pair at `CH_ALPN_NAME_MAX`. `bin/srv_flight_test`
+  holds it: a listed name of 32 bytes is a choice, and one of 33 is not.
 
 #### srv_parser_frozen
 
@@ -8704,7 +8723,8 @@ rest.
 The layer in `openssl/` is no part of the library object, and no proof
 on this page covers it ([openssl.md](openssl.md), docs/decisions.md
 253). It carries no CBMC harness and no Lean model. It holds no TLS
-rule and parses no byte that a peer sent: it moves bytes between a
+rule and parses no byte that a peer sent, but the ALPN list that
+`SSL_select_next_proto` walks for a server's callback: it moves bytes between a
 program's BIOs and chapulin's calls, and those calls keep their proofs.
 What holds the layer is tests:
 
@@ -8718,7 +8738,7 @@ What holds the layer is tests:
 - `make san-check` runs `san-openssl-api`: the first test again, with
   every source of the layer under the address and undefined-behavior
   sanitizers, at both lines.
-- The 54 mutants of INV-80 each fail one of the first two.
+- The 58 mutants of INV-80 each fail one of the first two.
 
 The layer's memory safety rests on those tests alone.
 

@@ -104,10 +104,10 @@ const quic_srcs_after_aes = [_][]const u8{
     "quic_config.c", "quic_fail.c", "quic_step.c",   "quic.c",         "quic_entry.c",
 };
 const srv_srcs = [_][]const u8{
-    "srv_ticket.c", "srv_parser.c", "srv_parser_ext.c", "srv_message.c",
-    "srv_cookie.c", "srv_auth.c",   "srv_mldsa.c",      "srv_out.c",
-    "srv_resume.c", "srv_kex.c",    "srv_flight.c",     "srv_handshake.c",
-    "srv.c",
+    "srv_ticket.c",    "srv_parser.c", "srv_parser_ext.c", "srv_message.c",
+    "srv_cookie.c",    "srv_auth.c",   "srv_mldsa.c",      "srv_out.c",
+    "srv_resume.c",    "srv_kex.c",    "srv_alpn.c",       "srv_flight.c",
+    "srv_handshake.c", "srv.c",
 };
 const client_replaced = [_][]const u8{
     "handshake.c",           "handshake_auth.c",    "handshake_parser.c",

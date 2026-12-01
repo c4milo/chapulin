@@ -119,6 +119,23 @@ const char *SSL_get0_peername(SSL *s);
 // it selected none.
 int SSL_set_alpn_protos(SSL *ssl, const unsigned char *protos, unsigned int protos_len);
 void SSL_get0_alpn_selected(const SSL *ssl, const unsigned char **data, unsigned int *len);
+
+// Selects a protocol from two lists in wire form, each name behind one
+// byte of its length. It is the selection OpenSSL's guide gives an ALPN
+// callback: server is the callback's own list, in its order of
+// preference, and client is the list the callback was given.
+//  - OPENSSL_NPN_NEGOTIATED: *out and *outlen are the first name of
+//    server that client holds, and *out points into server.
+//  - OPENSSL_NPN_NO_OVERLAP: no name is on both lists. *out and *outlen
+//    are the first name of client, or NULL and 0 where client holds no
+//    whole first name of one byte or more.
+// A name whose length byte runs past its list ends that list.
+int SSL_select_next_proto(unsigned char **out, unsigned char *outlen, const unsigned char *server,
+                          unsigned int server_len, const unsigned char *client,
+                          unsigned int client_len);
+#define OPENSSL_NPN_UNSUPPORTED 0
+#define OPENSSL_NPN_NEGOTIATED 1
+#define OPENSSL_NPN_NO_OVERLAP 2
 #if CH_OPENSSL_API >= 4
 void SSL_get0_alpn_protos(SSL *ssl, const unsigned char **protos, unsigned int *protos_len);
 #endif

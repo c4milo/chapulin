@@ -17,6 +17,7 @@
 #include "keylog.h"
 #include "keysched.h"
 #include "rand_draw.h"
+#include "srv_alpn.h"
 #include "srv_kex.h"
 #include "srv_message.h"
 #include "srv_mldsa.h"
@@ -91,13 +92,7 @@ int srv_read_client_hello(handshake_state *h, client_hello *ch) {
         h->alert = ALERT_MISSING_EXTENSION;
         return CH_EPROTO;
     }
-    return CH_OK;
-}
-
-// Whether RFC 7301 §3.2's fatal case holds, term by term in srv_flight.h.
-static int alpn_mismatch(const ch_cfg *cfg, const client_hello *ch) {
-    return cfg->alpn_count != 0 && (ch->seen & SRV_EXT_ALPN) != 0 &&
-           ch->alpn_selected == CH_ALPN_NONE;
+    return srv_alpn_ask(h, ch); // the caller's choice from the client's list, where it makes one
 }
 
 // The first suite in cfg.srv.cipher_suites that the client offered, or,
@@ -136,7 +131,7 @@ int srv_select(handshake_state *h, const client_hello *ch, selection *sel) {
     if (sel->sigalg == 0 && (ch->seen & SRV_EXT_PRE_SHARED_KEY) == 0) {
         return CH_EPROTO;
     }
-    if (alpn_mismatch(&h->t->cfg, ch)) {
+    if (srv_alpn_mismatch(&h->t->cfg, ch)) {
         h->alert = ALERT_NO_APPLICATION_PROTOCOL;
         return CH_EPROTO;
     }

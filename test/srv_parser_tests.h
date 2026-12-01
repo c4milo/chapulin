@@ -449,6 +449,11 @@ static void test_alpn(void) {
     CHECK(alpn_case(spdy_then_h2, 2) == 1);
     CHECK(alpn_case(spdy_then_h2, 1) == CH_ALPN_NONE);
     CHECK(alpn_case(NULL, 0) == CH_ALPN_NONE);
+    // The parser reports the client's list as it came, each name behind
+    // its length byte, whatever the caller offers.
+    static const uint8_t listed[] = {2, 'h', '2', 8, 'h', 't', 't', 'p', '/', '1', '.', '1'};
+    CHECK(parsed.alpn_list_len == sizeof listed);
+    CHECK(parsed.alpn_list != NULL && memcmp(parsed.alpn_list, listed, sizeof listed) == 0);
     // The list's syntax: an empty list, an empty name, and names that
     // do not fill the list are decode_error.
     uint8_t buf[HELLO_CAP];
