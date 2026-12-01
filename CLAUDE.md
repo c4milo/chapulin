@@ -1345,8 +1345,9 @@ Home: github.com/c4milo.
   call changes its Zig call in the same commit, and `make
   lint-zig-build` builds and runs the API against every configuration it
   checks (docs/zig.md, INV-36).
-- `openssl/` is the OpenSSL API: libssl's calls, for a program written
-  against OpenSSL 3 or 4 (docs/openssl.md, docs/decisions.md 256). It is
+- `openssl/` is the OpenSSL API: libssl's calls, and libcrypto's digests
+  and HMAC, for a program written against OpenSSL 3 or 4
+  (docs/openssl.md, docs/decisions.md 256). It is
   no part of the library object. It makes chapulin's public calls alone
   and holds no TLS rule, as `chapulin.hpp` does, and it parses no byte
   that a peer sent. It differs from the library in three ways, each

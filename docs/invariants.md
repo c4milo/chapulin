@@ -5457,7 +5457,9 @@ last `ROLE=server` stub, as the entry said it would.
   - a root or an identity loaded into a context that already made an
     `SSL`, and a key that is not the certificate's;
   - a host name, an ALPN list or a suite list given to an `SSL` whose
-    handshake already started.
+    handshake already started;
+  - a digest or an HMAC under MD5, SHA-1 or SHA-224, which chapulin
+    lacks, and an engine.
 
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
@@ -5493,7 +5495,8 @@ last `ROLE=server` stub, as the entry said it would.
   calls a program makes. `test/openssl_api_refusal_tests.h` holds a case
   for each refusal, with the reason code each must queue, and
   `test/openssl_api_verify_tests.h` the cases of the verify mode and the
-  verify callback. The target
+  verify callback. `test/openssl_api_digest_tests.h` holds the digests
+  and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
   then compares the archive's linkable names with the line's list, and
   requires a header of the layer to declare each listed name.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
@@ -5505,7 +5508,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 49 files
+  program's bytes. Each of the 54 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5515,7 +5518,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 48.
+  `test/openssl-api-check.sh` catches 53.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

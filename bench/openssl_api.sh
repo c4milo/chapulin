@@ -34,7 +34,7 @@ cd "$(dirname "$0")/.."
 
 TURNS=${TURNS:-5}
 SAMPLES=${SAMPLES:-31}
-AXES="RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384"
+AXES="RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on"
 FIXTURES=test/openssl_api_fixtures
 HOST=layer.example.test
 SUITES="TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256"

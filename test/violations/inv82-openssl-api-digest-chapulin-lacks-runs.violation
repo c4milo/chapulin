@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: A digest under the name of MD5, SHA-1 or SHA-224 starts, and SHA-512
+  runs in its place. A program then stores and compares a hash that no
+  other library gives for that name.
+
+--- old
+    if (md->algorithm == 0) {
+--- new
+    if (0) {

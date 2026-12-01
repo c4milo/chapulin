@@ -452,7 +452,8 @@ Other targets:
 
   ```sh
   make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking \
-      ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3
+      ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on \
+      OPENSSL_API=3
   ```
 
   `make openssl-api-check`, with the same variables, builds the library

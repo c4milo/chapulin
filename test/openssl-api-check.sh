@@ -12,4 +12,4 @@
 # target for a file of the layer. The command stays on one line, because
 # tools/impact_read.py reads it from this file to pair the two.
 cd "$(dirname "$0")/.." || exit 1
-exec make -s openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3
+exec make -s openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on OPENSSL_API=3

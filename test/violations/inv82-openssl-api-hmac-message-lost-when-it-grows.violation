@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/hmac.c
+catches: test/openssl-api-check.sh
+reason: A message that outgrows its block loses the bytes of its earlier
+  updates, so the HMAC covers a part of what the program gave.
+
+--- old
+    if (ctx->message_len != 0) {
+        memcpy(block, ctx->message, ctx->message_len);
+    }
+--- new
+    memset(block, 0, cap);

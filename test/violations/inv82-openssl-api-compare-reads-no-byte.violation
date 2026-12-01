@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/crypto_compare.c
+catches: test/openssl-api-check.sh
+reason: CRYPTO_memcmp compares no byte and answers that two strings are
+  equal, so a program accepts every MAC and every password hash.
+
+--- old
+    int differ = ch_ct_compare(in_a, in_b, len) != CH_OK;
+--- new
+    int differ = ch_ct_compare(in_a, in_b, 0) != CH_OK;

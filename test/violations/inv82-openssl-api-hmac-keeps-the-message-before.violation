@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/hmac.c
+catches: test/openssl-api-check.sh
+reason: An init keeps the bytes of the message before it, so the next HMAC
+  covers bytes that the program gave up, and no peer computes the same
+  value.
+
+--- old
+    OPENSSL_cleanse(ctx->message, ctx->message_len);
+    ctx->message_len = 0;
+    ctx->started = 0;
+    if (impl != NULL) {
+--- new
+    ctx->started = 0;
+    if (impl != NULL) {
