@@ -111,6 +111,8 @@ static int start_client(SSL *s) {
     cfg->cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
     cfg->cipher_suite_count = s->suites.count;
     cfg->on_ticket = client_keeps_tickets(s) ? session_on_ticket : NULL;
+    cfg->peer_chain = s->peer_room;
+    cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
     if (s->offered != NULL) {
         uint64_t now_ms = host_milliseconds();
         cfg->ticket = &s->offered->ticket;
@@ -182,7 +184,10 @@ int config_start(SSL *s) {
         return 0;
     }
     s->handshake = OPENSSL_malloc(SSL_HANDSHAKE_CAP);
-    if (s->handshake == NULL) {
+    // A client's room for the server's certificates is as long as the
+    // handshake buffer, the least chapulin takes (webpki_cfg.h).
+    s->peer_room = s->role == SSL_ROLE_CLIENT ? OPENSSL_malloc(SSL_HANDSHAKE_CAP) : NULL;
+    if (s->handshake == NULL || (s->role == SSL_ROLE_CLIENT && s->peer_room == NULL)) {
         return failure_refuse(s, ERR_R_MALLOC_FAILURE, NULL);
     }
     if (s->role == SSL_ROLE_SERVER) {

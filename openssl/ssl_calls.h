@@ -20,6 +20,10 @@ int transport_fill(SSL *s);
 // 0 when they do not fit.
 int transport_queue(SSL *s, const uint8_t *bytes, size_t len);
 
+// Fails the connected session of s with a fatal alert, which goes out
+// behind the client's Finished as far as the BIO takes it now. The caller
+// marks s failed with failure_refuse after it.
+void failure_alert(SSL *s, uint8_t alert);
 // Marks s failed for the reason an SSL_R_ value names, with detail for
 // the error line, and returns 0 (ssl_failure.c). It moves no byte: a
 // refusal on entry has sent nothing, and a caller that fails a connected
@@ -52,6 +56,14 @@ void session_on_ticket(void *io, const ch_ticket *ticket);
 // SSL_TLSEXT_ERR_NOACK, and 1 for any other answer.
 int alpn_choose(void *io, const uint8_t *offered, size_t offered_len,
                 const ch_alpn_protocol **choice);
+
+// Keeps the certificates that the connected session of client s
+// verified, for SSL_get1_peer_certificate, and gives back the room they
+// came in (ssl_peer.c). A session that a ticket resumed takes the
+// certificates of the session the program offered. Returns 1. Returns 0
+// after an allocation failed: it then failed the session with a fatal
+// alert and marked s failed.
+int peer_take(SSL *s);
 
 // Tells the verify callback of client s, where it has one, that chapulin
 // refused the server, with s->verify_result as the error (ssl_verify.c).

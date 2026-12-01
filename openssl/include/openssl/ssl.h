@@ -285,6 +285,21 @@ int SSL_SESSION_up_ref(SSL_SESSION *ses);
 void SSL_SESSION_free(SSL_SESSION *ses);
 int SSL_session_reused(const SSL *s);
 
+// The certificate of a client's server, once the handshake is complete:
+// the leaf of the chain that chapulin verified. A connection that a
+// ticket resumed gives the certificate of the handshake that gave the
+// ticket, where the program made its session after that handshake
+// completed. Each call returns NULL for a server's SSL, which reads no
+// certificate, for a connection that is not complete, and for one a
+// ticket resumed whose session holds no certificate.
+//  - SSL_get0_peer_certificate returns the SSL's own reference, which
+//    lives as long as the SSL.
+//  - SSL_get1_peer_certificate adds a reference for the caller, which
+//    X509_free gives up.
+X509 *SSL_get0_peer_certificate(const SSL *s);
+X509 *SSL_get1_peer_certificate(const SSL *s);
+#define SSL_get_peer_certificate SSL_get1_peer_certificate
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,49 @@
+// What an X509 holds, and the certificates a client's session verified.
+// The x509_ and ssl_ files of the layer include this header, and a
+// program sees none of it.
+//
+// The layer reads no byte of a certificate itself (docs/openssl.md). An
+// X509 is a copy of the DER that chapulin's session verified and handed
+// over (session_report.h, ch_peer_certificate), with a reference count.
+#ifndef CHAPULIN_OPENSSL_X509_OBJECT_H
+#define CHAPULIN_OPENSSL_X509_OBJECT_H
+
+#include <stdatomic.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <openssl/x509.h>
+
+#include "chapulin_object.h"
+
+struct x509_st {
+    atomic_int references;
+    size_t der_len;
+    uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
+};
+
+// A copy of the der_len bytes at der as an X509 with one reference.
+// Returns NULL, with ERR_R_MALLOC_FAILURE queued, when the allocation
+// fails.
+X509 *x509_from_der(const uint8_t *der, size_t der_len);
+
+// The certificates of one verified path, the leaf first. A connection
+// and each session made from it hold a reference.
+typedef struct {
+    atomic_int references;
+    size_t count; // 1 or more
+    X509 *certificates[];
+} peer_chain;
+
+// The certificates that a connected session reports
+// (ch_peer_certificate), as a chain with one reference. Returns NULL
+// with *failed 0 when the session reports none: a PSK authenticated it.
+// Returns NULL with *failed 1, and ERR_R_MALLOC_FAILURE queued, when an
+// allocation fails.
+peer_chain *peer_chain_read(const ch_tls *report, int *failed);
+// One more reference to chain, which may be NULL. Returns chain.
+peer_chain *peer_chain_keep(peer_chain *chain);
+// Gives up one reference to chain, which may be NULL.
+void peer_chain_free(peer_chain *chain);
+
+#endif

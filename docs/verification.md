@@ -8842,7 +8842,7 @@ What holds the layer is tests:
 - `make san-check` runs `san-openssl-api`: the first test again, with
   every source of the layer under the address and undefined-behavior
   sanitizers, at both lines.
-- The 58 mutants of INV-82 each fail one of the first two.
+- The 63 mutants of INV-82 each fail one of the first two.
 
 The layer's memory safety rests on those tests alone.
 

@@ -11,6 +11,7 @@
 #include "openssl_api_basics_tests.h"
 #include "openssl_api_connect_tests.h"
 #include "openssl_api_digest_tests.h"
+#include "openssl_api_peer_tests.h"
 #include "openssl_api_refusal_tests.h"
 #include "openssl_api_verify_tests.h"
 
@@ -20,6 +21,13 @@ static size_t blocks_live;
 static void *counting_malloc(size_t num, const char *file, int line) {
     (void)file;
     (void)line;
+    if (allocations_before_failure == 0) {
+        allocations_before_failure = -1;
+        return NULL;
+    }
+    if (allocations_before_failure > 0) {
+        allocations_before_failure--;
+    }
     blocks_live++;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
     return malloc(num);
@@ -49,6 +57,7 @@ int main(int argc, char **argv) {
     run_connect_tests();
     run_alpn_tests();
     run_digest_tests();
+    run_peer_tests();
     run_refusal_tests();
     run_verify_tests();
     // The calls stay once the layer has allocated, and every block came back.

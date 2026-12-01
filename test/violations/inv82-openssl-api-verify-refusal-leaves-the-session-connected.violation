@@ -6,7 +6,7 @@ reason: A client whose callback refused the server keeps chapulin's session
   for data on a connection that the client gave up.
 
 --- old
-    fail_connected(s);
+    failure_alert(s, ALERT_CERTIFICATE_UNKNOWN);
     // The callback's own verdict, where it set one, as OpenSSL reports it.
 --- new
     // The callback's own verdict, where it set one, as OpenSSL reports it.

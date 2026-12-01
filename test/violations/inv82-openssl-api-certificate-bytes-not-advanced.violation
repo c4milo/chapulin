@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: i2d_X509 writes the certificate and leaves the caller's pointer where
+  it was. A program that writes a second object behind it then
+  overwrites the first.
+
+--- old
+    memcpy(*out, a->der, a->der_len);
+    *out += a->der_len;
+--- new
+    memcpy(*out, a->der, a->der_len);

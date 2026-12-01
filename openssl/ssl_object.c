@@ -77,6 +77,8 @@ void SSL_free(SSL *ssl) {
         OPENSSL_cleanse(ssl->output, ssl->output_cap);
     }
     OPENSSL_free(ssl->handshake);
+    OPENSSL_free(ssl->peer_room);
+    peer_chain_free(ssl->peer);
     BIO_free_all(ssl->wbio);
     BIO_free_all(ssl->rbio);
     SSL_SESSION_free(ssl->offered);
