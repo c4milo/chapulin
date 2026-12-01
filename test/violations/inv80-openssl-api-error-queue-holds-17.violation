@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: The error queue counts a 17th entry in its 16 slots. The entry
+  overwrites the oldest code, which the count still holds, so a reader
+  gets one code twice.
+
+--- old
+    if (errq.count == ERRQ_ENTRIES) {
+--- new
+    if (errq.count == ERRQ_ENTRIES + 1) {

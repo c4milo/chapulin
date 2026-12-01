@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_write.c
+catches: test/openssl-api-check.sh
+reason: A retried SSL_write that names fewer bytes than the layer
+  already sealed is taken, and the count it returns is not the count the
+  peer received.
+
+--- old
+    if (num < s->write_sealed) {
+--- new
+    if (num == 0 && num < s->write_sealed) {

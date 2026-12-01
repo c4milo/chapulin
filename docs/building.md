@@ -445,6 +445,22 @@ Other targets:
   wrapper. It forwards to the same C calls with no runtime cost, is
   freestanding, and compiles under `-fno-exceptions -fno-rtti`. It
   gives you a session that wipes its keys when it leaves scope.
+- `make openssl-api` builds the OpenSSL API, `libssl.a`, and prints its
+  path ([openssl.md](openssl.md)). It takes the axes of the object the
+  layer sits on, and `OPENSSL_API=3` or `OPENSSL_API=4` for the line of
+  the API:
+
+  ```sh
+  make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking \
+      ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3
+  ```
+
+  `make openssl-api-check`, with the same variables, builds the library
+  and runs its tests. `make check-openssl-api` runs that target at both
+  lines, with the axes set, and `make check` runs it where the compiler
+  builds a host object. `test/openssl-api.sh` holds the layer to
+  OpenSSL's own headers, demo programs and peers, and `make check-slow`
+  runs it.
 - `make hooks`, once after clone, enables the commit-msg hook.
 
 ## One binary for many CPUs

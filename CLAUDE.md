@@ -14,7 +14,10 @@ Home: github.com/c4milo.
   caller-provided buffer is the entire working set; `RAND=drbg` adds
   `drbg.c`'s generator state.
   bench/sram.sh measures the memory numbers in docs/performance.md;
-  never estimate them, and re-measure when the code changes.
+  never estimate them, and re-measure when the code changes. The one
+  code outside the tests, the benchmarks and the examples that
+  allocates is the OpenSSL API in `openssl/`, which is no part of the
+  library object (below, docs/decisions.md 253).
 - One profile, no negotiation surface: TLS 1.3, TLS_CHACHA20_POLY1305_SHA256,
   one key-exchange group, and one of two auth modes — ECDHE-PSK
   (psk_dhe_ke) or a server key checked against CertificateVerify. The
@@ -1342,6 +1345,23 @@ Home: github.com/c4milo.
   call changes its Zig call in the same commit, and `make
   lint-zig-build` builds and runs the API against every configuration it
   checks (docs/zig.md, INV-36).
+- `openssl/` is the OpenSSL API: libssl's calls, for a program written
+  against OpenSSL 3 or 4 (docs/openssl.md, docs/decisions.md 253). It is
+  no part of the library object. It makes chapulin's public calls alone
+  and holds no TLS rule, as `chapulin.hpp` does, and it parses no byte
+  that a peer sent. It differs from the library in three ways, each
+  ruled in that decision. It allocates, through the calls that
+  `CRYPTO_set_mem_functions` names, and never inside `SSL_read` or
+  `SSL_write`. It opens files and sockets and reads the clock. And it
+  states the CPU for each session (`openssl/cpu_statement.c`). A setting
+  that chapulin cannot honor is refused, and no call succeeds while it
+  checks less than OpenSSL would (INV-80). Its headers sit in
+  `openssl/include/openssl/` and carry OpenSSL's names with OpenSSL's
+  text: `test/openssl-api.sh` compiles them beside OpenSSL's own, at the
+  3.x and the 4.x release that `tools/toolchain.env` pins. A new call is
+  a line of `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, a
+  declaration in a header, and a test that makes the call. `make check`
+  runs `check-openssl-api` where the compiler builds a host object.
 - Performance work follows pepegrillo's `docs/performance.md`, the method
   every project that adopts it shares; `docs/performance.md` is
   chapulin's appendix to it: its instruments, its admission rule and the

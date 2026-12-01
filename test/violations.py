@@ -318,7 +318,9 @@ def run_steps(name, root, env, say):
 # seconds, and the two Zig build scripts, which answer in five and two
 # seconds with their objects built and rebuild what an edit touches, the
 # TX_RECORD build script, which answers in three, and the TX_RECORD loop
-# binary, which builds in three and runs in under one. Left out are the ones whose single run is expensive — the
+# binary, which builds in three and runs in under one, and the OpenSSL
+# API's check script, which builds the layer and runs its tests in under
+# two with the object built. Left out are the ones whose single run is expensive — the
 # exhaustive handshake enumeration (minutes), the end-to-end suite
 # (needs live servers), and the differential (each run drives ~6000 oracle
 # comparisons, so a baseline and a mutation pass together are ~30s per
@@ -354,6 +356,7 @@ FAST_TARGETS = {"unit", "unit_ca", "x509strict", "x509strict_ecdsa",
                 "test/zig-build-check.sh", "test/localize-check.sh",
                 "test/zig-cache-check.sh",
                 "test/tx-record-builds.sh", "webpki_loop_tx_record",
+                "test/openssl-api-check.sh",
                 "quic_driver_test", "srv_stub_test", "x25519_equiv_test", "chacha20_equiv_test",
                 "mlkem_vector_equiv_test",
                 "poly1305_equiv_test", "p256_equiv_test", "p256_equiv_test_sum",

@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client that set SSL_OP_NO_TICKET keeps the server's tickets
+  and hands one out through SSL_get1_session.
+
+--- old
+    return (s->ctx->session_cache_mode & SSL_SESS_CACHE_CLIENT) != 0 &&
+           (s->options & SSL_OP_NO_TICKET) == 0;
+--- new
+    return (s->ctx->session_cache_mode & SSL_SESS_CACHE_CLIENT) != 0;

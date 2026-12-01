@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: SSL_set_session returns 1 and the handshake offers no ticket, so
+  every connection the program meant to resume runs in full.
+
+--- old
+    if (s->offered != NULL) {
+--- new
+    if (0) {

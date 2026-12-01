@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: A context that made an SSL loads more roots. Its sessions hold
+  pointers into the anchor array, which the load reallocates.
+
+--- old
+    if (atomic_load(&ctx->in_use)) {
+--- new
+    if (atomic_load(&ctx->in_use) > 1) {

@@ -1,0 +1,180 @@
+// Contract in trust_roots.h.
+#include "trust_roots.h"
+
+#include <dirent.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include <openssl/crypto.h>
+#include <openssl/ssl.h>
+
+#include "error_queue.h"
+#include "host_system.h"
+
+// The longest path of a file in a directory of roots, in bytes.
+#define ROOT_PATH_LEN_MAX 4096
+
+// Where a system keeps its bundle of roots: Debian and Arch, Fedora and
+// RHEL, openSUSE, RHEL's extracted bundle, then Alpine, macOS and
+// OpenBSD, then FreeBSD.
+static const char *const system_bundles[] = {
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+    "/usr/local/share/certs/ca-root-nss.crt",
+};
+
+// How many blocks a PEM text can hold: its "-----BEGIN " marks.
+static size_t count_blocks(const uint8_t *pem, size_t pem_len) {
+    static const char mark[] = "-----BEGIN ";
+    size_t count = 0;
+    for (size_t i = 0; i + sizeof mark - 1 <= pem_len; i++) {
+        if (pem[i] == '-' && memcmp(pem + i, mark, sizeof mark - 1) == 0) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static int holds(const trust_roots *roots, const ch_trust_anchor *anchor) {
+    for (size_t i = 0; i < roots->count; i++) {
+        const ch_trust_anchor *held = &roots->anchors[i];
+        if (held->name_len == anchor->name_len && held->spki_len == anchor->spki_len &&
+            memcmp(held->name, anchor->name, anchor->name_len) == 0 &&
+            memcmp(held->spki, anchor->spki, anchor->spki_len) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Appends the decoded anchors that roots does not hold yet. Returns 0
+// when the array cannot grow.
+static int append(trust_roots *roots, const ch_trust_anchor *decoded, size_t decoded_count) {
+    ch_trust_anchor *grown =
+        OPENSSL_realloc(roots->anchors, (roots->count + decoded_count) * sizeof *grown);
+    if (grown == NULL) {
+        return 0;
+    }
+    roots->anchors = grown;
+    for (size_t i = 0; i < decoded_count; i++) {
+        if (!holds(roots, &decoded[i])) {
+            roots->anchors[roots->count++] = decoded[i];
+        }
+    }
+    return 1;
+}
+
+// Decodes one PEM text and adds its certificates. Returns 1, or 0 when
+// chapulin refuses the text or memory runs out, with nothing added.
+static int add_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
+    size_t block_max = count_blocks(pem, pem_len);
+    size_t der_len = pem_len / 4 * 3 + 3; // a DER room of this length holds any file (pem_files.h)
+    if (block_max == 0) {
+        return 0;
+    }
+    root_block *block = OPENSSL_malloc(sizeof *block + der_len);
+    ch_trust_anchor *decoded = OPENSSL_malloc(block_max * sizeof *decoded);
+    size_t decoded_count = 0;
+    int added = block != NULL && decoded != NULL &&
+                ch_anchors_from_pem(pem, pem_len, block->der, der_len, decoded, block_max,
+                                    &decoded_count) == CH_OK &&
+                append(roots, decoded, decoded_count);
+    OPENSSL_free(decoded);
+    if (!added) {
+        OPENSSL_free(block);
+        return 0;
+    }
+    block->der_len = der_len;
+    block->next = roots->blocks;
+    roots->blocks = block;
+    return 1;
+}
+
+int trust_roots_add_file(trust_roots *roots, const char *path) {
+    uint8_t *pem = NULL;
+    size_t pem_len = 0;
+    if (!host_read_file(path, &pem, &pem_len)) {
+        return 0;
+    }
+    int added = add_pem(roots, pem, pem_len);
+    OPENSSL_free(pem);
+    if (!added) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the file is not a PEM bundle of certificates");
+    }
+    return added;
+}
+
+// Adds the file name of directory path when it is a regular file that
+// decodes. Returns 1 when it added the file.
+static int add_directory_entry(trust_roots *roots, const char *path, const char *name) {
+    char file[ROOT_PATH_LEN_MAX];
+    struct stat status;
+    size_t path_len = strlen(path);
+    size_t name_len = strlen(name);
+    if (path_len + 1 + name_len + 1 > sizeof file) {
+        return 0;
+    }
+    memcpy(file, path, path_len);
+    file[path_len] = '/';
+    memcpy(file + path_len + 1, name, name_len + 1);
+    if (stat(file, &status) != 0 || !S_ISREG(status.st_mode)) {
+        return 0;
+    }
+    int added = trust_roots_add_file(roots, file);
+    if (!added) {
+        ERR_clear_error(); // a file that is no bundle is skipped, and is no error
+    }
+    return added;
+}
+
+int trust_roots_add_directory(trust_roots *roots, const char *path) {
+    DIR *directory = path != NULL ? opendir(path) : NULL;
+    if (directory == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_SYS_LIB, "the directory of roots cannot be read");
+        return 0;
+    }
+    int added = 0;
+    for (const struct dirent *entry = readdir(directory); entry != NULL;
+         entry = readdir(directory)) {
+        added += add_directory_entry(roots, path, entry->d_name);
+    }
+    (void)closedir(directory);
+    if (added == 0) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the directory holds no PEM bundle of certificates");
+    }
+    return added > 0;
+}
+
+int trust_roots_add_defaults(trust_roots *roots) {
+    const char *file = getenv("SSL_CERT_FILE");
+    const char *directory = getenv("SSL_CERT_DIR");
+    if (file != NULL || directory != NULL) {
+        int added = file != NULL && trust_roots_add_file(roots, file);
+        added += directory != NULL && trust_roots_add_directory(roots, directory);
+        return added > 0;
+    }
+    for (size_t i = 0; i < sizeof system_bundles / sizeof system_bundles[0]; i++) {
+        if (trust_roots_add_file(roots, system_bundles[i])) {
+            ERR_clear_error(); // the bundles tried before this one
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void trust_roots_free(trust_roots *roots) {
+    root_block *block = roots->blocks;
+    while (block != NULL) {
+        root_block *next = block->next;
+        OPENSSL_free(block);
+        block = next;
+    }
+    OPENSSL_free(roots->anchors);
+    roots->anchors = NULL;
+    roots->blocks = NULL;
+    roots->count = 0;
+}

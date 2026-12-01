@@ -8,6 +8,10 @@
 #
 # Library sources are the root *.c/*.h. Everything else is excluded
 # once, here, so each rule states only its own extra exclusions.
+# openssl/ is one of the excluded directories: the OpenSSL API is a layer
+# on the library's public calls and no part of the library. It
+# allocates, opens files and sockets, reads a clock and keeps an error
+# queue for each thread, by docs/decisions.md 253.
 rules:
   - id: inv-2-no-allocator
     languages: [c]
@@ -16,7 +20,7 @@ rules:
       INV-2: the library never allocates. All state lives in the
       caller's ch_tls and record buffer.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
     pattern-either:
       - pattern: malloc(...)
       - pattern: calloc(...)
@@ -32,7 +36,7 @@ rules:
       and time.h stay out. Hosted facilities live in test/ and demo
       code only.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
     pattern-either:
       - pattern: '#include <stdio.h>'
       - pattern: '#include <stdlib.h>'
@@ -50,7 +54,8 @@ rules:
       allowlist in the same PR; semgrep cannot know a buffer is secret,
       so the burden of proof is on the exception.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, handshake_parser.c, handshake_parser_ee.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, handshake_parser.c,
+                handshake_parser_ee.c]
     pattern-either:
       - pattern: memcmp(...)
       - pattern: strcmp(...)
@@ -369,7 +374,7 @@ rules:
       counter. A reset anywhere else can repeat a nonce under a live
       key.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, record.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, record.c]
     pattern-either:
       - pattern: $D.seq = 0
       - pattern: $D->seq = 0
@@ -386,7 +391,7 @@ rules:
       hook no image defines. rand_draw.h is excluded because rand_draw's
       body is the one call; drbg.c because it defines the hook.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, rand_draw.h, drbg.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, rand_draw.h, drbg.c]
     pattern: ch_rand_bytes(...)
 
   - id: inv-4-randomness-files
@@ -401,9 +406,9 @@ rules:
       audit — amend docs/invariants.md in the same PR. rand_draw.h is
       excluded because it defines rand_draw, not because it may call it.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, rand_draw.h, handshake_flight.c,
-                handshake_groups.c, srv_auth.c, srv_flight.c, srv_kex.c, srv_resume.c,
-                srv_mldsa.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, rand_draw.h,
+                handshake_flight.c, handshake_groups.c, srv_auth.c, srv_flight.c, srv_kex.c,
+                srv_resume.c, srv_mldsa.c]
     pattern: rand_draw(...)
 
   - id: inv-4-randomness-calls
@@ -479,7 +484,7 @@ rules:
       else bypasses sequence-number and length discipline. aead.c is
       excluded as the definition site.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, record.c, aead.c,
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, record.c, aead.c,
                 quic_packet.c, srv_ticket.c]
     pattern-either:
       - pattern: aead_seal(...)
@@ -506,7 +511,7 @@ rules:
       catches honest drift by name, not a reintroduction under another
       name.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, p256.c, p384.c, x509.c,
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, pem_files.c, webpki.h, webpki_time.c,
                 webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c]
     patterns:
@@ -561,7 +566,7 @@ rules:
       `make lint-quic-surface` checks. docs/invariants.md INV-26 states
       what that closes and what review still owes.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, quic_initial.c,
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, quic_initial.c,
                 quic_retry.c, aes.c, gcm.c, quic_aes_soft.c,
                 aes_hw.c, aes_extern.c, ghash_hw.c, gcm_hw.c, gcm_vaes.c,
                 gcm_vaes.h, gcm_avx512.c, gcm_avx512.h, gcm_avx512_kernel.c,
@@ -620,7 +625,7 @@ rules:
       `make lint-quic-surface` checks. A use anywhere else is a traffic
       key on a path nobody reviewed for it. Tripwire grade, as above.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, record.c,
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, record.c,
                 quic_packet.c, quic_keys.c, srv_ticket.c, aes.c, gcm.c]
     pattern-either:
       - patterns:
@@ -643,7 +648,7 @@ rules:
       No TLS path may call it: SHA-1 is broken for collisions, and TLS 1.3
       uses none of it. sha1.c defines the calls and is excluded.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, sha1.c, dnssec.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, sha1.c, dnssec.c]
     pattern-either:
       - pattern: sha1_init(...)
       - pattern: sha1_update(...)
@@ -664,7 +669,7 @@ rules:
       Bleichenbacher-shaped risk. Tripwire grade: this catches honest
       drift by name, not a reintroduction under another name.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, rsa_pkcs1.c, webpki_sigalg.c,
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, rsa_pkcs1.c, webpki_sigalg.c,
                 dnssec.c, jws.c, jws_sign.c]
     patterns:
       - pattern: $F(...)
@@ -682,7 +687,7 @@ rules:
       docs/invariants.md in the same PR. x509.c is excluded because
       it defines the entry, not because it may call it.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, handshake_auth.c, x509.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, handshake_auth.c, x509.c]
     pattern: x509_verify_leaf(...)
 
   - id: inv-20-webpki-leaf-pin-entry
@@ -695,7 +700,7 @@ rules:
       follows under the key it returns. webpki_pin.c is excluded because
       it defines the entry, not because it may call it.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, handshake_auth.c, webpki_pin.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, handshake_auth.c, webpki_pin.c]
     pattern: webpki_verify_leaf_pin(...)
 
   - id: inv-20-webpki-leaf-key-reader
@@ -709,7 +714,7 @@ rules:
       would skip the extensions, the dates and the names. webpki_cert.c is
       excluded because it defines the reader.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, webpki_pin.c, webpki_cert.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, webpki_pin.c, webpki_cert.c]
     pattern: webpki_read_certificate_key(...)
 
   - id: inv-20-provisioning-entry
@@ -722,7 +727,7 @@ rules:
       is the fact INV-5's containment rests on. x509_ca.c is excluded
       because it defines the entry, not because it may call it.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, x509_ca.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_ca.c]
     pattern: ch_pubkey_from_pem(...)
 
   - id: inv-20-pem-files-entry
@@ -739,7 +744,7 @@ rules:
       pem_files.c is excluded because it defines the calls, not because
       it may call them.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, pem_files.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, pem_files.c]
     pattern-either:
       - pattern: ch_chain_from_pem(...)
       - pattern: ch_p256_key_from_pem(...)
@@ -762,7 +767,7 @@ rules:
       what a body computed from its input. It needs its own argument
       that the input is public: amend docs/invariants.md in the same PR.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, sha3.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, sha3.c]
     patterns:
       - pattern-either:
           - pattern: shake128_init_public(...)
@@ -781,7 +786,7 @@ rules:
       test/timing_test.c calls clock_gettime legitimately and sits in the
       standard excludes.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
     pattern-either:
       - pattern: time(...)
       - pattern: clock_gettime(...)
@@ -799,7 +804,7 @@ rules:
       library object. const tables are fine.
     paths:
       include: ['*.c', '*.h']
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, drbg.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, drbg.c]
     # A regex rule on purpose: the C grammar parses const-qualified
     # custom typedefs inconsistently, so AST patterns either miss
     # them or flag const tables. clang-format puts file-scope

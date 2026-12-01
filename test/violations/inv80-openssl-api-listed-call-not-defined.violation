@@ -1,0 +1,16 @@
+invariant: INV-80
+file: openssl/ssl_shutdown.c
+catches: test/openssl-api-check.sh
+reason: A call the list names is gone from the library and another name
+  stands in its place, so a program that makes the listed call fails to
+  link.
+
+--- old
+int SSL_want(const SSL *s) {
+--- new
+static int ssl_want_gone(const SSL *s);
+int SSL_get_shutdown_twice(const SSL *s);
+int SSL_get_shutdown_twice(const SSL *s) {
+    return ssl_want_gone(s);
+}
+static int ssl_want_gone(const SSL *s) {

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_free keeps its reference to the session the program offered,
+  and the block never returns to the allocator.
+
+--- old
+    SSL_SESSION_free(ssl->offered);
+--- new
+

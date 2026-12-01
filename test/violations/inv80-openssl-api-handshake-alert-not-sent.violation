@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A handshake that chapulin refused ends with its alert unsent, so
+  the peer waits on a connection that already failed.
+
+--- old
+    (void)collect_staged(s);
+    (void)transport_flush(s);
+    return failure_record(s, rc);
+--- new
+    return failure_record(s, rc);

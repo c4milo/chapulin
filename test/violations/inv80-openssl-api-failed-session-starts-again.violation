@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A handshake call on an SSL that failed starts a second session
+  in the same object, over settings and buffers of the first.
+
+--- old
+    if (s->phase == SSL_PHASE_FAILED) {
+--- new
+    if (0) {

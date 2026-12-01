@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_read.c
+catches: test/openssl-api-check.sh
+reason: After a record's plaintext is read, the layer leaves the record
+  in its input and opens its tag as the next record's header.
+
+--- old
+        s->input_off = s->record_end;
+--- new
+        s->input_off = s->plain_off;

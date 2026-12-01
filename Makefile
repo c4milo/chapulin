@@ -3093,6 +3093,96 @@ cxx-check: $(LIB_OBJ) chapulin.hpp test/hpp_test.cpp bin/srv_flight_test
 	$(CXX) -o bin/obj/$(LIB_VARIANT)/hpp_test bin/obj/$(LIB_VARIANT)/hpp_test.o $(LIB_OBJ)
 	./bin/obj/$(LIB_VARIANT)/hpp_test
 
+# The OpenSSL API (docs/openssl.md, docs/decisions.md 253): libssl's calls
+# on chapulin's, for a program written against OpenSSL 3 or 4. It sits
+# on one configuration of the packaged object, OPENSSL_API_AXES below,
+# and these targets run in a recursive make with those axes, as cxx-check
+# runs with its own. OPENSSL_API picks the line of the API, 3 or 4: the
+# headers declare that line's calls and the library holds them.
+#
+# The library is one relocatable object in an archive: the layer's
+# objects and the chapulin object, linked with ld -r, with every symbol
+# local but the names OpenSSL's API has. So a program links libssl.a
+# alone, sees no ch_ call, and the object imports no hook from it: the
+# layer defines ch_assert_fail and names each session's random source.
+OPENSSL_API ?= 3
+OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm \
+                    EXPORTER=on TX_RECORD=16384
+OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c openssl/bio_address.c \
+                    openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c openssl/bio_socket.c \
+                    openssl/cipher_suites.c openssl/cpu_statement.c openssl/error_queue.c \
+                    openssl/error_text.c openssl/host_system.c openssl/library.c openssl/memory.c \
+                    openssl/server_identity.c openssl/ssl_config.c openssl/ssl_ctx.c \
+                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c \
+                    openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
+                    openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
+                    openssl/ssl_write.c openssl/trust_roots.c
+OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
+OPENSSL_API_TEST_C := test/openssl_api_test.c
+OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_basics_tests.h \
+                     test/openssl_api_connect_tests.h test/openssl_api_refusal_tests.h
+OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
+OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
+OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a
+# A program's flags: the API line and the layer's headers. The layer's
+# own sources also read the object's header, which make writes beside
+# the object, and chapulin's public headers.
+OPENSSL_API_PROGRAM_CFLAGS = $(LIB_CFLAGS) -DCH_OPENSSL_API=$(OPENSSL_API) -Iopenssl/include
+OPENSSL_API_CFLAGS = $(OPENSSL_API_PROGRAM_CFLAGS) -Ibin/obj/$(LIB_VARIANT) -Iinclude -Iopenssl
+# The calls a program may link, one name a line: the list of the API
+# line. A new call is a line in the list, and openssl-api-check fails
+# when the object and the list differ.
+OPENSSL_API_CALLS := openssl/calls_api$(OPENSSL_API).txt
+
+$(OPENSSL_API_DIR)/%.o: openssl/%.c $(OPENSSL_API_HDRS) $(LIB_HEADER)
+	@mkdir -p $(@D)
+	$(CC) $(OPENSSL_API_CFLAGS) -c $< -o $@
+
+# ar replaces the one member of an archive that exists, so each build
+# leaves an archive that holds this build's object alone.
+$(OPENSSL_API_LIB): $(OPENSSL_API_OBJS) $(LIB_OBJ) $(OPENSSL_API_CALLS)
+	ld -r -o $(@D)/libssl.o $(OPENSSL_API_OBJS) $(LIB_OBJ)
+ifeq ($(shell uname),Darwin)
+	sed 's/^/_/' $(OPENSSL_API_CALLS) > $(@D)/exports.txt
+	nmedit -s $(@D)/exports.txt $(@D)/libssl.o
+else
+	objcopy --keep-global-symbols=$(OPENSSL_API_CALLS) $(@D)/libssl.o
+endif
+	ar rcs $@ $(@D)/libssl.o
+
+.PHONY: openssl-api openssl-api-check openssl-api-header
+openssl-api: $(OPENSSL_API_LIB)
+	@echo $(OPENSSL_API_LIB)
+
+# The object's header alone, for the linters, which read the layer's
+# sources and build nothing: it prints the directory that holds it.
+openssl-api-header: $(LIB_HEADER)
+	@echo $(dir $(LIB_HEADER))
+
+# Builds the library and runs the layer's tests as a program would link
+# them: against libssl.a and the layer's headers alone. Then it holds the
+# object to its three rules. The names a program can link are the list's,
+# no more and no fewer. Each listed name is one that a header of the
+# layer declares, so the list cannot export a ch_ call or a function the
+# layer keeps to itself. And the object imports no chapulin hook. sort
+# orders both sides of each comparison, so no locale changes a verdict.
+openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
+	$(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -o $(OPENSSL_API_DIR)/openssl_api_test $(OPENSSL_API_TEST_C) $(OPENSSL_API_LIB)
+	$(OPENSSL_API_DIR)/openssl_api_test test/openssl_api_fixtures
+	@nm -g $(OPENSSL_API_DIR)/libssl.o | awk '$$2 ~ /^[TDSBR]$$/ {print $$3}' | sed 's/^_//' | sort -u \
+	  > $(OPENSSL_API_DIR)/linkable.txt
+	@sort -u $(OPENSSL_API_CALLS) > $(OPENSSL_API_DIR)/listed.txt
+	@cmp -s $(OPENSSL_API_DIR)/linkable.txt $(OPENSSL_API_DIR)/listed.txt || { \
+	  echo "openssl-api-check: the object's calls are not those of $(OPENSSL_API_CALLS):"; \
+	  comm -3 $(OPENSSL_API_DIR)/linkable.txt $(OPENSSL_API_DIR)/listed.txt; exit 1; }
+	@grep -ohwF -f $(OPENSSL_API_CALLS) openssl/include/openssl/*.h | sort -u > $(OPENSSL_API_DIR)/declared.txt
+	@cmp -s $(OPENSSL_API_DIR)/declared.txt $(OPENSSL_API_DIR)/listed.txt || { \
+	  echo "openssl-api-check: $(OPENSSL_API_CALLS) lists a name that no header of the layer declares:"; \
+	  comm -13 $(OPENSSL_API_DIR)/declared.txt $(OPENSSL_API_DIR)/listed.txt; exit 1; }
+	@if nm -u $(OPENSSL_API_DIR)/libssl.o | awk '{print $$NF}' | sed 's/^_//' | grep -E '^ch_'; then \
+	  echo "openssl-api-check: the object imports a chapulin hook from its program"; exit 1; fi
+	@echo "openssl-api-check: API $(OPENSSL_API), $$(wc -l < $(OPENSSL_API_CALLS) | tr -d ' ') calls exported"
+
 # nm names a defined symbol by the section it sits in, and the letters
 # differ by platform: T for code, D and B for data, S for any other
 # section on Mach-O, where the build record's const data sits in __TEXT,__const,
@@ -5536,6 +5626,7 @@ CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx c
               check-lib-cnsa2-quic check-lib-cnsa2-mldsa check-lib-cnsa2-ca-mldsa \
               check-lib-cnsa2-ca-mldsa-quic check-cnsa2-server check-srv-mldsa check-lib-cnsa2-server \
               check-lib-cnsa2-server-tcp-nonblocking \
+              check-openssl-api \
               check-lib-cnsa2-server-quic check-lib-exporter check-lib-dnssec check-lib-dnssec-quic check-lib-jws check-lib-jws-quic check-lib-jws-both check-lib-scram check-lib-scram-quic \
               check-lib-hash check-lib-hash-quic \
               check-lib-server-quic-keylog \
@@ -5900,6 +5991,20 @@ endif
 # chapulin.hpp forwards ch_export; cxx-check joins it on that commit.
 check-lib-exporter:
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern EXPORTER=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+# The OpenSSL API (docs/decisions.md 253), at both lines of the API, on
+# the one object it sits on. A host object alone carries the cipher
+# suites it needs, so the check runs where the host test passed. The
+# recipe writes the axes out, as every library build's does, because
+# tools/impact.py reads each build's variables from its recipe. They are
+# OPENSSL_API_AXES, and openssl/chapulin_object.h refuses an object of
+# any other axes.
+check-openssl-api:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP openssl-api-check: $(CC) fails the host test"
+else
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) sh -c '$(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3 && \
+	  $(MAKE) openssl-api-check RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=4' > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+endif
 # The DNSSEC axis (https://github.com/c4milo/chapulin/issues/189), on
 # both objects cocuyo reaches through colibri: the tcp-nonblocking client and
 # the QUIC one. Each proves the object exports the five DNSSEC calls under
@@ -6209,6 +6314,7 @@ ci-slow: check-skips $(CHECK_BUILDS) bin/handshake_sequence_pq bin/pemkey bin/pe
 	./test/qemu-m3.sh
 	$(MAKE) examples-check RAND=extern TRUST=raw-rsa TRANSPORT=tcp-blocking
 	+./test/e2e.sh
+	+./test/openssl-api.sh
 	$(MAKE) diff
 	$(MAKE) handshake-sequence
 
@@ -7453,6 +7559,7 @@ san-check:
 	  echo "SKIP san host object: $(CC) fails the host test"; \
 	fi
 	$(MAKE) --no-print-directory san-tcp-nonblocking O=$(O)
+	$(MAKE) --no-print-directory san-openssl-api O=$(O)
 	$(MAKE) san-selftest
 
 # The tcp-nonblocking session under the sanitizers, which san-check runs
@@ -7510,6 +7617,29 @@ san-tcp-nonblocking:
 	else \
 	  echo "SKIP san-tcp-nonblocking host objects: $(CC) fails the host test"; \
 	fi
+
+# The OpenSSL API under the sanitizers (docs/openssl.md), which san-check
+# runs after the tcp-nonblocking suites. No proof covers the layer, so
+# its memory safety rests on its tests, and this target runs them with
+# every source of the layer under ASan and UBSan, at both lines of the
+# API. LeakSanitizer requires each block the layer allocated to come
+# back. The chapulin object is the packaged one, which no sanitizer
+# reads: its calls keep the lanes above. The inner target runs in a
+# recursive make with the layer's axes, as check-openssl-api's does.
+.PHONY: san-openssl-api san-openssl-api-run
+san-openssl-api:
+ifeq ($(HOST_TARGET),)
+	@echo "SKIP san-openssl-api: $(CC) fails the host test"
+else
+	@mkdir -p bin/san
+	$(MAKE) --no-print-directory san-openssl-api-run $(OPENSSL_API_AXES) OPENSSL_API=3 O=$(O)
+	$(MAKE) --no-print-directory san-openssl-api-run $(OPENSSL_API_AXES) OPENSSL_API=4 O=$(O)
+endif
+san-openssl-api-run: $(LIB_OBJ) $(LIB_HEADER)
+	$(CC) $(filter-out -O2,$(OPENSSL_API_CFLAGS)) -O$(O) -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	  -o bin/san/openssl_api_test_$(OPENSSL_API) $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(LIB_OBJ)
+	@echo "== openssl_api_test, API $(OPENSSL_API) (SAN -O$(O))"; \
+	  ./bin/san/openssl_api_test_$(OPENSSL_API) test/openssl_api_fixtures
 
 # Proves the sanitizer has teeth on every run, not once in a scratch
 # branch: a committed, deliberate out-of-bounds read that must abort.
@@ -8208,6 +8338,23 @@ else
 	# file alone (docs/decisions.md 240).
 	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler examples/cpu_probe.c, \
 	  -std=c11 -D_DEFAULT_SOURCE -DCH_CPU_RUNTIME -Iinclude)
+	# The OpenSSL API (docs/decisions.md 253), under the flags its own
+	# build compiles it with. Its sources read the header make writes
+	# beside the object they sit on, so the pass asks make for that header
+	# first, and runs where a host object builds. Two checks are off, each
+	# for the files it cannot hold. bugprone-macro-parentheses is off for
+	# every file that includes the layer's API headers: a macro of that API
+	# is OpenSSL's text, token for token, which test/openssl-api.sh holds
+	# against OpenSSL's own headers, and OpenSSL writes a macro's argument
+	# bare, as in SSL_set_tlsext_host_name's (void *)name.
+	# portability-no-assembler is off for cpu_statement.c alone, which sets
+	# and reads PSTATE.DIT on arm64 as examples/cpu_probe.c does.
+ifneq ($(HOST_TARGET),)
+	@header_dir=$$($(MAKE) -s --no-print-directory openssl-api-header $(OPENSSL_API_AXES)) && \
+	  flags="-std=c11 -D_DEFAULT_SOURCE -DCH_OPENSSL_API=3 -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl" && \
+	  printf '%s\n' "--tidy-arg --checks=-bugprone-macro-parentheses $(filter-out openssl/cpu_statement.c,$(OPENSSL_API_SRCS)) $(OPENSSL_API_TEST_C) -- $$flags -Itest" \
+	    "--tidy-arg --checks=-portability-no-assembler openssl/cpu_statement.c -- $$flags" >> $(TIDY_PASSES)
+endif
 	# x25519_adx.c over its model, the build bin/x25519_adx_model_test runs
 	# on every host, so this pass reads test/x25519_adx_model.h and the
 	# field's C, with the two test mains: on another architecture than
@@ -8917,7 +9064,8 @@ ifeq ($(CLANG_FORMAT),)
 else
 	@python3 tools/stamp.py lint-format --content . --output '$(CLANG_FORMAT) --version' \
 	  -- $(CLANG_FORMAT) --dry-run --Werror $(LINT_C) $(HDRS) $(PROOF_C) $(FUZZ_C) $(BENCH_C) \
-	  $(QEMU_SMOKE_C) $(TESTH) $(LOCALIZE_C)
+	  $(QEMU_SMOKE_C) $(TESTH) $(LOCALIZE_C) $(OPENSSL_API_SRCS) $(OPENSSL_API_HDRS) \
+	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) test/openssl_api_agreement.c
 endif
 
 lint-cppcheck:
@@ -9063,6 +9211,25 @@ lint-cppcheck-run:
 	  --suppress=knownConditionTrueFalse:src/handshake_flight.c,$(CNSA2_CPPCHECK_C))
 	@$(call CPPCHECK_SPLIT,$(filter-out -UCH_MLKEM_1024 -UCH_PROFILE_CNSA2 -UCH_PIN_MLDSA,$(CPPCHECK_FLAGS)) \
 	  $(CNSA2_DEF) -DCH_PIN_MLDSA -Itest,$(MLDSA_CPPCHECK_C))
+	# The OpenSSL API's sources and its test (docs/openssl.md). The
+	# object's header gives the layer -DCH_CPU_RUNTIME, and cpu_cfg.h
+	# stops unless the target is a host's, so each run names the macros
+	# of one host: line 3 of the API for x86-64, and line 4 for arm64. So
+	# both arms of each #if are read. constParameterPointer is off for
+	# these files alone: a call's parameters are OpenSSL's, which
+	# test/openssl-api.sh holds, so the layer adds no const that
+	# OpenSSL's prototype lacks.
+ifneq ($(HOST_TARGET),)
+	@header_dir=$$($(MAKE) -s --no-print-directory openssl-api-header $(OPENSSL_API_AXES)) && \
+	for host in "-DCH_OPENSSL_API=3 -D__x86_64__ -D__SSE2__" "-DCH_OPENSSL_API=4 -D__aarch64__ -D__ARM_NEON"; do \
+	  $(CPPCHECK) --std=c11 --enable=warning,style,performance,portability \
+	    --inline-suppr --suppress=missingIncludeSystem --suppress=constParameterCallback \
+	    --suppress=constParameterPointer --error-exitcode=1 --quiet -D_DEFAULT_SOURCE $$host \
+	    -D__BYTE_ORDER__=1234 -D__ORDER_LITTLE_ENDIAN__=1234 -D__SIZEOF_INT128__=16 -D__GNUC__=14 \
+	    -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl -Itest \
+	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) || exit 1; \
+	done
+endif
 	# The QEMU and FreeRTOS smoke sources, with two suppressions:
 	# unusedStructMember, because the hardware, not C, reads the vector
 	# table entries; and comparePointers, because __bss_start and

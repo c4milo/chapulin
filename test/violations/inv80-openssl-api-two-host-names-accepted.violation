@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client that sets one name with SSL_set1_host and another with
+  SSL_set_tlsext_host_name connects. chapulin sends the name it
+  verifies, so one of the program's two names is dropped without a word.
+
+--- old
+    if (has_verify_name && has_server_name && strcasecmp(s->verify_name, s->server_name) != 0) {
+--- new
+    if (0) {

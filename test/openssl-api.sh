@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+# Holds the OpenSSL API (docs/openssl.md, docs/decisions.md 253) to
+# OpenSSL itself, at both lines of the API. `make check-slow` runs it.
+#
+# For each line, 3 and 4, with the release tools/toolchain.env pins for
+# it:
+#
+#   1. Agreement. It generates that release's headers and compiles
+#      test/openssl_api_agreement.c, which fails when a declaration, a
+#      constant or a macro of the layer's headers is not OpenSSL's.
+#   2. The demos, unchanged. It compiles the release's own TLS demo
+#      programs against the layer's headers and library, with no edit:
+#      demos/guide/tls-client-block.c, tls-client-non-block.c and
+#      tls-server-block.c, and demos/sslecho/main.c.
+#   3. Interop. The client demos fetch a page from OpenSSL's s_server and
+#      read a line from Go's crypto/tls. OpenSSL's s_client verifies the
+#      server demos and gets its lines back, before and after a KeyUpdate
+#      that asks for an answer. The client demo of one line talks to the
+#      server demo of the other.
+#   4. A refusal. sslecho's client names its server by IP address, which
+#      chapulin verifies none of, so it must fail before it sends a byte.
+#
+# It needs the network for the two tarballs on the first run, which it
+# keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
+# missing tool is a skip on a development machine and a failure on CI.
+#
+# The demo programs are OpenSSL's, under the Apache License 2.0. The
+# script reads them from the release and copies none into this tree.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=tools/toolchain.env
+. tools/toolchain.env
+
+skip() {
+    if [ -n "${CI:-}" ]; then
+        echo "FAIL openssl-api: CI must not skip: $1" >&2
+        exit 1
+    fi
+    echo "SKIP openssl-api: $1"
+    exit 0
+}
+
+fail() {
+    echo "FAIL openssl-api: $1" >&2
+    exit 1
+}
+
+OPENSSL=${OPENSSL:-openssl}
+command -v "$OPENSSL" > /dev/null 2>&1 || skip "no openssl binary"
+"$OPENSSL" version | grep -q "^OpenSSL 3" || skip "the openssl binary is not OpenSSL 3"
+command -v perl > /dev/null 2>&1 || skip "no perl, which OpenSSL's Configure runs"
+command -v go > /dev/null 2>&1 || skip "no go, which builds test/goecho"
+case "$(uname -m)" in
+x86_64 | aarch64 | arm64) ;;
+*) skip "the layer sits on a host object: arm64 or x86-64" ;;
+esac
+
+CACHE=bin/openssl-api
+FIXTURES=$PWD/test/openssl_api_fixtures
+AXES="RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384"
+DEMOS="guide/tls-client-block guide/tls-client-non-block guide/tls-server-block sslecho/main"
+DIR=$(mktemp -d)
+PIDS=""
+cleanup() {
+    for pid in $PIDS; do
+        kill "$pid" 2> /dev/null || true
+    done
+    case "$DIR" in
+    /*/*) [ -d "$DIR" ] && find "$DIR" -depth -delete ;;
+    esac
+}
+trap cleanup EXIT
+
+# The release of one line: its version and its tarball's SHA-256.
+version_of() { [ "$1" = 3 ] && echo "$OPENSSL_VERSION" || echo "$OPENSSL_4_VERSION"; }
+sha256_of() { [ "$1" = 3 ] && echo "$OPENSSL_SHA256" || echo "$OPENSSL_4_SHA256"; }
+
+sha256_file() {
+    if command -v sha256sum > /dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+# Fetches a line's release once, checks it against its pin before it
+# unpacks it, and generates the headers a build of it would read.
+fetch_release() {
+    local version tarball source
+    version=$(version_of "$1")
+    tarball=$CACHE/openssl-$version.tar.gz
+    source=$CACHE/openssl-$version
+    mkdir -p "$CACHE"
+    if [ ! -f "$tarball" ]; then
+        curl -fsSL -o "$tarball.part" \
+            "https://github.com/openssl/openssl/releases/download/openssl-$version/openssl-$version.tar.gz" ||
+            skip "cannot download openssl-$version.tar.gz"
+        mv "$tarball.part" "$tarball"
+    fi
+    [ "$(sha256_file "$tarball")" = "$(sha256_of "$1")" ] ||
+        fail "openssl-$version.tar.gz is not the file tools/toolchain.env pins"
+    if [ ! -f "$source/include/openssl/ssl.h" ]; then
+        tar -xzf "$tarball" -C "$CACHE"
+        (cd "$source" && perl Configure no-asm no-shared no-tests > configure.log 2>&1 &&
+            make build_generated > generated.log 2>&1) ||
+            fail "cannot generate the headers of openssl-$version: see $source/generated.log"
+    fi
+}
+
+# A port nothing listens on, from the kernel.
+free_port() {
+    python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+# Waits until something listens on a port, for 10 seconds at most.
+wait_for_port() {
+    for _ in $(seq 100); do
+        if python3 -c "import socket, sys; s = socket.socket(); s.settimeout(0.2); sys.exit(s.connect_ex(('127.0.0.1', $1)))"; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    fail "nothing listens on port $1"
+}
+
+build_line() {
+    local line=$1 version source library out
+    version=$(version_of "$line")
+    source=$CACHE/openssl-$version
+    out=$DIR/api$line
+    mkdir -p "$out"
+    # shellcheck disable=SC2086
+    library=$(make -s openssl-api $AXES OPENSSL_API="$line" | tail -1)
+    [ -f "$library" ] || fail "make openssl-api built no library for API $line"
+    # The layer's headers under a second name, for the agreement file's
+    # second pass. OpenSSL's own headers come first on the path.
+    mkdir -p "$out/second"
+    ln -sfn "$PWD/openssl/include/openssl" "$out/second/layer_openssl"
+    ${CC:-cc} -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -DCH_OPENSSL_API="$line" \
+        -I"$source/include" -Iopenssl/include -I"$out/second" \
+        -c test/openssl_api_agreement.c -o "$out/agreement.o" ||
+        fail "the layer's headers differ from OpenSSL $version's"
+    echo "ok   API $line: the layer's headers agree with OpenSSL $version's"
+    for demo in $DEMOS; do
+        ${CC:-cc} -O2 -DCH_OPENSSL_API="$line" -Iopenssl/include \
+            -o "$out/$(basename "$(dirname "$demo")")-$(basename "$demo")" \
+            "$source/demos/$demo.c" "$library" ||
+            fail "OpenSSL $version's demos/$demo.c does not build against the layer"
+    done
+    echo "ok   API $line: OpenSSL $version's 4 demo programs build unchanged"
+}
+
+# A demo client fetches a page from OpenSSL's s_server, which closes with
+# close_notify, so the demo's own check of a clean end passes.
+client_against_openssl() {
+    local line=$1 demo=$2 port out
+    port=$(free_port)
+    out=$DIR/client-openssl-$line-$demo
+    "$OPENSSL" s_server -accept "$port" -cert "$FIXTURES/chain.pem" -key "$FIXTURES/key.pem" \
+        -tls1_3 -www -naccept 2 > "$out.server" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port" # the wait's own connection is the first of the two
+    SSL_CERT_FILE=$FIXTURES/root.pem "$DIR/api$line/guide-$demo" localhost "$port" \
+        > "$out.out" 2> "$out.err" || fail "API $line $demo failed against s_server: $(cat "$out.err")"
+    grep -q "HTTP/1.0 200 ok" "$out.out" || fail "API $line $demo read no page from s_server"
+    grep -q "Cipher is TLS_" "$out.out" || fail "API $line $demo read no whole page from s_server"
+    echo "ok   API $line: $demo fetches a page from openssl s_server"
+}
+
+# The same demo reads one line from Go's crypto/tls, which answers the
+# first line reversed and then sends its close_notify.
+client_against_go() {
+    local line=$1 demo=$2 port out
+    port=$(free_port)
+    out=$DIR/client-go-$line-$demo
+    "$DIR/goecho" -cert "$FIXTURES/chain.pem" -key "$FIXTURES/key.pem" -closewrite \
+        -addr "127.0.0.1:$port" > "$out.server" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port"
+    SSL_CERT_FILE=$FIXTURES/root.pem "$DIR/api$line/guide-$demo" localhost "$port" \
+        > "$out.out" 2> "$out.err" || fail "API $line $demo failed against Go: $(cat "$out.err")"
+    grep -q "0.1/PTTH / TEG" "$out.out" || fail "API $line $demo read no line from Go"
+    echo "ok   API $line: $demo reads Go's answer and its close_notify"
+}
+
+# OpenSSL's s_client verifies a server demo and gets its lines back. The
+# K command sends a KeyUpdate that asks for an answer, which the layer
+# owes before its next record: the line after it comes back only if the
+# layer sent that KeyUpdate first.
+openssl_against_server() {
+    local line=$1 name=$2 port=$3 out=$DIR/server-$1-$2
+    # sslecho's server stops at the first handshake that fails, so no
+    # wait may connect to it first. s_client's own connection is the
+    # wait: the run is made again while the server does not listen yet.
+    for _ in $(seq 50); do
+        (
+            printf 'first line\n'
+            sleep 1
+            printf 'K\n'
+            sleep 1
+            printf 'second line\n'
+            sleep 1
+        ) | "$OPENSSL" s_client -connect "127.0.0.1:$port" -servername localhost \
+            -CAfile "$FIXTURES/root.pem" -verify_return_error -tls1_3 > "$out.out" 2>&1 || true
+        grep -q "connect:errno" "$out.out" || break
+        sleep 0.2
+    done
+    grep -q "Verify return code: 0 (ok)" "$out.out" ||
+        fail "s_client did not verify API $line $name: $(tail -5 "$out.out")"
+    grep -q "first line" "$out.out" || fail "API $line $name did not answer s_client"
+    grep -q "KEYUPDATE" "$out.out" || fail "s_client sent no KeyUpdate to API $line $name"
+    grep -q "second line" "$out.out" || fail "API $line $name did not answer after a KeyUpdate"
+    echo "ok   API $line: openssl s_client verifies $name, before and after a KeyUpdate"
+}
+
+server_demos_against_openssl() {
+    local line=$1 port work=$DIR/work$1
+    mkdir -p "$work"
+    # The guide's server reads chain.pem and pkey.pem from its directory.
+    cp "$FIXTURES/chain.pem" "$work/chain.pem"
+    cp "$FIXTURES/key.pem" "$work/pkey.pem"
+    cp "$FIXTURES/chain.pem" "$work/cert.pem"
+    cp "$FIXTURES/key.pem" "$work/key.pem"
+    port=$(free_port)
+    (cd "$work" && exec "$DIR/api$line/guide-tls-server-block" "$port") > "$work/guide.log" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port"
+    openssl_against_server "$line" tls-server-block "$port"
+    # sslecho's server listens on port 4433 alone, and echoes each line.
+    (cd "$work" && exec "$DIR/api$line/sslecho-main" s) > "$work/sslecho.log" 2>&1 &
+    PIDS="$PIDS $!"
+    openssl_against_server "$line" sslecho 4433
+    kill $! 2> /dev/null || true
+    wait $! 2> /dev/null || true
+}
+
+# The client demo of one line against the server demo of the other.
+client_against_server() {
+    local client=$1 server=$2 port work=$DIR/cross$1$2 out
+    mkdir -p "$work"
+    cp "$FIXTURES/rsa_chain.pem" "$work/chain.pem"
+    cp "$FIXTURES/rsa_key.pem" "$work/pkey.pem"
+    port=$(free_port)
+    (cd "$work" && exec "$DIR/api$server/guide-tls-server-block" "$port") > "$work/server.log" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port"
+    out=$work/client
+    # The server echoes the request and waits for more, so the client
+    # waits for an end that does not come, and timeout stops it. A client
+    # that stopped by itself failed its handshake. The server then logs
+    # the bytes it echoed.
+    local status=0
+    SSL_CERT_FILE=$FIXTURES/root.pem timeout 3 "$DIR/api$client/guide-tls-client-block" \
+        localhost "$port" > "$out.out" 2> "$out.err" || status=$?
+    [ "$status" = 124 ] ||
+        fail "the API $client client failed against the API $server server: $(cat "$out.err")"
+    sleep 0.5
+    grep -q "Client connection closed, [1-9][0-9]* bytes sent" "$work/server.log" ||
+        fail "the API $server server echoed nothing to the API $client client"
+    echo "ok   API $client client and API $server server: an RSA handshake and an echo"
+}
+
+# sslecho's client verifies its server by IP address. chapulin verifies a
+# DNS name alone, so the layer refuses before the client sends a byte.
+ip_address_refused() {
+    local line=$1 work=$DIR/work$1 out=$DIR/refused$1
+    (cd "$work" && exec "$DIR/api$line/sslecho-main" s) > "$work/sslecho2.log" 2>&1 &
+    PIDS="$PIDS $!"
+    for _ in $(seq 50); do
+        (cd "$work" && echo | timeout 5 "$DIR/api$line/sslecho-main" c 127.0.0.1) \
+            > "$out.out" 2>&1 || true
+        grep -q "Unable to TCP connect" "$out.out" || break
+        sleep 0.2
+    done
+    grep -q "SSL connection to server failed" "$out.out" ||
+        fail "API $line sslecho connected to an IP address, which chapulin does not verify"
+    grep -q "invalid config" "$out.out" || fail "API $line sslecho's refusal names no setting"
+    kill $! 2> /dev/null || true
+    wait $! 2> /dev/null || true
+    echo "ok   API $line: sslecho's client, which names an IP address, is refused"
+}
+
+(cd test/goecho && go build -o "$DIR/goecho" .)
+for line in 3 4; do
+    fetch_release "$line"
+    build_line "$line"
+done
+for line in 3 4; do
+    for demo in tls-client-block tls-client-non-block; do
+        client_against_openssl "$line" "$demo"
+        client_against_go "$line" "$demo"
+    done
+    server_demos_against_openssl "$line"
+    ip_address_refused "$line"
+done
+client_against_server 3 4
+client_against_server 4 3
+echo "openssl-api: both lines of the API agree with OpenSSL, build its demos and pass interop"

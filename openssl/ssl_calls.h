@@ -1,0 +1,47 @@
+// The calls the ssl_ files of the layer make of each other. A program
+// sees none of them.
+#ifndef CHAPULIN_OPENSSL_SSL_CALLS_H
+#define CHAPULIN_OPENSSL_SSL_CALLS_H
+
+#include "ssl_types.h"
+
+// What a move of bytes through a BIO answers (ssl_transport.c).
+#define TRANSPORT_DONE 1      // the bytes moved
+#define TRANSPORT_AGAIN 0     // the BIO would block: s->want and s->last_error say on what
+#define TRANSPORT_END (-1)    // the input ended: the BIO read 0 bytes
+#define TRANSPORT_FAILED (-2) // the BIO failed: the error is queued, s->last_error is set
+
+// Writes every byte of s's output to its write BIO.
+int transport_flush(SSL *s);
+// Reads bytes from s's read BIO behind the input s holds, after it has
+// moved that input to the front of its room.
+int transport_fill(SSL *s);
+// Puts len bytes behind the output s holds, for the next flush. Returns
+// 0 when they do not fit.
+int transport_queue(SSL *s, const uint8_t *bytes, size_t len);
+
+// Marks s failed for the reason an SSL_R_ value names, with detail for
+// the error line, and returns 0 (ssl_failure.c). The session has sent
+// nothing for this failure.
+int failure_refuse(SSL *s, int reason, const char *detail);
+// Marks s failed after chapulin's call returned rc and left the session
+// dead: it queues the error the alerts name, and writes a client's
+// verdict. Returns -1.
+int failure_record(SSL *s, int rc);
+// Marks s failed after its BIO failed or its input ended in the
+// handshake. Returns -1.
+int failure_transport(SSL *s, int moved);
+
+// Checks s's settings and starts chapulin's session (ssl_config.c).
+// Returns 1, or 0 after failure_refuse.
+int config_start(SSL *s);
+
+// Runs s's handshake as far as its BIOs carry it (ssl_handshake.c).
+// Returns 1 once it is complete, and 0 or -1 otherwise with s->last_error
+// set.
+int handshake_run(SSL *s);
+
+// Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
+void session_on_ticket(void *io, const ch_ticket *ticket);
+
+#endif

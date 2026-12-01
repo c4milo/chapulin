@@ -20863,3 +20863,119 @@ does nothing more.
       when a read completes empty, and that call answers `CH_TCP_AGAIN` today.
     - **The rule alone.** Each wrapper stated it in its own words, and no check held a wrapper
       that left it out.
+
+253. **A layer outside the library gives a program OpenSSL's API, at the 3.x line and at the
+    4.x line.** A program written against OpenSSL's libssl could not move to chapulin without
+    a rewrite of each call ([issue 225](https://github.com/c4milo/chapulin/issues/225)). The
+    layer in `openssl/` takes that work: the program compiles against the layer's
+    `<openssl/ssl.h>` and makes the calls it made before. docs/openssl.md is the layer's
+    page. Camilo ruled on four of the issue's questions on 2026-12-01, and each is marked
+    below. The other choices are this entry's.
+
+    - **Where it sits (Camilo's ruling).** The layer is a directory of this repository,
+      `openssl/`, outside `src/` and outside the packaged object. Its headers have an include
+      root of their own, `openssl/include/`, so `-Iinclude` puts no `<openssl/ssl.h>` before
+      a system's. It makes chapulin's public calls alone, as `chapulin.hpp` and the Zig API
+      do. It holds no TLS rule, and it parses no byte that a peer sent.
+    - **The object.** The layer sits on one host object: `TRANSPORT=tcp-nonblocking ROLE=both
+      TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384`.
+      `openssl/chapulin_object.h` refuses any other at compile time. In that transport the
+      caller moves the bytes (entries 247 and 248), which a BIO needs.
+    - **The names.** The layer defines OpenSSL's own names, `SSL_connect` and the rest, under
+      OpenSSL's header names, so a program compiles with no edit. The promise holds for
+      source alone. The layer's structs are not OpenSSL's, and a program built against
+      OpenSSL's headers does not link the layer. One image links the layer or OpenSSL's
+      libssl, and never both.
+    - **The library.** `make openssl-api` links the layer's objects and the chapulin object
+      into one relocatable object. It makes every symbol local but the calls of
+      `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, and archives the object as
+      `libssl.a`. A program links that archive alone and sees no `ch_` call. The layer
+      defines `ch_assert_fail`.
+    - **Both lines.** `CH_OPENSSL_API` is 3 or 4, for the headers and for the library, and
+      one tree serves both. Line 4 has 7 calls that line 3 lacks. Each line reports its first
+      release, 3.0.0 or 4.0.0, so a program that tests the version asks for no call of a
+      later release. `SSL_get_error` reads no error queue in either line, which is OpenSSL
+      4's rule.
+    - **Memory (Camilo's ruling).** OpenSSL's API hands out objects, so the layer allocates
+      them. It calls the three functions that `CRYPTO_set_mem_functions` names, and the C
+      library's are the default. It allocates one block for an `SSL_CTX`, one for an `SSL`,
+      one for the handshake, which it frees when the handshake ends, and a few for each file
+      it loads. `SSL_read`, `SSL_write` and `SSL_shutdown` allocate nothing. The packaged
+      object still allocates nothing, and INV-2 holds for it unchanged. Outside the tests,
+      the benchmarks and the examples, the layer is the one code in this tree that allocates.
+    - **What chapulin cannot honor (Camilo's ruling).** A family the layer has no part of is
+      left out with OpenSSL's own `OPENSSL_NO_` macro. Its calls are not declared, so a
+      program that needs one fails to compile. A call that most programs make stays, and
+      fails at run time where chapulin cannot do what it asks. No call succeeds while the
+      layer checks less than OpenSSL would. A client without `SSL_VERIFY_PEER` expects a
+      handshake that no certificate can fail, and chapulin has none. So the layer refuses at
+      `SSL_connect`, before the connection sends a byte, and the error names the setting. A
+      verify callback fails the handshake the same way, since chapulin gives no certificate
+      to judge. docs/openssl.md lists each difference.
+    - **Input and output.** chapulin does none, so the layer does it, through BIOs: a socket
+      BIO over the program's descriptor, a memory BIO, a BIO pair, and a kind that the
+      program writes with `BIO_meth_new`. `SSL_read` copies each record's plaintext once,
+      from where chapulin opened it. `SSL_write` copies the program's bytes once, into the
+      buffer where chapulin seals them.
+    - **The CPU.** A program written against OpenSSL states nothing about its CPU, so the
+      layer states it (`openssl/cpu_statement.c`), by the rule Camilo gave stdx on
+      2026-11-26. On x86-64 it states the instructions the CPU reports, and constant-time AES
+      and multiply on every core. On arm64 it states a timing only where the CPU has
+      FEAT_DIT. Each call there sets PSTATE.DIT on its thread and puts the earlier value
+      back.
+    - **Random bytes and the clock.** Each session draws from `getentropy`, and the program
+      stops where the system gives none. A client reads `time` once, when its handshake
+      starts.
+    - **The first target (Camilo's ruling).** OpenSSL's own TLS demo programs, from the
+      releases `tools/toolchain.env` pins: 3.6.5 and 4.0.3. `test/openssl-api.sh` fetches
+      each release by hash. It builds `demos/guide/tls-client-block.c`,
+      `tls-client-non-block.c`, `tls-server-block.c` and `demos/sslecho/main.c` against the
+      layer with no edit. It runs them against `openssl s_server`, `openssl s_client` and
+      Go's `crypto/tls`.
+    - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
+      OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
+      the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
+      gcc 13.3. A handshake through the layer takes 503 µs there, 1.07 times chapulin's calls
+      and 0.55 times OpenSSL's. A write and read of 16,384 bytes under AES-256-GCM takes
+      4.60 µs, 1.44 times chapulin's calls and 0.91 times OpenSSL's. The layer's cost is the
+      copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
+      calls work in place. No machine of docs/performance-openssl.md has run it.
+    - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
+      600 and 601 checks under a counting allocator, then the archive's names against each
+      list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
+      `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
+      be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
+      address and undefined-behavior sanitizers. INV-80 names 43 mutants.
+      `test/openssl-api-check.sh` CAUGHT 42. `test/openssl-api.sh` CAUGHT the last, a
+      KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
+      more mutant is equivalent and is not kept: an exporter call before the handshake,
+      which chapulin refuses too.
+    - **What is not done.** The layer carries no CBMC harness and no Lean model. Four groups
+      of calls need a call that the core lacks: the peer's certificate, a server's choices by
+      callback, client certificates, and a KeyUpdate that the program starts. A program that
+      needs one of them cannot move today, and curl, nginx and PostgreSQL read the peer's
+      certificate. Each group is a decision of its own.
+
+    Rejected:
+
+    - **A pool of static objects in place of allocation.** It keeps the layer at zero heap.
+      But no build can name a bound for `SSL_CTX_new` and `SSL_new`, and OpenSSL already
+      gives a program the call that picks its allocator.
+    - **Calls that succeed where chapulin cannot do what they ask.** A stub that returns 1
+      for `SSL_VERIFY_NONE`, a verify callback or a TLS 1.2 ceiling lets every program
+      compile and run. That program then holds a false belief about what its connection
+      checks.
+    - **Binary compatibility.** A `libssl.so` that a built program loads needs OpenSSL's
+      struct layouts, its symbol versions and libcrypto's calls beneath it. The layer has
+      none of the three.
+    - **Names of chapulin's own, with macros that map OpenSSL's names to them.** One image
+      could then link both libraries. But a macro renames every use of a word, a struct
+      member and a program's own wrapper included.
+    - **A repository of its own.** The layer changes with chapulin's calls, and one commit
+      must change both, as for the Zig API (entry 73).
+    - **curl or nginx as the first target.** Each reads the peer's certificate through
+      `X509` calls, which chapulin cannot serve yet. OpenSSL's demos need none, and they are
+      the programs its own guide teaches.
+    - **A call of the core that seals from another buffer.** It removes the one copy on a
+      write that OpenSSL does not make. It changes the core's contract for one row of one
+      benchmark, so it waits for a measurement on a named machine.

@@ -24,6 +24,7 @@ protects you from the bad guys.
 | Key exchange | x25519, the X25519MLKEM768 post-quantum hybrid, secp256r1, and ML-KEM-1024. A device build offers one group: x25519, X25519MLKEM768 under `KEX=pq`, or ML-KEM-1024 under `PROFILE=cnsa2`. A web PKI client offers the first three. A server holds all four and picks ML-KEM-1024 first. |
 | Server authentication | Pre-shared key; a pinned public key or a pinned CA, under RSA-PSS, ECDSA P-256, or ML-DSA-87 with `PROFILE=cnsa2`; or web PKI: a certificate chain, SPKI pins, or both |
 | PEM files | Decodes certificate chains, P-256, RSA and ML-DSA-87 keys, CA bundles and CA certificates from bytes your program reads |
+| OpenSSL programs | A layer outside the library gives a program OpenSSL 3's and 4's libssl calls on arm64 and x86-64 ([`docs/openssl.md`](docs/openssl.md)). The layer allocates, and the library does not. |
 | Memory, default build | 3120 B static working set on a 32-bit device, receive buffer included; 5008 B peak stack, measured on arm64; 31.4 kB of flash |
 | Dependencies | C11 and libc. No `malloc` anywhere. |
 | License | Apache-2.0 |
@@ -341,6 +342,7 @@ platform, start with [`docs/porting.md`](docs/porting.md).
 | [`docs/usage.md`](docs/usage.md) | The public calls, each mode's configuration, the server role and QUIC |
 | [`docs/building.md`](docs/building.md) | Makefile targets and every build variable |
 | [`docs/zig.md`](docs/zig.md) | The Zig API: values, sessions, errors and what it leaves to `chapulin.c` |
+| [`docs/openssl.md`](docs/openssl.md) | The OpenSSL API: libssl's calls of OpenSSL 3 and 4 over chapulin, what it refuses and what it costs |
 | [`docs/trust-modes.md`](docs/trust-modes.md) | How a client authenticates the server, mode by mode |
 | [`docs/performance.md`](docs/performance.md) | Memory, stack, speed and flash for each build |
 | [`docs/performance-openssl.md`](docs/performance-openssl.md) | chapulin's time beside OpenSSL's for each primitive, on each CPU, and how each figure is taken |

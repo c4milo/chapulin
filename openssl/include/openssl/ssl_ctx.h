@@ -1,0 +1,283 @@
+// SSL_CTX: the configuration that many connections share. ssl.h includes
+// this header, and a program includes ssl.h.
+//
+// A program sets a context up, makes each SSL from it, and changes the
+// context no more once it has made one: an SSL reads its context's
+// trust, identity and lists where they lie, and copies none of them.
+#ifndef OPENSSL_SSL_CTX_H
+#define OPENSSL_SSL_CTX_H
+
+#include <openssl/types.h>
+#include <openssl/x509.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// The three methods. TLS 1.3 is the one version each speaks. A context
+// of TLS_method makes clients and servers, and each SSL takes its role
+// from SSL_connect, SSL_accept, SSL_set_connect_state or
+// SSL_set_accept_state. The 4.x line removed the methods of one fixed
+// version, and this layer has none in either line.
+const SSL_METHOD *TLS_method(void);
+const SSL_METHOD *TLS_client_method(void);
+const SSL_METHOD *TLS_server_method(void);
+#define SSLv23_method TLS_method
+#define SSLv23_client_method TLS_client_method
+#define SSLv23_server_method TLS_server_method
+
+// Makes a context with one reference, or returns NULL with an error
+// queued. It draws the keys a server's retry cookie and its tickets
+// need from the operating system.
+SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth);
+// Drops one reference. The last one wipes the context's keys and frees
+// it. Each SSL holds a reference, so a context outlives its connections.
+void SSL_CTX_free(SSL_CTX *ctx);
+int SSL_CTX_up_ref(SSL_CTX *ctx);
+#if CH_OPENSSL_API >= 4
+int SSL_CTX_is_server(const SSL_CTX *c);
+#endif
+
+// What SSL_CTX_ctrl and SSL_ctrl take as cmd. A program calls the macros
+// below. A cmd outside this list returns 0.
+#define SSL_CTRL_MODE 33
+#define SSL_CTRL_SET_SESS_CACHE_SIZE 42
+#define SSL_CTRL_GET_SESS_CACHE_SIZE 43
+#define SSL_CTRL_SET_SESS_CACHE_MODE 44
+#define SSL_CTRL_GET_SESS_CACHE_MODE 45
+#define SSL_CTRL_SET_TLSEXT_HOSTNAME 55
+#define SSL_CTRL_CLEAR_MODE 78
+#define SSL_CTRL_SET_MIN_PROTO_VERSION 123
+#define SSL_CTRL_SET_MAX_PROTO_VERSION 124
+#define SSL_CTRL_GET_MIN_PROTO_VERSION 130
+#define SSL_CTRL_GET_MAX_PROTO_VERSION 131
+long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
+
+// The version bounds. 0 is no bound. TLS 1.3 is the one version, so a
+// floor at or under TLS1_3_VERSION and a ceiling at or over it return 1,
+// and any other bound returns 0 with an error queued: the layer cannot
+// serve it. The 4.x line refuses SSL3_VERSION as a floor, as OpenSSL 4
+// does.
+#define SSL_CTX_set_min_proto_version(ctx, version)                                                \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_SET_MIN_PROTO_VERSION, version, NULL)
+#define SSL_CTX_set_max_proto_version(ctx, version)                                                \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_SET_MAX_PROTO_VERSION, version, NULL)
+#define SSL_CTX_get_min_proto_version(ctx)                                                         \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_GET_MIN_PROTO_VERSION, 0, NULL)
+#define SSL_CTX_get_max_proto_version(ctx)                                                         \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_GET_MAX_PROTO_VERSION, 0, NULL)
+
+// The options. The layer keeps every bit a program sets and reads five:
+//  - SSL_OP_CLEANSE_PLAINTEXT makes SSL_free wipe the SSL's two buffers,
+//    which hold the plaintext of the last records. chapulin wipes the
+//    session's keys in every case.
+//  - SSL_OP_NO_TLSv1_3 leaves no version, so every handshake fails.
+//  - SSL_OP_NO_TICKET makes a server issue no ticket and a client keep
+//    none.
+//  - SSL_OP_SERVER_PREFERENCE and SSL_OP_NO_RENEGOTIATION name what
+//    chapulin always does: a server selects by its own order, and
+//    nothing renegotiates.
+// SSL_OP_IGNORE_UNEXPECTED_EOF is kept and changes nothing: an input
+// that ends with no close_notify stays an error, because the layer does
+// not check less than chapulin does (docs/decisions.md 253). No other
+// bit changes what the layer does.
+#define SSL_OP_BIT(n) ((uint64_t)1 << (uint64_t)n)
+#define SSL_OP_NO_EXTENDED_MASTER_SECRET SSL_OP_BIT(0)
+#define SSL_OP_CLEANSE_PLAINTEXT SSL_OP_BIT(1)
+#define SSL_OP_LEGACY_SERVER_CONNECT SSL_OP_BIT(2)
+#define SSL_OP_ENABLE_KTLS SSL_OP_BIT(3)
+#define SSL_OP_TLSEXT_PADDING SSL_OP_BIT(4)
+#define SSL_OP_SAFARI_ECDHE_ECDSA_BUG SSL_OP_BIT(6)
+#define SSL_OP_IGNORE_UNEXPECTED_EOF SSL_OP_BIT(7)
+#define SSL_OP_ALLOW_CLIENT_RENEGOTIATION SSL_OP_BIT(8)
+#define SSL_OP_DISABLE_TLSEXT_CA_NAMES SSL_OP_BIT(9)
+#define SSL_OP_ALLOW_NO_DHE_KEX SSL_OP_BIT(10)
+#define SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS SSL_OP_BIT(11)
+#define SSL_OP_NO_QUERY_MTU SSL_OP_BIT(12)
+#define SSL_OP_COOKIE_EXCHANGE SSL_OP_BIT(13)
+#define SSL_OP_NO_TICKET SSL_OP_BIT(14)
+#define SSL_OP_CISCO_ANYCONNECT SSL_OP_BIT(15)
+#define SSL_OP_NO_SESSION_RESUMPTION_ON_RENEGOTIATION SSL_OP_BIT(16)
+#define SSL_OP_NO_COMPRESSION SSL_OP_BIT(17)
+#define SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION SSL_OP_BIT(18)
+#define SSL_OP_NO_ENCRYPT_THEN_MAC SSL_OP_BIT(19)
+#define SSL_OP_ENABLE_MIDDLEBOX_COMPAT SSL_OP_BIT(20)
+#define SSL_OP_PRIORITIZE_CHACHA SSL_OP_BIT(21)
+#define SSL_OP_SERVER_PREFERENCE SSL_OP_BIT(22)
+#define SSL_OP_CIPHER_SERVER_PREFERENCE SSL_OP_SERVER_PREFERENCE
+#define SSL_OP_TLS_ROLLBACK_BUG SSL_OP_BIT(23)
+#define SSL_OP_NO_ANTI_REPLAY SSL_OP_BIT(24)
+#define SSL_OP_NO_SSLv3 SSL_OP_BIT(25)
+#define SSL_OP_NO_TLSv1 SSL_OP_BIT(26)
+#define SSL_OP_NO_TLSv1_2 SSL_OP_BIT(27)
+#define SSL_OP_NO_TLSv1_1 SSL_OP_BIT(28)
+#define SSL_OP_NO_TLSv1_3 SSL_OP_BIT(29)
+#define SSL_OP_NO_RENEGOTIATION SSL_OP_BIT(30)
+#define SSL_OP_CRYPTOPRO_TLSEXT_BUG SSL_OP_BIT(31)
+#define SSL_OP_NO_SSL_MASK                                                                         \
+    (SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 | SSL_OP_NO_TLSv1_2 | SSL_OP_NO_TLSv1_3)
+#define SSL_OP_ALL                                                                                 \
+    (SSL_OP_CRYPTOPRO_TLSEXT_BUG | SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS | SSL_OP_TLSEXT_PADDING |    \
+     SSL_OP_SAFARI_ECDHE_ECDSA_BUG)
+// Options of older releases, which OpenSSL 3 keeps as 0.
+#define SSL_OP_SINGLE_ECDH_USE 0x0
+#define SSL_OP_SINGLE_DH_USE 0x0
+#define SSL_OP_NO_SSLv2 0x0
+
+// Each sets or clears bits and returns the bits now set.
+uint64_t SSL_CTX_set_options(SSL_CTX *ctx, uint64_t op);
+uint64_t SSL_CTX_clear_options(SSL_CTX *ctx, uint64_t op);
+uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
+
+// The modes of SSL_write and SSL_read. SSL_MODE_ENABLE_PARTIAL_WRITE
+// lets SSL_write return after it sent some of its bytes.
+// SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER lets a write that is made again
+// name another buffer with the same bytes. SSL_MODE_AUTO_RETRY, which is
+// on in a new context as in OpenSSL, makes a blocking read go on past a
+// record that carried no data. The layer keeps the other bits unread.
+#define SSL_MODE_ENABLE_PARTIAL_WRITE 0x00000001U
+#define SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER 0x00000002U
+#define SSL_MODE_AUTO_RETRY 0x00000004U
+#define SSL_MODE_NO_AUTO_CHAIN 0x00000008U
+#define SSL_MODE_RELEASE_BUFFERS 0x00000010U
+#define SSL_MODE_SEND_FALLBACK_SCSV 0x00000080U
+#define SSL_CTX_set_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, (op), NULL)
+#define SSL_CTX_clear_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_CLEAR_MODE, (op), NULL)
+#define SSL_CTX_get_mode(ctx) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, 0, NULL)
+
+// Verification. SSL_VERIFY_PEER on a client makes it check the server's
+// chain against the context's roots and the server's name.
+//
+// The layer differs from OpenSSL here, and each difference refuses
+// where OpenSSL would go on (docs/openssl.md, "Verification"):
+//  - A client always verifies. chapulin has no client that does not, so
+//    a client with SSL_VERIFY_NONE, which is the mode of a new context,
+//    fails SSL_connect before it sends a byte.
+//  - A callback is never called: chapulin gives no certificate to judge.
+//    A client or a server with a callback that is not NULL fails its
+//    handshake before it sends a byte, because a callback that would
+//    have refused a chain cannot refuse it.
+//  - A server asks for no client certificate. A server with
+//    SSL_VERIFY_PEER fails SSL_accept before it reads a byte.
+#define SSL_VERIFY_NONE 0x00
+#define SSL_VERIFY_PEER 0x01
+#define SSL_VERIFY_FAIL_IF_NO_PEER_CERT 0x02
+#define SSL_VERIFY_CLIENT_ONCE 0x04
+#define SSL_VERIFY_POST_HANDSHAKE 0x08
+typedef int (*SSL_verify_cb)(int preverify_ok, X509_STORE_CTX *x509_ctx);
+void SSL_CTX_set_verify(SSL_CTX *ctx, int mode, SSL_verify_cb callback);
+int SSL_CTX_get_verify_mode(const SSL_CTX *ctx);
+
+// The roots a client trusts. Each call reads PEM certificates and adds
+// them to the context's roots, and returns 1, or 0 with an error queued
+// and the roots as they were.
+//  - SSL_CTX_load_verify_file reads one bundle file.
+//  - SSL_CTX_load_verify_dir reads every regular file of a directory.
+//    It needs no hashed names, and it skips a file that holds no
+//    certificate.
+//  - SSL_CTX_load_verify_locations reads CAfile, then CApath. Either
+//    may be NULL, and not both.
+//  - SSL_CTX_set_default_verify_paths reads the file SSL_CERT_FILE names
+//    and the directory SSL_CERT_DIR names, or else the first system
+//    bundle it finds (docs/openssl.md lists the paths). It returns 1
+//    when it read one root or more.
+int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile);
+int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath);
+int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath);
+int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx);
+
+// A server's identity. Load the chain first, and then its key.
+//  - SSL_CTX_use_certificate_chain_file reads a PEM file of one
+//    certificate or more, the server's own first. It replaces a chain
+//    that waits for its key.
+//  - SSL_CTX_use_certificate_file reads the same file. type is
+//    SSL_FILETYPE_PEM.
+//  - SSL_CTX_use_PrivateKey_file reads the PEM key of the chain loaded
+//    last: ECDSA P-256, RSA of 2048 to 4096 bits, or ML-DSA-87. chapulin
+//    checks that the key is the certificate's, so a key of another
+//    certificate returns 0. A context holds one identity for each of
+//    the three, and a second chain and key of one kind replace the
+//    first.
+// Each returns 1, or 0 with an error queued. SSL_FILETYPE_ASN1 returns
+// 0: the layer reads PEM. A key with a password returns 0 too.
+#define SSL_FILETYPE_PEM X509_FILETYPE_PEM
+#define SSL_FILETYPE_ASN1 X509_FILETYPE_ASN1
+int SSL_CTX_use_certificate_chain_file(SSL_CTX *ctx, const char *file);
+int SSL_CTX_use_certificate_file(SSL_CTX *ctx, const char *file, int type);
+int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type);
+// 1 when the context holds an identity, whose key SSL_CTX_use_PrivateKey_file
+// checked against its certificate. 0, with an error queued, when it holds none.
+int SSL_CTX_check_private_key(const SSL_CTX *ctx);
+
+// The protocols a client offers through ALPN (RFC 7301), in the order it
+// prefers them: protos holds each name behind one byte of its length.
+// Returns 0 when the layer took the list, and 1 when it did not, as
+// OpenSSL returns them. chapulin offers at most 8 names of at most 32
+// bytes, and no name twice, so a list outside that returns 1. A
+// protos_len of 0 offers none.
+//
+// A server's list is the same list: the server selects the first of its
+// own names that the client offers. OpenSSL's server selects in a
+// callback, which this layer does not declare (docs/openssl.md, "What
+// the layer leaves out").
+int SSL_CTX_set_alpn_protos(SSL_CTX *ctx, const unsigned char *protos, unsigned int protos_len);
+#if CH_OPENSSL_API >= 4
+void SSL_CTX_get0_alpn_protos(SSL_CTX *ctx, const unsigned char **protos, unsigned int *protos_len);
+#endif
+
+// The TLS 1.3 cipher suites, as names with ':' between them, in the
+// order the program prefers: TLS_AES_256_GCM_SHA384,
+// TLS_AES_128_GCM_SHA256 and TLS_CHACHA20_POLY1305_SHA256. Returns 1, or
+// 0 with an error queued for a name outside those three, a name twice,
+// or an empty list. A CPU where chapulin runs no AES-GCM refuses a list
+// that names an AES-GCM suite when the handshake starts.
+int SSL_CTX_set_ciphersuites(SSL_CTX *ctx, const char *str);
+// The cipher list of TLS 1.2 and older. The layer runs no such version,
+// so the list selects nothing. Returns 1 for a list that is not empty,
+// and 0 for NULL or an empty one.
+int SSL_CTX_set_cipher_list(SSL_CTX *ctx, const char *str);
+
+// Sessions. A client that sets SSL_SESS_CACHE_CLIENT keeps the ticket
+// each connection receives, for SSL_get1_session. A server resumes from
+// the tickets it issues, with no cache: each ticket holds its session,
+// sealed under the context's ticket key. So the cache size and the
+// session id context are kept and change nothing.
+#define SSL_SESS_CACHE_OFF 0x0000
+#define SSL_SESS_CACHE_CLIENT 0x0001
+#define SSL_SESS_CACHE_SERVER 0x0002
+#define SSL_SESS_CACHE_BOTH (SSL_SESS_CACHE_CLIENT | SSL_SESS_CACHE_SERVER)
+#define SSL_SESS_CACHE_NO_AUTO_CLEAR 0x0080
+#define SSL_SESS_CACHE_NO_INTERNAL_LOOKUP 0x0100
+#define SSL_SESS_CACHE_NO_INTERNAL_STORE 0x0200
+#define SSL_SESS_CACHE_NO_INTERNAL                                                                 \
+    (SSL_SESS_CACHE_NO_INTERNAL_LOOKUP | SSL_SESS_CACHE_NO_INTERNAL_STORE)
+#define SSL_SESSION_CACHE_MAX_SIZE_DEFAULT (1024 * 20)
+#define SSL_MAX_SID_CTX_LENGTH 32
+#define SSL_CTX_set_session_cache_mode(ctx, m)                                                     \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_SET_SESS_CACHE_MODE, m, NULL)
+#define SSL_CTX_get_session_cache_mode(ctx) SSL_CTX_ctrl(ctx, SSL_CTRL_GET_SESS_CACHE_MODE, 0, NULL)
+#define SSL_CTX_sess_set_cache_size(ctx, t) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_SESS_CACHE_SIZE, t, NULL)
+#define SSL_CTX_sess_get_cache_size(ctx) SSL_CTX_ctrl(ctx, SSL_CTRL_GET_SESS_CACHE_SIZE, 0, NULL)
+// Returns 1, or 0 with an error queued for more than
+// SSL_MAX_SID_CTX_LENGTH bytes.
+int SSL_CTX_set_session_id_context(SSL_CTX *ctx, const unsigned char *sid_ctx,
+                                   unsigned int sid_ctx_len);
+
+// How long a server's session may resume, in seconds. Returns the value
+// before the call. A new context holds 604800, chapulin's ticket
+// lifetime of 7 days. chapulin issues tickets of that one lifetime, so a
+// server whose program asks for less issues no ticket: every handshake
+// is then a full one, and no session resumes longer than the program
+// allowed.
+long SSL_CTX_set_timeout(SSL_CTX *ctx, long t);
+long SSL_CTX_get_timeout(const SSL_CTX *ctx);
+
+// How many tickets a server sends after a handshake. chapulin sends
+// one. 0 sends none, and any other count sends one. Returns 1.
+int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets);
+size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,23 @@
+// The object types of OpenSSL's API. Each is opaque: a program holds a
+// pointer and reads the object through calls.
+#ifndef OPENSSL_TYPES_H
+#define OPENSSL_TYPES_H
+
+#include <openssl/e_os2.h>
+
+typedef struct ssl_st SSL;
+typedef struct ssl_ctx_st SSL_CTX;
+typedef struct ssl_method_st SSL_METHOD;
+typedef struct ssl_session_st SSL_SESSION;
+typedef struct ssl_cipher_st SSL_CIPHER;
+
+typedef struct bio_st BIO;
+typedef struct bio_method_st BIO_METHOD;
+
+typedef struct x509_st X509;
+typedef struct x509_store_st X509_STORE;
+typedef struct x509_store_ctx_st X509_STORE_CTX;
+
+typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;
+
+#endif

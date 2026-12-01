@@ -1,0 +1,50 @@
+// What this layer does not hold, in OpenSSL's own words: an OPENSSL_NO_
+// macro for each family of calls that chapulin has no part of
+// (docs/decisions.md 253). OpenSSL defines the same macro in a build
+// that leaves the family out, so a program that already tests one builds
+// here unchanged. The headers declare no call of these families.
+//
+// TLS 1.3 is the one protocol version. No older version, no DTLS and no
+// QUIC through this API. No compression, no renegotiation, no engine, no
+// SRP, no PSK callback, no DH parameters, no OCSP stapling, no CT, no
+// early data and no kernel TLS.
+#ifndef OPENSSL_CONFIGURATION_H
+#define OPENSSL_CONFIGURATION_H
+
+#define OPENSSL_CONFIGURED_API (CH_OPENSSL_API * 10000)
+
+#define OPENSSL_NO_SSL2 1
+#define OPENSSL_NO_SSL3 1
+#define OPENSSL_NO_SSL3_METHOD 1
+#define OPENSSL_NO_TLS1 1
+#define OPENSSL_NO_TLS1_METHOD 1
+#define OPENSSL_NO_TLS1_1 1
+#define OPENSSL_NO_TLS1_1_METHOD 1
+#define OPENSSL_NO_TLS1_2 1
+#define OPENSSL_NO_TLS1_2_METHOD 1
+#define OPENSSL_NO_DTLS 1
+#define OPENSSL_NO_DTLS1 1
+#define OPENSSL_NO_DTLS1_METHOD 1
+#define OPENSSL_NO_DTLS1_2 1
+#define OPENSSL_NO_DTLS1_2_METHOD 1
+#define OPENSSL_NO_QUIC 1
+#define OPENSSL_NO_COMP 1
+#define OPENSSL_NO_ENGINE 1
+#define OPENSSL_NO_DYNAMIC_ENGINE 1
+#define OPENSSL_NO_SRP 1
+#define OPENSSL_NO_PSK 1
+#define OPENSSL_NO_DH 1
+#define OPENSSL_NO_DSA 1
+#define OPENSSL_NO_OCSP 1
+#define OPENSSL_NO_CT 1
+#define OPENSSL_NO_SRTP 1
+#define OPENSSL_NO_NEXTPROTONEG 1
+#define OPENSSL_NO_KTLS 1
+#define OPENSSL_NO_EARLY_DATA 1
+#define OPENSSL_NO_ECH 1
+#define OPENSSL_NO_SCTP 1
+#define OPENSSL_NO_HEARTBEATS 1
+#define OPENSSL_NO_ASYNC 1
+#define OPENSSL_NO_UI_CONSOLE 1
+
+#endif

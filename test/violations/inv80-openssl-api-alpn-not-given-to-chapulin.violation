@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: The setter takes the program's ALPN list and the session never
+  offers it, so SSL_get0_alpn_selected reports no protocol on every
+  connection.
+
+--- old
+    cfg->alpn_protocols = cfg->alpn_count != 0 ? s->alpn_names : NULL;
+--- new
+    cfg->alpn_count = 0;
+    cfg->alpn_protocols = NULL;

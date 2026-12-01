@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/cipher_suites.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_set_ciphersuites takes a list that names one suite
+  twice, which chapulin's init refuses later with an error that names no
+  list.
+
+--- old
+        if (cipher == NULL || list_holds(&parsed, cipher->code_point)) {
+--- new
+        if (cipher == NULL || (list_holds(&parsed, cipher->code_point) && parsed.count > SUITE_LIST_MAX)) {

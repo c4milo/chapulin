@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server that set SSL_OP_NO_TICKET issues tickets.
+
+--- old
+    return (s->options & SSL_OP_NO_TICKET) == 0 && s->ctx->num_tickets != 0 &&
+--- new
+    return s->ctx->num_tickets != 0 &&

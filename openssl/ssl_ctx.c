@@ -1,0 +1,255 @@
+// SSL_CTX: the settings connections share. Contract in
+// openssl/ssl_ctx.h. No call here runs TLS: each stores what the program
+// asked, or hands a file to the loaders of trust_roots.h and
+// server_identity.h.
+#include "ssl_types.h"
+
+#include <string.h>
+
+#include "cpu_statement.h"
+#include "error_queue.h"
+#include "host_system.h"
+#include "ssl_settings.h"
+
+static const SSL_METHOD method_any = {SSL_ROLE_UNSET};
+static const SSL_METHOD method_client = {SSL_ROLE_CLIENT};
+static const SSL_METHOD method_server = {SSL_ROLE_SERVER};
+
+const SSL_METHOD *TLS_method(void) {
+    return &method_any;
+}
+
+const SSL_METHOD *TLS_client_method(void) {
+    return &method_client;
+}
+
+const SSL_METHOD *TLS_server_method(void) {
+    return &method_server;
+}
+
+SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
+    if (meth == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NULL_SSL_METHOD_PASSED, NULL);
+        return NULL;
+    }
+    SSL_CTX *ctx = OPENSSL_zalloc(sizeof *ctx);
+    if (ctx == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE, NULL);
+        return NULL;
+    }
+    atomic_init(&ctx->references, 1);
+    ctx->role = meth->role;
+    ctx->mode = SSL_MODE_AUTO_RETRY;
+    ctx->verify_mode = SSL_VERIFY_NONE;
+    ctx->session_cache_mode = SSL_SESS_CACHE_SERVER;
+    ctx->session_cache_size = (long)SSL_SESSION_CACHE_MAX_SIZE_DEFAULT;
+    ctx->timeout = SSL_TICKET_LIFETIME;
+    ctx->num_tickets = 1;
+    host_random(NULL, ctx->cookie_key, sizeof ctx->cookie_key);
+    host_random(NULL, ctx->ticket_key, sizeof ctx->ticket_key);
+    return ctx;
+}
+
+int SSL_CTX_up_ref(SSL_CTX *ctx) {
+    return atomic_fetch_add(&ctx->references, 1) > 0;
+}
+
+void SSL_CTX_free(SSL_CTX *ctx) {
+    if (ctx == NULL || atomic_fetch_sub(&ctx->references, 1) > 1) {
+        return;
+    }
+    trust_roots_free(&ctx->roots);
+    server_identity_free(&ctx->identity);
+    OPENSSL_clear_free(ctx, sizeof *ctx); // the cookie key and the ticket key
+}
+
+#if CH_OPENSSL_API >= 4
+int SSL_CTX_is_server(const SSL_CTX *c) {
+    return c->role != SSL_ROLE_CLIENT;
+}
+#endif
+
+long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
+    (void)parg;
+    switch (cmd) {
+    case SSL_CTRL_MODE:
+        ctx->mode |= larg;
+        return ctx->mode;
+    case SSL_CTRL_CLEAR_MODE:
+        ctx->mode &= ~larg;
+        return ctx->mode;
+    case SSL_CTRL_SET_MIN_PROTO_VERSION:
+        return settings_set_min_version(&ctx->min_version, larg);
+    case SSL_CTRL_SET_MAX_PROTO_VERSION:
+        return settings_set_max_version(&ctx->max_version, larg);
+    case SSL_CTRL_GET_MIN_PROTO_VERSION:
+        return ctx->min_version;
+    case SSL_CTRL_GET_MAX_PROTO_VERSION:
+        return ctx->max_version;
+    case SSL_CTRL_SET_SESS_CACHE_MODE: {
+        long before = ctx->session_cache_mode;
+        ctx->session_cache_mode = larg;
+        return before;
+    }
+    case SSL_CTRL_GET_SESS_CACHE_MODE:
+        return ctx->session_cache_mode;
+    case SSL_CTRL_SET_SESS_CACHE_SIZE: {
+        long before = ctx->session_cache_size;
+        ctx->session_cache_size = larg;
+        return before;
+    }
+    case SSL_CTRL_GET_SESS_CACHE_SIZE:
+        return ctx->session_cache_size;
+    default:
+        return 0;
+    }
+}
+
+uint64_t SSL_CTX_set_options(SSL_CTX *ctx, uint64_t op) {
+    ctx->options |= op;
+    return ctx->options;
+}
+
+uint64_t SSL_CTX_clear_options(SSL_CTX *ctx, uint64_t op) {
+    ctx->options &= ~op;
+    return ctx->options;
+}
+
+uint64_t SSL_CTX_get_options(const SSL_CTX *ctx) {
+    return ctx->options;
+}
+
+void SSL_CTX_set_verify(SSL_CTX *ctx, int mode, SSL_verify_cb callback) {
+    ctx->verify_mode = mode;
+    ctx->verify_callback = callback;
+}
+
+int SSL_CTX_get_verify_mode(const SSL_CTX *ctx) {
+    return ctx->verify_mode;
+}
+
+// 1 while the program may still change the roots and the identities. A
+// context that made an SSL refuses, with an error queued: the sessions
+// of that SSL point into both.
+static int changeable(const SSL_CTX *ctx) {
+    if (atomic_load(&ctx->in_use)) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
+                 "the context made an SSL: load roots and identities before SSL_new");
+        return 0;
+    }
+    return 1;
+}
+
+int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile) {
+    return changeable(ctx) && trust_roots_add_file(&ctx->roots, CAfile);
+}
+
+int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath) {
+    return changeable(ctx) && trust_roots_add_directory(&ctx->roots, CApath);
+}
+
+int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath) {
+    if (CAfile == NULL && CApath == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "no file and no directory of roots");
+        return 0;
+    }
+    if (CAfile != NULL && !SSL_CTX_load_verify_file(ctx, CAfile)) {
+        return 0;
+    }
+    return CApath == NULL || SSL_CTX_load_verify_dir(ctx, CApath);
+}
+
+int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx) {
+    return changeable(ctx) && trust_roots_add_defaults(&ctx->roots);
+}
+
+int SSL_CTX_use_certificate_chain_file(SSL_CTX *ctx, const char *file) {
+    return changeable(ctx) && server_identity_load_chain(&ctx->identity, file);
+}
+
+static int is_pem(int type) {
+    if (type != SSL_FILETYPE_PEM) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED, "the layer reads PEM files alone");
+        return 0;
+    }
+    return 1;
+}
+
+int SSL_CTX_use_certificate_file(SSL_CTX *ctx, const char *file, int type) {
+    return is_pem(type) && SSL_CTX_use_certificate_chain_file(ctx, file);
+}
+
+int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type) {
+    if (!is_pem(type) || !changeable(ctx)) {
+        return 0;
+    }
+    // chapulin computes the key's public half and signs with it once, so
+    // the call runs under the timing its sessions run under.
+    uint64_t entered = cpu_timing_enter();
+    int loaded = server_identity_load_key(&ctx->identity, file, cpu_statement_value());
+    cpu_timing_leave(entered);
+    return loaded;
+}
+
+int SSL_CTX_check_private_key(const SSL_CTX *ctx) {
+    if (!server_identity_is_set(&ctx->identity)) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED, NULL);
+        return 0;
+    }
+    return 1;
+}
+
+int SSL_CTX_set_alpn_protos(SSL_CTX *ctx, const unsigned char *protos, unsigned int protos_len) {
+    return settings_set_alpn(&ctx->alpn, protos, protos_len);
+}
+
+#if CH_OPENSSL_API >= 4
+void SSL_CTX_get0_alpn_protos(SSL_CTX *ctx, const unsigned char **protos,
+                              unsigned int *protos_len) {
+    *protos = ctx->alpn.wire_len != 0 ? ctx->alpn.wire : NULL;
+    *protos_len = (unsigned int)ctx->alpn.wire_len;
+}
+#endif
+
+int SSL_CTX_set_ciphersuites(SSL_CTX *ctx, const char *str) {
+    return settings_set_suites(&ctx->suites, str);
+}
+
+int SSL_CTX_set_cipher_list(SSL_CTX *ctx, const char *str) {
+    (void)ctx;
+    if (str == NULL || *str == '\0') {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CIPHER_MATCH, "an empty cipher list");
+        return 0;
+    }
+    return 1;
+}
+
+int SSL_CTX_set_session_id_context(SSL_CTX *ctx, const unsigned char *sid_ctx,
+                                   unsigned int sid_ctx_len) {
+    (void)ctx;
+    (void)sid_ctx;
+    if (sid_ctx_len > SSL_MAX_SID_CTX_LENGTH) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_SSL_SESSION_ID_CONTEXT_TOO_LONG, NULL);
+        return 0;
+    }
+    return 1;
+}
+
+long SSL_CTX_set_timeout(SSL_CTX *ctx, long t) {
+    long before = ctx->timeout;
+    ctx->timeout = t;
+    return before;
+}
+
+long SSL_CTX_get_timeout(const SSL_CTX *ctx) {
+    return ctx->timeout;
+}
+
+int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets) {
+    ctx->num_tickets = num_tickets;
+    return 1;
+}
+
+size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx) {
+    return ctx->num_tickets != 0 ? 1 : 0;
+}

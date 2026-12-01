@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server gives chapulin no room for the client's name, so
+  SSL_get_servername answers NULL for a client that sent one.
+
+--- old
+    cfg->srv.sni_buf = (uint8_t *)s->server_name;
+    cfg->srv.sni_cap = TLSEXT_MAXLEN_host_name;
+--- new
+    cfg->srv.sni_buf = NULL;
+    cfg->srv.sni_cap = 0;

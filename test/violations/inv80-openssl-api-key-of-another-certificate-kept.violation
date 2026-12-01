@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/server_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_PrivateKey_file returns 1 for a key that no call
+  decoded, so a server starts with an identity that cannot sign.
+
+--- old
+    int taken = take_ecdsa_key(identity, cpu, pem, pem_len) ||
+--- new
+    int taken = 1 || take_ecdsa_key(identity, cpu, pem, pem_len) ||
