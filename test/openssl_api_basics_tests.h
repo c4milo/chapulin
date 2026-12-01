@@ -40,6 +40,30 @@ static void test_error_queue(void) {
     CHECK(held == 16);
 }
 
+// A memory BIO that a program writes and reads in turns, and never
+// empties: each round leaves one byte. The bytes arrive in order, and the
+// storage stays near the bytes held, because a write first moves them to
+// the front.
+static void test_memory_bio_stays_small(void) {
+    BIO *bio = BIO_new(BIO_s_mem());
+    char round[100];
+    int in_order = 1;
+    REQUIRE(bio != NULL);
+    CHECK(BIO_write(bio, "x", 1) == 1);
+    allocation_largest = 0;
+    for (int i = 0; i < 2000 && in_order; i++) {
+        char expected_first = i == 0 ? 'x' : (char)(i - 1);
+        memset(round, (char)i, sizeof round);
+        in_order = BIO_write(bio, round, sizeof round) == (int)sizeof round &&
+                   BIO_read(bio, round, sizeof round) == (int)sizeof round &&
+                   round[0] == expected_first && round[1] == (char)i;
+    }
+    CHECK(in_order);
+    CHECK(BIO_pending(bio) == 1);
+    CHECK(allocation_largest <= 1024);
+    CHECK(BIO_free(bio) == 1);
+}
+
 static void test_memory_bio(void) {
     BIO *bio = BIO_new(BIO_s_mem());
     char out[16];
@@ -168,6 +192,7 @@ static void run_basics_tests(void) {
     test_version();
     test_error_queue();
     test_memory_bio();
+    test_memory_bio_stays_small();
     test_pair_bio();
     test_versions();
     test_alpn_and_suites();

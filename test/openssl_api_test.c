@@ -18,7 +18,16 @@ static void *counting_malloc(size_t num, const char *file, int line) {
     (void)file;
     (void)line;
     blocks_live++;
+    allocation_largest = num > allocation_largest ? num : allocation_largest;
     return malloc(num);
+}
+
+// A block that grows stays one block.
+static void *counting_realloc(void *addr, size_t num, const char *file, int line) {
+    (void)file;
+    (void)line;
+    allocation_largest = num > allocation_largest ? num : allocation_largest;
+    return realloc(addr, num);
 }
 
 static void counting_free(void *addr, const char *file, int line) {
@@ -32,7 +41,7 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         fixture_directory = argv[1];
     }
-    CHECK(CRYPTO_set_mem_functions(counting_malloc, NULL, counting_free) == 1);
+    CHECK(CRYPTO_set_mem_functions(counting_malloc, counting_realloc, counting_free) == 1);
     run_basics_tests();
     run_connect_tests();
     run_refusal_tests();

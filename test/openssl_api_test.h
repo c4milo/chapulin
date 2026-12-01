@@ -18,6 +18,10 @@
 static int failures;
 static int checks;
 
+// The most bytes one call of the layer asked its allocator for, since a
+// test last set it to 0 (test/openssl_api_test.c).
+static size_t allocation_largest;
+
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         checks++;                                                                                  \
