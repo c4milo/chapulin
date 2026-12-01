@@ -1,14 +1,10 @@
 invariant: INV-80
 file: openssl/ssl_shutdown.c
 catches: test/openssl-api-check.sh
-reason: SSL_shutdown marks the close sent and writes no alert, so the
+reason: SSL_shutdown marks the close sent and sends no alert, so the
   peer reads the end of the socket as a cut stream.
 
 --- old
-        s->output_len += alert_len;
-    }
-    s->shutdown |= SSL_SENT_SHUTDOWN;
+    s->output_len = alert_len;
 --- new
-        s->output_len += 0 * alert_len;
-    }
-    s->shutdown |= SSL_SENT_SHUTDOWN;
+    s->output_len = 0;

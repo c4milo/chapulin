@@ -5333,8 +5333,10 @@ last `ROLE=server` stub, as the entry said it would.
   the server. An input that ends with no close_notify is `SSL_ERROR_SSL`
   and never `SSL_ERROR_ZERO_RETURN` (RFC 9846 §6.1). A read or a write
   after this side's close_notify fails, because chapulin wiped the keys.
-  A server issues no ticket where the program turned tickets off or
-  asked for a shorter life than chapulin's tickets have. The library
+  `SSL_shutdown` reports this side's close_notify as sent only once it
+  is sealed, after every record that still waits for the BIO. A server
+  issues no ticket where the program turned tickets off or asked for a
+  shorter life than chapulin's tickets have. The library
   exports the calls of `openssl/calls_api3.txt` or
   `openssl/calls_api4.txt` and no other name.
 - **Mechanism.** `common_settings_ok`, `client_settings_ok`,
@@ -5358,7 +5360,7 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl/`: the directory is outside the library, and the rules that
   exclude `test` and `examples` exclude it too. No CBMC harness covers
   the layer.
-- **Violation.** A PR lets a refused setting run. Each of the 43 files
+- **Violation.** A PR lets a refused setting run. Each of the 44 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-client-without-verify-peer-connects`,
   `inv80-openssl-api-verify-callback-accepted`,
@@ -5367,7 +5369,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 42.
+  `test/openssl-api-check.sh` catches 43.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

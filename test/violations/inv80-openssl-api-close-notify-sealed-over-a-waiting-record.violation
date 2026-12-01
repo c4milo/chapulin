@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_shutdown.c
+catches: test/openssl-api-check.sh
+reason: SSL_shutdown seals the close_notify while a record still waits
+  in the output for a BIO that would block. The alert is written over
+  the record's first bytes, so the peer opens neither.
+
+--- old
+    if (moved != TRANSPORT_DONE || sent_before) {
+--- new
+    if (sent_before) {

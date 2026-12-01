@@ -218,6 +218,40 @@ static void test_no_ticket(int how) {
     free_pair(&pair);
 }
 
+// A close while a whole record still waits for the BIO. The record fills
+// the SSL's output, so the close_notify is sealed after the record went
+// out, and the call reports the close as sent only then.
+static void test_shutdown_behind_a_waiting_record(void) {
+    test_pair pair = {0};
+    static unsigned char in[20000];
+    size_t written = 0;
+    size_t got = 0;
+    int closed = -1;
+    int ended = 0;
+    pair.client_ctx = new_client_ctx("root.pem");
+    pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
+    join_pair(&pair, 1024);
+    connect_pair(&pair);
+    int rc = SSL_write_ex(pair.client, pattern(16384), 16384, &written);
+    CHECK(rc == 0 && SSL_get_error(pair.client, rc) == SSL_ERROR_WANT_WRITE);
+    rc = SSL_shutdown(pair.client);
+    CHECK(rc == -1 && SSL_get_error(pair.client, rc) == SSL_ERROR_WANT_WRITE);
+    CHECK(SSL_get_shutdown(pair.client) == 0); // no call sealed the close_notify yet
+    for (int turn = 0; turn < PAIR_TURNS_MAX * 8 && !ended; turn++) {
+        if (closed != 0) {
+            closed = SSL_shutdown(pair.client);
+        }
+        int n = SSL_read(pair.server, in + got, (int)(sizeof in - got));
+        got += n > 0 ? (size_t)n : 0;
+        ended = n == 0 && SSL_get_error(pair.server, n) == SSL_ERROR_ZERO_RETURN;
+    }
+    CHECK(closed == 0);
+    CHECK(got == 16384 && memcmp(in, pattern(16384), 16384) == 0);
+    CHECK(ended); // the server read the client's close_notify behind the record
+    ERR_clear_error();
+    free_pair(&pair);
+}
+
 // A pair whose halves hold 256 bytes: every flight and every record
 // meets a BIO that would block, in both directions.
 static void test_small_ring(void) {
@@ -266,6 +300,7 @@ static void run_connect_tests(void) {
     test_alpn_and_names();
     test_exporter();
     test_shutdown();
+    test_shutdown_behind_a_waiting_record();
     test_resumption();
     test_short_timeout_issues_no_ticket();
     test_no_ticket(NO_TICKET_CLIENT_OPTION);

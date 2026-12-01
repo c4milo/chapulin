@@ -10,16 +10,36 @@ static int shutdown_error(SSL *s, int reason, const char *detail) {
     return -1;
 }
 
-// Seals this side's close_notify into the output, behind what the output
-// holds. chapulin then wipes the session's keys (ch_close_out).
-static void seal_close_notify(SSL *s) {
+// Seals this side's close_notify into the output, which is empty.
+// chapulin then wipes the session's keys (ch_close_out). Returns 0 when
+// chapulin sealed none, which a connected session never answers.
+static int seal_close_notify(SSL *s) {
     size_t alert_len = 0;
-    size_t room = s->output_cap - s->output_len;
-    if (ch_close_out(ch_tcp_tls(&s->session), s->output + s->output_len, room, &alert_len) ==
-        CH_OK) {
-        s->output_len += alert_len;
+    if (ch_close_out(ch_tcp_tls(&s->session), s->output, s->output_cap, &alert_len) != CH_OK) {
+        return 0;
     }
+    s->output_off = 0;
+    s->output_len = alert_len;
     s->shutdown |= SSL_SENT_SHUTDOWN;
+    return 1;
+}
+
+// Sends what the output holds, and after it this side's close_notify
+// when no call sealed one yet. The close_notify is sealed only once the
+// output is empty: a record that still waits there may fill the output,
+// and a close_notify with no room would never go out. Returns a
+// TRANSPORT_ value.
+static int send_close(SSL *s, int sent_before) {
+    int moved = transport_flush(s);
+    if (moved != TRANSPORT_DONE || sent_before) {
+        return moved;
+    }
+    if (!seal_close_notify(s)) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_INTERNAL_ERROR, "chapulin sealed no close_notify");
+        s->last_error = SSL_ERROR_SSL;
+        return TRANSPORT_FAILED;
+    }
+    return transport_flush(s);
 }
 
 static int shut_down(SSL *s) {
@@ -31,10 +51,7 @@ static int shut_down(SSL *s) {
     }
     int sent_before = (s->shutdown & SSL_SENT_SHUTDOWN) != 0;
     int owed_before = s->output_len != 0;
-    if (!sent_before) {
-        seal_close_notify(s);
-    }
-    int moved = transport_flush(s);
+    int moved = send_close(s, sent_before);
     if (moved != TRANSPORT_DONE) {
         return moved == TRANSPORT_AGAIN ? -1 : failure_transport(s, moved);
     }
