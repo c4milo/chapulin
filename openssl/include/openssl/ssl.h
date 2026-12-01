@@ -91,6 +91,12 @@ int SSL_get_verify_mode(const SSL *s);
 // The calls that add a second name, and SSL_set1_ipaddr, return 0:
 // chapulin verifies no second name and no IP address. The 4.x line
 // names the call SSL_set1_dnsname and keeps SSL_set1_host.
+//
+// A connection's names, its ALPN list and its suite list are fixed once
+// its handshake starts: chapulin holds pointers to the ones the layer
+// checked. From then on SSL_set1_host, SSL_set1_dnsname,
+// SSL_set_tlsext_host_name and SSL_set_ciphersuites return 0, and
+// SSL_set_alpn_protos returns 1, its answer for a list it did not set.
 #if CH_OPENSSL_API >= 4
 int SSL_set1_dnsname(SSL *s, const char *dnsname);
 int SSL_add1_dnsname(SSL *s, const char *dnsname);

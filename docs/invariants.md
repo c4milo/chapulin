@@ -5455,7 +5455,9 @@ last `ROLE=server` stub, as the entry said it would.
   - a handshake call in the role the context's method refused, and a
     second handshake on an `SSL` that failed;
   - a root or an identity loaded into a context that already made an
-    `SSL`, and a key that is not the certificate's.
+    `SSL`, and a key that is not the certificate's;
+  - a host name, an ALPN list or a suite list given to an `SSL` whose
+    handshake already started.
 
   A connection reports its own state the same way. A client's
   `SSL_get_verify_result` is a failure until its handshake has verified
@@ -5489,7 +5491,7 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl/`: the directory is outside the library, and the rules that
   exclude `test` and `examples` exclude it too. No CBMC harness covers
   the layer.
-- **Violation.** A PR lets a refused setting run. Each of the 44 files
+- **Violation.** A PR lets a refused setting run. Each of the 45 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-client-without-verify-peer-connects`,
   `inv82-openssl-api-verify-callback-accepted`,
@@ -5498,7 +5500,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 43.
+  `test/openssl-api-check.sh` catches 44.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

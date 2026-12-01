@@ -129,6 +129,19 @@ BIO *SSL_get_wbio(const SSL *s) {
     return s->wbio;
 }
 
+// 1 while s takes a name, an ALPN list or a suite list. From the call
+// that starts the handshake, chapulin reads each through a pointer into
+// the SSL. A later change would give the session other bytes than the
+// ones the layer checked, so the setter refuses it.
+static int takes_settings(const SSL *s) {
+    if (s->phase == SSL_PHASE_NEW) {
+        return 1;
+    }
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
+             "the handshake started: this connection's names and lists are fixed");
+    return 0;
+}
+
 static BIO *socket_bio(int fd) {
     BIO *bio = BIO_new(BIO_s_socket());
     if (bio == NULL) {
@@ -207,7 +220,7 @@ long SSL_ctrl(SSL *ssl, int cmd, long larg, void *parg) {
             ERRQ_PUT(ERR_LIB_SSL, SSL_R_BAD_VALUE, "host_name is the one server name type");
             return 0;
         }
-        return settings_set_name(ssl->server_name, SSL_NAME_LEN_MAX, parg);
+        return takes_settings(ssl) && settings_set_name(ssl->server_name, SSL_NAME_LEN_MAX, parg);
     default:
         return 0;
     }
@@ -238,7 +251,7 @@ int SSL_get_verify_mode(const SSL *s) {
 
 #if CH_OPENSSL_API < 4 || !defined(OPENSSL_NO_DEPRECATED_4_0)
 int SSL_set1_host(SSL *s, const char *host) {
-    return settings_set_name(s->verify_name, SSL_NAME_LEN_MAX, host);
+    return takes_settings(s) && settings_set_name(s->verify_name, SSL_NAME_LEN_MAX, host);
 }
 
 int SSL_add1_host(SSL *s, const char *host) {
@@ -251,7 +264,7 @@ int SSL_add1_host(SSL *s, const char *host) {
 
 #if CH_OPENSSL_API >= 4
 int SSL_set1_dnsname(SSL *s, const char *dnsname) {
-    return settings_set_name(s->verify_name, SSL_NAME_LEN_MAX, dnsname);
+    return takes_settings(s) && settings_set_name(s->verify_name, SSL_NAME_LEN_MAX, dnsname);
 }
 
 int SSL_add1_dnsname(SSL *s, const char *dnsname) {
@@ -274,12 +287,13 @@ void SSL_get0_alpn_protos(SSL *ssl, const unsigned char **protos, unsigned int *
 }
 #endif
 
+// 0 when the list is set, as OpenSSL answers, and 1 when it is not.
 int SSL_set_alpn_protos(SSL *ssl, const unsigned char *protos, unsigned int protos_len) {
-    return settings_set_alpn(&ssl->alpn, protos, protos_len);
+    return takes_settings(ssl) ? settings_set_alpn(&ssl->alpn, protos, protos_len) : 1;
 }
 
 int SSL_set_ciphersuites(SSL *s, const char *str) {
-    return settings_set_suites(&s->suites, str);
+    return takes_settings(s) && settings_set_suites(&s->suites, str);
 }
 
 // A role set here holds until the handshake starts. A client's verdict

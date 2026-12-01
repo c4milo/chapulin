@@ -1,0 +1,18 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: A setter takes a new host name, ALPN list or suite list after
+  the handshake started. chapulin holds pointers to those bytes, so the
+  session verifies a name that no check of the layer saw, under the
+  length of the name it started with.
+
+--- old
+    if (s->phase == SSL_PHASE_NEW) {
+        return 1;
+    }
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
+--- new
+    if (s->phase != SSL_PHASE_FAILED) {
+        return 1;
+    }
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,

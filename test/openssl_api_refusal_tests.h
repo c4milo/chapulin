@@ -203,7 +203,30 @@ static void test_forged_record(void) {
     free_pair(&pair);
 }
 
+// A connection's names and lists are fixed once its handshake starts:
+// each setter refuses, and the handshake verifies the name it started
+// with.
+static void test_settings_fixed_after_start(void) {
+    test_pair pair = {0};
+    static const unsigned char h2[] = {2, 'h', '2'};
+    start_pair(&pair, "chain.pem", "key.pem");
+    int rc = SSL_connect(pair.client);
+    CHECK(rc == -1 && would_block(pair.client, rc)); // the ClientHello is out
+    ERR_clear_error();
+    CHECK(set_host(pair.client, "other.example.test") == 0);
+    CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED);
+    CHECK(SSL_set_tlsext_host_name(pair.client, "other.example.test") == 0);
+    CHECK(SSL_set_alpn_protos(pair.client, h2, sizeof h2) != 0);
+    CHECK(SSL_set_ciphersuites(pair.client, "TLS_CHACHA20_POLY1305_SHA256") == 0);
+    ERR_clear_error();
+    connect_pair(&pair);
+    CHECK(SSL_get_verify_result(pair.client) == X509_V_OK);
+    CHECK(strcmp(SSL_get0_peername(pair.client), TEST_HOST) == 0);
+    free_pair(&pair);
+}
+
 static void run_refusal_tests(void) {
+    test_settings_fixed_after_start();
     test_client_must_verify();
     test_client_settings_refused();
     test_server_certificate_refused();
