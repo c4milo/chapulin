@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: Every alternative name reports the kind of a DNS name. A program
+  that matches a host name then compares it with an address or an
+  e-mail address of the certificate.
+
+--- old
+    block->name.type = read->tag & TAG_NUMBER;
+--- new
+    block->name.type = GEN_DNS;

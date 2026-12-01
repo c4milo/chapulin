@@ -1,0 +1,107 @@
+// The stack calls. Contract in openssl/stack.h.
+#include <limits.h>
+#include <stddef.h>
+
+#include <openssl/crypto.h>
+#include <openssl/err.h>
+#include <openssl/stack.h>
+
+#include "error_queue.h"
+
+// The items a new stack has room for, which doubles when it is full.
+#define STACK_ROOM_FIRST 4
+
+struct stack_st {
+    int count;
+    int room;
+    const void **items;
+    OPENSSL_sk_freefunc_thunk free_thunk;
+};
+
+int OPENSSL_sk_num(const OPENSSL_STACK *st) {
+    return st != NULL ? st->count : -1;
+}
+
+void *OPENSSL_sk_value(const OPENSSL_STACK *st, int i) {
+    if (st == NULL || i < 0 || i >= st->count) {
+        return NULL;
+    }
+    // An item is the program's pointer, which the stack holds as const
+    // and gives back as the program pushed it, as OpenSSL does.
+    return (void *)st->items[i];
+}
+
+OPENSSL_STACK *OPENSSL_sk_new_null(void) {
+    OPENSSL_STACK *st = OPENSSL_zalloc(sizeof *st);
+    if (st == NULL) {
+        ERRQ_PUT(ERR_LIB_CRYPTO, ERR_R_MALLOC_FAILURE, NULL);
+    }
+    return st;
+}
+
+OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk) {
+    if (st != NULL) {
+        st->free_thunk = f_thunk;
+    }
+    return st;
+}
+
+// Makes room for one more item. Returns 0 when the stack holds INT_MAX
+// items or the allocation fails.
+static int grow(OPENSSL_STACK *st) {
+    if (st->count < st->room) {
+        return 1;
+    }
+    if (st->room > INT_MAX / 2) {
+        return 0;
+    }
+    int room = st->room == 0 ? STACK_ROOM_FIRST : st->room * 2;
+    const void **items =
+        (const void **)OPENSSL_realloc((void *)st->items, (size_t)room * sizeof st->items[0]);
+    if (items == NULL) {
+        return 0;
+    }
+    st->items = items;
+    st->room = room;
+    return 1;
+}
+
+int OPENSSL_sk_push(OPENSSL_STACK *st, const void *data) {
+    if (st == NULL || !grow(st)) {
+        ERRQ_PUT(ERR_LIB_CRYPTO, st == NULL ? ERR_R_PASSED_NULL_PARAMETER : ERR_R_MALLOC_FAILURE,
+                 NULL);
+        return 0;
+    }
+    st->items[st->count] = data;
+    st->count++;
+    return st->count;
+}
+
+void OPENSSL_sk_free(OPENSSL_STACK *st) {
+    if (st == NULL) {
+        return;
+    }
+    OPENSSL_free((void *)st->items);
+    OPENSSL_free(st);
+}
+
+void OPENSSL_sk_pop_free(OPENSSL_STACK *st, OPENSSL_sk_freefunc func) {
+    if (st == NULL) {
+        return;
+    }
+    for (int i = 0; i < st->count; i++) {
+        void *item = (void *)st->items[i];
+        if (item == NULL) {
+            continue;
+        }
+        // A stack with a thunk frees through its type's own call. One
+        // without calls func as the sk_ macro of line 3 cast it, as
+        // OpenSSL 3 does.
+        if (st->free_thunk != NULL) {
+            st->free_thunk(func, item);
+        } else {
+            func(item);
+        }
+    }
+    OPENSSL_sk_free(st);
+}

@@ -14,6 +14,7 @@
 #include <openssl/chapulin_line.h>
 #include <openssl/evp.h>
 #include <openssl/objects.h>
+#include <openssl/safestack.h>
 #include <openssl/types.h>
 #include <openssl/x509_vfy.h>
 
@@ -22,6 +23,15 @@ extern "C" {
 #endif
 
 typedef struct X509_name_entry_st X509_NAME_ENTRY;
+
+// A stack of certificates, which SSL_get_peer_cert_chain gives
+// (openssl/ssl.h). The stack belongs to its connection: a program reads
+// it with the two macros below and frees nothing.
+// clang-format off
+SKM_DEFINE_STACK_OF_INTERNAL(X509, X509, X509)
+#define sk_X509_num(sk) OPENSSL_sk_num(ossl_check_const_X509_sk_type(sk))
+#define sk_X509_value(sk, idx) ((X509 *)OPENSSL_sk_value(ossl_check_const_X509_sk_type(sk), (idx)))
+// clang-format on
 
 #define X509_FILETYPE_PEM 1
 #define X509_FILETYPE_ASN1 2
@@ -101,6 +111,23 @@ CH_OPENSSL_API_CONST ASN1_STRING *X509_NAME_ENTRY_get_data(const X509_NAME_ENTRY
 //    for, and RSASSA-PSS, whose digest is in its parameters.
 #define X509_SIG_INFO_VALID 0x1
 #define X509_SIG_INFO_TLS 0x2
+// The value of the certificate's extension with number nid, decoded.
+// The layer decodes one extension, the subjectAltName: for
+// NID_subject_alt_name the call returns a new stack of its names, a
+// GENERAL_NAMES (openssl/x509v3.h), which the caller frees and which
+// lives past the X509. It returns NULL:
+//  - with *crit -1, for an extension the certificate does not have;
+//  - with *crit -2, for a subjectAltName the certificate has twice;
+//  - with *crit 0 or 1, the extension's critical flag, and an error
+//    queued, for an extension that the certificate has and the layer
+//    does not decode, and when an allocation fails. A program must not
+//    read that answer as "no such extension".
+// A crit of NULL takes no flag. With idx not NULL the call walks the
+// extensions of that number: it starts after the place *idx, or at the
+// first for a negative one, writes the place of the one it found to
+// *idx, or -1, and counts a second one as no fault.
+void *X509_get_ext_d2i(const X509 *x, int nid, int *crit, int *idx);
+
 int X509_get_signature_nid(const X509 *x);
 int X509_get_signature_info(CH_OPENSSL_API_CONST X509 *x, int *mdnid, int *pknid, int *secbits,
                             uint32_t *flags);

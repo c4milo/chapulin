@@ -3148,7 +3148,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
-                    openssl/objects.c openssl/x509_name.c openssl/x509_signature.c \
+                    openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
+                    openssl/x509_signature.c \
                     openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c openssl/ssl_peer.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
@@ -3157,6 +3158,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
 OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
 OPENSSL_API_TEST_C := test/openssl_api_test.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
+                     test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \

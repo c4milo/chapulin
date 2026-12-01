@@ -38,6 +38,14 @@ X509 *SSL_get0_peer_certificate(const SSL *s) {
     return s->peer != NULL ? s->peer->certificates[0] : NULL;
 }
 
+STACK_OF(X509) * SSL_get_peer_cert_chain(const SSL *s) {
+    return s->peer != NULL ? (STACK_OF(X509) *)s->peer->stack : NULL;
+}
+
+STACK_OF(X509) * SSL_get0_verified_chain(const SSL *s) {
+    return SSL_get_peer_cert_chain(s);
+}
+
 X509 *SSL_get1_peer_certificate(const SSL *s) {
     X509 *leaf = SSL_get0_peer_certificate(s);
     if (leaf != NULL) {

@@ -23,6 +23,9 @@ typedef struct asn1_string_st ASN1_IA5STRING;
 typedef struct asn1_string_st ASN1_UTF8STRING;
 typedef struct asn1_string_st ASN1_STRING;
 typedef struct asn1_object_st ASN1_OBJECT;
+// A value of any ASN.1 type. The layer has no call that reads one: the
+// name stays because a GENERAL_NAME names it (openssl/x509v3.h).
+typedef struct asn1_type_st ASN1_TYPE;
 
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;

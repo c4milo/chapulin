@@ -1,0 +1,15 @@
+invariant: INV-80
+file: openssl/stack.c
+catches: test/openssl-api-check.sh
+reason: OPENSSL_sk_pop_free frees the stack and none of its items. A program
+  that frees a stack of names as OpenSSL's documentation says then
+  leaks every name.
+
+--- old
+        if (item == NULL) {
+            continue;
+        }
+--- new
+        if (item != NULL) {
+            continue;
+        }

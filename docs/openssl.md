@@ -84,7 +84,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 243 and 250 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 255 and 262 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -98,6 +98,7 @@ header states its calls' contracts. By group:
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version` |
+| A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
@@ -140,6 +141,10 @@ an error that names the setting.
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
 | The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
+| An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
+| `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
+| `SSL_get_peer_cert_chain` | Every certificate the server sent | The certificates of the path chapulin verified. One that the server sent after them is not there. |
+| `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
 | `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
 
 ## What the layer leaves out
@@ -151,11 +156,10 @@ callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **A certificate's other fields.** `X509_get_ext_d2i` for the subjectAltName, with the stack
-  calls it needs, and the chain as a stack: `SSL_get_peer_cert_chain` and
-  `SSL_get0_verified_chain`. Also the serial number, the dates and the key. The layer has the
-  certificate and its names (below), and the core has readers of its fields (decision 256).
-  libpq and curl read the subjectAltName.
+- **A certificate's other fields.** The serial number, the dates, the key and the extensions
+  beside the subjectAltName. The layer has the certificate, its names and its alternative names
+  (below), and the core has readers of its fields (decision 256). curl prints the dates and the
+  serial number, and PostgreSQL's server reports a client's serial number.
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -185,11 +189,11 @@ build leaves out still counts.
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
 | PostgreSQL 18.6, the server's TLS | 81 | 59 | 22 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 50 | 20 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 52 | 18 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 87 | 156 |
+| curl 8.23.0, the TLS backend | 243 | 91 | 152 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 72 | 56 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 74 | 54 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
@@ -385,6 +389,30 @@ and the layer copies the places they give. It reads no byte of a certificate its
 - **The signature algorithm.** `X509_get_signature_nid` gives its number, and
   `X509_get_signature_info` its digest, its key type and its bits of security, from OpenSSL's
   own table. libpq picks the hash of its channel binding from them.
+
+## A certificate's alternative names
+
+`X509_get_ext_d2i(x, NID_subject_alt_name, &crit, NULL)` gives the names of the certificate's
+subjectAltName as a stack of `GENERAL_NAME`, which the program frees. Each name is a copy, so
+the stack lives past its `X509`. libpq and curl match a host name against these names.
+
+- **What a name holds.** Its kind in `type`, and its value in the member of `d` that the kind
+  names: a string for a DNS name, an e-mail address, a URI and an IP address, a name for a
+  directoryName, and an object for a registeredID. Each string is the certificate's bytes, with
+  no terminator.
+- **Two kinds have no value.** chapulin has no reader of an otherName or an ediPartyName. Such
+  a name is an entry of the stack with its `type`, and its member is NULL. OpenSSL gives a
+  value there.
+- **One extension is decoded.** For another number the call returns NULL and writes the
+  extension's critical flag to `*crit`, with an error queued, where the certificate has that
+  extension. It writes -1 only where the certificate lacks it. So a program does not read an
+  extension that the layer cannot decode as one that is absent.
+- **Stacks.** `openssl/safestack.h` and `openssl/stack.h` hold OpenSSL's stack macros for the
+  two types the layer hands out, `GENERAL_NAME` and `X509`, with the calls that read, fill and
+  free a stack. The layer has none that sorts or searches one.
+- **The chain.** `SSL_get_peer_cert_chain` and `SSL_get0_verified_chain` give the certificates
+  of the path chapulin verified, the leaf first, as a stack the connection owns. The root is
+  not among them: chapulin holds a root's name and key and no certificate of it.
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
 

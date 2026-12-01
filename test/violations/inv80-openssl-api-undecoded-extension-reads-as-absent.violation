@@ -1,0 +1,15 @@
+invariant: INV-80
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: An extension that the certificate has and the layer does not decode
+  answers as one the certificate lacks. A program that requires a key
+  usage then takes a certificate for one without the extension.
+
+--- old
+    if (crit != NULL) {
+        *crit = extension.critical;
+    }
+--- new
+    if (crit != NULL) {
+        *crit = nid == NID_subject_alt_name ? extension.critical : -1;
+    }

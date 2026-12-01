@@ -15,7 +15,7 @@
 #   names_root.pem  a P-256 root of its own
 #   names_chain.pem a P-256 leaf under names_root.pem, whose subject has
 #                   five attributes, two of them in one set, and whose
-#                   subjectAltName has six names of four kinds
+#                   subjectAltName has nine names of seven kinds
 #   names_key.pem   its key
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
@@ -50,9 +50,9 @@ make_names() {
     "$OPENSSL" req -new -key names_key.pem -multivalue-rdn \
         -subj "/C=CO/O=Example Org/OU=first+CN=second of one set/CN=layer.example.test" -out leaf.csr
     printf '%s\n' \
-        "subjectAltName=DNS:layer.example.test,DNS:*.example.test,IP:192.0.2.7,IP:2001:db8::7,email:admin@example.test,URI:https://example.test/a" \
+        "subjectAltName=DNS:layer.example.test,DNS:*.example.test,IP:192.0.2.7,IP:2001:db8::7,email:admin@example.test,URI:https://example.test/a,RID:1.2.3.4,dirName:directory,otherName:1.3.6.1.4.1.311.20.2.3;UTF8:user@example.test" \
         "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
-        "extendedKeyUsage=serverAuth" > leaf.cnf
+        "extendedKeyUsage=serverAuth" "[directory]" "O=Directory" "CN=entry" > leaf.cnf
     "$OPENSSL" x509 -req -in leaf.csr -CA names_root.pem -CAkey names_root.key -CAcreateserial \
         -days "$DAYS" -sha256 -extfile leaf.cnf -out names_chain.pem
     rm -f names_root.key names_root.srl leaf.csr leaf.cnf
