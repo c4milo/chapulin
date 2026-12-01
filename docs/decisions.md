@@ -20932,6 +20932,20 @@ does nothing more.
       `tls-client-non-block.c`, `tls-server-block.c` and `demos/sslecho/main.c` against the
       layer with no edit. It runs them against `openssl s_server`, `openssl s_client` and
       Go's `crypto/tls`.
+    - **The programs after the demos (Camilo's ruling).** Camilo ruled later on 2026-12-01
+      that the targets are OpenSSL's demos, and then PostgreSQL, curl and Redpanda.
+      `test/openssl-api-programs.sh` counts the OpenSSL functions each one names, at a pinned
+      commit. PostgreSQL 18.6 names 81 in its server's TLS file and 70 in libpq's, and the
+      layer has 39 and 36 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
+      has 62. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
+      the three builds against the layer yet. docs/openssl.md, "The programs it is built
+      toward", lists what each asks of chapulin's core.
+    - **The choices for those programs.** Camilo gave the targets and no ruling on how to
+      reach them. So the work starts with what the layer can do alone, and it changes no file
+      of the core. Each core change that a program needs waits for Camilo: a call that gives
+      the caller the server's certificate, a choice at the ClientHello for a server, client
+      certificates, and a client that does not verify. The order is PostgreSQL's server,
+      libpq, curl, then Redpanda, by how much each one lacks.
     - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
       OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
       the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
@@ -20975,7 +20989,8 @@ does nothing more.
       must change both, as for the Zig API (entry 73).
     - **curl or nginx as the first target.** Each reads the peer's certificate through
       `X509` calls, which chapulin cannot serve yet. OpenSSL's demos need none, and they are
-      the programs its own guide teaches.
+      the programs its own guide teaches. curl is a target after the demos, by the ruling
+      above.
     - **A call of the core that seals from another buffer.** It removes the one copy on a
       write that OpenSSL does not make. It changes the core's contract for one row of one
       benchmark, so it waits for a measurement on a named machine.
