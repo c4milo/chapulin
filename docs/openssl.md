@@ -245,26 +245,27 @@ OpenSSL's own libssl, and the same rows through chapulin's own calls
 socket is in a figure. The programs run in turns, and a cell is the median of 5 turns of 31
 samples each.
 
-The table is one run, on the cloud machine that built this layer: a virtual Intel Xeon at
-2.10 GHz with AVX-512, 4 cores, Linux 6.18, gcc 13.3, under the CPU value `0xf1f`. It is not one
-of the machines of [performance-openssl.md](performance-openssl.md), and those machines have not
-run it yet. `bench/results-openssl-api-linux-x86_64-gcc.csv` holds the figures.
+The table is one run of the tree `3666e93`, on the cloud machine that built this layer: a
+virtual Intel Xeon at 2.10 GHz with AVX-512, 4 cores, Linux 6.18, gcc 13.3, under the CPU value
+`0xf1f`. It is not one of the machines of [performance-openssl.md](performance-openssl.md), and
+those machines have not run it yet. `bench/results-openssl-api-linux-x86_64-gcc.csv` holds the
+figures. Two more runs of that tree gave each of the layer's figures within 3% of the table's.
 
 | TLS_AES_256_GCM_SHA384 | The layer | chapulin's calls | OpenSSL 3.6.5 | Layer / chapulin | Layer / OpenSSL |
 | --- | --- | --- | --- | --- | --- |
-| A handshake, both sides | 503 µs | 470 µs | 921 µs | 1.07 | 0.55 |
-| Write and read 100 bytes | 338 ns | 274 ns | 868 ns | 1.23 | 0.39 |
-| Write and read 1,024 bytes | 527 ns | 438 ns | 1.11 µs | 1.20 | 0.48 |
-| Write and read 4,096 bytes | 1.17 µs | 975 ns | 1.68 µs | 1.20 | 0.69 |
-| Write and read 16,384 bytes | 4.60 µs | 3.20 µs | 5.03 µs | 1.44 | 0.91 |
+| A handshake, both sides | 492 µs | 462 µs | 898 µs | 1.07 | 0.55 |
+| Write and read 100 bytes | 367 ns | 270 ns | 847 ns | 1.36 | 0.43 |
+| Write and read 1,024 bytes | 556 ns | 439 ns | 1.09 µs | 1.27 | 0.51 |
+| Write and read 4,096 bytes | 1.20 µs | 967 ns | 1.69 µs | 1.24 | 0.71 |
+| Write and read 16,384 bytes | 4.59 µs | 3.13 µs | 5.00 µs | 1.47 | 0.92 |
 
 | TLS_CHACHA20_POLY1305_SHA256 | The layer | chapulin's calls | OpenSSL 3.6.5 | Layer / chapulin | Layer / OpenSSL |
 | --- | --- | --- | --- | --- | --- |
-| A handshake, both sides | 546 µs | 488 µs | 988 µs | 1.12 | 0.55 |
-| Write and read 100 bytes | 1.09 µs | 1.00 µs | 2.78 µs | 1.09 | 0.39 |
-| Write and read 1,024 bytes | 1.71 µs | 1.55 µs | 3.29 µs | 1.10 | 0.52 |
-| Write and read 4,096 bytes | 3.56 µs | 3.37 µs | 5.56 µs | 1.05 | 0.64 |
-| Write and read 16,384 bytes | 11.6 µs | 10.2 µs | 14.8 µs | 1.14 | 0.78 |
+| A handshake, both sides | 517 µs | 472 µs | 856 µs | 1.10 | 0.60 |
+| Write and read 100 bytes | 1.08 µs | 994 ns | 2.71 µs | 1.09 | 0.40 |
+| Write and read 1,024 bytes | 1.70 µs | 1.54 µs | 3.21 µs | 1.10 | 0.53 |
+| Write and read 4,096 bytes | 3.56 µs | 3.32 µs | 5.51 µs | 1.07 | 0.65 |
+| Write and read 16,384 bytes | 11.6 µs | 10.1 µs | 14.1 µs | 1.15 | 0.82 |
 
 What the columns say:
 
@@ -280,7 +281,12 @@ What the columns say:
 - **The one copy OpenSSL does not make.** OpenSSL seals from the program's buffer into its own.
   chapulin seals in place, so the layer copies first and seals after. A call of the core that
   seals from another buffer would remove that copy. It is not built, and the 16 KiB row under
-  AES-GCM is where it shows: 0.91 of OpenSSL's time.
+  AES-GCM is where it shows: 0.92 of OpenSSL's time.
+- **What moves the small rows.** The benchmark's client and server are two blocks of one
+  process, and the rows of 4,096 bytes and less move with where the allocator puts those blocks.
+  An earlier tree whose `SSL` was 8 bytes shorter read 338 ns in the 100-byte row under AES-GCM.
+  This tree reads about 330 ns there with 56 bytes of padding before its input. The code that
+  runs is the same in each, so a difference of 40 ns in those rows is no finding.
 
 ## How it is checked
 

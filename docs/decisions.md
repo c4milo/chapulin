@@ -21131,9 +21131,9 @@ does nothing more.
     - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
       OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
       the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
-      gcc 13.3. A handshake through the layer takes 503 µs there, 1.07 times chapulin's calls
+      gcc 13.3. A handshake through the layer takes 492 µs there, 1.07 times chapulin's calls
       and 0.55 times OpenSSL's. A write and read of 16,384 bytes under AES-256-GCM takes
-      4.60 µs, 1.44 times chapulin's calls and 0.91 times OpenSSL's. The layer's cost is the
+      4.59 µs, 1.47 times chapulin's calls and 0.92 times OpenSSL's. The layer's cost is the
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
