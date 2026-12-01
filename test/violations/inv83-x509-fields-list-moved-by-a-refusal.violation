@@ -1,0 +1,24 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_general_name_next moves the caller's list before it refuses
+  an item. The caller's next call then reads from inside the list, past
+  bytes that no call gave.
+
+--- old
+    if (!read_any(&r, &read.tag, &read.value) || !general_name_tag_ok(read.tag)) {
+        return CH_EPROTO;
+    }
+    *name = read;
+    (void)rest_of(&r, rest);
+    return 1;
+--- new
+    if (!read_any(&r, &read.tag, &read.value)) {
+        return CH_EPROTO;
+    }
+    (void)rest_of(&r, rest);
+    if (!general_name_tag_ok(read.tag)) {
+        return CH_EPROTO;
+    }
+    *name = read;
+    return 1;

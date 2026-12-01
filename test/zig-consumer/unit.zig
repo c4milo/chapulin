@@ -922,6 +922,61 @@ test "HASH=on: each call matches std.crypto under the portable and the host's Cp
     try expectError(error.Invalid, hash.hmac(other, &digest, &.{ .algorithm = .sha256, .key = "", .message = "" }));
 }
 
+test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its name are read, and broken bytes are refused" {
+    if (!@hasDecl(c, "ch_x509_fields_read")) return error.SkipZigTest;
+    const x509 = chapulin.x509;
+    const expectBytes = std.testing.expectEqualSlices;
+    // A version 3 certificate with a subject of one attribute, CN=a, and one extension, a
+    // subjectAltName of the dNSName a. Its Names, its key and its signature are empty.
+    const algorithm = [_]u8{ 0x30, 0x03, 0x06, 0x01, 0x2a };
+    const validity = [_]u8{ 0x30, 0x1e, 0x17, 0x0d } ++ "260101000000Z".* ++ [_]u8{ 0x17, 0x0d } ++ "270101000000Z".*;
+    const subject = [_]u8{ 0x30, 0x0c, 0x31, 0x0a, 0x30, 0x08, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x01, 'a' };
+    const extensions = [_]u8{ 0xa3, 0x10, 0x30, 0x0e, 0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x11, 0x04, 0x05, 0x30, 0x03, 0x82, 0x01, 'a' };
+    const tbs_content = [_]u8{ 0xa0, 0x03, 0x02, 0x01, 0x02, 0x02, 0x01, 0x07 } ++ algorithm ++ [_]u8{ 0x30, 0x00 } ++ validity ++ subject ++ [_]u8{ 0x30, 0x00 } ++ extensions;
+    const tbs = [_]u8{ 0x30, tbs_content.len } ++ tbs_content;
+    const body = tbs ++ algorithm ++ [_]u8{ 0x03, 0x01, 0x00 };
+    const der = [_]u8{ 0x30, body.len } ++ body;
+
+    const fields = try x509.Fields.read(&der);
+    try expectEqual(@as(u8, 3), fields.version);
+    try expectBytes(u8, &.{0x07}, fields.serial);
+    try expectBytes(u8, &tbs, fields.tbs);
+    try expectBytes(u8, &subject, fields.subject);
+    try expectBytes(u8, "260101000000Z", fields.not_before);
+    try expectBytes(u8, "270101000000Z", fields.not_after);
+    try expectBytes(u8, &.{0x2a}, fields.signature_algorithm);
+    try expectEqual(@as(usize, 2), fields.issuer.len + fields.signature.len + fields.signature_parameters.len);
+
+    var name = try x509.Name.open(fields.subject);
+    var attributes = (try name.next()).?;
+    const attribute = (try attributes.next()).?;
+    try expectBytes(u8, &.{ 0x55, 0x04, 0x03 }, attribute.type);
+    try expectEqual(@as(u8, 0x0c), attribute.value_tag);
+    try expectBytes(u8, "a", attribute.value);
+    try expect((try attributes.next()) == null);
+    try expect((try name.next()) == null);
+
+    var list = fields.extensions;
+    const extension = (try list.next()).?;
+    try expectBytes(u8, &.{ 0x55, 0x1d, 0x11 }, extension.id);
+    try expect(!extension.critical);
+    try expect((try list.next()) == null);
+    var names = try x509.GeneralNames.open(extension.value);
+    const dns = (try names.next()).?;
+    try expectEqual(x509.GeneralNameTag.dns, dns.tag);
+    try expectBytes(u8, "a", dns.value);
+    try expect((try names.next()) == null);
+
+    // A certificate cut by one byte, a Name that is no SEQUENCE, and a list whose first bytes
+    // are no item.
+    try expectError(error.Proto, x509.Fields.read(der[0 .. der.len - 1]));
+    try expectError(error.Proto, x509.Name.open(subject[2..]));
+    var no_set = try x509.Name.open(&[_]u8{ 0x30, 0x02, 0x30, 0x00 });
+    try expectError(error.Proto, no_set.next());
+    var no_name = try x509.GeneralNames.open(&[_]u8{ 0x30, 0x02, 0x0c, 0x00 });
+    try expectError(error.Proto, no_name.next());
+}
+
 /// Refers to each named declaration of T, so it compiles.
 fn compile(comptime T: type, comptime names: []const []const u8) void {
     inline for (names) |name| _ = &@field(T, name);
@@ -936,6 +991,7 @@ test "every declaration this object has compiles" {
     if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Anchors" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
+    if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "sha256", "sha384", "sha512", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };

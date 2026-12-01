@@ -222,6 +222,9 @@ pub const jws = @import("chapulin_jws.zig");
 pub const scram = @import("chapulin_scram.zig");
 /// The hashes, HMAC and HKDF of an object built with HASH=on (chapulin_hash.zig).
 pub const hash = @import("chapulin_hash.zig");
+/// The readers of a certificate's fields of an object built with X509_FIELDS=on
+/// (chapulin_x509.zig).
+pub const x509 = @import("chapulin_x509.zig");
 
 /// An ecdsa_secp256r1_sha256 identity: srv.ecdsa_p256.
 pub const EcdsaP256Identity = if (has_classic_server) struct {

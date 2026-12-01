@@ -1,0 +1,17 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader takes a certificate with bytes after it. Two inputs then
+  give one reading, and a caller that hashes its input hashes bytes no
+  field covers.
+
+--- old
+    if (!read_content(&r, TAG_SEQUENCE, &c) || rb_left(&r) != 0) {
+        return 0;
+    }
+    rbuf before_tbs = c;
+--- new
+    if (!read_content(&r, TAG_SEQUENCE, &c)) {
+        return 0;
+    }
+    rbuf before_tbs = c;

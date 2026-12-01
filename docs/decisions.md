@@ -21158,8 +21158,7 @@ does nothing more.
      program written against OpenSSL reads the server's certificate after the handshake:
      libpq compares its names and hashes it for channel binding, and curl prints its fields
      (entry 253). Camilo ruled on 2026-12-01 that the core gives its caller the DER of the
-     chain it verified, and readers of a certificate's fields. This entry holds the first
-     half. The readers get their lines here when they are built.
+     chain it verified, and readers of a certificate's fields. This entry holds both.
 
     - **The room.** `ch_cfg.peer_chain` is `peer_chain_cap` bytes of the caller's, as
       `cfg.buf` is. A `TRUST=webpki` client copies the certificates there. NULL with a
@@ -21195,10 +21194,44 @@ does nothing more.
       `peer_chain` harness proves the three calls over any list, room and session.
       INV-82 holds the rule, and its 13 mutants are each CAUGHT, one of them by the
       harness alone.
-    - **The Zig API** has no call for it yet.
+    - **The Zig API** has no call for the room yet.
+    - **The readers.** `x509_fields.[ch]` holds six calls. `ch_x509_fields_read` gives
+      each field of a certificate as a range of the caller's bytes. `ch_x509_sequence_open`
+      opens a Name or a GeneralNames. Four calls each take one item off a list: a
+      RelativeDistinguishedName, an attribute, an extension and a GeneralName.
+    - **The readers judge nothing.** They compare no name, read no digit of a date and
+      check no signature. The session did that before it gave the certificate.
+    - **The readers hold DER.** They read through `x509_der.c`: a definite length in its
+      shortest form, a version that DER can write, an INTEGER in its shortest form, and
+      the two algorithm fields with the same bytes. So a certificate has one reading
+      here. A leaf that a session took under pins alone may be refused, because that
+      session read its key and no other field.
+    - **A list is read one item a call.** The caller holds what is left of the list, and
+      a call moves it. A call that cannot read an item leaves the list as it was.
+    - **The axis.** `X509_FIELDS=on` defines `CH_X509_FIELDS`, off by default, for a host
+      `TRUST=webpki` object, as `SCRAM=on` and `HASH=on` are. So no object that exists
+      changes, and no number of docs/performance.md is stale for it.
+    - **The readers' checks.** `bin/x509_fields_test` reads 8 certificates that OpenSSL
+      minted, and compares each field with what the Python package `cryptography` read.
+      It cuts each one at every byte, and builds the least certificate of each version
+      and one wrong field at a time. The `x509_fields` harness proves the six calls over
+      any 80 bytes. INV-83 holds the rules, and its 12 mutants are each CAUGHT.
+    - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
+    - **Not built yet.** A date as a number, the fields inside a key, and the hash that a
+      signature algorithm names. A caller that prints a date reads its characters.
 
     Rejected:
 
+    - **The readers in every `TRUST=webpki` object.** Each such object would grow by
+      their code, and the size rows of docs/performance.md could not be measured again
+      on the machine that built them.
+    - **One call that takes any TLV off a list.** The OpenSSL API would then hold the
+      shape of a Name and of an Extension, and it parses no byte that a peer sent
+      (entry 253).
+    - **Readers that take an index.** A caller that reads a whole list would read it once
+      for each item.
+    - **A reader that takes any certificate a verifier took.** It would read bytes that
+      are not DER, which another reader may read another way.
     - **A callback that hands over each certificate inside the handshake.** The caller
       would hold a certificate before the server proved that it has the key.
     - **The chain kept in the session.** Every `ch_tls` would grow by a Certificate

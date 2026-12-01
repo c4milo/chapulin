@@ -723,6 +723,36 @@ for (size_t i = 0; ch_peer_certificate(&session, i, &der, &der_len) == CH_OK; i+
 - **Servers.** A server's configuration refuses a room, because this
   server reads no certificate.
 
+A host object built with `X509_FIELDS=on` reads a certificate's fields
+(`x509_fields.h`). `ch_x509_fields_read` gives each field as a range of
+the certificate's bytes. `ch_x509_sequence_open` opens a Name or the
+value of a subjectAltName, and four calls each take one item off a list:
+
+```c
+ch_x509_fields fields;
+ch_x509_range names;
+ch_x509_range attributes;
+ch_x509_attribute attribute;
+int got = 0;
+if (ch_x509_fields_read(der, der_len, &fields) != CH_OK ||
+    ch_x509_sequence_open(&fields.subject, &names) != CH_OK) {
+    return 0;
+}
+while ((got = ch_x509_name_next(&names, &attributes)) == 1) {
+    while ((got = ch_x509_attribute_next(&attributes, &attribute)) == 1) {
+        /* attribute.type, attribute.value_tag and attribute.value */
+    }
+    if (got != 0) {
+        return 0;
+    }
+}
+```
+
+These calls return no verdict. The session judged the certificate, and
+they find its fields. They hold each field to canonical DER, so they may
+refuse the leaf of a session under pins alone, which read that leaf's key
+and no other field.
+
 ## Bounds
 
 Every cap and the measurement behind it. *Derived* means a formula over

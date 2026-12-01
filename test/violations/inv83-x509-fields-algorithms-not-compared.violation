@@ -1,0 +1,12 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader gives the outer signatureAlgorithm without the compare
+  with the TBSCertificate's signature field. A caller is then told an
+  algorithm that the signed bytes do not name (RFC 5280 section
+  4.1.1.2).
+
+--- old
+        !same_bytes(&tbs_algorithm, &outer_algorithm)) {
+--- new
+        (!same_bytes(&tbs_algorithm, &outer_algorithm) && tbs_algorithm.len == 0)) {

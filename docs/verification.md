@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-145 of the 191 C sources in the tree root are compiled into a
+146 of the 192 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -1993,6 +1993,40 @@ The entries are grouped by area:
   `bin/scram_test` holds the value to RFC 7914's vectors, to RFC 7677's
   exchange and to the longest output, and `bin/wycheproof_scram_test`
   to Wycheproof's 60 cases.
+
+#### x509_fields
+
+- **Harness:** `x509_fields` (fast)
+- **Build:** `CH_X509_FIELDS`, which an `X509_FIELDS=on` object defines
+  (decision 256).
+- **Proves:** the six readers of `x509_fields.c` are memory safe and
+  free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c` real,
+  and keep what `x509_fields.h` states:
+  - `ch_x509_fields_read` answers `CH_OK` or `CH_EPROTO`. A refusal
+    leaves the caller's fields as they were. On `CH_OK` every range lies
+    inside the caller's bytes, the version is 1, 2 or 3, each Time is 13
+    or 15 bytes that end in 'Z', the serial and the signature algorithm
+    are 1 byte or more, extensions come with version 3 alone, and the
+    outer SEQUENCE fills the bytes;
+  - `ch_x509_sequence_open` answers `CH_OK` or `CH_EPROTO`, a refusal
+    writes nothing, and the content ends where the TLV ends;
+  - each of the four list readers answers 1, 0 or `CH_EPROTO`, and 0
+    exactly for a list of no byte. On `CH_EPROTO` the list is as it was
+    and the item is not written. On 1 the rest is the end of the list as
+    it was and is shorter, and the item's ranges lie in the bytes the
+    call took.
+- **Bound:** certificates ≤ 80 B and lists ≤ 24 B. The least
+  certificate the call accepts is 58 bytes. Version 3 with one extension
+  is 74, and parameters of two bytes in both algorithm fields make 78. A
+  real certificate is longer in its Names, its key, its extensions and
+  its signature, which the call reads as whole TLVs by their lengths.
+- **Not proved:** which bytes each field holds in a real certificate.
+- **Tested instead:** `bin/x509_fields_test` compares each field of 8
+  certificates that OpenSSL minted with what the Python package
+  `cryptography` read: P-256, RSA with NULL parameters, RSASSA-PSS,
+  Ed25519, a GeneralizedTime, an empty subject, a serial of 21 bytes and
+  a version 1 certificate. It cuts each one at every byte. INV-83's 12
+  mutants each fail it.
 
 #### x509_end_point
 

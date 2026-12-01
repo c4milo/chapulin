@@ -93,6 +93,34 @@ ALLOWED = {
         "next certificates or unwritten room on purpose. The count bounds "
         "the index, and a framing failure returns CH_EINVAL"
     ),
+    ("x509_fields.c", "ch_x509_name_next", "r"): (
+        "it takes the first item off a list that is the caller's, and it "
+        "writes what is left, rb_left(&r) bytes, back to *rest for the "
+        "caller's next call (x509_fields.h). So no byte passes unread: the "
+        "caller has read the whole list when a call returns 0, and a call "
+        "that cannot read an item returns CH_EPROTO"
+    ),
+    ("x509_fields.c", "ch_x509_attribute_next", "r"): (
+        "it takes the first item off a list that is the caller's, and it "
+        "writes what is left, rb_left(&r) bytes, back to *rest for the "
+        "caller's next call (x509_fields.h). So no byte passes unread: the "
+        "caller has read the whole list when a call returns 0, and a call "
+        "that cannot read an item returns CH_EPROTO"
+    ),
+    ("x509_fields.c", "ch_x509_extension_next", "r"): (
+        "it takes the first item off a list that is the caller's, and it "
+        "writes what is left, rb_left(&r) bytes, back to *rest for the "
+        "caller's next call (x509_fields.h). So no byte passes unread: the "
+        "caller has read the whole list when a call returns 0, and a call "
+        "that cannot read an item returns CH_EPROTO"
+    ),
+    ("x509_fields.c", "ch_x509_general_name_next", "r"): (
+        "it takes the first item off a list that is the caller's, and it "
+        "writes what is left, rb_left(&r) bytes, back to *rest for the "
+        "caller's next call (x509_fields.h). So no byte passes unread: the "
+        "caller has read the whole list when a call returns 0, and a call "
+        "that cannot read an item returns CH_EPROTO"
+    ),
     ("srv_resume.c", "find_ticket", "r"): (
         "it reads back the identities list read_psk_identities "
         "(srv_parser_ext.c) framed to its end, with used != *identities_len, "

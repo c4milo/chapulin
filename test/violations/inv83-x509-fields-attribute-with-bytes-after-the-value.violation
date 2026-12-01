@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_attribute_next takes an attribute with bytes after its value.
+  Those bytes belong to no field, and a second reader may read them as
+  a second value.
+
+--- old
+        !read_any(&a, &read.value_tag, &read.value) || rb_left(&a) != 0) {
+--- new
+        !read_any(&a, &read.value_tag, &read.value)) {

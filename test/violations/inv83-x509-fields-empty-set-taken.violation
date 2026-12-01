@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_name_next takes a RelativeDistinguishedName of no attribute,
+  which RFC 5280 section 4.1.2.4 does not have.
+
+--- old
+    if (!read_content(&r, TAG_SET, &set) || rb_left(&set) == 0 || !rest_of(&set, &content)) {
+--- new
+    if (!read_content(&r, TAG_SET, &set) || !rest_of(&set, &content)) {

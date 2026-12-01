@@ -293,7 +293,7 @@ last `ROLE=server` stub, as the entry said it would.
   the build's one algorithm, canonical DER on every decoded field,
   keyUsage and extendedKeyUsage required, no name matching, no
   clock. Any widening of that grammar is the violation, whether it
-  lands inside the verifier or beside it. Three other modules read
+  lands inside the verifier or beside it. Four other modules read
   certificate DER, and none returns a verdict. One is the reader in
   `x509_ca.c`. The second is `x509_pem.c`, which reads for `pem_files.c`'s
   three calls (docs/decisions.md 131). It reads a provisioned
@@ -306,6 +306,10 @@ last `ROLE=server` stub, as the entry said it would.
   signatureAlgorithm, finds the hash it names, and returns the hash of
   the certificate's bytes, the tls-server-end-point value of RFC 5929.
   It leaves the signature, the dates and the names unread, and no
+  session calls it. The fourth is `x509_fields.c`, in a `CH_X509_FIELDS`
+  build alone (docs/decisions.md 256). It gives a caller the ranges of a
+  certificate's fields inside the bytes the caller passed. It compares
+  no name, reads no date's digits and checks no signature, and no
   session calls it. A raw-pin client compiles none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -352,7 +356,7 @@ last `ROLE=server` stub, as the entry said it would.
   to identifiers that begin with `x509_`, `asn1_` or `der_`, or carry
   one of the three right after an underscore, outside
   p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
-  pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
+  x509_end_point.c, x509_fields.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c and webpki_cert.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
@@ -5499,6 +5503,56 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-peer-chain-entry-extensions-not-passed-over` reads an entry's
   extensions as the next entry. The verifier refuses an entry with
   extensions, so no test fails, and the `peer_chain` harness does.
+- See [decisions: Engineering](decisions.md#engineering), entry 256.
+
+### INV-83 — a reader of a certificate's fields gives one reading of canonical DER, inside the caller's bytes, and a refusal changes nothing
+
+- **Claim.** In an `X509_FIELDS=on` object the six calls of
+  `x509_fields.h` give a caller only ranges inside the bytes it passed
+  (docs/decisions.md 256). `ch_x509_fields_read` takes one certificate
+  that fills its input, in canonical DER: each length in its shortest
+  form, a version that DER can write, a serial in its shortest form, the
+  fields its version has and no other, and a signatureAlgorithm with the
+  bytes of the TBSCertificate's signature field. So no two inputs give
+  one reading, and a certificate has no second reading here. A call
+  that refuses writes nothing to the caller's fields and leaves the
+  caller's list as it was. A call that takes an item leaves a shorter
+  list. No call returns a verdict about a certificate, and no session
+  calls one (INV-5).
+- **Mechanism.** Each call reads through `x509_der.c`'s readers and the
+  bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
+  its own and copies it to the caller's on success. `read_certificate`
+  requires the outer SEQUENCE to fill the input, `read_tbs_tail` reads
+  the unique identifiers and the extensions only under their versions
+  and requires the TBSCertificate to end there, and `same_bytes`
+  compares the two algorithm fields. Each list reader reads into
+  storage of its own, and writes the item and the list's rest last.
+- **Check.** *test + proof.* `bin/x509_fields_test` reads 8
+  certificates that OpenSSL minted and compares each field, attribute,
+  extension and GeneralName with what the Python package `cryptography`
+  read (`test/gen_x509_fields_vectors.py`). It cuts each certificate at
+  every byte and adds a byte after it. `test/x509_fields_shapes.h`
+  builds the least certificate of each version and one wrong field at a
+  time, and `test/x509_fields_lists.h` holds each answer of the list
+  readers. The `x509_fields` harness proves the six calls over any 80
+  bytes (docs/verification.md).
+- **Violation.** A PR takes bytes after a certificate or after a field,
+  a field its version does not have, or an encoding that is not the
+  shortest; gives an algorithm the signed bytes do not name; or changes
+  the caller's fields or list on a refusal.
+  `inv83-x509-fields-bytes-after-the-certificate`,
+  `inv83-x509-fields-algorithms-not-compared`,
+  `inv83-x509-fields-extensions-in-any-version`,
+  `inv83-x509-fields-unique-id-in-version-1`,
+  `inv83-x509-fields-serial-not-shortest`,
+  `inv83-x509-fields-refusal-writes-the-fields`,
+  `inv83-x509-fields-sequence-with-bytes-after`,
+  `inv83-x509-fields-list-without-a-pointer`,
+  `inv83-x509-fields-empty-set-taken`,
+  `inv83-x509-fields-attribute-with-bytes-after-the-value`,
+  `inv83-x509-fields-general-name-of-any-tag` and
+  `inv83-x509-fields-list-moved-by-a-refusal` each fail
+  `bin/x509_fields_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 256.
 
 ## Timing

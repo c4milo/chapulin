@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader takes a unique identifier in a certificate of version 1,
+  whose TBSCertificate has no such field.
+
+--- old
+    if (out->version >= 2 &&
+        (!skip_optional(t, TAG_ISSUER_UNIQUE_ID) || !skip_optional(t, TAG_SUBJECT_UNIQUE_ID))) {
+--- new
+    if (!skip_optional(t, TAG_ISSUER_UNIQUE_ID) || !skip_optional(t, TAG_SUBJECT_UNIQUE_ID)) {

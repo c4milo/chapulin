@@ -1,0 +1,173 @@
+// Readers of a certificate's fields (docs/decisions.md 256): the calls a
+// program makes on a certificate that ch_peer_certificate gave it
+// (session_report.h). A host TRUST=webpki object built with
+// X509_FIELDS=on, which defines CH_X509_FIELDS, exports the calls below.
+//
+// No call returns a verdict about a certificate. None checks a
+// signature, a date, a name or a profile: the session did that before
+// ch_peer_certificate gave the certificate. These calls find fields, and
+// no session calls them.
+//
+// Each call reads DER that the caller holds, and gives ranges inside
+// those bytes. It copies nothing, allocates nothing and keeps no pointer
+// once it returns. Each holds what it reads to canonical DER
+// (x509_der.h): a definite length in its shortest form, at most 65,535
+// bytes. A session under pins alone read its leaf's key and no other
+// field, so these calls may refuse a certificate that such a session
+// took.
+//
+// One image may link one object of each transport, so each call carries
+// the object's transport in its symbol name, as ch_srv_check does
+// (docs/decisions.md 61).
+#ifndef CH_X509_FIELDS_H
+#define CH_X509_FIELDS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "result.h"
+
+#if defined(CH_X509_FIELDS) && !defined(CH_CPU_RUNTIME)
+#error "CH_X509_FIELDS needs a host object: no device object has a measured budget for these calls"
+#endif
+#if defined(CH_X509_FIELDS) && !defined(CH_TRUST_WEBPKI)
+#error                                                                                             \
+    "CH_X509_FIELDS needs TRUST=webpki, whose object packages the DER reader and gives the certificates"
+#endif
+
+// len bytes at bytes, inside the DER the caller passed.
+typedef struct {
+    const uint8_t *bytes;
+    size_t len;
+} ch_x509_range;
+
+// The fields of one certificate (RFC 5280 section 4.1). A whole TLV is a
+// field with its tag and its length. A content is the bytes after them.
+typedef struct {
+    // TBSCertificate, the whole TLV: the bytes the signature covers.
+    ch_x509_range tbs;
+    // 1, 2 or 3.
+    uint8_t version;
+    // serialNumber: the INTEGER's content, most significant byte first.
+    ch_x509_range serial;
+    // issuer and subject: each Name's whole TLV.
+    ch_x509_range issuer;
+    ch_x509_range subject;
+    // notBefore and notAfter: each Time's content, the 13 characters
+    // "YYMMDDHHMMSSZ" of a UTCTime or the 15 characters
+    // "YYYYMMDDHHMMSSZ" of a GeneralizedTime. The call checks the length
+    // and the last character alone.
+    ch_x509_range not_before;
+    ch_x509_range not_after;
+    // subjectPublicKeyInfo, the whole TLV: the bytes an SPKI pin hashes.
+    ch_x509_range public_key_info;
+    // extensions: the content of the SEQUENCE OF Extension, for
+    // ch_x509_extension_next. A len of 0 where the certificate has none.
+    ch_x509_range extensions;
+    // signatureAlgorithm: the content of its OBJECT IDENTIFIER, and the
+    // whole TLV of its parameters, with a len of 0 where it has none. The
+    // call requires the TBSCertificate's signature field to hold the same
+    // bytes (RFC 5280 section 4.1.1.2).
+    ch_x509_range signature_algorithm;
+    ch_x509_range signature_parameters;
+    // signatureValue: the BIT STRING's bytes after its count of unused
+    // bits, which the call requires to be 0.
+    ch_x509_range signature;
+} ch_x509_fields;
+
+// One AttributeTypeAndValue of a Name (RFC 5280 section 4.1.2.4).
+typedef struct {
+    ch_x509_range type;  // the content of its OBJECT IDENTIFIER
+    uint8_t value_tag;   // the tag of its value, such as 0x0c for a UTF8String
+    ch_x509_range value; // the content of its value
+} ch_x509_attribute;
+
+// One Extension (RFC 5280 section 4.1).
+typedef struct {
+    ch_x509_range id;    // extnID: the content of its OBJECT IDENTIFIER
+    uint8_t critical;    // 1 or 0
+    ch_x509_range value; // extnValue: the content of its OCTET STRING
+} ch_x509_extension;
+
+// The tag of each GeneralName (RFC 5280 section 4.2.1.6).
+#define CH_X509_GENERAL_NAME_OTHER 0xa0
+#define CH_X509_GENERAL_NAME_EMAIL 0x81
+#define CH_X509_GENERAL_NAME_DNS 0x82
+#define CH_X509_GENERAL_NAME_X400 0xa3
+#define CH_X509_GENERAL_NAME_DIRECTORY 0xa4
+#define CH_X509_GENERAL_NAME_EDI_PARTY 0xa5
+#define CH_X509_GENERAL_NAME_URI 0x86
+#define CH_X509_GENERAL_NAME_IP 0x87
+#define CH_X509_GENERAL_NAME_REGISTERED_ID 0x88
+
+// One GeneralName: its tag, one of the nine above, and its content.
+typedef struct {
+    uint8_t tag;
+    ch_x509_range value;
+} ch_x509_general_name;
+
+#ifdef CH_X509_FIELDS
+
+#ifdef CH_TRANSPORT_QUIC_NONBLOCKING
+#define ch_x509_fields_read ch_x509_fields_read_quic_nonblocking
+#define ch_x509_sequence_open ch_x509_sequence_open_quic_nonblocking
+#define ch_x509_name_next ch_x509_name_next_quic_nonblocking
+#define ch_x509_attribute_next ch_x509_attribute_next_quic_nonblocking
+#define ch_x509_extension_next ch_x509_extension_next_quic_nonblocking
+#define ch_x509_general_name_next ch_x509_general_name_next_quic_nonblocking
+#elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
+#define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
+#define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
+#define ch_x509_name_next ch_x509_name_next_tcp_nonblocking
+#define ch_x509_attribute_next ch_x509_attribute_next_tcp_nonblocking
+#define ch_x509_extension_next ch_x509_extension_next_tcp_nonblocking
+#define ch_x509_general_name_next ch_x509_general_name_next_tcp_nonblocking
+#else
+#define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
+#define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
+#define ch_x509_name_next ch_x509_name_next_tcp_blocking
+#define ch_x509_attribute_next ch_x509_attribute_next_tcp_blocking
+#define ch_x509_extension_next ch_x509_extension_next_tcp_blocking
+#define ch_x509_general_name_next ch_x509_general_name_next_tcp_blocking
+#endif
+
+// Reads the der_len bytes at der as one Certificate and writes its
+// fields to *fields. Returns CH_OK. Returns CH_EINVAL for a NULL pointer.
+// Returns CH_EPROTO, with *fields not written, for bytes that are not
+// one certificate in canonical DER, with nothing after it.
+int CH_MUST_USE ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields);
+
+// Opens one SEQUENCE: tlv is its whole TLV, and *content becomes its
+// content. A Name is a SEQUENCE of RelativeDistinguishedName, for
+// ch_x509_name_next. The value of a subjectAltName extension is a
+// SEQUENCE of GeneralName, for ch_x509_general_name_next. Returns CH_OK.
+// Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO, with *content
+// not written, for bytes that are not one SEQUENCE with nothing after
+// it.
+int CH_MUST_USE ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content);
+
+// The four calls below each take the first item off *rest. Each returns
+// 1 with the item written and *rest moved past it, and 0 with nothing
+// written when *rest holds no byte. Each returns CH_EINVAL for a NULL
+// pointer, and CH_EPROTO, with nothing written and *rest as it was, when
+// the first bytes of *rest are not such an item. So a caller reads every
+// item with one loop that runs while the call returns 1, and has read a
+// whole list when the call returned 0.
+
+// One RelativeDistinguishedName of a Name's content: *attributes becomes
+// the content of its SET, which holds one AttributeTypeAndValue or more,
+// for ch_x509_attribute_next.
+int CH_MUST_USE ch_x509_name_next(ch_x509_range *rest, ch_x509_range *attributes);
+
+// One AttributeTypeAndValue of a RelativeDistinguishedName's content.
+int CH_MUST_USE ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute);
+
+// One Extension of ch_x509_fields.extensions.
+int CH_MUST_USE ch_x509_extension_next(ch_x509_range *rest, ch_x509_extension *extension);
+
+// One GeneralName of a GeneralNames' content.
+int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name);
+
+#endif // CH_X509_FIELDS
+
+#endif
