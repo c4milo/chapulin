@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/bio_memory.c
+catches: test/openssl-api-check.sh
+reason: A write into a memory BIO leaves the bytes that a read took at
+  the front of the storage. A BIO that a program writes and reads in
+  turns, and never empties, then grows with every byte that passed
+  through it.
+
+--- old
+    if (store->off != 0) {
+--- new
+    if (store->cap == 0 && store->off != 0) {

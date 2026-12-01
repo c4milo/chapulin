@@ -5362,7 +5362,9 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl/`: the directory is outside the library, and the rules that
   exclude `test` and `examples` exclude it too. No CBMC harness covers
   the layer.
-- **Violation.** A PR lets a refused setting run. Each of the 45 files
+- **Violation.** A PR lets a refused setting run, reports a state that
+  the connection does not have, or breaks what a call does with a
+  program's bytes. Each of the 46 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-client-without-verify-peer-connects`,
   `inv80-openssl-api-verify-callback-accepted`,
@@ -5371,7 +5373,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 44.
+  `test/openssl-api-check.sh` catches 45.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
