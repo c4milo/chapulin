@@ -20,7 +20,7 @@ the axes of the object the layer sits on:
 
 ```sh
 make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both \
-    SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on OPENSSL_API=3
+    SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on OPENSSL_API=3
 ```
 
 A program then compiles with the same line and links the one archive:
@@ -55,6 +55,7 @@ refuses any other at compile time.
 | `TX_RECORD=16384` | One record carries what an OpenSSL record carries. |
 | `HASH=on` | The digests of `openssl/evp.h` and the HMAC of `openssl/hmac.h`. |
 | `SCRAM=on` | The compare that `CRYPTO_memcmp` runs. |
+| `X509_FIELDS=on` | The readers of a certificate's fields, which the `X509_` calls give a program. |
 
 ## Both lines of the API
 
@@ -69,6 +70,9 @@ macros report.
 | `BIO_eof` | a macro | a call |
 | `SSL_CTX_set_min_proto_version(ctx, SSL3_VERSION)` | returns 1 | returns 0 |
 | `ERR_NUM_ERRORS` | 16 | not defined |
+| `struct asn1_string_st` | shown, as OpenSSL 3 shows it | hidden, as OpenSSL 4 hides it |
+| A certificate's name, an entry, its object and its string | given without `const` | given as `const` |
+| `X509_NAME_get_text_by_NID` | declared | declared with OpenSSL 4's deprecation mark |
 | Calls of line 4 alone | | `SSL_add1_dnsname`, `SSL_set1_ipaddr`, `SSL_CTX_is_server`, `SSL_CTX_get0_alpn_protos`, `SSL_get0_alpn_protos` |
 
 Each line reports the first release of its line, `x.0.0`. A program that tests the version for a
@@ -80,7 +84,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 224 and 231 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 243 and 250 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -93,6 +97,8 @@ header states its calls' contracts. By group:
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
+| A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version` |
+| Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
@@ -132,6 +138,9 @@ an error that names the setting.
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
+| `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
+| The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
+| `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
 
 ## What the layer leaves out
 
@@ -142,10 +151,11 @@ callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **A certificate's fields.** The `X509_` getters, the `X509_NAME_` calls, `X509_get_ext_d2i`
-  and the chain as a stack: `SSL_get_peer_cert_chain` and `SSL_get0_verified_chain`. The layer
-  has the certificate ("The peer's certificate" below), and the core has readers of its fields
-  (decision 256). curl, nginx and PostgreSQL read the names.
+- **A certificate's other fields.** `X509_get_ext_d2i` for the subjectAltName, with the stack
+  calls it needs, and the chain as a stack: `SSL_get_peer_cert_chain` and
+  `SSL_get0_verified_chain`. Also the serial number, the dates and the key. The layer has the
+  certificate and its names (below), and the core has readers of its fields (decision 256).
+  libpq and curl read the subjectAltName.
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -174,12 +184,12 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 46 | 35 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 40 | 30 |
+| PostgreSQL 18.6, the server's TLS | 81 | 59 | 22 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 50 | 20 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 74 | 169 |
+| curl 8.23.0, the TLS backend | 243 | 87 | 156 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 68 | 60 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 72 | 56 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
@@ -236,7 +246,7 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 | `SSL_new` | 1 | 42,006: the session, a 17 KiB input and a 17 KiB output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
-| The server's certificates, for one of 510 bytes | 2 | 550: 24 for the list and 526 for the certificate |
+| The server's certificates, for one of 510 bytes | 4 | 910: 24 for the list, 726 for the certificate and its fields, and 56 and 104 for its two names |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | `SSL_get1_session` | 1 | 456: one ticket |
@@ -353,8 +363,30 @@ SHA-512.
 - **A failed allocation** of the copy fails the handshake with internal_error. OpenSSL fails a
   handshake the same way.
 
-The other calls of an `X509`, its names among them, are not written yet ("What the layer leaves
-out").
+## A certificate's names
+
+`X509_get_subject_name` and `X509_get_issuer_name` give a certificate's two names. A name is a
+list of entries in the certificate's order, and each entry is one attribute: an object
+identifier and a string. chapulin's readers find each field (`x509_fields.h`, decision 256),
+and the layer copies the places they give. It reads no byte of a certificate itself.
+
+- **A string is the certificate's bytes.** `ASN1_STRING_get0_data` gives them with no
+  terminator and no conversion, and `ASN1_STRING_type` the tag they came under: 12 for a
+  UTF8String, 19 for a PrintableString. A value may hold a byte of 0. So a program reads a
+  name that a decision rests on with its length, as libpq does.
+- **`X509_NAME_get_text_by_NID`** copies the first value of a type, cut to the room, with a
+  terminator. OpenSSL 4 marks it deprecated, because a byte of 0 in a value ends the text early.
+- **Object identifiers.** `openssl/obj_mac.h` holds the `NID_`, `SN_` and `LN_` macros of 61
+  identifiers: 25 attributes of a name, 14 extensions, 14 signature algorithms, 6 digests and
+  2 key types. `tools/openssl_api_objects.py` writes them, and the bytes of each, from the
+  pinned release of OpenSSL, so no name, number or byte is typed by hand. A program that names
+  another macro fails to compile. An attribute whose type the layer has no number for is still
+  an entry of its name, with the number `NID_undef`.
+- **The signature algorithm.** `X509_get_signature_nid` gives its number, and
+  `X509_get_signature_info` its digest, its key type and its bits of security, from OpenSSL's
+  own table. libpq picks the hash of its channel binding from them.
+
+The other fields of an `X509` are not written yet ("What the layer leaves out").
 
 ## Digests and HMAC
 

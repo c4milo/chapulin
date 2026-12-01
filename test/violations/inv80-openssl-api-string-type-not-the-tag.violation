@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: Every value of a name reports the type of a UTF8String. A program
+  that converts a value by its type then reads another encoding's
+  bytes as UTF-8.
+
+--- old
+    entry->value.type = attribute->value_tag;
+--- new
+    entry->value.type = V_ASN1_UTF8STRING;

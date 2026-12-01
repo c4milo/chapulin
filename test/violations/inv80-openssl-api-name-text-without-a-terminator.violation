@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: X509_NAME_get_text_by_NID writes no terminator. A program that reads
+  the text as a C string then reads past the name.
+
+--- old
+    memcpy(buf, value->data, (size_t)copied);
+    buf[copied] = '\0';
+--- new
+    memcpy(buf, value->data, (size_t)copied);

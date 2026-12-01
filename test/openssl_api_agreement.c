@@ -21,6 +21,7 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/objects.h>
 #include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -50,6 +51,27 @@
 #include <layer_openssl/sslerr.h>
 #undef OPENSSL_BIO_H
 #include <layer_openssl/bio.h>
+// At line 3 the layer's asn1.h defines struct asn1_string_st a second
+// time, which C refuses even for the same members. The struct reads
+// under another name in this pass, and the asserts below hold its
+// members to OpenSSL's. At line 4 neither header shows the struct.
+#define asn1_string_st layer_asn1_string_st
+#undef OPENSSL_ASN1_H
+#include <layer_openssl/asn1.h>
+#undef asn1_string_st
+#if CH_OPENSSL_API == 3
+_Static_assert(sizeof(struct layer_asn1_string_st) == sizeof(ASN1_STRING),
+               "the layer's ASN1_STRING is as long as OpenSSL's");
+_Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_STRING, length) &&
+                   offsetof(struct layer_asn1_string_st, type) == offsetof(ASN1_STRING, type) &&
+                   offsetof(struct layer_asn1_string_st, data) == offsetof(ASN1_STRING, data) &&
+                   offsetof(struct layer_asn1_string_st, flags) == offsetof(ASN1_STRING, flags),
+               "the layer's ASN1_STRING has OpenSSL's members at OpenSSL's places");
+#endif
+#undef OPENSSL_OBJ_MAC_H
+#include <layer_openssl/obj_mac.h>
+#undef OPENSSL_OBJECTS_H
+#include <layer_openssl/objects.h>
 #undef OPENSSL_EVP_H
 #include <layer_openssl/evp.h>
 #undef OPENSSL_HMAC_H

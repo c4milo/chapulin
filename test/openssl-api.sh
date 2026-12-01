@@ -57,7 +57,7 @@ esac
 
 CACHE=bin/openssl-api
 FIXTURES=$PWD/test/openssl_api_fixtures
-AXES="RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on"
+AXES="RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on"
 DEMOS="guide/tls-client-block guide/tls-client-non-block guide/tls-server-block sslecho/main"
 DIR=$(mktemp -d)
 PIDS=""

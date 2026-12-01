@@ -20881,7 +20881,8 @@ does nothing more.
       callback was given, after chapulin held that list to its syntax (entry 255). The
       call holds each length byte to the list's end itself.
     - **The object.** The layer sits on one host object: `TRANSPORT=tcp-nonblocking ROLE=both
-      TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on`.
+      TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on
+      X509_FIELDS=on`.
       `openssl/chapulin_object.h` refuses any other at compile time. In that transport the
       caller moves the bytes (entries 247 and 248), which a BIO needs.
     - **The names.** The layer defines OpenSSL's own names, `SSL_connect` and the rest, under
@@ -20999,11 +21000,11 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      2,432 and 2,433 checks under a counting allocator, then the archive's names against each
+      2,562 and 2,556 checks under a counting allocator, then the archive's names against each
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 63 mutants.
+      address and undefined-behavior sanitizers. INV-80 names 71 mutants.
       `test/openssl-api-check.sh` CAUGHT 57. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
@@ -21221,8 +21222,10 @@ does nothing more.
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,
       `i2d_X509` and `X509_digest` (docs/openssl.md, "The peer's certificate"). A
       connection that a ticket resumed reports the certificate of the handshake that gave
-      the ticket, as OpenSSL does. The calls that read a certificate's fields are not
-      written yet.
+      the ticket, as OpenSSL does. Its `X509_NAME_` calls read the subject and the
+      issuer through the readers, and its object identifiers come from OpenSSL's own
+      tables (docs/openssl.md, "A certificate's names"). The calls that read the
+      subjectAltName and the other fields are not written yet.
     - **Not built yet.** A date as a number, the fields inside a key, and the hash that a
       signature algorithm names. A caller that prints a date reads its characters.
 

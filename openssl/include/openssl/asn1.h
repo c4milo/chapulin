@@ -1,0 +1,49 @@
+// The strings and the object identifiers of a certificate, through
+// OpenSSL's ASN1_ calls (docs/openssl.md, "A certificate's names").
+//
+// The layer has the calls that read one. It makes none from a program's
+// bytes and changes none: each ASN1_STRING and each ASN1_OBJECT belongs
+// to the certificate it came from, and lives as long as that X509.
+#ifndef OPENSSL_ASN1_H
+#define OPENSSL_ASN1_H
+
+#include <openssl/types.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// The type of an ASN1_STRING: the number of its ASN.1 tag.
+#define V_ASN1_INTEGER 2
+#define V_ASN1_OCTET_STRING 4
+#define V_ASN1_UTF8STRING 12
+#define V_ASN1_PRINTABLESTRING 19
+#define V_ASN1_T61STRING 20
+#define V_ASN1_IA5STRING 22
+#define V_ASN1_UNIVERSALSTRING 28
+#define V_ASN1_BMPSTRING 30
+
+// One string of a certificate: its length in bytes, its type, one of
+// the values above, and its bytes. The bytes are the string as the
+// certificate holds it, with no terminator, and a name may hold a byte
+// of 0. A program reads them through the three calls below.
+//
+// OpenSSL 3 shows the struct, and OpenSSL 4 hides it. So the layer shows
+// it at line 3 alone, where flags is 0.
+#if CH_OPENSSL_API == 3
+struct asn1_string_st {
+    int length;
+    int type;
+    unsigned char *data;
+    long flags;
+};
+#endif
+
+int ASN1_STRING_length(const ASN1_STRING *x);
+int ASN1_STRING_type(const ASN1_STRING *x);
+const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

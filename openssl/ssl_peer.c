@@ -21,7 +21,8 @@ int peer_take(SSL *s) {
     s->peer_room = NULL;
     if (failed) {
         failure_alert(s, ALERT_INTERNAL_ERROR);
-        return failure_refuse(s, ERR_R_MALLOC_FAILURE, "no memory for the server's certificates");
+        return failure_refuse(s, ERR_R_INTERNAL_ERROR,
+                              "the layer could not keep the server's certificates");
     }
     if (chain == NULL && s->offered != NULL && ch_psk_selected(s->report) != 0) {
         // A ticket resumed the session, so the server sent no

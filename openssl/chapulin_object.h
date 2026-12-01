@@ -17,6 +17,8 @@
 //     one record carries what an OpenSSL record carries.
 //   - HASH=on for the digests and HMAC of openssl/evp.h and
 //     openssl/hmac.h, and SCRAM=on for CRYPTO_memcmp's compare.
+//   - X509_FIELDS=on for the readers of a certificate's fields, which
+//     the X509 calls of openssl/x509.h give a program.
 #ifndef CHAPULIN_OPENSSL_CHAPULIN_OBJECT_H
 #define CHAPULIN_OPENSSL_CHAPULIN_OBJECT_H
 
@@ -31,8 +33,8 @@
 #if !defined(CH_EXPORTER) || CH_TX_PT != 16384
 #error "the OpenSSL API needs an EXPORTER=on TX_RECORD=16384 object"
 #endif
-#if !defined(CH_HASH) || !defined(CH_SCRAM)
-#error "the OpenSSL API needs a HASH=on SCRAM=on object"
+#if !defined(CH_HASH) || !defined(CH_SCRAM) || !defined(CH_X509_FIELDS)
+#error "the OpenSSL API needs a HASH=on SCRAM=on X509_FIELDS=on object"
 #endif
 
 #endif

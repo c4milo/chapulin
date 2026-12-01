@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 
+#include <openssl/objects.h>
 #include <openssl/types.h>
 
 #ifdef __cplusplus
@@ -29,6 +30,13 @@ const EVP_MD *EVP_sha224(void);
 const EVP_MD *EVP_sha256(void);
 const EVP_MD *EVP_sha384(void);
 const EVP_MD *EVP_sha512(void);
+
+// The digest with the short or the long name OpenSSL gives it, such as
+// "SHA256" or "sha256", in any letter case, or NULL for a name of no
+// digest above. EVP_get_digestbynid takes the digest's number
+// (openssl/objects.h).
+const EVP_MD *EVP_get_digestbyname(const char *name);
+#define EVP_get_digestbynid(a) EVP_get_digestbyname(OBJ_nid2sn(a))
 
 // The length of md's digest in bytes, for each of the six.
 int EVP_MD_get_size(const EVP_MD *md);
