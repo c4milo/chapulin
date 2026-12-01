@@ -129,8 +129,11 @@ build_line() {
     source=$CACHE/openssl-$version
     out=$DIR/api$line
     mkdir -p "$out"
+    # make check-slow runs this script under make, and a make under
+    # another prints the directory it leaves after the library's path.
+    # --no-print-directory keeps the path the last line.
     # shellcheck disable=SC2086
-    library=$(make -s openssl-api $AXES OPENSSL_API="$line" | tail -1)
+    library=$(make -s --no-print-directory openssl-api $AXES OPENSSL_API="$line" | tail -1)
     [ -f "$library" ] || fail "make openssl-api built no library for API $line"
     # The layer's headers under a second name, for the agreement file's
     # second pass. OpenSSL's own headers come first on the path.

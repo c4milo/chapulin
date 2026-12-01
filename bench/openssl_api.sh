@@ -21,10 +21,12 @@
 # machine's load during the run moves every program alike.
 #
 # What the handshake row compares: each library's own default key
-# exchange. The layer's client and server agree on ML-KEM-1024, and
-# OpenSSL 3.5 and later on X25519MLKEM768, where OpenSSL 3.0 runs X25519.
-# The CSV's group column names it, so a reader does not take a row of two
-# key exchanges for a row of one.
+# exchange. The layer's client and server agree on X25519MLKEM768, and so
+# do OpenSSL 3.5's and later. OpenSSL 3.0 runs X25519, so the
+# openssl-system column of a 3.0 library compares two key exchanges.
+#
+# The script asks make for the library's path, with --no-print-directory:
+# under another make, make prints the directory it leaves after the path.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=tools/toolchain.env
@@ -51,9 +53,9 @@ fail() {
 }
 
 # shellcheck disable=SC2086
-LIBRARY=$(make -s openssl-api $AXES OPENSSL_API=3 | tail -1)
+LIBRARY=$(make -s --no-print-directory openssl-api $AXES OPENSSL_API=3 | tail -1)
 # shellcheck disable=SC2086
-HEADER_DIR=$(make -s openssl-api-header $AXES | tail -1)
+HEADER_DIR=$(make -s --no-print-directory openssl-api-header $AXES | tail -1)
 OBJECT=${HEADER_DIR}chapulin.o
 [ -f "$LIBRARY" ] && [ -f "$OBJECT" ] || fail "make built no library"
 
