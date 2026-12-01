@@ -20921,9 +20921,10 @@ does nothing more.
       server that chapulin verified, and it cannot accept one that chapulin refused. It gets
       no certificate, and the layer declares no call that reads one, so a callback that
       judges a certificate fails to compile. A program that sets `SSL_VERIFY_NONE` to reach
-      a server whose chain does not verify gets a failed handshake. Camilo has not ruled on
-      this amendment. It reverses the first form of this entry and stays inside the rule of
-      the bullet above.
+      a server whose chain does not verify gets a failed handshake. The amendment reverses
+      the first form of this entry and stays inside the rule of the bullet above. Camilo
+      ruled on 2026-12-01 to keep it: the layer takes both and verifies, and chapulin gets
+      no client that does not verify.
     - **Input and output.** chapulin does none, so the layer does it, through BIOs: a socket
       BIO over the program's descriptor, a memory BIO, a BIO pair, and a kind that the
       program writes with `BIO_meth_new`. `SSL_read` copies each record's plaintext once,
@@ -20952,13 +20953,26 @@ does nothing more.
       has 69. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
       the three builds against the layer yet. docs/openssl.md, "The programs it is built
       toward", lists what each asks of chapulin's core.
-    - **The choices for those programs.** Camilo gave the targets and no ruling on how to
-      reach them. So the work starts with what the layer can do alone, and it changes no file
-      of the core. Each core change that a program needs waits for Camilo: a call that gives
-      the caller the server's certificate, a choice at the ClientHello for a server, client
-      certificates, and a client that does not verify. The order is PostgreSQL's server,
-      libpq, curl, then Redpanda, by how much each one lacks. The first step in the layer
-      alone is the amendment above, of the verify mode and the verify callback.
+    - **The choices for those programs.** Camilo first gave the targets and no ruling on how
+      to reach them, so the work started with what the layer can do alone: the amendment
+      above, and the digests below. The order is PostgreSQL's server, libpq, curl, then
+      Redpanda, by how much each one lacks.
+    - **The core changes for those programs (Camilo's rulings of 2026-12-01).** Each program
+      needs a call that the core lacks, and Camilo ruled on each:
+      - *The peer's certificate.* The core gives its caller the DER of the chain it
+        verified, and readers of a certificate's fields over `x509_der.c`. The layer then
+        serves `SSL_get1_peer_certificate` and the `X509_` getters, and still parses no byte
+        that a peer sent.
+      - *A server's choice at the ClientHello.* The core's server stops after the
+        ClientHello, gives its caller the client's ALPN list and takes the caller's choice.
+        The layer then calls the program's `SSL_CTX_set_alpn_select_cb` callback.
+      - *Client certificates.* The core gets mutual TLS now, as
+        [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it: the server
+        first, then the client.
+      - *A client that does not verify.* The core gets none.
+
+      Each change is a change to the core, with its own entry here, its harnesses and its
+      tests.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three

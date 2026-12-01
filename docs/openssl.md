@@ -204,8 +204,13 @@ that chapulin's core does not do, and no call of the layer can supply it:
   fail as they do under OpenSSL's FIPS provider.
 
 The order of work follows the table: PostgreSQL's server, then libpq, then curl, then Redpanda.
-PostgreSQL's server needs the fewest names and no certificate of a peer. Decision 253 holds
-the choices taken for this work, and which of them wait for a ruling.
+PostgreSQL's server needs the fewest names and no certificate of a peer.
+
+Camilo ruled on these on 2026-12-01, and decision 253 holds each ruling. The core gives its
+caller the verified chain's DER and readers of a certificate's fields. The core's server
+reports the client's ALPN list and takes its caller's choice. The core gets mutual TLS, as
+[issue 226](https://github.com/c4milo/chapulin/issues/226) decides it. The core gets no client
+that does not verify. None of the three changes is built yet.
 
 ## Memory
 
