@@ -161,7 +161,9 @@ SSL_do_handshake
 SSL_export_keying_material
 SSL_free
 SSL_get0_alpn_selected
+SSL_get0_peer_certificate
 SSL_get0_peername
+SSL_get1_peer_certificate
 SSL_get1_session
 SSL_get_SSL_CTX
 SSL_get_current_cipher
@@ -215,4 +217,8 @@ TLS_method
 TLS_server_method
 X509_STORE_CTX_get_error
 X509_STORE_CTX_set_error
+X509_digest
+X509_free
+X509_up_ref
 X509_verify_cert_error_string
+i2d_X509

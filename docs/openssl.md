@@ -80,7 +80,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 218 and 225 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 224 and 231 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -92,6 +92,7 @@ header states its calls' contracts. By group:
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
+| The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
@@ -139,12 +140,16 @@ A call the layer has no part of is not declared, so a program that makes it fail
 out whole: TLS 1.2 and older, DTLS, QUIC through this API, compression, engines, SRP, PSK
 callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
 
-Four groups of calls need a call that chapulin's core does not have yet. Each is a decision of
-its own, and a program that needs one of them cannot move to the layer today.
+One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **The peer's certificate.** `SSL_get1_peer_certificate`, the `X509_` getters and
-  `SSL_get0_verified_chain`. chapulin gives its caller no certificate. curl, nginx and
-  PostgreSQL read one.
+- **A certificate's fields.** The `X509_` getters, the `X509_NAME_` calls, `X509_get_ext_d2i`
+  and the chain as a stack: `SSL_get_peer_cert_chain` and `SSL_get0_verified_chain`. The layer
+  has the certificate ("The peer's certificate" below), and the core has readers of its fields
+  (decision 256). curl, nginx and PostgreSQL read the names.
+
+Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
+of its own, and a program that needs one of them cannot move to the layer today.
+
 - **A server's choice of identity by callback.** `SSL_CTX_set_tlsext_servername_callback` and
   `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
   choice by name. The ALPN callback is there (decision 255).
@@ -169,12 +174,12 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 43 | 38 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 37 | 33 |
+| PostgreSQL 18.6, the server's TLS | 81 | 46 | 35 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 40 | 30 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 69 | 174 |
+| curl 8.23.0, the TLS backend | 243 | 74 | 169 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 63 | 65 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 68 | 60 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
@@ -183,8 +188,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
 
 - **The server's certificate.** libpq reads it after every handshake and fails the connection
   without one. It matches the host name itself, from the certificate's names. curl does the
-  same, and Seastar reads the subject of a peer for Redpanda's principal. chapulin gives its
-  caller no certificate.
+  same, and Seastar reads the subject of a peer for Redpanda's principal. The core gives its
+  caller the certificates now, and the layer the leaf ("The peer's certificate" below).
 - **A handshake that verification does not end.** curl sets `SSL_VERIFY_NONE` on every
   connection and reads `SSL_get_verify_result` after the handshake. libpq installs a verify
   callback that returns its input. The layer takes both, and chapulin verifies all the same
@@ -230,6 +235,9 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 | Its key file | 1 | 242: the file, which the call frees |
 | `SSL_new` | 1 | 42,006: the session, a 17 KiB input and a 17 KiB output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
+| A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
+| The server's certificates, for one of 510 bytes | 2 | 550: 24 for the list and 526 for the certificate |
+| `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | `SSL_get1_session` | 1 | 456: one ticket |
 
@@ -315,8 +323,8 @@ A client's verify callback hears chapulin's verdict, in one call for one handsha
   table above. The session is dead before the call, so the answer changes nothing. Under
   OpenSSL an answer of 1 there accepts the certificate.
 
-chapulin gives its caller no certificate. So the `X509_STORE_CTX` holds the error alone, and
-`X509_STORE_CTX_get_error` and `X509_STORE_CTX_set_error` are its two calls. A callback that
+The `X509_STORE_CTX` holds the error alone, and `X509_STORE_CTX_get_error` and
+`X509_STORE_CTX_set_error` are its two calls. A callback that
 reads a certificate or a depth fails to compile. A server's callback is never called.
 
 `SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
@@ -324,6 +332,29 @@ reads a certificate or a depth fails to compile. A server's callback is never ca
 `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
 `/etc/ssl/ca-bundle.pem`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`,
 `/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`.
+
+## The peer's certificate
+
+A client reads the certificate of its server once the handshake is complete.
+`SSL_get0_peer_certificate` gives the `SSL`'s own reference, and `SSL_get1_peer_certificate`
+one more, which `X509_free` gives up. The object is a copy of the leaf in DER, as the server
+sent it. `i2d_X509` gives the bytes and `X509_digest` their hash, under SHA-256, SHA-384 or
+SHA-512.
+
+- **What it is.** The leaf of the chain that chapulin verified. chapulin copies the
+  certificates of the path it verified to a room the layer gives it, and reports them only once
+  the session is connected (decision 256, INV-82). The layer copies them when the handshake
+  completes. It reads no byte of a certificate itself.
+- **A resumed connection** read no certificate. It reports the one of the handshake that gave
+  the ticket, where the program made its `SSL_SESSION` after that handshake completed, as OpenSSL
+  reports the session's.
+- **No certificate.** Each call returns NULL for a server's `SSL`, since chapulin's server asks
+  for none, for a connection that is not complete, and for one that failed.
+- **A failed allocation** of the copy fails the handshake with internal_error. OpenSSL fails a
+  handshake the same way.
+
+The other calls of an `X509`, its names among them, are not written yet ("What the layer leaves
+out").
 
 ## Digests and HMAC
 

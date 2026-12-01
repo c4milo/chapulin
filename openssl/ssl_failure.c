@@ -116,6 +116,15 @@ static int mark_failed(SSL *s) {
     return 0;
 }
 
+void failure_alert(SSL *s, uint8_t alert) {
+    uint8_t record[CH_ALERT_RECORD_LEN];
+    size_t record_len = 0;
+    int failed = ch_fail_out(ch_tcp_tls(&s->session), alert, record, sizeof record, &record_len);
+    if (failed == CH_OK && transport_queue(s, record, record_len)) {
+        (void)transport_flush(s);
+    }
+}
+
 int failure_refuse(SSL *s, int reason, const char *detail) {
     ERRQ_PUT(ERR_LIB_SSL, reason, detail);
     return mark_failed(s);

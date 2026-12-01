@@ -30,6 +30,7 @@ SSL_SESSION *SSL_get1_session(SSL *ssl) {
     atomic_init(&session->references, 1);
     session->ticket = ssl->ticket;
     session->received_ms = ssl->ticket_received_ms;
+    session->peer = peer_chain_keep(ssl->peer);
     return session;
 }
 
@@ -55,5 +56,6 @@ void SSL_SESSION_free(SSL_SESSION *ses) {
     if (ses == NULL || atomic_fetch_sub(&ses->references, 1) > 1) {
         return;
     }
+    peer_chain_free(ses->peer);
     OPENSSL_clear_free(ses, sizeof *ses);
 }

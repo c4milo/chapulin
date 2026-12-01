@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: X509_digest hashes one byte less than the certificate. A channel
+  binding computed from it matches no other implementation's.
+
+--- old
+               EVP_DigestUpdate(ctx, data->der, data->der_len) == 1 &&
+--- new
+               EVP_DigestUpdate(ctx, data->der, data->der_len - 1) == 1 &&

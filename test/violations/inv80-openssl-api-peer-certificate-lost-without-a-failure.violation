@@ -1,0 +1,13 @@
+invariant: INV-80
+file: openssl/ssl_peer.c
+catches: test/openssl-api-check.sh
+reason: An allocation fails while the layer copies the server's certificates,
+  and the handshake completes all the same. The program then holds a
+  connection with no certificate, which OpenSSL never gives it.
+
+--- old
+    if (failed) {
+        failure_alert(s, ALERT_INTERNAL_ERROR);
+--- new
+    if (failed && s->peer_room != NULL) {
+        failure_alert(s, ALERT_INTERNAL_ERROR);

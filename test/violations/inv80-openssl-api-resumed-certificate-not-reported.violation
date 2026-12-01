@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_peer.c
+catches: test/openssl-api-check.sh
+reason: A connection that a ticket resumed reports no certificate, where
+  OpenSSL reports the session's. A program that reads the server's
+  names after each handshake then fails every resumed connection.
+
+--- old
+    if (chain == NULL && s->offered != NULL && ch_psk_selected(s->report) != 0) {
+--- new
+    if (chain == NULL && s->offered != NULL && ch_psk_selected(s->report) == 0) {

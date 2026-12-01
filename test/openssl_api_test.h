@@ -21,6 +21,10 @@ static int checks;
 // The most bytes one call of the layer asked its allocator for, since a
 // test last set it to 0 (test/openssl_api_test.c).
 static size_t allocation_largest;
+// The allocations still to succeed before one fails, or a negative value
+// for none: openssl_api_test.c's counting_malloc counts it down and
+// fails the allocation that finds 0.
+static long allocations_before_failure = -1;
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \

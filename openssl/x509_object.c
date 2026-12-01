@@ -1,0 +1,127 @@
+// The X509 object and the chain a connection holds. Contracts in
+// openssl/x509.h and x509_object.h.
+#include "x509_object.h"
+
+#include <limits.h>
+#include <string.h>
+
+#include <openssl/crypto.h>
+#include <openssl/err.h>
+#include <openssl/evp.h>
+
+#include "error_queue.h"
+
+X509 *x509_from_der(const uint8_t *der, size_t der_len) {
+    X509 *x = OPENSSL_malloc(sizeof *x + der_len);
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
+        return NULL;
+    }
+    atomic_init(&x->references, 1);
+    x->der_len = der_len;
+    memcpy(x->der, der, der_len);
+    return x;
+}
+
+int X509_up_ref(X509 *x) {
+    return atomic_fetch_add(&x->references, 1) > 0;
+}
+
+void X509_free(X509 *a) {
+    if (a == NULL || atomic_fetch_sub(&a->references, 1) > 1) {
+        return;
+    }
+    OPENSSL_free(a);
+}
+
+int i2d_X509(const X509 *a, unsigned char **out) {
+    if (a == NULL || a->der_len > INT_MAX) {
+        return -1;
+    }
+    if (out == NULL) {
+        return (int)a->der_len;
+    }
+    if (*out == NULL) {
+        // The caller frees the copy, as with OpenSSL, and *out stays at
+        // its first byte.
+        *out = OPENSSL_memdup(a->der, a->der_len);
+        if (*out == NULL) {
+            ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
+            return -1;
+        }
+        return (int)a->der_len;
+    }
+    memcpy(*out, a->der, a->der_len);
+    *out += a->der_len;
+    return (int)a->der_len;
+}
+
+int X509_digest(const X509 *data, const EVP_MD *type, unsigned char *md, unsigned int *len) {
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    if (ctx == NULL) {
+        return 0;
+    }
+    int done = EVP_DigestInit_ex(ctx, type, NULL) == 1 &&
+               EVP_DigestUpdate(ctx, data->der, data->der_len) == 1 &&
+               EVP_DigestFinal_ex(ctx, md, len) == 1;
+    EVP_MD_CTX_free(ctx);
+    return done;
+}
+
+// How many certificates the session reports: the first index it refuses.
+static size_t reported_count(const ch_tls *report) {
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    size_t count = 0;
+    // A path holds 255 certificates at most (session_report.h).
+    while (count < UINT8_MAX && ch_peer_certificate(report, count, &der, &der_len) == CH_OK) {
+        count++;
+    }
+    return count;
+}
+
+peer_chain *peer_chain_read(const ch_tls *report, int *failed) {
+    size_t count = reported_count(report);
+    *failed = 0;
+    if (count == 0) {
+        return NULL;
+    }
+    peer_chain *chain = OPENSSL_zalloc(sizeof *chain + count * sizeof chain->certificates[0]);
+    *failed = 1;
+    if (chain == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
+        return NULL;
+    }
+    atomic_init(&chain->references, 1);
+    chain->count = count;
+    for (size_t i = 0; i < count; i++) {
+        const uint8_t *der = NULL;
+        size_t der_len = 0;
+        if (ch_peer_certificate(report, i, &der, &der_len) == CH_OK) {
+            chain->certificates[i] = x509_from_der(der, der_len);
+        }
+        if (chain->certificates[i] == NULL) {
+            peer_chain_free(chain);
+            return NULL;
+        }
+    }
+    *failed = 0;
+    return chain;
+}
+
+peer_chain *peer_chain_keep(peer_chain *chain) {
+    if (chain != NULL) {
+        (void)atomic_fetch_add(&chain->references, 1);
+    }
+    return chain;
+}
+
+void peer_chain_free(peer_chain *chain) {
+    if (chain == NULL || atomic_fetch_sub(&chain->references, 1) > 1) {
+        return;
+    }
+    for (size_t i = 0; i < chain->count; i++) {
+        X509_free(chain->certificates[i]);
+    }
+    OPENSSL_free(chain);
+}

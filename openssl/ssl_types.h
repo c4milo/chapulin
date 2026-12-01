@@ -15,6 +15,7 @@
 #include "cipher_suites.h"
 #include "server_identity.h"
 #include "trust_roots.h"
+#include "x509_object.h"
 
 // Which side of the handshake an SSL runs.
 #define SSL_ROLE_UNSET 0
@@ -96,6 +97,9 @@ struct ssl_session_st {
     atomic_int references;
     ch_saved_ticket ticket;
     uint64_t received_ms; // host_milliseconds when the ticket arrived
+    // The certificates the server presented in the handshake that gave
+    // the ticket, which a connection the ticket resumes reports, or NULL.
+    peer_chain *peer;
 };
 
 struct ssl_st {
@@ -156,7 +160,12 @@ struct ssl_st {
 
     const ch_tls *report; // the session's report (session_report.h), once it is connected
     uint8_t *handshake;   // ch_cfg.buf, from the first handshake call until it ends
-    uint8_t *output;      // output_cap bytes, behind this struct
+    // A client's ch_cfg.peer_chain, for the same time: where chapulin
+    // copies the certificates it verified. peer is the layer's copy of
+    // them, once the session is connected, or NULL.
+    uint8_t *peer_room;
+    peer_chain *peer;
+    uint8_t *output; // output_cap bytes, behind this struct
 
     ch_cfg cfg;
     ch_tcp session;

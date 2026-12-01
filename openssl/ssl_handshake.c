@@ -64,6 +64,9 @@ static int complete(SSL *s) {
     if (s->role != SSL_ROLE_CLIENT) {
         return 1;
     }
+    if (!peer_take(s)) {
+        return -1;
+    }
     s->verify_result = X509_V_OK;
     return verify_accepts(s) ? 1 : -1;
 }

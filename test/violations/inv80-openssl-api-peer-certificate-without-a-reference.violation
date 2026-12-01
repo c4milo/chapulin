@@ -1,0 +1,16 @@
+invariant: INV-80
+file: openssl/ssl_peer.c
+catches: test/openssl-api-check.sh
+reason: SSL_get1_peer_certificate gives the SSL's own reference. The
+  program's X509_free then frees a certificate that the SSL still holds.
+
+--- old
+    if (leaf != NULL) {
+        (void)X509_up_ref(leaf);
+    }
+    return leaf;
+--- new
+    if (leaf == NULL) {
+        (void)X509_up_ref(leaf);
+    }
+    return leaf;

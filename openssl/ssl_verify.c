@@ -35,24 +35,12 @@ void verify_report(SSL *s) {
     }
 }
 
-// Fails the connected session of s with a fatal alert, which goes out
-// behind the client's Finished as far as the BIO takes it now.
-static void fail_connected(SSL *s) {
-    uint8_t alert[CH_ALERT_RECORD_LEN];
-    size_t alert_len = 0;
-    int failed = ch_fail_out(ch_tcp_tls(&s->session), ALERT_CERTIFICATE_UNKNOWN, alert,
-                             sizeof alert, &alert_len);
-    if (failed == CH_OK && transport_queue(s, alert, alert_len)) {
-        (void)transport_flush(s);
-    }
-}
-
 int verify_accepts(SSL *s) {
     X509_STORE_CTX ctx = {X509_V_OK};
     if (s->verify_callback == NULL || s->verify_callback(1, &ctx) != 0) {
         return 1;
     }
-    fail_connected(s);
+    failure_alert(s, ALERT_CERTIFICATE_UNKNOWN);
     // The callback's own verdict, where it set one, as OpenSSL reports it.
     s->verify_result = ctx.error != X509_V_OK ? ctx.error : X509_V_ERR_UNSPECIFIED;
     (void)failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
