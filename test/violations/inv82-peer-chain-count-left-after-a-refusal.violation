@@ -1,0 +1,13 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: webpki_chain_test
+reason: The copy writes the path's count before the certificates are in the
+  room. A copy that the room does not hold then leaves a count over
+  cut bytes.
+
+--- old
+    wb_u8(&w, 0);
+    for (uint8_t i = 0; i < path_entries; i++) {
+--- new
+    wb_u8(&w, path_entries);
+    for (uint8_t i = 0; i < path_entries; i++) {

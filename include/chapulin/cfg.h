@@ -385,6 +385,11 @@ typedef struct {
     size_t hostname_len;
     const uint8_t *spki_pins;
     size_t spki_pin_count;
+    // Where the session copies the certificates it verified, for a caller that reads them with
+    // ch_peer_certificate once connected (session_report.h): peer_chain_cap bytes at
+    // peer_chain. NULL with 0 copies nothing. webpki_cfg.h states the rule.
+    uint8_t *peer_chain;
+    size_t peer_chain_cap;
 #ifdef CH_SUITE_AES_GCM
     const uint16_t *cipher_suites;
     size_t cipher_suite_count;

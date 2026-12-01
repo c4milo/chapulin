@@ -267,6 +267,10 @@ seven days (`ticket.h`, RFC 9846 §4.3.11.1 and §4.7.1), so `init`
 answers `error.Invalid` for it: an age of exactly the lifetime is still
 offered, and one millisecond more is refused.
 
+The options have no field for `peer_chain` yet, and a session has no call
+for `ch_peer_certificate` (docs/decisions.md 256). So a Zig client does not
+read the certificates that its session verified.
+
 ### Ticket
 
 A NewSessionTicket (RFC 9846 §4.7.1) that outlives its session: the

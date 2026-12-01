@@ -1,0 +1,10 @@
+invariant: INV-82
+file: src/webpki_cfg.c
+catches: webpki_loop_tcp_nonblocking
+reason: A configuration passes with a length and no room. The caller made a
+  mistake that the init call no longer names.
+
+--- old
+        return cfg->peer_chain_cap == 0;
+--- new
+        return 1;

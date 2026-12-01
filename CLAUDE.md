@@ -436,7 +436,11 @@ Home: github.com/c4milo.
   (the binding that holds a resumption ticket to the configuration that
   received it, TRUST=webpki) + `webpki_pin.[ch]` (SPKI pins and RFC 7250
   raw public keys, TRUST=webpki) + `webpki_cfg.[ch]` (the mode's ch_cfg
-  declarations and the rules ch_connect and ch_quic_init check, TRUST=webpki) ←
+  declarations and the rules ch_connect and ch_quic_init check, TRUST=webpki) +
+  `peer_chain.[ch]` (the copy of the certificates a session verified to the
+  caller's `ch_cfg.peer_chain`, its reader, and `ch_peer_certificate`, which
+  answers for a connected session alone; it reads no DER, TRUST=webpki,
+  docs/decisions.md 256) ←
   `record.[ch]`
   (record layer) ← `handshake_parser.[ch]` (message parsers) ←
   `handshake_record.[ch]` (record reading and message reassembly) ←

@@ -492,6 +492,7 @@ int main(void) {
     test_list_framing();
     test_path_outputs();
     test_anchor_index();
+    test_kept_path();
     if (failures == 0) {
         (void)printf("webpki_chain: all tests passed\n");
     }

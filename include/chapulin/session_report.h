@@ -35,6 +35,7 @@
 #endif
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_quic_nonblocking
+#define ch_peer_certificate ch_peer_certificate_quic_nonblocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_quic_nonblocking
@@ -58,6 +59,7 @@
 #endif
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_tcp_nonblocking
+#define ch_peer_certificate ch_peer_certificate_tcp_nonblocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_nonblocking
@@ -81,6 +83,7 @@
 #endif
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_tcp_blocking
+#define ch_peer_certificate ch_peer_certificate_tcp_blocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_blocking
@@ -129,6 +132,22 @@ uint8_t ch_alpn_selected(const ch_tls *t);
 // The certificate type the server's EncryptedExtensions selected, CH_CERT_TYPE_X509 or
 // CH_CERT_TYPE_RAW_PUBLIC_KEY (webpki_cfg.h), and CH_CERT_TYPE_X509 when it sent none.
 uint8_t ch_server_cert_type(const ch_tls *t);
+
+// One certificate of the path this client's session verified (docs/decisions.md 256): index 0
+// is the server's leaf, and each next index the certificate that issued the one before it, as
+// far as the walk read. A session with anchors verified each of them: its signature, its dates
+// at the session's instant, and for the leaf the hostname. A session under pins alone read the
+// leaf alone, so it has index 0 alone.
+//
+// Returns CH_OK with *der and *der_len naming the certificate's DER inside cfg.peer_chain,
+// which the caller owns. Returns CH_EINVAL, with neither written, when der or der_len is NULL,
+// when the configuration gave no peer_chain, when the session is not connected, when a PSK or
+// a raw public key authenticated the server, so that the session read no certificate, and for
+// an index past the path's last certificate. A session that is not connected never answers
+// CH_OK: a chain is reported only once the server's CertificateVerify and Finished verified.
+// Defined in peer_chain.c, which does more than read one field.
+int CH_MUST_USE ch_peer_certificate(const ch_tls *t, size_t index, const uint8_t **der,
+                                    size_t *der_len);
 #endif
 
 #ifdef CH_ROLE_SERVER

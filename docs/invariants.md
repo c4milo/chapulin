@@ -5445,6 +5445,62 @@ last `ROLE=server` stub, as the entry said it would.
   `srv_alpn` harness does.
 - See [decisions: Engineering](decisions.md#engineering), entry 255.
 
+### INV-82 — a session reports a peer's certificates only once it is connected, and only those of the path it verified
+
+- **Claim.** `ch_peer_certificate` gives a caller no certificate that
+  its session did not verify (docs/decisions.md 256). It answers for a
+  connected session alone, so the server's CertificateVerify and
+  Finished verified before a caller reads a certificate. The room holds
+  the certificates of the path the verifier read, and no entry that the
+  server sent after them. A session that a PSK authenticated, or whose
+  server sent a raw public key, read no certificate and reports none. A
+  session writes its room only after the path verified. A room is at
+  least `cfg.buf_len` bytes, so no handshake fails for its size. A
+  server's configuration takes no room.
+- **Mechanism.** `keep_server_path` in `handshake_auth.c` runs after
+  `webpki_server_key` passed, for an X.509 path alone, and hands
+  `peer_chain_keep` the count `webpki_leaf_info.path_entries`.
+  `peer_chain_keep` in `peer_chain.c` writes the room's count last, so a
+  copy that fails leaves a count of 0. `path_was_kept` reads the
+  session's state, its `psk_selected` and its `server_cert_type` before
+  `ch_peer_certificate` reads the room, and `peer_chain_certificate`
+  bounds the index by the room's count. `peer_chain_ok` in
+  `webpki_cfg.c` holds the room's size at init, and `client_fields_unset`
+  in `srv.c` refuses a server's room.
+- **Check.** *test + proof.* `bin/webpki_chain_test` runs
+  `test_kept_path`: each accepted corpus path copied and read back, a
+  room of the exact length and one byte less, and the rooms that no copy
+  wrote. `bin/webpki_auth_test` gives each pinned flight a room: a
+  refused path and a raw public key leave it unwritten, and an accepted
+  chain leaves the walk's count. `bin/webpki_session_test` runs
+  `test_peer_certificate_report`: each session field that refuses the
+  report. `bin/webpki_loop_tcp_nonblocking` runs
+  `test/webpki_loop_peer_chain.h`: whole handshakes against this tree's
+  server, and the init refusals. The `peer_chain` harness proves the
+  three calls over any list, room and session (docs/verification.md).
+- **Violation.** A PR reports before the session is connected, reports
+  for a session that read no certificate, copies before the path
+  verified or past it, or lets a room be too short.
+  `inv82-peer-chain-reported-before-connected`,
+  `inv82-peer-chain-reported-for-a-resumed-session` and
+  `inv82-peer-chain-reported-for-a-raw-public-key` fail
+  `bin/webpki_session_test`.
+  `inv82-peer-chain-copied-before-the-path-verified`,
+  `inv82-peer-chain-copies-an-entry-past-the-path` and
+  `inv82-peer-chain-kept-for-a-raw-public-key` fail
+  `bin/webpki_auth_test`. `inv82-peer-chain-index-at-the-count`,
+  `inv82-peer-chain-count-left-after-a-refusal` and
+  `inv82-peer-chain-certificate-of-no-byte` fail
+  `bin/webpki_chain_test`.
+  `inv82-peer-chain-room-shorter-than-a-message`,
+  `inv82-peer-chain-length-without-a-room` and
+  `inv82-peer-chain-server-takes-a-room` fail
+  `bin/webpki_loop_tcp_nonblocking`.
+  `inv82-peer-chain-entry-extensions-not-passed-over` reads an entry's
+  extensions as the next entry. The verifier refuses an entry with
+  extensions, so no test fails, and the `peer_chain` harness does.
+- See [decisions: Engineering](decisions.md#engineering), entry 256.
+
 ## Timing
 
 ### INV-16 — constant time where secrets flow

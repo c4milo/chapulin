@@ -1,0 +1,10 @@
+invariant: INV-82
+file: src/handshake_auth.c
+catches: webpki_auth_test
+reason: The session runs the copy for a raw public key, which is no
+  certificate and has no path.
+
+--- old
+    if (cfg->peer_chain == NULL || h->t->server_cert_type != CH_CERT_TYPE_X509) {
+--- new
+    if (cfg->peer_chain == NULL) {

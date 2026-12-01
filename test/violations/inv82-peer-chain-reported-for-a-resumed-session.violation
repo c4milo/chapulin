@@ -1,0 +1,11 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: webpki_session_test
+reason: A session that a PSK authenticated answers from its room. It read no
+  certificate, so the room holds what an earlier session or the caller
+  left there.
+
+--- old
+    return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED && p->psk_selected == 0 &&
+--- new
+    return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED &&

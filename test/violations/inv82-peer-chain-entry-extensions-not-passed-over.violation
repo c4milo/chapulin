@@ -1,0 +1,11 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: proof/prove-one.sh peer_chain
+reason: The copy does not pass over an entry's extensions, so it reads them as
+  the next entry's length. The verifier refuses an entry with
+  extensions, so no test gives the copy one, and the harness does.
+
+--- old
+    rb_skip(list, extensions_len);
+--- new
+    (void)extensions_len;

@@ -1,0 +1,11 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: webpki_chain_test
+reason: The reader gives the certificate at the room's count, one past the
+  path. Where bytes follow the path, the caller reads them as a
+  certificate the session verified.
+
+--- old
+    if (r.err || index >= count) {
+--- new
+    if (r.err || index > count) {

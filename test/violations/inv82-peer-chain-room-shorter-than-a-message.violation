@@ -1,0 +1,11 @@
+invariant: INV-82
+file: src/webpki_cfg.c
+catches: webpki_loop_tcp_nonblocking
+reason: A configuration passes with a room shorter than cfg.buf. A
+  Certificate message that the session takes may then not fit the room,
+  and the handshake fails after the path verified.
+
+--- old
+    return cfg->peer_chain_cap >= cfg->buf_len;
+--- new
+    return cfg->peer_chain_cap != 0;

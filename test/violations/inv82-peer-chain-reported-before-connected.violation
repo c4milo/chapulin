@@ -1,0 +1,11 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: webpki_session_test
+reason: A session that is not connected answers ch_peer_certificate from its
+  room. A caller then reads certificates of a server whose
+  CertificateVerify and Finished the session did not verify.
+
+--- old
+    return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED && p->psk_selected == 0 &&
+--- new
+    return p->cfg.peer_chain != NULL && p->psk_selected == 0 &&

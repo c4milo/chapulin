@@ -1,0 +1,20 @@
+invariant: INV-82
+file: src/handshake_auth.c
+catches: webpki_auth_test
+reason: The session copies the server's first entry before it verified the
+  path. A chain that it refuses is then in the caller's room.
+
+--- old
+    rc = webpki_server_key(h, list, list_len);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    rc = keep_server_path(h, list, list_len);
+--- new
+    h->leaf.path_entries = 1;
+    (void)keep_server_path(h, list, list_len);
+    rc = webpki_server_key(h, list, list_len);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    rc = CH_OK;

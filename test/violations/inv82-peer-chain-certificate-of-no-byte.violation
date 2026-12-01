@@ -1,0 +1,12 @@
+invariant: INV-82
+file: src/peer_chain.c
+catches: webpki_chain_test
+reason: The reader gives a certificate of no byte. peer_chain_keep writes
+  none, so such a room is not the session's.
+
+--- old
+        if (r.err || bytes == NULL || len == 0) {
+            return CH_EINVAL;
+--- new
+        if (r.err || bytes == NULL) {
+            return CH_EINVAL;
