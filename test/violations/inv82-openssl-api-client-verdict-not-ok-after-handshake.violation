@@ -6,8 +6,7 @@ reason: A client whose handshake verified the server keeps the failure
   connection.
 
 --- old
-    if (s->role == SSL_ROLE_CLIENT) {
-        s->verify_result = X509_V_OK;
+    s->verify_result = X509_V_OK;
+    return verify_accepts(s) ? 1 : -1;
 --- new
-    if (0) {
-        s->verify_result = X509_V_OK;
+    return verify_accepts(s) ? 1 : -1;

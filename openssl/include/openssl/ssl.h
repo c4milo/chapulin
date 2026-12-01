@@ -143,9 +143,9 @@ int SSL_is_server(const SSL *s);
 // chose a fatal alert, that alert written to the write BIO.
 //
 // The first call checks the configuration, and refuses before a byte is
-// sent what ssl_ctx.h lists: a client that does not verify, a callback,
-// a server that asks for a client certificate, no version left, a client
-// with no roots or no name, and a server with no identity.
+// sent what ssl_ctx.h lists: a server that asks for a client
+// certificate, no version left, a client with no roots or no name, and a
+// server with no identity.
 int SSL_connect(SSL *ssl);
 int SSL_accept(SSL *ssl);
 int SSL_do_handshake(SSL *s);

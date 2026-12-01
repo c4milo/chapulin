@@ -21,8 +21,9 @@ int transport_fill(SSL *s);
 int transport_queue(SSL *s, const uint8_t *bytes, size_t len);
 
 // Marks s failed for the reason an SSL_R_ value names, with detail for
-// the error line, and returns 0 (ssl_failure.c). The session has sent
-// nothing for this failure.
+// the error line, and returns 0 (ssl_failure.c). It moves no byte: a
+// refusal on entry has sent nothing, and a caller that fails a connected
+// session sends that session's alert first.
 int failure_refuse(SSL *s, int reason, const char *detail);
 // Marks s failed after chapulin's call returned rc and left the session
 // dead: it queues the error the alerts name, and writes a client's
@@ -43,5 +44,16 @@ int handshake_run(SSL *s);
 
 // Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
 void session_on_ticket(void *io, const ch_ticket *ticket);
+
+// Tells the verify callback of client s, where it has one, that chapulin
+// refused the server, with s->verify_result as the error (ssl_verify.c).
+// The callback's answer changes nothing.
+void verify_report(SSL *s);
+// Tells the verify callback of client s, where it has one, that chapulin
+// verified the server. Returns 1 when s has no callback or the callback
+// answers other than 0. For a 0 it fails the connected session with a
+// fatal alert, writes the callback's verdict, marks s failed and returns
+// 0.
+int verify_accepts(SSL *s);
 
 #endif

@@ -53,16 +53,19 @@ static int feed(SSL *s) {
 
 // The handshake is complete: chapulin gave the handshake buffer back
 // wiped, and a client's session verified the server's chain and name.
+// A client's verify callback hears that verdict here, and may refuse the
+// server. Returns 1, or -1 after such a refusal.
 static int complete(SSL *s) {
     OPENSSL_free(s->handshake);
     s->handshake = NULL;
     s->phase = SSL_PHASE_CONNECTED;
     s->report = ch_tcp_tls(&s->session);
     s->want = SSL_NOTHING;
-    if (s->role == SSL_ROLE_CLIENT) {
-        s->verify_result = X509_V_OK;
+    if (s->role != SSL_ROLE_CLIENT) {
+        return 1;
     }
-    return 1;
+    s->verify_result = X509_V_OK;
+    return verify_accepts(s) ? 1 : -1;
 }
 
 // The session failed with rc. Its alert is in the output or staged, and

@@ -28,11 +28,6 @@ static void expect_client_refusal(test_pair *pair, int reason) {
 
 static void test_client_must_verify(void) {
     test_pair pair = {0};
-    // SSL_VERIFY_NONE, the mode of a new context, is no client chapulin has.
-    start_pair(&pair, "chain.pem", "key.pem");
-    SSL_set_verify(pair.client, SSL_VERIFY_NONE, NULL);
-    expect_client_refusal(&pair, SSL_R_CERTIFICATE_VERIFY_FAILED);
-    free_pair(&pair);
     // A context with no root verifies nothing.
     pair.client_ctx = SSL_CTX_new(TLS_client_method());
     SSL_CTX_set_verify(pair.client_ctx, SSL_VERIFY_PEER, NULL);
@@ -48,18 +43,8 @@ static void test_client_must_verify(void) {
     free_pair(&pair);
 }
 
-static int verify_callback(int preverify_ok, X509_STORE_CTX *x509_ctx) {
-    (void)x509_ctx;
-    return preverify_ok;
-}
-
 static void test_client_settings_refused(void) {
     test_pair pair = {0};
-    // A callback could not refuse a chain, so the layer refuses the callback.
-    start_pair(&pair, "chain.pem", "key.pem");
-    SSL_set_verify(pair.client, SSL_VERIFY_PEER, verify_callback);
-    expect_client_refusal(&pair, SSL_R_INVALID_CONFIG);
-    free_pair(&pair);
     // Two different names: chapulin sends the name it verifies.
     start_pair(&pair, "chain.pem", "key.pem");
     CHECK(SSL_set_tlsext_host_name(pair.client, "other.example.test") == 1);

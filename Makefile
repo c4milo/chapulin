@@ -3116,11 +3116,12 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
-                    openssl/ssl_write.c openssl/trust_roots.c
+                    openssl/ssl_verify.c openssl/ssl_write.c openssl/trust_roots.c
 OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
 OPENSSL_API_TEST_C := test/openssl_api_test.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_basics_tests.h \
-                     test/openssl_api_connect_tests.h test/openssl_api_refusal_tests.h
+                     test/openssl_api_connect_tests.h test/openssl_api_refusal_tests.h \
+                     test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
 OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a

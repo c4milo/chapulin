@@ -145,20 +145,29 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 #define SSL_CTX_clear_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_CLEAR_MODE, (op), NULL)
 #define SSL_CTX_get_mode(ctx) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, 0, NULL)
 
-// Verification. SSL_VERIFY_PEER on a client makes it check the server's
-// chain against the context's roots and the server's name.
+// Verification. A client checks the server's chain against the
+// context's roots, and the server's name, in every handshake.
 //
 // The layer differs from OpenSSL here, and each difference refuses
 // where OpenSSL would go on (docs/openssl.md, "Verification"):
-//  - A client always verifies. chapulin has no client that does not, so
-//    a client with SSL_VERIFY_NONE, which is the mode of a new context,
-//    fails SSL_connect before it sends a byte.
-//  - A callback is never called: chapulin gives no certificate to judge.
-//    A client or a server with a callback that is not NULL fails its
-//    handshake before it sends a byte, because a callback that would
-//    have refused a chain cannot refuse it.
+//  - A client verifies under every mode. chapulin has no client that
+//    does not, so SSL_VERIFY_NONE, which is the mode of a new context,
+//    changes no verdict: a chain or a name that does not verify fails
+//    the handshake, and a client with no root or no name fails
+//    SSL_connect before it sends a byte.
+//  - A client's callback hears one verdict, chapulin's, in one call, and
+//    can only refuse. For a server that chapulin verified,
+//    preverify_ok is 1 and the error is X509_V_OK. A callback that
+//    answers 0 fails the connection: the client sends the fatal alert
+//    certificate_unknown, and SSL_get_verify_result gives the error the
+//    callback set, or X509_V_ERR_UNSPECIFIED. For a server that chapulin
+//    refused, preverify_ok is 0, the error is the verdict, and the
+//    answer changes nothing: the session is dead before the call.
+//    chapulin gives no certificate, so x509_ctx holds the error alone
+//    (x509_vfy.h).
 //  - A server asks for no client certificate. A server with
-//    SSL_VERIFY_PEER fails SSL_accept before it reads a byte.
+//    SSL_VERIFY_PEER fails SSL_accept before it reads a byte, and a
+//    server's callback is never called.
 #define SSL_VERIFY_NONE 0x00
 #define SSL_VERIFY_PEER 0x01
 #define SSL_VERIFY_FAIL_IF_NO_PEER_CERT 0x02
