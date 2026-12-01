@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_sequence_open takes a SEQUENCE with bytes after it. A value
+  of a subjectAltName extension is then read with bytes that no name
+  covers.
+
+--- old
+    if (!read_content(&r, TAG_SEQUENCE, &c) || rb_left(&r) != 0 || !rest_of(&c, &opened)) {
+--- new
+    if (!read_content(&r, TAG_SEQUENCE, &c) || !rest_of(&c, &opened)) {

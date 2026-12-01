@@ -1,0 +1,18 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader writes the caller's fields as it reads, so a refusal
+  leaves the fields of a certificate that it did not take.
+
+--- old
+    ch_x509_fields read;
+    if (!read_certificate(der, der_len, &read)) {
+        return CH_EPROTO;
+    }
+    *fields = read;
+    return CH_OK;
+--- new
+    if (!read_certificate(der, der_len, fields)) {
+        return CH_EPROTO;
+    }
+    return CH_OK;

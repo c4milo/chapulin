@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: A list reader takes a list of bytes with no pointer, and reads from
+  NULL.
+
+--- old
+    return rest != NULL && (rest->bytes != NULL || rest->len == 0);
+--- new
+    return rest != NULL;

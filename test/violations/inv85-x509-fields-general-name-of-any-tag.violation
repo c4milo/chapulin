@@ -1,0 +1,17 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_general_name_next takes a name of any tag. A caller that
+  matches on the nine tags then walks past bytes that are no
+  GeneralName.
+
+--- old
+    if (!read_any(&r, &read.tag, &read.value) || !general_name_tag_ok(read.tag)) {
+        return CH_EPROTO;
+    }
+    *name = read;
+--- new
+    if (!read_any(&r, &read.tag, &read.value) || (!general_name_tag_ok(read.tag) && read.tag == 0)) {
+        return CH_EPROTO;
+    }
+    *name = read;

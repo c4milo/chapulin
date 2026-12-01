@@ -98,10 +98,12 @@ Home: github.com/c4milo.
   modes. They are also the chain verifier in webpki.[ch] with its pieces
   under TRUST=webpki, and x509_pem.[ch] under a server role and
   TRUST=webpki. They are also x509_end_point.c under SCRAM=on, which
-  reads a certificate's signatureAlgorithm alone. x509_pem.[ch] reads the
+  reads a certificate's signatureAlgorithm alone, and x509_fields.c under
+  X509_FIELDS=on, which gives a caller the ranges of a certificate's
+  fields. x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
-  x509_pem.[ch] and x509_end_point.c return no verdict, and no session
-  calls them. Pinned mode hashes the certificate into the
+  x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
+  and no session calls them. Pinned mode hashes the certificate into the
   transcript and never reads it. No RFC 7250
   raw-public-key certificate types outside TRUST=webpki (below), no
   0-RTT, no compression, no renegotiation-era anything. Within a mode the client offers exactly one
@@ -556,6 +558,13 @@ Home: github.com/c4milo.
   each under the caller's `ch_cfg.cpu` bits through the `_cpu` entries a
   session's hashes run. Its names differ from SCRAM=on's, so one object
   holds both. No session calls them, and each carries the transport in
+  its symbol name.
+  An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
+  259): six readers of a certificate that `ch_peer_certificate` gave.
+  `ch_x509_fields_read` gives each field as a range inside the caller's
+  bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, and four
+  calls each take one item off a list. They read through `x509_der.c` and
+  judge nothing. No session calls them, and each carries the transport in
   its symbol name.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),

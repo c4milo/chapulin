@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader takes a serial with a first byte its value does not need.
+  DER has one encoding for an INTEGER, so two certificates' bytes then
+  give one serial.
+
+--- old
+    return content->bytes != NULL && integer_is_shortest(content->bytes, len);
+--- new
+    return content->bytes != NULL && (integer_is_shortest(content->bytes, len) || len > 1);

@@ -92,8 +92,8 @@ configuration, and gives one module `chapulin` (docs/decisions.md 245).
 Its `tcp` is the API over the first object, and its `quic` the API over
 the second: `chapulin.tcp.tcp.Client` is a record session, and
 `chapulin.quic.quic.Client` a QUIC session. `EXPORTER`, `TX_RECORD`,
-`DNSSEC`, `JWS`, `SCRAM` and `HASH` reach the tcp-nonblocking object
-alone, so a program calls `chapulin.tcp.hash`.
+`DNSSEC`, `JWS`, `SCRAM`, `HASH` and `X509_FIELDS` reach the
+tcp-nonblocking object alone, so a program calls `chapulin.tcp.hash`.
 
 ```zig
 const chapulin = b.dependency("chapulin", .{ .target = target, .RAND = .session, .TRANSPORT = .nonblocking, .ROLE = .both, .TRUST = .webpki, .SUITE = .aesgcm, .EXPORTER = .on });
@@ -174,6 +174,7 @@ for a `@compileError` declaration too.
 | `jws.Algorithm`, `jws.VerifyOptions`, `jws.verify`, `jws.base64url_encode`, `jws.base64url_decode`, `jws.base64url_len`, `jws.base64url_decoded_len_max` | `jws.h`'s three calls and two length macros (JWS=on) |
 | `scram.sha256`, `scram.hmac_sha256`, `scram.pbkdf2_hmac_sha256`, `scram.timing_safe_eql`, `scram.base64_encode`, `scram.base64_decode`, `scram.tls_server_end_point` | `scram.h`'s seven calls (SCRAM=on); `timing_safe_eql` is `ch_ct_compare` as a bool |
 | `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 24 calls (HASH=on) |
+| `x509.Fields`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag` | `x509_fields.h`'s six calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
 | a record session's `key_update` | never: the name is reserved |
@@ -564,6 +565,39 @@ var prk: [hash.sha256_len]u8 = undefined;
 try hash.hkdf_extract(cpu, &prk, &.{ .algorithm = .sha256, .salt = salt, .ikm = secret });
 var key: [32]u8 = undefined;
 try hash.hkdf_expand(cpu, &key, &.{ .algorithm = .sha256, .prk = &prk, .info = "key" });
+```
+
+### A certificate's fields
+
+An object built with `X509_FIELDS=on` gives `chapulin.x509`
+(`x509_fields.h`, docs/decisions.md 259). Its calls find the fields of a
+certificate in DER, and return no verdict about it. Each slice they give
+lies in the bytes the caller passed.
+
+- `Fields.read(der)` gives the fields: `version`, `serial`, `issuer`,
+  `subject`, `not_before`, `not_after`, `public_key_info`, `extensions`,
+  `signature_algorithm`, `signature_parameters`, `signature` and `tbs`.
+- `Name.open(fields.subject)` opens a Name. Its `next()` gives the
+  `Attributes` of one RelativeDistinguishedName, whose `next()` gives one
+  `Attribute`: `type`, `value_tag` and `value`.
+- `fields.extensions.next()` gives one `Extension`: `id`, `critical` and
+  `value`.
+- `GeneralNames.open(extension.value)` opens the value of a
+  subjectAltName. Its `next()` gives one `GeneralName`: a `tag`, such as
+  `.dns` or `.ip`, and a `value`.
+
+Each `next()` answers null at the end of its list, and `error.Proto` for
+bytes that are not an item. `read` and `open` answer `error.Proto` for
+bytes that are not canonical DER.
+
+```zig
+const x509 = chapulin.x509;
+const fields = try x509.Fields.read(der);
+var name = try x509.Name.open(fields.subject);
+while (try name.next()) |set| {
+    var attributes = set;
+    while (try attributes.next()) |attribute| use(attribute.type, attribute.value);
+}
 ```
 
 ### Codes and reports
