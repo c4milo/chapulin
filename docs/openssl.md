@@ -78,7 +78,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 196 and 203 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 198 and 205 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -97,14 +97,16 @@ header states its calls' contracts. By group:
 ## Where the layer differs from OpenSSL
 
 chapulin has one profile, and the layer adds no rule to it. So some settings that OpenSSL
-honors, the layer cannot honor. The rule for each is decision 253's: the layer refuses, and no
-call succeeds while it checks less than OpenSSL would. Each refusal of a handshake comes before
-the connection sends a byte, and queues an error that names the setting.
+honors, the layer cannot honor. The rule for each is decision 253's: the layer refuses the
+setting, or checks more than the setting asks for. No call succeeds while it checks less than
+OpenSSL would. Each refusal of a handshake comes before the connection sends a byte, and queues
+an error that names the setting.
 
 | Setting | OpenSSL | The layer |
 | --- | --- | --- |
-| A client without `SSL_VERIFY_PEER`, the mode of a new context | Connects and verifies nothing | `SSL_connect` fails. chapulin has no client that does not verify. |
-| A verify callback | Calls it for each certificate | The handshake fails. chapulin gives no certificate to judge, so a callback could not refuse one. |
+| A client without `SSL_VERIFY_PEER`, the mode of a new context | Goes on after a chain that does not verify | Verifies all the same. chapulin has no client that does not verify, so a chain or a name that does not verify fails the handshake under every mode. |
+| A client's verify callback | Calls it for each certificate, and goes on where it answers 1 | Calls it once, with chapulin's verdict and no certificate. A 0 for a server that chapulin verified fails the connection. A 1 for a server that chapulin refused changes nothing. |
+| A server's verify callback | Calls it for a client's certificate | Never calls it. chapulin's server asks for no client certificate. |
 | A client with no root | Fails after the server's flight | `SSL_connect` fails before it sends a byte. |
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
@@ -158,7 +160,7 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 39 | 42 |
+| PostgreSQL 18.6, the server's TLS | 81 | 40 | 41 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 36 | 34 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 6 | 15 |
 | curl 8.23.0, the TLS backend | 243 | 62 | 181 |
@@ -176,8 +178,10 @@ that chapulin's core does not do, and no call of the layer can supply it:
   caller no certificate.
 - **A handshake that verification does not end.** curl sets `SSL_VERIFY_NONE` on every
   connection and reads `SSL_get_verify_result` after the handshake. libpq installs a verify
-  callback that returns its input. The layer refuses both today. `curl -k` and libpq's
-  `sslmode=require` also ask for no verification, which chapulin never gives.
+  callback that returns its input. The layer takes both, and chapulin verifies all the same
+  ("Verification" below). `curl -k` and libpq's `sslmode=require` ask for a server that no
+  check can refuse. chapulin has no such client, so those connections fail where the chain or
+  the name does not verify, or where the program loaded no root.
 - **A server's choice at the ClientHello.** PostgreSQL's server registers an ALPN callback on
   every connection, and refuses a client whose list holds no `postgresql`. Seastar registers
   one too. chapulin's server selects from a list that its caller gives before the handshake,
@@ -278,6 +282,26 @@ gives `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, and a client with no host 
 `X509_V_ERR_INVALID_CALL`.
 
 A program reads `X509_V_OK` or not. The other numbers serve its log line.
+
+The verify mode changes no verdict. chapulin verifies the chain and the name in every client
+handshake, under `SSL_VERIFY_NONE` too. So a program that sets `SSL_VERIFY_NONE` to reach a
+server whose chain does not verify gets a failed handshake, and a client with no root or no
+name still fails before it sends a byte.
+
+A client's verify callback hears chapulin's verdict, in one call for one handshake:
+
+- For a server that chapulin verified, `preverify_ok` is 1 and the error is `X509_V_OK`. The
+  call comes after the client's Finished is sent. A callback that answers 0 fails the
+  connection: the client sends the fatal alert certificate_unknown, and the handshake call
+  returns -1 with `SSL_R_CERTIFICATE_VERIFY_FAILED`. `SSL_get_verify_result` then gives the
+  error that the callback set, or `X509_V_ERR_UNSPECIFIED`.
+- For a server that chapulin refused, `preverify_ok` is 0 and the error is the verdict of the
+  table above. The session is dead before the call, so the answer changes nothing. Under
+  OpenSSL an answer of 1 there accepts the certificate.
+
+chapulin gives its caller no certificate. So the `X509_STORE_CTX` holds the error alone, and
+`X509_STORE_CTX_get_error` and `X509_STORE_CTX_set_error` are its two calls. A callback that
+reads a certificate or a depth fails to compile. A server's callback is never called.
 
 `SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
 `SSL_CERT_DIR` names. With neither, it reads the first of these that exists:

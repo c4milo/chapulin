@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: A verify callback never hears of a server that chapulin refused, so
+  a program that logs the error from its callback logs nothing for a
+  chain or a name that failed.
+
+--- old
+        s->verify_result = verdict;
+        verify_report(s);
+--- new
+        s->verify_result = verdict;

@@ -20907,11 +20907,23 @@ does nothing more.
       left out with OpenSSL's own `OPENSSL_NO_` macro. Its calls are not declared, so a
       program that needs one fails to compile. A call that most programs make stays, and
       fails at run time where chapulin cannot do what it asks. No call succeeds while the
-      layer checks less than OpenSSL would. A client without `SSL_VERIFY_PEER` expects a
-      handshake that no certificate can fail, and chapulin has none. So the layer refuses at
-      `SSL_connect`, before the connection sends a byte, and the error names the setting. A
-      verify callback fails the handshake the same way, since chapulin gives no certificate
-      to judge. docs/openssl.md lists each difference.
+      layer checks less than OpenSSL would. A server with `SSL_VERIFY_PEER` asks for a client
+      certificate, and chapulin's server asks for none. So the layer refuses at `SSL_accept`,
+      before the connection sends a byte, and the error names the setting. A ceiling under
+      TLS 1.3 fails the same way. docs/openssl.md lists each difference.
+    - **The verify mode and the verify callback (amended later on 2026-12-01).** This entry
+      first refused a client without `SSL_VERIFY_PEER`, and every verify callback, before a
+      byte was sent. curl sets `SSL_VERIFY_NONE` on each connection and judges
+      `SSL_get_verify_result` itself, and libpq sets a callback that returns its input. So
+      two of the programs below could never connect. The layer now takes both, and neither
+      lets a connection check less. chapulin verifies the chain and the name under every
+      mode. A client's callback hears chapulin's one verdict in one call: it can refuse a
+      server that chapulin verified, and it cannot accept one that chapulin refused. It gets
+      no certificate, and the layer declares no call that reads one, so a callback that
+      judges a certificate fails to compile. A program that sets `SSL_VERIFY_NONE` to reach
+      a server whose chain does not verify gets a failed handshake. Camilo has not ruled on
+      this amendment. It reverses the first form of this entry and stays inside the rule of
+      the bullet above.
     - **Input and output.** chapulin does none, so the layer does it, through BIOs: a socket
       BIO over the program's descriptor, a memory BIO, a BIO pair, and a kind that the
       program writes with `BIO_meth_new`. `SSL_read` copies each record's plaintext once,
@@ -20936,7 +20948,7 @@ does nothing more.
       that the targets are OpenSSL's demos, and then PostgreSQL, curl and Redpanda.
       `test/openssl-api-programs.sh` counts the OpenSSL functions each one names, at a pinned
       commit. PostgreSQL 18.6 names 81 in its server's TLS file and 70 in libpq's, and the
-      layer has 39 and 36 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
+      layer has 40 and 36 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
       has 62. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
       the three builds against the layer yet. docs/openssl.md, "The programs it is built
       toward", lists what each asks of chapulin's core.
@@ -20945,7 +20957,8 @@ does nothing more.
       of the core. Each core change that a program needs waits for Camilo: a call that gives
       the caller the server's certificate, a choice at the ClientHello for a server, client
       certificates, and a client that does not verify. The order is PostgreSQL's server,
-      libpq, curl, then Redpanda, by how much each one lacks.
+      libpq, curl, then Redpanda, by how much each one lacks. The first step in the layer
+      alone is the amendment above, of the verify mode and the verify callback.
     - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
       OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
       the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
@@ -20955,12 +20968,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      640 and 641 checks under a counting allocator, then the archive's names against each
+      777 and 778 checks under a counting allocator, then the archive's names against each
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 46 mutants.
-      `test/openssl-api-check.sh` CAUGHT 45. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 49 mutants.
+      `test/openssl-api-check.sh` CAUGHT 48. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -20976,9 +20989,10 @@ does nothing more.
       But no build can name a bound for `SSL_CTX_new` and `SSL_new`, and OpenSSL already
       gives a program the call that picks its allocator.
     - **Calls that succeed where chapulin cannot do what they ask.** A stub that returns 1
-      for `SSL_VERIFY_NONE`, a verify callback or a TLS 1.2 ceiling lets every program
-      compile and run. That program then holds a false belief about what its connection
-      checks.
+      for a TLS 1.2 ceiling, or that keeps a verify callback and never calls it, lets every
+      program compile and run. That program then believes that its connection checks more
+      than it does. `SSL_VERIFY_NONE` is the one such setting that the layer takes, because
+      the connection then checks more than the program asked for (the amendment above).
     - **Binary compatibility.** A `libssl.so` that a built program loads needs OpenSSL's
       struct layouts, its symbol versions and libcrypto's calls beneath it. The layer has
       none of the three.

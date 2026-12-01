@@ -51,11 +51,6 @@ static int common_settings_ok(SSL *s) {
         return failure_refuse(s, SSL_R_NO_PROTOCOLS_AVAILABLE,
                               "TLS 1.3 is the one version, and the settings leave it out");
     }
-    if (s->verify_callback != NULL) {
-        return failure_refuse(s, SSL_R_INVALID_CONFIG,
-                              "a verify callback is set: chapulin gives it no certificate to "
-                              "judge, so it could not refuse one");
-    }
     return 1;
 }
 
@@ -79,16 +74,14 @@ static const char *client_name(SSL *s) {
     return has_verify_name ? s->verify_name : s->server_name;
 }
 
+// A client verifies under every verify mode, SSL_VERIFY_NONE too, so it
+// needs a root under every mode (openssl/ssl_ctx.h, "Verification").
 static int client_settings_ok(SSL *s) {
-    if (!(s->verify_mode & SSL_VERIFY_PEER)) {
-        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "a client always verifies: set SSL_VERIFY_PEER, the roots and the "
-                              "host name");
-    }
     if (s->ctx->roots.count == 0) {
         s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
         return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "the context trusts no root: call SSL_CTX_load_verify_locations or "
+                              "the context trusts no root, and a client verifies under every "
+                              "verify mode: call SSL_CTX_load_verify_locations or "
                               "SSL_CTX_set_default_verify_paths");
     }
     return 1;

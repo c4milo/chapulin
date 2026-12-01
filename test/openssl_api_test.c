@@ -10,6 +10,7 @@
 #include "openssl_api_basics_tests.h"
 #include "openssl_api_connect_tests.h"
 #include "openssl_api_refusal_tests.h"
+#include "openssl_api_verify_tests.h"
 
 // Every allocation of the layer goes through the calls a program names.
 static size_t blocks_live;
@@ -45,6 +46,7 @@ int main(int argc, char **argv) {
     run_basics_tests();
     run_connect_tests();
     run_refusal_tests();
+    run_verify_tests();
     // The calls stay once the layer has allocated, and every block came back.
     CHECK(CRYPTO_set_mem_functions(NULL, NULL, NULL) == 0);
     CHECK(blocks_live == 0);

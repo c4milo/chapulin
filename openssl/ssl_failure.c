@@ -154,9 +154,11 @@ int failure_record(SSL *s, int rc) {
         ERRQ_PUT(ERR_LIB_SSL, reason_of_result(s, rc), ch_result_text(rc));
     }
     // A client whose handshake failed holds a failed verdict already. The
-    // alert names a nearer one where it judges the server's certificate.
+    // alert names a nearer one where it judges the server's certificate,
+    // and the client's verify callback hears that one.
     if (s->role == SSL_ROLE_CLIENT && verdict != 0) {
         s->verify_result = verdict;
+        verify_report(s);
     }
     (void)mark_failed(s);
     return -1;

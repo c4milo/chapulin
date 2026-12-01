@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A handshake completes under a verify callback that the layer never
+  calls. A program whose callback refuses a server then accepts every
+  server that chapulin accepts.
+
+--- old
+    return verify_accepts(s) ? 1 : -1;
+--- new
+    return 1;

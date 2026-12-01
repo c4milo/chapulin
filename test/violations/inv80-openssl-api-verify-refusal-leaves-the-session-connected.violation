@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: A client whose callback refused the server keeps chapulin's session
+  connected, with its keys, and sends no alert. The server then waits
+  for data on a connection that the client gave up.
+
+--- old
+    fail_connected(s);
+    // The callback's own verdict, where it set one, as OpenSSL reports it.
+--- new
+    // The callback's own verdict, where it set one, as OpenSSL reports it.

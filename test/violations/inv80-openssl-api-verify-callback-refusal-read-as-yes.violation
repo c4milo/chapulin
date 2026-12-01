@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: A verify callback that answers 0 for a server that chapulin verified
+  is read as an acceptance, so the connection that the program refused
+  carries its data.
+
+--- old
+    if (s->verify_callback == NULL || s->verify_callback(1, &ctx) != 0) {
+--- new
+    if (s->verify_callback == NULL || s->verify_callback(1, &ctx) >= 0) {

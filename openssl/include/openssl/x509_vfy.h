@@ -38,6 +38,17 @@ extern "C" {
 // A short English text for a verdict: a constant string, never NULL.
 const char *X509_verify_cert_error_string(long n);
 
+// What a verify callback reads and writes (SSL_CTX_set_verify, ssl_ctx.h).
+// The layer makes one X509_STORE_CTX for one call of the callback, and
+// it holds the error alone: chapulin gives no certificate and no depth,
+// so the layer declares no call that reads one.
+//  - X509_STORE_CTX_get_error gives X509_V_OK for a server that chapulin
+//    verified, and the verdict for one it refused.
+//  - X509_STORE_CTX_set_error sets the verdict that
+//    SSL_get_verify_result gives after the callback answers 0.
+int X509_STORE_CTX_get_error(const X509_STORE_CTX *ctx);
+void X509_STORE_CTX_set_error(X509_STORE_CTX *ctx, int s);
+
 #ifdef __cplusplus
 }
 #endif
