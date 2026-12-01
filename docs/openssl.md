@@ -145,6 +145,54 @@ Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
 (`BIO_f_ssl`, `BIO_new_ssl_connect`), the group and signature lists, the key log callback, the
 info callback, `ex_data`, the session callbacks and `SSL_get_session`.
 
+## The programs it is built toward
+
+Camilo ruled on 2026-12-01 that the layer's targets are OpenSSL's own demo programs, and then
+PostgreSQL, curl and Redpanda. The demo programs build with no edit and run today. None of the
+other three builds against the layer yet. This section states how far each one is.
+
+`test/openssl-api-programs.sh` fetches each program at the commit `tools/toolchain.env` pins. It
+counts the OpenSSL functions that the program's sources name, and how many of them the layer
+has. The count is of names: no compiler read the sources, so a name under an `#ifdef` that a
+build leaves out still counts.
+
+| Program part | Functions it names | The layer has | The layer lacks |
+| --- | --- | --- | --- |
+| PostgreSQL 18.6, the server's TLS | 81 | 39 | 42 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 36 | 34 |
+| PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 6 | 15 |
+| curl 8.23.0, the TLS backend | 243 | 62 | 181 |
+| curl 8.23.0, hashes and NTLM | 13 | 0 | 13 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 61 | 67 |
+| Redpanda 26.2.2, Seastar's hashes | 11 | 0 | 11 |
+| Redpanda 26.2.2, its own sources | 71 | 12 | 59 |
+
+A name the layer lacks is the smaller part of the work. Each program also asks for something
+that chapulin's core does not do, and no call of the layer can supply it:
+
+- **The server's certificate.** libpq reads it after every handshake and fails the connection
+  without one. It matches the host name itself, from the certificate's names. curl does the
+  same, and Seastar reads the subject of a peer for Redpanda's principal. chapulin gives its
+  caller no certificate.
+- **A handshake that verification does not end.** curl sets `SSL_VERIFY_NONE` on every
+  connection and reads `SSL_get_verify_result` after the handshake. libpq installs a verify
+  callback that returns its input. The layer refuses both today. `curl -k` and libpq's
+  `sslmode=require` also ask for no verification, which chapulin never gives.
+- **A server's choice at the ClientHello.** PostgreSQL's server registers an ALPN callback on
+  every connection, and refuses a client whose list holds no `postgresql`. Seastar registers
+  one too. chapulin's server selects from a list that its caller gives before the handshake,
+  and calls nothing during it.
+- **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
+  client for a certificate. chapulin's server asks for none, and its client sends none.
+- **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
+  and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
+  HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
+  AES-CBC, and SHA-1 for DNSSEC alone.
+
+The order of work follows the table: PostgreSQL's server, then libpq, then curl, then Redpanda.
+PostgreSQL's server needs the fewest names and no certificate of a peer. Decision 256 holds
+the choices taken for this work, and which of them wait for a ruling.
+
 ## Memory
 
 chapulin's object allocates nothing, and that does not change. OpenSSL's API hands out objects,
