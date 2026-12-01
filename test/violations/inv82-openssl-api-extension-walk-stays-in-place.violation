@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: A walk over the extensions of one number starts at the place it
+  found last. A program that reads each subjectAltName then reads the
+  first one for ever.
+
+--- old
+    int first = idx != NULL && *idx >= 0 ? *idx + 1 : 0;
+--- new
+    int first = idx != NULL && *idx >= 0 ? *idx : 0;

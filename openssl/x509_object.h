@@ -80,6 +80,9 @@ int object_nid(const uint8_t *oid, size_t oid_len);
 typedef struct {
     atomic_int references;
     size_t count; // 1 or more
+    // The same certificates as a stack, for SSL_get_peer_cert_chain. It
+    // holds no reference of its own.
+    OPENSSL_STACK *stack;
     X509 *certificates[];
 } peer_chain;
 

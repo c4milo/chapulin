@@ -122,13 +122,15 @@ peer_chain *peer_chain_read(const ch_tls *report, int *failed) {
     }
     atomic_init(&chain->references, 1);
     chain->count = count;
+    chain->stack = OPENSSL_sk_new_null();
     for (size_t i = 0; i < count; i++) {
         const uint8_t *der = NULL;
         size_t der_len = 0;
         if (ch_peer_certificate(report, i, &der, &der_len) == CH_OK) {
             chain->certificates[i] = x509_from_der(der, der_len);
         }
-        if (chain->certificates[i] == NULL) {
+        if (chain->certificates[i] == NULL ||
+            OPENSSL_sk_push(chain->stack, chain->certificates[i]) == 0) {
             peer_chain_free(chain);
             return NULL;
         }
@@ -151,5 +153,6 @@ void peer_chain_free(peer_chain *chain) {
     for (size_t i = 0; i < chain->count; i++) {
         X509_free(chain->certificates[i]);
     }
+    OPENSSL_sk_free(chain->stack);
     OPENSSL_free(chain);
 }

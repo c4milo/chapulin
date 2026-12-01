@@ -300,6 +300,17 @@ X509 *SSL_get0_peer_certificate(const SSL *s);
 X509 *SSL_get1_peer_certificate(const SSL *s);
 #define SSL_get_peer_certificate SSL_get1_peer_certificate
 
+// The certificates of the path that chapulin verified for a client's
+// server, the leaf first: each one's signature and dates verified, up to
+// the one a root of the context signed. The root is not among them:
+// chapulin holds a root's name and key, and no certificate of it. So
+// SSL_get0_verified_chain is one entry shorter than OpenSSL's, and
+// SSL_get_peer_cert_chain lacks any certificate the server sent after
+// the path. Each returns the SSL's own stack, which the caller frees no
+// part of, or NULL where SSL_get0_peer_certificate returns NULL.
+STACK_OF(X509) * SSL_get_peer_cert_chain(const SSL *s);
+STACK_OF(X509) * SSL_get0_verified_chain(const SSL *s);
+
 #ifdef __cplusplus
 }
 #endif

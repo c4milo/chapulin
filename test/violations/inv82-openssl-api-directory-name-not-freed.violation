@@ -1,0 +1,17 @@
+invariant: INV-82
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: GENERAL_NAME_free frees a directory name's block and not the name
+  it holds. Each certificate a program reads then leaks one block.
+
+--- old
+    OPENSSL_free(block->directory);
+    OPENSSL_free(block);
+}
+
+// Frees one item
+--- new
+    OPENSSL_free(block);
+}
+
+// Frees one item

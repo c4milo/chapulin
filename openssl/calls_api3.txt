@@ -104,6 +104,8 @@ EVP_sha224
 EVP_sha256
 EVP_sha384
 EVP_sha512
+GENERAL_NAMES_free
+GENERAL_NAME_free
 HMAC_CTX_free
 HMAC_CTX_new
 HMAC_Final
@@ -117,6 +119,13 @@ OPENSSL_cleanse
 OPENSSL_cleanup
 OPENSSL_init_crypto
 OPENSSL_init_ssl
+OPENSSL_sk_free
+OPENSSL_sk_new_null
+OPENSSL_sk_num
+OPENSSL_sk_pop_free
+OPENSSL_sk_push
+OPENSSL_sk_set_thunks
+OPENSSL_sk_value
 OPENSSL_version_major
 OPENSSL_version_minor
 OPENSSL_version_patch
@@ -171,6 +180,7 @@ SSL_free
 SSL_get0_alpn_selected
 SSL_get0_peer_certificate
 SSL_get0_peername
+SSL_get0_verified_chain
 SSL_get1_peer_certificate
 SSL_get1_session
 SSL_get_SSL_CTX
@@ -178,6 +188,7 @@ SSL_get_current_cipher
 SSL_get_error
 SSL_get_fd
 SSL_get_options
+SSL_get_peer_cert_chain
 SSL_get_rbio
 SSL_get_rfd
 SSL_get_servername
@@ -233,6 +244,7 @@ X509_STORE_CTX_get_error
 X509_STORE_CTX_set_error
 X509_digest
 X509_free
+X509_get_ext_d2i
 X509_get_issuer_name
 X509_get_signature_info
 X509_get_signature_nid

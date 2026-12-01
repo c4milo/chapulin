@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: A name's block is given without the name's bytes. A program then
+  matches its host name against bytes of zero.
+
+--- old
+    if (read->value.len != 0) {
+        memcpy(block->bytes, read->value.bytes, read->value.len);
+    }
+--- new
+    if (read->value.len == 0) {
+        memcpy(block->bytes, read->value.bytes, read->value.len);
+    }

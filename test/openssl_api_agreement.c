@@ -26,6 +26,7 @@
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509v3.h>
 
 // Three definitions the layer's headers hold a second time, which C
 // takes as redefinitions even when they are equal: two inline functions
@@ -78,8 +79,56 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #include <layer_openssl/hmac.h>
 #undef OPENSSL_X509_VFY_H
 #include <layer_openssl/x509_vfy.h>
+// SKM_DEFINE_STACK_OF_INTERNAL defines inline functions for each stack
+// type, and the layer's headers define them a second time for the two
+// types they declare. Each reads under another name in this pass. The
+// sk_ macros that name them are compared as written, before any
+// expansion.
+#define sk_X509_freefunc_thunk layer_sk_X509_freefunc_thunk
+#define sk_X509_cmpfunc_thunk layer_sk_X509_cmpfunc_thunk
+#define ossl_check_X509_type layer_ossl_check_X509_type
+#define ossl_check_const_X509_sk_type layer_ossl_check_const_X509_sk_type
+#define ossl_check_X509_sk_type layer_ossl_check_X509_sk_type
+#define ossl_check_X509_compfunc_type layer_ossl_check_X509_compfunc_type
+#define ossl_check_X509_copyfunc_type layer_ossl_check_X509_copyfunc_type
+#define ossl_check_X509_freefunc_type layer_ossl_check_X509_freefunc_type
+#define sk_GENERAL_NAME_freefunc_thunk layer_sk_GENERAL_NAME_freefunc_thunk
+#define sk_GENERAL_NAME_cmpfunc_thunk layer_sk_GENERAL_NAME_cmpfunc_thunk
+#define ossl_check_GENERAL_NAME_type layer_ossl_check_GENERAL_NAME_type
+#define ossl_check_const_GENERAL_NAME_sk_type layer_ossl_check_const_GENERAL_NAME_sk_type
+#define ossl_check_GENERAL_NAME_sk_type layer_ossl_check_GENERAL_NAME_sk_type
+#define ossl_check_GENERAL_NAME_compfunc_type layer_ossl_check_GENERAL_NAME_compfunc_type
+#define ossl_check_GENERAL_NAME_copyfunc_type layer_ossl_check_GENERAL_NAME_copyfunc_type
+#define ossl_check_GENERAL_NAME_freefunc_type layer_ossl_check_GENERAL_NAME_freefunc_type
+#undef OPENSSL_STACK_H
+#include <layer_openssl/stack.h>
+#undef OPENSSL_SAFESTACK_H
+#include <layer_openssl/safestack.h>
 #undef OPENSSL_X509_H
 #include <layer_openssl/x509.h>
+// The layer's three structs of a GENERAL_NAME read under other names in
+// this pass, and the asserts hold their members to OpenSSL's. The guard
+// the header defines keeps the layer's x509v3.h from reading it again.
+#define otherName_st layer_otherName_st
+#define EDIPartyName_st layer_EDIPartyName_st
+#define GENERAL_NAME_st layer_GENERAL_NAME_st
+#include <layer_openssl/chapulin_general_name.h>
+#undef otherName_st
+#undef EDIPartyName_st
+#undef GENERAL_NAME_st
+_Static_assert(sizeof(struct layer_GENERAL_NAME_st) == sizeof(GENERAL_NAME) &&
+                   offsetof(struct layer_GENERAL_NAME_st, type) == offsetof(GENERAL_NAME, type) &&
+                   offsetof(struct layer_GENERAL_NAME_st, d) == offsetof(GENERAL_NAME, d),
+               "the layer's GENERAL_NAME has OpenSSL's members at OpenSSL's places");
+_Static_assert(sizeof(struct layer_otherName_st) == sizeof(OTHERNAME) &&
+                   offsetof(struct layer_otherName_st, value) == offsetof(OTHERNAME, value),
+               "the layer's OTHERNAME has OpenSSL's members at OpenSSL's places");
+_Static_assert(sizeof(struct layer_EDIPartyName_st) == sizeof(EDIPARTYNAME) &&
+                   offsetof(struct layer_EDIPartyName_st, partyName) ==
+                       offsetof(EDIPARTYNAME, partyName),
+               "the layer's EDIPARTYNAME has OpenSSL's members at OpenSSL's places");
+#undef OPENSSL_X509V3_H
+#include <layer_openssl/x509v3.h>
 #undef OPENSSL_PROV_SSL_H
 #include <layer_openssl/prov_ssl.h>
 #undef OPENSSL_TLS1_H

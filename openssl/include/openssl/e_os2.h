@@ -15,4 +15,9 @@
 typedef ssize_t ossl_ssize_t;
 #define OSSL_SSIZE_MAX SSIZE_MAX
 
+// The two marks of an inline function in OpenSSL's headers
+// (openssl/safestack.h): the layer builds with gcc or clang, as C11.
+#define ossl_inline inline
+#define ossl_unused __attribute__((unused))
+
 #endif
