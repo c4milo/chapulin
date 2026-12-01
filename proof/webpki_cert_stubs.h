@@ -5,11 +5,12 @@
 // (webpki_time: 15 or 17 bytes, a packed date in range), webpki_read_spki
 // (webpki_spki: at most 550 bytes, the key inside them, one of three
 // algorithms) and webpki_read_extensions (webpki_ext: the arm's bits,
-// is_ca equal to the arm, path_len from -1 to 32767, san NULL or inside
-// the bytes consumed). Each stub may fail at any point, consuming any
-// prefix and setting err, as the real readers may. extensions_reads
-// counts the calls to the last one, which webpki_cert_key reads to show
-// the key reader never calls the extensions reader.
+// is_ca set for the issuer arm alone, path_len from -1 to 32767, san NULL
+// or inside the bytes consumed, and not NULL on a server's leaf). The arm
+// is any value: one that names no arm reads as a server's leaf (webpki.h). Each stub may fail at
+// any point, consuming any prefix and setting err, as the real readers may. extensions_reads counts
+// the calls to the last one, which webpki_cert_key reads to show the key reader never calls the
+// extensions reader.
 //
 // Shared by proof/webpki_cert_harness.c and proof/webpki_cert_key_harness.c,
 // each of which includes it after harness.h, buf.h, handshake_message.h and
@@ -94,12 +95,12 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
 
 static size_t extensions_reads;
 
-int webpki_read_extensions(rbuf *t, int is_ca, webpki_cert *out, uint8_t *alert) {
+int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     extensions_reads++;
     __CPROVER_assert(__CPROVER_w_ok(t, sizeof *t), "extensions stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "extensions stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "extensions stub: alert writable");
-    __CPROVER_assert(is_ca == 0 || is_ca == 1, "extensions stub: the arm is 0 or 1");
     out->seen = nondet_u8();
     out->is_ca = nondet_u8();
     out->path_len = nondet_int();
@@ -114,13 +115,19 @@ int webpki_read_extensions(rbuf *t, int is_ca, webpki_cert *out, uint8_t *alert)
     }
     size_t take = nondet_size_t();
     const uint8_t *start = consume(t, take);
-    uint8_t required = is_ca ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
-                             : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN);
+    uint8_t required =
+        (arm == WEBPKI_ARM_ISSUER ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
+         : arm == WEBPKI_ARM_CLIENT_LEAF
+             ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
+             : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
     __CPROVER_assume((out->seen & required) == required);
     out->is_ca = (uint8_t)is_ca;
     __CPROVER_assume(out->path_len >= -1 && out->path_len <= 32767);
     __CPROVER_assume(is_ca || out->path_len == -1);
-    if (!is_ca || (nondet_u8() & 1)) {
+    // A server's leaf always records its subjectAltName. An issuer and the
+    // leaf a client presents record one when they carry it.
+    int san_required = !is_ca && arm != WEBPKI_ARM_CLIENT_LEAF;
+    if (san_required || (nondet_u8() & 1)) {
         size_t san_off = nondet_size_t();
         size_t san_len = nondet_size_t();
         __CPROVER_assume(san_len <= take && san_off <= take - san_len);

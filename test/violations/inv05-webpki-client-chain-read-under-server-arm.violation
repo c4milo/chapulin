@@ -1,0 +1,16 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_loop_tcp_nonblocking
+reason: the walk over a client's chain reads its leaf under the arm of a
+  server's leaf, so a leaf that names id-kp-serverAuth and no
+  id-kp-clientAuth passes the profile, and the hostname match then runs
+  against no hostname. test/webpki_client_chain_tests.h requires the
+  walk to accept 16 corpus rows, and the webpki_client_chain harness
+  requires the client arm at the first certificate.
+
+--- old
+    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
+                              WEBPKI_ARM_CLIENT_LEAF, trust->cpu};
+--- new
+    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
+                              WEBPKI_ARM_SERVER_LEAF, trust->cpu};

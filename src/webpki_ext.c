@@ -29,8 +29,12 @@ static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
 static const uint8_t oid_name_constraints[] = {0x55, 0x1d, 0x1e};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
 
-// id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12), content octets.
+// id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12), content octets,
+// and id-kp-clientAuth, 1.3.6.1.5.5.7.3.2, which a client's leaf needs.
 static const uint8_t oid_server_auth[] = {0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01};
+static const uint8_t oid_client_auth[] = {0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02};
+_Static_assert(sizeof oid_server_auth == sizeof oid_client_auth,
+               "read_purpose compares a KeyPurposeId with either OID at one length");
 
 // cA TRUE: the one DER encoding of a BOOLEAN TRUE. A FALSE cA is the
 // DEFAULT, so DER leaves it absent (X.690 §11.5).
@@ -45,9 +49,21 @@ static const uint8_t ca_true[] = {TAG_BOOLEAN, 0x01, 0xff};
 // far past CH_WEBPKI_CHAIN_MAX.
 #define PATH_LEN_CONTENT_MAX 2
 
-// The bits webpki_read_extensions requires in out->seen, per arm.
+// The bits webpki_read_extensions requires in out->seen, per arm. A
+// client's leaf needs no subjectAltName: no hostname is matched against
+// it (docs/decisions.md 257).
 #define LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN)
+#define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
 #define ISSUER_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
+
+// The bits an arm requires. Any value but the two named ones reads as the
+// server's leaf, the arm that requires the most.
+static uint8_t required_bits(int arm) {
+    if (arm == WEBPKI_ARM_ISSUER) {
+        return ISSUER_REQUIRED;
+    }
+    return arm == WEBPKI_ARM_CLIENT_LEAF ? CLIENT_LEAF_REQUIRED : LEAF_REQUIRED;
+}
 
 static int bytes_are(const uint8_t *got, size_t n, const uint8_t *want, size_t want_n) {
     return n == want_n && ct_memeq(got, want, want_n) != 0;
@@ -78,11 +94,11 @@ static int off_profile(uint8_t *alert) {
     return CH_EPROTO;
 }
 
-// One KeyPurposeId: an OBJECT IDENTIFIER with content. Sets *server_auth
-// to 1 when it is id-kp-serverAuth, byte for byte, and leaves it alone
-// otherwise; no other OID is interpreted. Returns 1, or 0 on malformed
-// DER.
-static int read_purpose(rbuf *v, int *server_auth) {
+// One KeyPurposeId: an OBJECT IDENTIFIER with content. Sets *found to 1
+// when it is wanted, the purpose the arm needs, byte for byte, and leaves
+// it alone otherwise; no other OID is interpreted. Returns 1, or 0 on
+// malformed DER.
+static int read_purpose(rbuf *v, const uint8_t *wanted, int *found) {
     size_t oid_len = 0;
     if (!x509_read_header(v, TAG_OBJECT_IDENTIFIER, &oid_len) || oid_len == 0) {
         return 0;
@@ -91,17 +107,18 @@ static int read_purpose(rbuf *v, int *server_auth) {
     if (oid == NULL) {
         return 0;
     }
-    if (bytes_are(oid, oid_len, oid_server_auth, sizeof oid_server_auth)) {
-        *server_auth = 1;
+    if (bytes_are(oid, oid_len, wanted, sizeof oid_server_auth)) {
+        *found = 1;
     }
     return 1;
 }
 
 // ExtKeyUsageSyntax ::= SEQUENCE SIZE (1..MAX) OF KeyPurposeId, filling
-// the extnValue exactly. Sets *server_auth to 1 when one KeyPurposeId
-// is id-kp-serverAuth and to 0 otherwise. Returns 1, or 0 on malformed
-// DER.
-static int read_ext_key_usage(const uint8_t *value, size_t value_len, int *server_auth) {
+// the extnValue exactly. Sets *found to 1 when one KeyPurposeId is
+// wanted, id-kp-serverAuth or id-kp-clientAuth, and to 0 otherwise.
+// Returns 1, or 0 on malformed DER.
+static int read_ext_key_usage(const uint8_t *value, size_t value_len, const uint8_t *wanted,
+                              int *found) {
     rbuf v;
     rb_init(&v, value, value_len);
     size_t list_len = 0;
@@ -109,9 +126,9 @@ static int read_ext_key_usage(const uint8_t *value, size_t value_len, int *serve
         list_len != rb_left(&v)) {
         return 0;
     }
-    *server_auth = 0;
+    *found = 0;
     while (rb_left(&v) > 0) {
-        if (!read_purpose(&v, server_auth)) {
+        if (!read_purpose(&v, wanted, found)) {
             return 0;
         }
     }
@@ -191,13 +208,15 @@ static int judge_basic_constraints(const x509_extension *ext, int is_ca, webpki_
 // One recognized extension, its seen bit already recorded. keyUsage
 // needs the arm's bit and admits others beside it: an RSA leaf often
 // asserts keyEncipherment too, and an issuer cRLSign.
-// extendedKeyUsage needs id-kp-serverAuth on either arm: an issuer's
-// purposes bound what the certificates under it may be used for, so a
-// CA limited to S/MIME or clientAuth issues no TLS server certificate.
-// An issuer with no extendedKeyUsage is not limited and passes.
-// subjectAltName is recorded for webpki_match_san and not read here.
-static int judge_extension(const x509_extension *ext, uint8_t bit, int is_ca, webpki_cert *out,
+// extendedKeyUsage needs id-kp-serverAuth on a server's leaf and on an
+// issuer, and id-kp-clientAuth on a client's leaf. An issuer's purposes
+// bound what the certificates under it may be used for, so a CA limited
+// to S/MIME or clientAuth issues no TLS server certificate. An issuer
+// with no extendedKeyUsage is not limited and passes. subjectAltName is
+// recorded for webpki_match_san and not read here.
+static int judge_extension(const x509_extension *ext, uint8_t bit, int arm, webpki_cert *out,
                            uint8_t *alert) {
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     if (bit == WEBPKI_EXT_KEY_USAGE) {
         uint8_t required = is_ca ? KEY_USAGE_KEY_CERT_SIGN : KEY_USAGE_DIGITAL_SIGNATURE;
         // x509_read_keyusage answers one 0 for malformed DER and for a
@@ -206,15 +225,16 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int is_ca, we
                                                                         : off_profile(alert);
     }
     if (bit == WEBPKI_EXT_EXT_KEY_USAGE) {
-        int server_auth = 0;
-        if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {
+        int found = 0;
+        const uint8_t *wanted = arm == WEBPKI_ARM_CLIENT_LEAF ? oid_client_auth : oid_server_auth;
+        if (!read_ext_key_usage(ext->value, ext->value_len, wanted, &found)) {
             return CH_EPROTO;
         }
         // RFC 5280 §4.2.1.12: a certificate that carries the extension
         // is used only for a purpose it names. An issuer whose list lacks
         // id-kp-serverAuth issues no TLS server certificate this mode
         // accepts. anyExtendedKeyUsage is not admitted.
-        return server_auth ? CH_OK : off_profile(alert);
+        return found ? CH_OK : off_profile(alert);
     }
     if (bit == WEBPKI_EXT_BASIC_CONSTRAINTS) {
         return judge_basic_constraints(ext, is_ca, out, alert);
@@ -240,7 +260,7 @@ static int unread_extension_refused(const x509_extension *ext) {
 }
 
 // One Extension TLV of at most CH_WEBPKI_EXT_TLV_MAX bytes.
-static int read_one_extension(rbuf *list, int is_ca, webpki_cert *out, uint8_t *alert) {
+static int read_one_extension(rbuf *list, int arm, webpki_cert *out, uint8_t *alert) {
     x509_extension ext;
     if (!x509_read_extension(list, CH_WEBPKI_EXT_TLV_MAX, &ext)) {
         return CH_EPROTO;
@@ -254,10 +274,10 @@ static int read_one_extension(rbuf *list, int is_ca, webpki_cert *out, uint8_t *
         return off_profile(alert);
     }
     out->seen |= bit;
-    return judge_extension(&ext, bit, is_ca, out, alert);
+    return judge_extension(&ext, bit, arm, out, alert);
 }
 
-int webpki_read_extensions(rbuf *t, int is_ca, webpki_cert *out, uint8_t *alert) {
+int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
     out->seen = 0;
     out->is_ca = 0;
     out->path_len = -1;
@@ -284,12 +304,12 @@ int webpki_read_extensions(rbuf *t, int is_ca, webpki_cert *out, uint8_t *alert)
         if (ext_count > CH_WEBPKI_EXT_COUNT_MAX) {
             return CH_EPROTO; // a cap, so the caller's ALERT_BAD_CERTIFICATE (webpki.h)
         }
-        int rc = read_one_extension(&list, is_ca != 0, out, alert);
+        int rc = read_one_extension(&list, arm, out, alert);
         if (rc != CH_OK) {
             return rc;
         }
     }
-    uint8_t required = is_ca != 0 ? ISSUER_REQUIRED : LEAF_REQUIRED;
+    uint8_t required = required_bits(arm);
     if ((out->seen & required) != required) {
         return off_profile(alert);
     }

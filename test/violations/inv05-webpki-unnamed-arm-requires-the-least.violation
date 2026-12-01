@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: a value that names no arm requires the extensions of the leaf a
+  client presents, the arm that requires the least, so a caller that
+  passes a wrong value gets a leaf with no subjectAltName accepted.
+  webpki.h reads such a value as a server's leaf.
+  test/webpki_ext_client_mutants.h's test_unnamed_arm objects.
+
+--- old
+    return arm == WEBPKI_ARM_CLIENT_LEAF ? CLIENT_LEAF_REQUIRED : LEAF_REQUIRED;
+--- new
+    return arm == WEBPKI_ARM_SERVER_LEAF ? LEAF_REQUIRED : CLIENT_LEAF_REQUIRED;

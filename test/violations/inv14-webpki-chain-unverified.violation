@@ -11,5 +11,5 @@ reason: the walk runs out of certificates without an anchor verifying a
     *alert = ALERT_UNKNOWN_CA;
     return CH_EAUTH;
 --- new
-    copy_leaf_key(&leaf_key, out);
+    copy_leaf_key(&leaf->spki, out);
     return CH_OK;

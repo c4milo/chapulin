@@ -8,11 +8,9 @@ reason: the walk accepts an issuer whose extendedKeyUsage names clientAuth
   issuer, critical and not.
 
 --- old
-        int server_auth = 0;
-        if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {
+        int found = 0;
 --- new
-        int server_auth = 0;
+        int found = 0;
         if (is_ca) {
             return CH_OK;
         }
-        if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {

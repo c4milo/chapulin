@@ -1312,16 +1312,19 @@ def dispatch : List String → Option String
       | none => "0"
       | some (keyAlg, key) =>
         if Spec.WebpkiSigalg.verify a keyAlg key tbsB sigB then "1" else "0"
-  -- One certificate under an arm, 0 for the leaf and 1 for an issuer. The
+  -- One certificate under an arm, 0 for a server's leaf, 1 for an issuer and
+  -- 2 for the leaf a client presents (webpki.h's WEBPKI_ARM_ values). The
   -- reply lists every range as an offset and a length into the certificate,
   -- the dates, the SubjectPublicKeyInfo range, the key, the algorithm, the
   -- signature range, the subjectAltName range (`- 0` when absent), the
   -- webpki_cert.seen byte, cA and the pathLenConstraint (`-` when absent), so
   -- the C side's pointers are compared.
   | ["webpki_cert", arm, cert] => do
-    let isCa ← (match arm with | "0" => some false | "1" => some true | _ => none)
+    let (isCa, client) ← (match arm with
+      | "0" => some (false, false) | "1" => some (true, false) | "2" => some (false, true)
+      | _ => none)
     let b ← hexArg? cert
-    return match Spec.WebpkiCert.parseCertificate? isCa b with
+    return match Spec.WebpkiCert.parseCertificate? isCa client b with
       | none => "ERR webpki_cert reject"
       | some c =>
         let e := c.extensions
@@ -1350,6 +1353,17 @@ def dispatch : List String → Option String
       | .ok alg key path anchor =>
         let pinned := Spec.WebpkiPin.pathPinned pinList anchorList listB path anchor
         s!"ok {alg.name} {emit key} {path} {anchor} {if pinned then 1 else 0}"
+      | v => v.name
+  -- One CertificateEntry list a client sent, under a server's anchors
+  -- (webpki_verify_client_chain). The reply is the leaf key and the path the
+  -- walk reports on acceptance, and otherwise the name of the refusal.
+  | ["webpki_client_chain", now, anchors, list] => do
+    let n ← now.toNat?
+    let anchorList ← anchorsArg? anchors
+    let listB ← hexArg? list
+    let cfg : Spec.Webpki.Config := { anchors := anchorList, hostname := [], now := n }
+    return match Spec.Webpki.verifyClientChain cfg listB with
+      | .ok alg key path anchor => s!"ok {alg.name} {emit key} {path} {anchor}"
       | v => v.name
   -- One RFC 7250 raw public key list under SPKI pins. The reply is the key
   -- on acceptance and otherwise the name of the refusal, which is the pair

@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the leaf a client presents needs no extendedKeyUsage, so a
+  certificate that names no purpose authenticates a client, where the
+  profile requires id-kp-clientAuth (docs/decisions.md 257).
+  test/webpki_ext_client_mutants.h's leaf with the extension removed
+  objects.
+
+--- old
+#define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
+--- new
+#define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE)

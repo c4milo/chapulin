@@ -7,8 +7,6 @@ reason: an issuer's extendedKeyUsage passes when it lacks id-kp-serverAuth,
   issuer_no_server_auth_eku objects.
 
 --- old
-        return server_auth ? CH_OK : off_profile(alert);
-    }
+        return found ? CH_OK : off_profile(alert);
 --- new
-        return (server_auth || is_ca) ? CH_OK : off_profile(alert);
-    }
+        return (found || is_ca) ? CH_OK : off_profile(alert);

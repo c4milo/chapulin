@@ -13,8 +13,8 @@
 // ANY reader state over up to CH_WEBPKI_EXT_TLV_MAX bytes: any position,
 // any length, either err value. An entry it accepts leaves err clear
 // and moves the position forward by three bytes or more and never past
-// the end, which is why read_ext_key_usage's loop ends; *server_auth
-// only ever goes from 0 to 1. And x509_read_extension at this walk's
+// the end, which is why read_ext_key_usage's loop ends; *found only ever
+// goes from 0 to 1, for either purpose the arms name. And x509_read_extension at this walk's
 // CH_WEBPKI_EXT_TLV_MAX cap, from any reader state over one byte more:
 // an accepted Extension leaves err clear, takes 7 to
 // CH_WEBPKI_EXT_TLV_MAX bytes, and its extnID and extnValue lie inside
@@ -25,12 +25,12 @@
 // -1 to 32767.
 //
 // Bit 4. read_ext_key_usage whole over any extnValue of up to
-// CH_PROOF_PURPOSES_LEN bytes: server_auth is 0 or 1. With bit 1's
+// CH_PROOF_PURPOSES_LEN bytes, for either purpose: found is 0 or 1. With bit 1's
 // contract for one entry, induction over the entries extends the
 // loop's safety to any length.
 //
 // Bit 8. read_one_extension, one Extension judged, from ANY reader
-// state over a list of up to CH_PROOF_ONE_LEN bytes, either arm, and
+// state over a list of up to CH_PROOF_ONE_LEN bytes, any value of the arm, and
 // any walk state before it (any seen bits, is_ca, path_len and san). It
 // returns CH_OK or CH_EPROTO. A refusal leaves the alert at the caller's
 // ALERT_BAD_CERTIFICATE or sets ALERT_UNSUPPORTED_CERTIFICATE. An
@@ -39,20 +39,21 @@
 // cap, which is why the walk's loop ends, and adds at most one of the
 // four seen bits, never one already set. When it adds the
 // subjectAltName bit, san points inside the bytes it consumed; otherwise
-// san is unchanged. When it adds the basicConstraints bit, is_ca equals
-// the arm and path_len is -1 or a constraint up to 32767, and -1 on the
-// leaf arm; otherwise both are unchanged.
+// san is unchanged. When it adds the basicConstraints bit, is_ca is set
+// for the issuer arm alone and path_len is -1 or a constraint up to
+// 32767, and -1 on a leaf arm; otherwise both are unchanged.
 //
 // Bit 16. webpki_read_extensions whole — the [3] wrapper, the SEQUENCE
 // and its length check, the loop and its count cap, the required bits —
 // over any bytes of up to CH_PROOF_EXT_LEN, read from their first byte
-// with err clear. On CH_OK, err is clear, the seen bits hold the arm's
-// required extensions, is_ca equals the arm, path_len is -1 on the leaf,
-// and san is NULL or inside the bytes the call consumed, and not NULL
-// on the leaf. The reader starts at the buffer's start rather than in
-// any state, because that formula converges at 48 bytes where the
-// any-state one does not (run.sh records both), and 48 bytes hold the
-// leaf's shortest accepted field, 47 bytes; the issuer's is 34.
+// with err clear, under any value of the arm. On CH_OK, err is clear, the
+// seen bits hold the arm's required extensions, is_ca is set for the
+// issuer arm alone, path_len is -1 on a leaf, and san is NULL or inside
+// the bytes the call consumed, and not NULL on a server's leaf. A value
+// that names no arm reads as a server's leaf. The reader starts at the buffer's start rather than
+// in any state, because that formula converges at 48 bytes where the any-state one does not (run.sh
+// records both), and 48 bytes hold the leaf's shortest accepted field, 47 bytes; the issuer's
+// is 34.
 //
 // CONCRETE: real bodies, the real rbuf (buf.c), the real DER readers
 // (x509_der.c) and ct_memeq (ct.c) on the command line.
@@ -125,14 +126,15 @@ static void one_purpose(void) {
     rbuf v;
     uint8_t *value = havoc_heap_reader(&v, CH_WEBPKI_EXT_TLV_MAX);
     size_t before = v.off;
-    int server_auth = nondet_u8() & 1;
-    int prior = server_auth;
-    if (read_purpose(&v, &server_auth)) {
+    int found = nondet_u8() & 1;
+    int prior = found;
+    const uint8_t *wanted = (nondet_u8() & 1) ? oid_client_auth : oid_server_auth;
+    if (read_purpose(&v, wanted, &found)) {
         __CPROVER_assert(!v.err, "purpose: success leaves err clear");
         __CPROVER_assert(v.off >= before + PURPOSE_MIN, "purpose: moves by three bytes or more");
         __CPROVER_assert(v.off <= v.len, "purpose: never moves past the end");
     }
-    __CPROVER_assert(server_auth == prior || server_auth == 1, "purpose: server_auth goes 0 to 1");
+    __CPROVER_assert(found == prior || found == 1, "purpose: found goes 0 to 1");
     free(value);
 }
 
@@ -165,9 +167,10 @@ static void purposes_reader(void) {
     fill_nondet(purposes, sizeof purposes);
     size_t purposes_len = nondet_size_t();
     __CPROVER_assume(purposes_len <= sizeof purposes);
-    int server_auth = nondet_int();
-    if (read_ext_key_usage(purposes, purposes_len, &server_auth)) {
-        __CPROVER_assert(server_auth == 0 || server_auth == 1, "eku: server_auth is 0 or 1");
+    int found = nondet_int();
+    const uint8_t *wanted = (nondet_u8() & 1) ? oid_client_auth : oid_server_auth;
+    if (read_ext_key_usage(purposes, purposes_len, wanted, &found)) {
+        __CPROVER_assert(found == 0 || found == 1, "eku: found is 0 or 1");
     }
 }
 
@@ -191,7 +194,8 @@ static void one_extension(void) {
     rbuf r;
     havoc_reader(&r, list, sizeof list);
     size_t before = r.off;
-    int is_ca = nondet_u8() & 1;
+    int arm = nondet_int();
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     webpki_cert out;
     out.seen = nondet_u8();
     out.is_ca = nondet_u8();
@@ -202,7 +206,7 @@ static void one_extension(void) {
     const webpki_cert prior = out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
 
-    int rc = read_one_extension(&r, is_ca, &out, &alert);
+    int rc = read_one_extension(&r, arm, &out, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "one extension: CH_OK or CH_EPROTO");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
@@ -228,7 +232,7 @@ static void one_extension(void) {
                          "one extension: san changes only with its bit");
     }
     if (added == WEBPKI_EXT_BASIC_CONSTRAINTS) {
-        __CPROVER_assert(out.is_ca == is_ca, "one extension: cA equals the arm");
+        __CPROVER_assert(out.is_ca == is_ca, "one extension: cA is set for the issuer arm alone");
         __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767,
                          "one extension: path_len is -1 or a two-octet constraint");
         __CPROVER_assert(is_ca || out.path_len == -1, "one extension: no constraint on a leaf");
@@ -246,11 +250,12 @@ static void whole_walk(void) {
     __CPROVER_assume(field_len <= sizeof field);
     rb_init(&t, field, field_len);
     size_t before = t.off;
-    int is_ca = nondet_u8() & 1;
+    int arm = nondet_int();
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     webpki_cert out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
 
-    int rc = webpki_read_extensions(&t, is_ca, &out, &alert);
+    int rc = webpki_read_extensions(&t, arm, &out, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "walk: CH_OK or CH_EPROTO");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
@@ -260,15 +265,21 @@ static void whole_walk(void) {
     __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE, "walk: success keeps the alert");
     __CPROVER_assert(!t.err && t.off <= t.len, "walk: success leaves err clear");
     size_t consumed = t.off - before;
-    uint8_t required = is_ca ? ISSUER_REQUIRED : LEAF_REQUIRED;
+    uint8_t required = LEAF_REQUIRED;
+    if (is_ca) {
+        required = ISSUER_REQUIRED;
+    } else if (arm == WEBPKI_ARM_CLIENT_LEAF) {
+        required = CLIENT_LEAF_REQUIRED;
+    }
     __CPROVER_assert((out.seen & required) == required, "walk: the arm's extensions were seen");
-    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca equals the arm");
+    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca is set for the issuer arm alone");
     __CPROVER_assert(is_ca || out.path_len == -1, "walk: no constraint on a leaf");
     __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767, "walk: path_len in range");
     __CPROVER_assert(out.san == NULL || inside(field + before, consumed, out.san, out.san_len),
                      "walk: san is NULL or inside the consumed bytes");
     __CPROVER_assert(out.san != NULL || out.san_len == 0, "walk: an absent san has no length");
-    __CPROVER_assert(is_ca || out.san != NULL, "walk: a leaf records its san");
+    __CPROVER_assert(is_ca || arm == WEBPKI_ARM_CLIENT_LEAF || out.san != NULL,
+                     "walk: a server's leaf records its san");
 }
 
 // Each part is called only in the launch lines that run it, and cbmc

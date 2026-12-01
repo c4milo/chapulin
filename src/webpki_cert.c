@@ -143,7 +143,7 @@ static int read_tbs_key(rbuf *t, webpki_cert *out, const uint8_t **sigalg_tlv,
 }
 
 // The TBSCertificate body, first byte to last, exact-fill.
-static int read_tbs(const uint8_t *tbs, size_t tbs_len, int is_ca, webpki_cert *out,
+static int read_tbs(const uint8_t *tbs, size_t tbs_len, int arm, webpki_cert *out,
                     const uint8_t **sigalg_tlv, size_t *sigalg_tlv_len, uint8_t *alert) {
     rbuf t;
     rb_init(&t, tbs, tbs_len);
@@ -155,7 +155,7 @@ static int read_tbs(const uint8_t *tbs, size_t tbs_len, int is_ca, webpki_cert *
         *alert = ALERT_UNSUPPORTED_CERTIFICATE;
         return CH_EPROTO;
     }
-    rc = webpki_read_extensions(&t, is_ca, out, alert);
+    rc = webpki_read_extensions(&t, arm, out, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -225,7 +225,7 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
     return CH_OK;
 }
 
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, webpki_cert *out,
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert) {
     rbuf r;
     if (!read_certificate_head(cert, cert_len, CH_WEBPKI_CERT_MAX, &r, out)) {
@@ -233,7 +233,7 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, we
     }
     const uint8_t *sigalg_tlv = NULL;
     size_t sigalg_tlv_len = 0;
-    int rc = read_tbs(out->tbs, out->tbs_len, is_ca != 0, out, &sigalg_tlv, &sigalg_tlv_len, alert);
+    int rc = read_tbs(out->tbs, out->tbs_len, arm, out, &sigalg_tlv, &sigalg_tlv_len, alert);
     if (rc != CH_OK) {
         return rc;
     }

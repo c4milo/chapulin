@@ -21280,6 +21280,21 @@ does nothing more.
       server holds its own, and the PEM calls decode both.
     - **QUIC** carries the same flight for both roles.
     - **Post-handshake authentication** (RFC 9846 §4.6.2) stays out until a caller needs it.
+    - **Built first: the host arm's verifier.** The OpenSSL API (entry 256) needs the host
+      arm, so its parts come first. `webpki_verify_client_chain` is `webpki.c`'s walk over
+      the chain a client sent. It ends at anchors the server names for its clients. It
+      reads the leaf under a third profile arm, `WEBPKI_ARM_CLIENT_LEAF`, and matches no
+      hostname. That arm requires keyUsage with digitalSignature and extendedKeyUsage
+      with id-kp-clientAuth, and no subjectAltName. "Requires clientAuth" above means the
+      extension is present and names the purpose, as the server's arm requires
+      id-kp-serverAuth. So a certificate with no extendedKeyUsage is refused, where
+      OpenSSL reads it as every purpose (docs/webpki.md, "The chain a client sends to a
+      server"). The walk returns the SHA-256 of the leaf's SubjectPublicKeyInfo, which
+      the server reports. No session calls the walk yet: the flight comes next.
+      `Spec.WebpkiCert` and `Spec.Webpki` model the arm and the walk, and
+      `verifyClientChain_ok` states the walk's soundness with no hostname among its
+      conditions. `make diff-webpki` compares the C with both, the `webpki_client_chain`
+      harness proves the walk, and INV-5 holds the arm's rules with 7 mutants.
 
     Rejected:
 

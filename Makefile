@@ -843,9 +843,9 @@ TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/test_read.h tes
          test/diff_webpki_sigalg.h test/hello_exts.h test/webpki_session_cases.h test/webpki_groups_cases.h test/webpki_p256_cases.h test/webpki_mock_kex.h test/webpki_suite_cases.h test/tcp_nonblocking_read_tests.h test/tcp_nonblocking_record_end_tests.h test/record_edit.h test/tcp_blocking_retry_tests.h test/tcp_blocking_alert_tests.h test/tcp_nonblocking_resume_tests.h test/tcp_nonblocking_group_tests.h test/tcp_nonblocking_coalesced_tests.h test/tcp_nonblocking_close_tests.h test/tcp_nonblocking_alert_tests.h test/tcp_nonblocking_failure_alert_tests.h test/tcp_nonblocking_frame_tests.h test/tcp_nonblocking_ccs_tests.h test/quic_loop_raw.h test/quic_loop_close.h test/quic_loop_webpki.h test/quic_loop_pins.h test/webpki_resume_session.h test/webpki_resume_cases.h test/webpki_pins_cases.h test/tls_client_webpki.h \
          test/webpki_decline_cases.h test/webpki_r2_chain.h test/psk_decline_tests.h \
          test/handshake_strict_alpn.h test/handshake_strict_cert_type.h \
-         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/diff_webpki_cert.h \
+         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
          test/webpki_auth_vectors.h test/webpki_auth_pins.h test/webpki_leaf_pins.h test/webpki_chain_path.h \
-         test/diff_webpki_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
+         test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
          test/srv_message_tests.h test/srv_cookie_tests.h test/srv_ticket_tests.h test/srv_resume_tests.h test/srv_resume_issue_tests.h test/srv_flight_tests.h test/srv_alpn_tests.h test/webpki_loop_alpn.h test/webpki_loop_peer_chain.h test/srv_flight_suite_tests.h test/srv_flight_p256_tests.h \
          test/quic_token_tests.h test/quic_retry_tests.h test/quic_version_tests.h test/srv_quic_version_tests.h test/srv_quic_retry_tests.h test/srv_quic_retry_count_tests.h test/srv_quic_retry_vectors.h \
          test/quic_v2_vectors.h test/quic_version2_tests.h test/quic_loop_version.h test/quic_loop_previous.h test/diff_quic.h \
@@ -6458,10 +6458,10 @@ else
 	$(call REQUIRE_MATHLIB,diff-webpki)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS)
 	./bin/diff_webpki
 ifneq ($(HOST_TARGET),)
-	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
+	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
 	./bin/diff_webpki_aes
 else
 	@echo "SKIP diff-webpki's SUITE=aesgcm binary: $(CC) fails the host test"
@@ -8845,7 +8845,7 @@ endif
 	  test/webpki_session_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
 	  test/webpki_encrypted_exts_test.c test/handshake_strict_test.c \
 	  test/diff_test.c examples/webpki_client.c test/webpki_resume_test.c, \
-	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The CA mode's provisioning call, under -DCH_TRUST_CA: every object
 	# that packages x509_ca.c compiles with that define, and x509_ca.h
 	# declares ch_pubkey_from_pem only under it.
@@ -9078,7 +9078,7 @@ endif
 	@$(call TIDY_EACH,test/tcp_blocking_key_limit_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI $(AES_EXTERN_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
 	@$(call TIDY_EACH,test/diff_test.c, \
-	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRUST_WEBPKI $(AES_EXTERN_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(AES_EXTERN_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The ticket epoch test, once per non-blocking transport it is built
 	# for, under the CA mode it refuses to build without.
 	@$(call TIDY_EACH,test/ticket_epoch_test.c, \

@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: the walk skips the hostname match for a server's leaf as it does
+  for a client's, so a client accepts a chain for any name. Only the
+  walk over a client's chain matches no hostname (docs/decisions.md
+  257). The corpus rows hostname_mismatch, wildcard_two_labels and
+  wildcard_public_suffix object.
+
+--- old
+    if (rules->leaf_arm == WEBPKI_ARM_CLIENT_LEAF) {
+--- new
+    if (rules->leaf_arm != WEBPKI_ARM_ISSUER) {

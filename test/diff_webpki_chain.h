@@ -198,6 +198,8 @@ static size_t diff_chain_pins_hex(char *out, const diff_chain_case *c) {
     return at;
 }
 
+#include "diff_webpki_client_chain.h"
+
 static void diff_chain_compare(const diff_chain_case *c) {
     static char cmd[DIFF_CHAIN_LINE_MAX];
     static char want[DIFF_CHAIN_REPLY_MAX];
@@ -218,6 +220,7 @@ static void diff_chain_compare(const diff_chain_case *c) {
     diff_chain_accepted += want[0] == 'o';
     diff_chain_pinned += want[0] == 'o' && want[strlen(want) - 1] == '1';
     expect(cmd, want);
+    diff_client_chain_compare(c);
 }
 
 // The entries of a list, as offsets into it, so a mutation can reframe
@@ -474,6 +477,8 @@ static void diff_webpki_chain(void) {
                  "(%ld accepted), %ld accepted with a pin on the path, C == spec\n",
                  minted_rows, minted_accepted, diff_chain_rows - minted_rows,
                  diff_chain_accepted - minted_accepted, diff_chain_pinned);
+    (void)printf("diff: webpki_client_chain: %ld rows (%ld accepted), C == spec\n",
+                 diff_client_chain_rows, diff_client_chain_accepted);
 }
 
 #else

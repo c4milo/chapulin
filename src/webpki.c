@@ -23,6 +23,9 @@
 #include "ct.h"
 #include "handshake_message.h"
 #include "rsa.h" // CH_RSA_MODULUS_MAX, the widest key webpki_read_spki returns
+#ifdef CH_WEBPKI_CLIENT_CHAIN
+#include "sha256.h"
+#endif
 
 // webpki_leaf_info.key holds whatever key the leaf carried, so the
 // largest modulus webpki_read_spki admits must fit it. The two EC keys
@@ -33,6 +36,20 @@ _Static_assert(CH_WEBPKI_KEY_MAX >= CH_RSA_MODULUS_MAX,
 // most CH_WEBPKI_CHAIN_MAX. anchor_index is a size_t, as anchor_count is,
 // so no assertion bounds it.
 _Static_assert(CH_WEBPKI_CHAIN_MAX <= UINT8_MAX, "webpki_leaf_info.path_entries is one byte");
+
+// What one walk judges a chain against: the anchors it may end at, the
+// arm it reads the leaf under, and the hostname a server's leaf must
+// name. A client's leaf is matched against no hostname, and its walk
+// reads neither hostname field (docs/decisions.md 257). cpu is the
+// session's ch_cfg.cpu, which each signature check takes.
+typedef struct {
+    const ch_trust_anchor *anchors;
+    size_t anchor_count;
+    const uint8_t *hostname;
+    size_t hostname_len;
+    int leaf_arm; // WEBPKI_ARM_SERVER_LEAF or WEBPKI_ARM_CLIENT_LEAF
+    uint32_t cpu;
+} walk_rules;
 
 // One CertificateEntry list, framed but not parsed: one pointer and one
 // length per certificate. The walk indexes this array and parses only
@@ -149,16 +166,16 @@ static int read_anchor_key(const ch_trust_anchor *anchor, webpki_spki *key) {
 // every anchor whose subject Name equals cert's issuer Name, this
 // verifies cert's signature under that anchor's key, and the first
 // anchor that verifies ends the walk: this returns 1 and writes its
-// index in cfg->anchors to *index. Every anchor naming the issuer is
+// index in rules->anchors to *index. Every anchor naming the issuer is
 // tried, so a root re-keyed under one Name works.
-static int anchor_verifies(const ch_cfg *cfg, const webpki_cert *cert, size_t *index) {
-    for (size_t i = 0; i < cfg->anchor_count; i++) {
-        const ch_trust_anchor *anchor = &cfg->anchors[i];
+static int anchor_verifies(const walk_rules *rules, const webpki_cert *cert, size_t *index) {
+    for (size_t i = 0; i < rules->anchor_count; i++) {
+        const ch_trust_anchor *anchor = &rules->anchors[i];
         if (!names_equal(anchor->name, anchor->name_len, cert->issuer, cert->issuer_len)) {
             continue;
         }
         webpki_spki key;
-        if (read_anchor_key(anchor, &key) && webpki_verify(CH_CFG_CPU(*cfg), cert, &key)) {
+        if (read_anchor_key(anchor, &key) && webpki_verify(rules->cpu, cert, &key)) {
             *index = i;
             return 1;
         }
@@ -192,8 +209,8 @@ static int path_len_admits(const webpki_cert *issuer, size_t below) {
 // its key, with cpu, the session's ch_cfg.cpu.
 static int read_issuer(uint32_t cpu, const certificate_list *entries, size_t index, size_t below,
                        uint64_t now, const webpki_cert *cert, webpki_cert *issuer, uint8_t *alert) {
-    int rc =
-        webpki_parse_certificate(entries->cert[index], entries->cert_len[index], 1, issuer, alert);
+    int rc = webpki_parse_certificate(entries->cert[index], entries->cert_len[index],
+                                      WEBPKI_ARM_ISSUER, issuer, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -216,14 +233,16 @@ static int read_issuer(uint32_t cpu, const certificate_list *entries, size_t ind
     return CH_OK;
 }
 
-// Steps 2 to 5 for entry 0: parse it under the leaf arm, check the
-// clock against its validity, and match the hostname against its
-// subjectAltName. webpki_match_san refuses an extnValue that is not a
-// GeneralNames, so a leaf whose subjectAltName holds anything else
-// fails as a hostname that does not match.
-static int read_leaf(const certificate_list *entries, const ch_cfg *cfg, uint64_t now,
+// Steps 2 to 5 for entry 0: parse it under the walk's leaf arm, check
+// the clock against its validity, and match the hostname against the
+// subjectAltName of a server's leaf. webpki_match_san refuses an
+// extnValue that is not a GeneralNames, so a leaf whose subjectAltName
+// holds anything else fails as a hostname that does not match. A
+// client's leaf skips step 5: a server holds no name to match it with.
+static int read_leaf(const certificate_list *entries, const walk_rules *rules, uint64_t now,
                      webpki_cert *leaf, uint8_t *alert) {
-    int rc = webpki_parse_certificate(entries->cert[0], entries->cert_len[0], 0, leaf, alert);
+    int rc = webpki_parse_certificate(entries->cert[0], entries->cert_len[0], rules->leaf_arm, leaf,
+                                      alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -231,7 +250,10 @@ static int read_leaf(const certificate_list *entries, const ch_cfg *cfg, uint64_
         *alert = ALERT_CERTIFICATE_EXPIRED;
         return CH_EAUTH;
     }
-    if (!webpki_match_san(leaf->san, leaf->san_len, cfg->hostname, cfg->hostname_len)) {
+    if (rules->leaf_arm == WEBPKI_ARM_CLIENT_LEAF) {
+        return CH_OK;
+    }
+    if (!webpki_match_san(leaf->san, leaf->san_len, rules->hostname, rules->hostname_len)) {
         *alert = ALERT_BAD_CERTIFICATE;
         return CH_EAUTH;
     }
@@ -246,8 +268,10 @@ static void copy_leaf_key(const webpki_spki *leaf_key, webpki_leaf_info *out) {
     memcpy(out->key, leaf_key->key, leaf_key->key_len);
 }
 
-int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
-                        uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert) {
+// The walk both entries below run. leaf is the caller's room for the
+// parsed leaf, whose pointers point into list.
+static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, uint64_t now_seconds,
+                webpki_cert *leaf, webpki_leaf_info *out, uint8_t *alert) {
     certificate_list entries;
     // The caller seeds an alert, and read_entries writes its own on
     // every refusal: a refusal that names its alert here is one the
@@ -259,12 +283,11 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
     // The one division in the mode, on the caller's clock and never on
     // peer input (docs/webpki.md, "Validity").
     uint64_t now = webpki_pack_seconds(now_seconds);
-    webpki_cert cert;
-    rc = read_leaf(&entries, cfg, now, &cert, alert);
+    rc = read_leaf(&entries, rules, now, leaf, alert);
     if (rc != CH_OK) {
         return rc;
     }
-    const webpki_spki leaf_key = cert.spki;
+    webpki_cert cert = *leaf;
 
     // read counts the certificates parsed so far; the leaf is the first.
     // CH_WEBPKI_CHAIN_MAX caps them. A step checks the signature of the
@@ -278,8 +301,8 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
     size_t below = 0;
     for (size_t read = 1; read <= CH_WEBPKI_CHAIN_MAX; read++) {
         size_t anchor = 0;
-        if (anchor_verifies(cfg, &cert, &anchor)) {
-            copy_leaf_key(&leaf_key, out);
+        if (anchor_verifies(rules, &cert, &anchor)) {
+            copy_leaf_key(&leaf->spki, out);
             // The path the pins may name (webpki_pin.h): the read
             // entries, the leaf first, and the anchor that verified.
             out->path_entries = (uint8_t)read;
@@ -290,7 +313,7 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
             break; // the walk's cap, or the entries ran out
         }
         webpki_cert issuer;
-        rc = read_issuer(CH_CFG_CPU(*cfg), &entries, read, below, now, &cert, &issuer, alert);
+        rc = read_issuer(rules->cpu, &entries, read, below, now, &cert, &issuer, alert);
         if (rc != CH_OK) {
             return rc;
         }
@@ -300,3 +323,33 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
     *alert = ALERT_UNKNOWN_CA;
     return CH_EAUTH;
 }
+
+int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
+                        uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert) {
+    const walk_rules rules = {cfg->anchors,      cfg->anchor_count,      cfg->hostname,
+                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, CH_CFG_CPU(*cfg)};
+    webpki_cert leaf;
+    return walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
+}
+
+#ifdef CH_WEBPKI_CLIENT_CHAIN
+_Static_assert(CH_SPKI_PIN_LEN == SHA256_LEN, "spki_hash holds one SHA-256 digest");
+
+int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
+                               const webpki_client_trust *trust, uint64_t now_seconds,
+                               webpki_leaf_info *out, uint8_t spki_hash[CH_SPKI_PIN_LEN],
+                               uint8_t *alert) {
+    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
+                              WEBPKI_ARM_CLIENT_LEAF, trust->cpu};
+    webpki_cert leaf;
+    int rc = walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    sha256 s;
+    sha256_init(&s);
+    sha256_update(&s, leaf.spki_tlv, leaf.spki_tlv_len);
+    sha256_final(&s, spki_hash);
+    return CH_OK;
+}
+#endif

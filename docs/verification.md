@@ -4478,9 +4478,10 @@ harness proves.
   - `webpki_ext` proves the pieces that read one element, the first
     three over heap objects of exactly their input's length, so none
     reads a byte past the end:
-    - one KeyPurposeId from any reader state, which, when accepted,
-      leaves err clear and moves the position forward by three bytes or
-      more and never past the end, so the purposes loop ends;
+    - one KeyPurposeId from any reader state, for either purpose a leaf
+      arm names, which, when accepted, leaves err clear and moves the
+      position forward by three bytes or more and never past the end, so
+      the purposes loop ends;
     - `x509_read_extension` at the 1024-byte cap from any reader state,
       whose accepted Extension takes 7 to 1024 bytes with its extnID and
       extnValue inside them;
@@ -4492,12 +4493,14 @@ harness proves.
     accepted one consumes 7 to 1024 bytes, adds at most one seen bit not
     already set, moves san only with its bit and inside the consumed
     bytes, and moves is_ca and path_len only with basicConstraints,
-    is_ca equal to the arm.
+    is_ca set for the issuer arm alone.
   - `webpki_ext_walk` runs `webpki_read_extensions` whole, the field
-    read from its first byte. On `CH_OK` the arm's required extensions
-    were seen, is_ca equals the arm, path_len is −1 on the leaf, and san
-    is inside the consumed bytes and present on the leaf. Asserting 0 on
-    each arm's success tail fails both, so both tails are reached.
+    read from its first byte, under any value of the arm. On `CH_OK` the
+    arm's required extensions were seen, is_ca is set for the issuer arm
+    alone, path_len is −1 on a leaf, and san is inside the consumed bytes
+    and present on a server's leaf. A value that names no arm reads as a
+    server's leaf. Asserting 0 on each arm's success tail fails both, so
+    both tails are reached.
 - **Bound:** one KeyPurposeId, `x509_read_extension` and
   basicConstraints at `CH_WEBPKI_EXT_TLV_MAX` (1024 B), the real bound;
   the purposes loop ≤ 64 B; one judged Extension ≤ 96 B; the whole walk
@@ -4593,6 +4596,29 @@ harness proves.
   `test/webpki_chain_test.c` and `test/diff_webpki_chain.h` test it over
   the corpus; see
   [Which chains the TRUST=webpki walk accepts](#which-chains-the-trustwebpki-walk-accepts).
+
+#### webpki_client_chain
+
+- **Harness:** `webpki_client_chain` (fast)
+- **Proves:** `webpki_verify_client_chain`, the walk a server runs over
+  the chain a client sent (docs/decisions.md 257), over the same lists
+  and anchors as [webpki_chain](#webpki_chain), whose file and stubs it
+  shares:
+  - the three results of `webpki_chain`, and the same path;
+  - the walk reads its first certificate under the arm of the leaf a
+    client presents, and each one after it under the issuer arm. The
+    `webpki_chain` line asserts the same of the server's leaf arm;
+  - the walk never calls the hostname match;
+  - on `CH_OK` it hashed the leaf's SubjectPublicKeyInfo, whole and
+    once, into the caller's 32 bytes, and on a refusal it hashed nothing.
+    Three stubs stand for SHA-256.
+- **Bound:** as [webpki_chain](#webpki_chain).
+- **Not proved:** which chains it accepts, for `webpki_chain`'s reason.
+  `Spec.Webpki.verifyClientChain_ok` states that an accepted chain has a
+  verified signature path to an anchor, with no hostname among its
+  conditions. `test/webpki_client_chain_tests.h` runs both walks over
+  the corpus, and `test/diff_webpki_client_chain.h` compares the C with
+  the spec on every case of the chain differential.
 
 #### webpki_pin
 

@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_loop_tcp_nonblocking
+reason: the walk over a client's chain hashes the leaf's TBSCertificate in
+  place of its SubjectPublicKeyInfo, so the hash a server reports for a
+  client changes with each certificate the client's key gets, and equals
+  no SPKI pin (docs/decisions.md 257). test/webpki_client_chain_tests.h
+  compares the hash with the SHA-256 of the key's TLV, and the
+  webpki_client_chain harness requires the same bytes.
+
+--- old
+    sha256_update(&s, leaf.spki_tlv, leaf.spki_tlv_len);
+--- new
+    sha256_update(&s, leaf.tbs, leaf.tbs_len);

@@ -2,12 +2,15 @@
 // section (webpki_cert.c and webpki_ext.c against
 // spec/lean/Spec/WebpkiCert.lean).
 //
-// Three sources of certificates, each compared under the leaf arm and
-// the issuer arm or under the arm its position names:
+// Three sources of certificates, each compared under the three arms,
+// a server's leaf, an issuer and the leaf a client presents
+// (webpki.h's WEBPKI_ARM_ values), or under the arms its position names:
+// an issuer's for an entry after the first, and both leaf arms for the
+// first:
 //
 //   - every certificate of every corpus and capture row
-//     (test/webpki_corpus.h), under both arms, whole, cut short, and
-//     with one byte after it
+//     (test/webpki_corpus.h), under the three arms whole, and cut short
+//     and with one byte after it under the arms of its position
 //   - single-byte changes of those certificates: every byte once, by a
 //     random nonzero delta, for the r2 leaf and its intermediate, the
 //     smallest pair, and DIFF_CERT_SAMPLES bytes spread over each other
@@ -30,7 +33,7 @@
 //
 // Included by test/diff_test.c after diff_driver.h (single translation
 // unit). spec/lean/Main.lean serves the op:
-//   webpki_cert <0|1> <cert> -> "ok <tbs off len> <issuer off len> <subject off len>
+//   webpki_cert <0|1|2> <cert> -> "ok <tbs off len> <issuer off len> <subject off len>
 //                                <not_before> <not_after> <spki off len>
 //                                <rsa|p256|p384> <key> <sigalg> <sig off len>
 //                                <san off len | - 0> <seen> <is_ca> <path_len | ->"
@@ -76,10 +79,10 @@ static const char *const diff_cert_sigalg_names[5] = {"-", "rsa_sha256", "rsa_sh
                                                       "ecdsa_sha256", "ecdsa_sha384"};
 
 // The C side of webpki_cert: the reply the spec gives for the same bytes.
-static void diff_cert_c_reply(const uint8_t *cert, size_t n, int is_ca, char *reply, size_t cap) {
+static void diff_cert_c_reply(const uint8_t *cert, size_t n, int arm, char *reply, size_t cap) {
     webpki_cert c;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    if (webpki_parse_certificate(cert, n, is_ca, &c, &alert) != CH_OK) {
+    if (webpki_parse_certificate(cert, n, arm, &c, &alert) != CH_OK) {
         (void)snprintf(reply, cap, "ERR webpki_cert reject");
         return;
     }
@@ -111,15 +114,15 @@ static void diff_cert_c_reply(const uint8_t *cert, size_t n, int is_ca, char *re
                    san, (unsigned)c.seen, (unsigned)c.is_ca, path_len);
 }
 
-static void diff_cert_compare(const uint8_t *cert, size_t n, int is_ca) {
+static void diff_cert_compare(const uint8_t *cert, size_t n, int arm) {
     static char cmd[DIFF_CERT_LINE_MAX];
     static char want[DIFF_CERT_REPLY_MAX];
     if (n > DIFF_CERT_MAX) {
         die("webpki_cert: a driver certificate over DIFF_CERT_MAX");
     }
-    int at = snprintf(cmd, sizeof cmd, "webpki_cert %d ", is_ca);
+    int at = snprintf(cmd, sizeof cmd, "webpki_cert %d ", arm);
     (void)hex_encode(cmd + at, cert, n);
-    diff_cert_c_reply(cert, n, is_ca, want, sizeof want);
+    diff_cert_c_reply(cert, n, arm, want, sizeof want);
     diff_cert_rows++;
     diff_cert_accepted += want[0] == 'o';
     expect(cmd, want);
@@ -151,17 +154,29 @@ static void diff_cert_entries(const uint8_t *message, size_t message_len,
     }
 }
 
-// One corpus certificate: both arms whole, then the arm its position
-// names cut short, one byte longer, and with single bytes changed.
+// One certificate under the arms its position names: the issuer arm for
+// an entry after the first, and both leaf arms for the first.
+static void diff_cert_compare_at(const uint8_t *cert, size_t n, size_t index) {
+    if (index > 0) {
+        diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
+        return;
+    }
+    diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
+    diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
+}
+
+// One corpus certificate: the three arms whole, then the arms its
+// position names cut short, one byte longer, and with single bytes
+// changed.
 static void diff_cert_corpus_entry(const uint8_t *cert, size_t n, size_t index) {
     static uint8_t changed[DIFF_CERT_MAX];
-    int arm = index > 0;
-    diff_cert_compare(cert, n, 0);
-    diff_cert_compare(cert, n, 1);
-    diff_cert_compare(cert, rng_below(n), arm);
+    diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
+    diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
+    diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
+    diff_cert_compare_at(cert, rng_below(n), index);
     memcpy(changed, cert, n);
     changed[n] = (uint8_t)rng_next();
-    diff_cert_compare(changed, n + 1, arm);
+    diff_cert_compare_at(changed, n + 1, index);
     // The r2 pair gets every byte; the rest get DIFF_CERT_SAMPLES bytes,
     // one drawn from each stride.
     size_t stride = diff_cert_every_byte || n < DIFF_CERT_SAMPLES ? 1 : n / DIFF_CERT_SAMPLES;
@@ -169,7 +184,7 @@ static void diff_cert_corpus_entry(const uint8_t *cert, size_t n, size_t index) 
         size_t at = start + (stride > 1 ? rng_below(stride) : 0);
         uint8_t delta = (uint8_t)(1 + rng_below(255));
         changed[at] ^= delta;
-        diff_cert_compare(changed, n, arm);
+        diff_cert_compare_at(changed, n, index);
         changed[at] ^= delta;
     }
 }
@@ -214,53 +229,7 @@ static void diff_cert_put(uint8_t *out, size_t *at, uint8_t tag, const uint8_t *
     *at += len;
 }
 
-// One pool entry: an extnID and an extnValue, both as hex.
-typedef struct {
-    const char *oid;
-    const char *value;
-} diff_cert_pool_entry;
-
-// keyUsage, extendedKeyUsage, basicConstraints and subjectAltName values
-// on both sides of their rules, unknown extensions, and an extnID that
-// is not minimal. Two values end their SEQUENCE before the extnValue
-// ends and leave a well-formed element after it, so only the rule that
-// the SEQUENCE fills the extnValue refuses them.
-static const diff_cert_pool_entry diff_cert_pool[] = {
-    {"551d0f",           "03020780"                                    },
-    {"551d0f",           "03020106"                                    },
-    {"551d0f",           "03020520"                                    },
-    {"551d0f",           "030205a0"                                    },
-    {"551d0f",           "03020781"                                    },
-    {"551d0f",           "0303078080"                                  },
-    {"551d0f",           "0302030400"                                  },
-    {"551d25",           "300a06082b06010505070301"                    },
-    {"551d25",           "300a06082b06010505070302"                    },
-    {"551d25",           "301406082b0601050507030206082b06010505070301"},
-    {"551d25",           "3000"                                        },
-    {"551d25",           "300c06082b060105050703010600"                },
-    {"551d25",           "300b06082b0601050507030105"                  },
-    {"551d25",           "300a06082b060105050703010603551d25"          },
-    {"551d13",           "3000"                                        },
-    {"551d13",           "30030101ff"                                  },
-    {"551d13",           "30060101ff020100"                            },
-    {"551d13",           "30070101ff02020080"                          },
-    {"551d13",           "30070101ff02027fff"                          },
-    {"551d13",           "30080101ff0203008000"                        },
-    {"551d13",           "30060101ff0201ff"                            },
-    {"551d13",           "30070101ff02020005"                          },
-    {"551d13",           "3003010100"                                  },
-    {"551d13",           "3003020100"                                  },
-    {"551d13",           "30050101ff0500"                              },
-    {"551d13",           "30030101ff020100"                            },
-    {"551d11",           "3011820f73332e6578616d706c652e74657374"      },
-    {"551d11",           "3000"                                        },
-    {"551d1e",           "3000"                                        },
-    {"551d20",           "300630040602a001"                            },
-    {"2b06010505070101", "3000"                                        },
-    {"551d800f",         "03020780"                                    },
-    {"551d0e",           "041408ee7cfbcd51fcd6ceebe6120ef1657ba018a03e"},
-};
-#define DIFF_CERT_POOL_COUNT (sizeof diff_cert_pool / sizeof diff_cert_pool[0])
+#include "diff_webpki_cert_pool.h"
 
 // Decodes a pool hex string into out; returns its byte count.
 static size_t diff_cert_hex(uint8_t *out, size_t cap, const char *hex) {
@@ -355,11 +324,26 @@ static size_t diff_cert_frame(uint8_t *out, const uint8_t *list, size_t list_len
 
 // The pool indices of each arm's required set: keyUsage digitalSignature,
 // extendedKeyUsage serverAuth and subjectAltName; keyUsage keyCertSign
-// and basicConstraints with cA, which an issuer marks critical. Then the
+// and basicConstraints with cA, which an issuer marks critical; keyUsage
+// digitalSignature and extendedKeyUsage clientAuth. Then the
 // pool's unknown extensions, which a list seeded with a required set
 // mostly draws its others from, so that some of those lists are accepted.
 static const size_t diff_cert_leaf_set[] = {0, 7, 26};
 static const size_t diff_cert_issuer_set[] = {1, 16};
+static const size_t diff_cert_client_set[] = {0, 8};
+
+// The required set of an arm, and its length.
+static const size_t *diff_cert_required_set(int arm, size_t *set_len) {
+    *set_len = 2;
+    if (arm == WEBPKI_ARM_ISSUER) {
+        return diff_cert_issuer_set;
+    }
+    if (arm == WEBPKI_ARM_CLIENT_LEAF) {
+        return diff_cert_client_set;
+    }
+    *set_len = 3;
+    return diff_cert_leaf_set;
+}
 static const size_t diff_cert_unknown_set[] = {28, 29, 30, 32};
 #define DIFF_CERT_BASIC_CONSTRAINTS_CA 16
 
@@ -417,10 +401,10 @@ static diff_cert_planned diff_cert_plan_other(int seeded) {
 static size_t diff_cert_plan(diff_cert_planned plan[DIFF_CERT_PLAN_MAX], int arm, int seeded) {
     size_t count = 0;
     if (seeded) {
-        const size_t *set = arm ? diff_cert_issuer_set : diff_cert_leaf_set;
-        size_t set_len = arm ? 2 : 3;
+        size_t set_len = 0;
+        const size_t *set = diff_cert_required_set(arm, &set_len);
         for (size_t i = 0; i < set_len; i++) {
-            int critical = set[i] == DIFF_CERT_BASIC_CONSTRAINTS_CA ? arm : (int)rng_below(2);
+            int critical = set[i] == DIFF_CERT_BASIC_CONSTRAINTS_CA ? 1 : (int)rng_below(2);
             plan[count++] = (diff_cert_planned){diff_cert_variant(set[i]), critical, 0};
         }
     }
@@ -442,7 +426,7 @@ static void diff_cert_random_list(void) {
     static uint8_t list[DIFF_CERT_LIST_MAX];
     static uint8_t cert[DIFF_CERT_FRAME_MAX];
     diff_cert_planned plan[DIFF_CERT_PLAN_MAX];
-    int arm = (int)rng_below(2);
+    int arm = (int)rng_below(3);
     size_t count = diff_cert_plan(plan, arm, rng_below(2) == 0);
     size_t at = 0;
     for (size_t i = 0; i < count; i++) {

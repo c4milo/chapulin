@@ -104,7 +104,7 @@ def verifyRawKey (pins : List ByteArray) (list : ByteArray) : RawVerdict :=
 under the arm it read it under: the leaf's for entry 0, an issuer's after
 it. -/
 def certificateSpki? (index : Nat) (cert : ByteArray) : Option ByteArray :=
-  (parseCertificate? (index != 0) cert).map fun c => slice cert c.spki.off c.spki.len
+  (parseCertificate? (index != 0) false cert).map fun c => slice cert c.spki.off c.spki.len
 
 /-- RFC 7858 §4.2 pins the validated chain: a pin names the key of one of
 the first `path` entries of the list, or of the anchor at index `anchor`.

@@ -322,15 +322,20 @@ last `ROLE=server` stub, as the entry said it would.
   extendedKeyUsage and basicConstraints, records subjectAltName, and
   refuses every other critical extension. It reads extendedKeyUsage on
   the leaf and on every issuer, and requires id-kp-serverAuth in each
-  one present, so a CA limited to other purposes issues no server
-  certificate this verifier accepts. It refuses nameConstraints
+  list an issuer carries, so a CA limited to other purposes issues no
+  server certificate this verifier accepts. It refuses nameConstraints
   critical or not, since the walk does not apply it and a sub-CA whose
   constraint it skipped would issue for every name. `webpki.c` is the
   walk over them: it frames the CertificateEntry list, checks the leaf's
   clock and hostname, and walks issuers until an anchor both names the
   issuer and verifies the signature. It is the mode's one entry point
   for a chain the anchors judge, the way `x509_verify_leaf` is the ca
-  mode's. A configuration of SPKI pins alone judges a chain by its leaf's key
+  mode's. An object with a server role holds a second entry over the
+  same walk, `webpki_verify_client_chain`, for the chain a client sent
+  (docs/decisions.md 257). It reads the leaf under the arm of the leaf a
+  client presents, which requires id-kp-clientAuth in place of
+  id-kp-serverAuth and no subjectAltName, and it matches no hostname. A
+  configuration of SPKI pins alone judges a chain by its leaf's key
   (docs/decisions.md 65): `webpki_pin.c` frames the list through
   `webpki_read_leaf_entry` and reads the leaf through
   `webpki_read_certificate_key`, which is `webpki_cert.c`'s own field
@@ -391,6 +396,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv05-webpki-rsa-1024-modulus` lowers the modulus floor, and
   bin/webpki_chain_test's `sha1_signature` and `rsa_1024_leaf` rows
   object to each.
+  Seven mutants hold the arm of the leaf a client presents and the walk
+  over a client's chain. Four change what the arm requires: the server's
+  purpose in place of the client's, no extendedKeyUsage, no keyUsage,
+  and the least requirements for a value that names no arm.
+  test/webpki_ext_client_mutants.h objects to each. One skips the
+  hostname match for a server's leaf, and bin/webpki_chain_test's
+  hostname rows object. Two change the client walk: it reads its leaf
+  under the server's arm, or hashes the certificate in place of the
+  key. test/webpki_client_chain_tests.h objects to both.
 - **Violation.** A PR accepts a second CertificateEntry, an
   absent-params AlgorithmIdentifier, or an unknown critical
   extension "for compatibility" — or a library source calls
