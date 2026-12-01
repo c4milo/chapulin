@@ -21230,3 +21230,60 @@ does nothing more.
     - **A call of the core that seals from another buffer.** It removes the one copy on a
       write that OpenSSL does not make. It changes the core's contract for one row of one
       benchmark, so it waits for a measurement on a named machine.
+257. **A server asks a client for a certificate and checks it, and a client presents one.**
+     Camilo asked for mutual TLS in [issue 226](https://github.com/c4milo/chapulin/issues/226)
+     on 2026-11-19, and decided its order, its first trust model and its algorithms there.
+     The issue left seven questions of the interface open, to settle before any code. He
+     ruled on them on 2026-12-01. This entry holds that interface. No part of it is built
+     yet, and each part gets its mechanism and its checks here when it is.
+
+    - **The order (issue 226).** The server half comes first. A server sends a
+      CertificateRequest and checks the client's Certificate and CertificateVerify (RFC 9846
+      §4.3.2, §4.4.2 and §4.4.3). Then a client presents a chain and signs its
+      CertificateVerify.
+    - **The algorithms (issue 226).** A client's key is ECDSA P-256 or RSA-PSS, and
+      ML-DSA-87 under `PROFILE=cnsa2`.
+    - **How a server trusts a client.** It has two arms.
+      - *The device arm (issue 226).* A pinned CA key, which the CA modes' verifier `x509.c`
+        checks the client's chain against, and pinned client keys. The check reads no clock
+        and no names, as the device modes do.
+      - *The host arm (ruled on 2026-12-01).* A `TRUST=webpki` server object can also
+        verify a client's chain against anchors with `webpki.c`. That check reads the clock,
+        takes the chain signatures that a CA writes, and requires clientAuth. Issue 226 said
+        "no web PKI anchors", and this amends it. The OpenSSL API (entry 256) is why: a
+        program expects its server to refuse an expired certificate, and INV-82 lets the
+        layer check no less.
+    - **A pinned client key** is the SHA-256 of its DER SubjectPublicKeyInfo, as
+      `ch_cfg.spki_pins` are. One tool then makes both kinds of pin.
+    - **What the server reports.** The index of the pin, the CA key or the anchor that the
+      client's key or chain matched, and the SHA-256 of the client's SubjectPublicKeyInfo.
+      A caller that needs the certificate takes the chain's DER through the call that entry
+      256's ruling gives the core.
+    - **Required or optional.** The server's configuration says which. A client that sends
+      no certificate where one is required ends the handshake with certificate_required
+      (RFC 9846 §6.2).
+    - **Resumption.** A session that authenticated a client issues no ticket, so each such
+      connection runs the whole check, an expiry date included. A server that requires a
+      certificate selects no ticket. OpenSSL keeps the client's leaf certificate in its
+      ticket and runs no new check while the session lives, 2 hours by default. chapulin's
+      ticket is 124 bytes and lives 7 days.
+    - **Builds.** Every `ROLE=server` and `ROLE=both` object carries the server half, and
+      every client object the client half. No axis leaves it out. `bench/sram.sh` measures
+      what each object gains before the half lands.
+    - **A client's configuration** is a chain and a private key in a `ch_identity`, as a
+      server holds its own, and the PEM calls decode both.
+    - **QUIC** carries the same flight for both roles.
+    - **Post-handshake authentication** (RFC 9846 §4.6.2) stays out until a caller needs it.
+
+    Rejected:
+
+    - **Issue 226's trust model alone.** The OpenSSL API would then refuse
+      `SSL_VERIFY_PEER` on a server for good, because a check with no clock accepts an
+      expired certificate.
+    - **A ticket that binds the client's key hash, or one that carries the leaf.** Either
+      resumes without a new check. The first needs a rule for a pin that a server no longer
+      holds, and the second a ticket of several kilobytes with a second format.
+    - **Pins of raw key bytes.** An RSA or an ML-DSA-87 pin is then hundreds or thousands
+      of bytes of configuration, and `TRUST=webpki`'s pins have another form.
+    - **A build axis that leaves client authentication out.** It keeps today's objects
+      byte for byte. Camilo ruled that every object of a role carries its half.
