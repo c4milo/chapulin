@@ -18,6 +18,13 @@ typedef struct x509_st X509;
 typedef struct x509_store_st X509_STORE;
 typedef struct x509_store_ctx_st X509_STORE_CTX;
 
+typedef struct evp_md_st EVP_MD;
+typedef struct evp_md_ctx_st EVP_MD_CTX;
+typedef struct hmac_ctx_st HMAC_CTX;
+// The layer has no engine (OPENSSL_NO_ENGINE). The name stays because
+// EVP_DigestInit_ex and HMAC_Init_ex take one, which must be NULL.
+typedef struct engine_st ENGINE;
+
 typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;
 
 #endif

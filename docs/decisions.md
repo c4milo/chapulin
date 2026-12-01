@@ -20878,7 +20878,7 @@ does nothing more.
       a system's. It makes chapulin's public calls alone, as `chapulin.hpp` and the Zig API
       do. It holds no TLS rule, and it parses no byte that a peer sent.
     - **The object.** The layer sits on one host object: `TRANSPORT=tcp-nonblocking ROLE=both
-      TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384`.
+      TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on`.
       `openssl/chapulin_object.h` refuses any other at compile time. In that transport the
       caller moves the bytes (entries 247 and 248), which a BIO needs.
     - **The names.** The layer defines OpenSSL's own names, `SSL_connect` and the rest, under
@@ -20948,8 +20948,8 @@ does nothing more.
       that the targets are OpenSSL's demos, and then PostgreSQL, curl and Redpanda.
       `test/openssl-api-programs.sh` counts the OpenSSL functions each one names, at a pinned
       commit. PostgreSQL 18.6 names 81 in its server's TLS file and 70 in libpq's, and the
-      layer has 40 and 36 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
-      has 62. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
+      layer has 41 and 37 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
+      has 69. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
       the three builds against the layer yet. docs/openssl.md, "The programs it is built
       toward", lists what each asks of chapulin's core.
     - **The choices for those programs.** Camilo gave the targets and no ruling on how to
@@ -20959,6 +20959,18 @@ does nothing more.
       certificates, and a client that does not verify. The order is PostgreSQL's server,
       libpq, curl, then Redpanda, by how much each one lacks. The first step in the layer
       alone is the amendment above, of the verify mode and the verify callback.
+    - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
+      libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
+      `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
+      choices stand until Camilo rules on them. First, `EVP_md5`, `EVP_sha1` and `EVP_sha224`
+      are declared and fail at the init, by the rule above for a call that most programs
+      make. PostgreSQL then loses its MD5 passwords, as under OpenSSL's FIPS provider.
+      Second, chapulin's HMAC is one call, so an `HMAC_CTX` keeps the message until
+      `HMAC_Final`, and its memory grows with the message. The other way is a stream HMAC in
+      the core's `hash.h`, which is a core change with its own proofs. An HMAC that the layer
+      computes itself from the hash streams was not taken: the layer would then hold a keyed
+      construction that no proof covers. Third, the layer has no `libcrypto.a`, which
+      PostgreSQL's build looks for by name.
     - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
       OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
       the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
@@ -20968,12 +20980,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      777 and 778 checks under a counting allocator, then the archive's names against each
+      1,717 and 1,718 checks under a counting allocator, then the archive's names against each
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 49 mutants.
-      `test/openssl-api-check.sh` CAUGHT 48. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 54 mutants.
+      `test/openssl-api-check.sh` CAUGHT 53. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.

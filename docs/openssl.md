@@ -20,7 +20,7 @@ the axes of the object the layer sits on:
 
 ```sh
 make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both \
-    SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3
+    SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on OPENSSL_API=3
 ```
 
 A program then compiles with the same line and links the one archive:
@@ -53,6 +53,8 @@ refuses any other at compile time.
 | `SUITE=aesgcm`, a host object | The three TLS 1.3 cipher suites, and every fast path under the CPU value the layer states. |
 | `EXPORTER=on` | `SSL_export_keying_material`. |
 | `TX_RECORD=16384` | One record carries what an OpenSSL record carries. |
+| `HASH=on` | The digests of `openssl/evp.h` and the HMAC of `openssl/hmac.h`. |
+| `SCRAM=on` | The compare that `CRYPTO_memcmp` runs. |
 
 ## Both lines of the API
 
@@ -78,7 +80,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 198 and 205 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 216 and 223 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -92,7 +94,11 @@ header states its calls' contracts. By group:
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
-| Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
+| Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
+| Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `CRYPTO_memcmp`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
+
+The last two groups are libcrypto's calls in OpenSSL. The layer has one archive, `libssl.a`,
+which holds them too. It has no `libcrypto.a`.
 
 ## Where the layer differs from OpenSSL
 
@@ -122,6 +128,8 @@ an error that names the setting.
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
 | A server's ALPN | A callback selects | The server's list is `SSL_CTX_set_alpn_protos`' list, and chapulin selects the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. |
+| A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
+| A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 
 ## What the layer leaves out
 
@@ -160,14 +168,14 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 40 | 41 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 36 | 34 |
-| PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 6 | 15 |
-| curl 8.23.0, the TLS backend | 243 | 62 | 181 |
-| curl 8.23.0, hashes and NTLM | 13 | 0 | 13 |
+| PostgreSQL 18.6, the server's TLS | 81 | 41 | 40 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 37 | 33 |
+| PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
+| curl 8.23.0, the TLS backend | 243 | 69 | 174 |
+| curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 61 | 67 |
-| Redpanda 26.2.2, Seastar's hashes | 11 | 0 | 11 |
-| Redpanda 26.2.2, its own sources | 71 | 12 | 59 |
+| Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
+| Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
@@ -191,7 +199,9 @@ that chapulin's core does not do, and no call of the layer can supply it:
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
-  AES-CBC, and SHA-1 for DNSSEC alone.
+  AES-CBC, and SHA-1 for DNSSEC alone. The layer has the digests and the HMAC that PostgreSQL
+  names ("Digests and HMAC" below). PostgreSQL's MD5 passwords and its `md5()` function then
+  fail as they do under OpenSSL's FIPS provider.
 
 The order of work follows the table: PostgreSQL's server, then libpq, then curl, then Redpanda.
 PostgreSQL's server needs the fewest names and no certificate of a peer. Decision 253 holds
@@ -308,6 +318,28 @@ reads a certificate or a depth fails to compile. A server's callback is never ca
 `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
 `/etc/ssl/ca-bundle.pem`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`,
 `/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`.
+
+## Digests and HMAC
+
+`openssl/evp.h` and `openssl/hmac.h` give a program chapulin's hashes under OpenSSL's names.
+The layer computes nothing itself: each digest and each HMAC is a call of chapulin's `hash.h`,
+under the CPU statement of "The CPU" above.
+
+- **Digests.** `EVP_sha256`, `EVP_sha384` and `EVP_sha512` run chapulin's stream calls. An
+  `EVP_MD_CTX` is one allocation, which `EVP_MD_CTX_free` wipes.
+- **The digests chapulin lacks.** `EVP_md5`, `EVP_sha1` and `EVP_sha224` return an object with
+  the digest's length, because programs name all three. `EVP_DigestInit_ex` and `HMAC_Init_ex`
+  fail for each with `ERR_R_UNSUPPORTED`. OpenSSL fails the same way for a digest that no
+  loaded provider has, so a program that runs under the FIPS provider handles it.
+- **HMAC.** chapulin computes an HMAC in one call over a whole key and a whole message. So an
+  `HMAC_CTX` keeps a copy of the key and the bytes of each `HMAC_Update`, and `HMAC_Final`
+  makes the one call. Its memory grows with the message. The layer wipes each block before it
+  frees it.
+- **Engines.** The layer has none. An `impl` that is not NULL fails the init.
+- **`CRYPTO_memcmp`** is chapulin's `ch_ct_compare`.
+
+The layer has no cipher, no signature, no key type and no `EVP_MD_fetch`. A program that names
+one of them fails to compile.
 
 ## What the layer costs
 

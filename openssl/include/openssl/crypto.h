@@ -53,6 +53,13 @@ void *CRYPTO_memdup(const void *str, size_t siz, const char *file, int line);
 // Writes zero to the len bytes at ptr, through stores the compiler keeps.
 void OPENSSL_cleanse(void *ptr, size_t len);
 
+// Compares the len bytes at in_a with the len bytes at in_b. Returns 0
+// when they are equal, and another value when they differ. Its time does
+// not show where they differ: it reads every byte of both and branches
+// on none. A program compares a MAC or a password hash with it, never
+// with memcmp.
+int CRYPTO_memcmp(const void *in_a, const void *in_b, size_t len);
+
 #define OPENSSL_INIT_NO_LOAD_CRYPTO_STRINGS 0x00000001L
 #define OPENSSL_INIT_LOAD_CRYPTO_STRINGS 0x00000002L
 #define OPENSSL_INIT_ADD_ALL_CIPHERS 0x00000004L

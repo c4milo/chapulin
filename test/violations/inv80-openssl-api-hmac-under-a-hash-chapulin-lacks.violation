@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/hmac.c
+catches: test/openssl-api-check.sh
+reason: HMAC_Init_ex answers 1 for a hash that chapulin lacks, so a program
+  learns of the refusal only at the final, after it sent its message.
+
+--- old
+    if (md != NULL && md->algorithm == 0) {
+--- new
+    if (0) {

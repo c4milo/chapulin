@@ -19,6 +19,8 @@
 #include <openssl/bio.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
 #include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -48,6 +50,10 @@
 #include <layer_openssl/sslerr.h>
 #undef OPENSSL_BIO_H
 #include <layer_openssl/bio.h>
+#undef OPENSSL_EVP_H
+#include <layer_openssl/evp.h>
+#undef OPENSSL_HMAC_H
+#include <layer_openssl/hmac.h>
 #undef OPENSSL_X509_VFY_H
 #include <layer_openssl/x509_vfy.h>
 #undef OPENSSL_X509_H
