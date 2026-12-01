@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_transport.c
+catches: test/openssl-api-check.sh
+reason: The input buffer keeps its read bytes at the front, so a record
+  that spans two reads finds no room and the connection stalls.
+
+--- old
+    if (s->input_off != 0) {
+--- new
+    if (0) {

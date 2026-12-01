@@ -1,0 +1,19 @@
+invariant: INV-82
+file: openssl/ssl_read.c
+catches: test/openssl-api-check.sh
+reason: A read after this side's close_notify answers a clean end.
+  chapulin wiped the keys, so the peer's last bytes were never read, and
+  the program takes the stream for complete.
+
+--- old
+        s->last_error = SSL_ERROR_SSL;
+        return -1;
+    }
+    return 1;
+}
+--- new
+        s->last_error = SSL_ERROR_ZERO_RETURN;
+        return 0;
+    }
+    return 1;
+}

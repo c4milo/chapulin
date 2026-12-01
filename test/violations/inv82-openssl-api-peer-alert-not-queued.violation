@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: The peer's fatal alert reaches no error queue, so the program's
+  report of the failure names no cause.
+
+--- old
+    if (received != 0) {
+--- new
+    if (received == 255) {

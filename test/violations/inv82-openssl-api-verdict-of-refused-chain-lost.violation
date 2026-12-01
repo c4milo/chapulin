@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: A chain that chapulin refused under another root leaves
+  X509_V_ERR_UNSPECIFIED where the alert's verdict belongs, and a
+  program's log no longer says why.
+
+--- old
+    if (s->role == SSL_ROLE_CLIENT && verdict != 0) {
+--- new
+    if (0) {

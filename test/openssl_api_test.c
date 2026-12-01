@@ -1,0 +1,45 @@
+// The tests of the OpenSSL API (docs/openssl.md): a program's view of
+// the layer, with no handshake, with a client and a server in one
+// process, and with every setting the layer refuses.
+//
+//   openssl_api_test [fixture directory]
+//
+// `make openssl-api-check` builds it at both API lines and runs each.
+#include <stdlib.h>
+
+#include "openssl_api_basics_tests.h"
+#include "openssl_api_connect_tests.h"
+#include "openssl_api_refusal_tests.h"
+
+// Every allocation of the layer goes through the calls a program names.
+static size_t blocks_live;
+
+static void *counting_malloc(size_t num, const char *file, int line) {
+    (void)file;
+    (void)line;
+    blocks_live++;
+    return malloc(num);
+}
+
+static void counting_free(void *addr, const char *file, int line) {
+    (void)file;
+    (void)line;
+    blocks_live--;
+    free(addr);
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1) {
+        fixture_directory = argv[1];
+    }
+    CHECK(CRYPTO_set_mem_functions(counting_malloc, NULL, counting_free) == 1);
+    run_basics_tests();
+    run_connect_tests();
+    run_refusal_tests();
+    // The calls stay once the layer has allocated, and every block came back.
+    CHECK(CRYPTO_set_mem_functions(NULL, NULL, NULL) == 0);
+    CHECK(blocks_live == 0);
+    (void)printf("openssl_api_test (API %d): %d checks, %d failed\n", CH_OPENSSL_API, checks,
+                 failures);
+    return failures != 0;
+}

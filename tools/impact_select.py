@@ -98,6 +98,12 @@ NEEDS_VARIABLE = {
     # Its recipe names sources because it compiles the host Wycheproof
     # binary.
     "rsa-ifma-sde-check": [],
+    # The OpenSSL API's two inner targets build over one packaged object,
+    # under the axes that check-openssl-api and san-openssl-api pass in a
+    # recursive make (the Makefile's OPENSSL_API_AXES). A bare make of
+    # either names no RAND and stops at cfg.h's #error.
+    "openssl-api-check": ["make check-openssl-api"],
+    "san-openssl-api-run": ["make san-openssl-api"],
 }
 
 # Targets no single change selects on its own. Each is an aggregate
@@ -437,6 +443,41 @@ def select_pairs(out, changed, lib):
                     f"script, and the script links objects of two "
                     f"transports into one image",
                     ["test/lib-pair-check.sh"])
+
+
+# The OpenSSL API (docs/decisions.md 256): the layer in openssl/, its
+# tests and its scripts. No packaged object compiles the layer's sources
+# and no bin/ rule names them.
+OPENSSL_API_PREFIXES = ("openssl/", "test/openssl_api", "test/openssl-api")
+OPENSSL_API_BUILD = "check-openssl-api"
+OPENSSL_API_SCRIPT = "test/openssl-api.sh"
+
+
+def select_openssl_api(out, changed, builds):
+    """The OpenSSL API's three gates. make check's check-openssl-api
+    builds the layer over one packaged object at both lines of the API
+    and runs its tests. san-openssl-api runs those tests under the
+    sanitizers. test/openssl-api.sh holds the layer to OpenSSL's headers,
+    demo programs and peers. A file of the layer can break all three, and
+    so can a source that object packages, because the layer makes that
+    object's calls. Where the compiler fails the host test the first two
+    print a SKIP line, as they do when make check and san-check run
+    them."""
+    commands, compiled = builds.get(OPENSSL_API_BUILD, ((), set()))
+    gates = [script for words in commands
+             for script in out.mapping.wrapped.get(" ".join(words), [])]
+    for path in changed:
+        if not (path.startswith(OPENSSL_API_PREFIXES) or path in compiled):
+            continue
+        why = (f"{path} is a file of the OpenSSL API, or a source the "
+               f"object under it packages")
+        out.add("modes", f"make {OPENSSL_API_BUILD}",
+                f"{why}, and this target builds the layer and runs its tests", gates)
+        out.add("tests", "make san-openssl-api",
+                f"{why}, and this target runs the layer's tests under the sanitizers")
+        out.add("tests", OPENSSL_API_SCRIPT,
+                f"{why}, and the script holds the layer to OpenSSL's headers, "
+                f"demo programs and peers", [OPENSSL_API_SCRIPT])
 
 
 # test/docker-aes-runtime-qemu.sh runs test/aes-runtime-qemu.sh, which
@@ -980,6 +1021,7 @@ def plan(changed, mapping):
     select_spec(out, changed)
     select_modes(out, sources, mapping.library_builds(), lib)
     select_pairs(out, changed, lib)
+    select_openssl_api(out, changed, mapping.library_builds())
     select_aes_runtime_qemu(out, changed)
     select_avx512_runs(out, changed)
     select_ct_taint(out, changed)

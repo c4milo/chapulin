@@ -8732,6 +8732,29 @@ session names, and replay a connection byte for byte from two seeds
 A weak generator passes both. [`docs/entropy.md`](entropy.md) covers the
 rest.
 
+### The OpenSSL API
+
+The layer in `openssl/` is no part of the library object, and no proof
+on this page covers it ([openssl.md](openssl.md), docs/decisions.md
+256). It carries no CBMC harness and no Lean model. It holds no TLS
+rule and parses no byte that a peer sent: it moves bytes between a
+program's BIOs and chapulin's calls, and those calls keep their proofs.
+What holds the layer is tests:
+
+- `test/openssl_api_test.c` makes the calls a program makes, at both
+  lines of the API, under a counting allocator that requires each block
+  to come back. `make check` runs it.
+- `test/openssl-api.sh` compiles the layer's headers beside OpenSSL's
+  own, builds OpenSSL's demo programs against the layer with no edit,
+  and runs them against OpenSSL's and Go's peers. `make check-slow`
+  runs it.
+- `make san-check` runs `san-openssl-api`: the first test again, with
+  every source of the layer under the address and undefined-behavior
+  sanitizers, at both lines.
+- The 43 mutants of INV-82 each fail one of the first two.
+
+The layer's memory safety rests on those tests alone.
+
 ## More evidence on every push
 
 Three more suites run on every push and add evidence rather than proof.

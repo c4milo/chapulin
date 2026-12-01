@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server whose program set a session timeout under chapulin's
+  ticket lifetime issues tickets all the same, and each lives 7 days
+  where the program asked for less.
+
+--- old
+           s->ctx->timeout >= SSL_TICKET_LIFETIME;
+--- new
+           s->ctx->timeout >= 0;

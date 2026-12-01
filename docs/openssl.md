@@ -1,0 +1,307 @@
+# The OpenSSL API
+
+A program written against OpenSSL's libssl compiles against the headers in
+`openssl/include/` and runs TLS 1.3 on chapulin. It makes the calls it made before:
+`SSL_CTX_new`, `SSL_new`, `SSL_connect`, `SSL_accept`, `SSL_read`, `SSL_write`, `SSL_shutdown`
+and the calls around them. The layer serves both lines of OpenSSL's API, 3.x and 4.x, from one
+tree.
+
+The layer is not part of the library. It sits on chapulin's public calls, as `chapulin.hpp` and
+the Zig API do, and it adds no TLS rule. It moves bytes between the program's BIOs and chapulin,
+and it turns chapulin's results into OpenSSL's. No byte that a peer sent is parsed in the layer.
+
+[Decision 256](decisions.md) holds the rulings behind this page, and
+[issue 225](https://github.com/c4milo/chapulin/issues/225) the request.
+
+## Building a program against it
+
+`make openssl-api` builds the library for one line of the API and prints its path. It runs with
+the axes of the object the layer sits on:
+
+```sh
+make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both \
+    SUITE=aesgcm EXPORTER=on TX_RECORD=16384 OPENSSL_API=3
+```
+
+A program then compiles with the same line and links the one archive:
+
+```sh
+cc -DCH_OPENSSL_API=3 -Iopenssl/include -o program program.c path/to/libssl.a
+```
+
+- `OPENSSL_API` and `CH_OPENSSL_API` are 3 or 4, and 3 when neither is given. The library and
+  the program take the same value.
+- `libssl.a` holds the layer and the chapulin object. Every symbol in it is local but the calls
+  of `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, so the program sees no `ch_` call.
+- The archive imports no hook from the program. The layer defines `ch_assert_fail`, and it gives
+  each session its random source.
+
+The layer needs a hosted system on arm64 or x86-64: Linux or macOS, with sockets, files and
+`getentropy`.
+
+## The object
+
+The layer sits on one configuration of chapulin's packaged object. `openssl/chapulin_object.h`
+refuses any other at compile time.
+
+| Axis | Why the layer needs it |
+| --- | --- |
+| `TRANSPORT=tcp-nonblocking` | The caller moves the bytes. So a BIO that would block gives `SSL_ERROR_WANT_READ`, and chapulin opens and seals each record where the layer holds it. |
+| `ROLE=both` | `SSL_connect` and `SSL_accept` in one library. |
+| `TRUST=webpki` | A client that verifies a public chain against roots and a host name. |
+| `RAND=session` | The layer names each session's random source, and the object imports none. |
+| `SUITE=aesgcm`, a host object | The three TLS 1.3 cipher suites, and every fast path under the CPU value the layer states. |
+| `EXPORTER=on` | `SSL_export_keying_material`. |
+| `TX_RECORD=16384` | One record carries what an OpenSSL record carries. |
+
+## Both lines of the API
+
+`CH_OPENSSL_API` picks the line. The line decides what the headers declare and what the version
+macros report.
+
+| | Line 3 | Line 4 |
+| --- | --- | --- |
+| `OPENSSL_VERSION_NUMBER` | `0x30000000` | `0x40000000` |
+| `OPENSSL_VERSION_TEXT` | `OpenSSL 3.0.0+chapulin ...` | `OpenSSL 4.0.0+chapulin ...` |
+| The host name call | `SSL_set1_host` | `SSL_set1_dnsname`, and `SSL_set1_host` with OpenSSL 4's deprecation mark |
+| `BIO_eof` | a macro | a call |
+| `SSL_CTX_set_min_proto_version(ctx, SSL3_VERSION)` | returns 1 | returns 0 |
+| `ERR_NUM_ERRORS` | 16 | not defined |
+| Calls of line 4 alone | | `SSL_add1_dnsname`, `SSL_set1_ipaddr`, `SSL_CTX_is_server`, `SSL_CTX_get0_alpn_protos`, `SSL_get0_alpn_protos` |
+
+Each line reports the first release of its line, `x.0.0`. A program that tests the version for a
+call of a later release then does not ask for a call the layer may lack. A program that must
+know it runs on the layer tests `OPENSSL_IS_CHAPULIN`.
+
+`SSL_get_error` reads no error queue in either line. OpenSSL 4 made that change, and the layer
+gives line 3 the same answer: each call that returns 0 or less writes why into its `SSL`.
+
+## What a program calls
+
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 196 and 203 names. Each
+header states its calls' contracts. By group:
+
+| Group | Calls |
+| --- | --- |
+| Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
+| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result` |
+| Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key` |
+| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
+| Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected` |
+| Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
+| Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
+| BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
+| Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
+| Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
+
+## Where the layer differs from OpenSSL
+
+chapulin has one profile, and the layer adds no rule to it. So some settings that OpenSSL
+honors, the layer cannot honor. The rule for each is decision 256's: the layer refuses, and no
+call succeeds while it checks less than OpenSSL would. Each refusal of a handshake comes before
+the connection sends a byte, and queues an error that names the setting.
+
+| Setting | OpenSSL | The layer |
+| --- | --- | --- |
+| A client without `SSL_VERIFY_PEER`, the mode of a new context | Connects and verifies nothing | `SSL_connect` fails. chapulin has no client that does not verify. |
+| A verify callback | Calls it for each certificate | The handshake fails. chapulin gives no certificate to judge, so a callback could not refuse one. |
+| A client with no root | Fails after the server's flight | `SSL_connect` fails before it sends a byte. |
+| A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
+| `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
+| An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
+| `SSL_VERIFY_PEER` on a server | Asks for a client certificate | `SSL_accept` fails. chapulin's server asks for none. |
+| A ceiling under TLS 1.3, `SSL_OP_NO_TLSv1_3` | Runs TLS 1.2 | The setter returns 0, or the handshake fails. |
+| `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
+| A read after this side's `SSL_shutdown` | Reads until the peer's close_notify | Fails. chapulin wipes the session's keys with this side's close_notify. A program reads to `SSL_ERROR_ZERO_RETURN` first. |
+| A second `SSL_shutdown` that lacks the peer's close_notify | Reads for it | Returns -1. The first call returns 0, as in OpenSSL. |
+| A context that made an `SSL` | Takes more roots and identities | The loaders return 0. Sessions point into both. |
+| `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
+| A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
+| A server's ALPN | A callback selects | The server's list is `SSL_CTX_set_alpn_protos`' list, and chapulin selects the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
+| A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. |
+
+## What the layer leaves out
+
+A call the layer has no part of is not declared, so a program that makes it fails to compile.
+`openssl/configuration.h` defines OpenSSL's `OPENSSL_NO_` macro for each family that is left
+out whole: TLS 1.2 and older, DTLS, QUIC through this API, compression, engines, SRP, PSK
+callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
+
+Four groups of calls need a call that chapulin's core does not have yet. Each is a decision of
+its own, and a program that needs one of them cannot move to the layer today.
+
+- **The peer's certificate.** `SSL_get1_peer_certificate`, the `X509_` getters and
+  `SSL_get0_verified_chain`. chapulin gives its caller no certificate. curl, nginx and
+  PostgreSQL read one.
+- **A server's choices by callback.** `SSL_CTX_set_alpn_select_cb`,
+  `SSL_CTX_set_tlsext_servername_callback` and `SSL_CTX_set_client_hello_cb`. chapulin selects
+  ALPN itself and holds one identity for each kind of key, with no choice by name.
+- **Client certificates.** chapulin's server asks for none and its client sends none.
+- **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
+  updates an AES-GCM key at its limit, and it has no call that starts one.
+
+Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
+(`BIO_f_ssl`, `BIO_new_ssl_connect`), the group and signature lists, the key log callback, the
+info callback, `ex_data`, the session callbacks and `SSL_get_session`.
+
+## Memory
+
+chapulin's object allocates nothing, and that does not change. OpenSSL's API hands out objects,
+so the layer allocates them, through the three calls that `CRYPTO_set_mem_functions` names. The
+C library's `malloc`, `realloc` and `free` are the default. A program that allows no heap names
+calls over a pool of its own, with the call OpenSSL gave it for that.
+
+Measured with a counting allocator on x86-64 Linux, for one connection under the test identity:
+
+| Object | Allocations | Bytes |
+| --- | --- | --- |
+| `SSL_CTX_new` | 1 | 2,976 |
+| A root file | 4 | 1,302: the file, its DER and its entries |
+| A chain file of one P-256 certificate | 3 | 5,387 |
+| Its key file | 1 | 242: the file, which the call frees |
+| `SSL_new` | 1 | 42,006: the session, a 17 KiB input and a 17 KiB output |
+| The handshake | 1, freed when the handshake ends | 16,645 |
+| `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
+| `SSL_get1_session` | 1 | 456: one ticket |
+
+A read that receives a ticket allocates nothing: the `SSL` holds the newest ticket in its own
+block. A server's output grows with its certificate chain, since chapulin pushes a whole flight
+in one call.
+
+`SSL_free` wipes the session's keys through `ch_tcp_close`, and the ticket. It wipes the two
+buffers, which hold the plaintext of the last records, under `SSL_OP_CLEANSE_PLAINTEXT`, as
+OpenSSL does.
+
+## Input and output
+
+chapulin does no input or output. Every byte enters or leaves the layer through a BIO.
+
+- `SSL_set_fd` makes a socket BIO over the program's descriptor. It reads with `read` and writes
+  with `write`, as OpenSSL's does.
+- `BIO_s_mem` and `BIO_new_bio_pair` hold bytes in memory, for a program that moves them itself.
+- `BIO_meth_new` makes a kind of the program's own, which is how a program puts its event loop
+  under an `SSL`.
+- `BIO_new_accept`, `BIO_lookup_ex`, `BIO_socket` and `BIO_connect` open sockets for a program
+  that asks the BIO calls to.
+
+A read copies the plaintext once: chapulin opens each record where the layer read it, and
+`SSL_read` copies the bytes to the program's buffer. A write copies once too: `SSL_write` copies
+the program's bytes into the layer's buffer, behind room for a record header, and chapulin seals
+them there.
+
+## The CPU
+
+chapulin probes no CPU. A session runs its fast paths only where its caller states what the CPU
+has and how its instructions run. A program written against OpenSSL makes no such statement, so
+the layer makes it, by the rule the owner gave stdx on 2026-11-26 (`openssl/cpu_statement.h`):
+
+- On x86-64 it states the instructions the CPU and the system report, and constant-time AES and
+  multiply on every core. Those instructions are on Intel's list of instructions whose time does
+  not depend on their data, and no program can read DOITM.
+- On arm64 with FEAT_DIT it states every constant-time bit the CPU has instructions for. Each
+  call of the layer that runs chapulin's code sets PSTATE.DIT on its thread first, and puts the
+  thread's earlier value back when it returns.
+- On arm64 without FEAT_DIT it states no timing, and a session runs ChaCha20 on the portable
+  multiply.
+
+## Random bytes and the clock
+
+Each session draws its random bytes from the operating system, through `getentropy`. The program
+stops if the system gives none. `RAND_bytes` draws from the same source. The clock is `time`:
+a client judges certificate dates at the second its handshake starts.
+
+## Verification
+
+chapulin judges the server's chain and name, and reports a refusal as one result and one alert.
+`SSL_get_verify_result` gives the nearest of OpenSSL's verdicts. A client answers a failure
+until its handshake has verified the server, and `X509_V_OK` after.
+
+| chapulin's alert | The verdict |
+| --- | --- |
+| unknown_ca | `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY` |
+| certificate_expired, also for a certificate that is not valid yet | `X509_V_ERR_CERT_HAS_EXPIRED` |
+| bad_certificate, also for a name the certificate does not carry | `X509_V_ERR_CERT_REJECTED` |
+| unsupported_certificate, certificate_revoked | `X509_V_ERR_CERT_REJECTED` |
+| a failure with none of these | `X509_V_ERR_UNSPECIFIED` |
+
+Two verdicts come from the layer's own refusals, before the handshake: a context with no root
+gives `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, and a client with no host name gives
+`X509_V_ERR_INVALID_CALL`.
+
+A program reads `X509_V_OK` or not. The other numbers serve its log line.
+
+`SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
+`SSL_CERT_DIR` names. With neither, it reads the first of these that exists:
+`/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
+`/etc/ssl/ca-bundle.pem`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`,
+`/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`.
+
+## What the layer costs
+
+`bench/openssl_api.sh` times one program, `bench/openssl_api.c`, over the layer and over
+OpenSSL's own libssl, and the same rows through chapulin's own calls
+(`bench/openssl_api_native.c`). A client and a server run in one process over a BIO pair, so no
+socket is in a figure. The programs run in turns, and a cell is the median of 5 turns of 31
+samples each.
+
+The table is one run, on the cloud machine that built this layer: a virtual Intel Xeon at
+2.10 GHz with AVX-512, 4 cores, Linux 6.18, gcc 13.3, under the CPU value `0xf1f`. It is not one
+of the machines of [performance-openssl.md](performance-openssl.md), and those machines have not
+run it yet. `bench/results-openssl-api-linux-x86_64-gcc.csv` holds the figures.
+
+| TLS_AES_256_GCM_SHA384 | The layer | chapulin's calls | OpenSSL 3.6.5 | Layer / chapulin | Layer / OpenSSL |
+| --- | --- | --- | --- | --- | --- |
+| A handshake, both sides | 503 µs | 470 µs | 921 µs | 1.07 | 0.55 |
+| Write and read 100 bytes | 338 ns | 274 ns | 868 ns | 1.23 | 0.39 |
+| Write and read 1,024 bytes | 527 ns | 438 ns | 1.11 µs | 1.20 | 0.48 |
+| Write and read 4,096 bytes | 1.17 µs | 975 ns | 1.68 µs | 1.20 | 0.69 |
+| Write and read 16,384 bytes | 4.60 µs | 3.20 µs | 5.03 µs | 1.44 | 0.91 |
+
+| TLS_CHACHA20_POLY1305_SHA256 | The layer | chapulin's calls | OpenSSL 3.6.5 | Layer / chapulin | Layer / OpenSSL |
+| --- | --- | --- | --- | --- | --- |
+| A handshake, both sides | 546 µs | 488 µs | 988 µs | 1.12 | 0.55 |
+| Write and read 100 bytes | 1.09 µs | 1.00 µs | 2.78 µs | 1.09 | 0.39 |
+| Write and read 1,024 bytes | 1.71 µs | 1.55 µs | 3.29 µs | 1.10 | 0.52 |
+| Write and read 4,096 bytes | 3.56 µs | 3.37 µs | 5.56 µs | 1.05 | 0.64 |
+| Write and read 16,384 bytes | 11.6 µs | 10.2 µs | 14.8 µs | 1.14 | 0.78 |
+
+What the columns say:
+
+- **Beside OpenSSL.** A program that moves to the layer loses no speed in any row measured here.
+  The handshake rows compare one key exchange and one signature: each library's client and
+  server agree on X25519MLKEM768 by default, and the server signs with the ECDSA P-256 test
+  identity.
+- **Beside chapulin's calls.** The layer costs the copies that OpenSSL's API asks for. chapulin's
+  calls work in place, and `SSL_write` and `SSL_read` each take or fill a buffer of the
+  program's. In this benchmark a message is copied four times through the layer and once through
+  chapulin's calls: into the layer's output, through the BIO pair twice, and out of the layer's
+  input. Over a socket the kernel makes the BIO's two copies for both.
+- **The one copy OpenSSL does not make.** OpenSSL seals from the program's buffer into its own.
+  chapulin seals in place, so the layer copies first and seals after. A call of the core that
+  seals from another buffer would remove that copy. It is not built, and the 16 KiB row under
+  AES-GCM is where it shows: 0.91 of OpenSSL's time.
+
+## How it is checked
+
+- `make check` runs `check-openssl-api`: it builds the library at both lines and runs
+  `test/openssl_api_test.c`, which calls only what a program calls. The test runs a client and a
+  server in one process, every refusal above, and a counting allocator that requires every block
+  to come back. The target then requires the archive's linkable names to be the line's list, a
+  header of the layer to declare each listed name, and the object to import no `ch_` name.
+- `make check-slow` runs `test/openssl-api.sh`. For each line it generates the headers of the
+  release `tools/toolchain.env` pins, 3.6.5 and 4.0.3, and compiles
+  `test/openssl_api_agreement.c`: the compile fails when a declaration, a constant or a macro
+  of the layer is not OpenSSL's. It then builds that release's own demo programs against the
+  layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
+  KeyUpdate, and Go's `crypto/tls`.
+- [INV-82](invariants.md) states the rule of the refusals, and `test/violations/inv82-*` hold a
+  mutant for each one.
+- `make san-check` runs `san-openssl-api`: the same test at both lines, with every source of the
+  layer under the address and undefined-behavior sanitizers. The leak check there requires each
+  block to come back too.
+- `make lint-tidy`, `make lint-cppcheck` and `make lint-format` read the layer's sources with the
+  library's, under the library's rules. Two checks are off for the layer, each with its reason
+  in the Makefile: a call's macros and parameters are OpenSSL's text.
+- The layer carries no CBMC harness and no Lean model. It holds no TLS rule and parses no byte
+  of a peer's: the proofs stay with the code that does. So the layer's memory safety rests on
+  the tests above.

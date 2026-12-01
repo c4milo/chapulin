@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_write.c
+catches: test/openssl-api-check.sh
+reason: SSL_write runs after this side's close_notify, on a session
+  whose keys chapulin wiped, and the refusal no longer names the
+  shutdown.
+
+--- old
+    if (s->shutdown & SSL_SENT_SHUTDOWN) {
+--- new
+    if (0) {

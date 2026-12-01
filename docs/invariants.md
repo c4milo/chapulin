@@ -5440,6 +5440,69 @@ last `ROLE=server` stub, as the entry said it would.
 - See [decisions: Protocol surface](decisions.md#protocol-surface),
   entry 138.
 
+### INV-82 — no call of the OpenSSL API succeeds while it checks less than OpenSSL would
+
+- **Claim.** The layer in `openssl/` gives a program OpenSSL's calls over
+  chapulin's (docs/decisions.md 256, docs/openssl.md). A setting that
+  chapulin cannot honor is refused: its setter returns failure, or the
+  handshake fails before the connection sends a byte, and the queued
+  error names the setting. No call returns success for a connection that
+  checks less than the program asked for. The refusals are these:
+  - a client without `SSL_VERIFY_PEER`, a client with no root, a client
+    with no host name or with two that differ, and a verify callback;
+  - `SSL_VERIFY_PEER` on a server;
+  - a ceiling under TLS 1.3 and `SSL_OP_NO_TLSv1_3`;
+  - a handshake call in the role the context's method refused, and a
+    second handshake on an `SSL` that failed;
+  - a root or an identity loaded into a context that already made an
+    `SSL`, and a key that is not the certificate's.
+
+  A connection reports its own state the same way. A client's
+  `SSL_get_verify_result` is a failure until its handshake has verified
+  the server. An input that ends with no close_notify is `SSL_ERROR_SSL`
+  and never `SSL_ERROR_ZERO_RETURN` (RFC 9846 §6.1). A read or a write
+  after this side's close_notify fails, because chapulin wiped the keys.
+  A server issues no ticket where the program turned tickets off or
+  asked for a shorter life than chapulin's tickets have. The library
+  exports the calls of `openssl/calls_api3.txt` or
+  `openssl/calls_api4.txt` and no other name.
+- **Mechanism.** `common_settings_ok`, `client_settings_ok`,
+  `client_name` and `start_server` in `openssl/ssl_config.c` run before
+  the session's init call, and each refusal goes through
+  `failure_refuse`, which queues the error and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
+  `ssl_shutdown.c` read the phase and the shutdown bits before they
+  call chapulin. The Makefile's library rule keeps the listed names
+  global and makes every other symbol local.
+- **Check.** *convention + test.* `make check` runs
+  `check-openssl-api`, which builds the library at both lines of the API
+  and runs `test/openssl_api_test.c` over it. The test makes only the
+  calls a program makes. `test/openssl_api_refusal_tests.h` holds a case
+  for each refusal, with the reason code each must queue. The target
+  then compares the archive's linkable names with the line's list, and
+  requires a header of the layer to declare each listed name.
+  `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
+  headers to OpenSSL's and its demo programs to OpenSSL's and Go's
+  peers. `make san-check` runs `san-openssl-api`, the same test under
+  the address and undefined-behavior sanitizers. No Semgrep rule reads
+  `openssl/`: the directory is outside the library, and the rules that
+  exclude `test` and `examples` exclude it too. No CBMC harness covers
+  the layer.
+- **Violation.** A PR lets a refused setting run. Each of the 43 files
+  `test/violations/inv82-openssl-api-*` is one such change:
+  `inv82-openssl-api-client-without-verify-peer-connects`,
+  `inv82-openssl-api-verify-callback-accepted`,
+  `inv82-openssl-api-server-verify-peer-accepted`,
+  `inv82-openssl-api-two-host-names-accepted`,
+  `inv82-openssl-api-ceiling-under-tls13-accepted`,
+  `inv82-openssl-api-cut-input-reads-as-close` and
+  `inv82-openssl-api-chapulin-call-listed` among them.
+  `test/openssl-api-check.sh` catches 42.
+  `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
+  answer that chapulin seals beside a write. The layer starts no
+  KeyUpdate, so no test in one process reaches it, and
+  `test/openssl-api.sh` catches it with `openssl s_client`.
+- See [decisions: Engineering](decisions.md#engineering), entry 256.
+
 ## Timing
 
 ### INV-16 — constant time where secrets flow

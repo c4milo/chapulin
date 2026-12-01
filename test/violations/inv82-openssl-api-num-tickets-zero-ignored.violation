@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server whose program set SSL_CTX_set_num_tickets to 0 issues a
+  ticket.
+
+--- old
+    return (s->options & SSL_OP_NO_TICKET) == 0 && s->ctx->num_tickets != 0 &&
+--- new
+    return (s->options & SSL_OP_NO_TICKET) == 0 &&

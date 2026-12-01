@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/calls_api3.txt
+catches: test/openssl-api-check.sh
+reason: The list of the library's calls gains ch_tcp_init. The library
+  rule keeps every listed name global, so a program links chapulin's
+  own call through the layer's archive, and the object's names still
+  equal the list.
+
+--- old
+X509_verify_cert_error_string
+--- new
+X509_verify_cert_error_string
+ch_tcp_init

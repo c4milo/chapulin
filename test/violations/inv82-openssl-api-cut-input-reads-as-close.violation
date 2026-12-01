@@ -1,0 +1,18 @@
+invariant: INV-82
+file: openssl/ssl_read.c
+catches: test/openssl-api-check.sh
+reason: An input that ends with no close_notify reads as
+  SSL_ERROR_ZERO_RETURN, so a stream that somebody cut passes for a
+  whole one (RFC 9846 section 6.1).
+
+--- old
+    ch_tcp_close(&s->session);
+    return failure_transport(s, moved);
+--- new
+    ch_tcp_close(&s->session);
+    if (moved == TRANSPORT_END) {
+        s->shutdown |= SSL_RECEIVED_SHUTDOWN;
+        s->last_error = SSL_ERROR_ZERO_RETURN;
+        return 0;
+    }
+    return failure_transport(s, moved);

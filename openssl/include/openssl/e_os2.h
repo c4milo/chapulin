@@ -1,0 +1,18 @@
+// The types OpenSSL's headers name before any other: the fixed-width
+// integers and ossl_ssize_t.
+#ifndef OPENSSL_E_OS2_H
+#define OPENSSL_E_OS2_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
+
+#include <openssl/macros.h>
+
+#define OPENSSL_SYS_UNIX 1
+
+typedef ssize_t ossl_ssize_t;
+#define OSSL_SSIZE_MAX SSIZE_MAX
+
+#endif

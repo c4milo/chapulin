@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client with no root is refused by chapulin's init alone. The
+  queued error then names a host name or a cipher suite, and
+  SSL_get_verify_result no longer names the missing issuer, so the
+  program's log sends its reader to the wrong setting.
+
+--- old
+    if (s->ctx->roots.count == 0) {
+--- new
+    if (0) {

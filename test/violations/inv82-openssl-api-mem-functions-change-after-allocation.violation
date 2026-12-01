@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/memory.c
+catches: test/openssl-api-check.sh
+reason: CRYPTO_set_mem_functions takes new calls after the layer
+  allocated, so a block from one allocator is freed by another.
+
+--- old
+    if (atomic_load(&mem_allocated)) {
+        return 0;
+    }
+--- new
+    if (atomic_load(&mem_allocated) > 1) {
+        return 0;
+    }

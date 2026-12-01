@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client with the session cache off keeps tickets, which
+  chapulin binds to a hash of the roots, in sessions whose program never
+  asked for them.
+
+--- old
+    return (s->ctx->session_cache_mode & SSL_SESS_CACHE_CLIENT) != 0 &&
+           (s->options & SSL_OP_NO_TICKET) == 0;
+--- new
+    return (s->options & SSL_OP_NO_TICKET) == 0;

@@ -1,0 +1,165 @@
+// What an SSL_METHOD, an SSL_CTX, an SSL and an SSL_SESSION hold
+// (openssl/ssl.h). The ssl_ files of the layer include this header, and
+// a program sees none of it.
+#ifndef CHAPULIN_OPENSSL_SSL_TYPES_H
+#define CHAPULIN_OPENSSL_SSL_TYPES_H
+
+#include <stdatomic.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <openssl/ssl.h>
+
+#include "alpn_list.h"
+#include "chapulin_object.h"
+#include "cipher_suites.h"
+#include "server_identity.h"
+#include "trust_roots.h"
+
+// Which side of the handshake an SSL runs.
+#define SSL_ROLE_UNSET 0
+#define SSL_ROLE_CLIENT 1
+#define SSL_ROLE_SERVER 2
+
+// How far an SSL is. NEW: no handshake call yet. HANDSHAKE: chapulin's
+// session is started and the handshake runs. CONNECTED: the handshake is
+// complete. FAILED: a call failed the session, and every later call
+// fails too.
+#define SSL_PHASE_NEW 0
+#define SSL_PHASE_HANDSHAKE 1
+#define SSL_PHASE_CONNECTED 2
+#define SSL_PHASE_FAILED 3
+
+// The longest DNS name chapulin's client takes (webpki_cfg.h).
+#define SSL_NAME_LEN_MAX 253
+
+// The lifetime of the tickets chapulin's server issues, in seconds
+// (srv_ticket.h's SRV_TICKET_LIFETIME), which a new context's timeout
+// holds.
+#define SSL_TICKET_LIFETIME 604800L
+
+// The longest TLS record on the wire: the header, 2^14 bytes and the 256
+// bytes RFC 9846 §5.2 lets protection add.
+#define SSL_RECORD_LEN_MAX (REC_HDR + 16384 + 256)
+
+// The buffers of an SSL, in bytes.
+//  - SSL_INPUT_CAP: the bytes read from the BIO and not yet opened. 17
+//    KiB holds one whole record of any length and the start of the next.
+//  - SSL_SIDE_CAP: room before the sealed records for the one record
+//    chapulin writes beside them, a KeyUpdate or an alert.
+//  - SSL_OUTPUT_CAP: the sealed records of one piece of a write, 2^14
+//    bytes of plaintext in one record, behind the side room.
+//  - SSL_HANDSHAKE_CAP: ch_cfg.buf, which serves the handshake alone. It
+//    is one record long, so the record_size_limit the session sends is
+//    the full 2^14 + 1.
+#define SSL_INPUT_CAP (17 * 1024)
+#define SSL_SIDE_CAP 32
+#define SSL_OUTPUT_CAP (SSL_SIDE_CAP + 16384 + REC_OVERHEAD)
+#define SSL_HANDSHAKE_CAP SSL_RECORD_LEN_MAX
+
+struct ssl_method_st {
+    int role; // SSL_ROLE_UNSET for TLS_method
+};
+
+struct ssl_ctx_st {
+    atomic_int references;
+    // 1 once SSL_new read the roots and the identities. From then on the
+    // calls that change either refuse, because sessions point into them.
+    atomic_int in_use;
+    int role;
+    uint64_t options;
+    long mode;
+    int verify_mode;
+    SSL_verify_cb verify_callback;
+    int min_version; // 0: no floor
+    int max_version; // 0: no ceiling
+    long session_cache_mode;
+    long session_cache_size;
+    long timeout;
+    size_t num_tickets;
+    alpn_list alpn;
+    suite_list suites;
+    trust_roots roots;
+    server_identity identity;
+    // A server's two keys (srv_cfg.h), drawn when the context is made.
+    // Each lives as long as the context, so a ticket resumes on any
+    // connection of the context and on none of another.
+    uint8_t cookie_key[CH_SRV_COOKIE_KEY_LEN];
+    uint8_t ticket_key[CH_SRV_TICKET_KEY_LEN];
+};
+
+struct ssl_session_st {
+    atomic_int references;
+    ch_saved_ticket ticket;
+    uint64_t received_ms; // host_milliseconds when the ticket arrived
+};
+
+struct ssl_st {
+    atomic_int references;
+    SSL_CTX *ctx;
+    BIO *rbio;
+    BIO *wbio;
+    int role;
+    int phase;
+    uint64_t options;
+    long mode;
+    int verify_mode;
+    SSL_verify_cb verify_callback;
+    int min_version;
+    int max_version;
+    alpn_list alpn;
+    ch_alpn_protocol alpn_names[CH_ALPN_MAX]; // what cfg.alpn_protocols points at
+    suite_list suites;
+
+    // The names a client holds, each with its terminator. verify_name is
+    // SSL_set1_host's, and server_name SSL_set_tlsext_host_name's. A
+    // server's server_name is the name its client sent.
+    char verify_name[SSL_NAME_LEN_MAX + 1];
+    char server_name[TLSEXT_MAXLEN_host_name + 1];
+
+    long verify_result;
+    int shutdown;   // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
+    int want;       // SSL_NOTHING, SSL_READING or SSL_WRITING
+    int last_error; // the SSL_ERROR_ value of the last call that returned 0 or less
+
+    // Resumption (ssl_session.c). offered is the session the program set
+    // for this connection. ticket is the newest one this connection
+    // received, with has_ticket 1 once one arrived.
+    SSL_SESSION *offered;
+    ch_saved_ticket ticket;
+    uint64_t ticket_received_ms;
+    int has_ticket;
+
+    // Input: the bytes input[input_off .. input_len) came from the BIO
+    // and no call has consumed them. plain_len bytes at plain_off are the
+    // plaintext of the record chapulin opened last, which SSL_read hands
+    // out, and record_end is where that record ends.
+    size_t input_off;
+    size_t input_len;
+    size_t plain_off;
+    size_t plain_len;
+    size_t record_end;
+    int needs_input; // 1: the handshake can take no step until the BIO gives bytes
+
+    // Output: the bytes output[output_off .. output_len) are sealed and
+    // owed to the BIO.
+    size_t output_off;
+    size_t output_len;
+    size_t output_cap;
+    // The write in progress: how many of its bytes are sealed, and how
+    // many of those the BIO has taken whole records of.
+    size_t write_sealed;
+
+    const ch_tls *report; // the session's report (session_report.h), once it is connected
+    uint8_t *handshake;   // ch_cfg.buf, from the first handshake call until it ends
+    uint8_t *output;      // output_cap bytes, behind this struct
+
+    ch_cfg cfg;
+    ch_tcp session;
+    // The last member: SSL_new writes zero to every member before it, and
+    // leaves these bytes and the output as the allocation gave them,
+    // since the SSL reads no byte of either that it did not write.
+    uint8_t input[SSL_INPUT_CAP];
+};
+
+#endif

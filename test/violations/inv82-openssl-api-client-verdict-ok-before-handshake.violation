@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_verify_result answers X509_V_OK on a client that
+  verified nothing yet, so a program that reads the verdict early takes
+  an unverified peer for a verified one.
+
+--- old
+    s->verify_result = ctx->role == SSL_ROLE_SERVER ? X509_V_OK : X509_V_ERR_UNSPECIFIED;
+--- new
+    s->verify_result = X509_V_OK;

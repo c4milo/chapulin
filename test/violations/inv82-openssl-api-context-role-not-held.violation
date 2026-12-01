@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: SSL_connect runs on an SSL of a context that TLS_server_method
+  made, so a server context's settings serve a client they were never
+  checked for.
+
+--- old
+    if (s->ctx->role != SSL_ROLE_UNSET && s->role != s->ctx->role) {
+--- new
+    if (0) {

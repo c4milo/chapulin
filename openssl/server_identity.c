@@ -1,0 +1,181 @@
+// Contract in server_identity.h.
+#include "server_identity.h"
+
+#include <string.h>
+
+#include <openssl/crypto.h>
+#include <openssl/ssl.h>
+
+#include "error_queue.h"
+#include "host_system.h"
+
+// The most certificates a chain holds: ch_identity's chain_count is one byte.
+#define CHAIN_COUNT_MAX 255
+
+static void chain_free(identity_chain *chain) {
+    OPENSSL_free(chain->der);
+    OPENSSL_free(chain->certificates);
+    chain->der = NULL;
+    chain->certificates = NULL;
+    chain->count = 0;
+}
+
+// Moves the chain that waits into slot, in place of the chain there.
+static void chain_take(identity_chain *slot, identity_chain *waiting) {
+    chain_free(slot);
+    *slot = *waiting;
+    waiting->der = NULL;
+    waiting->certificates = NULL;
+    waiting->count = 0;
+}
+
+int server_identity_load_chain(server_identity *identity, const char *path) {
+    uint8_t *pem = NULL;
+    size_t pem_len = 0;
+    if (!host_read_file(path, &pem, &pem_len)) {
+        return 0;
+    }
+    identity_chain chain = {NULL, NULL, 0};
+    size_t der_len = pem_len / 4 * 3 + 3; // holds the DER of any file (pem_files.h)
+    chain.der = OPENSSL_malloc(der_len);
+    chain.certificates = OPENSSL_malloc(CHAIN_COUNT_MAX * sizeof *chain.certificates);
+    int decoded = chain.der != NULL && chain.certificates != NULL &&
+                  ch_chain_from_pem(pem, pem_len, chain.der, der_len, chain.certificates,
+                                    CHAIN_COUNT_MAX, &chain.count) == CH_OK;
+    OPENSSL_free(pem);
+    if (!decoded) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB, "the file is not a PEM chain of certificates");
+        chain_free(&chain);
+        return 0;
+    }
+    chain_free(&identity->waiting);
+    identity->waiting = chain;
+    return 1;
+}
+
+// Each of the three decodes the key into storage of its own first: a
+// call that refuses a key zeroes what it wrote, and the identity that
+// the context already holds must stay as it was.
+static int take_ecdsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
+                          size_t pem_len) {
+    uint8_t private_key[sizeof identity->ecdsa_private];
+    uint8_t public_key[sizeof identity->ecdsa_public];
+    const ch_cert *leaf = &identity->waiting.certificates[0];
+    int taken = ch_p256_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, private_key,
+                                     public_key) == CH_OK;
+    if (taken) {
+        memcpy(identity->ecdsa_private, private_key, sizeof private_key);
+        memcpy(identity->ecdsa_public, public_key, sizeof public_key);
+        chain_take(&identity->ecdsa_chain, &identity->waiting);
+    }
+    OPENSSL_cleanse(private_key, sizeof private_key);
+    return taken;
+}
+
+static int take_rsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
+                        size_t pem_len) {
+    ch_rsa_priv *key = OPENSSL_malloc(sizeof *key);
+    const ch_cert *leaf = &identity->waiting.certificates[0];
+    int taken =
+        key != NULL && ch_rsa_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, key) == CH_OK;
+    if (taken) {
+        identity->rsa_key = *key;
+        chain_take(&identity->rsa_chain, &identity->waiting);
+    }
+    OPENSSL_clear_free(key, sizeof *key);
+    return taken;
+}
+
+static int take_mldsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
+                          size_t pem_len) {
+    size_t keys_len = IDENTITY_MLDSA_SECRET_LEN + IDENTITY_MLDSA_PUBLIC_LEN;
+    uint8_t *keys = OPENSSL_malloc(keys_len);
+    const ch_cert *leaf = &identity->waiting.certificates[0];
+    int taken = keys != NULL && ch_mldsa_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, keys,
+                                                      keys + IDENTITY_MLDSA_SECRET_LEN) == CH_OK;
+    if (!taken) {
+        OPENSSL_clear_free(keys, keys_len);
+        return 0;
+    }
+    OPENSSL_clear_free(identity->mldsa_keys, keys_len);
+    identity->mldsa_keys = keys;
+    chain_take(&identity->mldsa_chain, &identity->waiting);
+    return 1;
+}
+
+int server_identity_load_key(server_identity *identity, const char *path, uint32_t cpu) {
+    uint8_t *pem = NULL;
+    size_t pem_len = 0;
+    if (identity->waiting.count == 0) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED,
+                 "load the certificate chain before its key");
+        return 0;
+    }
+    if (!host_read_file(path, &pem, &pem_len)) {
+        return 0;
+    }
+    int taken = take_ecdsa_key(identity, cpu, pem, pem_len) ||
+                take_rsa_key(identity, cpu, pem, pem_len) ||
+                take_mldsa_key(identity, cpu, pem, pem_len);
+    OPENSSL_clear_free(pem, pem_len + 1); // the text spells the key
+    if (!taken) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB,
+                 "not a PEM key chapulin signs with, or not the key of the certificate");
+    }
+    return taken;
+}
+
+int server_identity_is_set(const server_identity *identity) {
+    return identity->ecdsa_chain.count != 0 || identity->rsa_chain.count != 0 ||
+           identity->mldsa_chain.count != 0;
+}
+
+static void fill_slot(ch_identity *slot, const identity_chain *chain, const void *private_key,
+                      size_t private_len, const uint8_t *public_key, size_t public_len) {
+    if (chain->count == 0) {
+        return;
+    }
+    slot->chain = chain->certificates;
+    slot->chain_count = chain->count;
+    slot->priv = private_key;
+    slot->priv_len = private_len;
+    slot->pub = public_key;
+    slot->pub_len = public_len;
+}
+
+void server_identity_fill(const server_identity *identity, ch_srv_cfg *srv) {
+    fill_slot(&srv->ecdsa_p256, &identity->ecdsa_chain, identity->ecdsa_private,
+              sizeof identity->ecdsa_private, identity->ecdsa_public,
+              sizeof identity->ecdsa_public);
+    fill_slot(&srv->rsa_pss, &identity->rsa_chain, &identity->rsa_key, sizeof identity->rsa_key,
+              identity->rsa_key.n, identity->rsa_key.n_len);
+    fill_slot(
+        &srv->mldsa87, &identity->mldsa_chain, identity->mldsa_keys, IDENTITY_MLDSA_SECRET_LEN,
+        identity->mldsa_keys != NULL ? identity->mldsa_keys + IDENTITY_MLDSA_SECRET_LEN : NULL,
+        IDENTITY_MLDSA_PUBLIC_LEN);
+}
+
+static size_t chain_len(const identity_chain *chain) {
+    size_t len = 0;
+    for (size_t i = 0; i < chain->count; i++) {
+        len += chain->certificates[i].len;
+    }
+    return len;
+}
+
+size_t server_identity_chain_len_max(const server_identity *identity) {
+    size_t longest = chain_len(&identity->ecdsa_chain);
+    size_t rsa = chain_len(&identity->rsa_chain);
+    size_t mldsa = chain_len(&identity->mldsa_chain);
+    longest = rsa > longest ? rsa : longest;
+    return mldsa > longest ? mldsa : longest;
+}
+
+void server_identity_free(server_identity *identity) {
+    chain_free(&identity->waiting);
+    chain_free(&identity->ecdsa_chain);
+    chain_free(&identity->rsa_chain);
+    chain_free(&identity->mldsa_chain);
+    OPENSSL_clear_free(identity->mldsa_keys, IDENTITY_MLDSA_SECRET_LEN + IDENTITY_MLDSA_PUBLIC_LEN);
+    OPENSSL_cleanse(identity, sizeof *identity);
+}

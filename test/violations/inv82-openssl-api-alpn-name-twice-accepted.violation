@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/alpn_list.c
+catches: test/openssl-api-check.sh
+reason: An ALPN list that names one protocol twice is taken, and
+  chapulin's init then refuses it at the handshake with an error that
+  names no list.
+
+--- old
+        if (name_repeats(names, i)) {
+--- new
+        if (name_repeats(names, i) && count > CH_ALPN_MAX) {

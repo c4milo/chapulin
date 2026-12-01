@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server that asks for a client certificate with SSL_VERIFY_PEER
+  accepts a client that sent none, because chapulin's server asks for
+  none.
+
+--- old
+    if (s->verify_mode & SSL_VERIFY_PEER) {
+--- new
+    if (0) {

@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A client whose handshake verified the server keeps the failure
+  verdict, so a program that requires X509_V_OK drops every good
+  connection.
+
+--- old
+    if (s->role == SSL_ROLE_CLIENT) {
+        s->verify_result = X509_V_OK;
+--- new
+    if (0) {
+        s->verify_result = X509_V_OK;

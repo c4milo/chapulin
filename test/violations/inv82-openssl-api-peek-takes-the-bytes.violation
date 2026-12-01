@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/ssl_read.c
+catches: test/openssl-api-check.sh
+reason: SSL_peek removes the bytes it shows, so the read after it loses
+  them.
+
+--- old
+    if (peek) {
+        return n;
+    }
+--- new
+    if (peek && n == 0) {
+        return n;
+    }

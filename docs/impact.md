@@ -60,6 +60,11 @@ For each changed path the plan carries:
   build that compiles it, and so does an `#ifdef` body only one
   configuration's defines keep. The tool reads the targets from make's
   database, so a target the Makefile adds is one the plan can run.
+- **The OpenSSL API.** A file of the layer in `openssl/`, or of its tests,
+  selects `make check-openssl-api`, `make san-openssl-api` and
+  `test/openssl-api.sh`. So does a source that the object under the layer
+  packages, because the layer makes that object's calls
+  ([openssl.md](openssl.md)).
 - **Codegen gates.** A source in `CODEGEN_SRCS` selects the wide-multiply
   and runtime-symbol gates, which read what the compiler emits per file.
 - **Violations.** Every `test/violations/*.violation` that edits the file.

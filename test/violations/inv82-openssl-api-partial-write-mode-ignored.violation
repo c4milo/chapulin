@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_write.c
+catches: test/openssl-api-check.sh
+reason: Under SSL_MODE_ENABLE_PARTIAL_WRITE a write that sealed one
+  record and then met a full BIO reports nothing written, and the
+  program sends those bytes twice.
+
+--- old
+        int partial = (s->mode & SSL_MODE_ENABLE_PARTIAL_WRITE) != 0 && s->write_sealed != 0;
+--- new
+        int partial = 0 * ((s->mode & SSL_MODE_ENABLE_PARTIAL_WRITE) != 0 && s->write_sealed != 0);

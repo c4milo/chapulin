@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_shutdown.c
+catches: test/openssl-api-check.sh
+reason: A second SSL_shutdown returns 1 with no close_notify from the
+  peer, so a program that waits for a two-way close takes a cut stream
+  for one.
+
+--- old
+    return shutdown_error(s, SSL_R_PROTOCOL_IS_SHUTDOWN,
+                          "the layer reads nothing after its close_notify, the peer's included");
+--- new
+    return 1;

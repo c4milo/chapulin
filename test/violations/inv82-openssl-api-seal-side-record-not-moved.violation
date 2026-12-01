@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_write.c
+catches: test/openssl-api.sh
+reason: The KeyUpdate that chapulin seals beside a write stays outside
+  the bytes the layer sends. The peer then opens records under a key
+  this side no longer uses. No in-process test reaches it, since the
+  layer starts no KeyUpdate: openssl s_client's K command does.
+
+--- old
+    s->output_off = SSL_SIDE_CAP - sealed.side_len;
+--- new
+    s->output_off = SSL_SIDE_CAP;

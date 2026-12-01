@@ -1,0 +1,75 @@
+// SSL_shutdown and SSL_get_error. Contract in openssl/ssl.h.
+#include "ssl_calls.h"
+
+#include "cpu_statement.h"
+#include "error_queue.h"
+
+static int shutdown_error(SSL *s, int reason, const char *detail) {
+    ERRQ_PUT(ERR_LIB_SSL, reason, detail);
+    s->last_error = SSL_ERROR_SSL;
+    return -1;
+}
+
+// Seals this side's close_notify into the output, behind what the output
+// holds. chapulin then wipes the session's keys (ch_close_out).
+static void seal_close_notify(SSL *s) {
+    size_t alert_len = 0;
+    size_t room = s->output_cap - s->output_len;
+    if (ch_close_out(ch_tcp_tls(&s->session), s->output + s->output_len, room, &alert_len) ==
+        CH_OK) {
+        s->output_len += alert_len;
+    }
+    s->shutdown |= SSL_SENT_SHUTDOWN;
+}
+
+static int shut_down(SSL *s) {
+    if (s->phase != SSL_PHASE_CONNECTED) {
+        return shutdown_error(s,
+                              s->phase == SSL_PHASE_FAILED ? SSL_R_PROTOCOL_IS_SHUTDOWN
+                                                           : SSL_R_SHUTDOWN_WHILE_IN_INIT,
+                              "SSL_shutdown takes a session whose handshake is complete");
+    }
+    int sent_before = (s->shutdown & SSL_SENT_SHUTDOWN) != 0;
+    int owed_before = s->output_len != 0;
+    if (!sent_before) {
+        seal_close_notify(s);
+    }
+    int moved = transport_flush(s);
+    if (moved != TRANSPORT_DONE) {
+        return moved == TRANSPORT_AGAIN ? -1 : failure_transport(s, moved);
+    }
+    if (s->shutdown & SSL_RECEIVED_SHUTDOWN) {
+        return 1;
+    }
+    if (!sent_before || owed_before) {
+        // This call sent the close_notify, and the peer's has not arrived.
+        s->last_error = SSL_ERROR_SYSCALL;
+        return 0;
+    }
+    return shutdown_error(s, SSL_R_PROTOCOL_IS_SHUTDOWN,
+                          "the layer reads nothing after its close_notify, the peer's included");
+}
+
+int SSL_shutdown(SSL *s) {
+    uint64_t entered = cpu_timing_enter();
+    int done = shut_down(s);
+    cpu_timing_leave(entered);
+    return done;
+}
+
+int SSL_get_shutdown(const SSL *ssl) {
+    return ssl->shutdown;
+}
+
+int SSL_get_error(const SSL *s, int ret_code) {
+    if (ret_code > 0) {
+        return SSL_ERROR_NONE;
+    }
+    // Each call that returns 0 or less writes why. The answer does not
+    // read the error queue, as OpenSSL 4 does not.
+    return s->last_error != SSL_ERROR_NONE ? s->last_error : SSL_ERROR_SYSCALL;
+}
+
+int SSL_want(const SSL *s) {
+    return s->want;
+}
