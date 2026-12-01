@@ -106,8 +106,11 @@ static int inside(const uint8_t *outer, size_t outer_len, const uint8_t *inner, 
            (size_t)(inner - outer) <= outer_len - inner_len;
 }
 
-// What every accepted certificate satisfies, whatever its bytes.
-static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cert_len, int is_ca) {
+// What every accepted certificate satisfies, whatever its bytes, under
+// arm, a WEBPKI_ARM_ value. A value that names no arm reads as a server's
+// leaf (webpki.h).
+static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cert_len, int arm) {
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     CHECK(inside(cert, cert_len, c->tbs, c->tbs_len));
     CHECK(inside(c->tbs, c->tbs_len, c->issuer, c->issuer_len) && c->issuer[0] == 0x30);
     CHECK(inside(c->tbs, c->tbs_len, c->subject, c->subject_len) && c->subject[0] == 0x30);
@@ -116,11 +119,15 @@ static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cer
     CHECK(c->sigalg >= WEBPKI_SIG_RSA_SHA256 && c->sigalg <= WEBPKI_SIG_ECDSA_SHA384);
     CHECK(c->not_before <= c->not_after);
     CHECK(c->san == NULL ? c->san_len == 0 : inside(c->tbs, c->tbs_len, c->san, c->san_len));
-    CHECK(c->is_ca == (is_ca != 0));
+    CHECK(c->is_ca == is_ca);
     if (is_ca) {
         uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS;
         CHECK((c->seen & required) == required);
         CHECK(c->path_len >= -1);
+    } else if (arm == WEBPKI_ARM_CLIENT_LEAF) {
+        uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE;
+        CHECK((c->seen & required) == required);
+        CHECK(c->path_len == -1);
     } else {
         uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN;
         CHECK((c->seen & required) == required && c->san != NULL);
@@ -284,6 +291,8 @@ static void test_captures(void) {
 
 #include "webpki_cert_mutants.h"
 #include "webpki_ext_mutants.h"
+// The client arm's rows read both headers' base certificates and helpers.
+#include "webpki_ext_client_mutants.h"
 // The key reader's rows read webpki_cert_mutants.h's base leaf and helpers.
 #include "webpki_cert_key_mutants.h"
 
@@ -293,6 +302,7 @@ int main(void) {
     test_captures();
     test_mutants();
     test_extension_mutants();
+    test_client_arm_mutants();
     test_key_mutants();
     if (failures == 0) {
         (void)printf("webpki_cert: all tests passed\n");

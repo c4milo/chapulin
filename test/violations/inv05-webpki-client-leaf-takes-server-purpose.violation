@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the arm of the leaf a client presents accepts id-kp-serverAuth in
+  place of id-kp-clientAuth, so a server's own kind of certificate
+  authenticates a client, and one that names the client purpose alone is
+  refused (docs/decisions.md 254). test/webpki_ext_client_mutants.h's
+  leaf with clientAuth alone objects.
+
+--- old
+        const uint8_t *wanted = arm == WEBPKI_ARM_CLIENT_LEAF ? oid_client_auth : oid_server_auth;
+--- new
+        const uint8_t *wanted = oid_server_auth;

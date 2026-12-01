@@ -77,6 +77,14 @@ typedef struct {
 #define WEBPKI_SIG_ECDSA_SHA256 3 // ecdsa-with-SHA256
 #define WEBPKI_SIG_ECDSA_SHA384 4 // ecdsa-with-SHA384
 
+// The profile arm a certificate is read under: a server's leaf, an
+// issuer, or the leaf a client presents to a server (docs/decisions.md
+// 254). Any other value reads as WEBPKI_ARM_SERVER_LEAF, the arm that
+// requires the most.
+#define WEBPKI_ARM_SERVER_LEAF 0
+#define WEBPKI_ARM_ISSUER 1
+#define WEBPKI_ARM_CLIENT_LEAF 2
+
 // Which recognized extensions a certificate carried, as bits in
 // webpki_cert.seen. A duplicate of any of them is refused.
 #define WEBPKI_EXT_KEY_USAGE 1
@@ -188,6 +196,41 @@ typedef struct {
 int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
                         uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert);
 
+// A TRUST=webpki object with a server role holds the walk over a client's
+// chain, and so does a test binary that names CH_WEBPKI_CLIENT_CHAIN_TEST,
+// which lets the differential of a client-only object run the walk.
+#if defined(CH_TRUST_WEBPKI) && (defined(CH_ROLE_SERVER) || defined(CH_WEBPKI_CLIENT_CHAIN_TEST))
+#define CH_WEBPKI_CLIENT_CHAIN 1
+#endif
+
+#ifdef CH_WEBPKI_CLIENT_CHAIN
+// What a server judges a client's chain against (docs/decisions.md 254):
+// the anchors the walk may end at, and cpu, the session's ch_cfg.cpu, as
+// cpu.h's CH_CFG_CPU gives it.
+typedef struct {
+    const ch_trust_anchor *anchors;
+    size_t anchor_count;
+    uint32_t cpu;
+} webpki_client_trust;
+
+// The walk over the chain a client sent to a server. It is
+// webpki_verify_chain's walk with three differences. It ends at one of
+// trust->anchors. It reads the leaf under WEBPKI_ARM_CLIENT_LEAF: keyUsage
+// digitalSignature and extendedKeyUsage id-kp-clientAuth, and no
+// subjectAltName is required. It matches no hostname, so no refusal here
+// is the hostname's.
+//
+// Returns CH_OK with out filled as webpki_verify_chain fills it, where
+// out->anchor_index is an index in trust->anchors, and with spki_hash the
+// SHA-256 of the leaf's whole SubjectPublicKeyInfo TLV, the bytes an SPKI
+// pin hashes (webpki_pin.h). Otherwise the error and the alert of
+// webpki_verify_chain's table, and spki_hash is not written.
+int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
+                               const webpki_client_trust *trust, uint64_t now_seconds,
+                               webpki_leaf_info *out, uint8_t spki_hash[CH_SPKI_PIN_LEN],
+                               uint8_t *alert);
+#endif
+
 // One CertificateEntry of RFC 9846 §4.5.1 from r: a u24 length of 1 to
 // cert_max, that many bytes, and a u16 extensions vector that must be
 // empty. Returns CH_OK with *cert and *cert_len naming the bytes and r
@@ -218,16 +261,19 @@ int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t *
 // One whole certificate: SEQUENCE { tbs, sigAlg, sigValue }, canonical
 // DER on every field it decodes except the one KeyPurposeId case
 // webpki_read_extensions names, version 3, exactly the profile arm
-// is_ca names — the leaf (0) needs subjectAltName, keyUsage
-// digitalSignature, extendedKeyUsage id-kp-serverAuth and
-// basicConstraints absent or cA FALSE; an issuer (1) needs
-// basicConstraints critical with cA TRUE and keyUsage keyCertSign.
+// that arm, a WEBPKI_ARM_ value, names. A server's leaf needs
+// subjectAltName, keyUsage digitalSignature, extendedKeyUsage
+// id-kp-serverAuth and basicConstraints absent or cA FALSE. An issuer
+// needs basicConstraints critical with cA TRUE and keyUsage keyCertSign.
+// A client's leaf needs keyUsage digitalSignature, extendedKeyUsage
+// id-kp-clientAuth and basicConstraints absent or cA FALSE; its
+// subjectAltName is recorded when it has one, and is not required.
 // Unrecognized critical extensions and the issuerUniqueID and
 // subjectUniqueID fields are refused. Fills out
 // with pointers into cert, spki_tlv among them: the bytes
 // webpki_read_spki consumed. Alert convention as webpki_verify_chain.
 // Defined in webpki_cert.c.
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, webpki_cert *out,
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert);
 
 // One certificate read only as far as its key: the Certificate SEQUENCE,
@@ -250,7 +296,7 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // extensions [3] EXPLICIT Extensions, required. Walks at most
 // CH_WEBPKI_EXT_COUNT_MAX extensions of at most CH_WEBPKI_EXT_TLV_MAX
 // bytes each, judges keyUsage, extendedKeyUsage, basicConstraints and
-// subjectAltName by the arm is_ca names, records them in out->seen,
+// subjectAltName by the arm, a WEBPKI_ARM_ value, records them in out->seen,
 // out->is_ca, out->path_len and out->san, and refuses unknown critical
 // extensions and a second copy of any of the four it judges. A second
 // copy of an unknown extension is not refused. An unknown non-critical
@@ -258,17 +304,18 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // is still read, so a malformed one, or an extnID over the 16 bytes
 // x509_read_extension admits, refuses the certificate.
 // keyUsage needs the arm's bit and admits others beside it;
-// extendedKeyUsage needs id-kp-serverAuth among its purposes on the
-// leaf and is not read on an issuer; a pathLenConstraint is a
+// extendedKeyUsage needs the arm's purpose among its purposes on a
+// leaf, id-kp-serverAuth on a server's and id-kp-clientAuth on a
+// client's, and is not read on an issuer; a pathLenConstraint is a
 // canonical INTEGER of one or two content octets, only beside cA TRUE.
-// A KeyPurposeId other than id-kp-serverAuth is read for its tag and
-// length alone, so a non-minimal OBJECT IDENTIFIER beside serverAuth is
+// A KeyPurposeId other than the arm's purpose is read for its tag and
+// length alone, so a non-minimal OBJECT IDENTIFIER beside it is
 // accepted; every extnID is checked for minimal sub-identifiers.
 // subjectAltName is recorded and not read here: an extnValue that is
 // empty or is not a GeneralNames passes this walk, and webpki_match_san
 // then refuses it as a hostname that does not match. Returns CH_OK or
 // CH_EPROTO with *alert as above. Defined in webpki_ext.c.
-int webpki_read_extensions(rbuf *t, int is_ca, webpki_cert *out, uint8_t *alert);
+int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert);
 
 // subjectPublicKeyInfo for the three admitted algorithms, each
 // AlgorithmIdentifier byte-compared against its one canonical

@@ -1869,7 +1869,20 @@ launch slow:5 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # GB; and an assert of 0 at the CH_OK tail fails that one assert (1 of
 # 1177, 110 s, 4.4 GB). fast:8 stays, whose 12 GB cap is 2.7 times the
 # highest of those peaks.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_verifies.0:3,webpki_verify_chain.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_verifies.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+# webpki_client_chain: the same harness over webpki_verify_client_chain,
+# the walk a server runs over a client's chain (docs/decisions.md 254).
+# CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
+# the entry, and three stubs stand for SHA-256. Both lines name walk.0,
+# the loop that both entries run since the walk became one function.
+# Measured in an Ubuntu 24.04 x86-64 container with the pinned cbmc and
+# kissat, one harness at a time (PROVE_NO_CACHE=1, beside no other
+# proof): webpki_chain 1248 properties in 108 s, and webpki_client_chain
+# 1306 properties in 104 s. An assert of 0 at the CH_OK tail of
+# webpki_client_chain fails that one assert, so the tail is reached. The
+# three lines of webpki_ext proved 1219, 1190 and 1171 properties there,
+# the last in 1799 s.
+launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_verifies.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
 # CH_WEBPKI_SPKI_MAX, so both sides of the entry cap and of the exact fill

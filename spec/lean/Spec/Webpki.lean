@@ -188,7 +188,7 @@ def walkFrom (cfg : Config) (cert : ByteArray) (c : Certificate) (rest : List By
       match rest with
       | [] => .unknownCa
       | next :: more =>
-        match parseCertificate? true next with
+        match parseCertificate? true false next with
         | none => .rejected
         | some issuer =>
           if !validityCovers issuer cfg.now then .expired
@@ -212,11 +212,33 @@ def verifyChain (cfg : Config) (list : ByteArray) : Verdict :=
   | none => .rejected
   | some [] => .rejected
   | some (leafBytes :: rest) =>
-    match parseCertificate? false leafBytes with
+    match parseCertificate? false false leafBytes with
     | none => .rejected
     | some leaf =>
       if !validityCovers leaf cfg.now then .expired
       else if !hostMatches leafBytes leaf cfg.hostname then .unauthenticated
+      else
+        match walkFrom cfg leafBytes leaf rest 1 0 with
+        | .reached path anchor => .ok leaf.keyAlg leaf.key path anchor
+        | .rejected => .rejected
+        | .expired => .expired
+        | .unauthenticated => .unauthenticated
+        | .unknownCa => .unknownCa
+
+/-- The walk a server runs over the CertificateEntry list a client sent
+(`webpki_verify_client_chain`, docs/decisions.md 254). It is
+`verifyChain`'s walk with two differences: the leaf is read under the arm
+of the leaf a client presents, and no hostname is matched, so
+`cfg.hostname` is read nowhere. -/
+def verifyClientChain (cfg : Config) (list : ByteArray) : Verdict :=
+  match readEntries? list with
+  | none => .rejected
+  | some [] => .rejected
+  | some (leafBytes :: rest) =>
+    match parseCertificate? false true leafBytes with
+    | none => .rejected
+    | some leaf =>
+      if !validityCovers leaf cfg.now then .expired
       else
         match walkFrom cfg leafBytes leaf rest 1 0 with
         | .reached path anchor => .ok leaf.keyAlg leaf.key path anchor
@@ -269,10 +291,13 @@ anchor 0, and at anchor 1 behind the impostor anchor, which names the
 issuer and verifies nothing; and one refusal per rule: the clock one
 second past the leaf's notAfter and one before its notBefore, a hostname
 no dNSName names, an anchor whose Name matches over another key, no
-anchor at all, a fifth entry, and an empty list. -/
+anchor at all, a fifth entry, and an empty list. Last, the walk over a
+client's chain: accepted under a hostname no dNSName names, and refused
+by the clock, with no anchor, for an issuer as its leaf and for an empty
+list. -/
 def selftest (_ : Unit) : Bool :=
   let ok := verifyChain r2Config r2List
-  let leafKey := match parseCertificate? false r2Leaf with
+  let leafKey := match parseCertificate? false false r2Leaf with
     | some c => c.key
     | none => ByteArray.empty
   let clock := fun (n : Nat) => verifyChain { r2Config with now := n } r2List
@@ -298,7 +323,18 @@ def selftest (_ : Unit) : Bool :=
     (anchors []).name == "unknown_ca" &&
     (verifyChain r2Config five).name == "rejected" &&
     (verifyChain r2Config ByteArray.empty).name == "rejected" &&
-    (verifyChain r2Config (entry r2Issuer)).name == "rejected"
+    (verifyChain r2Config (entry r2Issuer)).name == "rejected" &&
+    -- The walk over a client's chain: the r2 leaf names id-kp-clientAuth,
+    -- so the walk accepts the chain whatever hostname the configuration
+    -- holds, and keeps every other refusal.
+    (match verifyClientChain { r2Config with hostname := "other.example.test".toUTF8.toList }
+        r2List with
+     | .ok alg key path anchor => alg == .p256 && key == leafKey && path == 2 && anchor == 0
+     | _ => false) &&
+    (verifyClientChain { r2Config with now := 20270101000000 } r2List).name == "expired" &&
+    (verifyClientChain { r2Config with anchors := [] } r2List).name == "unknown_ca" &&
+    (verifyClientChain r2Config (entry r2Issuer)).name == "rejected" &&
+    (verifyClientChain r2Config ByteArray.empty).name == "rejected"
 
 /-- A verified signature path from the certificate in hand to an anchor,
 of `path` certificates counted from the one `read` numbers, ending at the
@@ -316,7 +352,7 @@ inductive HasPath (cfg : Config) :
   /-- Steps 6c to 6g: the next entry is the issuer, and the path goes on. -/
   | issuer {cert : ByteArray} {c : Certificate} {read below path anchor : Nat} (next : ByteArray)
       (more : List ByteArray) (ic : Certificate)
-      (h_parse : parseCertificate? true next = some ic)
+      (h_parse : parseCertificate? true false next = some ic)
       (h_valid : validityCovers ic cfg.now = true)
       (h_name : (subjectName next ic == issuerName cert c) = true)
       (h_path : pathLenAdmits ic below = true)
@@ -390,7 +426,7 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
     (path anchor : Nat) (h : verifyChain cfg list = .ok alg key path anchor) :
     ∃ leafBytes rest leaf,
       readEntries? list = some (leafBytes :: rest) ∧
-        parseCertificate? false leafBytes = some leaf ∧
+        parseCertificate? false false leafBytes = some leaf ∧
         leaf.keyAlg = alg ∧ leaf.key = key ∧
         validityCovers leaf cfg.now = true ∧
         hostMatches leafBytes leaf cfg.hostname = true ∧
@@ -415,6 +451,39 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
     obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
     exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
       by simpa using h_matched, walkFrom_reached cfg rest leafBytes leaf 1 0 _ _ h_walk⟩
+  all_goals simp at h
+
+/-- Soundness of the walk over a client's chain: an accepted chain is the
+leaf of a CertificateEntry list the framing admits, parsed under the arm
+of the leaf a client presents, valid at the clock, and the head of a
+verified signature path of `path` certificates to the anchor at index
+`anchor`; and the key the verdict carries is that leaf's own. No hostname
+is among the conditions. -/
+theorem verifyClientChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : ByteArray)
+    (path anchor : Nat) (h : verifyClientChain cfg list = .ok alg key path anchor) :
+    ∃ leafBytes rest leaf,
+      readEntries? list = some (leafBytes :: rest) ∧
+        parseCertificate? false true leafBytes = some leaf ∧
+        leaf.keyAlg = alg ∧ leaf.key = key ∧
+        validityCovers leaf cfg.now = true ∧
+        HasPath cfg leafBytes leaf rest 1 0 path anchor := by
+  unfold verifyClientChain at h
+  split at h
+  · simp at h
+  · simp at h
+  rename_i leafBytes rest h_entries
+  split at h
+  · simp at h
+  rename_i leaf h_leaf
+  split at h
+  · simp at h
+  rename_i h_valid
+  split at h
+  · rename_i found_path found_anchor h_walk
+    simp only [Verdict.ok.injEq] at h
+    obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
+    exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
+      walkFrom_reached cfg rest leafBytes leaf 1 0 _ _ h_walk⟩
   all_goals simp at h
 
 end Spec.Webpki

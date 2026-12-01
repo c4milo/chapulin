@@ -388,6 +388,7 @@ static void test_pins_alone_large_leaf(void) {
           ch_alert_sent(ch_tcp_tls(tcp_public(&client))) == ALERT_DECRYPT_ERROR);
 }
 
+#include "webpki_client_chain_tests.h"
 #include "webpki_loop_alpn.h"
 #include "webpki_loop_order.h"
 #include "webpki_loop_peer_chain.h"
@@ -463,6 +464,7 @@ int main(int argc, char **argv) {
     check_offer_orders();
     check_alpn_choice();
     check_peer_chain();
+    test_client_chain();
 #ifdef CH_SUITE_AES_GCM
     check_suites();
 #endif

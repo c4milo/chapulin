@@ -44,12 +44,28 @@
 // verify. The stubs answer a nondet verdict, so the formula says
 // nothing about which chains reach CH_OK. spec/lean/Spec/Webpki.lean states
 // that property and test/webpki_chain_test.c tests it over the corpus.
+//
+// The same file proves the walk a server runs over a client's chain,
+// webpki_verify_client_chain, when CH_PROOF_CLIENT_CHAIN is defined, which
+// proof/webpki_client_chain_harness.c does (docs/decisions.md 254). The
+// parse stub requires the arm of each position under either entry: the
+// entry's leaf arm for the first certificate and the issuer arm for each
+// one after it. Under the client entry the hostname stub must not run,
+// and three stubs stand for SHA-256: on CH_OK the walk hashed the leaf's
+// SubjectPublicKeyInfo, whole and once, into the caller's 32 bytes, and
+// on a refusal it hashed nothing.
 #include "harness.h"
 
 #include "buf.h"
 #include "ct.h"
 #include "handshake_message.h"
 #include "webpki.h"
+#ifdef CH_PROOF_CLIENT_CHAIN
+#include "sha256.h"
+#define LEAF_ARM WEBPKI_ARM_CLIENT_LEAF
+#else
+#define LEAF_ARM WEBPKI_ARM_SERVER_LEAF
+#endif
 
 int nondet_int(void);
 uint64_t nondet_u64(void);
@@ -105,20 +121,25 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
     return 1;
 }
 
-// Certificates the walk parsed, and the signer key of the last signature
-// the verify stub accepted.
+// Certificates the walk parsed, the signer key of the last signature
+// the verify stub accepted, and the SubjectPublicKeyInfo of the first
+// certificate the parse stub accepted, which is the leaf.
 static size_t parse_calls;
 static const uint8_t *verified_key;
 static size_t verified_key_len;
+static const uint8_t *leaf_spki_tlv;
+static size_t leaf_spki_tlv_len;
 
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, webpki_cert *out,
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert) {
+    int is_ca = arm == WEBPKI_ARM_ISSUER;
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "parse stub: the certificate is readable");
     parse_calls++;
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "parse stub: alert writable");
-    __CPROVER_assert(is_ca == 0 || is_ca == 1, "parse stub: the arm is 0 or 1");
+    __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : WEBPKI_ARM_ISSUER),
+                     "parse stub: the entry's leaf arm first, then the issuer arm");
     if (nondet_u8() & 1) {
         if (nondet_u8() & 1) {
             *alert = ALERT_UNSUPPORTED_CERTIFICATE;
@@ -144,6 +165,10 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, we
     size_t san_off = nondet_size_t();
     size_t san_len = nondet_size_t();
     __CPROVER_assume(san_len <= cert_len && san_off <= cert_len - san_len);
+    size_t spki_off = nondet_size_t();
+    size_t spki_len = nondet_size_t();
+    __CPROVER_assume(spki_len <= SPKI_MAX && spki_len <= cert_len &&
+                     spki_off <= cert_len - spki_len);
     uint64_t not_before = nondet_u64();
     uint64_t not_after = nondet_u64();
     __CPROVER_assume(not_before >= PACKED_MIN && not_after <= PACKED_MAX &&
@@ -166,6 +191,12 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, we
     out->spki.alg = alg;
     out->spki.key = cert + key_off;
     out->spki.key_len = key_len;
+    out->spki_tlv = cert + spki_off;
+    out->spki_tlv_len = spki_len;
+    if (parse_calls == 1) {
+        leaf_spki_tlv = out->spki_tlv;
+        leaf_spki_tlv_len = spki_len;
+    }
     out->sigalg = sigalg;
     out->sig = cert;
     out->sig_len = cert_len;
@@ -192,6 +223,9 @@ int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *sign
 }
 
 int webpki_match_san(const uint8_t *san, size_t san_len, const uint8_t *host, size_t host_len) {
+#ifdef CH_PROOF_CLIENT_CHAIN
+    __CPROVER_assert(0, "san stub: the walk over a client's chain matches no hostname");
+#endif
     __CPROVER_assert(san == NULL || san_len == 0 || __CPROVER_r_ok(san, san_len),
                      "san stub: the GeneralNames is readable");
     __CPROVER_assert(host_len == 0 || __CPROVER_r_ok(host, host_len),
@@ -213,6 +247,39 @@ uint32_t ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {
                      "ct_memeq stub: both operands are readable");
     return nondet_u8() & 1;
 }
+
+#ifdef CH_PROOF_CLIENT_CHAIN
+// SHA-256's three calls, as the sha256 harness proves them: the update
+// reads n bytes at p, and the final writes SHA256_LEN bytes. The stubs
+// record what was hashed and where the digest went.
+static size_t hash_updates;
+static size_t hash_finals;
+static const uint8_t *hashed;
+static size_t hashed_len;
+static const uint8_t *digest_at;
+
+void sha256_init(sha256 *s) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
+}
+
+void sha256_update(sha256 *s, const uint8_t *p, size_t n) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
+    __CPROVER_assert(n == 0 || __CPROVER_r_ok(p, n), "sha256 stub: the input is readable");
+    hash_updates++;
+    hashed = p;
+    hashed_len = n;
+}
+
+void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
+    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256 stub: the digest is writable");
+    hash_finals++;
+    digest_at = out;
+    for (size_t i = 0; i < SHA256_LEN; i++) {
+        out[i] = nondet_u8();
+    }
+}
+#endif
 
 #include "webpki.c"
 
@@ -255,6 +322,15 @@ int main(void) {
     cfg.hostname = host;
     cfg.hostname_len = host_len;
     webpki_leaf_info out;
+#ifdef CH_PROOF_CLIENT_CHAIN
+    const webpki_client_trust trust = {anchors, anchor_count, nondet_u32()};
+    uint8_t spki_hash[CH_SPKI_PIN_LEN];
+    hash_updates = 0;
+    hash_finals = 0;
+    hashed = NULL;
+    hashed_len = 0;
+    digest_at = NULL;
+#endif
     // hsa_server_auth seeds bad_certificate, and so does this. The walk
     // writes its own alert on every refusal, including the entry
     // framing one, so the assert below reads what the walk wrote rather
@@ -263,10 +339,24 @@ int main(void) {
     parse_calls = 0;
     verified_key = NULL;
     verified_key_len = 0;
+    leaf_spki_tlv = NULL;
+    leaf_spki_tlv_len = 0;
 
     // webpki_pack_seconds is stubbed above and answers any instant, so the
     // instant passed here is any value too.
+#ifdef CH_PROOF_CLIENT_CHAIN
+    int rc =
+        webpki_verify_client_chain(list, list_len, &trust, nondet_u64(), &out, spki_hash, &alert);
+    __CPROVER_assert(rc == CH_OK ? (hash_updates == 1 && hash_finals == 1)
+                                 : (hash_updates == 0 && hash_finals == 0),
+                     "client walk: the leaf key is hashed once on CH_OK and never on a refusal");
+    __CPROVER_assert(
+        rc != CH_OK ||
+            (hashed == leaf_spki_tlv && hashed_len == leaf_spki_tlv_len && digest_at == spki_hash),
+        "client walk: the hash is the leaf's SubjectPublicKeyInfo, in the caller's room");
+#else
     int rc = webpki_verify_chain(list, list_len, &cfg, nondet_u64(), &out, &alert);
+#endif
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO || rc == CH_EAUTH,
                      "walk: CH_OK, CH_EPROTO or CH_EAUTH");
     if (rc != CH_OK) {

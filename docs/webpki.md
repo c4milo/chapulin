@@ -753,6 +753,49 @@ they find its fields. They hold each field to canonical DER, so they may
 refuse the leaf of a session under pins alone, which read that leaf's key
 and no other field.
 
+## The chain a client sends to a server
+
+A server that asks its client for a certificate judges the client's
+chain with this mode's walk (docs/decisions.md 254).
+`webpki_verify_client_chain` is the entry. No session calls it yet: the
+server's flight that asks for a certificate is not built.
+
+The walk over a client's chain differs from the walk over a server's
+chain in three ways.
+
+- **The anchors.** The walk ends at the anchors a server names for its
+  clients. `ch_cfg.anchors` judge the server that a client connects to,
+  and this walk reads none of them.
+- **The purpose.** The leaf needs extendedKeyUsage with id-kp-clientAuth
+  among its purposes. A leaf that names id-kp-serverAuth alone is
+  refused, as a server's leaf that names the client purpose alone is.
+- **No hostname.** A server holds no name for its client, so the walk
+  matches none. The leaf then needs no subjectAltName. The walk records
+  one that the leaf carries and reads no byte of it.
+
+Every other rule is the rule of a server's chain: the leaf's keyUsage
+with digitalSignature, a basicConstraints that asserts no CA, the
+validity of each certificate at the clock, each issuer's profile and
+pathLenConstraint, each signature, and the bounds below.
+
+The walk also returns the SHA-256 of the leaf's whole
+SubjectPublicKeyInfo, the bytes an SPKI pin hashes. A server reports it
+for the client it authenticated.
+
+A private CA often issues a client certificate with no keyUsage and no
+extendedKeyUsage. The walk refuses it with `unsupported_certificate`.
+OpenSSL accepts it, because it reads an absent extendedKeyUsage as
+every purpose. A certificate passes when its CA writes
+`keyUsage = critical, digitalSignature` and
+`extendedKeyUsage = clientAuth`.
+
+The checks: `bin/webpki_cert_test` holds each rule of the leaf's arm,
+and the loop binaries run both walks over every corpus row
+(`test/webpki_client_chain_tests.h`). `Spec.WebpkiCert` and
+`Spec.Webpki` model the arm and the walk, `make diff-webpki` compares
+the C with them, and the `webpki_client_chain` harness proves the walk
+([verification.md](verification.md)).
+
 ## Bounds
 
 Every cap and the measurement behind it. *Derived* means a formula over

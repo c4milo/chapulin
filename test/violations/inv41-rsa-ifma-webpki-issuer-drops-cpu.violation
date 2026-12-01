@@ -13,6 +13,6 @@ reason: the chain walk verifies a certificate's signature under the key of
   this then reports unguarded rather than caught.
 
 --- old
-        rc = read_issuer(CH_CFG_CPU(*cfg), &entries, read, below, now, &cert, &issuer, alert);
+        rc = read_issuer(rules->cpu, &entries, read, below, now, &cert, &issuer, alert);
 --- new
         rc = read_issuer(0U, &entries, read, below, now, &cert, &issuer, alert);
