@@ -43,7 +43,7 @@ static size_t seal_room_taken(ch_tcp_priv *client, size_t n) {
 // call moves the sequence number or the answer owed.
 static void seal_room_owed_caps(ch_tcp_priv *client) {
     const ch_tls *t = tls_public(&client->t);
-    const size_t cap_max = 2 * (CH_TX_PT + REC_OVERHEAD) + CH_KEY_UPDATE_RECORD_LEN + 1;
+    const size_t cap_max = (size_t)2 * (CH_TX_PT + REC_OVERHEAD) + CH_KEY_UPDATE_RECORD_LEN + 1;
     uint64_t seq = client->t.wr.seq;
     for (size_t cap = 0; cap <= cap_max; cap++) {
         size_t n = ch_seal_room(t, cap);
@@ -59,7 +59,7 @@ static void seal_room_owed_caps(ch_tcp_priv *client) {
 static void seal_room_one_buffer(ch_tcp_priv *client, ch_tcp_priv *server) {
     const ch_tls *t = tls_public(&client->t);
     const size_t n = CH_TX_PT + 1;
-    const size_t cap = CH_KEY_UPDATE_RECORD_LEN + n + 2 * REC_OVERHEAD;
+    const size_t cap = CH_KEY_UPDATE_RECORD_LEN + n + (size_t)2 * REC_OVERHEAD;
     CHECK(ch_seal_room(t, cap) == n);
     CHECK(ch_seal_room(t, cap - 1) == CH_TX_PT);
     seal_stage(n);
@@ -87,7 +87,7 @@ static void test_seal_room(ch_tcp_priv *client, ch_tcp_priv *server) {
     CHECK(ch_tcp_state(tcp_public(client)) == CH_ST_CONNECTED);
     const ch_tls *t = tls_public(&client->t);
     // Each cap up to two records and one byte, and the whole buffer.
-    for (size_t cap = 0; cap <= 2 * (CH_TX_PT + REC_OVERHEAD) + 1; cap++) {
+    for (size_t cap = 0; cap <= (size_t)2 * (CH_TX_PT + REC_OVERHEAD) + 1; cap++) {
         CHECK(ch_seal_room(t, cap) == ch_writable_len(t, cap));
     }
     CHECK(ch_seal_room(t, sizeof seal_buf) == ch_writable_len(t, sizeof seal_buf));

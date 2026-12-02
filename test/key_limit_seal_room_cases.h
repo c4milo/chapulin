@@ -38,7 +38,7 @@ static size_t key_limit_room_taken(const key_limit_pair *pair, size_t n) {
 // and with one owed.
 static void key_limit_seal_room_caps(const key_limit_pair *pair) {
     const ch_tls *t = tls_public(pair->writer);
-    const size_t cap_max = 3 * (63 + REC_OVERHEAD) + CH_KEY_UPDATE_RECORD_LEN + 1;
+    const size_t cap_max = (size_t)3 * (63 + REC_OVERHEAD) + CH_KEY_UPDATE_RECORD_LEN + 1;
     for (uint8_t owed = 0; owed <= 1; owed++) {
         pair->writer->key_update_owed = owed;
         for (uint64_t back = 1; back <= 3; back++) {
