@@ -1,0 +1,12 @@
+invariant: INV-3
+file: src/p521_point.c
+catches: p521_test_host
+reason: the reader takes a point off the curve, the invalid-curve attack RFC
+  9846 section 4.3.8.2 has a peer refuse; test/p521_test.c's refused points
+  require a 0 and zero bytes.
+
+--- old
+    return curve_equation_mask(&o->x, &o->y);
+--- new
+    (void)curve_equation_mask(&o->x, &o->y);
+    return UINT32_MAX;

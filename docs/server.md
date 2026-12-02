@@ -678,7 +678,7 @@ before the patch lands than after.
 | Version | TLS 1.3 (0x0304) only | §4.3.1, `rfc9846.txt:1734-1738`, selects from `supported_versions` alone. |
 | Cipher suite | `TLS_CHACHA20_POLY1305_SHA256` (0x1303), then `TLS_AES_128_GCM_SHA256` (0x1301), then `TLS_AES_256_GCM_SHA384` (0x1302); in a host object whose caller sets `CH_CPU_CONSTANT_TIME_AES`, 0x1302, then 0x1301, then 0x1303; in a host object without that bit, 0x1303 alone (`docs/decisions.md` entries 81 and 89) | All three of `rfc9846.txt:4540-4543`. ChaCha is preferred where the client offers it, because it is the code this tree has proved, differential-tested and kept free of tables, and because it keeps the handshake on SHA-256. AES-128-GCM comes before AES-256-GCM for the second reason: its schedule is SHA-256, the hash every handshake proof covers (`docs/decisions.md` entry 58). A host session whose caller states its instructions' timing puts AES-GCM first, since AES-128-GCM there ran faster than ChaCha20 at every size `docs/quic.md` measured, and AES-256-GCM first of the two for CNSA 2.0, which requires AES-256 and SHA-384 (`docs/decisions.md` entry 80). The client of each build offers the same order. |
 | Hash | SHA-256 with 0x1303 and 0x1301, SHA-384 with 0x1302 | `rfc9846.txt:4055-4056` binds the hash to the suite. The section above states the cost. |
-| Group | X25519MLKEM768 (0x11ec), then x25519 (0x001d), then secp256r1 (0x0017) | The hybrid first, for every client that lists it ("Key exchange" below, `docs/decisions.md` entry 54). X25519 is the §9.1 SHOULD at `rfc9846.txt:4549-4550`. secp256r1, the §9.1 MUST at `:4548-4549`, comes last, only for a client that lists neither of the others, and runs over the constant-time `p256_ecdh.[ch]` (`docs/decisions.md` entry 63). |
+| Group | X25519MLKEM768 (0x11ec), then x25519 (0x001d), then secp256r1 (0x0017), then in a host server object secp521r1 (0x0019) | The hybrid first, for every client that lists it ("Key exchange" below, `docs/decisions.md` entry 54). X25519 is the §9.1 SHOULD at `rfc9846.txt:4549-4550`. secp256r1, the §9.1 MUST at `:4548-4549`, comes last, only for a client that lists neither of the others, and runs over the constant-time `p256_ecdh.[ch]` (`docs/decisions.md` entry 63). |
 | Signature scheme | `ecdsa_secp256r1_sha256` (0x0403), then `rsa_pss_rsae_sha256` (0x0804) | Both are §9.1 CertificateVerify obligations at `rfc9846.txt:4545-4547`. The selected scheme picks which provisioned identity signs. |
 | Key exchange mode | `psk_dhe_ke` when a PSK is selected, certificate authentication otherwise | `rfc9846.txt:1150-1152` requires selecting a mode the client listed. |
 | ALPN | the caller's list, the caller's choice from the client's list, or none | The server cannot know which protocol the endpoint speaks. |
@@ -3143,14 +3143,17 @@ Every server build holds four groups, ML-KEM-1024, X25519MLKEM768, x25519 and
 secp256r1, and `srv_kex.[ch]` holds what the server does with them. Camilo
 answered open question ten on 2026-09-24, and `docs/decisions.md` entry 54
 records the trade; entry 63 added secp256r1, and entry 179 added ML-KEM-1024.
-A `PROFILE=cnsa2` server holds ML-KEM-1024 alone (below).
+A host server object holds a fifth group, secp521r1, which it selects last
+(entry 261, "secp521r1" below). A `PROFILE=cnsa2` server holds ML-KEM-1024
+alone (below).
 
 **Which group.** The server reads `supported_groups` and prefers ML-KEM-1024,
 the one key exchange CNSA 2.0 names: ML-KEM-1024 whenever the client lists it,
 X25519MLKEM768 when it lists the hybrid and not ML-KEM-1024, x25519 when it
 lists x25519 and neither ML-KEM group, secp256r1 when it lists secp256r1 and
-none of the others, and handshake_failure when it lists none of the four
-(`rfc9846.txt:1145-1148`). The
+none of the others, in a host server object secp521r1 when it lists secp521r1
+and none of the other four, and handshake_failure when it lists no group the
+server holds (`rfc9846.txt:1145-1148`). The
 key_share then decides between a ServerHello and a HelloRetryRequest, the shape
 RFC 9846 §4.3.8 gives a server that selects from `supported_groups` first
 (`rfc9846.txt:2172-2177`). So a hello that carries the hybrid share gets the
@@ -3172,6 +3175,18 @@ input keying material is the ML-KEM shared secret, then the x25519 one. That
 order is the one `handshake_flight.c`'s `kem_secret` reads, so a chapulin
 client and a chapulin server agree on it, and OpenSSL 3.6's `s_client` agrees
 with both in `test/e2e.sh`.
+
+**secp521r1.** A host server object outside `PROFILE=cnsa2` holds it, and
+`cfg.h` sets `CH_SRV_P521` there (`docs/decisions.md` entry 261). The client's
+share is a point in the 133-byte uncompressed form, which the server checks as
+it checks a P-256 point (`rfc9846.txt:2277-2286`), and the input keying
+material is the 66-byte X coordinate with its leading zeros
+(`rfc9846.txt:4266-4276`). The arithmetic is `p521_ecdh.[ch]` over
+`p521_point.[ch]` and `p521_field.[ch]`, which run the same instructions
+whatever the scalar holds. A key generation and a secret take 7.7 ms on the
+native copy and 26.6 ms on the decomposition on the machine entry 261 names,
+so the server takes the group last. `ch_srv_cfg.groups` takes 0x0019 there,
+and `handshake_state` holds the 66-byte scalar until the secret is computed.
 
 **ML-KEM-1024's bytes.** draft-ietf-tls-mlkem fixes them. The client's share
 is the 1,568-byte encapsulation key, the server answers with the 1,568-byte

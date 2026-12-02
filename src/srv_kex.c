@@ -11,9 +11,9 @@
 // share to exactly CH_HYBRID_CLIENT_SHARE bytes before this file sees
 // it, so the x25519 half is the X25519_LEN bytes that end it.
 //
-// The P-256 key pair is drawn in srv_kex_share and nowhere earlier, so a
-// server that selects another group draws none, as it draws no
-// encapsulation randomness for a group other than the hybrid.
+// The P-256 and P-521 key pairs are drawn in srv_kex_share and nowhere
+// earlier, so a server that selects another group draws none, as it draws
+// no encapsulation randomness for a group other than the hybrid.
 #include "srv_kex.h"
 
 #ifdef CH_ROLE_SERVER
@@ -143,6 +143,11 @@ uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded) {
     if ((listed & SRV_GROUP_SECP256R1) != 0) {
         return CH_GROUP_SECP256R1;
     }
+#ifdef CH_SRV_P521
+    if ((listed & SRV_GROUP_SECP521R1) != 0) {
+        return CH_GROUP_SECP521R1;
+    }
+#endif
     return 0;
 }
 
@@ -184,8 +189,47 @@ static int p256_share(handshake_state *h, const client_hello *ch,
     return CH_OK;
 }
 
+#ifdef CH_SRV_P521
+// p256_share's steps for secp521r1 (docs/decisions.md 261): the client's
+// point checked first, then up to P521_ECDH_DRAWS candidates of 66 bytes,
+// each keeping its low 521 bits, the scalar into h->p521_priv and the
+// uncompressed point into share. The same rules hold: a refused point
+// draws nothing, and the branches read the point's verdict and the last
+// candidate's.
+static int p521_share(handshake_state *h, const client_hello *ch,
+                      uint8_t share[SRV_KEX_SHARE_MAX]) {
+    CH_ASSERT(ch->p521_share != NULL);
+    uint8_t widemul = widemul_answer(&h->t->cfg);
+    if (!widemul_p521_ecdh_point_valid(widemul, ch->p521_share)) {
+        return CH_EPROTO;
+    }
+    uint8_t draw[P521_SCALAR_LEN];
+    int drawn = 0;
+    for (int i = 0; i < P521_ECDH_DRAWS && !drawn; i++) {
+        ct_wipe(draw, sizeof draw);
+        rand_draw(&h->t->cfg, draw, sizeof draw);
+        drawn = widemul_p521_ecdh_keygen(widemul, draw, h->p521_priv, share);
+    }
+    ct_wipe(draw, sizeof draw);
+    // rand.h's contract, as p256_share reads it: P521_ECDH_DRAWS refused
+    // candidates in a row is a hook that wrote nothing or a constant.
+    CH_ASSERT(drawn);
+    return CH_OK;
+}
+#endif
+
 int srv_kex_share(handshake_state *h, const client_hello *ch, uint16_t group,
                   uint8_t share[SRV_KEX_SHARE_MAX], size_t *share_len) {
+#ifdef CH_SRV_P521
+    if (group == CH_GROUP_SECP521R1) {
+        int rc = p521_share(h, ch, share);
+        if (rc != CH_OK) {
+            return rc;
+        }
+        *share_len = P521_POINT_LEN;
+        return CH_OK;
+    }
+#endif
     if (group == CH_GROUP_X25519) {
         memcpy(share, h->pub, X25519_LEN);
         *share_len = X25519_LEN;
@@ -234,12 +278,30 @@ static int x25519_secret(handshake_state *h, const client_hello *ch, uint16_t gr
         memcpy(ikm, h->mlkem_ss, MLKEM_SS_LEN);
         ecdhe = ikm + MLKEM_SS_LEN;
         peer = ch->hybrid_share + MLKEM_EK_LEN_768;
-        *ikm_len = SRV_KEX_SECRET_MAX;
+        *ikm_len = SRV_KEX_HYBRID_SECRET;
     }
     CH_ASSERT(peer != NULL);
     ct_wipe(h->mlkem_ss, sizeof h->mlkem_ss);
     return widemul_x25519_cpu(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), ecdhe, h->priv,
                               peer) != 0;
+}
+
+// The secp256r1 and secp521r1 arms of srv_kex_secret. Each ECDH call
+// checks the point again, which srv_kex_share already did, and zeroes its
+// bytes of ikm when it refuses. Returns its verdict: 1, or 0 for a refusal.
+static int ecdh_secret(handshake_state *h, const client_hello *ch, uint16_t group,
+                       uint8_t ikm[SRV_KEX_SECRET_MAX], size_t *ikm_len) {
+#ifdef CH_SRV_P521
+    if (group == CH_GROUP_SECP521R1) {
+        CH_ASSERT(ch->p521_share != NULL);
+        *ikm_len = P521_SECRET_LEN;
+        return widemul_p521_ecdh(widemul_answer(&h->t->cfg), h->p521_priv, ch->p521_share, ikm);
+    }
+#endif
+    CH_ASSERT(group == CH_GROUP_SECP256R1 && ch->p256_share != NULL);
+    *ikm_len = P256_SECRET_LEN;
+    return p256_ecdh_cpu(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), h->p256_priv,
+                         ch->p256_share, ikm);
 }
 
 int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
@@ -252,21 +314,19 @@ int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
         memcpy(ikm, h->mlkem_ss, MLKEM_SS_LEN);
         *ikm_len = MLKEM_SS_LEN;
         ct_wipe(h->mlkem_ss, sizeof h->mlkem_ss);
-    } else if (group == CH_GROUP_SECP256R1) {
-        // p256_ecdh_cpu checks the point again, which srv_kex_share already
-        // did, and zeroes its 32 bytes of ikm when it refuses.
-        CH_ASSERT(ch->p256_share != NULL);
-        *ikm_len = P256_SECRET_LEN;
-        shared_ok = p256_ecdh_cpu(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), h->p256_priv,
-                                  ch->p256_share, ikm);
+    } else if (group == CH_GROUP_SECP256R1 || group == CH_GROUP_SECP521R1) {
+        shared_ok = ecdh_secret(h, ch, group, ikm, ikm_len);
     } else {
         shared_ok = x25519_secret(h, ch, group, ikm, ikm_len);
     }
     // Both exits, and every group: the x25519 pair srv_begin drew is
-    // unused after a secp256r1 or an ML-KEM-1024 exchange, and the P-256
-    // scalar stays zero when its group was not selected. The ML-KEM-1024
-    // arm and x25519_secret wipe the ML-KEM secret.
+    // unused after a secp256r1, secp521r1 or ML-KEM-1024 exchange, and
+    // each ECDH scalar stays zero when its group was not selected. The
+    // ML-KEM-1024 arm and x25519_secret wipe the ML-KEM secret.
     ct_wipe(h->p256_priv, sizeof h->p256_priv);
+#ifdef CH_SRV_P521
+    ct_wipe(h->p521_priv, sizeof h->p521_priv);
+#endif
     ct_wipe(h->priv, sizeof h->priv);
     ct_wipe(h->pub, sizeof h->pub);
     if (!shared_ok) {

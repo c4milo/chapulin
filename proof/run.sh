@@ -1038,6 +1038,23 @@ launch fast full p256_point 34 "" src/ct.c proof/ct_wipe_stub.c
 # verdict in 42 minutes. Measured (cbmc 6.11.0, kissat, /usr/bin/time -l):
 # 152 properties, 0.4 s, and 26 MB of cbmc.
 launch fast full p256_point_ladder 34 ""
+# p521_field, p521_mul, p521_point, p521_point_ladder and p521_ecdh are the
+# same layers for secp521r1's key exchange (docs/decisions.md 261), each
+# harness the shape of its P-256 twin. p521_field adds the fold of a
+# product: for every 34 words at or below (p - 1)^2 the answer is an
+# element and the sum of the bits below bit 521 and above it, less p at
+# most once. The unwind bounds are the 66 bytes of an element, the 34
+# words of a product and the 133 bytes of a point, and ct_wipe.0 counts
+# the 204 bytes of the points p521_ecdh.c wipes. Measured (cbmc 6.11.0,
+# kissat, peak resident set from getrusage, on an x86-64 Linux machine):
+# p521_field 525 properties, 47 s, 130 MB; p521_mul 4, 2 s, 55 MB;
+# p521_point 189, 2 s, 75 MB; p521_point_ladder 151, 1 s, 42 MB;
+# p521_ecdh 312, 2 s, 63 MB.
+launch fast full p521_field 67 ""
+launch fast full p521_mul 18 ""
+launch fast full p521_point 134 "" src/ct.c proof/ct_wipe_stub.c
+launch fast full p521_point_ladder 18 ""
+launch fast full p521_ecdh 134 "ct_wipe.0:205" src/ct.c proof/ct_wipe_stub.c
 # p256_sign is the RFC 6979 generator and the DER writer with the
 # arithmetic stubbed by proof/p256_scalar_stubs.h and
 # proof/p256_point_stubs.h, the layering hkdf_harness.c uses: the real

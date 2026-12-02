@@ -615,7 +615,8 @@ while (try name.next()) |set| {
 ### Codes and reports
 
 - `Group`: `ch_group`'s and `srv.groups`' code points, `x25519`,
-  `x25519mlkem768`, `secp256r1`, `mlkem1024`.
+  `x25519mlkem768`, `secp256r1`, `secp521r1`, `mlkem1024`. A host server
+  object alone holds `secp521r1` (decisions.md 261).
 - `Suite`: `ch_suite`'s, `cipher_suites`' and `srv.cipher_suites`' code points.
 - `State`: `start`, `connected`, `closed`, `failed`.
 - `CertType`: `x509`, `raw_public_key`.

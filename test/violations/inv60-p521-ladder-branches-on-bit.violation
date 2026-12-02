@@ -1,0 +1,17 @@
+invariant: INV-60
+file: src/p521_point.c
+catches: test/ct-taint.sh
+reason: the P-521 ladder exchanges its two points behind a branch on the
+  scalar's bit, so its time tells each bit of the server's secp521r1 key.
+  Every product stays the same, so no vector and no differential sees it;
+  Memcheck reports the jump in test/ct_taint_p521.c's key generations,
+  whose draws are marked secret (docs/decisions.md 261)
+
+--- old
+    p521_point_cswap(r0, r1, mask);
+    p521_point_add(sum, r0, r1);
+--- new
+    if (bit != 0) {
+        p521_point_cswap(r0, r1, UINT32_MAX);
+    }
+    p521_point_add(sum, r0, r1);

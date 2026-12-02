@@ -206,6 +206,27 @@ static size_t p256_run(uint8_t widemul, uint8_t out[OUT_MAX]) {
     return P256_SECRET_LEN + sig_len;
 }
 
+// Two P-521 key pairs, the point check and the exchange in both directions
+// (docs/decisions.md 261).
+static size_t p521_run(uint8_t widemul, uint8_t out[OUT_MAX]) {
+    uint8_t draw_a[P521_SCALAR_LEN];
+    uint8_t draw_b[P521_SCALAR_LEN];
+    uint8_t priv_a[P521_SCALAR_LEN];
+    uint8_t priv_b[P521_SCALAR_LEN];
+    uint8_t pub_a[P521_POINT_LEN];
+    uint8_t pub_b[P521_POINT_LEN];
+    uint8_t other[P521_SECRET_LEN];
+    memset(draw_a, 0x11, sizeof draw_a);
+    memset(draw_b, 0x22, sizeof draw_b);
+    CHECK(widemul_p521_ecdh_keygen(widemul, draw_a, priv_a, pub_a) == 1);
+    CHECK(widemul_p521_ecdh_keygen(widemul, draw_b, priv_b, pub_b) == 1);
+    CHECK(widemul_p521_ecdh_point_valid(widemul, pub_b) == 1);
+    CHECK(widemul_p521_ecdh(widemul, priv_a, pub_b, out) == 1);
+    CHECK(widemul_p521_ecdh(widemul, priv_b, pub_a, other) == 1);
+    CHECK(memcmp(out, other, P521_SECRET_LEN) == 0);
+    return P521_SECRET_LEN;
+}
+
 // test/rsa_sign_vectors.h's RSA-2048 known answer, signed through the
 // dispatcher, and RSASP1 through its own.
 static size_t rsa_run(uint8_t widemul, uint8_t out[OUT_MAX]) {
@@ -399,6 +420,7 @@ int main(void) {
     check_operation("x25519", x25519_run, 0);
     check_operation("mlkem", mlkem_run, 0);
     check_operation("p256", p256_run, 0);
+    check_operation("p521", p521_run, 0);
     check_operation("rsa", rsa_run, 0);
     check_rsa_key_test();
     check_operation("record", record_run, 1);

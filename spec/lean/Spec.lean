@@ -37,6 +37,7 @@ import Spec.RsaMont64Square
 import Spec.RsaDivision
 import Spec.RsaBlind
 import Spec.P384
+import Spec.P521
 import Spec.RsaPkcs1
 import Spec.Sha3
 import Spec.Sha512

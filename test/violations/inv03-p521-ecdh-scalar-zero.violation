@@ -1,0 +1,13 @@
+invariant: INV-3
+file: src/p521_ecdh.c
+catches: proof/prove-one.sh p521_ecdh
+reason: the range check stops refusing the scalar 0. 0 times a point is the
+  point at infinity, which the affine writer reports, so no test can see the
+  half go; the p521_ecdh harness's point stubs answer any mask, and it
+  requires an accepted scalar to be in [1, n-1].
+
+--- old
+    return below & ~zero;
+--- new
+    (void)zero;
+    return below;

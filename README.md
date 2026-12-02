@@ -21,7 +21,7 @@ protects you from the bad guys.
 | Roles | Client, server (`ROLE=server`), or both in one object (`ROLE=both`) |
 | Transports | TCP through blocking callbacks; TCP where your code moves the records; QUIC's TLS layer, QUIC versions 1 and 2 ([RFC 9001](https://www.rfc-editor.org/rfc/rfc9001), [RFC 9369](https://www.rfc-editor.org/rfc/rfc9369)) |
 | Cipher suites | `TLS_CHACHA20_POLY1305_SHA256`; `TLS_AES_128_GCM_SHA256` and `TLS_AES_256_GCM_SHA384` with `SUITE=aesgcm` |
-| Key exchange | x25519, the X25519MLKEM768 post-quantum hybrid, secp256r1, and ML-KEM-1024. A device build offers one group: x25519, X25519MLKEM768 under `KEX=pq`, or ML-KEM-1024 under `PROFILE=cnsa2`. A web PKI client offers the first three. A server holds all four and picks ML-KEM-1024 first. |
+| Key exchange | x25519, the X25519MLKEM768 post-quantum hybrid, secp256r1, and ML-KEM-1024. A device build offers one group: x25519, X25519MLKEM768 under `KEX=pq`, or ML-KEM-1024 under `PROFILE=cnsa2`. A web PKI client offers the first three. A server holds all four and picks ML-KEM-1024 first. A host server also holds secp521r1, and picks it last. |
 | Server authentication | Pre-shared key; a pinned public key or a pinned CA, under RSA-PSS, ECDSA P-256, or ML-DSA-87 with `PROFILE=cnsa2`; or web PKI: a certificate chain, SPKI pins, or both |
 | PEM files | Decodes certificate chains, P-256, RSA and ML-DSA-87 keys, CA bundles and CA certificates from bytes your program reads |
 | OpenSSL programs | A layer outside the library gives a program OpenSSL 3's and 4's libssl calls on arm64 and x86-64 ([`docs/openssl.md`](docs/openssl.md)). The layer allocates, and the library does not. |

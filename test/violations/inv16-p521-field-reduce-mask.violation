@@ -1,0 +1,11 @@
+invariant: INV-16
+file: src/p521_field.c
+catches: p521_test_host
+reason: swapping the select inverts the conditional subtraction: a value is
+  reduced exactly when it is already below p, so every sum and product leaves
+  the field, and the field vectors fail.
+
+--- old
+    select_words(o, t, reduced, below);
+--- new
+    select_words(o, reduced, t, below);

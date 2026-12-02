@@ -121,6 +121,9 @@ const webpki_srcs = [_][]const u8{
 };
 const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
+/// P521_ECDH_SRCS: secp521r1's key exchange, which a host server object
+/// outside PROFILE=cnsa2 holds (docs/decisions.md 261).
+const p521_ecdh_srcs = [_][]const u8{ "p521_ecdh.c", "p521_point.c", "p521_field.c" };
 const webpki_kex_srcs = [_][]const u8{"handshake_groups.c"} ++ p256_ecdh_srcs;
 const quic_replaced = [_][]const u8{ "io.c", "record.c", "session.c", "handshake.c", "tls.c", "tls_entry.c", "tls_write.c" };
 const kex_hybrid_srcs = [_][]const u8{ "sha3.c", "mlkem.c", "mlkem_poly.c" };
@@ -137,7 +140,7 @@ const mldsa_sign_srcs = [_][]const u8{
 /// p256_field.c, p256_scalar.c and rsa_sign.c are not among them: their
 /// second copies are x25519_wide.c's field, the wide P-256 files and
 /// rsa_sign64.c's words.
-const widemul_copied = [_][]const u8{ "poly1305.c", "mlkem_poly.c" };
+const widemul_copied = [_][]const u8{ "poly1305.c", "mlkem_poly.c" } ++ p521_ecdh_srcs;
 /// P256_WIDE_SRCS: the wide P-256 files a host object holds beside
 /// p256_point.c (docs/decisions.md 94, 96, 104 and 115), their x86-64
 /// copy on MULX and ADX, which compiles to nothing on arm64
@@ -753,6 +756,9 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     // The wide P-256 files, which the same bit picks, in an object that
     // carries the curve (docs/decisions.md 94).
     if (host and contains(lib_srcs, "p256_point.c")) lib_srcs = concat(b, &.{ lib_srcs, &p256_wide_srcs });
+    // secp521r1's key exchange, in a host object whose role holds the
+    // server's key exchange, outside PROFILE=cnsa2 (docs/decisions.md 261).
+    if (host and config.profile != .cnsa2 and contains(lib_srcs, "srv_kex.c")) lib_srcs = concat(b, &.{ lib_srcs, &p521_ecdh_srcs });
     // P-384's 64-bit field, points and verifier, which p384.c calls in a
     // host object, in every session (docs/decisions.md 97).
     if (host and contains(lib_srcs, "p384.c")) lib_srcs = concat(b, &.{ lib_srcs, &p384_wide_srcs });

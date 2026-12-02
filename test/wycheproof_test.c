@@ -311,6 +311,7 @@ static void check_verdict(const char *suite, uint32_t tc, int ok, int valid) {
 }
 
 #include "wycheproof_p256.h"
+#include "wycheproof_p521.h"
 
 static void run_ecdsa_p384_sha384(void) {
     for (size_t i = 0; i < COUNT(wp_ecdsa_p384_sha384); i++) {
@@ -425,6 +426,9 @@ int main(int argc, char **argv) {
     printf("wycheproof vectors at commit %s\n", WYCHEPROOF_COMMIT);
     run_x25519();
     run_ecdh_p256();
+#ifdef CH_CPU_RUNTIME
+    run_ecdh_p521();
+#endif
     run_aead();
     run_chacha20_counter();
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING

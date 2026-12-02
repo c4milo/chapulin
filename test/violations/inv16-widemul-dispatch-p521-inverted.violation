@@ -1,0 +1,14 @@
+invariant: INV-16
+file: src/widemul.h
+catches: widemul_runtime_test
+reason: widemul_p521_ecdh inverts its branch, so the exchange runs the native
+  copy for every answer but WIDEMUL_CONSTANT_TIME and the decomposition for
+  the one answer that states the multiply's timing. Every byte comes out the
+  same; bin/widemul_runtime_test counts the calls into each copy.
+
+--- old
+    if (widemul_native(widemul)) {
+        return p521_ecdh_native(priv, point, out);
+--- new
+    if (!widemul_native(widemul)) {
+        return p521_ecdh_native(priv, point, out);

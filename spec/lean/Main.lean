@@ -161,6 +161,7 @@ def selftestAll (_ : Unit) : String :=
     ("rsa_mont64_square", Spec.RsaMont64Square.selftest),
     ("rsa_division", Spec.RsaDivision.selftest),
     ("p384", Spec.P384.selftest),
+    ("p521", Spec.P521.selftest),
     ("rsa_pkcs1", Spec.RsaPkcs1.selftest),
     ("pem", Spec.Pem.selftest),
     ("pem_files", Spec.PemFiles.selftest),
@@ -704,6 +705,25 @@ def dispatch : List String → Option String
     guard (db.size == 32)
     match Spec.P256.pubKey? (bytesToNatBE db) with
     | some pub => return emit pub
+    | none => return "FAIL"
+  | ["p521_pub", d] => do
+    -- p521_ecdh_keygen's public key for a scalar: X then Y, 66 bytes each.
+    let db ← hexArg? d
+    guard (db.size == 66)
+    match Spec.P521.pubKey? (bytesToNatBE db) with
+    | some pub => return emit pub
+    | none => return "FAIL"
+  | ["p521_ecdh", d, point] => do
+    -- p521_ecdh: the secret of a 66-byte scalar and a 133-byte point, or FAIL for a refusal. A
+    -- point whose first byte is not 0x04 is refused, as RFC 9846 §4.3.8.2 has it.
+    let db ← hexArg? d
+    let pb ← hexArg? point
+    guard (db.size == 66 && pb.size == 133)
+    if pb[0]! != 4 then return "FAIL"
+    let qx := bytesToNatBE (pb.extract 1 67)
+    let qy := bytesToNatBE (pb.extract 67 133)
+    match Spec.P521.ecdh? (bytesToNatBE db) qx qy with
+    | some secret => return emit secret
     | none => return "FAIL"
   | ["p256_sign", d, k, hash] => do
     let db ← hexArg? d

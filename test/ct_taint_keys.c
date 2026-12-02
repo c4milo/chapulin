@@ -246,6 +246,7 @@ int ct_taint_public_key_cases(uint32_t cpu) {
     uint8_t widemul = widemul_of_cpu(cpu);
     case_x25519(widemul);
     case_p256(cpu, widemul);
+    check(ct_taint_p521_case(widemul), "p521 ecdh");
     const test_rsa_sign_key k2048 = TEST_RSA_SIGN_KEY(2048);
     case_rsa(cpu, widemul, &k2048, rsa_sign_2048_msg, sizeof rsa_sign_2048_msg, rsa_sign_2048_salt,
              rsa_sign_2048_sig);

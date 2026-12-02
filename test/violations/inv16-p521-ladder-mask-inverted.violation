@@ -1,0 +1,11 @@
+invariant: INV-16
+file: src/p521_point.c
+catches: p521_test_host
+reason: the ladder's mask is all ones for a clear bit, so each round exchanges
+  the points on the wrong bits and the product is another multiple; the key
+  exchange vectors fail.
+
+--- old
+    uint32_t mask = ~(bit - 1U); // clear bit -> zero, set bit -> all ones
+--- new
+    uint32_t mask = bit - 1U;

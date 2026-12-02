@@ -5,7 +5,8 @@
 
 #include "chapulin_object.h"
 
-// OpenSSL's names of the four groups chapulin's server holds.
+// OpenSSL's names of the five groups chapulin's host server holds
+// (docs/decisions.md 261).
 static const struct {
     const char *name;
     uint16_t code_point;
@@ -16,6 +17,8 @@ static const struct {
     {"secp256r1",      CH_GROUP_SECP256R1     },
     {"P-256",          CH_GROUP_SECP256R1     },
     {"prime256v1",     CH_GROUP_SECP256R1     },
+    {"secp521r1",      CH_GROUP_SECP521R1     },
+    {"P-521",          CH_GROUP_SECP521R1     },
 };
 
 static char ascii_lower(char c) {
@@ -71,7 +74,7 @@ static int take_entry(group_list *list, const char *entry, size_t len) {
     if (code_point == 0) {
         return may_drop;
     }
-    // Four names give four code points at most, so the list never fills.
+    // The names give five code points at most, so the list never fills.
     if (!list_holds(list, code_point)) {
         list->groups[list->count++] = code_point;
     }

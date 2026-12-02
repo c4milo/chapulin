@@ -1,0 +1,13 @@
+invariant: INV-3
+file: src/p521_ecdh.c
+catches: p521_test_host
+reason: a scalar at or above n is the same scalar reduced mod n, so a draw of
+  n is the scalar 0 and its public key is the point at infinity; dropping the
+  upper end of the range check takes such a draw, and test/p521_test.c's
+  boundary rows require n refused.
+
+--- old
+    return below & ~zero;
+--- new
+    (void)below;
+    return ~zero;

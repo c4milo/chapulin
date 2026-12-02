@@ -207,6 +207,11 @@ typedef struct {
     const uint8_t *hybrid_share;
     const uint8_t *p256_share;
 #endif
+#ifdef CH_SRV_P521
+    // The P521_POINT_LEN bytes of a secp521r1 point, which the parser has
+    // not judged either: srv_kex_share checks it (docs/decisions.md 261).
+    const uint8_t *p521_share;
+#endif
 
     // The cookie extension the client echoed, which is present only in
     // a second ClientHello (rfc9846.txt:1444). srv_check_retry_hello

@@ -58,10 +58,16 @@
 // webpki client. All three defines describe the client alone. A server role outside
 // PROFILE=cnsa2 holds these three groups and ML-KEM-1024 in every build, and prefers
 // ML-KEM-1024, the hybrid, x25519, then secp256r1 (srv_kex.h, docs/decisions.md 54, 63 and
-// 179), so none of the three defines changes what a server selects.
+// 179), so none of the three defines changes what a server selects. A host server object
+// holds secp521r1 after them.
 #define CH_GROUP_X25519 0x001d
 #define CH_GROUP_X25519MLKEM768 0x11ec
 #define CH_GROUP_SECP256R1 0x0017
+// secp521r1 (RFC 9846 §4.3.7, rfc9846.txt:2085). A host server object outside
+// PROFILE=cnsa2 holds it and selects it last, after secp256r1, so CH_SRV_P521 below is set
+// there and nowhere else. No client offers it, and no device object holds it
+// (docs/decisions.md 261).
+#define CH_GROUP_SECP521R1 0x0019
 #ifdef CH_TRUST_WEBPKI
 #define CH_KEX_TWO_GROUPS
 #endif
@@ -72,6 +78,9 @@
 #define CH_KEX_HYBRID
 #endif
 #include "profile_cfg.h" // PROFILE=cnsa2's group and rules, and CH_KEX_MLKEM
+#if defined(CH_ROLE_SERVER) && defined(CH_CPU_RUNTIME) && !defined(CH_PROFILE_CNSA2)
+#define CH_SRV_P521
+#endif
 
 // The most plaintext one outgoing record carries, which the peer's
 // record_size_limit may lower; records are staged in the session struct so

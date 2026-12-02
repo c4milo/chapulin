@@ -1891,6 +1891,57 @@ if [ -x ./bin/tlsserver_aes ] &&
 else
     skip "chapulin server mldsa87 tests: bin/tlsserver_aes is absent or $("$OPENSSL" version) lists no mldsa87"
 fi
+# --- The host server's fifth group, secp521r1, which it selects last
+# (docs/decisions.md 261). bin/tlsserver_aes is a host server object, so it
+# holds the group, and the server's own "group:" line says which one ran.
+# s_client shares the first group it lists alone. Args: label, the group
+# code the server must report, then the s_client arguments. ---
+chsrv_p521_group() {
+    local label=$1 group=$2
+    shift 2
+    printf '%s\n' 'grupo' | "$OPENSSL" s_client -connect "127.0.0.1:$PORT_CHSRV_P521" -tls1_3 \
+        -ign_eof "$@" > "$DIR/$label.log" 2>&1 || {
+        echo "FAIL $label: s_client exited nonzero"
+        cat "$DIR/$label.log" "$CHSRV_P521_LOG"
+        exit 1
+    }
+    if ! grep -q '^opurg$' "$DIR/$label.log" ||
+        [ "$(grep '^group: ' "$CHSRV_P521_LOG" | tail -1)" != "group: $group" ]; then
+        echo "FAIL $label: want the server to select group $group and answer 'opurg'"
+        cat "$DIR/$label.log" "$CHSRV_P521_LOG"
+        exit 1
+    fi
+}
+# A HelloRetryRequest before the ServerHello: two ServerHellos in the trace.
+chsrv_p521_retried() {
+    [ "$(grep -c '<<< TLS 1.3, Handshake \[length [0-9a-f]*\], ServerHello' "$DIR/$1.log")" = 2 ] || {
+        echo "FAIL $1: want a HelloRetryRequest before the ServerHello"
+        cat "$DIR/$1.log"
+        exit 1
+    }
+}
+if [ -x ./bin/tlsserver_aes ]; then
+    CHSRV_BIN=./bin/tlsserver_aes start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+    PORT_CHSRV_P521=$SRV_PORT
+    CHSRV_P521_LOG=$SRV_LOG
+    # secp521r1 alone, listed and shared: the server selects it.
+    chsrv_p521_group chsrv-p521 0x0019 -groups secp521r1
+    # secp256r1 first and shared: the server prefers it to secp521r1.
+    chsrv_p521_group chsrv-p521-after-p256 0x0017 -groups P-256:secp521r1
+    # secp521r1 shared and secp256r1 listed after it: a HelloRetryRequest
+    # asks for secp256r1.
+    chsrv_p521_group chsrv-p521-retry-p256 0x0017 -groups secp521r1:P-256 -msg
+    chsrv_p521_retried chsrv-p521-retry-p256
+    # A set of secp521r1 alone, and a client that shares secp256r1 and lists
+    # secp521r1 after it: a HelloRetryRequest asks for secp521r1, and the
+    # second hello's cookie names it.
+    CHSRV_GROUPS=0019 CHSRV_BIN=./bin/tlsserver_aes start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+    PORT_CHSRV_P521=$SRV_PORT
+    CHSRV_P521_LOG=$SRV_LOG
+    chsrv_p521_group chsrv-p521-set-retry 0x0019 -groups P-256:secp521r1 -msg
+    chsrv_p521_retried chsrv-p521-set-retry
+    CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server secp521r1 x4"
+fi
 [ -x ./bin/tlsserver_aes_extern ] || {
     echo "FAIL e2e chsrv-aes-extern: bin/tlsserver_aes_extern is absent; make ci-slow builds it"
     exit 1

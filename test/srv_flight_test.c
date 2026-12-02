@@ -72,6 +72,7 @@ static uint32_t flight_cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;
 #include "srv_flight_keys_tests.h"
 #include "srv_flight_mlkem1024_tests.h"
 #include "srv_flight_p256_tests.h"
+#include "srv_flight_p521_tests.h"
 #include "srv_flight_suite_tests.h"
 #include "srv_flight_tests.h"
 #include "srv_resume_issue_tests.h"
@@ -114,6 +115,9 @@ int main(void) {
     test_flight_p256_secret();
     test_flight_p256_refusals();
     test_flight_p256_retry();
+#ifdef CH_SRV_P521
+    run_flight_p521_tests();
+#endif
     test_flight_auth();
     test_flight_record_size_limit_reply();
     test_flight_finish();

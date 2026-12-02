@@ -21312,12 +21312,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      4,072 and 4,061 checks under a counting allocator, then the archive's names against each
+      4,103 and 4,092 checks under a counting allocator, then the archive's names against each
       list, and the deprecation marks in five compiles. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-82 names 168 mutants.
-      `test/openssl-api-check.sh` CAUGHT 167. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-82 names 169 mutants.
+      `test/openssl-api-check.sh` CAUGHT 168. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -21718,3 +21718,82 @@ does nothing more.
       group its operator left out.
     - **A bit mask in `ch_srv_cfg`.** Each other list of the configuration holds code
       points, and a mask would be a second unit for one value.
+
+261. **A host server holds secp521r1 and selects it last.** PostgreSQL's SSL suite sets
+     `ssl_groups` to `X25519:prime256v1:secp521r1` at each change of its configuration.
+     chapulin's server held no P-521, so the OpenSSL API refused the list and the server did
+     not start (entries 256 and 260). Camilo ruled on 2026-12-02 that chapulin's server gains
+     secp521r1 key exchange. The design follows chapulin's rules, and PostgreSQL's list
+     shaped only the need.
+
+    - **The objects.** Every host server object outside `PROFILE=cnsa2` holds secp521r1,
+      0x0019 (RFC 9846 §4.3.7, rfc9846.txt:2085), beside its four groups. `cfg.h` sets
+      `CH_SRV_P521` there and nowhere else. A device object holds the four groups as
+      before: no program a device meets names P-521, and its code and its stack would cost
+      every device object. A client offers no P-521, because no server needs it to.
+    - **The order.** secp521r1 is the last group the server selects: ML-KEM-1024, then
+      X25519MLKEM768, then x25519, then secp256r1, then secp521r1. So a client gets P-521
+      only where it lists none of the other four, and entry 54's order stands. A client
+      that lists secp521r1 alone gets it, in one round trip when it shared it, and after a
+      HelloRetryRequest when it did not, as entry 63 has it for P-256. `ch_srv_cfg.groups`
+      takes 0x0019 in such an object, and the OpenSSL API reads `secp521r1` and `P-521`.
+    - **The checks and the secret.** RFC 9846 §4.3.8.2 fixes the share
+      (rfc9846.txt:2261-2275): the byte 0x04, then X and Y, each 66 bytes, 133 in all. The
+      parser refuses another length. The server refuses another form byte, a coordinate
+      not below p, and a point off the curve y² = x³ − 3x + b (rfc9846.txt:2277-2286), each
+      with illegal_parameter before a ServerHello goes out. The point at infinity has no
+      such encoding. The shared secret is X, 66 bytes, with no leading zero dropped
+      (rfc9846.txt:4266-4276), and the key schedule extracts from it as from the other
+      groups' secrets.
+    - **The arithmetic.** p = 2^521 − 1. `p521_field.[ch]` holds an element in 17 words of
+      32 bits. A product is the schoolbook sum of 289 word products on `ct.h`'s widening
+      multiply, and its bits at and above bit 521 add back onto the bits below, because
+      2^521 is 1 modulo p. The field has no Montgomery domain. `p521_point.[ch]` adds with
+      the complete projective formula for a = −3 of Renes, Costello and Batina, as
+      `p256_point.c` does, so no input is an exception and a doubling is an addition of a
+      point to itself. Its ladder takes one scalar bit a round, 521 rounds, and swaps the
+      two points by mask. An inverse is a fixed chain of 524 squarings and 13 products, the
+      power p − 2. No branch and no index reads a secret.
+    - **The two copies.** A host object compiles `p521_field.c`, `p521_point.c` and
+      `p521_ecdh.c` a second time as their `_native.c` copies, under `widemul_native.h`'s
+      names, as it compiles `poly1305.c` and `mlkem_poly.c`. `widemul.h`'s three P-521
+      dispatchers run the native copy for a session that states
+      `CH_CPU_CONSTANT_TIME_MULTIPLY`, and the decomposition for every other session: one
+      branch per key generation, point check and exchange.
+    - **The scalar.** The server draws 66 bytes from its session's source, keeps the low
+      521 bits, and takes a value from 1 to n − 1, compared by mask. n is above
+      2^521 − 2^259, so a draw falls outside that range with a probability below 2^-261.
+      The server then draws again, up to four draws (`P521_ECDH_DRAWS`), as entry 63 does
+      for P-256. The scalar lives in `handshake_state.p521_priv` until the secret is
+      computed, and both exits wipe it (INV-17).
+    - **The cost.** A key generation and a secret take 7.7 ms on the native copy and
+      26.6 ms on the decomposition, on an x86-64 Linux machine with an Intel Xeon at
+      2.3 GHz, gcc 14 at -O2, the mean of 20. That is the server's whole P-521 work for one
+      handshake. In the OpenSSL API's object `handshake_state` grows from 1,296 to 1,376
+      bytes, and `ch_tcp` from 6,128 to 6,208, by `sizeof` under gcc 14 for x86-64: the 66
+      bytes of the scalar and 14 of padding. `bench/sram.sh` did not run for this entry.
+    - **The checks.** `bin/p521_test_host` holds the field and the key exchange to the
+      values `test/gen_p521_vectors.py` computes with Python's integers, and the refusals
+      and the scalar's range to their boundaries. Wycheproof's
+      `ecdh_secp521r1_ecpoint_test.json` holds the exchange to each of its 661 cases.
+      `bin/diff_p521` holds both copies to `spec/lean/Spec/P521.lean`, whose `ecdh?` is
+      `Spec/Weierstrass.lean` at P-521's parameters and whose theorems tie it to Mathlib's
+      group. Five CBMC harnesses prove the field's masks, its additions, the fold of a
+      product and its marshalling, the carry chain of a product, the point formula's
+      memory over every aliasing shape, one round of the ladder, and the key exchange's
+      range check and refusals over stubs. `bin/widemul_runtime_test` counts which copy
+      each answer runs. `bin/srv_flight_test_aes` drives the order, an exchange, four
+      refused points and a HelloRetryRequest, and `test/e2e.sh` runs OpenSSL's `s_client`
+      against the host server with secp521r1 alone, after secp256r1, and in a set.
+
+    Rejected:
+
+    - **The layer drops a group chapulin lacks.** OpenSSL skips a group no provider offers,
+      so the layer could drop such a name and keep the rest. Camilo ruled for the group
+      itself.
+    - **Every server object.** A device object would carry P-521's code and stack for no
+      program it meets.
+    - **secp521r1 before secp256r1.** P-521 costs more than P-256 and adds no strength over
+      the other groups a client listed beside it.
+    - **Nine words of 58 bits.** Each product needs a 64-bit multiply, which the
+      decomposition and a 32-bit core lack, and a second representation beside the first.
