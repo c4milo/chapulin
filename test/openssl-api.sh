@@ -24,6 +24,9 @@
 #      certificate and reports its subject. It takes a client with none
 #      unless SSL_VERIFY_FAIL_IF_NO_PEER_CERT is set, and it refuses a
 #      certificate that names no clientAuth purpose.
+#   6. Names and serial numbers. That server prints a certificate's
+#      serial number and its subject in RFC 2253's form, and each must be
+#      what the openssl binary prints for the same certificate.
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -282,11 +285,12 @@ s_client_once() {
 
 # Starts the server that asks its clients for a certificate, under the
 # mode $2, for $3 connections after the one that wait_for_port makes.
-# Its lines go to $4, and its port to CLIENT_AUTH_PORT.
+# Its lines go to $4, and its port to CLIENT_AUTH_PORT. Its identity is
+# the chain $5 and the key $6 of the fixtures, or chain.pem and key.pem.
 start_client_auth_server() {
     CLIENT_AUTH_PORT=$(free_port)
-    "$DIR/api$1/client-auth-server" "$CLIENT_AUTH_PORT" "$FIXTURES/chain.pem" "$FIXTURES/key.pem" \
-        "$FIXTURES/client_root.pem" "$2" "$(($3 + 1))" > "$4" 2>&1 &
+    "$DIR/api$1/client-auth-server" "$CLIENT_AUTH_PORT" "$FIXTURES/${5:-chain.pem}" \
+        "$FIXTURES/${6:-key.pem}" "$FIXTURES/client_root.pem" "$2" "$(($3 + 1))" > "$4" 2>&1 &
     CLIENT_AUTH_PID=$!
     PIDS="$PIDS $CLIENT_AUTH_PID"
     wait_for_port "$CLIENT_AUTH_PORT"
@@ -298,6 +302,35 @@ serial_of() {
     local hex
     hex=$("$OPENSSL" x509 -noout -serial -in "$FIXTURES/$1" | sed 's/^serial=//')
     python3 -c 'import sys; print(int(sys.argv[1], 16), sys.argv[1])' "$hex"
+}
+
+# The subject of a fixture's first certificate as OpenSSL prints it in
+# RFC 2253's form.
+subject_of() {
+    "$OPENSSL" x509 -noout -subject -nameopt RFC2253 -in "$FIXTURES/$1" | sed 's/^subject=//'
+}
+
+# A server of the layer prints its own certificate's subject as OpenSSL
+# prints it, for each fixture whose subject holds characters that RFC
+# 2253 escapes or strings of another type than UTF-8.
+names_against_openssl() {
+    local line=$1 out stem
+    for stem in text text_bmp text_t61 names; do
+        out=$DIR/names-$line-$stem
+        if [ "$stem" = names ]; then
+            start_client_auth_server "$line" optional 1 "$out" names_chain.pem names_key.pem
+        else
+            start_client_auth_server "$line" optional 1 "$out" "${stem}_chain.pem" text_key.pem
+        fi
+        # s_client verifies no chain here: three of the certificates sign
+        # themselves, and the run reads what the server prints of its own.
+        (sleep 1) | "$OPENSSL" s_client -connect "127.0.0.1:$CLIENT_AUTH_PORT" -tls1_3 \
+            > "$out.client" 2>&1 || true
+        wait "$CLIENT_AUTH_PID" || fail "API $line: the server under ${stem}_chain.pem failed"
+        grep -qxF "own subject $(subject_of "${stem}_chain.pem")" "$out" ||
+            fail "API $line: the layer printed another name than OpenSSL for ${stem}_chain.pem: $(cat "$out")"
+    done
+    echo "ok   API $line: X509_NAME_print_ex writes 4 subjects as OpenSSL writes them"
 }
 
 # A server of the layer with SSL_VERIFY_PEER against s_client. The
@@ -320,6 +353,8 @@ client_certificates_against_server() {
         fail "API $line: the server read another serial number than OpenSSL: $(cat "$out.optional")"
     grep -q "^own serial $(serial_of chain.pem)$" "$out.optional" ||
         fail "API $line: the server read another serial number of its own certificate"
+    grep -qxF "client subject $(subject_of client_chain.pem)" "$out.optional" ||
+        fail "API $line: the server printed another name than OpenSSL: $(cat "$out.optional")"
     grep -q "^hello test client$" "$out.with" ||
         fail "API $line: s_client with a certificate read no greeting"
     grep -q "^client none: verify 0$" "$out.optional" ||
@@ -383,6 +418,7 @@ for line in 3 4; do
     server_demos_against_openssl "$line"
     ip_address_refused "$line"
     client_certificates_against_server "$line"
+    names_against_openssl "$line"
 done
 client_against_server 3 4
 client_against_server 4 3

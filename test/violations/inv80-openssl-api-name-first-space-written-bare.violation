@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A first space and a first '#' are written with no backslash. RFC 2253
+  reads a first '#' as the start of a value in hexadecimal.
+
+--- old
+    return (first && (byte == ' ' || byte == '#')) || (last && byte == ' ');
+--- new
+    return last && byte == ' ';

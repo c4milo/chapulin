@@ -21029,6 +21029,17 @@ does nothing more.
         step of a handshake.
       - *One pointer of the program's*, at index 0. `SSL_get_ex_new_index` is not declared,
         so a program that reserves an index fails to compile.
+    - **A name as text (2026-12-02).** PostgreSQL's server reads a client's name through
+      `X509_NAME_print_ex` under `XN_FLAG_RFC2253`, and maps the client to a role by that
+      text. So the text must be OpenSSL's, byte for byte. The layer writes each character
+      that the core's `ch_x509_character_next` gives (entry 256), with RFC 2253's escapes.
+      `test/openssl-api.sh` holds four subjects to what the `openssl` binary prints. The
+      layer takes that one value of flags, and `ASN1_STRING_print_ex` the same with or
+      without `ASN1_STRFLGS_ESC_MSB`. Three names print under OpenSSL and are refused
+      here, each before a byte is written: a name with an attribute type the layer has no
+      name for, a value of a type that is no string, and a value whose bytes are no
+      characters of its type. OpenSSL reads no certificate with such bytes in a
+      UTF8String, so only the first two differ in practice.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
@@ -21050,12 +21061,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      3,367 and 3,356 checks under a counting allocator, then the archive's names against each
+      3,535 and 3,524 checks under a counting allocator, then the archive's names against each
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 93 mutants.
-      `test/openssl-api-check.sh` CAUGHT 92. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 100 mutants.
+      `test/openssl-api-check.sh` CAUGHT 99. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -21294,7 +21305,7 @@ does nothing more.
       INV-82 holds the rule, and its 13 mutants are each CAUGHT, one of them by the
       harness alone.
     - **The Zig API** has no call for the room yet.
-    - **The readers.** `x509_fields.[ch]` holds seven calls. `ch_x509_fields_read` gives
+    - **The readers.** `x509_fields.[ch]` holds eight calls. `ch_x509_fields_read` gives
       each field of a certificate as a range of the caller's bytes. `ch_x509_sequence_open`
       opens a Name or a GeneralNames. Four calls each take one item off a list: a
       RelativeDistinguishedName, an attribute, an extension and a GeneralName.
@@ -21305,6 +21316,13 @@ does nothing more.
       reader that writes bytes. The content is two's complement, which is an encoding.
       The OpenSSL API parses no byte that a peer sent (entry 253), so the core reads it.
       The call takes content of 65,535 bytes at most, the longest the readers give.
+    - **A string one character a call (2026-12-02).** `ch_x509_character_next`, in
+      `x509_fields_text.c`, takes the first character off a string and gives its code
+      point. It reads a UTF8String, a BMPString, a UniversalString, and the five types of
+      one byte a character, a T61String as ISO 8859-1, which is how OpenSSL reads one. It
+      takes UTF-8 in its shortest form alone, and no surrogate. The OpenSSL API prints a
+      name with it, and so decodes no byte itself. The call checks no alphabet: a
+      PrintableString with a `*` or an `@` is common, and OpenSSL prints it.
     - **The readers judge nothing.** They compare no name, read no digit of a date and
       check no signature. The session did that before it gave the certificate.
     - **The readers hold DER.** They read through `x509_der.c`: a definite length in its
@@ -21324,8 +21342,11 @@ does nothing more.
       any 80 bytes. `test/x509_fields_integers.h` holds `ch_x509_integer_read` to C's
       own arithmetic on every content of one byte and of two, and the `x509_integer`
       harness proves it over any 24 bytes, against the value in one 64-bit word for
-      content of 8 bytes or fewer. INV-83 holds the rules, and its 19 mutants are each
-      CAUGHT.
+      content of 8 bytes or fewer. `test/x509_fields_characters.h` runs
+      `ch_x509_character_next` over the UTF-8 of every character and over every string of
+      three bytes, and the `x509_character` harness proves that the bytes it takes are
+      the one encoding RFC 3629 gives the character. INV-83 holds the rules, and its 26
+      mutants are each CAUGHT.
     - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
     - **The OpenSSL API** gives its room to each client, copies the certificates when the
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,
@@ -21337,7 +21358,8 @@ does nothing more.
       names of the subjectAltName as a stack, and `SSL_get_peer_cert_chain` the path as
       one. An otherName and an ediPartyName come with no value, because the core has no
       reader of those two kinds. `X509_get_serialNumber` gives the serial number
-      through `ch_x509_integer_read`. The dates and the key are not written yet.
+      through `ch_x509_integer_read`, and `X509_NAME_print_ex` a name as text through
+      `ch_x509_character_next`. The dates and the key are not written yet.
     - **Not built yet.** A date as a number, the fields inside a key, and the hash that a
       signature algorithm names. A caller that prints a date reads its characters.
 

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print_ex prints under flags the layer does not honor, so
+  a program that asked for another form reads RFC 2253's.
+
+--- old
+    if (str == NULL || (flags != ASN1_STRFLGS_RFC2253 && flags != STRING_FLAGS_RAW_MSB)) {
+--- new
+    if (str == NULL) {

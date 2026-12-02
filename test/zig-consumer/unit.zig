@@ -964,6 +964,16 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expectBytes(u8, &.{ 0x55, 0x04, 0x03 }, attribute.type);
     try expectEqual(@as(u8, 0x0c), attribute.value_tag);
     try expectBytes(u8, "a", attribute.value);
+    var characters = x509.Characters.init(attribute.value_tag, attribute.value);
+    try expectEqual(@as(?u21, 'a'), try characters.next());
+    try expect((try characters.next()) == null);
+    // U+00F1 in two bytes, the same character in a BMPString, and UTF-8 in a form too long.
+    var two_bytes = x509.Characters.init(0x0c, &.{ 0xc3, 0xb1 });
+    try expectEqual(@as(?u21, 0xf1), try two_bytes.next());
+    var bmp = x509.Characters.init(0x1e, &.{ 0x00, 0xf1 });
+    try expectEqual(@as(?u21, 0xf1), try bmp.next());
+    var too_long = x509.Characters.init(0x0c, &.{ 0xc0, 0x80 });
+    try expectError(error.Proto, too_long.next());
     try expect((try attributes.next()) == null);
     try expect((try name.next()) == null);
 

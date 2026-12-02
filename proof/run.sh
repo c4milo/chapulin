@@ -3599,6 +3599,14 @@ launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17
 # complement value in one 64-bit word. Measured in the same container:
 # 1394 properties, 4 s, 0.06 GB.
 launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c
+# ch_x509_character_next, the eighth call, in x509_fields_text.c, over
+# any tag and any 6 bytes: its memory accesses, its three results, that a
+# call which takes no character writes nothing, and that the bytes it
+# takes of a UTF8String are the one encoding RFC 3629 gives the
+# character. A second arm proves that it takes that encoding of every
+# character. Measured in the same container: 634 properties, 1 s,
+# 0.03 GB.
+launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_text.c src/buf.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

@@ -46,6 +46,32 @@ int ASN1_STRING_length(const ASN1_STRING *x);
 int ASN1_STRING_type(const ASN1_STRING *x);
 const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
 
+// A string as text, written to a BIO in the form RFC 2253 gives a
+// value. chapulin's reader gives each character of the string
+// (x509_fields.h), and the layer writes it in UTF-8:
+//  - a backslash before each of , + " \ < > ; and before a first space,
+//    a first # and a last space;
+//  - a control character as a backslash and two hexadecimal digits;
+//  - each byte above 0x7f the same way under ASN1_STRFLGS_ESC_MSB, and
+//    as it is without that flag.
+// The layer takes two values of flags: ASN1_STRFLGS_RFC2253, and the
+// same without ASN1_STRFLGS_ESC_MSB. Returns the bytes of text. Returns
+// -1 with an error queued and nothing written: for other flags, for a
+// string of a type the reader does not read, and for bytes that are no
+// characters of the string's type, such as UTF-8 in a form too long.
+// OpenSSL writes a string of an unknown type as its bytes in
+// hexadecimal, and the layer refuses it.
+#define ASN1_STRFLGS_ESC_2253 1
+#define ASN1_STRFLGS_ESC_CTRL 2
+#define ASN1_STRFLGS_ESC_MSB 4
+#define ASN1_STRFLGS_UTF8_CONVERT 0x10
+#define ASN1_STRFLGS_DUMP_UNKNOWN 0x100
+#define ASN1_STRFLGS_DUMP_DER 0x200
+#define ASN1_STRFLGS_RFC2253                                                                       \
+    (ASN1_STRFLGS_ESC_2253 | ASN1_STRFLGS_ESC_CTRL | ASN1_STRFLGS_ESC_MSB |                        \
+     ASN1_STRFLGS_UTF8_CONVERT | ASN1_STRFLGS_DUMP_UNKNOWN | ASN1_STRFLGS_DUMP_DER)
+int ASN1_STRING_print_ex(BIO *out, const ASN1_STRING *str, unsigned long flags);
+
 // An ASN1_INTEGER holds a whole number as OpenSSL holds one: its bytes
 // are the absolute value, most significant byte first and with no
 // leading byte of 0, and its type is V_ASN1_INTEGER, or

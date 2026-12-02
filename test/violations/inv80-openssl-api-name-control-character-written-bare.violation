@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A control character of a value is written as it is, so a tab or a
+  line end of a client's name is written to the server's log.
+
+--- old
+    } else if (byte < 0x20 || byte == 0x7f) {
+--- new
+    } else if (byte == 0x7f) {

@@ -119,7 +119,7 @@ const webpki_srcs = [_][]const u8{
     "webpki_cert.c", "webpki.c",      "webpki_ticket.c", "webpki_pin.c",    "webpki_cfg.c",
     "peer_chain.c",
 };
-const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c" };
+const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 const webpki_kex_srcs = [_][]const u8{"handshake_groups.c"} ++ p256_ecdh_srcs;
 const quic_replaced = [_][]const u8{ "io.c", "record.c", "session.c", "handshake.c", "tls.c", "tls_entry.c", "tls_write.c" };
@@ -196,8 +196,8 @@ const public_jws = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", 
 const public_jws_signer = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", "ch_jws_verify", "ch_jws_sign" };
 // PUBLIC_SCRAM: SCRAM=on's seven calls, each named for the transport.
 const public_scram = [_][]const u8{ "ch_sha256", "ch_hmac_sha256", "ch_pbkdf2_hmac_sha256", "ch_ct_compare", "ch_base64_encode", "ch_base64_decode", "ch_tls_server_end_point" };
-// PUBLIC_X509_FIELDS: X509_FIELDS=on's seven calls, each named for the transport.
-const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read" };
+// PUBLIC_X509_FIELDS: X509_FIELDS=on's eight calls, each named for the transport.
+const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read", "ch_x509_character_next" };
 // PUBLIC_HASH: HASH=on's 24 calls, each named for the transport.
 const public_hash = [_][]const u8{
     "ch_sha256_init",   "ch_sha256_update", "ch_sha256_final",  "ch_sha256_hash",

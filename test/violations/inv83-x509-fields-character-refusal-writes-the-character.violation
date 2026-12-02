@@ -1,0 +1,17 @@
+invariant: INV-83
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader writes the caller's character before it knows it takes
+  one, so a caller that reads it after a refusal reads a value the
+  string does not hold.
+
+--- old
+    if (!taken) {
+        return CH_EPROTO;
+    }
+    *character = read;
+--- new
+    *character = read;
+    if (!taken) {
+        return CH_EPROTO;
+    }

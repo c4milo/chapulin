@@ -804,7 +804,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_integers.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -930,12 +930,13 @@ WEBPKI_SRCS := src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_
 # parts of SCRAM-SHA-256, compile to nothing outside a CH_SCRAM build
 # (docs/decisions.md 222), and base64_codec.c serves both axes. hash.c,
 # the hashes, HMAC and HKDF as public calls, compiles to nothing outside a
-# CH_HASH build (docs/decisions.md 246). x509_fields.c, the readers of a
-# certificate's fields, compiles to nothing outside a CH_X509_FIELDS build
+# CH_HASH build (docs/decisions.md 246). x509_fields.c and
+# x509_fields_text.c, the readers of a certificate's fields and of its
+# strings' characters, compile to nothing outside a CH_X509_FIELDS build
 # (docs/decisions.md 256).
 WEBPKI_CHAIN_SRCS := src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/dnssec.c src/sha1.c \
                      src/jws.c src/jws_sign.c src/base64_codec.c src/scram.c src/pbkdf2.c src/x509_end_point.c src/hash.c \
-                     src/x509_fields.c
+                     src/x509_fields.c src/x509_fields_text.c
 # The constant-time P-256 key exchange: p256_ecdh.c over the arithmetic
 # p256_sign.c computes with too. p256.c is the variable-time verifier and
 # is not among them. Every server role and every TRUST=webpki client
@@ -1821,12 +1822,13 @@ else
 $(error HASH=$(HASH) is not a setting; use HASH=on or HASH=off)
 endif
 # The readers of a certificate's fields (x509_fields.h, docs/decisions.md
-# 256), off by default. X509_FIELDS=on adds seven calls to the object: one
+# 256), off by default. X509_FIELDS=on adds eight calls to the object: one
 # reads a certificate's fields as ranges inside the caller's bytes, one
 # opens a SEQUENCE, and four each take one item off a list: a Name's
 # RelativeDistinguishedNames, their attributes, the extensions and a
 # subjectAltName's GeneralNames. The seventh reads an INTEGER, such as a
-# serial number, as a sign and an absolute value. They read through
+# serial number, as a sign and an absolute value, and the eighth takes
+# one character off a string. They read through
 # x509_der.c, which a TRUST=webpki object packages, and that object's
 # ch_peer_certificate gives the certificates. The axis takes a host
 # object alone, as SCRAM=on does, and each call carries the transport in
@@ -1841,7 +1843,8 @@ $(error X509_FIELDS=on needs TRUST=webpki, whose object packages the DER reader 
 endif
 LIB_DEF += -DCH_X509_FIELDS
 PUBLIC_X509_FIELDS := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
-                      ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read
+                      ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
+                      ch_x509_character_next
 else ifeq ($(X509_FIELDS),off)
 PUBLIC_X509_FIELDS :=
 else
@@ -2918,7 +2921,8 @@ DECLARES_hash.h := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_has
                    ch_shake128_init ch_shake256_init ch_shake_absorb ch_shake_squeeze ch_shake_wipe \
                    ch_shake128_hash ch_shake256_hash ch_hmac ch_hkdf_extract ch_hkdf_expand
 DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
-                          ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read
+                          ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
+                          ch_x509_character_next
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes
 DECLARES_keylog.h := ch_keylog
@@ -3154,7 +3158,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
-                    openssl/x509_serial.c openssl/x509_signature.c \
+                    openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
                     openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_info.c openssl/ssl_object.c \
                     openssl/ssl_peer.c openssl/x509_store.c \
@@ -3174,7 +3178,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
-                     test/openssl_api_verify_tests.h
+                     test/openssl_api_text_tests.h test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
 OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a
@@ -3892,7 +3896,7 @@ bin/scram_test: test/scram_test.c test/scram_vectors.h $(SCRAM_TEST_SRCS) $(HDRS
 # (test/gen_x509_fields_vectors.py), against the least certificate of each
 # version, and at every refusal x509_fields.h states. It builds as a host
 # object with CH_X509_FIELDS.
-X509_FIELDS_TEST_SRCS := src/x509_fields.c src/x509_der.c src/buf.c src/ct.c src/ct_wipe.c
+X509_FIELDS_TEST_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_der.c src/buf.c src/ct.c src/ct_wipe.c
 bin/x509_fields_test: test/x509_fields_test.c test/x509_fields_vectors.h $(X509_FIELDS_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
@@ -6180,7 +6184,7 @@ endif
 # The certificate fields axis (docs/decisions.md 256), the same way. The
 # tcp-nonblocking job takes SCRAM=on and HASH=on too, as the OpenSSL API's
 # object does, and the QUIC job takes the axis alone. Each proves the
-# object exports the seven calls under its transport's names.
+# object exports the eight calls under its transport's names.
 check-lib-x509-fields:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP lib-check X509_FIELDS=on TRANSPORT=tcp-nonblocking: $(CC) fails the host test"
@@ -7643,6 +7647,9 @@ san-check:
 	  for bits in $(HOST_VECTOR_CPU); do \
 	    echo "== rsa_sign_test_host $$bits (SAN -O$(O))"; ./bin/san/rsa_sign_test_host $$bits; \
 	  done; \
+	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	    -o bin/san/x509_fields_test test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS); \
+	  echo "== x509_fields_test (SAN -O$(O))"; ./bin/san/x509_fields_test; \
 	  [ -f bin/wycheproof_vectors.h ] || { echo "SKIP san wycheproof host object: the fetch above skipped"; exit 0; }; \
 	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME $(RSA_WIDE_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING \
 	    $(WYCHEPROOF_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Ibin -o bin/san/wycheproof_test_host test/wycheproof_test.c \
@@ -9684,9 +9691,9 @@ lint-impact:
 #   x509_end_point.c: the tls-server-end-point channel binding, a hash
 #     of a server's certificate, which the server sends in the clear
 #     (docs/decisions.md 222).
-#   x509_fields.c: the ranges of a certificate's fields, for a caller
-#     that reads a certificate its peer sent in the clear
-#     (docs/decisions.md 256).
+#   x509_fields.c, x509_fields_text.c: the ranges of a certificate's
+#     fields and the characters of its strings, for a caller that reads
+#     a certificate its peer sent in the clear (docs/decisions.md 256).
 #   mldsa.c, mldsa_poly.c: ML-DSA-87 verify. Every product is over the
 #     public key, the message's mu and the signature, and no file here
 #     signs (docs/decisions.md 154).
@@ -10078,7 +10085,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/keysched_hw.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_HASH_SHA384 \
                    src/pem_files.c:-DCH_ROLE_SERVER$(COMMA)-DCH_ROLE_BOTH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    $(addsuffix :$(WIDE64_HOST_AES_DEFINES),$(AES_HW_SRCS))
-WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/dnssec.c src/sha1.c src/jws.c src/x509_end_point.c src/x509_fields.c src/pem_blocks.c src/x509.c src/x509_der.c src/x509_ca.c \
+WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/dnssec.c src/sha1.c src/jws.c src/x509_end_point.c src/x509_fields.c src/x509_fields_text.c src/pem_blocks.c src/x509.c src/x509_der.c src/x509_ca.c \
                   src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/rsa_pkcs1.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c \
                   src/webpki_sigalg.c \
                   src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \

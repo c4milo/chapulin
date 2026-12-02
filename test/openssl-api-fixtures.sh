@@ -5,8 +5,8 @@
 # binary. Run this script again only to replace them: with no argument it
 # writes every file, with `names` the three names_ files alone, with
 # `clients` the files of a server's clients alone, with `serials` the
-# five serial_ files alone, and with `refused` the two files that the
-# layer refuses.
+# five serial_ files alone, with `refused` the two files that the layer
+# refuses, and with `text` the six text_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -45,6 +45,19 @@
 #                   takes no such list
 #   password_key.pem key.pem under the password "layer": the layer reads
 #                   no key under a password
+#   text_key.pem    the key of the five text_ certificates
+#   text_chain.pem  a certificate that signed itself, whose subject has
+#                   each character RFC 2253 escapes, a control character,
+#                   characters of two and of three bytes of UTF-8, and
+#                   two attributes in one set
+#   text_bmp_chain.pem the same key with a subject in BMPStrings
+#   text_t61_chain.pem the same key with a subject in T61Strings
+#   text_unknown_chain.pem the same key with an attribute of the type
+#                   1.2.3.4.5, which the layer has no name for
+#   text_bad_chain.pem text_t61_chain.pem with each T61String's tag
+#                   changed to a UTF8String's, so its subject holds bytes
+#                   that are no UTF-8. Its signature does not verify,
+#                   and no test verifies it
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -140,6 +153,47 @@ make_refused() {
     rm -f revocation_root.key revocation_root.pem index.txt index.txt.attr revocation.cnf
 }
 
+# The certificates test/openssl_api_text_tests.h prints names of. Each
+# signs itself: a server loads it as its own, and no client verifies it.
+# The subjects are that file's expected texts.
+make_text_leaf() { # $1: string_mask, $2: chain file, then the lines of the subject
+    local mask=$1 out=$2
+    shift 2
+    {
+        printf '%s\n' "[req]" "distinguished_name = dn" "prompt = no" "utf8 = yes" \
+            "string_mask = $mask" "[dn]"
+        printf '%b\n' "$@"
+    } > text.cnf
+    "$OPENSSL" req -x509 -new -key text_key.pem -config text.cnf -days "$DAYS" -out "$out"
+}
+
+make_text() {
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out text_key.pem
+    make_text_leaf utf8only text_chain.pem 'C = CO' 'O = "A, B+C"' '0.OU = "#hash"' \
+        '1.OU = " lead and trail "' '2.OU = "say \\"q\\" <x>; y\\\\z = w"' \
+        '3.OU = "tab\there"' 'CN = "\xc3\xb1and\xc3\xba \xe6\x97\xa5\xe6\x9c\xac"' '+UID = u1' \
+        'emailAddress = a@b.c'
+    make_text_leaf MASK:0x800 text_bmp_chain.pem 'O = "A, B"' \
+        'CN = "\xc3\xb1and\xc3\xba \xe6\x97\xa5"'
+    make_text_leaf MASK:0x4 text_t61_chain.pem 'O = "A, B"' 'CN = "\xc3\xb1and\xc3\xba"'
+    # A number and a dot before a field's name only order the fields, so
+    # the type 1.2.3.4.5 takes such a prefix.
+    make_text_leaf utf8only text_unknown_chain.pem '0.1.2.3.4.5 = value' 'CN = x'
+    # The T61String of 5 bytes is the common name, in the subject and in
+    # the issuer: tag 0x14, length 5, then the byte 0xf1. OpenSSL reads no
+    # certificate whose UTF8String holds other bytes than UTF-8, so
+    # Python writes the PEM.
+    "$OPENSSL" x509 -in text_t61_chain.pem -outform DER | python3 -c '
+import base64, sys, textwrap
+der = sys.stdin.buffer.read()
+assert der.count(b"\x14\x05\xf1") == 2
+text = base64.b64encode(der.replace(b"\x14\x05\xf1", b"\x0c\x05\xf1")).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' > text_bad_chain.pem
+    rm -f text.cnf
+}
+
 if [ "${1:-}" = names ]; then
     make_names
     exit 0
@@ -156,6 +210,10 @@ if [ "${1:-}" = refused ]; then
     make_refused
     exit 0
 fi
+if [ "${1:-}" = text ]; then
+    make_text
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
@@ -166,5 +224,6 @@ make_names
 make_clients
 make_serials
 make_refused
+make_text
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

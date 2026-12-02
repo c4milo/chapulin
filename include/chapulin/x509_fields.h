@@ -107,6 +107,17 @@ typedef struct {
     ch_x509_range value;
 } ch_x509_general_name;
 
+// The tag byte of each string type whose characters
+// ch_x509_character_next reads (X.680 section 41).
+#define CH_X509_STRING_UTF8 0x0c
+#define CH_X509_STRING_NUMERIC 0x12
+#define CH_X509_STRING_PRINTABLE 0x13
+#define CH_X509_STRING_T61 0x14
+#define CH_X509_STRING_IA5 0x16
+#define CH_X509_STRING_VISIBLE 0x1a
+#define CH_X509_STRING_UNIVERSAL 0x1c
+#define CH_X509_STRING_BMP 0x1e
+
 #ifdef CH_X509_FIELDS
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -117,6 +128,7 @@ typedef struct {
 #define ch_x509_extension_next ch_x509_extension_next_quic_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_quic_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
+#define ch_x509_character_next ch_x509_character_next_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -125,6 +137,7 @@ typedef struct {
 #define ch_x509_extension_next ch_x509_extension_next_tcp_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
+#define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -133,6 +146,7 @@ typedef struct {
 #define ch_x509_extension_next ch_x509_extension_next_tcp_blocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_blocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
+#define ch_x509_character_next ch_x509_character_next_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -188,6 +202,25 @@ int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_n
 // not return CH_OK writes nothing.
 int CH_MUST_USE ch_x509_integer_read(const ch_x509_range *content, uint8_t *out, size_t out_cap,
                                      size_t *out_len, uint8_t *negative);
+
+// Takes the first character off *rest, the content of a string whose
+// tag byte is tag: ch_x509_attribute.value with its value_tag.
+// *character becomes its code point in Unicode. The call returns 1 with
+// *rest moved past the character, and 0 with nothing written when *rest
+// holds no byte, as the four list readers do. It reads eight string
+// types:
+//  - a UTF8String holds each character in UTF-8, in the shortest of its
+//    forms of 1 to 4 bytes (RFC 3629 section 3);
+//  - a BMPString holds each in 2 bytes and a UniversalString in 4, most
+//    significant byte first;
+//  - a NumericString, a PrintableString, an IA5String, a VisibleString
+//    and a T61String hold each in 1 byte, whose value is the code point.
+//    The call checks no alphabet, and reads a T61String as ISO 8859-1.
+// Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO, with nothing
+// written and *rest as it was, for a tag of no such type and for first
+// bytes that are no character of the type: bytes cut short, UTF-8 that
+// is not the shortest form, a surrogate, and a value above 0x10ffff.
+int CH_MUST_USE ch_x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character);
 
 #endif // CH_X509_FIELDS
 

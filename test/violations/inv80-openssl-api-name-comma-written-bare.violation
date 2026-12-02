@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A comma inside a value is written with no backslash, so the text of
+  one attribute reads as two. A server that maps a client by the text of
+  its name, as PostgreSQL's does, then takes one client for another.
+
+--- old
+    static const char always[] = {',', '+', '"', '\\', '<', '>', ';'};
+--- new
+    static const char always[] = {'+', '"', '\\', '<', '>', ';'};

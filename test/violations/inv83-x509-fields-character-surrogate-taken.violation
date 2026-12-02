@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader gives a surrogate as a character, which RFC 3629 forbids
+  and no UTF-8 writer can write.
+
+--- old
+    return value <= CODE_POINT_MAX && !(value >= SURROGATE_FIRST && value <= SURROGATE_LAST);
+--- new
+    return value <= CODE_POINT_MAX;

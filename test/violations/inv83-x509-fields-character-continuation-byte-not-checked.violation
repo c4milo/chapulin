@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader takes a first byte where a continuation byte belongs, so
+  two characters read as one.
+
+--- old
+        if ((next & 0xc0) != 0x80) {
+--- new
+        if ((next & 0x80) != 0x80) {

@@ -1,6 +1,7 @@
 ASN1_INTEGER_to_BN
 ASN1_STRING_get0_data
 ASN1_STRING_length
+ASN1_STRING_print_ex
 ASN1_STRING_type
 BIO_ADDRINFO_address
 BIO_ADDRINFO_family
@@ -265,6 +266,7 @@ X509_NAME_free
 X509_NAME_get_entry
 X509_NAME_get_index_by_NID
 X509_NAME_get_text_by_NID
+X509_NAME_print_ex
 X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
 X509_STORE_CTX_get_error_depth

@@ -20,10 +20,14 @@
 //
 // After the line of a client it took, it prints the serial number of
 // that client's certificate, where it presented one, and of its own, each
-// in decimal and in the hexadecimal digits of its absolute value:
+// in decimal and in the hexadecimal digits of its absolute value. Then
+// it prints the subject of each in RFC 2253's form, as PostgreSQL's
+// server reads a client's name:
 //
 //   client serial <decimal> <hexadecimal>
 //   own serial <decimal> <hexadecimal>
+//   client subject <name>
+//   own subject <name>
 //
 // A client it took reads one line from it, "hello <common name>" or
 // "hello nobody".
@@ -34,6 +38,7 @@
 #include <openssl/asn1.h>
 #include <openssl/bio.h>
 #include <openssl/bn.h>
+#include <openssl/buffer.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -86,6 +91,23 @@ static void print_serial(const char *whose, X509 *certificate) {
     BN_free(number);
 }
 
+// Prints the subject of certificate, which may be NULL, behind whose,
+// through a memory BIO.
+static void print_subject(const char *whose, const X509 *certificate) {
+    BUF_MEM *text = NULL;
+    BIO *bio = certificate != NULL ? BIO_new(BIO_s_mem()) : NULL;
+    if (bio == NULL) {
+        return;
+    }
+    if (X509_NAME_print_ex(bio, X509_get_subject_name(certificate), 0, XN_FLAG_RFC2253) >= 0 &&
+        BIO_get_mem_ptr(bio, &text) == 1) {
+        (void)printf("%s subject %.*s\n", whose, (int)text->length, text->data);
+    } else {
+        (void)printf("%s subject ?\n", whose);
+    }
+    BIO_free(bio);
+}
+
 // One connection: the handshake, its line, and the greeting.
 static void serve(SSL_CTX *ctx, BIO *client_bio) {
     char name[NAME_LEN_MAX] = "nobody";
@@ -113,6 +135,8 @@ static void serve(SSL_CTX *ctx, BIO *client_bio) {
     }
     print_serial("client", peer);
     print_serial("own", SSL_get_certificate(ssl));
+    print_subject("client", peer);
+    print_subject("own", SSL_get_certificate(ssl));
     X509_free(peer);
     int len = snprintf(line, sizeof line, "hello %s\n", name);
     (void)SSL_write(ssl, line, len);

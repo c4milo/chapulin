@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-147 of the 193 C sources in the tree root are compiled into a
+148 of the 194 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2002,7 +2002,8 @@ The entries are grouped by area:
 - **Proves:** six of the seven calls of `x509_fields.c` are memory safe
   and free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c`
   real, and keep what `x509_fields.h` states
-  ([x509_integer](#x509_integer) is the seventh):
+  ([x509_integer](#x509_integer) is the seventh, and
+  [x509_character](#x509_character) is `x509_fields_text.c`'s call):
   - `ch_x509_fields_read` answers `CH_OK` or `CH_EPROTO`. A refusal
     leaves the caller's fields as they were. On `CH_OK` every range lies
     inside the caller's bytes, the version is 1, 2 or 3, each Time is 13
@@ -2057,6 +2058,37 @@ The entries are grouped by area:
   arithmetic on every content of one byte and of two, to cases of up to
   21 bytes whose negation carries through bytes of 0, and at 65,535
   bytes and one byte more. Seven of INV-83's mutants each fail it there.
+
+#### x509_character
+
+- **Harness:** `x509_character` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_character_next` is memory safe and free of UB
+  over any tag and any bytes, with `x509_fields_text.c` and `buf.c`
+  real, and keeps what `x509_fields.h` states:
+  - it answers 1, 0 or `CH_EPROTO`: `CH_EPROTO` for every tag of no
+    string type it reads, and 0 exactly for a string of such a type with
+    no byte;
+  - a call that does not answer 1 leaves the string and the caller's
+    character as they were;
+  - on 1 the rest is the end of the string as it was, the character is
+    a code point of Unicode and no surrogate, and the call took the
+    type's width of a string of a fixed width, whose bytes are the
+    character's value;
+  - the bytes it took of a UTF8String are the one encoding RFC 3629
+    section 3 gives the character, which the harness writes itself. So
+    the call takes no form longer than the shortest;
+  - a second arm proves that it takes that encoding of every character,
+    with nothing left.
+- **Bound:** strings ≤ 6 B, two bytes more than the longest character.
+  The call reads one character, and no loop of it reads a bound but the
+  character's width.
+- **Not proved:** a string of many characters, which is one call after
+  another on what the call before left.
+- **Tested instead:** `bin/x509_fields_test` runs the call over the
+  UTF-8 of every character, over every string of three bytes against an
+  encoder of its own, and over each type and each refusal. Seven of
+  INV-83's mutants each fail it there.
 
 #### x509_end_point
 
