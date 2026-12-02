@@ -432,6 +432,13 @@ docs/decisions.md 247 and 248):
   `TRANSPORT=tcp-blocking` build exports it too, as the most plaintext
   one `ch_write` sends in `cap` bytes of records, the KeyUpdate record
   included.
+- `ch_seal_room(&tls, cap)` is the most plaintext whose records and the
+  KeyUpdate record one `ch_seal_in_place` writes into `side` fit `cap`
+  bytes together. Ask it in place of `ch_writable_len` when you send
+  `side`'s record and the records from one buffer. Ask after your reads
+  and right before the seal: a record you read can owe the peer an
+  answer. With no KeyUpdate due for that write, it answers what
+  `ch_writable_len` answers.
 - `ch_close_out(&tls, out, cap, &out_len)` writes your close_notify into
   `out` and closes the session, and `ch_fail_out(&tls, description, out,
   cap, &out_len)` writes a fatal alert there and fails it. Send that

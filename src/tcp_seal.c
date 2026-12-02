@@ -1,8 +1,9 @@
-// ch_seal_in_place, ch_writable_len, ch_close_out and ch_fail_out: the
-// send path of a connected TRANSPORT=tcp-nonblocking session, in both
-// roles (tcp_nonblocking.h and tls.h state the contracts,
-// docs/decisions.md 248 the reasons). Each record goes into storage the
-// caller passes, and no call here sends through cfg.send (INV-28).
+// ch_seal_in_place, ch_writable_len, ch_seal_room, ch_close_out and
+// ch_fail_out: the send path of a connected TRANSPORT=tcp-nonblocking
+// session, in both roles (tcp_nonblocking.h and tls.h state the
+// contracts, docs/decisions.md 248 and 253 the reasons). Each record goes
+// into storage the caller passes, and no call here sends through cfg.send
+// (INV-28).
 //
 // The rules are tls_write.c's, read through tls_write_rules.h: the most
 // plaintext of one record, the KeyUpdate a write owes or a key's ceiling
@@ -180,6 +181,15 @@ int tls_seal_in_place(ch_tls_priv *t, uint8_t *buf, size_t cap, size_t n, uint8_
 // the cap bytes this counts (tls_write_rules.h, writable_len_in_place).
 size_t tls_writable_len(const ch_tls_priv *t, size_t cap) {
     return writable_len_in_place(cap, record_plaintext_max(t), records_per_key(t));
+}
+
+// tcp_nonblocking.h states the contract. It reads the rule key_for_write
+// keeps, records_before_key_update, so the room it leaves for a KeyUpdate
+// and the KeyUpdate the seal writes cannot drift (tls_write_rules.h,
+// seal_room_in_place, docs/decisions.md 253).
+size_t tls_seal_room(const ch_tls_priv *t, size_t cap) {
+    return seal_room_in_place(cap, record_plaintext_max(t), records_per_key(t),
+                              records_before_key_update(t));
 }
 
 int tls_close_out(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len) {

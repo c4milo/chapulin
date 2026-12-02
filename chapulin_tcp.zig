@@ -354,17 +354,14 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             return out;
         }
 
-        /// Seals pt_len bytes of plaintext where they lie: ch_seal_in_place.
-        /// The caller writes the plaintext at buf[plaintext_offset..], and
-        /// seal cuts it into records and seals each one in buf, which then
-        /// holds the records from its first byte. It seals all of the
-        /// plaintext or none: error.Cap with nothing sealed and the session
-        /// as it was when pt_len > writable_len(buf.len). side_buf takes a
-        /// KeyUpdate record that goes before the records, and a side_buf
-        /// shorter than key_update_record_len is error.Invalid. error.Cap with the
-        /// session failed when no key can seal the write: side_buf then holds
-        /// the internal_error alert, which side_len() counts, and state() is
-        /// .failed (tcp_nonblocking.h).
+        /// Seals pt_len bytes of plaintext where they lie: ch_seal_in_place. The caller writes the
+        /// plaintext at buf[plaintext_offset..], and seal cuts it into records and seals each one
+        /// in buf, which then holds the records from its first byte. It seals all of the plaintext
+        /// or none: error.Cap with nothing sealed and the session as it was when pt_len >
+        /// writable_len(buf.len). side_buf takes a KeyUpdate record that goes before the records,
+        /// and a side_buf shorter than key_update_record_len is error.Invalid. error.Cap with the
+        /// session failed when no key can seal the write: side_buf then holds the internal_error
+        /// alert, which side_len() counts, and state() is .failed (tcp_nonblocking.h).
         pub fn seal(self: *Self, buf: []u8, pt_len: usize, side_buf: []u8) SealError!Sealed {
             var result = std.mem.zeroes(c.ch_seal_result);
             self.io.side_len = 0;
@@ -374,10 +371,15 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             return .{ .records = buf[0..result.records_len], .side = side_buf[0..result.side_len] };
         }
 
-        /// The most plaintext one seal seals in a buffer of cap bytes:
-        /// ch_writable_len. It counts no KeyUpdate, which goes into side.
+        /// ch_writable_len: the most plaintext one seal seals in cap bytes, with no KeyUpdate.
         pub fn writable_len(self: *const Self, cap: usize) usize {
             return c.ch_writable_len(self.tls(), cap);
+        }
+
+        /// ch_seal_room: the most plaintext one seal seals when its records and the KeyUpdate it
+        /// writes into side_buf share cap bytes (docs/decisions.md 253).
+        pub fn seal_room(self: *const Self, cap: usize) usize {
+            return c.ch_seal_room(self.tls(), cap);
         }
 
         /// Bytes the last seal wrote into side_buf, which a seal that failed

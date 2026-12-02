@@ -15,9 +15,9 @@
 // object exports ch_connect, ch_read, ch_write, ch_writable_len and
 // ch_close, and Session forwards them. A TRANSPORT=tcp-nonblocking object
 // exports ch_read_in_place, ch_seal_in_place, ch_writable_len,
-// ch_close_out and ch_fail_out in their place, and Session forwards those
-// (docs/decisions.md 247 and 248). A TRANSPORT=quic-nonblocking object
-// exports none of the five and
+// ch_seal_room, ch_close_out and ch_fail_out in their place, and Session
+// forwards those (docs/decisions.md 247, 248 and 253). A
+// TRANSPORT=quic-nonblocking object exports none of the five and
 // eighteen ch_quic_ entries instead, so Quic forwards those, and Config
 // takes no Io and gains the original version, a ticket's version, the
 // transport parameters and the two QUIC callbacks. One transport compiles per build, so one of the
@@ -689,6 +689,15 @@ class Session {
     size_t writable_len(size_t cap) const {
         return ch_writable_len(&tls_, cap);
     }
+
+#ifdef CH_TRANSPORT_TCP_NONBLOCKING
+    // Forwards ch_seal_room: the most plaintext one seal_in_place() seals
+    // when its records and the KeyUpdate it writes into side share cap
+    // bytes (tcp_nonblocking.h).
+    size_t seal_room(size_t cap) const {
+        return ch_seal_room(&tls_, cap);
+    }
+#endif
 
 #ifdef CH_TRANSPORT_TCP_NONBLOCKING
     // Forwards ch_read_in_place: opens the next record of in where it lies,

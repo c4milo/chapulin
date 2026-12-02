@@ -308,6 +308,281 @@ theorem writableLenInPlace_eq_writableLen (cap limit room perKey : Nat) (h_limit
   simp only [writableLenInPlace]
   rw [if_neg (by omega), if_neg (by omega)]
 
+/-- `seal_room_in_place (cap, limit, per_key, before)` (`tls_write_rules.h`):
+`ch_seal_room` in a `TRANSPORT=tcp-nonblocking` build, where `before` is what
+`records_before_key_update (t)` answers. A write of `before` records or fewer
+writes no KeyUpdate, so its records take up to `cap`. A longer one writes the
+KeyUpdate record into side first, so its records take up to `cap` less
+`keyUpdateRecordLen`, and at most `perKey` of them (docs/decisions.md 253).
+`withKeyUpdate` is the C's local `with`, which Lean reserves. -/
+def sealRoomInPlace (cap limit perKey before : Nat) : Nat :=
+  let without := writableLenInPlace cap limit before
+  if cap < keyUpdateRecordLen then without
+  else
+    let withKeyUpdate := writableLenInPlace (cap - keyUpdateRecordLen) limit perKey
+    if withKeyUpdate > without then withKeyUpdate else without
+
+/-- The records `ch_seal_in_place` cuts `n` bytes into at `limit` bytes a
+record, as `layout_of` in `tcp_seal.c` counts them: none for no byte, else
+`(n - 1) / limit + 1`. -/
+def recordCount (n limit : Nat) : Nat :=
+  if n = 0 then 0 else (n - 1) / limit + 1
+
+/-- The bytes one `ch_seal_in_place` of `n` bytes writes: its records, each
+`recOverhead` bytes longer than its plaintext, and the KeyUpdate record it
+writes into side first when the write holds more records than `before`, the
+rule of `key_for_write` in `tcp_seal.c`. -/
+def sealedLen (n limit before : Nat) : Nat :=
+  n + recordCount n limit * recOverhead +
+    (if recordCount n limit > before then keyUpdateRecordLen else 0)
+
+/-- `k` records of `limit` bytes each are `k` records. -/
+private theorem recordCount_mul (k limit : Nat) (h_limit : 1 ≤ limit) :
+    recordCount (k * limit) limit = k := by
+  cases k with
+  | zero => simp [recordCount]
+  | succ k =>
+    have h_product : (k + 1) * limit = k * limit + limit := Nat.succ_mul k limit
+    have h_quotient : ((k + 1) * limit - 1) / limit = k :=
+      Nat.div_eq_of_lt_le (by omega) (by omega)
+    simp only [recordCount, h_quotient]
+    rw [if_neg (by omega)]
+
+/-- `n` bytes fill their records: they are more than the plaintext of one
+record fewer, and at most that of all of them. -/
+private theorem recordCount_bounds (n limit : Nat) (h_limit : 1 ≤ limit) :
+    n ≤ recordCount n limit * limit ∧ (recordCount n limit - 1) * limit < n ∨ n = 0 := by
+  by_cases h_zero : n = 0
+  · exact Or.inr h_zero
+  · refine Or.inl ⟨?_, ?_⟩
+    · have h_upper := Nat.lt_div_mul_add (a := n - 1) (b := limit) (by omega)
+      simp only [recordCount, if_neg h_zero, Nat.succ_mul]
+      omega
+    · have h_lower := Nat.div_mul_le_self (n - 1) limit
+      simp only [recordCount, if_neg h_zero, Nat.add_sub_cancel]
+      omega
+
+/-- More bytes take as many records or more. -/
+private theorem recordCount_mono (n m limit : Nat) (h_le : n ≤ m) :
+    recordCount n limit ≤ recordCount m limit := by
+  simp only [recordCount]
+  split
+  · exact Nat.zero_le _
+  · rw [if_neg (by omega)]
+    exact Nat.succ_le_succ (Nat.div_le_div_right (by omega))
+
+/-- What `records_fill` answers, in its two cases: `whole + 1` records whose
+last carries a byte or more and which take `cap` whole, or `whole` records of
+`limit` bytes each, where one more record would carry no byte. -/
+private theorem recordsFill_cases (cap limit : Nat) :
+    (recordsFill cap limit).whole = cap / (limit + recOverhead) ∧
+      ((recordsFill cap limit).records = (recordsFill cap limit).whole + 1 ∧
+          (recordsFill cap limit).fill + (recordsFill cap limit).records * recOverhead = cap ∧
+          (recordsFill cap limit).whole * limit < (recordsFill cap limit).fill ∨
+        (recordsFill cap limit).records = (recordsFill cap limit).whole ∧
+          (recordsFill cap limit).fill = (recordsFill cap limit).whole * limit ∧
+          cap ≤ (recordsFill cap limit).fill +
+            ((recordsFill cap limit).whole + 1) * recOverhead) := by
+  simp only [recordsFill]
+  split <;> split <;> dsimp only <;> omega
+
+/-- `cap` holds fewer than `whole + 1` records of `limit` bytes. -/
+private theorem recordsFill_lt (cap limit : Nat) :
+    cap < (recordsFill cap limit).whole * limit + limit +
+      ((recordsFill cap limit).whole + 1) * recOverhead := by
+  have h_positive : 0 < limit + recOverhead := by simp only [recOverhead]; omega
+  have h_succ := Nat.lt_mul_div_succ cap h_positive
+  rw [(recordsFill_cases cap limit).1]
+  rw [Nat.mul_comm, Nat.mul_add, Nat.add_one_mul] at h_succ
+  omega
+
+/-- `records_fill`'s answer is `records` records, and they fit `cap`. -/
+private theorem recordsFill_count (cap limit : Nat) (h_limit : 1 ≤ limit) :
+    recordCount (recordsFill cap limit).fill limit = (recordsFill cap limit).records ∧
+      (recordsFill cap limit).fill + (recordsFill cap limit).records * recOverhead ≤ cap := by
+  have h_below := recordsFill_lt cap limit
+  have h_whole := recordsFill_whole_mul_le cap limit
+  rw [Nat.mul_add] at h_whole
+  rcases (recordsFill_cases cap limit).2 with
+    ⟨h_records, h_takes_cap, h_more⟩ | ⟨h_records, h_fill⟩
+  · rw [h_records] at h_takes_cap ⊢
+    rw [Nat.add_one_mul] at h_takes_cap h_below
+    have h_quotient : ((recordsFill cap limit).fill - 1) / limit = (recordsFill cap limit).whole :=
+      Nat.div_eq_of_lt_le (by omega) (by rw [Nat.add_one_mul]; omega)
+    refine ⟨?_, by rw [Nat.add_one_mul]; omega⟩
+    simp only [recordCount, h_quotient]
+    rw [if_neg (by omega)]
+  · rw [h_records, h_fill.1]
+    exact ⟨recordCount_mul _ limit h_limit, by omega⟩
+
+/-- `records_fill`'s answer is the most: any `m` bytes whose records fit `cap`
+are at most it. -/
+private theorem le_recordsFill_of_fits (cap limit m : Nat) (h_limit : 1 ≤ limit)
+    (h_fits : m + recordCount m limit * recOverhead ≤ cap) : m ≤ (recordsFill cap limit).fill := by
+  have h_below := recordsFill_lt cap limit
+  have h_at_least := recordsFill_whole_mul_le_fill cap limit
+  rcases recordCount_bounds m limit h_limit with ⟨h_upper, h_lower⟩ | h_zero
+  · by_cases h_few : recordCount m limit ≤ (recordsFill cap limit).whole
+    · calc m ≤ recordCount m limit * limit := h_upper
+        _ ≤ (recordsFill cap limit).whole * limit := Nat.mul_le_mul_right limit h_few
+        _ ≤ (recordsFill cap limit).fill := h_at_least
+    · -- More records than whole: exactly whole + 1, whose plaintext cap less
+      -- their overhead holds.
+      have h_count : recordCount m limit = (recordsFill cap limit).whole + 1 := by
+        have h_not_more : recordCount m limit - 1 ≤ (recordsFill cap limit).whole := by
+          refine Nat.le_of_not_lt fun h_more => ?_
+          have h_product : ((recordsFill cap limit).whole + 1) * limit =
+              (recordsFill cap limit).whole * limit + limit := Nat.add_one_mul _ _
+          have h_count_product := Nat.mul_le_mul_right limit (show
+            (recordsFill cap limit).whole + 1 ≤ recordCount m limit - 1 by omega)
+          have h_overhead := Nat.mul_le_mul_right recOverhead (show
+            (recordsFill cap limit).whole + 1 ≤ recordCount m limit by omega)
+          omega
+        omega
+      rcases (recordsFill_cases cap limit).2 with
+        ⟨h_records, h_takes_cap, _⟩ | ⟨h_records, h_fill⟩
+      · rw [h_records, ← h_count] at h_takes_cap
+        omega
+      · have h_overhead := Nat.mul_le_mul_right recOverhead (show
+          (recordsFill cap limit).whole + 1 ≤ recordCount m limit by omega)
+        rw [h_count, Nat.add_sub_cancel] at h_lower
+        omega
+  · omega
+
+/-- `ch_writable_len`'s answer in a `TRANSPORT=tcp-nonblocking` build is the
+most plaintext whose records one key seals and `cap` holds: `n` bytes in at
+most `perKey` records fit `cap` exactly when `n` is at most the answer. -/
+theorem writableLenInPlace_spec (cap limit perKey n : Nat) (h_limit : 1 ≤ limit) :
+    recordCount n limit ≤ perKey ∧ n + recordCount n limit * recOverhead ≤ cap ↔
+      n ≤ writableLenInPlace cap limit perKey := by
+  have h_answer : writableLenInPlace cap limit perKey =
+      if (recordsFill cap limit).records > perKey then perKey * limit
+      else (recordsFill cap limit).fill := by
+    simp only [writableLenInPlace, if_neg (show ¬limit = 0 by omega)]
+  rw [h_answer]
+  constructor
+  · rintro ⟨h_count, h_fits⟩
+    split
+    · rcases recordCount_bounds n limit h_limit with ⟨h_upper, _⟩ | h_zero
+      · exact Nat.le_trans h_upper (Nat.mul_le_mul_right limit h_count)
+      · omega
+    · exact le_recordsFill_of_fits cap limit n h_limit h_fits
+  · intro h_le
+    -- The answer's own records fit, and fewer bytes take no more records.
+    have h_answer_fits : ∀ answer, answer = (if (recordsFill cap limit).records > perKey then
+        perKey * limit else (recordsFill cap limit).fill) →
+        recordCount answer limit ≤ perKey ∧
+          answer + recordCount answer limit * recOverhead ≤ cap := by
+      intro answer h_is
+      split at h_is
+      · rename_i h_more
+        have h_whole_records : perKey ≤ (recordsFill cap limit).whole := by
+          rcases recordsFill_records cap limit with h_count | h_count <;> omega
+        have h_whole := recordsFill_whole_mul_le cap limit
+        have h_key := Nat.mul_le_mul_right (limit + recOverhead) h_whole_records
+        simp only [Nat.mul_add] at h_key h_whole
+        rw [h_is, recordCount_mul perKey limit h_limit]
+        exact ⟨Nat.le_refl _, by omega⟩
+      · obtain ⟨h_count, h_fits⟩ := recordsFill_count cap limit h_limit
+        rw [h_is, h_count]
+        exact ⟨by omega, h_fits⟩
+    obtain ⟨h_count, h_fits⟩ := h_answer_fits _ rfl
+    have h_mono := recordCount_mono _ _ limit h_le
+    have h_overhead := Nat.mul_le_mul_right recOverhead h_mono
+    exact ⟨by omega, by omega⟩
+
+/-- `ch_seal_room`'s answer is the most plaintext one `ch_seal_in_place` seals
+when its records and its KeyUpdate record share `cap` bytes: `n` bytes, in
+records one key seals, fit with the KeyUpdate their write needs exactly when
+`n` is at most the answer. `before` is at most `perKey`, as
+`records_before_key_update` answers. So every `n` up to the answer fits, and
+one byte more does not (docs/decisions.md 253). -/
+theorem sealRoomInPlace_spec (cap limit perKey before n : Nat) (h_limit : 1 ≤ limit)
+    (h_before : before ≤ perKey) :
+    recordCount n limit ≤ perKey ∧ sealedLen n limit before ≤ cap ↔
+      n ≤ sealRoomInPlace cap limit perKey before := by
+  have h_without := writableLenInPlace_spec cap limit before n h_limit
+  have h_with := writableLenInPlace_spec (cap - keyUpdateRecordLen) limit perKey n h_limit
+  simp only [sealRoomInPlace, sealedLen]
+  by_cases h_key_update : recordCount n limit > before
+  · -- More records than `before`: the KeyUpdate record goes first.
+    rw [if_pos h_key_update]
+    split
+    · constructor
+      · rintro ⟨_, h_fits⟩
+        omega
+      · intro h_le
+        have h_fits_without := h_without.mpr h_le
+        omega
+    · constructor
+      · rintro ⟨h_count, h_fits⟩
+        have h_le_with := h_with.mp ⟨h_count, by omega⟩
+        split <;> omega
+      · intro h_le
+        split at h_le
+        · obtain ⟨h_count, h_fits⟩ := h_with.mpr h_le
+          exact ⟨h_count, by omega⟩
+        · have h_fits_without := h_without.mpr h_le
+          omega
+  · -- `before` records or fewer: no KeyUpdate.
+    rw [if_neg h_key_update]
+    have h_count_before : recordCount n limit ≤ before := by omega
+    split
+    · constructor
+      · rintro ⟨_, h_fits⟩
+        exact h_without.mp ⟨h_count_before, by omega⟩
+      · intro h_le
+        obtain ⟨_, h_fits⟩ := h_without.mpr h_le
+        exact ⟨by omega, by omega⟩
+    · constructor
+      · rintro ⟨_, h_fits⟩
+        have h_le_without := h_without.mp ⟨h_count_before, by omega⟩
+        split <;> omega
+      · intro h_le
+        split at h_le
+        · obtain ⟨h_count, h_fits⟩ := h_with.mpr h_le
+          exact ⟨h_count, by omega⟩
+        · obtain ⟨_, h_fits⟩ := h_without.mpr h_le
+          exact ⟨by omega, by omega⟩
+
+/-- `ch_seal_room`'s answer is at most `cap`, for every `limit`, `perKey` and
+`before`, `SIZE_MAX` among them. -/
+theorem sealRoomInPlace_le_cap (cap limit perKey before : Nat) :
+    sealRoomInPlace cap limit perKey before ≤ cap := by
+  have h_without := writableLenInPlace_le_cap cap limit before
+  have h_with := writableLenInPlace_le_cap (cap - keyUpdateRecordLen) limit perKey
+  simp only [sealRoomInPlace]
+  split
+  · exact h_without
+  · split <;> omega
+
+/-- `ch_seal_room`'s answer passes `ch_seal_in_place`'s check: it is at most
+`ch_writable_len`'s, so a seal of it is never refused for its length. -/
+theorem sealRoomInPlace_le_writableLenInPlace (cap limit perKey before : Nat)
+    (h_limit : 1 ≤ limit) (h_before : before ≤ perKey) :
+    sealRoomInPlace cap limit perKey before ≤ writableLenInPlace cap limit perKey := by
+  obtain ⟨h_count, h_fits⟩ := (sealRoomInPlace_spec cap limit perKey before
+    (sealRoomInPlace cap limit perKey before) h_limit h_before).mpr (Nat.le_refl _)
+  simp only [sealedLen] at h_fits
+  exact (writableLenInPlace_spec cap limit perKey _ h_limit).mp ⟨h_count, by omega⟩
+
+/-- Where the write of `ch_writable_len`'s answer needs no KeyUpdate,
+`ch_seal_room` answers the same. -/
+theorem sealRoomInPlace_eq_writableLenInPlace (cap limit perKey before : Nat)
+    (h_limit : 1 ≤ limit) (h_before : before ≤ perKey)
+    (h_no_key_update : recordCount (writableLenInPlace cap limit perKey) limit ≤ before) :
+    sealRoomInPlace cap limit perKey before = writableLenInPlace cap limit perKey := by
+  have h_le := sealRoomInPlace_le_writableLenInPlace cap limit perKey before h_limit h_before
+  obtain ⟨h_count, h_fits⟩ := (writableLenInPlace_spec cap limit perKey
+    (writableLenInPlace cap limit perKey) h_limit).mpr (Nat.le_refl _)
+  have h_ge := (sealRoomInPlace_spec cap limit perKey before
+    (writableLenInPlace cap limit perKey) h_limit h_before).mp
+    ⟨h_count, by
+      simp only [sealedLen,
+        if_neg (show ¬recordCount (writableLenInPlace cap limit perKey) limit > before by omega)]
+      omega⟩
+  omega
+
 set_option compiler.extract_closed false in
 /-- The rows the C's own tests state, at the two limits they use. At a limit of
 512, `tls.h`'s: a record of no byte, of one byte, of 512 bytes, and one byte
@@ -317,7 +592,11 @@ no cut after it. At a
 limit of 63, `test/key_limit_cases.h`'s: at an AES-GCM key's ceiling a record
 of one byte costs a KeyUpdate record as well; one record before it, the first
 record does not and the second does; and at the largest `cap` one KeyUpdate
-and no second. `2^64 - 1` is `SIZE_MAX` on a 64-bit host. -/
+and no second. `ch_seal_room`'s rows: with no KeyUpdate due it answers
+`ch_writable_len`'s; with one owed a byte needs a KeyUpdate record and a record
+of its own; and one data record before an AES-GCM key's ceiling, a second
+record costs the KeyUpdate record too. `2^64 - 1` is `SIZE_MAX` on a 64-bit
+host. -/
 def selftest (_ : Unit) : Bool :=
   let sizeMax := 2 ^ 64 - 1
   let aesPerKey := aesGcmRecordsMax - 1
@@ -350,6 +629,13 @@ def selftest (_ : Unit) : Bool :=
   writableLenInPlace (512 + 2 * recOverhead + 1) 512 sizeMax == 513 &&
   writableLenInPlace 4096 0 sizeMax == 0 &&
   writableLenInPlace (2 * record) 63 aesPerKey == 126 &&
-  writableLenInPlace sizeMax 63 aesPerKey == (aesGcmRecordsMax - 1) * 63
+  writableLenInPlace sizeMax 63 aesPerKey == (aesGcmRecordsMax - 1) * 63 &&
+  sealRoomInPlace (512 + 2 * recOverhead + 1) 512 sizeMax sizeMax == 513 &&
+  sealRoomInPlace (keyUpdateRecordLen - 1) 512 sizeMax 0 == 0 &&
+  sealRoomInPlace keyUpdateAndByte 512 sizeMax 0 == 1 &&
+  sealRoomInPlace (keyUpdateAndByte - 1) 512 sizeMax 0 == 0 &&
+  sealRoomInPlace (record + keyUpdateAndByte - 1) 63 aesPerKey 1 == 63 &&
+  sealRoomInPlace (record + keyUpdateAndByte) 63 aesPerKey 1 == 64 &&
+  sealRoomInPlace sizeMax 63 aesPerKey 1 == (aesGcmRecordsMax - 1) * 63
 
 end Spec.TlsWrite

@@ -420,6 +420,11 @@ static void check_fail(void) {
     }
 }
 
+#ifdef CH_PROOF_SEAL_ROOM
+// proof/tcp_seal_room_harness.c defines it after it includes this file.
+static void check_seal_room(void);
+#endif
+
 #ifdef CH_PROOF_SEAL_REST
 // The seal on a connected session at another address than its own, with
 // every argument one that a session at its own address takes: refused,
@@ -452,7 +457,11 @@ int main(void) {
 #ifdef CH_SUITE_AES_GCM
     t.wr.suite = (uint16_t)nondet_u32();
 #endif
-#ifdef CH_PROOF_SEAL_REST
+#if defined(CH_PROOF_SEAL_ROOM)
+    // ch_seal_room over any session and any cap, then its answer.
+    (void)tls_seal_room(&t, nondet_size_t());
+    check_seal_room();
+#elif defined(CH_PROOF_SEAL_REST)
     // ch_writable_len over any session and any cap, then its answer, the
     // close and the failure.
     (void)tls_writable_len(&t, nondet_size_t());

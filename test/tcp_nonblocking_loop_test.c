@@ -307,6 +307,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
 #include "tcp_nonblocking_read_tests.h"
 #include "tcp_nonblocking_record_end_tests.h"
 #include "tcp_nonblocking_resume_tests.h"
+#include "tcp_nonblocking_seal_room_tests.h"
 #include "tcp_nonblocking_seal_tests.h"
 #ifdef CH_RAND_SESSION
 #include "tcp_nonblocking_session_tests.h"
@@ -407,6 +408,8 @@ int main(void) {
     test_init_refuses_callbacks(&ccfg, &scfg);
     // Each write sealed where it lies, all of it or none (INV-74).
     test_seal_in_place(&client, &server);
+    // The room a seal and the KeyUpdate it writes take together (INV-80).
+    test_seal_room(&client, &server);
     // Each in-place call on heap that ends where its bytes end, which the
     // sanitizers of make san-check hold to the byte.
     test_exact_fit(&client, &server);
@@ -426,7 +429,8 @@ int main(void) {
             " each end emits its failure's alert in the clear before its write key"
             " and sealed after, sends nothing after the peer's fatal alert and"
             " answers a 3-byte one with decode_error; the server refuses a client's"
-            " NewSessionTicket; each write seals in place, all of it or none\n",
+            " NewSessionTicket; each write seals in place, all of it or none, and"
+            " ch_seal_room leaves room for the KeyUpdate a seal writes\n",
             (unsigned)LOOP_GROUP, rounds);
         return 0;
     }

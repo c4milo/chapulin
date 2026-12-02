@@ -32,6 +32,7 @@ int tls_seal_in_place(ch_tls_priv *t, uint8_t *buf, size_t cap, size_t n, uint8_
 int tls_close_out(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len);
 int tls_close_in(ch_tls_priv *t, uint8_t *out, size_t cap, size_t *out_len);
 int tls_fail_out(ch_tls_priv *t, uint8_t description, uint8_t *out, size_t cap, size_t *out_len);
+size_t tls_seal_room(const ch_tls_priv *t, size_t cap);
 #endif
 size_t tls_writable_len(const ch_tls_priv *t, size_t cap);
 int tls_export(const ch_tls_priv *t, const char *label, const uint8_t *context, size_t context_len,

@@ -1,0 +1,13 @@
+invariant: INV-80
+file: src/tls_write_rules.h
+catches: webpki_loop_aes
+reason: ch_seal_room counts an answer owed to the peer, but near an
+  AES-GCM write key's ceiling it lets a write of several records go out
+  with no room for the KeyUpdate that retires the key first. The loop
+  over ChaCha20-Poly1305 cannot see it; the key limit cases at the
+  ceiling under both AES-GCM suites must.
+
+--- old
+    size_t without = writable_len_in_place(cap, limit, before);
+--- new
+    size_t without = writable_len_in_place(cap, limit, before == 0 ? 0 : per_key);

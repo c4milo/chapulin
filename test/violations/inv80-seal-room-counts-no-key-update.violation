@@ -1,0 +1,13 @@
+invariant: INV-80
+file: src/tcp_seal.c
+catches: tcp_nonblocking_loop_test
+reason: ch_seal_room answers ch_writable_len's value and keeps no room for
+  the KeyUpdate record that ch_seal_in_place writes into side. With the
+  peer's request owed an answer, a caller that sends side's record and the
+  records from one buffer of cap bytes needs 27 bytes more than it has.
+
+--- old
+    return seal_room_in_place(cap, record_plaintext_max(t), records_per_key(t),
+                              records_before_key_update(t));
+--- new
+    return tls_writable_len(t, cap);

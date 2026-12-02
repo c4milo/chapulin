@@ -38,12 +38,15 @@
 // The in-place answer of a TRANSPORT=tcp-nonblocking build,
 // writable_len_in_place (tls_write_rules.h), runs in every build against
 // writableLenInPlace, at the limits and records per key
-// diff_writable_in_place names (docs/decisions.md 248).
+// diff_writable_in_place names (docs/decisions.md 248). ch_seal_room's
+// rule, seal_room_in_place, runs against sealRoomInPlace the same way, at
+// the rooms before a KeyUpdate diff_seal_room names (docs/decisions.md 253).
 //
 // Included by test/diff_test.c after diff_driver.h (single translation
 // unit). spec/lean/Main.lean serves the ops:
 //   writable_len <cap> <limit> <room> <per_key>
 //   writable_len_in_place <cap> <limit> <per_key>
+//   seal_room_in_place <cap> <limit> <per_key> <before>
 // with every number in decimal, and answers in decimal.
 #ifndef CH_DIFF_WRITABLE_LEN_H
 #define CH_DIFF_WRITABLE_LEN_H
@@ -199,6 +202,75 @@ static void diff_writable_in_place(void) {
     (void)printf("diff: writable_len_in_place: %ld rows, C == spec\n", diff_in_place_rows);
 }
 
+// ch_seal_room's rule, seal_room_in_place (tls_write_rules.h), against the
+// spec's sealRoomInPlace. It is a function of the cap, the limit, the
+// records per key and the records before a KeyUpdate alone, so this build
+// compares it as it ships (docs/decisions.md 253).
+static long diff_seal_room_rows;
+
+static void diff_seal_room_row(size_t cap, size_t limit, size_t per_key, size_t before) {
+    size_t answer = seal_room_in_place(cap, limit, per_key, before);
+    char cmd[160];
+    (void)snprintf(cmd, sizeof cmd, "seal_room_in_place %zu %zu %zu %zu", cap, limit, per_key,
+                   before);
+    char want[32];
+    (void)snprintf(want, sizeof want, "%zu", answer);
+    diff_seal_room_rows++;
+    expect(cmd, want);
+}
+
+// The caps for one limit, count of records per key and room before a
+// KeyUpdate: after 0 to 3 whole records, after the room's records and after
+// one more, where those fit a size_t, each alone and with the KeyUpdate
+// record after them, each plus 0, 1, REC_OVERHEAD, REC_OVERHEAD + 1 and a
+// record less one byte; SIZE_MAX less those; and DIFF_WRITABLE_RANDOM_CAPS
+// drawn at random.
+static void diff_seal_room_caps(size_t limit, size_t per_key, size_t before) {
+    size_t record = limit + REC_OVERHEAD;
+    const size_t offsets[] = {0, 1, REC_OVERHEAD, REC_OVERHEAD + 1, record - 1};
+    size_t counts[] = {0, 1, 2, 3, before, before + 1};
+    size_t count_max = (SIZE_MAX - CH_KEY_UPDATE_RECORD_LEN - record) / record;
+    for (size_t c = 0; c < sizeof counts / sizeof counts[0]; c++) {
+        // before + 1 wraps to 0 at a room of SIZE_MAX, which the first count covers.
+        if (counts[c] > count_max) {
+            continue;
+        }
+        for (size_t i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+            size_t records = counts[c] * record + offsets[i];
+            diff_seal_room_row(records, limit, per_key, before);
+            diff_seal_room_row(records + CH_KEY_UPDATE_RECORD_LEN, limit, per_key, before);
+        }
+    }
+    for (size_t i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+        diff_seal_room_row(SIZE_MAX - offsets[i], limit, per_key, before);
+    }
+    for (int i = 0; i < DIFF_WRITABLE_RANDOM_CAPS; i++) {
+        diff_seal_room_row(diff_writable_random_cap(), limit, per_key, before);
+    }
+}
+
+// The limits and records per key of diff_writable_in_place, each at the
+// rooms a session gives: 0, while an answer is owed; 1 and 2, the last data
+// records of an AES-GCM key; per_key less one and per_key, a key's first;
+// and one drawn at random below per_key. records_before_key_update answers
+// none above per_key.
+static void diff_seal_room(void) {
+    const size_t limits[] = {0, 1, 63, 200, CH_TX_PT, 1 + rng_below(CH_TX_PT)};
+    const size_t per_keys[] = {SIZE_MAX, REC_AES_GCM_RECORDS_MAX - 1, 1, 2, 1 + rng_below(64)};
+    for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+        for (size_t k = 0; k < sizeof per_keys / sizeof per_keys[0]; k++) {
+            size_t per_key = per_keys[k];
+            const size_t befores[] = {0, 1, 2, per_key - 1, per_key, rng_below(per_key)};
+            for (size_t b = 0; b < sizeof befores / sizeof befores[0]; b++) {
+                if (befores[b] <= per_key) {
+                    diff_seal_room_caps(limits[i], per_key, befores[b]);
+                }
+            }
+        }
+    }
+    (void)printf("diff: seal_room_in_place: %ld rows, C == spec\n", diff_seal_room_rows);
+}
+
 #ifdef CH_SUITE_AES_GCM
 
 static long diff_writable_aes_rows;
@@ -288,6 +360,7 @@ static void diff_writable_len(void) {
     diff_writable_limits();
     diff_writable_aes();
     diff_writable_in_place();
+    diff_seal_room();
     (void)printf("diff: writable_len: %ld rows, %ld under an AES-GCM key, where the KeyUpdate "
                  "record changed %ld answers, C == spec\n",
                  diff_writable_rows, diff_writable_aes_rows, diff_writable_key_update_rows);
@@ -298,6 +371,7 @@ static void diff_writable_len(void) {
 static void diff_writable_len(void) {
     diff_writable_limits();
     diff_writable_in_place();
+    diff_seal_room();
     (void)printf("diff: writable_len: %ld rows, C == spec; the AES-GCM rows run under "
                  "-DCH_SUITE_AES_GCM only\n",
                  diff_writable_rows);

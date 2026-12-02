@@ -2801,6 +2801,20 @@ launch slow full tcp_read_joined 2 "fill_held.1:9,any_session.0:5" -DCH_TRANSPOR
 launch fast full tcp_seal 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
 launch fast full tcp_seal_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 launch fast full tcp_seal_rest 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
+# tcp_seal_room and tcp_seal_room_suite prove ch_seal_room's answer
+# (docs/decisions.md 253): the most plaintext whose records and the
+# KeyUpdate a seal of it writes first fit cap together, at any record limit
+# and a cap of 11 bits, and at most ch_writable_len's answer. The suite line
+# builds it under -DCH_SUITE_AES_GCM, with the write key's suite and
+# sequence number unconstrained, so records_per_key's AES-GCM arm runs. The
+# call holds no loop; the unwind bounds are tcp_seal_harness.c's. Measured
+# on 2026-12-02 in an amd64 Linux container of 4 cores, three formulas at
+# once, cbmc 6.11.0 with --sat-solver cadical, where kissat was not to be
+# had: tcp_seal_room 456 properties in 99 s, tcp_seal_room_suite 486 in
+# 137 s. Under the built-in solver tcp_seal_room took 450 s alone, and
+# 211 s without the check against ch_writable_len, its costliest division.
+launch fast full tcp_seal_room 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING src/tcp_seal.c
+launch fast full tcp_seal_room_suite 2 "fill_nondet.0:73,seal_records.0:4,seal_records.1:4,is_error_alert.0:27" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_SUITE_AES_GCM src/tcp_seal.c
 # hspost_seal_key_update's body (handshake_post.c), the KeyUpdate that
 # ch_seal_in_place writes into side, with rec_seal and rec_dir_update
 # contract stubs. The rec_seal stub writes any length when it refuses, as

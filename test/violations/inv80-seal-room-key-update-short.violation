@@ -1,0 +1,11 @@
+invariant: INV-80
+file: src/tls_write_rules.h
+catches: tcp_nonblocking_loop_test
+reason: ch_seal_room keeps one byte less than CH_KEY_UPDATE_RECORD_LEN for
+  the KeyUpdate record, so at some cap the records and side's record of a
+  seal of its answer take cap + 1 bytes.
+
+--- old
+    size_t with = writable_len_in_place(cap - CH_KEY_UPDATE_RECORD_LEN, limit, per_key);
+--- new
+    size_t with = writable_len_in_place(cap - CH_KEY_UPDATE_RECORD_LEN + 1, limit, per_key);

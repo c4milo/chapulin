@@ -588,6 +588,16 @@ def dispatch : List String → Option String
     let l ← limit.toNat?
     let k ← perKey.toNat?
     return toString (Spec.TlsWrite.writableLenInPlace c l k)
+  -- ch_seal_room in a TRANSPORT=tcp-nonblocking build, through
+  -- seal_room_in_place (tls_write_rules.h): the cap, the limit, the records
+  -- per key and the records before a KeyUpdate, each decimal, and so is the
+  -- reply.
+  | ["seal_room_in_place", cap, limit, perKey, before] => do
+    let c ← cap.toNat?
+    let l ← limit.toNat?
+    let k ← perKey.toNat?
+    let b ← before.toNat?
+    return toString (Spec.TlsWrite.sealRoomInPlace c l k b)
   | ["handshake_sequence", mode, letters] => do
     let m ← match mode with
       | "psk" => some Spec.Handshake.Mode.psk

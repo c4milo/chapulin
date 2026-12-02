@@ -10,7 +10,8 @@
 //! API alone. Under each AES-GCM suite:
 //!
 //! - writable_len counts no KeyUpdate record, because seal writes it into
-//!   side;
+//!   side, and seal_room counts it where a write needs one
+//!   (docs/decisions.md 253);
 //! - a seal of the one data record the key has left writes no KeyUpdate;
 //! - the next seal, of two records, refuses whole a buffer one byte less
 //!   than its records, and then writes the KeyUpdate, at the key's last
@@ -92,6 +93,9 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
     const whole = per_record + overhead;
     const key_update = tcp.key_update_record_len;
     try check(writer.writable_len(whole) == per_record and writer.writable_len(2 * whole) == 2 * per_record, "writable_len counted a KeyUpdate record");
+    // seal_room: one record goes out under this key, and a second needs the
+    // KeyUpdate first.
+    try check(writer.seal_room(whole) == per_record and writer.seal_room(2 * whole + key_update) == 2 * per_record and writer.seal_room(2 * whole + key_update - 1) == 2 * per_record - 1, "seal_room does not count the KeyUpdate a write of two records needs");
 
     // The key has one data record left, so a seal of one record writes no
     // KeyUpdate.
@@ -106,6 +110,7 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
     const rest = data.len - per_record;
     const sealed = data.len + 2 * overhead;
     try check(writer.writable_len(sealed) == data.len and writer.writable_len(sealed - 1) == data.len - 1, "writable_len does not match the seal across the ceiling");
+    try check(writer.seal_room(key_update + sealed) == data.len and writer.seal_room(key_update + sealed - 1) == data.len - 1, "seal_room does not count the KeyUpdate of the seal across the ceiling");
     try check(loop.seal_in(writer, wire, &data, sealed - 1) == error.Cap, "a seal across the ceiling into one byte less than its records was not refused");
     try check(wire.pending().len == 0 and fixture.tcpPriv(&writer.tcp).t.wr.seq == ceiling - 1, "a refused seal sealed a record");
     const written = try loop.seal_in(writer, wire, &data, sealed);
@@ -115,7 +120,7 @@ fn crossCeiling(writer: anytype, reader: anytype, wire: *loop.Pipe) !void {
 
     // The next seal, under the next key, writes no KeyUpdate.
     const next = "under the next key";
-    try check(writer.writable_len(next.len + overhead) == next.len, "writable_len counted a KeyUpdate record under the next key");
+    try check(writer.writable_len(next.len + overhead) == next.len and writer.seal_room(next.len + overhead) == next.len, "writable_len or seal_room counted a KeyUpdate record under the next key");
     const sent = try loop.seal_to(writer, wire, next);
     try check(sent == next.len + overhead, "the seal after the ceiling wrote more than one record");
     try readRecords(reader, wire, &.{.{ sent, next.len }}, next);

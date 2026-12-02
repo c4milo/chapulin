@@ -12,7 +12,9 @@
 //! KeyUpdate record, and drops the data record, which would end the run. That record took sequence
 //! number 0 of the client's next key, so the test also moves the server's
 //! read sequence number past it. The API promises nothing about a
-//! session's fields (docs/zig.md, "What stays out").
+//! session's fields (docs/zig.md, "What stays out"). Before each seal,
+//! seal_room keeps the KeyUpdate record's room in one buffer, where
+//! writable_len counts the data record alone (docs/decisions.md 253).
 const chapulin = @import("chapulin");
 const fixture = @import("fixture.zig");
 const loop = @import("loop_record.zig");
@@ -39,6 +41,8 @@ pub fn run() !void {
     _ = try loop.drain(&loop.client, &loop.to_client);
     for (0..run_max + 1) |i| {
         fixture.tcpPriv(&loop.client.tcp).t.key_update_owed = 1;
+        const both = side.len + buf.len;
+        try check(loop.client.writable_len(buf.len) == 1 and loop.client.seal_room(both) == 1 and loop.client.seal_room(both - 1) == 0, "seal_room did not keep the room of the KeyUpdate record that is owed");
         buf[tcp.plaintext_offset] = 'k';
         const sealed = try loop.client.seal(&buf, 1, &side);
         try check(sealed.side.len == tcp.key_update_record_len and sealed.records.len == buf.len, "a seal that owes an answer did not write a KeyUpdate record into side and a record of one byte");

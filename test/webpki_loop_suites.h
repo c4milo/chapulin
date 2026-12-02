@@ -271,6 +271,7 @@ static int key_limit_connect(uint16_t suite, ch_tls_priv **client_out, ch_tls_pr
 }
 
 #include "key_limit_cases.h"
+#include "key_limit_seal_room_cases.h"
 
 static void check_suites(void) {
     check_suite_round_trip(SUITE_CHACHA20_POLY1305_SHA256);
@@ -283,6 +284,9 @@ static void check_suites(void) {
     check_client_orders();
     check_client_suite_rules();
     check_key_limit();
+#ifdef CH_TRANSPORT_TCP_NONBLOCKING
+    check_key_limit_seal_room();
+#endif
 }
 
 #endif // CH_SUITE_AES_GCM

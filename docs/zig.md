@@ -656,6 +656,7 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `read(input, reply)` | `ch_read_in_place` | Invalid, Proto, Auth, Cap, KeyUpdateLimit |
 | `seal(buf, pt_len, side_buf)` | `ch_seal_in_place`; returns `Sealed{ records, side }`, slices of `buf` and `side_buf` | Invalid, Proto, Cap |
 | `writable_len(cap)` | `ch_writable_len` | none |
+| `seal_room(cap)` | `ch_seal_room`: the most `pt_len` whose records and KeyUpdate fit `cap` together | none |
 | `side_len()` | the bytes the last `seal` wrote into `side_buf`, which a seal that failed the session also sets | none |
 | `end(output)` | `ch_close_out`; returns the alert's length | Invalid, Proto, Cap |
 | `fail(description, output)` | `ch_fail_out`; returns the alert's length | Invalid, Proto, Cap |
@@ -797,6 +798,14 @@ under the next key. `Sealed.side` is that record, empty when there is
 none, and the caller sends it first. `writable_len` counts no KeyUpdate,
 because it goes into `side_buf`. A `side_buf` shorter than
 `key_update_record_len` is `error.Invalid` before anything is sealed.
+
+A caller that sends `Sealed.side` and `Sealed.records` from one buffer
+asks `seal_room(cap)` in place of `writable_len(cap)`, after its reads
+and before the seal. It answers the most `pt_len` whose records and the
+KeyUpdate record that seal writes fit `cap` together, and is
+`writable_len(cap)` when that seal writes no KeyUpdate (docs/decisions.md
+253, INV-80). So the caller keeps no rule of its own for when a KeyUpdate
+goes first.
 
 An h2 DATA frame's header and payload go out as one run: the caller
 writes both at `plaintext_offset`, one after the other, and seals them
@@ -1056,7 +1065,8 @@ each through the module alone (INV-36):
     in turn (`loop_key_limit.zig`). No call sets a sequence number, so the
     test writes the writer's write sequence number and the reader's read
     sequence number, two records below the ceiling, into `record.t`.
-    `writable_len` counts no KeyUpdate record. A seal of the key's last
+    `writable_len` counts no KeyUpdate record, and `seal_room` counts the
+    one a write of two records needs. A seal of the key's last
     data record writes no KeyUpdate. The next seal, of two records, is
     refused whole one byte short, and then writes one 27-byte KeyUpdate
     record into `side_buf`, at the key's last sequence number, and both
@@ -1068,7 +1078,9 @@ each through the module alone (INV-36):
     `error.KeyUpdateLimit`, and `alert_sent` names unexpected_message
     (`loop_key_update_run.zig`). The server reads each KeyUpdate in a call
     of its own. No call sends a KeyUpdate alone, so the test sets the
-    client's `key_update_owed` before each write of one byte. It hands
+    client's `key_update_owed` before each write of one byte. Before each
+    write, `seal_room` keeps the room of that KeyUpdate record in one
+    buffer. The test hands
     the server the KeyUpdate record and drops the data record, which
     would end the run. Then it moves the server's read sequence number
     past the dropped record.

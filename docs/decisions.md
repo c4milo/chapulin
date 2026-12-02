@@ -20863,3 +20863,57 @@ does nothing more.
       when a read completes empty, and that call answers `CH_TCP_AGAIN` today.
     - **The rule alone.** Each wrapper stated it in its own words, and no check held a wrapper
       that left it out.
+253. **`ch_seal_room` answers the room of one seal and its KeyUpdate together.** colibri asked
+    for a call that says whether the next `ch_seal_in_place` writes a KeyUpdate into `side`
+    ([issue 236](https://github.com/c4milo/chapulin/issues/236)). colibri sends `side`'s
+    record in front of the sealed records, from one output, so it keeps
+    `CH_KEY_UPDATE_RECORD_LEN` bytes free for it. Before this entry it guessed when, from
+    outside the session: after a record that carried no data, and once half of an AES-GCM
+    key's records went out. The guess kept 27 bytes after each NewSessionTicket, and it
+    repeated a rule the session already holds. The issue offered two forms. Camilo chose a
+    third on 2026-12-02: a call that answers the room.
+
+    - **The call.** `ch_seal_room(t, cap)`, which `tcp_nonblocking.h` declares, answers the
+      most plaintext one `ch_seal_in_place` seals when its records and the KeyUpdate record it
+      writes into `side` take at most `cap` bytes together. Every n from 1 to the answer passes
+      `ch_writable_len`'s check. When no KeyUpdate is due for that write, the answer is
+      `ch_writable_len(t, cap)`. The call reads the session and changes nothing.
+    - **One rule, read by both calls.** `seal_room_in_place` in `tls_write_rules.h` computes
+      the answer from four numbers: `cap`, the record limit, the data records one key seals,
+      and `records_before_key_update`. `key_for_write` compares the last of these with a
+      write's record count to choose the KeyUpdate. A write of at most that many records
+      writes none, so its records take up to `cap`. A longer one writes one first, so its
+      records take up to `cap - CH_KEY_UPDATE_RECORD_LEN`. The answer is the larger of the
+      two. The room the call keeps and the KeyUpdate the seal writes read one value.
+    - **What stays the caller's.** The answer is for the session as it stands. A record that
+      `ch_read_in_place` opens after the call can owe an answer to the peer's KeyUpdate. So a
+      caller asks after its reads and right before the seal. A seal of an n the answer allowed
+      still passes `ch_writable_len`'s check after such a read, but its KeyUpdate record can
+      take more than `cap`.
+    - **The Zig API and the C++ wrapper.** `seal_room(cap)` on `tcp.Client` and `tcp.Server`,
+      and on `Session` in a tcp-nonblocking build, forwards to the call.
+    - **What it costs.** No call that reads or seals changes. The call divides at most twice,
+      as two `ch_writable_len` calls do. Counted under callgrind as `insn-gate-host` counts
+      them, with gcc 13 on x86-64: each of the 64 rows of primitives and handshakes and each of
+      the 179 record rows runs the same number of instructions as before this entry.
+    - **The checks.** `Spec.TlsWrite.sealRoomInPlace_spec` proves, for every `cap`, limit and
+      count of records, that n and its KeyUpdate fit `cap` exactly when n is at most the
+      answer. `sealRoomInPlace_le_writableLenInPlace` proves that the answer never passes
+      `ch_writable_len`'s, and `sealRoomInPlace_eq_writableLenInPlace` that the two are equal
+      when that write needs no KeyUpdate. `bin/diff` compares `seal_room_in_place` with
+      `sealRoomInPlace` at each boundary. `proof/tcp_seal_room_harness.c` and its suite twin
+      prove `tls_seal_room` over any session. `test/tcp_nonblocking_seal_room_tests.h` seals
+      the answer for each `cap` with an answer owed. `test/key_limit_seal_room_cases.h` does
+      the same at an AES-GCM key's ceiling under both suites. INV-80 names the mutants.
+
+    Rejected:
+
+    - **`ch_key_update_pending(t)`, a yes or a no.** Near an AES-GCM key's ceiling the answer
+      depends on the write's length: one record goes out under the current key, and two need
+      the next key. A yes keeps 27 bytes that a short write does not need. A no lets a long
+      write's KeyUpdate take more than `cap`. A caller also had to apply `ch_writable_len` to
+      `cap - CH_KEY_UPDATE_RECORD_LEN` itself, which is a second copy of the rule.
+    - **A `ch_writable_len` that counts the KeyUpdate.** Entry 248 gave it the records alone.
+      A caller with a separate side buffer, as the Zig API's `seal` takes, would lose up to 27
+      bytes of each write when a KeyUpdate is due. Its proofs and its tests rest on that
+      meaning too.

@@ -3660,6 +3660,34 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `bin/tcp_nonblocking_loop_test`. Writes past 72 bytes rest on that test
   and the Zig loop, which seal records of 16 KiB.
 
+#### tcp_seal_room and tcp_seal_room_suite
+
+- **Harnesses:** `tcp_seal_room` (fast), `tcp_seal_room_suite` (fast)
+- **Build:** `TRANSPORT=tcp-nonblocking`, and `tcp_seal_room_suite` under
+  `-DCH_SUITE_AES_GCM` with the write key's suite and sequence number
+  unconstrained, so `records_per_key`'s AES-GCM arm runs. Each builds
+  `proof/tcp_seal_harness.c` under `CH_PROOF_SEAL_ROOM`.
+- **Proves:** `ch_seal_room` (`tcp_seal.c`), with `tls_write_rules.h`'s
+  rules real, is memory safe and free of UB over a havocked session and
+  any cap. Also, at any record limit and any cap of 11 bits:
+  - the answer is 0 at a limit of 0;
+  - the answer's records are no more than one key seals, and they and the
+    KeyUpdate record a seal of the answer writes first, when the key has
+    fewer data records left than the write holds, fit cap together;
+  - one byte more does not fit (docs/decisions.md 253, INV-80);
+  - the answer is at most `ch_writable_len`'s, so a seal of it passes that
+    check.
+  The KeyUpdate rule is the harness's own statement, `records_left`, so
+  the proof holds the call's reading of the session to that statement.
+- **Bound:** a cap of 11 bits. The call holds no loop. Measured on
+  2026-12-02 in an amd64 Linux container of 4 cores, three formulas at
+  once, under CBMC's CaDiCaL: `tcp_seal_room` 456 properties in 99 s, and
+  `tcp_seal_room_suite` 486 in 137 s. kissat is the solver the check
+  workflow runs.
+- **Not proved here:** the answer at every cap. `Spec.TlsWrite`'s
+  `sealRoomInPlace_spec` proves that for `seal_room_in_place` at every
+  size, and `test/diff_writable_len.h` holds the C to that model.
+
 #### key_update_seal
 
 - **Harness:** `key_update_seal` (fast)

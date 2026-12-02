@@ -58,6 +58,10 @@ int ch_close_in(ch_tls *t, uint8_t *out, size_t cap, size_t *out_len) {
 int ch_fail_out(ch_tls *t, uint8_t description, uint8_t *out, size_t cap, size_t *out_len) {
     return tls_fail_out(tls_priv(t), description, out, cap, out_len);
 }
+
+size_t ch_seal_room(const ch_tls *t, size_t cap) {
+    return tls_seal_room(tls_priv_const(t), cap);
+}
 #endif
 
 size_t ch_writable_len(const ch_tls *t, size_t cap) {

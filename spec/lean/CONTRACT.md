@@ -175,6 +175,25 @@ Spec.TlsWrite.writableLen : (cap limit room : Nat) → Nat
                         -- with no AES-GCM suite. Line op:
                         -- `writable_len <cap> <limit> <room>` → `<plaintext>`,
                         -- every number in decimal.
+Spec.TlsWrite.writableLenInPlace : (cap limit perKey : Nat) → Nat
+                        -- ch_writable_len in a TRANSPORT=tcp-nonblocking
+                        -- build: records_fill's answer, cut at perKey
+                        -- records, with no KeyUpdate record (docs/decisions.md
+                        -- 248). Line op: `writable_len_in_place <cap> <limit>
+                        -- <perKey>` → `<plaintext>`.
+Spec.TlsWrite.sealRoomInPlace : (cap limit perKey before : Nat) → Nat
+                        -- ch_seal_room: the larger of writableLenInPlace at
+                        -- cap cut at before records, and at cap less the
+                        -- KeyUpdate record cut at perKey (docs/decisions.md
+                        -- 253). Line op: `seal_room_in_place <cap> <limit>
+                        -- <perKey> <before>` → `<plaintext>`.
+Spec.TlsWrite.recordCount : (n limit : Nat) → Nat
+                        -- the records ch_seal_in_place cuts n bytes into, as
+                        -- tcp_seal.c's layout_of counts them.
+Spec.TlsWrite.sealedLen : (n limit before : Nat) → Nat
+                        -- the bytes one ch_seal_in_place of n writes: its
+                        -- records and, past before records, the KeyUpdate
+                        -- record key_for_write writes into side.
 Spec.X25519.scalarMult : (scalar point : ByteArray) → ByteArray        -- RFC 7748 §5, Nat mod 2^255-19
 Spec.X25519.base       : (scalar : ByteArray) → ByteArray              -- point = 9
 Spec.P256.pubKey?     : (d : Nat) → Option ByteArray                   -- FIPS 186-4 §D.1.2.3, X‖Y 64 bytes
@@ -822,10 +841,11 @@ in the C and `Spec.Handshake` models as a trace property.
 
 ## TlsWrite models the C
 
-`Spec/TlsWrite.lean` breaks rule 1 on purpose. Its three functions are
-`tls_write.c`'s `records_fill`, `fill_across_key_update` and
-`ch_writable_len`, written from the C with one `let` per C local, not
-from an RFC. Its theorems are about that arithmetic: no sum or product
+`Spec/TlsWrite.lean` breaks rule 1 on purpose. Its functions are
+`records_fill`, `fill_across_key_update` and `ch_writable_len` of the
+copy write, and `writable_len_in_place` and `seal_room_in_place` of the
+in-place seal (`tls_write_rules.h`), written from the C with one `let`
+per C local, not from an RFC. Its theorems are about that arithmetic: no sum or product
 the C computes wraps a `size_t` of 15 bits or more, and the answer is at
 most `cap`. Those are claims about the C's own intermediate values, which
 no RFC names, so the model must compute the same values in the same
@@ -842,11 +862,16 @@ so an error in the transcription fails a row. The violation
 `inv38-writable-len-last-record-no-overhead` changes one sum in
 `records_fill` and requires `bin/diff` to fail.
 
-What the model does not state is what the answer means: that it is the
+For the copy write, the model does not state what the answer means: that it is the
 most plaintext `ch_write` sends in `cap` bytes. The CBMC harnesses
 `writable_len` and `writable_len_suite` prove that at their bounds,
 against the real `ch_write`, and `bin/unit` and
-`test/key_limit_cases.h` test it.
+`test/key_limit_cases.h` test it. For the in-place seal it does:
+`recordCount` and `sealedLen` state the bytes `ch_seal_in_place` writes,
+and `writableLenInPlace_spec` and `sealRoomInPlace_spec` prove that each
+answer is the most n whose bytes fit `cap`. That `sealedLen` counts what
+`tcp_seal.c` writes rests on `proof/tcp_seal_room_harness.c` and the loop
+tests of INV-80.
 
 ## P256WidePoint models the C
 
@@ -1676,6 +1701,22 @@ Spec.TlsWrite, over tls_write.c's arithmetic (docs/verification.md, writable_len
   writableLen_of_cap_le_room      at a room of cap or more, SIZE_MAX among them, the
                                   answer is records_fill's, the answer of a build
                                   with no AES-GCM suite
+  writableLenInPlace_clamp_le     the clamp's perKey * limit is at most cap
+  writableLenInPlace_le_cap       the in-place answer is at most cap
+  writableLenInPlace_eq_writableLen
+                                  where no clamp runs, it is the copy write's answer
+                                  at a room of cap or more
+  writableLenInPlace_spec         for 1 ≤ limit: n's records number at most perKey and
+                                  take at most cap exactly when n is at most the answer
+  sealRoomInPlace_spec            for 1 ≤ limit and before ≤ perKey: n's records number
+                                  at most perKey and sealedLen n is at most cap
+                                  exactly when n is at most ch_seal_room's answer
+  sealRoomInPlace_le_cap          ch_seal_room's answer is at most cap
+  sealRoomInPlace_le_writableLenInPlace
+                                  it is at most ch_writable_len's answer
+  sealRoomInPlace_eq_writableLenInPlace
+                                  it is ch_writable_len's answer when the write of
+                                  that answer holds at most before records
 ```
 
 Size lemmas (`Poly.mac_size`, `ChaCha.block_size`, `Aead.seal_size`,
@@ -1730,7 +1771,7 @@ means the module's selftest plus the differential oracle carry it;
 | HandshakeParser | 16 | the CertificateVerify content is 98 octets before the transcript hash; message-grammar soundness, quantified over all three `Kex` builds and both `SuiteOffer` values: an accepted ServerHello echoes the empty legacy_session_id the profile offers, carries a cipher suite the build offers, selects a group the build lists in supported_groups and carries a key_exchange of exactly `serverShareSize` octets for that group (32 x25519, 1120 hybrid, 65 secp256r1), and any selected_identity it reports is the single index one offered identity puts in range; an accepted HelloRetryRequest carries a cipher suite the build offers and a cookie or a selected group, and a selected group is one the build listed and sent no key share for, so a retry in the x25519 and pq builds carries a cookie and never a group, and a retry in the two-group build names secp256r1 or carries a cookie; a result is a HelloRetryRequest exactly when the Random is §4.2.4's fixed value; an accepted record_size_limit is at least 64 under every offer; an accepted ALPN selection is an index into the offered protocols; an accepted server_certificate_type names a type the ClientHello offered; an accepted CertificateVerify reports an offered scheme that is never RSASSA-PKCS1-v1_5, so a pinned build's is its own pinned SignatureScheme and the webpki build's is one of rsa_pss_rsae_sha256, ecdsa_secp256r1_sha256 and ecdsa_secp384r1_sha384 |
 | Handshake | 17 | state-machine safety invariants: exactly one ServerHello, EncryptedExtensions and Finished; no certificate flight under PSK; pinned flight shape and order; HRR bound; no CertificateRequest; no post-handshake message before Finished; close_notify at most once and last |
 | Record | 8 | seal/open round trip at both the AEAD and record layers, record size, nonce size, nonce injectivity (distinct sequence numbers never share a nonce), and that an accepted record never carries content type invalid(0) |
-| TlsWrite | 6 | `ch_writable_len`'s arithmetic, modeled from the C: every sum and product `records_fill` and `fill_across_key_update` compute fits a `size_t` of every width of 15 bits or more, at every `cap`, every limit from 1 to 16384 and every room; the answer is at most `cap`; a room of `cap` or more, `SIZE_MAX` among them, counts no KeyUpdate. That the answer is the most `ch_write` sends in `cap` bytes stays with CBMC's `writable_len` and `writable_len_suite`, at their bounds, and the tests |
+| TlsWrite | 14 | `ch_writable_len`'s arithmetic, modeled from the C: every sum and product `records_fill` and `fill_across_key_update` compute fits a `size_t` of every width of 15 bits or more, at every `cap`, every limit from 1 to 16384 and every room; the answer is at most `cap`; a room of `cap` or more, `SIZE_MAX` among them, counts no KeyUpdate. That the answer is the most `ch_write` sends in `cap` bytes stays with CBMC's `writable_len` and `writable_len_suite`, at their bounds, and the tests. In a `TRANSPORT=tcp-nonblocking` build, at every size: `ch_writable_len`'s answer is the most plaintext whose records fit `cap`, and `ch_seal_room`'s the most whose records and KeyUpdate record fit it together, never above `ch_writable_len`'s and equal to it when the write needs no KeyUpdate (docs/decisions.md 253) |
 | ChaCha | 5 | block size, structural lemmas, keystream prefix stability; keystream itself vector-checked |
 | Hkdf | 5 | output lengths, schedule wiring and secret sizes; derivations vector-checked |
 | Quic | 4 | the packet protection key, IV and header protection key lengths, the next secret's 32 bytes, the two versions' labels pairwise distinct, and reading a version's own Version field back; the salts, labels, Retry keys and nonces and every derivation vector-checked against RFC 9001 and RFC 9369 Appendix A, and the Retry keys and nonces against the secrets each RFC derives them from |

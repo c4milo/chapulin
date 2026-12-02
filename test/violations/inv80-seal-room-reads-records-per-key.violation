@@ -1,0 +1,14 @@
+invariant: INV-80
+file: src/tcp_seal.c
+catches: tcp_nonblocking_loop_test
+reason: ch_seal_room reads the data records one key seals where
+  key_for_write reads the records before the next KeyUpdate. The two
+  calls then read two rules, and an answer owed to the peer's request
+  takes no room in the answer.
+
+--- old
+    return seal_room_in_place(cap, record_plaintext_max(t), records_per_key(t),
+                              records_before_key_update(t));
+--- new
+    return seal_room_in_place(cap, record_plaintext_max(t), records_per_key(t),
+                              records_per_key(t));

@@ -1,0 +1,15 @@
+invariant: INV-80
+file: src/tls_write_rules.h
+catches: tcp_nonblocking_loop_test
+reason: ch_seal_room keeps the KeyUpdate record's room on every write, the
+  way colibri guessed before docs/decisions.md 253. With no KeyUpdate due
+  its answer falls below ch_writable_len's, and a buffer that holds one
+  record exactly no longer takes it.
+
+--- old
+    size_t without = writable_len_in_place(cap, limit, before);
+    if (cap < CH_KEY_UPDATE_RECORD_LEN) {
+--- new
+    size_t without = 0;
+    (void)before;
+    if (cap < CH_KEY_UPDATE_RECORD_LEN) {

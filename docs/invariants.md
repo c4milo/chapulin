@@ -2049,6 +2049,41 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/tcp_nonblocking_loop_test` catches each.
 - See [decisions: Engineering](decisions.md#engineering), entry 252.
 
+### INV-80 — `ch_seal_room`'s answer and the KeyUpdate its seal writes fit cap together
+
+- **Claim.** On a connected `TRANSPORT=tcp-nonblocking` session, for every
+  `cap` and every n from 1 to `ch_seal_room(t, cap)`, a `ch_seal_in_place`
+  of n bytes made next passes `ch_writable_len`'s check, and its
+  `records_len` and `side_len` add up to at most `cap`. A seal of one byte
+  more takes more than `cap`. When that write needs no KeyUpdate, the
+  answer is `ch_writable_len(t, cap)`. So a caller that sends `side`'s
+  record and the records from one buffer keeps no rule of its own for
+  when a KeyUpdate goes first (docs/decisions.md 253).
+- **Mechanism.** `tls_seal_room` in `tcp_seal.c` passes
+  `records_before_key_update` to `seal_room_in_place` in
+  `tls_write_rules.h`. `key_for_write` compares the same value with a
+  write's record count when it chooses the KeyUpdate, so the room and the
+  record read one rule.
+- **Check.** `Spec.TlsWrite.sealRoomInPlace_spec` proves the claim for
+  `seal_room_in_place` at every size, and `bin/diff` holds the C to it.
+  `proof/tcp_seal_room_harness.c` and `proof/tcp_seal_room_suite_harness.c`
+  prove `tls_seal_room` over any session. `bin/tcp_nonblocking_loop_test`
+  and its two other builds run `test/tcp_nonblocking_seal_room_tests.h`:
+  with an answer owed, each `cap` up to two records, a KeyUpdate record and
+  one byte, each answer sealed and one byte more. `bin/webpki_loop_aes` runs
+  `test/key_limit_seal_room_cases.h`, the same at an AES-GCM key's ceiling
+  under both suites.
+- **Violation.** A PR answers `ch_writable_len`'s value and counts no
+  KeyUpdate, `inv80-seal-room-counts-no-key-update`. A PR reads the records
+  one key seals where the records before the KeyUpdate belong,
+  `inv80-seal-room-reads-records-per-key`. A PR keeps the KeyUpdate's room
+  on every write, `inv80-seal-room-keeps-room-always`. A PR keeps one byte
+  too few for the KeyUpdate record, `inv80-seal-room-key-update-short`.
+  `bin/tcp_nonblocking_loop_test` catches each. A PR counts a whole key's
+  records before the KeyUpdate at an AES-GCM key's ceiling,
+  `inv80-seal-room-ceiling-ignored`, and `bin/webpki_loop_aes` catches it.
+- See [decisions: Engineering](decisions.md#engineering), entry 253.
+
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 
 - **Claim.** `rsa_mont64.c`, the Montgomery arithmetic on 64-bit words

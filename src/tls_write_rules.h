@@ -118,6 +118,28 @@ static inline size_t writable_len_in_place(size_t cap, size_t limit, size_t per_
     return fill;
 }
 
+// ch_seal_room in a TRANSPORT=tcp-nonblocking build (tcp_seal.c): the most
+// plaintext one ch_seal_in_place seals when its records and the KeyUpdate
+// record it writes into side share cap bytes, as a caller that sends both
+// from one buffer needs. before is what records_before_key_update answers.
+// A write of before records or fewer writes no KeyUpdate, so its records
+// take up to cap, and writable_len_in_place cut at before records gives the
+// most it carries. A longer write writes one first, so its records take up
+// to cap less CH_KEY_UPDATE_RECORD_LEN, and at most per_key of them. The
+// answer is the larger of the two. Every n up to it fits too: an n of more
+// than before records is larger than without, so the answer was with. A
+// pure function of four numbers, so test/diff_writable_len.h compares it in
+// every build with spec/lean/Spec/TlsWrite.lean's sealRoomInPlace, whose
+// sealRoomInPlace_le_cap proves the answer is at most cap.
+static inline size_t seal_room_in_place(size_t cap, size_t limit, size_t per_key, size_t before) {
+    size_t without = writable_len_in_place(cap, limit, before);
+    if (cap < CH_KEY_UPDATE_RECORD_LEN) {
+        return without;
+    }
+    size_t with = writable_len_in_place(cap - CH_KEY_UPDATE_RECORD_LEN, limit, per_key);
+    return with > without ? with : without;
+}
+
 // The error alerts of RFC 9846 §6.2: the AlertDescription values of
 // rfc9846.txt:3796-3823 less close_notify and user_canceled, the two
 // closure alerts of §6.1. ch_fail and ch_fail_out send these and no other.
