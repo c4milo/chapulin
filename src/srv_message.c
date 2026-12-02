@@ -355,10 +355,10 @@ size_t srv_build_certificate_request(uint8_t *out, size_t cap) {
     wb_u8(&w, HS_CERTIFICATE_REQUEST);
     size_t msg = wb_mark(&w, 3);
     // certificate_request_context: zero length in a request that is part
-    // of the handshake (RFC 9846 §4.3.2).
+    // of the handshake (RFC 9846 §4.4.2).
     wb_u8(&w, 0);
     size_t exts = wb_mark(&w, 2);
-    // signature_algorithms, which RFC 9846 §4.3.2 requires here.
+    // signature_algorithms, which RFC 9846 §4.4.2 requires here.
     wb_u16(&w, EXT_SIGNATURE_ALGORITHMS);
     size_t ext = wb_mark(&w, 2);
     size_t list = wb_mark(&w, 2);

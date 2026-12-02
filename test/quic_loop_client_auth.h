@@ -58,7 +58,7 @@ static int to_asking_server(const uint8_t *msg, size_t n) {
     return ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_HANDSHAKE, msg, n);
 }
 
-// The client's Certificate (RFC 9846 §4.4.2): an empty context, then the
+// The client's Certificate (RFC 9846 §4.5.1): an empty context, then the
 // first list_len bytes of the r2 list, which is all of it or none.
 static int send_client_certificate(size_t list_len) {
     static uint8_t msg[QUIC_CLIENT_MESSAGE_MAX];
@@ -77,7 +77,7 @@ static int send_client_certificate(size_t list_len) {
     return to_asking_server(msg, w.len);
 }
 
-// The client's CertificateVerify (RFC 9846 §4.4.3): the r2 leaf key's
+// The client's CertificateVerify (RFC 9846 §4.5.2): the r2 leaf key's
 // signature over the transcript through the client's Certificate.
 static int send_client_certificate_verify(void) {
     uint8_t hash[HKDF_HASH_MAX];
@@ -101,7 +101,7 @@ static int send_client_certificate_verify(void) {
     return to_asking_server(msg, w.len);
 }
 
-// The client's Finished (RFC 9846 §4.4.4) over the transcript the server
+// The client's Finished (RFC 9846 §4.5.3) over the transcript the server
 // holds, under the client's handshake secret.
 static int send_client_finished(void) {
     size_t hash_len = server.t.hash_len;

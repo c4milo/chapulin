@@ -10,7 +10,7 @@
 #include "session_convert.h"
 #include "session_report.h"
 
-// One CertificateEntry of a certificate_list (RFC 9846 §4.4.2): its
+// One CertificateEntry of a certificate_list (RFC 9846 §4.5.1): its
 // certificate, and its extensions passed over. Returns 0 where the
 // reader holds no whole entry, or one of no certificate byte.
 static int list_entry_next(rbuf *list, const uint8_t **der, size_t *der_len) {

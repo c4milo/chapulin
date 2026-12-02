@@ -3,7 +3,7 @@ file: src/handshake_auth.c
 catches: srv_client_auth_test
 reason: A client's CertificateVerify is checked over the server's context
   string. A signature a server made over the same transcript then passes
-  as a client's (RFC 9846 §4.4.3).
+  as a client's (RFC 9846 §4.5.2).
 
 --- old
     hash_signed_content(client_context, scheme, hash, hash_len, out);

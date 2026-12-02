@@ -3509,7 +3509,7 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 - **Proves:** `srv_build_certificate_request` (`srv_message.c`,
   docs/decisions.md 257) writes its 23 bytes inside a buffer that holds
   them and nothing in a shorter one. The message has an empty
-  certificate_request_context (RFC 9846 §4.3.2), and its two length
+  certificate_request_context (RFC 9846 §4.4.2), and its two length
   fields state the lengths of what follows them.
 - **Bound:** capacity ≤ 256 B.
 - **Not proved:** the bytes of the `signature_algorithms` extension.

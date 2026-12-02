@@ -3165,7 +3165,7 @@ last `ROLE=server` stub, as the entry said it would.
 - **Claim.** A `TRUST=raw-mldsa` or `TRUST=ca-mldsa` client builds under
   `PROFILE=cnsa2` alone. It offers the one signature scheme `mldsa87`,
   takes a pin of exactly 2592 bytes in either slot, and accepts a
-  CertificateVerify only when `mldsa87_verify` accepts RFC 9846 §4.4.3's
+  CertificateVerify only when `mldsa87_verify` accepts RFC 9846 §4.5.2's
   signed content under an empty context: against a pin in the raw mode,
   and against the leaf key of a chain that verifies up to a pin in the ca
   mode. A ca chain's signatures cover each TBSCertificate with its own

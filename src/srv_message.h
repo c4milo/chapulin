@@ -428,10 +428,10 @@ size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update);
 
 #ifdef CH_TRUST_WEBPKI
 // The CertificateRequest a server sends to ask its client for a
-// certificate (RFC 9846 §4.3.2, docs/decisions.md 257), which is
+// certificate (RFC 9846 §4.4.2, docs/decisions.md 257), which is
 // SRV_CERTIFICATE_REQUEST_LEN bytes: a 4-byte handshake header, the empty
 // certificate_request_context behind its length byte (1), the extensions
-// length (2), and signature_algorithms, which §4.3.2 requires: its type
+// length (2), and signature_algorithms, which §4.4.2 requires: its type
 // and length (4), its list length (2) and five code points (10).
 //
 // The context is empty because the request is part of the handshake. The
