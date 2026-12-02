@@ -212,6 +212,9 @@ int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile);
 int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath);
 int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath);
 int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx);
+// The context's store: a name for the roots above (openssl/x509_vfy.h).
+// It lives as long as the context.
+X509_STORE *SSL_CTX_get_cert_store(const SSL_CTX *ctx);
 
 // The names of the CAs whose client certificates a server takes, which
 // OpenSSL sends in its CertificateRequest. chapulin's request names no
@@ -242,7 +245,9 @@ void SSL_CTX_set_client_CA_list(SSL_CTX *ctx, STACK_OF(X509_NAME) * name_list);
 //    the three, and a second chain and key of one kind replace the
 //    first.
 // Each returns 1, or 0 with an error queued. SSL_FILETYPE_ASN1 returns
-// 0: the layer reads PEM. A key with a password returns 0 too.
+// 0: the layer reads PEM. A key with a password returns 0 too. So does a
+// chain whose first certificate chapulin's readers do not take
+// (x509_fields.h), because the context makes its X509 from it.
 #define SSL_FILETYPE_PEM X509_FILETYPE_PEM
 #define SSL_FILETYPE_ASN1 X509_FILETYPE_ASN1
 int SSL_CTX_use_certificate_chain_file(SSL_CTX *ctx, const char *file);
@@ -251,6 +256,12 @@ int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type);
 // 1 when the context holds an identity, whose key SSL_CTX_use_PrivateKey_file
 // checked against its certificate. 0, with an error queued, when it holds none.
 int SSL_CTX_check_private_key(const SSL_CTX *ctx);
+
+// The callback that gives the password of a key file, and the argument
+// it gets. The layer reads no key under a password, so it keeps both and
+// calls neither: SSL_CTX_use_PrivateKey_file returns 0 for such a key.
+void SSL_CTX_set_default_passwd_cb(SSL_CTX *ctx, pem_password_cb *cb);
+void SSL_CTX_set_default_passwd_cb_userdata(SSL_CTX *ctx, void *u);
 
 // The protocols a client offers through ALPN (RFC 7301), in the order it
 // prefers them: protos holds each name behind one byte of its length.
@@ -336,6 +347,32 @@ long SSL_CTX_get_timeout(const SSL_CTX *ctx);
 // one. 0 sends none, and any other count sends one. Returns 1.
 int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets);
 size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx);
+
+// A callback that hears what each connection of the context does.
+// chapulin reports no step of a handshake, so the layer calls it at
+// four events alone, and never with SSL_CB_LOOP or SSL_CB_EXIT:
+//  - SSL_CB_HANDSHAKE_START, with val 1, when the handshake starts;
+//  - SSL_CB_HANDSHAKE_DONE, with val 1, when it is complete;
+//  - SSL_CB_READ_ALERT when the peer's alert was read, and
+//    SSL_CB_WRITE_ALERT when this side chose one. val is the alert's
+//    level in its second byte, 1 for a warning and 2 for a fatal alert,
+//    and its description in its first (RFC 9846 section 6).
+#define SSL_ST_CONNECT 0x1000
+#define SSL_ST_ACCEPT 0x2000
+#define SSL_CB_LOOP 0x01
+#define SSL_CB_EXIT 0x02
+#define SSL_CB_READ 0x04
+#define SSL_CB_WRITE 0x08
+#define SSL_CB_ALERT 0x4000
+#define SSL_CB_READ_ALERT (SSL_CB_ALERT | SSL_CB_READ)
+#define SSL_CB_WRITE_ALERT (SSL_CB_ALERT | SSL_CB_WRITE)
+#define SSL_CB_ACCEPT_LOOP (SSL_ST_ACCEPT | SSL_CB_LOOP)
+#define SSL_CB_ACCEPT_EXIT (SSL_ST_ACCEPT | SSL_CB_EXIT)
+#define SSL_CB_CONNECT_LOOP (SSL_ST_CONNECT | SSL_CB_LOOP)
+#define SSL_CB_CONNECT_EXIT (SSL_ST_CONNECT | SSL_CB_EXIT)
+#define SSL_CB_HANDSHAKE_START 0x10
+#define SSL_CB_HANDSHAKE_DONE 0x20
+void SSL_CTX_set_info_callback(SSL_CTX *ctx, void (*cb)(const SSL *ssl, int type, int val));
 
 #ifdef __cplusplus
 }

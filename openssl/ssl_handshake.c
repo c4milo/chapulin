@@ -126,7 +126,11 @@ static int pump(SSL *s) {
             return stopped(s, moved);
         }
         if (ch_tcp_state(&s->session) == CH_ST_CONNECTED) {
-            return complete(s);
+            int completed = complete(s);
+            if (completed == 1) {
+                info_report(s, SSL_CB_HANDSHAKE_DONE, 1);
+            }
+            return completed;
         }
         if (collect_staged(s) != 0) {
             continue;

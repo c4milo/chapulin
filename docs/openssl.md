@@ -84,25 +84,25 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 265 and 272 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 278 and 285 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
 | --- | --- |
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
-| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
+| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert`, `SSL_CTX_get_cert_store`, `X509_STORE_load_locations`, `X509_STORE_set_flags` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
-| Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate` |
-| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
+| Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
+| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error`, `SSL_set_ex_data`, `SSL_get_ex_data`, `SSL_set_app_data` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
-| Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
+| Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
-| BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
+| BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
 | Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `CRYPTO_memcmp`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
@@ -142,7 +142,12 @@ an error that names the setting.
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
-| A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. |
+| A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
+| `SSL_use_PrivateKey_file`, a key for one connection | Loads it | Returns 0. An identity belongs to a context, and `SSL_check_private_key` answers for the connection's context. |
+| `X509_STORE_set_flags` with `X509_V_FLAG_CRL_CHECK`, or any other flag | Checks each certificate against the lists the store holds | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin checks no certificate revocation list. `X509_STORE_load_locations` returns 0 for a file that holds one. |
+| The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
+| `SSL_set_ex_data` | Keeps a pointer at each index a program reserved | Keeps one pointer, at index 0, which is `SSL_set_app_data`'s. Another index returns 0, and `SSL_get_ex_new_index` is not declared. |
+| `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
@@ -181,8 +186,8 @@ of its own, and a program that needs one of them cannot move to the layer today.
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
 Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
-(`BIO_f_ssl`, `BIO_new_ssl_connect`), the group and signature lists, the key log callback, the
-info callback, `ex_data`, the session callbacks and `SSL_get_session`.
+(`BIO_f_ssl`, `BIO_new_ssl_connect`), the group and signature lists, the key log callback,
+the session callbacks and `SSL_get_session`.
 
 ## The programs it is built toward
 
@@ -197,14 +202,27 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 68 | 13 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 53 | 17 |
+| PostgreSQL 18.6, the server's TLS | 81 | 75 | 6 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 61 | 9 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 93 | 150 |
+| curl 8.23.0, the TLS backend | 243 | 99 | 144 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 76 | 52 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 78 | 50 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
+
+A compiler reads further than the count. On 2026-12-02 PostgreSQL's two TLS files were compiled
+against the layer's headers, in a tree that `configure` set up with no TLS library, with
+`-DUSE_OPENSSL` and `-fsyntax-only`. No script of this tree repeats that run yet.
+
+- **libpq's `fe-secure-openssl.c`** compiles with no error. The nine names it lacks stand under
+  an `#ifdef` that this build leaves out: the engine calls, the key log callback and
+  `SSL_CTX_set_cert_cb`.
+- **The server's `be-secure-openssl.c`** stops at 31 errors of three kinds: the DH parameters
+  (`DH`, `PEM_read_DHparams`, `DH_check`, `SSL_CTX_set_tmp_dh`), the list of groups
+  (`SSL_CTX_set1_groups_list`), and a name as text (`X509_NAME_print_ex`,
+  `ASN1_STRING_print_ex`). The first two wait on a ruling, because PostgreSQL makes both calls
+  under no `OPENSSL_NO_` guard and fails to start where one fails.
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:

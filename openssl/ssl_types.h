@@ -62,6 +62,12 @@ struct ssl_method_st {
     int role; // SSL_ROLE_UNSET for TLS_method
 };
 
+// A context's store (openssl/x509_vfy.h): a name for the context's roots,
+// which holds no root of its own.
+struct x509_store_st {
+    SSL_CTX *ctx;
+};
+
 struct ssl_ctx_st {
     atomic_int references;
     // 1 once SSL_new read the roots and the identities. From then on the
@@ -85,6 +91,17 @@ struct ssl_ctx_st {
     void *alpn_select_arg;
     suite_list suites;
     trust_roots roots;
+    // What SSL_CTX_get_cert_store gives. store_refused is 1 once
+    // X509_STORE_set_flags refused a flag: no connection of the context
+    // then starts (openssl/x509_vfy.h).
+    X509_STORE store;
+    int store_refused;
+    // SSL_CTX_set_info_callback's callback, or NULL.
+    void (*info_callback)(const SSL *ssl, int type, int val);
+    // SSL_CTX_set_default_passwd_cb's callback and its argument, which
+    // the context keeps and no call reads (openssl/ssl_ctx.h).
+    pem_password_cb *password_callback;
+    void *password_userdata;
     // The names SSL_CTX_set_client_CA_list gave, which the context frees
     // and no call reads (openssl/ssl_ctx.h), or NULL.
     STACK_OF(X509_NAME) * client_ca_names;
@@ -129,6 +146,7 @@ struct ssl_st {
     char server_name[TLSEXT_MAXLEN_host_name + 1];
 
     long verify_result;
+    void *app_data; // SSL_set_ex_data's pointer at idx 0
     int shutdown;   // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
     int want;       // SSL_NOTHING, SSL_READING or SSL_WRITING
     int last_error; // the SSL_ERROR_ value of the last call that returned 0 or less

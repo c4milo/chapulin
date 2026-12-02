@@ -61,6 +61,7 @@ static int input_stopped(SSL *s, int moved) {
 // The peer's close_notify arrived: its direction is closed, and this
 // side may still write.
 static int peer_closed(SSL *s) {
+    info_report(s, SSL_CB_READ_ALERT, INFO_ALERT_WARNING(0));
     s->shutdown |= SSL_RECEIVED_SHUTDOWN;
     s->last_error = SSL_ERROR_ZERO_RETURN;
     s->want = SSL_NOTHING;

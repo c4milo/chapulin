@@ -38,6 +38,7 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
         return NULL;
     }
     atomic_init(&ctx->references, 1);
+    ctx->store.ctx = ctx;
     ctx->role = meth->role;
     ctx->mode = SSL_MODE_AUTO_RETRY;
     ctx->verify_mode = SSL_VERIFY_NONE;
@@ -198,6 +199,14 @@ int SSL_CTX_check_private_key(const SSL_CTX *ctx) {
         return 0;
     }
     return 1;
+}
+
+void SSL_CTX_set_default_passwd_cb(SSL_CTX *ctx, pem_password_cb *cb) {
+    ctx->password_callback = cb;
+}
+
+void SSL_CTX_set_default_passwd_cb_userdata(SSL_CTX *ctx, void *u) {
+    ctx->password_userdata = u;
 }
 
 int SSL_CTX_set_alpn_protos(SSL_CTX *ctx, const unsigned char *protos, unsigned int protos_len) {

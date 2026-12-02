@@ -220,6 +220,11 @@ static int start_server(SSL *s) {
 }
 
 int config_start(SSL *s) {
+    if (s->ctx->store_refused) {
+        return failure_refuse(s, SSL_R_INVALID_CONFIG,
+                              "X509_STORE_set_flags asked the context's store for a check that "
+                              "chapulin does not make");
+    }
     if (!common_settings_ok(s)) {
         return 0;
     }
@@ -238,6 +243,9 @@ int config_start(SSL *s) {
     }
     int started = s->role == SSL_ROLE_SERVER ? start_server(s) : start_client(s);
     if (started) {
+        // The callback hears the start while the state still reads as
+        // before the handshake, as with OpenSSL.
+        info_report(s, SSL_CB_HANDSHAKE_START, 1);
         s->phase = SSL_PHASE_HANDSHAKE;
     }
     return started;

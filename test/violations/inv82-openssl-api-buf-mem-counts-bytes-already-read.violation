@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bio_memory.c
+catches: test/openssl-api-check.sh
+reason: The BUF_MEM of a memory BIO counts the bytes a read already took, so a
+  program that copies length bytes reads past the bytes the BIO holds.
+
+--- old
+    store->view.length = store->len - store->off;
+--- new
+    store->view.length = store->len;

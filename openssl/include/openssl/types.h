@@ -13,6 +13,9 @@ typedef struct ssl_cipher_st SSL_CIPHER;
 
 typedef struct bio_st BIO;
 typedef struct bio_method_st BIO_METHOD;
+// The bytes a memory BIO holds, as BIO_get_mem_ptr gives them
+// (openssl/buffer.h).
+typedef struct buf_mem_st BUF_MEM;
 
 // One struct holds every kind of ASN.1 string, as in OpenSSL
 // (openssl/asn1.h), so each of these names the same type.
@@ -41,6 +44,13 @@ typedef struct hmac_ctx_st HMAC_CTX;
 // The layer has no engine (OPENSSL_NO_ENGINE). The name stays because
 // EVP_DigestInit_ex and HMAC_Init_ex take one, which must be NULL.
 typedef struct engine_st ENGINE;
+
+// The layer has no compression (OPENSSL_NO_COMP). The name stays because
+// SSL_get_current_compression returns one, which is NULL.
+typedef struct comp_method_st COMP_METHOD;
+
+// The callback SSL_CTX_set_default_passwd_cb takes (openssl/ssl_ctx.h).
+typedef int pem_password_cb(char *buf, int size, int rwflag, void *userdata);
 
 typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;
 

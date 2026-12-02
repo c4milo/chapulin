@@ -21,6 +21,7 @@ static int seal_close_notify(SSL *s) {
     s->output_off = 0;
     s->output_len = alert_len;
     s->shutdown |= SSL_SENT_SHUTDOWN;
+    info_report(s, SSL_CB_WRITE_ALERT, INFO_ALERT_WARNING(0));
     return 1;
 }
 

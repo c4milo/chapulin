@@ -72,6 +72,25 @@ X509 *SSL_get_certificate(const SSL *ssl) {
     return ssl != NULL ? server_identity_certificate(&ssl->ctx->identity) : NULL;
 }
 
+int SSL_use_PrivateKey_file(SSL *ssl, const char *file, int type) {
+    (void)ssl;
+    (void)file;
+    (void)type;
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+             "one connection takes no key of its own: use SSL_CTX_use_PrivateKey_file before "
+             "SSL_new");
+    return 0;
+}
+
+int SSL_check_private_key(const SSL *ctx) {
+    return SSL_CTX_check_private_key(ctx->ctx);
+}
+
+const COMP_METHOD *SSL_get_current_compression(const SSL *s) {
+    (void)s;
+    return NULL;
+}
+
 int SSL_session_reused(const SSL *s) {
     const ch_tls *t = report_of(s);
     return t != NULL && ch_psk_selected(t) != 0;

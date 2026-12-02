@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bio_print.c
+catches: test/openssl-api-check.sh
+reason: A text longer than BIO_printf's frame is formatted into a room one
+  byte short, and its last character is written as a byte of 0.
+
+--- old
+    (void)vsnprintf(text, (size_t)len + 1, format, args);
+--- new
+    (void)vsnprintf(text, (size_t)len, format, args);

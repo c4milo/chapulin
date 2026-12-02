@@ -3148,14 +3148,16 @@ OPENSSL_API ?= 3
 OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm \
                     EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on
 OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c openssl/bio_address.c \
-                    openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c openssl/bio_socket.c \
+                    openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c openssl/bio_print.c \
+                    openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
                     openssl/x509_serial.c openssl/x509_signature.c \
                     openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
-                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c openssl/ssl_peer.c \
+                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_info.c openssl/ssl_object.c \
+                    openssl/ssl_peer.c openssl/x509_store.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
                     openssl/ssl_verify.c openssl/ssl_write.c openssl/trust_roots.c openssl/x509_object.c
@@ -3170,6 +3172,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
+                     test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
                      test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
