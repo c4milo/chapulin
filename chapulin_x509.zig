@@ -175,6 +175,54 @@ pub const GeneralNames = if (has_fields) struct {
     }
 } else @compileError("chapulin.x509.GeneralNames needs X509_FIELDS=on");
 
+/// The KeyPurposeId values of an extendedKeyUsage extension, one a call (RFC 5280 section
+/// 4.2.1.12).
+pub const Objects = if (has_fields) struct {
+    rest: c.ch_x509_range,
+
+    /// Opens the value of an extendedKeyUsage extension. error.Proto for bytes that are not one
+    /// SEQUENCE.
+    pub fn open(value: []const u8) error{Proto}!Objects {
+        return .{ .rest = try open_sequence(value) };
+    }
+
+    /// ch_x509_object_next: the content of the next OBJECT IDENTIFIER, or null at the list's end.
+    pub fn next(objects: *Objects) error{Proto}!?[]const u8 {
+        var oid: c.ch_x509_range = undefined;
+        if (!try took(c.ch_x509_object_next(&objects.rest, &oid))) return null;
+        return slice_of(oid);
+    }
+} else @compileError("chapulin.x509.Objects needs X509_FIELDS=on");
+
+/// The value of a basicConstraints extension (RFC 5280 section 4.2.1.9).
+pub const BasicConstraints = if (has_fields) struct {
+    /// True for cA TRUE.
+    ca: bool,
+    /// The content of the pathLenConstraint INTEGER, which Integer.read reads, or null where it is
+    /// absent.
+    path_len: ?[]const u8,
+
+    /// ch_x509_basic_constraints_read. error.Proto for bytes that are not one BasicConstraints.
+    pub fn read(value: []const u8) error{Proto}!BasicConstraints {
+        var constraints: c.ch_x509_basic_constraints = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_basic_constraints_read(&range_of(value), &constraints));
+        const path = slice_of(constraints.path_len);
+        return .{ .ca = constraints.ca != 0, .path_len = if (path.len == 0) null else path };
+    }
+} else @compileError("chapulin.x509.BasicConstraints needs X509_FIELDS=on");
+
+/// The value of a keyUsage extension (RFC 5280 section 4.2.1.3).
+pub const KeyUsage = if (has_fields) struct {
+    /// ch_x509_key_usage_read: the mask of the extension's bits, bit i of the mask for bit i of
+    /// the BIT STRING, as x509_fields.h's CH_X509_KEY_USAGE_ values name them. error.Proto for
+    /// bytes that are not one KeyUsage.
+    pub fn read(value: []const u8) error{Proto}!u16 {
+        var bits: u16 = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_key_usage_read(&range_of(value), &bits));
+        return bits;
+    }
+} else @compileError("chapulin.x509.KeyUsage needs X509_FIELDS=on");
+
 /// One INTEGER as a sign and an absolute value, such as the serial number in Fields.serial.
 pub const Integer = if (has_fields) struct {
     /// True for a value below zero.

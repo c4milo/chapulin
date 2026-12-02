@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage with an unused bit set reads, where DER sets the unused
+  bits to 0.
+
+--- old
+    return (last & UNUSED_MASK(unused)) == 0 && ((last >> unused) & 1U) == 1U;
+--- new
+    return ((last >> unused) & 1U) == 1U;

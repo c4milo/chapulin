@@ -21372,6 +21372,16 @@ does nothing more.
       takes UTF-8 in its shortest form alone, and no surrogate. The OpenSSL API prints a
       name with it, and so decodes no byte itself. The call checks no alphabet: a
       PrintableString with a `*` or an `@` is common, and OpenSSL prints it.
+    - **Three extensions' values (2026-12-02).** `x509_fields_values.c` holds three
+      more calls. `ch_x509_basic_constraints_read` gives cA and the content of a
+      pathLenConstraint, and `ch_x509_key_usage_read` the mask of a KeyUsage's nine named
+      bits. `ch_x509_object_next` takes one OBJECT IDENTIFIER off a list, such as an
+      extendedKeyUsage's. Camilo ruled that the OpenSSL API prints these extensions for
+      PostgreSQL's `sslinfo` (entry 253). The layer parses no byte that a peer sent, so
+      the core reads them. Each holds its value to DER: cA written as TRUE alone, a
+      pathLenConstraint that is not negative and is in its shortest form, and a BIT
+      STRING with no trailing 0 bit and no unused bit set. A KeyUsage bit past
+      decipherOnly is refused, because the type names none.
     - **The readers judge nothing.** They compare no name, read no digit of a date and
       check no signature. The session did that before it gave the certificate.
     - **The readers hold DER.** They read through `x509_der.c`: a definite length in its
@@ -21394,8 +21404,12 @@ does nothing more.
       content of 8 bytes or fewer. `test/x509_fields_characters.h` runs
       `ch_x509_character_next` over the UTF-8 of every character and over every string of
       three bytes, and the `x509_character` harness proves that the bytes it takes are
-      the one encoding RFC 3629 gives the character. INV-83 holds the rules, and its 26
-      mutants are each CAUGHT.
+      the one encoding RFC 3629 gives the character. `test/x509_fields_values.h` holds
+      the three readers of extensions' values to each refusal, and
+      `ch_x509_key_usage_read` to every KeyUsage of up to two bytes of bits against an
+      encoder of its own. The `x509_values` harness proves the three over any 10 bytes,
+      with the one encoding of each mask. INV-83 holds the rules, and its 42 mutants are
+      each CAUGHT.
     - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
     - **The OpenSSL API** gives its room to each client, copies the certificates when the
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,

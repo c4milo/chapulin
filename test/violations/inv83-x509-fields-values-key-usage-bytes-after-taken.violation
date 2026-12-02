@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A byte after the KeyUsage's BIT STRING reads, so two values give one
+  mask.
+
+--- old
+    if (!x509_read_header(&r, TAG_BIT_STRING, &len) || len != rb_left(&r) || len == 0 ||
+--- new
+    if (!x509_read_header(&r, TAG_BIT_STRING, &len) || len > rb_left(&r) || len == 0 ||

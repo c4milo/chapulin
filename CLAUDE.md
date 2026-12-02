@@ -103,7 +103,8 @@ Home: github.com/c4milo.
   reads a certificate's signatureAlgorithm alone, and x509_fields.c under
   X509_FIELDS=on, which gives a caller the ranges of a certificate's
   fields, with x509_fields_text.c, which gives the characters of one of
-  its strings. x509_pem.[ch] reads the
+  its strings, and x509_fields_values.c, which reads the values of three
+  extensions. x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
   x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
   and no session calls them. Pinned mode hashes the certificate into the
@@ -563,13 +564,16 @@ Home: github.com/c4milo.
   holds both. No session calls them, and each carries the transport in
   its symbol name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
-  256): eight readers of a certificate that `ch_peer_certificate` gave.
+  256): eleven readers of a certificate that `ch_peer_certificate` gave.
   `ch_x509_fields_read` gives each field as a range inside the caller's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, and four
   calls each take one item off a list. `ch_x509_integer_read` writes an
   INTEGER's sign and absolute value to the caller's room. They read
   through `x509_der.c`. `x509_fields_text.c` holds the eighth,
-  `ch_x509_character_next`, which takes one character off a string. They
+  `ch_x509_character_next`, which takes one character off a string, and
+  `x509_fields_values.c` three more: `ch_x509_basic_constraints_read`,
+  `ch_x509_key_usage_read` and `ch_x509_object_next`, which read the
+  values of basicConstraints, keyUsage and extendedKeyUsage. They
   judge nothing. No session calls them, and each carries the transport in
   its symbol name.
   The Makefile TRANSPORT variable names

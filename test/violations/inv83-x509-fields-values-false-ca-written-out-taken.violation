@@ -1,0 +1,17 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A cA of FALSE written out reads as no cA, where DER leaves the default
+  out, so two encodings give one value.
+
+--- old
+        if (!x509_read_exact(&r, ca_true, sizeof ca_true)) {
+            return CH_EPROTO;
+        }
+        read.ca = 1;
+--- new
+        if (!x509_read_exact(&r, ca_true, sizeof ca_true)) {
+            read.ca = 0;
+        } else {
+            read.ca = 1;
+        }

@@ -450,6 +450,7 @@
         "src/x509_end_point.c",
         "src/x509_fields.c",
         "src/x509_fields_text.c",
+        "src/x509_fields_values.c",
         "include/chapulin/x509_fields.h",
         "src/x509_pem.c",
         "src/x509_pem.h",

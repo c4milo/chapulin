@@ -1000,6 +1000,22 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expectError(error.Proto, no_set.next());
     var no_name = try x509.GeneralNames.open(&[_]u8{ 0x30, 0x02, 0x0c, 0x00 });
     try expectError(error.Proto, no_name.next());
+
+    // basicConstraints with cA and a pathLenConstraint of 3, digitalSignature and decipherOnly,
+    // and an extendedKeyUsage of two identifiers, then one value of each that is refused.
+    const constraints = try x509.BasicConstraints.read(&.{ 0x30, 0x06, 0x01, 0x01, 0xff, 0x02, 0x01, 0x03 });
+    try expect(constraints.ca);
+    try expectBytes(u8, &.{0x03}, constraints.path_len.?);
+    try expect((try x509.BasicConstraints.read(&.{ 0x30, 0x00 })).path_len == null);
+    try expectError(error.Proto, x509.BasicConstraints.read(&.{ 0x30, 0x03, 0x01, 0x01, 0x00 }));
+    try expectEqual(@as(u16, c.CH_X509_KEY_USAGE_DIGITAL_SIGNATURE | c.CH_X509_KEY_USAGE_DECIPHER_ONLY), try x509.KeyUsage.read(&.{ 0x03, 0x03, 0x07, 0x80, 0x80 }));
+    try expectError(error.Proto, x509.KeyUsage.read(&.{ 0x03, 0x02, 0x00, 0x80 }));
+    var purposes = try x509.Objects.open(&.{ 0x30, 0x06, 0x06, 0x01, 0x2a, 0x06, 0x01, 0x2b });
+    try expectBytes(u8, &.{0x2a}, (try purposes.next()).?);
+    try expectBytes(u8, &.{0x2b}, (try purposes.next()).?);
+    try expect((try purposes.next()) == null);
+    var no_purpose = try x509.Objects.open(&.{ 0x30, 0x02, 0x06, 0x00 });
+    try expectError(error.Proto, no_purpose.next());
 }
 
 /// Refers to each named declaration of T, so it compiles.

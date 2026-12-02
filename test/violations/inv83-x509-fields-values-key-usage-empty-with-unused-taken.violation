@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage of no bit that counts unused bits reads, which X.690
+  section 8.6.2.3 forbids.
+
+--- old
+    if (unused > 7 || (data_len == 0 && unused != 0)) {
+--- new
+    if (unused > 7) {

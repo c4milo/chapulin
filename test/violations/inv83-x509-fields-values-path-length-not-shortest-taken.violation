@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A pathLenConstraint with a leading zero byte that the value does not
+  need reads, so two encodings give one value.
+
+--- old
+    if (len > 1 && bytes[0] == 0x00 && (bytes[1] & 0x80) == 0) {
+        return 0;
+    }
+--- new

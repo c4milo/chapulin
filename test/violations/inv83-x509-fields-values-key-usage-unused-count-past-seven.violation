@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage whose first content byte counts more than 7 unused bits
+  reads.
+
+--- old
+    if (unused > 7 || (data_len == 0 && unused != 0)) {
+--- new
+    if (data_len == 0 && unused != 0) {
