@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: keyUsage's second and third bits print under each other's names.
+
+--- old
+    "Digital Signature", "Non Repudiation", "Key Encipherment",
+--- new
+    "Digital Signature", "Key Encipherment", "Non Repudiation",

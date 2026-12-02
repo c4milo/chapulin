@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An address of another length than 4 or 16 bytes prints as no text,
+  where OpenSSL names its length.
+
+--- old
+        int n = snprintf(text, sizeof text, "<invalid length=%zu>", address->len);
+--- new
+        int n = snprintf(text, sizeof text, "%s", "");

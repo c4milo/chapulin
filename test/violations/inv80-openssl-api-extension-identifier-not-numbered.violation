@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: Each extension's identifier reads as NID_undef, so a program finds no
+  extension by its number.
+
+--- old
+        e->object.nid = object_nid(extension.id.bytes, extension.id.len);
+--- new
+        e->object.nid = NID_undef;

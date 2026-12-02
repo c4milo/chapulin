@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An extension OpenSSL writes and the layer does not prints "<Not
+  Supported>" under X509V3_EXT_ERROR_UNKNOWN, a text OpenSSL never writes for
+  it.
+
+--- old
+    if (found == UNKNOWN) {
+--- new
+    if (found == UNKNOWN || found == NOT_HERE) {

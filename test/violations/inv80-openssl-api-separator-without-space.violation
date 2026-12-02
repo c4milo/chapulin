@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: Two items of a list print with a comma and no space, where OpenSSL
+  writes ", ".
+
+--- old
+        put_text(w, ", ");
+--- new
+        put_text(w, ",");

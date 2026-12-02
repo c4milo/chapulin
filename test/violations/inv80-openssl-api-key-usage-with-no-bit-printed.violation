@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: A keyUsage with no bit answers 1 with no text, where OpenSSL answers
+  0.
+
+--- old
+    if (bits == 0) {
+        return NO_VALUE;
+    }
+--- new

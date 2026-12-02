@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/objects.c
+catches: test/openssl-api-check.sh
+reason: OBJ_txt2nid takes a name in another case, where OpenSSL compares names
+  with their case.
+
+--- old
+        if (strcmp(object_rows[i].short_name, s) == 0 || strcmp(object_rows[i].long_name, s) == 0) {
+--- new
+        if (strcasecmp(object_rows[i].short_name, s) == 0 || strcasecmp(object_rows[i].long_name, s) == 0) {

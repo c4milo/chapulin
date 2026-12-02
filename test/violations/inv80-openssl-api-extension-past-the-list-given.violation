@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: X509_get_ext gives a pointer one past the list for the count as loc.
+
+--- old
+    if (x == NULL || loc < 0 || loc >= x->extension_count) {
+--- new
+    if (x == NULL || loc < 0 || loc > x->extension_count) {

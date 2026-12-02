@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An IPv6 address prints in lowercase hexadecimal, where OpenSSL writes
+  uppercase.
+
+--- old
+            snprintf(text, sizeof text, i == 0 ? "%X" : ":%X", (unsigned)(b[i] << 8 | b[i + 1]));
+--- new
+            snprintf(text, sizeof text, i == 0 ? "%x" : ":%x", (unsigned)(b[i] << 8 | b[i + 1]));

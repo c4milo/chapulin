@@ -6,8 +6,8 @@
 # writes every file, with `names` the three names_ files alone, with
 # `clients` the files of a server's clients alone, with `serials` the
 # five serial_ files alone, with `refused` the two files that the layer
-# refuses, with `text` the six text_ files alone, and with `dh` the four
-# dh_ files alone.
+# refuses, with `text` the six text_ files alone, with `dh` the four dh_
+# files alone, and with `extensions` the nine ext_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -69,6 +69,28 @@
 #   dh_x942_params.pem the X9.42 parameters of RFC 5114's group of 2048
 #                   bits with a subgroup of 224, whose label the layer
 #                   does not read
+#   ext_key.pem     the key of the seven ext_ certificates, each of which
+#                   signs itself
+#   ext_chain.pem   a subjectAltName of five names of four kinds,
+#                   basicConstraints, keyUsage and extendedKeyUsage, and an
+#                   extension of the type 1.2.3.4.5, which OpenSSL knows no
+#                   printer for
+#   ext_ca_chain.pem a subjectKeyIdentifier, basicConstraints with a
+#                   pathLenConstraint, keyUsage with its nine bits, and
+#                   extendedKeyUsage with eight purposes of three arcs
+#   ext_edge_chain.pem a 5-byte IP address and an empty DNS name, the
+#                   largest pathLenConstraint of 8 bytes, a keyUsage with
+#                   no bit and an empty extendedKeyUsage
+#   ext_unprinted_chain.pem a registeredID, a purpose the layer has no name
+#                   for, a pathLenConstraint of 2^64 and a keyUsage that is
+#                   not DER
+#   ext_nul_chain.pem a DNS name with a byte of 0
+#   ext_empty_chain.pem an empty subjectAltName
+#   ext_none_chain.pem no extension
+#   ext_bad_chain.pem ext_chain.pem with basicConstraints' critical flag
+#                   written as FALSE, which DER leaves out, so chapulin's
+#                   reader refuses its list of extensions. Its signature
+#                   does not verify, and no test verifies it
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -191,6 +213,52 @@ make_dh() {
     rm -f dh_second.pem
 }
 
+# The certificates test/openssl_api_extension_tests.h prints the
+# extensions of. Each signs itself: a server loads it as its own. Each
+# argument after the file is one -addext, and a value of DER: writes its
+# bytes as they are, as the edge cases need. No certificate has a key
+# identifier but the one ext_ca_chain.pem asks for.
+make_ext_leaf() { # $1: chain file, then the extensions
+    local out=$1 args=()
+    shift
+    printf '%s\n' "[req]" "distinguished_name = dn" "prompt = no" "[dn]" "CN = ext" > ext.cnf
+    for extension in "$@"; do
+        args+=(-addext "$extension")
+    done
+    "$OPENSSL" req -x509 -new -key ext_key.pem -config ext.cnf -days "$DAYS" \
+        -addext "authorityKeyIdentifier=none" "${args[@]}" -out "$out"
+    rm -f ext.cnf
+}
+
+make_extensions() {
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ext_key.pem
+    make_ext_leaf ext_chain.pem "subjectKeyIdentifier=none" \
+        "subjectAltName=DNS:a.example.test,IP:127.0.0.1,IP:2001:db8::1,email:x@example.test,URI:https://example.test/p" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature,keyEncipherment" \
+        "extendedKeyUsage=serverAuth,clientAuth" "1.2.3.4.5=ASN1:UTF8String:hello"
+    make_ext_leaf ext_ca_chain.pem "subjectKeyIdentifier=hash" "basicConstraints=critical,CA:TRUE,pathlen:3" \
+        "keyUsage=digitalSignature,nonRepudiation,keyEncipherment,dataEncipherment,keyAgreement,keyCertSign,cRLSign,encipherOnly,decipherOnly" \
+        "extendedKeyUsage=codeSigning,emailProtection,timeStamping,OCSPSigning,msCodeInd,msSGC,nsSGC,anyExtendedKeyUsage"
+    make_ext_leaf ext_edge_chain.pem "subjectKeyIdentifier=none" "2.5.29.17=DER:30:09:87:05:01:02:03:04:05:82:00" \
+        "2.5.29.19=DER:30:0d:01:01:ff:02:08:7f:ff:ff:ff:ff:ff:ff:ff" "2.5.29.15=DER:03:01:00" "2.5.29.37=DER:30:00"
+    make_ext_leaf ext_unprinted_chain.pem "subjectKeyIdentifier=none" "subjectAltName=RID:1.2.3.4" \
+        "extendedKeyUsage=1.2.3.4" "2.5.29.19=DER:30:0e:01:01:ff:02:09:01:00:00:00:00:00:00:00:00" \
+        "2.5.29.15=DER:03:02:00:80"
+    make_ext_leaf ext_nul_chain.pem "subjectKeyIdentifier=none" "2.5.29.17=DER:30:05:82:03:61:00:62"
+    make_ext_leaf ext_empty_chain.pem "subjectKeyIdentifier=none" "2.5.29.17=DER:30:00"
+    make_ext_leaf ext_none_chain.pem "subjectKeyIdentifier=none"
+    # basicConstraints' flag is the only BOOLEAN TRUE of ext_chain.pem.
+    "$OPENSSL" x509 -in ext_chain.pem -outform DER | python3 -c '
+import base64, sys, textwrap
+der = sys.stdin.buffer.read()
+assert der.count(b"\x06\x03\x55\x1d\x13\x01\x01\xff") == 1
+text = base64.b64encode(der.replace(b"\x06\x03\x55\x1d\x13\x01\x01\xff",
+                                    b"\x06\x03\x55\x1d\x13\x01\x01\x00")).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' > ext_bad_chain.pem
+}
+
 make_text() {
     "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out text_key.pem
     make_text_leaf utf8only text_chain.pem 'C = CO' 'O = "A, B+C"' '0.OU = "#hash"' \
@@ -242,6 +310,10 @@ if [ "${1:-}" = dh ]; then
     make_dh
     exit 0
 fi
+if [ "${1:-}" = extensions ]; then
+    make_extensions
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
@@ -254,5 +326,6 @@ make_serials
 make_refused
 make_text
 make_dh
+make_extensions
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

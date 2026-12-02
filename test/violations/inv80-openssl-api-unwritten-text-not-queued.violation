@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An extension that the layer does not write answers 0 with no error
+  queued, so the program logs an empty reason.
+
+--- old
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
+                 "OpenSSL prints this extension, and the layer writes no text of it");
+
+--- new

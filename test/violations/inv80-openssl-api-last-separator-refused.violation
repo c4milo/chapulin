@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/objects.c
+catches: test/openssl-api-check.sh
+reason: OBJ_txt2nid refuses numbers that end with one separator, which OpenSSL
+  reads.
+
+--- old
+    return *at == '\0' || (is_separator(*at) && at[1] == '\0');
+--- new
+    return *at == '\0';

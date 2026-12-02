@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An extension OpenSSL knows no printer for prints "<Not Supported>"
+  under X509V3_EXT_DEFAULT, where OpenSSL answers 0.
+
+--- old
+    if (rule == X509V3_EXT_DEFAULT) {
+        return 0;
+    }
+--- new

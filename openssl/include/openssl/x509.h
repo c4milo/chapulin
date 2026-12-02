@@ -24,6 +24,7 @@ extern "C" {
 #endif
 
 typedef struct X509_name_entry_st X509_NAME_ENTRY;
+typedef struct X509_extension_st X509_EXTENSION;
 
 // A stack of certificates, which SSL_get_peer_cert_chain gives
 // (openssl/ssl.h). The stack belongs to its connection: a program reads
@@ -172,6 +173,22 @@ void X509_NAME_free(X509_NAME *a);
 // first for a negative one, writes the place of the one it found to
 // *idx, or -1, and counts a second one as no fault.
 void *X509_get_ext_d2i(const X509 *x, int nid, int *crit, int *idx);
+
+// A certificate's extensions in their order (docs/openssl.md, "A
+// certificate's extensions"). An X509_EXTENSION belongs to its X509 and
+// lives as long as it.
+//  - X509_get_ext_count gives how many the certificate has, and 0 for
+//    NULL.
+//  - X509_get_ext gives the one at loc, 0 to the count less 1, or NULL.
+//  - X509_EXTENSION_get_object gives its identifier, whose number
+//    OBJ_obj2nid gives: NID_undef for one the layer has no row for.
+//  - X509_EXTENSION_get_critical gives 1 for a critical one, and 0
+//    otherwise.
+int X509_get_ext_count(const X509 *x);
+CH_OPENSSL_API_CONST X509_EXTENSION *X509_get_ext(const X509 *x, int loc);
+CH_OPENSSL_API_CONST ASN1_OBJECT *
+X509_EXTENSION_get_object(CH_OPENSSL_API_CONST X509_EXTENSION *ex);
+int X509_EXTENSION_get_critical(const X509_EXTENSION *ex);
 
 int X509_get_signature_nid(const X509 *x);
 int X509_get_signature_info(CH_OPENSSL_API_CONST X509 *x, int *mdnid, int *pknid, int *secbits,

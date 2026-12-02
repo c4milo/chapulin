@@ -21075,6 +21075,15 @@ does nothing more.
       a `CRYPTO_new_ex_data` that returns 0, which PostgreSQL's probe links, with the family
       built in curl's slice. docs/openssl.md, "A program's own pointers", says what the layer
       does: 31 indexes a class, no `dup_func`, and 256 bytes an object at its first pointer.
+    - **A certificate's extensions (ruled 2026-12-02).** PostgreSQL's `sslinfo` extension,
+      which its SSL suite installs, lists a certificate's extensions and writes each value
+      with `X509V3_EXT_print`. Camilo ruled that the layer has these calls now, and writes
+      the text of subjectAltName, basicConstraints, keyUsage and extendedKeyUsage. The
+      other way was to build them after libpq's client certificates. The layer parses no
+      byte that a peer sent, so the core reads the three values it had no reader for
+      (entry 256). Where OpenSSL writes a text that the layer does not, the call returns 0
+      with an error queued, and never writes a text that OpenSSL would not write.
+      docs/openssl.md, "A certificate's extensions", lists what it writes.
     - **Position-independent code (2026-12-02).** PostgreSQL's `libpq.so` links `libssl.a`, and
       a shared library takes position-independent code alone, so its first link failed. make
       now compiles the layer and a copy of the chapulin sources with `-fPIC`, and the packaged
@@ -21107,12 +21116,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      3,896 and 3,885 checks under a counting allocator, then the archive's names against each
+      4,072 and 4,061 checks under a counting allocator, then the archive's names against each
       list, and the deprecation marks in five compiles. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 144 mutants.
-      `test/openssl-api-check.sh` CAUGHT 143. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 168 mutants.
+      `test/openssl-api-check.sh` CAUGHT 167. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: An extendedKeyUsage prints without a purpose the layer has no name
+  for, and a program reads a shorter list than the certificate holds.
+
+--- old
+            return NOT_HERE; // OpenSSL writes its numbers, or a name the layer lacks
+--- new
+            continue; // OpenSSL writes its numbers, or a name the layer lacks
