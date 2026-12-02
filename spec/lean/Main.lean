@@ -114,6 +114,7 @@ def pemLabel? : String → Option (List UInt8)
   | "private_key" => some Spec.PemBlocks.labelPrivateKey
   | "ec_private_key" => some Spec.PemBlocks.labelEcPrivateKey
   | "ec_parameters" => some Spec.PemBlocks.labelEcParameters
+  | "x509_crl" => some Spec.PemBlocks.labelX509Crl
   | _ => none
 
 /-- Byte strings as hex joined by commas, `-` for an empty list. -/

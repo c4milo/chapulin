@@ -444,8 +444,9 @@ Spec.Pem.decode?      : (derMax : Nat) → ByteArray → Option ByteArray
 Spec.PemBlocks.decodeOne? : (label : List UInt8) → (textMax derMax : Nat) →
                         ByteArray → Option ByteArray
                         -- `pem_decode_one`: Spec.Pem.decode?'s grammar for
-                        -- any of the four labels pem.h names (CERTIFICATE,
-                        -- PRIVATE KEY, EC PRIVATE KEY, EC PARAMETERS) under
+                        -- any of the five labels pem.h names (CERTIFICATE,
+                        -- PRIVATE KEY, EC PRIVATE KEY, EC PARAMETERS,
+                        -- X509 CRL) under
                         -- the caller's two caps; decode?_eq_decodeOne? proves
                         -- it decode? on the CERTIFICATE label. Line op:
                         -- `pemone <label> <textMax> <derMax> <hex>` → `ok

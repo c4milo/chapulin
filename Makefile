@@ -6762,14 +6762,14 @@ DIFF_P521_SRCS := $(call host_srcs,$(P521_ECDH_SRCS) src/ct.c src/ct_wipe.c)
 bin/diff_p521: test/diff_p521_test.c $(DIFF_P521_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_p521_test.c $(DIFF_P521_SRCS)
-# The PEM arm holds pem.c's four labels, pem_blocks.c's two text rules,
+# The PEM arm holds pem.c's five labels, pem_blocks.c's two text rules,
 # x509_pem.c's readers and pem_files.c's three calls against
 # spec/lean/Spec/PemBlocks.lean and spec/lean/Spec/PemFiles.lean. It has
 # its own main, because the calls exist only in an object with a server
 # role and TRUST=webpki, and bin/diff compiles neither. It builds as such
 # a device object's sources (docs/decisions.md 131).
-DIFF_PEM_FILES_SRCS := $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) src/buf.c src/ct.c src/ct_wipe.c \
-                       src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c
+DIFF_PEM_FILES_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) src/buf.c src/ct.c src/ct_wipe.c \
+                       src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c $(WEBPKI_CERT_SRC) src/webpki_crl.c)
 bin/diff_pem_files: test/diff_pem_files_test.c $(DIFF_PEM_FILES_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(PEM_FILES_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_pem_files_test.c \
