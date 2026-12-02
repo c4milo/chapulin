@@ -276,6 +276,27 @@ expect pin-ecdsa "soterces nis" "$DIR/err3" \
 MSG='de nuevo'
 expect pin-ecdsa-resume "oveun ed" "$DIR/err3" ./bin/tlsclient_ecdsa 127.0.0.1 "$PORT2" "pin:$PUB" "@$DIR/ticket2"
 
+# --- A server that asks for a client certificate (RFC 9846 §4.4.2). The
+# pinned client holds none and answers with an empty Certificate before its
+# Finished (§4.5.1). With -verify the server asks and goes on without one,
+# so the echo runs. With -Verify it requires one and ends the handshake with
+# certificate_required (116), which the client reads at its first read. ---
+start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/cert.pem" -key "$DIR/key.pem" -verify 1 -rev
+MSG='sin certificado'
+expect pin-ecdsa-asked "odacifitrec nis" "$DIR/err_asked" \
+    ./bin/tlsclient_ecdsa 127.0.0.1 "$SRV_PORT" "pin:$PUB" -
+start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/cert.pem" -key "$DIR/key.pem" -Verify 1 -rev
+if printf '%s\n' "$MSG" | ./bin/tlsclient_ecdsa 127.0.0.1 "$SRV_PORT" "pin:$PUB" - \
+    > /dev/null 2> "$DIR/err_required"; then
+    echo "FAIL e2e pin-ecdsa-required: a server that requires a certificate took none"
+    exit 1
+fi
+grep -q "^alert received 116$" "$DIR/err_required" || {
+    echo "FAIL e2e pin-ecdsa-required: the client did not read certificate_required"
+    cat "$DIR/err_required"
+    exit 1
+}
+
 # --- This tree's server, with the same P-256 key and certificate: OpenSSL's
 # s_client, then this tree's own pinned client, each make a full handshake
 # and then resume the ticket the server issued. s_client prints "Reused"

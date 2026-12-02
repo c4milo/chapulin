@@ -16,6 +16,15 @@
 // chain up to the pinned CA key in a CA-mode build. Returns CH_OK, or
 // an error with h->alert set.
 //
+// A CertificateRequest may come first (RFC 9846 §4.4.2). The call checks
+// it with hsp_parse_certificate_request, adds it to the transcript, sets
+// h->certificate_requested and reads the Certificate after it. A second
+// request is CH_EPROTO with unexpected_message. Under the two
+// non-blocking transports a request is a call of its own: the call
+// returns CH_OK once it has taken the request, with
+// h->certificate_requested newly set, and the driver calls again for
+// the Certificate.
+//
 // Under CH_TRANSPORT_QUIC_NONBLOCKING it stops one message earlier. It reads the
 // Certificate, verifies the chain the trust mode asks for, adds the raw
 // message to the transcript and returns CH_OK there, with h->leaf
@@ -63,6 +72,22 @@ int hsa_server_auth(handshake_state *h);
 // nothing more, and the caller turns the error into quic_fail.
 int hsa_read_certificate_verify(handshake_state *h);
 #endif
+
+// The length of the empty Certificate: the handshake header, one byte of
+// certificate_request_context length and three of certificate_list length.
+#define HSA_EMPTY_CERTIFICATE_LEN 8
+
+// Writes the Certificate this client answers a CertificateRequest with:
+// an empty certificate_request_context, which echoes the request's, and
+// an empty certificate_list, because this client has no certificate to
+// send (RFC 9846 §4.5.1). It adds the message to the transcript and
+// returns HSA_EMPTY_CERTIFICATE_LEN. hsf_complete calls it after it
+// derives the application traffic secrets and before it computes the
+// Finished, which covers the message (§4.5).
+//
+// Requires h->certificate_requested and HSA_EMPTY_CERTIFICATE_LEN
+// writable bytes at out. Cannot fail.
+size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CERTIFICATE_LEN]);
 
 // Writes to out the digest a server's CertificateVerify signs (RFC 9846
 // §4.5.2): the hash of 64 bytes of 0x20, the context string "TLS 1.3,

@@ -4,10 +4,11 @@ RFC text as an executable oracle. The model tracks only the order of
 server-to-client messages after the ClientHello; each message body is
 assumed valid (a valid ServerHello selects our profile, a Finished
 carries a good MAC, and so on — body checks are the other modules'
-job). Fixed profile: at most one HelloRetryRequest round, no client
-certificate, and two auth modes — PSK, where the server sends no
-certificate flight, and a pinned server key, where Certificate,
-CertificateVerify, and Finished are mandatory in that order.
+job). Fixed profile: at most one HelloRetryRequest round, at most one
+CertificateRequest, which the client answers with an empty Certificate,
+and two auth modes — PSK, where the server sends no certificate flight,
+and a pinned server key, where Certificate, CertificateVerify, and
+Finished are mandatory in that order.
 -/
 namespace Spec.Handshake
 
@@ -38,7 +39,8 @@ inductive Msg
   | encryptedExtensions
   /-- Certificate: the server certificate flight. Line-protocol letter C. -/
   | certificate
-  /-- CertificateRequest: this client offers none and fails closed. Line-protocol letter R. -/
+  /-- CertificateRequest: the server asks for a client certificate, which this client answers
+  with an empty Certificate (§4.5.1). Line-protocol letter R. -/
   | certificateRequest
   /-- CertificateVerify: the server's signature over the transcript. Line-protocol letter V. -/
   | certificateVerify
@@ -68,8 +70,10 @@ inductive State
   | retried
   /-- ServerHello taken; expect EncryptedExtensions. -/
   | gotSH
-  /-- Pinned only: expect Certificate. -/
+  /-- Pinned only: expect Certificate, or the CertificateRequest before it. -/
   | awaitCert
+  /-- Pinned only: CertificateRequest taken; expect Certificate. -/
+  | requested
   /-- Certificate taken; expect CertificateVerify. -/
   | awaitCV
   /-- Expect Finished. -/
@@ -82,10 +86,10 @@ inductive State
 /--
 Feed one message to the client. `none` means the client does not take
 the message. For a handshake message out of the §4 order, a
-certificate-flight message under PSK (§2.2), a CertificateRequest (the
-client offers no certificate and fails closed instead of answering
-§4.5.1 with an empty Certificate), and post-handshake traffic before the
-handshake completes (§4.7.1, §4.7.3, §5.1), that is a fatal error. For
+certificate-flight message under PSK (§2.2), a CertificateRequest
+anywhere but before the Certificate of a certificate flight (§4.4.2),
+and post-handshake traffic before the handshake completes (§4.7.1,
+§4.7.3, §5.1), that is a fatal error. For
 anything after close_notify it is §6.1's rule that data after a closure
 alert is ignored: the client reads nothing more, so it never takes the
 message.
@@ -103,7 +107,13 @@ def step (mode : Mode) : State → Msg → Option State
   -- is next; §4.5.1 puts Certificate next in pinned mode.
   | .gotSH, .encryptedExtensions =>
     some (match mode with | .psk => .awaitFin | .pinned => .awaitCert)
+  -- §4.4.2: a server that authenticates with a certificate may ask for
+  -- one after EncryptedExtensions, once, before its Certificate. A server
+  -- that authenticates with a PSK MUST NOT, so the PSK arm has no such
+  -- state.
+  | .awaitCert, .certificateRequest => some .requested
   | .awaitCert, .certificate => some .awaitCV
+  | .requested, .certificate => some .awaitCV
   -- §4.5.2: CertificateVerify comes immediately after Certificate.
   | .awaitCV, .certificateVerify => some .awaitFin
   -- §4.5.3: Finished ends the server's flight; §4.5.3 also requires it
@@ -232,9 +242,10 @@ theorem finished_mem_of_accepts (mode : Mode) (msgs : List Msg)
 /-- Under PSK the certificate-flight states are unreachable, so a
 successful step never consumes a Certificate (RFC 9846 §2.2). -/
 private theorem step_psk_no_cert (s s' : State) (m : Msg)
-    (hs : s ≠ State.awaitCert ∧ s ≠ State.awaitCV)
+    (hs : s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested)
     (h : step Mode.psk s m = some s') :
-    (s' ≠ State.awaitCert ∧ s' ≠ State.awaitCV) ∧ m ≠ Msg.certificate := by
+    (s' ≠ State.awaitCert ∧ s' ≠ State.awaitCV ∧ s' ≠ State.requested) ∧
+      m ≠ Msg.certificate := by
   cases s <;> cases m <;> simp [step] at h <;> cases h <;> simp_all
 
 /-- PSK-mode error-free traces never contain Certificate (§2.2: the
@@ -243,7 +254,7 @@ PSK). Stated over any successful fold, so it covers accepting traces
 and every prefix of them. -/
 private theorem foldlM_psk_no_cert :
     ∀ (msgs : List Msg) (s t : State),
-      (s ≠ State.awaitCert ∧ s ≠ State.awaitCV) →
+      (s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested) →
       msgs.foldlM (step Mode.psk) s = some t →
       Msg.certificate ∉ msgs := by
   intro msgs
@@ -425,9 +436,10 @@ theorem no_post_handshake_before_finished (mode : Mode) (msgs : List Msg)
 /-- Under PSK the certificate-flight states are unreachable, so a
 successful step never consumes a CertificateVerify (RFC 9846 §2.2). -/
 private theorem step_psk_no_cv (s s' : State) (m : Msg)
-    (hs : s ≠ State.awaitCert ∧ s ≠ State.awaitCV)
+    (hs : s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested)
     (h : step Mode.psk s m = some s') :
-    (s' ≠ State.awaitCert ∧ s' ≠ State.awaitCV) ∧ m ≠ Msg.certificateVerify := by
+    (s' ≠ State.awaitCert ∧ s' ≠ State.awaitCV ∧ s' ≠ State.requested) ∧
+      m ≠ Msg.certificateVerify := by
   cases s <;> cases m <;> simp [step] at h <;> cases h <;> simp_all
 
 /-- PSK-mode error-free traces never contain CertificateVerify (§2.2:
@@ -436,7 +448,7 @@ PSK). Stated over any successful fold, so it covers accepting traces
 and every prefix of them. -/
 private theorem foldlM_psk_no_cv :
     ∀ (msgs : List Msg) (s t : State),
-      (s ≠ State.awaitCert ∧ s ≠ State.awaitCV) →
+      (s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested) →
       msgs.foldlM (step Mode.psk) s = some t →
       Msg.certificateVerify ∉ msgs := by
   intro msgs
@@ -460,27 +472,108 @@ theorem psk_no_certificateVerify (msgs : List Msg) (h : accepts .psk msgs = true
   obtain ⟨t, hfold, _⟩ := (accepts_iff .psk msgs).mp h
   exact foldlM_psk_no_cv msgs .start t (by simp) hfold
 
-/-- CertificateRequests consumed so far. `step` rejects that message in
-every state, so this stays 0 in every reachable state. -/
-private def certReqSeen : State → Nat
-  | _ => 0
+/-- 0 CertificateRequests consumed before the client may take one, at
+most 1 anywhere after. -/
+private def certReqBound : State → Nat
+  | .start | .retried | .gotSH | .awaitCert => 0
+  | _ => 1
 
-private theorem step_certReqSeen (mode : Mode) (s s' : State) (m : Msg)
+private theorem step_certReqBound (mode : Mode) (s s' : State) (m : Msg)
     (h : step mode s m = some s') :
-    certReqSeen s' = certReqSeen s + (if m = Msg.certificateRequest then 1 else 0) := by
+    certReqBound s + (if m = Msg.certificateRequest then 1 else 0) ≤ certReqBound s' := by
   cases mode <;> cases s <;> cases m <;> simp [step] at h <;> cases h <;>
-    simp [certReqSeen]
+    simp [certReqBound]
 
-/-- No accepting trace contains a CertificateRequest (RFC 9846 §4.4.2).
-The client offers no certificate, so it fails closed instead of
-answering with an empty Certificate: `step` returns `none` for
-CertificateRequest in every state and both modes. -/
-theorem no_certificateRequest_of_accepts (mode : Mode) (msgs : List Msg)
-    (h : accepts mode msgs = true) : msgs.count .certificateRequest = 0 := by
+/-- No accepting trace contains two CertificateRequests (RFC 9846 §4.4.2:
+the request comes once, before the server's Certificate). -/
+theorem certificateRequest_at_most_one (mode : Mode) (msgs : List Msg)
+    (h : accepts mode msgs = true) : msgs.count .certificateRequest ≤ 1 := by
   obtain ⟨t, hfold, ht⟩ := (accepts_iff mode msgs).mp h
-  have := foldlM_count mode certReqSeen .certificateRequest (step_certReqSeen mode)
+  have := foldlM_count_le mode certReqBound .certificateRequest (step_certReqBound mode)
     msgs .start t hfold
-  rcases ht with rfl | rfl <;> (simp [certReqSeen] at this; omega)
+  rcases ht with rfl | rfl <;> (simp [certReqBound] at this; omega)
+
+/-- Under PSK the certificate-flight states are unreachable, so a
+successful step never consumes a CertificateRequest (RFC 9846 §4.4.2: a
+server that authenticates with a PSK MUST NOT send one). -/
+private theorem step_psk_no_certReq (s s' : State) (m : Msg)
+    (hs : s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested)
+    (h : step Mode.psk s m = some s') :
+    (s' ≠ State.awaitCert ∧ s' ≠ State.awaitCV ∧ s' ≠ State.requested) ∧
+      m ≠ Msg.certificateRequest := by
+  cases s <;> cases m <;> simp [step] at h <;> cases h <;> simp_all
+
+private theorem foldlM_psk_no_certReq :
+    ∀ (msgs : List Msg) (s t : State),
+      (s ≠ State.awaitCert ∧ s ≠ State.awaitCV ∧ s ≠ State.requested) →
+      msgs.foldlM (step Mode.psk) s = some t →
+      Msg.certificateRequest ∉ msgs := by
+  intro msgs
+  induction msgs with
+  | nil => simp
+  | cons x xs ih =>
+    intro s t hs h
+    simp only [List.foldlM_cons] at h
+    cases h_head_step : step Mode.psk s x with
+    | none => rw [h_head_step] at h; simp at h
+    | some s1 =>
+      rw [h_head_step] at h
+      simp at h
+      have ⟨hs1, hxc⟩ := step_psk_no_certReq s s1 x hs h_head_step
+      simp only [List.mem_cons, not_or]
+      exact ⟨fun he => hxc he.symm, ih s1 t hs1 h⟩
+
+/-- PSK-mode accepting traces never contain a CertificateRequest. -/
+theorem psk_no_certificateRequest (msgs : List Msg) (h : accepts .psk msgs = true) :
+    Msg.certificateRequest ∉ msgs := by
+  obtain ⟨t, hfold, _⟩ := (accepts_iff .psk msgs).mp h
+  exact foldlM_psk_no_certReq msgs .start t (by simp) hfold
+
+/-- A step from a state past the Certificate takes no CertificateRequest,
+and lands past the Certificate again. -/
+private theorem step_no_certReq_after_cert (mode : Mode) (s s' : State) (m : Msg)
+    (hs : certSeen s = 1) (h : step mode s m = some s') :
+    certSeen s' = 1 ∧ m ≠ Msg.certificateRequest := by
+  cases mode <;> cases s <;> cases m <;> simp [step] at h <;> cases h <;>
+    simp_all [certSeen]
+
+private theorem foldlM_no_certReq_after_cert (mode : Mode) :
+    ∀ (msgs : List Msg) (s t : State), certSeen s = 1 →
+      msgs.foldlM (step mode) s = some t → Msg.certificateRequest ∉ msgs := by
+  intro msgs
+  induction msgs with
+  | nil => simp
+  | cons x xs ih =>
+    intro s t hs h
+    simp only [List.foldlM_cons] at h
+    cases h_head_step : step mode s x with
+    | none => rw [h_head_step] at h; simp at h
+    | some s1 =>
+      rw [h_head_step] at h
+      simp at h
+      have ⟨hs1, hxc⟩ := step_no_certReq_after_cert mode s s1 x hs h_head_step
+      simp only [List.mem_cons, not_or]
+      exact ⟨fun he => hxc he.symm, ih s1 t hs1 h⟩
+
+/--
+The CertificateRequest comes before the Certificate (RFC 9846 §4.4.2): in
+a pinned-mode accepting trace, no CertificateRequest follows a prefix
+that contains the Certificate.
+-/
+theorem pinned_certificateRequest_before_certificate (msgs : List Msg)
+    (h : accepts .pinned msgs = true) (l r : List Msg) (hsplit : msgs = l ++ r)
+    (hcert : Msg.certificate ∈ l) : Msg.certificateRequest ∉ r := by
+  obtain ⟨t, hfold, _⟩ := (accepts_iff .pinned msgs).mp h
+  rw [hsplit, List.foldlM_append] at hfold
+  cases hs : l.foldlM (step .pinned) State.start with
+  | none => rw [hs] at hfold; simp at hfold
+  | some s =>
+    rw [hs] at hfold
+    have hc := foldlM_count .pinned certSeen .certificate step_certSeen l .start s hs
+    have hpos : 0 < l.count Msg.certificate := List.count_pos_iff.mpr hcert
+    have hseen : certSeen s = 1 := by
+      cases s <;> simp [certSeen] at hc ⊢ <;> omega
+    exact foldlM_no_certReq_after_cert .pinned r s t hseen hfold
 
 /-- 1 once EncryptedExtensions was taken, else 0. -/
 private def eeSeen : State → Nat
@@ -607,11 +700,11 @@ theorem connected_stable (mode : Mode) (post : List Msg)
 
 /-- Longest flight, in messages, that reaches `connected`: four under
 PSK (HelloRetryRequest, ServerHello, EncryptedExtensions, Finished) and
-six under a pinned key, which adds Certificate and CertificateVerify
-(RFC 9846 §2.2, §4.2.4, §4.5). -/
+seven under a pinned key, which adds CertificateRequest, Certificate and
+CertificateVerify (RFC 9846 §2.2, §4.2.4, §4.4.2, §4.5). -/
 def flightBound : Mode → Nat
   | .psk => 4
-  | .pinned => 6
+  | .pinned => 7
 
 /-- Messages taken to arrive at a state, at most. `start` is the
 fresh-ClientHello state, so it costs nothing; each further state costs
@@ -620,16 +713,18 @@ private def flightRank : Mode → State → Nat
   | _, .start => 0
   | _, .retried => 1
   | _, .gotSH => 2
-  | .psk, .awaitCert => 1
+  | .psk, .awaitCert => 0
+  | .psk, .requested => 1
   | .psk, .awaitCV => 2
   | .psk, .awaitFin => 3
   | .psk, .connected => 4
   | .psk, .closed => 5
   | .pinned, .awaitCert => 3
-  | .pinned, .awaitCV => 4
-  | .pinned, .awaitFin => 5
-  | .pinned, .connected => 6
-  | .pinned, .closed => 7
+  | .pinned, .requested => 4
+  | .pinned, .awaitCV => 5
+  | .pinned, .awaitFin => 6
+  | .pinned, .connected => 7
+  | .pinned, .closed => 8
 
 /-- Every step before the handshake completes costs at least one rank,
 so the rank counts the messages spent so far. The `connected` state is
@@ -836,9 +931,15 @@ def selftest (_ : Unit) : Bool :=
     -- §2.2: under PSK the server MUST NOT send the certificate flight.
     (.psk, "SECVF", false),
     (.psk, "SEVF", false),
-    -- §4.4.2: the client offers no certificate; the profile treats a
-    -- CertificateRequest as fatal.
-    (.pinned, "SERCVF", false),
+    -- §4.4.2: a server that authenticates with a certificate may ask for
+    -- one, once, after EncryptedExtensions and before its Certificate.
+    (.pinned, "SERCVF", true),
+    (.pinned, "HSERCVFNKAL", true),
+    (.pinned, "SERRCVF", false),
+    (.pinned, "SECRVF", false),
+    (.pinned, "SRECVF", false),
+    -- §4.4.2: a server that authenticates with a PSK MUST NOT ask.
+    (.psk, "SERF", false),
     -- §4.2.4: a second HelloRetryRequest aborts with unexpected_message.
     (.psk, "HHSEF", false),
     (.pinned, "HHSECVF", false),

@@ -1,16 +1,13 @@
-// Proves: ch_handshake — record reading, cross-record reassembly,
-// HRR restart, and the run() state machine — is
-// memory-safe and UB-free against ANY record stream a peer can send, at a
-// 96-byte receive buffer (every reassembly and compaction state is
-// reachable at that size; larger buffers only repeat the middle).
+// Proves: ch_handshake — record reading, cross-record reassembly, HRR restart, and the run() state
+// machine — is memory-safe and UB-free against ANY record stream a peer can send, at a 96-byte
+// receive buffer (every reassembly and compaction state is reachable at that size; larger buffers
+// only repeat the middle).
 //
-// Layered proof: io, record protection, the key schedule, hashing,
-// x25519, and the two message parsers are stubs asserting their proven
-// contracts and havocing results — the parsers are proven concrete in
-// handshake_parser_harness and eeparse_harness, so dragging their real bodies
-// into this formula only grows it (measured: past CI's whole budget).
-// The object under proof is the driver's own arithmetic and state.
-// buf.c and ct.c are real.
+// Layered proof: io, record protection, the key schedule, hashing, x25519, and the two message
+// parsers are stubs asserting their proven contracts and havocing results — the parsers are proven
+// concrete in handshake_parser_harness and eeparse_harness, so dragging their real bodies into this
+// formula only grows it (measured: past CI's whole budget). The object under proof is the driver's
+// own arithmetic and state. buf.c and ct.c are real.
 #define CH_PROOF_STUB_SHA256
 #include "harness.h"
 
@@ -27,16 +24,13 @@
 #include "session.h"
 #include "x25519.h"
 
-// The record reader's fills get a loop of their own, bounded by the
-// receive buffer, for the reason handshake_record_harness.c gives its
-// stubs one: harness.h's fill_nondet is one static function whose single
-// --unwindset bound every call site shares, and the ClientHello stub
-// below needs that bound at 618. Both lengths the reader's stubs fill
-// reach them as symbolic values -- len by construction, and
-// t->cfg.buf_len too, as measured: on the shared loop these fills
-// unrolled to 618 guarded stores each, and symbolic execution took six
-// times as long and 3.5 times the memory as on this loop
-// (https://github.com/c4milo/chapulin/issues/140).
+// The record reader's fills get a loop of their own, bounded by the receive buffer, for the reason
+// handshake_record_harness.c gives its stubs one: harness.h's fill_nondet is one static function
+// whose single --unwindset bound every call site shares, and the ClientHello stub below needs that
+// bound at 618. Both lengths the reader's stubs fill reach them as symbolic values -- len by
+// construction, and t->cfg.buf_len too, as measured: on the shared loop these fills unrolled to 618
+// guarded stores each, and symbolic execution took six times as long and 3.5 times the memory as on
+// this loop (https://github.com/c4milo/chapulin/issues/140).
 static void fill_buf_nondet(uint8_t *p, size_t n) {
     for (size_t i = 0; i < n; i++) {
         p[i] = nondet_u8();
@@ -249,6 +243,15 @@ int hsp_parse_encrypted_exts(const uint8_t *body, size_t n, uint16_t *peer_limit
     __CPROVER_assert(__CPROVER_w_ok(peer_limit, sizeof *peer_limit), "ee: limit writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "ee: alert writable");
     *peer_limit = (uint16_t)nondet_size_t();
+    fill_nondet(alert, sizeof *alert);
+    return (nondet_u8() & 1) ? CH_OK : CH_EPROTO;
+}
+
+// A CertificateRequest leaves nothing but the transcript, so the stub's contract is the body it
+// reads and the alert it may write. certrequest_harness.c proves the real parser.
+int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert) {
+    __CPROVER_assert(n == 0 || __CPROVER_r_ok(body, n), "cr: body readable");
+    __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "cr: alert writable");
     fill_nondet(alert, sizeof *alert);
     return (nondet_u8() & 1) ? CH_OK : CH_EPROTO;
 }

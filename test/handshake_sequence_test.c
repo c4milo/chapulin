@@ -89,13 +89,17 @@ int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const u
 #define ALPHABET "SHECRVFNKAL"
 #define ALPHA_N 11
 // The messages a flight can hold: everything the client may take before
-// it connects. Spec.Handshake.accepts_decompose bounds a flight at six
-// messages, so enumerating these to depth 6 covers every flight the
-// model admits — the full alphabet at depth 5 cannot, since HSECVF is
-// six long.
-#define FLIGHT_ALPHABET "SHECVF"
-#define FLIGHT_N 6
-#define FLIGHT_DEPTH 6
+// it connects. Spec.Handshake.accepts_decompose bounds a flight at seven
+// messages under a pinned key, so enumerating these to depth 7 covers
+// every flight the model admits — the full alphabet at depth 5 cannot,
+// since HSERCVF is seven long. A PSK flight is at most four messages,
+// which the full alphabet covers; its run goes to depth 6, as it did
+// before the request joined the flight, and costs a seventh of the
+// pinned one.
+#define FLIGHT_ALPHABET "SHECRVF"
+#define FLIGHT_N 7
+#define FLIGHT_DEPTH_PINNED 7
+#define FLIGHT_DEPTH_PSK 6
 #define DEPTH_MAX 8
 
 // The client's receive buffer. ch_connect refuses a buffer under
@@ -298,12 +302,12 @@ static void run_all(int depth, int psk) {
     run_alphabet(ALPHABET, ALPHA_N, depth, psk);
 }
 
-// Every flight of each length 0..FLIGHT_DEPTH, one mode. Dropping the
+// Every flight of each length up to the mode's depth. Dropping the
 // four post-handshake letters shrinks the space far more than the extra
 // depth grows it, so this costs less than the full sweep and reaches
 // flights the full sweep never does.
 static void run_flights(int psk) {
-    run_alphabet(FLIGHT_ALPHABET, FLIGHT_N, FLIGHT_DEPTH, psk);
+    run_alphabet(FLIGHT_ALPHABET, FLIGHT_N, psk ? FLIGHT_DEPTH_PSK : FLIGHT_DEPTH_PINNED, psk);
 }
 
 // Checks this process's shard of the enumeration against the spec and
@@ -333,9 +337,9 @@ static void run_enumeration(int depth) {
     } else {
         (void)printf("handshake_sequence_test: %ld sequences", comparisons);
     }
-    (void)printf(" (all %d letters to depth %d, the %d handshake letters to depth %d, both modes)"
-                 " in %.1f s, C == spec\n",
-                 ALPHA_N, depth, FLIGHT_N, FLIGHT_DEPTH, secs);
+    (void)printf(" (all %d letters to depth %d in both modes, the %d handshake letters to depth"
+                 " %d pinned and %d PSK) in %.1f s, C == spec\n",
+                 ALPHA_N, depth, FLIGHT_N, FLIGHT_DEPTH_PINNED, FLIGHT_DEPTH_PSK, secs);
 }
 
 int main(int argc, char **argv) {
@@ -440,7 +444,9 @@ int main(int argc, char **argv) {
         {MUT_REC_HUGE,   "SEFA",  1, ALERT_RECORD_OVERFLOW   },
         {MUT_NONE,       "SECF",  0, ALERT_UNEXPECTED_MESSAGE}, // CV skipped
         {MUT_NONE,       "SEC",   1, ALERT_HANDSHAKE_FAILURE }, // cert under PSK
-        {MUT_NONE,       "SER",   0, ALERT_HANDSHAKE_FAILURE }, // CertificateRequest
+        {MUT_NONE,       "SERR",  0, ALERT_UNEXPECTED_MESSAGE}, // second CertificateRequest
+        {MUT_NONE,       "SECR",  0, ALERT_UNEXPECTED_MESSAGE}, // request after Certificate
+        {MUT_NONE,       "SER",   1, ALERT_HANDSHAKE_FAILURE }, // request under PSK
         {MUT_NONE,       "SS",    1, ALERT_UNEXPECTED_MESSAGE}, // second ServerHello
         {MUT_NONE,       "HH",    1, ALERT_UNEXPECTED_MESSAGE}, // repeated HRR
     };

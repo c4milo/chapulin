@@ -1666,9 +1666,11 @@ Spec.Handshake, over every accepting trace (both modes unless noted):
   count_serverHello_of_accepts    exactly one ServerHello, HRR path included (§4.2.3)
   count_encryptedExtensions_of_accepts
                                   exactly one EncryptedExtensions (§4.4.1)
-  no_certificateRequest_of_accepts
-                                  none: the client offers no certificate and fails
-                                  closed rather than answer §4.4.2 with an empty one
+  certificateRequest_at_most_one  at most one CertificateRequest (§4.4.2)
+  psk_no_certificateRequest       PSK: no CertificateRequest (§4.4.2)
+  pinned_certificateRequest_before_certificate
+                                  pinned: no CertificateRequest after a prefix that
+                                  holds the Certificate (§4.4.2)
   psk_no_certificateVerify        PSK: no CertificateVerify either (§2.2)
   no_post_handshake_before_finished
                                   every prefix holding a NewSessionTicket, KeyUpdate or
@@ -1680,7 +1682,7 @@ Spec.Handshake, over every accepting trace (both modes unless noted):
                                   connected, so acceptance does not depend on how many
                                   arrive (§4.7.1, §4.7.3, §5.1)
   accepts_decompose               every accepting trace is a flight of at most
-                                  `flightBound mode` messages (4 under PSK, 6 under
+                                  `flightBound mode` messages (4 under PSK, 7 under
                                   pinned) reaching `connected`, then post-handshake
                                   messages, then an optional single close_notify —
                                   so the flight decides acceptance and everything

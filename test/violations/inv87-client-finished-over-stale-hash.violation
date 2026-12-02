@@ -1,0 +1,12 @@
+invariant: INV-87
+file: src/handshake_flight.c
+catches: quic_loop_webpki
+reason: The client Finished takes the transcript hash from before this
+  client's Certificate. RFC 9846 section 4.5 has the Finished cover the
+  Certificate, so the server's check of the MAC fails.
+
+--- old
+        n = hsa_write_empty_certificate(h, out);
+        (void)hsr_transcript_hash(h, hash_len, hash);
+--- new
+        n = hsa_write_empty_certificate(h, out);

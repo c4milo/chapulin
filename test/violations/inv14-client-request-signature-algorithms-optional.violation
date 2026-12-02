@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/handshake_parser.c
+catches: handshake_strict_test
+reason: The parser takes a CertificateRequest with no signature_algorithms,
+  which RFC 9846 section 4.4.2 requires; the strict test's rows require
+  missing_extension.
+
+--- old
+    if (signature_algorithms == NULL) {
+--- new
+    if (signature_algorithms == NULL && signature_algorithms_len > 0) {

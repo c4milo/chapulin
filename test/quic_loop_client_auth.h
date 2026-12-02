@@ -3,8 +3,8 @@
 // and CRYPTO sink it uses, after test/quic_loop_webpki.h.
 //
 // This tree's client presents no certificate yet, so two clients run
-// here. The first is the real one, which refuses the request: its case
-// ends where the server waits for a Certificate. The second is scripted.
+// here. The first is the real one, which answers the request with an
+// empty Certificate (RFC 9846 §4.5.1). The second is scripted.
 // A QUIC stack hands the server each handshake message as plain CRYPTO
 // bytes, so the script needs no record key. It builds the client's
 // Certificate over the r2 corpus chain, signs the CertificateVerify with
@@ -157,20 +157,72 @@ static void test_quic_client_presents(uint8_t mode) {
     CHECK(from_server.len[CH_LEVEL_APPLICATION] == 0);
 }
 
+// A second CertificateRequest where the server's Certificate belongs. The
+// server's Handshake bytes are its messages in the clear (RFC 9001
+// §4.1.3), so the test copies the request it finds after the
+// EncryptedExtensions over the Certificate that follows it, and hands the
+// client that flight. The client takes one request and refuses the second
+// with unexpected_message. A client that took the second would read the
+// CertificateVerify next with no Certificate behind it. Only the
+// non-blocking drivers can meet this: the blocking one reads a Certificate
+// after a request.
+static void test_quic_second_request(void) {
+    static uint8_t flight[sizeof from_server.bytes[0]];
+    ch_cfg scfg;
+    ch_cfg ccfg;
+    asking_server(&scfg, CH_CLIENT_AUTH_OPTIONAL);
+    webpki_client(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
+    const uint8_t *hs = from_server.bytes[CH_LEVEL_HANDSHAKE];
+    int opened = open_handshake(&ccfg, &scfg);
+    size_t hs_len = from_server.len[CH_LEVEL_HANDSHAKE];
+    size_t ee_len = hs_len > 4 ? 4 + ((size_t)hs[1] << 16 | (size_t)hs[2] << 8 | hs[3]) : hs_len;
+    size_t cr_len =
+        ee_len + 4 < hs_len
+            ? 4 + ((size_t)hs[ee_len + 1] << 16 | (size_t)hs[ee_len + 2] << 8 | hs[ee_len + 3])
+            : 0;
+    int found = opened && hs[0] == HS_ENCRYPTED_EXTENSIONS && cr_len > 0 &&
+                hs[ee_len] == HS_CERTIFICATE_REQUEST && hs_len + cr_len <= sizeof flight;
+    CHECK(found);
+    if (!found) {
+        return;
+    }
+    // The Certificate after the request, which the copy replaces.
+    size_t cert_at = ee_len + cr_len;
+    size_t cert_len =
+        4 + ((size_t)hs[cert_at + 1] << 16 | (size_t)hs[cert_at + 2] << 8 | hs[cert_at + 3]);
+    CHECK(hs[cert_at] == HS_CERTIFICATE && cert_at + cert_len <= hs_len);
+    memcpy(flight, hs, cert_at);
+    memcpy(flight + cert_at, hs + ee_len, cr_len);
+    memcpy(flight + cert_at + cr_len, hs + cert_at + cert_len, hs_len - cert_at - cert_len);
+    size_t flight_len = hs_len - cert_len + cr_len;
+    CHECK(ch_quic_crypto_in(quic_public(&client), CH_LEVEL_INITIAL,
+                            from_server.bytes[CH_LEVEL_INITIAL],
+                            from_server.len[CH_LEVEL_INITIAL]) == CH_OK);
+    CHECK(ch_quic_crypto_in(quic_public(&client), CH_LEVEL_HANDSHAKE, flight, flight_len) ==
+          CH_EPROTO);
+    CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + ALERT_UNEXPECTED_MESSAGE);
+}
+
 static void test_quic_client_auth(void) {
     ch_cfg scfg;
     ch_cfg ccfg;
     ch_client_auth_info who;
 
-    // The real client refuses the request, and the server waits for a
-    // Certificate that does not come.
+    // The real client has no certificate and answers the request with an
+    // empty Certificate before its Finished. A server that requires one
+    // ends the connection with certificate_required (RFC 9846 §4.5.1).
     asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     webpki_client(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
     CHECK(!run_quic(&ccfg, &scfg));
-    CHECK(server.step == SQ_STEP_AWAIT_CLIENT_CERTIFICATE);
-    CHECK(ch_quic_state(quic_public(&client)) == CH_ST_FAILED);
-    CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + ALERT_HANDSHAKE_FAILURE);
-    CHECK(ch_quic_state(quic_public(&server)) != CH_ST_CONNECTED);
+    CHECK(ch_quic_state(quic_public(&client)) == CH_ST_CONNECTED);
+    check_server_refused(ALERT_CERTIFICATE_REQUIRED);
+    // One that does not require it completes, reports no client, and
+    // issues its ticket, which the client takes.
+    asking_server(&scfg, CH_CLIENT_AUTH_OPTIONAL);
+    CHECK(run_quic(&ccfg, &scfg));
+    CHECK(ch_client_auth(ch_quic_tls(quic_public(&server)), &who) == CH_EINVAL);
+    take_ticket();
+    test_quic_second_request();
 
     test_quic_client_presents(CH_CLIENT_AUTH_REQUIRED);
     test_quic_client_presents(CH_CLIENT_AUTH_OPTIONAL);

@@ -490,8 +490,10 @@ X509 *client = SSL_get1_peer_certificate(ssl);
   `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` it resumes none. So each connection of such a client
   verifies the certificate anew, an expiry date included. OpenSSL resumes a session with the
   client's certificate in it and runs no new check.
-- **A client of the layer** presents no certificate yet. It ends a handshake that asks for
-  one with handshake_failure, under either mode.
+- **A client of the layer** presents no certificate yet. It answers a server that asks for
+  one with an empty Certificate (RFC 9846 §4.5.1, decision 257). A server that requires a
+  certificate then ends the handshake with certificate_required, and one that does not
+  connects the client.
 
 The checks: `test/openssl_api_client_auth_tests.h` holds the settings, the request and the
 ticket rules in one process, and `test/openssl-api.sh` runs

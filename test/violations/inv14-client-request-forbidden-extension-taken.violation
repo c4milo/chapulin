@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/handshake_parser.c
+catches: handshake_strict_test
+reason: The parser ignores an extension this tree implements for another
+  message, such as key_share, which RFC 9846 section 4.3 answers with
+  illegal_parameter.
+
+--- old
+        if (certificate_request_forbids(ext)) {
+--- new
+        if (certificate_request_forbids(ext) && ext == EXT_SIGNATURE_ALGORITHMS) {

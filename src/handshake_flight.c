@@ -9,6 +9,7 @@
 #include "ch_assert.h"
 #include "cpu.h"
 #include "ct.h"
+#include "handshake_auth.h"
 #include "handshake_groups.h" // empty outside CH_KEX_TWO_GROUPS
 #include "handshake_message.h"
 #include "keylog.h"
@@ -31,13 +32,11 @@ static void early_secret_without_psk(handshake_state *h) {
 
 void hsf_begin(handshake_state *h) {
     ch_tls_priv *t = h->t;
-    // The caller zeroed h, so a source that returned without writing
-    // leaves each draw below zero, and nothing downstream would notice:
-    // the handshake completes and the peer can predict the key. A real
-    // draw is all-zero with probability 2^-256, so each check tests the
-    // integrator's source against rand.h's contract rather than checking
-    // peer input, which is what CH_ASSERT is for. It cannot tell a weak
-    // generator from a strong one; nothing here can.
+    // The caller zeroed h, so a source that returned without writing leaves each draw below zero,
+    // and nothing downstream would notice: the handshake completes and the peer can predict the
+    // key. A real draw is all-zero with probability 2^-256, so each check tests the integrator's
+    // source against rand.h's contract rather than checking peer input, which is what CH_ASSERT is
+    // for. It cannot tell a weak generator from a strong one; nothing here can.
     static const uint8_t unwritten[X25519_LEN] = {0};
 #ifndef CH_PROFILE_CNSA2 // PROFILE=cnsa2 runs no x25519, so it draws no x25519 key
     rand_draw(&t->cfg, h->priv, sizeof h->priv);
@@ -55,15 +54,14 @@ void hsf_begin(handshake_state *h) {
         KS_EARLY_CPU(t->cfg.cpu, hs_psk_hash_len(&t->cfg), t->cfg.psk, t->cfg.psk_len,
                      t->cfg.ticket != NULL, h->early, h->binder_key);
     }
-    // No PSK: h->early stays zero until hsf_accept_server_hello computes
-    // it at the hash of the suite the ServerHello names.
+    // No PSK: h->early stays zero until hsf_accept_server_hello computes it at the hash of the
+    // suite the ServerHello names.
     transcript_init(&t->transcript);
 }
 
-// Builds the ClientHello (echoing an HRR cookie on the retry), computes
-// the binder over the transcript-so-far plus the truncated message, and
-// adds the message to the transcript. ek is the MLKEM_EK_LEN-byte slice
-// hsf_build_client_hello below expands from the stored seed, or NULL in a
+// Builds the ClientHello (echoing an HRR cookie on the retry), computes the binder over the
+// transcript-so-far plus the truncated message, and adds the message to the transcript. ek is the
+// MLKEM_EK_LEN-byte slice hsf_build_client_hello below expands from the stored seed, or NULL in a
 // classic build and in the retry hello that carries the P-256 share.
 static size_t build_client_hello_ek(handshake_state *h, uint8_t *out, size_t cap,
                                     const uint8_t *ek) {
@@ -106,13 +104,11 @@ static size_t build_client_hello_ek(handshake_state *h, uint8_t *out, size_t cap
 }
 
 #ifdef CH_KEX_MLKEM
-// Expands the stored (d, z) seed into the FIPS 203 dk layout and hands
-// its ek slice to the builder. The expansion is deterministic, so a cookie
-// retry resends the identical share, and a retry to secp256r1 expands
-// nothing, because that hello carries the P-256 share alone. The dk is
-// scratch, re-expanded at decapsulation, in a frame of its own so it is
-// gone before the handshake reads a record; that frame is over the
-// classic build's budget, so a build with the hybrid carries its own
+// Expands the stored (d, z) seed into the FIPS 203 dk layout and hands its ek slice to the builder.
+// The expansion is deterministic, so a cookie retry resends the identical share, and a retry to
+// secp256r1 expands nothing, because that hello carries the P-256 share alone. The dk is scratch,
+// re-expanded at decapsulation, in a frame of its own so it is gone before the handshake reads a
+// record; that frame is over the classic build's budget, so a build with the hybrid carries its own
 // (docs/invariants.md INV-19).
 size_t hsf_build_client_hello(handshake_state *h, uint8_t *out, size_t cap) {
 #ifdef CH_KEX_TWO_GROUPS
@@ -243,9 +239,9 @@ static int decline_psk(handshake_state *h, const server_hello_info *info) {
     return CH_OK;
 }
 #else
-// A raw or ca hello offers the ticket alone, with no signature scheme
-// beside it, so a server that did not select the ticket has no way to
-// authenticate that this build can check, and the handshake fails closed.
+// A raw or ca hello offers the ticket alone, with no signature scheme beside it, so a server that
+// did not select the ticket has no way to authenticate that this build can check, and the handshake
+// fails closed.
 static int decline_psk(handshake_state *h, const server_hello_info *info) {
     (void)info;
     h->alert = ALERT_HANDSHAKE_FAILURE;
@@ -324,16 +320,14 @@ int hsf_derive_handshake_secrets(handshake_state *h, const server_hello_info *in
     int shared_ok = widemul_x25519_cpu(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), ecdhe,
                                        h->priv, info->server_pub) != 0;
 #endif
-    // The six values the exchange consumed. The tcp-blocking driver would
-    // wipe them with its frame; the tcp-nonblocking and QUIC drivers
-    // return to their caller between messages, so that wipe is a round trip away and they die
-    // here instead. After this call the retry hello can no longer be
+    // The six values the exchange consumed. The tcp-blocking driver would wipe them with its frame;
+    // the tcp-nonblocking and QUIC drivers return to their caller between messages, so that wipe is
+    // a round trip away and they die here instead. After this call the retry hello can no longer be
     // built, which is correct: the exchange is over.
 #ifdef CH_KEYLOG
-    // Kept before the wipe below, which is what the first key log build
-    // missed: it logged h->random after this point and filed every line
-    // under 32 zero bytes. bin/tcp_nonblocking_loop_test compares the
-    // random both ends log, so that shape now fails a test.
+    // Kept before the wipe below, which is what the first key log build missed: it logged h->random
+    // after this point and filed every line under 32 zero bytes. bin/tcp_nonblocking_loop_test
+    // compares the random both ends log, so that shape now fails a test.
     memcpy(h->client_random, h->random, sizeof h->client_random);
 #endif
     ct_wipe(h->priv, sizeof h->priv);
@@ -382,17 +376,15 @@ int hsf_read_encrypted_extensions(handshake_state *h) {
     size_t transport_params_len = 0;
 #endif
 #ifdef CH_TRUST_WEBPKI
-    // A server that sends no server_certificate_type sends X.509
-    // certificates (RFC 9846 §4.5.1), so that is the type the session
-    // reports unless the parser writes the one the server selected.
+    // A server that sends no server_certificate_type sends X.509 certificates (RFC 9846 §4.5.1), so
+    // that is the type the session reports unless the parser writes the one the server selected.
     // handshake_auth.c reads it to tell a raw key from a chain.
     t->server_cert_type = CH_CERT_TYPE_X509;
 #endif
-    // Seed the default first: the parser overrides it only when it has a
-    // more specific alert (unsupported_extension, RFC 9846 §4.3, and in a
-    // TRUST=webpki build decode_error for a server_name or a
-    // server_certificate_type of the wrong length), and that override
-    // must survive to the wire.
+    // Seed the default first: the parser overrides it only when it has a more specific alert
+    // (unsupported_extension, RFC 9846 §4.3, and in a TRUST=webpki build decode_error for a
+    // server_name or a server_certificate_type of the wrong length), and that override must survive
+    // to the wire.
     h->alert = ALERT_ILLEGAL_PARAMETER;
 #if defined(CH_TRANSPORT_QUIC_NONBLOCKING) && defined(CH_TRUST_WEBPKI)
     rc = hsp_parse_encrypted_exts(raw + 4, raw_len - 4, &peer_limit, t->cfg.alpn_protocols,
@@ -446,8 +438,8 @@ int hsf_read_finished(handshake_state *h) {
         return rc;
     }
     if (type == HS_CERTIFICATE || type == HS_CERTIFICATE_REQUEST) {
-        // Certificates where none belong: a server that selected the PSK
-        // (RFC 9846 §2.2), or one demanding client auth we cannot do.
+        // A server that selected the PSK sends neither (RFC 9846 §2.2 and §4.4.2), and a request
+        // after the server's CertificateVerify comes too late.
         h->alert = ALERT_HANDSHAKE_FAILURE;
         return CH_EAUTH;
     }
@@ -466,7 +458,7 @@ int hsf_read_finished(handshake_state *h) {
     return CH_OK;
 }
 
-size_t hsf_complete(handshake_state *h, uint8_t finished[HSF_FINISHED_MAX]) {
+size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]) {
     ch_tls_priv *t = h->t;
     // Running the client Finished before the server proved it holds the keys would answer an
     // unauthenticated peer, which is programmer error rather than peer input.
@@ -481,13 +473,21 @@ size_t hsf_complete(handshake_state *h, uint8_t finished[HSF_FINISHED_MAX]) {
     // traffic secrets take, so it is derived here rather than at a point of its own.
     KS_EXP_MASTER_CPU(t->cfg.cpu, hash_len, h->master, hash, t->exp_master);
 #endif
+    // The secrets above take the transcript through the server Finished, and the client Finished
+    // takes it through this client's Certificate (RFC 9846 §4.5, rfc9846.txt:2756-2757).
+    size_t n = 0;
+    if (h->certificate_requested) {
+        n = hsa_write_empty_certificate(h, out);
+        (void)hsr_transcript_hash(h, hash_len, hash);
+    }
+    uint8_t *finished = out + n;
     finished[0] = HS_FINISHED;
     finished[1] = 0;
     finished[2] = 0;
     finished[3] = (uint8_t)hash_len;
     KS_VERIFY_DATA_CPU(t->cfg.cpu, hash_len, h->c_hs, hash, finished + 4);
-    size_t n = 4 + hash_len;
-    TRANSCRIPT_UPDATE_CPU(t->cfg.cpu, &t->transcript, finished, n);
+    TRANSCRIPT_UPDATE_CPU(t->cfg.cpu, &t->transcript, finished, 4 + hash_len);
+    n += 4 + hash_len;
     (void)hsr_transcript_hash(h, hash_len, hash);
     KS_RES_MASTER_CPU(t->cfg.cpu, hash_len, h->master, hash, t->res_master);
 #ifdef CH_KEYLOG

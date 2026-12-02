@@ -32,10 +32,11 @@ void tcp_nonblocking_stage_plain(ch_tcp_priv *r, size_t n) {
     r->tx_off = 0;
 }
 
-// Stages one handshake message as a protected record. The client
-// Finished is the only message this mode seals, and it seals under the
-// handshake write key, before step_finished switches to the application
-// key.
+// Stages the client's last flight as one protected record: the client
+// Finished, with the empty Certificate a CertificateRequest asked for
+// before it. It is the only flight this mode seals, and it seals under
+// the handshake write key, before step_finished switches to the
+// application key.
 static int stage_sealed(ch_tcp_priv *r, const uint8_t *pt, size_t n) {
     ch_tls_priv *t = &r->t;
     size_t out_len = 0;
@@ -118,9 +119,13 @@ static int step_encrypted_extensions(ch_tcp_priv *r) {
     return CH_OK;
 }
 
+// The server's Certificate, or the CertificateRequest a server may send
+// before it (RFC 9846 §4.4.2). A call that took the request leaves the
+// step here, so the next call reads the Certificate.
 static int step_certificate(ch_tcp_priv *r) {
+    uint8_t requested = r->hs.certificate_requested;
     int rc = hsa_server_auth(&r->hs);
-    if (rc != CH_OK) {
+    if (rc != CH_OK || r->hs.certificate_requested != requested) {
         return rc;
     }
     r->step = TCP_NONBLOCKING_STEP_AWAIT_CERTIFICATE_VERIFY;
@@ -160,10 +165,10 @@ static int step_finished(ch_tcp_priv *r) {
 #ifdef CH_TRUST_CA
     hsa_epoch_commit(&r->hs);
 #endif
-    uint8_t finished[HSF_FINISHED_MAX];
-    size_t finished_len = hsf_complete(&r->hs, finished);
-    rc = stage_sealed(r, finished, finished_len);
-    ct_wipe(finished, sizeof finished);
+    uint8_t flight[HSF_LAST_FLIGHT_MAX];
+    size_t flight_len = hsf_complete(&r->hs, flight);
+    rc = stage_sealed(r, flight, flight_len);
+    ct_wipe(flight, sizeof flight);
     if (rc != CH_OK) {
         return rc;
     }

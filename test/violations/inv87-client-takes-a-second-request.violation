@@ -1,0 +1,16 @@
+invariant: INV-87
+file: src/handshake_auth.c
+catches: quic_loop_webpki
+reason: A non-blocking client takes a second CertificateRequest, and its
+  step moves on as if the request were the Certificate, so a CertificateVerify
+  with no Certificate behind it is read next. test_quic_second_request sends
+  that flight and requires unexpected_message at the second request.
+
+--- old
+    if (h->certificate_requested) {
+        h->alert = ALERT_UNEXPECTED_MESSAGE;
+        return CH_EPROTO;
+    }
+    int rc = hsp_parse_certificate_request
+--- new
+    int rc = hsp_parse_certificate_request

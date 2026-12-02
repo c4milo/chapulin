@@ -4517,10 +4517,18 @@ last `ROLE=server` stub, as the entry said it would.
 ### INV-14 — the refusal set
 
 - **Claim.** The client refuses: a Certificate after a ServerHello
-  that selected the PSK, CertificateRequest, psk_ke without DHE, a
+  that selected the PSK, a CertificateRequest under the PSK, a second
+  one, or one after the server's Certificate, psk_ke without DHE, a
   cookieless HRR, a second HRR, dual auth configs, and an even RSA pin.
   An HRR whose cookie is empty is a decode error, since RFC 9846 §4.2.2
   bounds the cookie as `cookie<1..2^16-1>`.
+  `hsp_parse_certificate_request` refuses a request whose framing does
+  not fill its body, or whose signature_algorithms is not one list of
+  two-byte entries filling it, with decode_error; a non-empty
+  certificate_request_context, an extension this tree implements for
+  another message and a second signature_algorithms, with
+  illegal_parameter; and a request with no signature_algorithms, with
+  missing_extension (RFC 9846 §4.3 and §4.4.2).
   A raw or ca client also refuses, with handshake_failure, a ServerHello
   that does not select the PSK its hello offered. A TRUST=webpki client
   continues that ServerHello as a full handshake, and checks the chain,
@@ -4722,6 +4730,13 @@ last `ROLE=server` stub, as the entry said it would.
   inv14-psk-identity-empty-quic. The TRUST=webpki config and server_name
   refusals have boundary rows in test/webpki_session_cases.h and
   bin/handshake_strict_webpki, each guarded by an `inv14-` violation.
+  The CertificateRequest refusals have rows in
+  `test/handshake_strict_certificate_request.h`, which
+  inv14-client-request-context-unchecked,
+  inv14-client-request-signature-algorithms-optional,
+  inv14-client-request-forbidden-extension-taken and
+  inv14-client-request-signature-algorithms-twice fail, and the
+  certrequest harness proves the parser over any body of up to 64 bytes.
   The ticket rule is bin/webpki_resume_test and
   bin/webpki_resume_tcp_nonblocking, one test over both TCP drivers: a binding checked against a known
   answer, the shape rows at each boundary, a ticket refused under
@@ -5933,6 +5948,57 @@ last `ROLE=server` stub, as the entry said it would.
   `inv86-tcp-nonblocking-skips-the-certificate-verify` has no test, because
   no non-blocking client of this tree presents a certificate yet, and the
   `srv_tcp_nonblocking_client_auth` harness fails on it.
+- See [decisions: Engineering](decisions.md#engineering), entry 257.
+
+### INV-87 — a client that a server asks for a certificate answers with one Certificate, which its Finished covers
+
+- **Claim.** A client that took a server's CertificateRequest sends a
+  Certificate before its Finished, in the same record or the same
+  CRYPTO bytes (RFC 9846 §4.5.1). It holds no certificate yet, so the
+  Certificate's context and certificate_list are empty. The Certificate
+  enters the transcript, so the client Finished covers it (§4.5), while
+  the application traffic secrets and the exporter secret take the
+  transcript through the server Finished (§7.1). A client takes one
+  request, after the EncryptedExtensions and before the server's
+  Certificate, in a handshake that the server authenticates with a
+  certificate.
+- **Mechanism.** `hsa_server_auth` reads a request through
+  `take_certificate_request`, which refuses a second one with
+  unexpected_message, adds it to the transcript and sets
+  `handshake_state.certificate_requested`. The blocking driver then
+  reads the Certificate in the same call. The two non-blocking drivers
+  read one message a call, so their `step_certificate` stays at the
+  Certificate step after a call that took a request.
+  `hsf_complete` derives the application secrets first, then writes the
+  Certificate through `hsa_write_empty_certificate`, which adds it to
+  the transcript, and takes the hash again before the Finished.
+  `hsf_read_finished` refuses a request in a PSK handshake and after the
+  server's CertificateVerify.
+- **Check.** *test + proof + model.* `bin/webpki_loop_tcp_nonblocking`
+  and `bin/quic_loop_webpki` run this tree's client against this tree's
+  server that asks: one that requires a certificate ends the handshake
+  with certificate_required, and one that does not completes and issues
+  its ticket. `bin/quic_loop_webpki` also hands the client a flight whose
+  second request stands where the Certificate belongs, which it refuses
+  with unexpected_message. The blocking driver reads a Certificate after a
+  request, so it refuses a second one by its type. `test/e2e.sh` runs the pinned client against OpenSSL's
+  `s_server` with `-verify` and with `-Verify`. `bin/handshake_sequence_test`
+  holds the order to `Spec.Handshake`, whose
+  `certificateRequest_at_most_one`, `psk_no_certificateRequest` and
+  `pinned_certificateRequest_before_certificate` state it, and its
+  alert table holds the refusals. The handshake_psk and handshake_pin
+  harnesses prove the blocking driver over a request, and the
+  quic_step and tcp_nonblocking harnesses each driver's step.
+- **Violation.** A PR sends the Finished without the Certificate, leaves
+  the Certificate out of the transcript or out of the Finished's hash,
+  takes a second request, or moves a non-blocking driver past the
+  Certificate step after a request. `inv87-client-certificate-not-sent`,
+  `inv87-client-certificate-not-hashed` and
+  `inv87-tcp-nonblocking-request-skips-the-certificate` fail
+  `bin/webpki_loop_tcp_nonblocking`.
+  `inv87-client-finished-over-stale-hash`,
+  `inv87-quic-request-skips-the-certificate` and
+  `inv87-client-takes-a-second-request` fail `bin/quic_loop_webpki`.
 - See [decisions: Engineering](decisions.md#engineering), entry 257.
 
 ## Timing

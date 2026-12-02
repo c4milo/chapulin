@@ -1,0 +1,13 @@
+invariant: INV-87
+file: src/handshake_auth.c
+catches: webpki_loop_tcp_nonblocking
+reason: The empty Certificate goes out and stays out of the transcript, so the
+  client Finished covers a transcript the server does not hold, and the server
+  refuses the MAC.
+
+--- old
+    TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, out, w.len);
+    return w.len;
+--- new
+    (void)h;
+    return w.len;

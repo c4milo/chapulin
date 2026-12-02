@@ -313,6 +313,9 @@ static int answer_flight(void) {
     static uint8_t msg[SCRIPT_MESSAGE_MAX];
     const script *s = current;
     int rc = read_server_flight();
+    // The script writes its own answer to the request, so hsf_complete
+    // writes no empty Certificate of its own.
+    cli_h.certificate_requested = 0;
     if (rc == CH_OK && s->send_certificate) {
         size_t n = build_certificate(msg, sizeof msg, s);
         rc = n != 0 ? hash_and_send(msg, n) : CH_ECAP;
@@ -324,7 +327,7 @@ static int answer_flight(void) {
     if (rc != CH_OK) {
         return rc;
     }
-    uint8_t finished[HSF_FINISHED_MAX] = {0};
+    uint8_t finished[HSF_LAST_FLIGHT_MAX] = {0};
     size_t n = hsf_complete(&cli_h, finished);
     if (s->flip_finished) {
         finished[n - 1] ^= 1;

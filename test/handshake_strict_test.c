@@ -421,6 +421,7 @@ static int server_hello_case2(const uint8_t *ext2, size_t n, int hrr, int psk_mo
 
 #include "handshake_strict_alpn.h"
 #include "handshake_strict_cert_type.h"
+#include "handshake_strict_certificate_request.h"
 
 int main(void) {
 #ifdef CH_KEX_PQ
@@ -486,6 +487,7 @@ int main(void) {
     test_server_name_sent();
     test_server_cert_type();
     test_certificate_verify_schemes();
+    test_certificate_request();
 
     if (failures > 0) {
         (void)fprintf(stderr, "%d failure(s)\n", failures);

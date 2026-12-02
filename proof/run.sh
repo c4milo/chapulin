@@ -564,6 +564,10 @@ launch fast:10 full handshake_parser 260 "hsp_parse_server_hello.0:66" src/hands
 launch fast:10 full handshake_parser_suite 260 "hsp_parse_server_hello.0:66" src/handshake_parser.c src/buf.c -DCH_SUITE_AES_GCM -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME
 launch fast full eeparse 260 "hsp_parse_encrypted_exts.0:66" src/handshake_parser_ee.c src/buf.c
 launch fast full certparse 260 "" src/handshake_parser.c src/buf.c
+# certrequest bounds the parser's extension walk at 18: its 64-byte body
+# holds at most 16 extensions of 4 bytes. Measured through proof/prove-one.sh on
+# 2026-12-02: 535 properties, 22 s, 0.19 GB.
+launch fast full certrequest 70 "find_signature_algorithms.0:18" src/handshake_parser.c src/buf.c
 # The eeparse lines compile handshake_parser_ee.c, which holds the
 # EncryptedExtensions parser alone; the certparse, certverify and
 # handshake_parser lines compile handshake_parser.c, which holds the
@@ -2677,7 +2681,10 @@ launch slow:6 full handshake_record 65 "hsr_fetch_record.0:6,hsr_next_msg.0:11,f
 # hsa_epoch_commit sits behind CH_TRUST_CA and its wipe bound is the
 # larger handshake_state that mode carries.
 launch fast:4 full quic_driver 5 "fill_nondet.0:257,ct_wipe.0:441,drive.0:8,assert_dead.0:33,zero_bytes.0:133" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_PROOF_RXBUF=12 src/handshake_record.c src/quic_config.c src/ct.c proof/ct_wipe_stub.c
-launch fast full quic_step 5 "fill_nondet.0:37,ct_wipe.0:441" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_PROOF_RXBUF=12 src/ct.c proof/ct_wipe_stub.c
+# quic_step's fill bound is HSF_LAST_FLIGHT_MAX + 1, 45: the stub of
+# hsf_complete fills the client's last flight, the empty Certificate and
+# the Finished, 8 + 4 + 32 bytes in this SHA-256 build.
+launch fast full quic_step 5 "fill_nondet.0:45,ct_wipe.0:441" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_PROOF_RXBUF=12 src/ct.c proof/ct_wipe_stub.c
 # quic_config_webpki: the configuration rules ch_quic_init applies under
 # TRUST=webpki, which are webpki_cfg_ok's plus RFC 9001's, SPKI pins
 # included (docs/decisions.md 64). quic_driver compiles quic_config.c
@@ -2730,7 +2737,7 @@ launch fast full quic_config_webpki 9 "fill_nondet.0:255,webpki_resumption_ok.0:
 # (PROVE_ONLY=quic_config_webpki_suite PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro):
 # 782 properties, 6 s, 0.14 GB peak.
 launch fast full quic_config_webpki_suite 9 "fill_nondet.0:255,webpki_resumption_ok.0:13,havoc_anchors.0:13,anchors_ok.0:13" -DCH_TRUST_WEBPKI -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME src/quic_config.c src/webpki_cfg.c
-launch fast full quic_step_ca 5 "fill_nondet.0:37,ct_wipe.0:849" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_CA -DCH_PROOF_RXBUF=12 src/ct.c proof/ct_wipe_stub.c
+launch fast full quic_step_ca 5 "fill_nondet.0:45,ct_wipe.0:849" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_CA -DCH_PROOF_RXBUF=12 src/ct.c proof/ct_wipe_stub.c
 # The ROLE=server public calls and the flight driver above them. The
 # fourteen srv_flight.h handlers are contract stubs the harness defines,
 # because a handler and the driver that calls it are separate formulas;

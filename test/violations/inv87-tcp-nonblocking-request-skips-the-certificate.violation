@@ -1,0 +1,11 @@
+invariant: INV-87
+file: src/tcp_nonblocking_step.c
+catches: webpki_loop_tcp_nonblocking
+reason: The non-blocking driver moves past the Certificate step after a
+  CertificateRequest, so it reads the server's Certificate where the
+  CertificateVerify belongs and refuses the handshake.
+
+--- old
+    if (rc != CH_OK || r->hs.certificate_requested != requested) {
+--- new
+    if (rc != CH_OK || requested > 1) {

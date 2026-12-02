@@ -154,16 +154,24 @@ int hsf_read_finished(handshake_state *h) {
     return rc;
 }
 
-size_t hsf_complete(handshake_state *h, uint8_t finished[HSF_FINISHED_MAX]) {
+size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]) {
     __CPROVER_assert(h->server_finished_ok, "complete: the server Finished verified first");
-    __CPROVER_assert(__CPROVER_w_ok(finished, HSF_FINISHED_MAX), "complete: staging writable");
+    __CPROVER_assert(__CPROVER_w_ok(out, HSF_LAST_FLIGHT_MAX), "complete: staging writable");
     fill_nondet(r.t.wr_secret, sizeof r.t.wr_secret);
     fill_nondet(r.t.rd_secret, sizeof r.t.rd_secret);
-    return 4 + SHA256_LEN; // the header and one SHA-256 verify_data
+    // The header and one SHA-256 verify_data, after the empty Certificate
+    // a request asked for.
+    return (h->certificate_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN;
 }
 
+// The real call takes a CertificateRequest once and returns, or the
+// Certificate. A call that sets certificate_requested took the request.
 int hsa_server_auth(handshake_state *h) {
-    return take_message(h);
+    int rc = take_message(h);
+    if (rc == CH_OK && h->certificate_requested == 0 && (nondet_u8() & 1)) {
+        h->certificate_requested = 1;
+    }
+    return rc;
 }
 
 int hsa_read_certificate_verify(handshake_state *h) {
@@ -345,6 +353,7 @@ static void prove_advance(void) {
     havoc_state();
     __CPROVER_assume(r.t.pt_len - r.t.pt_off >= 4); // what drive checked
     uint8_t was_step = r.step;
+    uint8_t was_requested = r.hs.certificate_requested;
     size_t off = r.t.pt_off;
     int rc = tcp_nonblocking_advance(&r);
     __CPROVER_assert(r.t.pt_off <= r.t.pt_len && r.t.pt_len <= r.t.cfg.buf_len,
@@ -363,11 +372,21 @@ static void prove_advance(void) {
             __CPROVER_assert(r.step != TCP_NONBLOCKING_STEP_AWAIT_RETRY_HELLO,
                              "a second HelloRetryRequest is refused");
         }
+        if (was_step == TCP_NONBLOCKING_STEP_AWAIT_CERTIFICATE) {
+            __CPROVER_assert(
+                r.step == TCP_NONBLOCKING_STEP_AWAIT_CERTIFICATE_VERIFY ||
+                    (r.step == was_step && !was_requested && r.hs.certificate_requested),
+                "the Certificate step moves on, or waits once after a request");
+        }
         if (was_step == TCP_NONBLOCKING_STEP_AWAIT_FINISHED) {
             __CPROVER_assert(r.step == TCP_NONBLOCKING_STEP_COMPLETE && r.hs.t == &r.t,
                              "the Finished step ends the handshake");
-            __CPROVER_assert(r.tx_len == REC_OVERHEAD + 4 + SHA256_LEN && r.tx_off == 0,
-                             "with the client Finished staged");
+            __CPROVER_assert(r.tx_len == REC_OVERHEAD +
+                                             (was_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 +
+                                             SHA256_LEN &&
+                                 r.tx_off == 0,
+                             "with the client Finished staged, after the empty Certificate a "
+                             "request asked for");
             __CPROVER_assert(r.hs.server_finished_ok == 0, "and the handshake state wiped");
         }
     }
