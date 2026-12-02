@@ -1,5 +1,5 @@
 // A server's authentication of its client with a certificate
-// (docs/decisions.md 254; RFC 9846 §4.3.2, §4.4.2 and §4.4.3): the rules
+// (docs/decisions.md 254; RFC 9846 §4.4.2, §4.5.1 and §4.5.2): the rules
 // of the configuration that asks for one, the CertificateRequest, and the
 // reading of the client's Certificate and CertificateVerify. docs/server.md,
 // "Client certificates", states what a caller sees.
@@ -47,7 +47,7 @@ int srv_client_auth_config_ok(const ch_cfg *cfg);
 int srv_client_auth_clock_ok(const ch_cfg *cfg, uint64_t now_seconds);
 
 // Whether this handshake asks the client for a certificate: the
-// configuration asks, and no ticket was selected. RFC 9846 §4.3.2 lets a
+// configuration asks, and no ticket was selected. RFC 9846 §4.4.2 lets a
 // server that authenticates with a PSK send no CertificateRequest, and a
 // server that requires a certificate selects no ticket (srv_resume.h).
 // Requires a sel that srv_select or srv_check_retry_hello wrote.
@@ -55,7 +55,7 @@ int srv_client_auth_asks(const handshake_state *h, const selection *sel);
 
 // Sends the CertificateRequest (srv_message.h), after the
 // EncryptedExtensions and before the server's Certificate (RFC 9846
-// §4.3.2), and adds it to the transcript. In a handshake that does not
+// §4.4.2), and adds it to the transcript. In a handshake that does not
 // ask, where srv_client_auth_asks answers 0, it sends nothing, adds
 // nothing and returns CH_OK, so each driver calls it at one place.
 //
@@ -63,7 +63,7 @@ int srv_client_auth_asks(const handshake_state *h, const selection *sel);
 // builder refused, each with ALERT_INTERNAL_ERROR (srv_out.h).
 int srv_send_certificate_request(handshake_state *h, const selection *sel);
 
-// Reads the client's Certificate (RFC 9846 §4.4.2), the first message
+// Reads the client's Certificate (RFC 9846 §4.5.1), the first message
 // after the server's Finished in a handshake that asked.
 //
 // A message that carries a list verifies it: webpki_verify_client_chain
@@ -90,7 +90,7 @@ int srv_send_certificate_request(handshake_state *h, const selection *sel);
 // read.
 int srv_read_client_certificate(handshake_state *h, int *presented);
 
-// Reads the client's CertificateVerify (RFC 9846 §4.4.3), the message
+// Reads the client's CertificateVerify (RFC 9846 §4.5.2), the message
 // after a Certificate that carried a list, and verifies its signature
 // under the leaf's key over the transcript through that Certificate.
 //

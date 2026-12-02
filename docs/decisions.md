@@ -13928,7 +13928,7 @@ does nothing more.
       `PROFILE=cnsa2`, and `profile_cfg.h` refuses the define without
       the profile or beside `CH_PIN_ECDSA`. The hello offers one scheme,
       `mldsa87` (0x0906, draft-ietf-tls-mldsa). The CertificateVerify
-      must name it, and `mldsa87_verify` checks RFC 9846 §4.4.3's
+      must name it, and `mldsa87_verify` checks RFC 9846 §4.5.2's
       content, 146 bytes over the SHA-384 transcript hash, with an empty
       context. ML-DSA-87 signs the content whole, so
       `hsa_signed_content` writes it and nothing hashes it first.
@@ -21165,7 +21165,7 @@ does nothing more.
 
     - **The order (issue 226).** The server half comes first. A server sends a
       CertificateRequest and checks the client's Certificate and CertificateVerify (RFC 9846
-      §4.3.2, §4.4.2 and §4.4.3). Then a client presents a chain and signs its
+      §4.4.2, §4.5.1 and §4.5.2). Then a client presents a chain and signs its
       CertificateVerify.
     - **The algorithms (issue 226).** A client's key is ECDSA P-256 or RSA-PSS, and
       ML-DSA-87 under `PROFILE=cnsa2`.
@@ -21236,7 +21236,7 @@ does nothing more.
         client's SubjectPublicKeyInfo for a connected session, and `ch_peer_certificate`
         gives the path's DER.
       - *Resumption.* A handshake that a ticket's PSK authenticates sends no request
-        (RFC 9846 §4.3.2). So a server that requires a certificate opens no ticket, and a
+        (RFC 9846 §4.4.2). So a server that requires a certificate opens no ticket, and a
         session that certified its client issues none. A server under the optional mode
         still resumes a ticket of a session whose client showed no certificate.
       - *The cost.* In the OpenSSL API's object, `ch_tls` grows from 4,664 to 4,736 bytes

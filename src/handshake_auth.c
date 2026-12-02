@@ -47,7 +47,7 @@
 // two negotiated values, here and nowhere else in the client. Every
 // trust mode calls this one copy.
 //
-// ctx is one of the two context strings of RFC 9846 §4.4.3, with the NUL
+// ctx is one of the two context strings of RFC 9846 §4.5.2, with the NUL
 // byte that follows it in the content. The two have one length,
 // CONTEXT_LEN, so the content has one layout in either direction.
 #define CONTEXT_LEN sizeof "TLS 1.3, server CertificateVerify"

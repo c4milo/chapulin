@@ -2,13 +2,13 @@ invariant: INV-84
 file: src/srv_message.c
 catches: srv_client_auth_test
 reason: The CertificateRequest of the handshake carries a context of one byte.
-  RFC 9846 §4.3.2 requires a zero length there, and a client refuses the
+  RFC 9846 §4.4.2 requires a zero length there, and a client refuses the
   message.
 
 --- old
-    // of the handshake (RFC 9846 §4.3.2).
+    // of the handshake (RFC 9846 §4.4.2).
     wb_u8(&w, 0);
 --- new
-    // of the handshake (RFC 9846 §4.3.2).
+    // of the handshake (RFC 9846 §4.4.2).
     wb_u8(&w, 1);
     wb_u8(&w, 0);

@@ -38,7 +38,7 @@
 
 // The list's entry at index, read apart from peer_chain.c: the
 // certificate behind its 3-byte length, then the extensions behind their
-// 2-byte length (RFC 9846 §4.4.2). 0 where the list holds no such entry.
+// 2-byte length (RFC 9846 §4.5.1). 0 where the list holds no such entry.
 static int list_entry(const uint8_t *list, size_t list_len, size_t index, const uint8_t **der,
                       size_t *der_len) {
     size_t off = 0;

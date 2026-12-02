@@ -2299,7 +2299,7 @@ The server then checks two messages of the client.
    does.
 2. **The CertificateVerify.** The server verifies the signature under the
    leaf's key, over the transcript and the client's context string (RFC 9846
-   §4.4.3).
+   §4.5.2).
 
 A refusal ends the handshake with one of these results:
 
@@ -2333,7 +2333,7 @@ DER of each certificate of the client's path when the caller gave a room
 Resumption has three rules, and INV-84 holds them.
 
 - A handshake that a ticket's PSK authenticates sends no CertificateRequest
-  (RFC 9846 §4.3.2).
+  (RFC 9846 §4.4.2).
 - A server that requires a certificate issues no ticket and opens none. A
   resumed handshake carries no certificate, so a ticket would connect a client
   that this connection did not check.

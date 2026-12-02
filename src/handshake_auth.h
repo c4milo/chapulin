@@ -89,14 +89,14 @@ void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_l
 // runs, so one copy of each rule serves both directions.
 //
 // hsa_hash_client_signed_content is hsa_hash_signed_content with the
-// context string of RFC 9846 §4.4.3's other direction, "TLS 1.3, client
+// context string of RFC 9846 §4.5.2's other direction, "TLS 1.3, client
 // CertificateVerify", under the same requirements.
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
                                     uint8_t *out);
 
 // The one CertificateVerify scheme a leaf key of family alg, a WEBPKI_KEY_
 // value, can produce: rsa_pss_rsae_sha256, ecdsa_secp256r1_sha256 or
-// ecdsa_secp384r1_sha384 (RFC 9846 §4.2.3).
+// ecdsa_secp384r1_sha384 (RFC 9846 §4.3.3).
 uint16_t hsa_leaf_scheme(uint8_t alg);
 
 // Verifies sig, sig_len bytes, over signed_hash under the leaf key the

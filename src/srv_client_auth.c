@@ -71,7 +71,7 @@ int srv_client_auth_clock_ok(const ch_cfg *cfg, uint64_t now_seconds) {
 }
 
 int srv_client_auth_asks(const handshake_state *h, const selection *sel) {
-    // RFC 9846 §4.3.2: a server that authenticates with a PSK sends no
+    // RFC 9846 §4.4.2: a server that authenticates with a PSK sends no
     // CertificateRequest.
     return h->t->cfg.srv.client_auth != CH_CLIENT_AUTH_NONE && !sel->psk_selected;
 }
@@ -91,7 +91,7 @@ int srv_send_certificate_request(handshake_state *h, const selection *sel) {
     return srv_out_sealed(h, msg, n);
 }
 
-// The body of a client's Certificate message (RFC 9846 §4.4.2): the
+// The body of a client's Certificate message (RFC 9846 §4.5.1): the
 // certificate_request_context, which must be the empty one this server
 // sent, then the CertificateEntry list, which fills the rest and may be
 // empty. On CH_OK *list and *list_len name the list.
@@ -100,7 +100,7 @@ static int read_certificate_body(const uint8_t *body, size_t n, const uint8_t **
     rbuf r;
     rb_init(&r, body, n);
     if (rb_u8(&r) != 0) {
-        // RFC 9846 §4.4.2: the context echoes the request's, which was empty.
+        // RFC 9846 §4.5.1: the context echoes the request's, which was empty.
         *alert = r.err ? ALERT_DECODE_ERROR : ALERT_ILLEGAL_PARAMETER;
         return CH_EPROTO;
     }
@@ -141,7 +141,7 @@ static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t l
     return rc;
 }
 
-// The answer of a client that sent no certificate (RFC 9846 §4.4.2): a
+// The answer of a client that sent no certificate (RFC 9846 §4.5.1): a
 // server that requires one ends the handshake, and any other server
 // records that its room holds no certificate.
 static int no_client_certificate(handshake_state *h) {
@@ -170,7 +170,7 @@ int srv_read_client_certificate(handshake_state *h, int *presented) {
         return rc;
     }
     if (type != HS_CERTIFICATE) {
-        // RFC 9846 §4.4.2: a client that got a CertificateRequest sends a
+        // RFC 9846 §4.5.1: a client that got a CertificateRequest sends a
         // Certificate message, with an empty list when it has no certificate.
         h->alert = ALERT_UNEXPECTED_MESSAGE;
         return CH_EPROTO;
@@ -194,7 +194,7 @@ int srv_read_client_certificate_verify(handshake_state *h) {
     ch_tls_priv *t = h->t;
     size_t hash_len = t->hash_len;
     uint8_t hash[HKDF_HASH_MAX];
-    // The transcript through the client's Certificate (RFC 9846 §4.4.3).
+    // The transcript through the client's Certificate (RFC 9846 §4.5.2).
     (void)hsr_transcript_hash(h, hash_len, hash);
     uint8_t type = 0;
     const uint8_t *raw = NULL;
@@ -207,7 +207,7 @@ int srv_read_client_certificate_verify(handshake_state *h) {
         return rc;
     }
     if (type != HS_CERTIFICATE_VERIFY) {
-        // RFC 9846 §4.4.3: a client that sent a certificate sends this next.
+        // RFC 9846 §4.5.2: a client that sent a certificate sends this next.
         h->alert = ALERT_UNEXPECTED_MESSAGE;
         return CH_EPROTO;
     }

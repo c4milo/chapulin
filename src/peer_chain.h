@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 // Copies the first path_entries certificates of list to the room. list is
-// the certificate_list of a Certificate message (RFC 9846 §4.4.2):
+// the certificate_list of a Certificate message (RFC 9846 §4.5.1):
 // CertificateEntry structures, each a certificate behind a 3-byte length
 // and its extensions behind a 2-byte length. path_entries is the count
 // the verifier read on the path it accepted, so the room holds the

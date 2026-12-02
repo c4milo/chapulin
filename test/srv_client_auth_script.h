@@ -6,7 +6,7 @@
 // Finished: its ClientHello, its key schedule, and its verification of
 // the server's r2 chain under root_p384. What follows the server's
 // Finished is built here: the Certificate, the CertificateVerify and the
-// Finished of RFC 9846 §4.4.2, §4.4.3 and §4.4.4.
+// Finished of RFC 9846 §4.5.1, §4.5.2 and §4.5.3.
 //
 // Included by test/srv_client_auth_test.c alone, after its CHECK macro and
 // test/webpki_r2_chain.h.
@@ -192,7 +192,7 @@ static int hash_and_send(const uint8_t *msg, size_t n) {
     return send_message(msg, n);
 }
 
-// The client's Certificate (RFC 9846 §4.4.2) as the script shapes it.
+// The client's Certificate (RFC 9846 §4.5.1) as the script shapes it.
 static size_t build_certificate(uint8_t *out, size_t cap, const script *s) {
     wbuf w;
     wb_init(&w, out, cap);
@@ -226,7 +226,7 @@ static size_t build_certificate(uint8_t *out, size_t cap, const script *s) {
     return w.len;
 }
 
-// The client's CertificateVerify (RFC 9846 §4.4.3): the r2 leaf key's
+// The client's CertificateVerify (RFC 9846 §4.5.2): the r2 leaf key's
 // signature over the transcript through the client's Certificate.
 static size_t build_certificate_verify(uint8_t *out, size_t cap, const script *s) {
     size_t hash_len = hsr_suite_hash_len(&cli_h);

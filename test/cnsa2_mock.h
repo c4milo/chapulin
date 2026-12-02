@@ -168,7 +168,7 @@ static size_t mock_server_hello(cnsa2_mock *m, uint8_t *out, size_t cap) {
 #ifdef CH_PIN_MLDSA
 // Writes the Certificate and the CertificateVerify after the w->len bytes
 // already in w, and adds both to the transcript. The signature covers RFC
-// 9846 §4.4.3's content: 64 spaces, the context string with its NUL, and
+// 9846 §4.5.2's content: 64 spaces, the context string with its NUL, and
 // the transcript hash through the Certificate.
 static void mock_certificate(cnsa2_mock *m, wbuf *w) {
     size_t at = w->len;
