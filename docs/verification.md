@@ -4370,9 +4370,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     on its counts from any state it admits. So induction carries that
     invariant to any input length. `base64_step` accepts no class above
     63 but `BASE64_PAD`;
-  - each boundary line of each of the four labels is read safely at any
-    input length: CERTIFICATE, PRIVATE KEY, EC PRIVATE KEY and EC
-    PARAMETERS;
+  - each boundary line of each of the five labels is read safely at any
+    input length: CERTIFICATE, PRIVATE KEY, EC PRIVATE KEY, EC
+    PARAMETERS and X509 CRL;
   - `pem_begins_boundary` leaves its reader where it was. It answers 1
     exactly when the input opens with the 11 bytes of `-----BEGIN `.
 - **Bound:** unbounded: one character, any state.
@@ -4454,7 +4454,7 @@ harness proves.
 
 - **Harness:** `pem_blocks` (fast)
 - **Proves:** `pem_blocks_init` and `pem_blocks_next` stay safe on any
-  text, under any of the four labels and into a room of any size. The
+  text, under any of the five labels and into a room of any size. The
   driver makes the calls a caller makes, until the text ends or a rule
   breaks. The two calls honor their contract:
   - a read names the DER this call appended, 1 byte or more, inside the
@@ -9532,11 +9532,14 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    exchanges, each exchange again with a point off the curve and with a
    compressed point's tag, then the scalars 1, n − 1, 0, n and 15 with one
    bit set, and X + p, which both sides must refuse.
-5. The PEM rows, 6,722 comparisons from the fixed seed, of which 1,689
-   are acceptances. `bin/diff_pem_files` holds `pem.c`'s four labels,
+5. The PEM rows, 6,318 comparisons from the fixed seed, of which 1,715
+   are acceptances. `bin/diff_pem_files` holds `pem.c`'s five labels,
    `pem_blocks.c`'s two text rules, `x509_pem.c`'s readers and
-   `pem_files.c`'s three calls to `Spec/PemBlocks.lean` and
-   `Spec/PemFiles.lean`. It runs them over random parts, each broken one
+   `pem_files.c`'s chain, key and bundle calls to `Spec/PemBlocks.lean`
+   and `Spec/PemFiles.lean`. `ch_crls_from_pem` has no row: it reads its
+   blocks with `pem_blocks_next`, which the rows hold, and each CRL with
+   `webpki_crl.c`, which no Lean module models
+   ([webpki_crl](#webpki_crl)). It runs them over random parts, each broken one
    rule at a time and at random, under random rooms. Each limit runs at
    its last admitted value and one past it. The limits are the caller's
    DER room and entries, a chain's 255 certificates, and the key file's

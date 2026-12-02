@@ -1,13 +1,14 @@
 import Spec.Pem
 
 /-!
-# PEM blocks of four labels, and runs of blocks
+# PEM blocks of five labels, and runs of blocks
 
 Written from RFC 7468 §2 (the encapsulation boundaries, which name a
 label, and the data before them, which parsers MUST NOT malfunction on),
 §5 and §10 (the CERTIFICATE and PRIVATE KEY labels), RFC 5915 §4 (the EC
 PRIVATE KEY label), the EC PARAMETERS label OpenSSL writes above an EC
-PRIVATE KEY block, and the text rule `pem_blocks.h` states, which the
+PRIVATE KEY block, RFC 7468 §6 (the X509 CRL label), and the text rule
+`pem_blocks.h` states, which the
 owner ruled for a CA bundle on 2026-10-13 and for a chain and a key file
 on 2026-10-31 (docs/decisions.md 131 and 170). The base64 body is
 `Spec.Pem`'s.
@@ -46,6 +47,9 @@ def labelEcPrivateKey : List UInt8 := (ascii "EC PRIVATE KEY").toList
 /-- The ECParameters `openssl ecparam -genkey` writes above an EC PRIVATE
 KEY block. -/
 def labelEcParameters : List UInt8 := (ascii "EC PARAMETERS").toList
+/-- RFC 7468 §6: a CertificateList, which `ch_crls_from_pem` reads a run
+of (docs/decisions.md 259). -/
+def labelX509Crl : List UInt8 := (ascii "X509 CRL").toList
 
 /-- RFC 7468 §3: the 11 bytes that open the pre-encapsulation boundary of
 every label, "-----BEGIN ". -/

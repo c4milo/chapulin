@@ -105,10 +105,10 @@ static void reply_list(const uint8_t *const parts[], const size_t lens[], size_t
     want[at] = '\0';
 }
 
-static const char *const label_names[PEM_LABEL_COUNT] = {"certificate", "private_key",
-                                                         "ec_private_key", "ec_parameters"};
-static const char *const label_texts[PEM_LABEL_COUNT] = {"CERTIFICATE", "PRIVATE KEY",
-                                                         "EC PRIVATE KEY", "EC PARAMETERS"};
+static const char *const label_names[PEM_LABEL_COUNT] = {
+    "certificate", "private_key", "ec_private_key", "ec_parameters", "x509_crl"};
+static const char *const label_texts[PEM_LABEL_COUNT] = {
+    "CERTIFICATE", "PRIVATE KEY", "EC PRIVATE KEY", "EC PARAMETERS", "X509 CRL"};
 
 // One pemone row: pem_decode_one under a text cap and a room of der_max.
 static void row_one(uint8_t label, const uint8_t *pem, size_t n, size_t text_max, size_t der_max) {
