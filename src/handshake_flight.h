@@ -34,17 +34,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "handshake_auth.h"
 #include "handshake_parser.h"
 #include "handshake_record.h"
 #include "sha256.h"
 
-// The longest client Finished message, header included: the 4-byte
-// handshake header and one verify_data as long as the suite's hash (RFC
-// 9846 §4.5.3, rfc9846.txt:3141-3143), HKDF_HASH_MAX at the longest.
-// hsf_complete returns the length it wrote, 4 + hsr_suite_hash_len(h),
-// and a buffer this long always holds it, so it needs no capacity
+// The longest last flight of a client, the bytes hsf_complete writes: the
+// empty Certificate hsa_write_empty_certificate writes when the server
+// asked for one, then the client Finished, whose 4-byte header comes with
+// one verify_data as long as the suite's hash (RFC 9846 §4.5.3,
+// rfc9846.txt:3141-3143), HKDF_HASH_MAX at the longest. A buffer this
+// long always holds what hsf_complete writes, so it needs no capacity
 // argument.
-#define HSF_FINISHED_MAX (4 + HKDF_HASH_MAX)
+#define HSF_LAST_FLIGHT_MAX (HSA_EMPTY_CERTIFICATE_LEN + 4 + HKDF_HASH_MAX)
 
 // Draws the ephemeral secrets and starts the transcript. Writes
 // h->priv, h->pub and h->random, writes h->dz under CH_KEX_HYBRID,
@@ -296,20 +298,23 @@ int hsf_read_encrypted_extensions(handshake_state *h);
 // Returns CH_EAUTH with ALERT_DECRYPT_ERROR when it did not, which RFC
 // 9846 §4.5.3 requires (rfc9846.txt:3115-3117). Returns CH_EAUTH with
 // ALERT_HANDSHAKE_FAILURE for a Certificate or CertificateRequest where
-// none belongs: a server that selected the PSK and sends a Certificate
-// anyway, or a server asking for client authentication this build
-// cannot do.
+// none belongs: from a server that selected the PSK, which sends neither
+// (RFC 9846 §2.2 and §4.4.2), or a request after the server's
+// CertificateVerify.
 // Returns CH_EPROTO with ALERT_UNEXPECTED_MESSAGE for any other type,
 // and for a Finished whose length is not 4 + hsr_suite_hash_len(h). It also
 // returns what hsr_next_msg returns, as hsf_read_server_hello does.
 int hsf_read_finished(handshake_state *h);
 
-// Ends the handshake's key schedule and builds the client Finished.
-// Takes the transcript hash, runs ks_master to write h->master,
-// t->wr_secret and t->rd_secret, writes the Finished message into
-// finished from h->c_hs, adds that message to the transcript, then
-// takes the transcript hash again and runs ks_res_master into
-// t->res_master (RFC 9846 §7.1, rfc9846.txt:4034).
+// Ends the handshake's key schedule and builds the client's last flight.
+// Takes the transcript hash and runs ks_master to write h->master,
+// t->wr_secret and t->rd_secret. Where h->certificate_requested is set it
+// then writes the empty Certificate to out through
+// hsa_write_empty_certificate, which adds it to the transcript, and takes
+// the hash again (RFC 9846 §4.5.1). It writes the Finished message after
+// that from h->c_hs, adds it to the transcript, then takes the transcript
+// hash again and runs ks_res_master into t->res_master (RFC 9846 §7.1,
+// rfc9846.txt:4034).
 //
 // The order differs from the tree at 022711d in one step:
 // ks_res_master runs here, before the Finished goes out, where the TLS
@@ -322,14 +327,14 @@ int hsf_read_finished(handshake_state *h);
 // Requires h->server_finished_ok, which is programmer error to skip
 // rather than peer input: running the client Finished before the server
 // proved it holds the keys would answer an unauthenticated peer.
-// CH_ASSERT holds it. Requires HSF_FINISHED_MAX bytes at finished.
+// CH_ASSERT holds it. Requires HSF_LAST_FLIGHT_MAX bytes at out.
 //
-// Returns the Finished's length, 4 + hsr_suite_hash_len(h), and cannot
-// fail. The caller owns what happens next: a TCP driver seals the
-// message into a record and sends or stages it, and the QUIC driver stages it at
-// the Handshake encryption level for ch_quic_crypto_out. Both then
-// install the application traffic keys from t->wr_secret and
-// t->rd_secret.
-size_t hsf_complete(handshake_state *h, uint8_t finished[HSF_FINISHED_MAX]);
+// Returns the length it wrote, 4 + hsr_suite_hash_len(h) with
+// HSA_EMPTY_CERTIFICATE_LEN more after a request, and cannot fail. The
+// caller owns what happens next: a TCP driver seals the bytes into one
+// record and sends or stages it, and the QUIC driver stages them at the
+// Handshake encryption level for ch_quic_crypto_out. Both then install
+// the application traffic keys from t->wr_secret and t->rd_secret.
+size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]);
 
 #endif

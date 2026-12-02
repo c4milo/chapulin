@@ -276,6 +276,114 @@ int hsp_parse_certificate(const uint8_t *body, size_t n, const uint8_t **list, s
     return CH_OK;
 }
 
+// Whether a CertificateRequest may not carry ext, which this tree
+// implements for another message. RFC 9846 §4.3 lists the messages each
+// extension may appear in (rfc9846.txt:1596-1660), and none of these is
+// listed for CR. Every other type is either one the table lists for CR,
+// as server_name and signature_algorithms are, or one this tree does not
+// implement, which a client ignores (§4.4.2, rfc9846.txt:2701-2702).
+static int certificate_request_forbids(uint16_t ext) {
+    switch (ext) {
+    case EXT_SUPPORTED_GROUPS:
+    case EXT_ALPN:
+    case EXT_SERVER_CERTIFICATE_TYPE:
+    case EXT_RECORD_SIZE_LIMIT:
+    case EXT_PRE_SHARED_KEY:
+    case EXT_SUPPORTED_VERSIONS:
+    case EXT_COOKIE:
+    case EXT_PSK_MODES:
+    case EXT_KEY_SHARE:
+    case EXT_QUIC_TRANSPORT_PARAMS:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+// signature_algorithms in a CertificateRequest: a SignatureSchemeList,
+// supported_signature_algorithms<2..2^16-2> (RFC 9846 §4.3.3,
+// rfc9846.txt:1863), whose
+// entries are two bytes each, filling the extension exactly (§4.3,
+// rfc9846.txt:1560-1564). A body of another shape is decode_error.
+static int signature_algorithms_ok(const uint8_t *ext_data, size_t ext_len) {
+    rbuf e;
+    rb_init(&e, ext_data, ext_len);
+    size_t list_len = rb_u16(&e);
+    return !e.err && list_len >= 2 && list_len % 2 == 0 && list_len == rb_left(&e);
+}
+
+// Walks the extension block that fills what r holds, and finds
+// signature_algorithms. On CH_OK *found and *found_len name that
+// extension's body, or *found is NULL when the block holds none. On
+// CH_EPROTO *alert names the refusal.
+static int find_signature_algorithms(rbuf *r, const uint8_t **found, size_t *found_len,
+                                     uint8_t *alert) {
+    *found = NULL;
+    *found_len = 0;
+    while (rb_left(r) > 0) {
+        uint16_t ext = rb_u16(r);
+        size_t ext_len = rb_u16(r);
+        const uint8_t *ext_data = rb_bytes(r, ext_len);
+        if (ext_data == NULL) {
+            *alert = ALERT_DECODE_ERROR;
+            return CH_EPROTO;
+        }
+        if (certificate_request_forbids(ext)) {
+            // RFC 9846 §4.3: an extension this endpoint recognizes in a
+            // message the table does not list it for (rfc9846.txt:1593-1596).
+            *alert = ALERT_ILLEGAL_PARAMETER;
+            return CH_EPROTO;
+        }
+        if (ext != EXT_SIGNATURE_ALGORITHMS) {
+            continue; // RFC 9846 §4.4.2: ignored (rfc9846.txt:2701-2702)
+        }
+        if (*found != NULL) {
+            // RFC 9846 §4.3: one extension of each type (rfc9846.txt:1673-1674).
+            *alert = ALERT_ILLEGAL_PARAMETER;
+            return CH_EPROTO;
+        }
+        *found = ext_data;
+        *found_len = ext_len;
+    }
+    return CH_OK;
+}
+
+int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert) {
+    rbuf r;
+    rb_init(&r, body, n);
+    if (rb_u8(&r) != 0) {
+        // RFC 9846 §4.4.2: the context is empty in a request that is part
+        // of the handshake (rfc9846.txt:2690-2692).
+        *alert = r.err ? ALERT_DECODE_ERROR : ALERT_ILLEGAL_PARAMETER;
+        return CH_EPROTO;
+    }
+    size_t exts_len = rb_u16(&r);
+    if (r.err || exts_len != rb_left(&r)) {
+        *alert = ALERT_DECODE_ERROR;
+        return CH_EPROTO;
+    }
+    // Where signature_algorithms sits, which the walk records and the
+    // check below reads, so each pass of the walk reads one header.
+    const uint8_t *signature_algorithms = NULL;
+    size_t signature_algorithms_len = 0;
+    if (find_signature_algorithms(&r, &signature_algorithms, &signature_algorithms_len, alert) !=
+        CH_OK) {
+        return CH_EPROTO;
+    }
+    if (signature_algorithms == NULL) {
+        // RFC 9846 §4.4.2 requires signature_algorithms here
+        // (rfc9846.txt:2699-2700), and §6.2 names the alert for a message
+        // without an extension it requires (rfc9846.txt:3986-3988).
+        *alert = ALERT_MISSING_EXTENSION;
+        return CH_EPROTO;
+    }
+    if (!signature_algorithms_ok(signature_algorithms, signature_algorithms_len)) {
+        *alert = ALERT_DECODE_ERROR;
+        return CH_EPROTO;
+    }
+    return CH_OK;
+}
+
 #ifdef CH_TRUST_WEBPKI
 // The CertificateVerify algorithms a TRUST=webpki build accepts, one per
 // leaf key family the walk admits: rsa_pss_rsae_sha256,

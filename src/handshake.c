@@ -61,9 +61,11 @@ static int send_client_hello(handshake_state *h, size_t n, int retry) {
     return send_staged(h, REC_HDR + n);
 }
 
-// Seals the client Finished under the handshake write key and sends it.
-// A seal that refuses is this side's failure too, so it names
-// internal_error, as stage_sealed in tcp_nonblocking_step.c does.
+// Seals the client's last flight, the client Finished with the empty
+// Certificate a CertificateRequest asked for before it, into one record
+// under the handshake write key and sends it. A seal that refuses is
+// this side's failure too, so it names internal_error, as stage_sealed
+// in tcp_nonblocking_step.c does.
 static int send_client_finished(handshake_state *h, const uint8_t *msg, size_t n) {
     ch_tls_priv *t = h->t;
     size_t out_len = 0;
@@ -170,10 +172,10 @@ static int run(handshake_state *h, size_t hello_len) {
 #endif
 
     // Server Finished is in; derive the application schedule, answer with
-    // our Finished under the handshake keys, then switch both directions.
-    uint8_t finished[HSF_FINISHED_MAX];
-    size_t finished_len = hsf_complete(h, finished);
-    rc = send_client_finished(h, finished, finished_len);
+    // our last flight under the handshake keys, then switch both directions.
+    uint8_t flight[HSF_LAST_FLIGHT_MAX];
+    size_t flight_len = hsf_complete(h, flight);
+    rc = send_client_finished(h, flight, flight_len);
     if (rc != CH_OK) {
         return rc;
     }

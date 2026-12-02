@@ -137,19 +137,26 @@ int hsf_read_finished(handshake_state *h) {
     return rc;
 }
 
-size_t hsf_complete(handshake_state *h, uint8_t finished[HSF_FINISHED_MAX]) {
+size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]) {
     __CPROVER_assert(h->server_finished_ok, "complete: the server Finished verified first");
-    __CPROVER_assert(__CPROVER_w_ok(finished, HSF_FINISHED_MAX), "complete: staging writable");
-    fill_nondet(finished, HSF_FINISHED_MAX);
+    __CPROVER_assert(__CPROVER_w_ok(out, HSF_LAST_FLIGHT_MAX), "complete: staging writable");
+    fill_nondet(out, HSF_LAST_FLIGHT_MAX);
     fill_nondet(h->t->wr_secret, sizeof h->t->wr_secret);
     fill_nondet(h->t->rd_secret, sizeof h->t->rd_secret);
-    // The one suite this build holds hashes with SHA-256, so the message
-    // is the header and 32 bytes of verify_data.
-    return 4 + SHA256_LEN;
+    // The one suite this build holds hashes with SHA-256, so the Finished
+    // is the header and 32 bytes of verify_data, after the empty
+    // Certificate a request asked for.
+    return (h->certificate_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN;
 }
 
+// The real call takes a CertificateRequest once and returns, or the
+// Certificate. A call that sets certificate_requested took the request.
 int hsa_server_auth(handshake_state *h) {
-    return take_message(h, NULL, NULL, NULL);
+    int rc = take_message(h, NULL, NULL, NULL);
+    if (rc == CH_OK && h->certificate_requested == 0 && (nondet_u8() & 1)) {
+        h->certificate_requested = 1;
+    }
+    return rc;
 }
 
 int hsa_read_certificate_verify(handshake_state *h) {
@@ -306,6 +313,7 @@ int main(void) {
     q.tx_len = 0; // ch_quic_crypto_in refuses input while a message is staged
 
     uint8_t was_step = q.step;
+    uint8_t was_requested = q.hs.certificate_requested;
     uint8_t was_rx = q.rx_level;
     uint64_t was_failures = q.open_failures;
     uint64_t was_sealed = q.initial_sealed;
@@ -337,8 +345,11 @@ int main(void) {
         __CPROVER_assert(q.t.pt_off > off, "a step consumes its message");
         __CPROVER_assert(was_step <= HSQ_STEP_COMPLETE, "only a step in the table can succeed");
         if (was_step < HSQ_STEP_COMPLETE) {
-            __CPROVER_assert(q.step > was_step || q.step == HSQ_STEP_AWAIT_RETRY_HELLO,
-                             "a step raises the step number, or waits for the retry hello");
+            __CPROVER_assert(q.step > was_step || q.step == HSQ_STEP_AWAIT_RETRY_HELLO ||
+                                 (q.step == HSQ_STEP_AWAIT_CERTIFICATE && !was_requested &&
+                                  q.hs.certificate_requested),
+                             "a step raises the step number, waits for the retry hello, or "
+                             "waits once for the Certificate after a request");
         }
         if (was_step == HSQ_STEP_AWAIT_ENCRYPTED_EXTENSIONS) {
             __CPROVER_assert(
@@ -351,7 +362,10 @@ int main(void) {
         }
         if (was_step == HSQ_STEP_AWAIT_FINISHED) {
             __CPROVER_assert(q.step == HSQ_STEP_COMPLETE, "the Finished step ends the handshake");
-            __CPROVER_assert(q.tx_len == 4 + SHA256_LEN, "and stages the client Finished");
+            __CPROVER_assert(q.tx_len ==
+                                 (was_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN,
+                             "and stages the client Finished, after the empty Certificate a "
+                             "request asked for");
             __CPROVER_assert(q.tx_level == CH_LEVEL_HANDSHAKE, "at the Handshake level");
             __CPROVER_assert(q.rx_level == CH_LEVEL_APPLICATION, "and moves to 1-RTT");
             __CPROVER_assert(q.hs.t == &q.t, "and writes the back pointer again after the wipe");

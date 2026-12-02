@@ -1,0 +1,14 @@
+invariant: INV-14
+file: src/handshake_parser.c
+catches: handshake_strict_test
+reason: The CertificateRequest parser takes a non-empty
+  certificate_request_context, which RFC 9846 section 4.4.2 makes empty in a
+  request that is part of the handshake.
+
+--- old
+    if (rb_u8(&r) != 0) {
+        // RFC 9846 §4.4.2: the context is empty in a request that is part
+--- new
+    (void)rb_u8(&r);
+    if (r.err) {
+        // RFC 9846 §4.4.2: the context is empty in a request that is part

@@ -330,7 +330,11 @@ static int echo_lines(ch_tls_priv *tls) {
         uint8_t reply[512];
         int got = ch_read(tls_public(tls), reply, sizeof reply);
         if (got < 0) {
+            // e2e asserts on the second line: the alert that ended the
+            // session, 0 when none arrived.
             (void)fprintf(stderr, "read: %d\n", got);
+            (void)fprintf(stderr, "alert received %u\n",
+                          (unsigned)ch_alert_received(tls_public(tls)));
             return 1;
         }
         if (got == 0) {

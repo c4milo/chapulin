@@ -1,0 +1,16 @@
+invariant: INV-85
+file: src/handshake_flight.c
+catches: webpki_loop_tcp_nonblocking
+reason: A client that took a CertificateRequest sends its Finished alone. RFC
+  9846 section 4.5.1 has it send a Certificate first, empty when it holds
+  none, so a server that asks reads a Finished where the Certificate belongs
+  and the handshake fails.
+
+--- old
+    size_t n = 0;
+    if (h->certificate_requested) {
+        n = hsa_write_empty_certificate(h, out);
+        (void)hsr_transcript_hash(h, hash_len, hash);
+    }
+--- new
+    size_t n = 0;

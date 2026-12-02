@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/quic_step.c
+catches: quic_loop_webpki
+reason: The QUIC driver moves past the Certificate step after a
+  CertificateRequest, so it reads the server's Certificate where the
+  CertificateVerify belongs and refuses the handshake.
+
+--- old
+    if (rc != CH_OK || q->hs.certificate_requested != requested) {
+--- new
+    if (rc != CH_OK || requested > 1) {

@@ -123,9 +123,13 @@ static int step_encrypted_extensions(ch_quic_priv *q) {
     return CH_OK;
 }
 
+// The server's Certificate, or the CertificateRequest a server may send
+// before it (RFC 9846 §4.4.2). A call that took the request leaves the
+// step here, so the next call reads the Certificate.
 static int step_certificate(ch_quic_priv *q) {
+    uint8_t requested = q->hs.certificate_requested;
     int rc = hsa_server_auth(&q->hs);
-    if (rc != CH_OK) {
+    if (rc != CH_OK || q->hs.certificate_requested != requested) {
         return rc;
     }
     q->step = HSQ_STEP_AWAIT_CERTIFICATE_VERIFY;
@@ -142,7 +146,7 @@ static int step_certificate_verify(ch_quic_priv *q) {
 }
 
 // The server Finished, then everything the handshake owes after it: the
-// client Finished staged at the Handshake level, the 1-RTT keys
+// client's last flight staged at the Handshake level, the 1-RTT keys
 // installed, and q->hs wiped. The wipe is INV-17's rule that handshake
 // secrets die at CONNECTED, one round trip earlier than the tcp-blocking driver
 // wipes them. It clears hs.t with the rest, so this step writes the
@@ -150,6 +154,9 @@ static int step_certificate_verify(ch_quic_priv *q) {
 //
 // It does not raise q->t.state. ch_quic_crypto_out does that in the
 // call that hands these bytes out, the moment RFC 9001 §4.1.1 names.
+_Static_assert(sizeof((ch_tls_priv *)0)->tx >= HSF_LAST_FLIGHT_MAX,
+               "ch_tls.tx holds the client's last flight");
+
 static int step_finished(ch_quic_priv *q) {
     int rc = hsf_read_finished(&q->hs);
     if (rc != CH_OK) {

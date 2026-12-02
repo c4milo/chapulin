@@ -1212,6 +1212,9 @@ Home: github.com/c4milo.
   it with `TX_RECORD` up to 2^14 (docs/decisions.md 71), the peer's
   `record_size_limit` still lowers it, and a QUIC build refuses it.
 - RFC MUSTs we keep even though this is minimal, per role. A client:
+  an empty Certificate before its Finished in answer to a
+  CertificateRequest, because it presents no certificate yet (RFC 9846
+  §4.5.1, docs/decisions.md 254),
   HelloRetryRequest handling, KeyUpdate receipt, NewSessionTicket
   parse-and-expose (resumption is just another PSK here), a ticket older
   than its lifetime or seven days refused before a byte is sent, RFC

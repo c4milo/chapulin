@@ -377,7 +377,7 @@ static int answer_flight(void) {
     if (rc != CH_OK) {
         return rc;
     }
-    uint8_t finished[HSF_FINISHED_MAX + 1] = {0};
+    uint8_t finished[HSF_LAST_FLIGHT_MAX + 1] = {0};
     size_t n = hsf_complete(&cli_h, finished);
     size_t out_len = 0;
     if (rec_seal(&cli_t.wr, REC_HANDSHAKE, finished, n + finished_extra, cli_t.tx, sizeof cli_t.tx,

@@ -3,9 +3,9 @@
 // what a verify callback reads (docs/openssl.md, "Client certificates").
 //
 // chapulin's client presents no certificate yet (docs/decisions.md 254),
-// and ends a handshake that asks for one. So no case here completes a
-// handshake with a certificate: each ends where the server's request
-// ends it, or completes because the server sent none.
+// and answers a request with an empty Certificate (RFC 9846 §4.5.1). So no
+// case here completes a handshake with a certificate: each ends at a
+// server that requires one, or completes with no client certificate.
 // test/openssl-api.sh runs OpenSSL's s_client with a certificate against
 // a server of the layer.
 #ifndef OPENSSL_API_CLIENT_AUTH_TESTS_H
@@ -41,31 +41,24 @@ static void start_asking_pair(test_pair *pair) {
     join_pair(pair, 0);
 }
 
-// The server's request ended the handshake: chapulin's client refuses it
-// with handshake_failure, and the server reads that alert where it waits
-// for the client's Certificate. The server verified nobody, so it holds
-// no certificate, its verdict stays X509_V_OK and its callback heard
+// chapulin's client answers the server's request with an empty
+// Certificate. A server that requires one (required) ends the handshake
+// with certificate_required, and the layer reports
+// SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE, as OpenSSL does. One that does
+// not require one connects. Either way the server verified nobody, so it
+// holds no certificate, its verdict stays X509_V_OK and its callback heard
 // nothing.
-static void expect_ended_at_request(test_pair *pair) {
+static void expect_no_client_certificate(test_pair *pair, int required) {
     int client_result = 0;
     int server_result = 0;
     ERR_clear_error();
-    // Turn by turn until the client fails: it read the request.
-    for (int turn = 0; turn < PAIR_TURNS_MAX; turn++) {
-        client_result = SSL_connect(pair->client);
-        if (client_result != 1 && !would_block(pair->client, client_result)) {
-            break;
-        }
-        server_result = SSL_accept(pair->server);
-        CHECK(server_result != 1 && would_block(pair->server, server_result));
+    int connected = handshake_pair(pair, &client_result, &server_result);
+    CHECK(connected == !required);
+    if (required) {
+        CHECK(server_result <= 0 && SSL_get_error(pair->server, server_result) == SSL_ERROR_SSL);
+        CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE);
+        CHECK(SSL_is_init_finished(pair->server) == 0);
     }
-    CHECK(client_result <= 0 && SSL_get_error(pair->client, client_result) == SSL_ERROR_SSL);
-    ERR_clear_error();
-    // The client's alert is in the pair, and the server reads it next.
-    server_result = SSL_accept(pair->server);
-    CHECK(server_result <= 0 && SSL_get_error(pair->server, server_result) == SSL_ERROR_SSL);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE);
-    CHECK(SSL_is_init_finished(pair->server) == 0);
     CHECK(SSL_get0_peer_certificate(pair->server) == NULL);
     CHECK(SSL_get_verify_result(pair->server) == X509_V_OK);
     CHECK(seen.calls == 0);
@@ -75,11 +68,12 @@ static void expect_ended_at_request(test_pair *pair) {
 // A server with SSL_VERIFY_PEER asks, under each of the modes that hold
 // the bit. SSL_VERIFY_CLIENT_ONCE changes nothing.
 static void test_server_asks(int mode) {
+    int required = (mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
     test_pair pair = {0};
     start_asking_pair(&pair);
     SSL_set_verify(pair.server, mode, reading_callback);
     CHECK(SSL_get_verify_mode(pair.server) == mode);
-    expect_ended_at_request(&pair);
+    expect_no_client_certificate(&pair, required);
     free_pair(&pair);
     // The context's mode is the mode of each SSL it makes.
     memset(&seen, 0, sizeof seen);
@@ -88,7 +82,7 @@ static void test_server_asks(int mode) {
     CHECK(SSL_CTX_load_verify_locations(pair.server_ctx, fixture("client_root.pem"), NULL) == 1);
     SSL_CTX_set_verify(pair.server_ctx, mode, reading_callback);
     join_pair(&pair, 0);
-    expect_ended_at_request(&pair);
+    expect_no_client_certificate(&pair, required);
     free_pair(&pair);
 }
 
@@ -152,8 +146,8 @@ static SSL_SESSION *session_of_pair(test_pair *pair) {
 // A ticket resumes with no certificate. A server that asks and does not
 // require one resumes it and sends no request, so the connection
 // completes with no client certificate. A server that requires one
-// resumes nothing: it asks in a full handshake, which chapulin's client
-// ends.
+// resumes nothing: it asks in a full handshake, and ends it at the empty
+// Certificate of chapulin's client.
 static void test_resumption_under_each_mode(void) {
     test_pair pair = {0};
     start_asking_pair(&pair);
@@ -175,7 +169,7 @@ static void test_resumption_under_each_mode(void) {
     SSL_set_verify(pair.server, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
                    reading_callback);
     CHECK(SSL_set_session(pair.client, session) == 1);
-    expect_ended_at_request(&pair);
+    expect_no_client_certificate(&pair, 1);
     CHECK(SSL_session_reused(pair.server) == 0);
     SSL_SESSION_free(session);
     free_pair(&pair);

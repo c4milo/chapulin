@@ -1,11 +1,14 @@
 // Server authentication for handshake.c: the Certificate and
 // CertificateVerify flight, the pinned-key, pinned-CA and web PKI
-// checks, and the monotonic revocation epoch. See handshake_auth.h for
-// the two entry points the state machine calls.
+// checks, and the monotonic revocation epoch, with the CertificateRequest
+// a server may send before them and the empty Certificate this client
+// answers it with. See handshake_auth.h for the entry points the state
+// machine calls.
 #include "handshake_auth.h"
 
 #include <string.h>
 
+#include "buf.h"
 #include "ch_assert.h"
 #include "cpu.h"
 #include "ct.h"
@@ -18,7 +21,6 @@
 #ifdef CH_PIN_ECDSA
 #include "p256.h"
 #elif defined(CH_PIN_MLDSA)
-#include "buf.h"
 #include "mldsa.h"
 #else
 #include "rsa.h"
@@ -358,6 +360,23 @@ static int keep_server_path(handshake_state *h, const uint8_t *list, size_t list
 }
 #endif
 
+// The CertificateRequest a server may send after EncryptedExtensions (RFC
+// 9846 §4.4.2, rfc9846.txt:2675-2677). A second one in the handshake is
+// unexpected_message: a server that asks sends the request once.
+static int take_certificate_request(handshake_state *h, const uint8_t *raw, size_t raw_len) {
+    if (h->certificate_requested) {
+        h->alert = ALERT_UNEXPECTED_MESSAGE;
+        return CH_EPROTO;
+    }
+    int rc = hsp_parse_certificate_request(raw + 4, raw_len - 4, &h->alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, raw, raw_len);
+    h->certificate_requested = 1;
+    return CH_OK;
+}
+
 int hsa_server_auth(handshake_state *h) {
     uint8_t type = 0;
     const uint8_t *raw = NULL;
@@ -367,8 +386,20 @@ int hsa_server_auth(handshake_state *h) {
         return rc;
     }
     if (type == HS_CERTIFICATE_REQUEST) {
-        h->alert = ALERT_HANDSHAKE_FAILURE; // no client certificates here
-        return CH_EAUTH;
+        rc = take_certificate_request(h, raw, raw_len);
+#if defined(CH_TRANSPORT_QUIC_NONBLOCKING) || defined(CH_TRANSPORT_TCP_NONBLOCKING)
+        // One whole message per call: the driver's step stays where it
+        // is and reads the server's Certificate in the next call.
+        return rc;
+#else
+        if (rc != CH_OK) {
+            return rc;
+        }
+        rc = hsr_next_msg(h, &type, &raw, &raw_len);
+        if (rc != CH_OK) {
+            return rc;
+        }
+#endif
     }
     if (type != HS_CERTIFICATE) {
         h->alert = ALERT_UNEXPECTED_MESSAGE;
@@ -437,3 +468,19 @@ int hsa_read_certificate_verify(handshake_state *h) {
     return check_certificate_verify(h, hash, hash_len);
 }
 #endif
+
+size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CERTIFICATE_LEN]) {
+    wbuf w;
+    wb_init(&w, out, HSA_EMPTY_CERTIFICATE_LEN);
+    wb_u8(&w, HS_CERTIFICATE);
+    wb_u24(&w, HSA_EMPTY_CERTIFICATE_LEN - 4);
+    // certificate_request_context echoes the request's, which was empty
+    // (RFC 9846 §4.5.1, rfc9846.txt:2826-2828).
+    wb_u8(&w, 0);
+    // An empty certificate_list: this client has no certificate to send
+    // (RFC 9846 §4.5.1, rfc9846.txt:2794-2798).
+    wb_u24(&w, 0);
+    CH_ASSERT(!w.err && w.len == HSA_EMPTY_CERTIFICATE_LEN);
+    TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, out, w.len);
+    return w.len;
+}

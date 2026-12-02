@@ -21248,9 +21248,39 @@ does nothing more.
         and RSA client certificates, and eight harnesses prove the handlers, each driver's
         order, the ticket rules and the calls into other files (docs/verification.md).
         INV-84 holds the rules with 20 mutants.
-      - *Not built yet.* This tree's client ends a handshake that asks with
-        handshake_failure, so it cannot connect to such a server. The device arm, the
-        client half, ML-DSA-87 under `PROFILE=cnsa2` and the Zig API's fields come next.
+      - *Not built yet.* The device arm, the client half, ML-DSA-87 under
+        `PROFILE=cnsa2` and the Zig API's fields come next.
+    - **Built third: a client answers a request with no certificate (2026-12-02).** RFC
+      9846 §4.5.1 has a client that holds no suitable certificate send a Certificate with
+      an empty list (`rfc9846.txt:2794-2798`). This tree's client ended such a handshake
+      with handshake_failure, so libpq failed against every PostgreSQL server that sets
+      `ssl_ca_file`, a client certificate or not. Every client object now answers, a device
+      one included, because the rule is the RFC's and not the host arm's.
+      - *The request.* `hsp_parse_certificate_request` checks it and keeps nothing: an
+        empty context, signature_algorithms present once and well formed, and no
+        extension this tree implements for another message (§4.3 and §4.4.2). Every other
+        extension is skipped. `hsa_server_auth` takes one request, before the server's
+        Certificate, and adds it to the transcript. The two non-blocking drivers stay at
+        their Certificate step after a call that took one.
+      - *The answer.* `hsf_complete` writes the empty Certificate before the Finished, in
+        one record or one run of CRYPTO bytes, after it derives the application secrets.
+        The Finished covers it (§4.5).
+      - *The model.* `Spec.Handshake` gains the state `requested`. Three theorems replace
+        the one that said no accepting trace holds a request: at most one, none under the
+        PSK, and none after the Certificate. A pinned flight is now at most 7 messages, so
+        the C enumeration runs the 7 flight letters to depth 7 under a pinned key. It held
+        C equal to the model over 1,452,369 sequences in 377 s on 4 shards, against
+        466,286 in 119 s before.
+      - *The cost.* `handshake_state` keeps its size: the byte fits in padding, 448 bytes in
+        a raw ECDSA client and 1,376 in the OpenSSL API's object. The four changed files
+        grow from 2,910 to 3,420 bytes of text for a raw ECDSA client on Cortex-M4 at
+        `-Os`, under Arm GNU Toolchain 15.3.
+      - *The checks.* `test/handshake_strict_certificate_request.h` holds the parser's
+        rows, and the loop tests run this tree's client against this tree's server that
+        asks, over tcp-nonblocking and QUIC. `test/e2e.sh` runs the blocking client
+        against OpenSSL's `s_server` with `-verify` and `-Verify`. INV-85 holds the answer
+        with 6 mutants, and INV-14 the parser's refusals with 4.
+      - *Not built yet.* A client that presents a chain and signs its CertificateVerify.
 
     Rejected:
 

@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/handshake_parser.c
+catches: handshake_strict_test
+reason: The parser takes a second signature_algorithms in one
+  CertificateRequest. RFC 9846 section 4.3 allows one extension of each type
+  in a block.
+
+--- old
+        if (*found != NULL) {
+--- new
+        if (*found != NULL && ext_len == 0xffff) {

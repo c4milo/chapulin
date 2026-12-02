@@ -386,28 +386,14 @@ static void render(mock_server *s, char letter) {
     static const uint8_t encrypted_exts[6] = {HS_ENCRYPTED_EXTENSIONS, 0, 0, 2, 0, 0};
     // Certificate: empty context, one 8-byte "certificate" (hashed, never
     // parsed), no per-entry extensions.
-    static const uint8_t cert[21] = {HS_CERTIFICATE,
-                                     0,
-                                     0,
-                                     17,
-                                     0,
-                                     0,
-                                     0,
-                                     13,
-                                     0,
-                                     0,
-                                     8,
-                                     'c',
-                                     'h',
-                                     'a',
-                                     'p',
-                                     'u',
-                                     'l',
-                                     'i',
-                                     'n',
-                                     0,
-                                     0};
-    static const uint8_t cert_request[7] = {HS_CERTIFICATE_REQUEST, 0, 0, 3, 0, 0, 0};
+    // clang-format off
+    static const uint8_t cert[21] = {HS_CERTIFICATE, 0, 0, 17, 0, 0, 0, 13, 0, 0, 8,
+                                     'c', 'h', 'a', 'p', 'u', 'l', 'i', 'n', 0, 0};
+    // clang-format on
+    // An empty context and signature_algorithms, which RFC 9846 §4.4.2
+    // requires, naming ecdsa_secp256r1_sha256 alone.
+    static const uint8_t cert_request[15] = {
+        HS_CERTIFICATE_REQUEST, 0, 0, 11, 0, 0, 8, 0, 13, 0, 4, 0, 2, 4, 3};
     static const uint8_t key_update[5] = {HS_KEY_UPDATE, 0, 0, 1, 0}; // update_not_requested
     static const uint8_t close[2] = {1, ALERT_CLOSE_NOTIFY};
     switch (letter) {
@@ -433,6 +419,7 @@ static void render(mock_server *s, char letter) {
         push_record(s, REC_HANDSHAKE, cert, sizeof cert);
         break;
     case 'R':
+        sha256_update(&s->transcript, cert_request, sizeof cert_request);
         push_record(s, REC_HANDSHAKE, cert_request, sizeof cert_request);
         break;
     case 'V': {

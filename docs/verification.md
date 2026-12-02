@@ -3116,12 +3116,16 @@ The entries are grouped by area:
 
 #### Handshake message parsers
 
-- **Harnesses:** `handshake_parser` (fast), `handshake_parser_suite` (fast), `eeparse` (fast), `certparse` (fast), `eeparse_webpki` (fast), `eeparse_alpn` (fast), `certparse_webpki` (fast)
+- **Harnesses:** `handshake_parser` (fast), `handshake_parser_suite` (fast), `eeparse` (fast), `certparse` (fast), `certrequest` (fast), `eeparse_webpki` (fast), `eeparse_alpn` (fast), `certparse_webpki` (fast)
 - **Proves:**
   - the ServerHello, EncryptedExtensions, Certificate and
     CertificateVerify parsers stay safe on hostile bytes, and the
     certificate list and signature slices they hand back lie inside the
     message;
+  - `certrequest` proves the CertificateRequest parser safe on any body
+    of up to 64 bytes, which holds 16 extensions, that it names decode_error, illegal_parameter or
+    missing_extension on every refusal, and that a request it accepts
+    has an empty context;
   - the `_webpki` harnesses prove the `TRUST=webpki` arms, the empty
     server_name acknowledgement and the three CertificateVerify schemes,
     and `certparse_webpki` also proves that an accepted scheme is one of
@@ -9561,10 +9565,13 @@ The state machine gets the same treatment one level up.
 models the message-ordering rules as a step function, and
 [`test/handshake_sequence_test.c`](../test/handshake_sequence_test.c)
 enumerates every server message sequence the model admits: all eleven
-letters to depth 5, and the six handshake letters to depth 6, in both
-modes, 466,286 in all. It renders each as real records over a mock
-transport, runs the real client, and requires its verdict to match the
-model's.
+letters to depth 5 in both modes, and the seven handshake letters to
+depth 7 under a pinned key and to depth 6 under a PSK, 1,452,369 in all.
+A pinned flight holds at most seven messages since the client took the
+CertificateRequest, so depth 7 reaches every one (docs/decisions.md 254).
+It renders each as real records over a mock transport, runs the real
+client, and requires its verdict to match the model's. The run took 377 s
+on 4 shards, where the six letters to depth 6 in both modes took 119 s.
 [`test/handshake_sequence_shards.sh`](../test/handshake_sequence_shards.sh)
 splits the run across N processes, one per core, where process K checks
 every sequence whose index is K mod N, and it fails unless the N counts
