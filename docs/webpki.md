@@ -766,6 +766,19 @@ if (ch_x509_integer_read(&fields.serial, abs, sizeof abs, &abs_len, &negative) !
 }
 ```
 
+The eighth call, `ch_x509_character_next`, takes one character off a
+string, such as an attribute's value, and gives its code point. It
+reads a UTF8String, a BMPString, a UniversalString and the five string
+types of one byte a character:
+
+```c
+ch_x509_range rest = attribute.value;
+uint32_t character = 0;
+while ((got = ch_x509_character_next(attribute.value_tag, &rest, &character)) == 1) {
+    /* character: a code point of Unicode, and no surrogate */
+}
+```
+
 These calls return no verdict. The session judged the certificate, and
 they find its fields. They hold each field to canonical DER, so they may
 refuse the leaf of a session under pins alone, which read that leaf's key

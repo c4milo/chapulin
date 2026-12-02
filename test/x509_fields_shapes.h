@@ -107,8 +107,10 @@ static void build(const shape *s, built *cert) {
     put_tlv(cert, 0x30, &body);
 }
 
+// Reads the certificate of a shape. The certificate's bytes stay until
+// the next call, so the caller may read the ranges of *f.
 static int reads(const shape *s, ch_x509_fields *f) {
-    built cert;
+    static built cert;
     build(s, &cert);
     return ch_x509_fields_read(cert.b, cert.n, f);
 }

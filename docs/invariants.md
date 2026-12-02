@@ -306,9 +306,11 @@ last `ROLE=server` stub, as the entry said it would.
   signatureAlgorithm, finds the hash it names, and returns the hash of
   the certificate's bytes, the tls-server-end-point value of RFC 5929.
   It leaves the signature, the dates and the names unread, and no
-  session calls it. The fourth is `x509_fields.c`, in a `CH_X509_FIELDS`
-  build alone (docs/decisions.md 259). It gives a caller the ranges of a
-  certificate's fields inside the bytes the caller passed. It compares
+  session calls it. The fourth is `x509_fields.c`, with
+  `x509_fields_text.c`, in a `CH_X509_FIELDS` build alone
+  (docs/decisions.md 259). It gives a caller the ranges of a
+  certificate's fields inside the bytes the caller passed, and the
+  second file the characters of one of its strings. It compares
   no name, reads no date's digits and checks no signature, and no
   session calls it. A raw-pin client compiles none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
@@ -5531,7 +5533,8 @@ last `ROLE=server` stub, as the entry said it would.
   connection's own certificate,
   `test/openssl_api_program_tests.h` those of the context's store, the
   info callback and the other calls PostgreSQL makes beside a handshake,
-  and
+  `test/openssl_api_text_tests.h` those of a name as text, against the
+  texts OpenSSL prints, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
@@ -5539,8 +5542,10 @@ last `ROLE=server` stub, as the entry said it would.
   requires a header of the layer to declare each listed name.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
   headers to OpenSSL's and its demo programs to OpenSSL's and Go's
-  peers, and a server of the layer that asks for a certificate to
-  `openssl s_client` with one and without one. `make san-check` runs
+  peers, a server of the layer that asks for a certificate to
+  `openssl s_client` with one and without one, and the serial numbers
+  and names that server prints to what the `openssl` binary prints.
+  `make san-check` runs
   `san-openssl-api`, the same test under
   the address and undefined-behavior sanitizers. No Semgrep rule reads
   `openssl/`: the directory is outside the library, and the rules that
@@ -5548,7 +5553,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 93 files
+  program's bytes. Each of the 100 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5558,11 +5563,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-serial-number-sign-lost`,
   `inv82-openssl-api-own-certificate-of-two-identities`,
   `inv82-openssl-api-store-flag-refusal-not-remembered`,
+  `inv82-openssl-api-name-comma-written-bare`,
   `inv82-openssl-api-two-host-names-accepted`,
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 92.
+  `test/openssl-api-check.sh` catches 99.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
@@ -5678,7 +5684,7 @@ last `ROLE=server` stub, as the entry said it would.
 
 ### INV-85 — a reader of a certificate's fields gives one reading of canonical DER, inside the caller's bytes, and a refusal changes nothing
 
-- **Claim.** In an `X509_FIELDS=on` object six of the seven calls of
+- **Claim.** In an `X509_FIELDS=on` object six of the eight calls of
   `x509_fields.h` give a caller only ranges inside the bytes it passed
   (docs/decisions.md 259). `ch_x509_fields_read` takes one certificate
   that fills its input, in canonical DER: each length in its shortest
@@ -5692,8 +5698,12 @@ last `ROLE=server` stub, as the entry said it would.
   the absolute value of one INTEGER to the caller's room. It takes
   content in its shortest form alone, of 65,535 bytes at most, writes no
   leading byte of 0 and no byte past the content's length, and writes
-  nothing when it refuses. No call returns a verdict about a
-  certificate, and no session calls one (INV-5).
+  nothing when it refuses. The eighth call, `ch_x509_character_next`,
+  takes one character off a string of eight types. It gives a code
+  point of Unicode and no surrogate, takes UTF-8 in its shortest form
+  alone, refuses a tag of no string type, and writes nothing when it
+  takes no character. No call returns a verdict about a certificate,
+  and no session calls one (INV-5).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
   its own and copies it to the caller's on success. `read_certificate`
@@ -5705,7 +5715,10 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_x509_integer_read` checks the content and the room before it
   writes. `integer_abs` then writes the complement of each byte plus 1
   for a value below zero, and the call moves the bytes past one leading
-  byte of 0.
+  byte of 0. `ch_x509_character_next`, in `x509_fields_text.c`, reads
+  through `rbuf`. `utf8_forms` gives each UTF-8 form its least code
+  point, so `read_utf8` refuses a character in a longer form, and
+  `is_character` refuses a surrogate and a value above U+10FFFF.
 - **Check.** *test + proof.* `bin/x509_fields_test` reads 8
   certificates that OpenSSL minted and compares each field, attribute,
   extension and GeneralName with what the Python package `cryptography`
@@ -5715,14 +5728,19 @@ last `ROLE=server` stub, as the entry said it would.
   time, and `test/x509_fields_lists.h` holds each answer of the list
   readers. `test/x509_fields_integers.h` holds `ch_x509_integer_read`
   to C's own arithmetic on every content of one byte and of two, and at
-  both sides of each bound. The `x509_fields` harness proves six calls
-  over any 80 bytes, and the `x509_integer` harness the seventh over any
-  24 bytes (docs/verification.md).
+  both sides of each bound. `test/x509_fields_characters.h` runs
+  `ch_x509_character_next` over the UTF-8 of every character and over
+  every string of three bytes, against an encoder of its own. The
+  `x509_fields` harness proves six calls over any 80 bytes, the
+  `x509_integer` harness the seventh over any 24 bytes, and the
+  `x509_character` harness the eighth over any 6 bytes, with the one
+  encoding of each character (docs/verification.md).
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
   shortest; gives an algorithm the signed bytes do not name; changes
-  the caller's fields or list on a refusal; or gives an INTEGER another
-  sign or another absolute value than its content holds.
+  the caller's fields or list on a refusal; gives an INTEGER another
+  sign or another absolute value than its content holds; or gives a
+  character that the string's bytes do not hold in their one form.
   `inv85-x509-fields-bytes-after-the-certificate`,
   `inv85-x509-fields-algorithms-not-compared`,
   `inv85-x509-fields-extensions-in-any-version`,
@@ -5740,8 +5758,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-integer-not-shortest-taken`,
   `inv85-x509-fields-integer-past-the-bound-taken`,
   `inv85-x509-fields-integer-room-one-byte-short-taken`,
-  `inv85-x509-fields-integer-sign-not-reported` and
-  `inv85-x509-fields-integer-refusal-writes-the-length` each fail
+  `inv85-x509-fields-integer-sign-not-reported`,
+  `inv85-x509-fields-integer-refusal-writes-the-length`,
+  `inv85-x509-fields-character-longer-form-taken`,
+  `inv85-x509-fields-character-surrogate-taken`,
+  `inv85-x509-fields-character-past-the-last-code-point`,
+  `inv85-x509-fields-character-continuation-byte-not-checked`,
+  `inv85-x509-fields-character-unknown-type-read-as-bytes`,
+  `inv85-x509-fields-character-refusal-writes-the-character` and
+  `inv85-x509-fields-character-cut-string-taken` each fail
   `bin/x509_fields_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 259.
 

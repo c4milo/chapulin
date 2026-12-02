@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader takes UTF-8 that is not the shortest form, so one character
+  has several encodings and a caller that compares bytes is misled.
+
+--- old
+    return read >= form->least && is_character(read);
+--- new
+    return is_character(read);

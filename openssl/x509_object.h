@@ -36,10 +36,12 @@ struct asn1_object_st {
 };
 
 // One attribute of a name: its type and its value, whose bytes lie in
-// the X509's.
+// the X509's. set counts the RelativeDistinguishedNames before the one
+// that holds the attribute, so two attributes of one set have one value.
 struct X509_name_entry_st {
     ASN1_OBJECT object;
     ASN1_STRING value;
+    int set;
 };
 
 // A name: its attributes in the certificate's order. Their bytes lie in

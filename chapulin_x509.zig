@@ -1,6 +1,6 @@
 //! The readers of a certificate's fields in the Zig API (docs/decisions.md 259): the fields of one
 //! certificate as slices of the DER the caller passed, and the lists inside them one item a call.
-//! The seven C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
+//! The eight C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
 //! chapulin.zig declares this file as chapulin.x509. No call returns a verdict about a
 //! certificate. It sits in a file of its own for the reason chapulin_dnssec.zig does. docs/zig.md
 //! is the reference.
@@ -194,3 +194,24 @@ pub const Integer = if (has_fields) struct {
         return .{ .negative = negative != 0, .abs = room[0..len] };
     }
 } else @compileError("chapulin.x509.Integer needs X509_FIELDS=on");
+
+/// The characters of one string of a certificate, one a call.
+pub const Characters = if (has_fields) struct {
+    tag: u8,
+    rest: c.ch_x509_range,
+
+    /// The characters of content, a string whose tag byte is tag: Attribute.value with
+    /// Attribute.value_tag.
+    pub fn init(tag: u8, content: []const u8) Characters {
+        return .{ .tag = tag, .rest = range_of(content) };
+    }
+
+    /// ch_x509_character_next: the code point of the next character, or null at the string's
+    /// end. error.Proto for a tag of no string type the call reads, and for bytes that are no
+    /// character of the type.
+    pub fn next(characters: *Characters) error{Proto}!?u21 {
+        var character: u32 = undefined;
+        if (!try took(c.ch_x509_character_next(characters.tag, &characters.rest, &character))) return null;
+        return @intCast(character);
+    }
+} else @compileError("chapulin.x509.Characters needs X509_FIELDS=on");

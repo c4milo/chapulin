@@ -1,0 +1,12 @@
+invariant: INV-85
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader gives the bytes of a value of any type as characters, so a
+  caller prints a value that is no string as text.
+
+--- old
+    default:
+        return WIDTH_UNKNOWN;
+--- new
+    default:
+        return 1;

@@ -100,7 +100,8 @@ Home: github.com/c4milo.
   TRUST=webpki. They are also x509_end_point.c under SCRAM=on, which
   reads a certificate's signatureAlgorithm alone, and x509_fields.c under
   X509_FIELDS=on, which gives a caller the ranges of a certificate's
-  fields. x509_pem.[ch] reads the
+  fields, with x509_fields_text.c, which gives the characters of one of
+  its strings. x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
   x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
   and no session calls them. Pinned mode hashes the certificate into the
@@ -560,13 +561,15 @@ Home: github.com/c4milo.
   holds both. No session calls them, and each carries the transport in
   its symbol name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
-  259): seven readers of a certificate that `ch_peer_certificate` gave.
+  259): eight readers of a certificate that `ch_peer_certificate` gave.
   `ch_x509_fields_read` gives each field as a range inside the caller's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, and four
   calls each take one item off a list. `ch_x509_integer_read` writes an
   INTEGER's sign and absolute value to the caller's room. They read
-  through `x509_der.c` and judge nothing. No session calls them, and each
-  carries the transport in its symbol name.
+  through `x509_der.c`. `x509_fields_text.c` holds the eighth,
+  `ch_x509_character_next`, which takes one character off a string. They
+  judge nothing. No session calls them, and each carries the transport in
+  its symbol name.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),
   `tcp-nonblocking` or `quic-nonblocking` (docs/decisions.md 62). Each

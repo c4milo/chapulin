@@ -84,7 +84,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 278 and 285 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 280 and 287 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -98,7 +98,7 @@ header states its calls' contracts. By group:
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
-| A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version` |
+| A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
@@ -152,6 +152,9 @@ an error that names the setting.
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
 | The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
+| `X509_NAME_print_ex` and `ASN1_STRING_print_ex` | Print under each set of flags | Print RFC 2253's form alone: `XN_FLAG_RFC2253` for a name, and `ASN1_STRFLGS_RFC2253` with or without `ASN1_STRFLGS_ESC_MSB` for a string. Other flags return -1. |
+| A name with an attribute type that has no name | Writes the type as its numbers and the value in hexadecimal | Returns -1 and writes nothing. The layer names the 25 attribute types of `openssl/obj_mac.h`. |
+| A value of a name that is no string, or whose bytes are no characters of its type | Writes the first in hexadecimal, and reads no certificate with the second | Returns -1 and writes nothing. chapulin's reader takes UTF-8 in its shortest form alone. |
 | An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
 | `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
@@ -202,12 +205,12 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 75 | 6 |
+| PostgreSQL 18.6, the server's TLS | 81 | 77 | 4 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 61 | 9 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 99 | 144 |
+| curl 8.23.0, the TLS backend | 243 | 100 | 143 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 78 | 50 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 79 | 49 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
@@ -218,10 +221,9 @@ against the layer's headers, in a tree that `configure` set up with no TLS libra
 - **libpq's `fe-secure-openssl.c`** compiles with no error. The nine names it lacks stand under
   an `#ifdef` that this build leaves out: the engine calls, the key log callback and
   `SSL_CTX_set_cert_cb`.
-- **The server's `be-secure-openssl.c`** stops at 31 errors of three kinds: the DH parameters
-  (`DH`, `PEM_read_DHparams`, `DH_check`, `SSL_CTX_set_tmp_dh`), the list of groups
-  (`SSL_CTX_set1_groups_list`), and a name as text (`X509_NAME_print_ex`,
-  `ASN1_STRING_print_ex`). The first two wait on a ruling, because PostgreSQL makes both calls
+- **The server's `be-secure-openssl.c`** stops at 18 errors of two kinds: the DH parameters
+  (`DH`, `PEM_read_DHparams`, `DH_check`, `SSL_CTX_set_tmp_dh`) and the list of groups
+  (`SSL_CTX_set1_groups_list`). Both wait on a ruling, because PostgreSQL makes both calls
   under no `OPENSSL_NO_` guard and fails to start where one fails.
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
@@ -473,6 +475,15 @@ and the layer copies the places they give. It reads no byte of a certificate its
 - **The signature algorithm.** `X509_get_signature_nid` gives its number, and
   `X509_get_signature_info` its digest, its key type and its bits of security, from OpenSSL's
   own table. libpq picks the hash of its channel binding from them.
+- **A name as text.** `X509_NAME_print_ex` writes a name in RFC 2253's form under
+  `XN_FLAG_RFC2253`: the last RelativeDistinguishedName first, a `,` between two of them, a
+  `+` between two attributes of one, and each value with RFC 2253's escapes. PostgreSQL's
+  server maps a client to a role by that text, so it must be OpenSSL's byte for byte, and
+  `test/openssl-api.sh` holds four subjects to what the `openssl` binary prints. chapulin's
+  reader `ch_x509_character_next` gives each character of a value (decision 259): a
+  UTF8String, a BMPString, a UniversalString, or one of five types of one byte a character.
+  The layer writes the character in UTF-8 and decodes no byte itself.
+  `ASN1_STRING_print_ex` writes one value the same way.
 
 ## A certificate's serial number and a server's own certificate
 

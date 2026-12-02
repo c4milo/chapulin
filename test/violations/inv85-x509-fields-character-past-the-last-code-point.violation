@@ -1,0 +1,9 @@
+invariant: INV-85
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader gives a value above U+10FFFF as a character.
+
+--- old
+    return value <= CODE_POINT_MAX && !(value >= SURROGATE_FIRST && value <= SURROGATE_LAST);
+--- new
+    return !(value >= SURROGATE_FIRST && value <= SURROGATE_LAST);

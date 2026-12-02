@@ -106,6 +106,25 @@ OSSL_DEPRECATEDIN_4_0 int X509_NAME_get_text_by_NID(const X509_NAME *name, int n
 CH_OPENSSL_API_CONST ASN1_OBJECT *X509_NAME_ENTRY_get_object(const X509_NAME_ENTRY *ne);
 CH_OPENSSL_API_CONST ASN1_STRING *X509_NAME_ENTRY_get_data(const X509_NAME_ENTRY *ne);
 
+// A name as text, written to a BIO in RFC 2253's form: the last
+// RelativeDistinguishedName first, a ',' between two of them and a '+'
+// between two attributes of one, and each attribute as its type's short
+// name, '=' and its value as ASN1_STRING_print_ex writes it under
+// ASN1_STRFLGS_RFC2253 (openssl/asn1.h). The text begins with indent
+// spaces. The layer takes XN_FLAG_RFC2253 alone as flags. Returns the
+// bytes of text. Returns -1 with an error queued and nothing written:
+// for other flags, where ASN1_STRING_print_ex returns -1 for a value,
+// and for an attribute type the layer has no name for, which OpenSSL
+// writes as its numbers.
+#define XN_FLAG_SEP_COMMA_PLUS (1 << 16)
+#define XN_FLAG_DN_REV (1 << 20)
+#define XN_FLAG_FN_SN 0
+#define XN_FLAG_DUMP_UNKNOWN_FIELDS (1 << 24)
+#define XN_FLAG_RFC2253                                                                            \
+    (ASN1_STRFLGS_RFC2253 | XN_FLAG_SEP_COMMA_PLUS | XN_FLAG_DN_REV | XN_FLAG_FN_SN |              \
+     XN_FLAG_DUMP_UNKNOWN_FIELDS)
+int X509_NAME_print_ex(BIO *out, const X509_NAME *nm, int indent, unsigned long flags);
+
 // A stack of names, which SSL_load_client_CA_file gives (openssl/ssl.h).
 // Each name of it belongs to no certificate and owns its bytes.
 //  - X509_NAME_free frees one such name, and takes NULL. A name that

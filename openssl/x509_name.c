@@ -16,11 +16,13 @@
 #include "error_queue.h"
 
 // Called for each attribute of a name, in the certificate's order, with
-// the place of the entry to write, or NULL on the pass that counts.
-static void attribute_take(const ch_x509_attribute *attribute, X509_NAME_ENTRY *entry) {
+// the place of the entry to write, or NULL on the pass that counts, and
+// the count of the sets before the attribute's.
+static void attribute_take(const ch_x509_attribute *attribute, X509_NAME_ENTRY *entry, int set) {
     if (entry == NULL) {
         return;
     }
+    entry->set = set;
     entry->object.oid = attribute->type.bytes;
     entry->object.oid_len = attribute->type.len;
     entry->object.nid = object_nid(attribute->type.bytes, attribute->type.len);
@@ -40,16 +42,19 @@ static int attributes_walk(ch_x509_range names, X509_NAME_ENTRY *entries) {
     ch_x509_range set;
     ch_x509_attribute attribute;
     int count = 0;
+    int sets = 0;
     int got = 0;
     while ((got = ch_x509_name_next(&names, &set)) == 1) {
         int inner = 0;
         while (count < INT_MAX && (inner = ch_x509_attribute_next(&set, &attribute)) == 1) {
-            attribute_take(&attribute, entries != NULL ? &entries[count] : NULL);
+            attribute_take(&attribute, entries != NULL ? &entries[count] : NULL, sets);
             count++;
         }
         if (inner != 0) {
             return -1;
         }
+        // A set holds one attribute or more, so sets stays at or under count.
+        sets++;
     }
     return got == 0 ? count : -1;
 }

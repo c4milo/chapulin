@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_text.c
+catches: x509_fields_test
+reason: The reader takes a character of two bytes or of four from a string
+  that ends inside it, with bytes of 0 in place of the ones it lacks.
+
+--- old
+    return !r->err && is_character(read);
+--- new
+    return is_character(read);

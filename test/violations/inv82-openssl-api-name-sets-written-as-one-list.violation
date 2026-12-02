@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: Two attributes of one RelativeDistinguishedName are written with a
+  comma between them, so a name of one set reads as a name of two.
+
+--- old
+            text_put(w, entry->set == name->entries[i + 1].set ? "+" : ",", 1);
+--- new
+            text_put(w, ",", 1);

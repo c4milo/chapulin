@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: The name is written as it is checked, so a name that does not print
+  leaves a part of its text in the BIO, and the program reads a cut
+  name as a whole one.
+
+--- old
+    if (!text_put_name(&count, nm, spaces)) {
+--- new
+    if (!text_put_name(&text, nm, spaces)) {
