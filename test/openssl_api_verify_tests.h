@@ -138,7 +138,8 @@ static void test_verify_callback_refuses(int set_error, long verdict) {
     free_pair(&pair);
 }
 
-// A server verifies nobody, so its callback hears nothing.
+// A server that asks for no certificate verifies nobody, so its callback
+// hears nothing.
 static void test_verify_callback_on_a_server(void) {
     test_pair pair = {0};
     start_pair(&pair, "chain.pem", "key.pem");

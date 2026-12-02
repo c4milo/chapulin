@@ -72,6 +72,31 @@ X509_NAME *x509_name_read(const ch_x509_range *tlv) {
     return name;
 }
 
+X509_NAME *x509_name_copy(const uint8_t *tlv, size_t tlv_len) {
+    uint8_t *owned = OPENSSL_memdup(tlv, tlv_len);
+    if (owned == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
+        return NULL;
+    }
+    const ch_x509_range range = {owned, tlv_len};
+    X509_NAME *name = x509_name_read(&range);
+    if (name == NULL) {
+        OPENSSL_free(owned);
+        return NULL;
+    }
+    name->owned = owned;
+    name->owned_len = tlv_len;
+    return name;
+}
+
+void X509_NAME_free(X509_NAME *a) {
+    if (a == NULL) {
+        return;
+    }
+    OPENSSL_free(a->owned);
+    OPENSSL_free(a);
+}
+
 int X509_NAME_entry_count(const X509_NAME *name) {
     return name != NULL ? name->count : 0;
 }

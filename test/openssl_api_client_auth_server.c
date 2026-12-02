@@ -1,0 +1,145 @@
+// A server of the OpenSSL API that asks its clients for a certificate
+// (docs/openssl.md, "Client certificates"). test/openssl-api.sh builds it
+// against the layer at each line of the API and runs OpenSSL's s_client
+// against it, with a certificate and without one.
+//
+//   openssl_api_client_auth_server <port> <chain> <key> <client roots>
+//                                  <optional|required> <connections>
+//
+// It names <openssl/...> headers alone, and calls what PostgreSQL's server
+// calls for its clients' certificates: the roots, the list of CA names,
+// the verify mode with a callback, and the peer's certificate.
+//
+// It takes the connections one after another and prints one line for
+// each, and one line for each call of its verify callback:
+//
+//   callback: ok <0|1> error <n> depth <n> certificate <yes|no>
+//   client <common name>: verify <n>       the client presented a certificate
+//   client none: verify <n>                the client presented none
+//   refused: <reason>; verify <n>          SSL_accept failed
+//
+// A client it took reads one line from it, "hello <common name>" or
+// "hello nobody".
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <openssl/bio.h>
+#include <openssl/err.h>
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+#include <openssl/x509_vfy.h>
+
+#define NAME_LEN_MAX 128
+
+static int callback(int preverify_ok, X509_STORE_CTX *x509_ctx) {
+    (void)printf("callback: ok %d error %d depth %d certificate %s\n", preverify_ok,
+                 X509_STORE_CTX_get_error(x509_ctx), X509_STORE_CTX_get_error_depth(x509_ctx),
+                 X509_STORE_CTX_get_current_cert(x509_ctx) != NULL ? "yes" : "no");
+    return preverify_ok;
+}
+
+// Writes the first common name of peer's subject to name, or "?" for a
+// subject with none.
+static void common_name(const X509 *peer, char name[NAME_LEN_MAX]) {
+    const X509_NAME *subject = X509_get_subject_name(peer);
+    int at = X509_NAME_get_index_by_NID(subject, NID_commonName, -1);
+    const ASN1_STRING *value =
+        at >= 0 ? X509_NAME_ENTRY_get_data(X509_NAME_get_entry(subject, at)) : NULL;
+    int len = value != NULL ? ASN1_STRING_length(value) : 0;
+    if (len <= 0 || len >= NAME_LEN_MAX) {
+        name[0] = '?';
+        name[1] = '\0';
+        return;
+    }
+    memcpy(name, ASN1_STRING_get0_data(value), (size_t)len);
+    name[len] = '\0';
+}
+
+// One connection: the handshake, its line, and the greeting.
+static void serve(SSL_CTX *ctx, BIO *client_bio) {
+    char name[NAME_LEN_MAX] = "nobody";
+    char line[NAME_LEN_MAX + 16];
+    SSL *ssl = SSL_new(ctx);
+    if (ssl == NULL) {
+        BIO_free_all(client_bio);
+        return;
+    }
+    SSL_set_bio(ssl, client_bio, client_bio);
+    if (SSL_accept(ssl) <= 0) {
+        const char *reason = ERR_reason_error_string(ERR_peek_error());
+        (void)printf("refused: %s; verify %ld\n", reason != NULL ? reason : "?",
+                     SSL_get_verify_result(ssl));
+        ERR_clear_error();
+        SSL_free(ssl);
+        return;
+    }
+    X509 *peer = SSL_get1_peer_certificate(ssl);
+    if (peer != NULL) {
+        common_name(peer, name);
+        (void)printf("client %s: verify %ld\n", name, SSL_get_verify_result(ssl));
+    } else {
+        (void)printf("client none: verify %ld\n", SSL_get_verify_result(ssl));
+    }
+    X509_free(peer);
+    int len = snprintf(line, sizeof line, "hello %s\n", name);
+    (void)SSL_write(ssl, line, len);
+    (void)SSL_shutdown(ssl);
+    SSL_free(ssl);
+}
+
+// A context under the identity of chain and key, which verifies its
+// clients against roots under mode.
+static SSL_CTX *new_context(const char *chain, const char *key, const char *roots, int mode) {
+    SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
+    if (ctx == NULL) {
+        return NULL;
+    }
+    STACK_OF(X509_NAME) *names = SSL_load_client_CA_file(roots);
+    if (names == NULL || SSL_CTX_use_certificate_chain_file(ctx, chain) != 1 ||
+        SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) != 1 ||
+        SSL_CTX_load_verify_locations(ctx, roots, NULL) != 1) {
+        sk_X509_NAME_pop_free(names, X509_NAME_free);
+        SSL_CTX_free(ctx);
+        return NULL;
+    }
+    SSL_CTX_set_client_CA_list(ctx, names);
+    SSL_CTX_set_verify(ctx, mode, callback);
+    return ctx;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 7) {
+        (void)fprintf(stderr,
+                      "usage: %s <port> <chain> <key> <client roots> "
+                      "<optional|required> <connections>\n",
+                      argv[0]);
+        return 2;
+    }
+    int mode = SSL_VERIFY_PEER | SSL_VERIFY_CLIENT_ONCE;
+    if (strcmp(argv[5], "required") == 0) {
+        mode |= SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+    }
+    (void)setvbuf(stdout, NULL, _IOLBF, 0);
+    SSL_CTX *ctx = new_context(argv[2], argv[3], argv[4], mode);
+    BIO *acceptor = BIO_new_accept(argv[1]);
+    if (ctx == NULL || acceptor == NULL) {
+        ERR_print_errors_fp(stderr);
+        return 1;
+    }
+    (void)BIO_set_bind_mode(acceptor, BIO_BIND_REUSEADDR);
+    if (BIO_do_accept(acceptor) <= 0) {
+        ERR_print_errors_fp(stderr);
+        return 1;
+    }
+    for (long left = strtol(argv[6], NULL, 10); left > 0; left--) {
+        if (BIO_do_accept(acceptor) <= 0) {
+            ERR_print_errors_fp(stderr);
+            return 1;
+        }
+        serve(ctx, BIO_pop(acceptor));
+    }
+    BIO_free_all(acceptor);
+    SSL_CTX_free(ctx);
+    return 0;
+}

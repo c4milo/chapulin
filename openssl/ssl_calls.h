@@ -57,23 +57,24 @@ void session_on_ticket(void *io, const ch_ticket *ticket);
 int alpn_choose(void *io, const uint8_t *offered, size_t offered_len,
                 const ch_alpn_protocol **choice);
 
-// Keeps the certificates that the connected session of client s
-// verified, for SSL_get1_peer_certificate, and gives back the room they
-// came in (ssl_peer.c). A session that a ticket resumed takes the
+// Keeps the certificates that the connected session of s verified, for
+// SSL_get1_peer_certificate, and gives back the room they came in
+// (ssl_peer.c): a client's server, or the client of a server that asked
+// for a certificate. A client's session that a ticket resumed takes the
 // certificates of the session the program offered. Returns 1. Returns 0
 // where it could not keep them, after an allocation failed: it then
 // failed the session with a fatal alert and marked s failed.
 int peer_take(SSL *s);
 
-// Tells the verify callback of client s, where it has one, that chapulin
-// refused the server, with s->verify_result as the error (ssl_verify.c).
-// The callback's answer changes nothing.
+// Tells the verify callback of s, where it has one, that chapulin
+// refused the peer's certificate, with s->verify_result as the error
+// (ssl_verify.c). The callback's answer changes nothing.
 void verify_report(SSL *s);
-// Tells the verify callback of client s, where it has one, that chapulin
-// verified the server. Returns 1 when s has no callback or the callback
-// answers other than 0. For a 0 it fails the connected session with a
-// fatal alert, writes the callback's verdict, marks s failed and returns
-// 0.
+// Tells the verify callback of s, where it has one, that chapulin
+// verified the peer, with the peer's certificate that peer_take kept.
+// Returns 1 when s has no callback or the callback answers other than 0.
+// For a 0 it fails the connected session with a fatal alert, writes the
+// callback's verdict, marks s failed and returns 0.
 int verify_accepts(SSL *s);
 
 #endif

@@ -22,6 +22,7 @@
 #define ALERT_DECODE_ERROR 50
 #define ALERT_PROTOCOL_VERSION 70
 #define ALERT_INTERNAL_ERROR 80
+#define ALERT_CERTIFICATE_REQUIRED 116
 #define ALERT_NO_APPLICATION_PROTOCOL 120
 
 // The SSL_R_ value for a failure that chose this alert, or 0 for an
@@ -48,6 +49,8 @@ static int reason_of_alert(uint8_t alert) {
         return SSL_R_UNSUPPORTED_PROTOCOL;
     case ALERT_INTERNAL_ERROR:
         return ERR_R_INTERNAL_ERROR;
+    case ALERT_CERTIFICATE_REQUIRED:
+        return SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE;
     case ALERT_NO_APPLICATION_PROTOCOL:
         return SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL;
     default:
@@ -102,6 +105,9 @@ static const char *detail_of_alert(uint8_t alert) {
         return "chapulin chose the alert protocol_version: the peer does not run TLS 1.3";
     case ALERT_INTERNAL_ERROR:
         return "chapulin chose the alert internal_error";
+    case ALERT_CERTIFICATE_REQUIRED:
+        return "chapulin chose the alert certificate_required: the client presented no "
+               "certificate, and SSL_VERIFY_FAIL_IF_NO_PEER_CERT requires one";
     case ALERT_NO_APPLICATION_PROTOCOL:
         return "chapulin chose the alert no_application_protocol";
     default:
@@ -163,9 +169,10 @@ int failure_record(SSL *s, int rc) {
         ERRQ_PUT(ERR_LIB_SSL, reason_of_result(s, rc), ch_result_text(rc));
     }
     // A client whose handshake failed holds a failed verdict already. The
-    // alert names a nearer one where it judges the server's certificate,
-    // and the client's verify callback hears that one.
-    if (s->role == SSL_ROLE_CLIENT && verdict != 0) {
+    // alert names a nearer one where it judges the peer's certificate,
+    // and the verify callback hears that one. A server chooses such an
+    // alert for the certificate of its client alone.
+    if (verdict != 0) {
         s->verify_result = verdict;
         verify_report(s);
     }

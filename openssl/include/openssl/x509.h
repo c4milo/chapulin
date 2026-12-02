@@ -101,6 +101,27 @@ OSSL_DEPRECATEDIN_4_0 int X509_NAME_get_text_by_NID(const X509_NAME *name, int n
 CH_OPENSSL_API_CONST ASN1_OBJECT *X509_NAME_ENTRY_get_object(const X509_NAME_ENTRY *ne);
 CH_OPENSSL_API_CONST ASN1_STRING *X509_NAME_ENTRY_get_data(const X509_NAME_ENTRY *ne);
 
+// A stack of names, which SSL_load_client_CA_file gives (openssl/ssl.h).
+// Each name of it belongs to no certificate and owns its bytes.
+//  - X509_NAME_free frees one such name, and takes NULL. A name that
+//    X509_get_subject_name or X509_get_issuer_name gave belongs to its
+//    X509: never free it.
+//  - sk_X509_NAME_pop_free frees a list and each name of it.
+// clang-format off
+SKM_DEFINE_STACK_OF_INTERNAL(X509_NAME, X509_NAME, X509_NAME)
+#define sk_X509_NAME_num(sk) OPENSSL_sk_num(ossl_check_const_X509_NAME_sk_type(sk))
+#define sk_X509_NAME_value(sk, idx) ((X509_NAME *)OPENSSL_sk_value(ossl_check_const_X509_NAME_sk_type(sk), (idx)))
+#if CH_OPENSSL_API >= 4
+#define sk_X509_NAME_new_null() ((STACK_OF(X509_NAME) *)OPENSSL_sk_set_thunks(OPENSSL_sk_new_null(), sk_X509_NAME_freefunc_thunk))
+#else
+#define sk_X509_NAME_new_null() ((STACK_OF(X509_NAME) *)OPENSSL_sk_new_null())
+#endif
+#define sk_X509_NAME_push(sk, ptr) OPENSSL_sk_push(ossl_check_X509_NAME_sk_type(sk), ossl_check_X509_NAME_type(ptr))
+#define sk_X509_NAME_free(sk) OPENSSL_sk_free(ossl_check_X509_NAME_sk_type(sk))
+#define sk_X509_NAME_pop_free(sk, freefunc) OPENSSL_sk_pop_free(ossl_check_X509_NAME_sk_type(sk), ossl_check_X509_NAME_freefunc_type(freefunc))
+// clang-format on
+void X509_NAME_free(X509_NAME *a);
+
 // The certificate's signature algorithm.
 //  - X509_get_signature_nid returns its number, or NID_undef for one
 //    the layer has no number for.

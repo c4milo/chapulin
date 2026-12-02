@@ -109,21 +109,13 @@ static void test_server_certificate_refused(void) {
 
 static void test_server_settings_refused(void) {
     test_pair pair = {0};
-    unsigned char probe[8];
-    // A server that asks for a client certificate.
-    start_pair(&pair, "chain.pem", "key.pem");
-    SSL_set_verify(pair.server, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
-    int rc = SSL_accept(pair.server);
-    CHECK(rc <= 0 && SSL_get_error(pair.server, rc) == SSL_ERROR_SSL);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_INVALID_CONFIG);
-    CHECK(BIO_read(SSL_get_rbio(pair.client), probe, sizeof probe) <= 0);
-    free_pair(&pair);
-    // A server with no identity.
+    // A server with no identity. test/openssl_api_client_auth_tests.h
+    // holds the settings of a server that asks for a client certificate.
     pair.client_ctx = new_client_ctx("root.pem");
     pair.server_ctx = SSL_CTX_new(TLS_server_method());
     join_pair(&pair, 0);
     ERR_clear_error();
-    rc = SSL_accept(pair.server);
+    int rc = SSL_accept(pair.server);
     CHECK(rc <= 0 && ERR_GET_REASON(ERR_peek_error()) == SSL_R_NO_CERTIFICATE_ASSIGNED);
     free_pair(&pair);
     // A context that made an SSL takes no more roots and no more identities.

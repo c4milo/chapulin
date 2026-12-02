@@ -1,0 +1,13 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server takes SSL_VERIFY_POST_HANDSHAKE. chapulin's server asks
+  inside the handshake alone, so the program's later request for a
+  certificate is one the layer cannot make.
+
+--- old
+    if ((s->verify_mode & SSL_VERIFY_POST_HANDSHAKE) != 0) {
+        return failure_refuse(s, SSL_R_INVALID_CONFIG,
+--- new
+    if ((s->verify_mode & SSL_VERIFY_POST_HANDSHAKE) != 0 && s->ctx->roots.count == 0) {
+        return failure_refuse(s, SSL_R_INVALID_CONFIG,

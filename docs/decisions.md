@@ -20911,10 +20911,11 @@ does nothing more.
       left out with OpenSSL's own `OPENSSL_NO_` macro. Its calls are not declared, so a
       program that needs one fails to compile. A call that most programs make stays, and
       fails at run time where chapulin cannot do what it asks. No call succeeds while the
-      layer checks less than OpenSSL would. A server with `SSL_VERIFY_PEER` asks for a client
-      certificate, and chapulin's server asks for none. So the layer refuses at `SSL_accept`,
-      before the connection sends a byte, and the error names the setting. A ceiling under
-      TLS 1.3 fails the same way. docs/openssl.md lists each difference.
+      layer checks less than OpenSSL would. This entry first refused `SSL_VERIFY_PEER` on a
+      server at `SSL_accept`, because chapulin's server asked for no certificate. Entry 254
+      gave the core a server that asks, and the layer now gives it the mode (below). A
+      ceiling under TLS 1.3 still fails before the connection sends a byte, and the error
+      names the setting. docs/openssl.md lists each difference.
     - **The verify mode and the verify callback (amended later on 2026-12-01).** This entry
       first refused a client without `SSL_VERIFY_PEER`, and every verify callback, before a
       byte was sent. curl sets `SSL_VERIFY_NONE` on each connection and judges
@@ -20974,11 +20975,30 @@ does nothing more.
         `SSL_select_next_proto`.
       - *Client certificates.* The core gets mutual TLS now, as
         [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it: the server
-        first, then the client.
+        first, then the client. Entry 254 holds the core's part, whose server half is
+        built on the host arm.
       - *A client that does not verify.* The core gets none.
 
       Each change is a change to the core, with its own entry here, its harnesses and its
       tests.
+    - **A server that asks its client for a certificate (2026-12-02).** PostgreSQL's server
+      sets `SSL_VERIFY_PEER` with a callback wherever it has a CA file. The layer maps the
+      mode to entry 254's server: `SSL_VERIFY_PEER` asks, and
+      `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` requires. The context's roots are the anchors of the
+      clients' chains. Four points differ from OpenSSL, and each checks more or is stated in
+      docs/openssl.md.
+      - *The profile.* chapulin requires keyUsage with digitalSignature and extendedKeyUsage
+        with clientAuth in a client's leaf. OpenSSL takes a leaf with neither, and many
+        private CAs issue one. The layer adds no rule to the core's profile.
+      - *A server with no root* fails `SSL_accept`. OpenSSL asks and fails each certificate.
+      - *The list of CA names.* `SSL_CTX_set_client_CA_list` keeps the list, and the request
+        names no CA. The list is a hint to a client and no check, so the call is not refused.
+      - *The callback* hears one verdict in one call. It reads the client's certificate for
+        a client that chapulin verified, and none for one it refused.
+
+      `SSL_VERIFY_POST_HANDSHAKE` is refused, because chapulin's server asks inside the
+      handshake alone. A client of the layer presents no certificate until the core's
+      client half is built.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
@@ -21004,16 +21024,16 @@ does nothing more.
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 77 mutants.
-      `test/openssl-api-check.sh` CAUGHT 57. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 80 mutants.
+      `test/openssl-api-check.sh` CAUGHT 79. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
-    - **What is not done.** The layer carries no CBMC harness and no Lean model. Four groups
-      of calls need a call that the core lacks: the peer's certificate, a server's choices by
-      callback, client certificates, and a KeyUpdate that the program starts. A program that
-      needs one of them cannot move today, and curl, nginx and PostgreSQL read the peer's
-      certificate. Each group is a decision of its own.
+    - **What is not done.** The layer carries no CBMC harness and no Lean model. Three groups
+      of calls need a call that the core lacks: a server's choice of identity by callback, a
+      client that presents a certificate, and a KeyUpdate that the program starts. A program
+      that needs one of them cannot move today, and libpq and curl present client
+      certificates. Each group is a decision of its own.
 
     Rejected:
 

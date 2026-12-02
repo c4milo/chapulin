@@ -84,13 +84,14 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 255 and 262 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 260 and 267 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
 | --- | --- |
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
-| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result` |
+| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
+| A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key` |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
@@ -120,13 +121,17 @@ an error that names the setting.
 | --- | --- | --- |
 | A client without `SSL_VERIFY_PEER`, the mode of a new context | Goes on after a chain that does not verify | Verifies all the same. chapulin has no client that does not verify, so a chain or a name that does not verify fails the handshake under every mode. |
 | A client's verify callback | Calls it for each certificate, and goes on where it answers 1 | Calls it once, with chapulin's verdict and no certificate. A 0 for a server that chapulin verified fails the connection. A 1 for a server that chapulin refused changes nothing. |
-| A server's verify callback | Calls it for a client's certificate | Never calls it. The layer's server asks for no client certificate yet. |
+| A server's verify callback | Calls it for each certificate of a client's chain, and goes on where it answers 1 | Calls it once, with chapulin's verdict, for a client that presented a certificate. A 0 for a client that chapulin verified fails the connection. A 1 for a client that chapulin refused changes nothing. |
 | A client with no root | Fails after the server's flight | `SSL_connect` fails before it sends a byte. |
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
 | A host name, an ALPN list or a suite list set after the handshake started | Takes it | The setter fails. chapulin holds pointers to the ones the layer checked. |
-| `SSL_VERIFY_PEER` on a server | Asks for a client certificate | `SSL_accept` fails. The core's server can ask (decision 254), and the layer does not call it yet. |
+| `SSL_VERIFY_PEER` on a server with no root | Asks, and fails each client that presents a certificate | `SSL_accept` fails before it reads a byte. chapulin's server asks only where it can verify the answer. |
+| A client certificate with no keyUsage or no extendedKeyUsage | Takes it: an absent extension allows every use | Refuses it with unsupported_certificate. chapulin's profile requires keyUsage with digitalSignature and extendedKeyUsage with clientAuth ("Client certificates" below). |
+| `SSL_VERIFY_POST_HANDSHAKE` on a server | Asks when the program calls `SSL_verify_client_post_handshake` | `SSL_accept` fails. chapulin's server asks inside the handshake alone, and the layer has no such call. |
+| `SSL_CTX_set_client_CA_list` | Sends the names in the CertificateRequest | Keeps the list and sends none. chapulin's request names no CA, so a client that holds several certificates cannot choose one by its issuer. |
+| A server's tickets under `SSL_VERIFY_PEER` | Resumes a session with the client's certificate in it, and runs no new check | Issues no ticket to a client that presented a certificate, and resumes none under `SSL_VERIFY_FAIL_IF_NO_PEER_CERT`. Each such connection verifies the certificate anew. |
 | A ceiling under TLS 1.3, `SSL_OP_NO_TLSv1_3` | Runs TLS 1.2 | The setter returns 0, or the handshake fails. |
 | `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
 | A read after this side's `SSL_shutdown` | Reads until the peer's close_notify | Fails. chapulin wipes the session's keys with this side's close_notify. A program reads to `SSL_ERROR_ZERO_RETURN` first. |
@@ -143,7 +148,7 @@ an error that names the setting.
 | The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
 | An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
-| `SSL_get_peer_cert_chain` | Every certificate the server sent | The certificates of the path chapulin verified. One that the server sent after them is not there. |
+| `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
 | `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
 | `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
 
@@ -167,9 +172,10 @@ of its own, and a program that needs one of them cannot move to the layer today.
 - **A server's choice of identity by callback.** `SSL_CTX_set_tlsext_servername_callback` and
   `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
   choice by name. The ALPN callback is there (decision 255).
-- **Client certificates.** The layer's server asks for none, and chapulin's client sends
-  none. The core's server can ask and verify (decision 254), and the layer's calls over it
-  are not built.
+- **A client that presents a certificate.** `SSL_CTX_use_certificate_chain_file` and its
+  key on a client, and `SSL_CTX_set_client_cert_cb`. chapulin's client presents none yet,
+  and ends a handshake that asks for one (decision 254). A server of the layer asks and
+  verifies ("Client certificates" below).
 - **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
@@ -190,12 +196,12 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 59 | 22 |
+| PostgreSQL 18.6, the server's TLS | 81 | 63 | 18 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 52 | 18 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
 | curl 8.23.0, the TLS backend | 243 | 91 | 152 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 74 | 54 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 75 | 53 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
 
@@ -217,8 +223,9 @@ that chapulin's core does not do, and no call of the layer can supply it:
   one too. The core's server now asks its caller to choose from the client's list (decision
   255), and the layer has `SSL_CTX_set_alpn_select_cb` over it.
 - **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
-  client for a certificate. The core's server now asks for one and verifies it (decision 254).
-  The layer does not ask yet, and chapulin's client sends none.
+  client for a certificate. The core's server asks for one and verifies it (decision 254),
+  and a server of the layer does so under `SSL_VERIFY_PEER` ("Client certificates" below).
+  chapulin's client sends none yet, which libpq and curl need.
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
@@ -235,7 +242,7 @@ reports the client's ALPN list and takes its caller's choice. The core gets mutu
 [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it. The core gets no client
 that does not verify. The ALPN choice is built (decision 255), and so are the chain's DER and
 the field readers (decision 256). Mutual TLS has its server half, in a `TRUST=webpki` object
-(decision 254). Its client half and the layer's calls over both are not built.
+(decision 254), and the layer's server calls over it. Its client half is not built.
 
 ## Memory
 
@@ -310,7 +317,8 @@ a client judges certificate dates at the second its handshake starts.
 
 chapulin judges the server's chain and name, and reports a refusal as one result and one alert.
 `SSL_get_verify_result` gives the nearest of OpenSSL's verdicts. A client answers a failure
-until its handshake has verified the server, and `X509_V_OK` after.
+until its handshake has verified the server, and `X509_V_OK` after. A server answers
+`X509_V_OK`, and the verdict of the table after chapulin refused its client's chain.
 
 | chapulin's alert | The verdict |
 | --- | --- |
@@ -342,9 +350,13 @@ A client's verify callback hears chapulin's verdict, in one call for one handsha
   table above. The session is dead before the call, so the answer changes nothing. Under
   OpenSSL an answer of 1 there accepts the certificate.
 
-The `X509_STORE_CTX` holds the error alone, and `X509_STORE_CTX_get_error` and
-`X509_STORE_CTX_set_error` are its two calls. A callback that
-reads a certificate or a depth fails to compile. A server's callback is never called.
+The `X509_STORE_CTX` holds the error and one certificate. `X509_STORE_CTX_get_error` and
+`X509_STORE_CTX_set_error` read and write the error. `X509_STORE_CTX_get_current_cert` gives
+the peer's own certificate for a peer that chapulin verified, and NULL for one it refused:
+chapulin hands its caller no certificate of a chain it did not verify.
+`X509_STORE_CTX_get_error_depth` gives 0, because chapulin reports no place in the chain. A
+callback that reads the store or a chain fails to compile. A server's callback hears the
+verdict on its client's certificate the same way ("Client certificates" below).
 
 `SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
 `SSL_CERT_DIR` names. With neither, it reads the first of these that exists:
@@ -354,9 +366,10 @@ reads a certificate or a depth fails to compile. A server's callback is never ca
 
 ## The peer's certificate
 
-A client reads the certificate of its server once the handshake is complete.
+A client reads the certificate of its server once the handshake is complete, and a server
+with `SSL_VERIFY_PEER` the certificate that its client presented.
 `SSL_get0_peer_certificate` gives the `SSL`'s own reference, and `SSL_get1_peer_certificate`
-one more, which `X509_free` gives up. The object is a copy of the leaf in DER, as the server
+one more, which `X509_free` gives up. The object is a copy of the leaf in DER, as the peer
 sent it. `i2d_X509` gives the bytes and `X509_digest` their hash, under SHA-256, SHA-384 or
 SHA-512.
 
@@ -367,10 +380,57 @@ SHA-512.
 - **A resumed connection** read no certificate. It reports the one of the handshake that gave
   the ticket, where the program made its `SSL_SESSION` after that handshake completed, as OpenSSL
   reports the session's.
-- **No certificate.** Each call returns NULL for a server's `SSL`, since chapulin's server asks
-  for none, for a connection that is not complete, and for one that failed.
+- **No certificate.** Each call returns NULL for a server that asked for none or whose client
+  presented none, for a connection that is not complete, and for one that failed.
 - **A failed allocation** of the copy fails the handshake with internal_error. OpenSSL fails a
   handshake the same way.
+
+## Client certificates
+
+A server with `SSL_VERIFY_PEER` asks its client for a certificate. chapulin's server makes
+the request and verifies the answer (decision 254, [server.md](server.md), "Client
+certificates"). The layer gives it the mode and the context's roots.
+
+```c
+SSL_CTX_load_verify_locations(ctx, "clients-ca.pem", NULL);
+SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
+/* after SSL_accept */
+X509 *client = SSL_get1_peer_certificate(ssl);
+```
+
+- **The roots** are the ones `SSL_CTX_load_verify_locations` and its three siblings loaded. A
+  client's chain must end at one of them. A server that asks with no root fails `SSL_accept`
+  before it reads a byte.
+- **The mode.** With `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` a client that presents no certificate
+  fails the handshake: the server sends certificate_required, and the error is
+  `SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE`. Without it that client connects, and
+  `SSL_get0_peer_certificate` gives NULL. `SSL_VERIFY_CLIENT_ONCE` changes nothing, because
+  TLS 1.3 has no second handshake. `SSL_VERIFY_POST_HANDSHAKE` fails `SSL_accept`.
+- **What a certificate must hold.** chapulin's profile for a client's leaf: keyUsage with
+  digitalSignature, extendedKeyUsage with clientAuth, a key of P-256, P-384 or RSA, and dates
+  that hold now. OpenSSL takes a certificate with neither extension, and many private CAs
+  issue one. chapulin refuses it with unsupported_certificate. A CA configuration needs
+  `keyUsage = critical, digitalSignature` and `extendedKeyUsage = clientAuth`.
+- **The callback** hears one verdict in one call, as a client's does. For a client that
+  chapulin verified, `preverify_ok` is 1 and `X509_STORE_CTX_get_current_cert` gives the
+  client's certificate. For one that chapulin refused, `preverify_ok` is 0, the error is the
+  verdict of the table in "Verification", and the certificate is NULL. PostgreSQL's callback
+  logs that error and reads the certificate only where there is one. For a client that
+  presented no certificate the callback is not called.
+- **The list of CA names.** `SSL_load_client_CA_file` gives the subject of each certificate
+  of a bundle, and `SSL_CTX_set_client_CA_list` takes the list. OpenSSL sends those names in
+  its request. chapulin's request names no CA, so the layer keeps the list and sends none.
+- **Tickets.** A server issues no ticket to a client that presented a certificate, and with
+  `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` it resumes none. So each connection of such a client
+  verifies the certificate anew, an expiry date included. OpenSSL resumes a session with the
+  client's certificate in it and runs no new check.
+- **A client of the layer** presents no certificate yet. It ends a handshake that asks for
+  one with handshake_failure, under either mode.
+
+The checks: `test/openssl_api_client_auth_tests.h` holds the settings, the request and the
+ticket rules in one process, and `test/openssl-api.sh` runs
+`test/openssl_api_client_auth_server.c` against `openssl s_client` with a certificate, with
+none, and with one that names no purpose.
 
 ## A certificate's names
 
@@ -506,7 +566,8 @@ What the columns say:
   `test/openssl_api_agreement.c`: the compile fails when a declaration, a constant or a macro
   of the layer is not OpenSSL's. It then builds that release's own demo programs against the
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
-  KeyUpdate, and Go's `crypto/tls`.
+  KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
+  client certificate against `openssl s_client` with one and without one.
 - [INV-80](invariants.md) states the rule of the refusals, and `test/violations/inv80-*` hold a
   mutant for each one.
 - `make san-check` runs `san-openssl-api`: the same test at both lines, with every source of the

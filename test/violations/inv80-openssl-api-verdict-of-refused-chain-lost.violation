@@ -6,6 +6,8 @@ reason: A chain that chapulin refused under another root leaves
   program's log no longer says why.
 
 --- old
-    if (s->role == SSL_ROLE_CLIENT && verdict != 0) {
+    if (verdict != 0) {
+        s->verify_result = verdict;
 --- new
     if (0) {
+        s->verify_result = verdict;

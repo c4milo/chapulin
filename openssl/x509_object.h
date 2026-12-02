@@ -42,9 +42,13 @@ struct X509_name_entry_st {
     ASN1_STRING value;
 };
 
-// A name: its attributes in the certificate's order.
+// A name: its attributes in the certificate's order. Their bytes lie in
+// an X509's, or in owned for a name that belongs to no certificate, which
+// X509_NAME_free then frees. owned is NULL for a name of an X509.
 struct X509_name_st {
     int count;
+    uint8_t *owned;
+    size_t owned_len;
     X509_NAME_ENTRY entries[];
 };
 
@@ -70,6 +74,12 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len);
 // X509_NAME (x509_name.c). Returns NULL with an error queued, as
 // x509_from_der does.
 X509_NAME *x509_name_read(const ch_x509_range *tlv);
+
+// A copy of the Name whose whole TLV is the tlv_len bytes at tlv, as an
+// X509_NAME that owns its bytes: one name of the list
+// SSL_load_client_CA_file gives. Returns NULL with an error queued, as
+// x509_from_der does.
+X509_NAME *x509_name_copy(const uint8_t *tlv, size_t tlv_len);
 
 // The number of the object identifier whose content is the oid_len bytes
 // at oid, or NID_undef for one the layer has no row for (objects.c).

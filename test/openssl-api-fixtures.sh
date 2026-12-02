@@ -3,7 +3,8 @@
 # the OpenSSL API (test/openssl_api_test.c, test/openssl-api.sh) run
 # under. The files are committed, so `make check` needs no openssl
 # binary. Run this script again only to replace them: with no argument it
-# writes every file, and with `names` the last three alone.
+# writes every file, with `names` the three names_ files alone, and with
+# `clients` the files of a server's clients alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -17,6 +18,18 @@
 #                   five attributes, two of them in one set, and whose
 #                   subjectAltName has nine names of seven kinds
 #   names_key.pem   its key
+#   client_root.pem a P-256 root of its own, which a server that asks its
+#                   clients for a certificate trusts
+#   client_chain.pem a P-256 leaf under client_root.pem with keyUsage
+#                   digitalSignature and extendedKeyUsage clientAuth,
+#                   which chapulin's server takes
+#   client_key.pem  its key
+#   client_plain_chain.pem a P-256 leaf under client_root.pem with no
+#                   keyUsage and no extendedKeyUsage, as many private CAs
+#                   issue one, which chapulin's server refuses
+#   client_plain_key.pem its key
+#   ca_names.pem    root.pem, other_root.pem and root.pem again: three
+#                   certificates with two subjects
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -58,8 +71,32 @@ make_names() {
     rm -f names_root.key names_root.srl leaf.csr leaf.cnf
 }
 
+# The identities of a server's clients (docs/decisions.md 254), and the
+# bundle test/openssl_api_client_auth_tests.h reads names from.
+make_clients() {
+    make_root client_root "OpenSSL API client root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out client_key.pem
+    "$OPENSSL" req -new -key client_key.pem -subj "/O=chapulin test/CN=test client" -out leaf.csr
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA client_root.pem -CAkey client_root.key -CAcreateserial \
+        -days "$DAYS" -sha256 -extfile leaf.cnf -out client_chain.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out client_plain_key.pem
+    "$OPENSSL" req -new -key client_plain_key.pem -subj "/O=chapulin test/CN=plain client" \
+        -out leaf.csr
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA client_root.pem -CAkey client_root.key -CAcreateserial \
+        -days "$DAYS" -sha256 -extfile leaf.cnf -out client_plain_chain.pem
+    cat root.pem other_root.pem root.pem > ca_names.pem
+    rm -f client_root.key client_root.srl leaf.csr leaf.cnf
+}
+
 if [ "${1:-}" = names ]; then
     make_names
+    exit 0
+fi
+if [ "${1:-}" = clients ]; then
+    make_clients
     exit 0
 fi
 make_root root "OpenSSL API test root"
@@ -69,5 +106,6 @@ make_leaf key.pem chain.pem
 "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa_key.pem
 make_leaf rsa_key.pem rsa_chain.pem
 make_names
+make_clients
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

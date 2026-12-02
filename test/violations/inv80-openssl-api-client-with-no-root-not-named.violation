@@ -8,5 +8,11 @@ reason: A client with no root is refused by chapulin's init alone. The
 
 --- old
     if (s->ctx->roots.count == 0) {
+        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
+                              "the context trusts no root, and a client verifies under every "
 --- new
     if (0) {
+        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
+                              "the context trusts no root, and a client verifies under every "

@@ -1,0 +1,15 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server with SSL_VERIFY_PEER asks its client for a certificate only
+  when the program also gave a list of CA names. A program that set the
+  mode alone then runs a server that verifies no client.
+
+--- old
+    if (server_asks(s)) {
+        fill_client_auth(s, cfg);
+    }
+--- new
+    if (server_asks(s) && s->ctx->client_ca_names != NULL) {
+        fill_client_auth(s, cfg);
+    }

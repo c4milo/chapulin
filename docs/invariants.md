@@ -5339,7 +5339,8 @@ last `ROLE=server` stub, as the entry said it would.
   checks less than the program asked for. The refusals are these:
   - a client with no root, and a client with no host name or with two
     that differ;
-  - `SSL_VERIFY_PEER` on a server;
+  - a server with `SSL_VERIFY_PEER` and no root, and
+    `SSL_VERIFY_POST_HANDSHAKE` on a server;
   - a ceiling under TLS 1.3 and `SSL_OP_NO_TLSv1_3`;
   - a handshake call in the role the context's method refused, and a
     second handshake on an `SSL` that failed;
@@ -5357,6 +5358,13 @@ last `ROLE=server` stub, as the entry said it would.
   chapulin verified, and that connection then fails with a fatal alert.
   It cannot accept a server that chapulin refused.
 
+  A server's verify mode is honored by chapulin's own server (INV-84),
+  which checks more than OpenSSL's. `SSL_VERIFY_PEER` asks the client
+  for a certificate in every handshake that no ticket resumed, and
+  `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` refuses a client that presents none.
+  A certificate that a client presents is verified under both modes,
+  and a server's callback can only refuse, as a client's.
+
   A connection reports its own state the same way. A client's
   `SSL_get_verify_result` is a failure until its handshake has verified
   the server. An input that ends with no close_notify is `SSL_ERROR_SSL`
@@ -5369,11 +5377,13 @@ last `ROLE=server` stub, as the entry said it would.
   exports the calls of `openssl/calls_api3.txt` or
   `openssl/calls_api4.txt` and no other name.
 - **Mechanism.** `common_settings_ok`, `client_settings_ok`,
-  `client_name` and `start_server` in `openssl/ssl_config.c` run before
-  the session's init call, and each refusal goes through
-  `failure_refuse`, which queues the error and marks the `SSL` failed.
-  `verify_accepts` in `openssl/ssl_verify.c` runs when a client's
-  handshake completes: where the callback answers 0, it fails chapulin's
+  `client_name`, `server_asks_ok` and `start_server` in
+  `openssl/ssl_config.c` run before the session's init call, and each
+  refusal goes through `failure_refuse`, which queues the error and marks
+  the `SSL` failed. `fill_client_auth` there gives chapulin's server the
+  mode and the context's roots. `verify_accepts` in
+  `openssl/ssl_verify.c` runs when a handshake that verified a peer
+  completes: where the callback answers 0, it fails chapulin's
   session with `ch_fail_out` and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
   `ssl_shutdown.c` read the phase and the shutdown bits before they
   call chapulin. The Makefile's library rule keeps the listed names
@@ -5384,31 +5394,36 @@ last `ROLE=server` stub, as the entry said it would.
   calls a program makes. `test/openssl_api_refusal_tests.h` holds a case
   for each refusal, with the reason code each must queue, and
   `test/openssl_api_verify_tests.h` the cases of the verify mode and the
-  verify callback, and `test/openssl_api_alpn_tests.h` those of a
+  verify callback, `test/openssl_api_client_auth_tests.h` those of a
+  server that asks its client for a certificate, and
+  `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
   then compares the archive's linkable names with the line's list, and
   requires a header of the layer to declare each listed name.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
   headers to OpenSSL's and its demo programs to OpenSSL's and Go's
-  peers. `make san-check` runs `san-openssl-api`, the same test under
+  peers, and a server of the layer that asks for a certificate to
+  `openssl s_client` with one and without one. `make san-check` runs
+  `san-openssl-api`, the same test under
   the address and undefined-behavior sanitizers. No Semgrep rule reads
   `openssl/`: the directory is outside the library, and the rules that
   exclude `test` and `examples` exclude it too. No CBMC harness covers
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 77 files
+  program's bytes. Each of the 80 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
   `inv80-openssl-api-verify-refusal-leaves-the-session-connected`,
-  `inv80-openssl-api-server-verify-peer-accepted`,
+  `inv80-openssl-api-server-verify-peer-asks-nothing`,
+  `inv80-openssl-api-fail-if-no-peer-cert-not-required`,
   `inv80-openssl-api-two-host-names-accepted`,
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 76.
+  `test/openssl-api-check.sh` catches 79.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

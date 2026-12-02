@@ -51,17 +51,36 @@ static int feed(SSL *s) {
     return rc;
 }
 
+// 1 when the connected session verified a certificate of its peer. A
+// client's did, in every handshake. A server's did where it asked and
+// its client presented one: chapulin then reports the client
+// (session_report.h, ch_client_auth). A server that asked for none has
+// no room, and a client that presented none leaves the room unread.
+static int peer_was_verified(SSL *s) {
+    ch_client_auth_info client;
+    if (s->role == SSL_ROLE_CLIENT) {
+        return 1;
+    }
+    if (s->peer_room != NULL && ch_client_auth(s->report, &client) == CH_OK) {
+        return 1;
+    }
+    OPENSSL_free(s->peer_room);
+    s->peer_room = NULL;
+    return 0;
+}
+
 // The handshake is complete: chapulin gave the handshake buffer back
-// wiped, and a client's session verified the server's chain and name.
-// A client's verify callback hears that verdict here, and may refuse the
-// server. Returns 1, or -1 after such a refusal.
+// wiped. A client's session verified the server's chain and name, and a
+// server's that asked verified the chain its client presented. The
+// verify callback hears that verdict here, and may refuse the peer.
+// Returns 1, or -1 after such a refusal.
 static int complete(SSL *s) {
     OPENSSL_free(s->handshake);
     s->handshake = NULL;
     s->phase = SSL_PHASE_CONNECTED;
     s->report = ch_tcp_tls(&s->session);
     s->want = SSL_NOTHING;
-    if (s->role != SSL_ROLE_CLIENT) {
+    if (!peer_was_verified(s)) {
         return 1;
     }
     if (!peer_take(s)) {
