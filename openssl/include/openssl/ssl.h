@@ -249,9 +249,10 @@ int SSL_want(const SSL *s);
 // X509_V_OK once a client's handshake verified the server. Before that
 // and after a failure a client answers a failure: the nearest
 // X509_V_ERR_ value where chapulin refused the server's chain or name
-// (x509_vfy.h), and X509_V_ERR_UNSPECIFIED otherwise. A server asks for
-// no certificate and answers X509_V_OK, as OpenSSL does for a peer that
-// sent none.
+// (x509_vfy.h), and X509_V_ERR_UNSPECIFIED otherwise. A server answers
+// X509_V_OK, as OpenSSL does for a peer that sent no certificate, but
+// after a handshake that failed because chapulin refused its client's
+// chain: then it answers the nearest X509_V_ERR_ value.
 long SSL_get_verify_result(const SSL *ssl);
 
 // What the handshake selected. Each answers once the handshake is
@@ -285,13 +286,16 @@ int SSL_SESSION_up_ref(SSL_SESSION *ses);
 void SSL_SESSION_free(SSL_SESSION *ses);
 int SSL_session_reused(const SSL *s);
 
-// The certificate of a client's server, once the handshake is complete:
-// the leaf of the chain that chapulin verified. A connection that a
-// ticket resumed gives the certificate of the handshake that gave the
+// The peer's certificate, once the handshake is complete: the leaf of
+// the chain that chapulin verified. For a client it is the server's. For
+// a server with SSL_VERIFY_PEER it is the client's, where the client
+// presented one (ssl_ctx.h, "Verification"). A client's connection that
+// a ticket resumed gives the certificate of the handshake that gave the
 // ticket, where the program made its session after that handshake
-// completed. Each call returns NULL for a server's SSL, which reads no
-// certificate, for a connection that is not complete, and for one a
-// ticket resumed whose session holds no certificate.
+// completed. Each call returns NULL for a server that asked for no
+// certificate or whose client presented none, for a connection that is
+// not complete, and for one a ticket resumed whose session holds no
+// certificate.
 //  - SSL_get0_peer_certificate returns the SSL's own reference, which
 //    lives as long as the SSL.
 //  - SSL_get1_peer_certificate adds a reference for the caller, which
@@ -300,12 +304,12 @@ X509 *SSL_get0_peer_certificate(const SSL *s);
 X509 *SSL_get1_peer_certificate(const SSL *s);
 #define SSL_get_peer_certificate SSL_get1_peer_certificate
 
-// The certificates of the path that chapulin verified for a client's
-// server, the leaf first: each one's signature and dates verified, up to
+// The certificates of the path that chapulin verified for the peer, the
+// leaf first: each one's signature and dates verified, up to
 // the one a root of the context signed. The root is not among them:
 // chapulin holds a root's name and key, and no certificate of it. So
 // SSL_get0_verified_chain is one entry shorter than OpenSSL's, and
-// SSL_get_peer_cert_chain lacks any certificate the server sent after
+// SSL_get_peer_cert_chain lacks any certificate the peer sent after
 // the path. Each returns the SSL's own stack, which the caller frees no
 // part of, or NULL where SSL_get0_peer_certificate returns NULL.
 STACK_OF(X509) * SSL_get_peer_cert_chain(const SSL *s);

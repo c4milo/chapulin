@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: SSL_VERIFY_FAIL_IF_NO_PEER_CERT is read as the mode without it. A
+  client with no certificate then connects to a server whose program
+  required one, and a ticket resumes with no certificate.
+
+--- old
+    int required = (s->verify_mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
+--- new
+    int required = (s->verify_mode & SSL_VERIFY_POST_HANDSHAKE) != 0;

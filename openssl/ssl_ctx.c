@@ -59,6 +59,7 @@ void SSL_CTX_free(SSL_CTX *ctx) {
         return;
     }
     trust_roots_free(&ctx->roots);
+    sk_X509_NAME_pop_free(ctx->client_ca_names, X509_NAME_free);
     server_identity_free(&ctx->identity);
     OPENSSL_clear_free(ctx, sizeof *ctx); // the cookie key and the ticket key
 }

@@ -1,7 +1,7 @@
 // The verdicts SSL_get_verify_result reports, by OpenSSL's numbers, and
 // the text for each.
 //
-// chapulin judges the server's chain itself and reports one result code
+// chapulin judges the peer's chain itself and reports one result code
 // and one alert for a chain it refuses, so the layer maps that alert to
 // the nearest verdict here (docs/openssl.md, "Verification"). A program
 // reads X509_V_OK or not. The other numbers serve its log line.
@@ -40,14 +40,22 @@ const char *X509_verify_cert_error_string(long n);
 
 // What a verify callback reads and writes (SSL_CTX_set_verify, ssl_ctx.h).
 // The layer makes one X509_STORE_CTX for one call of the callback, and
-// it holds the error alone: chapulin gives no certificate and no depth,
-// so the layer declares no call that reads one.
-//  - X509_STORE_CTX_get_error gives X509_V_OK for a server that chapulin
+// the callback hears one verdict for the whole chain, chapulin's.
+//  - X509_STORE_CTX_get_error gives X509_V_OK for a peer that chapulin
 //    verified, and the verdict for one it refused.
 //  - X509_STORE_CTX_set_error sets the verdict that
 //    SSL_get_verify_result gives after the callback answers 0.
+//  - X509_STORE_CTX_get_error_depth gives 0. chapulin reports one
+//    verdict and no place in the chain, so the layer names the leaf's.
+//  - X509_STORE_CTX_get_current_cert gives the peer's own certificate
+//    for a peer that chapulin verified. It belongs to the connection:
+//    take a reference with X509_up_ref to keep it. For a peer that
+//    chapulin refused it gives NULL, because chapulin hands its caller
+//    no certificate of a chain it did not verify.
 int X509_STORE_CTX_get_error(const X509_STORE_CTX *ctx);
 void X509_STORE_CTX_set_error(X509_STORE_CTX *ctx, int s);
+int X509_STORE_CTX_get_error_depth(const X509_STORE_CTX *ctx);
+X509 *X509_STORE_CTX_get_current_cert(const X509_STORE_CTX *ctx);
 
 #ifdef __cplusplus
 }

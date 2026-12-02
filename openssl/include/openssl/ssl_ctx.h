@@ -146,7 +146,9 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 #define SSL_CTX_get_mode(ctx) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, 0, NULL)
 
 // Verification. A client checks the server's chain against the
-// context's roots, and the server's name, in every handshake.
+// context's roots, and the server's name, in every handshake. A server
+// with SSL_VERIFY_PEER asks its client for a certificate and checks the
+// client's chain against the same roots (docs/decisions.md 257).
 //
 // The layer differs from OpenSSL here, and each difference refuses
 // where OpenSSL would go on (docs/openssl.md, "Verification"):
@@ -165,9 +167,25 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 //    answer changes nothing: the session is dead before the call.
 //    chapulin gives no certificate, so x509_ctx holds the error alone
 //    (x509_vfy.h).
-//  - A server asks for no client certificate. A server with
-//    SSL_VERIFY_PEER fails SSL_accept before it reads a byte, and a
-//    server's callback is never called.
+//  - A server with SSL_VERIFY_PEER needs a root, as a client does: one
+//    with none fails SSL_accept before it reads a byte. With
+//    SSL_VERIFY_FAIL_IF_NO_PEER_CERT a client that presents no
+//    certificate fails the handshake, and without it that client
+//    connects and SSL_get0_peer_certificate gives NULL. A certificate
+//    that a client presents is verified under both: the chain, the dates
+//    and the clientAuth purpose, which the leaf must name
+//    (docs/openssl.md, "Client certificates"). SSL_VERIFY_CLIENT_ONCE
+//    changes nothing, because TLS 1.3 has no second handshake.
+//    SSL_VERIFY_POST_HANDSHAKE fails SSL_accept: chapulin's server asks
+//    inside the handshake alone.
+//  - A server's callback hears one verdict too, in one call. For a
+//    client whose certificate chapulin verified, preverify_ok is 1, and
+//    an answer of 0 fails the connection. For one that chapulin refused,
+//    preverify_ok is 0 and the answer changes nothing. For a client that
+//    presented no certificate the callback is not called.
+//  - A server that asked issues no ticket to a client that presented a
+//    certificate, and with SSL_VERIFY_FAIL_IF_NO_PEER_CERT it resumes no
+//    ticket, so each such connection verifies the certificate anew.
 #define SSL_VERIFY_NONE 0x00
 #define SSL_VERIFY_PEER 0x01
 #define SSL_VERIFY_FAIL_IF_NO_PEER_CERT 0x02
@@ -194,6 +212,22 @@ int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile);
 int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath);
 int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath);
 int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx);
+
+// The names of the CAs whose client certificates a server takes, which
+// OpenSSL sends in its CertificateRequest. chapulin's request names no
+// CA, so the layer keeps the list and sends none of it: a client that
+// holds several certificates cannot choose one by its issuer. The roots
+// above are what a client's certificate is verified against.
+//  - SSL_load_client_CA_file reads one PEM bundle and returns the
+//    subject of each certificate in it, each name once. The caller owns
+//    the list, and frees it with sk_X509_NAME_pop_free and
+//    X509_NAME_free (openssl/x509.h) or gives it to the call below. It
+//    returns NULL with an error queued for a file that cannot be read or
+//    that chapulin does not take as a bundle of certificates.
+//  - SSL_CTX_set_client_CA_list gives name_list to the context, which
+//    frees it with itself, and frees the list it held before.
+STACK_OF(X509_NAME) * SSL_load_client_CA_file(const char *file);
+void SSL_CTX_set_client_CA_list(SSL_CTX *ctx, STACK_OF(X509_NAME) * name_list);
 
 // A server's identity. Load the chain first, and then its key.
 //  - SSL_CTX_use_certificate_chain_file reads a PEM file of one

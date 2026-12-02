@@ -45,8 +45,8 @@ void X509_free(X509 *a) {
     if (a == NULL || atomic_fetch_sub(&a->references, 1) > 1) {
         return;
     }
-    OPENSSL_free(a->subject);
-    OPENSSL_free(a->issuer);
+    X509_NAME_free(a->subject);
+    X509_NAME_free(a->issuer);
     OPENSSL_free(a);
 }
 

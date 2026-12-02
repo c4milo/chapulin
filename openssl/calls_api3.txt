@@ -157,6 +157,7 @@ SSL_CTX_set_alpn_protos
 SSL_CTX_set_alpn_select_cb
 SSL_CTX_set_cipher_list
 SSL_CTX_set_ciphersuites
+SSL_CTX_set_client_CA_list
 SSL_CTX_set_default_verify_paths
 SSL_CTX_set_num_tickets
 SSL_CTX_set_options
@@ -203,6 +204,7 @@ SSL_has_pending
 SSL_in_init
 SSL_is_init_finished
 SSL_is_server
+SSL_load_client_CA_file
 SSL_new
 SSL_peek
 SSL_peek_ex
@@ -237,10 +239,13 @@ TLS_server_method
 X509_NAME_ENTRY_get_data
 X509_NAME_ENTRY_get_object
 X509_NAME_entry_count
+X509_NAME_free
 X509_NAME_get_entry
 X509_NAME_get_index_by_NID
 X509_NAME_get_text_by_NID
+X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
+X509_STORE_CTX_get_error_depth
 X509_STORE_CTX_set_error
 X509_digest
 X509_free

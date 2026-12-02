@@ -19,6 +19,11 @@
 #      server demo of the other.
 #   4. A refusal. sslecho's client names its server by IP address, which
 #      chapulin verifies none of, so it must fail before it sends a byte.
+#   5. Client certificates. test/openssl_api_client_auth_server.c, a
+#      server of the layer with SSL_VERIFY_PEER, takes s_client's
+#      certificate and reports its subject. It takes a client with none
+#      unless SSL_VERIFY_FAIL_IF_NO_PEER_CERT is set, and it refuses a
+#      certificate that names no clientAuth purpose.
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -151,6 +156,9 @@ build_line() {
             fail "OpenSSL $version's demos/$demo.c does not build against the layer"
     done
     echo "ok   API $line: OpenSSL $version's 4 demo programs build unchanged"
+    ${CC:-cc} -O2 -Wall -Wextra -Werror -DCH_OPENSSL_API="$line" -Iopenssl/include \
+        -o "$out/client-auth-server" test/openssl_api_client_auth_server.c "$library" ||
+        fail "test/openssl_api_client_auth_server.c does not build against the layer at API $line"
 }
 
 # A demo client fetches a page from OpenSSL's s_server, which closes with
@@ -263,6 +271,73 @@ client_against_server() {
     echo "ok   API $client client and API $server server: an RSA handshake and an echo"
 }
 
+# One run of s_client against the port $1, which stays for a second to
+# read what the server writes. The other arguments are s_client's own.
+s_client_once() {
+    local port=$1
+    shift
+    (sleep 1) | "$OPENSSL" s_client -connect "127.0.0.1:$port" -servername localhost \
+        -CAfile "$FIXTURES/root.pem" -verify_return_error -tls1_3 "$@" 2>&1 || true
+}
+
+# Starts the server that asks its clients for a certificate, under the
+# mode $2, for $3 connections after the one that wait_for_port makes.
+# Its lines go to $4, and its port to CLIENT_AUTH_PORT.
+start_client_auth_server() {
+    CLIENT_AUTH_PORT=$(free_port)
+    "$DIR/api$1/client-auth-server" "$CLIENT_AUTH_PORT" "$FIXTURES/chain.pem" "$FIXTURES/key.pem" \
+        "$FIXTURES/client_root.pem" "$2" "$(($3 + 1))" > "$4" 2>&1 &
+    CLIENT_AUTH_PID=$!
+    PIDS="$PIDS $CLIENT_AUTH_PID"
+    wait_for_port "$CLIENT_AUTH_PORT"
+}
+
+# A server of the layer with SSL_VERIFY_PEER against s_client. The
+# server's lines say what it verified and what its callback heard, and
+# s_client's say what the client read.
+client_certificates_against_server() {
+    local line=$1 out=$DIR/client-auth-$1
+    start_client_auth_server "$line" optional 3 "$out.optional"
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/client_chain.pem" \
+        -key "$FIXTURES/client_key.pem" > "$out.with"
+    s_client_once "$CLIENT_AUTH_PORT" > "$out.without"
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/client_plain_chain.pem" \
+        -key "$FIXTURES/client_plain_key.pem" > "$out.plain"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server that asks for a certificate failed"
+    grep -q "^callback: ok 1 error 0 depth 0 certificate yes$" "$out.optional" ||
+        fail "API $line: the server's callback did not hear a verified client: $(cat "$out.optional")"
+    grep -q "^client test client: verify 0$" "$out.optional" ||
+        fail "API $line: the server did not report s_client's certificate: $(cat "$out.optional")"
+    grep -q "^hello test client$" "$out.with" ||
+        fail "API $line: s_client with a certificate read no greeting"
+    grep -q "^client none: verify 0$" "$out.optional" ||
+        fail "API $line: the server did not take a client with no certificate"
+    grep -q "^hello nobody$" "$out.without" ||
+        fail "API $line: s_client with no certificate read no greeting"
+    grep -q "^callback: ok 0 error 28 depth 0 certificate no$" "$out.optional" ||
+        fail "API $line: the server's callback did not hear a refused client"
+    grep -q "^refused: certificate verify failed; verify 28$" "$out.optional" ||
+        fail "API $line: the server took a certificate with no clientAuth purpose"
+    grep -q "SSL alert number 43" "$out.plain" ||
+        fail "API $line: s_client did not read unsupported_certificate: $(tail -3 "$out.plain")"
+    echo "ok   API $line: a server with SSL_VERIFY_PEER takes s_client's certificate, and one with none"
+
+    start_client_auth_server "$line" required 2 "$out.required"
+    s_client_once "$CLIENT_AUTH_PORT" > "$out.required-without"
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/client_chain.pem" \
+        -key "$FIXTURES/client_key.pem" > "$out.required-with"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server that requires a certificate failed"
+    grep -q "^refused: peer did not return a certificate; verify 0$" "$out.required" ||
+        fail "API $line: the server took a client with no certificate: $(cat "$out.required")"
+    grep -q "SSL alert number 116" "$out.required-without" ||
+        fail "API $line: s_client did not read certificate_required"
+    grep -q "^client test client: verify 0$" "$out.required" ||
+        fail "API $line: the server that requires a certificate did not take s_client's"
+    grep -q "^hello test client$" "$out.required-with" ||
+        fail "API $line: s_client read no greeting from the server that requires a certificate"
+    echo "ok   API $line: with SSL_VERIFY_FAIL_IF_NO_PEER_CERT it refuses a client with none"
+}
+
 # sslecho's client verifies its server by IP address. chapulin verifies a
 # DNS name alone, so the layer refuses before the client sends a byte.
 ip_address_refused() {
@@ -295,6 +370,7 @@ for line in 3 4; do
     done
     server_demos_against_openssl "$line"
     ip_address_refused "$line"
+    client_certificates_against_server "$line"
 done
 client_against_server 3 4
 client_against_server 4 3

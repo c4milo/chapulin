@@ -85,6 +85,9 @@ struct ssl_ctx_st {
     void *alpn_select_arg;
     suite_list suites;
     trust_roots roots;
+    // The names SSL_CTX_set_client_CA_list gave, which the context frees
+    // and no call reads (openssl/ssl_ctx.h), or NULL.
+    STACK_OF(X509_NAME) * client_ca_names;
     server_identity identity;
     // A server's two keys (srv_cfg.h), drawn when the context is made.
     // Each lives as long as the context, so a ticket resumes on any
@@ -160,9 +163,10 @@ struct ssl_st {
 
     const ch_tls *report; // the session's report (session_report.h), once it is connected
     uint8_t *handshake;   // ch_cfg.buf, from the first handshake call until it ends
-    // A client's ch_cfg.peer_chain, for the same time: where chapulin
-    // copies the certificates it verified. peer is the layer's copy of
-    // them, once the session is connected, or NULL.
+    // ch_cfg.peer_chain, for the same time: where chapulin copies the
+    // certificates it verified. A client has one, and a server that asks
+    // its client for a certificate. peer is the layer's copy of them,
+    // once the session is connected, or NULL.
     uint8_t *peer_room;
     peer_chain *peer;
     uint8_t *output; // output_cap bytes, behind this struct

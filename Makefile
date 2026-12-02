@@ -3152,16 +3152,20 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
                     openssl/x509_signature.c \
-                    openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_config.c openssl/ssl_ctx.c \
+                    openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c openssl/ssl_peer.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
                     openssl/ssl_verify.c openssl/ssl_write.c openssl/trust_roots.c openssl/x509_object.c
 OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
 OPENSSL_API_TEST_C := test/openssl_api_test.c
+# A program of the tests that test/openssl-api.sh builds against the
+# layer and runs against OpenSSL's s_client: the lints read it with the
+# tests, and no make rule links it.
+OPENSSL_API_PROGRAM_C := test/openssl_api_client_auth_server.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
-                     test/openssl_api_basics_tests.h \
+                     test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_verify_tests.h
@@ -8463,7 +8467,7 @@ else
 ifneq ($(HOST_TARGET),)
 	@header_dir=$$($(MAKE) -s --no-print-directory openssl-api-header $(OPENSSL_API_AXES)) && \
 	  flags="-std=c11 -D_DEFAULT_SOURCE -DCH_OPENSSL_API=3 -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl" && \
-	  printf '%s\n' "--tidy-arg --checks=-bugprone-macro-parentheses $(filter-out openssl/cpu_statement.c,$(OPENSSL_API_SRCS)) $(OPENSSL_API_TEST_C) -- $$flags -Itest" \
+	  printf '%s\n' "--tidy-arg --checks=-bugprone-macro-parentheses $(filter-out openssl/cpu_statement.c,$(OPENSSL_API_SRCS)) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) -- $$flags -Itest" \
 	    "--tidy-arg --checks=-portability-no-assembler openssl/cpu_statement.c -- $$flags" >> $(TIDY_PASSES)
 endif
 	# x25519_adx.c over its model, the build bin/x25519_adx_model_test runs
@@ -9187,7 +9191,7 @@ else
 	@python3 tools/stamp.py lint-format --content . --output '$(CLANG_FORMAT) --version' \
 	  -- $(CLANG_FORMAT) --dry-run --Werror $(LINT_C) $(HDRS) $(PROOF_C) $(FUZZ_C) $(BENCH_C) \
 	  $(QEMU_SMOKE_C) $(TESTH) $(LOCALIZE_C) $(OPENSSL_API_SRCS) $(OPENSSL_API_HDRS) \
-	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) test/openssl_api_agreement.c
+	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_PROGRAM_C) test/openssl_api_agreement.c
 endif
 
 lint-cppcheck:
@@ -9349,7 +9353,7 @@ ifneq ($(HOST_TARGET),)
 	    --suppress=constParameterPointer --error-exitcode=1 --quiet -D_DEFAULT_SOURCE $$host \
 	    -D__BYTE_ORDER__=1234 -D__ORDER_LITTLE_ENDIAN__=1234 -D__SIZEOF_INT128__=16 -D__GNUC__=14 \
 	    -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl -Itest \
-	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) || exit 1; \
+	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) || exit 1; \
 	done
 endif
 	# The QEMU and FreeRTOS smoke sources, with two suppressions:

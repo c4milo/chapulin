@@ -34,6 +34,7 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_NO_PRIVATE_KEY_ASSIGNED,             "no private key assigned"            },
     {SSL_R_NO_PROTOCOLS_AVAILABLE,              "no protocols available"             },
     {SSL_R_NO_SHARED_CIPHER,                    "no shared cipher"                   },
+    {SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE,   "peer did not return a certificate"  },
     {SSL_R_NULL_SSL_CTX,                        "null ssl ctx"                       },
     {SSL_R_NULL_SSL_METHOD_PASSED,              "null ssl method passed"             },
     {SSL_R_PROTOCOL_IS_SHUTDOWN,                "protocol is shutdown"               },

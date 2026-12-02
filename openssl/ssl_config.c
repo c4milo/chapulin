@@ -144,11 +144,47 @@ static int server_issues_tickets(const SSL *s) {
            s->ctx->timeout >= SSL_TICKET_LIFETIME;
 }
 
-static int start_server(SSL *s) {
-    if (s->verify_mode & SSL_VERIFY_PEER) {
+// 1 when this server asks its client for a certificate: SSL_VERIFY_PEER
+// (openssl/ssl_ctx.h, "Verification").
+static int server_asks(const SSL *s) {
+    return s->role == SSL_ROLE_SERVER && (s->verify_mode & SSL_VERIFY_PEER) != 0;
+}
+
+// The settings a server that asks cannot run under. Returns 1 when none
+// is set. chapulin verifies the client's chain against roots, so a
+// server with none could verify no client, and chapulin's server asks
+// inside the handshake alone (docs/decisions.md 257).
+static int server_asks_ok(SSL *s) {
+    if ((s->verify_mode & SSL_VERIFY_POST_HANDSHAKE) != 0) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
-                              "SSL_VERIFY_PEER on a server asks for a client certificate, and "
-                              "chapulin's server asks for none");
+                              "SSL_VERIFY_POST_HANDSHAKE asks for a certificate after the "
+                              "handshake, and chapulin's server asks inside it alone");
+    }
+    if (s->ctx->roots.count == 0) {
+        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
+                              "the context trusts no root, and a server with SSL_VERIFY_PEER "
+                              "verifies its client's certificate: call "
+                              "SSL_CTX_load_verify_locations");
+    }
+    return 1;
+}
+
+// What a server that asks gives chapulin: whether a client with no
+// certificate may connect, the roots a client's chain must reach, and the
+// room for the certificates of that chain (srv_cfg.h).
+static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
+    int required = (s->verify_mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
+    cfg->srv.client_auth = required ? CH_CLIENT_AUTH_REQUIRED : CH_CLIENT_AUTH_OPTIONAL;
+    cfg->srv.client_anchors = s->ctx->roots.anchors;
+    cfg->srv.client_anchor_count = s->ctx->roots.count;
+    cfg->peer_chain = s->peer_room;
+    cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
+}
+
+static int start_server(SSL *s) {
+    if (server_asks(s) && !server_asks_ok(s)) {
+        return 0;
     }
     if (!server_identity_is_set(&s->ctx->identity)) {
         return failure_refuse(s, SSL_R_NO_CERTIFICATE_ASSIGNED,
@@ -164,6 +200,9 @@ static int start_server(SSL *s) {
     cfg->srv.cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
     cfg->srv.cipher_suite_count = s->suites.count;
     cfg->srv.on_record_out = queue_record;
+    if (server_asks(s)) {
+        fill_client_auth(s, cfg);
+    }
     if (s->ctx->alpn_select_cb != NULL) {
         // The callback chooses from the client's list, so the server holds
         // no list of its own: chapulin takes one or the other (srv_cfg.h).
@@ -174,7 +213,8 @@ static int start_server(SSL *s) {
     if (ch_srv_tcp_init(&s->session, cfg) != CH_OK) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
                               "chapulin refused the server's configuration: an identity it "
-                              "cannot sign with, or a cipher suite this CPU does not run");
+                              "cannot sign with, a cipher suite this CPU does not run, or a "
+                              "root it cannot verify a client under");
     }
     return 1;
 }
@@ -184,10 +224,12 @@ int config_start(SSL *s) {
         return 0;
     }
     s->handshake = OPENSSL_malloc(SSL_HANDSHAKE_CAP);
-    // A client's room for the server's certificates is as long as the
-    // handshake buffer, the least chapulin takes (webpki_cfg.h).
-    s->peer_room = s->role == SSL_ROLE_CLIENT ? OPENSSL_malloc(SSL_HANDSHAKE_CAP) : NULL;
-    if (s->handshake == NULL || (s->role == SSL_ROLE_CLIENT && s->peer_room == NULL)) {
+    // The room for the peer's certificates is as long as the handshake
+    // buffer, the least chapulin takes (webpki_cfg.h). A client has one,
+    // and a server that asks its client for a certificate.
+    int keeps_peer = s->role == SSL_ROLE_CLIENT || server_asks(s);
+    s->peer_room = keeps_peer ? OPENSSL_malloc(SSL_HANDSHAKE_CAP) : NULL;
+    if (s->handshake == NULL || (keeps_peer && s->peer_room == NULL)) {
         return failure_refuse(s, ERR_R_MALLOC_FAILURE, NULL);
     }
     if (s->role == SSL_ROLE_SERVER) {
