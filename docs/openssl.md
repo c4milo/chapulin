@@ -31,8 +31,12 @@ cc -DCH_OPENSSL_API=3 -Iopenssl/include -o program program.c path/to/libssl.a
 
 - `OPENSSL_API` and `CH_OPENSSL_API` are 3 or 4, and 3 when neither is given. The library and
   the program take the same value.
-- `libssl.a` holds the layer and the chapulin object. Every symbol in it is local but the calls
-  of `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, so the program sees no `ch_` call.
+- `libssl.a` holds the layer and a copy of the chapulin object. Every symbol in it is local but
+  the calls of `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, so the program sees no `ch_`
+  call.
+- Both compile with `-fPIC`, so a shared library links the archive too, as PostgreSQL's
+  `libpq.so` does. The packaged object keeps its own flags. `-fPIC` changes how the code
+  addresses its data, and no value it computes (decision 69).
 - The archive imports no hook from the program. The layer defines `ch_assert_fail`, and it gives
   each session its random source.
 - `libcrypto.a` beside `libssl.a` holds the same object, by Camilo's ruling of 2026-12-02. So a
@@ -215,8 +219,9 @@ the session callbacks and `SSL_get_session`.
 ## The programs it is built toward
 
 Camilo ruled on 2026-12-01 that the layer's targets are OpenSSL's own demo programs, and then
-PostgreSQL, curl and Redpanda. The demo programs build with no edit and run today. None of the
-other three builds against the layer yet. This section states how far each one is.
+PostgreSQL, curl and Redpanda. The demo programs build with no edit and run today, and so does
+PostgreSQL 18.6. curl and Redpanda do not build against the layer yet. This section states how far
+each one is.
 
 `test/openssl-api-programs.sh` fetches each program at the commit `tools/toolchain.env` pins. It
 counts the OpenSSL functions that the program's sources name, and how many of them the layer
@@ -235,18 +240,29 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
-A compiler reads further than the count. On 2026-12-02 PostgreSQL's two TLS files were compiled
-against the layer's headers, in a tree that `configure` set up with no TLS library, with
-`-DUSE_OPENSSL` and `-fsyntax-only`. No script of this tree repeats that run yet.
+A compiler reads further than the count. On 2026-12-02 PostgreSQL 18.6 was configured with
+`--with-ssl=openssl`, the layer's headers and the directory of its two archives, and built whole
+with no edit. No script of this tree repeats that run yet.
 
-- **libpq's `fe-secure-openssl.c`** compiles with no error. The nine names it lacks stand under
-  an `#ifdef` that this build leaves out: the engine calls, the key log callback and
-  `SSL_CTX_set_cert_cb`.
-- **The server's `be-secure-openssl.c`** compiles with no error too. The last two calls it
-  lacked were the DH parameters and the list of groups ("DH parameters" and "Groups"
-  below).
-- **The headers they include** are the layer's own: `conf.h`, `dh.h`, `ec.h`, `pem.h` and
-  `bn.h`. libpq includes `engine.h` only for an engine, which this build leaves out.
+- **`configure`** finds `CRYPTO_new_ex_data` in `libcrypto` and `SSL_new` in `libssl`, and
+  then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info` and `SSL_CTX_set_num_tickets`.
+  It does not find `SSL_CTX_set_cert_cb` or `SSL_CTX_set_keylog_callback`, and PostgreSQL
+  builds without them. The nine names that libpq lacks stand under an `#ifdef` that this build
+  leaves out: those two, and the engine calls.
+- **The server and psql** run over the layer. psql with `sslmode=verify-full` and the layer's
+  test root connects to the server under the P-256 test identity, over TLS 1.3 with
+  TLS_AES_256_GCM_SHA384, and its queries answer. A wrong host name fails, and so does
+  `sslmode=require`, which loads no root. OpenSSL 3.6.5's `s_client -starttls postgres`
+  verifies the same server, and gets X25519 under PostgreSQL's default `ssl_groups`.
+- **PostgreSQL's SSL suite**, `src/test/ssl`, does not run. Its `sslinfo` extension names six
+  calls the layer lacks, such as `X509_get_ext_count` and `X509V3_EXT_print`, and the type
+  `X509_EXTENSION`. Without the extension, `001_ssltests.pl` passes 10 of its first 12 tests,
+  its refusal of a bad group list among them. It fails the other two and stops there, because
+  the server loads none of the suite's keys. One key is encrypted, and chapulin reads a key with
+  no password alone. The others are RSA keys in PKCS #1's form, `RSA PRIVATE KEY`, and chapulin
+  reads an RSA key in PKCS #8's form alone. The suite also checks certificate revocation lists,
+  certificates whose names are IP addresses, and libpq's client certificates, which chapulin's
+  client cannot send yet.
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
@@ -720,6 +736,8 @@ What the columns say:
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
   KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
   client certificate against `openssl s_client` with one and without one.
+- `check-openssl-api` also links the two archives as a configure script's probes link them,
+  and on Linux links `libssl.a` whole into a shared library.
 - `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the
   deprecation marks: it must compile at the level of 1.1.1, with and without
   `OPENSSL_NO_DEPRECATED`, and must not compile at the line's own level, with

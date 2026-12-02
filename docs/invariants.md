@@ -5454,7 +5454,8 @@ last `ROLE=server` stub, as the entry said it would.
   deprecation marks. Last, it requires `libcrypto.a` to hold the object
   that `libssl.a` holds, and links three probes as a configure script
   links them: `CRYPTO_new_ex_data` from `-lcrypto`, and `SSL_new` from
-  both libraries in either order.
+  both libraries in either order. On Linux it links `libssl.a` whole
+  into a shared library.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
   headers to OpenSSL's and its demo programs to OpenSSL's and Go's
   peers, a server of the layer that asks for a certificate to

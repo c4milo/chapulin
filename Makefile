@@ -3152,6 +3152,14 @@ cxx-check: $(LIB_OBJ) chapulin.hpp test/hpp_test.cpp bin/srv_flight_test
 # both libraries, as -lssl -lcrypto does (docs/decisions.md 253). A link
 # takes the object from the first archive that defines a call it needs,
 # and the second archive then defines nothing the link lacks.
+#
+# A shared library links the archive too, as PostgreSQL's libpq.so does,
+# so every source of the archive compiles with -fPIC. The chapulin sources
+# compile into OPENSSL_API_PIC_DIR, and link into OPENSSL_API_PIC_OBJ as
+# LIB_OBJ's link does, with the same names global. The packaged object
+# keeps the flags the rest of the tree reads. -fPIC changes how the code
+# addresses its data and not what it computes, on the two architectures
+# the layer runs on (docs/decisions.md 69 and 253).
 OPENSSL_API ?= 3
 OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm \
                     EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on
@@ -3198,20 +3206,44 @@ OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a
 # own sources also read the object's header, which make writes beside
 # the object, and chapulin's public headers.
 OPENSSL_API_PROGRAM_CFLAGS = $(LIB_CFLAGS) -DCH_OPENSSL_API=$(OPENSSL_API) -Iopenssl/include
-OPENSSL_API_CFLAGS = $(OPENSSL_API_PROGRAM_CFLAGS) -Ibin/obj/$(LIB_VARIANT) -Iinclude -Iopenssl
+OPENSSL_API_CFLAGS = $(OPENSSL_API_PROGRAM_CFLAGS) -fPIC -Ibin/obj/$(LIB_VARIANT) -Iinclude -Iopenssl
+OPENSSL_API_PIC_DIR := bin/obj/$(LIB_VARIANT)/pic
+OPENSSL_API_PIC_OBJS := $(LIB_SRCS:%.c=$(OPENSSL_API_PIC_DIR)/%.o)
+OPENSSL_API_PIC_OBJ := $(OPENSSL_API_PIC_DIR)/chapulin.o
 # The calls a program may link, one name a line: the list of the API
 # line. A new call is a line in the list, and openssl-api-check fails
 # when the object and the list differ.
 OPENSSL_API_CALLS := openssl/calls_api$(OPENSSL_API).txt
 
-$(OPENSSL_API_DIR)/%.o: openssl/%.c $(OPENSSL_API_HDRS) $(LIB_HEADER)
+# The stamp holds the layer's compile line, as CC_STAMP holds the
+# object's, so a change of a flag compiles the layer's sources again.
+OPENSSL_API_STAMP := $(OPENSSL_API_DIR)/cc.stamp
+$(OPENSSL_API_STAMP): FORCE
+	@mkdir -p $(@D)
+	@[ "$$(cat $@ 2>/dev/null)" = "$(CC) $(OPENSSL_API_CFLAGS)" ] \
+	  || echo "$(CC) $(OPENSSL_API_CFLAGS)" > $@
+
+$(OPENSSL_API_DIR)/%.o: openssl/%.c $(OPENSSL_API_HDRS) $(LIB_HEADER) $(OPENSSL_API_STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(OPENSSL_API_CFLAGS) -c $< -o $@
 
+$(OPENSSL_API_PIC_DIR)/%.o: %.c $(HDRS) $(CC_STAMP)
+	@mkdir -p $(@D)
+	$(call LIB_UNIT_CC,$<) -fPIC -c $< -o $@
+
+$(OPENSSL_API_PIC_OBJ): $(OPENSSL_API_PIC_OBJS) $(PIN_STAMP) $(PIN_STAMP_FORCE)
+	ld -r -o $@ $(OPENSSL_API_PIC_OBJS)
+ifeq ($(shell uname),Darwin)
+	printf '_%s\n' $(PUBLIC) > $(@D)/exports.txt
+	nmedit -s $(@D)/exports.txt $@
+else
+	objcopy $(foreach s,$(PUBLIC),-G $(s)) $@
+endif
+
 # ar replaces the one member of an archive that exists, so each build
 # leaves an archive that holds this build's object alone.
-$(OPENSSL_API_LIB): $(OPENSSL_API_OBJS) $(LIB_OBJ) $(OPENSSL_API_CALLS)
-	ld -r -o $(@D)/libssl.o $(OPENSSL_API_OBJS) $(LIB_OBJ)
+$(OPENSSL_API_LIB): $(OPENSSL_API_OBJS) $(OPENSSL_API_PIC_OBJ) $(OPENSSL_API_CALLS)
+	ld -r -o $(@D)/libssl.o $(OPENSSL_API_OBJS) $(OPENSSL_API_PIC_OBJ)
 ifeq ($(shell uname),Darwin)
 	sed 's/^/_/' $(OPENSSL_API_CALLS) > $(@D)/exports.txt
 	nmedit -s $(@D)/exports.txt $(@D)/libssl.o
@@ -3237,6 +3269,10 @@ openssl-api-header: $(LIB_HEADER)
 # layer declares, so the list cannot export a ch_ call or a function the
 # layer keeps to itself. And the object imports no chapulin hook. sort
 # orders both sides of each comparison, so no locale changes a verdict.
+# Last, it links the two archives as a configure script's probes link
+# them, and on Linux it links libssl.a whole into a shared library, which
+# position-independent code alone allows. macOS compiles every object
+# position independent.
 openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_DEPRECATED_C)
 	$(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -o $(OPENSSL_API_DIR)/openssl_api_test $(OPENSSL_API_TEST_C) $(OPENSSL_API_LIB)
 	$(OPENSSL_API_DIR)/openssl_api_test test/openssl_api_fixtures
@@ -3266,6 +3302,11 @@ openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
 	    > $(OPENSSL_API_DIR)/link_probe.c; shift; \
 	  $(CC) -o $(OPENSSL_API_DIR)/link_probe $(OPENSSL_API_DIR)/link_probe.c -L$(OPENSSL_API_DIR) $$@ || { \
 	    echo "openssl-api-check: a configure probe of $$probe does not link"; exit 1; }; done
+ifneq ($(shell uname),Darwin)
+	@$(CC) -shared -o $(OPENSSL_API_DIR)/link_probe.so \
+	  -Wl,--whole-archive $(OPENSSL_API_LIB) -Wl,--no-whole-archive || { \
+	  echo "openssl-api-check: a shared library cannot link libssl.a"; exit 1; }
+endif
 	@echo "openssl-api-check: API $(OPENSSL_API), $$(wc -l < $(OPENSSL_API_CALLS) | tr -d ' ') calls exported"
 
 # nm names a defined symbol by the section it sits in, and the letters
