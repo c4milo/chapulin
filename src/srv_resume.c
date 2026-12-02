@@ -14,6 +14,7 @@
 #include "ct.h"
 #include "keysched.h"
 #include "rand_draw.h"
+#include "srv_client_auth.h"
 #include "srv_out.h"
 #include "widemul.h"
 
@@ -27,7 +28,16 @@
 // Whether this session can judge a ticket: a key to open it with, and the
 // instant its init call read from the caller's clock to date it by. Both
 // issuing and accepting ask it.
+//
+// A server that requires a client certificate has no tickets at all. A
+// resumed handshake carries no certificate, so a ticket would resume a
+// client that this connection did not check (docs/decisions.md 254).
 static int tickets_on(const ch_tls_priv *t) {
+#ifdef CH_SRV_CLIENT_AUTH
+    if (t->cfg.srv.client_auth == CH_CLIENT_AUTH_REQUIRED) {
+        return 0;
+    }
+#endif
     return t->cfg.srv.ticket_key != NULL && t->now_seconds != 0;
 }
 
@@ -300,6 +310,14 @@ int srv_send_new_session_ticket(handshake_state *h) {
     if (!tickets_on(t)) {
         return CH_OK;
     }
+#ifdef CH_SRV_CLIENT_AUTH
+    // A session that authenticated its client with a certificate issues
+    // no ticket, so the client's next connection runs the whole check, an
+    // expiry date included (docs/decisions.md 254).
+    if (t->client_certified) {
+        return CH_OK;
+    }
+#endif
     // A full handshake proved the certificate now. A resumed one proved
     // nothing new, so its ticket keeps the instant the resumed ticket
     // carried, and srv_select_auth admitted that ticket only inside the

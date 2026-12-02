@@ -29,6 +29,7 @@
 #include "ct.h"
 #include "handshake_record.h"
 #include "record.h"
+#include "srv_client_auth.h"
 #include "srv_flight.h"
 #include "srv_out.h"
 #include "srv_resume.h"
@@ -65,6 +66,12 @@ static int server_flight(ch_tcp_priv *r, const client_hello *ch, const selection
     // A resumed handshake sends neither message: the ticket's PSK
     // authenticates this server.
     if (!sel->psk_selected) {
+#ifdef CH_SRV_CLIENT_AUTH
+        rc = srv_send_certificate_request(h, sel);
+        if (rc != CH_OK) {
+            return rc;
+        }
+#endif
         rc = srv_send_certificate(h, sel);
         if (rc != CH_OK) {
             return rc;
@@ -79,6 +86,13 @@ static int server_flight(ch_tcp_priv *r, const client_hello *ch, const selection
         return rc;
     }
     r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;
+#ifdef CH_SRV_CLIENT_AUTH
+    // A handshake that asked for a certificate reads the client's
+    // Certificate before its Finished (srv_client_auth.h).
+    if (srv_client_auth_asks(h, sel)) {
+        r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE;
+    }
+#endif
     return CH_OK;
 }
 
@@ -144,6 +158,33 @@ static int step_retry_hello(ch_tcp_priv *r) {
     return server_flight(r, &ch, &sel);
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// The client's Certificate, in a handshake that asked for one. A
+// Certificate that carries a certificate is followed by a
+// CertificateVerify, and one with an empty list by the Finished.
+static int step_client_certificate(ch_tcp_priv *r) {
+    int presented = 0;
+    int rc = srv_read_client_certificate(&r->hs, &presented);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    r->step = presented ? SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY
+                        : SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;
+    return CH_OK;
+}
+
+// The client's CertificateVerify, which proves it holds the key of the
+// certificate the step above verified.
+static int step_client_certificate_verify(ch_tcp_priv *r) {
+    int rc = srv_read_client_certificate_verify(&r->hs);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;
+    return CH_OK;
+}
+#endif
+
 // The client Finished, which is the last message of the handshake.
 // srv_complete installs the application read key and raises the session
 // to CH_ST_CONNECTED; the write key went in with srv_send_finished, one
@@ -198,6 +239,12 @@ static int advance(ch_tcp_priv *r) {
         return step_client_hello(r);
     case SRV_TCP_NONBLOCKING_STEP_AWAIT_RETRY_HELLO:
         return step_retry_hello(r);
+#ifdef CH_SRV_CLIENT_AUTH
+    case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE:
+        return step_client_certificate(r);
+    case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY:
+        return step_client_certificate_verify(r);
+#endif
     case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED:
         return step_client_finished(r);
     case SRV_TCP_NONBLOCKING_STEP_COMPLETE:
@@ -261,6 +308,11 @@ int srv_tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
         return tcp_nonblocking_refuse_init(r);
     }
     r->t.now_seconds = cfg_clock_read(cfg); // the instant every ticket rule reads
+#ifdef CH_SRV_CLIENT_AUTH
+    if (!srv_client_auth_clock_ok(cfg, r->t.now_seconds)) {
+        return tcp_nonblocking_refuse_init(r);
+    }
+#endif
 #ifdef CH_CPU_RUNTIME
     tlsi_record_cpu(&r->t);
 #endif

@@ -1,0 +1,13 @@
+invariant: INV-84
+file: src/srv_tcp_nonblocking.c
+catches: proof/prove-one.sh srv_tcp_nonblocking_client_auth
+reason: The non-blocking driver reads a Certificate that carried a certificate
+  and waits for the Finished. A client that shows a certificate and does
+  not hold its key connects.
+
+--- old
+    r->step = presented ? SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY
+                        : SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;
+--- new
+    r->step = presented < 0 ? SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY
+                            : SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;

@@ -1,0 +1,13 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A server that requires a certificate takes a client that sent none.
+  The session is connected and the caller's rule for its clients is not
+  held.
+
+--- old
+    if (cfg->srv.client_auth == CH_CLIENT_AUTH_REQUIRED) {
+        // RFC 9846 §6.2: certificate_required.
+--- new
+    if (cfg->srv.client_auth == CH_CLIENT_AUTH_NONE) {
+        // RFC 9846 §6.2: certificate_required.

@@ -36,6 +36,14 @@
 int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *room,
                     size_t room_cap);
 
+#ifdef CH_ROLE_SERVER
+// Writes a room that holds no certificate: what a server keeps of a
+// client that answered its CertificateRequest with none
+// (srv_client_auth.c). peer_chain_certificate then answers CH_EINVAL at
+// every index. Writes nothing when room_cap is 0.
+void peer_chain_keep_none(uint8_t *room, size_t room_cap);
+#endif
+
 // The certificate at index in a room peer_chain_keep wrote: index 0 is
 // the leaf. Returns CH_OK with *der and *der_len naming its DER inside
 // the room. Returns CH_EINVAL, with neither written, for an index at or

@@ -1,0 +1,11 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A server that asks for no certificate takes client anchors. The caller
+  set them to hold its clients to them, and no client is asked.
+
+--- old
+        return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
+               cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
+--- new
+        return cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;

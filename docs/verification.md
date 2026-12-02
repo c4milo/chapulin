@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-146 of the 192 C sources in the tree root are compiled into a
+147 of the 193 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3043,6 +3043,26 @@ The entries are grouped by area:
   hashes never read: the differential compares their digest with the
   spec's (see [The differential oracle](#the-differential-oracle)).
 
+#### certverify_client
+
+- **Harness:** `certverify_client` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** the three calls a server checks a client's
+  CertificateVerify with (`handshake_auth.c`, docs/decisions.md 254),
+  over every key family byte, both transcript hash lengths and any
+  signature bytes:
+  - `hsa_leaf_scheme` names the one scheme of the leaf key's family;
+  - `hsa_hash_client_signed_content` takes SHA-384 for a P-384 leaf and
+    SHA-256 for every other;
+  - `hsa_verify_leaf_signature` runs the verifier of that family and no
+    other.
+- **Bound:** as [certverify_webpki](#certverify_webpki), whose stubs it
+  runs over.
+- **Not proved:** whether a signature is genuine, and the bytes of the
+  signed content. `bin/srv_client_auth_test` signs a client's content
+  with a real key, and a signature over the server's context string
+  fails there.
+
 #### handshake_post
 
 - **Harness:** `handshake_post` (slow)
@@ -3098,6 +3118,27 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   three entry points, `handshake_record.h`'s check before a key change,
   `rec_seal` and `io_send_all` are contract stubs the harness defines.
   [srv_flight](#srv_flight) is where those handlers are real.
+
+#### srv_accept_client_auth
+
+- **Harness:** `srv_accept_client_auth` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** what [srv_accept](#srv_accept) proves, in the object
+  whose server asks its client for a certificate (docs/decisions.md
+  254), over any client-certificate mode. Also, by stubs that count
+  whose turn it is (INV-84):
+  - the driver calls `srv_send_certificate_request` once, inside the
+    server's flight and before the server's Certificate, in every
+    handshake that asks;
+  - it reads the client's Certificate first after the flight of a
+    handshake that asked, and never in one that did not;
+  - it reads a CertificateVerify after a Certificate that carried a
+    list, and no other;
+  - it reads the client's Finished only after those.
+- **Bound:** as [srv_accept](#srv_accept).
+- **Not proved:** as [srv_accept](#srv_accept). `srv_client_auth.h`'s
+  calls are contract stubs too, and [srv_client_auth](#srv_client_auth)
+  is where they are real.
 
 #### srv_kex
 
@@ -3205,6 +3246,44 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 - **Not proved:** the pair at `CH_ALPN_NAME_MAX`. `bin/srv_flight_test`
   holds it: a listed name of 32 bytes is a choice, and one of 33 is not.
 
+#### srv_client_auth
+
+- **Harness:** `srv_client_auth` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** the handlers of a server that asks its client for a
+  certificate (`srv_client_auth.c`, docs/decisions.md 254, INV-84) are
+  memory safe and free of UB over any message, any configuration and
+  any verdict of the calls they make. Also:
+  - `srv_client_auth_config_ok` takes a server that asks for nothing
+    only with no anchor and no room, and a server that asks only under
+    one of the two modes, with an anchor, and with no room or one of
+    `cfg.buf_len` bytes or more;
+  - `srv_send_certificate_request` sends and hashes nothing in a
+    handshake that does not ask, and in one that asks it hashes the
+    request once, whole, before it sends it once;
+  - `srv_read_client_certificate` answers `*presented` 1 only after the
+    walk accepted the list, and 0 only for an empty list where no
+    certificate is required. It adds the message to the transcript once
+    on `CH_OK` and never on an error, and an error leaves `*presented`
+    and records no client;
+  - the walk's path goes to the room the caller gave, and a client with
+    no certificate leaves that room with no certificate;
+  - `srv_read_client_certificate_verify` answers `CH_OK` only for the
+    scheme of the leaf's key and a signature that verified, and only
+    then records the client and adds the message to the transcript;
+  - `ch_client_auth` answers `CH_OK` for a connected session that
+    recorded a client and for no other, and a refusal writes nothing.
+- **Bound:** messages ≤ 24 B, 2 anchors, and the SHA-256 transcript.
+- **Not proved:** that a chain or a signature is valid. `hsr_next_msg`,
+  `hsr_transcript_hash`, `webpki_verify_client_chain`,
+  `peer_chain_keep`, `peer_chain_keep_none`,
+  `hsp_parse_certificate_verify`, the three `handshake_auth.h` calls,
+  `srv_build_certificate_request`, `srv_out_sealed` and the transcript's
+  `sha256_update` are contract stubs. [webpki_client_chain](#webpki_client_chain),
+  [peer_chain](#peer_chain), [certverify_webpki](#certverify_webpki)
+  and [srv_message](#srv_message) prove what the stubs state.
+  `bin/srv_client_auth_test` and `test/e2e.sh` run whole handshakes.
+
 #### srv_parser_frozen
 
 - **Harness:** `srv_parser_frozen` (slow)
@@ -3263,6 +3342,20 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   16 B; chains of 2 entries. A signature or parameter length past its
   real cap is also drawn, to cover the refusal, which returns before it
   reads a byte.
+
+#### srv_message_certificate_request
+
+- **Harness:** `srv_message_certificate_request` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** `srv_build_certificate_request` (`srv_message.c`,
+  docs/decisions.md 254) writes its 23 bytes inside a buffer that holds
+  them and nothing in a shorter one. The message has an empty
+  certificate_request_context (RFC 9846 §4.3.2), and its two length
+  fields state the lengths of what follows them.
+- **Bound:** capacity ≤ 256 B.
+- **Not proved:** the bytes of the `signature_algorithms` extension.
+  `bin/srv_client_auth_test` compares the whole message with its 23
+  bytes.
 
 #### srv_auth
 
@@ -3427,6 +3520,22 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `test/srv_resume_tests.h` tests the binder, and
   `test/quic_loop_ticket_versions.h` the QUIC arm.
 
+#### srv_resume_client_auth
+
+- **Harness:** `srv_resume_client_auth` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** the two ticket rules of a server that asks its client for
+  a certificate (`srv_resume.c`, docs/decisions.md 254, INV-84):
+  - under `CH_CLIENT_AUTH_REQUIRED`, `srv_select_auth` opens no ticket
+    and selects none, whatever the hello offers;
+  - `srv_send_new_session_ticket` sends nothing and answers `CH_OK` for
+    a session whose server requires a certificate, and for one that
+    certified its client.
+- **Bound:** as [srv_resume](#srv_resume).
+- **Not proved:** every other rule of the two calls in this build.
+  [srv_resume](#srv_resume) proves them in a server object without
+  `TRUST=webpki`, where the two rules above do not compile.
+
 #### srv_flight
 
 - **Harness:** `srv_flight` (fast)
@@ -3504,6 +3613,31 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `bin/tcp_nonblocking_loop_test` and the `.violation` mutants test the
   rest.
 
+#### srv_tcp_nonblocking_client_auth
+
+- **Harness:** `srv_tcp_nonblocking_client_auth` (fast)
+- **Build:** a server role beside `TRUST=webpki`,
+  `TRANSPORT=tcp-nonblocking`.
+- **Proves:** what [srv_tcp_nonblocking](#srv_tcp_nonblocking) proves,
+  in the object whose server asks its client for a certificate
+  (docs/decisions.md 254), over a saved state under any
+  client-certificate mode and at any step. Also, by stubs that count
+  whose turn it is (INV-84):
+  - the flight of a handshake that asks holds one request, before the
+    server's Certificate;
+  - each handler runs only at its turn: the client's Certificate after
+    such a flight, a CertificateVerify after a Certificate that carried
+    a list, and the Finished last;
+  - the step each call leaves is the step of the message whose turn it
+    is, so no later call reads a Finished where a Certificate or a
+    CertificateVerify is owed.
+- **Bound:** as [srv_tcp_nonblocking](#srv_tcp_nonblocking).
+- **Not proved:** as [srv_tcp_nonblocking](#srv_tcp_nonblocking).
+  `srv_client_auth.h`'s calls are contract stubs, and
+  [srv_client_auth](#srv_client_auth) is where they are real. The saved
+  state's turn is read from its step number, so the proof holds each
+  call and rests on the calls before it.
+
 #### srv_quic
 
 - **Harness:** `srv_quic` (fast)
@@ -3537,6 +3671,21 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   proves. `quic_keys.c`'s derivations and `quic_retry_tag` are stubs,
   and `ct_wipe` writes its zeros with one `memset`. `bin/srv_quic_test`
   and the `.violation` mutants test the rest.
+
+#### srv_quic_client_auth
+
+- **Harness:** `srv_quic_client_auth` (fast)
+- **Build:** a server role beside `TRUST=webpki`,
+  `TRANSPORT=quic-nonblocking`.
+- **Proves:** what [srv_quic](#srv_quic) proves, in the object whose
+  server asks its client for a certificate (docs/decisions.md 254), and
+  what [srv_tcp_nonblocking_client_auth](#srv_tcp_nonblocking_client_auth)
+  proves of the order of the client's messages, for `srv_quic.c`'s step
+  table. A flight leaves the session at the Handshake level whether the
+  client's Certificate or its Finished comes next.
+- **Bound:** as [srv_quic](#srv_quic).
+- **Not proved:** as [srv_quic](#srv_quic), and `srv_client_auth.h`'s
+  calls are contract stubs.
 
 #### tcp_nonblocking and tcp_nonblocking_in
 
@@ -4705,6 +4854,17 @@ harness proves.
 - **Not proved:** that the count the session passes is the path the
   walk verified, and that the copy runs after the verification. Those
   are two lines of `handshake_auth.c`, which INV-82's mutants hold.
+
+#### peer_chain_keep_none
+
+- **Harness:** `peer_chain_keep_none` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** `peer_chain_keep_none` (`peer_chain.c`), the call of a
+  server whose client sent no certificate (docs/decisions.md 254),
+  writes a count of 0 and no other byte, writes nothing to an empty
+  room, and `peer_chain_certificate` then reports no certificate at any
+  index.
+- **Bound:** rooms ≤ 34 B.
 - **Tested instead:** whole chains and whole handshakes:
   - `bin/webpki_chain_test` copies the path of each accepted corpus row
     and reads each certificate back, in a room of the path's exact

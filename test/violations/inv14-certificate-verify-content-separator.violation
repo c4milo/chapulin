@@ -9,6 +9,6 @@ reason: the client drops the zero byte between the context string and the
   compares that digest with hsa_hash_signed_content's.
 
 --- old
-    sha256_update(&s, (const uint8_t *)ctx, sizeof ctx);
+    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN);
 --- new
-    sha256_update(&s, (const uint8_t *)ctx, sizeof ctx - 1);
+    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN - 1);

@@ -575,7 +575,10 @@ The step table is shorter than the client's, because a server reads three
 messages and writes the rest: `SQ_STEP_AWAIT_CLIENT_HELLO`,
 `SQ_STEP_AWAIT_RETRY_HELLO`, `SQ_STEP_AWAIT_CLIENT_FINISHED` and
 `SQ_STEP_COMPLETE`. Each send happens inside the step that read the
-message it answers.
+message it answers. A server that asked its client for a certificate
+reads two more messages, at `SQ_STEP_AWAIT_CLIENT_CERTIFICATE` and
+`SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY`, before the client's Finished
+(`docs/decisions.md` entry 254).
 
 Expect the server's driver and harnesses to cost about what the client's
 did.

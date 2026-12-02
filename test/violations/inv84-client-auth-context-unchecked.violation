@@ -1,0 +1,14 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A client's Certificate may carry a context of any length. The request's
+  context was empty, so a Certificate that names another answers no
+  request this server sent (RFC 9846 §4.4.2).
+
+--- old
+    if (rb_u8(&r) != 0) {
+        // RFC 9846 §4.4.2: the context echoes the request's, which was empty.
+--- new
+    (void)rb_bytes(&r, rb_u8(&r));
+    if (r.err) {
+        // RFC 9846 §4.4.2: the context echoes the request's, which was empty.

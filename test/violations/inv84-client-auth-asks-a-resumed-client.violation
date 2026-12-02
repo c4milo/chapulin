@@ -1,0 +1,12 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: webpki_loop_tcp_nonblocking
+reason: A handshake that a ticket's PSK authenticates sends a
+  CertificateRequest, which RFC 9846 §4.3.2 forbids, and a client ends
+  the connection.
+
+--- old
+    return h->t->cfg.srv.client_auth != CH_CLIENT_AUTH_NONE && !sel->psk_selected;
+--- new
+    (void)sel;
+    return h->t->cfg.srv.client_auth != CH_CLIENT_AUTH_NONE;

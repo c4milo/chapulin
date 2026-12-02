@@ -390,6 +390,7 @@ static void test_pins_alone_large_leaf(void) {
 
 #include "webpki_client_chain_tests.h"
 #include "webpki_loop_alpn.h"
+#include "webpki_loop_client_auth.h"
 #include "webpki_loop_order.h"
 #include "webpki_loop_peer_chain.h"
 #include "webpki_loop_runtime.h"
@@ -465,6 +466,7 @@ int main(int argc, char **argv) {
     check_alpn_choice();
     check_peer_chain();
     test_client_chain();
+    check_client_auth();
 #ifdef CH_SUITE_AES_GCM
     check_suites();
 #endif

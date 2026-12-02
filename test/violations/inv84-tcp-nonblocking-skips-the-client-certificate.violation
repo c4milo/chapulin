@@ -1,0 +1,15 @@
+invariant: INV-84
+file: src/srv_tcp_nonblocking.c
+catches: webpki_loop_tcp_nonblocking
+reason: The non-blocking driver sends the request and waits for the client's
+  Finished. A client that sends its Finished alone connects to a server
+  that requires a certificate.
+
+--- old
+    if (srv_client_auth_asks(h, sel)) {
+        r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE;
+    }
+--- new
+    if (srv_client_auth_asks(h, sel)) {
+        r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED;
+    }

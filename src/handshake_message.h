@@ -259,6 +259,8 @@
 // code from this description and no other.
 #define ALERT_MISSING_EXTENSION 109
 #define ALERT_UNSUPPORTED_EXTENSION 110
+// RFC 9846 §6.2: a server that requires a client certificate got none.
+#define ALERT_CERTIFICATE_REQUIRED 116
 // no_application_protocol, RFC 9846 §6 (rfc9846.txt:3823). A
 // TRANSPORT=quic-nonblocking build writes it whenever ALPN negotiation fails, which
 // RFC 9001 §8.1 makes error 0x0178 for a client (rfc9001.txt:1896-1902)

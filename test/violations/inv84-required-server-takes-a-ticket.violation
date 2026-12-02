@@ -1,0 +1,15 @@
+invariant: INV-84
+file: src/srv_resume.c
+catches: webpki_loop_tcp_nonblocking
+reason: A server that requires a client certificate opens tickets. A resumed
+  handshake carries no certificate, so a client with a ticket connects
+  and shows none.
+
+--- old
+    if (t->cfg.srv.client_auth == CH_CLIENT_AUTH_REQUIRED) {
+        return 0;
+    }
+--- new
+    if (t->cfg.srv.client_auth == CH_CLIENT_AUTH_REQUIRED && t->cfg.srv.ticket_key == NULL) {
+        return 0;
+    }

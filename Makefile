@@ -372,7 +372,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
         src/handshake_auth.c src/handshake_flight.c src/handshake.c src/handshake_post.c src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/softmul.c src/build.c
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
-        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_pin.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
+        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_pin.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
         include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/keccak_avx2.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
@@ -381,7 +381,7 @@ HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/t
         src/p256_arm64.h src/p256_arm64_names.h src/p256_arm64_asm.h src/p256_arm64_field_inline.h \
         src/p384_wide_field.h src/p384_wide_point.h src/p384_wide_verify.h \
         src/handshake_flight.h src/handshake_groups.h include/chapulin/quic.h include/chapulin/quic_cfg.h src/quic_session.h src/quic_version.h src/quic_config.h src/quic_initial.h src/quic_keys.h src/quic_packet.h src/quic_retry.h src/quic_step.h src/quic_fail.h include/chapulin/quic_token.h src/aes.h src/aes_block.h src/aes_public_key.h src/aes_traffic_key.h src/aes_schedule.h src/gcm.h src/gcm_ghash.h src/ghash_hw.h src/ghash_vector.h src/gcm_hw.h src/gcm_arm64.h src/gcm_arm64_passes.h src/gcm_vaes.h src/gcm_avx512.h src/gcm_avx512_kernel.h src/gcm_avx512_ghash.h \
-        include/chapulin/srv_cfg.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_ext.h src/srv_alpn.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
+        include/chapulin/srv_cfg.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_ext.h src/srv_alpn.h src/srv_client_auth.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
         include/chapulin/tcp_nonblocking.h src/tcp_nonblocking_frame.h src/tcp_nonblocking_step.h include/chapulin/build.h src/suite.h src/transcript.h include/chapulin/ticket.h \
         include/chapulin/alert.h include/chapulin/alpn_cfg.h include/chapulin/result.h include/chapulin/session_report.h src/widemul.h src/widemul_answer.h src/widemul_p256.h src/widemul_native.h include/chapulin/cpu_cfg.h src/cpu.h src/hash_hw.h include/chapulin/profile_cfg.h
 
@@ -681,7 +681,8 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mld
 # function its header declares from its first commit, so a ROLE=server
 # object linked before any handler was implemented.
 SRV_SRCS := src/srv_ticket.c src/srv_parser.c src/srv_parser_ext.c src/srv_message.c src/srv_cookie.c src/srv_auth.c \
-            src/srv_mldsa.c src/srv_out.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_flight.c src/srv_handshake.c src/srv.c
+            src/srv_mldsa.c src/srv_out.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c src/srv_flight.c \
+            src/srv_handshake.c src/srv.c
 # Which of them were still stubs was read from a marker rather than from
 # a hand-kept list: every stub body held one `// CH_SRV_STUB: ` line and
 # an implemented body held none. SRV_STUB_SRCS read that marker, and two
@@ -840,10 +841,10 @@ TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/test_read.h tes
          test/rsa_ifma_sign_test.h test/rsa_ifma_sign_count.h test/diff_rsa_ifma_sign.h \
          test/rsa_avx2_model_lanes.h test/rsa_avx2_test.h test/rsa_avx2_entries.h test/rsa_avx2_count.h \
          test/diff_webpki.h test/diff_mlkem.h test/mlkem_vectors.h test/webpki_corpus.h test/webpki_sigalg_vectors.h \
-         test/diff_webpki_sigalg.h test/hello_exts.h test/webpki_session_cases.h test/webpki_groups_cases.h test/webpki_p256_cases.h test/webpki_mock_kex.h test/webpki_suite_cases.h test/tcp_nonblocking_read_tests.h test/tcp_nonblocking_record_end_tests.h test/record_edit.h test/tcp_blocking_retry_tests.h test/tcp_blocking_alert_tests.h test/tcp_nonblocking_resume_tests.h test/tcp_nonblocking_group_tests.h test/tcp_nonblocking_coalesced_tests.h test/tcp_nonblocking_close_tests.h test/tcp_nonblocking_alert_tests.h test/tcp_nonblocking_failure_alert_tests.h test/tcp_nonblocking_frame_tests.h test/quic_loop_raw.h test/quic_loop_close.h test/quic_loop_webpki.h test/quic_loop_pins.h test/webpki_resume_session.h test/webpki_resume_cases.h test/webpki_pins_cases.h test/tls_client_webpki.h \
+         test/diff_webpki_sigalg.h test/hello_exts.h test/webpki_session_cases.h test/webpki_groups_cases.h test/webpki_p256_cases.h test/webpki_mock_kex.h test/webpki_suite_cases.h test/tcp_nonblocking_read_tests.h test/tcp_nonblocking_record_end_tests.h test/record_edit.h test/tcp_blocking_retry_tests.h test/tcp_blocking_alert_tests.h test/tcp_nonblocking_resume_tests.h test/tcp_nonblocking_group_tests.h test/tcp_nonblocking_coalesced_tests.h test/tcp_nonblocking_close_tests.h test/tcp_nonblocking_alert_tests.h test/tcp_nonblocking_failure_alert_tests.h test/tcp_nonblocking_frame_tests.h test/quic_loop_raw.h test/quic_loop_close.h test/quic_loop_webpki.h test/quic_loop_client_auth.h test/quic_loop_pins.h test/webpki_resume_session.h test/webpki_resume_cases.h test/webpki_pins_cases.h test/tls_client_webpki.h \
          test/webpki_decline_cases.h test/webpki_r2_chain.h test/psk_decline_tests.h \
          test/handshake_strict_alpn.h test/handshake_strict_cert_type.h \
-         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
+         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/webpki_loop_client_auth.h test/srv_client_auth_script.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
          test/webpki_auth_vectors.h test/webpki_auth_pins.h test/webpki_leaf_pins.h test/webpki_chain_path.h \
          test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
          test/srv_message_tests.h test/srv_cookie_tests.h test/srv_ticket_tests.h test/srv_resume_tests.h test/srv_resume_issue_tests.h test/srv_flight_tests.h test/srv_alpn_tests.h test/webpki_loop_alpn.h test/webpki_loop_peer_chain.h test/srv_flight_suite_tests.h test/srv_flight_p256_tests.h \
@@ -2827,6 +2828,7 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
                 ch_epoch_status ch_epoch_store_failed \
                 $(if $(filter -DCH_TRUST_WEBPKI -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_ROLE_SERVER,$(LIB_DEF)),ch_alpn_selected) \
                 $(if $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),ch_server_cert_type ch_peer_certificate) \
+                $(if $(and $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),$(filter -DCH_ROLE_SERVER,$(LIB_DEF))),ch_client_auth) \
                 $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),ch_sni_len) \
                 $(if $(filter -DCH_TRANSPORT_QUIC_NONBLOCKING,$(LIB_DEF)),,ch_read_closed ch_peer_limit)
 # The PEM calls (pem_files.h). Every object with a server role exports
@@ -2862,7 +2864,7 @@ TRANSPORT_NAMED := ch_build ch_srv_check ch_pubkey_from_pem ch_chain_from_pem ch
                    ch_anchors_from_pem ch_ticket_obfuscated_age ch_alert_sent ch_alert_received $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) \
                    $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                    ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
-                   ch_sni_len ch_read_closed ch_peer_limit
+                   ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
 # A symbol name takes no hyphen, so the suffix is the TRANSPORT value
 # with underscores, and the build record's symbol is named for its type,
 # ch_build_info: ch_build_info_tcp_blocking, ch_srv_check_tcp_blocking.
@@ -2901,7 +2903,7 @@ DECLARES_ticket.h := ch_ticket_obfuscated_age
 DECLARES_alert.h := ch_alert_sent ch_alert_received
 DECLARES_session_report.h := ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                              ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
-                             ch_sni_len ch_read_closed ch_peer_limit
+                             ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
 DECLARES_dnssec.h := ch_dnssec_hash_init ch_dnssec_digest_init ch_dnssec_hash_update ch_dnssec_hash_final \
                      ch_dnssec_verify
 DECLARES_jws.h := ch_base64url_encode ch_base64url_decode ch_jws_verify ch_jws_sign
@@ -3594,7 +3596,7 @@ bin/quic_test: test/quic_vectors.c src/aes.c $(AES_IMPL) src/gcm.c src/quic_keys
 # The flight handlers and what they call in the role, without the parser,
 # which both flight binaries replace with test/srv_flight_tests.h's own.
 SRV_FLIGHT_SRCS := src/srv_flight.c src/session_report.c src/srv_out.c src/srv_message.c src/srv_cookie.c src/srv_auth.c src/srv_ticket.c \
-                   src/srv_resume.c src/srv_kex.c src/srv_alpn.c
+                   src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c
 SRV_FLIGHT_AES_SRCS = $(call host_srcs,$(SRV_FLIGHT_SRCS) $(SRV_FLIGHT_DEPS) $(SRV_SIGNERS) src/gcm.c src/aes.c \
                         $(AES_HW_SRCS) src/sha512.c src/sha512_compress.c)
 bin/srv_flight_test_aes: test/srv_flight_test.c $(SRV_FLIGHT_AES_SRCS) $(HDRS) $(TESTH)
@@ -4432,6 +4434,15 @@ bin/tlsserver: test/tls_server.c $(SRV_SRCS) $(SRV_BELOW) $(SRV_SIGNERS) src/tls
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/tls_server.c $(SRV_SRCS) \
 	  $(SRV_BELOW) $(SRV_SIGNERS) src/tls.c src/tls_entry.c src/tls_write.c src/handshake_post.c
+# The same server as a ROLE=both TRUST=webpki object, which asks its
+# clients for a certificate when CHSRV_CLIENT_CA and CHSRV_CLIENT_AUTH are
+# set (docs/decisions.md 254). test/e2e.sh runs OpenSSL's s_client against
+# it with a client certificate and without one.
+TLSSERVER_CLIENT_AUTH_SRCS = $(sort $(SRV_CLIENT_AUTH_SRCS) src/pem_files.c src/pem.c src/pem_blocks.c src/base64.c src/x509_pem.c)
+bin/tlsserver_client_auth: test/tls_server.c $(TLSSERVER_CLIENT_AUTH_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	  -o $@ test/tls_server.c $(TLSSERVER_CLIENT_AUTH_SRCS)
 # The same server under -DCH_SUITE_AES_GCM in a host object, whose
 # sessions state the AES instructions (test/tls_server.c), which
 # test/e2e.sh drives with s_client restricted to one suite at a time. A
@@ -4507,7 +4518,7 @@ SRV_DEPS := src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/aead.c 
 # It links both sides of the connection on purpose, which no packaged
 # object does, so the builder and the parser check each other.
 SRV_QUIC_SRCS := src/srv_quic.c src/srv_flight.c src/srv_out.c src/srv_message.c src/srv_cookie.c src/srv_auth.c \
-                 src/srv_ticket.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/p256_ecdh.c $(KEX_HYBRID_SRCS) \
+                 src/srv_ticket.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c src/p256_ecdh.c $(KEX_HYBRID_SRCS) \
                  src/srv_parser.c src/srv_parser_ext.c src/srv.c src/handshake_message.c src/handshake_record.c \
                  src/quic_fail.c src/quic.c src/quic_entry.c src/session_report.c src/quic_keys.c src/quic_packet.c src/quic_initial.c src/quic_retry.c \
                  src/aes.c src/quic_aes_soft.c src/gcm.c src/quic_config.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c \
@@ -4761,6 +4772,16 @@ bin/webpki_loop_tcp_nonblocking: test/webpki_loop_test.c $(WEBPKI_LOOP_SRCS) $(H
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI \
 	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_loop_test.c $(WEBPKI_LOOP_SRCS)
+# A server that asks its client for a certificate (docs/decisions.md
+# 254), over the ROLE=both TRANSPORT=tcp-blocking TRUST=webpki object's
+# sources: ch_srv_accept against a client test/srv_client_auth_script.h
+# scripts, which presents the r2 corpus chain and signs with its leaf key.
+SRV_CLIENT_AUTH_SRCS := $(sort $(filter-out src/pem.c src/base64.c src/x509.c src/x509_ca.c,$(TCP_BLOCKING_LOOP_SRCS)) \
+                               $(WEBPKI_SRCS) $(WEBPKI_CHAIN_SRCS) $(WEBPKI_KEX_SRCS))
+bin/srv_client_auth_test: test/srv_client_auth_test.c test/srv_client_auth_script.h $(SRV_CLIENT_AUTH_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
 # The same loop at TX_RECORD=16384, the object stompy links: every row
 # above, and test/webpki_loop_tx_record.h's application records of
 # CH_TX_PT bytes each way (docs/decisions.md 71). The define is written
@@ -5648,7 +5669,7 @@ run-%: bin/%
 CHECK_BUILDS := bin/tlsclient bin/tlsclient_ecdsa bin/tlsclient_ca bin/tlsclient_ca_ecdsa bin/tlsclient_webpki \
                 $(if $(HOST_TARGET),bin/tlsclient_webpki_aes) bin/tlsclient_pq bin/tlsclient_tcp_nonblocking \
                 bin/tlsclient_cnsa2 bin/tlsclient_cnsa2_tcp_nonblocking bin/tlsclient_cnsa2_mldsa \
-                bin/tlsclient_cnsa2_ca_mldsa bin/tlsserver
+                bin/tlsclient_cnsa2_ca_mldsa bin/tlsserver bin/tlsserver_client_auth
 # The binaries check runs. The host object's are named only where the
 # host test passed; check-skips says which were left out.
 CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_test sha3_test sha3_equiv_test \
@@ -5667,7 +5688,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
                   tcp_nonblocking_loop_test tcp_nonblocking_loop_pq tcp_blocking_loop_test \
                   quic_loop_test quic_loop_webpki tcp_blocking_loop_session tcp_nonblocking_loop_session \
                   quic_loop_session \
-                  webpki_loop_tcp_nonblocking exporter_test srv_flight_test handshake_strict_test \
+                  webpki_loop_tcp_nonblocking srv_client_auth_test exporter_test srv_flight_test handshake_strict_test \
                   handshake_strict_pq handshake_strict_webpki webpki_session_test webpki_resume_test \
                   webpki_resume_tcp_nonblocking x509strict x509strict_ecdsa x509strict_mldsa \
                   ticket_epoch_tcp_nonblocking ticket_epoch_quic $(patsubst bin/%,%,$(CNSA2_BINS))
@@ -7671,6 +7692,9 @@ san-tcp-nonblocking:
 	$(CC) $(SAN_CFLAGS) $(SAN_LOOP_DEFS) -DCH_TRUST_WEBPKI -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. \
 	  -o bin/san/webpki_loop_tx_record test/webpki_loop_test.c $(WEBPKI_LOOP_SRCS)
 	@echo "== webpki_loop_tx_record (SAN -O$(O))"; ./bin/san/webpki_loop_tx_record
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/srv_client_auth_test test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
+	@echo "== srv_client_auth_test (SAN -O$(O))"; ./bin/san/srv_client_auth_test
 	@[ -z "$(HOST_TARGET)" ] || $(MAKE) -s --no-print-directory sha512-avx2-unit \
 	  SHA512_AVX2_UNIT_DIR=bin/san SHA512_AVX2_UNIT_CFLAGS='$(SAN_HOST_CFLAGS)' > /dev/null
 	@set -e; if [ -n "$(HOST_TARGET)" ]; then \
@@ -8275,7 +8299,7 @@ QUIC_SHARED := src/handshake_flight.c src/handshake_flight.h
 # session_report.c reads a QUIC session's ALPN field, session_storage.h
 # declares ch_quic, and tls_calls.h declares nothing in a QUIC build
 # (docs/decisions.md 185).
-QUIC_CONDITIONAL := include/chapulin/cfg.h src/session.h src/handshake_record.h src/handshake_post.h \
+QUIC_CONDITIONAL := include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_record.h src/handshake_post.h \
                     src/handshake_auth.h src/handshake_parser.h src/handshake_message.c \
                     src/handshake_parser_ee.c src/handshake_record.c src/handshake_auth.c \
                     src/handshake_post.c include/chapulin/build.h src/build.c include/chapulin/x509_ca.h src/x509_ca.c \
@@ -9050,6 +9074,17 @@ endif
 	# The TRUST=webpki record loopback, under the defines its object takes.
 	@$(call TIDY_EACH,test/webpki_loop_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
+	# A server that asks its client for a certificate (docs/decisions.md
+	# 254): srv_client_auth.c compiles only in an object with a server role
+	# and TRUST=webpki, and so do the arms of the files beside it. The
+	# three passes are the three transports' drivers.
+	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c \
+	  src/peer_chain.c src/webpki.c test/srv_client_auth_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_tcp_nonblocking.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_quic.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The AES-GCM key-usage ceiling (docs/decisions.md 78): tls_write.c's
 	# KeyUpdate step and record.c's refusal compile only under
 	# -DCH_SUITE_AES_GCM, and so do the tcp-blocking loop that writes
@@ -9683,7 +9718,7 @@ lint-impact:
 #     certificate from the wire or the room's own lengths.
 #   srv_parser.c, srv_parser_ext.c, srv_message.c, srv_cookie.c,
 #     srv_ticket.c, srv_auth.c, srv_resume.c, srv_kex.c, srv_alpn.c,
-#     srv_flight.c, srv_handshake.c, srv.c: the ROLE=server protocol files. They are
+#     srv_client_auth.c, srv_flight.c, srv_handshake.c, srv.c: the ROLE=server protocol files. They are
 #     parsers and builders, and the transcript hash, the verify_data, the
 #     cookie MAC, the ticket's PSK, the binder and the key exchange's
 #     shared secrets pass through them, so they take a ceiling here.
@@ -9725,7 +9760,7 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
                    src/quic_fail.c:0 src/srv_quic.c:0 src/quic_token.c:0 src/srv_tcp_nonblocking.c:0 \
                    src/aes.c:0 src/quic_aes_soft.c:0 src/aes_extern.c:0 src/gcm.c:0 \
                    src/srv_parser.c:0 src/srv_parser_ext.c:0 src/srv_message.c:0 src/srv_cookie.c:0 \
-                   src/srv_ticket.c:0 src/srv_resume.c:0 src/srv_kex.c:0 src/srv_alpn.c:0 \
+                   src/srv_ticket.c:0 src/srv_resume.c:0 src/srv_kex.c:0 src/srv_alpn.c:0 src/srv_client_auth.c:0 \
                    src/srv_auth.c:0 src/srv_mldsa.c:0 src/srv_out.c:0 src/srv_flight.c:0 src/srv_handshake.c:0 src/srv.c:0 src/rsa_sign.c:0 \
                    src/p256_scalar.c:0 src/p256_point.c:0 src/p256_sign.c:0 src/p256_ecdh.c:0 src/webpki_ticket.c:0 \
                    src/sha512.c:0 src/sha512_compress.c:0 src/handshake_groups.c:0 \
@@ -9987,6 +10022,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/srv_ticket.c:-DCH_ROLE_SERVER \
                    src/srv_resume.c:-DCH_ROLE_SERVER src/srv_out.c:-DCH_ROLE_SERVER \
                    src/srv_kex.c:-DCH_ROLE_SERVER src/srv_alpn.c:-DCH_ROLE_SERVER src/srv_flight.c:-DCH_ROLE_SERVER \
+                   src/srv_client_auth.c:-DCH_ROLE_SERVER$(COMMA)-DCH_ROLE_BOTH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/srv_handshake.c:-DCH_ROLE_SERVER \
                    src/srv.c:-DCH_ROLE_SERVER src/webpki_ticket.c:-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/hkdf.c:-DCH_HASH_SHA384 src/keysched.c:-DCH_HASH_SHA384 \

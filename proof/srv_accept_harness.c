@@ -21,6 +21,15 @@
 // handshake_post's harness stubs them: record protection is proven in
 // record.c's own harness.
 //
+// A server that asks its client for a certificate. In a build with
+// srv_client_auth.h's handlers (CH_SRV_CLIENT_AUTH, the launch line
+// srv_accept_client_auth) the configuration holds any client-certificate
+// mode, and the stubs count whose turn it is: the request inside the
+// server's flight, the client's Certificate after the flight of a
+// handshake that asked, its CertificateVerify after a Certificate that
+// carried a list, and its Finished last. So the driver reads no Finished
+// where a Certificate or a CertificateVerify is owed (INV-84).
+//
 // srv_identity_live, srv_identities_usable and srv_identity_check are
 // stubbed too, for two reasons. The real srv_identity_check signs and
 // verifies, so the signers' arithmetic would join this formula, and each
@@ -38,6 +47,7 @@
 #include "session.h"
 #include "srv.h"
 #include "srv_auth.h"
+#include "srv_client_auth.h" // defines CH_SRV_CLIENT_AUTH where the build has its handlers
 #include "srv_flight.h"
 #include "srv_handshake.h"
 #include "srv_resume.h"
@@ -70,6 +80,22 @@ int io_send_all(const ch_cfg *cfg, const uint8_t *p, size_t n) {
     return (nondet_u8() & 1) ? CH_OK : CH_EIO;
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// ct_wipe's contract (ct.h): it writes zero to p[0..n) and no other byte.
+// The ct harness proves the body that proof/ct_wipe_stub.c holds, which
+// stores one byte a pass, and srv_accept's line bounds that loop at 521
+// passes for a handshake state of 520 bytes. In this object the state is
+// 1,192 bytes. One memset writes the same bytes, as in
+// proof/srv_tcp_nonblocking_harness.c, so this line links no
+// proof/ct_wipe_stub.c.
+void ct_wipe(void *p, size_t n) {
+    __CPROVER_assert(n == 0 || __CPROVER_w_ok(p, n), "wipe: the bytes are writable");
+    if (n != 0) {
+        memset(p, 0, n);
+    }
+}
+#endif
+
 // How many handlers have run, so the asserts below can say that a
 // refused configuration reached none of them. It is the harness's own
 // counter and models nothing in the code.
@@ -93,6 +119,14 @@ static int flight_result(handshake_state *h) {
     return rc;
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// srv_client_auth.h's calls, and the count of whose turn it is among the
+// client's messages. Every handler answers flight_result here.
+#define CLIENT_AUTH_SENT(h) flight_result(h)
+#define CLIENT_AUTH_READ(h) flight_result(h)
+#include "srv_client_auth_stubs.h"
+#endif
+
 // The two client_hello members this driver reads, havocked through
 // their own types. The rest of the message is srv_parser.c's to fill
 // and no line under proof here reads it, so filling it would add
@@ -113,6 +147,9 @@ static void fill_selection(selection *sel) {
     sel->need_retry = nondet_u8();
     sel->psk_selected = nondet_u8();
     sel->psk_identity = nondet_u16();
+#ifdef CH_SRV_CLIENT_AUTH
+    selected_psk = sel->psk_selected;
+#endif
 }
 
 void srv_begin(handshake_state *h) {
@@ -180,6 +217,9 @@ int srv_send_encrypted_extensions(handshake_state *h, const selection *sel) {
 int srv_send_certificate(handshake_state *h, const selection *sel) {
     __CPROVER_assert(__CPROVER_r_ok(sel, sizeof *sel), "certificate: selection readable");
     __CPROVER_assert(sel->psk_selected == 0, "certificate: not a PSK handshake");
+#ifdef CH_SRV_CLIENT_AUTH
+    turn_at_server_certificate();
+#endif
     return flight_result(h);
 }
 
@@ -190,10 +230,22 @@ int srv_send_certificate_verify(handshake_state *h, const selection *sel) {
 }
 
 int srv_send_finished(handshake_state *h) {
+#ifdef CH_SRV_CLIENT_AUTH
+    int asks = turn_at_server_finished(h);
+    int rc = flight_result(h);
+    if (rc == CH_OK) {
+        turn_after_server_finished(asks);
+    }
+    return rc;
+#else
     return flight_result(h);
+#endif
 }
 
 int srv_read_client_finished(handshake_state *h) {
+#ifdef CH_SRV_CLIENT_AUTH
+    turn_at_client_finished();
+#endif
     return flight_result(h);
 }
 
@@ -344,6 +396,11 @@ static void fill_cfg(ch_cfg *cfg, ch_alpn_protocol *protocols, const uint8_t *na
     cfg->srv.sni_buf = (nondet_u8() & 1) ? scratch : NULL;
     cfg->srv.sni_cap = nondet_size_t();
     cfg->srv.require_server_name = nondet_u8();
+#ifdef CH_SRV_CLIENT_AUTH
+    // Any client-certificate mode. The anchors and the room are
+    // srv_client_auth_config_ok's to judge, which is a stub here.
+    cfg->srv.client_auth = nondet_u8();
+#endif
     cfg->alpn_count = nondet_size_t();
     cfg->alpn_protocols = (nondet_u8() & 1) ? protocols : NULL;
     for (size_t i = 0; i < CH_ALPN_MAX; i++) {
@@ -392,6 +449,10 @@ int main(void) {
     }
 
     flight_calls = 0;
+#ifdef CH_SRV_CLIENT_AUTH
+    client_turn = TURN_BEFORE_FLIGHT;
+    request_calls = 0;
+#endif
     rc = ch_srv_accept(tls_public(&t), &cfg);
     if (flight_calls != 0) {
         __CPROVER_assert(keys_meet_rules(&cfg.srv),

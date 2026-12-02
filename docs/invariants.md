@@ -5474,7 +5474,8 @@ last `ROLE=server` stub, as the entry said it would.
   server sent a raw public key, read no certificate and reports none. A
   session writes its room only after the path verified. A room is at
   least `cfg.buf_len` bytes, so no handshake fails for its size. A
-  server's configuration takes no room.
+  server's configuration takes a room only where it asks its client for
+  a certificate (INV-84).
 - **Mechanism.** `keep_server_path` in `handshake_auth.c` runs after
   `webpki_server_key` passed, for an X.509 path alone, and hands
   `peer_chain_keep` the count `webpki_leaf_info.path_entries`.
@@ -5483,8 +5484,9 @@ last `ROLE=server` stub, as the entry said it would.
   session's state, its `psk_selected` and its `server_cert_type` before
   `ch_peer_certificate` reads the room, and `peer_chain_certificate`
   bounds the index by the room's count. `peer_chain_ok` in
-  `webpki_cfg.c` holds the room's size at init, and `client_fields_unset`
-  in `srv.c` refuses a server's room.
+  `webpki_cfg.c` holds the room's size at init, and
+  `srv_client_auth_config_ok` in `srv_client_auth.c` refuses the room of
+  a server that asks for no certificate.
 - **Check.** *test + proof.* `bin/webpki_chain_test` runs
   `test_kept_path`: each accepted corpus path copied and read back, a
   room of the exact length and one byte less, and the rooms that no copy
@@ -5510,10 +5512,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-peer-chain-count-left-after-a-refusal` and
   `inv82-peer-chain-certificate-of-no-byte` fail
   `bin/webpki_chain_test`.
-  `inv82-peer-chain-room-shorter-than-a-message`,
-  `inv82-peer-chain-length-without-a-room` and
-  `inv82-peer-chain-server-takes-a-room` fail
-  `bin/webpki_loop_tcp_nonblocking`.
+  `inv82-peer-chain-room-shorter-than-a-message` and
+  `inv82-peer-chain-length-without-a-room` fail
+  `bin/webpki_loop_tcp_nonblocking`, and
+  `inv82-peer-chain-server-takes-a-room` fails
+  `bin/srv_client_auth_test`.
   `inv82-peer-chain-entry-extensions-not-passed-over` reads an entry's
   extensions as the next entry. The verifier refuses an entry with
   extensions, so no test fails, and the `peer_chain` harness does.
@@ -5568,6 +5571,89 @@ last `ROLE=server` stub, as the entry said it would.
   `inv83-x509-fields-list-moved-by-a-refusal` each fail
   `bin/x509_fields_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 256.
+
+### INV-84 — a server that asks for a client certificate connects no client it did not check, and reports one only after it proved its key
+
+- **Claim.** A server asks its client for a certificate only where its
+  configuration says so (docs/decisions.md 254). A server that requires
+  one reaches connected only after the client's chain verified against
+  `ch_srv_cfg.client_anchors` at the session's instant, and the
+  client's CertificateVerify verified under the leaf's key. A server
+  that asks and does not require also connects a client that answered
+  with an empty list. `ch_client_auth` reports a client only for a
+  connected session whose client passed both checks. A resumed
+  handshake carries no certificate. So a server that requires one opens
+  no ticket, a session that certified its client issues none, and a
+  handshake that a ticket's PSK authenticates sends no request. A
+  server that asks has an anchor and a clock, and a server that asks
+  for nothing sets no anchor and no room.
+- **Mechanism.** `srv_client_auth.c` holds the handlers.
+  `srv_client_auth_asks` is the one test of whether a handshake asks.
+  `srv_read_client_certificate` requires an empty
+  certificate_request_context, hands a list to
+  `webpki_verify_client_chain`, and answers `*presented` 1 only after
+  that walk returned `CH_OK`. `no_client_certificate` ends the
+  handshake with certificate_required under `CH_CLIENT_AUTH_REQUIRED`,
+  and otherwise empties the caller's room.
+  `srv_read_client_certificate_verify` holds the scheme to the leaf's
+  key, verifies over `hsa_hash_client_signed_content`, which uses the
+  client's context string, and only then sets `client_certified`.
+  `ch_client_auth` reads the session's state before that field. Each
+  driver reads the Certificate first, then the CertificateVerify when a
+  certificate came, then the Finished: `client_authentication` in
+  `srv_handshake.c` by call position, and `srv_tcp_nonblocking.c` and
+  `srv_quic.c` through two steps of their tables. `tickets_on` in
+  `srv_resume.c` answers 0 under `CH_CLIENT_AUTH_REQUIRED`, and
+  `srv_send_new_session_ticket` sends none when `client_certified` is
+  set. `srv_client_auth_config_ok` and `srv_client_auth_clock_ok` hold
+  the configuration at every init call.
+- **Check.** *test + proof.* `bin/srv_client_auth_test` runs
+  `ch_srv_accept` against a scripted client that presents the r2 corpus
+  chain: the accepted handshake and its report under both modes, each
+  refusal with its alert, the ticket rules and each configuration that
+  init refuses. `bin/quic_loop_webpki` runs the QUIC driver against a
+  scripted client the same way (`test/quic_loop_client_auth.h`), and
+  `bin/webpki_loop_tcp_nonblocking` runs this tree's client against a
+  server that asks (`test/webpki_loop_client_auth.h`). `test/e2e.sh`
+  runs OpenSSL's `s_client` with P-256 and RSA client certificates
+  against `bin/tlsserver_client_auth`. The `srv_client_auth` harness
+  proves the handlers over any message and any verdict of the calls
+  they make. The `srv_accept_client_auth`,
+  `srv_tcp_nonblocking_client_auth` and `srv_quic_client_auth`
+  harnesses prove each driver's order over stubs that count whose turn
+  it is. The `srv_resume_client_auth` harness proves the two ticket
+  rules, and `certverify_client`, `srv_message_certificate_request` and
+  `peer_chain_keep_none` prove the calls the handlers make into other
+  files (docs/verification.md). INV-5 holds the walk's own rules.
+- **Violation.** A PR takes a client that a requiring server did not
+  check, takes a chain or a signature that did not verify, reports a
+  client early, resumes past the check, or lets a driver read a
+  Finished where a Certificate or a CertificateVerify is owed.
+  `inv84-client-auth-required-takes-no-certificate`,
+  `inv84-client-auth-chain-refusal-ignored`,
+  `inv84-client-auth-signature-unchecked`,
+  `inv84-client-auth-scheme-unmatched`,
+  `inv84-client-auth-verify-not-read`,
+  `inv84-client-auth-context-unchecked`,
+  `inv84-client-auth-reported-before-connected`,
+  `inv84-client-auth-none-takes-anchors`,
+  `inv84-client-auth-asks-with-no-clock`,
+  `inv84-client-auth-room-left-stale`,
+  `inv84-ticket-after-client-certificate`,
+  `inv84-client-signs-the-server-context`,
+  `inv84-certificate-request-carries-a-context` and
+  `inv84-blocking-skips-the-certificate-verify` fail
+  `bin/srv_client_auth_test`.
+  `inv84-client-auth-asks-a-resumed-client`,
+  `inv84-required-server-takes-a-ticket` and
+  `inv84-tcp-nonblocking-skips-the-client-certificate` fail
+  `bin/webpki_loop_tcp_nonblocking`.
+  `inv84-quic-skips-the-client-certificate` and
+  `inv84-quic-skips-the-certificate-verify` fail `bin/quic_loop_webpki`.
+  `inv84-tcp-nonblocking-skips-the-certificate-verify` has no test, because
+  no non-blocking client of this tree presents a certificate yet, and the
+  `srv_tcp_nonblocking_client_auth` harness fails on it.
+- See [decisions: Engineering](decisions.md#engineering), entry 254.
 
 ## Timing
 

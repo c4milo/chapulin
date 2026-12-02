@@ -348,7 +348,10 @@ over.
 | `context`, null by default | none in `ch_cfg`, as for a client; `choose_version` gets it too |
 
 The options have no field for `srv.choose_alpn` yet (docs/decisions.md 255): a
-Zig server names its protocols in `alpn`.
+Zig server names its protocols in `alpn`. They have no field for
+`srv.client_auth` and `srv.client_anchors` either, and a session has no call
+for `ch_client_auth` (docs/decisions.md 254). So a Zig server asks its client
+for no certificate.
 
 `EcdsaP256Identity` takes the chain, the leaf's point X||Y as
 `*const [64]u8` and the private scalar as `*const [32]u8`.

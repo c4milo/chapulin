@@ -29,6 +29,16 @@
 // is what that one discharges. It is the pairing quic_driver and
 // quic_step already have.
 //
+// A server that asks its client for a certificate. In a build with
+// srv_client_auth.h's handlers (CH_SRV_CLIENT_AUTH, the launch line
+// srv_tcp_nonblocking_client_auth) the saved state holds any
+// client-certificate mode, and the stubs count whose turn it is: the
+// client's Certificate after the flight of a handshake that asked, its
+// CertificateVerify after a Certificate that carried a list, and its
+// Finished last. The harness holds the step each call leaves to that
+// turn, so the driver reads no Finished where a Certificate or a
+// CertificateVerify is owed (INV-84).
+//
 // Bounds. CH_PROOF_RXBUF is 8: two smallest messages. CH_PROOF_INBUF is
 // 13: one record of a 5-byte header and two 4-byte messages, or two empty
 // records and a partial third. At 8 bytes no record held a whole message,
@@ -130,6 +140,34 @@ static int no_secret_left(const ch_tcp_priv *s) {
     return s->t.keys == 0;
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// The message a handshake reads next at each step, in
+// proof/srv_flight_stubs.h's terms: what the step number says of the
+// client's turn. A step number no step wrote reads as a handshake whose
+// flight is not out, and the table refuses it before any handler runs.
+static int turn_at_step(uint8_t step) {
+    switch (step) {
+    case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE:
+        return TURN_CERTIFICATE;
+    case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY:
+        return TURN_CERTIFICATE_VERIFY;
+    case SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED:
+    case SRV_TCP_NONBLOCKING_STEP_COMPLETE:
+        return TURN_FINISHED;
+    default:
+        return TURN_BEFORE_FLIGHT;
+    }
+}
+
+// A saved state of a server under any client-certificate mode, with the
+// stubs' turn set to what its step number says.
+static void any_client_auth_mode(void) {
+    r.t.cfg.srv.client_auth = nondet_u8();
+    client_turn = turn_at_step(r.step);
+    request_calls = 0;
+}
+#endif
+
 int main(void) {
     // The configuration, unconstrained but for the sink srv_config_ok
     // promises. ch_srv_tcp_init reads it and nothing else.
@@ -154,7 +192,7 @@ int main(void) {
     }
 
     // The step table, over a step number no step wrote as well as the
-    // four that exist. Every operand is havocked again here, because the
+    // ones that exist. Every operand is havocked again here, because the
     // state init produced is one state and the table's default arm is
     // reachable only from the others.
     memset(&r, 0, sizeof r);
@@ -185,6 +223,9 @@ int main(void) {
     __CPROVER_assume(len <= written && written <= sizeof buf);
     r.t.buf_written_len = written;
     uint8_t was_step = r.step;
+#ifdef CH_SRV_CLIENT_AUTH
+    any_client_auth_mode();
+#endif
 
     rc = advance(&r);
 
@@ -206,6 +247,13 @@ int main(void) {
                              "the Finished step ends the handshake");
             __CPROVER_assert(r.hs.t == &r.t, "and writes the back pointer again after the wipe");
         }
+#ifdef CH_SRV_CLIENT_AUTH
+        // srv_client_auth.h's order: the request's answer first, a
+        // CertificateVerify after a Certificate that carried a list, and
+        // the Finished last.
+        __CPROVER_assert(client_turn == turn_at_step(r.step),
+                         "a step waits next for the message whose turn it is");
+#endif
     }
 
     // The public entry, over unconstrained caller bytes and the saved
@@ -234,8 +282,18 @@ int main(void) {
     size_t n = nondet_size_t();
     __CPROVER_assume(n <= sizeof in);
     size_t consumed = nondet_size_t();
+#ifdef CH_SRV_CLIENT_AUTH
+    any_client_auth_mode();
+#endif
 
     rc = ch_srv_tcp_in(tcp_public(&r), in, n, &consumed);
+
+#ifdef CH_SRV_CLIENT_AUTH
+    if (!tcp_nonblocking_session_dead(&r)) {
+        __CPROVER_assert(client_turn == turn_at_step(r.step),
+                         "a call leaves the session at the step of the message whose turn it is");
+    }
+#endif
 
     __CPROVER_assert(consumed <= n, "it never reports more bytes than it was handed");
     __CPROVER_assert(r.t.pt_off <= r.t.pt_len && r.t.pt_len <= r.t.cfg.buf_len,

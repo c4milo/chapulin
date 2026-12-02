@@ -1,0 +1,15 @@
+invariant: INV-84
+file: src/srv_resume.c
+catches: srv_client_auth_test
+reason: A session that certified its client issues a ticket. The client's next
+  connection resumes with it and shows no certificate, so a certificate
+  that expired or that the server no longer trusts still connects.
+
+--- old
+    if (t->client_certified) {
+        return CH_OK;
+    }
+--- new
+    if (t->client_certified && t->cfg.srv.ticket_key == NULL) {
+        return CH_OK;
+    }

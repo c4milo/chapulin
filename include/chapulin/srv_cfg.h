@@ -56,6 +56,20 @@
 #include <stdint.h>
 
 #include "alpn_cfg.h"
+#ifdef CH_TRUST_WEBPKI
+#include "webpki_cfg.h" // ch_trust_anchor, which judges a client's chain
+#endif
+
+// What a server does about its client's certificate (ch_srv_cfg.client_auth,
+// docs/decisions.md 254). CH_CLIENT_AUTH_NONE sends no CertificateRequest.
+// The other two send one in each handshake that no ticket resumes.
+// CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
+// certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
+// certificate_required (RFC 9846 §6.2). Either refuses a client whose
+// chain or CertificateVerify does not verify.
+#define CH_CLIENT_AUTH_NONE 0
+#define CH_CLIENT_AUTH_OPTIONAL 1
+#define CH_CLIENT_AUTH_REQUIRED 2
 
 // The lengths of the two keys ch_srv_cfg points at, cookie_key and
 // ticket_key. They are defined here, in the header the caller includes,
@@ -261,6 +275,40 @@ typedef struct {
     // openable. To end every live ticket, change the key twice. This key
     // is as valuable as ticket_key until the tickets it sealed expire.
     const uint8_t *ticket_key_previous;
+
+#ifdef CH_TRUST_WEBPKI
+    // Whether this server asks its client for a certificate, and what it
+    // does with a client that has none: one of the CH_CLIENT_AUTH_ values
+    // above (docs/decisions.md 254, docs/server.md, "Client certificates").
+    // CH_CLIENT_AUTH_NONE, which is 0, keeps the server that asks nothing.
+    //
+    // A server that asks verifies the client's chain against
+    // client_anchors, client_anchor_count of them, at the session's clock,
+    // ch_cfg.now_seconds. The rules are the ones a TRUST=webpki client
+    // holds a server's chain to, with two differences: the leaf needs the
+    // extendedKeyUsage purpose id-kp-clientAuth, and no hostname is
+    // matched (docs/webpki.md, "The chain a client sends to a server").
+    // These anchors judge clients alone. ch_cfg.anchors judge the server
+    // that a client session connects to, and a server session reads none
+    // of them.
+    //
+    // ch_client_auth reports the client a connected session authenticated
+    // (session_report.h). ch_cfg.peer_chain, where the caller gives one,
+    // receives the certificates of the client's path, and
+    // ch_peer_certificate reads them. A session that authenticated a
+    // client issues no resumption ticket, and a server that requires a
+    // certificate selects none, so each such connection runs the whole
+    // check.
+    //
+    // Every init call returns CH_EINVAL for a value that is none of the
+    // three; for anchors, an anchor count or a peer_chain room beside
+    // CH_CLIENT_AUTH_NONE; and, for a server that asks, for no anchor, an
+    // anchor with an empty name or key, or a clock that is absent or
+    // answers 0. ch_srv_check reads none of these fields.
+    uint8_t client_auth;
+    const ch_trust_anchor *client_anchors;
+    size_t client_anchor_count;
+#endif
 
     // The clock the tickets are dated by is ch_cfg.now_seconds (cfg.h),
     // which each init call reads once. A server with no clock issues no

@@ -1,0 +1,14 @@
+invariant: INV-84
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A client that sent no certificate leaves the room as it was. The room
+  then holds the path of a client of an earlier session, which
+  ch_peer_certificate reports for this one.
+
+--- old
+    if (cfg->peer_chain != NULL) {
+        peer_chain_keep_none(cfg->peer_chain, cfg->peer_chain_cap);
+    }
+    return CH_OK;
+--- new
+    return CH_OK;

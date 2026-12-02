@@ -163,6 +163,35 @@ static void prove_report(void) {
                      "report: the certificate lies in the room");
 }
 
+#ifdef CH_PROOF_KEEP_NONE
+// peer_chain_keep_none, the call of a server whose client sent no
+// certificate (docs/decisions.md 254), over any room. The launch line
+// peer_chain_keep_none runs this part alone, in a build with a server
+// role, which is where the call exists.
+static void prove_keep_none(void) {
+    static uint8_t room[ROOM_MAX];
+    fill_nondet(room, sizeof room);
+    size_t room_cap = nondet_size_t();
+    __CPROVER_assume(room_cap <= sizeof room);
+    size_t other = nondet_size_t();
+    __CPROVER_assume(other >= 1 && other < sizeof room);
+    uint8_t was = room[other];
+
+    peer_chain_keep_none(room, room_cap);
+
+    __CPROVER_assert(room[other] == was, "keep none: it writes the count and no other byte");
+    size_t index = nondet_size_t();
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    __CPROVER_assert(peer_chain_certificate(room, room_cap, index, &der, &der_len) == CH_EINVAL,
+                     "keep none: the room then reports no certificate");
+}
+
+int main(void) {
+    prove_keep_none();
+    return 0;
+}
+#else
 int main(void) {
     uint8_t which = nondet_u8();
     if (which == 0) {
@@ -174,3 +203,4 @@ int main(void) {
     }
     return 0;
 }
+#endif // CH_PROOF_KEEP_NONE

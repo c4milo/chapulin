@@ -757,8 +757,9 @@ and no other field.
 
 A server that asks its client for a certificate judges the client's
 chain with this mode's walk (docs/decisions.md 254).
-`webpki_verify_client_chain` is the entry. No session calls it yet: the
-server's flight that asks for a certificate is not built.
+`webpki_verify_client_chain` is the entry, and `srv_client_auth.c` calls
+it for the client's Certificate message. [server.md](server.md), "Client
+certificates", states how a caller asks and what a session reports.
 
 The walk over a client's chain differs from the walk over a server's
 chain in three ways.

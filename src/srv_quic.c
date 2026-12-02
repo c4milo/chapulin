@@ -26,6 +26,7 @@
 #include "quic_keys.h"
 #include "quic_retry.h"
 #include "quic_version.h"
+#include "srv_client_auth.h"
 #include "srv_flight.h"
 #include "srv_resume.h"
 
@@ -147,6 +148,12 @@ static int server_flight(ch_quic_priv *q, const client_hello *ch, const selectio
     // A resumed handshake sends neither message: the ticket's PSK
     // authenticates this server.
     if (!sel->psk_selected) {
+#ifdef CH_SRV_CLIENT_AUTH
+        rc = srv_send_certificate_request(h, sel);
+        if (rc != CH_OK) {
+            return rc;
+        }
+#endif
         rc = srv_send_certificate(h, sel);
         if (rc != CH_OK) {
             return rc;
@@ -163,6 +170,13 @@ static int server_flight(ch_quic_priv *q, const client_hello *ch, const selectio
     install_application_keys(q);
     q->rx_level = CH_LEVEL_HANDSHAKE;
     q->step = SQ_STEP_AWAIT_CLIENT_FINISHED;
+#ifdef CH_SRV_CLIENT_AUTH
+    // A handshake that asked for a certificate reads the client's
+    // Certificate before its Finished (srv_client_auth.h).
+    if (srv_client_auth_asks(h, sel)) {
+        q->step = SQ_STEP_AWAIT_CLIENT_CERTIFICATE;
+    }
+#endif
     return CH_OK;
 }
 
@@ -231,6 +245,32 @@ static int step_retry_hello(ch_quic_priv *q) {
     return server_flight(q, &ch, &sel);
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// The client's Certificate, in a handshake that asked for one. A
+// Certificate that carries a certificate is followed by a
+// CertificateVerify, and one with an empty list by the Finished.
+static int step_client_certificate(ch_quic_priv *q) {
+    int presented = 0;
+    int rc = srv_read_client_certificate(&q->hs, &presented);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    q->step = presented ? SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY : SQ_STEP_AWAIT_CLIENT_FINISHED;
+    return CH_OK;
+}
+
+// The client's CertificateVerify, which proves it holds the key of the
+// certificate the step above verified.
+static int step_client_certificate_verify(ch_quic_priv *q) {
+    int rc = srv_read_client_certificate_verify(&q->hs);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    q->step = SQ_STEP_AWAIT_CLIENT_FINISHED;
+    return CH_OK;
+}
+#endif
+
 // The client Finished, which is the last message of the handshake. The
 // read direction of the application level becomes usable here and not
 // before, because this is what authenticates the client's half.
@@ -278,6 +318,12 @@ static int advance(ch_quic_priv *q) {
         return step_client_hello(q);
     case SQ_STEP_AWAIT_RETRY_HELLO:
         return step_retry_hello(q);
+#ifdef CH_SRV_CLIENT_AUTH
+    case SQ_STEP_AWAIT_CLIENT_CERTIFICATE:
+        return step_client_certificate(q);
+    case SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY:
+        return step_client_certificate_verify(q);
+#endif
     case SQ_STEP_AWAIT_CLIENT_FINISHED:
         return step_client_finished(q);
     default:
@@ -342,6 +388,11 @@ int srv_quic_init(ch_quic_priv *q, const ch_cfg *cfg) {
         return quic_refuse_init(q);
     }
     q->t.now_seconds = cfg_clock_read(cfg); // the instant every ticket rule reads
+#ifdef CH_SRV_CLIENT_AUTH
+    if (!srv_client_auth_clock_ok(cfg, q->t.now_seconds)) {
+        return quic_refuse_init(q);
+    }
+#endif
     q->hs.t = &q->t;
     // The description a failure carries when no handler chose a more
     // specific one, seeded the way srv_handshake.c seeds it.
