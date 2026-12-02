@@ -1,0 +1,16 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A byte after the last field of a BasicConstraints reads, so two
+  encodings give one value.
+
+--- old
+    if (r.err || rb_left(&r) != 0) {
+        return CH_EPROTO;
+    }
+    *constraints = read;
+--- new
+    if (r.err) {
+        return CH_EPROTO;
+    }
+    *constraints = read;

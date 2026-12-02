@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-148 of the 194 C sources in the tree root are compiled into a
+149 of the 195 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2089,6 +2089,36 @@ The entries are grouped by area:
   UTF-8 of every character, over every string of three bytes against an
   encoder of its own, and over each type and each refusal. Seven of
   INV-85's mutants each fail it there.
+
+#### x509_values
+
+- **Harness:** `x509_values` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** the three calls of `x509_fields_values.c` are memory safe
+  and free of UB over any bytes, with `x509_fields_values.c`,
+  `x509_der.c`, `buf.c` and `ct.c` real, and keep what `x509_fields.h`
+  states:
+  - `ch_x509_object_next` answers 1, 0 or `CH_EPROTO`, 0 exactly for a
+    list of no byte. A refusal leaves the list and the identifier as
+    they were. On 1 the rest is the list's end and shorter, and the
+    identifier is one byte or more of the bytes the call took;
+  - `ch_x509_basic_constraints_read` answers `CH_OK` or `CH_EPROTO`,
+    and a refusal writes nothing. On `CH_OK` cA is 0 or 1, and a
+    pathLenConstraint lies in the value, is not negative and is in its
+    shortest form;
+  - `ch_x509_key_usage_read` answers `CH_OK` or `CH_EPROTO`, and a
+    refusal writes nothing. On `CH_OK` the mask holds the nine named
+    bits alone, and the value is the one DER encoding of the mask, which
+    the harness writes itself;
+  - a second arm proves that it reads every mask from that encoding.
+- **Bound:** values ≤ 10 B. The longest KeyUsage is 5 B, and a list of
+  10 B holds five identifiers.
+- **Not proved:** a list of many identifiers, which is one call after
+  another on what the call before left.
+- **Tested instead:** `bin/x509_fields_test` runs the KeyUsage reader
+  over every string of up to two bytes of bits against an encoder of its
+  own, and each reader over each refusal. INV-85's 16
+  `inv85-x509-fields-values-*` mutants each fail it there.
 
 #### x509_end_point
 

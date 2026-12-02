@@ -368,7 +368,7 @@ last `ROLE=server` stub, as the entry said it would.
   to identifiers that begin with `x509_`, `asn1_` or `der_`, or carry
   one of the three right after an underscore, outside
   p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
-  x509_end_point.c, x509_fields.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
+  x509_end_point.c, x509_fields.c, x509_fields_values.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c and webpki_cert.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
@@ -5756,8 +5756,14 @@ last `ROLE=server` stub, as the entry said it would.
   takes one character off a string of eight types. It gives a code
   point of Unicode and no surrogate, takes UTF-8 in its shortest form
   alone, refuses a tag of no string type, and writes nothing when it
-  takes no character. No call returns a verdict about a certificate,
-  and no session calls one (INV-5).
+  takes no character. Three calls read an extension's value:
+  `ch_x509_basic_constraints_read` takes cA written as TRUE alone and a
+  pathLenConstraint that is not negative and is in its shortest form,
+  `ch_x509_key_usage_read` takes a BIT STRING with no trailing 0 bit, no
+  unused bit set and no bit past decipherOnly, and `ch_x509_object_next`
+  takes one identifier off a list as the other list readers take an
+  item. Each writes nothing when it refuses. No call returns a verdict
+  about a certificate, and no session calls one (INV-5).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
   its own and copies it to the caller's on success. `read_certificate`
@@ -5773,6 +5779,9 @@ last `ROLE=server` stub, as the entry said it would.
   through `rbuf`. `utf8_forms` gives each UTF-8 form its least code
   point, so `read_utf8` refuses a character in a longer form, and
   `is_character` refuses a surrogate and a value above U+10FFFF.
+  `x509_fields_values.c` reads each value into storage of its own and
+  writes it to the caller's last, and `last_byte_ok` holds a KeyUsage's
+  last byte to X.690 section 11.2.
 - **Check.** *test + proof.* `bin/x509_fields_test` reads 8
   certificates that OpenSSL minted and compares each field, attribute,
   extension and GeneralName with what the Python package `cryptography`
@@ -5788,13 +5797,20 @@ last `ROLE=server` stub, as the entry said it would.
   `x509_fields` harness proves six calls over any 80 bytes, the
   `x509_integer` harness the seventh over any 24 bytes, and the
   `x509_character` harness the eighth over any 6 bytes, with the one
-  encoding of each character (docs/verification.md).
+  encoding of each character. `test/x509_fields_values.h` holds the
+  three readers of extensions' values to each refusal, and every
+  KeyUsage of up to two bytes of bits to an encoder of its own, and the
+  `x509_values` harness proves them over any 10 bytes
+  (docs/verification.md).
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
   shortest; gives an algorithm the signed bytes do not name; changes
   the caller's fields or list on a refusal; gives an INTEGER another
-  sign or another absolute value than its content holds; or gives a
-  character that the string's bytes do not hold in their one form.
+  sign or another absolute value than its content holds; gives a
+  character that the string's bytes do not hold in their one form; or
+  takes an extension's value in a form that is not DER's one form.
+  The 16 files `inv85-x509-fields-values-*` hold the last, such as
+  `inv85-x509-fields-values-key-usage-trailing-zero-taken`.
   `inv85-x509-fields-bytes-after-the-certificate`,
   `inv85-x509-fields-algorithms-not-compared`,
   `inv85-x509-fields-extensions-in-any-version`,

@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: The mask takes the bits of a byte from its least significant bit,
+  where a BIT STRING's first bit is the most significant (X.690 section
+  8.6.2.1).
+
+--- old
+        if (byte < data_len && ((data[byte] >> (7 - i % 8)) & 1U) != 0) {
+--- new
+        if (byte < data_len && ((data[byte] >> (i % 8)) & 1U) != 0) {

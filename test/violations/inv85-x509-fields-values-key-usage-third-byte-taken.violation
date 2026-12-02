@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage of three bytes of bits reads, beyond the two that hold the
+  nine named bits.
+
+--- old
+        len > 1 + KEY_USAGE_BYTES_MAX) {
+--- new
+        len > 2 + KEY_USAGE_BYTES_MAX) {

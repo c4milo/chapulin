@@ -118,6 +118,28 @@ typedef struct {
 #define CH_X509_STRING_UNIVERSAL 0x1c
 #define CH_X509_STRING_BMP 0x1e
 
+// basicConstraints, as ch_x509_basic_constraints_read reads it.
+typedef struct {
+    // 1 for cA TRUE, and 0 where cA is absent.
+    uint8_t ca;
+    // pathLenConstraint: the content of its INTEGER, or no byte where it
+    // is absent.
+    ch_x509_range path_len;
+} ch_x509_basic_constraints;
+
+// The bits of KeyUsage (RFC 5280 section 4.2.1.3), as
+// ch_x509_key_usage_read writes them: bit i of the mask is bit i of the
+// BIT STRING.
+#define CH_X509_KEY_USAGE_DIGITAL_SIGNATURE 0x001
+#define CH_X509_KEY_USAGE_NON_REPUDIATION 0x002
+#define CH_X509_KEY_USAGE_KEY_ENCIPHERMENT 0x004
+#define CH_X509_KEY_USAGE_DATA_ENCIPHERMENT 0x008
+#define CH_X509_KEY_USAGE_KEY_AGREEMENT 0x010
+#define CH_X509_KEY_USAGE_KEY_CERT_SIGN 0x020
+#define CH_X509_KEY_USAGE_CRL_SIGN 0x040
+#define CH_X509_KEY_USAGE_ENCIPHER_ONLY 0x080
+#define CH_X509_KEY_USAGE_DECIPHER_ONLY 0x100
+
 #ifdef CH_X509_FIELDS
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -127,6 +149,9 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_quic_nonblocking
 #define ch_x509_extension_next ch_x509_extension_next_quic_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_quic_nonblocking
+#define ch_x509_object_next ch_x509_object_next_quic_nonblocking
+#define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_quic_nonblocking
+#define ch_x509_key_usage_read ch_x509_key_usage_read_quic_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
 #define ch_x509_character_next ch_x509_character_next_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
@@ -136,6 +161,9 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_tcp_nonblocking
 #define ch_x509_extension_next ch_x509_extension_next_tcp_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_nonblocking
+#define ch_x509_object_next ch_x509_object_next_tcp_nonblocking
+#define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_tcp_nonblocking
+#define ch_x509_key_usage_read ch_x509_key_usage_read_tcp_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
 #define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
 #else
@@ -145,6 +173,9 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_tcp_blocking
 #define ch_x509_extension_next ch_x509_extension_next_tcp_blocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_blocking
+#define ch_x509_object_next ch_x509_object_next_tcp_blocking
+#define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_tcp_blocking
+#define ch_x509_key_usage_read ch_x509_key_usage_read_tcp_blocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
 #define ch_x509_character_next ch_x509_character_next_tcp_blocking
 #endif
@@ -158,13 +189,15 @@ int CH_MUST_USE ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_
 // Opens one SEQUENCE: tlv is its whole TLV, and *content becomes its
 // content. A Name is a SEQUENCE of RelativeDistinguishedName, for
 // ch_x509_name_next. The value of a subjectAltName extension is a
-// SEQUENCE of GeneralName, for ch_x509_general_name_next. Returns CH_OK.
+// SEQUENCE of GeneralName, for ch_x509_general_name_next, and that of an
+// extendedKeyUsage extension a SEQUENCE of KeyPurposeId, for
+// ch_x509_object_next (RFC 5280 section 4.2.1.12). Returns CH_OK.
 // Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO, with *content
 // not written, for bytes that are not one SEQUENCE with nothing after
 // it.
 int CH_MUST_USE ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content);
 
-// The four calls below each take the first item off *rest. Each returns
+// The five calls below each take the first item off *rest. Each returns
 // 1 with the item written and *rest moved past it, and 0 with nothing
 // written when *rest holds no byte. Each returns CH_EINVAL for a NULL
 // pointer, and CH_EPROTO, with nothing written and *rest as it was, when
@@ -185,6 +218,34 @@ int CH_MUST_USE ch_x509_extension_next(ch_x509_range *rest, ch_x509_extension *e
 
 // One GeneralName of a GeneralNames' content.
 int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name);
+
+// One OBJECT IDENTIFIER of a SEQUENCE OF OBJECT IDENTIFIER's content:
+// *oid becomes the identifier's content, one byte or more.
+int CH_MUST_USE ch_x509_object_next(ch_x509_range *rest, ch_x509_range *oid);
+
+// The two calls below read the value of one extension,
+// ch_x509_extension.value, as its type in RFC 5280 section 4.2.1. Neither
+// judges a value against a profile: a caller that reads a leaf's
+// basicConstraints learns what it says, and not whether a verifier takes
+// it. Each returns CH_OK. Each returns CH_EINVAL for a NULL pointer, and
+// CH_EPROTO, with nothing written, for bytes that are not one value of
+// the type in DER with nothing after it.
+
+// BasicConstraints ::= SEQUENCE { cA BOOLEAN DEFAULT FALSE,
+// pathLenConstraint INTEGER (0..MAX) OPTIONAL } (RFC 5280 section
+// 4.2.1.9). DER writes cA as TRUE alone (X.690 section 11.5). The
+// pathLenConstraint is not negative and in its shortest form, and
+// ch_x509_integer_read reads its value.
+int CH_MUST_USE ch_x509_basic_constraints_read(const ch_x509_range *value,
+                                               ch_x509_basic_constraints *constraints);
+
+// KeyUsage ::= BIT STRING (RFC 5280 section 4.2.1.3). *bits becomes the
+// mask of the bits the string sets. DER removes a named bit list's
+// trailing 0 bits and sets its unused bits to 0 (X.690 section 11.2), so
+// the string's last bit is 1, or the string holds no bit and *bits
+// becomes 0. A bit past decipherOnly is refused, because the type names
+// none.
+int CH_MUST_USE ch_x509_key_usage_read(const ch_x509_range *value, uint16_t *bits);
 
 // Reads one INTEGER, such as ch_x509_fields.serial, as a sign and an
 // absolute value. content is the INTEGER's content, which holds the

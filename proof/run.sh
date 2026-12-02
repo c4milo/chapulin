@@ -3635,6 +3635,13 @@ launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST
 # character. Measured in the same container: 634 properties, 1 s,
 # 0.03 GB.
 launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_text.c src/buf.c
+# x509_fields_values.c, the readers of three extensions' values, over
+# any 10 bytes: ch_x509_object_next's results as the other list readers',
+# ch_x509_basic_constraints_read's, and ch_x509_key_usage_read's, whose
+# value on CH_OK is the one encoding of its mask. A second arm proves
+# that the call reads every mask from that encoding. Measured in the
+# same container: 1348 properties, 1 s, 0.05 GB.
+launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

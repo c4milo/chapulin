@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: The mask leaves out decipherOnly, the ninth bit, which sits in the
+  second byte of bits.
+
+--- old
+    for (size_t i = 0; i < KEY_USAGE_BITS; i++) {
+--- new
+    for (size_t i = 0; i < KEY_USAGE_BITS - 1; i++) {

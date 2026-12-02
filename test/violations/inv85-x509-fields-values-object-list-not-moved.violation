@@ -1,0 +1,13 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: The object reader gives an identifier and leaves the list where it
+  was, so a caller's loop reads the first identifier again and never ends the
+  list.
+
+--- old
+    rest->len = rb_left(&r);
+    rest->bytes = rb_bytes(&r, rest->len);
+    return 1;
+--- new
+    return 1;

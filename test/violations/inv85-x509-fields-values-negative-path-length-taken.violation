@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A negative pathLenConstraint reads, which INTEGER (0..MAX) does not
+  hold.
+
+--- old
+    if (bytes == NULL || (bytes[0] & 0x80) != 0) {
+--- new
+    if (bytes == NULL) {

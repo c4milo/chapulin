@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage whose last bit is 0 reads, where DER removes a named bit
+  list's trailing 0 bits, so two encodings give one mask.
+
+--- old
+    return (last & UNUSED_MASK(unused)) == 0 && ((last >> unused) & 1U) == 1U;
+--- new
+    return (last & UNUSED_MASK(unused)) == 0;

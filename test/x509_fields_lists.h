@@ -1,4 +1,4 @@
-// The five calls of x509_fields.h that open a SEQUENCE or take one item
+// The six calls of x509_fields.h that open a SEQUENCE or take one item
 // off a list, on lists built by hand: each answer of each call, and the
 // rule they share, that a refusal leaves the list as it was. Included by
 // test/x509_fields_shapes.h.
@@ -25,6 +25,10 @@ static int next_general_name(ch_x509_range *rest) {
     ch_x509_general_name name;
     return ch_x509_general_name_next(rest, &name);
 }
+static int next_object(ch_x509_range *rest) {
+    ch_x509_range oid;
+    return ch_x509_object_next(rest, &oid);
+}
 
 // The call's answer for a list, and that a list it did not take an item
 // off is as it was.
@@ -43,7 +47,7 @@ static int answer(list_reader next, const uint8_t *bytes, size_t len) {
 // What every list reader does with no list and with a list of no byte.
 static void empty_lists_hold(void) {
     static const list_reader readers[] = {next_name, next_attribute, next_extension,
-                                          next_general_name};
+                                          next_general_name, next_object};
     static const uint8_t byte[1] = {0x30};
     for (size_t i = 0; i < COUNT(readers); i++) {
         ch_x509_range no_pointer = {NULL, 3};
@@ -59,6 +63,7 @@ static void empty_lists_hold(void) {
     CHECK(ch_x509_attribute_next(&rest, NULL) == CH_EINVAL);
     CHECK(ch_x509_extension_next(&rest, NULL) == CH_EINVAL);
     CHECK(ch_x509_general_name_next(&rest, NULL) == CH_EINVAL);
+    CHECK(ch_x509_object_next(&rest, NULL) == CH_EINVAL);
 }
 
 static void names_hold(void) {

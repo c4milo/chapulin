@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A KeyUsage with a bit past decipherOnly reads, a bit the type does not
+  name.
+
+--- old
+    return data_len < KEY_USAGE_BYTES_MAX || (data[1] & (uint8_t)~KEY_USAGE_SECOND_BYTE_BITS) == 0;
+--- new
+    return 1;

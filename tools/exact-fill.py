@@ -121,6 +121,13 @@ ALLOWED = {
         "caller has read the whole list when a call returns 0, and a call "
         "that cannot read an item returns CH_EPROTO"
     ),
+    ("x509_fields_values.c", "ch_x509_object_next", "r"): (
+        "it takes the first item off a list that is the caller's, and it "
+        "writes what is left, rb_left(&r) bytes, back to *rest for the "
+        "caller's next call (x509_fields.h). So no byte passes unread: the "
+        "caller has read the whole list when a call returns 0, and a call "
+        "that cannot read an item returns CH_EPROTO"
+    ),
     ("x509_fields_text.c", "ch_x509_character_next", "r"): (
         "it takes the first character off a string that is the caller's, "
         "and it writes what is left, rb_left(&r) bytes, back to *rest for "
