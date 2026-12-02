@@ -21271,6 +21271,17 @@ does nothing more.
       a `CRYPTO_new_ex_data` that returns 0, which PostgreSQL's probe links, with the family
       built in curl's slice. docs/openssl.md, "A program's own pointers", says what the layer
       does: 31 indexes a class, no `dup_func`, and 256 bytes an object at its first pointer.
+    - **Position-independent code (2026-12-02).** PostgreSQL's `libpq.so` links `libssl.a`, and
+      a shared library takes position-independent code alone, so its first link failed. make
+      now compiles the layer and a copy of the chapulin sources with `-fPIC`, and the packaged
+      object keeps its own flags. Entry 69 states that `-fPIC` changes no value the object
+      computes on arm64 and x86-64, and the Zig build always compiles so. In a program the
+      linker resolves the archive's local references directly. Seven turns of
+      `bench/openssl_api.c` over both archives measured no cost: each row's median lay between
+      0.93 and 1.06 times the other archive's, inside the row's spread. A shared `libssl.so`
+      was the other way. It adds a library to install, and leaves `libssl.a` unfit for a
+      shared library. PostgreSQL 18.6 then builds with no edit, and its server and psql run
+      over the layer (docs/openssl.md, "The programs it is built toward").
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
