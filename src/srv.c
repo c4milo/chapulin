@@ -112,6 +112,23 @@ static int sni_ok(const ch_srv_cfg *srv) {
     return srv->sni_buf != NULL || (srv->sni_cap == 0 && srv->require_server_name == 0);
 }
 
+// The caller's set of groups (srv_cfg.h): NULL with a count of 0, or 1
+// to SRV_GROUP_COUNT code points of groups this build holds.
+static int groups_ok(const ch_srv_cfg *srv) {
+    if (srv->groups == NULL) {
+        return srv->group_count == 0;
+    }
+    if (srv->group_count == 0 || srv->group_count > SRV_GROUP_COUNT) {
+        return 0;
+    }
+    for (size_t i = 0; i < srv->group_count; i++) {
+        if (srv_group_bit(srv->groups[i]) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 #ifdef CH_SUITE_AES_GCM
 // The suite order rule (srv_cfg.h): no list takes the default order, and
 // a list is 1 to 3 code points, each one this build holds. A count
@@ -222,7 +239,7 @@ static int srv_fields_ok(const ch_cfg *cfg) {
     }
 #endif
     return srv_identity_live(cfg) != 0 && srv_identities_usable(cfg) && keys_ok(&cfg->srv) &&
-           sni_ok(&cfg->srv);
+           sni_ok(&cfg->srv) && groups_ok(&cfg->srv);
 }
 
 // The transport the caller supplies, and the buffer every message this

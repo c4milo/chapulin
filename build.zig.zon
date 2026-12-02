@@ -382,6 +382,7 @@
         "src/srv_out.h",
         "src/srv_parser.c",
         "src/srv_parser.h",
+        "src/srv_parser_groups.h",
         "src/srv_parser_ext.c",
         "src/srv_parser_ext.h",
         "src/srv_quic.c",

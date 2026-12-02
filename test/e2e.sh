@@ -538,6 +538,54 @@ else
     skip "chapulin server mlkem1024 tests: $("$OPENSSL" version) does not list MLKEM1024 (needs 3.5)"
 fi
 
+# --- The same server under a set of groups, CHSRV_GROUPS (docs/decisions.md
+# 260). The set leaves groups out and orders nothing: among the groups it
+# names, the server selects its own first. Each row runs against a server
+# of its own, and the last restores the first server for the rows below. ---
+PORT15_EVERY=$PORT15
+CHSRV_LOG_EVERY=$CHSRV_LOG
+export CHSRV_GROUPS=0017,001d
+start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+PORT15=$SRV_PORT
+CHSRV_LOG=$SRV_LOG
+# secp256r1 first in the set and in the client's list: x25519 all the same.
+chsrv_group chsrv-openssl-set-order 0x001d New -groups P-256:X25519
+if "$OPENSSL" list -tls-groups 2>/dev/null | grep -qi x25519mlkem768; then
+    # The hybrid listed and shared, and left out of the set: x25519.
+    chsrv_group chsrv-openssl-set-no-hybrid 0x001d New -groups '*X25519MLKEM768:*X25519'
+fi
+export CHSRV_GROUPS=0017
+start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+PORT15=$SRV_PORT
+CHSRV_LOG=$SRV_LOG
+unset CHSRV_GROUPS
+# x25519 shared and left out of the set, secp256r1 listed with no share: a
+# HelloRetryRequest asks for secp256r1, a second ServerHello in the trace.
+chsrv_group chsrv-openssl-set-retry 0x0017 New -groups X25519:P-256 -msg
+[ "$(grep -c '<<< TLS 1.3, Handshake \[length [0-9a-f]*\], ServerHello' \
+    "$DIR/chsrv-openssl-set-retry.log")" = 2 ] || {
+    echo "FAIL chsrv-openssl-set-retry: want a HelloRetryRequest before the ServerHello"
+    cat "$DIR/chsrv-openssl-set-retry.log"
+    exit 1
+}
+# A client that lists x25519 alone shares no group with the set: the
+# server fails the handshake with handshake_failure (alert 40).
+if printf 'x\n' | "$OPENSSL" s_client -connect "127.0.0.1:$PORT15" -tls1_3 -groups X25519 \
+    > "$DIR/chsrv-openssl-set-none.log" 2>&1; then
+    echo "FAIL chsrv-openssl-set-none: want the handshake to fail"
+    cat "$DIR/chsrv-openssl-set-none.log" "$CHSRV_LOG"
+    exit 1
+fi
+if ! grep -q "alert number 40\|alert handshake failure" "$DIR/chsrv-openssl-set-none.log" ||
+    ! grep -q "^handshake failed" "$CHSRV_LOG"; then
+    echo "FAIL chsrv-openssl-set-none: want handshake_failure from the server"
+    cat "$DIR/chsrv-openssl-set-none.log" "$CHSRV_LOG"
+    exit 1
+fi
+echo "ok   chsrv-openssl-set-none"
+PORT15=$PORT15_EVERY
+CHSRV_LOG=$CHSRV_LOG_EVERY
+
 # --- Pinned key, default build: a self-signed RSA-3072 server, the pin is
 # the raw modulus and the signature is RSA-PSS. The cert's own signature
 # is the stock PKCS#1 v1.5 self-signature: the client never parses it, so

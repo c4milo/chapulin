@@ -7,7 +7,7 @@ reason: the profile's server selects ML-KEM-1024 for a hello that does not
   for a hello that lists X25519MLKEM768 or x25519 alone.
 
 --- old
-    return (ch->groups & SRV_GROUP_MLKEM1024) != 0 ? CH_GROUP_MLKEM1024 : 0;
+    return (listed & SRV_GROUP_MLKEM1024) != 0 ? CH_GROUP_MLKEM1024 : 0;
 --- new
-    (void)ch;
+    (void)listed;
     return CH_GROUP_MLKEM1024;

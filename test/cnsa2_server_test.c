@@ -149,6 +149,19 @@ static void test_identity_and_cpu(void) {
     CHECK(srv_config_ok(&cfg) == 1);
     cfg.srv.cipher_suites = chacha;
     CHECK(srv_config_ok(&cfg) == 0);
+    // A set of groups may name the profile's group alone, once
+    // (docs/decisions.md 260).
+    base_cfg(&cfg);
+    static const uint16_t only_mlkem1024[2] = {CH_GROUP_MLKEM1024, CH_GROUP_MLKEM1024};
+    static const uint16_t x25519[1] = {CH_GROUP_X25519};
+    cfg.srv.groups = only_mlkem1024;
+    cfg.srv.group_count = 1;
+    CHECK(srv_config_ok(&cfg) == 1);
+    cfg.srv.group_count = 2;
+    CHECK(srv_config_ok(&cfg) == 0);
+    cfg.srv.groups = x25519;
+    cfg.srv.group_count = 1;
+    CHECK(srv_config_ok(&cfg) == 0);
 }
 
 // A ClientHello body with the three lists the profile reads and, when

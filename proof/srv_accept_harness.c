@@ -126,6 +126,7 @@ static int flight_result(handshake_state *h) {
 #define CLIENT_AUTH_READ(h) flight_result(h)
 #include "srv_client_auth_stubs.h"
 #endif
+#include "srv_accept_groups.h"
 
 // The two client_hello members this driver reads, havocked through
 // their own types. The rest of the message is srv_parser.c's to fill
@@ -401,6 +402,7 @@ static void fill_cfg(ch_cfg *cfg, ch_alpn_protocol *protocols, const uint8_t *na
     // srv_client_auth_config_ok's to judge, which is a stub here.
     cfg->srv.client_auth = nondet_u8();
 #endif
+    fill_groups(&cfg->srv);
     cfg->alpn_count = nondet_size_t();
     cfg->alpn_protocols = (nondet_u8() & 1) ? protocols : NULL;
     for (size_t i = 0; i < CH_ALPN_MAX; i++) {
@@ -457,6 +459,8 @@ int main(void) {
     if (flight_calls != 0) {
         __CPROVER_assert(keys_meet_rules(&cfg.srv),
                          "a flight runs only under keys that meet their rules");
+        __CPROVER_assert(groups_meet_rules(&cfg.srv),
+                         "a flight runs only under a group list that meets its rules");
     }
     if (rc == CH_EINVAL && flight_calls == 0) {
         // The refusal srv.h promises: nothing was sent, and the session

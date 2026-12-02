@@ -283,6 +283,9 @@ const ServerValues = struct {
     require_server_name: bool = false,
     /// Suites in this server's order, empty for the default: srv.cipher_suites, cipher_suite_count.
     cipher_suites: if (has_suite_order) []const Suite else void = if (has_suite_order) &.{} else {},
+    /// The groups this server may select, empty for every group the build holds: srv.groups,
+    /// group_count. The list orders nothing, and the init call reads it once (srv_cfg.h).
+    groups: []const Group = &.{},
     /// The Version field of the client's first Initial packet, under TRANSPORT=quic-nonblocking
     /// alone, as ClientOptions.quic_version is: quic_original_version. void in every other build.
     quic_version: if (has_quic) ?quic.Version else void = if (has_quic) null else {},

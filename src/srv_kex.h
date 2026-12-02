@@ -84,15 +84,22 @@ _Static_assert(CH_HYBRID_SERVER_SHARE <= SRV_KEX_SHARE_MAX && P256_POINT_LEN <= 
                "every group's share and secret fit the arrays");
 #endif
 
-// Draws this session's x25519 key pair, which srv_begin calls once: the
-// scalar into h->priv through rand_draw (INV-4) and its public value into
-// h->pub. CH_ASSERT holds the source to rand.h's contract, as srv_begin's
-// other draws are held. A PROFILE=cnsa2 server runs no x25519, so it draws
-// nothing and writes nothing.
+// Starts this session's key exchange, which srv_begin calls once. It
+// writes h->groups_excluded from h->t->cfg.srv.groups, which srv_config_ok
+// held to srv_cfg.h's rules, so the server reads the caller's list once.
+// Then it draws the x25519 key pair: the scalar into h->priv through
+// rand_draw (INV-4) and its public value into h->pub. CH_ASSERT holds the
+// source to rand.h's contract, as srv_begin's other draws are held. A
+// PROFILE=cnsa2 server runs no x25519, so it draws nothing.
 void srv_kex_begin(handshake_state *h);
 
 // The group this server selects, read from the client's supported_groups
-// alone: CH_GROUP_MLKEM1024 when the client listed it, else
+// alone, among the groups excluded leaves in. excluded is
+// h->groups_excluded: SRV_GROUP_ bits this build holds, of the groups the
+// caller's set leaves out (srv_cfg.h). A listed group that excluded names
+// counts as one the client did not list. The order among the others is
+// fixed, and the caller's set does not change it (docs/decisions.md 260):
+// CH_GROUP_MLKEM1024 when the client listed it, else
 // CH_GROUP_X25519MLKEM768 when the client listed that, else
 // CH_GROUP_X25519 when the client listed that, else CH_GROUP_SECP256R1
 // when the client listed that, else 0, which srv_select answers with
@@ -110,7 +117,7 @@ void srv_kex_begin(handshake_state *h);
 // HelloRetryRequest naming ML-KEM-1024.
 //
 // It is a predicate over public values and changes nothing.
-uint16_t srv_kex_group(const client_hello *ch);
+uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded);
 
 // Whether the client's key_share carried an entry for group. Returns 0 for
 // a group this build does not hold. srv_select owes a HelloRetryRequest

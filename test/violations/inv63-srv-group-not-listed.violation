@@ -8,6 +8,6 @@ reason: the server selects X25519MLKEM768 for every hello, also for one
   alone and expects a ServerHello for it.
 
 --- old
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0) {
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0) {
 --- new
-    if (ch->groups != 0) {
+    if (listed != 0) {

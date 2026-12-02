@@ -8,16 +8,16 @@ reason: the server asks about the hybrid before ML-KEM-1024, so a client
   test_flight_select_mlkem1024 requires it for a hello that shares both.
 
 --- old
-    if ((ch->groups & SRV_GROUP_MLKEM1024) != 0) {
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {
         return CH_GROUP_MLKEM1024;
     }
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0) {
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0) {
         return CH_GROUP_X25519MLKEM768;
     }
 --- new
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0) {
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0) {
         return CH_GROUP_X25519MLKEM768;
     }
-    if ((ch->groups & SRV_GROUP_MLKEM1024) != 0) {
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {
         return CH_GROUP_MLKEM1024;
     }

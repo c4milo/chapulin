@@ -49,6 +49,7 @@ SSL *SSL_new(SSL_CTX *ctx) {
     s->max_version = ctx->max_version;
     s->alpn = ctx->alpn;
     s->suites = ctx->suites;
+    s->groups = ctx->groups;
     s->want = SSL_NOTHING;
     // A client's verdict is a failure until its handshake verifies the server.
     s->verify_result = ctx->role == SSL_ROLE_SERVER ? X509_V_OK : X509_V_ERR_UNSPECIFIED;
@@ -237,6 +238,8 @@ long SSL_ctrl(SSL *ssl, int cmd, long larg, void *parg) {
             return 0;
         }
         return takes_settings(ssl) && settings_set_name(ssl->server_name, SSL_NAME_LEN_MAX, parg);
+    case SSL_CTRL_SET_GROUPS_LIST:
+        return takes_settings(ssl) && settings_set_groups(&ssl->groups, parg);
     default:
         return 0;
     }

@@ -1,0 +1,10 @@
+invariant: INV-7
+file: src/srv.c
+catches: srv_tcp_nonblocking_test
+reason: Init takes a code point of a group the build does not hold, which the
+  server then selects never, so the caller believes it offered a group.
+
+--- old
+        if (srv_group_bit(srv->groups[i]) == 0) {
+--- new
+        if (srv->groups[i] == 0xffff) {

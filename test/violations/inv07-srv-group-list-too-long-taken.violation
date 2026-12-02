@@ -1,0 +1,10 @@
+invariant: INV-7
+file: src/srv.c
+catches: srv_tcp_nonblocking_test
+reason: Init takes a list longer than the build's groups, so the bound on the
+  list that the init call reads is not the one srv_cfg.h states.
+
+--- old
+    if (srv->group_count == 0 || srv->group_count > SRV_GROUP_COUNT) {
+--- new
+    if (srv->group_count == 0 || srv->group_count > SRV_GROUP_COUNT + 1) {

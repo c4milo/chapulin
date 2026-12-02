@@ -108,6 +108,7 @@ header states its calls' contracts. By group:
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
+| Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
@@ -170,6 +171,8 @@ an error that names the setting.
 | `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
 | `PEM_read_bio_DHparams` and `PEM_read_DHparams` | Read a `DH PARAMETERS` or an `X9.42 DH PARAMETERS` block, and decode its numbers | Read a `DH PARAMETERS` block alone and keep nothing of it ("DH parameters" below) |
 | `DH_check` | Tests the parameters | Returns 0: the layer calls no parameters good |
+| `SSL_CTX_set1_groups_list` on a server | Since 3.5, the list's order is the server's preference, and `*`, `-`, `/` and `DEFAULT` mark key shares, removals, tuples and the default list | The list makes the server's set smaller and orders nothing ("Groups" below). The marks are refused. |
+| `SSL_CTX_set1_groups_list` on a client | Offers the groups of the list | `SSL_connect` fails before it sends a byte. chapulin's client offers its own groups. |
 
 ## What the layer leaves out
 
@@ -200,7 +203,7 @@ of its own, and a program that needs one of them cannot move to the layer today.
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
 Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
-(`BIO_f_ssl`, `BIO_new_ssl_connect`), the group and signature lists, the key log callback,
+(`BIO_f_ssl`, `BIO_new_ssl_connect`), the signature lists, the key log callback,
 the session callbacks and `SSL_get_session`.
 
 ## The programs it is built toward
@@ -233,10 +236,9 @@ against the layer's headers, in a tree that `configure` set up with no TLS libra
 - **libpq's `fe-secure-openssl.c`** compiles with no error. The nine names it lacks stand under
   an `#ifdef` that this build leaves out: the engine calls, the key log callback and
   `SSL_CTX_set_cert_cb`.
-- **The server's `be-secure-openssl.c`** stops at one error: `SSL_CTX_set1_groups_list`, the
-  list of groups that a server may select. PostgreSQL makes the call under no `OPENSSL_NO_`
-  guard and fails to start where it fails. Camilo ruled on 2026-12-02 that chapulin's server
-  takes a set of groups, and the call waits for that change of the core.
+- **The server's `be-secure-openssl.c`** compiles with no error too. The last two calls it
+  lacked were the DH parameters and the list of groups ("DH parameters" and "Groups"
+  below).
 - **The headers they include** are the layer's own: `conf.h`, `dh.h`, `ec.h`, `pem.h` and
   `bn.h`. libpq includes `engine.h` only for an engine, which this build leaves out.
 
@@ -548,6 +550,28 @@ the stack lives past its `X509`. libpq and curl match a host name against these 
   not among them: chapulin holds a root's name and key and no certificate of it.
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
+
+## Groups
+
+`SSL_CTX_set1_groups_list` and `SSL_set1_groups_list` name the groups a server may select.
+chapulin's server holds four, and selects the first of them that the client lists, in this
+order: ML-KEM-1024, X25519MLKEM768, X25519, then P-256 (decisions 54, 63 and 179). The list
+makes that set smaller and orders nothing: chapulin's own order stays among the groups the
+list names (Camilo's ruling of 2026-12-02, decision 260). So PostgreSQL's default,
+`X25519:prime256v1`, selects X25519 for a client that lists it, and P-256 for one that lists
+P-256 alone.
+
+- **The names** are OpenSSL's, compared without their case: `X25519MLKEM768`, `MLKEM1024`,
+  `X25519`, and `secp256r1` as `P-256` and `prime256v1` too. A list may name a group twice.
+- **A name the layer does not know** is refused, as OpenSSL refuses one. Behind a `?` it is
+  dropped, as OpenSSL 3.5 drops one, but a list that drops every name is refused.
+- **OpenSSL 3.5's marks** `*`, `-` and `/`, and its list `DEFAULT`, are refused: a key share,
+  a removal or a tuple has no meaning for a server whose order is fixed. The layer refuses a
+  list it cannot read whole, and does not read it in part.
+- **A connection** copies its context's list at `SSL_new`, and takes a list of its own until
+  its handshake starts.
+- **A client** with a list fails its handshake before it sends a byte. chapulin's client
+  offers X25519MLKEM768 and X25519 with a key share each, then P-256 with none.
 
 ## DH parameters
 

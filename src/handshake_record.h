@@ -167,6 +167,14 @@ typedef struct {
     // from it, since that needs h->priv and h->pub as well.
     uint8_t client_random[32];
 #endif
+#ifdef CH_ROLE_SERVER
+    // The SRV_GROUP_ bits (srv_parser.h) of the groups that
+    // ch_srv_cfg.groups leaves out, 0 when the caller named no set.
+    // srv_kex_begin writes it when the session starts, so the server
+    // reads the caller's list once (docs/decisions.md 260). A state that
+    // nothing wrote leaves out no group. Public, like the list.
+    uint8_t groups_excluded;
+#endif
     uint8_t alert; // what to tell the peer if we abort
     // Set by hsf_read_finished once the server Finished MAC compared
     // equal. hsa_epoch_commit asserts on it, so a commit moved earlier

@@ -121,7 +121,7 @@ int srv_select(handshake_state *h, const client_hello *ch, selection *sel) {
     }
     sel->hash_len = (uint8_t)suite_hash_len(sel->suite); // rfc9846.txt:4055-4056
     // srv_kex.h's order. A hello that listed none of its groups has none in common.
-    sel->group = srv_kex_group(ch);
+    sel->group = srv_kex_group(ch, h->groups_excluded);
     if (sel->group == 0) {
         return CH_EPROTO;
     }
@@ -219,7 +219,10 @@ int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection 
         return CH_EPROTO;
     }
 #endif
-    if (srv_group_bit(group) == 0) {
+    // A server that shares the cookie key may hold another set of groups,
+    // so the cookie's group must be one this server's set leaves in
+    // (srv_cfg.h, groups).
+    if ((srv_group_bit(group) & (uint8_t)~h->groups_excluded) == 0) {
         return CH_EPROTO;
     }
     if (!srv_kex_shared(ch, group)) {

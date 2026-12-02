@@ -9,11 +9,11 @@ reason: the server takes x25519 whenever the client shared it, so a client
   X25519MLKEM768 for a hello that shares both groups.
 
 --- old
-uint16_t srv_kex_group(const client_hello *ch) {
-    if ((ch->groups & SRV_GROUP_MLKEM1024) != 0) {
+    uint8_t listed = (uint8_t)(ch->groups & ~excluded);
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {
 --- new
-uint16_t srv_kex_group(const client_hello *ch) {
+    uint8_t listed = (uint8_t)(ch->groups & ~excluded);
     if ((ch->shares & SRV_GROUP_X25519) != 0) {
         return CH_GROUP_X25519;
     }
-    if ((ch->groups & SRV_GROUP_MLKEM1024) != 0) {
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {

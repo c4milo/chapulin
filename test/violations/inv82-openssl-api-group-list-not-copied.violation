@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: A connection does not copy its context's group list, so it selects from
+  every group.
+
+--- old
+    s->groups = ctx->groups;
+--- new
+    (void)ctx->groups;

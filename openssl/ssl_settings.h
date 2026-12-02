@@ -9,6 +9,7 @@
 
 #include "alpn_list.h"
 #include "cipher_suites.h"
+#include "group_list.h"
 
 // Stores a floor or a ceiling of the protocol version in *bound and
 // returns 1. Returns 0 with an error queued, and *bound unchanged, for a
@@ -26,6 +27,10 @@ int settings_set_alpn(alpn_list *list, const unsigned char *protos, unsigned int
 
 // 1 when list took the names in str, and 0 with an error queued.
 int settings_set_suites(suite_list *list, const char *str);
+
+// 1 when list took the group names in str, and 0 with an error queued
+// (group_list.h).
+long settings_set_groups(group_list *list, const char *str);
 
 // Copies name, of 1 to len_max bytes, with its terminator into out,
 // which holds len_max + 1 bytes. Returns 1. A NULL name empties out and

@@ -114,6 +114,8 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
         return ctx->session_cache_size;
     case SSL_CTRL_SET_TMP_DH:
         return ctx_take_dh(parg);
+    case SSL_CTRL_SET_GROUPS_LIST:
+        return settings_set_groups(&ctx->groups, parg);
     default:
         return 0;
     }

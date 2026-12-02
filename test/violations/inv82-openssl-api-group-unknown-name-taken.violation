@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/group_list.c
+catches: test/openssl-api-check.sh
+reason: A name the layer does not know is dropped though no '?' allows it,
+  where OpenSSL refuses the list.
+
+--- old
+        return may_drop;
+--- new
+        return 1;

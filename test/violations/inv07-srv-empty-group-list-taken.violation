@@ -1,0 +1,10 @@
+invariant: INV-7
+file: src/srv.c
+catches: srv_tcp_nonblocking_test
+reason: Init takes a list of no entry, a set of no group, under which no
+  client could connect.
+
+--- old
+    if (srv->group_count == 0 || srv->group_count > SRV_GROUP_COUNT) {
+--- new
+    if (srv->group_count > SRV_GROUP_COUNT) {

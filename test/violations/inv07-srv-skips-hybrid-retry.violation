@@ -9,11 +9,11 @@ reason: the server selects by key share rather than by supported_groups, so
   that hello.
 
 --- old
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0) {
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0) {
         return CH_GROUP_X25519MLKEM768;
     }
 --- new
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0 &&
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0 &&
         ((ch->shares & SRV_GROUP_X25519MLKEM768) != 0 || (ch->shares & SRV_GROUP_X25519) == 0)) {
         return CH_GROUP_X25519MLKEM768;
     }

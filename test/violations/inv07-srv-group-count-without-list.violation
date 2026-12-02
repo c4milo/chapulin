@@ -1,0 +1,10 @@
+invariant: INV-7
+file: src/srv.c
+catches: srv_tcp_nonblocking_test
+reason: Init takes a count with no list, a field missing that srv_cfg.h
+  refuses.
+
+--- old
+        return srv->group_count == 0;
+--- new
+        return 1;

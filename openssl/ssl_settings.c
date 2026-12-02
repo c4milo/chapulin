@@ -66,6 +66,19 @@ int settings_set_suites(suite_list *list, const char *str) {
     return 1;
 }
 
+long settings_set_groups(group_list *list, const char *str) {
+    if (str == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    if (!group_list_parse(list, str)) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT,
+                 "the groups are X25519MLKEM768, MLKEM1024, X25519 and P-256, between colons");
+        return 0;
+    }
+    return 1;
+}
+
 int settings_set_name(char *out, size_t len_max, const char *name) {
     if (name == NULL) {
         out[0] = '\0';
