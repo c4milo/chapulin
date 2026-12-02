@@ -18,6 +18,7 @@ extern "C" {
 #define X509_V_OK 0
 #define X509_V_ERR_UNSPECIFIED 1
 #define X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT 2
+#define X509_V_ERR_UNABLE_TO_GET_CRL 3
 #define X509_V_ERR_CERT_SIGNATURE_FAILURE 7
 #define X509_V_ERR_CERT_NOT_YET_VALID 9
 #define X509_V_ERR_CERT_HAS_EXPIRED 10
@@ -27,6 +28,7 @@ extern "C" {
 #define X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY 20
 #define X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE 21
 #define X509_V_ERR_CERT_CHAIN_TOO_LONG 22
+#define X509_V_ERR_CERT_REVOKED 23
 #define X509_V_ERR_INVALID_PURPOSE 26
 #define X509_V_ERR_CERT_UNTRUSTED 27
 #define X509_V_ERR_CERT_REJECTED 28
@@ -71,14 +73,22 @@ void *X509_STORE_CTX_get_ex_data(const X509_STORE_CTX *ctx, int idx);
 #define X509_STORE_CTX_get_app_data(ctx) X509_STORE_CTX_get_ex_data(ctx, 0)
 
 // A context's store, which SSL_CTX_get_cert_store gives (ssl_ctx.h). In
-// the layer it is a name for the context's roots, and no object of its
-// own.
+// the layer it is a name for the context's roots and certificate
+// revocation lists, and no object of its own.
 //  - X509_STORE_load_locations adds roots as SSL_CTX_load_verify_locations
-//    does, with its results. chapulin's reader refuses a file that holds
-//    a certificate revocation list, so the call returns 0 for one.
-//  - X509_STORE_set_flags returns 1 for flags of 0. For any other flags
-//    it returns 0 with an error queued: chapulin takes no verification
-//    flag and checks no certificate revocation list. A program may not
+//    does, with its results. A file of X509 CRL blocks adds revocation
+//    lists instead, which ch_crls_from_pem takes or refuses whole, as is a
+//    file of a directory. A file that mixes the two kinds is refused.
+//  - X509_STORE_set_flags takes X509_V_FLAG_CRL_CHECK and
+//    X509_V_FLAG_CRL_CHECK_ALL and returns 1, and sets them beside the
+//    ones set before. A server that asks for its client's certificate
+//    then checks the client's leaf, or with both flags each certificate
+//    of its path, against the lists (docs/decisions.md 262).
+//    X509_V_FLAG_CRL_CHECK_ALL alone checks nothing, as in OpenSSL. A
+//    client's connection refuses X509_V_FLAG_CRL_CHECK, because
+//    chapulin's client checks no revocation list, and so does a server's
+//    that holds no list. For any other flag it returns 0 with an error
+//    queued: chapulin takes no other verification flag. A program may not
 //    read that result, so from then on each connection of the context
 //    fails before it sends a byte, with SSL_R_INVALID_CONFIG.
 #define X509_V_FLAG_CRL_CHECK 0x4

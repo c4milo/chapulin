@@ -512,7 +512,10 @@ rules:
       the same caller, and returns values and no verdict. The
       webpki_*.c files
       read it for the TRUST=webpki chain
-      verifier docs/webpki.md describes, which only that object packages.
+      verifier docs/webpki.md describes, which only that object packages,
+      and webpki_crl.c and webpki_crl_check.c read the CRLs a server of
+      that object checks its client's chain against (docs/decisions.md
+      262).
       A call anywhere else is a parser growing. Tripwire grade: this
       catches honest drift by name, not a reintroduction under another
       name.
@@ -520,7 +523,8 @@ rules:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, x509_fields.c, x509_fields_values.c,
                 pem_files.c, webpki.h,
-                webpki_time.c, webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c]
+                webpki_time.c, webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c,
+                webpki_crl.c, webpki_crl_check.c]
     patterns:
       - pattern: $F(...)
       # The prefix has to start a name component: the whole identifier,

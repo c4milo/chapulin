@@ -83,6 +83,9 @@ typedef struct {
     int other_anchors;       // the server trusts another root alone
     uint64_t clock_add;      // seconds the server's clock runs ahead
     int keep_room;           // the server's room keeps what the last case left
+    const ch_crl *crls;      // the server's CRLs, crl_count of them, under crl_scope
+    size_t crl_count;
+    uint8_t crl_scope;
 } script;
 
 // Each end's handshake buffer, at the floor a TRUST=webpki object sets,
@@ -387,6 +390,9 @@ static int run_case(const script *s, uint8_t mode) {
     if (s->other_anchors) {
         scfg.srv.client_anchor_count = 1;
     }
+    scfg.srv.client_crls = s->crls;
+    scfg.srv.client_crl_count = s->crl_count;
+    scfg.srv.client_crl_scope = s->crl_scope;
     return ch_srv_accept(tls_public(&server), &scfg);
 }
 

@@ -2280,8 +2280,11 @@ Every init call returns `CH_EINVAL` for these configurations:
 - A server that asks with no clock, or with a clock that answers 0. The check
   reads each certificate's dates.
 - A room shorter than `cfg.buf_len`, or a length with no room.
-- A server that asks for nothing and sets an anchor or a room.
+- A server that asks for nothing and sets an anchor, a room, a CRL or a
+  scope.
 - A `client_auth` value other than the three above.
+- CRLs with no scope, a scope with no CRL, or a CRL that the reader refuses
+  ("Revocation lists" below).
 
 The server sends its CertificateRequest after the EncryptedExtensions, with an
 empty context and one extension, `signature_algorithms`. That list names
@@ -2314,6 +2317,34 @@ A refusal ends the handshake with one of these results:
 | A scheme that the leaf's key cannot produce | `CH_EAUTH` | `illegal_parameter` |
 | An `rsa_pkcs1` scheme in the CertificateVerify | `CH_EAUTH` | `handshake_failure` |
 | A Finished where the Certificate or the CertificateVerify belongs | `CH_EPROTO` | `unexpected_message` |
+| A checked certificate that a CRL lists | `CH_EAUTH` | `certificate_revoked` |
+| A checked certificate that no CRL covers | `CH_EAUTH` | `certificate_unknown` |
+
+#### Revocation lists
+
+A server that asks can check the client's path against certificate revocation
+lists that its caller gives it (`docs/decisions.md` entry 262, INV-88). chapulin
+reads no file and fetches no CRL: the caller replaces the array when a new CRL
+arrives, and the next handshake reads it.
+
+```c
+cfg.srv.client_crls = client_crls;           // as ch_crls_from_pem writes them
+cfg.srv.client_crl_count = client_crl_count;
+cfg.srv.client_crl_scope = CH_CRL_SCOPE_LEAF; // or CH_CRL_SCOPE_CHAIN
+```
+
+- `CH_CRL_SCOPE_NONE`, the value 0, checks nothing, and takes no CRL.
+- `CH_CRL_SCOPE_LEAF` checks the client's leaf.
+- `CH_CRL_SCOPE_CHAIN` checks each certificate of the path below the anchor.
+
+A CRL applies to a certificate when it names the certificate's issuer, its
+signature verifies under that issuer's key, and the session's instant lies
+between its thisUpdate and its nextUpdate (RFC 5280 §6.3.3). Each checked
+certificate needs one CRL that applies, and no CRL that applies may list it.
+The reader takes the complete CRLs of one CA alone: it refuses a CRL with a
+critical extension or a critical entry extension, a delta CRL and an indirect
+CRL among them, and a CRL with no nextUpdate. `ch_crls_from_pem` decodes a file
+of `X509 CRL` blocks and refuses one block that the reader refuses.
 
 A connected session reports its client:
 

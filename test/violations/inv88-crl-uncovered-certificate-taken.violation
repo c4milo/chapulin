@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/webpki_crl_check.c
+catches: webpki_crl_test
+reason: A certificate that no CRL covers passes. A server with a CRL of another
+  CA, or with an expired one, then takes any client.
+
+--- old
+    if (!covered) {
+--- new
+    if (!covered && 0) {

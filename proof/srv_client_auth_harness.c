@@ -35,6 +35,12 @@
 // (srv_message), srv_out_sealed (srv_out) and sha256_update, which stands
 // for the transcript and counts its calls.
 //
+// The configuration's CRLs (docs/decisions.md 262, INV-88): the rule
+// admits CRLs only beside a scope, and a scope only beside CRLs the reader
+// takes, and srv_read_client_certificate presents a client under a scope
+// only after webpki_check_client_crls (webpki_crl_check) passed the path
+// the walk accepted. webpki_crls_ok and the check are stubs too.
+//
 // Not proved here: that a chain or a signature is valid. The stubs answer
 // an unconstrained verdict. Spec.Webpki states the walk's soundness, and
 // test/srv_client_auth_test.c and test/e2e.sh run whole handshakes.
@@ -52,6 +58,7 @@
 #include "srv_message.h"
 #include "srv_out.h"
 #include "webpki.h"
+#include "webpki_crl.h"
 
 int nondet_int(void);
 uint64_t nondet_u64(void);
@@ -61,6 +68,7 @@ uint16_t nondet_u16(void);
 #define CH_PROOF_MSG_LEN 24
 #endif
 #define CH_PROOF_ANCHORS 2
+#define CH_PROOF_CRLS 2
 // A room of the least length the rule admits beside a session's buffer.
 // No byte of it is read or written here: peer_chain.c's calls are stubs.
 #define CH_PROOF_ROOM CH_MIN_RXBUF
@@ -84,6 +92,10 @@ static int verify_calls;
 static int verify_answer;
 static uint16_t parsed_scheme;
 static uint16_t leaf_scheme_answer;
+static size_t crls_ok_calls;
+static int crls_ok_answer;
+static size_t crl_check_calls;
+static int crl_check_rc;
 
 int hsr_next_msg(handshake_state *h, uint8_t *type, const uint8_t **raw, size_t *raw_len) {
     __CPROVER_assert(__CPROVER_w_ok(h, sizeof *h), "next_msg: state writable");
@@ -160,6 +172,39 @@ int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
         spki_hash[i] = nondet_u8();
     }
     return CH_OK;
+}
+
+int webpki_crls_ok(const ch_crl *crls, size_t count) {
+    __CPROVER_assert(count >= 1 && __CPROVER_r_ok(crls, count * sizeof *crls),
+                     "crls_ok: the array is readable");
+    crls_ok_calls++;
+    crls_ok_answer = (int)(nondet_u8() & 1);
+    return crls_ok_answer;
+}
+
+int webpki_check_client_crls(const uint8_t *list, size_t list_len, const webpki_leaf_info *path,
+                             const webpki_crl_trust *trust, uint64_t now_seconds, uint8_t *alert) {
+    (void)now_seconds;
+    __CPROVER_assert(walk_calls == 1 && walk_rc == CH_OK,
+                     "crl check: only after the walk accepted the chain");
+    __CPROVER_assert(list == walked_list && list_len == walked_len,
+                     "crl check: the list the walk accepted");
+    __CPROVER_assert(path->path_entries >= 1 && path->path_entries <= CH_WEBPKI_CHAIN_MAX,
+                     "crl check: the walk's path");
+    __CPROVER_assert(trust->scope == CH_CRL_SCOPE_LEAF || trust->scope == CH_CRL_SCOPE_CHAIN,
+                     "crl check: one of the two scopes");
+    __CPROVER_assert(trust->crl_count >= 1 &&
+                         __CPROVER_r_ok(trust->crls, trust->crl_count * sizeof *trust->crls),
+                     "crl check: the CRLs are readable");
+    __CPROVER_assert(
+        __CPROVER_r_ok(trust->anchors, (path->anchor_index + 1) * sizeof *trust->anchors),
+        "crl check: the walk's anchor is readable");
+    crl_check_calls++;
+    crl_check_rc = (nondet_u8() & 1) ? CH_OK : CH_EAUTH;
+    if (crl_check_rc != CH_OK) {
+        *alert = (nondet_u8() & 1) ? ALERT_CERTIFICATE_REVOKED : ALERT_CERTIFICATE_UNKNOWN;
+    }
+    return crl_check_rc;
 }
 
 int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, uint8_t *room,
@@ -259,6 +304,7 @@ int srv_out_sealed(handshake_state *h, const uint8_t *pt, size_t n) {
 // A session and its state over a configuration the rule admits, with the
 // stubs' records cleared.
 static ch_trust_anchor anchors[CH_PROOF_ANCHORS];
+static ch_crl crls[CH_PROOF_CRLS];
 static uint8_t room[CH_PROOF_ROOM];
 static ch_tls_priv session;
 static handshake_state state;
@@ -272,6 +318,10 @@ static void havoc_session(void) {
     __CPROVER_assume(count <= CH_PROOF_ANCHORS);
     session.cfg.srv.client_anchors = (nondet_u8() & 1) ? anchors : NULL;
     session.cfg.srv.client_anchor_count = count;
+    size_t crl_count = nondet_size_t();
+    __CPROVER_assume(crl_count <= CH_PROOF_CRLS);
+    session.cfg.srv.client_crls = (nondet_u8() & 1) ? crls : NULL;
+    session.cfg.srv.client_crl_count = crl_count;
     session.cfg.peer_chain = (nondet_u8() & 1) ? room : NULL;
     __CPROVER_assume(session.cfg.peer_chain_cap <= sizeof room);
     __CPROVER_assume(session.hash_len == SHA256_LEN);
@@ -283,6 +333,8 @@ static void havoc_session(void) {
     keep_calls = 0;
     keep_none_calls = 0;
     verify_calls = 0;
+    crls_ok_calls = 0;
+    crl_check_calls = 0;
     leaf_scheme_answer = nondet_u16();
     __CPROVER_assume(leaf_scheme_answer == SIGALG_RSA_PSS_RSAE_SHA256 ||
                      leaf_scheme_answer == SIGALG_ECDSA_P256_SHA256 ||
@@ -301,7 +353,21 @@ static void prove_config(void) {
         __CPROVER_assert(cfg->srv.client_anchors == NULL && cfg->srv.client_anchor_count == 0 &&
                              cfg->peer_chain == NULL && cfg->peer_chain_cap == 0,
                          "config: a server that asks nothing sets no anchor and no room");
+        __CPROVER_assert(cfg->srv.client_crls == NULL && cfg->srv.client_crl_count == 0 &&
+                             cfg->srv.client_crl_scope == CH_CRL_SCOPE_NONE,
+                         "config: a server that asks nothing sets no CRL and no scope");
         return;
+    }
+    if (cfg->srv.client_crl_scope == CH_CRL_SCOPE_NONE) {
+        __CPROVER_assert(cfg->srv.client_crls == NULL && cfg->srv.client_crl_count == 0,
+                         "config: no CRL without a scope");
+    } else {
+        __CPROVER_assert(cfg->srv.client_crl_scope == CH_CRL_SCOPE_LEAF ||
+                             cfg->srv.client_crl_scope == CH_CRL_SCOPE_CHAIN,
+                         "config: one of the two scopes");
+        __CPROVER_assert(cfg->srv.client_crls != NULL && cfg->srv.client_crl_count >= 1 &&
+                             crls_ok_calls == 1 && crls_ok_answer == 1,
+                         "config: a scope beside CRLs that the reader takes");
     }
     __CPROVER_assert(cfg->srv.client_auth == CH_CLIENT_AUTH_OPTIONAL ||
                          cfg->srv.client_auth == CH_CLIENT_AUTH_REQUIRED,
@@ -358,6 +424,10 @@ static void prove_certificate(void) {
     if (presented) {
         __CPROVER_assert(walk_calls == 1 && walk_rc == CH_OK,
                          "certificate: presented only after the walk accepted");
+        __CPROVER_assert(session.cfg.srv.client_crl_scope == CH_CRL_SCOPE_NONE
+                             ? crl_check_calls == 0
+                             : crl_check_calls == 1 && crl_check_rc == CH_OK,
+                         "certificate: under a scope, presented only after the CRLs passed it");
         __CPROVER_assert(session.client_anchor_index == walk_anchor,
                          "certificate: the session holds the walk's anchor");
         __CPROVER_assert(keep_calls == (session.cfg.peer_chain != NULL ? 1U : 0U) &&

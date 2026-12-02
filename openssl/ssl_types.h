@@ -100,6 +100,9 @@ struct ssl_ctx_st {
     // then starts (openssl/x509_vfy.h).
     X509_STORE store;
     int store_refused;
+    // The X509_V_FLAG_CRL_CHECK and X509_V_FLAG_CRL_CHECK_ALL bits
+    // X509_STORE_set_flags set (openssl/x509_vfy.h).
+    unsigned long crl_flags;
     // SSL_CTX_set_info_callback's callback, or NULL.
     void (*info_callback)(const SSL *ssl, int type, int val);
     // SSL_CTX_set_default_passwd_cb's callback and its argument, which

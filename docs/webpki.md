@@ -927,11 +927,15 @@ that build; the commit that makes the change carries both.
 
 Read this list as part of the profile, not as a list of future work.
 
-- **No revocation.** No CRL, no OCSP, no OCSP stapling. A stolen server key
-  authenticates until its certificate expires. Short certificate lifetimes
-  are the whole mitigation, and the CA/Browser Forum is shortening them:
-  ballot SC-081 takes the maximum to 200 days in March 2026, 100 days in
-  March 2027 and 47 days in March 2029.
+- **No revocation of a server's certificate.** A client reads no CRL, no
+  OCSP and no OCSP stapling. A stolen server key authenticates until its
+  certificate expires. Short certificate lifetimes are the whole
+  mitigation, and the CA/Browser Forum is shortening them: ballot SC-081
+  takes the maximum to 200 days in March 2026, 100 days in March 2027 and
+  47 days in March 2029. A server checks the chain its client presents
+  against the CRLs its caller gives it, and fetches none
+  (docs/decisions.md 262): the complete CRLs of one CA, with no critical
+  extension, as `ch_srv_cfg.client_crls` states.
 - **No Certificate Transparency.** SCTs are not read. The consequence differs
   from revocation's: mis-issuance by any anchor in the array is undetectable
   to this client, and CT is the only ecosystem control that would catch it.

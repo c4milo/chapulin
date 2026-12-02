@@ -71,6 +71,24 @@
 #define CH_CLIENT_AUTH_OPTIONAL 1
 #define CH_CLIENT_AUTH_REQUIRED 2
 
+#ifdef CH_TRUST_WEBPKI
+// Which certificates of a client's path a server checks against its CRLs
+// (ch_srv_cfg.client_crl_scope, docs/decisions.md 262): the leaf alone, or
+// each certificate below the anchor. CH_CRL_SCOPE_NONE, which is 0, keeps
+// a server that checks none.
+#define CH_CRL_SCOPE_NONE 0
+#define CH_CRL_SCOPE_LEAF 1
+#define CH_CRL_SCOPE_CHAIN 2
+
+// One certificate revocation list, the DER CertificateList of RFC 5280
+// §5.1 as the program read it: len bytes at der. ch_crls_from_pem decodes
+// the X509 CRL blocks of a PEM file into an array of them (pem_files.h).
+typedef struct {
+    const uint8_t *der;
+    size_t len;
+} ch_crl;
+#endif
+
 // The lengths of the two keys ch_srv_cfg points at, cookie_key and
 // ticket_key. They are defined here, in the header the caller includes,
 // because the caller sizes its key storage by them. srv_cookie.h and
@@ -313,6 +331,28 @@ typedef struct {
     uint8_t client_auth;
     const ch_trust_anchor *client_anchors;
     size_t client_anchor_count;
+
+    // The certificate revocation lists a server that asks checks its
+    // client's path against: client_crl_count of them, and the scope,
+    // one of the CH_CRL_SCOPE_ values above (docs/decisions.md 262). A
+    // CRL applies to a certificate when its issuer is the certificate's
+    // issuer, its signature verifies under that issuer's key, and the
+    // session's clock lies between its thisUpdate and its nextUpdate. Each
+    // certificate the scope names needs one CRL that applies, and the
+    // handshake ends with certificate_unknown for one that has none and
+    // with certificate_revoked for one a CRL that applies lists. chapulin
+    // reads no file and fetches no CRL: replace the array when a new CRL
+    // arrives.
+    //
+    // Every init call returns CH_EINVAL for CRLs or a scope beside
+    // CH_CLIENT_AUTH_NONE, CRLs with no scope, a scope with no CRL, a
+    // scope that is none of the three, and a CRL that is NULL or that the
+    // reader refuses: one that is not RFC 5280's DER, carries a critical
+    // extension or no nextUpdate, or passes 65,535 bytes after its outer
+    // header (webpki_crl.h).
+    const ch_crl *client_crls;
+    size_t client_crl_count;
+    uint8_t client_crl_scope;
 #endif
 
     // The clock the tickets are dated by is ch_cfg.now_seconds (cfg.h),

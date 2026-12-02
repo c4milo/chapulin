@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/webpki_crl_check.c
+catches: webpki_crl_test
+reason: CH_CRL_SCOPE_CHAIN checks the leaf alone. A revoked intermediate then
+  certifies clients.
+
+--- old
+    size_t checked = trust->scope == CH_CRL_SCOPE_LEAF ? 1 : path->path_entries;
+--- new
+    size_t checked = 1;

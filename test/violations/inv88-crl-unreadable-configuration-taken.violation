@@ -1,0 +1,11 @@
+invariant: INV-88
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: An init call takes a CRL that the reader refuses. The handshake then
+  finds no CRL that applies, and refuses every client with
+  certificate_unknown, where the caller's mistake belongs at init.
+
+--- old
+           webpki_crls_ok(srv->client_crls, srv->client_crl_count);
+--- new
+           (webpki_crls_ok(srv->client_crls, srv->client_crl_count) || 1);

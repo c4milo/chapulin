@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client whose store sets X509_V_FLAG_CRL_CHECK connects. chapulin's
+  client reads no revocation list, so the program's check is never made.
+
+--- old
+    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) != 0) {
+        return failure_refuse(s, ERR_R_UNSUPPORTED,
+--- new
+    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) == 7) {
+        return failure_refuse(s, ERR_R_UNSUPPORTED,

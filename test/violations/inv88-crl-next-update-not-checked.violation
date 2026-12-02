@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/webpki_crl_check.c
+catches: webpki_crl_test
+reason: A CRL applies after its nextUpdate. An old CRL that predates a
+  revocation then keeps a revoked client connecting.
+
+--- old
+           now <= crl->next_update &&
+--- new
+           now <= crl->next_update + 1000000 &&

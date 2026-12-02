@@ -21,6 +21,10 @@ typedef struct {
     ch_trust_anchor *anchors; // what ch_cfg.anchors takes
     size_t count;             // what ch_cfg.anchor_count takes
     root_block *blocks;
+    // The certificate revocation lists of the same files, which a server
+    // checks its clients' chains against (docs/decisions.md 262).
+    ch_crl *crls;     // what ch_srv_cfg.client_crls takes
+    size_t crl_count; // what ch_srv_cfg.client_crl_count takes
 } trust_roots;
 
 // Each adds the certificates of its source to roots and returns 1.
@@ -28,7 +32,10 @@ typedef struct {
 // none. A certificate whose subject and key roots already holds adds
 // nothing.
 //  - _file: one PEM bundle, which ch_anchors_from_pem takes or refuses
-//    whole.
+//    whole, or one file of certificate revocation lists, which
+//    ch_crls_from_pem takes or refuses whole. OpenSSL's file lookup
+//    reads both kinds of block, and a file of one kind is what chapulin
+//    reads.
 //  - _directory: every regular file of the directory that is such a
 //    bundle. A file that is not is skipped.
 //  - _defaults: the file SSL_CERT_FILE names and the directory

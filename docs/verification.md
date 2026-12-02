@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-152 of the 201 C sources in the tree root are compiled into a
+154 of the 203 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3418,15 +3418,18 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   memory safe and free of UB over any message, any configuration and
   any verdict of the calls they make. Also:
   - `srv_client_auth_config_ok` takes a server that asks for nothing
-    only with no anchor and no room, and a server that asks only under
-    one of the two modes, with an anchor, and with no room or one of
-    `cfg.buf_len` bytes or more;
+    only with no anchor, no room, no CRL and no scope, and a server that
+    asks only under one of the two modes, with an anchor, and with no
+    room or one of `cfg.buf_len` bytes or more. It takes CRLs only beside
+    a scope, and a scope only beside CRLs that `webpki_crls_ok` takes
+    (docs/decisions.md 262);
   - `srv_send_certificate_request` sends and hashes nothing in a
     handshake that does not ask, and in one that asks it hashes the
     request once, whole, before it sends it once;
   - `srv_read_client_certificate` answers `*presented` 1 only after the
-    walk accepted the list, and 0 only for an empty list where no
-    certificate is required. It adds the message to the transcript once
+    walk accepted the list, and under a scope only after
+    `webpki_check_client_crls` passed the path that the walk accepted. It
+    answers 0 only for an empty list where no certificate is required. It adds the message to the transcript once
     on `CH_OK` and never on an error, and an error leaves `*presented`
     and records no client;
   - the walk's path goes to the room the caller gave, and a client with
@@ -3436,15 +3439,18 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     then records the client and adds the message to the transcript;
   - `ch_client_auth` answers `CH_OK` for a connected session that
     recorded a client and for no other, and a refusal writes nothing.
-- **Bound:** messages ≤ 24 B, 2 anchors, and the SHA-256 transcript.
+- **Bound:** messages ≤ 24 B, 2 anchors, 2 CRLs and the SHA-256
+  transcript.
 - **Not proved:** that a chain or a signature is valid. `hsr_next_msg`,
-  `hsr_transcript_hash`, `webpki_verify_client_chain`,
+  `hsr_transcript_hash`, `webpki_verify_client_chain`, `webpki_crls_ok`,
+  `webpki_check_client_crls`,
   `peer_chain_keep`, `peer_chain_keep_none`,
   `hsp_parse_certificate_verify`, the three `handshake_auth.h` calls,
   `srv_build_certificate_request`, `srv_out_sealed` and the transcript's
   `sha256_update` are contract stubs. [webpki_client_chain](#webpki_client_chain),
   [peer_chain](#peer_chain), [certverify_webpki](#certverify_webpki)
-  and [srv_message](#srv_message) prove what the stubs state.
+  [srv_message](#srv_message), [webpki_crl](#webpki_crl) and
+  [webpki_crl_check](#webpki_crl_check) prove what the stubs state.
   `bin/srv_client_auth_test` and `test/e2e.sh` run whole handshakes.
 
 #### srv_parser_frozen
@@ -4563,13 +4569,15 @@ harness proves.
 #### pem_files
 
 - **Harnesses:** `pem_files` (fast), `pem_files_host` (fast)
-- **Proves:** the three calls stay safe and honor their contracts over
+- **Proves:** the calls stay safe and honor their contracts over
   any input and any rooms the caller gives. Every reader below them is
   stubbed to its proven contract, and `p256_ecdh_keygen` to its header's.
   - A chain's certificates lie back to back inside the caller's DER room,
     1 to `chain_max` of them, and each one's outer fields were read.
   - A bundle's Names and keys lie inside the caller's DER room, 1 to
     `anchor_max` of them.
+  - A file's CRLs lie inside the caller's DER room, 1 to `crl_max` of
+    them, and `webpki_crl_read` took each one ([webpki_crl](#webpki_crl)).
   - A key is accepted only under a `cpu` value the object takes. Its
     point is the one `p256_ecdh_keygen` wrote,
     under the multiply answer that `cpu` gives, and the leaf was asked
@@ -4850,6 +4858,59 @@ harness proves.
 - **Not proved:** the stubbed `webpki_read_extensions` contract past
   `webpki_ext_walk`'s bound, the only bound it is proven at; see
   [The extension walk over a full-size extensions field](#the-extension-walk-over-a-full-size-extensions-field).
+
+#### webpki_crl
+
+- **Harness:** `webpki_crl` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** the reader of a certificate revocation list
+  (`webpki_crl.c`, docs/decisions.md 262, INV-88) is memory safe and free
+  of UB over any bytes and any answer of the DER primitives it calls.
+  Also:
+  - `webpki_crl_read` answers 1 only with the TBSCertList and the
+    signature inside the input, the issuer Name and revokedCertificates
+    inside the TBSCertList, revokedCertificates NULL exactly when it is
+    empty, an issuer of 2 bytes or more, a signature of 1 byte or more,
+    both dates in the packed range, and an algorithm the walk takes;
+  - `webpki_crl_lists`, over a CRL the reader filled and any serial
+    number of up to 3 bytes, reads inside the CRL and answers 0 or 1;
+  - `webpki_crls_ok` refuses an entry with no bytes.
+- **Bound:** inputs of up to 96 bytes, which hold a CRL with one entry,
+  and serial numbers of up to 3 bytes.
+- **Not proved:** the DER's grammar. `x509_read_header`, `x509_skip`,
+  `x509_read_exact`, `x509_read_bitstring` and `x509_read_extension` are
+  contract stubs that consume any count of bytes their real bodies could,
+  and [x509der](#x509der) proves them. `webpki_read_sigalg` and
+  `webpki_read_time` are the stubs of [webpki_cert](#webpki_cert). With
+  `x509_der.c` real, the formula passed 13 GB at 96 bytes and gave no
+  verdict. `bin/webpki_crl_test` runs the reader over CRLs that OpenSSL
+  signed, each breaking one rule.
+
+#### webpki_crl_check
+
+- **Harness:** `webpki_crl_check` (fast)
+- **Build:** a server role beside `TRUST=webpki`.
+- **Proves:** the check of a client's path against the server's CRLs
+  (`webpki_crl_check.c`, docs/decisions.md 262, INV-88) is memory safe and
+  free of UB over any certificate list, either scope, any anchors and any
+  clock. Also:
+  - `CH_OK` leaves the alert as it was, and comes only after each
+    checked certificate had a CRL that did not list it: the leaf under
+    `CH_CRL_SCOPE_LEAF`, and each certificate of the path under
+    `CH_CRL_SCOPE_CHAIN`;
+  - a CRL is asked about a serial number only after its signature
+    verified;
+  - a CRL that lists a checked certificate ends the check with
+    `CH_EAUTH` and certificate_revoked.
+- **Bound:** lists of up to 48 bytes, paths of 1 or 2 certificates, and
+  1 or 2 CRLs.
+- **Not proved:** that a CRL lists a serial number, or that its
+  signature is valid. `webpki_crl_read`, `webpki_crl_lists`,
+  `webpki_read_entry`, `webpki_parse_certificate`, `webpki_read_spki`,
+  `webpki_verify_signed` and `webpki_pack_seconds` are contract stubs, and
+  the DER primitives are real. [webpki_crl](#webpki_crl) proves the
+  reader. `bin/webpki_crl_test` checks the r2 chain against CRLs that
+  OpenSSL signed, and `bin/srv_client_auth_test` runs whole handshakes.
 
 #### webpki_cert_key
 

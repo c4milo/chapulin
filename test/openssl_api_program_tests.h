@@ -32,51 +32,6 @@ static void test_store_loads_roots(void) {
     free_pair(&pair);
 }
 
-// A certificate revocation list does not load, as PostgreSQL's server
-// loads one.
-static void test_store_takes_no_revocation_list(void) {
-    SSL_CTX *ctx = new_server_ctx("chain.pem", "key.pem");
-    X509_STORE *store = SSL_CTX_get_cert_store(ctx);
-    CHECK(X509_STORE_load_locations(store, fixture("revocation_list.pem"), NULL) == 0);
-    CHECK(ERR_peek_error() != 0);
-    ERR_clear_error();
-    SSL_CTX_free(ctx);
-}
-
-// The flags that ask for a revocation check are refused. The context
-// remembers it, so a program that reads no result gets no connection:
-// each side fails before it sends a byte.
-static void test_store_flags_refused(void) {
-    test_pair pair = {0};
-    int client_result = 0;
-    int server_result = 0;
-    pair.client_ctx = new_client_ctx("root.pem");
-    pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
-    X509_STORE *store = SSL_CTX_get_cert_store(pair.server_ctx);
-    CHECK(X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL) == 0);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_UNSUPPORTED);
-    ERR_clear_error();
-    join_pair(&pair, 0);
-    CHECK(!handshake_pair(&pair, &client_result, &server_result));
-    CHECK(server_result == -1 && SSL_get_error(pair.server, server_result) == SSL_ERROR_SSL);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_INVALID_CONFIG);
-    CHECK(BIO_ctrl_pending(SSL_get_rbio(pair.client)) == 0);
-    ERR_clear_error();
-    free_pair(&pair);
-
-    pair.client_ctx = new_client_ctx("root.pem");
-    pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
-    CHECK(X509_STORE_set_flags(SSL_CTX_get_cert_store(pair.client_ctx), X509_V_FLAG_CRL_CHECK) ==
-          0);
-    ERR_clear_error();
-    join_pair(&pair, 0);
-    CHECK(SSL_connect(pair.client) == -1);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_INVALID_CONFIG);
-    CHECK(BIO_ctrl_pending(SSL_get_rbio(pair.server)) == 0);
-    ERR_clear_error();
-    free_pair(&pair);
-}
-
 // What the info callback heard, in order.
 #define INFO_EVENTS_MAX 16
 typedef struct {
@@ -303,8 +258,6 @@ static void test_bio_printf(void) {
 
 static void run_program_tests(void) {
     test_store_loads_roots();
-    test_store_takes_no_revocation_list();
-    test_store_flags_refused();
     test_info_callback();
     test_info_callback_alerts();
     test_app_data();

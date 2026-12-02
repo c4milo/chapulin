@@ -93,6 +93,26 @@ ALLOWED = {
         "next certificates or unwritten room on purpose. The count bounds "
         "the index, and a framing failure returns CH_EINVAL"
     ),
+    ("webpki_crl.c", "webpki_crl_lists", "entry"): (
+        "it reads the serial number alone of an entry that webpki_crl_read "
+        "framed exactly before: entry_ok read the serial number, the date "
+        "and the extensions of each entry to its end. The date and the "
+        "extensions stay unread here on purpose, because no lookup needs "
+        "them"
+    ),
+    ("webpki_crl_check.c", "certificate_serial", "r"): (
+        "it reads a certificate that webpki_parse_certificate parsed whole "
+        "as far as its serialNumber, which the walk read as minimal "
+        "(x509_read_serial). The fields after it stay unread on purpose, "
+        "because the lookup needs the serial number alone"
+    ),
+    ("webpki_crl_check.c", "webpki_check_client_crls", "r"): (
+        "it reads back the first path_entries entries of a list that "
+        "webpki_verify_client_chain accepted, and read_entries (WALKED "
+        "below) framed that list to its end first. The entries after the "
+        "path stay unread on purpose, because the walk verified none of "
+        "them (webpki_crl.h)"
+    ),
     ("x509_fields.c", "ch_x509_name_next", "r"): (
         "it takes the first item off a list that is the caller's, and it "
         "writes what is left, rb_left(&r) bytes, back to *rest for the "
@@ -186,6 +206,13 @@ WALKED = {
         "entry 0 before the loop and every later entry inside it, and keeps "
         "none past the leaf, which is why no count bounds the loop "
         "(docs/decisions.md 65)"
+    ),
+    ("webpki_crl.c", "webpki_crl_lists", "list"): (
+        "the loop runs while rb_left(&list) > 0 and every framing failure "
+        "returns 0. It has no length of its own to compare: webpki_crl_read "
+        "framed the list to its end first (read_revoked). A match returns 1 "
+        "from inside the loop on purpose, because the match is the whole "
+        "answer"
     ),
     ("srv_parser.c", "srv_ext_duplicate", "r"): (
         "the loop runs while rb_left(&r) > 0 and every framing failure "

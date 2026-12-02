@@ -21827,3 +21827,65 @@ does nothing more.
       the other groups a client listed beside it.
     - **Nine words of 58 bits.** Each product needs a 64-bit multiply, which the
       decomposition and a 32-bit core lack, and a second representation beside the first.
+
+262. **A server checks its clients' chains against the CRLs its caller gives it.** PostgreSQL's
+     server loads certificate revocation lists from `ssl_crl_file` and `ssl_crl_dir`, and sets
+     `X509_V_FLAG_CRL_CHECK` and `X509_V_FLAG_CRL_CHECK_ALL`. `docs/webpki.md` said "No
+     revocation", and INV-82 kept the OpenSSL API from taking a CRL it would not check, so such
+     a server did not start (entry 256). Camilo ruled on 2026-12-02 that a server checks the
+     chain a client presents against CRLs its caller supplies, and that a client keeps
+     `docs/webpki.md`'s rule. The rules below are chapulin's, and PostgreSQL shaped only the
+     need.
+
+    - **Where.** A server role in a `TRUST=webpki` object, for the chain a client presents
+      (entry 257). The CRLs are DER, as the program read them, and chapulin reads no file and
+      fetches no CRL: the caller replaces its array when a new CRL arrives. A client that
+      checks a server keeps no revocation check. A web client has no CRL to give, and a
+      server that certifies clients usually runs its own CA, whose CRLs its operator holds.
+    - **The configuration.** `ch_srv_cfg.client_crls` is an array of `ch_crl`, a pointer and
+      a length, with `client_crl_count` entries. `client_crl_scope` is `CH_CRL_SCOPE_LEAF`,
+      which checks the client's leaf, or `CH_CRL_SCOPE_CHAIN`, which checks each certificate
+      of its path below the anchor. Every init call refuses CRLs on a server that asks for no
+      certificate, a scope with no CRL, CRLs with no scope, and a CRL that the reader refuses.
+      `ch_crls_from_pem` decodes a file of `X509 CRL` blocks into the array. An object with a
+      server role and `TRUST=webpki` exports it, and every block must be a CRL that the reader
+      takes.
+    - **The CRL that applies to a certificate (RFC 5280 §6.3.3).** Its issuer is the
+      certificate's issuer, byte for byte, as the walk compares names, and its signature
+      verifies under the key of that issuer: the next certificate of the path, or the anchor
+      that ended the walk. The signature is one of the four algorithms the walk takes, and the
+      TBSCertList names the same one (§5.1.2.2). Its version is 1, or 2 when it carries
+      extensions (§5.1.2.1). thisUpdate is at or before the session's instant, and
+      nextUpdate is present and at or after it (§5.1.2.4 and §5.1.2.5). RFC 5280 leaves a
+      CRL with no nextUpdate unspecified, and chapulin does not use one.
+    - **Extensions (RFC 5280 §5.2 and §5.3).** A CRL with a critical extension, or a critical
+      entry extension, is not used: chapulin processes none of them. That leaves out delta
+      CRLs, whose deltaCRLIndicator is critical, CRLs with an issuing distribution point,
+      which is critical, and indirect CRLs, whose certificateIssuer entry extension is
+      critical. §5 requires no conforming application to process the three. A non-critical
+      extension is read past.
+    - **The verdict.** Each certificate the scope names needs at least one CRL that applies.
+      A certificate with none ends the handshake with certificate_unknown (RFC 9846 §6.2).
+      A certificate whose serial number one CRL that applies lists ends it with
+      certificate_revoked, whatever reasonCode the entry carries. certificateHold counts as
+      revoked, as §5.3.1 lets a CRL carry it, and removeFromCRL appears only in a delta CRL.
+    - **Bounds.** A CRL holds at most 65,535 bytes after its outer header, because the DER
+      reader takes two length bytes at most. That is about 1,200 entries of 20-byte serial
+      numbers. A larger CRL is refused at init. Each handshake verifies one signature for each
+      CRL whose issuer matches a checked certificate, and compares each entry's serial number
+      once. The array has no cap of chapulin's: the caller sizes it.
+    - **Files.** `webpki_crl.c` reads a CRL and looks up a serial number, and
+      `webpki_crl_check.c` walks the client's path. `srv_client_auth.c` calls the check after
+      the walk accepted the chain, and before the client's CertificateVerify is read. Two
+      CBMC harnesses prove them, each over contract stubs of the other's calls
+      (docs/verification.md), and INV-88 states the rule.
+    - **The OpenSSL API.** `X509_STORE_load_locations` and `SSL_CTX_load_verify_locations`
+      take a file of `X509 CRL` blocks, and a directory of such files, through
+      `ch_crls_from_pem`. A file that mixes certificates and CRLs is refused, because chapulin
+      reads a file of one kind of block. `X509_STORE_set_flags` takes
+      `X509_V_FLAG_CRL_CHECK`, which checks the leaf, and `X509_V_FLAG_CRL_CHECK_ALL` beside
+      it, which checks the path, as OpenSSL reads the two. A server that asks for a
+      certificate gives the lists to `ch_srv_cfg`. A client whose context sets
+      `X509_V_FLAG_CRL_CHECK`, and a server that sets it with no list, fail before they send a
+      byte (INV-82). A refusal reads as OpenSSL reports it: certificate_revoked as
+      `X509_V_ERR_CERT_REVOKED`, and certificate_unknown as `X509_V_ERR_UNABLE_TO_GET_CRL`.
