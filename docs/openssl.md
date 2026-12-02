@@ -119,7 +119,8 @@ header states its calls' contracts. By group:
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
-| Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
+| A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print` |
+| Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
@@ -178,7 +179,12 @@ an error that names the setting.
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
 | `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
 | `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
-| `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
+| `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 94. |
+| `OBJ_txt2nid` of a name or numbers the layer has no object for | The number | `NID_undef` |
+| `X509V3_EXT_print` of an extension other than subjectAltName, basicConstraints, keyUsage and extendedKeyUsage | Writes its text | Returns 0 with `ERR_R_UNSUPPORTED` queued for one OpenSSL writes, and treats one the layer has no row for as OpenSSL treats one it knows no printer for ("A certificate's extensions" below) |
+| `X509V3_EXT_print` of a directoryName, an otherName or a registeredID, or of a purpose the layer has no name for | Writes them | Returns 0 with `ERR_R_UNSUPPORTED` queued, and writes nothing |
+| `X509V3_EXT_print` of a value that is not DER, such as a keyUsage whose last bit is 0 | Writes what it reads | Returns 0 with `ERR_R_UNSUPPORTED` queued. chapulin's readers take DER alone. |
+| A certificate whose list of extensions is not DER | Reads it | The layer holds no such certificate: loading one as a server's own fails |
 | `PEM_read_bio_DHparams` and `PEM_read_DHparams` | Read a `DH PARAMETERS` or an `X9.42 DH PARAMETERS` block, and decode its numbers | Read a `DH PARAMETERS` block alone and keep nothing of it ("DH parameters" below) |
 | `DH_check` | Tests the parameters | Returns 0: the layer calls no parameters good |
 | `SSL_CTX_set1_groups_list` on a server | Since 3.5, the list's order is the server's preference, and `*`, `-`, `/` and `DEFAULT` mark key shares, removals, tuples and the default list | The list makes the server's set smaller and orders nothing ("Groups" below). The marks are refused. |
@@ -316,12 +322,12 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 | --- | --- | --- |
 | `SSL_CTX_new` | 1 | 3,120 |
 | A root file | 4 | 1,302: the file, its DER and its entries |
-| A chain file of one P-256 certificate | 7 | 6,373: the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 986 for the server's own certificate with its two names and its serial number |
+| A chain file of one P-256 certificate | 7 | 6,679: the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,292 for the server's own certificate with its extensions, its two names and its serial number |
 | Its key file | 1 | 242: the file, which the call frees |
 | `SSL_new` | 1 | 42,230: the session, a 17 KiB input and a 17 KiB output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
-| The server's certificates, for one of 510 bytes | 7 | 1,074: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 750 for the certificate and its fields, 80 and 136 for its two names, and 20 for its serial number |
+| The server's certificates, for one of 510 bytes | 7 | 1,380: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,056 for the certificate with its fields and its extensions, 80 and 136 for its two names, and 20 for its serial number |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | `SSL_get1_session` | 1 | 464: one ticket |
@@ -573,6 +579,37 @@ the stack lives past its `X509`. libpq and curl match a host name against these 
   not among them: chapulin holds a root's name and key and no certificate of it.
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
+
+## A certificate's extensions
+
+PostgreSQL's `sslinfo` extension lists a client certificate's extensions with
+`X509_get_ext_count` and `X509_get_ext`, and writes each value with `X509V3_EXT_print`. The
+layer holds these calls by Camilo's ruling of 2026-12-02. Each certificate holds its extensions
+in its own block, so no call allocates.
+
+- **The list** is the certificate's, in its order: each extension's identifier, whose number
+  `OBJ_obj2nid` gives, and its critical flag. chapulin's reader takes the list whole or not at
+  all, so a certificate whose list is not DER is no certificate the layer holds.
+- **`X509V3_EXT_print`** writes OpenSSL's text of four extensions, behind the indent: a
+  subjectAltName's DNS names, email addresses, URIs and IP addresses, basicConstraints with its
+  pathLenConstraint, keyUsage's bits by OpenSSL's names, and extendedKeyUsage's purposes by
+  their long names. chapulin's readers give each value (decision 259), and the layer reads no
+  byte of the certificate. The tests hold each text to what OpenSSL 3.6.5 writes for the same
+  extension.
+- **Where OpenSSL writes nothing**, as for a keyUsage with no bit, an empty extendedKeyUsage or
+  a DNS name with a byte of 0, the call returns 0 and writes nothing.
+- **Where OpenSSL writes a text the layer does not**, as for a subjectKeyIdentifier, a
+  directoryName, a purpose the layer has no name for or a pathLenConstraint of 2^64 or more,
+  the call returns 0 with `ERR_R_UNSUPPORTED` queued and writes nothing. `sslinfo` then raises
+  its error for the certificate. Most certificates carry a key identifier, so `sslinfo`'s
+  `ssl_extension_info()` reads few of them yet.
+- **An extension OpenSSL knows no printer for** follows the flag, as in OpenSSL: 0 under
+  `X509V3_EXT_DEFAULT`, `<Not Supported>` under `X509V3_EXT_ERROR_UNKNOWN`, and a refusal for
+  the two flags that dump its bytes. The layer reads an extension whose identifier it has no
+  row for as such an extension.
+- **`OBJ_txt2nid`** takes a short or a long name with its case, or an identifier's numbers,
+  separated by dots or spaces, as OpenSSL reads them. Its answer is a number of the layer's
+  table, which holds the purposes of extendedKeyUsage too.
 
 ## Groups
 

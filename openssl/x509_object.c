@@ -11,8 +11,23 @@
 
 #include "error_queue.h"
 
+// Where an X509's extensions start in its block: after its bytes, at
+// their alignment.
+static size_t extensions_offset(size_t der_len) {
+    size_t end = sizeof(X509) + der_len;
+    size_t align = _Alignof(X509_EXTENSION);
+    return (end + align - 1) / align * align;
+}
+
 X509 *x509_from_der(const uint8_t *der, size_t der_len) {
-    X509 *x = OPENSSL_zalloc(sizeof *x + der_len);
+    int count = x509_extensions_count(der, der_len);
+    if (count < 0) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
+                 "chapulin's readers do not take these bytes as one certificate");
+        return NULL;
+    }
+    size_t offset = extensions_offset(der_len);
+    X509 *x = OPENSSL_zalloc(offset + (size_t)count * sizeof(X509_EXTENSION));
     if (x == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
@@ -21,13 +36,16 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     x->der_len = der_len;
     memcpy(x->der, der, der_len);
     // The fields are ranges of the X509's own copy, so they live as long
-    // as it does.
+    // as it does. x509_extensions_count read the same bytes.
     if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
                  "chapulin's readers do not take these bytes as one certificate");
         X509_free(x);
         return NULL;
     }
+    x->extension_count = count;
+    x->extensions = (X509_EXTENSION *)((uint8_t *)x + offset);
+    x509_extensions_fill(x);
     x->subject = x509_name_read(&x->fields.subject);
     x->issuer = x509_name_read(&x->fields.issuer);
     if (x->subject == NULL || x->issuer == NULL || !x509_serial_read(x)) {

@@ -5534,7 +5534,10 @@ last `ROLE=server` stub, as the entry said it would.
   refuses a class of objects the layer never makes, whose callbacks would
   never run, and a class's 32nd index. An object keeps a program's
   pointers at indexes 0 to 31 and refuses any other, and runs its class's
-  callbacks when it is made and when it is freed. A call that OpenSSL marks deprecated
+  callbacks when it is made and when it is freed. `X509V3_EXT_print`
+  writes the text OpenSSL writes for an extension, or nothing: where the
+  layer does not write OpenSSL's text, it returns 0 with an error
+  queued, and it writes nothing of a value that does not print. A call that OpenSSL marks deprecated
   carries the mark at the levels OpenSSL gives it. The library
   exports the calls of `openssl/calls_api3.txt` or
   `openssl/calls_api4.txt` and no other name.
@@ -5555,7 +5558,9 @@ last `ROLE=server` stub, as the entry said it would.
   and `start_server` gives it to chapulin's `ch_srv_cfg.groups`.
   `openssl/ex_data.c` keeps the registry of indexes and each object's
   pointers, and `SSL_new`, `SSL_free`, `SSL_CTX_new`, `SSL_CTX_free` and
-  `run_callback` in `openssl/ssl_verify.c` run the callbacks. The Makefile's library rule keeps the listed names
+  `run_callback` in `openssl/ssl_verify.c` run the callbacks.
+  `openssl/x509_extension_text.c` runs each printer once with no BIO to
+  check that the value prints, then once to write. The Makefile's library rule keeps the listed names
   global and makes every other symbol local, and writes the same object
   to `libcrypto.a`.
 - **Check.** *convention + test.* `make check` runs
@@ -5575,7 +5580,8 @@ last `ROLE=server` stub, as the entry said it would.
   parameters, over blocks that OpenSSL wrote,
   `test/openssl_api_groups_tests.h` those of a group list,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
-  and
+  `test/openssl_api_extension_tests.h` those of a certificate's
+  extensions, against the texts OpenSSL 3.6.5 writes, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
@@ -5600,7 +5606,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 144 files
+  program's bytes. Each of the 168 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5618,11 +5624,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-client-group-list-taken`,
   `inv82-openssl-api-ex-data-freed-index-runs`,
   `inv82-openssl-api-verify-context-ssl-missing`,
+  `inv82-openssl-api-text-written-before-it-is-checked`,
+  `inv82-openssl-api-unwritten-text-read-as-unknown`,
   `inv82-openssl-api-two-host-names-accepted`,
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 143.
+  `test/openssl-api-check.sh` catches 167.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

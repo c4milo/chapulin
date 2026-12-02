@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: A negative indent writes no space, where OpenSSL writes its absolute
+  value.
+
+--- old
+        left = indent == INT_MIN ? INT_MAX : -indent;
+--- new
+        left = 0;

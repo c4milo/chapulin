@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_extension_text.c
+catches: test/openssl-api-check.sh
+reason: A DNS name with a byte of 0 prints, and a program reads a shorter name
+  than the certificate holds.
+
+--- old
+    if (name->value.len != 0 && memchr(name->value.bytes, 0, name->value.len) != NULL) {
+        return NO_VALUE;
+    }
+--- new

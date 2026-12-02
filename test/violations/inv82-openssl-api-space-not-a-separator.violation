@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/objects.c
+catches: test/openssl-api-check.sh
+reason: OBJ_txt2nid refuses numbers separated by spaces, which OpenSSL reads.
+
+--- old
+    return c == '.' || c == ' ';
+--- new
+    return c == '.';

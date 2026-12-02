@@ -129,6 +129,7 @@ OBJ_find_sigid_algs
 OBJ_nid2ln
 OBJ_nid2sn
 OBJ_obj2nid
+OBJ_txt2nid
 OPENSSL_cleanse
 OPENSSL_cleanup
 OPENSSL_init_crypto
@@ -272,6 +273,9 @@ SSL_write_ex
 TLS_client_method
 TLS_method
 TLS_server_method
+X509V3_EXT_print
+X509_EXTENSION_get_critical
+X509_EXTENSION_get_object
 X509_NAME_ENTRY_get_data
 X509_NAME_ENTRY_get_object
 X509_NAME_entry_count
@@ -292,6 +296,8 @@ X509_STORE_set_ex_data
 X509_STORE_set_flags
 X509_digest
 X509_free
+X509_get_ext
+X509_get_ext_count
 X509_get_ext_d2i
 X509_get_issuer_name
 X509_get_serialNumber

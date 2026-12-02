@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/objects.c
+catches: test/openssl-api-check.sh
+reason: OBJ_txt2nid takes a second arc of 40 or more under a first arc of 0 or
+  1, so 1.45.29.17 names subjectAltName.
+
+--- old
+    if (!arc_read(&at, &second) || first > 2 || (first < 2 && second >= 40) ||
+--- new
+    if (!arc_read(&at, &second) || first > 2 ||

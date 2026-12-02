@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: A certificate whose list of extensions chapulin's reader refuses part
+  of loads, and its list stops at the first extension the reader refuses.
+
+--- old
+    return got == 0 ? count : -1;
+--- new
+    return count;

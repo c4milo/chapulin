@@ -53,9 +53,20 @@ SIGNATURES = [
     "ecdsa_with_SHA1", "ecdsa_with_SHA224", "ecdsa_with_SHA256", "ecdsa_with_SHA384",
     "ecdsa_with_SHA512", "ED25519", "ML_DSA_87",
 ]
+# The KeyPurposeId values OpenSSL names, which X509V3_EXT_print writes by
+# their long names in an extendedKeyUsage: the id-kp arc of RFC 5280
+# section 4.2.1.12, anyExtendedKeyUsage, and Microsoft's and Netscape's.
+PURPOSES = [
+    "server_auth", "client_auth", "code_sign", "email_protect", "ipsecEndSystem", "ipsecTunnel",
+    "ipsecUser", "time_stamp", "OCSP_sign", "dvcs", "ipsec_IKE", "capwapAC", "capwapWTP",
+    "sshClient", "sshServer", "sendRouter", "sendProxiedRouter", "sendOwner", "sendProxiedOwner",
+    "cmcCA", "cmcRA", "cmcArchive", "id_kp_bgpsec_router",
+    "id_kp_BrandIndicatorforMessageIdentification", "cmKGA", "anyExtendedKeyUsage",
+    "ms_code_ind", "ms_code_com", "ms_ctl_sign", "ms_sgc", "ms_efs", "ms_smartcard_login", "ns_sgc",
+]
 DIGESTS = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"]
 KEYS = ["rsaEncryption", "X9_62_id_ecPublicKey"]
-NAMES = ATTRIBUTES + EXTENSIONS + SIGNATURES + DIGESTS + KEYS
+NAMES = ATTRIBUTES + EXTENSIONS + PURPOSES + SIGNATURES + DIGESTS + KEYS
 
 
 def macro_lines(header_text, name):

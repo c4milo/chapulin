@@ -54,6 +54,14 @@ struct X509_name_st {
     X509_NAME_ENTRY entries[];
 };
 
+// One extension of a certificate: its identifier, its critical flag, and
+// the content of its value's OCTET STRING. The bytes lie in its X509's.
+struct X509_extension_st {
+    ASN1_OBJECT object;
+    int critical;
+    ch_x509_range value;
+};
+
 struct x509_st {
     atomic_int references;
     // The ranges of the certificate's fields inside der, which
@@ -64,6 +72,10 @@ struct x509_st {
     // serialNumber as OpenSSL holds an INTEGER (openssl/asn1.h). Its
     // bytes are the X509's own, which X509_free frees.
     ASN1_INTEGER serial;
+    // The certificate's extensions in their order: extension_count of
+    // them, in the X509's own block, after der.
+    int extension_count;
+    X509_EXTENSION *extensions;
     size_t der_len;
     uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
 };
@@ -74,6 +86,15 @@ struct x509_st {
 // ERR_R_UNSUPPORTED for bytes that chapulin's readers do not take as one
 // certificate.
 X509 *x509_from_der(const uint8_t *der, size_t der_len);
+
+// The extensions of the certificate whose der_len bytes are at der: how
+// many it has, or -1 for bytes that chapulin's readers do not take as one
+// certificate whose extensions read whole (x509_extensions.c).
+int x509_extensions_count(const uint8_t *der, size_t der_len);
+
+// Writes x's extensions to x->extensions, x->extension_count of them,
+// which x509_extensions_count counted from x's bytes.
+void x509_extensions_fill(X509 *x);
 
 // Reads x's serial number from x's fields into x->serial, whose bytes it
 // allocates (x509_serial.c). Returns 1, or 0 with an error queued, as

@@ -66,6 +66,31 @@ typedef STACK_OF(GENERAL_NAME) GENERAL_NAMES;
 // NULL. A program frees a stack with GENERAL_NAMES_free, or with
 // sk_GENERAL_NAME_pop_free and GENERAL_NAME_free.
 void GENERAL_NAME_free(GENERAL_NAME *a);
+
+// What X509V3_EXT_print writes for an extension OpenSSL knows no printer
+// for, by the bits of flag under X509V3_EXT_UNKNOWN_MASK.
+#define X509V3_EXT_UNKNOWN_MASK (0xfL << 16)
+#define X509V3_EXT_DEFAULT 0
+#define X509V3_EXT_ERROR_UNKNOWN (1L << 16)
+#define X509V3_EXT_PARSE_UNKNOWN (2L << 16)
+#define X509V3_EXT_DUMP_UNKNOWN (3L << 16)
+
+// Writes an extension's value as OpenSSL writes it, behind indent spaces,
+// and returns 1 (docs/openssl.md, "A certificate's extensions"). The
+// layer writes the text of four extensions: subjectAltName,
+// basicConstraints, keyUsage and extendedKeyUsage. It returns 0 and
+// writes nothing:
+//  - where OpenSSL writes nothing either, as for a keyUsage with no bit or
+//    an empty extendedKeyUsage;
+//  - with ERR_R_UNSUPPORTED queued, for an extension OpenSSL writes and
+//    the layer does not, such as a subjectKeyIdentifier, a directoryName
+//    or a purpose the layer has no name for;
+//  - for an extension OpenSSL knows no printer for, under
+//    X509V3_EXT_DEFAULT. X509V3_EXT_ERROR_UNKNOWN writes
+//    "<Not Supported>" and returns 1, and the two flags that dump its
+//    bytes return 0 with ERR_R_UNSUPPORTED queued.
+int X509V3_EXT_print(BIO *out, CH_OPENSSL_API_CONST X509_EXTENSION *ext, unsigned long flag,
+                     int indent);
 void GENERAL_NAMES_free(GENERAL_NAMES *a);
 
 #ifdef __cplusplus

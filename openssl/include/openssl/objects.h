@@ -22,6 +22,11 @@ const char *OBJ_nid2ln(int n);
 // one the layer has no number for, and for NULL.
 int OBJ_obj2nid(const ASN1_OBJECT *o);
 
+// The number of the object that s names: one of the layer's short or long
+// names, compared with their case, or an identifier's numbers, such as
+// "2.5.29.17". Gives NID_undef for any other text and for NULL.
+int OBJ_txt2nid(const char *s);
+
 // The digest and the key type of the signature algorithm with number
 // signid, in *pdig_nid and *ppkey_nid where each is not NULL. The digest
 // is NID_undef for an algorithm that names none by its number alone:
