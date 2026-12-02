@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: A verify callback reads no SSL at the index
+  SSL_get_ex_data_X509_STORE_CTX_idx gives, so curl's callback cannot find its
+  connection.
+
+--- old
+    return is_ssl_index(idx) ? ctx->ssl : CRYPTO_get_ex_data(&ctx->ex_data, idx);
+--- new
+    return CRYPTO_get_ex_data(&ctx->ex_data, idx);

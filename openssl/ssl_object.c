@@ -53,6 +53,8 @@ SSL *SSL_new(SSL_CTX *ctx) {
     s->want = SSL_NOTHING;
     // A client's verdict is a failure until its handshake verifies the server.
     s->verify_result = ctx->role == SSL_ROLE_SERVER ? X509_V_OK : X509_V_ERR_UNSPECIFIED;
+    // Last, so each callback of the program's indexes reads a whole SSL.
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_SSL, s, &s->ex_data);
     return s;
 }
 
@@ -64,6 +66,8 @@ void SSL_free(SSL *ssl) {
     if (ssl == NULL || atomic_fetch_sub(&ssl->references, 1) > 1) {
         return;
     }
+    // First, so each callback of the program's indexes reads a whole SSL.
+    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_SSL, ssl, &ssl->ex_data);
     // chapulin wipes the session's keys and the bytes of the handshake
     // buffer it wrote (ch_tcp_close), and the layer wipes the one secret
     // of its own, the ticket. The two buffers hold records, and the
@@ -89,17 +93,11 @@ void SSL_free(SSL *ssl) {
 }
 
 int SSL_set_ex_data(SSL *ssl, int idx, void *data) {
-    if (idx != 0) {
-        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT,
-                 "the layer keeps one pointer, at idx 0");
-        return 0;
-    }
-    ssl->app_data = data;
-    return 1;
+    return CRYPTO_set_ex_data(&ssl->ex_data, idx, data);
 }
 
 void *SSL_get_ex_data(const SSL *ssl, int idx) {
-    return idx == 0 ? ssl->app_data : NULL;
+    return CRYPTO_get_ex_data(&ssl->ex_data, idx);
 }
 
 SSL_CTX *SSL_get_SSL_CTX(const SSL *ssl) {

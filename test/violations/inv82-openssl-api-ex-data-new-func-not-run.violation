@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A new object runs no new_func, so a program that fills its own pointer
+  there finds none.
+
+--- old
+        if (copy[i].new_func != NULL) {
+--- new
+        if (copy[i].new_func != NULL && 0) {

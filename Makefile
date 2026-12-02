@@ -3148,6 +3148,10 @@ cxx-check: $(LIB_OBJ) chapulin.hpp test/hpp_test.cpp bin/srv_flight_test
 # local but the names OpenSSL's API has. So a program links libssl.a
 # alone, sees no ch_ call, and the object imports no hook from it: the
 # layer defines ch_assert_fail and names each session's random source.
+# libcrypto.a beside it holds the same object, for a build that names
+# both libraries, as -lssl -lcrypto does (docs/decisions.md 256). A link
+# takes the object from the first archive that defines a call it needs,
+# and the second archive then defines nothing the link lacks.
 OPENSSL_API ?= 3
 OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both SUITE=aesgcm \
                     EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on
@@ -3156,6 +3160,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/dh_params.c openssl/error_queue.c openssl/group_list.c openssl/error_text.c openssl/evp_digest.c \
+                    openssl/ex_data.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
                     openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
@@ -3180,7 +3185,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_dh_tests.h \
-                     test/openssl_api_digest_tests.h test/openssl_api_groups_tests.h \
+                     test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
+                     test/openssl_api_groups_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
@@ -3213,6 +3219,7 @@ else
 	objcopy --keep-global-symbols=$(OPENSSL_API_CALLS) $(@D)/libssl.o
 endif
 	ar rcs $@ $(@D)/libssl.o
+	ar rcs $(@D)/libcrypto.a $(@D)/libssl.o
 
 .PHONY: openssl-api openssl-api-check openssl-api-header
 openssl-api: $(OPENSSL_API_LIB)
@@ -3252,6 +3259,13 @@ openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
 	  comm -13 $(OPENSSL_API_DIR)/declared.txt $(OPENSSL_API_DIR)/listed.txt; exit 1; }
 	@if nm -u $(OPENSSL_API_DIR)/libssl.o | awk '{print $$NF}' | sed 's/^_//' | grep -E '^ch_'; then \
 	  echo "openssl-api-check: the object imports a chapulin hook from its program"; exit 1; fi
+	@ar p $(OPENSSL_API_DIR)/libcrypto.a | cmp -s - $(OPENSSL_API_DIR)/libssl.o || { \
+	  echo "openssl-api-check: libcrypto.a does not hold the object libssl.a holds"; exit 1; }
+	@for probe in "CRYPTO_new_ex_data -lcrypto" "SSL_new -lssl -lcrypto" "SSL_new -lcrypto -lssl"; do \
+	  set -- $$probe; printf 'char %s(void);\nint main(void) { return %s(); }\n' $$1 $$1 \
+	    > $(OPENSSL_API_DIR)/link_probe.c; shift; \
+	  $(CC) -o $(OPENSSL_API_DIR)/link_probe $(OPENSSL_API_DIR)/link_probe.c -L$(OPENSSL_API_DIR) $$@ || { \
+	    echo "openssl-api-check: a configure probe of $$probe does not link"; exit 1; }; done
 	@echo "openssl-api-check: API $(OPENSSL_API), $$(wc -l < $(OPENSSL_API_CALLS) | tr -d ' ') calls exported"
 
 # nm names a defined symbol by the section it sits in, and the letters

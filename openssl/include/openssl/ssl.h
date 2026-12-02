@@ -258,13 +258,20 @@ int SSL_want(const SSL *s);
 // the text is "unknown state".
 const char *SSL_state_string_long(const SSL *s);
 
-// One pointer of the program's, which the SSL keeps and reads none of.
-// The layer has the one place, at idx 0. SSL_set_ex_data returns 1, or 0
-// for another idx, and SSL_get_ex_data returns NULL for another idx.
+// A program's own pointers in a connection, by CRYPTO_set_ex_data's and
+// CRYPTO_get_ex_data's rules (openssl/crypto.h): idx 0 with no
+// registration, and an index SSL_get_ex_new_index registered.
+#define SSL_get_ex_new_index(l, p, newf, dupf, freef)                                              \
+    CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL, l, p, newf, dupf, freef)
 int SSL_set_ex_data(SSL *ssl, int idx, void *data);
 void *SSL_get_ex_data(const SSL *ssl, int idx);
 #define SSL_set_app_data(s, arg) (SSL_set_ex_data(s, 0, (char *)(arg)))
 #define SSL_get_app_data(s) (SSL_get_ex_data(s, 0))
+
+// The index at which a verify callback's X509_STORE_CTX holds the SSL it
+// verifies for (openssl/x509_vfy.h). The first call registers it, and
+// each call gives the same index.
+int SSL_get_ex_data_X509_STORE_CTX_idx(void);
 
 // NULL: chapulin compresses nothing.
 const COMP_METHOD *SSL_get_current_compression(const SSL *s);

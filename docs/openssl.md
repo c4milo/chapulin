@@ -23,7 +23,7 @@ make openssl-api RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=both \
     SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on OPENSSL_API=3
 ```
 
-A program then compiles with the same line and links the one archive:
+A program then compiles with the same line and links the archive:
 
 ```sh
 cc -DCH_OPENSSL_API=3 -Iopenssl/include -o program program.c path/to/libssl.a
@@ -35,6 +35,10 @@ cc -DCH_OPENSSL_API=3 -Iopenssl/include -o program program.c path/to/libssl.a
   of `openssl/calls_api3.txt` or `openssl/calls_api4.txt`, so the program sees no `ch_` call.
 - The archive imports no hook from the program. The layer defines `ch_assert_fail`, and it gives
   each session its random source.
+- `libcrypto.a` beside `libssl.a` holds the same object, by Camilo's ruling of 2026-12-02. So a
+  build that looks for both libraries by name finds them, as PostgreSQL's does. A link that
+  names both, as `-lssl -lcrypto` does, takes the object from the first archive. The second
+  then defines no call that the link lacks.
 
 The layer needs a hosted system on arm64 or x86-64: Linux or macOS, with sockets, files and
 `getentropy`.
@@ -100,7 +104,8 @@ header states its calls' contracts. By group:
 | Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert`, `SSL_CTX_get_cert_store`, `X509_STORE_load_locations`, `X509_STORE_set_flags` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
-| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error`, `SSL_set_ex_data`, `SSL_get_ex_data`, `SSL_set_app_data` |
+| Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
+| A program's own pointers | `CRYPTO_get_ex_new_index`, `CRYPTO_free_ex_index`, `CRYPTO_new_ex_data`, `CRYPTO_free_ex_data`, `CRYPTO_set_ex_data`, `CRYPTO_get_ex_data`, the `_set_ex_data` and `_get_ex_data` calls of `SSL`, `SSL_CTX`, `X509_STORE` and `X509_STORE_CTX` with their `_get_ex_new_index` and `_app_data` macros, `SSL_get_ex_data_X509_STORE_CTX_idx` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
@@ -116,8 +121,8 @@ header states its calls' contracts. By group:
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
 | Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `CRYPTO_memcmp`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
 
-The last two groups are libcrypto's calls in OpenSSL. The layer has one archive, `libssl.a`,
-which holds them too. It has no `libcrypto.a`.
+The last two groups, and the `CRYPTO_` calls of a program's own pointers, are libcrypto's calls
+in OpenSSL. `libssl.a` holds them, and so does `libcrypto.a`, which holds the same object.
 
 ## Where the layer differs from OpenSSL
 
@@ -155,7 +160,8 @@ an error that names the setting.
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it | Returns 0. An identity belongs to a context, and `SSL_check_private_key` answers for the connection's context. |
 | `X509_STORE_set_flags` with `X509_V_FLAG_CRL_CHECK`, or any other flag | Checks each certificate against the lists the store holds | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin checks no certificate revocation list. `X509_STORE_load_locations` returns 0 for a file that holds one. |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
-| `SSL_set_ex_data` | Keeps a pointer at each index a program reserved | Keeps one pointer, at index 0, which is `SSL_set_app_data`'s. Another index returns 0, and `SSL_get_ex_new_index` is not declared. |
+| `CRYPTO_get_ex_new_index` | Registers an index of any class, and copies an object's pointers through `dup_func` | Registers 31 indexes a class, for the classes of the layer's objects alone. Another class returns -1. The layer copies no object, so it calls no `dup_func` ("A program's own pointers" below). |
+| A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
@@ -292,17 +298,18 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 
 | Object | Allocations | Bytes |
 | --- | --- | --- |
-| `SSL_CTX_new` | 1 | 2,976 |
+| `SSL_CTX_new` | 1 | 3,120 |
 | A root file | 4 | 1,302: the file, its DER and its entries |
-| A chain file of one P-256 certificate | 3 | 5,387 |
+| A chain file of one P-256 certificate | 7 | 6,373: the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 986 for the server's own certificate with its two names and its serial number |
 | Its key file | 1 | 242: the file, which the call frees |
-| `SSL_new` | 1 | 42,006: the session, a 17 KiB input and a 17 KiB output |
+| `SSL_new` | 1 | 42,230: the session, a 17 KiB input and a 17 KiB output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
-| The server's certificates, for one of 510 bytes | 4 | 910: 24 for the list, 726 for the certificate and its fields, and 56 and 104 for its two names |
+| The server's certificates, for one of 510 bytes | 7 | 1,074: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 750 for the certificate and its fields, 80 and 136 for its two names, and 20 for its serial number |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
-| `SSL_get1_session` | 1 | 456: one ticket |
+| `SSL_get1_session` | 1 | 464: one ticket |
+| The first `CRYPTO_set_ex_data` of an object | 1 | 256: the object's 32 pointers |
 
 A read that receives a ticket allocates nothing: the `SSL` holds the newest ticket in its own
 block. A server's output grows with its certificate chain, since chapulin pushes a whole flight
@@ -597,6 +604,34 @@ PostgreSQL's server reads its built-in parameters with `PEM_read_bio_DHparams` a
 so it starts with its default settings. It tests the parameters of an operator's
 `ssl_dh_params_file` with `DH_check`. That file then stops the server at start, and at a
 reload the server logs the refusal and keeps its built-in parameters.
+
+## A program's own pointers
+
+OpenSSL keeps a program's own pointers in its objects, by index. curl keeps its connection at
+index 0 of each `SSL`, and reads the `SSL` from a verify callback's `X509_STORE_CTX`. Seastar
+keeps a pointer at index 0 of an `SSL` and of an `X509_STORE`. PostgreSQL's configure looks for
+`CRYPTO_new_ex_data` in `libcrypto`. The layer holds these calls, by Camilo's ruling of
+2026-12-02.
+
+- **The classes** are those of the layer's objects: `SSL`, `SSL_CTX`, a context's
+  `X509_STORE`, a verify callback's `X509_STORE_CTX`, and `CRYPTO_EX_INDEX_APP` for a program's
+  own objects. `CRYPTO_get_ex_new_index` refuses another class with `ERR_R_UNSUPPORTED`, because
+  the layer makes no object of it and would run no callback.
+- **An index** is 0, which a program uses with no registration, or one that
+  `CRYPTO_get_ex_new_index` and the `_get_ex_new_index` macros give: 1 to 31 in each class. The
+  registry belongs to the process, as OpenSSL's does. A thread registers an index with one
+  atomic add and takes no lock. `CRYPTO_free_ex_index` stops an index's callbacks for each
+  object made or freed after it, and its slot is not used again.
+- **The callbacks** run at the end of the call that makes an object, so `new_func` reads a
+  whole object. They run at the start of the call that frees it, so `free_func` gets the
+  pointer the program set. The layer copies no object, so it calls no `dup_func`.
+- **The pointers** of an object take 256 bytes, which its first `CRYPTO_set_ex_data`
+  allocates. An object of which a program sets no pointer allocates nothing for them. A failed
+  allocation returns 0 with `ERR_R_MALLOC_FAILURE`.
+- **A verify callback's context** lives for one call of the callback. At the index that
+  `SSL_get_ex_data_X509_STORE_CTX_idx` gives, it holds the `SSL` that called the callback. That
+  pointer is a member of its own, so a handshake allocates nothing to give it. The first call
+  of `SSL_get_ex_data_X509_STORE_CTX_idx` registers the index, and each call gives the same one.
 
 ## Digests and HMAC
 

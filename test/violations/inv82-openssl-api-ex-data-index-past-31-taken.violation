@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: CRYPTO_set_ex_data takes index 32 and writes past an object's 32
+  pointers.
+
+--- old
+    if (ad == NULL || idx < 0 || idx >= EX_INDEXES_MAX) {
+        ERRQ_PUT
+--- new
+    if (ad == NULL || idx < 0 || idx > EX_INDEXES_MAX) {
+        ERRQ_PUT

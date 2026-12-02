@@ -8,6 +8,7 @@
 #ifndef OPENSSL_X509_VFY_H
 #define OPENSSL_X509_VFY_H
 
+#include <openssl/crypto.h>
 #include <openssl/types.h>
 
 #ifdef __cplusplus
@@ -57,6 +58,18 @@ void X509_STORE_CTX_set_error(X509_STORE_CTX *ctx, int s);
 int X509_STORE_CTX_get_error_depth(const X509_STORE_CTX *ctx);
 X509 *X509_STORE_CTX_get_current_cert(const X509_STORE_CTX *ctx);
 
+// A program's own pointers in a verify callback's context, by
+// CRYPTO_set_ex_data's and CRYPTO_get_ex_data's rules (openssl/crypto.h).
+// The context lives for one call of the callback. At the index
+// SSL_get_ex_data_X509_STORE_CTX_idx gives, it holds the SSL that called
+// the callback.
+#define X509_STORE_CTX_get_ex_new_index(l, p, newf, dupf, freef)                                   \
+    CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_X509_STORE_CTX, l, p, newf, dupf, freef)
+int X509_STORE_CTX_set_ex_data(X509_STORE_CTX *ctx, int idx, void *data);
+void *X509_STORE_CTX_get_ex_data(const X509_STORE_CTX *ctx, int idx);
+#define X509_STORE_CTX_set_app_data(ctx, data) X509_STORE_CTX_set_ex_data(ctx, 0, data)
+#define X509_STORE_CTX_get_app_data(ctx) X509_STORE_CTX_get_ex_data(ctx, 0)
+
 // A context's store, which SSL_CTX_get_cert_store gives (ssl_ctx.h). In
 // the layer it is a name for the context's roots, and no object of its
 // own.
@@ -72,6 +85,14 @@ X509 *X509_STORE_CTX_get_current_cert(const X509_STORE_CTX *ctx);
 #define X509_V_FLAG_CRL_CHECK_ALL 0x8
 int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags);
 int X509_STORE_load_locations(X509_STORE *s, const char *file, const char *dir);
+
+// A program's own pointers in a context's store, by CRYPTO_set_ex_data's
+// and CRYPTO_get_ex_data's rules (openssl/crypto.h). They live as long as
+// the context.
+#define X509_STORE_get_ex_new_index(l, p, newf, dupf, freef)                                       \
+    CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_X509_STORE, l, p, newf, dupf, freef)
+int X509_STORE_set_ex_data(X509_STORE *xs, int idx, void *data);
+void *X509_STORE_get_ex_data(const X509_STORE *xs, int idx);
 
 #ifdef __cplusplus
 }

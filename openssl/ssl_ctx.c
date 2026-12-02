@@ -48,6 +48,9 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
     ctx->num_tickets = 1;
     host_random(NULL, ctx->cookie_key, sizeof ctx->cookie_key);
     host_random(NULL, ctx->ticket_key, sizeof ctx->ticket_key);
+    // Last, so each callback of the program's indexes reads a whole object.
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
     return ctx;
 }
 
@@ -59,10 +62,20 @@ void SSL_CTX_free(SSL_CTX *ctx) {
     if (ctx == NULL || atomic_fetch_sub(&ctx->references, 1) > 1) {
         return;
     }
+    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
+    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
     trust_roots_free(&ctx->roots);
     sk_X509_NAME_pop_free(ctx->client_ca_names, X509_NAME_free);
     server_identity_free(&ctx->identity);
     OPENSSL_clear_free(ctx, sizeof *ctx); // the cookie key and the ticket key
+}
+
+int SSL_CTX_set_ex_data(SSL_CTX *ssl, int idx, void *data) {
+    return CRYPTO_set_ex_data(&ssl->ex_data, idx, data);
+}
+
+void *SSL_CTX_get_ex_data(const SSL_CTX *ssl, int idx) {
+    return CRYPTO_get_ex_data(&ssl->ex_data, idx);
 }
 
 #if CH_OPENSSL_API >= 4

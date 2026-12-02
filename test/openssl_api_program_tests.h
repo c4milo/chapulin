@@ -180,8 +180,9 @@ static void test_info_callback_alerts(void) {
     free_pair(&pair);
 }
 
-// The SSL keeps one pointer of the program's, at idx 0. It has no
-// compression to report.
+// The SSL keeps a program's pointer at idx 0 with no registration
+// (openssl_api_ex_data_tests.h holds the rest). It has no compression to
+// report.
 static void test_app_data(void) {
     int mine = 0;
     SSL_CTX *ctx = new_client_ctx("root.pem");
@@ -190,10 +191,10 @@ static void test_app_data(void) {
     CHECK(SSL_get_app_data(ssl) == NULL);
     CHECK(SSL_set_app_data(ssl, &mine) == 1);
     CHECK(SSL_get_app_data(ssl) == &mine && SSL_get_ex_data(ssl, 0) == &mine);
-    CHECK(SSL_set_ex_data(ssl, 1, &mine) == 0);
+    CHECK(SSL_set_ex_data(ssl, 32, &mine) == 0);
     CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_PASSED_INVALID_ARGUMENT);
     ERR_clear_error();
-    CHECK(SSL_get_ex_data(ssl, 1) == NULL && SSL_get_ex_data(ssl, -1) == NULL);
+    CHECK(SSL_get_ex_data(ssl, 32) == NULL && SSL_get_ex_data(ssl, -1) == NULL);
     CHECK(SSL_get_current_compression(ssl) == NULL);
     SSL_free(ssl);
     SSL_CTX_free(ctx);

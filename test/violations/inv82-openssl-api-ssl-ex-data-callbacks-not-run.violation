@@ -1,0 +1,8 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_new runs no new_func of the SSL class.
+
+--- old
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_SSL, s, &s->ex_data);
+--- new

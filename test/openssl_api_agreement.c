@@ -51,7 +51,15 @@
 #undef OPENSSL_TYPES_H
 #include <layer_openssl/types.h>
 #undef OPENSSL_CRYPTO_H
+// The layer's CRYPTO_EX_DATA reads under another name in this pass, as
+// its BUF_MEM and ASN1_STRING do below.
+#define crypto_ex_data_st layer_crypto_ex_data_st
 #include <layer_openssl/crypto.h>
+#undef crypto_ex_data_st
+_Static_assert(sizeof(struct layer_crypto_ex_data_st) == sizeof(CRYPTO_EX_DATA) &&
+                   offsetof(struct layer_crypto_ex_data_st, ctx) == offsetof(CRYPTO_EX_DATA, ctx) &&
+                   offsetof(struct layer_crypto_ex_data_st, sk) == offsetof(CRYPTO_EX_DATA, sk),
+               "the layer's CRYPTO_EX_DATA is OpenSSL's");
 #undef OPENSSL_ERR_H
 #include <layer_openssl/err.h>
 #undef OPENSSL_SSLERR_H

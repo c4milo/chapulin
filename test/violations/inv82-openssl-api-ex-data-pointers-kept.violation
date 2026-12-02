@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: CRYPTO_free_ex_data keeps the array of an object's pointers, which
+  then leaks with each object a program set a pointer of.
+
+--- old
+    OPENSSL_free(ad->sk);
+    ad->sk = NULL;
+--- new
+    ad->sk = NULL;

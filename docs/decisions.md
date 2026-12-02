@@ -21254,6 +21254,23 @@ does nothing more.
       order among them. The layer maps OpenSSL's names onto that set, and refuses a list it
       cannot read whole. Entry 260 holds the core's part. PostgreSQL's two TLS files then
       compile against the layer with no error.
+    - **`libcrypto.a` (ruled 2026-12-02).** PostgreSQL's configure links a probe of
+      `CRYPTO_new_ex_data` with `-lcrypto`, and its meson build looks for `ssl` and `crypto` by
+      name. Camilo ruled that make writes `libcrypto.a` beside `libssl.a`, and that it holds the
+      same object. A link that names both takes the object from the first archive that
+      defines a call it needs, and the second then adds nothing. Two other ways lost. An
+      object split as OpenSSL splits it makes chapulin's calls global between the two
+      archives, against the export rule of INV-82. A pkg-config file alone serves PostgreSQL's
+      meson build and leaves its configure build to a patch. PostgreSQL 18.6's configure then
+      finds both libraries and passes its TLS checks.
+    - **A program's own pointers (ruled 2026-12-02).** OpenSSL's ex_data calls keep a
+      program's pointers in its objects by index. PostgreSQL's configure links one of them, and
+      curl and Seastar keep pointers in an `SSL`, an `X509_STORE` and a verify callback's
+      `X509_STORE_CTX`. Camilo ruled that the layer holds the family now, with OpenSSL's
+      meaning, for the classes of the layer's objects and a program's own. The other way was
+      a `CRYPTO_new_ex_data` that returns 0, which PostgreSQL's probe links, with the family
+      built in curl's slice. docs/openssl.md, "A program's own pointers", says what the layer
+      does: 31 indexes a class, no `dup_func`, and 256 bytes an object at its first pointer.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
@@ -21264,8 +21281,8 @@ does nothing more.
       `HMAC_Final`, and its memory grows with the message. The other way is a stream HMAC in
       the core's `hash.h`, which is a core change with its own proofs. An HMAC that the layer
       computes itself from the hash streams was not taken: the layer would then hold a keyed
-      construction that no proof covers. Third, the layer has no `libcrypto.a`, which
-      PostgreSQL's build looks for by name.
+      construction that no proof covers. Third, PostgreSQL's build looks for `libcrypto` by
+      name, which the ruling below settles.
     - **What it costs.** `bench/openssl_api.sh` times one program over the layer and over
       OpenSSL 3.6.5, and the same rows through chapulin's calls. The one run so far is on
       the cloud machine that built the layer: a virtual Xeon at 2.10 GHz with AVX-512, under
@@ -21275,12 +21292,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      3,774 and 3,763 checks under a counting allocator, then the archive's names against each
+      3,896 and 3,885 checks under a counting allocator, then the archive's names against each
       list, and the deprecation marks in five compiles. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-82 names 121 mutants.
-      `test/openssl-api-check.sh` CAUGHT 120. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-82 names 144 mutants.
+      `test/openssl-api-check.sh` CAUGHT 143. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
