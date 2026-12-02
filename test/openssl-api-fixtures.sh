@@ -6,7 +6,8 @@
 # writes every file, with `names` the three names_ files alone, with
 # `clients` the files of a server's clients alone, with `serials` the
 # five serial_ files alone, with `refused` the two files that the layer
-# refuses, and with `text` the six text_ files alone.
+# refuses, with `text` the six text_ files alone, and with `dh` the four
+# dh_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -58,6 +59,16 @@
 #                   changed to a UTF8String's, so its subject holds bytes
 #                   that are no UTF-8. Its signature does not verify,
 #                   and no test verifies it
+#   dh_params.pem   the DH parameters of RFC 7919's group ffdhe2048, as
+#                   `openssl genpkey -genparam` writes them
+#   dh_crlf_params.pem the same block with a carriage return before each
+#                   line break
+#   dh_mixed.pem    a line of text, root.pem, dh_params.pem and the
+#                   parameters of ffdhe3072: two blocks of DH parameters
+#                   after a block of another label
+#   dh_x942_params.pem the X9.42 parameters of RFC 5114's group of 2048
+#                   bits with a subgroup of 224, whose label the layer
+#                   does not read
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -167,6 +178,19 @@ make_text_leaf() { # $1: string_mask, $2: chain file, then the lines of the subj
     "$OPENSSL" req -x509 -new -key text_key.pem -config text.cnf -days "$DAYS" -out "$out"
 }
 
+# The files test/openssl_api_dh_tests.h reads. A named group's parameters
+# are the same bytes on every run. make_dh reads root.pem, so the full
+# run calls it after that file is written.
+make_dh() {
+    "$OPENSSL" genpkey -genparam -algorithm DH -pkeyopt group:ffdhe2048 -out dh_params.pem
+    "$OPENSSL" genpkey -genparam -algorithm DH -pkeyopt group:ffdhe3072 -out dh_second.pem
+    "$OPENSSL" genpkey -genparam -algorithm DHX -pkeyopt group:dh_2048_224 -out dh_x942_params.pem
+    sed 's/$/\r/' dh_params.pem > dh_crlf_params.pem
+    { echo "Two blocks of DH parameters after a certificate"; cat root.pem dh_params.pem dh_second.pem; } \
+        > dh_mixed.pem
+    rm -f dh_second.pem
+}
+
 make_text() {
     "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out text_key.pem
     make_text_leaf utf8only text_chain.pem 'C = CO' 'O = "A, B+C"' '0.OU = "#hash"' \
@@ -214,6 +238,10 @@ if [ "${1:-}" = text ]; then
     make_text
     exit 0
 fi
+if [ "${1:-}" = dh ]; then
+    make_dh
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
@@ -225,5 +253,6 @@ make_clients
 make_serials
 make_refused
 make_text
+make_dh
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

@@ -3155,7 +3155,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c openssl/bio_print.c \
                     openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
-                    openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
+                    openssl/dh_params.c openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
                     openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
@@ -3171,10 +3171,16 @@ OPENSSL_API_TEST_C := test/openssl_api_test.c
 # layer and runs against OpenSSL's s_client: the lints read it with the
 # tests, and no make rule links it.
 OPENSSL_API_PROGRAM_C := test/openssl_api_client_auth_server.c
+# A file openssl-api-check compiles five ways, for the marks of OpenSSL's
+# deprecated declarations. clang-format and cppcheck read it with the
+# program above. clang-tidy does not, because at the line's own level the
+# compiler warns of the call the file makes, as the check requires.
+OPENSSL_API_DEPRECATED_C := test/openssl_api_deprecated.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
-                     test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
+                     test/openssl_api_connect_tests.h test/openssl_api_dh_tests.h \
+                     test/openssl_api_digest_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
@@ -3224,9 +3230,16 @@ openssl-api-header: $(LIB_HEADER)
 # layer declares, so the list cannot export a ch_ call or a function the
 # layer keeps to itself. And the object imports no chapulin hook. sort
 # orders both sides of each comparison, so no locale changes a verdict.
-openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
+openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_DEPRECATED_C)
 	$(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -o $(OPENSSL_API_DIR)/openssl_api_test $(OPENSSL_API_TEST_C) $(OPENSSL_API_LIB)
 	$(OPENSSL_API_DIR)/openssl_api_test test/openssl_api_fixtures
+	@for flags in -DOPENSSL_API_COMPAT=0x10101000L "-DOPENSSL_API_COMPAT=0x10101000L -DOPENSSL_NO_DEPRECATED"; do \
+	  $(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -Werror $$flags -fsyntax-only $(OPENSSL_API_DEPRECATED_C) || { \
+	    echo "openssl-api-check: $(OPENSSL_API_DEPRECATED_C) does not compile with $$flags"; exit 1; }; done
+	@for flags in -DOPENSSL_API_COMPAT=$(OPENSSL_API)0000 -DOPENSSL_NO_DEPRECATED \
+	  -DOPENSSL_API_COMPAT=0x50000000L; do \
+	  if $(CC) $(OPENSSL_API_PROGRAM_CFLAGS) -Werror $$flags -fsyntax-only $(OPENSSL_API_DEPRECATED_C) 2> /dev/null; then \
+	    echo "openssl-api-check: $(OPENSSL_API_DEPRECATED_C) compiles with $$flags, as OpenSSL's headers refuse it"; exit 1; fi; done
 	@nm -g $(OPENSSL_API_DIR)/libssl.o | awk '$$2 ~ /^[TDSBR]$$/ {print $$3}' | sed 's/^_//' | sort -u \
 	  > $(OPENSSL_API_DIR)/linkable.txt
 	@sort -u $(OPENSSL_API_CALLS) > $(OPENSSL_API_DIR)/listed.txt
@@ -9204,7 +9217,8 @@ else
 	@python3 tools/stamp.py lint-format --content . --output '$(CLANG_FORMAT) --version' \
 	  -- $(CLANG_FORMAT) --dry-run --Werror $(LINT_C) $(HDRS) $(PROOF_C) $(FUZZ_C) $(BENCH_C) \
 	  $(QEMU_SMOKE_C) $(TESTH) $(LOCALIZE_C) $(OPENSSL_API_SRCS) $(OPENSSL_API_HDRS) \
-	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_PROGRAM_C) test/openssl_api_agreement.c
+	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_DEPRECATED_C) \
+	  test/openssl_api_agreement.c
 endif
 
 lint-cppcheck:
@@ -9366,7 +9380,7 @@ ifneq ($(HOST_TARGET),)
 	    --suppress=constParameterPointer --error-exitcode=1 --quiet -D_DEFAULT_SOURCE $$host \
 	    -D__BYTE_ORDER__=1234 -D__ORDER_LITTLE_ENDIAN__=1234 -D__SIZEOF_INT128__=16 -D__GNUC__=14 \
 	    -I$$header_dir -Iinclude -Iopenssl/include -Iopenssl -Itest \
-	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) || exit 1; \
+	    $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_DEPRECATED_C) || exit 1; \
 	done
 endif
 	# The QEMU and FreeRTOS smoke sources, with two suppressions:

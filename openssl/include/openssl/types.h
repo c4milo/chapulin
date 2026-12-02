@@ -33,6 +33,10 @@ typedef struct asn1_type_st ASN1_TYPE;
 // A whole number of any length (openssl/bn.h).
 typedef struct bignum_st BIGNUM;
 
+// Diffie-Hellman parameters, of which the layer keeps nothing
+// (openssl/dh.h).
+typedef struct dh_st DH;
+
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;
 typedef struct x509_store_st X509_STORE;
@@ -49,7 +53,8 @@ typedef struct engine_st ENGINE;
 // SSL_get_current_compression returns one, which is NULL.
 typedef struct comp_method_st COMP_METHOD;
 
-// The callback SSL_CTX_set_default_passwd_cb takes (openssl/ssl_ctx.h).
+// The callback SSL_CTX_set_default_passwd_cb takes (openssl/ssl_ctx.h),
+// and the PEM reads of openssl/pem.h, which call it for no block.
 typedef int pem_password_cb(char *buf, int size, int rwflag, void *userdata);
 
 typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: DH_check leaves the caller's codes as they were, so a program reads
+  bits that no check set.
+
+--- old
+        *codes = 0;
+--- new
+        *codes |= 0;

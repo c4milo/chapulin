@@ -79,12 +79,19 @@ Each line reports the first release of its line, `x.0.0`. A program that tests t
 call of a later release then does not ask for a call the layer may lack. A program that must
 know it runs on the layer tests `OPENSSL_IS_CHAPULIN`.
 
+A program can ask for an older level of the API with `OPENSSL_API_COMPAT`, and `macros.h` reads
+it as OpenSSL's does. A call that OpenSSL 3.0 deprecated carries its mark at the level 30000 and
+above, and `OPENSSL_NO_DEPRECATED` there leaves the call out. Line 4 does the same for OpenSSL
+4.0's marks at the level 40000. PostgreSQL asks for the level of 1.1.1, `0x10101000L`, and reads
+the DH calls with no mark. A level above the line's, such as `0x30500000L` on line 3, stops the
+compile, as OpenSSL 3.0's headers stop it.
+
 `SSL_get_error` reads no error queue in either line. OpenSSL 4 made that change, and the layer
 gives line 3 the same answer: each call that returns 0 or less writes why into its `SSL`.
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 280 and 287 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 284 and 291 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -100,6 +107,7 @@ header states its calls' contracts. By group:
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
+| DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
@@ -160,13 +168,16 @@ an error that names the setting.
 | `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
 | `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
 | `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 61. |
+| `PEM_read_bio_DHparams` and `PEM_read_DHparams` | Read a `DH PARAMETERS` or an `X9.42 DH PARAMETERS` block, and decode its numbers | Read a `DH PARAMETERS` block alone and keep nothing of it ("DH parameters" below) |
+| `DH_check` | Tests the parameters | Returns 0: the layer calls no parameters good |
 
 ## What the layer leaves out
 
 A call the layer has no part of is not declared, so a program that makes it fails to compile.
 `openssl/configuration.h` defines OpenSSL's `OPENSSL_NO_` macro for each family that is left
 out whole: TLS 1.2 and older, DTLS, QUIC through this API, compression, engines, SRP, PSK
-callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
+callbacks, DSA, OCSP stapling, CT, early data, ECH and kernel TLS. DH parameters have no such
+macro: a server takes them and keeps nothing ("DH parameters" below).
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
@@ -201,11 +212,12 @@ other three builds against the layer yet. This section states how far each one i
 `test/openssl-api-programs.sh` fetches each program at the commit `tools/toolchain.env` pins. It
 counts the OpenSSL functions that the program's sources name, and how many of them the layer
 has. The count is of names: no compiler read the sources, so a name under an `#ifdef` that a
-build leaves out still counts.
+build leaves out still counts. It counts the functions OpenSSL exports, so a macro such as
+`SSL_CTX_set1_groups_list` does not count.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 77 | 4 |
+| PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 61 | 9 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
 | curl 8.23.0, the TLS backend | 243 | 100 | 143 |
@@ -221,10 +233,12 @@ against the layer's headers, in a tree that `configure` set up with no TLS libra
 - **libpq's `fe-secure-openssl.c`** compiles with no error. The nine names it lacks stand under
   an `#ifdef` that this build leaves out: the engine calls, the key log callback and
   `SSL_CTX_set_cert_cb`.
-- **The server's `be-secure-openssl.c`** stops at 18 errors of two kinds: the DH parameters
-  (`DH`, `PEM_read_DHparams`, `DH_check`, `SSL_CTX_set_tmp_dh`) and the list of groups
-  (`SSL_CTX_set1_groups_list`). Both wait on a ruling, because PostgreSQL makes both calls
-  under no `OPENSSL_NO_` guard and fails to start where one fails.
+- **The server's `be-secure-openssl.c`** stops at one error: `SSL_CTX_set1_groups_list`, the
+  list of groups that a server may select. PostgreSQL makes the call under no `OPENSSL_NO_`
+  guard and fails to start where it fails. Camilo ruled on 2026-12-02 that chapulin's server
+  takes a set of groups, and the call waits for that change of the core.
+- **The headers they include** are the layer's own: `conf.h`, `dh.h`, `ec.h`, `pem.h` and
+  `bn.h`. libpq includes `engine.h` only for an engine, which this build leaves out.
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
@@ -535,6 +549,31 @@ the stack lives past its `X509`. libpq and curl match a host name against these 
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
 
+## DH parameters
+
+A server of TLS 1.2 or older runs the DHE key exchange over parameters that the program sets.
+TLS 1.3 negotiates a named group and reads no parameters (RFC 9846 §4.2.7), in OpenSSL as here,
+and chapulin speaks TLS 1.3 alone. So the layer takes the parameters and keeps nothing of them,
+by Camilo's ruling of 2026-12-02.
+
+- **`PEM_read_bio_DHparams` and `PEM_read_DHparams`** read up to the end line of the first
+  `DH PARAMETERS` block, and give a `DH` object that keeps nothing of it. Text before the block
+  and blocks of other labels are read and dropped. Each read stops after the block's end line,
+  so a second read finds the next block. The block must be base64 with no header line, in
+  lines of 80 bytes or fewer and 4,096 characters in all, and its bytes must be one DER
+  SEQUENCE. chapulin's `ch_base64_decode` and `ch_x509_sequence_open` check the last two. The
+  reads take no INTEGER out of the SEQUENCE, because no call uses one. A read takes at most
+  1 MiB of text before the block's end.
+- **`SSL_CTX_set_tmp_dh`** returns 1 and changes no connection.
+- **`DH_check`** returns 0 with an error queued and writes no bit to its codes. The layer calls
+  no parameters good, because no handshake tests them.
+- **`DH_free`** frees the object.
+
+PostgreSQL's server reads its built-in parameters with `PEM_read_bio_DHparams` and sets them,
+so it starts with its default settings. It tests the parameters of an operator's
+`ssl_dh_params_file` with `DH_check`. That file then stops the server at start, and at a
+reload the server logs the refusal and keeps its built-in parameters.
+
 ## Digests and HMAC
 
 `openssl/evp.h` and `openssl/hmac.h` give a program chapulin's hashes under OpenSSL's names.
@@ -622,6 +661,10 @@ What the columns say:
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
   KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
   client certificate against `openssl s_client` with one and without one.
+- `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the
+  deprecation marks: it must compile at the level of 1.1.1, with and without
+  `OPENSSL_NO_DEPRECATED`, and must not compile at the line's own level, with
+  `OPENSSL_NO_DEPRECATED` there, or at a level above the line.
 - [INV-82](invariants.md) states the rule of the refusals, and `test/violations/inv82-*` hold a
   mutant for each one.
 - `make san-check` runs `san-openssl-api`: the same test at both lines, with every source of the

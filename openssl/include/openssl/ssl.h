@@ -16,6 +16,7 @@
 #include <openssl/crypto.h>
 #include <openssl/e_os2.h>
 #include <openssl/err.h>
+#include <openssl/pem.h>
 #include <openssl/ssl_ctx.h>
 #include <openssl/sslerr.h>
 #include <openssl/tls1.h>

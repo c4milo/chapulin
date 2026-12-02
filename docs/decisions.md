@@ -21236,6 +21236,23 @@ does nothing more.
       name for, a value of a type that is no string, and a value whose bytes are no
       characters of its type. OpenSSL reads no certificate with such bytes in a
       UTF8String, so only the first two differ in practice.
+    - **DH parameters (ruled 2026-12-02).** PostgreSQL's server reads DH parameters and sets
+      them on its context, under no `OPENSSL_NO_` guard, and stops where a call fails.
+      Camilo ruled that the layer takes them and keeps nothing of them, and that `DH_check`
+      calls none good. TLS 1.3 reads no parameters, in OpenSSL as in chapulin, so no
+      connection differs. The reads require a block of the label `DH PARAMETERS` whose bytes
+      are one DER SEQUENCE, which `ch_base64_decode` and `ch_x509_sequence_open` check, and
+      take no INTEGER out of it. So PostgreSQL starts with its built-in parameters and stops
+      at an operator's file. `OPENSSL_NO_DH` is gone, and `macros.h` reads
+      `OPENSSL_API_COMPAT` as OpenSSL's does, so PostgreSQL's level of 1.1.1 meets no
+      deprecation mark. Two other ways stay out. With `OPENSSL_NO_DH` kept, PostgreSQL's
+      server does not compile. A `DH_check` that tests the numbers is arithmetic that no
+      connection reads.
+    - **A server's groups (ruled 2026-12-02).** PostgreSQL's server names the groups it may
+      select with `SSL_CTX_set1_groups_list`, by default `X25519:prime256v1`. Camilo ruled
+      that chapulin's server takes a set of groups in its configuration and keeps its own
+      order among them. The layer maps OpenSSL's names onto that set. It is a change of the
+      core, with its own entry.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
@@ -21257,12 +21274,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      3,535 and 3,524 checks under a counting allocator, then the archive's names against each
-      list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
+      3,649 and 3,638 checks under a counting allocator, then the archive's names against each
+      list, and the deprecation marks in five compiles. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-82 names 100 mutants.
-      `test/openssl-api-check.sh` CAUGHT 99. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-82 names 113 mutants.
+      `test/openssl-api-check.sh` CAUGHT 112. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -21317,9 +21334,12 @@ does nothing more.
       - *The host arm (ruled on 2026-12-01).* A `TRUST=webpki` server object can also
         verify a client's chain against anchors with `webpki.c`. That check reads the clock,
         takes the chain signatures that a CA writes, and requires clientAuth. Issue 226 said
-        "no web PKI anchors", and this amends it. The OpenSSL API (entry 256) is why: a
-        program expects its server to refuse an expired certificate, and INV-82 lets the
-        layer check no less.
+        "no web PKI anchors", and this amends it. A host server has a clock and certifies
+        clients through a CA whose key it does not hold, so it must refuse an expired client
+        certificate. The device arm cannot refuse one, because it reads no clock. The OpenSSL
+        API (entry 256) is the first caller that needs the arm: INV-82 lets it check no less
+        than OpenSSL. The arm's rules are chapulin's own. Where they differ from OpenSSL's,
+        the bullets below say so.
     - **A pinned client key** is the SHA-256 of its DER SubjectPublicKeyInfo, as
       `ch_cfg.spki_pins` are. One tool then makes both kinds of pin.
     - **What the server reports.** The index of the pin, the CA key or the anchor that the

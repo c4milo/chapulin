@@ -5506,7 +5506,11 @@ last `ROLE=server` stub, as the entry said it would.
   `SSL_shutdown` reports this side's close_notify as sent only once it
   is sealed, after every record that still waits for the BIO. A server
   issues no ticket where the program turned tickets off or asked for a
-  shorter life than chapulin's tickets have. The library
+  shorter life than chapulin's tickets have. `DH_check` calls no DH
+  parameters good, because no connection uses them, and the PEM reads
+  of DH parameters refuse a block that is not one DER SEQUENCE under
+  the label `DH PARAMETERS`. A call that OpenSSL marks deprecated
+  carries the mark at the levels OpenSSL gives it. The library
   exports the calls of `openssl/calls_api3.txt` or
   `openssl/calls_api4.txt` and no other name.
 - **Mechanism.** `common_settings_ok`, `client_settings_ok`,
@@ -5519,7 +5523,10 @@ last `ROLE=server` stub, as the entry said it would.
   completes: where the callback answers 0, it fails chapulin's
   session with `ch_fail_out` and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
   `ssl_shutdown.c` read the phase and the shutdown bits before they
-  call chapulin. The Makefile's library rule keeps the listed names
+  call chapulin. `openssl/dh_params.c` compares the block's armour
+  lines with constants and hands its base64 and DER to chapulin's
+  readers, and `openssl/include/openssl/macros.h` derives the level
+  from `OPENSSL_API_COMPAT`. The Makefile's library rule keeps the listed names
   global and makes every other symbol local.
 - **Check.** *convention + test.* `make check` runs
   `check-openssl-api`, which builds the library at both lines of the API
@@ -5534,12 +5541,15 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_program_tests.h` those of the context's store, the
   info callback and the other calls PostgreSQL makes beside a handshake,
   `test/openssl_api_text_tests.h` those of a name as text, against the
-  texts OpenSSL prints, and
+  texts OpenSSL prints, `test/openssl_api_dh_tests.h` those of DH
+  parameters, over blocks that OpenSSL wrote, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
-  then compares the archive's linkable names with the line's list, and
-  requires a header of the layer to declare each listed name.
+  then compares the archive's linkable names with the line's list,
+  requires a header of the layer to declare each listed name, and
+  compiles `test/openssl_api_deprecated.c` five ways for the
+  deprecation marks.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
   headers to OpenSSL's and its demo programs to OpenSSL's and Go's
   peers, a server of the layer that asks for a certificate to
@@ -5553,7 +5563,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 100 files
+  program's bytes. Each of the 113 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5564,11 +5574,14 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-own-certificate-of-two-identities`,
   `inv82-openssl-api-store-flag-refusal-not-remembered`,
   `inv82-openssl-api-name-comma-written-bare`,
+  `inv82-openssl-api-dh-any-der-taken`,
+  `inv82-openssl-api-dh-check-calls-parameters-good`,
+  `inv82-openssl-api-dh-api-compat-ignored`,
   `inv82-openssl-api-two-host-names-accepted`,
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 99.
+  `test/openssl-api-check.sh` catches 112.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

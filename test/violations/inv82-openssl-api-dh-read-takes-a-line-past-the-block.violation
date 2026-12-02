@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A read takes the line after the block's end line too. The next read
+  from the same BIO or file then misses the block that line begins.
+
+--- old
+        if (line_is(reader, DH_END_LINE)) {
+            return 1;
+--- new
+        if (line_is(reader, DH_END_LINE)) {
+            return !read_line(reader) || 1;

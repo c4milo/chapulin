@@ -16,7 +16,8 @@
 //   - EXPORTER=on for SSL_export_keying_material, and TX_RECORD=16384 so
 //     one record carries what an OpenSSL record carries.
 //   - HASH=on for the digests and HMAC of openssl/evp.h and
-//     openssl/hmac.h, and SCRAM=on for CRYPTO_memcmp's compare.
+//     openssl/hmac.h, and SCRAM=on for CRYPTO_memcmp's compare and the
+//     base64 of a block of DH parameters.
 //   - X509_FIELDS=on for the readers of a certificate's fields, which
 //     the X509 calls of openssl/x509.h give a program.
 #ifndef CHAPULIN_OPENSSL_CHAPULIN_OBJECT_H

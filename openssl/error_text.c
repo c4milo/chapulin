@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include <openssl/pemerr.h>
 #include <openssl/sslerr.h>
 #include <openssl/x509_vfy.h>
 
@@ -81,6 +82,12 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL, "tls alert no application protocol"  },
 };
 
+static const numbered_text pem_reasons[] = {
+    {PEM_R_BAD_BASE64_DECODE, "bad base64 decode"},
+    {PEM_R_BAD_END_LINE,      "bad end line"     },
+    {PEM_R_NO_START_LINE,     "no start line"    },
+};
+
 static const numbered_text common_reasons[] = {
     {ERR_R_MALLOC_FAILURE,              "malloc failure"                       },
     {ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED, "called a function you should not call"},
@@ -92,6 +99,7 @@ static const numbered_text common_reasons[] = {
     {ERR_R_SYS_LIB,                     "system lib"                           },
     {ERR_R_PEM_LIB,                     "PEM lib"                              },
     {ERR_R_X509_LIB,                    "X509 lib"                             },
+    {ERR_R_ASN1_LIB,                    "ASN1 lib"                             },
     {ERR_R_BIO_LIB,                     "BIO lib"                              },
 };
 
@@ -99,6 +107,8 @@ const char *errq_reason_text(int lib, int reason) {
     const char *text = NULL;
     if (lib == ERR_LIB_SSL) {
         text = find_text(ssl_reasons, sizeof ssl_reasons / sizeof ssl_reasons[0], reason);
+    } else if (lib == ERR_LIB_PEM) {
+        text = find_text(pem_reasons, sizeof pem_reasons / sizeof pem_reasons[0], reason);
     }
     if (text == NULL) {
         text = find_text(common_reasons, sizeof common_reasons / sizeof common_reasons[0], reason);

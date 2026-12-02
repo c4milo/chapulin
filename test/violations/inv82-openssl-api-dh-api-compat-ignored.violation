@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/include/openssl/macros.h
+catches: test/openssl-api-check.sh
+reason: OPENSSL_API_COMPAT is not read, so a program that asks for the level
+  of 1.1.1, as PostgreSQL does, meets deprecation marks OpenSSL does not
+  give it.
+
+--- old
+#ifdef OPENSSL_API_COMPAT
+--- new
+#if 0

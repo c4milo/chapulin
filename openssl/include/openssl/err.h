@@ -24,9 +24,11 @@ extern "C" {
 
 #define ERR_LIB_NONE 1
 #define ERR_LIB_SYS 2
+#define ERR_LIB_DH 5
 #define ERR_LIB_EVP 6
 #define ERR_LIB_PEM 9
 #define ERR_LIB_X509 11
+#define ERR_LIB_ASN1 13
 #define ERR_LIB_CRYPTO 15
 #define ERR_LIB_SSL 20
 #define ERR_LIB_BIO 32
@@ -71,6 +73,7 @@ static inline int ERR_FATAL_ERROR(unsigned long errcode) {
 #define ERR_R_SYS_LIB (ERR_LIB_SYS | ERR_RFLAG_COMMON)
 #define ERR_R_PEM_LIB (ERR_LIB_PEM | ERR_RFLAG_COMMON)
 #define ERR_R_X509_LIB (ERR_LIB_X509 | ERR_RFLAG_COMMON)
+#define ERR_R_ASN1_LIB (ERR_LIB_ASN1 | ERR_RFLAG_COMMON)
 #define ERR_R_BIO_LIB (ERR_LIB_BIO | ERR_RFLAG_COMMON)
 #define ERR_R_FATAL (ERR_RFLAG_FATAL | ERR_RFLAG_COMMON)
 #define ERR_R_MALLOC_FAILURE (256 | ERR_R_FATAL)

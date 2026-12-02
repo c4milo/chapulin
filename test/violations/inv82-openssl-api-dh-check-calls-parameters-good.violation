@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: DH_check calls parameters good that no connection uses and no
+  call checked.
+
+--- old
+             "TLS 1.3 uses no DH parameters, so the layer calls none good");
+    return 0;
+--- new
+             "TLS 1.3 uses no DH parameters, so the layer calls none good");
+    return 1;
