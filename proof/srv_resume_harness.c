@@ -338,8 +338,73 @@ static void prove_issue(void) {
     }
 }
 
+#ifdef CH_PROOF_CLIENT_AUTH_TICKETS
+// The two ticket rules of a server that asks its client for a certificate
+// (docs/decisions.md 257, INV-86). The launch line srv_resume_client_auth
+// runs these parts alone, in a build with srv_client_auth.h's fields: a
+// server role beside TRUST=webpki. srv_resume proves every other rule of
+// both calls.
+
+// A server that requires a certificate opens no ticket, so it selects
+// none, whatever the hello offers.
+static void prove_required_selects_no_ticket(void) {
+    fill_session();
+    t.cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED;
+    fill_nondet(identities, sizeof identities);
+    fill_nondet(binders, sizeof binders);
+    memset(&ch, 0, sizeof ch);
+    ch.psk_identities = identities;
+    ch.psk_identities_len = nondet_size_t();
+    __CPROVER_assume(ch.psk_identities_len <= IDS_MAX);
+    ch.psk_binders = binders;
+    ch.psk_binders_len = nondet_size_t();
+    __CPROVER_assume(ch.psk_binders_len <= BINDERS_MAX);
+    ch.seen = nondet_u16();
+    ch.psk_modes = nondet_u8();
+    ch.alpn_selected = nondet_u8();
+    __CPROVER_assume(ch.alpn_selected < 2 || ch.alpn_selected == CH_ALPN_NONE);
+    memset(&sel, 0, sizeof sel);
+    sel.suite = nondet_u16();
+    sel.hash_len = SHA256_LEN;
+    sel.sigalg = nondet_u16();
+    opened = 0;
+
+    (void)srv_select_auth(&h, &ch, &sel);
+
+    __CPROVER_assert(sel.psk_selected == 0 && opened == 0,
+                     "a server that requires a certificate opens and selects no ticket");
+}
+
+// A session whose server requires a certificate, or that certified its
+// client, issues no ticket.
+static void prove_no_ticket_after_a_certificate(void) {
+    fill_session();
+    t.cfg.srv.client_auth = nondet_u8();
+    t.client_certified = nondet_u8() & 1;
+    if (t.psk_selected) {
+        __CPROVER_assume(t.now_seconds >= h.ticket_auth_seconds &&
+                         t.now_seconds - h.ticket_auth_seconds <= SRV_TICKET_LIFETIME);
+    }
+    sends = 0;
+
+    int rc = srv_send_new_session_ticket(&h);
+
+    if (t.cfg.srv.client_auth == CH_CLIENT_AUTH_REQUIRED || t.client_certified) {
+        __CPROVER_assert(sends == 0 && rc == CH_OK,
+                         "no ticket after a client certificate, and none where one is required");
+    }
+    __CPROVER_assert(sends <= 1, "one ticket per connection");
+}
+
+int main(void) {
+    prove_required_selects_no_ticket();
+    prove_no_ticket_after_a_certificate();
+    return 0;
+}
+#else
 int main(void) {
     prove_select();
     prove_issue();
     return 0;
 }
+#endif // CH_PROOF_CLIENT_AUTH_TICKETS

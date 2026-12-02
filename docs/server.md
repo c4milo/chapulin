@@ -838,13 +838,14 @@ the evidence and the cost the bound removes.
 
 ### What the server declines, conformantly
 
-- **Client certificates.** It sends no CertificateRequest. `rfc9846.txt:2675-2676`
-  makes the request a MAY. This removes the WAIT_CERT and WAIT_CV states of
-  Appendix A.2 (`rfc9846.txt:5535-5540`), both client-message parsers, the
-  `oid_filters` and `certificate_authorities` extensions, and every certificate
-  verdict alert. `README.md:834` already lists client certificates as a
-  non-goal, and the role keeps them there, stated as a refusal rather than an
-  omission.
+- **Client certificates, unless the caller asks.** A server sends no
+  CertificateRequest by default. `rfc9846.txt:2675-2676` makes the request a
+  MAY. A server that asks for none has no WAIT_CERT and no WAIT_CV state of
+  Appendix A.2 (`rfc9846.txt:5535-5540`). Decision 257 changed the first plan,
+  which left client certificates out for good: a server in a `TRUST=webpki`
+  object asks when `ch_srv_cfg.client_auth` says so
+  ([Client certificates](#client-certificates)). It still sends no `oid_filters`
+  and no `certificate_authorities` extension.
 - **`signature_algorithms_cert`, and the record's second round claimed more
   than the RFC allows.** `rfc9846.txt:4564-4565` makes the extension mandatory
   to implement, and it is the §9.2 bullet between `signature_algorithms` and
@@ -2072,7 +2073,7 @@ failure is the caller's and not the peer's.
 
 | file | what it holds |
 | --- | --- |
-| `srv_tcp_nonblocking.[ch]` | the driver: the three steps and the two entry points. `srv_quic.[ch]`'s mirror on the transport that keeps its records. |
+| `srv_tcp_nonblocking.[ch]` | the driver: the three steps, the two more of a server that asks its client for a certificate, and the two entry points. `srv_quic.[ch]`'s mirror on the transport that keeps its records. |
 | `tcp_nonblocking_frame.[ch]` | refusing a configuration, taking one inbound record, and dying: the alert record a failure sends, sealed before the wipe. Both drivers call it, so INV-17's wipe list has one copy to check, the way `quic_fail.[ch]` holds QUIC's. |
 
 `srv_tcp_nonblocking.c` installs no keys. Every `rec_dir_init` a server makes
@@ -2237,6 +2238,108 @@ measured is the client's, under `cc -Os -std=c11 -I. -DCH_RAND_EXTERN` at
     offsetof(ch_tls,tx)=520  CH_TX_STAGE=617  CH_TX_PT=512
     CH_MIN_RXBUF=512  HSP_COOKIE_MAX=128
     AEAD_KEY=32 AEAD_NONCE=12 AEAD_TAG=16 REC_HDR=5 REC_OVERHEAD=22
+
+### Client certificates
+
+A server in a `TRUST=webpki` object can ask its client for a certificate
+(`docs/decisions.md` entry 257, the host arm). A server in any other object
+asks for none: the device arm, over the CA modes' verifier, is not built.
+
+The caller asks with three fields of `ch_srv_cfg`, and can give a room for the
+client's certificates:
+
+```c
+cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED; // or CH_CLIENT_AUTH_OPTIONAL
+cfg.srv.client_anchors = client_roots;         // as ch_anchors_from_pem writes them
+cfg.srv.client_anchor_count = client_root_count;
+cfg.peer_chain = chain_room;                   // optional
+cfg.peer_chain_cap = sizeof chain_room;        // cfg.buf_len bytes or more
+```
+
+- `CH_CLIENT_AUTH_NONE`, the value 0, asks for nothing. It is what a caller
+  that sets no field gets.
+- `CH_CLIENT_AUTH_OPTIONAL` asks. A client that answers with no certificate
+  still connects, and `ch_client_auth` returns `CH_EINVAL` for its session.
+- `CH_CLIENT_AUTH_REQUIRED` asks, and a client that answers with no
+  certificate gets `certificate_required`.
+
+`cfg.srv.client_anchors` judge the server's clients alone. `cfg.anchors` judge
+the server that the object's own client connects to, and the server reads none
+of them.
+
+Every init call returns `CH_EINVAL` for these configurations:
+
+- A server that asks with no anchor, or with an anchor whose name or key is
+  empty.
+- A server that asks with no clock, or with a clock that answers 0. The check
+  reads each certificate's dates.
+- A room shorter than `cfg.buf_len`, or a length with no room.
+- A server that asks for nothing and sets an anchor or a room.
+- A `client_auth` value other than the three above.
+
+The server sends its CertificateRequest after the EncryptedExtensions, with an
+empty context and one extension, `signature_algorithms`. That list names
+`rsa_pss_rsae_sha256`, `ecdsa_secp256r1_sha256` and `ecdsa_secp384r1_sha384`,
+the schemes a client's key can sign a CertificateVerify with, and
+`rsa_pkcs1_sha256` and `rsa_pkcs1_sha384`, which a CA signs certificates with.
+
+The server then checks two messages of the client.
+
+1. **The Certificate.** `webpki.c` verifies the chain against
+   `client_anchors` at the session's instant
+   ([webpki.md](webpki.md), "The chain a client sends to a server"). The leaf
+   needs keyUsage with digitalSignature and extendedKeyUsage with
+   id-kp-clientAuth. The message fits `cfg.buf`, as every handshake message
+   does.
+2. **The CertificateVerify.** The server verifies the signature under the
+   leaf's key, over the transcript and the client's context string (RFC 9846
+   §4.4.3).
+
+A refusal ends the handshake with one of these results:
+
+| What the client sent | Result | Alert |
+| --- | --- | --- |
+| No certificate, to a server that requires one | `CH_EAUTH` | `certificate_required` |
+| A chain that ends at none of the anchors | `CH_EAUTH` | `unknown_ca` |
+| A certificate outside its dates | `CH_EAUTH` | `certificate_expired` |
+| A leaf with no id-kp-clientAuth | `CH_EPROTO` | `unsupported_certificate` |
+| A certificate_request_context that is not empty | `CH_EPROTO` | `illegal_parameter` |
+| A signature that does not verify | `CH_EAUTH` | `decrypt_error` |
+| A scheme that the leaf's key cannot produce | `CH_EAUTH` | `illegal_parameter` |
+| An `rsa_pkcs1` scheme in the CertificateVerify | `CH_EAUTH` | `handshake_failure` |
+| A Finished where the Certificate or the CertificateVerify belongs | `CH_EPROTO` | `unexpected_message` |
+
+A connected session reports its client:
+
+```c
+ch_client_auth_info who;
+if (ch_client_auth(tls, &who) == CH_OK) {
+    // who.anchor_index: the entry of cfg.srv.client_anchors the chain ended at
+    // who.spki_sha256: the SHA-256 of the client's SubjectPublicKeyInfo
+}
+```
+
+`ch_client_auth` returns `CH_EINVAL` before the session is connected, and for
+a session whose client showed no certificate. `ch_peer_certificate` gives the
+DER of each certificate of the client's path when the caller gave a room
+(`session_report.h`), and the `X509_FIELDS=on` readers give its fields.
+
+Resumption has three rules, and INV-86 holds them.
+
+- A handshake that a ticket's PSK authenticates sends no CertificateRequest
+  (RFC 9846 §4.3.2).
+- A server that requires a certificate issues no ticket and opens none. A
+  resumed handshake carries no certificate, so a ticket would connect a client
+  that this connection did not check.
+- A session that certified its client issues no ticket. The client's next
+  connection then runs the whole check again, each expiry date included. A
+  server under `CH_CLIENT_AUTH_OPTIONAL` still resumes a ticket of a session
+  whose client showed no certificate.
+
+Three parts of decision 257 are not built. This tree's client presents no
+certificate: it ends a handshake that asks with `handshake_failure`. A server
+in an object without `TRUST=webpki` cannot ask. And no server asks after the
+handshake (RFC 9846 §4.6.2).
 
 ## The state machine
 

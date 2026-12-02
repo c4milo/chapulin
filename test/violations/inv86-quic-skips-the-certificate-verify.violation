@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_quic.c
+catches: quic_loop_webpki
+reason: The QUIC driver reads a Certificate that carried a certificate and waits
+  for the Finished. A client that shows a certificate and does not hold
+  its key connects.
+
+--- old
+    q->step = presented ? SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY : SQ_STEP_AWAIT_CLIENT_FINISHED;
+--- new
+    q->step = presented < 0 ? SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY : SQ_STEP_AWAIT_CLIENT_FINISHED;

@@ -1,15 +1,12 @@
 invariant: INV-84
-file: src/srv.c
-catches: webpki_loop_tcp_nonblocking
-reason: A server's configuration passes with a room. This server reads no
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A server that asks for no certificate takes a room. It reads no
   certificate, so the room is never written and the caller expects
   certificates that no call reports.
 
 --- old
-    if (cfg->peer_chain != NULL || cfg->peer_chain_cap != 0) {
-        return 0;
-    }
+        return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
+               cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
 --- new
-    if (cfg->peer_chain != NULL && cfg->peer_chain_cap == 0) {
-        return 0;
-    }
+        return srv->client_anchors == NULL && srv->client_anchor_count == 0;

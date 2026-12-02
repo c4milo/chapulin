@@ -1,0 +1,15 @@
+invariant: INV-86
+file: src/srv_handshake.c
+catches: srv_client_auth_test
+reason: The blocking driver reads the client's Certificate and no
+  CertificateVerify. A client that shows a certificate and does not hold
+  its key connects.
+
+--- old
+    if (rc != CH_OK || !presented) {
+        return rc;
+    }
+    return srv_read_client_certificate_verify(h);
+--- new
+    (void)presented;
+    return rc;

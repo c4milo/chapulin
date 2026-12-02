@@ -105,10 +105,10 @@ const quic_srcs_after_aes = [_][]const u8{
     "quic_config.c", "quic_fail.c", "quic_step.c",   "quic.c",         "quic_entry.c",
 };
 const srv_srcs = [_][]const u8{
-    "srv_ticket.c",    "srv_parser.c", "srv_parser_ext.c", "srv_message.c",
-    "srv_cookie.c",    "srv_auth.c",   "srv_mldsa.c",      "srv_out.c",
-    "srv_resume.c",    "srv_kex.c",    "srv_alpn.c",       "srv_flight.c",
-    "srv_handshake.c", "srv.c",
+    "srv_ticket.c", "srv_parser.c",    "srv_parser_ext.c", "srv_message.c",
+    "srv_cookie.c", "srv_auth.c",      "srv_mldsa.c",      "srv_out.c",
+    "srv_resume.c", "srv_kex.c",       "srv_alpn.c",       "srv_client_auth.c",
+    "srv_flight.c", "srv_handshake.c", "srv.c",
 };
 const client_replaced = [_][]const u8{
     "handshake.c",           "handshake_auth.c",    "handshake_parser.c",
@@ -185,7 +185,7 @@ const public_report_always = [_][]const u8{
     "ch_state", "ch_group",      "ch_suite",        "ch_psk_selected",       "ch_pin_slot",
     "ch_epoch", "ch_epoch_seen", "ch_epoch_status", "ch_epoch_store_failed",
 };
-const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_peer_certificate", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
+const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_peer_certificate", "ch_client_auth", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
 /// The two calls alert.h declares, which every object exports, whatever
 /// its transport and role.
 const public_alert = [_][]const u8{ "ch_alert_sent", "ch_alert_received" };
@@ -896,6 +896,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         &public_report_always,
         if (config.trust == .webpki or quic or config.role != .client) &.{"ch_alpn_selected"} else &.{},
         if (config.trust == .webpki) &.{ "ch_server_cert_type", "ch_peer_certificate" } else &.{},
+        if (config.trust == .webpki and config.role != .client) &.{"ch_client_auth"} else &.{},
         if (config.role != .client) &.{"ch_sni_len"} else &.{},
         if (quic) &.{} else &.{ "ch_read_closed", "ch_peer_limit" },
     });

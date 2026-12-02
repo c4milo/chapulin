@@ -347,4 +347,32 @@ size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update) {
     return w.err ? 0 : w.len;
 }
 
+#ifdef CH_TRUST_WEBPKI
+size_t srv_build_certificate_request(uint8_t *out, size_t cap) {
+    wbuf w;
+    wb_init(&w, out, cap);
+
+    wb_u8(&w, HS_CERTIFICATE_REQUEST);
+    size_t msg = wb_mark(&w, 3);
+    // certificate_request_context: zero length in a request that is part
+    // of the handshake (RFC 9846 §4.3.2).
+    wb_u8(&w, 0);
+    size_t exts = wb_mark(&w, 2);
+    // signature_algorithms, which RFC 9846 §4.3.2 requires here.
+    wb_u16(&w, EXT_SIGNATURE_ALGORITHMS);
+    size_t ext = wb_mark(&w, 2);
+    size_t list = wb_mark(&w, 2);
+    wb_u16(&w, SIGALG_RSA_PSS_RSAE_SHA256);
+    wb_u16(&w, SIGALG_ECDSA_P256_SHA256);
+    wb_u16(&w, SIGALG_ECDSA_P384_SHA384);
+    wb_u16(&w, SIGALG_RSA_PKCS1_SHA256);
+    wb_u16(&w, SIGALG_RSA_PKCS1_SHA384);
+    wb_patch16(&w, list);
+    wb_patch16(&w, ext);
+    wb_patch16(&w, exts);
+    wb_patch24(&w, msg);
+    return w.err ? 0 : w.len;
+}
+#endif
+
 #endif // CH_ROLE_SERVER

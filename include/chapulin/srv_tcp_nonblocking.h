@@ -39,15 +39,20 @@
 // The step numbers ch_tcp_priv.step holds in a server build. A server reads
 // three messages and writes the rest, so the table is shorter than the
 // client's: every send happens inside the step that read the message it
-// answers, and no send has a step of its own.
+// answers, and no send has a step of its own. A server that asked its
+// client for a certificate reads two more, the client's Certificate and
+// CertificateVerify (srv_cfg.h's client_auth), and no other server writes
+// either of those two steps.
 //
 // They mirror srv_quic.h's SQ_STEP_ constructor for constructor, because
 // the handshake is the same handshake and only the transport under it
 // differs. Consecutive from 0, with SRV_TCP_NONBLOCKING_STEP_COMPLETE largest.
 #define SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_HELLO 0
 #define SRV_TCP_NONBLOCKING_STEP_AWAIT_RETRY_HELLO 1
-#define SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED 2
-#define SRV_TCP_NONBLOCKING_STEP_COMPLETE 3
+#define SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE 2
+#define SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY 3
+#define SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_FINISHED 4
+#define SRV_TCP_NONBLOCKING_STEP_COMPLETE 5
 
 // Prepares a server session. It reads the configuration and waits:
 // unlike ch_tcp_init it stages no message, because a server speaks

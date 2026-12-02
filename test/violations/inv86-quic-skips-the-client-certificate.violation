@@ -1,0 +1,15 @@
+invariant: INV-86
+file: src/srv_quic.c
+catches: quic_loop_webpki
+reason: The QUIC driver sends the request and waits for the client's Finished.
+  A client that sends its Finished alone connects to a server that
+  requires a certificate.
+
+--- old
+    if (srv_client_auth_asks(h, sel)) {
+        q->step = SQ_STEP_AWAIT_CLIENT_CERTIFICATE;
+    }
+--- new
+    if (srv_client_auth_asks(h, sel)) {
+        q->step = SQ_STEP_AWAIT_CLIENT_FINISHED;
+    }

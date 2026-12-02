@@ -82,6 +82,33 @@ int hsa_read_certificate_verify(handshake_state *h);
 // digest and cannot fail.
 void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out);
 
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+// What a server needs to check the CertificateVerify of a client that
+// presented a chain (srv_client_auth.c, docs/decisions.md 257). The three
+// calls are the ones this file's own check of a server's CertificateVerify
+// runs, so one copy of each rule serves both directions.
+//
+// hsa_hash_client_signed_content is hsa_hash_signed_content with the
+// context string of RFC 9846 §4.4.3's other direction, "TLS 1.3, client
+// CertificateVerify", under the same requirements.
+void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
+                                    uint8_t *out);
+
+// The one CertificateVerify scheme a leaf key of family alg, a WEBPKI_KEY_
+// value, can produce: rsa_pss_rsae_sha256, ecdsa_secp256r1_sha256 or
+// ecdsa_secp384r1_sha384 (RFC 9846 §4.2.3).
+uint16_t hsa_leaf_scheme(uint8_t alg);
+
+// Verifies sig, sig_len bytes, over signed_hash under the leaf key the
+// chain walk copied out. signed_hash is the digest
+// hsa_hash_signed_content or hsa_hash_client_signed_content wrote for the
+// scheme hsa_leaf_scheme names for leaf->alg. cpu is the session's
+// ch_cfg.cpu, as cpu.h's CH_CFG_CPU gives it. Returns 1 or 0. Every input
+// is public.
+int hsa_verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
+                              const uint8_t *signed_hash, const uint8_t *sig, size_t sig_len);
+#endif
+
 #ifdef CH_PIN_MLDSA
 // The bytes of the signed content above: 64 + 34 + hash_len. ML-DSA-87
 // signs them whole, with an empty context (draft-ietf-tls-mldsa), so a

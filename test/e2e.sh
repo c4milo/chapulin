@@ -335,6 +335,100 @@ expect chsrv-chapulin-resume "oveun ed" "$DIR/err15" \
     exit 1
 }
 
+# --- A server that asks its client for a certificate (docs/decisions.md
+# 257), bin/tlsserver_client_auth, a ROLE=both TRUST=webpki object, against
+# s_client with a certificate of each key family, with a certificate for
+# the server purpose alone, and with none. The server logs the SHA-256 of
+# the client's SubjectPublicKeyInfo, which must be the hash of the key
+# OpenSSL holds. A session that authenticated a client gets no ticket, so
+# s_client saves no session it could resume. ---
+# Mints a root for client certificates. Args: its file stem.
+mint_client_ca() {
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$DIR/$1.key" 2>/dev/null
+    "$OPENSSL" req -x509 -new -key "$DIR/$1.key" -sha256 -days 30 \
+        -subj "/O=chapulin e2e/CN=$1" -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign" -out "$DIR/$1.pem" 2>/dev/null
+}
+# Mints a client certificate. Args: name, the root's file stem, extended
+# key usage, then the genpkey arguments of its key.
+mint_client() {
+    local name=$1 ca=$2 purpose=$3
+    shift 3
+    "$OPENSSL" genpkey "$@" -out "$DIR/$name.key" 2>/dev/null
+    "$OPENSSL" req -new -key "$DIR/$name.key" -subj "/CN=$name" -out "$DIR/$name.csr" 2>/dev/null
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=$purpose" > "$DIR/$name.cnf"
+    "$OPENSSL" x509 -req -in "$DIR/$name.csr" -CA "$DIR/$ca.pem" -CAkey "$DIR/$ca.key" \
+        -CAcreateserial -days 30 -sha256 -extfile "$DIR/$name.cnf" -out "$DIR/$name.pem" 2>/dev/null
+}
+mint_client_ca client-ca
+mint_client_ca client-other-ca
+mint_client client-p256 client-ca clientAuth -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+mint_client client-rsa client-ca clientAuth -algorithm RSA -pkeyopt rsa_keygen_bits:2048
+mint_client client-web client-ca serverAuth -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+mint_client client-other client-other-ca clientAuth -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+
+# Runs s_client with a client certificate against the server at SRV_PORT
+# and requires the reply and the server's line for that client's key.
+client_cert_line() {
+    local label=$1 name=$2
+    printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+        -cert "$DIR/$name.pem" -key "$DIR/$name.key" > "$DIR/$label.log" 2>&1 || {
+        echo "FAIL $label: s_client exited nonzero"
+        cat "$DIR/$label.log" "$SRV_LOG"
+        exit 1
+    }
+    local want
+    want=$("$OPENSSL" pkey -in "$DIR/$name.key" -pubout -outform DER 2>/dev/null |
+        "$OPENSSL" dgst -sha256 -r | cut -d' ' -f1)
+    if ! grep -q '^aloh$' "$DIR/$label.log" ||
+        [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: anchor 0 key $want" ]; then
+        echo "FAIL $label: want the reply and the server's report of key $want"
+        cat "$DIR/$label.log" "$SRV_LOG"
+        exit 1
+    fi
+}
+# Runs s_client where the server must refuse it, and requires the alert
+# s_client read. Args: label, the alert's name as s_client prints it, then
+# the s_client arguments.
+client_cert_refused() {
+    local label=$1 alert=$2
+    shift 2
+    if printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+        "$@" > "$DIR/$label.log" 2>&1 || ! grep -q "alert $alert" "$DIR/$label.log"; then
+        echo "FAIL $label: want the server's $alert alert"
+        cat "$DIR/$label.log" "$SRV_LOG"
+        exit 1
+    fi
+}
+CHSRV_BIN=./bin/tlsserver_client_auth CHSRV_CLIENT_CA="$DIR/client-ca.pem" \
+    CHSRV_CLIENT_AUTH=required start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-auth-p256 client-p256
+client_cert_line client-auth-rsa client-rsa
+client_cert_refused client-auth-server-purpose "unsupported certificate" \
+    -cert "$DIR/client-web.pem" -key "$DIR/client-web.key"
+client_cert_refused client-auth-required "certificate required"
+# A certificate under a root the server does not hold.
+client_cert_refused client-auth-unknown-ca "unknown ca" \
+    -cert "$DIR/client-other.pem" -key "$DIR/client-other.key"
+echo "ok   client-auth-required"
+
+# The same server asks and does not require: a client with no certificate
+# connects, the server reports none, and it issues that client a ticket.
+CHSRV_BIN=./bin/tlsserver_client_auth CHSRV_CLIENT_CA="$DIR/client-ca.pem" \
+    CHSRV_CLIENT_AUTH=optional start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-auth-optional-p256 client-p256
+printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+    -sess_out "$DIR/client-auth-sess.pem" > "$DIR/client-auth-optional-none.log" 2>&1
+if ! grep -q '^aloh$' "$DIR/client-auth-optional-none.log" ||
+    [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: none" ] ||
+    [ ! -s "$DIR/client-auth-sess.pem" ]; then
+    echo "FAIL client-auth-optional-none: want a session with no client and a ticket"
+    cat "$DIR/client-auth-optional-none.log" "$SRV_LOG"
+    exit 1
+fi
+echo "ok   client-auth-optional"
+
 # --- The same server against rustls, test/rustlsclient: a full handshake,
 # then one that resumes its ticket. rustls refuses an extension response
 # the hello did not ask for (RFC 9846 §4.3), and it sends no

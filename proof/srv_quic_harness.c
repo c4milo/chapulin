@@ -183,6 +183,26 @@ static int zero_bytes(const void *p, size_t n) {
     return acc == 0;
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// The message a handshake reads next at each step, in
+// proof/srv_flight_stubs.h's terms: what the step number says of the
+// client's turn. A step number no step wrote reads as a handshake whose
+// flight is not out, and the table refuses it before any handler runs.
+static int turn_at_step(uint8_t step) {
+    switch (step) {
+    case SQ_STEP_AWAIT_CLIENT_CERTIFICATE:
+        return TURN_CERTIFICATE;
+    case SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY:
+        return TURN_CERTIFICATE_VERIFY;
+    case SQ_STEP_AWAIT_CLIENT_FINISHED:
+    case SQ_STEP_COMPLETE:
+        return TURN_FINISHED;
+    default:
+        return TURN_BEFORE_FLIGHT;
+    }
+}
+#endif
+
 // The saved state any call can meet, every field the driver reads
 // havocked.
 static void havoc_session(void) {
@@ -210,6 +230,13 @@ static void havoc_session(void) {
     __CPROVER_assume(off <= len && len <= sizeof buf);
     q.t.pt_off = off;
     q.t.pt_len = len;
+#ifdef CH_SRV_CLIENT_AUTH
+    // A server under any client-certificate mode, with the stubs' turn
+    // set to what the saved step number says.
+    q.t.cfg.srv.client_auth = nondet_u8();
+    client_turn = turn_at_step(q.step);
+    request_calls = 0;
+#endif
 }
 
 static void prove_init(void) {
@@ -255,16 +282,27 @@ static void prove_advance(void) {
     if (rc != CH_OK) {
         return;
     }
+    // The step a flight leaves: the client's Finished, or its Certificate
+    // in a handshake that asked for one.
+    int after_flight = q.step == SQ_STEP_AWAIT_CLIENT_FINISHED;
+#ifdef CH_SRV_CLIENT_AUTH
+    after_flight = after_flight || q.step == SQ_STEP_AWAIT_CLIENT_CERTIFICATE;
+    // srv_client_auth.h's order: the request's answer first, a
+    // CertificateVerify after a Certificate that carried a list, and the
+    // Finished last.
+    __CPROVER_assert(client_turn == turn_at_step(q.step),
+                     "a step waits next for the message whose turn it is");
+#endif
     if (was_step == SQ_STEP_AWAIT_CLIENT_HELLO) {
-        __CPROVER_assert(q.step == SQ_STEP_AWAIT_RETRY_HELLO ||
-                             q.step == SQ_STEP_AWAIT_CLIENT_FINISHED,
+        __CPROVER_assert(q.step == SQ_STEP_AWAIT_RETRY_HELLO || after_flight,
                          "the first hello asks for a retry or answers with the flight");
     }
     if (was_step == SQ_STEP_AWAIT_RETRY_HELLO) {
-        __CPROVER_assert(q.step == SQ_STEP_AWAIT_CLIENT_FINISHED, "a second retry is unreachable");
+        __CPROVER_assert(after_flight, "a second retry is unreachable");
     }
-    if (q.step == SQ_STEP_AWAIT_CLIENT_FINISHED) {
-        __CPROVER_assert(q.rx_level == CH_LEVEL_HANDSHAKE, "the client Finished is read there");
+    if (was_step <= SQ_STEP_AWAIT_RETRY_HELLO && after_flight) {
+        __CPROVER_assert(q.rx_level == CH_LEVEL_HANDSHAKE,
+                         "the client's answer to the flight is read there");
     }
     if (was_step == SQ_STEP_AWAIT_CLIENT_FINISHED) {
         __CPROVER_assert(q.step == SQ_STEP_COMPLETE && q.t.state == CH_ST_CONNECTED &&
@@ -288,6 +326,12 @@ static void prove_crypto_in(void) {
     int rc = ch_srv_quic_crypto_in(quic_public(&q), level, in, n);
     __CPROVER_assert(q.t.pt_off <= q.t.pt_len && q.t.pt_len <= q.t.cfg.buf_len,
                      "the window stays inside the buffer");
+#ifdef CH_SRV_CLIENT_AUTH
+    if (!session_dead(&q)) {
+        __CPROVER_assert(client_turn == turn_at_step(q.step),
+                         "a call leaves the session at the step of the message whose turn it is");
+    }
+#endif
     if (was_dead) {
         __CPROVER_assert(rc == CH_EPROTO, "a dead session refuses the call");
     } else if (level > CH_LEVEL_APPLICATION) {

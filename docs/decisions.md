@@ -21240,8 +21240,8 @@ does nothing more.
      Camilo asked for mutual TLS in [issue 226](https://github.com/c4milo/chapulin/issues/226)
      on 2026-11-19, and decided its order, its first trust model and its algorithms there.
      The issue left seven questions of the interface open, to settle before any code. He
-     ruled on them on 2026-12-01. This entry holds that interface. No part of it is built
-     yet, and each part gets its mechanism and its checks here when it is.
+     ruled on them on 2026-12-01. This entry holds that interface. Its parts are built in
+     order, and each part gets its mechanism and its checks here when it is.
 
     - **The order (issue 226).** The server half comes first. A server sends a
       CertificateRequest and checks the client's Certificate and CertificateVerify (RFC 9846
@@ -21290,11 +21290,44 @@ does nothing more.
       id-kp-serverAuth. So a certificate with no extendedKeyUsage is refused, where
       OpenSSL reads it as every purpose (docs/webpki.md, "The chain a client sends to a
       server"). The walk returns the SHA-256 of the leaf's SubjectPublicKeyInfo, which
-      the server reports. No session calls the walk yet: the flight comes next.
-      `Spec.WebpkiCert` and `Spec.Webpki` model the arm and the walk, and
-      `verifyClientChain_ok` states the walk's soundness with no hostname among its
+      the server reports. `Spec.WebpkiCert` and `Spec.Webpki` model the arm and the walk,
+      and `verifyClientChain_ok` states the walk's soundness with no hostname among its
       conditions. `make diff-webpki` compares the C with both, the `webpki_client_chain`
       harness proves the walk, and INV-5 holds the arm's rules with 7 mutants.
+    - **Built second: the server's flight on the host arm.** A server in a `TRUST=webpki`
+      object asks, which today is a `ROLE=both` object. "Every server object" under
+      Builds waits for the device arm.
+      - *The configuration.* `ch_srv_cfg.client_auth` is `CH_CLIENT_AUTH_NONE`,
+        `CH_CLIENT_AUTH_OPTIONAL` or `CH_CLIENT_AUTH_REQUIRED`, and
+        `client_anchors` names the anchors of the server's clients. `ch_cfg.peer_chain`
+        is the room for the client's path. Every init call refuses a server that asks
+        with no anchor or with a clock that answers 0, and a server that asks for nothing
+        and sets an anchor or a room.
+      - *The flight.* `srv_client_auth.c` holds three handlers. The request follows the
+        EncryptedExtensions, with an empty context and `signature_algorithms` alone. The
+        Certificate handler runs the walk above, and the CertificateVerify handler
+        verifies the signature over the client's context string with the verifiers that
+        check a server's. The blocking driver calls them by position, and the
+        non-blocking and QUIC drivers each gained two steps before the client's Finished.
+      - *The report.* `ch_client_auth` gives the anchor's index and the SHA-256 of the
+        client's SubjectPublicKeyInfo for a connected session, and `ch_peer_certificate`
+        gives the path's DER.
+      - *Resumption.* A handshake that a ticket's PSK authenticates sends no request
+        (RFC 9846 §4.3.2). So a server that requires a certificate opens no ticket, and a
+        session that certified its client issues none. A server under the optional mode
+        still resumes a ticket of a session whose client showed no certificate.
+      - *The cost.* In the OpenSSL API's object, `ch_tls` grows from 4,664 to 4,736 bytes
+        and `ch_cfg` from 464 to 488, by `sizeof` under gcc 14 for x86-64.
+        `bench/sram.sh` did not run for this part, and a device object gains nothing
+        until the device arm.
+      - *The checks.* `bin/srv_client_auth_test` and `bin/quic_loop_webpki` run a scripted
+        client that presents a chain, `test/e2e.sh` runs OpenSSL's `s_client` with P-256
+        and RSA client certificates, and eight harnesses prove the handlers, each driver's
+        order, the ticket rules and the calls into other files (docs/verification.md).
+        INV-86 holds the rules with 20 mutants.
+      - *Not built yet.* This tree's client ends a handshake that asks with
+        handshake_failure, so it cannot connect to such a server. The device arm, the
+        client half, ML-DSA-87 under `PROFILE=cnsa2` and the Zig API's fields come next.
 
     Rejected:
 
@@ -21397,9 +21430,9 @@ does nothing more.
     - **The room's layout** is `peer_chain.h`'s own: a count, then each certificate
       behind a 3-byte length. The copy leaves out each entry's extensions vector.
     - **The file pair.** `peer_chain.[ch]` holds the copy, the reader and the call. It
-      reads no DER and calls nothing of `webpki.c`, so a server can hold it for a
-      client's chain when entry 257 is built. Until then a server's configuration
-      refuses a room.
+      reads no DER and calls nothing of `webpki.c`, so a server holds it for a
+      client's chain too. A server that asks its client for a certificate takes a room
+      (entry 257), and any other server's configuration refuses one.
     - **The cost.** `ch_cfg` gains a pointer and a length under `TRUST=webpki`, so that
       mode's `ch_tls` gains both. `bench/sram.sh` has not measured it, for entry 258's
       reason. So the `TRUST=webpki` rows of docs/performance.md's Memory table are two

@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The scheme a CertificateVerify names is not held to the leaf's key. A
+  client then names RSA-PSS over a P-256 key, and the server hashes the
+  content as that scheme says and verifies it as the key says.
+
+--- old
+    if (scheme != hsa_leaf_scheme(h->leaf.alg)) {
+--- new
+    if (scheme == 0) {

@@ -1,0 +1,17 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The walk refuses the client's chain and the handler goes on. A client
+  under another root, with an expired leaf or with a server's leaf is then
+  taken on its signature alone.
+
+--- old
+                                        t->client_spki_hash, &h->alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+--- new
+                                        t->client_spki_hash, &h->alert);
+    if (rc == CH_EINVAL) {
+        return rc;
+    }

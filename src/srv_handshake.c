@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "ct.h"
+#include "srv_client_auth.h"
 #include "srv_flight.h"
 #include "srv_resume.h"
 
@@ -95,8 +96,25 @@ static int hello_exchange(handshake_state *h, client_hello *ch, selection *sel) 
     return srv_send_compat_ccs(h, ch);
 }
 
+#ifdef CH_SRV_CLIENT_AUTH
+// The client's answer to a CertificateRequest: its Certificate, and its
+// CertificateVerify when the Certificate carried a certificate
+// (srv_client_auth.h). A handshake that asked for none reads nothing.
+static int client_authentication(handshake_state *h, const selection *sel) {
+    if (!srv_client_auth_asks(h, sel)) {
+        return CH_OK;
+    }
+    int presented = 0;
+    int rc = srv_read_client_certificate(h, &presented);
+    if (rc != CH_OK || !presented) {
+        return rc;
+    }
+    return srv_read_client_certificate_verify(h);
+}
+#endif
+
 // Everything under the handshake keys: the server's own flight, then
-// the client Finished it reads before either direction advances to the
+// the client's messages it reads before either direction advances to the
 // application keys.
 //
 // A resumed handshake sends no Certificate and no CertificateVerify,
@@ -108,6 +126,12 @@ static int auth_flight(handshake_state *h, const selection *sel) {
         return rc;
     }
     if (!sel->psk_selected) {
+#ifdef CH_SRV_CLIENT_AUTH
+        rc = srv_send_certificate_request(h, sel);
+        if (rc != CH_OK) {
+            return rc;
+        }
+#endif
         rc = srv_send_certificate(h, sel);
         if (rc != CH_OK) {
             return rc;
@@ -121,6 +145,12 @@ static int auth_flight(handshake_state *h, const selection *sel) {
     if (rc != CH_OK) {
         return rc;
     }
+#ifdef CH_SRV_CLIENT_AUTH
+    rc = client_authentication(h, sel);
+    if (rc != CH_OK) {
+        return rc;
+    }
+#endif
     rc = srv_read_client_finished(h);
     if (rc != CH_OK) {
         return rc;

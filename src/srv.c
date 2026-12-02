@@ -18,6 +18,7 @@
 #include "handshake_message.h"
 #include "rand_draw.h"
 #include "srv_auth.h"
+#include "srv_client_auth.h"
 #include "srv_flight.h"
 #include "srv_handshake.h"
 #ifdef CH_CPU_RUNTIME
@@ -88,10 +89,11 @@ static int alpn_ok(const ch_cfg *cfg) {
 // pointer too: that is a PSK or a pin with a field missing, and the same
 // rule a TRUST=webpki client applies to the pin fields.
 static int client_fields_unset(const ch_cfg *cfg) {
-#ifdef CH_TRUST_WEBPKI
-    // The room for a server's certificates (webpki_cfg.h): this server
-    // reads no certificate.
-    if (cfg->peer_chain != NULL || cfg->peer_chain_cap != 0) {
+#ifdef CH_SRV_CLIENT_AUTH
+    // The fields of a server that asks its client for a certificate, and
+    // the room for that client's certificates, which a server that asks
+    // nothing leaves unset (srv_client_auth.h).
+    if (!srv_client_auth_config_ok(cfg)) {
         return 0;
     }
 #endif
@@ -286,6 +288,12 @@ int srv_accept(ch_tls_priv *t, const ch_cfg *cfg) {
         return CH_EINVAL;
     }
     t->now_seconds = cfg_clock_read(cfg); // the instant every ticket rule reads
+#ifdef CH_SRV_CLIENT_AUTH
+    if (!srv_client_auth_clock_ok(cfg, t->now_seconds)) {
+        t->state = CH_ST_FAILED;
+        return CH_EINVAL;
+    }
+#endif
 #ifdef CH_CPU_RUNTIME
     tlsi_record_cpu(t);
 #endif

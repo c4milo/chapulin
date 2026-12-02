@@ -39,6 +39,9 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_quic_nonblocking
+#ifdef CH_TRUST_WEBPKI
+#define ch_client_auth ch_client_auth_quic_nonblocking
+#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_quic_nonblocking
@@ -63,6 +66,9 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_nonblocking
+#ifdef CH_TRUST_WEBPKI
+#define ch_client_auth ch_client_auth_tcp_nonblocking
+#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_tcp_nonblocking
@@ -87,6 +93,9 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_blocking
+#ifdef CH_TRUST_WEBPKI
+#define ch_client_auth ch_client_auth_tcp_blocking
+#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_tcp_blocking
@@ -145,6 +154,8 @@ uint8_t ch_server_cert_type(const ch_tls *t);
 // a raw public key authenticated the server, so that the session read no certificate, and for
 // an index past the path's last certificate. A session that is not connected never answers
 // CH_OK: a chain is reported only once the server's CertificateVerify and Finished verified.
+// A server's session that asked its client for a certificate answers the same way for the
+// client's path, and CH_EINVAL for a client that presented none (srv_cfg.h's client_auth).
 // Defined in peer_chain.c, which does more than read one field.
 int CH_MUST_USE ch_peer_certificate(const ch_tls *t, size_t index, const uint8_t **der,
                                     size_t *der_len);
@@ -154,6 +165,27 @@ int CH_MUST_USE ch_peer_certificate(const ch_tls *t, size_t index, const uint8_t
 // How many bytes of the client's server_name the handshake copied into cfg.srv.sni_buf, and 0
 // when the client sent none or the name did not fit sni_cap (srv_cfg.h).
 size_t ch_sni_len(const ch_tls *t);
+
+#ifdef CH_TRUST_WEBPKI
+// What a server learned of a client that authenticated with a certificate
+// (srv_cfg.h's client_auth, docs/decisions.md 257). anchor_index is the index in
+// cfg.srv.client_anchors of the anchor the client's chain reached. spki_sha256 is the SHA-256 of
+// the DER SubjectPublicKeyInfo of the client's certificate, the value an SPKI pin holds
+// (webpki_cfg.h), so one key has one value across the certificates a CA issues for it.
+typedef struct {
+    size_t anchor_index;
+    uint8_t spki_sha256[CH_SPKI_PIN_LEN];
+} ch_client_auth_info;
+
+// Reports the client of a connected server session. Returns CH_OK with *out written for a session
+// whose client presented a chain that verified, and whose CertificateVerify and Finished
+// verified. Returns CH_EINVAL, with nothing written, for a NULL out, for a session that is not
+// connected, and for one whose client presented no certificate: the server asked for none, the
+// client answered with none, or a ticket resumed the session. A client's session never answers
+// CH_OK. ch_peer_certificate reads the client's certificates where cfg.peer_chain gave a room.
+// Defined in srv_client_auth.c, which does more than read one field.
+int CH_MUST_USE ch_client_auth(const ch_tls *t, ch_client_auth_info *out);
+#endif
 #endif
 
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING

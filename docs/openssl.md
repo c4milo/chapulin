@@ -120,13 +120,13 @@ an error that names the setting.
 | --- | --- | --- |
 | A client without `SSL_VERIFY_PEER`, the mode of a new context | Goes on after a chain that does not verify | Verifies all the same. chapulin has no client that does not verify, so a chain or a name that does not verify fails the handshake under every mode. |
 | A client's verify callback | Calls it for each certificate, and goes on where it answers 1 | Calls it once, with chapulin's verdict and no certificate. A 0 for a server that chapulin verified fails the connection. A 1 for a server that chapulin refused changes nothing. |
-| A server's verify callback | Calls it for a client's certificate | Never calls it. chapulin's server asks for no client certificate. |
+| A server's verify callback | Calls it for a client's certificate | Never calls it. The layer's server asks for no client certificate yet. |
 | A client with no root | Fails after the server's flight | `SSL_connect` fails before it sends a byte. |
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
 | A host name, an ALPN list or a suite list set after the handshake started | Takes it | The setter fails. chapulin holds pointers to the ones the layer checked. |
-| `SSL_VERIFY_PEER` on a server | Asks for a client certificate | `SSL_accept` fails. chapulin's server asks for none. |
+| `SSL_VERIFY_PEER` on a server | Asks for a client certificate | `SSL_accept` fails. The core's server can ask (decision 257), and the layer does not call it yet. |
 | A ceiling under TLS 1.3, `SSL_OP_NO_TLSv1_3` | Runs TLS 1.2 | The setter returns 0, or the handshake fails. |
 | `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
 | A read after this side's `SSL_shutdown` | Reads until the peer's close_notify | Fails. chapulin wipes the session's keys with this side's close_notify. A program reads to `SSL_ERROR_ZERO_RETURN` first. |
@@ -167,7 +167,9 @@ of its own, and a program that needs one of them cannot move to the layer today.
 - **A server's choice of identity by callback.** `SSL_CTX_set_tlsext_servername_callback` and
   `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
   choice by name. The ALPN callback is there (decision 258).
-- **Client certificates.** chapulin's server asks for none and its client sends none.
+- **Client certificates.** The layer's server asks for none, and chapulin's client sends
+  none. The core's server can ask and verify (decision 257), and the layer's calls over it
+  are not built.
 - **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
@@ -215,7 +217,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
   one too. The core's server now asks its caller to choose from the client's list (decision
   258), and the layer has `SSL_CTX_set_alpn_select_cb` over it.
 - **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
-  client for a certificate. chapulin's server asks for none, and its client sends none.
+  client for a certificate. The core's server now asks for one and verifies it (decision 257).
+  The layer does not ask yet, and chapulin's client sends none.
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
@@ -230,7 +233,9 @@ Camilo ruled on these on 2026-12-01, and decision 256 holds each ruling. The cor
 caller the verified chain's DER and readers of a certificate's fields. The core's server
 reports the client's ALPN list and takes its caller's choice. The core gets mutual TLS, as
 [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it. The core gets no client
-that does not verify. The ALPN choice is built (decision 258). The other two are not.
+that does not verify. The ALPN choice is built (decision 258), and so are the chain's DER and
+the field readers (decision 259). Mutual TLS has its server half, in a `TRUST=webpki` object
+(decision 257). Its client half and the layer's calls over both are not built.
 
 ## Memory
 

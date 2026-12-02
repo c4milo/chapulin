@@ -371,6 +371,8 @@ static size_t handshake_messages(void) {
 #endif
 #ifdef CH_TRUST_WEBPKI
 #include "quic_loop_webpki.h"
+// The client-certificate rows run quic_loop_webpki.h's client and server.
+#include "quic_loop_client_auth.h"
 #endif
 // The pin rows run quic_loop_webpki.h's client and server.
 #ifdef CH_TRUST_WEBPKI
@@ -420,6 +422,7 @@ int main(int argc, char **argv) {
     test_quic_hello_boundary();
     test_webpki_resumption();
     test_webpki_pins();
+    test_quic_client_auth();
 #endif
 #ifdef CH_SUITE_AES_GCM
     test_quic_suites();

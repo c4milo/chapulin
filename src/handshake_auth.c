@@ -46,8 +46,19 @@
 // the cipher suite fixes that one. The two hashes are chosen apart, by
 // two negotiated values, here and nowhere else in the client. Every
 // trust mode calls this one copy.
-void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out) {
-    static const char ctx[] = "TLS 1.3, server CertificateVerify";
+//
+// ctx is one of the two context strings of RFC 9846 §4.4.3, with the NUL
+// byte that follows it in the content. The two have one length,
+// CONTEXT_LEN, so the content has one layout in either direction.
+#define CONTEXT_LEN sizeof "TLS 1.3, server CertificateVerify"
+static const char server_context[] = "TLS 1.3, server CertificateVerify";
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+static const char client_context[] = "TLS 1.3, client CertificateVerify";
+_Static_assert(sizeof client_context == CONTEXT_LEN, "the two context strings have one length");
+#endif
+
+static void hash_signed_content(const char *ctx, uint16_t scheme, const uint8_t *hash,
+                                size_t hash_len, uint8_t *out) {
     uint8_t pad[64];
     memset(pad, ' ', sizeof pad);
 #ifdef CH_TRUST_WEBPKI
@@ -55,7 +66,7 @@ void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_l
         sha512 s384;
         sha384_init(&s384);
         sha512_update(&s384, pad, sizeof pad);
-        sha512_update(&s384, (const uint8_t *)ctx, sizeof ctx); // sizeof keeps the NUL
+        sha512_update(&s384, (const uint8_t *)ctx, CONTEXT_LEN); // the length keeps the NUL
         sha512_update(&s384, hash, hash_len);
         sha384_final(&s384, out);
         return;
@@ -68,9 +79,13 @@ void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_l
     sha256 s;
     sha256_init(&s);
     sha256_update(&s, pad, sizeof pad);
-    sha256_update(&s, (const uint8_t *)ctx, sizeof ctx);
+    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN);
     sha256_update(&s, hash, hash_len);
     sha256_final(&s, out);
+}
+
+void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out) {
+    hash_signed_content(server_context, scheme, hash, hash_len, out);
 }
 
 #ifdef CH_PIN_MLDSA
@@ -119,6 +134,24 @@ static int verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
         return p384_ecdsa_verify(leaf->key, signed_hash, sig, sig_len);
     }
     return RSA_PSS_VERIFY_CPU(cpu, leaf->key, leaf->key_len, signed_hash, sig, sig_len);
+}
+#endif
+
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+// What a server checks a client's CertificateVerify with (handshake_auth.h):
+// the three rules above under the names srv_client_auth.c calls.
+void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
+                                    uint8_t *out) {
+    hash_signed_content(client_context, scheme, hash, hash_len, out);
+}
+
+uint16_t hsa_leaf_scheme(uint8_t alg) {
+    return leaf_scheme(alg);
+}
+
+int hsa_verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
+                              const uint8_t *signed_hash, const uint8_t *sig, size_t sig_len) {
+    return verify_leaf_signature(cpu, leaf, signed_hash, sig, sig_len);
 }
 #endif
 

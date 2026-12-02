@@ -56,6 +56,14 @@ int peer_chain_keep(const uint8_t *list, size_t list_len, uint8_t path_entries, 
     return CH_OK;
 }
 
+#ifdef CH_ROLE_SERVER
+void peer_chain_keep_none(uint8_t *room, size_t room_cap) {
+    if (room_cap != 0) {
+        room[0] = 0;
+    }
+}
+#endif
+
 int peer_chain_certificate(const uint8_t *room, size_t room_cap, size_t index, const uint8_t **der,
                            size_t *der_len) {
     rbuf r;
@@ -84,6 +92,13 @@ int peer_chain_certificate(const uint8_t *room, size_t room_cap, size_t index, c
 // the room in exactly that handshake, before the server's
 // CertificateVerify and Finished verify, and a session connects only
 // after both did.
+//
+// A server's session holds a room only where it asks its client for a
+// certificate (srv_client_auth.h). It asks in each handshake that no PSK
+// authenticated, and srv_read_client_certificate then writes the room:
+// the client's path, or no certificate for a client that sent none. So
+// the same test serves a server's session, whose server_cert_type stays
+// CH_CERT_TYPE_X509.
 static int path_was_kept(const ch_tls_priv *p) {
     return p->cfg.peer_chain != NULL && p->state == CH_ST_CONNECTED && p->psk_selected == 0 &&
            p->server_cert_type == CH_CERT_TYPE_X509;

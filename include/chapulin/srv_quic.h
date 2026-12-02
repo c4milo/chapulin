@@ -42,11 +42,16 @@
 // The step numbers ch_quic_priv.step holds in a server build. A server reads
 // three messages and writes the rest, so the table is shorter than the
 // client's: every send happens inside the step that read the message it
-// answers, and no send has a step of its own.
+// answers, and no send has a step of its own. A server that asked its
+// client for a certificate reads two more, the client's Certificate and
+// CertificateVerify (srv_cfg.h's client_auth), and no other server writes
+// either of those two steps.
 #define SQ_STEP_AWAIT_CLIENT_HELLO 0
 #define SQ_STEP_AWAIT_RETRY_HELLO 1
-#define SQ_STEP_AWAIT_CLIENT_FINISHED 2
-#define SQ_STEP_COMPLETE 3
+#define SQ_STEP_AWAIT_CLIENT_CERTIFICATE 2
+#define SQ_STEP_AWAIT_CLIENT_CERTIFICATE_VERIFY 3
+#define SQ_STEP_AWAIT_CLIENT_FINISHED 4
+#define SQ_STEP_COMPLETE 5
 
 // Prepares a server session. It reads the configuration, draws this
 // connection's key share, and waits: unlike ch_quic_init it stages no

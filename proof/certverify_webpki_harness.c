@@ -135,6 +135,54 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
     return CH_EAUTH; // main drives check_certificate_verify, not the walk
 }
 
+#ifdef CH_PROOF_CLIENT_VERIFY
+// The three calls a server checks a client's CertificateVerify with
+// (handshake_auth.h, docs/decisions.md 257), over every key family byte,
+// both transcript hash lengths and any signature bytes. The launch line
+// certverify_client runs this part alone, in the one build that holds the
+// three: a server role beside TRUST=webpki.
+static void prove_client_calls(void) {
+    webpki_leaf_info leaf;
+    leaf.alg = nondet_u8();
+    size_t key_len = nondet_size_t();
+    __CPROVER_assume(key_len <= CH_WEBPKI_KEY_MAX);
+    leaf.key_len = key_len;
+    fill_nondet(leaf.key, sizeof leaf.key);
+    uint8_t family = WEBPKI_KEY_RSA;
+    if (leaf.alg == WEBPKI_KEY_P256 || leaf.alg == WEBPKI_KEY_P384) {
+        family = leaf.alg;
+    }
+
+    uint16_t scheme = hsa_leaf_scheme(leaf.alg);
+    uint16_t want = family == WEBPKI_KEY_P256   ? SIGALG_ECDSA_P256_SHA256
+                    : family == WEBPKI_KEY_P384 ? SIGALG_ECDSA_P384_SHA384
+                                                : SIGALG_RSA_PSS_RSAE_SHA256;
+    __CPROVER_assert(scheme == want, "client verify: the scheme of the leaf key's family");
+
+    uint8_t hash[HKDF_HASH_MAX];
+    fill_nondet(hash, sizeof hash);
+    size_t hash_len = (nondet_u8() & 1) ? SHA256_LEN : HKDF_HASH_MAX;
+    uint8_t digest[SHA384_LEN];
+    sha384_finals = 0;
+    hsa_hash_client_signed_content(scheme, hash, hash_len, digest);
+    __CPROVER_assert(sha384_finals == (family == WEBPKI_KEY_P384 ? 1U : 0U),
+                     "client verify: SHA-384 signs a P-384 leaf's content and no other");
+
+    uint8_t sig[4];
+    fill_nondet(sig, sizeof sig);
+    size_t sig_len = nondet_size_t();
+    __CPROVER_assume(sig_len <= sizeof sig);
+    verifier_ran = 0;
+    (void)hsa_verify_leaf_signature(0, &leaf, digest, sig, sig_len);
+    __CPROVER_assert(verifier_ran == family,
+                     "client verify: the verifier that ran is the leaf key's own");
+}
+
+int main(void) {
+    prove_client_calls();
+    return 0;
+}
+#else
 int main(void) {
     ch_tls_priv t;
     handshake_state h;
@@ -186,3 +234,4 @@ int main(void) {
                      "certverify: a refusal names one of the arm's codes");
     return 0;
 }
+#endif // CH_PROOF_CLIENT_VERIFY

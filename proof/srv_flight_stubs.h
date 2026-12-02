@@ -2,7 +2,9 @@
 // into srv.h, srv_flight.h and srv_resume.h: the configuration check, the
 // key share draw and the fifteen handlers. proof/srv_tcp_nonblocking_harness.c
 // and proof/srv_quic_harness.c include this after their own nondet
-// declarations.
+// declarations. In a build whose server asks its client for a certificate
+// (CH_SRV_CLIENT_AUTH) it holds srv_client_auth.h's calls too, and the
+// order of the client's messages after the server's flight.
 //
 // Each stub asserts what its header requires of a caller and havocs what
 // that header says it writes, so the driver's proof rests on no one
@@ -13,6 +15,7 @@
 
 #include <string.h>
 
+#include "srv_client_auth.h" // defines CH_SRV_CLIENT_AUTH where the build has its handlers
 #include "srv_flight.h"
 #include "srv_resume.h"
 
@@ -50,6 +53,15 @@ static int take_message(handshake_state *h) {
     h->t->pt_off += whole;
     return CH_OK;
 }
+
+#ifdef CH_SRV_CLIENT_AUTH
+// srv_client_auth.h's calls, and the count of whose turn it is among the
+// client's messages. A handler that sends answers handler_result here, and
+// one that reads answers take_message.
+#define CLIENT_AUTH_SENT(h) handler_result(h)
+#define CLIENT_AUTH_READ(h) take_message(h)
+#include "srv_client_auth_stubs.h"
+#endif
 
 // srv.c's configuration rules. The answer is free, but a 1 carries what
 // srv.h promises a caller that got one: the receive buffer is live and at
@@ -133,6 +145,9 @@ int srv_select(handshake_state *h, const client_hello *ch, selection *sel) {
     sel->sigalg = nondet_u16();
     sel->need_retry = nondet_u8();
     sel->psk_selected = nondet_u8();
+#ifdef CH_SRV_CLIENT_AUTH
+    selected_psk = sel->psk_selected;
+#endif
     return CH_OK;
 }
 
@@ -149,6 +164,9 @@ int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection 
     sel->group = nondet_u16();
     sel->sigalg = nondet_u16();
     sel->psk_selected = nondet_u8();
+#ifdef CH_SRV_CLIENT_AUTH
+    selected_psk = sel->psk_selected;
+#endif
     // srv_flight.h: it never sets need_retry, which is what keeps a
     // second HelloRetryRequest unreachable. memset left it 0.
     return CH_OK;
@@ -196,6 +214,9 @@ int srv_send_encrypted_extensions(handshake_state *h, const selection *sel) {
 int srv_send_certificate(handshake_state *h, const selection *sel) {
     __CPROVER_assert(__CPROVER_r_ok(sel, sizeof *sel), "certificate: selection readable");
     __CPROVER_assert(!sel->psk_selected, "certificate: no PSK authenticated this handshake");
+#ifdef CH_SRV_CLIENT_AUTH
+    turn_at_server_certificate();
+#endif
     return handler_result(h);
 }
 
@@ -206,11 +227,17 @@ int srv_send_certificate_verify(handshake_state *h, const selection *sel) {
 }
 
 int srv_send_finished(handshake_state *h) {
+#ifdef CH_SRV_CLIENT_AUTH
+    int asks = turn_at_server_finished(h);
+#endif
     int rc = handler_result(h);
     if (rc == CH_OK) {
         // The application write key goes in here, one round trip before
         // the read key (srv_flight.c:425).
         fill_nondet(h->t->wr_secret, sizeof h->t->wr_secret);
+#ifdef CH_SRV_CLIENT_AUTH
+        turn_after_server_finished(asks);
+#endif
     }
     return rc;
 }
@@ -224,6 +251,9 @@ int srv_send_finished(handshake_state *h) {
 static int finished_read;
 
 int srv_read_client_finished(handshake_state *h) {
+#ifdef CH_SRV_CLIENT_AUTH
+    turn_at_client_finished();
+#endif
     int rc = take_message(h);
     if (rc == CH_OK) {
         finished_read++;

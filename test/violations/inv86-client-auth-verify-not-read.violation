@@ -1,0 +1,13 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The Certificate handler reports no certificate for a list that held one.
+  The driver then reads no CertificateVerify, and a client that sends a
+  certificate and its Finished connects without the key.
+
+--- old
+    *presented = list_len != 0;
+    TRANSCRIPT_UPDATE_SELECTED_CPU
+--- new
+    *presented = 0;
+    TRANSCRIPT_UPDATE_SELECTED_CPU

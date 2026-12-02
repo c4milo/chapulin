@@ -1205,7 +1205,14 @@ Home: github.com/c4milo.
   in constant time over the truncated ClientHello before it accepts one
   of its own tickets (docs/server.md, "Resumption"), and no reply
   extension that the ClientHello did not carry, the HelloRetryRequest's
-  cookie aside (RFC 9846 §4.3, INV-63). Both roles: the message before
+  cookie aside (RFC 9846 §4.3, INV-63). A server in a TRUST=webpki
+  object asks its client for a certificate when `ch_srv_cfg.client_auth`
+  says so: `srv_client_auth.[ch]` send the CertificateRequest and read
+  the client's Certificate, over `webpki.c`'s client walk, and its
+  CertificateVerify. Such a server sends no request in a resumed
+  handshake, issues no ticket to a client it certified, and opens no
+  ticket where it requires a certificate (docs/decisions.md 257,
+  INV-86). Both roles: the message before
   each key change ends its record, or the connection ends
   with unexpected_message (RFC 9846 §5.1, INV-39). A KeyUpdate that asks
   for an answer gets one KeyUpdate before this side's next data record,

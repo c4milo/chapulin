@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: ch_client_auth answers for a session whose client's Finished did not
+  verify. The chain and the signature verified, and the handshake that
+  holds them to this connection did not end.
+
+--- old
+    if (out == NULL || p->state != CH_ST_CONNECTED || !p->client_certified) {
+--- new
+    if (out == NULL || !p->client_certified) {

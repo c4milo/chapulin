@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: A server whose clock answers 0 asks for a certificate under the
+  optional mode. The walk then judges each certificate's dates at an
+  instant the caller's clock did not give.
+
+--- old
+    return cfg->srv.client_auth == CH_CLIENT_AUTH_NONE || now_seconds != 0;
+--- new
+    return cfg->srv.client_auth != CH_CLIENT_AUTH_REQUIRED || now_seconds != 0;
