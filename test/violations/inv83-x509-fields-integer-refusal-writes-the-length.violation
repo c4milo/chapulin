@@ -1,0 +1,14 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader writes the length before it knows it takes the content. A
+  caller that reads the length after a refusal then reads a value of no
+  byte.
+
+--- old
+    size_t len = content->len;
+    if (len == 0 || len > CONTENT_LEN_MAX || !integer_is_shortest(content->bytes, len)) {
+--- new
+    size_t len = content->len;
+    *out_len = 0;
+    if (len == 0 || len > CONTENT_LEN_MAX || !integer_is_shortest(content->bytes, len)) {

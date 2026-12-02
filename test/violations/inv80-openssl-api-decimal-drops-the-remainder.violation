@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/x509_serial.c
+catches: test/openssl-api-check.sh
+reason: The division by ten carries no remainder from one byte to the next,
+  so each number of two bytes or more prints as another number.
+
+--- old
+        unsigned part = (remainder << 8) | number[i];
+--- new
+        unsigned part = number[i];

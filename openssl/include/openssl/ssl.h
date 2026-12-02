@@ -304,6 +304,16 @@ X509 *SSL_get0_peer_certificate(const SSL *s);
 X509 *SSL_get1_peer_certificate(const SSL *s);
 #define SSL_get_peer_certificate SSL_get1_peer_certificate
 
+// The connection's own certificate: the first certificate of the chain
+// that the context loaded with its key (SSL_CTX_use_certificate_chain_file
+// and SSL_CTX_use_PrivateKey_file, ssl_ctx.h). It belongs to the context:
+// take a reference with X509_up_ref to keep it. Returns NULL for a
+// context that holds no such chain. It also returns NULL for a context
+// that holds chains of two kinds of key or of three, because chapulin
+// does not report which one a handshake signed with (docs/openssl.md,
+// "A certificate's serial number and a server's own certificate").
+X509 *SSL_get_certificate(const SSL *ssl);
+
 // The certificates of the path that chapulin verified for the peer, the
 // leaf first: each one's signature and dates verified, up to
 // the one a root of the context signed. The root is not among them:

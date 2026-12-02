@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader reports each value as not below zero. A caller then reads
+  -1 and 1 as one serial number.
+
+--- old
+    *negative = below_zero;
+--- new
+    *negative = 0;

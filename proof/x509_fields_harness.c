@@ -1,5 +1,6 @@
-// Proves: the six readers of x509_fields.c are memory safe and free of UB
-// over any bytes, and that each keeps what x509_fields.h states:
+// Proves: six of the seven calls of x509_fields.c are memory safe and free
+// of UB over any bytes, and that each keeps what x509_fields.h states.
+// proof/x509_integer_harness.c proves the seventh, ch_x509_integer_read.
 //
 //   - ch_x509_fields_read answers CH_OK or CH_EPROTO over any bytes of up
 //     to CERT_MAX. A refusal leaves *fields as it was. On CH_OK every

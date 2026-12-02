@@ -18,13 +18,23 @@
 //   client none: verify <n>                the client presented none
 //   refused: <reason>; verify <n>          SSL_accept failed
 //
+// After the line of a client it took, it prints the serial number of
+// that client's certificate, where it presented one, and of its own, each
+// in decimal and in the hexadecimal digits of its absolute value:
+//
+//   client serial <decimal> <hexadecimal>
+//   own serial <decimal> <hexadecimal>
+//
 // A client it took reads one line from it, "hello <common name>" or
 // "hello nobody".
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <openssl/asn1.h>
 #include <openssl/bio.h>
+#include <openssl/bn.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -56,6 +66,26 @@ static void common_name(const X509 *peer, char name[NAME_LEN_MAX]) {
     name[len] = '\0';
 }
 
+// Prints the serial number of certificate, which may be NULL, behind
+// whose: through a BIGNUM in decimal, as PostgreSQL's server reads one,
+// and from the INTEGER's bytes in hexadecimal.
+static void print_serial(const char *whose, X509 *certificate) {
+    if (certificate == NULL) {
+        return;
+    }
+    const ASN1_INTEGER *serial = X509_get_serialNumber(certificate);
+    BIGNUM *number = ASN1_INTEGER_to_BN(serial, NULL);
+    char *decimal = number != NULL ? BN_bn2dec(number) : NULL;
+    const unsigned char *bytes = ASN1_STRING_get0_data(serial);
+    (void)printf("%s serial %s ", whose, decimal != NULL ? decimal : "?");
+    for (int i = 0; i < ASN1_STRING_length(serial); i++) {
+        (void)printf("%02X", bytes[i]);
+    }
+    (void)printf("\n");
+    OPENSSL_free(decimal);
+    BN_free(number);
+}
+
 // One connection: the handshake, its line, and the greeting.
 static void serve(SSL_CTX *ctx, BIO *client_bio) {
     char name[NAME_LEN_MAX] = "nobody";
@@ -81,6 +111,8 @@ static void serve(SSL_CTX *ctx, BIO *client_bio) {
     } else {
         (void)printf("client none: verify %ld\n", SSL_get_verify_result(ssl));
     }
+    print_serial("client", peer);
+    print_serial("own", SSL_get_certificate(ssl));
     X509_free(peer);
     int len = snprintf(line, sizeof line, "hello %s\n", name);
     (void)SSL_write(ssl, line, len);

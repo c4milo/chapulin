@@ -59,6 +59,9 @@ struct x509_st {
     ch_x509_fields fields;
     X509_NAME *subject;
     X509_NAME *issuer;
+    // serialNumber as OpenSSL holds an INTEGER (openssl/asn1.h). Its
+    // bytes are the X509's own, which X509_free frees.
+    ASN1_INTEGER serial;
     size_t der_len;
     uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
 };
@@ -69,6 +72,11 @@ struct x509_st {
 // ERR_R_UNSUPPORTED for bytes that chapulin's readers do not take as one
 // certificate.
 X509 *x509_from_der(const uint8_t *der, size_t der_len);
+
+// Reads x's serial number from x's fields into x->serial, whose bytes it
+// allocates (x509_serial.c). Returns 1, or 0 with an error queued, as
+// x509_from_der does.
+int x509_serial_read(X509 *x);
 
 // Reads the Name whose whole TLV is tlv, bytes of an X509, as an
 // X509_NAME (x509_name.c). Returns NULL with an error queued, as

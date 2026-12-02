@@ -1,3 +1,4 @@
+ASN1_INTEGER_to_BN
 ASN1_STRING_get0_data
 ASN1_STRING_length
 ASN1_STRING_type
@@ -68,6 +69,8 @@ BIO_up_ref
 BIO_vfree
 BIO_write
 BIO_write_ex
+BN_bn2dec
+BN_free
 CRYPTO_clear_free
 CRYPTO_free
 CRYPTO_get_mem_functions
@@ -190,6 +193,7 @@ SSL_get0_verified_chain
 SSL_get1_peer_certificate
 SSL_get1_session
 SSL_get_SSL_CTX
+SSL_get_certificate
 SSL_get_current_cipher
 SSL_get_error
 SSL_get_fd
@@ -258,6 +262,7 @@ X509_digest
 X509_free
 X509_get_ext_d2i
 X509_get_issuer_name
+X509_get_serialNumber
 X509_get_signature_info
 X509_get_signature_nid
 X509_get_subject_name

@@ -1,6 +1,6 @@
 //! The readers of a certificate's fields in the Zig API (docs/decisions.md 256): the fields of one
 //! certificate as slices of the DER the caller passed, and the lists inside them one item a call.
-//! The six C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
+//! The seven C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
 //! chapulin.zig declares this file as chapulin.x509. No call returns a verdict about a
 //! certificate. It sits in a file of its own for the reason chapulin_dnssec.zig does. docs/zig.md
 //! is the reference.
@@ -174,3 +174,23 @@ pub const GeneralNames = if (has_fields) struct {
         return .{ .tag = @enumFromInt(name.tag), .value = slice_of(name.value) };
     }
 } else @compileError("chapulin.x509.GeneralNames needs X509_FIELDS=on");
+
+/// One INTEGER as a sign and an absolute value, such as the serial number in Fields.serial.
+pub const Integer = if (has_fields) struct {
+    /// True for a value below zero.
+    negative: bool,
+    /// The absolute value, most significant byte first, with no leading byte of 0. It is a slice
+    /// of the caller's room, and the value zero is one byte of 0.
+    abs: []const u8,
+
+    /// ch_x509_integer_read. content is the INTEGER's content, and room holds content.len bytes
+    /// or more. error.Proto for content of no byte, of more than 65,535 bytes, or not in its
+    /// shortest form. error.Cap for a shorter room.
+    pub fn read(content: []const u8, room: []u8) error{ Proto, Cap }!Integer {
+        var len: usize = undefined;
+        var negative: u8 = undefined;
+        const code = c.ch_x509_integer_read(&range_of(content), room.ptr, room.len, &len, &negative);
+        try chapulin.from_code(error{ Proto, Cap }, code);
+        return .{ .negative = negative != 0, .abs = room[0..len] };
+    }
+} else @compileError("chapulin.x509.Integer needs X509_FIELDS=on");

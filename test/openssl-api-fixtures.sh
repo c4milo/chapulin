@@ -3,8 +3,9 @@
 # the OpenSSL API (test/openssl_api_test.c, test/openssl-api.sh) run
 # under. The files are committed, so `make check` needs no openssl
 # binary. Run this script again only to replace them: with no argument it
-# writes every file, with `names` the three names_ files alone, and with
-# `clients` the files of a server's clients alone.
+# writes every file, with `names` the three names_ files alone, with
+# `clients` the files of a server's clients alone, and with `serials` the
+# five serial_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -30,6 +31,14 @@
 #   client_plain_key.pem its key
 #   ca_names.pem    root.pem, other_root.pem and root.pem again: three
 #                   certificates with two subjects
+#   serial_root.pem a P-256 root of its own
+#   serial_chain.pem a P-256 leaf for layer.example.test under
+#                   serial_root.pem, whose serial number is 20 bytes with
+#                   the top bit set, the longest that RFC 5280 admits
+#   serial_key.pem  the key of the three serial_ leaves
+#   serial_negative_chain.pem a leaf of the same key whose serial number
+#                   is -129, which RFC 5280 forbids and OpenSSL reads
+#   serial_zero_chain.pem a leaf of the same key whose serial number is 0
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -91,12 +100,36 @@ make_clients() {
     rm -f client_root.key client_root.srl leaf.csr leaf.cnf
 }
 
+# The leaves test/openssl_api_serial_tests.h reads serial numbers from.
+# Each number here is that file's expected value.
+make_serial_leaf() { # $1: serial number, $2: chain file
+    "$OPENSSL" x509 -req -in leaf.csr -CA serial_root.pem -CAkey serial_root.key \
+        -set_serial "$1" -days "$DAYS" -sha256 -extfile leaf.cnf -out "$2"
+}
+
+make_serials() {
+    make_root serial_root "OpenSSL API serial root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out serial_key.pem
+    "$OPENSSL" req -new -key serial_key.pem -subj "/CN=layer.example.test" -out leaf.csr
+    printf '%s\n' "subjectAltName=DNS:layer.example.test,DNS:localhost" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth" > leaf.cnf
+    make_serial_leaf 0xffeeddccbbaa99887766554433221100ffeeddcc serial_chain.pem
+    make_serial_leaf -129 serial_negative_chain.pem
+    make_serial_leaf 0 serial_zero_chain.pem
+    rm -f serial_root.key leaf.csr leaf.cnf
+}
+
 if [ "${1:-}" = names ]; then
     make_names
     exit 0
 fi
 if [ "${1:-}" = clients ]; then
     make_clients
+    exit 0
+fi
+if [ "${1:-}" = serials ]; then
+    make_serials
     exit 0
 fi
 make_root root "OpenSSL API test root"
@@ -107,5 +140,6 @@ make_leaf key.pem chain.pem
 make_leaf rsa_key.pem rsa_chain.pem
 make_names
 make_clients
+make_serials
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

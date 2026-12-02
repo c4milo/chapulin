@@ -292,9 +292,17 @@ start_client_auth_server() {
     wait_for_port "$CLIENT_AUTH_PORT"
 }
 
+# The serial number of a fixture's first certificate as OpenSSL reads it:
+# in decimal, then the hexadecimal digits `openssl x509 -serial` prints.
+serial_of() {
+    local hex
+    hex=$("$OPENSSL" x509 -noout -serial -in "$FIXTURES/$1" | sed 's/^serial=//')
+    python3 -c 'import sys; print(int(sys.argv[1], 16), sys.argv[1])' "$hex"
+}
+
 # A server of the layer with SSL_VERIFY_PEER against s_client. The
-# server's lines say what it verified and what its callback heard, and
-# s_client's say what the client read.
+# server's lines say what it verified, what its callback heard and which
+# serial numbers it read, and s_client's say what the client read.
 client_certificates_against_server() {
     local line=$1 out=$DIR/client-auth-$1
     start_client_auth_server "$line" optional 3 "$out.optional"
@@ -308,6 +316,10 @@ client_certificates_against_server() {
         fail "API $line: the server's callback did not hear a verified client: $(cat "$out.optional")"
     grep -q "^client test client: verify 0$" "$out.optional" ||
         fail "API $line: the server did not report s_client's certificate: $(cat "$out.optional")"
+    grep -q "^client serial $(serial_of client_chain.pem)$" "$out.optional" ||
+        fail "API $line: the server read another serial number than OpenSSL: $(cat "$out.optional")"
+    grep -q "^own serial $(serial_of chain.pem)$" "$out.optional" ||
+        fail "API $line: the server read another serial number of its own certificate"
     grep -q "^hello test client$" "$out.with" ||
         fail "API $line: s_client with a certificate read no greeting"
     grep -q "^client none: verify 0$" "$out.optional" ||

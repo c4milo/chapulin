@@ -196,8 +196,8 @@ const public_jws = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", 
 const public_jws_signer = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", "ch_jws_verify", "ch_jws_sign" };
 // PUBLIC_SCRAM: SCRAM=on's seven calls, each named for the transport.
 const public_scram = [_][]const u8{ "ch_sha256", "ch_hmac_sha256", "ch_pbkdf2_hmac_sha256", "ch_ct_compare", "ch_base64_encode", "ch_base64_decode", "ch_tls_server_end_point" };
-// PUBLIC_X509_FIELDS: X509_FIELDS=on's six calls, each named for the transport.
-const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next" };
+// PUBLIC_X509_FIELDS: X509_FIELDS=on's seven calls, each named for the transport.
+const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read" };
 // PUBLIC_HASH: HASH=on's 24 calls, each named for the transport.
 const public_hash = [_][]const u8{
     "ch_sha256_init",   "ch_sha256_update", "ch_sha256_final",  "ch_sha256_hash",

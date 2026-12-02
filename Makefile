@@ -804,7 +804,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_integers.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -1821,14 +1821,16 @@ else
 $(error HASH=$(HASH) is not a setting; use HASH=on or HASH=off)
 endif
 # The readers of a certificate's fields (x509_fields.h, docs/decisions.md
-# 256), off by default. X509_FIELDS=on adds six calls to the object: one
+# 256), off by default. X509_FIELDS=on adds seven calls to the object: one
 # reads a certificate's fields as ranges inside the caller's bytes, one
 # opens a SEQUENCE, and four each take one item off a list: a Name's
 # RelativeDistinguishedNames, their attributes, the extensions and a
-# subjectAltName's GeneralNames. They read through x509_der.c, which a
-# TRUST=webpki object packages, and that object's ch_peer_certificate
-# gives the certificates. The axis takes a host object alone, as SCRAM=on
-# does, and each call carries the transport in its symbol name.
+# subjectAltName's GeneralNames. The seventh reads an INTEGER, such as a
+# serial number, as a sign and an absolute value. They read through
+# x509_der.c, which a TRUST=webpki object packages, and that object's
+# ch_peer_certificate gives the certificates. The axis takes a host
+# object alone, as SCRAM=on does, and each call carries the transport in
+# its symbol name.
 X509_FIELDS ?= off
 ifeq ($(X509_FIELDS),on)
 ifeq ($(CPU_RUNTIME_DEF),)
@@ -1839,7 +1841,7 @@ $(error X509_FIELDS=on needs TRUST=webpki, whose object packages the DER reader 
 endif
 LIB_DEF += -DCH_X509_FIELDS
 PUBLIC_X509_FIELDS := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
-                      ch_x509_extension_next ch_x509_general_name_next
+                      ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read
 else ifeq ($(X509_FIELDS),off)
 PUBLIC_X509_FIELDS :=
 else
@@ -2916,7 +2918,7 @@ DECLARES_hash.h := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_has
                    ch_shake128_init ch_shake256_init ch_shake_absorb ch_shake_squeeze ch_shake_wipe \
                    ch_shake128_hash ch_shake256_hash ch_hmac ch_hkdf_extract ch_hkdf_expand
 DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
-                          ch_x509_extension_next ch_x509_general_name_next
+                          ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes
 DECLARES_keylog.h := ch_keylog
@@ -3151,7 +3153,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/error_queue.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/hmac.c openssl/host_system.c openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_name.c \
-                    openssl/x509_signature.c \
+                    openssl/x509_serial.c openssl/x509_signature.c \
                     openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_object.c openssl/ssl_peer.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
@@ -3168,7 +3170,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_digest_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
-                     test/openssl_api_refusal_tests.h test/openssl_api_verify_tests.h
+                     test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
+                     test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
 OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a
@@ -6174,7 +6177,7 @@ endif
 # The certificate fields axis (docs/decisions.md 256), the same way. The
 # tcp-nonblocking job takes SCRAM=on and HASH=on too, as the OpenSSL API's
 # object does, and the QUIC job takes the axis alone. Each proves the
-# object exports the six calls under its transport's names.
+# object exports the seven calls under its transport's names.
 check-lib-x509-fields:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP lib-check X509_FIELDS=on TRANSPORT=tcp-nonblocking: $(CC) fails the host test"

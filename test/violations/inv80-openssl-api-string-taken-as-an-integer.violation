@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/x509_serial.c
+catches: test/openssl-api-check.sh
+reason: ASN1_INTEGER_to_BN takes a string of any type. A program that passes
+  a name's string by mistake then prints its characters as a number,
+  where OpenSSL returns NULL.
+
+--- old
+    if (ai == NULL || (ai->type & ~V_ASN1_NEG) != V_ASN1_INTEGER || ai->length < 1) {
+--- new
+    if (ai == NULL || ai->length < 1) {
