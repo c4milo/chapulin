@@ -1,0 +1,12 @@
+invariant: INV-7
+file: src/srv_kex.c
+catches: srv_tcp_nonblocking_test
+reason: The session starts with no group left out, so the caller's set changes
+  nothing.
+
+--- old
+    static const uint8_t unwritten[X25519_LEN] = {0};
+    h->groups_excluded = groups_excluded(&h->t->cfg.srv);
+--- new
+    static const uint8_t unwritten[X25519_LEN] = {0};
+    h->groups_excluded = (uint8_t)(groups_excluded(&h->t->cfg.srv) & 0);

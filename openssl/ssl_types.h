@@ -13,6 +13,7 @@
 #include "alpn_list.h"
 #include "chapulin_object.h"
 #include "cipher_suites.h"
+#include "group_list.h"
 #include "server_identity.h"
 #include "trust_roots.h"
 #include "x509_object.h"
@@ -90,6 +91,7 @@ struct ssl_ctx_st {
     SSL_CTX_alpn_select_cb_func alpn_select_cb;
     void *alpn_select_arg;
     suite_list suites;
+    group_list groups;
     trust_roots roots;
     // What SSL_CTX_get_cert_store gives. store_refused is 1 once
     // X509_STORE_set_flags refused a flag: no connection of the context
@@ -138,6 +140,7 @@ struct ssl_st {
     alpn_list alpn;
     ch_alpn_protocol alpn_names[CH_ALPN_MAX]; // what cfg.alpn_protocols points at
     suite_list suites;
+    group_list groups;
 
     // The names a client holds, each with its terminator. verify_name is
     // SSL_set1_host's, and server_name SSL_set_tlsext_host_name's. A

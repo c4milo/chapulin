@@ -56,16 +56,34 @@ static int encapsulate(handshake_state *h, unsigned rank, const uint8_t *key,
     return CH_OK;
 }
 
+// The SRV_GROUP_ bits of the groups the caller's set leaves out
+// (srv_cfg.h), and 0 for no set. srv_config_ok held a list to 1 to
+// SRV_GROUP_COUNT code points of groups this build holds, so the set
+// names one group or more.
+static uint8_t groups_excluded(const ch_srv_cfg *srv) {
+    if (srv->groups == NULL) {
+        return 0;
+    }
+    uint8_t named = 0;
+    for (size_t i = 0; i < srv->group_count && i < SRV_GROUP_COUNT; i++) {
+        named |= srv_group_bit(srv->groups[i]);
+    }
+    CH_ASSERT(named != 0);
+    return (uint8_t)(SRV_GROUPS_HELD & ~named);
+}
+
 #ifdef CH_PROFILE_CNSA2
 
 void srv_kex_begin(handshake_state *h) {
-    (void)h;
+    h->groups_excluded = groups_excluded(&h->t->cfg.srv);
 }
 
 // ML-KEM-1024 alone (srv_kex.h). A hello that does not list it shares
 // nothing with this server.
-uint16_t srv_kex_group(const client_hello *ch) {
-    return (ch->groups & SRV_GROUP_MLKEM1024) != 0 ? CH_GROUP_MLKEM1024 : 0;
+uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded) {
+    CH_ASSERT((excluded & (uint8_t)~SRV_GROUPS_HELD) == 0);
+    uint8_t listed = (uint8_t)(ch->groups & ~excluded);
+    return (listed & SRV_GROUP_MLKEM1024) != 0 ? CH_GROUP_MLKEM1024 : 0;
 }
 
 int srv_kex_shared(const client_hello *ch, uint16_t group) {
@@ -102,6 +120,7 @@ int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
 
 void srv_kex_begin(handshake_state *h) {
     static const uint8_t unwritten[X25519_LEN] = {0};
+    h->groups_excluded = groups_excluded(&h->t->cfg.srv);
     rand_draw(&h->t->cfg, h->priv, sizeof h->priv);
     // rand.h's contract: the caller zeroed h, so an all-zero draw is a
     // source that returned without writing.
@@ -109,17 +128,19 @@ void srv_kex_begin(handshake_state *h) {
     widemul_x25519_base(widemul_answer(&h->t->cfg), h->pub, h->priv);
 }
 
-uint16_t srv_kex_group(const client_hello *ch) {
-    if ((ch->groups & SRV_GROUP_MLKEM1024) != 0) {
+uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded) {
+    CH_ASSERT((excluded & (uint8_t)~SRV_GROUPS_HELD) == 0);
+    uint8_t listed = (uint8_t)(ch->groups & ~excluded);
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {
         return CH_GROUP_MLKEM1024;
     }
-    if ((ch->groups & SRV_GROUP_X25519MLKEM768) != 0) {
+    if ((listed & SRV_GROUP_X25519MLKEM768) != 0) {
         return CH_GROUP_X25519MLKEM768;
     }
-    if ((ch->groups & SRV_GROUP_X25519) != 0) {
+    if ((listed & SRV_GROUP_X25519) != 0) {
         return CH_GROUP_X25519;
     }
-    if ((ch->groups & SRV_GROUP_SECP256R1) != 0) {
+    if ((listed & SRV_GROUP_SECP256R1) != 0) {
         return CH_GROUP_SECP256R1;
     }
     return 0;

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/group_list.c
+catches: test/openssl-api-check.sh
+reason: A name in another case is not known, where OpenSSL compares a group's
+  name without its case.
+
+--- old
+    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+--- new
+    return c;

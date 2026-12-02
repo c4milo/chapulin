@@ -319,7 +319,11 @@ test "the Server values\' ch_cfg: both identities, the keys, the clock, ALPN, th
     };
     const suites = [_]chapulin.Suite{ .aes_128_gcm_sha256, .chacha20_poly1305_sha256 };
     if (@hasField(c.ch_srv_cfg, "cipher_suites")) values.cipher_suites = &suites;
+    const groups = [_]chapulin.Group{ .secp256r1, .x25519 };
+    values.groups = &groups;
     var want = std.mem.zeroes(c.ch_cfg);
+    want.srv.groups = @ptrCast(&groups);
+    want.srv.group_count = 2;
     want.srv.ecdsa_p256 = .{ .chain = &lists.ecdsa_chain, .chain_count = 2, .priv = &scalar, .priv_len = 32, .@"pub" = &point, .pub_len = 64 };
     want.srv.rsa_pss = .{ .chain = &lists.rsa_chain, .chain_count = 1, .priv = rsa_key.c_key(), .priv_len = @sizeOf(c.ch_rsa_priv), .@"pub" = &modulus, .pub_len = 256 };
     want.srv.cookie_key = &cookie_key;

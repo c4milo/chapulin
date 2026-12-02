@@ -1,0 +1,12 @@
+invariant: INV-7
+file: src/srv_kex.c
+catches: srv_flight_test
+reason: The server selects from every group the client lists, so a group the
+  caller's set leaves out runs all the same (docs/decisions.md 257).
+
+--- old
+    uint8_t listed = (uint8_t)(ch->groups & ~excluded);
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {
+--- new
+    uint8_t listed = ch->groups;
+    if ((listed & SRV_GROUP_MLKEM1024) != 0) {

@@ -8,6 +8,7 @@ reason: srv_check_retry_hello takes a second ClientHello only when the
   test_flight_retry_suite runs that retry to the end.
 
 --- old
-    if (srv_group_bit(group) == 0) {
+    if ((srv_group_bit(group) & (uint8_t)~h->groups_excluded) == 0) {
 --- new
-    if (suite != SUITE_CHACHA20_POLY1305_SHA256 || srv_group_bit(group) == 0) {
+    if (suite != SUITE_CHACHA20_POLY1305_SHA256 ||
+        (srv_group_bit(group) & (uint8_t)~h->groups_excluded) == 0) {

@@ -688,6 +688,12 @@ The preference order is the default, `suite_default_order` in `suite.h`, and
 its CPU has names the order it wants, and a list may leave a suite out
 (`docs/decisions.md` entries 58 and 80). Nothing in this tree probes a CPU.
 
+The group order has no such replacement. `ch_srv_cfg.groups` names the groups a
+server may select, and the server keeps its own order among them: ML-KEM-1024,
+then X25519MLKEM768, x25519 and secp256r1 (`docs/decisions.md` entry 257). A
+group the list leaves out counts as one the client did not list, so a client
+that lists none of the named groups gets `handshake_failure`.
+
 Runtime selection is unavoidable here and it is worth saying why. A build axis
 cannot carry the suite: a conformant client may offer AES-128-GCM alone, so the
 same binary must hold all three and pick per connection. The same argument

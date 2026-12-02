@@ -775,8 +775,14 @@ last `ROLE=server` stub, as the entry said it would.
   only when the client lists none of the others, and a HelloRetryRequest
   that names the group when the hello carried no share for it, so a hello
   that lists the hybrid and shares x25519 alone is asked for the hybrid
-  rather than answered over x25519. A `PROFILE=cnsa2` server holds
-  ML-KEM-1024 alone. A server's signature scheme order is fixed too: in
+  rather than answered over x25519. A server's caller may name a set of
+  the groups it holds, `ch_srv_cfg.groups` (decisions.md 257): the server
+  then selects among those alone, in the same order, and a group the set
+  leaves out counts as one the client did not list. Every init call
+  refuses a list of no entry, one longer than the build's groups, one that
+  names a group the build does not hold, and a count without its list. A
+  retried hello whose cookie names a group the set leaves out is refused.
+  A `PROFILE=cnsa2` server holds ML-KEM-1024 alone. A server's signature scheme order is fixed too: in
   a host object mldsa87 whenever the client lists it and the mldsa87 slot
   is provisioned, then ecdsa_secp256r1_sha256, then rsa_pss_rsae_sha256,
   each only for a provisioned slot (decisions.md 180). Its suite order is the one its build's client
@@ -929,7 +935,20 @@ last `ROLE=server` stub, as the entry said it would.
   client shared it, `inv07-srv-skips-hybrid-retry` answers over the
   x25519 share instead of asking for the hybrid, and
   `inv07-srv-p256-before-x25519` prefers secp256r1 to x25519; the test
-  fails on each. `bin/tcp_nonblocking_loop_test` feeds this tree's
+  fails on each. The caller's set is `srv.c`'s `groups_ok`, which every
+  init call runs, `srv_kex_begin`, which writes `groups_excluded` from
+  the list once, `srv_kex_group`, which reads those bits beside the
+  hello, and `srv_check_retry_hello`, which holds a cookie's group to
+  them. The `srv_kex` harness proves the choice over every set and the
+  bits from every list `srv_config_ok` admits, and the `srv_accept`
+  harnesses prove that a flight runs only under a list that meets the
+  rules. `bin/srv_flight_test`, `bin/srv_tcp_nonblocking_test`,
+  `bin/cnsa2_server_test` and `test/e2e.sh` drive the set, and the test
+  fails on each of `inv07-srv-group-set-ignored`,
+  `inv07-srv-cookie-group-outside-the-set`, `inv07-srv-group-list-unread`,
+  `inv07-srv-group-not-held-taken`, `inv07-srv-group-list-too-long-taken`,
+  `inv07-srv-group-count-without-list` and
+  `inv07-srv-empty-group-list-taken`. `bin/tcp_nonblocking_loop_test` feeds this tree's
   tcp-nonblocking server hand-written hellos that list secp256r1 alone
   and beside x25519. `test/e2e.sh` runs the same rows against OpenSSL's
   `s_client`, and the webpki client against an OpenSSL server that holds
@@ -5348,8 +5367,8 @@ last `ROLE=server` stub, as the entry said it would.
     second handshake on an `SSL` that failed;
   - a root or an identity loaded into a context that already made an
     `SSL`, and a key that is not the certificate's;
-  - a host name, an ALPN list or a suite list given to an `SSL` whose
-    handshake already started;
+  - a host name, an ALPN list, a suite list or a group list given to an
+    `SSL` whose handshake already started, and a group list on a client;
   - a digest or an HMAC under MD5, SHA-1 or SHA-224, which chapulin
     lacks, and an engine.
 
@@ -5378,7 +5397,9 @@ last `ROLE=server` stub, as the entry said it would.
   shorter life than chapulin's tickets have. `DH_check` calls no DH
   parameters good, because no connection uses them, and the PEM reads
   of DH parameters refuse a block that is not one DER SEQUENCE under
-  the label `DH PARAMETERS`. A call that OpenSSL marks deprecated
+  the label `DH PARAMETERS`. A server's group list reaches chapulin's
+  server whole or not at all: a list with a name the layer does not
+  know, or with OpenSSL 3.5's marks, is refused. A call that OpenSSL marks deprecated
   carries the mark at the levels OpenSSL gives it. The library
   exports the calls of `openssl/calls_api3.txt` or
   `openssl/calls_api4.txt` and no other name.
@@ -5395,7 +5416,8 @@ last `ROLE=server` stub, as the entry said it would.
   call chapulin. `openssl/dh_params.c` compares the block's armour
   lines with constants and hands its base64 and DER to chapulin's
   readers, and `openssl/include/openssl/macros.h` derives the level
-  from `OPENSSL_API_COMPAT`. The Makefile's library rule keeps the listed names
+  from `OPENSSL_API_COMPAT`. `openssl/group_list.c` reads a group list,
+  and `start_server` gives it to chapulin's `ch_srv_cfg.groups`. The Makefile's library rule keeps the listed names
   global and makes every other symbol local.
 - **Check.** *convention + test.* `make check` runs
   `check-openssl-api`, which builds the library at both lines of the API
@@ -5411,7 +5433,8 @@ last `ROLE=server` stub, as the entry said it would.
   info callback and the other calls PostgreSQL makes beside a handshake,
   `test/openssl_api_text_tests.h` those of a name as text, against the
   texts OpenSSL prints, `test/openssl_api_dh_tests.h` those of DH
-  parameters, over blocks that OpenSSL wrote, and
+  parameters, over blocks that OpenSSL wrote,
+  `test/openssl_api_groups_tests.h` those of a group list, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
@@ -5432,7 +5455,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 113 files
+  program's bytes. Each of the 121 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5446,11 +5469,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-dh-any-der-taken`,
   `inv80-openssl-api-dh-check-calls-parameters-good`,
   `inv80-openssl-api-dh-api-compat-ignored`,
+  `inv80-openssl-api-groups-not-given-to-chapulin`,
+  `inv80-openssl-api-client-group-list-taken`,
   `inv80-openssl-api-two-host-names-accepted`,
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 112.
+  `test/openssl-api-check.sh` catches 120.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

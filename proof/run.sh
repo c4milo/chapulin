@@ -1351,8 +1351,12 @@ launch fast full kem_secret_cnsa2 65 "fill_nondet.0:3169,ct_wipe.0:3169" -DCH_PR
 # 2026-10-31: 628 properties, 12 s, 0.09 GB. With ML-KEM-1024 as a fourth
 # group, ahead of the others, and the encapsulation stub taking the rank
 # (docs/decisions.md 179), the same way on 2026-11-02: 710 properties,
-# 7 s, 0.17 GB.
-launch fast full srv_kex 66 "fill_nondet.0:66,same.0:33,zero.0:65" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
+# 7 s, 0.17 GB. With every set of groups left out and the bits
+# srv_kex_begin writes from each list srv_config_ok admits
+# (docs/decisions.md 257), through proof/prove-one.sh with
+# PROVE_NO_CACHE=1 on 2026-12-02, on 4 x86-64 cores: 817 properties, 3 s,
+# 0.16 GB.
+launch fast full srv_kex 66 "fill_nondet.0:66,same.0:33,zero.0:65,name_groups.0:5,groups_excluded.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
 # The PROFILE=cnsa2 arm of srv_kex.c (docs/decisions.md 162): the
 # selection, the share and the secret of ML-KEM-1024 alone, with the
 # encapsulation stubbed by its contract under each name a host object's
@@ -2774,8 +2778,12 @@ launch fast full quic_step_ca 5 "fill_nondet.0:37,ct_wipe.0:849" -DCH_TRANSPORT_
 # PROVE_NO_CACHE=1 on 2026-11-11, beside a make check at -j4: 1065
 # properties, 129 s, and reach 95.8%. That run recorded no peak, and a cap
 # of 12 GiB on resident memory did not stop it.
+# With any group list of up to 5 code points and the assert that a flight
+# runs only under one that meets srv_cfg.h's rules (docs/decisions.md
+# 257), through proof/prove-one.sh with PROVE_NO_CACHE=1 on 2026-12-02, on
+# 4 x86-64 cores (cbmc 6.11.0, kissat): 1202 properties, 107 s, 1.43 GB.
 # The weight is 3 because the peaks above pass the fast tier's 2 GB default.
-launch fast:3 full srv_accept 100 "alpn_ok.0:9,alpn_name_repeats.0:9,ct_wipe.0:521,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER src/srv.c src/srv_handshake.c src/ct.c proof/ct_wipe_stub.c src/session.c
+launch fast:3 full srv_accept 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,groups_meet_rules.0:5,alpn_name_repeats.0:9,ct_wipe.0:521,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER src/srv.c src/srv_handshake.c src/ct.c proof/ct_wipe_stub.c src/session.c
 # The same driver in the object whose server asks its client for a
 # certificate (docs/decisions.md 254): a server role beside TRUST=webpki,
 # which compiles the request in the flight and the reading of the client's
@@ -2788,8 +2796,9 @@ launch fast:3 full srv_accept 100 "alpn_ok.0:9,alpn_name_repeats.0:9,ct_wipe.0:5
 # (cbmc 6.11.0, kissat):
 # 1183 properties, 52 s and 72 s in two runs. With the driver's
 # CertificateVerify call removed, the stub of srv_read_client_finished
-# fails its turn.
-launch fast:3 full srv_accept_client_auth 100 "alpn_ok.0:9,alpn_name_repeats.0:9,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/srv.c src/srv_handshake.c src/ct.c src/session.c
+# fails its turn. With srv_accept's group list, the same way on
+# 2026-12-02: 1296 properties, 53 s, 1.43 GB.
+launch fast:3 full srv_accept_client_auth 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,groups_meet_rules.0:5,alpn_name_repeats.0:9,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/srv.c src/srv_handshake.c src/ct.c src/session.c
 # The ROLE=server tcp-nonblocking driver and the inbound framing under it, with
 # srv_accept's layering: srv_tcp_nonblocking.c and tcp_nonblocking_frame.c
 # real, the fifteen handlers contract stubs. It covers the step table, the

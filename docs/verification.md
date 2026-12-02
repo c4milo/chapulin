@@ -3168,8 +3168,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   of `cookie_key` (`docs/decisions.md` entry 139), and a
   `ticket_key_previous` that is NULL, or beside a `ticket_key` and none
   of all zero, the bytes of `cookie_key` and the bytes of `ticket_key`
-  (entry 220).
-- **Bound:** ALPN offers ≤ 8 names of ≤ 32 B. Each server key holds
+  (entry 220). It runs only under no group list, or a list of 1 to 4
+  code points of groups the build holds (entry 257).
+- **Bound:** ALPN offers ≤ 8 names of ≤ 32 B. A group list holds up to
+  5 code points of any value. Each server key holds
   zeros and one byte of any value, its last. `keys_ok` reads the key
   bytes through `ct_memeq` alone, which [ct](#ct) proves equal to a plain
   comparison, so that byte gives each answer `keys_ok` can give. Keys of
@@ -3206,12 +3208,17 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 
 - **Harness:** `srv_kex` (fast)
 - **Proves:** the server's key exchange, `srv_kex.c`, stays safe over
-  any groups and shares a parsed ClientHello reports and every verdict
-  its two primitives return, and computes what `srv_kex.h` states:
+  any groups and shares a parsed ClientHello reports, any set of groups
+  the caller leaves out, and every verdict its two primitives return,
+  and computes what `srv_kex.h` states:
   - ML-KEM-1024 whenever the client listed it, X25519MLKEM768 when it
     listed the hybrid and not ML-KEM-1024, x25519 when it listed x25519
     and neither ML-KEM group, and secp256r1 only when it listed none of
-    the others (`docs/decisions.md` 179);
+    the others (`docs/decisions.md` 179), where a group the set leaves
+    out counts as one the client did not list (`docs/decisions.md` 257);
+  - bits of the groups left out, written by `srv_kex_begin`, that are
+    0 for no list and the groups the build holds that a list
+    `srv_config_ok` admits does not name;
   - an x25519 share that is `h->pub`;
   - a hybrid share that is the ciphertext and then `h->pub`,
     encapsulated at rank 3 to the key the hello carried;
@@ -3233,7 +3240,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 
   ML-KEM, x25519, the P-256 exchange and `ch_rand_bytes` are stubbed to
   their contracts, as in [hybrid_secret](#hybrid_secret).
-- **Bound:** every group and share a hello can report.
+- **Bound:** every group and share a hello can report, every set of
+  groups left out, and every list of 1 to 4 code points of held groups.
 
 #### srv_select_suite
 

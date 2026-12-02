@@ -55,7 +55,23 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 #define SSL_CTRL_SET_TMP_DH 3
 #endif
+#define SSL_CTRL_SET_GROUPS_LIST 92
+#define SSL_CTRL_SET_CURVES_LIST SSL_CTRL_SET_GROUPS_LIST
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
+
+// The groups a server may select, OpenSSL's names between colons, such
+// as "X25519:prime256v1". The names are X25519MLKEM768, MLKEM1024,
+// X25519, and secp256r1, P-256 or prime256v1, in any case. A name with
+// '?' before it that the layer does not know is dropped. chapulin's
+// server selects among the groups in its own order: MLKEM1024,
+// X25519MLKEM768, X25519, then P-256 (docs/openssl.md, "Groups"). A
+// connection copies the context's list when SSL_new makes it. A client's
+// handshake with a list fails before it sends a byte: chapulin's client
+// offers its own groups. Returns 1, and 0 with an error queued for any
+// other name, for a list of no group the layer knows, and for OpenSSL
+// 3.5's '*', '-' and '/'.
+#define SSL_CTX_set1_groups_list(ctx, s) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_GROUPS_LIST, 0, (char *)(s))
+#define SSL_CTX_set1_curves_list SSL_CTX_set1_groups_list
 
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 // The DH parameters of the DHE key exchange of TLS 1.2 and older. TLS 1.3

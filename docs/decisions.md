@@ -21055,8 +21055,9 @@ does nothing more.
     - **A server's groups (ruled 2026-12-02).** PostgreSQL's server names the groups it may
       select with `SSL_CTX_set1_groups_list`, by default `X25519:prime256v1`. Camilo ruled
       that chapulin's server takes a set of groups in its configuration and keeps its own
-      order among them. The layer maps OpenSSL's names onto that set. It is a change of the
-      core, with its own entry.
+      order among them. The layer maps OpenSSL's names onto that set, and refuses a list it
+      cannot read whole. Entry 257 holds the core's part. PostgreSQL's two TLS files then
+      compile against the layer with no error.
     - **Digests and HMAC (2026-12-01).** PostgreSQL hashes and computes HMACs through
       libcrypto, so the layer gives it those calls over chapulin's `HASH=on` calls, and
       `CRYPTO_memcmp` over `SCRAM=on`'s compare. The one archive, `libssl.a`, holds them. Three
@@ -21078,12 +21079,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      3,649 and 3,638 checks under a counting allocator, then the archive's names against each
+      3,774 and 3,763 checks under a counting allocator, then the archive's names against each
       list, and the deprecation marks in five compiles. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-80 names 113 mutants.
-      `test/openssl-api-check.sh` CAUGHT 112. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-80 names 121 mutants.
+      `test/openssl-api-check.sh` CAUGHT 120. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -21408,3 +21409,61 @@ does nothing more.
     - **The call defined in `session_report.c`.** Each call there reads one field, and
       that is why the file has no harness (entry 185). This call branches and reads the
       room, so it sits in a file that a harness compiles.
+
+257. **A server's caller can name the groups the server may select.** chapulin's server
+     holds four groups and selects among them in a fixed order: ML-KEM-1024, X25519MLKEM768,
+     x25519, then secp256r1 (entries 54, 63 and 179). PostgreSQL's server names its groups
+     with `SSL_CTX_set1_groups_list`, by default `X25519:prime256v1`, and stops where the
+     call fails (entry 253). Camilo ruled on 2026-12-02 that the core takes a set of groups
+     and keeps its own order among them, and that the OpenSSL API maps OpenSSL's names to
+     the set. The design follows chapulin's rules, and OpenSSL's call shaped only the need.
+
+    - **The field.** `ch_srv_cfg.groups` is `group_count` NamedGroup code points, the unit
+      `ch_tls.group` reports and `cipher_suites` takes. NULL with a count of 0 is every group
+      the build holds, the server of every entry before this one. Each init call refuses a
+      count without its list, a list of no entry, a list longer than the build's groups
+      and a code point the build does not hold. A list may name a group twice. Under
+      `PROFILE=cnsa2` the one group a list may name is ML-KEM-1024. `ch_srv_check` reads
+      neither field, as it reads none of `client_auth`'s.
+    - **The order stays chapulin's.** The list makes the set smaller and orders nothing. So
+      the strongest group the client lists is still the one selected, and the
+      HelloRetryRequest rules of entry 63 hold as they are. A group the set leaves out
+      counts as one the client did not list.
+    - **The set is read once.** `srv_kex_begin`, which every init call runs, writes
+      `handshake_state.groups_excluded`: the bits of the groups the build holds and the
+      list does not name. So the caller may free the list once the init call returns, and a
+      state that nothing wrote leaves out no group. `srv_kex_group` takes the bits beside
+      the client's hello. `srv_check_retry_hello` refuses a cookie whose group the set
+      leaves out, because a server that shares the cookie key may hold another set.
+    - **The OpenSSL API.** `SSL_CTX_set1_groups_list` and `SSL_set1_groups_list` read
+      OpenSSL's names, in any case, between colons: X25519MLKEM768, MLKEM1024, X25519, and
+      secp256r1 as P-256 and prime256v1 too. A name behind '?' that the layer does not know
+      is dropped, as OpenSSL 3.5 drops one. Every other name, a list that drops all its
+      names, and OpenSSL 3.5's '*', '-' and '/' are refused: the layer does not read a
+      list in part. A client takes no list, so its handshake fails before it sends a byte.
+    - **The cost.** In the OpenSSL API's object, `ch_cfg` grows from 536 to 552 bytes and
+      `ch_tls` from 4,824 to 4,840, by `sizeof` under gcc 14 for x86-64: the list's pointer
+      and its count. `handshake_state` keeps its 1,296 bytes, because the new byte sits in
+      padding. `bench/sram.sh` did not run for this entry.
+    - **The checks.** The `srv_kex` harness proves the choice over every set of groups left
+      out, and the bits `srv_kex_begin` writes from every list `srv_config_ok` admits. The
+      `srv_accept` harnesses prove that a flight runs only under a list that meets the
+      rules. `bin/srv_flight_test` drives the order under a set and a cookie from a server
+      with another set. `bin/srv_tcp_nonblocking_test` drives each refused shape, and this
+      tree's client under a set with x25519 and one without it. `bin/cnsa2_server_test`
+      holds the profile's list. `test/e2e.sh` runs OpenSSL's `s_client` against a server
+      with a set: the order, a HelloRetryRequest for secp256r1, and handshake_failure for a
+      client that lists no group of the set. INV-7 holds the rules with 7 mutants, and INV-80
+      the layer's with 8.
+
+    Rejected:
+
+    - **The caller's order.** OpenSSL 3.5 and later read the list as the server's
+      preference. A caller's order lets a server select x25519 over a hybrid the client
+      also listed, and puts a second order beside the one entries 54, 63 and 179 prove.
+    - **A set the layer applies alone.** The layer sees no ClientHello, so it cannot
+      change what chapulin's server selects.
+    - **A list the layer takes and ignores.** PostgreSQL would start, and then select a
+      group its operator left out.
+    - **A bit mask in `ch_srv_cfg`.** Each other list of the configuration holds code
+      points, and a mask would be a second unit for one value.

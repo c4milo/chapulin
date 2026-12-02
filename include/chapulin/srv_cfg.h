@@ -335,6 +335,22 @@ typedef struct {
     size_t cipher_suite_count;
 #endif
 
+    // The groups this server may select: group_count NamedGroup code
+    // points (cfg.h and profile_cfg.h), each a group the build holds. A
+    // server holds CH_GROUP_MLKEM1024, CH_GROUP_X25519MLKEM768,
+    // CH_GROUP_X25519 and CH_GROUP_SECP256R1, and under PROFILE=cnsa2
+    // CH_GROUP_MLKEM1024 alone. The list makes the set smaller and orders
+    // nothing: the server keeps its own order among the groups it names
+    // (docs/decisions.md 257). A client that lists none of them gets
+    // handshake_failure. NULL with a count of 0 takes every group the
+    // build holds. A count without its list, a list of no entry, a list
+    // longer than the build's groups and a code point the build does not
+    // hold make every init call return CH_EINVAL; ch_srv_check reads
+    // neither field. The init call reads the list once, so the caller may
+    // free it after the call returns.
+    const uint16_t *groups;
+    size_t group_count;
+
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     // Takes the server's handshake bytes as they are produced: level is a
     // CH_LEVEL_ value and the n bytes at p are CRYPTO frame content for it

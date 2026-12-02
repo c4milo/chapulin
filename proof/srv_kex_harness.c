@@ -3,11 +3,13 @@
 // report, any server scalar and public value, and every verdict its
 // primitives can return; and seven facts about what it computes.
 //
-//   1. The preference: ML-KEM-1024 whenever the client listed it,
-//      X25519MLKEM768 when it listed that and not ML-KEM-1024, x25519
-//      when it listed x25519 and neither ML-KEM group, secp256r1 when it
-//      listed secp256r1 and none of the others, and 0 when it listed
-//      none of the four.
+//   1. The preference, among the groups that any set the caller names
+//      leaves in (docs/decisions.md 257): ML-KEM-1024 whenever the client
+//      listed it, X25519MLKEM768 when it listed that and not ML-KEM-1024,
+//      x25519 when it listed x25519 and neither ML-KEM group, secp256r1
+//      when it listed secp256r1 and none of the others, and 0 when it
+//      listed none of the four. A group the set leaves out counts as one
+//      the client did not list.
 //   2. srv_kex_shared reports exactly the shares the parser recorded.
 //   3. An x25519 share is h->pub. A hybrid share is the ciphertext the
 //      encapsulation wrote at rank 3, then h->pub, and the encapsulation
@@ -34,6 +36,9 @@
 //      (INV-3, INV-17).
 //   7. srv_kex_begin draws the scalar into h->priv and computes h->pub
 //      from it with x25519_base.
+//   8. srv_kex_begin writes h->groups_excluded: 0 for no list, and the
+//      groups the build holds that a list srv_config_ok admits does not
+//      name.
 //
 // Layered, the proof/hybrid_secret_harness.c pattern: mlkem_encaps_derand_rank,
 // x25519, x25519_base, the three p256_ecdh entries and ch_rand_bytes are stubs
@@ -207,9 +212,34 @@ static int zero(const uint8_t *p, size_t n) {
     return 1;
 }
 
-// Facts 1 and 2, over every groups and shares pair the parser can report:
-// a share's pointer set exactly when its bit is, and no share for a group
-// supported_groups did not list (srv_parser.h).
+// Fact 8's input: no list, or a list srv_config_ok admits, 1 to
+// SRV_GROUP_COUNT code points of groups the build holds (srv.c's
+// groups_ok). Returns the bits of the groups the list names, every bit
+// the build holds for no list.
+static uint8_t name_groups(ch_srv_cfg *srv, uint16_t groups[SRV_GROUP_COUNT]) {
+    srv->groups = NULL;
+    srv->group_count = 0;
+    if (nondet_u8() & 1) {
+        return SRV_GROUPS_HELD;
+    }
+    srv->groups = groups;
+    srv->group_count = nondet_size_t();
+    __CPROVER_assume(srv->group_count >= 1 && srv->group_count <= SRV_GROUP_COUNT);
+    uint8_t named = 0;
+    for (size_t i = 0; i < SRV_GROUP_COUNT; i++) {
+        groups[i] = nondet_u16();
+        __CPROVER_assume(srv_group_bit(groups[i]) != 0);
+        if (i < srv->group_count) {
+            named |= srv_group_bit(groups[i]);
+        }
+    }
+    return named;
+}
+
+// Facts 1 and 2, over every groups and shares pair the parser can report
+// and every set of groups left out: a share's pointer set exactly when its
+// bit is, and no share for a group supported_groups did not list
+// (srv_parser.h).
 static uint16_t prove_choice(client_hello *ch) {
     ch->groups = nondet_u8();
     ch->shares = nondet_u8();
@@ -218,12 +248,15 @@ static uint16_t prove_choice(client_hello *ch) {
     ch->x25519_share = (ch->shares & SRV_GROUP_X25519) != 0 ? x25519_bytes : NULL;
     ch->hybrid_share = (ch->shares & SRV_GROUP_X25519MLKEM768) != 0 ? hybrid_bytes : NULL;
     ch->p256_share = (ch->shares & SRV_GROUP_SECP256R1) != 0 ? p256_bytes : NULL;
+    uint8_t excluded = nondet_u8();
+    __CPROVER_assume((excluded & (uint8_t)~SRV_GROUPS_HELD) == 0);
+    uint8_t left_in = (uint8_t)(ch->groups & ~excluded);
 
-    int listed_m = (ch->groups & SRV_GROUP_MLKEM1024) != 0;
-    int listed_pq = (ch->groups & SRV_GROUP_X25519MLKEM768) != 0;
-    int listed_x = (ch->groups & SRV_GROUP_X25519) != 0;
-    int listed_p = (ch->groups & SRV_GROUP_SECP256R1) != 0;
-    uint16_t group = srv_kex_group(ch);
+    int listed_m = (left_in & SRV_GROUP_MLKEM1024) != 0;
+    int listed_pq = (left_in & SRV_GROUP_X25519MLKEM768) != 0;
+    int listed_x = (left_in & SRV_GROUP_X25519) != 0;
+    int listed_p = (left_in & SRV_GROUP_SECP256R1) != 0;
+    uint16_t group = srv_kex_group(ch, excluded);
     __CPROVER_assert((group == CH_GROUP_MLKEM1024) == listed_m,
                      "ML-KEM-1024 is chosen exactly when the client listed it");
     __CPROVER_assert((group == CH_GROUP_X25519MLKEM768) == (listed_pq && !listed_m),
@@ -278,8 +311,12 @@ int main(void) {
     memset(&h, 0, sizeof h);
     h.t = &t;
 
-    // Fact 7.
+    // Facts 7 and 8.
+    static uint16_t groups[SRV_GROUP_COUNT];
+    uint8_t named = name_groups(&t.cfg.srv, groups);
     srv_kex_begin(&h);
+    __CPROVER_assert(h.groups_excluded == (uint8_t)(SRV_GROUPS_HELD & ~named),
+                     "the groups left out are those the build holds and the list does not name");
     __CPROVER_assert(drawn == h.priv && drawn_len == X25519_LEN,
                      "the scalar is drawn into h->priv");
     __CPROVER_assert(base_scalar == h.priv && base_out == h.pub,

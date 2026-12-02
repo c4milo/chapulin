@@ -1,6 +1,9 @@
 // Proves: srv_kex.c's PROFILE=cnsa2 arm (docs/decisions.md 162), over an
 // unconstrained offer, reads and writes only inside its buffers, commits no
 // undefined behavior, and keeps its four rules:
+//  - srv_kex_begin leaves out no group, for no list and for a list of the
+//    profile's one group, the lists srv_config_ok admits
+//    (docs/decisions.md 257);
 //  - srv_kex_group answers CH_GROUP_MLKEM1024 exactly when the hello listed
 //    it, and 0 otherwise;
 //  - srv_kex_shared answers 1 exactly for that group with a share;
@@ -81,10 +84,16 @@ static int zero(const uint8_t *p, size_t n) {
 int main(void) {
     static ch_tls_priv t;
     t.cfg.cpu = nondet_u32();
+    static const uint16_t only_mlkem1024[1] = {CH_GROUP_MLKEM1024};
+    if (nondet_u8() & 1) {
+        t.cfg.srv.groups = only_mlkem1024;
+        t.cfg.srv.group_count = 1;
+    }
     handshake_state h;
     memset(&h, 0, sizeof h);
     h.t = &t;
     srv_kex_begin(&h);
+    __CPROVER_assert(h.groups_excluded == 0, "the profile's one group is never left out");
 
     client_hello ch;
     memset(&ch, 0, sizeof ch);
@@ -94,7 +103,7 @@ int main(void) {
     ch.mlkem_share = (ch.shares & SRV_GROUP_MLKEM1024) != 0 ? ek_bytes : NULL;
     fill_nondet(ek_bytes, sizeof ek_bytes);
 
-    uint16_t group = srv_kex_group(&ch);
+    uint16_t group = srv_kex_group(&ch, h.groups_excluded);
     int listed = (ch.groups & SRV_GROUP_MLKEM1024) != 0;
     __CPROVER_assert(group == (listed ? CH_GROUP_MLKEM1024 : 0),
                      "ML-KEM-1024 is chosen exactly when the hello listed it");

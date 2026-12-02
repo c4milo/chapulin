@@ -84,6 +84,12 @@ static int client_settings_ok(SSL *s) {
                               "verify mode: call SSL_CTX_load_verify_locations or "
                               "SSL_CTX_set_default_verify_paths");
     }
+    // chapulin's client offers its own groups (docs/decisions.md 257).
+    if (s->groups.count != 0) {
+        return failure_refuse(s, ERR_R_PASSED_INVALID_ARGUMENT,
+                              "a client takes no group list: chapulin's client offers "
+                              "X25519MLKEM768, X25519 and P-256 in its own order");
+    }
     return 1;
 }
 
@@ -199,6 +205,8 @@ static int start_server(SSL *s) {
     cfg->srv.sni_cap = TLSEXT_MAXLEN_host_name;
     cfg->srv.cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
     cfg->srv.cipher_suite_count = s->suites.count;
+    cfg->srv.groups = s->groups.count != 0 ? s->groups.groups : NULL;
+    cfg->srv.group_count = s->groups.count;
     cfg->srv.on_record_out = queue_record;
     if (server_asks(s)) {
         fill_client_auth(s, cfg);

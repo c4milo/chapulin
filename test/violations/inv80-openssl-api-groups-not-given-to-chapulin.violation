@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A server's group list is not given to chapulin, so the server selects
+  groups its program left out.
+
+--- old
+    cfg->srv.groups = s->groups.count != 0 ? s->groups.groups : NULL;
+    cfg->srv.group_count = s->groups.count;
+--- new
+    cfg->srv.groups = NULL;
+    cfg->srv.group_count = 0;

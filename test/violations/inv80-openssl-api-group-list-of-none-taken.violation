@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/group_list.c
+catches: test/openssl-api-check.sh
+reason: A list whose every name was dropped is taken as no list, so the server
+  selects every group.
+
+--- old
+    if (parsed.count == 0) {
+--- new
+    if (0) {

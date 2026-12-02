@@ -53,7 +53,9 @@ Home: github.com/c4milo.
   x25519, and secp256r1 only when the client lists none of the others; a
   hello that lists a preferred group and does not share it gets a
   HelloRetryRequest that asks for it (`srv_kex.[ch]`, docs/decisions.md
-  54, 63 and 179). mlkem.h sets CH_MLKEM_TWO_RANKS in those servers, so
+  54, 63 and 179). `ch_srv_cfg.groups` narrows that set and keeps that
+  order among the groups it names (docs/decisions.md 257). mlkem.h sets
+  CH_MLKEM_TWO_RANKS in those servers, so
   one mlkem.c runs ML-KEM-1024 at rank 4 and the hybrid at rank 3
   (docs/decisions.md 177). secp256r1 runs over the
   constant-time `p256_ecdh.[ch]`, never over `p256.[ch]`, which verifies

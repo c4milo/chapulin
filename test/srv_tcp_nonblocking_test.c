@@ -361,6 +361,7 @@ static void test_a_session_id_draws_the_change_cipher_spec_through_the_sink(void
 }
 
 #include "srv_tcp_nonblocking_extension_tests.h"
+#include "srv_tcp_nonblocking_groups_tests.h"
 
 int main(void) {
     uint8_t hello[CH_HELLO_MAX];
@@ -431,6 +432,8 @@ int main(void) {
     test_a_refusing_sink_kills_the_session();
     test_a_session_id_draws_the_change_cipher_spec_through_the_sink();
     test_extension_count_bound();
+    test_init_refuses_a_group_set_out_of_shape();
+    test_a_group_set_selects_among_its_groups();
 
     if (failures == 0) {
         (void)printf("srv_tcp_nonblocking: a ClientHello in, %zu records out (%zu bytes)\n",

@@ -326,6 +326,37 @@ static int listen_any(void) {
     return fd;
 }
 
+// The set of groups CHSRV_GROUPS names, hex code points between commas,
+// such as "0017,001d" (docs/decisions.md 257). With no variable the
+// server holds every group its build holds.
+#define SERVER_GROUPS_MAX 4
+static uint16_t server_groups[SERVER_GROUPS_MAX];
+static size_t server_group_count;
+
+static int load_groups(void) {
+    const char *text = getenv("CHSRV_GROUPS");
+    if (text == NULL) {
+        return 0;
+    }
+    while (*text != '\0' && server_group_count < SERVER_GROUPS_MAX) {
+        char *end = NULL;
+        unsigned long code = strtoul(text, &end, 16);
+        if (end == text || code > 0xffff || (*end != ',' && *end != '\0')) {
+            return -1;
+        }
+        server_groups[server_group_count++] = (uint16_t)code;
+        text = *end == ',' ? end + 1 : end;
+    }
+    return *text == '\0' ? 0 : -1;
+}
+
+static void set_groups(ch_cfg *cfg) {
+    if (server_group_count != 0) {
+        cfg->srv.groups = server_groups;
+        cfg->srv.group_count = server_group_count;
+    }
+}
+
 int main(int argc, char **argv) {
     static ch_cert chain[1];
 #ifdef CH_PROFILE_CNSA2
@@ -350,6 +381,10 @@ int main(int argc, char **argv) {
         return 2;
     }
 #endif
+    if (load_groups() != 0) {
+        (void)fprintf(stderr, "tlsserver: CHSRV_GROUPS is not hex code points between commas\n");
+        return 2;
+    }
     ch_rand_bytes(ticket_key, sizeof ticket_key);
     ch_rand_bytes(cookie_key, sizeof cookie_key);
     // The boot-time check srv.h asks for: the key signs, and what it signs
@@ -394,6 +429,7 @@ int main(int argc, char **argv) {
         cfg.srv.ticket_key = ticket_key;
         cfg.now_seconds = wall_clock;
         set_client_auth(&cfg);
+        set_groups(&cfg);
 #ifdef CH_CPU_RUNTIME
         // bin/tlsserver_aes, a host object, runs on a CPU with the AES
         // instructions, and e2e drives its AES-GCM suites (cpu_cfg.h).

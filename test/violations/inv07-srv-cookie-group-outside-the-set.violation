@@ -1,0 +1,10 @@
+invariant: INV-7
+file: src/srv_flight.c
+catches: srv_flight_test
+reason: A retried hello runs the group its cookie names, though this server's
+  set leaves it out: a server that shares the cookie key held another set.
+
+--- old
+    if ((srv_group_bit(group) & (uint8_t)~h->groups_excluded) == 0) {
+--- new
+    if (srv_group_bit(group) == 0) {

@@ -21,13 +21,21 @@ void srv_kex_begin(handshake_state *h) {
     __CPROVER_assert(__CPROVER_w_ok(h, sizeof *h), "kex_begin: state writable");
     fill_nondet(h->priv, sizeof h->priv);
     fill_nondet(h->pub, sizeof h->pub);
+    // The groups a set srv_config_ok admits leaves out: some the build
+    // holds, and never all of them.
+    h->groups_excluded = nondet_u8();
+    __CPROVER_assume((h->groups_excluded & (uint8_t)~SRV_GROUPS_HELD) == 0 &&
+                     h->groups_excluded != SRV_GROUPS_HELD);
 }
 
-uint16_t srv_kex_group(const client_hello *ch) {
+uint16_t srv_kex_group(const client_hello *ch, uint8_t excluded) {
     __CPROVER_assert(__CPROVER_r_ok(ch, sizeof *ch), "kex_group: hello readable");
+    __CPROVER_assert((excluded & (uint8_t)~SRV_GROUPS_HELD) == 0,
+                     "kex_group: only groups the build holds are left out");
     uint16_t group = nondet_u16();
     __CPROVER_assume(group == 0 || group == CH_GROUP_X25519 || group == CH_GROUP_X25519MLKEM768 ||
                      group == CH_GROUP_SECP256R1);
+    __CPROVER_assume((srv_group_bit(group) & excluded) == 0);
     return group;
 }
 

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/group_list.c
+catches: test/openssl-api-check.sh
+reason: A key share mark after '?' drops the group OpenSSL would read, so the
+  server's set is smaller than the program asked.
+
+--- old
+    if (len == 0 || entry[0] == '*' || entry[0] == '-' || memchr(entry, '/', len) != NULL) {
+--- new
+    if (len == 0 || entry[0] == '-' || memchr(entry, '/', len) != NULL) {

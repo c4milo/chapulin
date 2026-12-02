@@ -107,6 +107,8 @@ pub fn server_cfg(options: *const chapulin.ServerOptions, comptime limits: chapu
         cfg.srv.cipher_suites = if (options.cipher_suites.len == 0) null else @ptrCast(options.cipher_suites.ptr);
         cfg.srv.cipher_suite_count = options.cipher_suites.len;
     }
+    cfg.srv.groups = if (options.groups.len == 0) null else @ptrCast(options.groups.ptr);
+    cfg.srv.group_count = options.groups.len;
     if (has_quic) cfg.quic_original_version = version_code(options.quic_version);
     if (has_cpu) cfg.cpu = chapulin.cpu_bits(options.cpu);
     return cfg;

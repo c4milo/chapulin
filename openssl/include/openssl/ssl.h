@@ -81,6 +81,10 @@ uint64_t SSL_get_options(const SSL *s);
     SSL_ctrl(s, SSL_CTRL_SET_MAX_PROTO_VERSION, version, NULL)
 #define SSL_get_min_proto_version(s) SSL_ctrl(s, SSL_CTRL_GET_MIN_PROTO_VERSION, 0, NULL)
 #define SSL_get_max_proto_version(s) SSL_ctrl(s, SSL_CTRL_GET_MAX_PROTO_VERSION, 0, NULL)
+// This connection's groups, with ssl_ctx.h's rules, before its handshake
+// starts.
+#define SSL_set1_groups_list(s, str) SSL_ctrl(s, SSL_CTRL_SET_GROUPS_LIST, 0, (char *)(str))
+#define SSL_set1_curves_list SSL_set1_groups_list
 
 // This connection's verification mode, with ssl_ctx.h's rules.
 void SSL_set_verify(SSL *s, int mode, SSL_verify_cb callback);

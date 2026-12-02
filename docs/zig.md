@@ -341,6 +341,7 @@ over.
 | `alpn`, empty by default | `alpn_protocols`, `alpn_count` |
 | `require_server_name` | `srv.require_server_name` |
 | `cipher_suites`, empty for the default order | `srv.cipher_suites`, `srv.cipher_suite_count` |
+| `groups`, empty for every group the build holds | `srv.groups`, `srv.group_count`: the set the server selects from, in its own order (decisions.md 257) |
 | `quic_version`, null by default, `TRANSPORT=quic-nonblocking` alone | `quic_original_version`, as for a client: the Version field of the client's first Initial packet |
 | `choose_version`, null by default, `TRANSPORT=quic-nonblocking` alone | none in the options' `ch_cfg`: the session's `init` points `srv.choose_version` at its own adapter, which calls this `quic.ChooseVersion` with the options' `context`. null keeps the original version |
 | `random`, null by default, `RAND=session` alone | `rand_bytes` and `rand_io`, as for a client |
@@ -613,8 +614,8 @@ while (try name.next()) |set| {
 
 ### Codes and reports
 
-- `Group`: `ch_group`'s code points, `x25519`, `x25519mlkem768`,
-  `secp256r1`.
+- `Group`: `ch_group`'s and `srv.groups`' code points, `x25519`,
+  `x25519mlkem768`, `secp256r1`, `mlkem1024`.
 - `Suite`: `ch_suite`'s, `cipher_suites`' and `srv.cipher_suites`' code points.
 - `State`: `start`, `connected`, `closed`, `failed`.
 - `CertType`: `x509`, `raw_public_key`.
