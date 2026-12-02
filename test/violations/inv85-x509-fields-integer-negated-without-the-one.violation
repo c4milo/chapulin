@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The negation of a value below zero adds no 1 to the complement. Each
+  such serial number then reads one less than it is.
+
+--- old
+    unsigned carry = below_zero;
+--- new
+    unsigned carry = 0;

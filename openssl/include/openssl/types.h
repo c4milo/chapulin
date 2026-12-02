@@ -27,6 +27,9 @@ typedef struct asn1_object_st ASN1_OBJECT;
 // name stays because a GENERAL_NAME names it (openssl/x509v3.h).
 typedef struct asn1_type_st ASN1_TYPE;
 
+// A whole number of any length (openssl/bn.h).
+typedef struct bignum_st BIGNUM;
+
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;
 typedef struct x509_store_st X509_STORE;

@@ -10,11 +10,12 @@
 //
 // Each call reads DER that the caller holds, and gives ranges inside
 // those bytes. It copies nothing, allocates nothing and keeps no pointer
-// once it returns. Each holds what it reads to canonical DER
-// (x509_der.h): a definite length in its shortest form, at most 65,535
-// bytes. A session under pins alone read its leaf's key and no other
-// field, so these calls may refuse a certificate that such a session
-// took.
+// once it returns. ch_x509_integer_read alone writes bytes: an INTEGER's
+// absolute value, to a room of the caller's. Each holds what it reads to
+// canonical DER (x509_der.h): a definite length in its shortest form, at
+// most 65,535 bytes. A session under pins alone read its leaf's key and
+// no other field, so these calls may refuse a certificate that such a
+// session took.
 //
 // One image may link one object of each transport, so each call carries
 // the object's transport in its symbol name, as ch_srv_check does
@@ -115,6 +116,7 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_quic_nonblocking
 #define ch_x509_extension_next ch_x509_extension_next_quic_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_quic_nonblocking
+#define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -122,6 +124,7 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_tcp_nonblocking
 #define ch_x509_extension_next ch_x509_extension_next_tcp_nonblocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_nonblocking
+#define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -129,6 +132,7 @@ typedef struct {
 #define ch_x509_attribute_next ch_x509_attribute_next_tcp_blocking
 #define ch_x509_extension_next ch_x509_extension_next_tcp_blocking
 #define ch_x509_general_name_next ch_x509_general_name_next_tcp_blocking
+#define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -167,6 +171,23 @@ int CH_MUST_USE ch_x509_extension_next(ch_x509_range *rest, ch_x509_extension *e
 
 // One GeneralName of a GeneralNames' content.
 int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name);
+
+// Reads one INTEGER, such as ch_x509_fields.serial, as a sign and an
+// absolute value. content is the INTEGER's content, which holds the
+// value in two's complement (X.690 section 8.3). The call writes the
+// absolute value to the out_cap bytes at out, most significant byte
+// first, and its length to *out_len. The absolute value has no leading
+// byte of 0, and the value zero is one byte of 0. *negative becomes 1
+// for a value below zero and 0 for any other. The absolute value is
+// content->len bytes at most, so out_cap must be content->len or more.
+//
+// Returns CH_OK. Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO
+// for content of no byte, for content of more than 65,535 bytes, and for
+// content that is not in its shortest form (X.690 section 8.3.2).
+// Returns CH_ECAP for an out_cap below content->len. A call that does
+// not return CH_OK writes nothing.
+int CH_MUST_USE ch_x509_integer_read(const ch_x509_range *content, uint8_t *out, size_t out_cap,
+                                     size_t *out_len, uint8_t *negative);
 
 #endif // CH_X509_FIELDS
 

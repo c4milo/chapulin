@@ -1,7 +1,8 @@
 // What a program reads of a connection: the verdict, the version, the
-// cipher suite, the ALPN protocol, the names and the exporter. Contract
-// in openssl/ssl.h and openssl/tls1.h. Each call reads chapulin's
-// report of the session (session_report.h).
+// cipher suite, the ALPN protocol, the names, its own certificate and the
+// exporter. Contract in openssl/ssl.h and openssl/tls1.h. Each call but
+// SSL_get_certificate reads chapulin's report of the session
+// (session_report.h).
 #include "ssl_calls.h"
 
 #include <string.h>
@@ -65,6 +66,10 @@ const char *SSL_get0_peername(SSL *s) {
         return NULL;
     }
     return s->verify_name[0] != '\0' ? s->verify_name : s->server_name;
+}
+
+X509 *SSL_get_certificate(const SSL *ssl) {
+    return ssl != NULL ? server_identity_certificate(&ssl->ctx->identity) : NULL;
 }
 
 int SSL_session_reused(const SSL *s) {

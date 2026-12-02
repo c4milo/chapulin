@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader takes a room one byte shorter than the content, and writes
+  one byte past it for a value that needs every byte.
+
+--- old
+    if (out_cap < len) {
+--- new
+    if (out_cap + 1 < len) {

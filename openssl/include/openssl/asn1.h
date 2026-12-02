@@ -13,7 +13,10 @@
 extern "C" {
 #endif
 
-// The type of an ASN1_STRING: the number of its ASN.1 tag.
+// The type of an ASN1_STRING: the number of its ASN.1 tag. An INTEGER
+// below zero has V_ASN1_NEG_INTEGER, the tag's number with V_ASN1_NEG.
+#define V_ASN1_NEG 0x100
+#define V_ASN1_NEG_INTEGER (2 | V_ASN1_NEG)
 #define V_ASN1_INTEGER 2
 #define V_ASN1_OCTET_STRING 4
 #define V_ASN1_UTF8STRING 12
@@ -42,6 +45,20 @@ struct asn1_string_st {
 int ASN1_STRING_length(const ASN1_STRING *x);
 int ASN1_STRING_type(const ASN1_STRING *x);
 const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
+
+// An ASN1_INTEGER holds a whole number as OpenSSL holds one: its bytes
+// are the absolute value, most significant byte first and with no
+// leading byte of 0, and its type is V_ASN1_INTEGER, or
+// V_ASN1_NEG_INTEGER for a value below zero. The value zero is one byte
+// of 0. The layer's one ASN1_INTEGER is a certificate's serial number
+// (X509_get_serialNumber, openssl/x509.h).
+//
+// ASN1_INTEGER_to_BN gives the number as a BIGNUM (openssl/bn.h). With
+// bn NULL it makes a new one, which the caller frees with BN_free. With
+// a BIGNUM in bn it writes the number there and returns bn. Returns NULL
+// with an error queued, and bn as it was: for a NULL ai, for a string
+// that is no INTEGER, and when an allocation fails.
+BIGNUM *ASN1_INTEGER_to_BN(const ASN1_INTEGER *ai, BIGNUM *bn);
 
 #ifdef __cplusplus
 }

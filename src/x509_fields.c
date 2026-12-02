@@ -8,6 +8,8 @@
 
 #ifdef CH_X509_FIELDS
 
+#include <string.h>
+
 #include "buf.h"
 #include "ct.h"
 #include "x509_der.h"
@@ -29,6 +31,9 @@
 #define TAG_NUMBER_LONG_FORM 0x1f
 // A Time's tag byte and its length byte, which x509_read_time checks.
 #define TIME_HEADER_LEN 2
+// The longest content x509_der.c's readers give, and the longest INTEGER
+// ch_x509_integer_read takes.
+#define CONTENT_LEN_MAX 0xffffU
 
 // Version ::= INTEGER { v1(0), v2(1), v3(2) } DEFAULT v1, inside [0]. DER
 // leaves a default value out (X.690 section 11.5), so v1 is no bytes and
@@ -400,6 +405,44 @@ int ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
     *name = read;
     (void)rest_of(&r, rest);
     return 1;
+}
+
+// Writes the absolute value of the len bytes of two's complement at
+// content to the len bytes at out. For a value below zero that is the
+// complement of each byte, plus 1 (X.690 section 8.3.3): the loop adds
+// the 1 at the last byte and carries it up.
+static void integer_abs(const uint8_t *content, size_t len, uint8_t below_zero, uint8_t *out) {
+    uint8_t flip = below_zero != 0 ? 0xff : 0x00;
+    unsigned carry = below_zero;
+    for (size_t i = len; i > 0; i--) {
+        unsigned sum = (unsigned)(uint8_t)(content[i - 1] ^ flip) + carry;
+        out[i - 1] = (uint8_t)sum;
+        carry = sum >> 8;
+    }
+}
+
+int ch_x509_integer_read(const ch_x509_range *content, uint8_t *out, size_t out_cap,
+                         size_t *out_len, uint8_t *negative) {
+    if (!rest_ok(content) || out == NULL || out_len == NULL || negative == NULL) {
+        return CH_EINVAL;
+    }
+    size_t len = content->len;
+    if (len == 0 || len > CONTENT_LEN_MAX || !integer_is_shortest(content->bytes, len)) {
+        return CH_EPROTO;
+    }
+    if (out_cap < len) {
+        return CH_ECAP;
+    }
+    uint8_t below_zero = (uint8_t)(content->bytes[0] >> 7);
+    integer_abs(content->bytes, len, below_zero, out);
+    // The shortest form leaves one leading byte of 0 at most: the byte
+    // before a positive value whose top bit is set, and the top byte of
+    // a value such as -129, whose content is ff 7f.
+    size_t skip = len > 1 && out[0] == 0 ? 1 : 0;
+    memmove(out, out + skip, len - skip);
+    *out_len = len - skip;
+    *negative = below_zero;
+    return CH_OK;
 }
 
 #endif // CH_X509_FIELDS

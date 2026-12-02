@@ -1999,9 +1999,10 @@ The entries are grouped by area:
 - **Harness:** `x509_fields` (fast)
 - **Build:** `CH_X509_FIELDS`, which an `X509_FIELDS=on` object defines
   (decision 259).
-- **Proves:** the six readers of `x509_fields.c` are memory safe and
-  free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c` real,
-  and keep what `x509_fields.h` states:
+- **Proves:** six of the seven calls of `x509_fields.c` are memory safe
+  and free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c`
+  real, and keep what `x509_fields.h` states
+  ([x509_integer](#x509_integer) is the seventh):
   - `ch_x509_fields_read` answers `CH_OK` or `CH_EPROTO`. A refusal
     leaves the caller's fields as they were. On `CH_OK` every range lies
     inside the caller's bytes, the version is 1, 2 or 3, each Time is 13
@@ -2025,8 +2026,37 @@ The entries are grouped by area:
   certificates that OpenSSL minted with what the Python package
   `cryptography` read: P-256, RSA with NULL parameters, RSASSA-PSS,
   Ed25519, a GeneralizedTime, an empty subject, a serial of 21 bytes and
-  a version 1 certificate. It cuts each one at every byte. INV-85's 12
-  mutants each fail it.
+  a version 1 certificate. It cuts each one at every byte. Twelve of
+  INV-85's mutants each fail it there.
+
+#### x509_integer
+
+- **Harness:** `x509_integer` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_integer_read` is memory safe and free of UB over
+  any content and any room for it, with `x509_fields.c`, `x509_der.c`,
+  `buf.c` and `ct.c` real, and keeps what `x509_fields.h` states:
+  - it answers `CH_OK`, `CH_EPROTO` or `CH_ECAP`: `CH_EPROTO` for
+    content of no byte, and `CH_ECAP` only for a room shorter than the
+    content;
+  - a call that does not answer `CH_OK` writes no byte of the room, no
+    length and no sign;
+  - on `CH_OK` the absolute value is 1 byte to the content's length, it
+    has no leading byte of 0 unless it is one byte, the sign is 0 or 1,
+    and no byte of the room at or past the content's length is written;
+  - for content of 8 bytes or fewer, the sign and the absolute value
+    are those of the two's complement value the content holds, which
+    the harness computes in one 64-bit word.
+- **Bound:** content ≤ 24 B, more than the 21 of the longest serial
+  number RFC 5280 admits. The value is proved for content ≤ 8 B. The
+  call's two loops step once for each byte of content and read no bound
+  but the content's length.
+- **Not proved:** the value of content longer than 8 bytes, and the
+  bound of 65,535 bytes.
+- **Tested instead:** `bin/x509_fields_test` holds the call to C's own
+  arithmetic on every content of one byte and of two, to cases of up to
+  21 bytes whose negation carries through bytes of 0, and at 65,535
+  bytes and one byte more. Seven of INV-85's mutants each fail it there.
 
 #### x509_end_point
 

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_serial.c
+catches: test/openssl-api-check.sh
+reason: A BIGNUM takes an INTEGER's bytes and not its sign, so the decimal
+  text of -129 is 129.
+
+--- old
+    number->negative = (ai->type & V_ASN1_NEG) != 0;
+--- new
+    number->negative = 0;

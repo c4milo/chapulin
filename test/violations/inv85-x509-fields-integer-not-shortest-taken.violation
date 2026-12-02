@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader takes content with a first byte its value does not need. DER
+  has one encoding for an INTEGER, so two contents then give one value.
+
+--- old
+    if (len == 0 || len > CONTENT_LEN_MAX || !integer_is_shortest(content->bytes, len)) {
+--- new
+    if (len == 0 || len > CONTENT_LEN_MAX) {

@@ -58,6 +58,10 @@ int i2d_X509(const X509 *a, unsigned char **out);
 // EVP_DigestInit_ex refuses, and when an allocation fails.
 int X509_digest(const X509 *data, const EVP_MD *type, unsigned char *md, unsigned int *len);
 
+// The certificate's serial number (openssl/asn1.h, "An ASN1_INTEGER").
+// It belongs to the X509 and lives as long as it does.
+ASN1_INTEGER *X509_get_serialNumber(X509 *x);
+
 // The certificate's version, less 1: one of the three values below.
 #define X509_VERSION_1 0
 #define X509_VERSION_2 1

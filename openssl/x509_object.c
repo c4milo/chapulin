@@ -30,7 +30,7 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     }
     x->subject = x509_name_read(&x->fields.subject);
     x->issuer = x509_name_read(&x->fields.issuer);
-    if (x->subject == NULL || x->issuer == NULL) {
+    if (x->subject == NULL || x->issuer == NULL || !x509_serial_read(x)) {
         X509_free(x);
         return NULL;
     }
@@ -47,6 +47,7 @@ void X509_free(X509 *a) {
     }
     X509_NAME_free(a->subject);
     X509_NAME_free(a->issuer);
+    OPENSSL_free(a->serial.data);
     OPENSSL_free(a);
 }
 

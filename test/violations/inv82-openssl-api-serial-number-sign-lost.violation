@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_serial.c
+catches: test/openssl-api-check.sh
+reason: A serial number below zero reads as its absolute value. A program
+  that tells two certificates apart by issuer and serial number then
+  reads -129 and 129 as one.
+
+--- old
+    x->serial.type = negative != 0 ? V_ASN1_NEG_INTEGER : V_ASN1_INTEGER;
+--- new
+    x->serial.type = V_ASN1_INTEGER;

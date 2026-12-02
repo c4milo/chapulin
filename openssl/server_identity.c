@@ -8,6 +8,7 @@
 
 #include "error_queue.h"
 #include "host_system.h"
+#include "x509_object.h"
 
 // The most certificates a chain holds: ch_identity's chain_count is one byte.
 #define CHAIN_COUNT_MAX 255
@@ -15,8 +16,10 @@
 static void chain_free(identity_chain *chain) {
     OPENSSL_free(chain->der);
     OPENSSL_free(chain->certificates);
+    X509_free(chain->leaf);
     chain->der = NULL;
     chain->certificates = NULL;
+    chain->leaf = NULL;
     chain->count = 0;
 }
 
@@ -26,6 +29,7 @@ static void chain_take(identity_chain *slot, identity_chain *waiting) {
     *slot = *waiting;
     waiting->der = NULL;
     waiting->certificates = NULL;
+    waiting->leaf = NULL;
     waiting->count = 0;
 }
 
@@ -35,7 +39,7 @@ int server_identity_load_chain(server_identity *identity, const char *path) {
     if (!host_read_file(path, &pem, &pem_len)) {
         return 0;
     }
-    identity_chain chain = {NULL, NULL, 0};
+    identity_chain chain = {NULL, NULL, NULL, 0};
     size_t der_len = pem_len / 4 * 3 + 3; // holds the DER of any file (pem_files.h)
     chain.der = OPENSSL_malloc(der_len);
     chain.certificates = OPENSSL_malloc(CHAIN_COUNT_MAX * sizeof *chain.certificates);
@@ -45,6 +49,11 @@ int server_identity_load_chain(server_identity *identity, const char *path) {
     OPENSSL_free(pem);
     if (!decoded) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB, "the file is not a PEM chain of certificates");
+        chain_free(&chain);
+        return 0;
+    }
+    chain.leaf = x509_from_der(chain.certificates[0].der, chain.certificates[0].len);
+    if (chain.leaf == NULL) {
         chain_free(&chain);
         return 0;
     }
@@ -128,6 +137,20 @@ int server_identity_load_key(server_identity *identity, const char *path, uint32
 int server_identity_is_set(const server_identity *identity) {
     return identity->ecdsa_chain.count != 0 || identity->rsa_chain.count != 0 ||
            identity->mldsa_chain.count != 0;
+}
+
+X509 *server_identity_certificate(const server_identity *identity) {
+    const identity_chain *chains[] = {&identity->ecdsa_chain, &identity->rsa_chain,
+                                      &identity->mldsa_chain};
+    X509 *leaf = NULL;
+    int kinds = 0;
+    for (size_t i = 0; i < sizeof chains / sizeof chains[0]; i++) {
+        if (chains[i]->count != 0) {
+            leaf = chains[i]->leaf;
+            kinds++;
+        }
+    }
+    return kinds == 1 ? leaf : NULL;
 }
 
 static void fill_slot(ch_identity *slot, const identity_chain *chain, const void *private_key,

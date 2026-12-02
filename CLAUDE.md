@@ -560,12 +560,13 @@ Home: github.com/c4milo.
   holds both. No session calls them, and each carries the transport in
   its symbol name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
-  259): six readers of a certificate that `ch_peer_certificate` gave.
+  259): seven readers of a certificate that `ch_peer_certificate` gave.
   `ch_x509_fields_read` gives each field as a range inside the caller's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, and four
-  calls each take one item off a list. They read through `x509_der.c` and
-  judge nothing. No session calls them, and each carries the transport in
-  its symbol name.
+  calls each take one item off a list. `ch_x509_integer_read` writes an
+  INTEGER's sign and absolute value to the caller's room. They read
+  through `x509_der.c` and judge nothing. No session calls them, and each
+  carries the transport in its symbol name.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),
   `tcp-nonblocking` or `quic-nonblocking` (docs/decisions.md 62). Each

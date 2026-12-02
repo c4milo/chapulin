@@ -753,6 +753,19 @@ while ((got = ch_x509_name_next(&names, &attributes)) == 1) {
 }
 ```
 
+A seventh call, `ch_x509_integer_read`, reads an INTEGER's content as a
+sign and an absolute value. It writes the absolute value to a room of
+the caller's, which holds as many bytes as the content:
+
+```c
+uint8_t abs[21]; /* the longest serial number of RFC 5280, with its byte of 0 */
+size_t abs_len = 0;
+uint8_t negative = 0;
+if (ch_x509_integer_read(&fields.serial, abs, sizeof abs, &abs_len, &negative) != CH_OK) {
+    return 0;
+}
+```
+
 These calls return no verdict. The session judged the certificate, and
 they find its fields. They hold each field to canonical DER, so they may
 refuse the leaf of a session under pins alone, which read that leaf's key

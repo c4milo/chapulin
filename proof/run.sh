@@ -3606,11 +3606,18 @@ launch fast full pbkdf2 68 "pbkdf2_hmac_sha256.1:3,block_of.2:3,ct_wipe.0:225" -
 launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/x509_end_point.c src/x509_der.c src/buf.c src/ct.c
 # x509_fields.c, the readers of a certificate's fields (docs/decisions.md
 # 259), over any 80 bytes as a certificate and any 24 as a list. It
-# proves the six calls' memory accesses and x509_fields.h's contracts:
+# proves six calls' memory accesses and x509_fields.h's contracts:
 # every range a call gives lies in the caller's bytes, a refusal writes
 # nothing and leaves a list as it was, and a call that takes an item
 # leaves a shorter list that ends where the list ended.
 launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c
+# ch_x509_integer_read, the seventh call of x509_fields.c, over any content
+# of up to 24 bytes and any room for it: its memory accesses, its three
+# results, that a refusal writes nothing, and, for content of up to 8
+# bytes, that the sign and the absolute value are those of the two's
+# complement value in one 64-bit word. Measured in the same container:
+# 1394 properties, 4 s, 0.06 GB.
+launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

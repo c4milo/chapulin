@@ -940,6 +940,17 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     const fields = try x509.Fields.read(&der);
     try expectEqual(@as(u8, 3), fields.version);
     try expectBytes(u8, &.{0x07}, fields.serial);
+    var room: [4]u8 = undefined;
+    const serial = try x509.Integer.read(fields.serial, &room);
+    try expect(!serial.negative);
+    try expectBytes(u8, &.{0x07}, serial.abs);
+    // 255 behind its byte of 0, and -129, whose negation has a leading byte of 0.
+    try expectBytes(u8, &.{0xff}, (try x509.Integer.read(&.{ 0x00, 0xff }, &room)).abs);
+    const below_zero = try x509.Integer.read(&.{ 0xff, 0x7f }, &room);
+    try expect(below_zero.negative);
+    try expectBytes(u8, &.{0x81}, below_zero.abs);
+    try expectError(error.Proto, x509.Integer.read(&.{ 0x00, 0x7f }, &room));
+    try expectError(error.Cap, x509.Integer.read(&.{ 0x01, 0x00 }, room[0..1]));
     try expectBytes(u8, &tbs, fields.tbs);
     try expectBytes(u8, &subject, fields.subject);
     try expectBytes(u8, "260101000000Z", fields.not_before);

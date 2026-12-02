@@ -5526,7 +5526,9 @@ last `ROLE=server` stub, as the entry said it would.
   for each refusal, with the reason code each must queue, and
   `test/openssl_api_verify_tests.h` the cases of the verify mode and the
   verify callback, `test/openssl_api_client_auth_tests.h` those of a
-  server that asks its client for a certificate, and
+  server that asks its client for a certificate,
+  `test/openssl_api_serial_tests.h` those of a serial number and of a
+  connection's own certificate, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
@@ -5543,18 +5545,20 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 80 files
+  program's bytes. Each of the 85 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
   `inv82-openssl-api-verify-refusal-leaves-the-session-connected`,
   `inv82-openssl-api-server-verify-peer-asks-nothing`,
   `inv82-openssl-api-fail-if-no-peer-cert-not-required`,
+  `inv82-openssl-api-serial-number-sign-lost`,
+  `inv82-openssl-api-own-certificate-of-two-identities`,
   `inv82-openssl-api-two-host-names-accepted`,
   `inv82-openssl-api-ceiling-under-tls13-accepted`,
   `inv82-openssl-api-cut-input-reads-as-close` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 79.
+  `test/openssl-api-check.sh` catches 84.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
@@ -5670,7 +5674,7 @@ last `ROLE=server` stub, as the entry said it would.
 
 ### INV-85 — a reader of a certificate's fields gives one reading of canonical DER, inside the caller's bytes, and a refusal changes nothing
 
-- **Claim.** In an `X509_FIELDS=on` object the six calls of
+- **Claim.** In an `X509_FIELDS=on` object six of the seven calls of
   `x509_fields.h` give a caller only ranges inside the bytes it passed
   (docs/decisions.md 259). `ch_x509_fields_read` takes one certificate
   that fills its input, in canonical DER: each length in its shortest
@@ -5680,8 +5684,12 @@ last `ROLE=server` stub, as the entry said it would.
   one reading, and a certificate has no second reading here. A call
   that refuses writes nothing to the caller's fields and leaves the
   caller's list as it was. A call that takes an item leaves a shorter
-  list. No call returns a verdict about a certificate, and no session
-  calls one (INV-5).
+  list. The seventh call, `ch_x509_integer_read`, writes the sign and
+  the absolute value of one INTEGER to the caller's room. It takes
+  content in its shortest form alone, of 65,535 bytes at most, writes no
+  leading byte of 0 and no byte past the content's length, and writes
+  nothing when it refuses. No call returns a verdict about a
+  certificate, and no session calls one (INV-5).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
   its own and copies it to the caller's on success. `read_certificate`
@@ -5690,6 +5698,10 @@ last `ROLE=server` stub, as the entry said it would.
   and requires the TBSCertificate to end there, and `same_bytes`
   compares the two algorithm fields. Each list reader reads into
   storage of its own, and writes the item and the list's rest last.
+  `ch_x509_integer_read` checks the content and the room before it
+  writes. `integer_abs` then writes the complement of each byte plus 1
+  for a value below zero, and the call moves the bytes past one leading
+  byte of 0.
 - **Check.** *test + proof.* `bin/x509_fields_test` reads 8
   certificates that OpenSSL minted and compares each field, attribute,
   extension and GeneralName with what the Python package `cryptography`
@@ -5697,12 +5709,16 @@ last `ROLE=server` stub, as the entry said it would.
   every byte and adds a byte after it. `test/x509_fields_shapes.h`
   builds the least certificate of each version and one wrong field at a
   time, and `test/x509_fields_lists.h` holds each answer of the list
-  readers. The `x509_fields` harness proves the six calls over any 80
-  bytes (docs/verification.md).
+  readers. `test/x509_fields_integers.h` holds `ch_x509_integer_read`
+  to C's own arithmetic on every content of one byte and of two, and at
+  both sides of each bound. The `x509_fields` harness proves six calls
+  over any 80 bytes, and the `x509_integer` harness the seventh over any
+  24 bytes (docs/verification.md).
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
-  shortest; gives an algorithm the signed bytes do not name; or changes
-  the caller's fields or list on a refusal.
+  shortest; gives an algorithm the signed bytes do not name; changes
+  the caller's fields or list on a refusal; or gives an INTEGER another
+  sign or another absolute value than its content holds.
   `inv85-x509-fields-bytes-after-the-certificate`,
   `inv85-x509-fields-algorithms-not-compared`,
   `inv85-x509-fields-extensions-in-any-version`,
@@ -5713,8 +5729,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-list-without-a-pointer`,
   `inv85-x509-fields-empty-set-taken`,
   `inv85-x509-fields-attribute-with-bytes-after-the-value`,
-  `inv85-x509-fields-general-name-of-any-tag` and
-  `inv85-x509-fields-list-moved-by-a-refusal` each fail
+  `inv85-x509-fields-general-name-of-any-tag`,
+  `inv85-x509-fields-list-moved-by-a-refusal`,
+  `inv85-x509-fields-integer-negated-without-the-one`,
+  `inv85-x509-fields-integer-leading-zero-kept`,
+  `inv85-x509-fields-integer-not-shortest-taken`,
+  `inv85-x509-fields-integer-past-the-bound-taken`,
+  `inv85-x509-fields-integer-room-one-byte-short-taken`,
+  `inv85-x509-fields-integer-sign-not-reported` and
+  `inv85-x509-fields-integer-refusal-writes-the-length` each fail
   `bin/x509_fields_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 259.
 

@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: The reader writes the leading byte of 0. One value then has two forms,
+  and a caller that compares the bytes reads 255 and 00 ff as two numbers.
+
+--- old
+    size_t skip = len > 1 && out[0] == 0 ? 1 : 0;
+--- new
+    size_t skip = 0;

@@ -84,7 +84,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 260 and 267 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 265 and 272 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -92,13 +92,14 @@ header states its calls' contracts. By group:
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
 | Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
-| Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key` |
+| Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate` |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material` |
 | Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version` |
+| A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
@@ -161,10 +162,10 @@ callbacks, DH parameters, OCSP stapling, CT, early data, ECH and kernel TLS.
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **A certificate's other fields.** The serial number, the dates, the key and the extensions
-  beside the subjectAltName. The layer has the certificate, its names and its alternative names
-  (below), and the core has readers of its fields (decision 259). curl prints the dates and the
-  serial number, and PostgreSQL's server reports a client's serial number.
+- **A certificate's other fields.** The dates, the key and the extensions beside the
+  subjectAltName. The layer has the certificate, its names, its serial number and its
+  alternative names (below), and the core has readers of its fields (decision 259). curl
+  prints the dates.
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -196,14 +197,14 @@ build leaves out still counts.
 
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
-| PostgreSQL 18.6, the server's TLS | 81 | 63 | 18 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 52 | 18 |
+| PostgreSQL 18.6, the server's TLS | 81 | 68 | 13 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 53 | 17 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 91 | 152 |
+| curl 8.23.0, the TLS backend | 243 | 93 | 150 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 75 | 53 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 76 | 52 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
-| Redpanda 26.2.2, its own sources | 71 | 18 | 53 |
+| Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
@@ -454,6 +455,30 @@ and the layer copies the places they give. It reads no byte of a certificate its
 - **The signature algorithm.** `X509_get_signature_nid` gives its number, and
   `X509_get_signature_info` its digest, its key type and its bits of security, from OpenSSL's
   own table. libpq picks the hash of its channel binding from them.
+
+## A certificate's serial number and a server's own certificate
+
+`X509_get_serialNumber` gives a certificate's serial number as an `ASN1_INTEGER`, held as
+OpenSSL holds one: the bytes of the absolute value with no leading byte of 0, and the type
+`V_ASN1_NEG_INTEGER` for a number below zero. chapulin's reader `ch_x509_integer_read` gives the
+sign and the bytes (decision 259), so the layer reads no byte of the INTEGER's encoding.
+
+- **As a decimal text.** `ASN1_INTEGER_to_BN` makes a `BIGNUM` of the number, `BN_bn2dec`
+  writes its decimal digits, and `BN_free` frees it. PostgreSQL's server reports a client's
+  serial number through these three. The layer's `BIGNUM` holds a number to print. It has no
+  arithmetic, and no other call makes one.
+- **A peer's serial number is above zero.** chapulin's walk refuses a certificate whose serial
+  number is zero, is below zero or is longer than 20 bytes (RFC 5280 section 4.1.2.2). So only
+  a certificate that no walk judged, a server's own, shows another one.
+- **`SSL_get_certificate`** gives the first certificate of the chain that the context loaded
+  with its key. PostgreSQL's server hashes it for the `tls-server-end-point` channel binding.
+  A context may hold one chain for each kind of key: ECDSA P-256, RSA and ML-DSA-87. chapulin
+  does not report which one a handshake signed with. So the call gives NULL for a context that
+  holds chains of two kinds or of three, where OpenSSL gives the one in use. A server that
+  binds a channel to its certificate loads one chain.
+- **A chain file whose first certificate the readers refuse does not load.**
+  `SSL_CTX_use_certificate_chain_file` makes the `X509` when it reads the file, so it fails for
+  a first certificate that is not canonical DER (decision 259).
 
 ## A certificate's alternative names
 

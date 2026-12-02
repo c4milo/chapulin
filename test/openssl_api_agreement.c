@@ -17,6 +17,7 @@
 // states what the layer leaves out; and macros.h and e_os2.h, which hold
 // the two headers' own marks.
 #include <openssl/bio.h>
+#include <openssl/bn.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -69,6 +70,8 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
                    offsetof(struct layer_asn1_string_st, flags) == offsetof(ASN1_STRING, flags),
                "the layer's ASN1_STRING has OpenSSL's members at OpenSSL's places");
 #endif
+#undef OPENSSL_BN_H
+#include <layer_openssl/bn.h>
 #undef OPENSSL_OBJ_MAC_H
 #include <layer_openssl/obj_mac.h>
 #undef OPENSSL_OBJECTS_H
