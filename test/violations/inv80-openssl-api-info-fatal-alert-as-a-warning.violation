@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: The info callback hears the peer's fatal alert with the level of a
+  warning, so a program's log reads a dead connection as a notice.
+
+--- old
+        info_report(s, SSL_CB_READ_ALERT, INFO_ALERT_FATAL(received));
+--- new
+        info_report(s, SSL_CB_READ_ALERT, INFO_ALERT_WARNING(received));

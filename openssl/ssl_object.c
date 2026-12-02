@@ -87,6 +87,20 @@ void SSL_free(SSL *ssl) {
     SSL_CTX_free(ctx);
 }
 
+int SSL_set_ex_data(SSL *ssl, int idx, void *data) {
+    if (idx != 0) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT,
+                 "the layer keeps one pointer, at idx 0");
+        return 0;
+    }
+    ssl->app_data = data;
+    return 1;
+}
+
+void *SSL_get_ex_data(const SSL *ssl, int idx) {
+    return idx == 0 ? ssl->app_data : NULL;
+}
+
 SSL_CTX *SSL_get_SSL_CTX(const SSL *ssl) {
     return ssl->ctx;
 }

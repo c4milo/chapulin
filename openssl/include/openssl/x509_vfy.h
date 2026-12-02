@@ -57,6 +57,22 @@ void X509_STORE_CTX_set_error(X509_STORE_CTX *ctx, int s);
 int X509_STORE_CTX_get_error_depth(const X509_STORE_CTX *ctx);
 X509 *X509_STORE_CTX_get_current_cert(const X509_STORE_CTX *ctx);
 
+// A context's store, which SSL_CTX_get_cert_store gives (ssl_ctx.h). In
+// the layer it is a name for the context's roots, and no object of its
+// own.
+//  - X509_STORE_load_locations adds roots as SSL_CTX_load_verify_locations
+//    does, with its results. chapulin's reader refuses a file that holds
+//    a certificate revocation list, so the call returns 0 for one.
+//  - X509_STORE_set_flags returns 1 for flags of 0. For any other flags
+//    it returns 0 with an error queued: chapulin takes no verification
+//    flag and checks no certificate revocation list. A program may not
+//    read that result, so from then on each connection of the context
+//    fails before it sends a byte, with SSL_R_INVALID_CONFIG.
+#define X509_V_FLAG_CRL_CHECK 0x4
+#define X509_V_FLAG_CRL_CHECK_ALL 0x8
+int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags);
+int X509_STORE_load_locations(X509_STORE *s, const char *file, const char *dir);
+
 #ifdef __cplusplus
 }
 #endif

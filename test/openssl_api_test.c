@@ -15,6 +15,7 @@
 #include "openssl_api_digest_tests.h"
 #include "openssl_api_names_tests.h"
 #include "openssl_api_peer_tests.h"
+#include "openssl_api_program_tests.h"
 #include "openssl_api_refusal_tests.h"
 #include "openssl_api_serial_tests.h"
 #include "openssl_api_verify_tests.h"
@@ -68,6 +69,7 @@ int main(int argc, char **argv) {
     run_verify_tests();
     run_client_auth_tests();
     run_serial_tests();
+    run_program_tests();
     // The calls stay once the layer has allocated, and every block came back.
     CHECK(CRYPTO_set_mem_functions(NULL, NULL, NULL) == 0);
     CHECK(blocks_live == 0);

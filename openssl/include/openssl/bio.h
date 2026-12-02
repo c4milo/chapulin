@@ -50,6 +50,7 @@ extern "C" {
 #define BIO_C_SET_NBIO 102
 #define BIO_C_SET_FD 104
 #define BIO_C_GET_FD 105
+#define BIO_C_GET_BUF_MEM_PTR 115
 #define BIO_C_SET_ACCEPT 118
 #define BIO_C_GET_ACCEPT 124
 #define BIO_C_SET_BUF_MEM_EOF_RETURN 130
@@ -108,6 +109,14 @@ int BIO_write(BIO *b, const void *data, int dlen);
 int BIO_read_ex(BIO *b, void *data, size_t dlen, size_t *readbytes);
 int BIO_write_ex(BIO *b, const void *data, size_t dlen, size_t *written);
 int BIO_puts(BIO *bp, const char *buf);
+// Writes text to the BIO as printf formats it. Returns the bytes
+// written, or -1 with an error queued where the text did not format, an
+// allocation failed or the BIO took no write.
+#ifdef __GNUC__
+int BIO_printf(BIO *bio, const char *format, ...) __attribute__((__format__(__printf__, 2, 3)));
+#else
+int BIO_printf(BIO *bio, const char *format, ...);
+#endif
 
 long BIO_ctrl(BIO *bp, int cmd, long larg, void *parg);
 long BIO_int_ctrl(BIO *bp, int cmd, long larg, int iarg);
@@ -197,10 +206,14 @@ BIO *BIO_new_socket(int sock, int close_flag);
 // or the value BIO_set_mem_eof_return gave. BIO_new_mem_buf reads len
 // bytes at buf, which the caller keeps valid, and takes no write. A len
 // of -1 reads to buf's terminator. BIO_get_mem_data points *pp at the
-// bytes and returns their count.
+// bytes and returns their count. BIO_get_mem_ptr points *pp at the BIO's
+// BUF_MEM (openssl/buffer.h), which names the same bytes and their
+// count as they are at the call, and returns 1. The BUF_MEM belongs to
+// the BIO, and a later write to the BIO may move the bytes.
 const BIO_METHOD *BIO_s_mem(void);
 BIO *BIO_new_mem_buf(const void *buf, int len);
 #define BIO_get_mem_data(b, pp) BIO_ctrl(b, BIO_CTRL_INFO, 0, (char *)(pp))
+#define BIO_get_mem_ptr(b, pp) BIO_ctrl(b, BIO_C_GET_BUF_MEM_PTR, 0, (char *)(pp))
 #define BIO_set_mem_eof_return(b, v) BIO_ctrl(b, BIO_C_SET_BUF_MEM_EOF_RETURN, v, NULL)
 
 // Two BIOs joined back to back: bytes written to one are read from the

@@ -4,8 +4,9 @@
 # under. The files are committed, so `make check` needs no openssl
 # binary. Run this script again only to replace them: with no argument it
 # writes every file, with `names` the three names_ files alone, with
-# `clients` the files of a server's clients alone, and with `serials` the
-# five serial_ files alone.
+# `clients` the files of a server's clients alone, with `serials` the
+# five serial_ files alone, and with `refused` the two files that the
+# layer refuses.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -39,6 +40,11 @@
 #   serial_negative_chain.pem a leaf of the same key whose serial number
 #                   is -129, which RFC 5280 forbids and OpenSSL reads
 #   serial_zero_chain.pem a leaf of the same key whose serial number is 0
+#   revocation_list.pem a certificate revocation list with no entry,
+#                   under a root that signed nothing else: the layer
+#                   takes no such list
+#   password_key.pem key.pem under the password "layer": the layer reads
+#                   no key under a password
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one. The keys are test keys: they sign for
@@ -120,6 +126,20 @@ make_serials() {
     rm -f serial_root.key leaf.csr leaf.cnf
 }
 
+# The two files the layer refuses (docs/openssl.md): a certificate
+# revocation list, and a key under a password. make_refused reads
+# key.pem, so the full run calls it after that file is written.
+make_refused() {
+    make_root revocation_root "OpenSSL API revocation root"
+    : > index.txt
+    printf '%s\n' "[ca]" "default_ca=layer" "[layer]" "database=index.txt" "default_md=sha256" \
+        "default_crl_days=$DAYS" > revocation.cnf
+    "$OPENSSL" ca -gencrl -config revocation.cnf -cert revocation_root.pem \
+        -keyfile revocation_root.key -out revocation_list.pem
+    "$OPENSSL" pkcs8 -topk8 -v2 aes-256-cbc -passout pass:layer -in key.pem -out password_key.pem
+    rm -f revocation_root.key revocation_root.pem index.txt index.txt.attr revocation.cnf
+}
+
 if [ "${1:-}" = names ]; then
     make_names
     exit 0
@@ -132,6 +152,10 @@ if [ "${1:-}" = serials ]; then
     make_serials
     exit 0
 fi
+if [ "${1:-}" = refused ]; then
+    make_refused
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
@@ -141,5 +165,6 @@ make_leaf rsa_key.pem rsa_chain.pem
 make_names
 make_clients
 make_serials
+make_refused
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

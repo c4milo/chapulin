@@ -246,6 +246,24 @@ int SSL_want(const SSL *s);
 #define SSL_want_read(s) (SSL_want(s) == SSL_READING)
 #define SSL_want_write(s) (SSL_want(s) == SSL_WRITING)
 
+// How far the connection is, in OpenSSL's words: "before SSL
+// initialization" before the first handshake call, "SSL negotiation
+// finished successfully" once the handshake is complete, and "error"
+// after a failure. chapulin reports no step of a handshake, so inside one
+// the text is "unknown state".
+const char *SSL_state_string_long(const SSL *s);
+
+// One pointer of the program's, which the SSL keeps and reads none of.
+// The layer has the one place, at idx 0. SSL_set_ex_data returns 1, or 0
+// for another idx, and SSL_get_ex_data returns NULL for another idx.
+int SSL_set_ex_data(SSL *ssl, int idx, void *data);
+void *SSL_get_ex_data(const SSL *ssl, int idx);
+#define SSL_set_app_data(s, arg) (SSL_set_ex_data(s, 0, (char *)(arg)))
+#define SSL_get_app_data(s) (SSL_get_ex_data(s, 0))
+
+// NULL: chapulin compresses nothing.
+const COMP_METHOD *SSL_get_current_compression(const SSL *s);
+
 // X509_V_OK once a client's handshake verified the server. Before that
 // and after a failure a client answers a failure: the nearest
 // X509_V_ERR_ value where chapulin refused the server's chain or name
@@ -313,6 +331,14 @@ X509 *SSL_get1_peer_certificate(const SSL *s);
 // does not report which one a handshake signed with (docs/openssl.md,
 // "A certificate's serial number and a server's own certificate").
 X509 *SSL_get_certificate(const SSL *ssl);
+// An identity belongs to a context, and one connection takes no key of
+// its own.
+//  - SSL_use_PrivateKey_file returns 0 with an error queued. Load the
+//    key with SSL_CTX_use_PrivateKey_file before SSL_new.
+//  - SSL_check_private_key answers for the connection's context, as
+//    SSL_CTX_check_private_key does.
+int SSL_use_PrivateKey_file(SSL *ssl, const char *file, int type);
+int SSL_check_private_key(const SSL *ctx);
 
 // The certificates of the path that chapulin verified for the peer, the
 // leaf first: each one's signature and dates verified, up to

@@ -1,0 +1,16 @@
+invariant: INV-80
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_set_flags answers 1 for the two flags that ask for a
+  revocation check, which chapulin does not make.
+
+--- old
+    if (flags == 0) {
+        return 1;
+    }
+    // A program may not read this result
+--- new
+    if (flags == 0 || flags == (X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL)) {
+        return 1;
+    }
+    // A program may not read this result

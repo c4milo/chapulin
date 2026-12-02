@@ -5,6 +5,8 @@
 #include <limits.h>
 #include <string.h>
 
+#include <openssl/buffer.h>
+
 #include "error_queue.h"
 
 // How much a memory BIO's storage grows by at least, in bytes.
@@ -17,6 +19,7 @@ typedef struct {
     size_t len;                 // the bytes written, off included
     size_t cap;                 // the bytes the storage holds, 0 for the caller's memory
     int eof_return;             // what a read of an empty BIO returns
+    BUF_MEM view;               // what BIO_get_mem_ptr gives, written at each such call
 } memory_store;
 
 static int memory_create(BIO *b) {
@@ -109,6 +112,23 @@ static long memory_reset(const BIO *b, memory_store *store) {
     return 1;
 }
 
+// Points *parg at the store's BUF_MEM, which the call writes to name
+// the bytes the BIO holds now.
+static long memory_view(memory_store *store, void *parg) {
+    if (parg == NULL) {
+        return 0;
+    }
+    store->view.length = store->len - store->off;
+    // OpenSSL's struct names the bytes without const. A BIO of
+    // BIO_new_mem_buf holds the caller's bytes, and the layer writes
+    // none of them through this pointer.
+    store->view.data = store->bytes != NULL ? (char *)(store->bytes + store->off) : NULL;
+    store->view.max = store->view.length;
+    store->view.flags = 0;
+    *(BUF_MEM **)parg = &store->view;
+    return 1;
+}
+
 static long memory_ctrl(BIO *b, int cmd, long larg, void *parg) {
     memory_store *store = b->ptr;
     size_t held = store->len - store->off;
@@ -124,6 +144,8 @@ static long memory_ctrl(BIO *b, int cmd, long larg, void *parg) {
         return held > LONG_MAX ? LONG_MAX : (long)held;
     case BIO_CTRL_PENDING:
         return held > LONG_MAX ? LONG_MAX : (long)held;
+    case BIO_C_GET_BUF_MEM_PTR:
+        return memory_view(store, parg);
     case BIO_C_SET_BUF_MEM_EOF_RETURN:
         store->eof_return = (int)larg;
         return 1;

@@ -5397,7 +5397,10 @@ last `ROLE=server` stub, as the entry said it would.
   verify callback, `test/openssl_api_client_auth_tests.h` those of a
   server that asks its client for a certificate,
   `test/openssl_api_serial_tests.h` those of a serial number and of a
-  connection's own certificate, and
+  connection's own certificate,
+  `test/openssl_api_program_tests.h` those of the context's store, the
+  info callback and the other calls PostgreSQL makes beside a handshake,
+  and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
@@ -5414,7 +5417,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 85 files
+  program's bytes. Each of the 93 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5423,11 +5426,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-fail-if-no-peer-cert-not-required`,
   `inv80-openssl-api-serial-number-sign-lost`,
   `inv80-openssl-api-own-certificate-of-two-identities`,
+  `inv80-openssl-api-store-flag-refusal-not-remembered`,
   `inv80-openssl-api-two-host-names-accepted`,
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 84.
+  `test/openssl-api-check.sh` catches 92.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

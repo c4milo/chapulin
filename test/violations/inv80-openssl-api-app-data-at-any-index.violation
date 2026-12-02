@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_set_ex_data answers 1 for an idx the SSL has no place for, and
+  the program's pointer is lost.
+
+--- old
+    if (idx != 0) {
+--- new
+    if (idx < 0) {

@@ -129,6 +129,9 @@ void failure_alert(SSL *s, uint8_t alert) {
     if (failed == CH_OK && transport_queue(s, record, record_len)) {
         (void)transport_flush(s);
     }
+    if (failed == CH_OK) {
+        info_report(s, SSL_CB_WRITE_ALERT, INFO_ALERT_FATAL(alert));
+    }
 }
 
 int failure_refuse(SSL *s, int reason, const char *detail) {
@@ -160,6 +163,12 @@ int failure_record(SSL *s, int rc) {
     uint8_t sent = ch_alert_sent(t);
     int reason = reason_of_alert(sent);
     long verdict = verdict_of_alert(sent);
+    if (received != 0) {
+        info_report(s, SSL_CB_READ_ALERT, INFO_ALERT_FATAL(received));
+    }
+    if (sent != 0) {
+        info_report(s, SSL_CB_WRITE_ALERT, INFO_ALERT_FATAL(sent));
+    }
     if (received != 0) {
         // The peer's fatal alert: OpenSSL's reason is 1000 above its description.
         ERRQ_PUT(ERR_LIB_SSL, 1000 + received, "the peer sent this fatal alert");

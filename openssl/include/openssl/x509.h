@@ -11,6 +11,7 @@
 #define OPENSSL_X509_H
 
 #include <openssl/asn1.h>
+#include <openssl/buffer.h>
 #include <openssl/chapulin_line.h>
 #include <openssl/evp.h>
 #include <openssl/objects.h>

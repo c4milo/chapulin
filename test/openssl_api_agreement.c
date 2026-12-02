@@ -18,6 +18,7 @@
 // the two headers' own marks.
 #include <openssl/bio.h>
 #include <openssl/bn.h>
+#include <openssl/buffer.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -53,6 +54,18 @@
 #include <layer_openssl/sslerr.h>
 #undef OPENSSL_BIO_H
 #include <layer_openssl/bio.h>
+// The layer's BUF_MEM reads under another name in this pass, as its
+// ASN1_STRING does below, and the asserts hold its members to OpenSSL's.
+#define buf_mem_st layer_buf_mem_st
+#undef OPENSSL_BUFFER_H
+#include <layer_openssl/buffer.h>
+#undef buf_mem_st
+_Static_assert(sizeof(struct layer_buf_mem_st) == sizeof(BUF_MEM) &&
+                   offsetof(struct layer_buf_mem_st, length) == offsetof(BUF_MEM, length) &&
+                   offsetof(struct layer_buf_mem_st, data) == offsetof(BUF_MEM, data) &&
+                   offsetof(struct layer_buf_mem_st, max) == offsetof(BUF_MEM, max) &&
+                   offsetof(struct layer_buf_mem_st, flags) == offsetof(BUF_MEM, flags),
+               "the layer's BUF_MEM has OpenSSL's members at OpenSSL's places");
 // At line 3 the layer's asn1.h defines struct asn1_string_st a second
 // time, which C refuses even for the same members. The struct reads
 // under another name in this pass, and the asserts below hold its

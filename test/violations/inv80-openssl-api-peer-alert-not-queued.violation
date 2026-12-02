@@ -6,5 +6,7 @@ reason: The peer's fatal alert reaches no error queue, so the program's
 
 --- old
     if (received != 0) {
+        // The peer's fatal alert: OpenSSL's reason is 1000 above its description.
 --- new
     if (received == 255) {
+        // The peer's fatal alert: OpenSSL's reason is 1000 above its description.

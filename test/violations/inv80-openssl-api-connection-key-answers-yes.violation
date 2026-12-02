@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_check_private_key answers 1 for a connection whose context holds
+  no identity.
+
+--- old
+    return SSL_CTX_check_private_key(ctx->ctx);
+--- new
+    return 1;

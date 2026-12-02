@@ -37,6 +37,14 @@ int failure_record(SSL *s, int rc);
 // handshake. Returns -1.
 int failure_transport(SSL *s, int moved);
 
+// Calls the info callback of s's context, where it has one, with type
+// and val (ssl_info.c, openssl/ssl_ctx.h).
+void info_report(const SSL *s, int type, int val);
+// The val of an alert for the info callback: its level, 1 for a warning
+// and 2 for a fatal alert, and its description (RFC 9846 section 6).
+#define INFO_ALERT_WARNING(description) ((1 << 8) | (description))
+#define INFO_ALERT_FATAL(description) ((2 << 8) | (description))
+
 // Checks s's settings and starts chapulin's session (ssl_config.c).
 // Returns 1, or 0 after failure_refuse.
 int config_start(SSL *s);
