@@ -262,15 +262,32 @@ with no edit. No script of this tree repeats that run yet.
   TLS_AES_256_GCM_SHA384, and its queries answer. A wrong host name fails, and so does
   `sslmode=require`, which loads no root. OpenSSL 3.6.5's `s_client -starttls postgres`
   verifies the same server, and gets X25519 under PostgreSQL's default `ssl_groups`.
-- **PostgreSQL's SSL suite**, `src/test/ssl`, does not run. Its `sslinfo` extension names six
-  calls the layer lacks, such as `X509_get_ext_count` and `X509V3_EXT_print`, and the type
-  `X509_EXTENSION`. Without the extension, `001_ssltests.pl` passes 10 of its first 12 tests,
-  its refusal of a bad group list among them. It fails the other two and stops there, because
-  the server loads none of the suite's keys. One key is encrypted, and chapulin reads a key with
-  no password alone. The others are RSA keys in PKCS #1's form, `RSA PRIVATE KEY`, and chapulin
-  reads an RSA key in PKCS #8's form alone. The suite also checks certificate revocation lists,
-  certificates whose names are IP addresses, and libpq's client certificates, which chapulin's
-  client cannot send yet.
+- **PostgreSQL's SSL suite**, `src/test/ssl`, runs to its end. On 2026-12-02 it ran against
+  the layer of commit 5867c43 with one edit: `001_ssltests.pl`'s block of keys under a
+  password loaded the same certificate's key with no password, because chapulin reads no key
+  under a password. No script of this tree repeats the run yet.
+
+  | File | Tests | Pass |
+  | --- | --- | --- |
+  | `001_ssltests.pl` | 237 | 88 |
+  | `002_scram.pl` | 22 | 8 |
+  | `003_sslinfo.pl` | 5 | 3 |
+
+  The server starts under each of the suite's keys and loads its revocation lists
+  ("Certificate revocation lists" below). No failure is a name that the layer lacks. Each
+  has one of these causes:
+  - **The suite's server certificates.** They are v1 certificates, or v3 certificates with no
+    keyUsage and no extendedKeyUsage. chapulin's client takes a server's leaf only with
+    digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads "certificate
+    verify failed" for each of them.
+  - **A client's certificate.** chapulin's client presents none yet (decision 257). libpq
+    loads its key with `SSL_use_PrivateKey_file`, which the layer refuses for one
+    connection. So every case of `cert` authentication fails, the server's checks of a
+    revoked client certificate among them.
+  - **A refusal that a decision states.** `sslmode=require` with no root, which chapulin
+    verifies all the same (decision 256). libpq's `sslcrl`, a revocation list on a client
+    (decision 262). A ceiling of TLS 1.2. A host name that is an IP address, which chapulin
+    does not match (docs/webpki.md).
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
@@ -309,7 +326,8 @@ reports the client's ALPN list and takes its caller's choice. The core gets mutu
 [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it. The core gets no client
 that does not verify. The ALPN choice is built (decision 258), and so are the chain's DER and
 the field readers (decision 259). Mutual TLS has its server half, in a `TRUST=webpki` object
-(decision 257), and the layer's server calls over it. Its client half is not built.
+(decision 257), and the layer's server calls over it, with a check of the client's chain
+against revocation lists (decision 262). Its client half is not built.
 
 ## Memory
 

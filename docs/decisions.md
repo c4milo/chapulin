@@ -21477,6 +21477,15 @@ does nothing more.
         against OpenSSL's `s_server` with `-verify` and `-Verify`. INV-87 holds the answer
         with 6 mutants, and INV-14 the parser's refusals with 4.
       - *Not built yet.* A client that presents a chain and signs its CertificateVerify.
+      - *The non-blocking flight (ruled on 2026-12-02).* A client that presents a chain
+        sends three messages after the server's Finished: its Certificate, its
+        CertificateVerify and its Finished. Their length grows with the chain, so the
+        flight may not fit the session's buffer beside what it holds. A non-blocking
+        client then writes the flight as the server writes its own: a tcp-nonblocking
+        session through `on_record_out`, a record a call, and a QUIC session through
+        `on_crypto_out`, its CRYPTO bytes a call. A blocking client writes each record
+        through its I/O callback. The other choice was one buffer that holds the whole
+        flight, which takes the length of the largest chain from every client object.
 
     Rejected:
 
