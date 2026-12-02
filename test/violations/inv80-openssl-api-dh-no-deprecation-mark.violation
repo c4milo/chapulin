@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/include/openssl/macros.h
+catches: test/openssl-api-check.sh
+reason: A call that OpenSSL 3.0 deprecated carries no mark at the line's own
+  level, so a program learns nothing of it where OpenSSL warns.
+
+--- old
+#define OSSL_DEPRECATEDIN_3_0 OSSL_DEPRECATED(3.0)
+--- new
+#define OSSL_DEPRECATEDIN_3_0

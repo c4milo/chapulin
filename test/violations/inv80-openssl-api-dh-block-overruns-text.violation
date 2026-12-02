@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: The block's base64 is copied past the end of the text room on the
+  stack.
+
+--- old
+    if (len > DH_BASE64_LEN_MAX - *text_len) {
+--- new
+    if (len > DH_BASE64_LEN_MAX) {

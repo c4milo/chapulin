@@ -109,12 +109,16 @@ const char *ERR_lib_error_string(unsigned long e) {
     switch (ERR_GET_LIB(e)) {
     case ERR_LIB_SYS:
         return "system library";
+    case ERR_LIB_DH:
+        return "Diffie-Hellman routines";
     case ERR_LIB_EVP:
         return "digital envelope routines";
     case ERR_LIB_PEM:
         return "PEM routines";
     case ERR_LIB_X509:
         return "x509 certificate routines";
+    case ERR_LIB_ASN1:
+        return "asn1 encoding routines";
     case ERR_LIB_CRYPTO:
         return "common libcrypto routines";
     case ERR_LIB_SSL:

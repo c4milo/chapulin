@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A read takes a byte past DH_TEXT_LEN_MAX, so the bound on a text
+  with no block is not the one the file names.
+
+--- old
+    while (reader->taken < DH_TEXT_LEN_MAX) {
+--- new
+    while (reader->taken < DH_TEXT_LEN_MAX + 1) {

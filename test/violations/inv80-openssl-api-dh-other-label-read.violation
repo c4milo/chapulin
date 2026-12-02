@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A read takes a block of any label as DH parameters. A program that
+  named a certificate's file reads it as parameters and learns of no
+  mistake.
+
+--- old
+        if (line_is(reader, DH_BEGIN_LINE)) {
+--- new
+        if (memcmp(reader->line, "-----BEGIN ", 11) == 0) {

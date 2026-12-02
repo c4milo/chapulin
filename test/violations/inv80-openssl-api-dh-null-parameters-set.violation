@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_set_tmp_dh takes NULL and reports success, where OpenSSL
+  refuses it.
+
+--- old
+    if (dh == NULL) {
+--- new
+    if (0) {

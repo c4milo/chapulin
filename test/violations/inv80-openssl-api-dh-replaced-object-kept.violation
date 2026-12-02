@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A read with x writes the new object over *x and never frees the
+  object *x held.
+
+--- old
+        dh_release(*x);
+--- new
+        (void)*x;

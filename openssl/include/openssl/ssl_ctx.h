@@ -7,6 +7,7 @@
 #ifndef OPENSSL_SSL_CTX_H
 #define OPENSSL_SSL_CTX_H
 
+#include <openssl/macros.h>
 #include <openssl/types.h>
 #include <openssl/x509.h>
 
@@ -51,7 +52,17 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 #define SSL_CTRL_SET_MAX_PROTO_VERSION 124
 #define SSL_CTRL_GET_MIN_PROTO_VERSION 130
 #define SSL_CTRL_GET_MAX_PROTO_VERSION 131
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+#define SSL_CTRL_SET_TMP_DH 3
+#endif
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
+
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+// The DH parameters of the DHE key exchange of TLS 1.2 and older. TLS 1.3
+// reads none, in OpenSSL as here, so the layer keeps nothing of dh and no
+// connection changes. Returns 1, and 0 with an error queued for a NULL dh.
+#define SSL_CTX_set_tmp_dh(ctx, dh) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_TMP_DH, 0, (char *)(dh))
+#endif
 
 // The version bounds. 0 is no bound. TLS 1.3 is the one version, so a
 // floor at or under TLS1_3_VERSION and a ceiling at or over it return 1,

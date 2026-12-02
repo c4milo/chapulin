@@ -71,8 +71,18 @@ int SSL_CTX_is_server(const SSL_CTX *c) {
 }
 #endif
 
+// SSL_CTX_set_tmp_dh's DH parameters. TLS 1.3 reads none (RFC 9846
+// §4.2.7), in OpenSSL as here, so the context keeps nothing of them
+// (dh_params.c).
+static long ctx_take_dh(const void *dh) {
+    if (dh == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    return 1;
+}
+
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
-    (void)parg;
     switch (cmd) {
     case SSL_CTRL_MODE:
         ctx->mode |= larg;
@@ -102,6 +112,8 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
     }
     case SSL_CTRL_GET_SESS_CACHE_SIZE:
         return ctx->session_cache_size;
+    case SSL_CTRL_SET_TMP_DH:
+        return ctx_take_dh(parg);
     default:
         return 0;
     }

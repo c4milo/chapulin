@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A block with header lines, such as an encrypted block's, is read as
+  base64, and its refusal no longer names the header.
+
+--- old
+    if (memchr(reader->line, ':', len) != NULL) {
+--- new
+    if (0) {

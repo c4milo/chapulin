@@ -83,6 +83,8 @@ CRYPTO_realloc
 CRYPTO_set_mem_functions
 CRYPTO_strdup
 CRYPTO_zalloc
+DH_check
+DH_free
 ERR_clear_error
 ERR_error_string
 ERR_error_string_n
@@ -137,6 +139,8 @@ OPENSSL_version_minor
 OPENSSL_version_patch
 OpenSSL_version
 OpenSSL_version_num
+PEM_read_DHparams
+PEM_read_bio_DHparams
 RAND_bytes
 RAND_poll
 RAND_priv_bytes

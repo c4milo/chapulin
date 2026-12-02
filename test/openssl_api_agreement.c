@@ -19,11 +19,15 @@
 #include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/buffer.h>
+#include <openssl/conf.h>
 #include <openssl/crypto.h>
+#include <openssl/dh.h>
+#include <openssl/ec.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/objects.h>
+#include <openssl/pem.h>
 #include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -85,6 +89,16 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #endif
 #undef OPENSSL_BN_H
 #include <layer_openssl/bn.h>
+#undef OPENSSL_DH_H
+#include <layer_openssl/dh.h>
+#undef OPENSSL_EC_H
+#include <layer_openssl/ec.h>
+#undef OPENSSL_CONF_H
+#include <layer_openssl/conf.h>
+#undef OPENSSL_PEMERR_H
+#include <layer_openssl/pemerr.h>
+#undef OPENSSL_PEM_H
+#include <layer_openssl/pem.h>
 #undef OPENSSL_OBJ_MAC_H
 #include <layer_openssl/obj_mac.h>
 #undef OPENSSL_OBJECTS_H

@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/dh_params.c
+catches: test/openssl-api-check.sh
+reason: A block whose bytes are no DER SEQUENCE is taken as DH parameters.
+
+--- old
+    if (ch_x509_sequence_open(&tlv, &content) != CH_OK) {
+--- new
+    if (ch_x509_sequence_open(&tlv, &content) == CH_EINVAL) {
