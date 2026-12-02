@@ -26,12 +26,17 @@
 //
 // A PROFILE=cnsa2 server holds one group, ML-KEM-1024, and none of the
 // other three (docs/decisions.md 162). Every other server holds
-// ML-KEM-1024 beside them (docs/decisions.md 179).
+// ML-KEM-1024 beside them (docs/decisions.md 179). A host server object
+// outside PROFILE=cnsa2, where cfg.h sets CH_SRV_P521, holds
+// SRV_GROUP_SECP521R1 for CH_GROUP_SECP521R1 too (docs/decisions.md 258).
 #define SRV_GROUP_MLKEM1024 0x08
 #ifndef CH_PROFILE_CNSA2
 #define SRV_GROUP_X25519 0x01
 #define SRV_GROUP_X25519MLKEM768 0x02
 #define SRV_GROUP_SECP256R1 0x04
+#endif
+#ifdef CH_SRV_P521
+#define SRV_GROUP_SECP521R1 0x10
 #endif
 
 // The SRV_GROUP_ bit of a NamedGroup code point, or 0 for a group this
@@ -50,6 +55,11 @@ static inline uint8_t srv_group_bit(uint16_t group) {
     if (group == CH_GROUP_SECP256R1) {
         return SRV_GROUP_SECP256R1;
     }
+#ifdef CH_SRV_P521
+    if (group == CH_GROUP_SECP521R1) {
+        return SRV_GROUP_SECP521R1;
+    }
+#endif
     return group == CH_GROUP_X25519 ? SRV_GROUP_X25519 : 0;
 #endif
 }
@@ -59,6 +69,11 @@ static inline uint8_t srv_group_bit(uint16_t group) {
 #ifdef CH_PROFILE_CNSA2
 #define SRV_GROUPS_HELD SRV_GROUP_MLKEM1024
 #define SRV_GROUP_COUNT 1
+#elif defined(CH_SRV_P521)
+#define SRV_GROUPS_HELD                                                                            \
+    (SRV_GROUP_MLKEM1024 | SRV_GROUP_X25519 | SRV_GROUP_X25519MLKEM768 | SRV_GROUP_SECP256R1 |     \
+     SRV_GROUP_SECP521R1)
+#define SRV_GROUP_COUNT 5
 #else
 #define SRV_GROUPS_HELD                                                                            \
     (SRV_GROUP_MLKEM1024 | SRV_GROUP_X25519 | SRV_GROUP_X25519MLKEM768 | SRV_GROUP_SECP256R1)

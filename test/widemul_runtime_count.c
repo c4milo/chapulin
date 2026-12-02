@@ -4,7 +4,8 @@
 // counts into widemul_decomposed_calls, and one ending in _native, one of
 // the wide X25519 field's two, one of the wide P-256 files' six, one of the
 // x86-64 P-256 field's five, one of the arm64 P-256 field's five, or one of
-// the 64-bit RSA signer's three, into widemul_native_calls.
+// the 64-bit RSA signer's three, into widemul_native_calls. P-521's three
+// entries count the same way under their two names.
 #include "widemul_runtime_count.h"
 
 #include "poly1305_avx2.h"
@@ -179,6 +180,52 @@ void rsa_sp1(const ch_rsa_priv *k, const uint8_t *em, const uint8_t blind[RSA_BL
              uint8_t *sig) {
     widemul_decomposed_calls++;
     rsa_sp1_decomposed_counted(k, em, blind, sig);
+}
+
+int p521_ecdh_keygen_decomposed_counted(const uint8_t draw[P521_SCALAR_LEN],
+                                        uint8_t priv[P521_SCALAR_LEN], uint8_t pub[P521_POINT_LEN]);
+int p521_ecdh_point_valid_decomposed_counted(const uint8_t point[P521_POINT_LEN]);
+int p521_ecdh_decomposed_counted(const uint8_t priv[P521_SCALAR_LEN],
+                                 const uint8_t point[P521_POINT_LEN], uint8_t out[P521_SECRET_LEN]);
+int p521_ecdh_keygen_native_counted(const uint8_t draw[P521_SCALAR_LEN],
+                                    uint8_t priv[P521_SCALAR_LEN], uint8_t pub[P521_POINT_LEN]);
+int p521_ecdh_point_valid_native_counted(const uint8_t point[P521_POINT_LEN]);
+int p521_ecdh_native_counted(const uint8_t priv[P521_SCALAR_LEN],
+                             const uint8_t point[P521_POINT_LEN], uint8_t out[P521_SECRET_LEN]);
+
+// The P-521 dispatchers' entries (docs/decisions.md 258).
+int p521_ecdh_keygen(const uint8_t draw[P521_SCALAR_LEN], uint8_t priv[P521_SCALAR_LEN],
+                     uint8_t pub[P521_POINT_LEN]) {
+    widemul_decomposed_calls++;
+    return p521_ecdh_keygen_decomposed_counted(draw, priv, pub);
+}
+
+int p521_ecdh_point_valid(const uint8_t point[P521_POINT_LEN]) {
+    widemul_decomposed_calls++;
+    return p521_ecdh_point_valid_decomposed_counted(point);
+}
+
+int p521_ecdh(const uint8_t priv[P521_SCALAR_LEN], const uint8_t point[P521_POINT_LEN],
+              uint8_t out[P521_SECRET_LEN]) {
+    widemul_decomposed_calls++;
+    return p521_ecdh_decomposed_counted(priv, point, out);
+}
+
+int p521_ecdh_keygen_native(const uint8_t draw[P521_SCALAR_LEN], uint8_t priv[P521_SCALAR_LEN],
+                            uint8_t pub[P521_POINT_LEN]) {
+    widemul_native_calls++;
+    return p521_ecdh_keygen_native_counted(draw, priv, pub);
+}
+
+int p521_ecdh_point_valid_native(const uint8_t point[P521_POINT_LEN]) {
+    widemul_native_calls++;
+    return p521_ecdh_point_valid_native_counted(point);
+}
+
+int p521_ecdh_native(const uint8_t priv[P521_SCALAR_LEN], const uint8_t point[P521_POINT_LEN],
+                     uint8_t out[P521_SECRET_LEN]) {
+    widemul_native_calls++;
+    return p521_ecdh_native_counted(priv, point, out);
 }
 
 void poly1305_update_native(poly1305 *p, const uint8_t *in, size_t n) {

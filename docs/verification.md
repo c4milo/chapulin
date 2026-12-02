@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-149 of the 195 C sources in the tree root are compiled into a
+152 of the 201 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -48,7 +48,7 @@ inputs.
 
 ### Sources with no launched harness
 
-The other 46 sources are in no such harness:
+The other 49 sources are in no such harness:
 
 | Source | Why | What covers it instead |
 |---|---|---|
@@ -81,6 +81,7 @@ The other 46 sources are in no such harness:
 | `hkdf_hw.c`, `keysched_hw.c` | Each is its file compiled once more for a host object, with its SHA-256 calls on `sha256_hw.c`, its SHA-384 calls on `sha512_hw.c`, and under the names `hash_hw.h` gives (decisions 93 and 128). | The file's own harnesses prove the same text under its own names, `bin/sha2_equiv_test` holds each copy's output to its file's, and `test/hash-builds.sh` reads which hash each calls. |
 | `build.c` | It holds one const record and no function, so there is no path for a harness to drive. | `lib-check` reads every field back. |
 | `session_report.c` | Each call converts the caller's storage once and reads one field of it, with no branch and no index (decision 185). `ch_peer_certificate`, which `session_report.h` declares too, does more, so it is `peer_chain.c`'s and the [peer_chain](#peer_chain) harness proves it. | The loop tests read the calls against the fields after each handshake, and `lib-check` requires each call in the object's export list. |
+| `p521_field_native.c`, `p521_point_native.c`, `p521_ecdh_native.c` | Each is its file compiled once more for a host server object, on the native multiply and under the names `widemul_native.h` gives (decision 258). | The file's own harnesses, `p521_field`, `p521_point`, `p521_point_ladder` and `p521_ecdh`, which compile the same text on the native multiply because `proof/run.sh` passes them `CH_NATIVE_WIDEMUL`. |
 | `poly1305_native.c`, `mlkem_poly_native.c` | Each is its file compiled once more for a host object, on the native multiply and under the names `widemul_native.h` gives (decisions 87 and 89). | The file's own harnesses, which compile it on the native multiply because `proof/run.sh` passes them `CH_NATIVE_WIDEMUL`: the same text under other names, but for the arms of `poly1305.c`'s `whole_blocks` that hand whole groups of blocks to the vector paths, and on x86-64 `poly1305_update_avx2` and `poly1305_update_ifma`, which only `poly1305_native.c` compiles ([The host object's two multiplies](#the-host-objects-two-multiplies)). |
 | `p256_adx_point.c`, `p256_adx_mul.c`, `p256_adx_verify_point.c`, `p256_adx_verify.c` | Each is a wide P-256 file compiled once more under the names `p256_adx_names.h` gives, whose products and squares are `p256_adx_field.c`'s (decision 171). It has a body on x86-64 alone. | The wide file's own harnesses prove the same text over the stubs of the field or of the points, and `bin/p256_adx_equiv_test` and `bin/p256_adx_verify_equiv_test` hold the copy to the files under their own names on a CPU with BMI2 and ADX. |
 | `p256_arm64_point.c`, `p256_arm64_mul.c`, `p256_arm64_verify_point.c`, `p256_arm64_verify.c` | Each is a wide P-256 file compiled once more under the names `p256_arm64_names.h` gives, whose products and squares are `p256_arm64_field.c`'s (decision 215). It has a body on arm64 alone. | The wide file's own harnesses prove the same text over the stubs of the field or of the points, and `bin/p256_arm64_equiv_test` and `bin/p256_arm64_verify_equiv_test` hold the copy to the files under their own names on arm64. |
@@ -1020,6 +1021,62 @@ The entries are grouped by area:
   The ladder and the point decode are [p256_point](#p256_point)'s.
 - **Bound:** any 65-byte point, any 32-byte scalar, full-range points,
   scalar bits 0..255.
+
+#### p521_field
+
+- **Harnesses:** `p521_field` (fast), `p521_mul` (fast)
+- **Proves:** secp521r1's field arithmetic (docs/decisions.md 258), which
+  a host server object holds, as [p256_field](#p256_field) proves P-256's:
+  - the word add and subtract, the conditional subtraction of p, the
+    select, `p521_fe_cswap` and the three predicates each match a
+    reference that writes the same choice as a branch;
+  - `p521_fe_add` and `p521_fe_sub` take elements below p to an element
+    below p;
+  - the fold of a product: for every 34 words at or below (p − 1)², the
+    answer is an element, and it is the sum of the bits below bit 521 and
+    the bits above it, less p at most once. 2^521 is 1 modulo p, so that
+    is the product modulo p;
+  - the byte marshalling round-trips over any 66 bytes;
+  - every routine is memory-safe and UB-free over full-range words in
+    each aliasing shape a point routine uses.
+  - `p521_mul`: in each row of the schoolbook product the uint64 sum of a
+    product and two words cannot wrap, and its carry fits one word.
+
+  `p521_fe_inv`'s 524 squarings and 13 products are not unrolled; it
+  reads no memory at an index a value decides.
+- **Bound:** full-range words, any 66 bytes, products up to (p − 1)².
+- **Not proved:** the schoolbook product's value, for the reason
+  `p256_field` gives. It rests on `test/p521_test.c`'s vectors and on
+  `bin/diff_p521`.
+
+#### p521_point
+
+- **Harnesses:** `p521_point` (fast), `p521_point_ladder` (fast)
+- **Proves:**
+  - `p521_point`: `p521_point_add` in all four aliasing shapes, the reader
+    over any 133 bytes, and the affine writer with and without Y, over the
+    field stubbed to its contract; each answer is 0 or all ones.
+  - `p521_point_ladder`: one round of `p521_point_mul`, on the shipped
+    `ladder_round`, for any scalar, any three points and any bit index in
+    [0, 520], with every mask 0 or all ones at every `p521_fe_cswap`.
+- **Bound:** full-range coordinates, any 133 bytes.
+- **Not proved:** the 521-round loop whole, which calls nothing but that
+  round, and the formula's group law, which the vectors, Wycheproof and
+  `bin/diff_p521` hold.
+
+#### p521_ecdh
+
+- **Harness:** `p521_ecdh` (fast)
+- **Proves:** the three entries, over the point layer stubbed to its
+  contract (`p521_point_stubs.h`):
+  - memory safety over any 133 peer bytes and any 66 scalar bytes;
+  - each entry answers 0 or 1, and a refusal leaves no private key, no
+    public key and no shared secret behind;
+  - keygen and the key exchange answer 1 only for a scalar in [1, n − 1],
+    against a reference that compares the words with branches. For keygen
+    that scalar is the draw's low 521 bits, and the private key it writes
+    holds those bits and no others.
+- **Bound:** any 133-byte point, any 66-byte scalar.
 
 #### hybrid_secret
 
@@ -5086,6 +5143,14 @@ each as a host object compiles it, over 12,175 inputs:
 - 10,000 random scalar and u-coordinate pairs;
 - 1,000 random scalars on the base point.
 
+### P-521 ECDH functional correctness
+
+The P-521 ladder's value rests on tests too (docs/decisions.md 258). The
+661 Wycheproof `ecdh_secp521r1` cases, `test/p521_test.c`'s values from
+Python's integers, and `bin/diff_p521` against `spec/lean/Spec/P521.lean`
+under each answer say that both copies compute the right point. The
+proofs cover the memory safety, the masks, the fold and the range check.
+
 ### P-256 ECDH functional correctness
 
 This rests on tests for the same reason. The 355 Wycheproof
@@ -9106,9 +9171,10 @@ Three more suites run on every push and add evidence rather than proof.
 ### Wycheproof
 
 [Wycheproof](https://github.com/C2SP/wycheproof)'s attack-derived cases
-(`make wycheproof`), 6,375 across:
+(`make wycheproof`), 7,036 across:
 
-- x25519 and ECDH over P-256;
+- x25519, ECDH over P-256, and in the host binary ECDH over P-521
+  (decision 258);
 - ChaCha20-Poly1305, AES-128-GCM and AES-256-GCM;
 - ChaCha20 at block counters next to 2^32 - 1: the 11 valid cases of
   `chacha20_counter_test.json`'s ChaCha20-IETF group, the keystream of
@@ -9133,7 +9199,7 @@ for each one the signer's public key and signature match Wycheproof's
 byte for byte, and `mldsa87_verify` accepts the signature. The mock
 servers of the `PROFILE=cnsa2` tests sign with that signer, so their
 CertificateVerify and their certificates carry FIPS 204's signatures
-(decision 157). No library source calls the signer, and the 6,375 do
+(decision 157). No library source calls the signer, and the 7,036 do
 not count its cases.
 
 `bin/wycheproof_mldsa_library_test` holds the library's ML-DSA-87
@@ -9148,7 +9214,7 @@ context of 256 bytes, a key of 4,895 or 4,897 bytes, and a key whose s1
 or s2 is out of range. The seeded suite's seeds of 0, 31 and 33 bytes go
 to `x509_pem_read_mldsa87_pkcs8` in a seed form of that length, which
 refuses each. The binary runs again over ct.h's 16x16 decomposition in
-`ct-widemul-check` (decision 159). These cases are not in the 6,375
+`ct-widemul-check` (decision 159). These cases are not in the 7,036
 either.
 
 `bin/wycheproof_ed25519_test` holds the DNSSEC Ed25519 check,
@@ -9162,7 +9228,7 @@ one does (decision 169). The 29 are 8 signatures under a small-order key
 and 21 under a key outside the subgroup of prime order, and the check
 refuses each (decision 227). `test/gen_wycheproof_ed25519.py` stops on
 such a case with any other flag, so a new kind of case gets a rule before
-it gets a verdict. These cases are not in the 6,375 either.
+it gets a verdict. These cases are not in the 7,036 either.
 
 `bin/wycheproof_jws_test` holds `ch_jws_verify` to five suites, in a
 host object with `CH_JWS` (decision 221). They are 1,248 signature
@@ -9182,7 +9248,7 @@ any C call: a key registered for encryption, a key registered for an
 algorithm with no call, or a header that names another algorithm. 24
 true signatures of PS256, PS384, PS512, RS384 or RS512 do not verify as
 RS256. 42 tokens under an HMAC secret or a P-521 key have no form the
-call takes, and do not run. None of these cases is in the 6,375.
+call takes, and do not run. None of these cases is in the 7,036.
 
 `bin/wycheproof_jws_sign_test` holds `ch_jws_sign` to the suites that
 carry private keys, in a host object with `CH_JWS` and a server role
@@ -9198,7 +9264,7 @@ JWK's public key. 37 valid tokens under any other JWK do not run. The
 test runs once under each `ch_cfg.cpu` value that picks another signer.
 `ed25519_test.json` holds public keys alone, so the EdDSA signer rests on
 RFC 8032's vectors in `bin/jws_sign_test`. None of these cases is in the
-6,375.
+7,036.
 
 `bin/wycheproof_scram_test` holds `ch_hmac_sha256` to every case of
 `hmac_sha256_test.json`, 174 in all, 66 valid and 108 invalid, with each
@@ -9206,7 +9272,7 @@ tag cut to its group's length. It holds `ch_pbkdf2_hmac_sha256` to the
 60 keys of `pbkdf2_hmacsha256_test.json`, of up to 80,000 iterations, in
 a host object with `CH_SCRAM` (decision 222). `ch_ct_compare` makes
 each compare. Wycheproof has no suite for SHA-256 alone, for base64 or
-for the tls-server-end-point value. None of these cases is in the 6,375.
+for the tls-server-end-point value. None of these cases is in the 7,036.
 
 The Wycheproof hash test holds `ch_hmac` to every case of
 `hmac_sha256_test.json`, `hmac_sha384_test.json` and
@@ -9215,13 +9281,13 @@ The Wycheproof hash test holds `ch_hmac` to every case of
 `hkdf_` suites, of which 9 ask for more than 255 blocks and must be
 refused (decision 246). It runs each under `CH_CPU_PROBED` and under the
 bits the CPU has, in a host object with `CH_HASH`. None of these cases is
-in the 6,375.
+in the 7,036.
 
 ML-KEM-1024's three suites, 511 cases, run in a binary of their own,
 `bin/wycheproof_mlkem1024_test`, built under `-DCH_MLKEM_1024` with the
 same runners (decision 150), and once more on an object that runs both
 ranks, `bin/wycheproof_mlkem1024_two_ranks_test` (decision 177). The
-6,375 do not count them. They run in each lane that
+7,036 do not count them. They run in each lane that
 builds `test/wycheproof_test.c`: the device object, the host object under
 both values of the multiply bit, the decomposed multiply, the sanitizers
 on both objects, and the cross-compiled lane.
@@ -9395,7 +9461,12 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    below 2^256, and 200 random values below m, each whole and cut to a
    random length. Each runs with the answer apart from y and over it.
    Then the same 1,838 through `p256_wide_inverse_public` against
-   `inversePublic`.
+   `inversePublic`. Then `bin/diff_p521`'s 159 comparisons of
+   secp521r1's key exchange against `spec/lean/Spec/P521.lean`, under
+   each answer (docs/decisions.md 258): 12 key generations and 12 key
+   exchanges, each exchange again with a point off the curve and with a
+   compressed point's tag, then the scalars 1, n − 1, 0, n and 15 with one
+   bit set, and X + p, which both sides must refuse.
 5. The PEM rows, 6,722 comparisons from the fixed seed, of which 1,689
    are acceptances. `bin/diff_pem_files` holds `pem.c`'s four labels,
    `pem_blocks.c`'s two text rules, `x509_pem.c`'s readers and

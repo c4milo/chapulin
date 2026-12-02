@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/group_list.c
+catches: test/openssl-api-check.sh
+reason: the layer stops reading secp521r1, so SSL_CTX_set1_groups_list
+  refuses PostgreSQL's SSL suite's list, X25519:prime256v1:secp521r1, and
+  the server does not start, though chapulin's host server holds the group
+  (docs/decisions.md 258). test/openssl_api_groups_tests.h requires the
+  list taken.
+
+--- old
+    {"secp521r1",      CH_GROUP_SECP521R1     },
+--- new

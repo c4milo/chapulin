@@ -30,6 +30,9 @@
 #if defined(CH_KEX_TWO_GROUPS) || defined(CH_ROLE_SERVER)
 #include "p256_ecdh.h"
 #endif
+#ifdef CH_SRV_P521
+#include "p521_ecdh.h"
+#endif
 #ifdef CH_TRUST_CA
 #include "x509.h"
 #endif
@@ -75,6 +78,14 @@ typedef struct {
     // (srv_kex.c). Zero otherwise. The call that computes the shared
     // secret wipes it on both exits (INV-17).
     alignas(HS_WIPE_ALIGN) uint8_t p256_priv[P256_SCALAR_LEN];
+#endif
+#ifdef CH_SRV_P521
+    // The P-521 private scalar of a secp521r1 key exchange, which a host
+    // server draws only when it selects that group (srv_kex.c,
+    // docs/decisions.md 258), under the same rules as p256_priv. Its 66
+    // bytes are the one secret array that is not a multiple of 16, so 14
+    // bytes of padding follow it where HS_WIPE_ALIGN is 16.
+    alignas(HS_WIPE_ALIGN) uint8_t p521_priv[P521_SCALAR_LEN];
 #endif
     alignas(HS_WIPE_ALIGN) uint8_t random[32];
     // The key schedule's secrets, each as long as the hash it runs: the

@@ -1,0 +1,25 @@
+invariant: INV-7
+file: src/srv_kex.c
+catches: srv_flight_test_aes
+reason: the server prefers secp521r1 to secp256r1, so a client that lists both
+  runs the slower group. docs/decisions.md 258 takes secp521r1 last, and
+  test_flight_select_p521 holds each row.
+
+--- old
+    if ((listed & SRV_GROUP_SECP256R1) != 0) {
+        return CH_GROUP_SECP256R1;
+    }
+#ifdef CH_SRV_P521
+    if ((listed & SRV_GROUP_SECP521R1) != 0) {
+        return CH_GROUP_SECP521R1;
+    }
+#endif
+--- new
+#ifdef CH_SRV_P521
+    if ((listed & SRV_GROUP_SECP521R1) != 0) {
+        return CH_GROUP_SECP521R1;
+    }
+#endif
+    if ((listed & SRV_GROUP_SECP256R1) != 0) {
+        return CH_GROUP_SECP256R1;
+    }

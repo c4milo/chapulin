@@ -329,7 +329,7 @@ static int listen_any(void) {
 // The set of groups CHSRV_GROUPS names, hex code points between commas,
 // such as "0017,001d" (docs/decisions.md 257). With no variable the
 // server holds every group its build holds.
-#define SERVER_GROUPS_MAX 4
+#define SERVER_GROUPS_MAX 5 // the five groups a host server object holds
 static uint16_t server_groups[SERVER_GROUPS_MAX];
 static size_t server_group_count;
 

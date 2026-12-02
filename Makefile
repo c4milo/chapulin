@@ -373,7 +373,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_pin.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/keccak_avx2.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/keccak_avx2.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -719,10 +719,12 @@ CLIENT_REPLACED := src/handshake.c src/handshake_auth.c src/handshake_parser.c s
 # again under counted names. lint-tidy reads them in passes of their own.
 WIDEMUL_HOST_LINT_C := src/poly1305_native.c src/mlkem_poly_native.c src/poly1305_vector_native.c \
                           src/poly1305_avx2_native.c src/poly1305_ifma_native.c \
+                          src/p521_field_native.c src/p521_point_native.c src/p521_ecdh_native.c \
                           test/widemul_runtime_test.c test/widemul_runtime_count.c \
                           test/widemul_count_decomposed.c test/widemul_count_decomposed_point.c \
                           test/widemul_count_decomposed_scalar.c test/widemul_count_native.c \
-                          test/widemul_count_native_vector.c test/widemul_count_native_avx2.c
+                          test/widemul_count_native_vector.c test/widemul_count_native_avx2.c \
+                          test/widemul_count_decomposed_p521.c test/widemul_count_native_p521.c
 # The host object's hash sources and tests (docs/decisions.md 93), which
 # compile only under -DCH_CPU_RUNTIME: SHA-256 and SHA-512 on the CPU's
 # instructions, SHA-512's AVX2 kernel for x86-64 (docs/decisions.md 128),
@@ -753,8 +755,8 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_model_test.c test/rsa_avx2_equiv_test.c test/rsa_avx2_model.c \
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
-LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
-          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/rsa_pkcs1_test.c \
+LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
+          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c \
           test/mlkem_test.c test/mldsa_test.c test/handshake_strict_test.c test/handshake_sequence_test.c \
@@ -767,7 +769,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
           test/quic_driver_test.c test/quic_loop_test.c test/quic_vectors.c test/diff_quic_test.c \
           test/aes_equiv_test.c test/aes_equiv_soft.c test/aes_equiv_hw.c test/aes_equiv_vaes.c test/aes_equiv_arm64.c test/aes_equiv_arm64_eor3.c \
           test/aes_extern_hook.c test/x86_kernels_test.c test/x86_kernels_count.c test/rsa_ifma_count.c \
-          test/gcm_avx512_equiv_test.c test/ct_taint_test.c test/ct_taint_keys.c \
+          test/gcm_avx512_equiv_test.c test/ct_taint_test.c test/ct_taint_keys.c test/ct_taint_p521.c \
           test/aead_avx512_count.c test/rsa_avx2_count.c \
           test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_runtime_hw.c test/aes_runtime_arm64_eor3.c \
           test/ghash_equiv_test.c test/ghash_equiv_soft.c \
@@ -820,7 +822,7 @@ TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_val
          test/rsa_ifma_count.h test/aead_avx512_count.h test/tcp_blocking_loop_ifma.h test/webpki_auth_ifma.h test/initial_cpu.h \
          test/aes_equiv_counter.h test/aes_equiv_gcm.h test/aes_equiv_residue.h test/ghash_equiv_eor3.h test/ghash_equiv_lengths.h test/ghash_equiv_residue.h test/ghash_equiv_vaes.h test/gcm_avx512_residue.h test/pem_armor.h test/pem_tests.h test/x509_ca_tests.h test/session_tests.h test/session_post_tests.h test/session_record_end_tests.h test/session_write_tests.h \
          test/session_alert_tests.h test/session_hello_tests.h \
-         test/session_cfg_tests.h test/gcm_tests.h test/quic_initial_tests.h test/quic_packet_tests.h test/p256_tests.h test/p256_field_vectors.h test/p256_sign_vectors.h test/p256_ecdh_vectors.h test/wycheproof_p256.h test/wycheproof_aes_gcm.h test/diff_driver.h test/diff_p256_wide_inverse.h test/diff_p256_wide_half.h test/diff_p256_wide_mixed.h test/diff_aes.h test/diff_gcm.h test/diff_hash.h test/diff_hash384.h test/diff_hash512.h \
+         test/session_cfg_tests.h test/gcm_tests.h test/quic_initial_tests.h test/quic_packet_tests.h test/p256_tests.h test/p256_field_vectors.h test/p256_sign_vectors.h test/p256_ecdh_vectors.h test/p521_vectors.h test/wycheproof_p256.h test/wycheproof_aes_gcm.h test/diff_driver.h test/diff_p256_wide_inverse.h test/diff_p256_wide_half.h test/diff_p256_wide_mixed.h test/diff_aes.h test/diff_gcm.h test/diff_hash.h test/diff_hash384.h test/diff_hash512.h \
          test/diff_handshake_parser.h test/diff_encrypted_exts.h test/diff_handshake_certificate.h test/diff_p256.h test/diff_pem.h test/diff_record.h test/diff_rsa.h \
          test/diff_x25519.h test/handshake_sequence_server.h test/rfc8439_tests.h test/rfc8448_vectors.h \
          test/cnsa2_mock.h test/cnsa2_cases.h test/cnsa2_mldsa_cases.h test/cnsa2_mldsa_fixture.h \
@@ -943,6 +945,11 @@ WEBPKI_CHAIN_SRCS := src/sha512.c src/sha512_compress.c src/p384.c src/p384_fiel
 # is not among them. Every server role and every TRUST=webpki client
 # carries them (docs/decisions.md 63); the device clients do not.
 P256_ECDH_SRCS := src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c
+# secp521r1's key exchange: p521_ecdh.c over p521_point.c and p521_field.c.
+# A host server object outside PROFILE=cnsa2 carries them, and no other
+# object does (docs/decisions.md 258). WIDEMUL_COPIED compiles each once
+# more as its native copy there.
+P521_ECDH_SRCS := src/p521_ecdh.c src/p521_point.c src/p521_field.c
 # What the TRUST=webpki client adds for its key exchange: the retry to
 # secp256r1, the group a ServerHello may then select, and the classic
 # secrets (handshake_groups.h), with the P-256 arithmetic under them.
@@ -1417,6 +1424,14 @@ endif
 # p256_field.c nor p256_scalar.c has a native copy.
 ifneq ($(CPU_RUNTIME_DEF),)
 LIB_SRCS += $(if $(filter src/p256_point.c,$(LIB_SRCS)),$(P256_WIDE_SRCS))
+endif
+# secp521r1's key exchange joins a host object whose role holds the
+# server's key exchange, srv_kex.c, outside PROFILE=cnsa2, where cfg.h
+# sets CH_SRV_P521 (docs/decisions.md 258).
+ifneq ($(CPU_RUNTIME_DEF),)
+ifneq ($(PROFILE),cnsa2)
+LIB_SRCS += $(if $(filter src/srv_kex.c,$(LIB_SRCS)),$(P521_ECDH_SRCS))
+endif
 endif
 # RSA's public operation, rsa_vp1, which the two RSA verifiers call. A
 # device object runs it on rsa_mont.c's 32-bit words. In a host object
@@ -1916,8 +1931,9 @@ endif
 # each session's CH_CPU_CONSTANT_TIME_MULTIPLY bit in ch_cfg.cpu picks one
 # for every operation built on the multiply (widemul.h, docs/decisions.md
 # 87 and 89). Each file built on it that the object carries compiles as a
-# WIDEMUL=decomposed device object compiles it. Two of them compile once
-# more as their _native.c copies, WIDEMUL_COPIED below; poly1305_vector.c
+# WIDEMUL=decomposed device object compiles it. Two of them, and the three
+# P-521 files a host server object holds, compile once more as their
+# _native.c copies, WIDEMUL_COPIED below; poly1305_vector.c
 # and poly1305_avx2.c, whose paths run on the native multiply alone, join
 # as their native copies only; and x25519.c, p256_field.c, p256_scalar.c and rsa_sign.c have no
 # native copy, because their second copies are the wide files and the
@@ -1935,7 +1951,7 @@ endif
 # multiply, and LIB_VARIANT and the object's cc-stamp record the choice.
 # A host object takes no WIDEMUL value, as it takes no AES value, and the
 # test is $(origin WIDEMUL) for the same reason.
-WIDEMUL_COPIED := src/poly1305.c src/mlkem_poly.c
+WIDEMUL_COPIED := src/poly1305.c src/mlkem_poly.c $(P521_ECDH_SRCS)
 # A native copy preprocesses only under -DCH_CPU_RUNTIME, because ct.h
 # refuses one anywhere else, so lint-quic-partition judges each with it.
 QUIC_EXTRA_DEFINES += $(foreach f,$(WIDEMUL_COPIED),$(f:.c=_native.c):-DCH_CPU_RUNTIME) \
@@ -2061,6 +2077,8 @@ print-unit-cflags:
 	@echo src/sha512_avx2.c $(call unit_cflags,src/sha512_avx2.c)
 hash_hw_of = $(call sha512_avx2_apart,$(call hash_hw_srcs_of,$(1)))
 host_srcs = $(call sha512_host_of,$(1)) $(call widemul_native_of,$(1)) \
+            $(if $(filter src/srv_kex.c,$(1)),$(filter-out $(1),$(P521_ECDH_SRCS)) \
+              $(filter-out $(call widemul_native_of,$(1)),$(P521_ECDH_SRCS:.c=_native.c))) \
             $(if $(filter src/x25519.c,$(1)),src/x25519_wide.c src/x25519_adx.c) \
             $(if $(filter src/p256_point.c src/p256.c,$(1)),$(P256_WIDE_SRCS)) \
             $(if $(filter src/p256.c,$(1)),$(filter-out $(1),src/p256_scalar.c src/ct_wipe.c)) \
@@ -5382,13 +5400,18 @@ bin/$(1)_host: $(2) $(3) $$(call host_srcs,$(3)) $$(HDRS) $$(TESTH)
 	$$(CC) $$(HOST_CFLAGS) -DCH_CPU_RUNTIME $(4) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $$@ $(2) $$(call host_srcs,$(3))
 endef
 HOST_VECTOR_TESTS := unit mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 p256_ecdh_test p256_sign_test p256_sign_fault_test rsa_sign_test sha512_test hkdf384_test \
-                     rsa_test rsa_pkcs1_test mldsa_signer_test
+                     rsa_test rsa_pkcs1_test mldsa_signer_test p521_test
 $(eval $(call HOST_VECTOR_BIN,unit,test/unit_test.c,$(SRCS),))
 $(eval $(call HOST_VECTOR_BIN,mlkem_test,test/mlkem_test.c,$(MLKEM_TEST_SRCS),))
 $(eval $(call HOST_VECTOR_BIN,mlkem_test_1024,test/mlkem_test.c,$(MLKEM_TEST_SRCS),-DCH_MLKEM_1024))
 $(eval $(call HOST_VECTOR_BIN,mlkem_test_two_ranks,test/mlkem_test.c,$(MLKEM_TEST_SRCS),-DCH_MLKEM_TWO_RANKS))
 $(eval $(call HOST_VECTOR_BIN,mlkem_test_two_ranks_1024,test/mlkem_test.c,$(MLKEM_TEST_SRCS),-DCH_MLKEM_TWO_RANKS -DCH_MLKEM_1024))
 $(eval $(call HOST_VECTOR_BIN,p256_ecdh_test,test/p256_ecdh_test.c,$(P256_ECDH_TEST_SRCS),))
+# P-521's field and key exchange (docs/decisions.md 258), which a host
+# server object alone holds, so the binary is a host one alone. Under each
+# CPU value the key exchange runs the copy that value's answer names.
+P521_TEST_SRCS := $(P521_ECDH_SRCS) src/ct.c src/ct_wipe.c
+$(eval $(call HOST_VECTOR_BIN,p521_test,test/p521_test.c,$(P521_TEST_SRCS),))
 $(eval $(call HOST_VECTOR_BIN,p256_sign_test,test/p256_sign_test.c,$(P256_SIGN_SRC),))
 $(eval $(call HOST_VECTOR_BIN,p256_sign_fault_test,test/p256_sign_fault_test.c,$(P256_SIGN_SRC),$(P256_SIGN_FAULT_DEF)))
 $(eval $(call HOST_VECTOR_BIN,rsa_sign_test,test/rsa_sign_test.c,$(RSA_SIGN_TEST_SRCS),$(RSA_WIDE_DEF)))
@@ -5429,14 +5452,16 @@ WIDEMUL_COUNT_UNITS := test/widemul_count_decomposed.c test/widemul_count_decomp
                        test/widemul_count_wide.c test/widemul_count_adx.c \
                        test/widemul_count_wide_p256.c test/widemul_count_adx_p256.c \
                        test/widemul_count_arm64_p256.c \
-                       test/widemul_count_sign64.c \
+                       test/widemul_count_sign64.c test/widemul_count_decomposed_p521.c \
+                       test/widemul_count_native_p521.c \
                        test/rsa_ifma_sign_count.c test/aead_avx512_count.c test/rsa_mont64_adx_count.c
 WIDEMUL_COUNT_CHACHA := $(filter-out src/chacha20_avx512.c,$(CHACHA_VECTOR_SRCS))
 WIDEMUL_COUNTED := $(WIDEMUL_COPIED) src/x25519.c src/p256_scalar.c src/p256_point.c src/rsa_sign.c
 WIDEMUL_COUNT_FIELDS := src/p256_field.c src/p256_wide_field.c src/p256_wide_inverse.c src/p256_wide_table.c \
                         src/p256_wide_wipe.c src/p256_wide_verify_point.c src/p256_adx_field.c \
                         src/p256_adx_verify_point.c src/p256_arm64_field.c src/p256_arm64_verify_point.c \
-                        src/rsa_sign64_wipe.c
+                        src/rsa_sign64_wipe.c src/p521_field.c src/p521_point.c src/p521_field_native.c \
+                        src/p521_point_native.c
 WIDEMUL_COUNT_SRCS := src/aead.c src/chacha20.c $(WIDEMUL_COUNT_CHACHA) src/hkdf.c src/sha256.c $(call hash_hw_of,src/hkdf.c src/sha256.c) \
                       src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_vector.c src/keccak_avx2.c src/mlkem_avx2.c \
                       src/keccak_neon.c src/mlkem_neon.c src/sha3.c src/p256.c src/p256_ecdh.c src/p256_sign.c src/rsa.c src/rsa_mont.c $(RSA_MONT64_SRCS) \
@@ -6605,6 +6630,8 @@ ifneq ($(HOST_TARGET),)
 	./bin/diff_x25519_wide
 	$(MAKE) bin/diff_p256_wide
 	./bin/diff_p256_wide
+	$(MAKE) bin/diff_p521
+	./bin/diff_p521
 	$(MAKE) bin/diff_rsa_sign64
 	./bin/diff_rsa_sign64
 	$(MAKE) bin/diff_rsa_ifma
@@ -6704,6 +6731,13 @@ DIFF_P256_WIDE_SRCS := src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/p256
 bin/diff_p256_wide: test/diff_p256_wide_test.c $(DIFF_P256_WIDE_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_p256_wide_test.c $(DIFF_P256_WIDE_SRCS)
+# The P-521 arm (docs/decisions.md 258): p521_ecdh.c's key generation and
+# exchange against spec/lean/Spec/P521.lean, under both answers, so on
+# both copies.
+DIFF_P521_SRCS := $(call host_srcs,$(P521_ECDH_SRCS) src/ct.c src/ct_wipe.c)
+bin/diff_p521: test/diff_p521_test.c $(DIFF_P521_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_p521_test.c $(DIFF_P521_SRCS)
 # The PEM arm holds pem.c's four labels, pem_blocks.c's two text rules,
 # x509_pem.c's readers and pem_files.c's three calls against
 # spec/lean/Spec/PemBlocks.lean and spec/lean/Spec/PemFiles.lean. It has
@@ -7187,6 +7221,7 @@ wycheproof:
 # these two are how the other tests run TLS_AES_256_GCM_SHA384's primitives.
 WYCHEPROOF_TEST_DEFS := $(AES_256_TEST_DEF) -DCH_HASH_SHA384
 WYCHEPROOF_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/sha256.c src/p256.c src/rsa.c src/rsa_mont.c \
+  $(P521_ECDH_SRCS) \
   src/mlkem.c src/mlkem_poly.c src/sha3.c src/buf.c src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c \
   src/rsa_pkcs1.c src/rsa_sign.c src/aes.c src/gcm.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c \
   src/p256_scalar.c src/p256_field.c src/mldsa.c src/mldsa_poly.c
@@ -7850,8 +7885,8 @@ san-selftest:
 CT_TAINT_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/keysched.c src/sha256.c src/sha512.c \
                  src/sha512_compress.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/buf.c src/ct.c src/ct_wipe.c src/p256_sign.c \
                  src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c src/rsa_sign.c src/rsa_mont.c src/aes.c \
-                 src/gcm.c src/base64.c $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c
-CT_TAINT_TEST_SRCS = test/ct_taint_keys.c $(call host_srcs,$(CT_TAINT_SRCS)) $(AES_HW_SRCS)
+                 src/gcm.c src/base64.c $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c $(P521_ECDH_SRCS)
+CT_TAINT_TEST_SRCS = test/ct_taint_keys.c test/ct_taint_p521.c $(call host_srcs,$(CT_TAINT_SRCS)) $(AES_HW_SRCS)
 # The recipe links the binary again on every run, so a run under another
 # CC tests that compiler's code.
 VALGRIND ?= $(shell command -v valgrind 2>/dev/null)
@@ -8493,7 +8528,8 @@ else
 	  src/rsa_mont64_adx.c test/rsa_mont64_adx_model.c test/rsa_mont64_adx_test.c \
 	  $(P384_WIDE_SRCS) test/p384_equiv_test.c test/p384_equiv_field.c test/p384_equiv_sign.c \
 	  test/p384_portable.c \
-	  test/diff_x25519_test.c test/diff_p256_wide_test.c src/chacha20_vector.c src/chacha20_sve2.c test/chacha20_equiv_vector.c \
+	  test/diff_x25519_test.c test/diff_p256_wide_test.c test/p521_test.c test/diff_p521_test.c \
+	  src/chacha20_vector.c src/chacha20_sve2.c test/chacha20_equiv_vector.c \
 	  test/chacha20_equiv_test.c src/aead_avx2.c test/aead_avx2_equiv_test.c \
 	  src/aead_avx512.c test/aead_avx512_equiv_test.c test/aead_avx512_model.c \
 	  test/aead_avx512_model_halves.c \
@@ -8509,6 +8545,7 @@ else
 	  src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c test/keccak_neon_equiv_test.c test/keccak_neon_count.c \
 	  test/x86_kernels_test.c test/x86_kernels_count.c test/rsa_ifma_count.c test/aead_avx512_count.c \
 	  test/gcm_avx512_equiv_test.c test/webpki_ticket_count.c test/ct_taint_test.c test/ct_taint_keys.c \
+	  test/ct_taint_p521.c \
 	  examples/cpu_probe.c $(RSA_HOST_LINT_C) $(WIDEMUL_HOST_LINT_C) $(HASH_HOST_LINT_C),$(LINT_C)), \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The wide X25519 field. x25519_wide.c guards its body on
@@ -8580,7 +8617,7 @@ endif
 	# P256_ARM64_INLINE_SRCS is out of it for the same reason on an arm64
 	# host, and the two passes after those read it.
 	@$(call TIDY_EACH,$(filter-out $(P256_ADX_INLINE_SRCS) $(P256_ARM64_INLINE_SRCS),$(P256_WIDE_SRCS)) src/p256.c test/p256_equiv_test.c \
-	  test/diff_p256_wide_test.c test/p256_verify_equiv_test.c, \
+	  test/diff_p256_wide_test.c test/p256_verify_equiv_test.c test/p521_test.c test/diff_p521_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# The x86-64 P-256 field's copy over its model, the build
 	# bin/p256_adx_model_test runs on every host, so this pass reads
@@ -9075,7 +9112,7 @@ endif
 	# bin/ct_taint_test builds with, less -DCH_CT_TAINT: with it each mark is
 	# a Valgrind client request, whose header the lint machine need not hold.
 	@set -e; [ -z "$(HOST_BINS)" ] || \
-	  $(call TIDY_EACH,test/ct_taint_test.c test/ct_taint_keys.c, \
+	  $(call TIDY_EACH,test/ct_taint_test.c test/ct_taint_keys.c test/ct_taint_p521.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(HOST_SUITE_DEF) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,$(filter-out $(GCM_ARM64_SRCS),$(AES_HW_SRCS)) src/aes.c src/gcm.c src/tls.c src/tls_entry.c src/session_report.c test/webpki_loop_test.c, \
@@ -9381,7 +9418,8 @@ WIDEMUL_NATIVE_COPY_DEFS := -DCH_CPU_RUNTIME -D__x86_64__ -D__SIZEOF_INT128__=16
 WIDEMUL_NATIVE_COPY_C := src/poly1305_native.c src/mlkem_poly_native.c \
                          src/poly1305_vector_native.c src/poly1305_avx2_native.c src/poly1305_ifma_native.c \
                          test/widemul_count_native.c test/widemul_count_native_vector.c \
-                         test/widemul_count_native_avx2.c \
+                         test/widemul_count_native_avx2.c test/widemul_count_native_p521.c \
+                         src/p521_field_native.c src/p521_point_native.c src/p521_ecdh_native.c \
                          src/hkdf_hw.c src/keysched_hw.c
 # PROFILE=cnsa2's sources and its two test mains, in the profile's
 # configuration, which the base run leaves out (-U): the profile builds
@@ -10011,7 +10049,8 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
                   src/base64_codec.c:0 src/scram.c:0 src/pbkdf2.c:0 src/jws_sign.c:0 src/hash.c:0 \
                   src/keccak_neon.c:0 src/mlkem_neon.c:0 src/mldsa_neon.c:0 \
                   src/sha512_avx2.c:0 $(addsuffix :0,$(AES_HW_SRCS)) \
-                  $(addsuffix :0,$(P256_WIDE_SRCS))
+                  $(addsuffix :0,$(P256_WIDE_SRCS)) \
+                  $(addsuffix :0,$(P521_ECDH_SRCS) $(P521_ECDH_SRCS:.c=_native.c))
 # Files the two 64-bit specs compile once more under other defines, each
 # entry name:ceiling, whose name is a file, an @ and a tag.
 # lint-wide-multiply compiles the file before the @ under the defines
@@ -10941,6 +10980,23 @@ HASH_HW_BRANCH_CEILING := \
   arm64/src/mlkem_poly_hw.c:49 x86-64/src/mlkem_poly_hw.c:0 \
   arm64/src/sha512_compress_blocks.c:3 x86-64/src/sha512_compress_blocks.c:3 \
   arm64/src/sha512_avx2.c:0 x86-64/src/sha512_avx2.c:3
+# secp521r1's key exchange and its native copies (docs/decisions.md 258),
+# under the two 64-bit specs alone: a host server object holds them, and
+# no 32-bit spec compiles them. They divide nothing and call no runtime
+# routine, so each WIDE64_CEILING entry is zero. Each branch was read under
+# clang 23 at -O2 for both specs: it closes a loop over a word count, a
+# byte count, a squaring count or the ladder's bit index, tests whether
+# the two operands of p521_fe_cswap overlap or whether Y is absent, or
+# reads a public verdict: the peer point's tag, its range and its curve
+# check, and the scalar range check the return code reports. None reads a
+# word or a bit of a secret.
+P521_BRANCH_CEILING := \
+  arm64/src/p521_field.c:10 x86-64/src/p521_field.c:14 \
+  arm64/src/p521_point.c:4 x86-64/src/p521_point.c:4 \
+  arm64/src/p521_ecdh.c:11 x86-64/src/p521_ecdh.c:11 \
+  arm64/src/p521_field_native.c:9 x86-64/src/p521_field_native.c:14 \
+  arm64/src/p521_point_native.c:4 x86-64/src/p521_point_native.c:4 \
+  arm64/src/p521_ecdh_native.c:11 x86-64/src/p521_ecdh_native.c:11
 # The wide P-256 files, under the two 64-bit specs alone, for the reason
 # WIDE64_CEILING gives. The counts are the same on both specs, and the
 # comment above WIDE64_SPECS says what each file's branches read. Every one
@@ -11125,7 +11181,8 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
                src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/mldsa_vector.c src/keccak_avx2.c src/mlkem_avx2.c \
                src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c \
                src/mldsa_avx2.c src/avx512_wipe.c src/rsa_ifma_sign.c src/rsa_ifma_sign.c@512 src/rsa_sign64.c@512 src/base64.c \
-               $(MLDSA_SIGN_SRCS) $(addsuffix @host,$(WIDE64_HOST_COPIES))
+               $(MLDSA_SIGN_SRCS) $(addsuffix @host,$(WIDE64_HOST_COPIES)) \
+               $(P521_ECDH_SRCS) $(P521_ECDH_SRCS:.c=_native.c)
 # Per-spec branch ceilings, spec/file:count, one for every BRANCH_SRCS
 # file under every spec. A spec that lacks one fails, and the gate's own
 # output is where a new spec reads its numbers. Every number is measured
@@ -11375,7 +11432,8 @@ BRANCH_CEILING := \
   arm64/src/p256_scalar.c@host:4 x86-64/src/p256_scalar.c@host:4 \
   arm64/src/sha512.c@host:9 x86-64/src/sha512.c@host:9 \
   $(WIDEMUL_NATIVE_BRANCH_CEILING) $(P256_SCALAR_BRANCH_CEILING) $(HASH_HW_BRANCH_CEILING) \
-  $(P256_WIDE_BRANCH_CEILING) $(QUIC_PACKET_BRANCH_CEILING) $(MLDSA_SIGN_BRANCH_CEILING)
+  $(P256_WIDE_BRANCH_CEILING) $(QUIC_PACKET_BRANCH_CEILING) $(MLDSA_SIGN_BRANCH_CEILING) \
+  $(P521_BRANCH_CEILING)
 # The third count, read from the same assembly: the calls each file makes
 # to the compiler runtime's 64-bit shift routines. No 32-bit core here
 # shifts a 64-bit value by a register in one instruction. clang writes

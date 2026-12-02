@@ -9,6 +9,6 @@ reason: srv_kex_secret leaves the server's P-256 scalar in h->p256_priv, so
 
 --- old
     ct_wipe(h->p256_priv, sizeof h->p256_priv);
-    ct_wipe(h->priv, sizeof h->priv);
+#ifdef CH_SRV_P521
 --- new
-    ct_wipe(h->priv, sizeof h->priv);
+#ifdef CH_SRV_P521

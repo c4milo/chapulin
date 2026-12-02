@@ -20,13 +20,20 @@ static uint8_t excluded_by(const uint16_t *groups, size_t count) {
 }
 
 static void test_flight_group_set_begin(void) {
-    static const uint16_t named[4] = {CH_GROUP_X25519, CH_GROUP_X25519MLKEM768, CH_GROUP_SECP256R1,
-                                      CH_GROUP_MLKEM1024};
+    // Every group the build holds: a host server object holds secp521r1
+    // too (docs/decisions.md 258).
+    static const uint16_t named[SRV_GROUP_COUNT] = {
+        CH_GROUP_X25519,    CH_GROUP_X25519MLKEM768, CH_GROUP_SECP256R1, CH_GROUP_MLKEM1024,
+#ifdef CH_SRV_P521
+        CH_GROUP_SECP521R1,
+#endif
+    };
     CHECK(excluded_by(NULL, 0) == 0);
     CHECK(excluded_by(named, 1) == (SRV_GROUPS_HELD & ~SRV_GROUP_X25519));
-    CHECK(excluded_by(named, 2) == (SRV_GROUP_SECP256R1 | SRV_GROUP_MLKEM1024));
+    CHECK(excluded_by(named, 2) ==
+          (SRV_GROUPS_HELD & (uint8_t)~(SRV_GROUP_X25519 | SRV_GROUP_X25519MLKEM768)));
     CHECK(excluded_by(named + 2, 1) == (SRV_GROUPS_HELD & ~SRV_GROUP_SECP256R1));
-    CHECK(excluded_by(named, 4) == 0);
+    CHECK(excluded_by(named, SRV_GROUP_COUNT) == 0);
 }
 
 // Whether srv_select answers a hello of groups and shares, at a server

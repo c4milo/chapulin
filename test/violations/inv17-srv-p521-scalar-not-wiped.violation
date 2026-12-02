@@ -1,0 +1,11 @@
+invariant: INV-17
+file: src/srv_kex.c
+catches: srv_flight_test_aes
+reason: the P-521 scalar outlives the key exchange in handshake_state.
+  test_flight_p521_secret requires h->p521_priv zero once the handshake
+  secrets are derived.
+
+--- old
+    ct_wipe(h->p521_priv, sizeof h->p521_priv);
+
+--- new

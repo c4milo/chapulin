@@ -618,6 +618,23 @@ COPIES = {
         "the text the mlkem_poly harnesses compile, because proof/run.sh "
         "passes them CH_NATIVE_WIDEMUL."
     ),
+    "p521_field_native.c": (
+        "p521_field.c",
+        "p521_field.c on the native multiply, under widemul_native.h's names: "
+        "the text the p521_field harness compiles, because proof/run.sh "
+        "passes it CH_NATIVE_WIDEMUL (docs/decisions.md 258)."
+    ),
+    "p521_point_native.c": (
+        "p521_point.c",
+        "p521_point.c under widemul_native.h's names: the text the p521_point "
+        "and p521_point_ladder harnesses compile. It multiplies only through "
+        "p521_field.c's calls."
+    ),
+    "p521_ecdh_native.c": (
+        "p521_ecdh.c",
+        "p521_ecdh.c under widemul_native.h's names: the text the p521_ecdh "
+        "harness compiles. It multiplies only through p521_point.c's calls."
+    ),
     "poly1305_vector_native.c": (
         "poly1305_vector.c",
         "poly1305_vector.c's intrinsics under widemul_native.h's names: the "

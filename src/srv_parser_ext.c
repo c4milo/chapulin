@@ -21,6 +21,7 @@
 
 #include "buf.h"
 #include "ct.h"
+#include "p521_point.h"
 
 // The two psk_key_exchange_modes values as the wire spells them (RFC
 // 9846 §4.3.9); SRV_PSK_KE and SRV_PSK_DHE_KE are the bits that report
@@ -298,9 +299,10 @@ static int read_psk_modes(rbuf *e, hello_parse *p) {
 // The key_exchange length of the group whose bit is bit: X25519_LEN for
 // x25519, CH_HYBRID_CLIENT_SHARE for X25519MLKEM768, and P256_POINT_LEN
 // for secp256r1, the uncompressed point of RFC 9846 §4.3.8.2
-// (rfc9846.txt:2261-2275), and MLKEM_EK_LEN_1024 for ML-KEM-1024, the
-// encapsulation key. bit is one srv_group_bit returned. A PROFILE=cnsa2
-// server holds ML-KEM-1024 alone.
+// (rfc9846.txt:2261-2275), P521_POINT_LEN for secp521r1, the same form,
+// and MLKEM_EK_LEN_1024 for ML-KEM-1024, the encapsulation key. bit is
+// one srv_group_bit returned. A PROFILE=cnsa2 server holds ML-KEM-1024
+// alone.
 static size_t share_len_of(uint8_t bit) {
 #ifdef CH_PROFILE_CNSA2
     (void)bit;
@@ -312,6 +314,11 @@ static size_t share_len_of(uint8_t bit) {
     if (bit == SRV_GROUP_X25519MLKEM768) {
         return CH_HYBRID_CLIENT_SHARE;
     }
+#ifdef CH_SRV_P521
+    if (bit == SRV_GROUP_SECP521R1) {
+        return P521_POINT_LEN;
+    }
+#endif
     return bit == SRV_GROUP_SECP256R1 ? P256_POINT_LEN : X25519_LEN;
 #endif
 }
@@ -343,6 +350,10 @@ static int take_share(hello_parse *p, uint8_t bit, const uint8_t *share, size_t 
         p->ch->hybrid_share = share;
     } else if (bit == SRV_GROUP_SECP256R1) {
         p->ch->p256_share = share;
+#ifdef CH_SRV_P521
+    } else if (bit == SRV_GROUP_SECP521R1) {
+        p->ch->p521_share = share;
+#endif
     } else {
         p->ch->x25519_share = share;
     }

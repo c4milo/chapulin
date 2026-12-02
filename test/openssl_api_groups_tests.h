@@ -27,11 +27,15 @@ static void test_group_lists(void) {
     // PostgreSQL's default, every name in any case, each group twice, and
     // a name the layer does not know behind '?'.
     CHECK(ctx_takes_groups("X25519:prime256v1", 0));
+    // PostgreSQL's SSL suite's list (docs/decisions.md 258), and P-521.
+    CHECK(ctx_takes_groups("X25519:prime256v1:secp521r1", 0));
+    CHECK(ctx_takes_groups("p-521:SECP521R1", 0));
     CHECK(ctx_takes_groups("x25519mlkem768:MLKEM1024:x25519:secp256r1:P-256", 0));
     CHECK(ctx_takes_groups("?brainpoolP256r1:X25519", 0));
     // A group the layer does not hold, a list that drops every name, and
     // lists with an empty name.
     CHECK(!ctx_takes_groups("X448", ERR_R_PASSED_INVALID_ARGUMENT));
+    CHECK(!ctx_takes_groups("secp384r1", ERR_R_PASSED_INVALID_ARGUMENT));
     CHECK(!ctx_takes_groups("X448:X25519", ERR_R_PASSED_INVALID_ARGUMENT));
     CHECK(!ctx_takes_groups("?X448", ERR_R_PASSED_INVALID_ARGUMENT));
     CHECK(!ctx_takes_groups("", ERR_R_PASSED_INVALID_ARGUMENT));
@@ -71,13 +75,15 @@ static int connects_under_groups(const char *list) {
 }
 
 // The server selects among the groups the list names: P-256 alone takes
-// a HelloRetryRequest, and ML-KEM-1024 alone, which the client does not
-// list, shares nothing with the client.
+// a HelloRetryRequest, and ML-KEM-1024 alone or secp521r1 alone, which
+// the client does not list, shares nothing with the client.
 static void test_server_groups(void) {
     CHECK(connects_under_groups("X25519:prime256v1"));
+    CHECK(connects_under_groups("X25519:prime256v1:secp521r1"));
     CHECK(connects_under_groups("X25519MLKEM768"));
     CHECK(connects_under_groups("P-256"));
     CHECK(!connects_under_groups("MLKEM1024"));
+    CHECK(!connects_under_groups("secp521r1"));
 }
 
 // A connection takes a list of its own before its handshake, in place of

@@ -17,7 +17,9 @@
 // a MUST and X25519 a SHOULD (rfc9846.txt:4548-4550), and one P-256
 // scalar multiplication here takes 1,228 microseconds against x25519's
 // 953, measured on an M1 Pro (bench/notes-primitives.md,
-// docs/decisions.md 63).
+// docs/decisions.md 63). A host server object outside PROFILE=cnsa2 holds
+// a fifth group, secp521r1, and takes it after secp256r1, only from a
+// client that lists none of the other four (docs/decisions.md 258).
 //
 // ML-KEM-1024 follows draft-ietf-tls-mlkem. The client's key_exchange is
 // the encapsulation key, MLKEM_EK_LEN_1024 bytes, the server's is the
@@ -40,7 +42,8 @@
 // shared secret is the 32-byte X coordinate of the product, with no
 // leading zero dropped (rfc9846.txt:4266-4276). The arithmetic is
 // p256_ecdh.[ch], which runs the same instructions whatever the scalar
-// holds.
+// holds. secp521r1 follows the same sections over p521_ecdh.[ch]: a
+// 133-byte point and a 66-byte X coordinate.
 //
 // Every value a branch here reads is public: the group, the client's
 // shares, and the verdicts, the encapsulation key check, the P-256 point
@@ -61,11 +64,15 @@
 #include "p256_ecdh.h"
 #include "srv_parser.h"
 #include "x25519.h"
+#ifdef CH_SRV_P521
+#include "p521_ecdh.h"
+#endif
 
 // The longest key_exchange this server writes, the ML-KEM-1024
-// ciphertext, and the longest input keying material it derives, the
-// hybrid's two shared secrets side by side. Every other group uses the
-// first bytes of each array.
+// ciphertext, and the longest input keying material it derives: the
+// hybrid's two shared secrets side by side, SRV_KEX_HYBRID_SECRET bytes,
+// or in a server that holds secp521r1 its 66-byte X coordinate. Every
+// other group uses the first bytes of each array.
 //
 // A PROFILE=cnsa2 server holds ML-KEM-1024 alone (docs/decisions.md 162).
 // Its input keying material is the MLKEM_SS_LEN-byte shared secret, as
@@ -73,15 +80,23 @@
 // CH_GROUP_MLKEM1024 for a hello that lists it and 0 for every other, and
 // srv_kex_share and srv_kex_secret run that group alone.
 #define SRV_KEX_SHARE_MAX MLKEM_CT_LEN_1024
+#define SRV_KEX_HYBRID_SECRET (MLKEM_SS_LEN + X25519_LEN)
 #ifdef CH_PROFILE_CNSA2
 #define SRV_KEX_SECRET_MAX MLKEM_SS_LEN
+#elif defined(CH_SRV_P521)
+#define SRV_KEX_SECRET_MAX P521_SECRET_LEN
 #else
-#define SRV_KEX_SECRET_MAX (MLKEM_SS_LEN + X25519_LEN)
+#define SRV_KEX_SECRET_MAX SRV_KEX_HYBRID_SECRET
 #endif
 #if !defined(__cplusplus) && !defined(CH_PROFILE_CNSA2)
 _Static_assert(CH_HYBRID_SERVER_SHARE <= SRV_KEX_SHARE_MAX && P256_POINT_LEN <= SRV_KEX_SHARE_MAX &&
-                   P256_SECRET_LEN <= SRV_KEX_SECRET_MAX,
+                   P256_SECRET_LEN <= SRV_KEX_SECRET_MAX &&
+                   SRV_KEX_HYBRID_SECRET <= SRV_KEX_SECRET_MAX,
                "every group's share and secret fit the arrays");
+#endif
+#if !defined(__cplusplus) && defined(CH_SRV_P521)
+_Static_assert(P521_POINT_LEN <= SRV_KEX_SHARE_MAX && P521_SECRET_LEN <= SRV_KEX_SECRET_MAX,
+               "secp521r1's share and secret fit the arrays");
 #endif
 
 // Starts this session's key exchange, which srv_begin calls once. It
@@ -102,8 +117,10 @@ void srv_kex_begin(handshake_state *h);
 // CH_GROUP_MLKEM1024 when the client listed it, else
 // CH_GROUP_X25519MLKEM768 when the client listed that, else
 // CH_GROUP_X25519 when the client listed that, else CH_GROUP_SECP256R1
-// when the client listed that, else 0, which srv_select answers with
-// handshake_failure (rfc9846.txt:1145-1148).
+// when the client listed that, else, in a server that holds it,
+// CH_GROUP_SECP521R1 when the client listed that (docs/decisions.md 258),
+// else 0, which srv_select answers with handshake_failure
+// (rfc9846.txt:1145-1148).
 //
 // The key_share does not move the choice. RFC 9846 §4.3.8 asks a server
 // that respects the client's preferences to select from supported_groups
@@ -141,7 +158,9 @@ int srv_kex_shared(const client_hello *ch, uint16_t group);
 // rand_draw (INV-4), the scalar into h->p256_priv and the uncompressed
 // point into share, P256_POINT_LEN bytes. A candidate outside [1, n-1] is
 // drawn again, up to P256_ECDH_DRAWS draws in all, and CH_ASSERT holds
-// the generator to rand.h's contract past that.
+// the generator to rand.h's contract past that. For secp521r1 it does the
+// same over ch->p521_share and h->p521_priv: P521_POINT_LEN bytes, up to
+// P521_ECDH_DRAWS draws of 66 bytes, each keeping its low 521 bits.
 //
 // Requires srv_begin to have run, so h->pub holds the server's x25519
 // public value; a group srv_kex_group returned; and a ch whose share for
@@ -150,13 +169,14 @@ int srv_kex_shared(const client_hello *ch, uint16_t group);
 // carried no share for its group, and CH_ASSERT holds it.
 //
 // Returns CH_OK with share and *share_len written. Returns CH_EPROTO, with
-// h->mlkem_ss and h->p256_priv zero and nothing written to *share_len,
+// h->mlkem_ss, h->p256_priv and h->p521_priv zero and nothing written to *share_len,
 // when the client's share fails its check: for either ML-KEM group, a coefficient
 // of the encapsulation key at or above the modulus, the check FIPS 203
 // §7.2 requires before encapsulation, which RFC 10024 has the server
-// abort on; for secp256r1, a point that is not on the curve or not in
-// the uncompressed form. The caller answers illegal_parameter, before any
-// ServerHello goes out and, for secp256r1, before anything is drawn.
+// abort on; for secp256r1 and secp521r1, a point that is not on the curve
+// or not in the uncompressed form. The caller answers illegal_parameter,
+// before any ServerHello goes out and, for those two, before anything is
+// drawn.
 int srv_kex_share(handshake_state *h, const client_hello *ch, uint16_t group,
                   uint8_t share[SRV_KEX_SHARE_MAX], size_t *share_len);
 
@@ -167,20 +187,22 @@ int srv_kex_share(handshake_state *h, const client_hello *ch, uint16_t group,
 // shared secret of h->priv and the x25519 public value that ends
 // ch->hybrid_share, the order RFC 10024 fixes and handshake_flight.c's
 // kem_secret computes on the client; for secp256r1, the P-256 shared
-// secret of h->p256_priv and ch->p256_share, P256_SECRET_LEN bytes.
+// secret of h->p256_priv and ch->p256_share, P256_SECRET_LEN bytes; for
+// secp521r1, the P-521 shared secret of h->p521_priv and ch->p521_share,
+// P521_SECRET_LEN bytes with its leading zeros (rfc9846.txt:4266-4276).
 //
 // Requires srv_kex_share to have run for the same group and ch, and the
 // share it reads to still point at live bytes in cfg.buf.
 //
-// Wipes h->priv, h->pub, h->mlkem_ss and h->p256_priv on both exits,
-// because the key exchange is over either way (INV-17).
+// Wipes h->priv, h->pub, h->mlkem_ss, h->p256_priv and h->p521_priv on
+// both exits, because the key exchange is over either way (INV-17).
 //
 // Returns CH_OK with *ikm_len bytes of ikm written. Returns CH_EPROTO with
 // all SRV_KEX_SECRET_MAX bytes of ikm zero when x25519 yields the all-zero
 // shared secret, which RFC 9846 §7.4.2 makes a MUST (rfc9846.txt:4293-4295)
-// and RFC 10024 keeps for the hybrid's x25519 half, or when p256_ecdh
-// refuses the client's point, which srv_kex_share already checked; the
-// caller answers illegal_parameter (INV-3).
+// and RFC 10024 keeps for the hybrid's x25519 half, or when p256_ecdh or
+// p521_ecdh refuses the client's point, which srv_kex_share already
+// checked; the caller answers illegal_parameter (INV-3).
 int srv_kex_secret(handshake_state *h, const client_hello *ch, uint16_t group,
                    uint8_t ikm[SRV_KEX_SECRET_MAX], size_t *ikm_len);
 

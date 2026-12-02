@@ -131,7 +131,7 @@ last `ROLE=server` stub, as the entry said it would.
   (`rand_draw.h`), which calls the one source the build's entropy
   pattern names: `ch_rand_bytes` under `RAND=extern` and `RAND=drbg`,
   and under `RAND=session` the `rand_bytes` of the session's own
-  `ch_cfg`, handed that session's `rand_io`. It draws at exactly twelve
+  `ch_cfg`, handed that session's `rand_io`. It draws at exactly thirteen
   sites in seven files. A client draws at four of them:
   - `hsf_begin` in `handshake_flight.c` draws the x25519 key-share
     scalar and the ClientHello random, and in the `KEX=pq` and
@@ -141,7 +141,7 @@ last `ROLE=server` stub, as the entry said it would.
     client's P-256 scalar, only when a HelloRetryRequest names
     secp256r1 (decisions.md 63).
 
-  A server draws at the other eight:
+  A server draws at the other nine:
   - `srv_kex_begin` in `srv_kex.c` draws the x25519 key-share scalar,
     in every server build but `PROFILE=cnsa2`, which runs no x25519.
     `srv_begin` in `srv_flight.c` calls it, and `ch_srv_accept`,
@@ -156,6 +156,8 @@ last `ROLE=server` stub, as the entry said it would.
     client decapsulates.
   - `p256_share` in `srv_kex.c` draws the P-256 scalar, only when the
     server selects secp256r1 (decisions.md 63).
+  - `p521_share` in `srv_kex.c` draws the P-521 scalar's 66 bytes, only
+    when a host server object selects secp521r1 (decisions.md 258).
   - `srv_send_new_session_ticket` in `srv_resume.c` draws 24 bytes in
     one call per ticket: the ticket's AEAD nonce, its `ticket_age_add`
     and its `ticket_nonce`. It draws only when the caller set
@@ -226,8 +228,8 @@ last `ROLE=server` stub, as the entry said it would.
   in any file other than `handshake_flight.c`, `handshake_groups.c`,
   `srv_flight.c`, `srv_kex.c`, `srv_resume.c`, `srv_auth.c` and
   `srv_mldsa.c`. `inv-4-randomness-calls` reads only those seven files
-  and refuses a call outside the ten functions the claim names, a fourth
-  call in `hsf_begin`, and a second call in any of the other nine. It counts a
+  and refuses a call outside the eleven functions the claim names, a
+  fourth call in `hsf_begin`, and a second call in any of the other ten. It counts a
   call in a branch, a loop or a block the same as one at the top of the
   function. `test/lint-invariants.sh` fails on each of five violations:
   - `inv04-draw-in-handshake-post` adds a call to `handshake_post.c`.
@@ -935,7 +937,9 @@ last `ROLE=server` stub, as the entry said it would.
   client shared it, `inv07-srv-skips-hybrid-retry` answers over the
   x25519 share instead of asking for the hybrid, and
   `inv07-srv-p256-before-x25519` prefers secp256r1 to x25519; the test
-  fails on each. The caller's set is `srv.c`'s `groups_ok`, which every
+  fails on each. In a host server object, which holds secp521r1 after
+  them (docs/decisions.md 258), `inv07-srv-p521-before-p256` prefers
+  secp521r1 to secp256r1, and `bin/srv_flight_test_aes` fails on it. The caller's set is `srv.c`'s `groups_ok`, which every
   init call runs, `srv_kex_begin`, which writes `groups_excluded` from
   the list once, `srv_kex_group`, which reads those bits beside the
   hello, and `srv_check_retry_hello`, which holds a cookie's group to
@@ -5475,7 +5479,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 168 files
+  program's bytes. Each of the 169 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5499,7 +5503,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 167.
+  `test/openssl-api-check.sh` catches 168.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

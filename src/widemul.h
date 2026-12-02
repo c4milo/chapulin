@@ -1,22 +1,24 @@
 // The one place an operation built on ct.h's widening multiply chooses the multiply it runs
 // (docs/decisions.md 87, 89 and 94, https://github.com/c4milo/chapulin/issues/186).
 //
-// Seven files multiply through ct.h: poly1305.c, poly1305_vector.c, x25519.c, mlkem_poly.c,
-// p256_field.c, p256_scalar.c and rsa_sign.c. Each entry of theirs that runs the multiply,
-// called from outside them, has a dispatcher below, named for it with the widemul_ prefix. For
-// P-256 the entries are p256_scalar.c's two and the five of p256_point.c, the one file that
-// calls p256_field.c, and their dispatchers sit in widemul_p256.h, which this file includes at
-// its end. A dispatcher's first argument is the answer the operation runs under, a WIDEMUL_
-// value below, or a P-256 point dispatcher's second, after the session's ch_cfg.cpu. Every caller
-// outside those files calls the dispatcher and passes on the answer it was handed; a session passes
-// its own, widemul_answer. An entry that multiplies nothing, such as poly1305_init or
-// p256_scalar_add, is called under its own name.
+// Eight files multiply through ct.h: poly1305.c, poly1305_vector.c, x25519.c, mlkem_poly.c,
+// p256_field.c, p256_scalar.c, p521_field.c and rsa_sign.c. Each entry of theirs that runs the
+// multiply, called from outside them, has a dispatcher below, named for it with the widemul_
+// prefix. For P-256 the entries are p256_scalar.c's two and the five of p256_point.c, the one
+// file that calls p256_field.c, and their dispatchers sit in widemul_p256.h, which this file
+// includes at its end. For P-521 they are the three of p521_ecdh.c, the one file that calls
+// p521_point.c, which alone calls p521_field.c. A dispatcher's first argument is the answer the
+// operation runs under, a WIDEMUL_ value below, or a P-256 point dispatcher's second, after the
+// session's ch_cfg.cpu. Every caller outside those files calls the dispatcher and passes on the
+// answer it was handed; a session passes its own, widemul_answer. An entry that multiplies nothing,
+// such as poly1305_init or p256_scalar_add, is called under its own name.
 //
 // A device object holds one multiply and compiles each file once, so each dispatcher calls that
 // copy and reads no answer. A host object (-DCH_CPU_RUNTIME, cpu_cfg.h) holds each operation
 // twice. poly1305.c and mlkem_poly.c compile under their own names on the decomposition, as a
 // WIDEMUL=decomposed device object compiles them, and again as <file>_native.c on the native
-// multiply, with every name widemul_native.h lists ending in _native. poly1305_vector.c
+// multiply, with every name widemul_native.h lists ending in _native. A host server object
+// compiles p521_field.c, p521_point.c and p521_ecdh.c the same way. poly1305_vector.c
 // compiles as its native copy alone. x25519.c, p256_field.c, p256_scalar.c, p256_point.c and
 // rsa_sign.c compile under their own names alone, and their second copies are other files on
 // the 64x64->128 multiply: x25519_wide.c, the radix-2^51 field (x25519_wide.h), for P-256 the
@@ -27,9 +29,10 @@
 // every other byte. That is one branch per call, on the answer, which the caller's ch_cfg.cpu
 // chose and which is not secret: never one per product, and through no function pointer.
 // Poly1305 takes one per update and one per final, P-256 one per scalar multiplication, point
-// decode, affine conversion and product modulo the group order, and RSA one per signature and
-// one per key test. On x86-64 an X25519 shared secret and a P-256 point operation take one more,
-// on cpu, for x25519_adx.c and p256_adx.h's field (docs/decisions.md 165 and 171).
+// decode, affine conversion and product modulo the group order, P-521 one per key generation,
+// point check and exchange, and RSA one per signature and one per key test. On x86-64 an X25519
+// shared secret and a P-256 point operation take one more, on cpu, for x25519_adx.c and
+// p256_adx.h's field (docs/decisions.md 165 and 171).
 #ifndef CH_WIDEMUL_H
 #define CH_WIDEMUL_H
 
@@ -39,6 +42,7 @@
 #include "cfg.h"
 #include "ct.h"
 #include "mlkem_poly.h"
+#include "p521_ecdh.h"
 #include "poly1305.h"
 #include "rsa_sign.h"
 #include "rsa_sign64.h"
@@ -293,6 +297,38 @@ static inline int widemul_rsa_pss_sign_key_ok(uint8_t widemul, const ch_rsa_priv
 }
 
 #endif // CH_CPU_RUNTIME
+
+#ifdef CH_CPU_RUNTIME
+// secp521r1's key exchange, which a host server object holds (docs/decisions.md 258). A device
+// object holds none, so these dispatchers exist in a host object alone. p521_ecdh.c is copied
+// with p521_point.c and p521_field.c, so one branch per key generation, point check and exchange
+// picks the copy, and no branch in the arithmetic does.
+static inline int widemul_p521_ecdh_keygen(uint8_t widemul, const uint8_t draw[P521_SCALAR_LEN],
+                                           uint8_t priv[P521_SCALAR_LEN],
+                                           uint8_t pub[P521_POINT_LEN]) {
+    if (widemul_native(widemul)) {
+        return p521_ecdh_keygen_native(draw, priv, pub);
+    }
+    return p521_ecdh_keygen(draw, priv, pub);
+}
+
+static inline int widemul_p521_ecdh_point_valid(uint8_t widemul,
+                                                const uint8_t point[P521_POINT_LEN]) {
+    if (widemul_native(widemul)) {
+        return p521_ecdh_point_valid_native(point);
+    }
+    return p521_ecdh_point_valid(point);
+}
+
+static inline int widemul_p521_ecdh(uint8_t widemul, const uint8_t priv[P521_SCALAR_LEN],
+                                    const uint8_t point[P521_POINT_LEN],
+                                    uint8_t out[P521_SECRET_LEN]) {
+    if (widemul_native(widemul)) {
+        return p521_ecdh_native(priv, point, out);
+    }
+    return p521_ecdh(priv, point, out);
+}
+#endif
 
 // The P-256 dispatchers (widemul_p256.h).
 #include "widemul_p256.h"

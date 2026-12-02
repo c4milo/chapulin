@@ -51,6 +51,8 @@ Home: github.com/c4milo.
   and the Makefile refuses a KEX value for either. A server selects
   ML-KEM-1024 whenever the client lists it, then X25519MLKEM768, then
   x25519, and secp256r1 only when the client lists none of the others; a
+  host server object holds secp521r1 after them, over the constant-time
+  `p521_ecdh.[ch]` (docs/decisions.md 258), and a device object does not; a
   hello that lists a preferred group and does not share it gets a
   HelloRetryRequest that asks for it (`srv_kex.[ch]`, docs/decisions.md
   54, 63 and 179). `ch_srv_cfg.groups` narrows that set and keeps that
@@ -383,6 +385,10 @@ Home: github.com/c4milo.
   `test/p256_arm64_model.h` writes the same words in portable C over
   `p256_wide_mul_row`, `p256_wide_sqr_product` and
   `test/p256_adx_model.h`'s `model_reduce`, docs/decisions.md 215) +
+  `p521_field.[ch]`, `p521_point.[ch]` and `p521_ecdh.[ch]` (constant-time
+  secp521r1 key exchange, 17 words of 32 bits folded at bit 521, a host
+  server object outside PROFILE=cnsa2 alone, compiled once more as their
+  `_native.c` copies, docs/decisions.md 258) +
   `rsa.[ch]`/`rsa_mont.c` (pinned-mode verify; for a modulus whose top
   bit is set, a host object's arm computes no R^2: `rsa_mont_division.h`'s
   long division, which branches on the public modulus and signature,

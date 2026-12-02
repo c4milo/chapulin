@@ -614,15 +614,18 @@ in its own block, so no call allocates.
 ## Groups
 
 `SSL_CTX_set1_groups_list` and `SSL_set1_groups_list` name the groups a server may select.
-chapulin's server holds four, and selects the first of them that the client lists, in this
-order: ML-KEM-1024, X25519MLKEM768, X25519, then P-256 (decisions 54, 63 and 179). The list
+chapulin's server holds five in the layer's object, and selects the first of them that the
+client lists, in this order: ML-KEM-1024, X25519MLKEM768, X25519, P-256, then P-521 (decisions
+54, 63, 179 and 258). The list
 makes that set smaller and orders nothing: chapulin's own order stays among the groups the
 list names (Camilo's ruling of 2026-12-02, decision 257). So PostgreSQL's default,
 `X25519:prime256v1`, selects X25519 for a client that lists it, and P-256 for one that lists
-P-256 alone.
+P-256 alone. PostgreSQL's SSL suite sets `X25519:prime256v1:secp521r1`, which the layer
+takes (decision 258).
 
 - **The names** are OpenSSL's, compared without their case: `X25519MLKEM768`, `MLKEM1024`,
-  `X25519`, and `secp256r1` as `P-256` and `prime256v1` too. A list may name a group twice.
+  `X25519`, `secp256r1` as `P-256` and `prime256v1` too, and `secp521r1` as `P-521` too. A
+  list may name a group twice.
 - **A name the layer does not know** is refused, as OpenSSL refuses one. Behind a `?` it is
   dropped, as OpenSSL 3.5 drops one, but a list that drops every name is refused.
 - **OpenSSL 3.5's marks** `*`, `-` and `/`, and its list `DEFAULT`, are refused: a key share,

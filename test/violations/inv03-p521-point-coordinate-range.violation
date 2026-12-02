@@ -1,0 +1,14 @@
+invariant: INV-3
+file: src/p521_point.c
+catches: diff_p521
+reason: the reader takes a coordinate at or above p, which RFC 9846 section
+  4.3.8.2 has a peer refuse; X + p of a point on the curve then reads as that
+  point, and bin/diff_p521's row of X + p requires the C to refuse it as the
+  Lean model does.
+
+--- old
+    if ((p521_fe_reduced_mask(&o->x) & p521_fe_reduced_mask(&o->y)) == 0) {
+        return 0;
+    }
+
+--- new
