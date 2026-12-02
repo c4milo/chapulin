@@ -1,0 +1,13 @@
+invariant: INV-80
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: Each call of SSL_get_ex_data_X509_STORE_CTX_idx registers a new index,
+  so a callback asks for an index at which no SSL was set, and the class runs
+  out of indexes.
+
+--- old
+    int registered = atomic_load(&ssl_index);
+    if (registered > 0) {
+--- new
+    int registered = atomic_load(&ssl_index);
+    if (registered > 0 && 0) {

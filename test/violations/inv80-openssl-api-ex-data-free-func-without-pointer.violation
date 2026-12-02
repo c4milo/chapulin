@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: free_func receives no pointer, so the program cannot free what it set.
+
+--- old
+            copy[i].free_func(obj, CRYPTO_get_ex_data(ad, index[i]), ad, index[i], copy[i].argl,
+--- new
+            copy[i].free_func(obj, NULL, ad, index[i], copy[i].argl,

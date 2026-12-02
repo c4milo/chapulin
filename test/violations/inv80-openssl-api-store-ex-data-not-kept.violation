@@ -1,0 +1,13 @@
+invariant: INV-80
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_set_ex_data returns 1 and keeps nothing, so the program's
+  pointer reads back NULL.
+
+--- old
+    return CRYPTO_set_ex_data(&xs->ex_data, idx, data);
+--- new
+    (void)xs;
+    (void)idx;
+    (void)data;
+    return 1;

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A freed object runs no free_func, so the program's pointer leaks with
+  the object.
+
+--- old
+        if (copy[i].free_func != NULL) {
+--- new
+        if (copy[i].free_func != NULL && 0) {

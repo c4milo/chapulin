@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: The verify callback's context runs no new_func of the X509_STORE_CTX
+  class.
+
+--- old
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_X509_STORE_CTX, &ctx, &ctx.ex_data);
+--- new

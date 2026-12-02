@@ -1,0 +1,9 @@
+invariant: INV-80
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_free runs no free_func of the SSL class and leaks the array of the
+  SSL's pointers.
+
+--- old
+    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_SSL, ssl, &ssl->ex_data);
+--- new

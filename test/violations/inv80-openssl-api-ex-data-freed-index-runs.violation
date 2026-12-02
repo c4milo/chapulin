@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: CRYPTO_free_ex_index leaves the index live, so its callbacks still run
+  for each new object, after the program freed what they read.
+
+--- old
+                                        EX_SLOT_FREED)) {
+--- new
+                                        EX_SLOT_LIVE)) {

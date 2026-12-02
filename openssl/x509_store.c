@@ -20,6 +20,14 @@ int X509_STORE_load_locations(X509_STORE *s, const char *file, const char *dir) 
     return SSL_CTX_load_verify_locations(s->ctx, file, dir);
 }
 
+int X509_STORE_set_ex_data(X509_STORE *xs, int idx, void *data) {
+    return CRYPTO_set_ex_data(&xs->ex_data, idx, data);
+}
+
+void *X509_STORE_get_ex_data(const X509_STORE *xs, int idx) {
+    return CRYPTO_get_ex_data(&xs->ex_data, idx);
+}
+
 int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags) {
     if (flags == 0) {
         return 1;

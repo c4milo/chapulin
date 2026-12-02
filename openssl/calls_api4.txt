@@ -75,11 +75,17 @@ BN_bn2dec
 BN_free
 CRYPTO_clear_free
 CRYPTO_free
+CRYPTO_free_ex_data
+CRYPTO_free_ex_index
+CRYPTO_get_ex_data
+CRYPTO_get_ex_new_index
 CRYPTO_get_mem_functions
 CRYPTO_malloc
 CRYPTO_memcmp
 CRYPTO_memdup
+CRYPTO_new_ex_data
 CRYPTO_realloc
+CRYPTO_set_ex_data
 CRYPTO_set_mem_functions
 CRYPTO_strdup
 CRYPTO_zalloc
@@ -157,6 +163,7 @@ SSL_CTX_ctrl
 SSL_CTX_free
 SSL_CTX_get0_alpn_protos
 SSL_CTX_get_cert_store
+SSL_CTX_get_ex_data
 SSL_CTX_get_num_tickets
 SSL_CTX_get_options
 SSL_CTX_get_timeout
@@ -174,6 +181,7 @@ SSL_CTX_set_client_CA_list
 SSL_CTX_set_default_passwd_cb
 SSL_CTX_set_default_passwd_cb_userdata
 SSL_CTX_set_default_verify_paths
+SSL_CTX_set_ex_data
 SSL_CTX_set_info_callback
 SSL_CTX_set_num_tickets
 SSL_CTX_set_options
@@ -209,6 +217,7 @@ SSL_get_current_cipher
 SSL_get_current_compression
 SSL_get_error
 SSL_get_ex_data
+SSL_get_ex_data_X509_STORE_CTX_idx
 SSL_get_fd
 SSL_get_options
 SSL_get_peer_cert_chain
@@ -274,8 +283,12 @@ X509_NAME_print_ex
 X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
 X509_STORE_CTX_get_error_depth
+X509_STORE_CTX_get_ex_data
 X509_STORE_CTX_set_error
+X509_STORE_CTX_set_ex_data
+X509_STORE_get_ex_data
 X509_STORE_load_locations
+X509_STORE_set_ex_data
 X509_STORE_set_flags
 X509_digest
 X509_free

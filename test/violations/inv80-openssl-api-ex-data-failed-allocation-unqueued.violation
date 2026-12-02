@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A failed allocation of an object's pointers returns 0 with no error
+  queued, so the program logs an empty error.
+
+--- old
+            ERRQ_PUT(ERR_LIB_CRYPTO, ERR_R_MALLOC_FAILURE, NULL);
+            return 0;
+--- new
+            return 0;

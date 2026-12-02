@@ -1,0 +1,8 @@
+invariant: INV-80
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_new runs no new_func of the SSL_CTX class.
+
+--- old
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
+--- new

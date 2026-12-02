@@ -401,6 +401,15 @@ size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx);
 #define SSL_CB_HANDSHAKE_DONE 0x20
 void SSL_CTX_set_info_callback(SSL_CTX *ctx, void (*cb)(const SSL *ssl, int type, int val));
 
+// A program's own pointers in a context, by CRYPTO_set_ex_data's and
+// CRYPTO_get_ex_data's rules (openssl/crypto.h).
+#define SSL_CTX_get_ex_new_index(l, p, newf, dupf, freef)                                          \
+    CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL_CTX, l, p, newf, dupf, freef)
+int SSL_CTX_set_ex_data(SSL_CTX *ssl, int idx, void *data);
+void *SSL_CTX_get_ex_data(const SSL_CTX *ssl, int idx);
+#define SSL_CTX_get_app_data(ctx) (SSL_CTX_get_ex_data(ctx, 0))
+#define SSL_CTX_set_app_data(ctx, arg) (SSL_CTX_set_ex_data(ctx, 0, (char *)(arg)))
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: The callbacks receive 0 in place of the argl the program registered
+  with the index.
+
+--- old
+    entry->callbacks = (ex_callbacks){argl, argp, new_func, free_func};
+--- new
+    entry->callbacks = (ex_callbacks){0, argp, new_func, free_func};

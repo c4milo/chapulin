@@ -1,0 +1,13 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: The first registered index is 0, the index a program uses with no
+  registration through SSL_set_app_data, so the two pointers overwrite each
+  other.
+
+--- old
+    return slot + 1;
+}
+--- new
+    return slot;
+}

@@ -59,4 +59,10 @@ typedef int pem_password_cb(char *buf, int size, int rwflag, void *userdata);
 
 typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;
 
+// A program's own pointers in an object (openssl/crypto.h).
+typedef struct crypto_ex_data_st CRYPTO_EX_DATA;
+// OpenSSL's library context. The layer has none: the one member that
+// names it, CRYPTO_EX_DATA's ctx, stays NULL.
+typedef struct ossl_lib_ctx_st OSSL_LIB_CTX;
+
 #endif

@@ -67,10 +67,12 @@ struct ssl_method_st {
 // which holds no root of its own.
 struct x509_store_st {
     SSL_CTX *ctx;
+    CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
 };
 
 struct ssl_ctx_st {
     atomic_int references;
+    CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
     // 1 once SSL_new read the roots and the identities. From then on the
     // calls that change either refuse, because sessions point into them.
     atomic_int in_use;
@@ -149,10 +151,10 @@ struct ssl_st {
     char server_name[TLSEXT_MAXLEN_host_name + 1];
 
     long verify_result;
-    void *app_data; // SSL_set_ex_data's pointer at idx 0
-    int shutdown;   // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
-    int want;       // SSL_NOTHING, SSL_READING or SSL_WRITING
-    int last_error; // the SSL_ERROR_ value of the last call that returned 0 or less
+    CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
+    int shutdown;           // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
+    int want;               // SSL_NOTHING, SSL_READING or SSL_WRITING
+    int last_error;         // the SSL_ERROR_ value of the last call that returned 0 or less
 
     // Resumption (ssl_session.c). offered is the session the program set
     // for this connection. ticket is the newest one this connection

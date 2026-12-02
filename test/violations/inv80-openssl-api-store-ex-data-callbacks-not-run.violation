@@ -1,0 +1,8 @@
+invariant: INV-80
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: A context's store runs no new_func of the X509_STORE class.
+
+--- old
+    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
+--- new

@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A class takes a 32nd registered index, whose slot lies past the
+  class's row of the registry and whose index lies past an object's 32
+  pointers.
+
+--- old
+    if (slot < 0 || slot >= EX_INDEXES_MAX - 1) {
+--- new
+    if (slot < 0 || slot >= EX_INDEXES_MAX) {

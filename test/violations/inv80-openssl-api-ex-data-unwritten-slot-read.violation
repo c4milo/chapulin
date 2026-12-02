@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A walk of a class's callbacks reads every slot taken, a freed one and
+  one whose callbacks another thread still writes among them.
+
+--- old
+        if (atomic_load_explicit(&entry->state, memory_order_acquire) != EX_SLOT_LIVE) {
+--- new
+        if (atomic_load_explicit(&entry->state, memory_order_acquire) == EX_SLOT_UNWRITTEN) {

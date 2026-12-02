@@ -6,6 +6,6 @@ reason: A verify callback that answers 0 for a server that chapulin verified
   carries its data.
 
 --- old
-    if (s->verify_callback == NULL || s->verify_callback(1, &ctx) != 0) {
+        run_callback(s, 1, SSL_get0_peer_certificate(s), &error) != 0) {
 --- new
-    if (s->verify_callback == NULL || s->verify_callback(1, &ctx) >= 0) {
+        run_callback(s, 1, SSL_get0_peer_certificate(s), &error) >= 0) {

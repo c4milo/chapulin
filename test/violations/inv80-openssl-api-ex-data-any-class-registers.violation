@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ex_data.c
+catches: test/openssl-api-check.sh
+reason: A program registers an index of a class whose objects the layer never
+  makes, such as X509. Its callbacks never run, and the call returns an index
+  as if they would.
+
+--- old
+    if (!class_registers(class_index)) {
+--- new
+    if (0 && !class_registers(class_index)) {
