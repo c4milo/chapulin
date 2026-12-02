@@ -320,7 +320,11 @@ last `ROLE=server` stub, as the entry said it would.
   reads validity dates, `webpki_name.c` matches hostnames against
   subjectAltName, `webpki_spki.c` reads a public key and
   `webpki_sigalg.c` a signature algorithm, the last two by byte compare
-  against the canonical encodings the mode admits. `webpki_cert.c` reads
+  against the canonical encodings the mode admits. `webpki_crl.c` reads
+  the certificate revocation lists that a server of that object checks
+  its client's chain against, and `webpki_crl_check.c` reads each
+  certificate of the client's path as far as its serial number
+  (docs/decisions.md 259). `webpki_cert.c` reads
   one certificate's fields and hands each to its reader, and
   `webpki_ext.c` reads its extensions: it decodes keyUsage,
   extendedKeyUsage and basicConstraints, records subjectAltName, and
@@ -5389,7 +5393,11 @@ last `ROLE=server` stub, as the entry said it would.
   - a host name, an ALPN list, a suite list or a group list given to an
     `SSL` whose handshake already started, and a group list on a client;
   - a digest or an HMAC under MD5, SHA-1 or SHA-224, which chapulin
-    lacks, and an engine.
+    lacks, and an engine;
+  - a verification flag beside `X509_V_FLAG_CRL_CHECK` and
+    `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_CRL_CHECK` on a client,
+    which reads no revocation list, and on a server that asks with no
+    list (docs/decisions.md 259).
 
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
@@ -5869,6 +5877,52 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-quic-request-skips-the-certificate` and
   `inv85-client-takes-a-second-request` fail `bin/quic_loop_webpki`.
 - See [decisions: Engineering](decisions.md#engineering), entry 254.
+
+### INV-86 — a server that checks revocation lists connects no client whose path a list names, or that no list covers
+
+- **Claim.** A server whose `ch_srv_cfg.client_crl_scope` is
+  `CH_CRL_SCOPE_LEAF` or `CH_CRL_SCOPE_CHAIN` checks the path that the
+  walk verified: the client's leaf, or each certificate of the path below
+  the anchor. A CRL applies to a certificate when its issuer equals the
+  certificate's issuer, its signature verifies under that issuer's key,
+  and the session's instant lies between its thisUpdate and its
+  nextUpdate (RFC 5280 §6.3.3). The server takes the client only when
+  each checked certificate has a CRL that applies and no CRL that applies
+  lists it. A listed certificate ends the handshake with
+  certificate_revoked, and one that no CRL covers with
+  certificate_unknown (RFC 9846 §6.2). The reader uses no CRL with a
+  critical extension or a critical entry extension (RFC 5280 §5.2 and
+  §5.3), no CRL without a nextUpdate, and no CRL whose two signature
+  fields differ (§5.1.2.2). A configuration with CRLs and no scope, a
+  scope with no CRL, or a CRL that the reader refuses, fails every init
+  call. A client reads no CRL.
+- **Mechanism.** `webpki_crl_read` in `src/webpki_crl.c` reads a CRL and
+  refuses one this mode cannot apply. `webpki_check_client_crls` in
+  `src/webpki_crl_check.c` reads back the path's certificates, and for
+  each checked one reads each CRL, keeps those that `crl_applies`
+  accepts, and looks the serial number up with `webpki_crl_lists`.
+  `verify_client_chain` in `src/srv_client_auth.c` runs it after
+  `webpki_verify_client_chain` accepted the chain, and
+  `srv_client_auth_config_ok` holds the configuration's rule through
+  `client_crls_ok` and `webpki_crls_ok`.
+- **Check.** *test + proof.* `bin/webpki_crl_test` runs the reader over
+  the CRLs of `test/webpki_crl_vectors.h`, which OpenSSL signed over the
+  r2 chain: each row that breaks one rule is refused, and the check of
+  the path answers each scope, a listed leaf and a listed intermediate,
+  dates at both ends, a CRL of another signer and one of another issuer.
+  `bin/srv_client_auth_test` runs whole handshakes against a server with
+  CRLs, and refuses each configuration the rule names.
+  `test/openssl-api.sh` runs `openssl s_client` with a listed and an
+  unlisted certificate against a server of the OpenSSL API. The
+  webpki_crl harness proves the reader's bounds and pointers, and the
+  webpki_crl_check harness proves that CH_OK comes only after a CRL that
+  verified covered each checked certificate and listed none.
+- **Violation.** A PR takes a listed certificate, takes one that no CRL
+  covers, applies a CRL without its signature, its dates or its issuer,
+  uses a CRL with a critical extension, checks the leaf where the scope
+  names the path, or skips the check. The `inv86-*` violations fail
+  `bin/webpki_crl_test` or `bin/srv_client_auth_test`.
+- See [decisions: Engineering](decisions.md#engineering), entry 259.
 
 ## Timing
 

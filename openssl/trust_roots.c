@@ -94,16 +94,58 @@ static int add_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
     return 1;
 }
 
+// Appends the decoded revocation lists. Returns 0 when the array cannot
+// grow.
+static int append_crls(trust_roots *roots, const ch_crl *decoded, size_t decoded_count) {
+    ch_crl *grown =
+        OPENSSL_realloc(roots->crls, (roots->crl_count + decoded_count) * sizeof *grown);
+    if (grown == NULL) {
+        return 0;
+    }
+    roots->crls = grown;
+    memcpy(roots->crls + roots->crl_count, decoded, decoded_count * sizeof *decoded);
+    roots->crl_count += decoded_count;
+    return 1;
+}
+
+// Decodes one PEM text of certificate revocation lists and adds them.
+// Returns 1, or 0 when chapulin refuses the text or memory runs out, with
+// nothing added and nothing left allocated.
+static int add_crl_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
+    size_t block_max = count_blocks(pem, pem_len);
+    size_t der_len = pem_len / 4 * 3 + 3; // as add_pem's room
+    if (block_max == 0) {
+        return 0;
+    }
+    root_block *block = OPENSSL_malloc(sizeof *block + der_len);
+    ch_crl *decoded = OPENSSL_malloc(block_max * sizeof *decoded);
+    size_t decoded_count = 0;
+    int added = block != NULL && decoded != NULL &&
+                ch_crls_from_pem(pem, pem_len, block->der, der_len, decoded, block_max,
+                                 &decoded_count) == CH_OK &&
+                append_crls(roots, decoded, decoded_count);
+    OPENSSL_free(decoded);
+    if (!added) {
+        OPENSSL_free(block);
+        return 0;
+    }
+    block->der_len = der_len;
+    block->next = roots->blocks;
+    roots->blocks = block;
+    return 1;
+}
+
 int trust_roots_add_file(trust_roots *roots, const char *path) {
     uint8_t *pem = NULL;
     size_t pem_len = 0;
     if (!host_read_file(path, &pem, &pem_len)) {
         return 0;
     }
-    int added = add_pem(roots, pem, pem_len);
+    int added = add_pem(roots, pem, pem_len) || add_crl_pem(roots, pem, pem_len);
     OPENSSL_free(pem);
     if (!added) {
-        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the file is not a PEM bundle of certificates");
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB,
+                 "the file is not a PEM bundle of certificates or of revocation lists");
     }
     return added;
 }
@@ -144,7 +186,8 @@ int trust_roots_add_directory(trust_roots *roots, const char *path) {
     }
     (void)closedir(directory);
     if (added == 0) {
-        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the directory holds no PEM bundle of certificates");
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB,
+                 "the directory holds no PEM bundle of certificates or of revocation lists");
     }
     return added > 0;
 }
@@ -174,7 +217,10 @@ void trust_roots_free(trust_roots *roots) {
         block = next;
     }
     OPENSSL_free(roots->anchors);
+    OPENSSL_free(roots->crls);
     roots->anchors = NULL;
     roots->blocks = NULL;
     roots->count = 0;
+    roots->crls = NULL;
+    roots->crl_count = 0;
 }

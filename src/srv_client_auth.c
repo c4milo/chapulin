@@ -22,6 +22,7 @@
 #include "srv_out.h"
 #include "transcript.h"
 #include "webpki.h"
+#include "webpki_crl.h"
 
 // The anchor rule of a server's clients, webpki_cfg.c's rule for a
 // client's anchors: 1 or more, each with a non-empty name and a non-empty
@@ -49,19 +50,34 @@ static int client_room_ok(const ch_cfg *cfg) {
     return cfg->peer_chain_cap >= cfg->buf_len;
 }
 
+// The CRLs of a server that asks (docs/decisions.md 259): none and no
+// scope, or a scope and at least one CRL, each one the reader applies.
+static int client_crls_ok(const ch_srv_cfg *srv) {
+    if (srv->client_crl_scope == CH_CRL_SCOPE_NONE) {
+        return srv->client_crls == NULL && srv->client_crl_count == 0;
+    }
+    if (srv->client_crl_scope != CH_CRL_SCOPE_LEAF && srv->client_crl_scope != CH_CRL_SCOPE_CHAIN) {
+        return 0;
+    }
+    return srv->client_crls != NULL && srv->client_crl_count > 0 &&
+           webpki_crls_ok(srv->client_crls, srv->client_crl_count);
+}
+
 int srv_client_auth_config_ok(const ch_cfg *cfg) {
     const ch_srv_cfg *srv = &cfg->srv;
     if (srv->client_auth == CH_CLIENT_AUTH_NONE) {
-        // A server that asks for no certificate judges none: an anchor or
-        // a room beside it is a field the caller set by mistake.
+        // A server that asks for no certificate judges none: an anchor, a
+        // CRL or a room beside it is a field the caller set by mistake.
         return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
-               cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
+               srv->client_crls == NULL && srv->client_crl_count == 0 &&
+               srv->client_crl_scope == CH_CRL_SCOPE_NONE && cfg->peer_chain == NULL &&
+               cfg->peer_chain_cap == 0;
     }
     if (srv->client_auth != CH_CLIENT_AUTH_OPTIONAL &&
         srv->client_auth != CH_CLIENT_AUTH_REQUIRED) {
         return 0;
     }
-    return client_anchors_ok(srv) && client_room_ok(cfg);
+    return client_anchors_ok(srv) && client_crls_ok(srv) && client_room_ok(cfg);
 }
 
 int srv_client_auth_clock_ok(const ch_cfg *cfg, uint64_t now_seconds) {
@@ -125,6 +141,13 @@ static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t l
     h->alert = ALERT_BAD_CERTIFICATE;
     int rc = webpki_verify_client_chain(list, list_len, &trust, t->now_seconds, &h->leaf,
                                         t->client_spki_hash, &h->alert);
+    if (rc == CH_OK && cfg->srv.client_crl_scope != CH_CRL_SCOPE_NONE) {
+        // The path the walk verified, against the server's CRLs.
+        const webpki_crl_trust crls = {cfg->srv.client_crls, cfg->srv.client_crl_count,
+                                       cfg->srv.client_crl_scope, cfg->srv.client_anchors,
+                                       CH_CFG_CPU(*cfg)};
+        rc = webpki_check_client_crls(list, list_len, &h->leaf, &crls, t->now_seconds, &h->alert);
+    }
     if (rc != CH_OK) {
         return rc;
     }

@@ -373,4 +373,41 @@ int CH_MUST_USE ch_anchors_from_pem(const uint8_t *pem, size_t pem_len, uint8_t 
                                     size_t *anchor_count);
 #endif
 
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+#ifdef CH_TRANSPORT_QUIC_NONBLOCKING
+#define ch_crls_from_pem ch_crls_from_pem_quic_nonblocking
+#elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
+#define ch_crls_from_pem ch_crls_from_pem_tcp_nonblocking
+#else
+#define ch_crls_from_pem ch_crls_from_pem_tcp_blocking
+#endif
+
+// Decodes the certificate revocation lists a server checks its clients'
+// chains against (ch_srv_cfg.client_crls, docs/decisions.md 259): one or
+// more X509 CRL blocks (RFC 7468 section 6). The text around the blocks
+// follows ch_anchors_from_pem's rule above, with X509 CRL in place of
+// CERTIFICATE: a BEGIN line of any other label refuses the file.
+//
+// Writes each CRL's DER into der, der_len bytes, one after another, and
+// points crls[i] at it. crls holds crl_max entries. Then crls and
+// *crl_count are what ch_srv_cfg.client_crls and client_crl_count take.
+// der must outlive every session that uses the CRLs.
+//
+// Each CRL must be one that the server applies, which webpki_crl.h
+// states: RFC 5280's DER, no critical extension, a nextUpdate, at most
+// 65,535 bytes after the outer header. It judges no signature or date,
+// which each handshake judges.
+//
+// Returns CH_OK with *crl_count 1 to crl_max. Returns CH_EINVAL with
+// *crl_count 0 for:
+//  - DER over der_len bytes in all;
+//  - more blocks than crl_max;
+//  - no block;
+//  - text or a block that the grammar refuses;
+//  - a CRL that the server does not apply.
+// der and crls then hold unspecified bytes.
+int CH_MUST_USE ch_crls_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t der_len,
+                                 ch_crl *crls, size_t crl_max, size_t *crl_count);
+#endif
+
 #endif

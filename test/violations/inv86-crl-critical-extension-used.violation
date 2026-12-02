@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/webpki_crl.c
+catches: webpki_crl_test
+reason: The reader uses a CRL with a critical extension it does not process,
+  such as a delta CRL or an issuing distribution point, which RFC 5280
+  §5.2 forbids.
+
+--- old
+        if (!x509_read_extension(&e, rb_left(&e), &ext) || ext.critical) {
+--- new
+        if (!x509_read_extension(&e, rb_left(&e), &ext)) {

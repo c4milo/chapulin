@@ -84,6 +84,12 @@ static int client_settings_ok(SSL *s) {
                               "verify mode: call SSL_CTX_load_verify_locations or "
                               "SSL_CTX_set_default_verify_paths");
     }
+    // chapulin's client checks no revocation list (docs/decisions.md 259).
+    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) != 0) {
+        return failure_refuse(s, ERR_R_UNSUPPORTED,
+                              "X509_V_FLAG_CRL_CHECK on a client: chapulin's client checks no "
+                              "certificate revocation list");
+    }
     // chapulin's client offers its own groups (docs/decisions.md 257).
     if (s->groups.count != 0) {
         return failure_refuse(s, ERR_R_PASSED_INVALID_ARGUMENT,
@@ -173,7 +179,25 @@ static int server_asks_ok(SSL *s) {
                               "verifies its client's certificate: call "
                               "SSL_CTX_load_verify_locations");
     }
+    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) != 0 && s->ctx->roots.crl_count == 0) {
+        s->verify_result = X509_V_ERR_UNABLE_TO_GET_CRL;
+        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
+                              "X509_V_FLAG_CRL_CHECK with no revocation list: load one with "
+                              "X509_STORE_load_locations");
+    }
     return 1;
+}
+
+// The scope of the check against the revocation lists: none without
+// X509_V_FLAG_CRL_CHECK, the client's whole path with
+// X509_V_FLAG_CRL_CHECK_ALL beside it, and its leaf otherwise, as OpenSSL
+// reads the two flags.
+static uint8_t crl_scope(const SSL_CTX *ctx) {
+    if ((ctx->crl_flags & X509_V_FLAG_CRL_CHECK) == 0) {
+        return CH_CRL_SCOPE_NONE;
+    }
+    return (ctx->crl_flags & X509_V_FLAG_CRL_CHECK_ALL) != 0 ? CH_CRL_SCOPE_CHAIN
+                                                             : CH_CRL_SCOPE_LEAF;
 }
 
 // What a server that asks gives chapulin: whether a client with no
@@ -184,6 +208,11 @@ static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
     cfg->srv.client_auth = required ? CH_CLIENT_AUTH_REQUIRED : CH_CLIENT_AUTH_OPTIONAL;
     cfg->srv.client_anchors = s->ctx->roots.anchors;
     cfg->srv.client_anchor_count = s->ctx->roots.count;
+    cfg->srv.client_crl_scope = crl_scope(s->ctx);
+    if (cfg->srv.client_crl_scope != CH_CRL_SCOPE_NONE) {
+        cfg->srv.client_crls = s->ctx->roots.crls;
+        cfg->srv.client_crl_count = s->ctx->roots.crl_count;
+    }
     cfg->peer_chain = s->peer_room;
     cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
 }

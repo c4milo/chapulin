@@ -67,7 +67,8 @@ _Static_assert(CH_X509_MAX <= 0x3fe0, "a certificate must fit one handshake mess
 #define PEM_LABEL_PRIVATE_KEY 1    // PRIVATE KEY, RFC 7468 section 10
 #define PEM_LABEL_EC_PRIVATE_KEY 2 // EC PRIVATE KEY, RFC 5915 section 4
 #define PEM_LABEL_EC_PARAMETERS 3  // EC PARAMETERS, as OpenSSL writes it
-#define PEM_LABEL_COUNT 4
+#define PEM_LABEL_X509_CRL 4       // X509 CRL, RFC 7468 section 6
+#define PEM_LABEL_COUNT 5
 
 // Reads one block at r's position: the BEGIN line of label, a line
 // terminator, the base64 body, and the END line of the same label. A

@@ -250,6 +250,7 @@ signature, a date or a name, and no session calls one.
 | `ch_rsa_key_from_pem` | `ROLE=server`, `ROLE=both`, outside `PROFILE=cnsa2` | An RSA key, PKCS #8 | The `ch_rsa_priv` of an RSA-PSS identity |
 | `ch_mldsa_key_from_pem` | `ROLE=server` and `ROLE=both` host objects, and `PROFILE=cnsa2 ROLE=server` | An ML-DSA-87 key, PKCS #8 seed or both form | The secret and public keys of an ML-DSA-87 identity |
 | `ch_anchors_from_pem` | `TRUST=webpki` | A CA bundle | The roots that `ch_cfg.anchors` takes |
+| `ch_crls_from_pem` | A server role and `TRUST=webpki` | A file of certificate revocation lists | The CRLs that `ch_srv_cfg.client_crls` takes |
 | `ch_pubkey_from_pem` | `TRUST=ca-rsa`, `TRUST=ca-ecdsa`, `TRUST=ca-mldsa` | One CA certificate | The key that `ch_cfg.server_pubkey` takes |
 
 `pem_files.h` and `x509_ca.h` state each contract.

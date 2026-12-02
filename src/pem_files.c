@@ -28,6 +28,10 @@
 #include "mldsa_signer.h"
 #endif
 
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+#include "webpki_crl.h"
+#endif
+
 #ifdef CH_ROLE_SERVER
 // Whether cert reads as a certificate's outer fields (x509_pem.h). The
 // call keeps neither the Name nor the key it finds.
@@ -418,6 +422,42 @@ int ch_anchors_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t
         return CH_EINVAL;
     }
     *anchor_count = count;
+    return CH_OK;
+}
+#endif
+
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+int ch_crls_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t der_len, ch_crl *crls,
+                     size_t crl_max, size_t *crl_count) {
+    CH_ASSERT(crl_count != NULL);
+    CH_ASSERT(pem != NULL || pem_len == 0);
+    CH_ASSERT(der != NULL || der_len == 0);
+    CH_ASSERT(crls != NULL || crl_max == 0);
+    *crl_count = 0;
+    wbuf w;
+    wb_init(&w, der, der_len);
+    pem_blocks blocks;
+    pem_blocks_init(&blocks, pem, pem_len);
+    size_t count = 0;
+    for (;;) {
+        const uint8_t *crl = NULL;
+        size_t crl_len = 0;
+        int next = pem_blocks_next(&blocks, PEM_LABEL_X509_CRL, &w, &crl, &crl_len);
+        if (next == PEM_BLOCKS_END) {
+            break;
+        }
+        // The blocks share der's room, as a chain's do.
+        webpki_crl read;
+        if (next != PEM_BLOCKS_READ || count == crl_max || !webpki_crl_read(crl, crl_len, &read)) {
+            return CH_EINVAL;
+        }
+        crls[count] = (ch_crl){crl, crl_len};
+        count++;
+    }
+    if (count == 0) {
+        return CH_EINVAL;
+    }
+    *crl_count = count;
     return CH_OK;
 }
 #endif

@@ -372,7 +372,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
         src/handshake_auth.c src/handshake_flight.c src/handshake.c src/handshake_post.c src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/softmul.c src/build.c
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
-        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_pin.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
+        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
         include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/keccak_avx2.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
@@ -921,7 +921,8 @@ endif
 # without webpki.c still builds; the object then fails every handshake
 # closed (handshake_auth.c).
 WEBPKI_SRCS := src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_sigalg.c src/webpki_ext.c \
-                src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c
+                src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \
+                src/webpki_crl.c src/webpki_crl_check.c
 # The verifiers and the SHA-384 core a public chain needs. SRCS lists
 # x509_der.c, rsa.c, rsa_mont.c and p256.c already; these five it does
 # not, because the device objects never package them. dnssec.c, the
@@ -2860,7 +2861,8 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
 # The PEM calls (pem_files.h). Every object with a server role exports
 # the chain and the key calls, and every TRUST=webpki object the CA
 # bundle call. So a ROLE=both TRUST=webpki object exports all three
-# (docs/decisions.md 131).
+# (docs/decisions.md 131). An object with both a server role and
+# TRUST=webpki exports the CRL call too (docs/decisions.md 259).
 # A PROFILE=cnsa2 server holds no P-256 or RSA identity, so it exports
 # the ML-DSA-87 key call in place of the P-256 and RSA ones
 # (docs/decisions.md 162 and 184). Every other server exports the P-256
@@ -2869,7 +2871,8 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
 PUBLIC_PEM := $(if $(filter -DCH_ROLE_SERVER,$(ROLE_DEF)),ch_chain_from_pem \
                 $(if $(filter cnsa2,$(PROFILE)),,ch_p256_key_from_pem ch_rsa_key_from_pem) \
                 $(if $(filter -DCH_SIGN_MLDSA,$(ROLE_DEF) $(LIB_DEF)),ch_mldsa_key_from_pem)) \
-              $(if $(filter webpki,$(TRUST)),ch_anchors_from_pem)
+              $(if $(filter webpki,$(TRUST)),ch_anchors_from_pem) \
+              $(if $(and $(filter webpki,$(TRUST)),$(filter -DCH_ROLE_SERVER,$(ROLE_DEF))),ch_crls_from_pem)
 # The lists above name each export as its header declares it. Nine of
 # those names belong to exports that objects of more than one transport
 # carry: the build record, the server's boot check, the CA provisioning
@@ -2887,7 +2890,7 @@ PUBLIC_PEM := $(if $(filter -DCH_ROLE_SERVER,$(ROLE_DEF)),ch_chain_from_pem \
 # what lib-check reads.
 TRANSPORT_NAMED := ch_build ch_srv_check ch_pubkey_from_pem ch_chain_from_pem ch_p256_key_from_pem ch_rsa_key_from_pem \
                    ch_mldsa_key_from_pem \
-                   ch_anchors_from_pem ch_ticket_obfuscated_age ch_alert_sent ch_alert_received $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) \
+                   ch_anchors_from_pem ch_crls_from_pem ch_ticket_obfuscated_age ch_alert_sent ch_alert_received $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) \
                    $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                    ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
                    ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
@@ -2924,7 +2927,7 @@ DECLARES_srv_quic.h := ch_srv_quic_init ch_srv_quic_crypto_in ch_srv_quic_retry_
 DECLARES_quic_token.h := ch_srv_quic_token_mint ch_srv_quic_token_check
 DECLARES_x509_ca.h := ch_pubkey_from_pem
 DECLARES_pem_files.h := ch_chain_from_pem ch_p256_key_from_pem ch_rsa_key_from_pem ch_mldsa_key_from_pem \
-                        ch_anchors_from_pem
+                        ch_anchors_from_pem ch_crls_from_pem
 DECLARES_ticket.h := ch_ticket_obfuscated_age
 DECLARES_alert.h := ch_alert_sent ch_alert_received
 DECLARES_session_report.h := ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
@@ -3215,7 +3218,8 @@ OPENSSL_API_DEPRECATED_C := test/openssl_api_deprecated.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
-                     test/openssl_api_connect_tests.h test/openssl_api_dh_tests.h \
+                     test/openssl_api_connect_tests.h test/openssl_api_crl_tests.h \
+                     test/openssl_api_dh_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \
                      test/openssl_api_groups_tests.h \
@@ -4885,10 +4889,17 @@ bin/webpki_loop_tcp_nonblocking: test/webpki_loop_test.c $(WEBPKI_LOOP_SRCS) $(H
 # scripts, which presents the r2 corpus chain and signs with its leaf key.
 SRV_CLIENT_AUTH_SRCS := $(sort $(filter-out src/pem.c src/base64.c src/x509.c src/x509_ca.c,$(TCP_BLOCKING_LOOP_SRCS)) \
                                $(WEBPKI_SRCS) $(WEBPKI_CHAIN_SRCS) $(WEBPKI_KEX_SRCS))
-bin/srv_client_auth_test: test/srv_client_auth_test.c test/srv_client_auth_script.h $(SRV_CLIENT_AUTH_SRCS) $(HDRS) $(TESTH)
+bin/srv_client_auth_test: test/srv_client_auth_test.c test/srv_client_auth_script.h test/srv_client_auth_crl_tests.h test/webpki_crl_vectors.h $(SRV_CLIENT_AUTH_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI \
 	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
+# The CRLs a server checks its client's chain against (docs/decisions.md
+# 259): the reader over test/webpki_crl_vectors.h's rows, and the check of
+# the r2 chain's path under each scope.
+bin/webpki_crl_test: test/webpki_crl_test.c test/webpki_crl_vectors.h $(SRV_CLIENT_AUTH_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_crl_test.c $(SRV_CLIENT_AUTH_SRCS)
 # The same loop at TX_RECORD=16384, the object stompy links: every row
 # above, and test/webpki_loop_tx_record.h's application records of
 # CH_TX_PT bytes each way (docs/decisions.md 71). The define is written
@@ -5102,7 +5113,7 @@ bin/webpki_chain_test: test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC) $(HDRS)
 # its rows read which copy computed a key's point under each cpu value.
 # It links the sources those copies call too, PEM_FILES_COUNT_SRCS.
 PEM_FILES_TEST_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) \
-                         $(WEBPKI_CHAIN_TEST_SRC) src/rsa_sign.c)
+                         $(WEBPKI_CHAIN_TEST_SRC) src/rsa_sign.c src/webpki_crl.c)
 PEM_FILES_TEST_DEFS := -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI $(RSA_WIDE_DEF)
 bin/pem_files_test: test/pem_files_test.c test/stack_residue.c $(PEM_FILES_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5136,12 +5147,16 @@ bin/pem_files_rsa_test: test/pem_files_rsa_test.c test/stack_residue.c $(PEM_FIL
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/pem_files_rsa_test.c \
 	  test/stack_residue.c $(PEM_FILES_RSA_TEST_SRCS)
+# The host object's pem_files.c holds ch_crls_from_pem, which reads each
+# CRL through webpki_crl.c (docs/decisions.md 259), so its build links the
+# reader and the certificate files it calls.
+PEM_FILES_RSA_HOST_SRCS := $(sort $(PEM_FILES_RSA_TEST_SRCS) $(WEBPKI_CERT_SRC) src/webpki_crl.c)
 bin/pem_files_rsa_host: test/pem_files_rsa_test.c test/stack_residue.c \
-                        $(call host_srcs,$(PEM_FILES_RSA_TEST_SRCS)) $(HDRS) $(TESTH)
+                        $(call host_srcs,$(PEM_FILES_RSA_HOST_SRCS)) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI \
 	  $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/pem_files_rsa_test.c test/stack_residue.c \
-	  $(call host_srcs,$(PEM_FILES_RSA_TEST_SRCS))
+	  $(call host_srcs,$(PEM_FILES_RSA_HOST_SRCS))
 bin/pem_files_host: $(SHA512_AVX2_UNIT)
 bin/pem_files_host: test/pem_files_test.c test/stack_residue.c $(PEM_FILES_HOST_SRCS) $(WIDEMUL_COUNT_UNITS) \
                     test/widemul_runtime_count.c $(RSA_MONT64_SRCS) test/rsa_ifma_count.c $(HDRS) $(TESTH)
@@ -5792,7 +5807,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
                   hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test p256_sign_fault_test \
                   rsa_pkcs1_test \
                   webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test \
-                  webpki_chain_test pem_files_test webpki_auth_test webpki_encrypted_exts_test mlkem_test mlkem_test_1024 \
+                  webpki_chain_test webpki_crl_test pem_files_test webpki_auth_test webpki_encrypted_exts_test mlkem_test mlkem_test_1024 \
                   mlkem_test_two_ranks mlkem_test_two_ranks_1024 \
                   mldsa_test mldsa_signer_test mldsa_signer_test_ct_widemul pem_files_mldsa_test \
                   pem_files_rsa_test quic_driver_test \
@@ -7822,6 +7837,9 @@ san-tcp-nonblocking:
 	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. \
 	  -o bin/san/srv_client_auth_test test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
 	@echo "== srv_client_auth_test (SAN -O$(O))"; ./bin/san/srv_client_auth_test
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/webpki_crl_test test/webpki_crl_test.c $(SRV_CLIENT_AUTH_SRCS)
+	@echo "== webpki_crl_test (SAN -O$(O))"; ./bin/san/webpki_crl_test
 	@[ -z "$(HOST_TARGET)" ] || $(MAKE) -s --no-print-directory sha512-avx2-unit \
 	  SHA512_AVX2_UNIT_DIR=bin/san SHA512_AVX2_UNIT_CFLAGS='$(SAN_HOST_CFLAGS)' > /dev/null
 	@set -e; if [ -n "$(HOST_TARGET)" ]; then \
@@ -9205,10 +9223,12 @@ endif
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# A server that asks its client for a certificate (docs/decisions.md
 	# 254): srv_client_auth.c compiles only in an object with a server role
-	# and TRUST=webpki, and so do the arms of the files beside it. The
-	# three passes are the three transports' drivers.
+	# and TRUST=webpki, and so do the arms of the files beside it, and the
+	# check of its CRLs (docs/decisions.md 259). The three passes are the
+	# three transports' drivers.
 	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c \
-	  src/peer_chain.c src/webpki.c test/srv_client_auth_test.c, \
+	  src/peer_chain.c src/webpki.c src/webpki_crl.c src/webpki_crl_check.c src/pem_files.c test/srv_client_auth_test.c \
+	  test/webpki_crl_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
 	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_tcp_nonblocking.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
@@ -10205,7 +10225,7 @@ WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/d
                   src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/rsa_pkcs1.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c \
                   src/webpki_sigalg.c \
                   src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \
-                  src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS)
+                  src/webpki_crl.c src/webpki_crl_check.c src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS)
 
 # The library sources are $(SRCS), drbg.c, and every .c file git tracks
 # at the repository root. The KEX=pq sources join LIB_SRCS by += rather

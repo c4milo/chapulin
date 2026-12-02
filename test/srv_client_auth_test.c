@@ -253,6 +253,8 @@ static void test_configurations(void) {
     CHECK(ch_srv_accept(tls_public(&refused_session), &cfg) != CH_EINVAL);
 }
 
+#include "srv_client_auth_crl_tests.h"
+
 int main(void) {
     CHECK(r2_identity_ready());
     test_request_bytes();
@@ -262,6 +264,8 @@ int main(void) {
     test_certificate_verify();
     test_certificate();
     test_configurations();
+    test_crl_verdicts();
+    test_crl_configurations();
     if (failures == 0) {
         (void)printf("srv_client_auth: a server asked for a certificate, took a client's chain and"
                      " signature, reported the client, and refused each client it must refuse\n");

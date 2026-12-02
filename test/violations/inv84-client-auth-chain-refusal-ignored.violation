@@ -6,12 +6,12 @@ reason: The walk refuses the client's chain and the handler goes on. A client
   taken on its signature alone.
 
 --- old
-                                        t->client_spki_hash, &h->alert);
     if (rc != CH_OK) {
         return rc;
     }
+    t->client_anchor_index = h->leaf.anchor_index;
 --- new
-                                        t->client_spki_hash, &h->alert);
     if (rc == CH_EINVAL) {
         return rc;
     }
+    t->client_anchor_index = h->leaf.anchor_index;

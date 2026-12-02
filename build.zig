@@ -115,9 +115,9 @@ const client_replaced = [_][]const u8{
     "handshake_parser_ee.c", "handshake_message.c", "handshake_flight.c",
 };
 const webpki_srcs = [_][]const u8{
-    "webpki_time.c", "webpki_name.c", "webpki_spki.c",   "webpki_sigalg.c", "webpki_ext.c",
-    "webpki_cert.c", "webpki.c",      "webpki_ticket.c", "webpki_pin.c",    "webpki_cfg.c",
-    "peer_chain.c",
+    "webpki_time.c", "webpki_name.c", "webpki_spki.c",      "webpki_sigalg.c", "webpki_ext.c",
+    "webpki_cert.c", "webpki.c",      "webpki_ticket.c",    "webpki_pin.c",    "webpki_cfg.c",
+    "peer_chain.c",  "webpki_crl.c",  "webpki_crl_check.c",
 };
 const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
@@ -245,6 +245,9 @@ const public_pem_server = [_][]const u8{ "ch_chain_from_pem", "ch_p256_key_from_
 /// P-256 and RSA ones (docs/decisions.md 162 and 184).
 const public_pem_server_cnsa2 = [_][]const u8{ "ch_chain_from_pem", "ch_mldsa_key_from_pem" };
 const public_pem_webpki = [_][]const u8{"ch_anchors_from_pem"};
+/// An object with a server role and TRUST=webpki exports the CRL call too
+/// (docs/decisions.md 259).
+const public_pem_webpki_server = [_][]const u8{"ch_crls_from_pem"};
 
 /// One header and the names it declares.
 const Declaration = struct { header: []const u8, names: Names };
@@ -268,7 +271,7 @@ const declarations = [_]Declaration{
     .{ .header = "srv_quic.h", .names = &.{ "ch_srv_quic_init", "ch_srv_quic_crypto_in", "ch_srv_quic_retry_tag" } },
     .{ .header = "quic_token.h", .names = &.{ "ch_srv_quic_token_mint", "ch_srv_quic_token_check" } },
     .{ .header = "x509_ca.h", .names = &.{"ch_pubkey_from_pem"} },
-    .{ .header = "pem_files.h", .names = &(public_pem_server ++ [_][]const u8{"ch_mldsa_key_from_pem"} ++ public_pem_webpki) },
+    .{ .header = "pem_files.h", .names = &(public_pem_server ++ [_][]const u8{"ch_mldsa_key_from_pem"} ++ public_pem_webpki ++ public_pem_webpki_server) },
     .{ .header = "ticket.h", .names = &public_ticket },
     .{ .header = "alert.h", .names = &public_alert },
     .{ .header = "session_report.h", .names = &public_report },
@@ -881,12 +884,14 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     const public_rand: Names = if (config.rand == .drbg) &.{ "ch_drbg_seed", "ch_rand_bytes" } else &.{};
     const public_export: Names = if (config.exporter == .on) &.{"ch_export"} else &.{};
     const public_ca: Names = if (trustsCa(config.trust)) &.{"ch_pubkey_from_pem"} else &.{};
-    // PUBLIC_PEM: the chain and the key in every server role, and the CA
-    // bundle in every TRUST=webpki object.
+    // PUBLIC_PEM: the chain and the key in every server role, the CA
+    // bundle in every TRUST=webpki object, and the CRLs in an object with
+    // both.
     const public_pem = concat(b, &.{
         if (cnsa2Server(config)) &public_pem_server_cnsa2 else if (config.role != .client) &public_pem_server else &.{},
         if (signsMldsaBeside(config, host)) &.{"ch_mldsa_key_from_pem"} else &.{},
         if (config.trust == .webpki) &public_pem_webpki else &.{},
+        if (config.trust == .webpki and config.role != .client) &public_pem_webpki_server else &.{},
     });
     const public_dnssec_names: Names = if (config.dnssec == .on) &public_dnssec else &.{};
     // ch_jws_sign is an object's with a server role alone (docs/decisions.md 223).
@@ -1072,7 +1077,7 @@ fn symbolNames(b: *std.Build, transport: Transport, names: Names) Names {
             symbol.* = b.fmt("ch_build_info_{s}", .{suffix});
         } else if (std.mem.eql(u8, name, "ch_srv_check") or std.mem.eql(u8, name, "ch_pubkey_from_pem") or
             std.mem.eql(u8, name, "ch_ticket_obfuscated_age") or contains(&public_alert, name) or
-            contains(&public_pem_server, name) or contains(&public_pem_server_cnsa2, name) or contains(&public_pem_webpki, name) or
+            contains(&public_pem_server, name) or contains(&public_pem_server_cnsa2, name) or contains(&public_pem_webpki, name) or contains(&public_pem_webpki_server, name) or
             contains(&public_dnssec, name) or contains(&public_jws_signer, name) or contains(&public_scram, name) or contains(&public_hash, name) or contains(&public_x509_fields, name) or contains(&public_report, name))
         {
             symbol.* = b.fmt("{s}_{s}", .{ name, suffix });

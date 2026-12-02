@@ -2,8 +2,10 @@
 // Contract in openssl/x509_vfy.h and openssl/ssl_ctx.h.
 //
 // OpenSSL's store holds roots, certificate revocation lists and the
-// flags of a verification. chapulin takes roots alone, so the store is a
-// name for the context's roots, and a flag is refused.
+// flags of a verification. The store is a name for the context's roots
+// and revocation lists, and it takes the two flags of a check against the
+// lists, which a server makes of its client's chain (docs/decisions.md
+// 259).
 #include "ssl_calls.h"
 
 #include <openssl/x509_vfy.h>
@@ -29,7 +31,12 @@ void *X509_STORE_get_ex_data(const X509_STORE *xs, int idx) {
 }
 
 int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags) {
-    if (flags == 0) {
+    const unsigned long crl_flags = X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL;
+    if ((flags & ~crl_flags) == 0) {
+        // OpenSSL sets the flags beside the ones set before, and checks the
+        // lists only under X509_V_FLAG_CRL_CHECK. A client's context
+        // refuses them when its connection starts (ssl_config.c).
+        xs->ctx->crl_flags |= flags;
         return 1;
     }
     // A program may not read this result, as PostgreSQL's server does
@@ -37,6 +44,6 @@ int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags) {
     // each connection for it.
     xs->ctx->store_refused = 1;
     ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
-             "chapulin takes no verification flag and checks no certificate revocation list");
+             "chapulin takes no verification flag but the two of a revocation list check");
     return 0;
 }

@@ -18,6 +18,7 @@
 #define ALERT_UNSUPPORTED_CERTIFICATE 43
 #define ALERT_CERTIFICATE_REVOKED 44
 #define ALERT_CERTIFICATE_EXPIRED 45
+#define ALERT_CERTIFICATE_UNKNOWN 46
 #define ALERT_UNKNOWN_CA 48
 #define ALERT_DECODE_ERROR 50
 #define ALERT_PROTOCOL_VERSION 70
@@ -41,6 +42,7 @@ static int reason_of_alert(uint8_t alert) {
     case ALERT_UNSUPPORTED_CERTIFICATE:
     case ALERT_CERTIFICATE_REVOKED:
     case ALERT_CERTIFICATE_EXPIRED:
+    case ALERT_CERTIFICATE_UNKNOWN:
     case ALERT_UNKNOWN_CA:
         return SSL_R_CERTIFICATE_VERIFY_FAILED;
     case ALERT_DECODE_ERROR:
@@ -64,10 +66,15 @@ static long verdict_of_alert(uint8_t alert) {
     switch (alert) {
     case ALERT_BAD_CERTIFICATE:
     case ALERT_UNSUPPORTED_CERTIFICATE:
-    case ALERT_CERTIFICATE_REVOKED:
         return X509_V_ERR_CERT_REJECTED;
+    case ALERT_CERTIFICATE_REVOKED:
+        return X509_V_ERR_CERT_REVOKED;
     case ALERT_CERTIFICATE_EXPIRED:
         return X509_V_ERR_CERT_HAS_EXPIRED;
+    case ALERT_CERTIFICATE_UNKNOWN:
+        // A server chooses it for a certificate that no revocation list
+        // covers (docs/decisions.md 259).
+        return X509_V_ERR_UNABLE_TO_GET_CRL;
     case ALERT_UNKNOWN_CA:
         return X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
     default:
@@ -93,7 +100,11 @@ static const char *detail_of_alert(uint8_t alert) {
     case ALERT_UNSUPPORTED_CERTIFICATE:
         return "chapulin chose the alert unsupported_certificate";
     case ALERT_CERTIFICATE_REVOKED:
-        return "chapulin chose the alert certificate_revoked";
+        return "chapulin chose the alert certificate_revoked: a revocation list lists a "
+               "certificate of the client's chain";
+    case ALERT_CERTIFICATE_UNKNOWN:
+        return "chapulin chose the alert certificate_unknown: no revocation list covers a "
+               "certificate of the client's chain";
     case ALERT_CERTIFICATE_EXPIRED:
         return "chapulin chose the alert certificate_expired: a certificate is not valid at this "
                "time";

@@ -689,6 +689,7 @@ call:
 | `ch_rsa_key_from_pem` | `ch_rsa_key_from_pem_tcp_blocking`, `ch_rsa_key_from_pem_tcp_nonblocking`, `ch_rsa_key_from_pem_quic_nonblocking` | `pem_files.h` |
 | `ch_mldsa_key_from_pem` | `ch_mldsa_key_from_pem_tcp_blocking`, `ch_mldsa_key_from_pem_tcp_nonblocking`, `ch_mldsa_key_from_pem_quic_nonblocking` | `pem_files.h` |
 | `ch_anchors_from_pem` | `ch_anchors_from_pem_tcp_blocking`, `ch_anchors_from_pem_tcp_nonblocking`, `ch_anchors_from_pem_quic_nonblocking` | `pem_files.h` |
+| `ch_crls_from_pem` | `ch_crls_from_pem_tcp_blocking`, `ch_crls_from_pem_tcp_nonblocking`, `ch_crls_from_pem_quic_nonblocking` | `pem_files.h` |
 | `ch_ticket_obfuscated_age` | `ch_ticket_obfuscated_age_tcp_blocking`, `ch_ticket_obfuscated_age_tcp_nonblocking`, `ch_ticket_obfuscated_age_quic_nonblocking` | `ticket.h` |
 | `ch_alert_sent` | `ch_alert_sent_tcp_blocking`, `ch_alert_sent_tcp_nonblocking`, `ch_alert_sent_quic_nonblocking` | `alert.h` |
 | `ch_alert_received` | `ch_alert_received_tcp_blocking`, `ch_alert_received_tcp_nonblocking`, `ch_alert_received_quic_nonblocking` | `alert.h` |

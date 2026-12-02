@@ -350,6 +350,19 @@ int webpki_read_sigalg(rbuf *r, uint8_t *sigalg);
 // device object, which passes 0, reads it nowhere.
 int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *signer);
 
+// The most signed bytes webpki_verify_signed hashes: the TBS header it
+// re-emits states a length in at most two bytes (x509_emit_header).
+#define WEBPKI_SIGNED_MAX 0xffff
+
+// webpki_verify over signed bytes of any kind: tbs, tbs_len bytes, the
+// content of a TBSCertificate or a TBSCertList, signed under sigalg, a
+// WEBPKI_SIG_ value, with sig, sig_len bytes. webpki_verify calls it for
+// a certificate, and webpki_crl.c for a CRL (docs/decisions.md 259).
+// Returns 0 for a tbs_len over WEBPKI_SIGNED_MAX, and otherwise what
+// webpki_verify returns. Defined in webpki_sigalg.c.
+int webpki_verify_signed(uint32_t cpu, const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
+                         const uint8_t *sig, size_t sig_len, const webpki_spki *signer);
+
 // Dates. A Time is UTCTime "YYMMDDHHMMSSZ" or GeneralizedTime
 // "YYYYMMDDHHMMSSZ", zulu only, and RFC 5280 §4.1.2.5 fixes which:
 // UTCTime through 2049 (YY 50..99 is 1950..1999, 00..49 is 2000..2049),

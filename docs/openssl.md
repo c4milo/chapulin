@@ -163,7 +163,9 @@ an error that names the setting.
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it | Returns 0. An identity belongs to a context, and `SSL_check_private_key` answers for the connection's context. |
-| `X509_STORE_set_flags` with `X509_V_FLAG_CRL_CHECK`, or any other flag | Checks each certificate against the lists the store holds | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin checks no certificate revocation list. `X509_STORE_load_locations` returns 0 for a file that holds one. |
+| `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK` and `X509_V_FLAG_CRL_CHECK_ALL` | Makes that flag's checks | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
+| `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
+| A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
 | `CRYPTO_get_ex_new_index` | Registers an index of any class, and copies an object's pointers through `dup_func` | Registers 31 indexes a class, for the classes of the layer's objects alone. Another class returns -1. The layer copies no object, so it calls no `dup_func` ("A program's own pointers" below). |
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
@@ -499,6 +501,44 @@ The checks: `test/openssl_api_client_auth_tests.h` holds the settings, the reque
 ticket rules in one process, and `test/openssl-api.sh` runs
 `test/openssl_api_client_auth_server.c` against `openssl s_client` with a certificate, with
 none, and with one that names no purpose.
+
+## Certificate revocation lists
+
+A server that asks its client for a certificate checks the client's chain against the CRLs
+its store holds, when the program sets `X509_V_FLAG_CRL_CHECK` (decision 259, INV-86).
+PostgreSQL's server does this for `ssl_crl_file` and `ssl_crl_dir`.
+
+```c
+X509_STORE *store = SSL_CTX_get_cert_store(ctx);
+X509_STORE_load_locations(store, "clients-ca.crl", NULL);
+X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
+```
+
+- **Loading.** `X509_STORE_load_locations` and `SSL_CTX_load_verify_locations` take a file
+  of `X509 CRL` blocks, or a directory of such files, through `ch_crls_from_pem`. A file
+  that holds certificates and CRLs in one is refused: chapulin reads a file of one kind of
+  block. Put the roots and the lists in two files. A context that made an `SSL` takes no
+  more lists, as it takes no more roots.
+- **The scope.** `X509_V_FLAG_CRL_CHECK` checks the client's leaf, and
+  `X509_V_FLAG_CRL_CHECK_ALL` beside it checks each certificate of the path below the
+  anchor. `X509_V_FLAG_CRL_CHECK_ALL` alone checks nothing, as in OpenSSL.
+- **The lists chapulin uses.** The complete CRLs of one CA, with a nextUpdate, and with no
+  critical extension or critical entry extension. So a delta CRL, a CRL with an issuing
+  distribution point and an indirect CRL are refused when they load. Each checked
+  certificate needs a CRL of its issuer, signed by its issuer's key, whose dates hold now.
+- **The verdict.** A certificate that a list names ends the handshake with
+  certificate_revoked, and `SSL_get_verify_result` gives `X509_V_ERR_CERT_REVOKED`. A
+  certificate that no list covers ends it with certificate_unknown, and the result is
+  `X509_V_ERR_UNABLE_TO_GET_CRL`. A server that sets the flag with no list fails
+  `SSL_accept` before it reads a byte, with that same result.
+- **A client** checks no list: chapulin's client reads no CRL (docs/webpki.md, "What the
+  mode does not check"). A client whose store sets `X509_V_FLAG_CRL_CHECK` fails before it
+  sends a byte, with `ERR_R_UNSUPPORTED`.
+
+The checks: `test/openssl_api_crl_tests.h` holds the store, the flags and the refusals, and
+`test/openssl-api.sh` runs the server of "Client certificates" with a list against
+`openssl s_client` with a certificate that the list names, one that it does not, and one
+that no list covers.
 
 ## A certificate's names
 

@@ -1,0 +1,10 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The server sets a scope and never runs the check. Every revoked client
+  connects.
+
+--- old
+    if (rc == CH_OK && cfg->srv.client_crl_scope != CH_CRL_SCOPE_NONE) {
+--- new
+    if (rc == CH_OK && cfg->srv.client_crl_scope == 7) {

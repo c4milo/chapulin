@@ -1,4 +1,4 @@
-// Proves: the three calls of pem_files.c are memory-safe
+// Proves: the calls of pem_files.c are memory-safe
 // and UB-free over any input and any rooms the caller gives, and honour
 // their contracts (pem_files.h):
 //
@@ -15,7 +15,10 @@
 //     SEC 1 after an EC PRIVATE KEY block alone, or after an EC PARAMETERS
 //     block that names prime256v1 and an EC PRIVATE KEY block;
 //   - ch_anchors_from_pem: CH_OK with 1 to anchor_max anchors, each Name
-//     and key inside the caller's DER room; CH_EINVAL with a count of 0.
+//     and key inside the caller's DER room; CH_EINVAL with a count of 0;
+//   - ch_crls_from_pem: CH_OK with 1 to crl_max CRLs, each inside the
+//     caller's DER room and each one webpki_crl_read took; CH_EINVAL with
+//     a count of 0 (docs/decisions.md 259).
 //
 // Layered: the readers below these calls are stubs. They assert the
 // contracts their headers state, and havoc within what their own
@@ -23,7 +26,8 @@
 //  - pem_blocks_init and pem_blocks_next (proof/pem_blocks_harness.c);
 //  - the five x509_pem readers (proof/x509_pem_harness.c and
 //    x509_pem_key_harness.c);
-//  - p256_ecdh_keygen_cpu (proof/p256_ecdh_harness.c).
+//  - p256_ecdh_keygen_cpu (proof/p256_ecdh_harness.c);
+//  - webpki_crl_read (proof/webpki_crl_harness.c).
 // So the object under proof is the order of the calls' own steps:
 //  - the cpu check;
 //  - the label of each block and the count against the caller's entries;
@@ -45,6 +49,7 @@
 #include "p256_ecdh.h"
 #include "pem.h"
 #include "pem_blocks.h"
+#include "webpki_crl.h"
 #include "widemul.h"
 #include "x509_pem.h"
 
@@ -384,10 +389,49 @@ static void prove_anchors(void) {
     }
 }
 
+// webpki_crl_read: it reads the block it is given, and answers any
+// verdict. The stub records how many CRLs it took.
+static size_t crls_taken;
+
+int webpki_crl_read(const uint8_t *der, size_t len, webpki_crl *out) {
+    __CPROVER_assert(len == 0 || __CPROVER_r_ok(der, len), "crl read: the block is readable");
+    __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "crl read: out writable");
+    if (nondet_u8() & 1) {
+        return 0;
+    }
+    crls_taken++;
+    return 1;
+}
+
+static void prove_crls(void) {
+    ch_crl crls[PROOF_ENTRIES];
+    size_t der_len = nondet_size_t();
+    size_t crl_max = nondet_size_t();
+    __CPROVER_assume(der_len <= sizeof bundle_der && crl_max <= PROOF_ENTRIES);
+    size_t count = nondet_size_t();
+    size_t pem_len = nondet_size_t();
+    __CPROVER_assume(pem_len <= sizeof pem);
+    allowed_labels = 1u << PEM_LABEL_X509_CRL;
+    crls_taken = 0;
+    int rc = ch_crls_from_pem(pem, pem_len, bundle_der, der_len, crls, crl_max, &count);
+    __CPROVER_assert(rc == CH_OK || rc == CH_EINVAL, "crls: two codes");
+    if (rc == CH_OK) {
+        __CPROVER_assert(count >= 1 && count <= crl_max && crls_taken == count,
+                         "crls: 1 to crl_max, each one the reader took");
+        for (size_t i = 0; i < PROOF_ENTRIES && i < count; i++) {
+            __CPROVER_assert(inside(bundle_der, der_len, crls[i].der, crls[i].len),
+                             "crls: each CRL inside the caller's room");
+        }
+    } else {
+        __CPROVER_assert(count == 0, "crls: a refusal counts 0");
+    }
+}
+
 int main(void) {
     fill_nondet(pem, sizeof pem);
     prove_chain();
     prove_key();
     prove_anchors();
+    prove_crls();
     return 0;
 }

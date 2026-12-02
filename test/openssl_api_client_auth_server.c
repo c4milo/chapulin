@@ -5,10 +5,14 @@
 //
 //   openssl_api_client_auth_server <port> <chain> <key> <client roots>
 //                                  <optional|required> <connections>
+//                                  [<revocation lists> <leaf|chain>]
 //
 // It names <openssl/...> headers alone, and calls what PostgreSQL's server
 // calls for its clients' certificates: the roots, the list of CA names,
-// the verify mode with a callback, and the peer's certificate.
+// the verify mode with a callback, and the peer's certificate. With
+// revocation lists it loads them into the context's store and sets
+// X509_V_FLAG_CRL_CHECK, and with chain X509_V_FLAG_CRL_CHECK_ALL beside
+// it, as PostgreSQL's server does for ssl_crl_file.
 //
 // It takes the connections one after another and prints one line for
 // each, and one line for each call of its verify callback:
@@ -164,11 +168,24 @@ static SSL_CTX *new_context(const char *chain, const char *key, const char *root
     return ctx;
 }
 
+// Loads the revocation lists of file into the store of ctx and asks for
+// the check of the client's leaf, or of its whole chain. Returns 1, or 0
+// when the layer refuses either call.
+static int check_revocation(SSL_CTX *ctx, const char *file, const char *scope) {
+    X509_STORE *store = SSL_CTX_get_cert_store(ctx);
+    unsigned long flags = X509_V_FLAG_CRL_CHECK;
+    if (strcmp(scope, "chain") == 0) {
+        flags |= X509_V_FLAG_CRL_CHECK_ALL;
+    }
+    return X509_STORE_load_locations(store, file, NULL) == 1 &&
+           X509_STORE_set_flags(store, flags) == 1;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 7) {
+    if (argc != 7 && argc != 9) {
         (void)fprintf(stderr,
                       "usage: %s <port> <chain> <key> <client roots> "
-                      "<optional|required> <connections>\n",
+                      "<optional|required> <connections> [<revocation lists> <leaf|chain>]\n",
                       argv[0]);
         return 2;
     }
@@ -178,6 +195,10 @@ int main(int argc, char **argv) {
     }
     (void)setvbuf(stdout, NULL, _IOLBF, 0);
     SSL_CTX *ctx = new_context(argv[2], argv[3], argv[4], mode);
+    if (ctx != NULL && argc == 9 && !check_revocation(ctx, argv[7], argv[8])) {
+        SSL_CTX_free(ctx);
+        ctx = NULL;
+    }
     BIO *acceptor = BIO_new_accept(argv[1]);
     if (ctx == NULL || acceptor == NULL) {
         ERR_print_errors_fp(stderr);

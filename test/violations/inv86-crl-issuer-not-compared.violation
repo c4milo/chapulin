@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/webpki_crl_check.c
+catches: webpki_crl_test
+reason: A CRL applies to a certificate of another issuer whose key signed it. A
+  CA's CRL then speaks for the certificates of a CA with the same key.
+
+--- old
+    return crl->issuer_len == cert->issuer_len &&
+           ct_memeq(crl->issuer, cert->issuer, cert->issuer_len) != 0 && crl->this_update <= now &&
+--- new
+    return cert != NULL && crl->this_update <= now &&

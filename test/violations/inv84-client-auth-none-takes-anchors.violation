@@ -6,6 +6,6 @@ reason: A server that asks for no certificate takes client anchors. The caller
 
 --- old
         return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
-               cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
+               srv->client_crls == NULL && srv->client_crl_count == 0 &&
 --- new
-        return cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
+        return srv->client_crls == NULL && srv->client_crl_count == 0 &&

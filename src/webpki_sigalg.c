@@ -90,24 +90,25 @@ static int signer_matches_sigalg(uint8_t sigalg, const webpki_spki *signer) {
     return 0;
 }
 
-// Hashes the signed bytes, the re-emitted TBSCertificate header then
-// cert->tbs, with the hash cert->sigalg names. Returns the digest
-// length, SHA256_LEN or SHA384_LEN. The caller has checked sigalg.
-static size_t hash_signed_bytes(const webpki_cert *cert, uint8_t digest[SHA384_LEN]) {
+// Hashes the signed bytes, the re-emitted TBS header then tbs, with the
+// hash sigalg names. Returns the digest length, SHA256_LEN or
+// SHA384_LEN. The caller has checked sigalg.
+static size_t hash_signed_bytes(const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
+                                uint8_t digest[SHA384_LEN]) {
     uint8_t header[4];
-    size_t header_len = x509_emit_header(TAG_SEQUENCE, cert->tbs_len, header);
-    if (cert->sigalg == WEBPKI_SIG_RSA_SHA256 || cert->sigalg == WEBPKI_SIG_ECDSA_SHA256) {
+    size_t header_len = x509_emit_header(TAG_SEQUENCE, tbs_len, header);
+    if (sigalg == WEBPKI_SIG_RSA_SHA256 || sigalg == WEBPKI_SIG_ECDSA_SHA256) {
         sha256 hash;
         sha256_init(&hash);
         sha256_update(&hash, header, header_len);
-        sha256_update(&hash, cert->tbs, cert->tbs_len);
+        sha256_update(&hash, tbs, tbs_len);
         sha256_final(&hash, digest);
         return SHA256_LEN;
     }
     sha512 hash;
     sha384_init(&hash);
     sha512_update(&hash, header, header_len);
-    sha512_update(&hash, cert->tbs, cert->tbs_len);
+    sha512_update(&hash, tbs, tbs_len);
     sha384_final(&hash, digest);
     return SHA384_LEN;
 }
@@ -125,28 +126,37 @@ static void p384_message_hash(const uint8_t *digest, size_t digest_len,
     wb_bytes(&writer, digest, digest_len);
 }
 
-int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *signer) {
+int webpki_verify_signed(uint32_t cpu, const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
+                         const uint8_t *sig, size_t sig_len, const webpki_spki *signer) {
     (void)cpu; // a device object's verifiers take no description of the CPU (rsa_pkcs1.h, p256.h)
-    // x509_emit_header writes at most two length octets, and no parsed
-    // certificate's TBS exceeds the certificate cap.
-    if (!signer_matches_sigalg(cert->sigalg, signer) || cert->tbs_len > CH_WEBPKI_CERT_MAX) {
+    // x509_emit_header writes at most two length octets.
+    if (!signer_matches_sigalg(sigalg, signer) || tbs_len > WEBPKI_SIGNED_MAX) {
         return 0;
     }
     uint8_t digest[SHA384_LEN] = {0};
-    size_t digest_len = hash_signed_bytes(cert, digest);
+    size_t digest_len = hash_signed_bytes(tbs, tbs_len, sigalg, digest);
     if (signer->alg == WEBPKI_KEY_RSA) {
         // rsa_pkcs1_verify refuses a signature whose length is not the
         // modulus length, and a modulus outside its size range.
-        return RSA_PKCS1_VERIFY_CPU(cpu, signer->key, signer->key_len, digest, digest_len,
-                                    cert->sig, cert->sig_len);
+        return RSA_PKCS1_VERIFY_CPU(cpu, signer->key, signer->key_len, digest, digest_len, sig,
+                                    sig_len);
     }
     if (signer->alg == WEBPKI_KEY_P256) {
         // FIPS 186-4 §6.4 for P-256: the leftmost 256 bits, which are the
         // first 32 bytes of either digest. p256_ecdsa_verify reads exactly
         // those, so a SHA-384 digest is cut by passing it whole.
-        return P256_ECDSA_VERIFY_CPU(cpu, signer->key, digest, cert->sig, cert->sig_len);
+        return P256_ECDSA_VERIFY_CPU(cpu, signer->key, digest, sig, sig_len);
     }
     uint8_t msg_hash[P384_LEN];
     p384_message_hash(digest, digest_len, msg_hash);
-    return p384_ecdsa_verify(signer->key, msg_hash, cert->sig, cert->sig_len);
+    return p384_ecdsa_verify(signer->key, msg_hash, sig, sig_len);
+}
+
+int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *signer) {
+    // No parsed certificate's TBS exceeds the certificate cap.
+    if (cert->tbs_len > CH_WEBPKI_CERT_MAX) {
+        return 0;
+    }
+    return webpki_verify_signed(cpu, cert->tbs, cert->tbs_len, cert->sigalg, cert->sig,
+                                cert->sig_len, signer);
 }

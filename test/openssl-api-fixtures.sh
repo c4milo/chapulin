@@ -5,9 +5,10 @@
 # binary. Run this script again only to replace them: with no argument it
 # writes every file, with `names` the three names_ files alone, with
 # `clients` the files of a server's clients alone, with `serials` the
-# five serial_ files alone, with `refused` the two files that the layer
-# refuses, with `text` the six text_ files alone, with `dh` the four dh_
-# files alone, and with `extensions` the nine ext_ files alone.
+# five serial_ files alone, with `refused` revocation_list.pem and the key
+# under a password, with `crls` the six crl_ files alone, with `text` the
+# six text_ files alone, with `dh` the four dh_ files alone, and with
+# `extensions` the nine ext_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -42,8 +43,20 @@
 #                   is -129, which RFC 5280 forbids and OpenSSL reads
 #   serial_zero_chain.pem a leaf of the same key whose serial number is 0
 #   revocation_list.pem a certificate revocation list with no entry,
-#                   under a root that signed nothing else: the layer
-#                   takes no such list
+#                   under a root that signed nothing else, so it covers
+#                   no client of the tests
+#   crl_root.pem    a P-256 root of its own, which signs the two crl_
+#                   leaves and crl_list.pem
+#   crl_chain.pem   a P-256 leaf under crl_root.pem with clientAuth, whose
+#                   serial number is 0x1001, which crl_list.pem lists
+#   crl_current_chain.pem a leaf of the same key with clientAuth, whose
+#                   serial number is 0x1002, which crl_list.pem does not
+#                   list
+#   crl_key.pem     the key of the two crl_ leaves
+#   crl_list.pem    a v2 certificate revocation list of crl_root.pem,
+#                   valid for 36,500 days, which lists 0x1001
+#   crl_mixed.pem   crl_root.pem and crl_list.pem in one file: blocks of
+#                   two labels, which the layer refuses
 #   password_key.pem key.pem under the password "layer": the layer reads
 #                   no key under a password
 #   text_key.pem    the key of the five text_ certificates
@@ -172,9 +185,10 @@ make_serials() {
     rm -f serial_root.key leaf.csr leaf.cnf
 }
 
-# The two files the layer refuses (docs/openssl.md): a certificate
-# revocation list, and a key under a password. make_refused reads
-# key.pem, so the full run calls it after that file is written.
+# A certificate revocation list of a root that signed nothing else,
+# which covers no client, and the key the layer refuses (docs/openssl.md):
+# key.pem under a password. make_refused reads key.pem, so the full run
+# calls it after that file is written.
 make_refused() {
     make_root revocation_root "OpenSSL API revocation root"
     : > index.txt
@@ -184,6 +198,33 @@ make_refused() {
         -keyfile revocation_root.key -out revocation_list.pem
     "$OPENSSL" pkcs8 -topk8 -v2 aes-256-cbc -passout pass:layer -in key.pem -out password_key.pem
     rm -f revocation_root.key revocation_root.pem index.txt index.txt.attr revocation.cnf
+}
+
+# The clients and the list of a server that checks revocation lists
+# (docs/decisions.md 259). `openssl ca -revoke` records crl_chain.pem in
+# the database, and `-gencrl` writes the list with a CRL number, so the
+# list is a v2 list.
+make_crls() {
+    make_root crl_root "OpenSSL API CRL root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out crl_key.pem
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > leaf.cnf
+    "$OPENSSL" req -new -key crl_key.pem -subj "/O=chapulin test/CN=revoked client" -out leaf.csr
+    "$OPENSSL" x509 -req -in leaf.csr -CA crl_root.pem -CAkey crl_root.key -set_serial 0x1001 \
+        -days "$DAYS" -sha256 -extfile leaf.cnf -out crl_chain.pem
+    "$OPENSSL" req -new -key crl_key.pem -subj "/O=chapulin test/CN=current client" -out leaf.csr
+    "$OPENSSL" x509 -req -in leaf.csr -CA crl_root.pem -CAkey crl_root.key -set_serial 0x1002 \
+        -days "$DAYS" -sha256 -extfile leaf.cnf -out crl_current_chain.pem
+    : > index.txt
+    echo 1000 > crlnumber
+    printf '%s\n' "[ca]" "default_ca=layer" "[layer]" "database=index.txt" "crlnumber=crlnumber" \
+        "default_md=sha256" "default_crl_days=$DAYS" > crl.cnf
+    "$OPENSSL" ca -config crl.cnf -cert crl_root.pem -keyfile crl_root.key -revoke crl_chain.pem
+    "$OPENSSL" ca -gencrl -config crl.cnf -cert crl_root.pem -keyfile crl_root.key \
+        -out crl_list.pem
+    cat crl_root.pem crl_list.pem > crl_mixed.pem
+    rm -f crl_root.key leaf.csr leaf.cnf index.txt index.txt.attr index.txt.old crlnumber \
+        crlnumber.old index.txt.attr.old crl.cnf
 }
 
 # The certificates test/openssl_api_text_tests.h prints names of. Each
@@ -302,6 +343,10 @@ if [ "${1:-}" = refused ]; then
     make_refused
     exit 0
 fi
+if [ "${1:-}" = crls ]; then
+    make_crls
+    exit 0
+fi
 if [ "${1:-}" = text ]; then
     make_text
     exit 0
@@ -324,6 +369,7 @@ make_names
 make_clients
 make_serials
 make_refused
+make_crls
 make_text
 make_dh
 make_extensions

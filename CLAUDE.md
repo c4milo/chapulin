@@ -100,8 +100,9 @@ Home: github.com/c4milo.
   the canonical DER reader in x509_der.[ch], and the profile verifier in
   x509.[ch] and the provisioning reader in x509_ca.[ch] under the ca
   modes. They are also the chain verifier in webpki.[ch] with its pieces
-  under TRUST=webpki, and x509_pem.[ch] under a server role and
-  TRUST=webpki. They are also x509_end_point.c under SCRAM=on, which
+  under TRUST=webpki, and x509_pem.[ch] and the CRL reader in
+  webpki_crl.[ch] under a server role and TRUST=webpki. They are also
+  x509_end_point.c under SCRAM=on, which
   reads a certificate's signatureAlgorithm alone, and x509_fields.c under
   X509_FIELDS=on, which gives a caller the ranges of a certificate's
   fields, with x509_fields_text.c, which gives the characters of one of
@@ -426,9 +427,9 @@ Home: github.com/c4milo.
   DNSSEC key, raised to the key's own exponent by `rsa_mont64_exp.c`,
   and under JWS=on a JWS's RS256 signature, which `jws_sign.c` also
   signs) ←
-  `pem.[ch]` with `base64.[ch]` (RFC 7468 armour of four labels,
-  CERTIFICATE, PRIVATE KEY, EC PRIVATE KEY and EC PARAMETERS, decode
-  only. The base64 text of a key file spells its scalar. So base64.c
+  `pem.[ch]` with `base64.[ch]` (RFC 7468 armour of five labels,
+  CERTIFICATE, PRIVATE KEY, EC PRIVATE KEY, EC PARAMETERS and X509 CRL,
+  decode only. The base64 text of a key file spells its scalar. So base64.c
   gives each byte its RFC 4648 class in constant time: its value, or a
   class above 63. The body loop branches on the class, never on the
   byte) +
@@ -452,7 +453,11 @@ Home: github.com/c4milo.
   `peer_chain.[ch]` (the copy of the certificates a session verified to the
   caller's `ch_cfg.peer_chain`, its reader, and `ch_peer_certificate`, which
   answers for a connected session alone; it reads no DER, TRUST=webpki,
-  docs/decisions.md 256) ←
+  docs/decisions.md 256) + `webpki_crl.[ch]` with `webpki_crl_check.c`
+  (the certificate revocation lists a server checks its client's chain
+  against: RFC 5280 §5's complete CRLs of one CA, read from the caller's
+  `ch_srv_cfg.client_crls`, a server role and TRUST=webpki,
+  docs/decisions.md 259) ←
   `record.[ch]`
   (record layer) ← `handshake_parser.[ch]` (message parsers) ←
   `handshake_record.[ch]` (record reading and message reassembly) ←
@@ -508,7 +513,9 @@ Home: github.com/c4milo.
   reads a two-prime PKCS #8 key with the exponent 65537. It signs once and
   verifies the signature under the leaf's key before it returns
   (docs/decisions.md 184). Every TRUST=webpki object exports
-  `ch_anchors_from_pem`. Under `CH_SIGN_MLDSA`, which every host server
+  `ch_anchors_from_pem`, and one with a server role `ch_crls_from_pem`
+  too, which decodes a file of X509 CRL blocks to what
+  `ch_srv_cfg.client_crls` takes (docs/decisions.md 259). Under `CH_SIGN_MLDSA`, which every host server
   object and the PROFILE=cnsa2 server object set, `ch_mldsa_key_from_pem` reads a PKCS #8 seed or
   both form and expands the seed once. Its frame holds the 4,962-byte DER
   under `STACK_BUDGET_PEM_FILES_MLDSA`. A program calls

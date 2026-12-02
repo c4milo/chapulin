@@ -37,7 +37,9 @@ Other targets:
   `ch_chain_from_pem`, `ch_p256_key_from_pem` and `ch_rsa_key_from_pem`.
   They decode a certificate chain file, a P-256 key file and an RSA key
   file into what a server identity takes. So a `ROLE=both TRUST=webpki`
-  object exports all four (`pem_files.h`, decisions 131 and 184). A host object with a server role also
+  object exports all four (`pem_files.h`, decisions 131 and 184), and
+  `ch_crls_from_pem` too, which decodes a file of certificate revocation
+  lists into what `ch_srv_cfg.client_crls` takes (decision 259). A host object with a server role also
   exports `ch_mldsa_key_from_pem`, which decodes an ML-DSA-87 key file
   for the `mldsa87` identity it holds beside the other two (decision
   180).

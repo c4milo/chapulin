@@ -27,6 +27,11 @@
 #   6. Names and serial numbers. That server prints a certificate's
 #      serial number and its subject in RFC 2253's form, and each must be
 #      what the openssl binary prints for the same certificate.
+#   7. Revocation lists. That server, with a list loaded and
+#      X509_V_FLAG_CRL_CHECK set, refuses s_client's certificate that the
+#      list names with certificate_revoked, and takes one it does not
+#      name. Under a list of another CA it refuses s_client with
+#      certificate_unknown (docs/decisions.md 259).
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -287,10 +292,18 @@ s_client_once() {
 # mode $2, for $3 connections after the one that wait_for_port makes.
 # Its lines go to $4, and its port to CLIENT_AUTH_PORT. Its identity is
 # the chain $5 and the key $6 of the fixtures, or chain.pem and key.pem.
+# It verifies its clients against the roots $7, or client_root.pem, and
+# with $8 and $9 against the revocation lists of the fixture $8, under
+# the scope $9.
 start_client_auth_server() {
+    local lists=()
+    if [ -n "${8:-}" ]; then
+        lists=("$FIXTURES/$8" "$9")
+    fi
     CLIENT_AUTH_PORT=$(free_port)
     "$DIR/api$1/client-auth-server" "$CLIENT_AUTH_PORT" "$FIXTURES/${5:-chain.pem}" \
-        "$FIXTURES/${6:-key.pem}" "$FIXTURES/client_root.pem" "$2" "$(($3 + 1))" > "$4" 2>&1 &
+        "$FIXTURES/${6:-key.pem}" "$FIXTURES/${7:-client_root.pem}" "$2" "$(($3 + 1))" \
+        "${lists[@]}" > "$4" 2>&1 &
     CLIENT_AUTH_PID=$!
     PIDS="$PIDS $CLIENT_AUTH_PID"
     wait_for_port "$CLIENT_AUTH_PORT"
@@ -385,6 +398,40 @@ client_certificates_against_server() {
     echo "ok   API $line: with SSL_VERIFY_FAIL_IF_NO_PEER_CERT it refuses a client with none"
 }
 
+# A server of the layer that checks a revocation list against s_client.
+# It refuses the client that crl_list.pem names, takes the one it does
+# not name, and under revocation_list.pem, whose CA issued neither
+# client, refuses the client that no list covers.
+revocation_against_server() {
+    local line=$1 out=$DIR/revocation-$1
+    start_client_auth_server "$line" optional 2 "$out" chain.pem key.pem crl_root.pem \
+        crl_list.pem leaf
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/crl_chain.pem" \
+        -key "$FIXTURES/crl_key.pem" > "$out.revoked"
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/crl_current_chain.pem" \
+        -key "$FIXTURES/crl_key.pem" > "$out.current"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server that checks a revocation list failed"
+    grep -q "^refused: certificate verify failed; verify 23$" "$out" ||
+        fail "API $line: the server took a client that its list names: $(cat "$out")"
+    grep -q "SSL alert number 44" "$out.revoked" ||
+        fail "API $line: s_client did not read certificate_revoked: $(tail -3 "$out.revoked")"
+    grep -q "^client current client: verify 0$" "$out" ||
+        fail "API $line: the server refused a client that its list does not name: $(cat "$out")"
+    grep -q "^hello current client$" "$out.current" ||
+        fail "API $line: the client that no list names read no greeting"
+
+    start_client_auth_server "$line" optional 1 "$out.uncovered" chain.pem key.pem crl_root.pem \
+        revocation_list.pem chain
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/crl_current_chain.pem" \
+        -key "$FIXTURES/crl_key.pem" > "$out.uncovered-client"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server under a list of another CA failed"
+    grep -q "^refused: certificate verify failed; verify 3$" "$out.uncovered" ||
+        fail "API $line: the server took a client that no list covers: $(cat "$out.uncovered")"
+    grep -q "SSL alert number 46" "$out.uncovered-client" ||
+        fail "API $line: s_client did not read certificate_unknown"
+    echo "ok   API $line: a server with X509_V_FLAG_CRL_CHECK refuses the client its list names"
+}
+
 # sslecho's client verifies its server by IP address. chapulin verifies a
 # DNS name alone, so the layer refuses before the client sends a byte.
 ip_address_refused() {
@@ -418,6 +465,7 @@ for line in 3 4; do
     server_demos_against_openssl "$line"
     ip_address_refused "$line"
     client_certificates_against_server "$line"
+    revocation_against_server "$line"
     names_against_openssl "$line"
 done
 client_against_server 3 4

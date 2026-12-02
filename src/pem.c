@@ -21,14 +21,16 @@ static const uint8_t begin_prefix[] = {'-', '-', '-', '-', '-', 'B', 'E', 'G', '
 static const uint8_t end_prefix[] = {'-', '-', '-', '-', '-', 'E', 'N', 'D', ' '};
 static const uint8_t boundary_dashes[] = {'-', '-', '-', '-', '-'};
 
-// The four labels: RFC 7468 section 5 and section 10, RFC 5915 section
-// 4, and the label OpenSSL writes above an EC PRIVATE KEY block.
+// The five labels: RFC 7468 section 5 and section 10, RFC 5915 section
+// 4, the label OpenSSL writes above an EC PRIVATE KEY block, and RFC 7468
+// section 6's X509 CRL.
 static const uint8_t label_certificate[] = {'C', 'E', 'R', 'T', 'I', 'F', 'I', 'C', 'A', 'T', 'E'};
 static const uint8_t label_private_key[] = {'P', 'R', 'I', 'V', 'A', 'T', 'E', ' ', 'K', 'E', 'Y'};
 static const uint8_t label_ec_private_key[] = {'E', 'C', ' ', 'P', 'R', 'I', 'V',
                                                'A', 'T', 'E', ' ', 'K', 'E', 'Y'};
 static const uint8_t label_ec_parameters[] = {'E', 'C', ' ', 'P', 'A', 'R', 'A',
                                               'M', 'E', 'T', 'E', 'R', 'S'};
+static const uint8_t label_x509_crl[] = {'X', '5', '0', '9', ' ', 'C', 'R', 'L'};
 
 typedef struct {
     const uint8_t *bytes;
@@ -41,6 +43,7 @@ static const label_bytes labels[PEM_LABEL_COUNT] = {
     {label_private_key,    sizeof label_private_key   },
     {label_ec_private_key, sizeof label_ec_private_key},
     {label_ec_parameters,  sizeof label_ec_parameters },
+    {label_x509_crl,       sizeof label_x509_crl      },
 };
 
 // Literal compare against a boundary. These bytes are public;

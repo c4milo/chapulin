@@ -1676,8 +1676,8 @@ launch fast:3 full pem_one 66 "" -DCH_PROOF_PEM_LEN=64 src/base64.c src/buf.c sr
 launch fast:5 full pem_blocks 66 "" -DCH_PROOF_BLOCKS_LEN=64 src/buf.c
 launch fast full x509_pem 66 "" src/buf.c
 launch fast full x509_pem_key 33 "ct_memeq.0:22" src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch fast:4 full pem_files 152 "ch_chain_from_pem_tcp_blocking.4:6,ch_anchors_from_pem_tcp_blocking.4:6" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch fast:4 full pem_files_host 152 "ch_chain_from_pem_tcp_blocking.4:6,ch_anchors_from_pem_tcp_blocking.4:6" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch fast:4 full pem_files 152 "ch_chain_from_pem_tcp_blocking.4:6,ch_anchors_from_pem_tcp_blocking.4:6,ch_crls_from_pem_tcp_blocking.4:6" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch fast:4 full pem_files_host 152 "ch_chain_from_pem_tcp_blocking.4:6,ch_anchors_from_pem_tcp_blocking.4:6,ch_crls_from_pem_tcp_blocking.4:6" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The RSA key call (docs/decisions.md 184), measured on 2026-11-03 in the
 # chapulin-lab:amd64 container on the M1 at a load average near 19
 # (PROVE_ONLY=<name> PROVE_NO_CACHE=1 /usr/bin/time -v). x509_pem_rsa
@@ -2497,6 +2497,22 @@ launch fast full srv_alpn 14 "fill_nondet.0:34,ct_memeq.0:13" src/buf.c src/ct.c
 # reaches its end. With the certificate_required test turned off, or the
 # signature's verdict not read, the formula fails.
 launch fast full srv_client_auth 49 "" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c
+# The certificate revocation lists a server checks its client's chain
+# against (docs/decisions.md 259, INV-86). webpki_crl proves the reader over
+# any bytes of up to 96 and any answer of its DER primitives, which are the
+# stubs of proof/x509_der_layer.h and two of its own, with the signature
+# algorithm and the dates as the stubs of proof/webpki_cert_stubs.h. 96 bytes
+# hold a CRL with one entry. With x509_der.c real, its formula grew past
+# 13 GB at 96 bytes and gave no verdict. webpki_crl_check proves the check of
+# a path of 1 or 2 certificates against 1 or 2 CRLs, with the reader, the
+# walk's calls and the verifier as contract stubs and the DER primitives
+# real. Measured on 2026-12-02 through proof/prove-one.sh with
+# PROVE_NO_CACHE=1, on 4 x86-64 cores (cbmc 6.11.0, kissat): webpki_crl
+# 150 s and webpki_crl_check 69 s. With an assert(0) after the last assertion of each
+# part, each fails, so a read with an entry, a listed serial, CH_OK over a
+# path of two certificates and certificate_revoked are each reached.
+launch fast full webpki_crl 3 "fill_nondet.0:97,extensions_ok.0:6,ct_memeq.0:4,webpki_crl_lists.0:17" --object-bits 10 -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch fast full webpki_crl_check 3 "fill_nondet.0:49,ct_memeq.0:49" --object-bits 10 -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The same readers under the PROFILE=cnsa2 server's defines, and the one
 # shape a 24-byte body cannot hold: a key_share entry for ML-KEM-1024 at its
 # 1,568-byte length or one byte either side, which srv_parser_ext_cnsa2_share

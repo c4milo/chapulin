@@ -1,0 +1,10 @@
+invariant: INV-86
+file: src/webpki_crl_check.c
+catches: webpki_crl_test
+reason: A CRL applies before its thisUpdate. A CRL issued for a later instant
+  then covers a certificate it says nothing of yet (RFC 5280 §6.3.3).
+
+--- old
+crl->this_update <= now &&
+--- new
+crl->this_update <= now + 1000000 &&
