@@ -261,8 +261,8 @@ static void test_v2_a5_packet(void) {
     uint8_t key_set = 0xff;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, &h, 0, out, out_len, 1, A5_PN - 1, 0,
-                                       &key_set, &pn, &pt_len) == CH_OK);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, out, out_len, 1, A5_PN - 1,
+                                       0, &key_set, &pn, &pt_len) == CH_OK);
     CHECK(key_set == CH_QUIC_KEY_CURRENT && pn == A5_PN && pt_len == 1);
     CHECK(eq_hex(out, V2_A5_HEADER) && out[sizeof hdr] == pt[0]);
 }

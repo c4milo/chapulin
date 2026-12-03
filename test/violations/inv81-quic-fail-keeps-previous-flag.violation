@@ -1,0 +1,14 @@
+invariant: INV-81
+file: src/quic_fail.c
+catches: test/lint-invariants.sh
+reason: a failure wipes every 1-RTT receive set and leaves previous_installed
+  as it was. No packet opens on a failed session today, because the read bits
+  are clear, but the flag then names a set that is zero bytes.
+  inv-81-previous-set-wipe-clears-flag refuses a wipe of app_rx that no
+  previous_installed = 0 follows.
+
+--- old
+    ct_wipe(q->app_rx, sizeof q->app_rx);
+    q->previous_installed = 0;
+--- new
+    ct_wipe(q->app_rx, sizeof q->app_rx);

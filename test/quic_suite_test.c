@@ -145,7 +145,7 @@ static void test_suite_vector(const suite_vector *v) {
     uint8_t key_set = 0;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, &h, 0, pkt, pkt_len, 1, 0, 0,
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, pkt, pkt_len, 1, 0, 0,
                                        &key_set, &pn, &pt_len) == CH_OK);
     CHECK(key_set == CH_QUIC_KEY_CURRENT && pn == 5 && pt_len == sizeof pt);
     CHECK(memcmp(pkt + sizeof hdr, pt, sizeof pt) == 0);
@@ -254,8 +254,8 @@ static void test_failed_open_bytes(const suite_vector *v, size_t payload) {
     uint8_t key_set = 0xff;
     uint64_t pn = 0xdead;
     size_t pt_len = 0xbeef;
-    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, &h, 0, datagram, first_len, 1, 0, 0,
-                                       &key_set, &pn, &pt_len) == CH_QUIC_DISCARD);
+    CHECK(quic_packet_open_application(TEST_SESSION_CPU, sets, 0, &h, 0, datagram, first_len, 1, 0,
+                                       0, &key_set, &pn, &pt_len) == CH_QUIC_DISCARD);
     CHECK(key_set == 0xff && pn == 0xdead && pt_len == 0xbeef);
     CHECK(memcmp(datagram, hdr, sizeof hdr) == 0);
     size_t zeros = 0;

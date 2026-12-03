@@ -410,8 +410,8 @@ static void check_stored_schedule(void) {
         uint8_t set = 0xff;
         uint64_t pn = 0;
         size_t pt_len = 0;
-        int rc = quic_packet_open_application(RUNTIME_PRESENT, sets, &h, 0, pkt, n, 1, 0, 0, &set,
-                                              &pn, &pt_len);
+        int rc = quic_packet_open_application(RUNTIME_PRESENT, sets, 0, &h, 0, pkt, n, 1, 0, 0,
+                                              &set, &pn, &pt_len);
         // Phase 0 is the current set's, and phase 1 the unwritten next one.
         CHECK(rc == (phase == 0 ? CH_OK : CH_QUIC_DISCARD));
         CHECK(set == (phase == 0 ? CH_QUIC_KEY_CURRENT : 0xff));

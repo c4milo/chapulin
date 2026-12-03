@@ -808,3 +808,52 @@ rules:
     # paren class drops prototypes and definitions. Function-scope
     # statics are not caught — tripwire grade, stated in the doc.
     pattern-regex: '(?m)^static\s+(?!const\b)[^();]*?(=[^;]*)?;'
+
+  - id: inv-81-previous-set-wipe-clears-flag
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-81: a wipe of the 1-RTT receive sets writes previous_installed = 0
+      after it, in the same function. A wiped previous set is all zero
+      bytes, and the AEAD takes zero bytes as a key. With the flag left at 1
+      a packet sealed under zero bytes opens. Structural grade: it holds
+      every wipe of app_rx by name, not one under another name.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+    patterns:
+      - pattern-either:
+          - pattern: ct_wipe(&$Q->app_rx[CH_QUIC_KEY_PREVIOUS], $N);
+          - pattern: ct_wipe($Q->app_rx, $N);
+      - pattern-not-inside: |
+          ct_wipe($A, $N);
+          ...
+          $Q->previous_installed = 0;
+
+  - id: inv-81-previous-set-move-sets-flag
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-81: a key update that moves a set into app_rx[CH_QUIC_KEY_PREVIOUS]
+      writes previous_installed = 1 after it, so a packet the peer sealed
+      before the update still opens (RFC 9001 §6.5).
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+    patterns:
+      - pattern: $Q->app_rx[CH_QUIC_KEY_PREVIOUS] = $X;
+      - pattern-not-inside: |
+          $Q->app_rx[CH_QUIC_KEY_PREVIOUS] = $X;
+          ...
+          $Q->previous_installed = 1;
+
+  - id: inv-81-open-reads-session-flag
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-81: a library call of quic_packet_open_application passes the
+      session's own previous_installed beside its app_rx. A constant 1
+      there opens packets under an absent, all-zero previous set.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples]
+    patterns:
+      - pattern: quic_packet_open_application($C, $Q->app_rx, $P, ...)
+      - pattern-not: quic_packet_open_application($C, $Q->app_rx, $Q->previous_installed, ...)

@@ -297,11 +297,11 @@ uint8_t quic_key_set_select(uint8_t key_phase, uint8_t packet_key_phase, uint64_
 // secret-dependent memory indices requires that here, because selected comes from the Key Phase bit
 // and the recovered packet number, and §9.5 makes both secret (rfc9001.txt:2110-2112).
 //
-// Requires: sets points at CH_QUIC_KEY_SETS readable quic_receive_keys,
-// the three the session holds; selected is CH_QUIC_KEY_PREVIOUS,
-// CH_QUIC_KEY_CURRENT or CH_QUIC_KEY_NEXT; out points at one writable
-// quic_keys that does not overlap sets. A wiped set reads as zero and
-// opens no packet, which is what ch_quic_drop_previous_keys leaves.
+// Requires: sets points at CH_QUIC_KEY_SETS readable quic_receive_keys, the three the session
+// holds; selected is CH_QUIC_KEY_PREVIOUS, CH_QUIC_KEY_CURRENT or CH_QUIC_KEY_NEXT; out points at
+// one writable quic_keys that does not overlap sets. A wiped set reads as zero, and zero bytes are
+// a key the AEAD takes: quic_packet_open_application, not this call, refuses a packet that selects
+// a set the session does not hold (INV-81).
 //
 // Writes out whole but for a host object's schedule and powers, which sets do not hold, with
 // out->stored 0 (docs/decisions.md 160 and 234). It cannot fail. out holds key material, so the
@@ -388,9 +388,8 @@ int quic_packet_seal(uint32_t cpu, quic_keys *k, const quic_hp_key *h, uint8_t l
 // the packet number field and is at most pkt_len; largest_pn is the largest
 // packet number the caller processed in that space, or 0 before the first.
 //
-// Returns CH_OK, leaves the unprotected header at the front of pkt,
-// puts the plaintext at pn_off + pn_len, writes the plaintext length
-// in bytes to *pt_len and the recovered packet number to *pn.
+// Returns CH_OK, leaves the unprotected header at the front of pkt, puts the plaintext at pn_off +
+// pn_len, writes the plaintext length in bytes to *pt_len and the recovered packet number to *pn.
 //
 // Returns CH_QUIC_DISCARD in two cases, leaves *pn and *pt_len alone,
 // releases no plaintext byte and leaves the session live. The two count
@@ -416,14 +415,15 @@ int quic_packet_open_handshake(uint32_t cpu, const quic_keys *k, const quic_hp_k
                                size_t pkt_len, size_t pn_off, uint64_t largest_pn, uint64_t *pn,
                                size_t *pt_len);
 
-// Opens one 1-RTT packet in place. It runs quic_packet_open_handshake's
-// three steps in one call and adds the §6.5 receive key set selection
-// between packet number recovery and packet protection removal:
-// quic_key_set_select picks the set from the packet's Key Phase bit
-// and the recovered packet number, quic_keys_select copies it.
+// Opens one 1-RTT packet in place. It runs quic_packet_open_handshake's three steps in one call and
+// adds the §6.5 receive key set selection between packet number recovery and packet protection
+// removal: quic_key_set_select picks the set from the packet's Key Phase bit and the recovered
+// packet number, quic_keys_select copies it.
 //
 // Requires: sets points at CH_QUIC_KEY_SETS readable quic_receive_keys,
-// the session's previous, current and next 1-RTT receive sets; h holds the
+// the session's previous, current and next 1-RTT receive sets;
+// previous_installed is 1 when sets[CH_QUIC_KEY_PREVIOUS] holds a set a
+// key update moved there and 0 otherwise; h holds the
 // 1-RTT receive header protection key, which §5.4 keeps for the whole
 // connection (rfc9001.txt:1172-1174); key_phase is the bit the current
 // set carries, 0 or 1; cpu, pkt, pkt_len, pn_off and largest_pn are
@@ -440,26 +440,26 @@ int quic_packet_open_handshake(uint32_t cpu, const quic_keys *k, const quic_hp_k
 // ch_quic_key_update before it seals the ACK (§6.2,
 // rfc9001.txt:1654-1656).
 //
-// Returns CH_QUIC_DISCARD on the same two grounds
-// quic_packet_open_handshake lists, counted the same way — the §5.4.2
-// length discard raises nothing and the tag mismatch is what
-// ch_quic_open counts in open_failures — and writes none of the three
-// outputs. *key_set is written only on a successful open, so a packet
-// whose Key Phase bit differs from key_phase and then fails to
-// authenticate changes nothing at all. That is the second §5.5 MUST
-// (rfc9001.txt:1369-1371), and §6.3 gives the reason, that such packets
-// are easy to forge (rfc9001.txt:1706-1707). This call installs no key
-// set and derives none: §6.3 makes deriving a set while opening a
-// packet a timing signal (rfc9001.txt:1692-1696).
+// Returns CH_QUIC_DISCARD on the same two grounds quic_packet_open_handshake lists, counted the
+// same way — the §5.4.2 length discard raises nothing and the tag mismatch is what ch_quic_open
+// counts in open_failures — and writes none of the three outputs. A packet that selects
+// CH_QUIC_KEY_PREVIOUS while previous_installed is 0 is discarded the same way, whatever its tag:
+// an absent set is all zero bytes, and anyone can seal under those (INV-81). Every discard after
+// the AEAD wipes the ciphertext, the bytes from pn_off + pn_len to the tag, and leaves the tag.
+// *key_set is written only on a successful open, so a packet whose Key Phase bit differs from
+// key_phase and then fails to authenticate changes nothing at all. That is the second §5.5 MUST
+// (rfc9001.txt:1369-1371), and §6.3 gives the reason, that such packets are easy to forge
+// (rfc9001.txt:1706-1707). This call installs no key set and derives none: §6.3 makes deriving a
+// set while opening a packet a timing signal (rfc9001.txt:1692-1696).
 //
 // No other code is returned. ch_quic_open refuses a 1-RTT packet that
 // arrives before the handshake completes (RFC 9001 §5.7,
 // rfc9001.txt:1484-1486), so that check does not run here.
 int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_QUIC_KEY_SETS],
-                                 const quic_hp_key *h, uint8_t key_phase, uint8_t *pkt,
-                                 size_t pkt_len, size_t pn_off, uint64_t largest_pn,
-                                 uint64_t current_phase_lowest_pn, uint8_t *key_set, uint64_t *pn,
-                                 size_t *pt_len);
+                                 uint8_t previous_installed, const quic_hp_key *h,
+                                 uint8_t key_phase, uint8_t *pkt, size_t pkt_len, size_t pn_off,
+                                 uint64_t largest_pn, uint64_t current_phase_lowest_pn,
+                                 uint8_t *key_set, uint64_t *pn, size_t *pt_len);
 
 // Whether the connection has passed RFC 9001 §6.6's integrity limit
 // and must process no more packets (rfc9001.txt:1823-1827).

@@ -37,6 +37,7 @@ static void wipe_all_but_write_keys(ch_quic_priv *q) {
     ct_wipe(&q->handshake_rx, sizeof q->handshake_rx);
     ct_wipe(&q->handshake_hp_rx, sizeof q->handshake_hp_rx);
     ct_wipe(q->app_rx, sizeof q->app_rx);
+    q->previous_installed = 0;
     ct_wipe(&q->app_hp_rx, sizeof q->app_hp_rx);
     ct_wipe(q->t.rd_secret, sizeof q->t.rd_secret);
     ct_wipe(q->t.wr_secret, sizeof q->t.wr_secret);

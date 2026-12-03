@@ -1,0 +1,13 @@
+invariant: INV-81
+file: src/quic.c
+catches: quic_loop_test
+reason: ch_quic_drop_previous_keys wipes the previous receive set and leaves
+  previous_installed at 1, so the next packet that selects the previous set
+  opens under the zero bytes the wipe wrote. test/quic_loop_previous.h drops
+  the set after a key update and requires a forged packet to be a discard.
+
+--- old
+    ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
+    q->previous_installed = 0;
+--- new
+    ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);

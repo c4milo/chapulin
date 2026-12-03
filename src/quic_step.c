@@ -48,8 +48,8 @@ static void install_handshake_keys(ch_quic_priv *q) {
 // set from it, so that set exists before any packet arrives under it
 // and t.rd_secret afterwards names it, which is the invariant
 // quic_session.h states and ch_quic_key_update depends on.
-// app_rx[CH_QUIC_KEY_PREVIOUS] stays zero until the first
-// ch_quic_key_update.
+// app_rx[CH_QUIC_KEY_PREVIOUS] stays zero, and previous_installed 0,
+// until the first ch_quic_key_update (INV-81).
 static void install_application_keys(ch_quic_priv *q) {
     uint32_t cpu = CH_CFG_CPU(q->t.cfg);
     uint32_t version = q->t.quic_negotiated_version;

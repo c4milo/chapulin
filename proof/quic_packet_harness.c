@@ -228,14 +228,20 @@ static void prove_open(void) {
     fill_nondet((uint8_t *)&h, sizeof h);
     fill_nondet(pkt, sizeof pkt);
 
-    rc = quic_packet_open_application(nondet_u32(), sets, &h, nondet_u8(), pkt, pkt_len, pn_off,
-                                      nondet_u64(), nondet_u64(), &key_set, &pn, &pt_len);
+    uint8_t previous_installed = nondet_u8();
+    __CPROVER_assume(previous_installed <= 1);
+    rc = quic_packet_open_application(nondet_u32(), sets, previous_installed, &h, nondet_u8(), pkt,
+                                      pkt_len, pn_off, nondet_u64(), nondet_u64(), &key_set, &pn,
+                                      &pt_len);
     __CPROVER_assert(rc == CH_OK || rc == CH_QUIC_DISCARD,
                      "quic_packet_open_application: it returns one of the two codes its header "
                      "names");
     if (rc == CH_OK) {
         __CPROVER_assert(key_set <= CH_QUIC_KEY_NEXT,
                          "quic_packet_open_application: it names one of the three sets");
+        __CPROVER_assert(previous_installed == 1 || key_set != CH_QUIC_KEY_PREVIOUS,
+                         "quic_packet_open_application: it opens nothing under an absent "
+                         "previous set (INV-81)");
     }
 }
 

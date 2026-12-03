@@ -1,0 +1,12 @@
+invariant: INV-81
+file: src/quic.c
+catches: quic_loop_test
+reason: ch_quic_key_update moves the current set to the previous slot and
+  leaves previous_installed at 0, so a packet the peer sealed before the
+  update is a discard. RFC 9001 §6.5 has the previous set kept for those.
+  test/quic_loop_previous.h opens one after the update.
+
+--- old
+    q->previous_installed = 1;
+--- new
+    q->previous_installed = 0;

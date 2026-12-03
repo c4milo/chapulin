@@ -1,0 +1,16 @@
+invariant: INV-16
+file: src/quic_packet.c
+catches: test/lint-wide-multiply.sh
+reason: quic_packet_open_application builds its verdict without the
+  volatile read. clang then splits it into a branch on the tag and a
+  second on absent, whether the packet selected a previous set the session
+  does not hold. That set comes from the Key Phase bit and the recovered
+  packet number, which RFC 9001 section 9.5 makes secret
+  (rfc9001.txt:2110-2112, docs/decisions.md 125). Every test passes on it,
+  and lint-wide-multiply reads quic_packet.c over its ceiling.
+
+--- old
+    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);
+    uint32_t accepted = verdict;
+--- new
+    uint32_t accepted = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);

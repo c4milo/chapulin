@@ -412,7 +412,8 @@ int CH_MUST_USE ch_quic_key_update(ch_quic *q);
 uint8_t ch_quic_key_phase(const ch_quic *q);
 
 // Wipes the previous 1-RTT receive key set, after which a packet from the old key phase is
-// a discard rather than an open. The caller calls it when its own PTO-based timer ends the
+// a discard rather than an open, as is one that selects the previous set before the first key
+// update, whatever its tag. The caller calls it when its own PTO-based timer ends the
 // retention period RFC 9001 §6.5 leaves to the endpoint: the keys are here and the timer
 // is there. Requires: q is initialized. It is idempotent, and a call before any key update
 // wipes a set that is already zero. Returns nothing: a wipe has no failure to report.

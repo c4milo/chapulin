@@ -365,6 +365,7 @@ static size_t handshake_messages(void) {
 
 #ifdef CH_PIN_ECDSA
 #include "quic_loop_close.h"
+#include "quic_loop_previous.h"
 #include "quic_loop_raw.h"
 #include "quic_loop_version.h"
 #endif

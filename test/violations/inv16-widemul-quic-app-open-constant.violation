@@ -9,6 +9,6 @@ reason: a 1-RTT packet ch_quic_open opens runs under the probe's bit alone, what
   CH_CPU_CONSTANT_TIME_MULTIPLY to call no file under its own names.
 
 --- old
-        return quic_packet_open_application(CH_CFG_CPU(q->t.cfg), q->app_rx, &q->app_hp_rx,
+            CH_CFG_CPU(q->t.cfg), q->app_rx, q->previous_installed, &q->app_hp_rx, q->key_phase,
 --- new
-        return quic_packet_open_application(CH_CPU_PROBED, q->app_rx, &q->app_hp_rx,
+            CH_CPU_PROBED, q->app_rx, q->previous_installed, &q->app_hp_rx, q->key_phase,

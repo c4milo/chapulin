@@ -360,7 +360,7 @@ static void check_packets(uint16_t suite, uint32_t cpu) {
     uint8_t key_set = 0;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(quic_packet_open_application(cpu, sets, &h, 0, pkt, pkt_len, 1, 0, 0, &key_set, &pn,
+    CHECK(quic_packet_open_application(cpu, sets, 0, &h, 0, pkt, pkt_len, 1, 0, 0, &key_set, &pn,
                                        &pt_len) == CH_OK);
     CHECK(opened_on(suite, cpu));
     CHECK(pn == 5 && pt_len == PAYLOAD && memcmp(pkt + sizeof short_hdr, payload, PAYLOAD) == 0);

@@ -2084,6 +2084,40 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-seal-room-ceiling-ignored`, and `bin/webpki_loop_aes` catches it.
 - See [decisions: Engineering](decisions.md#engineering), entry 253.
 
+### INV-81 — a 1-RTT packet opens under no key set the session does not hold
+
+- **Claim.** On a `TRANSPORT=quic-nonblocking` session, `ch_quic_open`
+  opens no 1-RTT packet under `app_rx[CH_QUIC_KEY_PREVIOUS]` unless
+  `ch_quic_key_update` moved a set there and nothing has wiped it since.
+  Before the first key update, after `ch_quic_drop_previous_keys`, and
+  after a discard of the level, a failure or a close, that slot holds zero
+  bytes. The AEAD takes zero bytes as a key, so anyone can seal a packet
+  under it. A packet that selects the slot then is a discard, counted in
+  `open_failures`, and its body is wiped, whatever its tag says.
+- **Mechanism.** `ch_quic_priv.previous_installed` says whether the slot
+  holds a set. `quic_key_update` writes 1 when it moves the current set
+  there. `quic_drop_previous_keys`, `quic_discard` and `quic_fail.c`'s wipe
+  write 0 after each wipe of the slot. `quic_packet_open_application` takes
+  the flag and builds a mask from it and from the selected set. It runs the
+  AEAD either way, so the time a packet takes shows nothing of which set it
+  selected (RFC 9001 §9.5), and the one branch reads the combined verdict.
+- **Check.** *semgrep-structural*: `inv-81-previous-set-wipe-clears-flag`,
+  `inv-81-previous-set-move-sets-flag` and `inv-81-open-reads-session-flag`.
+  `proof/quic_packet_harness.c` proves that no open under
+  `previous_installed` 0 reports `CH_QUIC_KEY_PREVIOUS`.
+  `bin/quic_loop_test` runs `test/quic_loop_previous.h`: a packet under 32
+  zero key bytes and a zero IV is a discard before any key update, and
+  after an update and a drop, and opens when the flag says 1. A packet the
+  peer sealed before an update opens under the kept set and is a discard
+  once the set is dropped.
+- **Violation.** A PR opens a packet under the absent set,
+  `inv81-quic-previous-absent-opens`. A PR leaves the flag at 1 after a
+  drop, `inv81-quic-previous-installed-never-cleared`. A PR never sets it,
+  so a delayed packet is a discard, `inv81-quic-previous-never-installed`.
+  `bin/quic_loop_test` catches each. A PR wipes the sets on a failure and
+  keeps the flag, `inv81-quic-fail-keeps-previous-flag`, and
+  `test/lint-invariants.sh` catches it.
+
 ### INV-41 — a host object's RSA arithmetic wraps no sum and gives the portable code's answers
 
 - **Claim.** `rsa_mont64.c`, the Montgomery arithmetic on 64-bit words

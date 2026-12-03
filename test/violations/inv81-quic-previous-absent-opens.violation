@@ -1,0 +1,13 @@
+invariant: INV-81
+file: src/quic_packet.c
+catches: quic_loop_test
+reason: a 1-RTT packet that selects the previous receive set opens while the
+  session holds none there. That slot is all zero bytes before the first key
+  update and after ch_quic_drop_previous_keys, and anyone can seal under zero
+  bytes, so a forged packet is accepted. test/quic_loop_previous.h seals one
+  and requires ch_quic_open to discard it.
+
+--- old
+    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);
+--- new
+    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) | ((uint32_t)absent & 0U);

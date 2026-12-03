@@ -10,14 +10,12 @@
 // AES=extern with CH_AES_EXTERN_CONSTANT_TIME (INV-26). Every dispatch
 // reads a key set's suite, which the ServerHello named in the clear.
 //
-// The §9.5 rule, as code. RFC 9001 §9.5 makes the packet number and its
-// encoded length secret in both directions (rfc9001.txt:2110-2112,
-// rfc9001.txt:2114-2116), so every compare that reads one is mask
-// arithmetic: below_mask over two packet numbers, byte_in_use over the
-// packet number length, and ct_memeq over a key set name. No `if` in this
-// file reads a secret and no array index does either. The compares that
-// do branch read values the caller passed and the wire shows: a buffer
-// capacity, a header length, a packet length and the encryption level.
+// The §9.5 rule, as code. RFC 9001 §9.5 makes the packet number and its encoded length secret in
+// both directions (rfc9001.txt:2110-2112, rfc9001.txt:2114-2116), so every compare that reads one
+// is mask arithmetic: below_mask over two packet numbers, byte_in_use over the packet number
+// length, and ct_memeq over a key set name. No `if` in this file reads a secret and no array index
+// does either. The compares that do branch read values the caller passed and the wire shows: a
+// buffer capacity, a header length, a packet length and the encryption level.
 #include "quic_packet.h"
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -78,9 +76,8 @@ static int open_body(uint32_t cpu, const quic_keys *k, const uint8_t nonce[AEAD_
 // (rfc9000.txt:8358-8381).
 #define QUIC_PN_LIMIT (UINT64_C(1) << 62)
 
-// QUIC_KEY_PHASE_BIT sits at bit 2 of byte 0, so one right shift
-// reduces it to 0 or 1 and no compare is needed, which is the form
-// quic_key_set_select's contract asks its caller for.
+// QUIC_KEY_PHASE_BIT sits at bit 2 of byte 0, so one right shift reduces
+// it to 0 or 1 with no compare, as quic_key_set_select's contract asks.
 #define QUIC_KEY_PHASE_SHIFT 2
 _Static_assert(QUIC_KEY_PHASE_BIT == (1U << QUIC_KEY_PHASE_SHIFT),
                "the Key Phase bit and the shift that reduces it must name the same bit");
@@ -109,21 +106,18 @@ static uint32_t byte_in_use(size_t i, size_t pn_len) {
     return ~(borrow - 1U);
 }
 
-// All ones when the two key set names match, and zero otherwise.
-// CLAUDE.md sends every comparison of secret bytes through ct_memeq,
-// and the name a packet selects is secret: it comes from the Key Phase
-// bit and the recovered packet number, which §9.5 covers
-// (rfc9001.txt:2110-2112).
+// All ones when the two key set names match, and zero otherwise, through
+// ct_memeq: the name a packet selects comes from the Key Phase bit and the
+// recovered packet number, which §9.5 makes secret (rfc9001.txt:2110-2112).
 static uint8_t set_in_use(uint8_t name, uint8_t selected) {
     uint32_t same = ct_memeq(&name, &selected, 1);
     return (uint8_t)~(same - 1U);
 }
 
-// Which bits of byte 0 the first mask byte covers: the low four for a
-// long header and the low five for a short one (RFC 9001 §5.4,
-// rfc9001.txt:1164-1170). level is the caller's own value and the wire
-// carries the same fact in byte 0's Header Form bit, so this compare
-// reveals nothing and takes a branch.
+// Which bits of byte 0 the first mask byte covers: the low four for a long
+// header and the low five for a short one (RFC 9001 §5.4,
+// rfc9001.txt:1164-1170). The wire shows level in byte 0's Header Form
+// bit, so this compare reveals nothing and takes a branch.
 static uint8_t first_byte_bits(uint8_t level) {
     if (level == CH_LEVEL_APPLICATION) {
         return QUIC_HP_BITS_SHORT;
@@ -143,11 +137,10 @@ static void mask_pn_field(uint8_t *pkt, size_t pn_off, size_t pn_len,
     }
 }
 
-// From here to quic_keys_select, no entry checks an argument against
-// NULL. Each writes through every pointer it takes before it returns, so
-// a null faults whatever a check said, and cppcheck reads such a check
-// as redundant. The three entries below compare lengths first and return
-// before they write a byte, so they do check.
+// From here to quic_keys_select, no entry checks an argument against NULL.
+// Each writes through every pointer it takes, so a null faults whatever a
+// check said, and cppcheck reads such a check as redundant. The three
+// entries below compare lengths and return before they write, so they do.
 void quic_hp_mask(const quic_hp_key *h, const uint8_t sample[QUIC_HP_SAMPLE_LEN],
                   uint8_t mask[QUIC_HP_MASK_LEN]) {
 #ifdef CH_SUITE_AES_GCM
@@ -283,8 +276,8 @@ void quic_keys_select(const quic_receive_keys sets[CH_QUIC_KEY_SETS], uint8_t se
         out->iv[i] = 0;
     }
     // The loop counter is the index, never selected, so all three sets are read at the same
-    // addresses whichever one wins. A selected value outside the three names leaves out zero, and
-    // zero keys open no packet.
+    // addresses whichever one wins. An unknown name leaves out zero, which is still a key, so
+    // quic_packet_open_application refuses a set the session does not hold (INV-81).
     for (size_t s = 0; s < CH_QUIC_KEY_SETS; s++) {
         uint8_t take = set_in_use((uint8_t)s, selected);
         for (size_t i = 0; i < AEAD_KEY; i++) {
@@ -370,12 +363,11 @@ int quic_packet_seal(uint32_t cpu, quic_keys *k, const quic_hp_key *h, uint8_t l
     return CH_OK;
 }
 
-// The §5.4.2 length check and the three steps §9.5 keeps together,
-// less the AEAD: the mask, the unprotect and the packet number
-// recovery (rfc9001.txt:2110-2112). It writes pn_len and the recovered
-// packet number and returns CH_OK, or leaves both alone and returns
-// CH_QUIC_DISCARD for a packet too short to hold a complete sample
-// (rfc9001.txt:1280-1281).
+// The §5.4.2 length check and the three steps §9.5 keeps together, less
+// the AEAD: the mask, the unprotect and the packet number recovery
+// (rfc9001.txt:2110-2112). It writes pn_len and the packet number and
+// returns CH_OK, or writes neither and returns CH_QUIC_DISCARD for a
+// packet too short to hold a complete sample (rfc9001.txt:1280-1281).
 static int unprotect_header(const quic_hp_key *h, uint8_t *pkt, size_t pkt_len, size_t pn_off,
                             uint8_t level, uint64_t largest_pn, size_t *pn_len, uint64_t *pn) {
     // A minimum length rather than an rbuf read: the ciphertext runs
@@ -395,15 +387,11 @@ static int unprotect_header(const quic_hp_key *h, uint8_t *pkt, size_t pkt_len, 
 }
 
 // Packet protection removal, the third of §9.5's steps: the §5.3 nonce,
-// then open_body in place with the unprotected header as the associated
-// data. body_off is pn_off + pn_len, so the header runs from pkt to
-// body_off and the ciphertext and tag fill the rest of the packet.
-//
-// The caller has run unprotect_header, so pkt_len is at least pn_off +
-// QUIC_PN_MAX_LEN + QUIC_HP_SAMPLE_LEN and pn_len is at most
-// QUIC_PN_MAX_LEN. Those two make pkt_len - body_off at least
-// QUIC_HP_SAMPLE_LEN, which is AEAD_TAG, so the ciphertext length below
-// does not wrap and is zero at the shortest packet the check admits.
+// then open_body in place, the header from pkt to body_off = pn_off +
+// pn_len as the associated data. unprotect_header admitted pkt_len of at
+// least pn_off + QUIC_PN_MAX_LEN + QUIC_HP_SAMPLE_LEN, so pkt_len -
+// body_off is at least QUIC_HP_SAMPLE_LEN, which is AEAD_TAG: the
+// ciphertext length below does not wrap, and is zero at the shortest.
 static int open_payload(uint32_t cpu, const quic_keys *k, uint8_t *pkt, size_t pkt_len,
                         size_t body_off, uint64_t pn, size_t *pt_len) {
     size_t ct_len = pkt_len - body_off - AEAD_TAG;
@@ -445,11 +433,12 @@ int quic_packet_open_handshake(uint32_t cpu, const quic_keys *k, const quic_hp_k
 }
 
 int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_QUIC_KEY_SETS],
-                                 const quic_hp_key *h, uint8_t key_phase, uint8_t *pkt,
-                                 size_t pkt_len, size_t pn_off, uint64_t largest_pn,
-                                 uint64_t current_phase_lowest_pn, uint8_t *key_set, uint64_t *pn,
-                                 size_t *pt_len) {
+                                 uint8_t previous_installed, const quic_hp_key *h,
+                                 uint8_t key_phase, uint8_t *pkt, size_t pkt_len, size_t pn_off,
+                                 uint64_t largest_pn, uint64_t current_phase_lowest_pn,
+                                 uint8_t *key_set, uint64_t *pn, size_t *pt_len) {
     CH_ASSERT(sets != NULL);
+    CH_ASSERT(previous_installed <= 1);
     CH_ASSERT(h != NULL);
     CH_ASSERT(pkt != NULL);
     CH_ASSERT(key_set != NULL);
@@ -462,21 +451,32 @@ int quic_packet_open_application(uint32_t cpu, const quic_receive_keys sets[CH_Q
         return CH_QUIC_DISCARD;
     }
     // §6.5's selection sits between packet number recovery and packet
-    // protection removal. The shift is what reduces the bit to 0 or 1;
-    // a compare here would be the timing side channel §6.5 names
-    // (rfc9001.txt:1745-1748).
+    // protection removal. The shift reduces the bit to 0 or 1; a compare
+    // would be the timing side channel §6.5 names (rfc9001.txt:1745-1748).
     uint8_t packet_key_phase = (uint8_t)((pkt[0] & QUIC_KEY_PHASE_BIT) >> QUIC_KEY_PHASE_SHIFT);
     uint8_t selected =
         quic_key_set_select(key_phase, packet_key_phase, recovered, current_phase_lowest_pn);
+    // All ones when the packet selects a previous set the session does not
+    // hold: all zero bytes, a key anyone can seal under (INV-81). The AEAD
+    // still runs, so its time shows no set (§9.5, rfc9001.txt:2110-2112).
+    uint8_t absent =
+        (uint8_t)(set_in_use(CH_QUIC_KEY_PREVIOUS, selected) & (uint8_t)(previous_installed - 1U));
     quic_keys chosen;
     quic_keys_select(sets, selected, &chosen);
+    size_t body_off = pn_off + pn_len;
     size_t opened_len = 0;
-    int rc = open_payload(cpu, &chosen, pkt, pkt_len, pn_off + pn_len, recovered, &opened_len);
+    int rc = open_payload(cpu, &chosen, pkt, pkt_len, body_off, recovered, &opened_len);
     ct_wipe(&chosen, sizeof chosen);
-    if (rc != CH_OK) {
-        // §5.5's second MUST: a packet that appears to carry a key
-        // update and does not authenticate changes nothing
-        // (rfc9001.txt:1369-1371), so key_set stays unwritten.
+    // One verdict, which the caller sees either way, read back from a volatile so that no
+    // compiler branches on absent apart from rc (docs/decisions.md 125).
+    volatile uint32_t verdict = (uint32_t)(rc == CH_OK) & (((uint32_t)absent & 1U) ^ 1U);
+    uint32_t accepted = verdict;
+    if (accepted == 0) {
+        // §5.5's second MUST: a packet that appears to carry a key update and does not authenticate
+        // changes nothing (rfc9001.txt:1369-1371), so key_set stays unwritten. Every discard wipes
+        // the body, so an open under an absent set leaves no plaintext; the length cannot wrap, as
+        // open_payload states.
+        ct_wipe(pkt + body_off, pkt_len - body_off - AEAD_TAG);
         return CH_QUIC_DISCARD;
     }
     *key_set = selected;

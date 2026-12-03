@@ -338,9 +338,9 @@ static int open_at_level(ch_quic_priv *q, uint8_t level, uint32_t version, uint8
                          uint64_t current_phase_lowest_pn, uint8_t *key_set, uint64_t *pn,
                          size_t *pt_len) {
     if (level == CH_LEVEL_APPLICATION) {
-        return quic_packet_open_application(CH_CFG_CPU(q->t.cfg), q->app_rx, &q->app_hp_rx,
-                                            q->key_phase, pkt, pkt_len, pn_off, largest_pn,
-                                            current_phase_lowest_pn, key_set, pn, pt_len);
+        return quic_packet_open_application(
+            CH_CFG_CPU(q->t.cfg), q->app_rx, q->previous_installed, &q->app_hp_rx, q->key_phase,
+            pkt, pkt_len, pn_off, largest_pn, current_phase_lowest_pn, key_set, pn, pt_len);
     }
     *key_set = CH_QUIC_KEY_CURRENT;
     if (level == CH_LEVEL_HANDSHAKE) {
@@ -411,6 +411,7 @@ int quic_key_update(ch_quic_priv *q) {
     // The moves copy key sets and derive nothing; the one derivation below leaves t.rd_secret
     // naming the new next set again, which is the invariant quic_session.h states.
     q->app_rx[CH_QUIC_KEY_PREVIOUS] = q->app_rx[CH_QUIC_KEY_CURRENT];
+    q->previous_installed = 1;
     q->app_rx[CH_QUIC_KEY_CURRENT] = q->app_rx[CH_QUIC_KEY_NEXT];
     quic_receive_keys_update(CH_CFG_CPU(q->t.cfg), q->t.rd_secret, &q->app_rx[CH_QUIC_KEY_NEXT],
                              version);
@@ -419,6 +420,7 @@ int quic_key_update(ch_quic_priv *q) {
 
 void quic_drop_previous_keys(ch_quic_priv *q) {
     ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
+    q->previous_installed = 0;
 }
 
 int quic_discard(ch_quic_priv *q, uint8_t level) {
@@ -438,6 +440,7 @@ int quic_discard(ch_quic_priv *q, uint8_t level) {
     } else {
         ct_wipe(&q->app_tx, sizeof q->app_tx);
         ct_wipe(q->app_rx, sizeof q->app_rx);
+        q->previous_installed = 0;
         ct_wipe(&q->app_hp_rx, sizeof q->app_hp_rx);
         ct_wipe(&q->app_hp_tx, sizeof q->app_hp_tx);
     }

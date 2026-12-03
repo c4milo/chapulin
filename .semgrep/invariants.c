@@ -249,3 +249,44 @@ void mlk_sample_cbd(mlk_poly *p, const uint8_t seed[32], uint8_t nonce) {
     // ok: inv-71-public-shake-matrix-only
     shake128_init(&s);
 }
+
+// inv-81's three rules over the 1-RTT receive sets.
+void quic_drop_previous_keys(ch_quic_priv *q) {
+    // ok: inv-81-previous-set-wipe-clears-flag
+    ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
+    q->previous_installed = 0;
+}
+
+void quic_drop_previous_keys_forgets(ch_quic_priv *q) {
+    // ruleid: inv-81-previous-set-wipe-clears-flag
+    ct_wipe(&q->app_rx[CH_QUIC_KEY_PREVIOUS], sizeof q->app_rx[CH_QUIC_KEY_PREVIOUS]);
+}
+
+void quic_wipe_all_forgets(ch_quic_priv *q) {
+    // ruleid: inv-81-previous-set-wipe-clears-flag
+    ct_wipe(q->app_rx, sizeof q->app_rx);
+    ct_wipe(&q->app_hp_rx, sizeof q->app_hp_rx);
+}
+
+int quic_key_update(ch_quic_priv *q) {
+    // ok: inv-81-previous-set-move-sets-flag
+    q->app_rx[CH_QUIC_KEY_PREVIOUS] = q->app_rx[CH_QUIC_KEY_CURRENT];
+    q->previous_installed = 1;
+    return 0;
+}
+
+int quic_key_update_forgets(ch_quic_priv *q) {
+    // ruleid: inv-81-previous-set-move-sets-flag
+    q->app_rx[CH_QUIC_KEY_PREVIOUS] = q->app_rx[CH_QUIC_KEY_CURRENT];
+    return 0;
+}
+
+int open_at_level(ch_quic_priv *q, uint8_t *pkt, size_t n, uint8_t *set, uint64_t *pn,
+                  size_t *len) {
+    // ok: inv-81-open-reads-session-flag
+    (void)quic_packet_open_application(0, q->app_rx, q->previous_installed, &q->app_hp_rx, 0, pkt,
+                                       n, 1, 0, 0, set, pn, len);
+    // ruleid: inv-81-open-reads-session-flag
+    return quic_packet_open_application(0, q->app_rx, 1, &q->app_hp_rx, 0, pkt, n, 1, 0, 0, set, pn,
+                                        len);
+}

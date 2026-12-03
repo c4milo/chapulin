@@ -98,7 +98,7 @@ typedef struct ch_quic_priv ch_quic_priv;
 // under it, and q->t.rd_secret afterwards names the next set rather
 // than the current one, which is the invariant quic_session.h states and
 // ch_quic_key_update depends on. app_rx[CH_QUIC_KEY_PREVIOUS] stays
-// zero until the first ch_quic_key_update.
+// zero, and previous_installed 0, until the first ch_quic_key_update.
 //
 // Returns CH_EPROTO, CH_EAUTH, CH_ECAP or CH_EINVAL from the handler
 // the step ran, with the alert in q->hs.alert and, for the four

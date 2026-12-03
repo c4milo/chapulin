@@ -120,7 +120,11 @@ static void check_version_2_pair(void) {
         check_packet(&server, &client, level, CH_QUIC_VERSION_2, 2);
     }
     check_version_1_refused();
+    check_forged_previous_discarded(&client, CH_QUIC_VERSION_2);
+    check_forged_previous_discarded(&server, CH_QUIC_VERSION_2);
+    seal_delayed_packet(&server, CH_QUIC_VERSION_2);
     check_key_updates();
+    check_delayed_previous(&client, CH_QUIC_VERSION_2);
 }
 
 // One packet of the negotiation, as colibri moves it: the sender's CRYPTO
