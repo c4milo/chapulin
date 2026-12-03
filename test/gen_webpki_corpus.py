@@ -99,6 +99,8 @@ SUBJECT = {
     "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Intermediate",
     "int_r2_p256_server_only": "/C=US/O=Corpus/CN=Corpus R2 Server Intermediate",
     "int_r2_p256_constrained_plain": "/C=US/O=Corpus/CN=Corpus R2 Plain Constrained Intermediate",
+    "int_r2_p256_repeated_key_identifier": "/C=US/O=Corpus/CN=Corpus R2 Repeated Key Identifier Intermediate",
+    "int_r2_p256_bad_key_identifier": "/C=US/O=Corpus/CN=Corpus R2 Bad Key Identifier Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -139,6 +141,24 @@ def long_dns_name(index):
     index, a 45-byte label, and example.test."""
     first = f"n{index:02d}".ljust(63, "a")
     return ".".join([first, "b" * 63, "c" * 63, "d" * 45, "example.test"])
+
+
+# The content of four OBJECT IDENTIFIERs: two that no rule of RFC 5280
+# names, 2.5.29.98 and 2.5.29.99, subjectKeyIdentifier, and
+# authorityKeyIdentifier. openssl x509 writes an extension under
+# 2.5.29.99, and rename_extension gives it one of the other three.
+OID_UNKNOWN = bytes([0x55, 0x1D, 0x62])
+OID_PLACEHOLDER = bytes([0x55, 0x1D, 0x63])
+OID_SUBJECT_KEY_IDENTIFIER = bytes([0x55, 0x1D, 0x0E])
+OID_AUTHORITY_KEY_IDENTIFIER = bytes([0x55, 0x1D, 0x23])
+PLACEHOLDER = "2.5.29.99"
+
+
+def repeated_key_identifier_ext(minter):
+    """An intermediate whose second extension under 2.5.29.99 holds the
+    subjectKeyIdentifier that openssl x509 writes for the R2 key."""
+    key_identifier = minter.subject_key_identifier("int_r2_p256").replace(":", "")
+    return intermediate_ext(0, extra=f"{PLACEHOLDER}=ASN1:FORMAT:HEX,OCTETSTRING:{key_identifier}\n")
 
 
 # The subjectAltName of the leaf over CH_WEBPKI_CERT_MAX: the corpus host,
@@ -230,6 +250,32 @@ CERTS = [
      intermediate_ext(0, extra=PLAIN_NAME_CONSTRAINTS), "sha384"),
     ("leaf_r2_constrained_plain", "leaf_p256", "/CN=" + HOST, "int_r2_p256_constrained_plain", leaf_ext(),
      "sha256"),
+    # Four certificates whose extensions RFC 5280 section 4.2 forbids,
+    # which RENAMED makes once every certificate is issued: a leaf with one
+    # unknown extension twice, an intermediate with subjectKeyIdentifier
+    # twice, an intermediate whose subjectKeyIdentifier holds an INTEGER,
+    # a leaf under each intermediate, and the P-384 root whose
+    # authorityKeyIdentifier holds an OCTET STRING (docs/decisions.md 260).
+    ("leaf_r2_repeated_extension", "leaf_p256", "/CN=" + HOST, "int_r2_p256",
+     leaf_ext() + f"2.5.29.98=ASN1:NULL\n{PLACEHOLDER}=ASN1:NULL\n", "sha256"),
+    ("int_r2_p256_repeated_key_identifier", "int_r2_p256", SUBJECT["int_r2_p256_repeated_key_identifier"],
+     "root_p384", repeated_key_identifier_ext, "sha384"),
+    ("leaf_r2_under_repeated_key_identifier", "leaf_p256", "/CN=" + HOST, "int_r2_p256_repeated_key_identifier",
+     leaf_ext(), "sha256"),
+    ("int_r2_p256_bad_key_identifier", "int_r2_p256", SUBJECT["int_r2_p256_bad_key_identifier"], "root_p384",
+     intermediate_ext(0, extra=f"subjectKeyIdentifier=none\n{PLACEHOLDER}=ASN1:INTEGER:1\n"), "sha384"),
+    ("leaf_r2_under_bad_key_identifier", "leaf_p256", "/CN=" + HOST, "int_r2_p256_bad_key_identifier",
+     leaf_ext(), "sha256"),
+    ("root_p384_bad_authority_key_identifier", "root_p384", SUBJECT["root_p384"], None,
+     ROOT_EXT + f"authorityKeyIdentifier=none\n{PLACEHOLDER}=ASN1:FORMAT:HEX,OCTETSTRING:01\n", "sha384"),
+]
+
+# (label, the OBJECT IDENTIFIER content to give its 2.5.29.99 extension).
+RENAMED = [
+    ("leaf_r2_repeated_extension", OID_UNKNOWN),
+    ("int_r2_p256_repeated_key_identifier", OID_SUBJECT_KEY_IDENTIFIER),
+    ("int_r2_p256_bad_key_identifier", OID_SUBJECT_KEY_IDENTIFIER),
+    ("root_p384_bad_authority_key_identifier", OID_AUTHORITY_KEY_IDENTIFIER),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -396,12 +442,32 @@ CHAINS = [
           ["root_p384"], "noncritical_name_constraints",
           "noncritical_name_constraints: the intermediate's nameConstraints is not critical,\n"
           "and the leaf satisfies it. This mode applies none, so it refuses the certificate."),
+    chain("leaf_repeated_extension", ["leaf_r2_repeated_extension", "int_r2_p256"], ["root_p384"],
+          "leaf_repeated_extension",
+          "leaf_repeated_extension: the leaf carries the unknown extension 2.5.29.98 twice,\n"
+          "which RFC 5280 section 4.2 forbids. openssl marks a repeat of the extensions it\n"
+          "decodes alone; this mode refuses a repeat of any extension."),
+    chain("issuer_repeated_key_identifier",
+          ["leaf_r2_under_repeated_key_identifier", "int_r2_p256_repeated_key_identifier"], ["root_p384"],
+          "issuer_repeated_key_identifier",
+          "issuer_repeated_key_identifier: the intermediate carries subjectKeyIdentifier\n"
+          "twice, so neither openssl nor this mode takes it as an issuer."),
+    chain("issuer_bad_key_identifier",
+          ["leaf_r2_under_bad_key_identifier", "int_r2_p256_bad_key_identifier"], ["root_p384"],
+          "issuer_bad_key_identifier",
+          "issuer_bad_key_identifier: the intermediate's subjectKeyIdentifier holds an INTEGER\n"
+          "where RFC 5280 section 4.2.1.2 puts an OCTET STRING."),
+    chain("anchor_bad_authority_key_identifier", R2, ["root_p384_bad_authority_key_identifier" + CARRIES],
+          "anchor_bad_authority_key_identifier",
+          "anchor_bad_authority_key_identifier: the anchor's own authorityKeyIdentifier holds\n"
+          "an OCTET STRING where RFC 5280 section 4.2.1.1 puts a SEQUENCE."),
 ]
 
-# Rows where openssl verify's verdict is not this mode's. Six are
-# docs/webpki.md's table, where openssl accepts what this mode refuses.
-# That section records the other three after the table. leaf_asserts_ca:
-# openssl reads no basicConstraints on a leaf under -purpose sslserver.
+# Rows where openssl verify's verdict is not this mode's. Nine are
+# docs/webpki.md's table, where openssl accepts what this mode refuses; its
+# nameConstraints row covers three rows. That section records the other
+# three after the table. leaf_asserts_ca: openssl reads no
+# basicConstraints on a leaf under -purpose sslserver.
 # not_after_boundary and issuer_not_after_boundary: openssl's
 # X509_cmp_time reports now_seconds equal to notAfter as expired, and RFC
 # 5280 section 4.1.2.5 makes notAfter the last valid instant, which
@@ -410,7 +476,7 @@ EXPECTED_DISAGREEMENTS = {
     "no_subject_alt_name", "key_usage_no_digital_signature", "sha1_signature",
     "rsa_1024_leaf", "critical_name_constraints", "leaf_over_cert_max", "leaf_asserts_ca",
     "not_after_boundary", "issuer_not_after_boundary", "anchor_name_constraints",
-    "noncritical_name_constraints",
+    "noncritical_name_constraints", "leaf_repeated_extension",
 }
 
 CAPTURE_ANCHORS = ["AmazonRootCA1", "SFSRootCAG2", "GTSRootR1", "GTSRootR4", "ISRGRootX2"]
@@ -444,6 +510,8 @@ def mint_all(minter):
         else:
             not_before, not_after = CA_NOT_BEFORE, CA_NOT_AFTER
         minter.issue(label, key, subject, issuer, ext, serial, not_before, not_after, digest)
+    for label, oid in RENAMED:
+        minter.rename_extension(label, OID_PLACEHOLDER, oid)
     corrupt = bytearray(minter.der["leaf_aws"])
     corrupt[-1] ^= 0x01
     minter.der["leaf_aws_corrupt"] = bytes(corrupt)
@@ -584,7 +652,7 @@ def main():
         mint_all(minter)
         roots = ["root_aws_rsa2048", "root_gcs_rsa4096", "root_p384", "impostor_p384", "root_p384_expired",
                  "root_p384_not_ca", "root_p384_no_cert_sign", "root_p384_client_only", "root_p384_path_len_0",
-                 "root_p384_name_constraints"]
+                 "root_p384_name_constraints", "root_p384_bad_authority_key_identifier"]
         anchor_pems = {a: der.pem_certificate(minter.der[a]) for a in roots}
         corpus_rows, corpus_text = build_rows(ossl, tmp, minter.der, CHAINS, "webpki_corpus", anchor_pems)
         check_oracle(corpus_rows)

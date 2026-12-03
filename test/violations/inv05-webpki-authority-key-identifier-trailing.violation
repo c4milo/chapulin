@@ -1,0 +1,18 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: an authorityKeyIdentifier with bytes after its last field decodes,
+  so fields out of order or a field twice pass.
+  test_authority_key_identifier's reordered, key_id_twice and trailing
+  rows object.
+
+--- old
+    if (tag_follows(&v, TAG_AUTHORITY_SERIAL) && !read_authority_serial(&v)) {
+        return 0;
+    }
+    return !v.err && rb_left(&v) == 0;
+--- new
+    if (tag_follows(&v, TAG_AUTHORITY_SERIAL) && !read_authority_serial(&v)) {
+        return 0;
+    }
+    return !v.err;

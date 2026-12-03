@@ -1786,11 +1786,25 @@ launch fast:4 full webpki_san 17 "fill_nondet.0:1025,webpki_match_san.0:17" -DCH
 # reached at its bound. slow:4 covers 3.3 GB, the highest peak seen from
 # these formulas.
 #
+# The decoders of the two key identifiers (part 2) and id_repeats over
+# a table of up to 15 extnIDs of 1 to 16 bytes (part 32) joined the
+# line when the walk began to refuse a repeat of any extension
+# (docs/decisions.md 260). Under run.sh (PROVE_ONLY=webpki_ext
+# PROVE_NO_CACHE=1 /usr/bin/time -v), in an Ubuntu x86-64 container with
+# the pinned cbmc and kissat, beside a differential run: 1426
+# properties, 1157 s, 1.17 GB. An assert that each decoder answers 0,
+# that no entry is equal, and that a table of 15 holds an equal entry
+# fails all four (4 of 1337 with parts 2 and 32 alone, 370 s, 0.42 GB),
+# so each is reached at its bound.
+#
 # webpki_ext_one judges one Extension from any reader and walk state
 # over a list of up to CH_PROOF_ONE_LEN bytes: at 64 bytes 249 s and
 # 1.6 GB; at 96 bytes 900 s and 2.6 GB, and under run.sh 1217
 # properties, 1278 s, 2.4 GB; at 128 bytes no verdict in 31 minutes. So
-# it runs at 96 bytes in the slow tier.
+# it runs at 96 bytes in the slow tier. Since it returns the extnID it
+# read and decodes the key identifiers, under run.sh in the container
+# above: 1354 properties, 1400 s, 1.9 GB, beside webpki_ext_walk for the
+# last 8 minutes.
 #
 # webpki_ext_walk runs webpki_read_extensions whole over up to
 # CH_PROOF_EXT_LEN bytes read from their first byte. From any reader
@@ -1803,7 +1817,10 @@ launch fast:4 full webpki_san 17 "fill_nondet.0:1025,webpki_match_san.0:17" -DCH
 # shortest accepted field of 47 bytes, and returned no verdict at 64
 # bytes in 30 minutes. At 48 bytes an assert of 0 on each arm's success
 # tail fails both (2 of 1220, 2687 s, 7.5 GB), so both tails are
-# reached. So it runs at 48 bytes in the slow tier.
+# reached. So it runs at 48 bytes in the slow tier. Since it keeps the
+# extnIDs it read and decodes the key identifiers, under run.sh in the
+# container above: 1294 properties, 4322 s, 5.2 GB, beside webpki_ext_one
+# for the first 8 minutes. slow:6 covers that peak.
 #
 # webpki_ext_harness.c calls each part only in the lines whose
 # CH_PROOF_PARTS bit names it, and cbmc drops a static function nothing
@@ -1865,9 +1882,9 @@ launch fast full webpki_cert_anchor 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x50
 # array one past CH_WEBPKI_CERT_MAX it proved 1316 properties in 180 s at
 # 4.2 GB. inv05-webpki-leaf-key-reads-extensions fails it.
 launch fast full webpki_cert_key 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow:4 full webpki_ext 18 "fill_nondet.0:65,read_ext_key_usage.0:23,oid_minimal.0:17,ct_memeq.0:9" src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow:4 full webpki_ext 18 "fill_nondet.0:65,read_ext_key_usage.0:23,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:16,repeat_check.0:16,repeat_check.1:16,repeat_check.2:16" src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 launch slow:3 full webpki_ext_one 18 "fill_nondet.0:97,read_ext_key_usage.0:33,oid_minimal.0:17,ct_memeq.0:9" -DCH_PROOF_ONE_LEN=96 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow:5 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0:8,read_ext_key_usage.0:13,oid_minimal.0:17,ct_memeq.0:9" --object-bits 11 -DCH_PROOF_EXT_LEN=48 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0:8,read_ext_key_usage.0:13,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:8" --object-bits 11 -DCH_PROOF_EXT_LEN=48 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The TRUST=webpki chain walk, over a CertificateEntry list of up to
 # CH_PROOF_LIST_LEN bytes and CH_PROOF_ANCHORS anchors of unconstrained
 # bytes, with the five calls it makes stubbed to the contracts their own

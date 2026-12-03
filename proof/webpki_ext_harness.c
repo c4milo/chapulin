@@ -1,12 +1,12 @@
 // Proves: the TRUST=webpki extension walk (webpki_ext.c) is memory-safe
-// and UB-free over any bytes, in five parts, split the way webpki_san
+// and UB-free over any bytes, in six parts, split the way webpki_san
 // splits the subjectAltName walk: a piece that reads one element is
 // proven from any reader state at the real bound, and a loop over such
 // pieces at the bound where its unrolled formula converges. The walk's
 // statics are not replaceable from a harness (docs/proofs.md), so a
 // composition proof unrolls every reader below it, which is what sets
 // its bound. CH_PROOF_PARTS selects the parts by bit: this file's own
-// launch line runs bits 1, 2 and 4, and webpki_ext_one_harness.c and
+// launch line runs bits 1, 2, 4 and 32, and webpki_ext_one_harness.c and
 // webpki_ext_walk_harness.c run bits 8 and 16.
 //
 // Bit 1. read_purpose, one KeyPurposeId of an extendedKeyUsage, from
@@ -22,7 +22,9 @@
 //
 // Bit 2. read_basic_constraints over any extnValue of up to
 // CH_WEBPKI_EXT_TLV_MAX bytes: cA is 0 or 1 and the pathLenConstraint
-// -1 to 32767.
+// -1 to 32767. read_subject_key_identifier and
+// read_authority_key_identifier over any extnValue of up to the same
+// bound answer 0 or 1.
 //
 // Bit 4. read_ext_key_usage whole over any extnValue of up to
 // CH_PROOF_PURPOSES_LEN bytes, for either purpose: found is 0 or 1. With bit 1's
@@ -36,12 +38,13 @@
 // ALERT_BAD_CERTIFICATE or sets ALERT_UNSUPPORTED_CERTIFICATE. An
 // accepted extension leaves err clear and the alert untouched, consumes
 // 7 to CH_WEBPKI_EXT_TLV_MAX bytes, the shortest Extension TLV and the
-// cap, which is why the walk's loop ends, and adds at most one of the
-// four seen bits, never one already set. When it adds the
-// subjectAltName bit, san points inside the bytes it consumed; otherwise
-// san is unchanged. When it adds the basicConstraints bit, is_ca is set
-// for the two issuer arms alone and path_len is -1 or a constraint up to
-// 32767, and -1 on a leaf arm; otherwise both are unchanged.
+// cap, which is why the walk's loop ends, writes an extnID of 1 to 16
+// bytes inside them, and adds at most one of the four seen bits. When the
+// extnID is subjectAltName's, seen holds its bit and san points inside
+// the bytes it consumed; otherwise san is unchanged. When the extnID is
+// basicConstraints', is_ca is set for the two issuer arms alone and
+// path_len is -1 or a constraint up to 32767, and -1 on a leaf arm;
+// otherwise both are unchanged.
 //
 // Bit 16. webpki_read_extensions whole — the [3] wrapper, the SEQUENCE
 // and its length check, the loop and its count cap, the required bits —
@@ -54,6 +57,11 @@
 // in any state, because that formula converges at 48 bytes where the any-state one does not (run.sh
 // records both), and 48 bytes hold the leaf's shortest accepted field, 47 bytes; the issuer's
 // is 34.
+//
+// Bit 32. id_repeats over ANY table of the walk's extnIDs, of fewer than
+// CH_WEBPKI_EXT_COUNT_MAX entries of up to 16 bytes each, and any extnID
+// of up to 16 bytes: it answers 1 exactly when an entry holds the
+// extnID's bytes, which is the rule the walk refuses a repeat by.
 //
 // CONCRETE: real bodies, the real rbuf (buf.c), the real DER readers
 // (x509_der.c) and ct_memeq (ct.c) on the command line.
@@ -69,11 +77,12 @@
 #include "harness.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "webpki_ext.c"
 
 #ifndef CH_PROOF_PARTS
-#define CH_PROOF_PARTS 7
+#define CH_PROOF_PARTS 39
 #endif
 #ifndef CH_PROOF_PURPOSES_LEN
 #define CH_PROOF_PURPOSES_LEN 64
@@ -89,6 +98,8 @@ int nondet_int(void);
 
 // The shortest Extension TLV: 30 05 06 01 <oid> 04 00.
 #define EXTENSION_MIN 7
+// The longest extnID content x509_read_extension admits.
+#define EXTENSION_ID_MAX 16
 // The shortest KeyPurposeId: 06 01 <oid>.
 #define PURPOSE_MIN 3
 
@@ -188,6 +199,24 @@ static void constraints_reader(void) {
     free(constraints);
 }
 
+// The two key identifiers' decoders over any extnValue of up to the cap.
+static void key_identifier_readers(void) {
+    size_t value_len = nondet_size_t();
+    __CPROVER_assume(value_len <= CH_WEBPKI_EXT_TLV_MAX);
+    uint8_t *value = malloc(value_len);
+    __CPROVER_assume(value != NULL);
+    int subject = read_subject_key_identifier(value, value_len);
+    int authority = read_authority_key_identifier(value, value_len);
+    __CPROVER_assert(subject == 0 || subject == 1, "ski: answers 0 or 1");
+    __CPROVER_assert(authority == 0 || authority == 1, "aki: answers 0 or 1");
+    free(value);
+}
+
+// 1 when id's bytes are the n bytes of oid.
+static int id_is(const extension_id *id, const uint8_t *oid, size_t n) {
+    return id->oid_len == n && memcmp(id->oid, oid, n) == 0;
+}
+
 static void one_extension(void) {
     uint8_t list[CH_PROOF_ONE_LEN];
     fill_nondet(list, sizeof list);
@@ -205,8 +234,9 @@ static void one_extension(void) {
     out.san_len = nondet_size_t();
     const webpki_cert prior = out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
+    extension_id id;
 
-    int rc = read_one_extension(&r, arm, &out, &alert);
+    int rc = read_one_extension(&r, arm, &out, &id, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "one extension: CH_OK or CH_EPROTO");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
@@ -218,20 +248,24 @@ static void one_extension(void) {
     size_t consumed = r.off - before;
     __CPROVER_assert(consumed >= EXTENSION_MIN && consumed <= CH_WEBPKI_EXT_TLV_MAX,
                      "one extension: consumes 7 to CH_WEBPKI_EXT_TLV_MAX bytes");
+    __CPROVER_assert(id.oid_len >= 1 && id.oid_len <= EXTENSION_ID_MAX &&
+                         inside(list + before, consumed, id.oid, id.oid_len),
+                     "one extension: the extnID lies inside the consumed bytes");
     uint8_t added = (uint8_t)(out.seen ^ prior.seen);
     __CPROVER_assert((out.seen & prior.seen) == prior.seen, "one extension: seen bits stay set");
     __CPROVER_assert(added == 0 || added == WEBPKI_EXT_KEY_USAGE ||
                          added == WEBPKI_EXT_EXT_KEY_USAGE ||
                          added == WEBPKI_EXT_BASIC_CONSTRAINTS || added == WEBPKI_EXT_SAN,
                      "one extension: adds at most one of the four bits");
-    if (added == WEBPKI_EXT_SAN) {
-        __CPROVER_assert(inside(list + before, consumed, out.san, out.san_len),
+    if (id_is(&id, oid_subject_alt_name, sizeof oid_subject_alt_name)) {
+        __CPROVER_assert((out.seen & WEBPKI_EXT_SAN) != 0 &&
+                             inside(list + before, consumed, out.san, out.san_len),
                          "one extension: san lies inside the consumed bytes");
     } else {
         __CPROVER_assert(out.san == prior.san && out.san_len == prior.san_len,
-                         "one extension: san changes only with its bit");
+                         "one extension: san changes only with its extnID");
     }
-    if (added == WEBPKI_EXT_BASIC_CONSTRAINTS) {
+    if (id_is(&id, oid_basic_constraints, sizeof oid_basic_constraints)) {
         __CPROVER_assert(out.is_ca == is_ca,
                          "one extension: cA is set for the two issuer arms alone");
         __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767,
@@ -239,8 +273,42 @@ static void one_extension(void) {
         __CPROVER_assert(is_ca || out.path_len == -1, "one extension: no constraint on a leaf");
     } else {
         __CPROVER_assert(out.is_ca == prior.is_ca && out.path_len == prior.path_len,
-                         "one extension: is_ca and path_len change only with their bit");
+                         "one extension: is_ca and path_len change only with their extnID");
     }
+}
+
+// A heap object of 1 to EXTENSION_ID_MAX bytes, as an extnID: its length
+// in *len.
+static uint8_t *havoc_id(size_t *len) {
+    *len = nondet_size_t();
+    __CPROVER_assume(*len >= 1 && *len <= EXTENSION_ID_MAX);
+    uint8_t *oid = malloc(*len);
+    __CPROVER_assume(oid != NULL);
+    return oid;
+}
+
+// id_repeats over any table of fewer than CH_WEBPKI_EXT_COUNT_MAX
+// extnIDs, the most the walk holds when it asks, each a heap object of
+// exactly its length, against the harness's own compare of each entry.
+static void repeat_check(void) {
+    extension_ids ids;
+    ids.count = nondet_size_t();
+    __CPROVER_assume(ids.count < CH_WEBPKI_EXT_COUNT_MAX);
+    for (size_t i = 0; i < ids.count; i++) {
+        ids.id[i].oid = havoc_id(&ids.id[i].oid_len);
+    }
+    extension_id id;
+    uint8_t *id_bytes = havoc_id(&id.oid_len);
+    id.oid = id_bytes;
+    int found = 0;
+    for (size_t i = 0; i < ids.count; i++) {
+        found |= id.oid_len == ids.id[i].oid_len && memcmp(id.oid, ids.id[i].oid, id.oid_len) == 0;
+    }
+    __CPROVER_assert(id_repeats(&ids, &id) == found, "repeat: 1 exactly when an entry is equal");
+    for (size_t i = 0; i < ids.count; i++) {
+        free((void *)ids.id[i].oid);
+    }
+    free(id_bytes);
 }
 
 static void whole_walk(void) {
@@ -294,6 +362,7 @@ int main(void) {
 #endif
 #if CH_PROOF_PARTS & 2
     constraints_reader();
+    key_identifier_readers();
 #endif
 #if CH_PROOF_PARTS & 4
     purposes_reader();
@@ -303,6 +372,9 @@ int main(void) {
 #endif
 #if CH_PROOF_PARTS & 16
     whole_walk();
+#endif
+#if CH_PROOF_PARTS & 32
+    repeat_check();
 #endif
     return 0;
 }

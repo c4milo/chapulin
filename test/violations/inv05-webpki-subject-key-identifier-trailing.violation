@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: a subjectKeyIdentifier followed by a byte decodes, so the
+  extnValue no longer holds one OCTET STRING alone.
+  test_subject_key_identifier's trailing row objects.
+
+--- old
+    return x509_read_header(&v, TAG_OCTET_STRING, &len) && len == rb_left(&v);
+--- new
+    return x509_read_header(&v, TAG_OCTET_STRING, &len);

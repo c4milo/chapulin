@@ -93,7 +93,7 @@ typedef struct {
 #define WEBPKI_ARM_CLIENT_ISSUER 3
 
 // Which recognized extensions a certificate carried, as bits in
-// webpki_cert.seen. A duplicate of any of them is refused.
+// webpki_cert.seen. A repeat of any extension is refused.
 #define WEBPKI_EXT_KEY_USAGE 1
 #define WEBPKI_EXT_EXT_KEY_USAGE 2
 #define WEBPKI_EXT_BASIC_CONSTRAINTS 4
@@ -323,11 +323,15 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // bytes each, judges keyUsage, extendedKeyUsage, basicConstraints and
 // subjectAltName by the arm, a WEBPKI_ARM_ value, records them in out->seen,
 // out->is_ca, out->path_len and out->san, and refuses unknown critical
-// extensions and a second copy of any of the four it judges. A second
-// copy of an unknown extension is not refused. An unknown non-critical
-// extension is skipped with its extnValue unread, but its Extension TLV
-// is still read, so a malformed one, or an extnID over the 16 bytes
-// x509_read_extension admits, refuses the certificate.
+// extensions and a second copy of any extension, which RFC 5280 §4.2
+// forbids: two extnIDs of equal bytes. It decodes a subjectKeyIdentifier
+// and an authorityKeyIdentifier by the syntax of RFC 5280 §4.2.1.2 and
+// §4.2.1.1, and refuses one that does not decode. It reads the
+// authorityCertIssuer for its tag and its length alone, and judges
+// neither extension's value. An unknown
+// non-critical extension is skipped with its extnValue unread, but its
+// Extension TLV is still read, so a malformed one, or an extnID over the
+// 16 bytes x509_read_extension admits, refuses the certificate.
 // keyUsage needs the arm's bit and admits others beside it;
 // extendedKeyUsage needs the arm's purpose among its purposes,
 // id-kp-serverAuth in a server's chain and id-kp-clientAuth in a

@@ -51,6 +51,28 @@ def tlv_bytes(data, child):
     return data[start : c_off + c_len]
 
 
+def tlv(tag, content):
+    """One DER TLV: the tag, the definite length in its shortest form, and
+    the content."""
+    count = len(content)
+    if count < 0x80:
+        return bytes([tag, count]) + content
+    size = (count.bit_length() + 7) // 8
+    return bytes([tag, 0x80 | size]) + count.to_bytes(size, "big") + content
+
+
+def certificate_parts(cert):
+    """The TBSCertificate TLV and the signatureAlgorithm TLV of one
+    certificate, whose third field must be the BIT STRING signature."""
+    tag, cert_off, cert_len = read_tlv(cert, 0)
+    if tag != 0x30 or cert_off + cert_len != len(cert):
+        sys.exit("certificate is not one exact-fill SEQUENCE")
+    parts = children(cert, cert_off, cert_len)
+    if [part[0] for part in parts] != [0x30, 0x30, 0x03]:
+        sys.exit("certificate is not TBSCertificate, signatureAlgorithm, signature")
+    return tlv_bytes(cert, parts[0]), tlv_bytes(cert, parts[1])
+
+
 def tbs_fields(cert):
     """The children of TBSCertificate, with the [0] version stripped so
     index 0 is the serial number whatever the version field."""

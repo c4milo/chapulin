@@ -1,6 +1,7 @@
 // Certificate extensions for the web PKI trust mode (TRUST=webpki): the
 // walk over one certificate's extensions [3] field, which judges the
-// four extensions the profile reads and skips or refuses the rest.
+// four extensions the profile reads, decodes the two key identifiers,
+// refuses a repeat of any extension, and skips or refuses the rest.
 // Contract in webpki.h; the profile in docs/webpki.md ("The chain
 // walk", steps 3 and 6c, and "What the mode does not check"). x509.c's
 // parse_extensions is the ca mode's walk over the same grammar. That
@@ -18,9 +19,16 @@
 // DER tags this file reads.
 #define TAG_BOOLEAN 0x01
 #define TAG_INTEGER 0x02
+#define TAG_OCTET_STRING 0x04
 #define TAG_OBJECT_IDENTIFIER 0x06
 #define TAG_SEQUENCE 0x30
 #define TAG_EXTENSIONS 0xa3 // [3] EXPLICIT, constructed
+// The three fields of an AuthorityKeyIdentifier, each IMPLICIT (RFC 5280
+// §4.2.1.1): keyIdentifier [0] and authorityCertSerialNumber [2]
+// primitive, authorityCertIssuer [1] constructed.
+#define TAG_KEY_IDENTIFIER 0x80
+#define TAG_AUTHORITY_ISSUER 0xa1
+#define TAG_AUTHORITY_SERIAL 0x82
 
 // Extension OID contents, arc 2.5.29 (RFC 5280 §4.2.1).
 static const uint8_t oid_key_usage[] = {0x55, 0x1d, 0x0f};
@@ -28,6 +36,8 @@ static const uint8_t oid_subject_alt_name[] = {0x55, 0x1d, 0x11};
 static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
 static const uint8_t oid_name_constraints[] = {0x55, 0x1d, 0x1e};
+static const uint8_t oid_subject_key_identifier[] = {0x55, 0x1d, 0x0e};
+static const uint8_t oid_authority_key_identifier[] = {0x55, 0x1d, 0x23};
 
 // id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12), content octets,
 // and id-kp-clientAuth, 1.3.6.1.5.5.7.3.2, which a client's leaf needs.
@@ -55,6 +65,18 @@ static const uint8_t ca_true[] = {TAG_BOOLEAN, 0x01, 0xff};
 #define LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN)
 #define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
 #define ISSUER_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
+
+// One extnID the walk read: its content, inside the certificate.
+typedef struct {
+    const uint8_t *oid;
+    size_t oid_len;
+} extension_id;
+
+// The extnIDs the walk read so far, in the order of the list.
+typedef struct {
+    extension_id id[CH_WEBPKI_EXT_COUNT_MAX];
+    size_t count;
+} extension_ids;
 
 // Whether an arm reads an issuer: one of the two issuer arms.
 static int arm_is_issuer(int arm) {
@@ -196,6 +218,86 @@ static int read_basic_constraints(const uint8_t *value, size_t value_len, int *c
     return !v.err && rb_left(&v) == 0;
 }
 
+// SubjectKeyIdentifier ::= KeyIdentifier ::= OCTET STRING (RFC 5280
+// §4.2.1.2), filling the extnValue exactly. Returns 1, or 0 on malformed
+// DER.
+static int read_subject_key_identifier(const uint8_t *value, size_t value_len) {
+    rbuf v;
+    rb_init(&v, value, value_len);
+    size_t len = 0;
+    return x509_read_header(&v, TAG_OCTET_STRING, &len) && len == rb_left(&v);
+}
+
+// 1 when the next byte of v is tag.
+static int tag_follows(const rbuf *v, uint8_t tag) {
+    rbuf next = *v;
+    return rb_left(v) > 0 && rb_u8(&next) == tag;
+}
+
+// authorityCertSerialNumber, a CertificateSerialNumber ::= INTEGER of
+// one content byte or more in its shortest form, whatever its sign.
+// Returns 1, or 0 on malformed DER.
+static int read_authority_serial(rbuf *v) {
+    size_t len = 0;
+    if (!x509_read_header(v, TAG_AUTHORITY_SERIAL, &len) || len == 0) {
+        return 0;
+    }
+    const uint8_t *c = rb_bytes(v, len);
+    if (c == NULL) {
+        return 0;
+    }
+    if (len == 1) {
+        return 1;
+    }
+    // X.690 §8.3.2: the first nine bits are not all 0 and not all 1.
+    int next_top_bit = (c[1] & 0x80) != 0;
+    return !(c[0] == 0x00 && !next_top_bit) && !(c[0] == 0xff && next_top_bit);
+}
+
+// AuthorityKeyIdentifier ::= SEQUENCE { keyIdentifier [0] OPTIONAL,
+// authorityCertIssuer [1] GeneralNames OPTIONAL,
+// authorityCertSerialNumber [2] OPTIONAL } (RFC 5280 §4.2.1.1), filling
+// the extnValue exactly, each field at most once and in the order of its
+// tag. The GeneralNames is read for its tag and length alone, as
+// ch_x509_authority_key_identifier_read reads it. Returns 1, or 0 on
+// malformed DER.
+static int read_authority_key_identifier(const uint8_t *value, size_t value_len) {
+    rbuf v;
+    rb_init(&v, value, value_len);
+    size_t seq_len = 0;
+    if (!x509_read_header(&v, TAG_SEQUENCE, &seq_len) || seq_len != rb_left(&v)) {
+        return 0;
+    }
+    if (tag_follows(&v, TAG_KEY_IDENTIFIER) && !x509_skip(&v, TAG_KEY_IDENTIFIER)) {
+        return 0;
+    }
+    size_t issuer_len = 0;
+    if (tag_follows(&v, TAG_AUTHORITY_ISSUER) &&
+        (!x509_read_header(&v, TAG_AUTHORITY_ISSUER, &issuer_len) || issuer_len == 0 ||
+         rb_bytes(&v, issuer_len) == NULL)) {
+        return 0; // RFC 5280 §4.2.1.6: GeneralNames is SIZE (1..MAX)
+    }
+    if (tag_follows(&v, TAG_AUTHORITY_SERIAL) && !read_authority_serial(&v)) {
+        return 0;
+    }
+    return !v.err && rb_left(&v) == 0;
+}
+
+// The two key identifiers, which the walk decodes and does not judge: a
+// value that does not decode refuses the certificate, and any other
+// extension passes. Returns 1, or 0 on malformed DER.
+static int key_identifier_decodes(const x509_extension *ext) {
+    if (bytes_are(ext->oid, ext->oid_len, oid_subject_key_identifier,
+                  sizeof oid_subject_key_identifier)) {
+        return read_subject_key_identifier(ext->value, ext->value_len);
+    }
+    if (bytes_are(ext->oid, ext->oid_len, oid_authority_key_identifier,
+                  sizeof oid_authority_key_identifier)) {
+        return read_authority_key_identifier(ext->value, ext->value_len);
+    }
+    return 1;
+}
+
 // basicConstraints against the arm. The leaf asserts no CA. An issuer
 // marks the extension critical and asserts CA (RFC 5280 §4.2.1.9 makes
 // both a MUST for a CA that signs certificates). A pathLenConstraint
@@ -253,18 +355,25 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int arm, webp
     return CH_OK;
 }
 
-// One Extension TLV of at most CH_WEBPKI_EXT_TLV_MAX bytes.
-static int read_one_extension(rbuf *list, int arm, webpki_cert *out, uint8_t *alert) {
+// One Extension TLV of at most CH_WEBPKI_EXT_TLV_MAX bytes. Writes its
+// extnID to *id, which the walk compares with the ones before it.
+static int read_one_extension(rbuf *list, int arm, webpki_cert *out, extension_id *id,
+                              uint8_t *alert) {
     x509_extension ext;
     if (!x509_read_extension(list, CH_WEBPKI_EXT_TLV_MAX, &ext)) {
         return CH_EPROTO;
     }
+    id->oid = ext.oid;
+    id->oid_len = ext.oid_len;
     if (bytes_are(ext.oid, ext.oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
         // RFC 5280 §4.2.1.10: a CA marks nameConstraints critical, and
         // §6.1.4 (g) applies it whatever its criticality. This walk
         // applies no name constraint, so it refuses the extension in
         // either form (docs/decisions.md 260).
         return off_profile(alert);
+    }
+    if (!key_identifier_decodes(&ext)) {
+        return CH_EPROTO;
     }
     uint8_t bit = extension_bit(&ext);
     if (bit == 0) {
@@ -273,12 +382,18 @@ static int read_one_extension(rbuf *list, int arm, webpki_cert *out, uint8_t *al
         // and the CT poison extension.
         return ext.critical ? off_profile(alert) : CH_OK;
     }
-    if ((out->seen & bit) != 0) {
-        // RFC 5280 §4.2: a certificate MUST NOT carry one extension twice.
-        return off_profile(alert);
-    }
     out->seen |= bit;
     return judge_extension(&ext, bit, arm, out, alert);
+}
+
+// 1 when id equals one of the extnIDs in ids.
+static int id_repeats(const extension_ids *ids, const extension_id *id) {
+    for (size_t i = 0; i < ids->count; i++) {
+        if (bytes_are(id->oid, id->oid_len, ids->id[i].oid, ids->id[i].oid_len)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
@@ -302,16 +417,24 @@ int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
         list_len != rb_left(&list)) {
         return CH_EPROTO; // Extensions is SIZE (1..MAX) and fills its wrapper
     }
-    size_t ext_count = 0;
+    extension_ids ids;
+    ids.count = 0;
     while (rb_left(&list) > 0) {
-        ext_count++;
-        if (ext_count > CH_WEBPKI_EXT_COUNT_MAX) {
+        if (ids.count == CH_WEBPKI_EXT_COUNT_MAX) {
             return CH_EPROTO; // a cap, so the caller's ALERT_BAD_CERTIFICATE (webpki.h)
         }
-        int rc = read_one_extension(&list, arm, out, alert);
+        extension_id id;
+        int rc = read_one_extension(&list, arm, out, &id, alert);
         if (rc != CH_OK) {
             return rc;
         }
+        if (id_repeats(&ids, &id)) {
+            // RFC 5280 §4.2: a certificate MUST NOT include more than one
+            // instance of a particular extension, whichever it is.
+            return off_profile(alert);
+        }
+        ids.id[ids.count] = id;
+        ids.count++;
     }
     uint8_t required = required_bits(arm);
     if ((out->seen & required) != required) {

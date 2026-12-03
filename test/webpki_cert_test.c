@@ -155,6 +155,11 @@ static const refused_row refused_rows[] = {
     {"noncritical_name_constraints",   1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"intermediate_not_ca",            1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_eku_client_only",         1, ALERT_UNSUPPORTED_CERTIFICATE},
+    // RFC 5280 section 4.2: one extension twice, and a key identifier
+    // that does not decode.
+    {"leaf_repeated_extension",        0, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_repeated_key_identifier", 1, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_bad_key_identifier",      1, ALERT_BAD_CERTIFICATE        },
     // A leaf over CH_WEBPKI_CERT_MAX, which pins alone take.
     {"leaf_over_cert_max",             0, ALERT_BAD_CERTIFICATE        },
 };
@@ -240,7 +245,7 @@ static void test_corpus(void) {
         entries += f.count;
     }
     CHECK(refused == REFUSED_ROW_COUNT);
-    CHECK(entries == 99); // every entry of the 42 corpus chains
+    CHECK(entries == 107); // every entry of the 46 corpus chains
 }
 
 static const uint8_t leaf_host[] = "s3.example.test";
