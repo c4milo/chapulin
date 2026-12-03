@@ -110,7 +110,7 @@ static size_t diff_chain_certificates(const webpki_corpus_anchor **with) {
 // anchor's certificate.
 static void diff_chain_anchor_certificates(const diff_chain_case *base) {
     static webpki_corpus_anchor carried[DIFF_CHAIN_ANCHORS];
-    const webpki_corpus_anchor *with[DIFF_CHAIN_CERTIFICATES];
+    const webpki_corpus_anchor *with[DIFF_CHAIN_CERTIFICATES] = {NULL};
     size_t count = diff_chain_certificates(with);
     if (base->anchor_count == 0 || base->anchor_count > DIFF_CHAIN_ANCHORS) {
         return;
