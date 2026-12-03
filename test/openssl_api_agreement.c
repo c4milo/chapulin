@@ -64,6 +64,8 @@ _Static_assert(sizeof(struct layer_crypto_ex_data_st) == sizeof(CRYPTO_EX_DATA) 
 #include <layer_openssl/err.h>
 #undef OPENSSL_SSLERR_H
 #include <layer_openssl/sslerr.h>
+#undef OPENSSL_BIOERR_H
+#include <layer_openssl/bioerr.h>
 #undef OPENSSL_BIO_H
 #include <layer_openssl/bio.h>
 // The layer's BUF_MEM reads under another name in this pass, as its

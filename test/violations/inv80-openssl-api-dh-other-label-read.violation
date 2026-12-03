@@ -6,6 +6,6 @@ reason: A read takes a block of any label as DH parameters. A program that
   mistake.
 
 --- old
-        if (line_is(reader, DH_BEGIN_LINE)) {
+    return strcmp(label, PEM_STRING_DHPARAMS) == 0;
 --- new
-        if (memcmp(reader->line, "-----BEGIN ", 11) == 0) {
+    return strncmp(label, "DH", 2) == 0 || strcmp(label, PEM_STRING_X509) == 0;

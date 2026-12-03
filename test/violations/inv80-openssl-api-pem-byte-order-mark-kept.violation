@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A begin line after a UTF-8 byte order mark is not found, where OpenSSL
+  drops the mark and reads the block.
+
+--- old
+            drop_byte_order_mark(&p);
+--- new
+            (void)drop_byte_order_mark;

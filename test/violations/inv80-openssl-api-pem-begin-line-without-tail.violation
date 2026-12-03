@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A begin line with no five dashes at its end is taken, where OpenSSL's
+  search passes it.
+
+--- old
+        memcmp(p->bytes + len - TEXT_LEN(ARMOUR_TAIL), ARMOUR_TAIL, TEXT_LEN(ARMOUR_TAIL)) != 0) {
+--- new
+        0) {

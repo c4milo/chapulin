@@ -2,8 +2,8 @@
 // an SSL a BIO for each direction, and the layer moves TLS records
 // through them (docs/openssl.md, "Input and output").
 //
-// The layer holds four kinds: a socket, memory, one half of a pair, and a
-// socket that accepts connections. A program writes a kind of its own
+// The layer holds five kinds: a socket, memory, a file to read, one half
+// of a pair, and a socket that accepts connections. A program writes a kind of its own
 // with BIO_meth_new, which is how it puts its own event loop under an
 // SSL. chapulin does no input or output: every byte that enters or
 // leaves the layer goes through one of these.
@@ -13,6 +13,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <openssl/bioerr.h>
 #include <openssl/crypto.h>
 #include <openssl/types.h>
 
@@ -27,6 +28,7 @@ extern "C" {
 #define BIO_TYPE_SOURCE_SINK 0x0400
 #define BIO_TYPE_NONE 0
 #define BIO_TYPE_MEM (1 | BIO_TYPE_SOURCE_SINK)
+#define BIO_TYPE_FILE (2 | BIO_TYPE_SOURCE_SINK)
 #define BIO_TYPE_SOCKET (5 | BIO_TYPE_SOURCE_SINK | BIO_TYPE_DESCRIPTOR)
 #define BIO_TYPE_ACCEPT (13 | BIO_TYPE_SOURCE_SINK | BIO_TYPE_DESCRIPTOR)
 #define BIO_TYPE_BIO (19 | BIO_TYPE_SOURCE_SINK)
@@ -35,6 +37,9 @@ extern "C" {
 
 #define BIO_NOCLOSE 0x00
 #define BIO_CLOSE 0x01
+
+// The mode of a file BIO_s_file opens.
+#define BIO_FP_READ 0x02
 
 // What BIO_ctrl takes as its command.
 #define BIO_CTRL_RESET 1
@@ -53,6 +58,7 @@ extern "C" {
 #define BIO_C_SET_NBIO 102
 #define BIO_C_SET_FD 104
 #define BIO_C_GET_FD 105
+#define BIO_C_SET_FILENAME 108
 #define BIO_C_GET_BUF_MEM_PTR 115
 #define BIO_C_SET_ACCEPT 118
 #define BIO_C_GET_ACCEPT 124
@@ -218,6 +224,15 @@ BIO *BIO_new_mem_buf(const void *buf, int len);
 #define BIO_get_mem_data(b, pp) BIO_ctrl(b, BIO_CTRL_INFO, 0, (char *)(pp))
 #define BIO_get_mem_ptr(b, pp) BIO_ctrl(b, BIO_C_GET_BUF_MEM_PTR, 0, (char *)(pp))
 #define BIO_set_mem_eof_return(b, v) BIO_ctrl(b, BIO_C_SET_BUF_MEM_EOF_RETURN, v, NULL)
+
+// A file the BIO opens to read. BIO_read_filename opens name, and the
+// BIO closes the file when it is freed. A read returns 0 at the file's
+// end. The layer opens a file to read alone: BIO_C_SET_FILENAME refuses
+// a mode that writes. Each returns 1, or 0 with an error queued:
+// BIO_R_NO_SUCH_FILE for a file that does not exist.
+const BIO_METHOD *BIO_s_file(void);
+#define BIO_read_filename(b, name)                                                                 \
+    (int)BIO_ctrl(b, BIO_C_SET_FILENAME, BIO_CLOSE | BIO_FP_READ, (char *)(name))
 
 // Two BIOs joined back to back: bytes written to one are read from the
 // other. Each direction holds writebuf bytes, or 17 KiB for a 0. A

@@ -19,9 +19,9 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
-// The most bytes a read takes before a block's end: DH_TEXT_LEN_MAX in
-// openssl/dh_params.c.
-#define DH_TEXT_LEN_MAX ((size_t)1 << 20)
+// The most bytes a read takes before a block's end: PEM_TEXT_LEN_MAX in
+// openssl/pem_text.h.
+#define DH_TEXT_LEN_MAX ((size_t)1 << 24)
 // The bytes of a fixture this file reads, at most.
 #define DH_FIXTURE_LEN_MAX 4096
 
@@ -192,28 +192,22 @@ static void test_dh_refusals(void) {
     check_dh_refused(DH_BEGIN "MAYC AQcCAQI=\n" DH_END, ERR_LIB_PEM, PEM_R_BAD_BASE64_DECODE);
     check_dh_refused(DH_BEGIN "Proc-Type: 4,ENCRYPTED\n\nMAYCAQcCAQI=\n" DH_END, ERR_LIB_PEM,
                      ERR_R_UNSUPPORTED);
-    // An INTEGER, and an empty text: neither is one SEQUENCE.
+    // An INTEGER is no SEQUENCE, and a block of no data decodes to no byte.
     check_dh_refused(DH_BEGIN "AgEB\n" DH_END, ERR_LIB_PEM, ERR_R_ASN1_LIB);
-    check_dh_refused(DH_BEGIN DH_END, ERR_LIB_PEM, ERR_R_ASN1_LIB);
+    check_dh_refused(DH_BEGIN DH_END, ERR_LIB_PEM, PEM_R_BAD_BASE64_DECODE);
     // The reads take no INTEGER out of the SEQUENCE, so an empty one
     // passes: no call uses the parameters.
     check_dh_taken(DH_BEGIN "MAA=\n" DH_END);
 
-    // 64 lines of 64 characters fill the text, and its zero bytes are no
-    // SEQUENCE. One line more is refused. So is a line of 81 bytes, where
-    // one of 80 is read.
+    // A block with no header takes any count of lines of any length, and
+    // the zero bytes of these are no SEQUENCE.
     static char text[DH_FIXTURE_LEN_MAX * 2];
-    dh_zero_block(text, sizeof text, 64);
-    check_dh_refused(text, ERR_LIB_PEM, ERR_R_ASN1_LIB);
     dh_zero_block(text, sizeof text, 65);
-    check_dh_refused(text, ERR_LIB_PEM, ERR_R_UNSUPPORTED);
-    char line[82] = {0};
-    memset(line, 'A', 80);
+    check_dh_refused(text, ERR_LIB_PEM, ERR_R_ASN1_LIB);
+    char line[402] = {0};
+    memset(line, 'A', 400);
     (void)snprintf(text, sizeof text, DH_BEGIN "%s\n" DH_END, line);
     check_dh_refused(text, ERR_LIB_PEM, ERR_R_ASN1_LIB);
-    line[80] = 'A';
-    (void)snprintf(text, sizeof text, DH_BEGIN "%s\n" DH_END, line);
-    check_dh_refused(text, ERR_LIB_PEM, PEM_R_BAD_BASE64_DECODE);
 
     // X9.42 parameters carry another label, which the layer does not read.
     BIO *bio = dh_fixture_bio("dh_x942_params.pem");
@@ -255,14 +249,14 @@ static void test_dh_text_bound(void) {
         REQUIRE(bio != NULL);
         DH *dh = PEM_read_bio_DHparams(bio, NULL, NULL, NULL);
         CHECK((dh != NULL) == (extra == 0));
-        CHECK(extra == 0 || dh_error_is(ERR_LIB_PEM, PEM_R_BAD_END_LINE));
+        CHECK(extra == 0 || dh_error_is(ERR_LIB_PEM, ERR_R_UNSUPPORTED));
         DH_free(dh);
         BIO_free(bio);
     }
     free(text);
 }
 
-// The one allocation of a read fails: the read returns NULL, frees
+// The first allocation of a read fails: the read returns NULL, frees
 // nothing that x holds, and queues the failure.
 static void test_dh_allocation_failure(void) {
     BIO *first = dh_fixture_bio("dh_params.pem");

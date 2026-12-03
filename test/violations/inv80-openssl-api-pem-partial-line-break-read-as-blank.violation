@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: The line break of a line of 254 bytes ends the header as a blank line,
+  where OpenSSL reads it as a piece of its own and skips it.
+
+--- old
+    if (after_partial) {
+        return 1;
+--- new
+    if (0) {
+        return 1;

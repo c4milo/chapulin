@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: A block under OpenSSL's older label, X509 CERTIFICATE, is passed, where
+  OpenSSL reads it as a certificate.
+
+--- old
+    return strcmp(label, PEM_STRING_X509) == 0 || strcmp(label, PEM_STRING_X509_OLD) == 0;
+--- new
+    return strcmp(label, PEM_STRING_X509) == 0;

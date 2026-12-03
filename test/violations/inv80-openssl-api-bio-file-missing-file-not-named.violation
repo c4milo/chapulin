@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/bio_file.c
+catches: test/openssl-api-check.sh
+reason: A file that does not exist queues ERR_R_SYS_LIB, where OpenSSL queues
+  BIO_R_NO_SUCH_FILE.
+
+--- old
+error == ENOENT ? BIO_R_NO_SUCH_FILE : ERR_R_SYS_LIB
+--- new
+ERR_R_SYS_LIB

@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include <openssl/bioerr.h>
 #include <openssl/pemerr.h>
 #include <openssl/sslerr.h>
 #include <openssl/x509_vfy.h>
@@ -82,6 +83,10 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL, "tls alert no application protocol"  },
 };
 
+static const numbered_text bio_reasons[] = {
+    {BIO_R_NO_SUCH_FILE, "no such file"},
+};
+
 static const numbered_text pem_reasons[] = {
     {PEM_R_BAD_BASE64_DECODE, "bad base64 decode"},
     {PEM_R_BAD_END_LINE,      "bad end line"     },
@@ -109,6 +114,8 @@ const char *errq_reason_text(int lib, int reason) {
         text = find_text(ssl_reasons, sizeof ssl_reasons / sizeof ssl_reasons[0], reason);
     } else if (lib == ERR_LIB_PEM) {
         text = find_text(pem_reasons, sizeof pem_reasons / sizeof pem_reasons[0], reason);
+    } else if (lib == ERR_LIB_BIO) {
+        text = find_text(bio_reasons, sizeof bio_reasons / sizeof bio_reasons[0], reason);
     }
     if (text == NULL) {
         text = find_text(common_reasons, sizeof common_reasons / sizeof common_reasons[0], reason);

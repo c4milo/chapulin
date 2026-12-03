@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: After a header, a data line after a short one is taken, where OpenSSL
+  ends the data at the short line and fails.
+
+--- old
+    if (body->short_seen) {
+--- new
+    if (0) {

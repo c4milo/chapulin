@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A block with header lines, such as a key's under a password, is read as
+  the block wanted, and the program learns of no password.
+
+--- old
+        if (wanted(block->label) && header_len == 0) {
+--- new
+        if (wanted(block->label)) {

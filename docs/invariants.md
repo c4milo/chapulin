@@ -5475,6 +5475,10 @@ last `ROLE=server` stub, as the entry said it would.
     `SSL` whose handshake already started, and a group list on a client;
   - a digest or an HMAC under MD5, SHA-1 or SHA-224, which chapulin
     lacks, and an engine;
+  - a PEM block with header lines, which the layer cannot decrypt, a
+    `TRUSTED CERTIFICATE` block in `PEM_read_bio_X509_AUX`, whose trust
+    settings the layer cannot keep, and a file BIO in a mode that
+    writes;
   - a verification flag beside `X509_V_FLAG_CRL_CHECK`,
     `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and
     `X509_V_FLAG_TRUSTED_FIRST`, `X509_V_FLAG_CRL_CHECK` on a client,
@@ -5543,10 +5547,12 @@ last `ROLE=server` stub, as the entry said it would.
   completes: where the callback answers 0, it fails chapulin's
   session with `ch_fail_out` and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
   `ssl_shutdown.c` read the phase and the shutdown bits before they
-  call chapulin. `openssl/dh_params.c` compares the block's armour
-  lines with constants and hands its base64 and DER to chapulin's
-  readers, and `openssl/include/openssl/macros.h` derives the level
-  from `OPENSSL_API_COMPAT`. `openssl/group_list.c` reads a group list,
+  call chapulin. `openssl/pem_text.c` reads PEM text by OpenSSL 3's
+  line rules and hands each block's base64 to chapulin's
+  `ch_base64_decode`. `openssl/dh_params.c` hands a block's DER to
+  chapulin's `ch_x509_sequence_open`, and
+  `openssl/include/openssl/macros.h` derives the level from
+  `OPENSSL_API_COMPAT`. `openssl/group_list.c` reads a group list,
   and `start_server` gives it to chapulin's `ch_srv_cfg.groups`.
   `openssl/ex_data.c` keeps the registry of indexes and each object's
   pointers, and `SSL_new`, `SSL_free`, `SSL_CTX_new`, `SSL_CTX_free` and
@@ -5571,6 +5577,8 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_text_tests.h` those of a name as text, against the
   texts OpenSSL prints, `test/openssl_api_dh_tests.h` those of DH
   parameters, over blocks that OpenSSL wrote,
+  `test/openssl_api_pem_tests.h` those of PEM text, the file BIO and a
+  certificate read from PEM text,
   `test/openssl_api_groups_tests.h` those of a group list,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
   `test/openssl_api_extension_tests.h` those of a certificate's
@@ -5604,7 +5612,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 200 files
+  program's bytes. Each of the 215 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5636,9 +5644,10 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-renewed-root-dropped`,
   `inv80-openssl-api-self-signed-key-identifier-ignored`,
   `inv80-openssl-api-client-waits-for-roots-again`,
-  `inv80-openssl-api-store-lookup-null-taken` and
+  `inv80-openssl-api-store-lookup-null-taken`,
+  `inv80-openssl-api-pem-header-block-taken` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 199.
+  `test/openssl-api-check.sh` catches 214.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: After a header, a data line of 65 characters is taken, where OpenSSL's
+  decoder fails.
+
+--- old
+    if (len > HEADER_DATA_LINE_LEN) {
+--- new
+    if (len > HEADER_DATA_LINE_LEN + 1) {
