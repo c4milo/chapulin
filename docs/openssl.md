@@ -162,7 +162,8 @@ an error that names the setting.
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
-| `SSL_use_PrivateKey_file`, a key for one connection | Loads it | Returns 0. An identity belongs to a context, and `SSL_check_private_key` answers for the connection's context. |
+| `SSL_use_PrivateKey_file`, a key for one connection | Loads it for the certificate that the connection holds | Loads it for the chain that the context loaded with no key, before the handshake starts. Without that chain it returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED` ("A client that presents a certificate" below). |
+| An ML-DSA-87 identity on a client | Presents it to a server that asks | `SSL_connect` fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin's client presents an ECDSA P-256 or an RSA-PSS certificate. |
 | `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK` and `X509_V_FLAG_CRL_CHECK_ALL` | Makes that flag's checks | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
 | `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
 | A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. |
@@ -213,11 +214,10 @@ of its own, and a program that needs one of them cannot move to the layer today.
 - **A server's choice of identity by callback.** `SSL_CTX_set_tlsext_servername_callback` and
   `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
   choice by name. The ALPN callback is there (decision 258).
-- **A client that presents a certificate.** `SSL_CTX_use_certificate_chain_file` and its
-  key on a client, and `SSL_CTX_set_client_cert_cb`. The core's `TRUST=webpki` client
-  presents a chain (decision 257), and the layer's calls over it are not built. A client of
-  the layer answers a request with an empty Certificate. A server of the layer asks and
-  verifies ("Client certificates" below).
+- **A client's choice of identity by callback.** `SSL_CTX_set_client_cert_cb`. chapulin's
+  client holds its identities before the handshake starts, and chooses one by the scheme
+  that the server's request names (decision 257). A client of the layer presents the
+  identity of its context or of its connection ("Client certificates" below).
 - **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
@@ -263,14 +263,15 @@ with no edit. No script of this tree repeats that run yet.
   TLS_AES_256_GCM_SHA384, and its queries answer. A wrong host name fails, and so does
   `sslmode=require`, which loads no root. OpenSSL 3.6.5's `s_client -starttls postgres`
   verifies the same server, and gets X25519 under PostgreSQL's default `ssl_groups`.
-- **PostgreSQL's SSL suite**, `src/test/ssl`, runs to its end. On 2026-12-02 it ran against
-  the layer of commit 5867c43 with one edit: `001_ssltests.pl`'s block of keys under a
-  password loaded the same certificate's key with no password, because chapulin reads no key
-  under a password. No script of this tree repeats the run yet.
+- **PostgreSQL's SSL suite**, `src/test/ssl`, runs to its end. On 2026-12-03 it ran against
+  the layer with a client's certificate calls (decision 256), with one edit:
+  `001_ssltests.pl`'s block of keys under a password loaded the same certificate's key with
+  no password, because chapulin reads no key under a password. No script of this tree
+  repeats the run yet.
 
   | File | Tests | Pass |
   | --- | --- | --- |
-  | `001_ssltests.pl` | 237 | 88 |
+  | `001_ssltests.pl` | 240 | 93 |
   | `002_scram.pl` | 22 | 8 |
   | `003_sslinfo.pl` | 5 | 3 |
 
@@ -281,11 +282,14 @@ with no edit. No script of this tree repeats that run yet.
     keyUsage and no extendedKeyUsage. chapulin's client takes a server's leaf only with
     digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads "certificate
     verify failed" for each of them.
-  - **A client's certificate.** A client of the layer presents none yet: the core's client
-    presents a chain (decision 257), and the layer's calls over it are not built. libpq
-    loads its key with `SSL_use_PrivateKey_file`, which the layer refuses for one
-    connection. So every case of `cert` authentication fails, the server's checks of a
-    revoked client certificate among them.
+  - **A client's certificate.** libpq presents one now, but each case of `cert`
+    authentication fails first at the suite's server certificate, for the cause above. A
+    run with the layer's own fixtures shows the path. The server ran `cert` authentication
+    with a map of each client's common name. psql connected with an ECDSA P-256 and with an
+    RSA certificate, and `pg_stat_ssl` gave each client's name and serial number. psql with
+    no certificate read "connection requires a valid client certificate", and psql with a
+    key of another certificate read "could not load private key file". No script of this
+    tree repeats that run.
   - **A refusal that a decision states.** `sslmode=require` with no root, which chapulin
     verifies all the same (decision 256). libpq's `sslcrl`, a revocation list on a client
     (decision 262). A ceiling of TLS 1.2. A host name that is an IP address, which chapulin
@@ -311,8 +315,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
 - **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
   client for a certificate. The core's server asks for one and verifies it (decision 257),
   and a server of the layer does so under `SSL_VERIFY_PEER` ("Client certificates" below).
-  The core's client presents one too, and the layer's client calls over it, which libpq and
-  curl need, are not built.
+  The core's client presents one too, and a client of the layer presents the identity that
+  curl loads into its context or that libpq loads into its connection.
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
@@ -514,15 +518,47 @@ X509 *client = SSL_get1_peer_certificate(ssl);
   `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` it resumes none. So each connection of such a client
   verifies the certificate anew, an expiry date included. OpenSSL resumes a session with the
   client's certificate in it and runs no new check.
-- **A client of the layer** presents no certificate yet. It answers a server that asks for
-  one with an empty Certificate (RFC 9846 §4.5.1, decision 257). A server that requires a
-  certificate then ends the handshake with certificate_required, and one that does not
-  connects the client.
+- **A client of the layer** presents a certificate ("A client that presents a certificate"
+  below).
 
-The checks: `test/openssl_api_client_auth_tests.h` holds the settings, the request and the
-ticket rules in one process, and `test/openssl-api.sh` runs
-`test/openssl_api_client_auth_server.c` against `openssl s_client` with a certificate, with
-none, and with one that names no purpose.
+### A client that presents a certificate
+
+A client presents the identity of its context, which curl loads, or an identity of the
+connection, which libpq loads. chapulin's client holds an ECDSA P-256 slot and an RSA-PSS
+slot, and signs with the one whose scheme the server's request names (decision 257). The
+layer fills the slots from the identities that the loaders hold.
+
+```c
+SSL_CTX_use_certificate_chain_file(ctx, "client.crt");
+SSL_CTX_use_PrivateKey_file(ctx, "client.key", SSL_FILETYPE_PEM);
+```
+
+- **The kinds of key.** One ECDSA P-256 identity and one RSA identity, with the loaders of a
+  server's identities. A context that holds an ML-DSA-87 identity fails `SSL_connect` before
+  it sends a byte, with `SSL_R_INVALID_CONFIG`. OpenSSL presents that identity.
+- **A key for one connection.** libpq loads the chain into the context, calls `SSL_new`,
+  and then loads the key with `SSL_use_PrivateKey_file`. The connection then holds an
+  identity of its own: a copy of the context's chain, and that key. The context and its
+  other connections hold no key. The call needs a chain that the context loaded with no
+  key, and a handshake that has not started. Without the chain it returns 0 with
+  `SSL_R_NO_CERTIFICATE_ASSIGNED`, and after the start with
+  `ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED`. A key that is not the chain's leaves the connection as
+  it was. `SSL_check_private_key` and `SSL_get_certificate` answer for the connection's
+  identity.
+- **A server that does not ask** gets no certificate. A client with a chain and no key
+  answers a request with an empty Certificate (RFC 9846 §4.5.1), as OpenSSL's does, and a
+  server that requires a certificate then ends the handshake with certificate_required.
+- **The flight.** chapulin writes the client's last flight in records of at most 512 bytes
+  of plaintext, and hands each one to the layer, which queues it on the connection's
+  output. That output holds the flight of the context's longest chain.
+
+The checks: `test/openssl_api_client_auth_tests.h` holds a server's settings, the request and
+the ticket rules in one process, and `test/openssl_api_client_certificate_tests.h` holds a
+client's identities. `test/openssl-api.sh` runs `test/openssl_api_client_auth_server.c`
+against `openssl s_client` with a certificate, with none, and with one that names no purpose.
+It runs `test/openssl_api_client_certificate_client.c` against `openssl s_server`, which
+requires a certificate: with the ECDSA and the RSA identity of its context, with a key of
+the connection, and with no key.
 
 ## Certificate revocation lists
 
@@ -608,8 +644,9 @@ sign and the bytes (decision 259), so the layer reads no byte of the INTEGER's e
 - **A peer's serial number is above zero.** chapulin's walk refuses a certificate whose serial
   number is zero, is below zero or is longer than 20 bytes (RFC 5280 section 4.1.2.2). So only
   a certificate that no walk judged, a server's own, shows another one.
-- **`SSL_get_certificate`** gives the first certificate of the chain that the context loaded
-  with its key. PostgreSQL's server hashes it for the `tls-server-end-point` channel binding.
+- **`SSL_get_certificate`** gives the first certificate of the connection's identity: the
+  chain that the context loaded with its key, or the identity that `SSL_use_PrivateKey_file`
+  made for the connection. PostgreSQL's server hashes it for the `tls-server-end-point` channel binding.
   A context may hold one chain for each kind of key: ECDSA P-256, RSA and ML-DSA-87. chapulin
   does not report which one a handshake signed with. So the call gives NULL for a context that
   holds chains of two kinds or of three, where OpenSSL gives the one in use. A server that
@@ -839,7 +876,8 @@ What the columns say:
   of the layer is not OpenSSL's. It then builds that release's own demo programs against the
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
   KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
-  client certificate against `openssl s_client` with one and without one.
+  client certificate against `openssl s_client` with one and without one, and a client of
+  the layer that presents one against `openssl s_server`.
 - `check-openssl-api` also links the two archives as a configure script's probes link them,
   and on Linux links `libssl.a` whole into a shared library.
 - `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the

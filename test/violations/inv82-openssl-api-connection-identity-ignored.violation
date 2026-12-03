@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_identity.c
+catches: test/openssl-api-check.sh
+reason: A connection that took its own key presents its context's
+  identity, which holds no key, as libpq's connections would.
+
+--- old
+    return s->identity != NULL ? s->identity : &s->ctx->identity;
+--- new
+    return &s->ctx->identity;

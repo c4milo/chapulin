@@ -1,6 +1,6 @@
 // SSL: one connection's object, its BIOs and its settings. Contract in
 // openssl/ssl.h. No call here runs TLS.
-#include "ssl_types.h"
+#include "ssl_calls.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -8,17 +8,26 @@
 #include "error_queue.h"
 #include "ssl_settings.h"
 
-// Room in an SSL's output beside a server's certificates, in bytes: the
-// other messages of the flight and each record's header and tag. The
-// largest is ML-KEM-1024's ServerHello, 1.7 kB, and an ML-DSA-87
-// CertificateVerify, 4.7 kB.
+// Room in an SSL's output beside the certificates of a flight, in bytes:
+// the other messages of the flight, and the header and tag of the records
+// that carry them. The largest is ML-KEM-1024's ServerHello, 1.7 kB, and
+// an ML-DSA-87 CertificateVerify, 4.7 kB.
 #define SSL_FLIGHT_ROOM 8192
 
-// The output an SSL of ctx needs: one piece of a write, or a server's
-// whole first flight, which chapulin pushes in one call.
+// The plaintext of each record of a client's last flight, in bytes, and
+// the bytes each record adds: a 5-byte header, the inner content type
+// and a 16-byte tag (docs/webpki.md, "A client's own certificate"). A
+// server's records carry up to 16 kB, so this bound covers both roles.
+#define SSL_FLIGHT_RECORD_PT 512
+#define SSL_RECORD_OVERHEAD 22
+
+// The output an SSL of ctx needs: one piece of a write, or a whole flight
+// that carries a chain, which chapulin pushes in one call. A server pushes
+// its first flight, and a client the flight after the server's Finished.
 static size_t output_cap_for(const SSL_CTX *ctx) {
-    size_t chain_len = server_identity_chain_len_max(&ctx->identity);
-    size_t flight = chain_len + chain_len / 64 + SSL_FLIGHT_ROOM;
+    size_t chain_len = own_identity_chain_len_max(&ctx->identity);
+    size_t records = chain_len / SSL_FLIGHT_RECORD_PT;
+    size_t flight = chain_len + records * SSL_RECORD_OVERHEAD + SSL_FLIGHT_ROOM;
     return flight > SSL_OUTPUT_CAP ? flight : SSL_OUTPUT_CAP;
 }
 
@@ -81,6 +90,7 @@ void SSL_free(SSL *ssl) {
         OPENSSL_cleanse(ssl->input, sizeof ssl->input);
         OPENSSL_cleanse(ssl->output, ssl->output_cap);
     }
+    ssl_identity_free(ssl);
     OPENSSL_free(ssl->handshake);
     OPENSSL_free(ssl->peer_room);
     peer_chain_free(ssl->peer);

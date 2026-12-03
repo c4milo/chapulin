@@ -1,5 +1,5 @@
-// Contract in server_identity.h.
-#include "server_identity.h"
+// Contract in own_identity.h.
+#include "own_identity.h"
 
 #include <string.h>
 
@@ -33,7 +33,7 @@ static void chain_take(identity_chain *slot, identity_chain *waiting) {
     waiting->count = 0;
 }
 
-int server_identity_load_chain(server_identity *identity, const char *path) {
+int own_identity_load_chain(own_identity *identity, const char *path) {
     uint8_t *pem = NULL;
     size_t pem_len = 0;
     if (!host_read_file(path, &pem, &pem_len)) {
@@ -65,7 +65,7 @@ int server_identity_load_chain(server_identity *identity, const char *path) {
 // Each of the three decodes the key into storage of its own first: a
 // call that refuses a key zeroes what it wrote, and the identity that
 // the context already holds must stay as it was.
-static int take_ecdsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
+static int take_ecdsa_key(own_identity *identity, uint32_t cpu, const uint8_t *pem,
                           size_t pem_len) {
     uint8_t private_key[sizeof identity->ecdsa_private];
     uint8_t public_key[sizeof identity->ecdsa_public];
@@ -81,8 +81,7 @@ static int take_ecdsa_key(server_identity *identity, uint32_t cpu, const uint8_t
     return taken;
 }
 
-static int take_rsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
-                        size_t pem_len) {
+static int take_rsa_key(own_identity *identity, uint32_t cpu, const uint8_t *pem, size_t pem_len) {
     ch_rsa_priv *key = OPENSSL_malloc(sizeof *key);
     const ch_cert *leaf = &identity->waiting.certificates[0];
     int taken =
@@ -95,7 +94,7 @@ static int take_rsa_key(server_identity *identity, uint32_t cpu, const uint8_t *
     return taken;
 }
 
-static int take_mldsa_key(server_identity *identity, uint32_t cpu, const uint8_t *pem,
+static int take_mldsa_key(own_identity *identity, uint32_t cpu, const uint8_t *pem,
                           size_t pem_len) {
     size_t keys_len = IDENTITY_MLDSA_SECRET_LEN + IDENTITY_MLDSA_PUBLIC_LEN;
     uint8_t *keys = OPENSSL_malloc(keys_len);
@@ -112,7 +111,7 @@ static int take_mldsa_key(server_identity *identity, uint32_t cpu, const uint8_t
     return 1;
 }
 
-int server_identity_load_key(server_identity *identity, const char *path, uint32_t cpu) {
+int own_identity_load_key(own_identity *identity, const char *path, uint32_t cpu) {
     uint8_t *pem = NULL;
     size_t pem_len = 0;
     if (identity->waiting.count == 0) {
@@ -134,12 +133,12 @@ int server_identity_load_key(server_identity *identity, const char *path, uint32
     return taken;
 }
 
-int server_identity_is_set(const server_identity *identity) {
+int own_identity_is_set(const own_identity *identity) {
     return identity->ecdsa_chain.count != 0 || identity->rsa_chain.count != 0 ||
            identity->mldsa_chain.count != 0;
 }
 
-X509 *server_identity_certificate(const server_identity *identity) {
+X509 *own_identity_certificate(const own_identity *identity) {
     const identity_chain *chains[] = {&identity->ecdsa_chain, &identity->rsa_chain,
                                       &identity->mldsa_chain};
     X509 *leaf = NULL;
@@ -166,7 +165,7 @@ static void fill_slot(ch_identity *slot, const identity_chain *chain, const void
     slot->pub_len = public_len;
 }
 
-void server_identity_fill(const server_identity *identity, ch_srv_cfg *srv) {
+void own_identity_fill_server(const own_identity *identity, ch_srv_cfg *srv) {
     fill_slot(&srv->ecdsa_p256, &identity->ecdsa_chain, identity->ecdsa_private,
               sizeof identity->ecdsa_private, identity->ecdsa_public,
               sizeof identity->ecdsa_public);
@@ -186,15 +185,62 @@ static size_t chain_len(const identity_chain *chain) {
     return len;
 }
 
-size_t server_identity_chain_len_max(const server_identity *identity) {
-    size_t longest = chain_len(&identity->ecdsa_chain);
-    size_t rsa = chain_len(&identity->rsa_chain);
-    size_t mldsa = chain_len(&identity->mldsa_chain);
-    longest = rsa > longest ? rsa : longest;
-    return mldsa > longest ? mldsa : longest;
+int own_identity_fill_client(const own_identity *identity, ch_cfg *cfg) {
+    fill_slot(&cfg->client_ecdsa_p256, &identity->ecdsa_chain, identity->ecdsa_private,
+              sizeof identity->ecdsa_private, identity->ecdsa_public,
+              sizeof identity->ecdsa_public);
+    fill_slot(&cfg->client_rsa_pss, &identity->rsa_chain, &identity->rsa_key,
+              sizeof identity->rsa_key, identity->rsa_key.n, identity->rsa_key.n_len);
+    return identity->ecdsa_chain.count != 0 || identity->rsa_chain.count != 0;
 }
 
-void server_identity_free(server_identity *identity) {
+size_t own_identity_chain_len_max(const own_identity *identity) {
+    const identity_chain *chains[] = {&identity->waiting, &identity->ecdsa_chain,
+                                      &identity->rsa_chain, &identity->mldsa_chain};
+    size_t longest = 0;
+    for (size_t i = 0; i < sizeof chains / sizeof chains[0]; i++) {
+        size_t len = chain_len(chains[i]);
+        longest = len > longest ? len : longest;
+    }
+    return longest;
+}
+
+int own_identity_copy_waiting(own_identity *identity, const own_identity *from) {
+    const identity_chain *chain = &from->waiting;
+    if (chain->count == 0) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED,
+                 "the context holds no certificate chain that waits for its key: call "
+                 "SSL_CTX_use_certificate_chain_file first");
+        return 0;
+    }
+    size_t der_len = chain_len(chain);
+    identity_chain copy = {OPENSSL_malloc(der_len),
+                           OPENSSL_malloc(chain->count * sizeof *copy.certificates), NULL, 0};
+    if (copy.der == NULL || copy.certificates == NULL) {
+        chain_free(&copy);
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE, NULL);
+        return 0;
+    }
+    size_t at = 0;
+    for (uint8_t i = 0; i < chain->count; i++) {
+        memcpy(copy.der + at, chain->certificates[i].der, chain->certificates[i].len);
+        copy.certificates[i].der = copy.der + at;
+        copy.certificates[i].len = chain->certificates[i].len;
+        at += chain->certificates[i].len;
+    }
+    (void)X509_up_ref(chain->leaf);
+    copy.leaf = chain->leaf;
+    copy.count = chain->count;
+    chain_free(&identity->waiting);
+    identity->waiting = copy;
+    return 1;
+}
+
+int own_identity_has_mldsa(const own_identity *identity) {
+    return identity->mldsa_chain.count != 0;
+}
+
+void own_identity_free(own_identity *identity) {
     chain_free(&identity->waiting);
     chain_free(&identity->ecdsa_chain);
     chain_free(&identity->rsa_chain);

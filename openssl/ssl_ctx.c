@@ -1,8 +1,8 @@
 // SSL_CTX: the settings connections share. Contract in
 // openssl/ssl_ctx.h. No call here runs TLS: each stores what the program
 // asked, or hands a file to the loaders of trust_roots.h and
-// server_identity.h.
-#include "ssl_types.h"
+// own_identity.h.
+#include "ssl_calls.h"
 
 #include <string.h>
 
@@ -66,7 +66,7 @@ void SSL_CTX_free(SSL_CTX *ctx) {
     CRYPTO_free_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
     trust_roots_free(&ctx->roots);
     sk_X509_NAME_pop_free(ctx->client_ca_names, X509_NAME_free);
-    server_identity_free(&ctx->identity);
+    own_identity_free(&ctx->identity);
     OPENSSL_clear_free(ctx, sizeof *ctx); // the cookie key and the ticket key
 }
 
@@ -193,10 +193,10 @@ int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx) {
 }
 
 int SSL_CTX_use_certificate_chain_file(SSL_CTX *ctx, const char *file) {
-    return changeable(ctx) && server_identity_load_chain(&ctx->identity, file);
+    return changeable(ctx) && own_identity_load_chain(&ctx->identity, file);
 }
 
-static int is_pem(int type) {
+int ssl_filetype_is_pem(int type) {
     if (type != SSL_FILETYPE_PEM) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED, "the layer reads PEM files alone");
         return 0;
@@ -205,23 +205,23 @@ static int is_pem(int type) {
 }
 
 int SSL_CTX_use_certificate_file(SSL_CTX *ctx, const char *file, int type) {
-    return is_pem(type) && SSL_CTX_use_certificate_chain_file(ctx, file);
+    return ssl_filetype_is_pem(type) && SSL_CTX_use_certificate_chain_file(ctx, file);
 }
 
 int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type) {
-    if (!is_pem(type) || !changeable(ctx)) {
+    if (!ssl_filetype_is_pem(type) || !changeable(ctx)) {
         return 0;
     }
     // chapulin computes the key's public half and signs with it once, so
     // the call runs under the timing its sessions run under.
     uint64_t entered = cpu_timing_enter();
-    int loaded = server_identity_load_key(&ctx->identity, file, cpu_statement_value());
+    int loaded = own_identity_load_key(&ctx->identity, file, cpu_statement_value());
     cpu_timing_leave(entered);
     return loaded;
 }
 
 int SSL_CTX_check_private_key(const SSL_CTX *ctx) {
-    if (!server_identity_is_set(&ctx->identity)) {
+    if (!own_identity_is_set(&ctx->identity)) {
         ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED, NULL);
         return 0;
     }

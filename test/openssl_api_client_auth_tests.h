@@ -2,12 +2,12 @@
 // OpenSSL API: SSL_VERIFY_PEER on a server, the list of CA names, and
 // what a verify callback reads (docs/openssl.md, "Client certificates").
 //
-// chapulin's client presents no certificate yet (docs/decisions.md 257),
-// and answers a request with an empty Certificate (RFC 9846 §4.5.1). So no
-// case here completes a handshake with a certificate: each ends at a
-// server that requires one, or completes with no client certificate.
-// test/openssl-api.sh runs OpenSSL's s_client with a certificate against
-// a server of the layer.
+// The clients here hold no certificate, and chapulin's client answers a
+// request with an empty Certificate (RFC 9846 §4.5.1). So each case ends
+// at a server that requires one, or completes with no client certificate.
+// openssl_api_client_certificate_tests.h has the clients that present
+// one, and test/openssl-api.sh runs OpenSSL's s_client with a certificate
+// against a server of the layer.
 #ifndef OPENSSL_API_CLIENT_AUTH_TESTS_H
 #define OPENSSL_API_CLIENT_AUTH_TESTS_H
 

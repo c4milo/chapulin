@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_identity.c
+catches: test/openssl-api-check.sh
+reason: A connection takes a key after its handshake started, when
+  chapulin already holds the identity it was given.
+
+--- old
+    if (ssl->phase != SSL_PHASE_NEW) {
+--- new
+    if (0) {
