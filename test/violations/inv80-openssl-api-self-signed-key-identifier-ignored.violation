@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/self_signed.c
+catches: test/openssl-api-check.sh
+reason: A root whose authorityKeyIdentifier names another key counts as
+  self-signed, so it ends a path without X509_V_FLAG_PARTIAL_CHAIN where
+  OpenSSL refuses the chain. test_store_root objects to
+  store_other_key_root.pem.
+
+--- old
+    if (found->has_subject_key && authority->has_key_identifier &&
+--- new
+    if (0 && found->has_subject_key && authority->has_key_identifier &&

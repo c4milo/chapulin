@@ -52,6 +52,7 @@ STACK_OF(X509_NAME) * SSL_load_client_CA_file(const char *file) {
         return NULL;
     }
     if (!trust_roots_add_file(&roots, file)) {
+        trust_roots_free(&roots); // an array that grew before memory ran out
         return NULL;
     }
     STACK_OF(X509_NAME) *names = sk_X509_NAME_new_null();

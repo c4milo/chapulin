@@ -10,8 +10,8 @@
 # five serial_ files alone, with `refused` revocation_list.pem and the key
 # under a password, with `crls` the six crl_ files alone, with `text` the
 # six text_ files alone, with `dh` the four dh_ files alone, with
-# `extensions` the nine ext_ files alone, and with `renewed` the four
-# renewed_ files alone.
+# `extensions` the nine ext_ files alone, with `renewed` the four
+# renewed_ files alone, and with `store` the thirteen store_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -125,6 +125,39 @@
 #   renewed_chain.pem a P-256 leaf for layer.example.test and localhost
 #                   under that root
 #   renewed_key.pem its key
+#   store_chain.pem a P-256 leaf for layer.example.test and localhost, then
+#                   the intermediate CA that signed it, under the store root
+#   store_key.pem   the leaf's key
+#   store_intermediate.pem the intermediate CA alone, with no
+#                   authorityKeyIdentifier: its issuer is not its subject,
+#                   so OpenSSL does not call it self-signed
+#   store_root.pem  the store root, P-256: its authorityKeyIdentifier names
+#                   its own key, so OpenSSL calls it self-signed
+#   store_no_authority_root.pem the same subject and key with no
+#                   authorityKeyIdentifier: self-signed
+#   store_full_authority_root.pem the same subject and key, whose
+#                   authorityKeyIdentifier names its key, its issuer and its
+#                   serial number: self-signed
+#   store_other_serial_root.pem the same, with another serial number than
+#                   the one its authorityKeyIdentifier names: not self-signed
+#   store_other_issuer_root.pem the same subject and key, whose
+#                   authorityKeyIdentifier names another issuer: not
+#                   self-signed
+#   store_other_key_root.pem the same subject and key, whose
+#                   authorityKeyIdentifier names another key: not
+#                   self-signed
+#   store_rsa_signed_root.pem the same subject and key with no
+#                   authorityKeyIdentifier, signed under RSA, which does not
+#                   name the type of its P-256 key: not self-signed
+#   store_twice_root.pem store_root.pem with its subjectKeyIdentifier twice,
+#                   which OpenSSL never takes as an issuer. Its signature
+#                   does not verify, and no test verifies it
+#   store_bad_key_id_root.pem the store root with a subjectKeyIdentifier
+#                   that holds an INTEGER and no authorityKeyIdentifier,
+#                   which OpenSSL never takes as an issuer. Its signature
+#                   does not verify
+#   store_bad_authority_root.pem the same with an authorityKeyIdentifier
+#                   that holds an OCTET STRING and no subjectKeyIdentifier
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -226,6 +259,102 @@ make_renewed() {
         -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -out renewed_chain.pem
     cat renewed_expired.pem renewed_root.pem > renewed_roots.pem
     rm -f renewed_root.pem renewed_root.key renewed_root.srl leaf.csr leaf.cnf
+}
+
+# The roots of test/openssl_api_store_tests.h. Each one but the
+# intermediate names the store root's subject and holds its key, so the
+# intermediate's signature verifies under each, and they differ in what
+# OpenSSL reads to call a certificate self-signed (openssl/self_signed.h).
+make_store_root() { # $1: root file, $2: issuer file, $3: issuer key, $4: serial, $5: authority
+    printf '%s\n' "basicConstraints=critical,CA:TRUE" "keyUsage=critical,keyCertSign,cRLSign" \
+        "subjectKeyIdentifier=hash" "authorityKeyIdentifier=$5" > store.cnf
+    "$OPENSSL" x509 -req -in store_root.csr -CA "$2" -CAkey "$3" -set_serial "$4" -days "$DAYS" \
+        -sha256 -extfile store.cnf -out "$1"
+}
+
+# A store root whose extension 2.5.29.99 the edit renames 2.5.29.$2, with
+# $2 in hexadecimal. 2.5.29.99 has three bytes of content, as each
+# identifier of 2.5.29 under 128 has, so the edit keeps every length.
+# $1: the root file, $3: that extension, then more extensions.
+make_store_edited() {
+    local out=$1 last=$2
+    shift 2
+    local extensions=(-addext "basicConstraints=critical,CA:TRUE"
+        -addext "keyUsage=critical,keyCertSign,cRLSign")
+    for extension in "$@"; do
+        extensions+=(-addext "$extension")
+    done
+    "$OPENSSL" req -x509 -new -key store_root.key -sha256 -days "$DAYS" \
+        -subj "/O=chapulin test/CN=OpenSSL API store root" -set_serial 7 "${extensions[@]}" \
+        -out store_edited.pem
+    "$OPENSSL" x509 -in store_edited.pem -outform DER | python3 -c '
+import base64, sys, textwrap
+der = sys.stdin.buffer.read()
+new = b"\x06\x03\x55\x1d" + bytes.fromhex(sys.argv[1])
+assert der.count(b"\x06\x03\x55\x1d\x63") == 1
+text = base64.b64encode(der.replace(b"\x06\x03\x55\x1d\x63", new)).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' "$last" > "$out"
+}
+
+make_store() {
+    local subject="/O=chapulin test/CN=OpenSSL API store root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out store_root.key
+    "$OPENSSL" req -x509 -new -key store_root.key -sha256 -days "$DAYS" -subj "$subject" \
+        -set_serial 7 -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" -out store_root.pem
+    "$OPENSSL" req -x509 -new -key store_root.key -sha256 -days "$DAYS" -subj "$subject" \
+        -set_serial 7 -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" -addext "authorityKeyIdentifier=none" \
+        -out store_no_authority_root.pem
+    "$OPENSSL" req -new -key store_root.key -subj "$subject" -out store_root.csr
+    make_store_root store_full_authority_root.pem store_root.pem store_root.key 7 \
+        "keyid:always,issuer:always"
+    make_store_root store_other_serial_root.pem store_root.pem store_root.key 11 \
+        "keyid:always,issuer:always"
+    # An issuer of the root's subject and key whose own issuer is another name.
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out store_other.key
+    "$OPENSSL" req -x509 -new -key store_other.key -sha256 -days "$DAYS" \
+        -subj "/O=chapulin test/CN=OpenSSL API store other" -out store_other.pem
+    make_store_root store_issued.pem store_other.pem store_other.key 12 "keyid"
+    make_store_root store_other_issuer_root.pem store_issued.pem store_root.key 12 \
+        "keyid:always,issuer:always"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out store_twin.key
+    "$OPENSSL" req -x509 -new -key store_twin.key -sha256 -days "$DAYS" -subj "$subject" \
+        -out store_twin.pem
+    make_store_root store_other_key_root.pem store_twin.pem store_twin.key 13 "keyid:always"
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out store_rsa.key
+    "$OPENSSL" req -x509 -new -key store_rsa.key -sha256 -days "$DAYS" -subj "$subject" \
+        -out store_rsa.pem
+    make_store_root store_rsa_signed_root.pem store_rsa.pem store_rsa.key 14 "none"
+    local key_id
+    key_id=$("$OPENSSL" x509 -in store_root.pem -noout -ext subjectKeyIdentifier | tail -n 1 |
+        tr -d ' :')
+    make_store_edited store_twice_root.pem 0e "2.5.29.99=ASN1:FORMAT:HEX,OCTETSTRING:$key_id"
+    make_store_edited store_bad_key_id_root.pem 0e "2.5.29.99=DER:02:01:05" \
+        "subjectKeyIdentifier=none" "authorityKeyIdentifier=none"
+    make_store_edited store_bad_authority_root.pem 23 "2.5.29.99=DER:04:01:05" \
+        "subjectKeyIdentifier=none" "authorityKeyIdentifier=none"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out store_intermediate.key
+    "$OPENSSL" req -new -key store_intermediate.key \
+        -subj "/O=chapulin test/CN=OpenSSL API store intermediate" -out store_intermediate.csr
+    printf '%s\n' "basicConstraints=critical,CA:TRUE" "keyUsage=critical,keyCertSign,cRLSign" \
+        "subjectKeyIdentifier=hash" "authorityKeyIdentifier=none" > store.cnf
+    "$OPENSSL" x509 -req -in store_intermediate.csr -CA store_root.pem -CAkey store_root.key \
+        -set_serial 8 -days "$DAYS" -sha256 -extfile store.cnf -out store_intermediate.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out store_key.pem
+    "$OPENSSL" req -new -key store_key.pem -subj "/CN=layer.example.test" -out leaf.csr
+    printf '%s\n' "subjectAltName=DNS:layer.example.test,DNS:localhost" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA store_intermediate.pem -CAkey store_intermediate.key \
+        -set_serial 9 -days "$DAYS" -sha256 -extfile leaf.cnf -out store_leaf.pem
+    cat store_leaf.pem store_intermediate.pem > store_chain.pem
+    rm -f store_root.key store_root.csr store.cnf store_other.key store_other.pem \
+        store_issued.pem store_twin.key store_twin.pem store_rsa.key store_rsa.pem \
+        store_edited.pem store_intermediate.key store_intermediate.csr store_leaf.pem leaf.csr \
+        leaf.cnf
 }
 
 # The leaves test/openssl_api_serial_tests.h reads serial numbers from.
@@ -406,6 +535,10 @@ if [ "${1:-}" = renewed ]; then
     make_renewed
     exit 0
 fi
+if [ "${1:-}" = store ]; then
+    make_store
+    exit 0
+fi
 if [ "${1:-}" = serials ]; then
     make_serials
     exit 0
@@ -446,5 +579,6 @@ make_text
 make_dh
 make_extensions
 make_renewed
+make_store
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

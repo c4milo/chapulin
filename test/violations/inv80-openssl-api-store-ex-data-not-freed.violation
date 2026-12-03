@@ -1,9 +1,10 @@
 invariant: INV-80
-file: openssl/ssl_ctx.c
+file: openssl/x509_store.c
 catches: test/openssl-api-check.sh
-reason: SSL_CTX_free runs no free_func of the X509_STORE class and leaks the
-  array of the store's pointers.
+reason: X509_STORE_free runs no free_func of the X509_STORE class and leaks
+  the array of the store's pointers.
 
 --- old
-    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
+    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_X509_STORE, xs, &xs->ex_data);
 --- new
+

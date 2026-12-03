@@ -33,12 +33,15 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
         return NULL;
     }
     SSL_CTX *ctx = OPENSSL_zalloc(sizeof *ctx);
-    if (ctx == NULL) {
+    X509_STORE *store = X509_STORE_new();
+    if (ctx == NULL || store == NULL) {
+        OPENSSL_free(ctx);
+        X509_STORE_free(store);
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
     }
     atomic_init(&ctx->references, 1);
-    ctx->store.ctx = ctx;
+    ctx->store = store;
     ctx->role = meth->role;
     ctx->mode = SSL_MODE_AUTO_RETRY;
     ctx->verify_mode = SSL_VERIFY_NONE;
@@ -50,7 +53,6 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
     host_random(NULL, ctx->ticket_key, sizeof ctx->ticket_key);
     // Last, so each callback of the program's indexes reads a whole object.
     (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
-    (void)CRYPTO_new_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
     return ctx;
 }
 
@@ -62,9 +64,8 @@ void SSL_CTX_free(SSL_CTX *ctx) {
     if (ctx == NULL || atomic_fetch_sub(&ctx->references, 1) > 1) {
         return;
     }
-    CRYPTO_free_ex_data(CRYPTO_EX_INDEX_X509_STORE, &ctx->store, &ctx->store.ex_data);
     CRYPTO_free_ex_data(CRYPTO_EX_INDEX_SSL_CTX, ctx, &ctx->ex_data);
-    trust_roots_free(&ctx->roots);
+    X509_STORE_free(ctx->store);
     sk_X509_NAME_pop_free(ctx->client_ca_names, X509_NAME_free);
     own_identity_free(&ctx->identity);
     OPENSSL_clear_free(ctx, sizeof *ctx); // the cookie key and the ticket key
@@ -183,39 +184,45 @@ void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len) {
     (void)len;
 }
 
-// 1 while the program may still change the roots and the identities. A
-// context that made an SSL refuses, with an error queued: the sessions
-// of that SSL point into both.
+// 1 while the program may still change the identities. A context that
+// made an SSL refuses, with an error queued: the sessions of that SSL
+// point into them.
 static int changeable(const SSL_CTX *ctx) {
     if (atomic_load(&ctx->in_use)) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
-                 "the context made an SSL: load roots and identities before SSL_new");
+                 "the context made an SSL: load identities before SSL_new");
         return 0;
     }
     return 1;
 }
 
+// The context's store, or NULL with an error queued after
+// SSL_CTX_set_cert_store took NULL.
+static X509_STORE *roots_store(const SSL_CTX *ctx) {
+    if (ctx->store == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "the context holds no store");
+    }
+    return ctx->store;
+}
+
 int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile) {
-    return changeable(ctx) && trust_roots_add_file(&ctx->roots, CAfile);
+    X509_STORE *store = roots_store(ctx);
+    return store != NULL && X509_STORE_load_file(store, CAfile);
 }
 
 int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath) {
-    return changeable(ctx) && trust_roots_add_directory(&ctx->roots, CApath);
+    X509_STORE *store = roots_store(ctx);
+    return store != NULL && X509_STORE_load_path(store, CApath);
 }
 
 int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath) {
-    if (CAfile == NULL && CApath == NULL) {
-        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "no file and no directory of roots");
-        return 0;
-    }
-    if (CAfile != NULL && !SSL_CTX_load_verify_file(ctx, CAfile)) {
-        return 0;
-    }
-    return CApath == NULL || SSL_CTX_load_verify_dir(ctx, CApath);
+    X509_STORE *store = roots_store(ctx);
+    return store != NULL && X509_STORE_load_locations(store, CAfile, CApath);
 }
 
 int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx) {
-    return changeable(ctx) && trust_roots_add_defaults(&ctx->roots);
+    X509_STORE *store = roots_store(ctx);
+    return store != NULL && X509_STORE_set_default_paths(store);
 }
 
 int SSL_CTX_use_certificate_chain_file(SSL_CTX *ctx, const char *file) {

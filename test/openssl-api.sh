@@ -39,6 +39,10 @@
 #      context as curl does, or into the connection as libpq does. With
 #      no key it presents none, and s_server refuses it
 #      (docs/decisions.md 254).
+#   9. A store's roots. The openssl binary verifies store_chain.pem under
+#      each root of test/openssl_api_store_tests.h's table, with and
+#      without -partial_chain, and must take it where the table says the
+#      layer takes it (docs/decisions.md 260).
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -511,6 +515,34 @@ ip_address_refused() {
     echo "ok   API $line: sslecho's client, which names an IP address, is refused"
 }
 
+# Step 9: OpenSSL's verdict on each root of the layer's store tests, with
+# and without -partial_chain. $1: the root file, $2: its kind in the
+# table: 2 for a self-signed root, 1 for one that ends a path under
+# -partial_chain alone, and 0 for one that ends none.
+store_root_against_openssl() {
+    local leaf=$DIR/store_leaf.pem plain=0 partial=0
+    "$OPENSSL" verify -CAfile "$FIXTURES/$1" -untrusted "$FIXTURES/store_intermediate.pem" \
+        "$leaf" > "$DIR/store.out" 2>&1 && plain=1
+    "$OPENSSL" verify -partial_chain -CAfile "$FIXTURES/$1" \
+        -untrusted "$FIXTURES/store_intermediate.pem" "$leaf" > "$DIR/store.out" 2>&1 && partial=1
+    [ "$plain" = "$(($2 == 2))" ] ||
+        fail "openssl verify gives $1 $plain, and the layer's table gives it kind $2"
+    [ "$partial" = "$(($2 != 0))" ] ||
+        fail "openssl verify -partial_chain gives $1 $partial, and the layer's table kind $2"
+}
+
+store_roots_against_openssl() {
+    local count=0 root kind
+    "$OPENSSL" x509 -in "$FIXTURES/store_chain.pem" -out "$DIR/store_leaf.pem"
+    while read -r root kind; do
+        store_root_against_openssl "$root" "$kind"
+        count=$((count + 1))
+    done < <(sed -n 's/^    {"\(store_[a-z_]*\.pem\)", \([012]\)},$/\1 \2/p' \
+        test/openssl_api_store_tests.h)
+    [ "$count" -ge 11 ] || fail "read $count roots from test/openssl_api_store_tests.h"
+    echo "ok   openssl verify agrees with the layer's table of $count roots"
+}
+
 (cd test/goecho && go build -o "$DIR/goecho" .)
 for line in 3 4; do
     fetch_release "$line"
@@ -530,4 +562,5 @@ for line in 3 4; do
 done
 client_against_server 3 4
 client_against_server 4 3
+store_roots_against_openssl
 echo "openssl-api: both lines of the API agree with OpenSSL, build its demos and pass interop"

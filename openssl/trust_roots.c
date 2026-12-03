@@ -11,6 +11,7 @@
 
 #include "error_queue.h"
 #include "host_system.h"
+#include "self_signed.h"
 
 // The longest path of a file in a directory of roots, in bytes.
 #define ROOT_PATH_LEN_MAX 4096
@@ -64,18 +65,33 @@ static int holds(const trust_roots *roots, const ch_trust_anchor *anchor) {
     return 0;
 }
 
-// Appends the decoded anchors that roots does not hold yet. Returns 0
-// when the array cannot grow.
-static int append(trust_roots *roots, const ch_trust_anchor *decoded, size_t decoded_count) {
-    ch_trust_anchor *grown =
-        OPENSSL_realloc(roots->anchors, (roots->count + decoded_count) * sizeof *grown);
+// Grows *array, which holds count anchors, to hold more beside them.
+// Returns 0, with *array as it was, when memory runs out.
+static int grow(ch_trust_anchor **array, size_t count, size_t more) {
+    ch_trust_anchor *grown = OPENSSL_realloc(*array, (count + more) * sizeof *grown);
     if (grown == NULL) {
         return 0;
     }
-    roots->anchors = grown;
+    *array = grown;
+    return 1;
+}
+
+// Appends the decoded anchors that roots does not hold yet, and each one
+// that OpenSSL calls self-signed to the second array too. Returns 0 when
+// an array cannot grow. Each array then keeps its anchors, and is longer
+// than they need.
+static int append(trust_roots *roots, const ch_trust_anchor *decoded, size_t decoded_count) {
+    if (!grow(&roots->anchors, roots->count, decoded_count) ||
+        !grow(&roots->self_signed, roots->self_signed_count, decoded_count)) {
+        return 0;
+    }
     for (size_t i = 0; i < decoded_count; i++) {
-        if (!holds(roots, &decoded[i])) {
-            roots->anchors[roots->count++] = decoded[i];
+        if (holds(roots, &decoded[i])) {
+            continue;
+        }
+        roots->anchors[roots->count++] = decoded[i];
+        if (self_signed(decoded[i].certificate, decoded[i].certificate_len)) {
+            roots->self_signed[roots->self_signed_count++] = decoded[i];
         }
     }
     return 1;
@@ -163,6 +179,20 @@ int trust_roots_add_file(trust_roots *roots, const char *path) {
     return added;
 }
 
+int trust_roots_add_crl_file(trust_roots *roots, const char *path) {
+    uint8_t *pem = NULL;
+    size_t pem_len = 0;
+    if (!host_read_file(path, &pem, &pem_len)) {
+        return 0;
+    }
+    int added = add_crl_pem(roots, pem, pem_len);
+    OPENSSL_free(pem);
+    if (!added) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the file is not a PEM file of revocation lists");
+    }
+    return added;
+}
+
 // Adds the file name of directory path when it is a regular file that
 // decodes. Returns 1 when it added the file.
 static int add_directory_entry(trust_roots *roots, const char *path, const char *name) {
@@ -230,10 +260,13 @@ void trust_roots_free(trust_roots *roots) {
         block = next;
     }
     OPENSSL_free(roots->anchors);
+    OPENSSL_free(roots->self_signed);
     OPENSSL_free(roots->crls);
     roots->anchors = NULL;
+    roots->self_signed = NULL;
     roots->blocks = NULL;
     roots->count = 0;
+    roots->self_signed_count = 0;
     roots->crls = NULL;
     roots->crl_count = 0;
 }

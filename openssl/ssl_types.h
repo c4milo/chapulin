@@ -63,18 +63,33 @@ struct ssl_method_st {
     int role; // SSL_ROLE_UNSET for TLS_method
 };
 
-// A context's store (openssl/x509_vfy.h): a name for the context's roots,
-// which holds no root of its own.
+// The file lookup of a store (openssl/x509_vfy.h): the store that
+// X509_load_crl_file adds lists to.
+struct x509_lookup_st {
+    X509_STORE *store;
+};
+
+// A store (openssl/x509_vfy.h): roots and certificate revocation lists,
+// which contexts and sessions hold by reference.
 struct x509_store_st {
-    SSL_CTX *ctx;
-    CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
+    atomic_int references;
+    // 1 once a session read the roots and the lists. From then on the
+    // calls that change either refuse, because sessions point into them.
+    atomic_int in_use;
+    trust_roots roots;
+    // The flags X509_STORE_set_flags set. refused is 1 once it refused a
+    // flag: no connection that reads the store then starts.
+    unsigned long flags;
+    int refused;
+    X509_LOOKUP file_lookup; // what X509_STORE_add_lookup gives for X509_LOOKUP_file
+    CRYPTO_EX_DATA ex_data;  // a program's own pointers (openssl/crypto.h)
 };
 
 struct ssl_ctx_st {
     atomic_int references;
     CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
-    // 1 once SSL_new read the roots and the identities. From then on the
-    // calls that change either refuse, because sessions point into them.
+    // 1 once SSL_new read the identities. From then on the calls that
+    // change them refuse, because sessions point into them.
     atomic_int in_use;
     int role;
     uint64_t options;
@@ -94,15 +109,10 @@ struct ssl_ctx_st {
     void *alpn_select_arg;
     suite_list suites;
     group_list groups;
-    trust_roots roots;
-    // What SSL_CTX_get_cert_store gives. store_refused is 1 once
-    // X509_STORE_set_flags refused a flag: no connection of the context
-    // then starts (openssl/x509_vfy.h).
-    X509_STORE store;
-    int store_refused;
-    // The X509_V_FLAG_CRL_CHECK and X509_V_FLAG_CRL_CHECK_ALL bits
-    // X509_STORE_set_flags set (openssl/x509_vfy.h).
-    unsigned long crl_flags;
+    // The roots and lists a session of the context starts with, which
+    // SSL_CTX_get_cert_store gives, or NULL after SSL_CTX_set_cert_store
+    // took NULL. The context holds a reference.
+    X509_STORE *store;
     // SSL_CTX_set_info_callback's callback, or NULL.
     void (*info_callback)(const SSL *ssl, int type, int val);
     // The message callback and its argument, and the key log callback,
@@ -162,6 +172,11 @@ struct ssl_st {
     char server_name[TLSEXT_MAXLEN_host_name + 1];
 
     long verify_result;
+    // The store whose roots and lists the session points into, from its
+    // start, with a reference, or NULL. A client with no root under the
+    // store's flags waits one call for them, and roots_waited is then 1
+    // (ssl_config.c).
+    X509_STORE *store;
     // The identity SSL_use_PrivateKey_file made for this connection, or
     // NULL: the connection presents its context's (ssl_identity.c).
     own_identity *identity;
@@ -169,6 +184,7 @@ struct ssl_st {
     int shutdown;           // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
     int want;               // SSL_NOTHING, SSL_READING or SSL_WRITING
     int last_error;         // the SSL_ERROR_ value of the last call that returned 0 or less
+    int roots_waited;       // 1 once a client waited one call for roots (store, above)
 
     // Resumption (ssl_session.c). offered is the session the program set
     // for this connection. ticket is the newest one this connection

@@ -174,8 +174,10 @@ SSL_CTX_load_verify_dir
 SSL_CTX_load_verify_file
 SSL_CTX_load_verify_locations
 SSL_CTX_new
+SSL_CTX_set1_cert_store
 SSL_CTX_set_alpn_protos
 SSL_CTX_set_alpn_select_cb
+SSL_CTX_set_cert_store
 SSL_CTX_set_cipher_list
 SSL_CTX_set_ciphersuites
 SSL_CTX_set_client_CA_list
@@ -281,6 +283,7 @@ TLS_server_method
 X509V3_EXT_print
 X509_EXTENSION_get_critical
 X509_EXTENSION_get_object
+X509_LOOKUP_file
 X509_NAME_ENTRY_get_data
 X509_NAME_ENTRY_get_object
 X509_NAME_entry_count
@@ -295,10 +298,17 @@ X509_STORE_CTX_get_error_depth
 X509_STORE_CTX_get_ex_data
 X509_STORE_CTX_set_error
 X509_STORE_CTX_set_ex_data
+X509_STORE_add_lookup
+X509_STORE_free
 X509_STORE_get_ex_data
+X509_STORE_load_file
 X509_STORE_load_locations
+X509_STORE_load_path
+X509_STORE_new
+X509_STORE_set_default_paths
 X509_STORE_set_ex_data
 X509_STORE_set_flags
+X509_STORE_up_ref
 X509_digest
 X509_free
 X509_get_ext
@@ -310,6 +320,7 @@ X509_get_signature_info
 X509_get_signature_nid
 X509_get_subject_name
 X509_get_version
+X509_load_crl_file
 X509_up_ref
 X509_verify_cert_error_string
 i2d_X509

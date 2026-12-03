@@ -112,8 +112,9 @@ static void test_server_check_needs_a_list(void) {
 
 // A server with lists under each scope gives them to chapulin, which
 // takes them, and asks: a client with no certificate connects where none
-// is required, and ends at certificate_required where one is. A context
-// that made an SSL takes no more lists, as it takes no more roots.
+// is required, and ends at certificate_required where one is. A store
+// that a session started on takes no more lists, as it takes no more
+// roots.
 static void test_server_check_with_lists(unsigned long flags, int mode) {
     test_pair pair = {0};
     memset(&seen, 0, sizeof seen);
@@ -126,8 +127,9 @@ static void test_server_check_with_lists(unsigned long flags, int mode) {
     CHECK(X509_STORE_set_flags(store, flags) == 1);
     SSL_CTX_set_verify(pair.server_ctx, mode, reading_callback);
     join_pair(&pair, 0);
-    CHECK(X509_STORE_load_locations(store, fixture("crl_list.pem"), NULL) == 0);
     expect_no_client_certificate(&pair, (mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0);
+    CHECK(X509_STORE_load_locations(store, fixture("crl_list.pem"), NULL) == 0);
+    ERR_clear_error();
     free_pair(&pair);
 }
 

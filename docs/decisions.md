@@ -21908,8 +21908,20 @@ does nothing more.
     - **Key identifiers.** Built third. Two calls of `X509_FIELDS=on` read a
       subjectKeyIdentifier and an authorityKeyIdentifier, all three of its fields
       (entry 256). Without `X509_V_FLAG_PARTIAL_CHAIN`, the OpenSSL API then anchors a
-      certificate of its store only when its issuer and subject names are byte-equal and
-      its authorityKeyIdentifier is absent or names its own subjectKeyIdentifier.
+      certificate of its store only when OpenSSL 3 calls it self-signed
+      (`openssl/self_signed.c`). Its issuer and subject names are byte-equal. Its
+      authorityKeyIdentifier is absent, or names its own key identifier, serial number and
+      issuer where it holds each. OpenSSL also takes no certificate as an issuer that
+      repeats an extension or whose key identifiers do not decode, so the layer anchors
+      none either. `openssl verify` of OpenSSL 3.0.13 and 3.6.5 agrees with the layer on
+      the 11 roots of `test/openssl_api_fixtures/store_*_root.pem`, with and without
+      `-partial_chain`.
+    - **A gap that stays.** Under `X509_V_FLAG_PARTIAL_CHAIN`, a root that repeats an
+      extension, or whose key identifiers do not decode, still ends a path in the layer.
+      OpenSSL takes it as no issuer, and the same holds for an intermediate of the peer's
+      chain. RFC 5280 §4.2 forbids a repeat of any extension, and the walk refuses a repeat
+      of the four extensions it reads alone. A filter of the layer's store would be the
+      first rejected alternative below, so the change waits on a ruling for the walk.
     - **The key's algorithm.** OpenSSL calls a certificate self-signed only when its
       signature algorithm also fits its key's type, as `X509_check_issued` requires of
       an issuer. So a third call, `ch_x509_public_key_read`, gives the key's algorithm,

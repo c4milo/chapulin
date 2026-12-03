@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A store with X509_V_FLAG_PARTIAL_CHAIN gives chapulin its self-signed
+  roots alone, so a chain that ends at an intermediate root fails where
+  OpenSSL verifies it. test_store_root objects.
+
+--- old
+    if ((store->flags & X509_V_FLAG_PARTIAL_CHAIN) != 0) {
+--- new
+    if ((store->flags & X509_V_FLAG_PARTIAL_CHAIN) != 0 && store->roots.count == 0) {

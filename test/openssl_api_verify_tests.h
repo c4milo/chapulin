@@ -64,6 +64,7 @@ static void test_verify_none_still_verifies(void) {
     pair.client_ctx = SSL_CTX_new(TLS_client_method());
     pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
     join_pair(&pair, 0);
+    expect_client_waits(&pair);
     expect_client_refusal(&pair, SSL_R_CERTIFICATE_VERIFY_FAILED);
     free_pair(&pair);
 }

@@ -252,8 +252,9 @@ int SSL_CTX_get_verify_mode(const SSL_CTX *ctx);
 void SSL_CTX_set_post_handshake_auth(SSL_CTX *ctx, int val);
 
 // The roots a client trusts. Each call reads PEM certificates and adds
-// them to the context's roots, and returns 1, or 0 with an error queued
-// and the roots as they were.
+// them to the context's store, and returns 1, or 0 with an error queued
+// and the roots as they were. Each refuses once a session started on the
+// store (openssl/x509_vfy.h).
 //  - SSL_CTX_load_verify_file reads one bundle file.
 //  - SSL_CTX_load_verify_dir reads every regular file of a directory.
 //    It needs no hashed names, and it skips a file that holds no
@@ -268,9 +269,17 @@ int SSL_CTX_load_verify_file(SSL_CTX *ctx, const char *CAfile);
 int SSL_CTX_load_verify_dir(SSL_CTX *ctx, const char *CApath);
 int SSL_CTX_load_verify_locations(SSL_CTX *ctx, const char *CAfile, const char *CApath);
 int SSL_CTX_set_default_verify_paths(SSL_CTX *ctx);
-// The context's store: a name for the roots above (openssl/x509_vfy.h).
-// It lives as long as the context.
+// The context's store, which holds the roots above (openssl/x509_vfy.h).
+// SSL_CTX_new makes one. SSL_CTX_get_cert_store gives it with no new
+// reference. SSL_CTX_set_cert_store frees the context's store and takes
+// the program's reference to store in its place, and
+// SSL_CTX_set1_cert_store takes a reference of its own. A session reads
+// the store its context holds when its handshake starts, and keeps a
+// reference to it. After SSL_CTX_set_cert_store took NULL, the context
+// holds no store: it loads no root, and a session that needs one fails.
 X509_STORE *SSL_CTX_get_cert_store(const SSL_CTX *ctx);
+void SSL_CTX_set_cert_store(SSL_CTX *ctx, X509_STORE *store);
+void SSL_CTX_set1_cert_store(SSL_CTX *ctx, X509_STORE *store);
 
 // The names of the CAs whose client certificates a server takes, which
 // OpenSSL sends in its CertificateRequest. chapulin's request names no

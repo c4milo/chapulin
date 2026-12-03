@@ -1,0 +1,12 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A session takes no reference to its store, so a context that takes
+  another store frees the roots the session reads. test_store_replaced
+  objects.
+
+--- old
+        (void)X509_STORE_up_ref(s->store);
+        atomic_store(&s->store->in_use, 1);
+--- new
+        atomic_store(&s->store->in_use, 1);

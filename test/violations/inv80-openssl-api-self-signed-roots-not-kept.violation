@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: The store keeps no self-signed root, so a client without
+  X509_V_FLAG_PARTIAL_CHAIN refuses every server. test_store_root objects.
+
+--- old
+        if (self_signed(decoded[i].certificate, decoded[i].certificate_len)) {
+--- new
+        if (0 && self_signed(decoded[i].certificate, decoded[i].certificate_len)) {

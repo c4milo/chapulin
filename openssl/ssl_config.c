@@ -75,18 +75,46 @@ static const char *client_name(SSL *s) {
     return has_verify_name ? s->verify_name : s->server_name;
 }
 
+// The roots of store that end a path: each one under
+// X509_V_FLAG_PARTIAL_CHAIN, and without it the ones OpenSSL calls
+// self-signed (docs/decisions.md 260). *count becomes 0 for a NULL store.
+static const ch_trust_anchor *store_anchors(const X509_STORE *store, size_t *count) {
+    if (store == NULL) {
+        *count = 0;
+        return NULL;
+    }
+    if ((store->flags & X509_V_FLAG_PARTIAL_CHAIN) != 0) {
+        *count = store->roots.count;
+        return store->roots.anchors;
+    }
+    *count = store->roots.self_signed_count;
+    return store->roots.self_signed;
+}
+
+// Refuses s for a store with no root that ends a path. A store whose
+// roots OpenSSL does not call self-signed gets its own text. Returns 0.
+static int refuse_no_root(SSL *s, const char *role_text) {
+    s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+    if (s->store != NULL && s->store->roots.count != 0) {
+        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
+                              "no root of the store signs itself, and without "
+                              "X509_V_FLAG_PARTIAL_CHAIN only such a root ends a path");
+    }
+    return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED, role_text);
+}
+
 // A client verifies under every verify mode, SSL_VERIFY_NONE too, so it
 // needs a root under every mode (openssl/ssl_ctx.h, "Verification").
 static int client_settings_ok(SSL *s) {
-    if (s->ctx->roots.count == 0) {
-        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
-        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "the context trusts no root, and a client verifies under every "
-                              "verify mode: call SSL_CTX_load_verify_locations or "
-                              "SSL_CTX_set_default_verify_paths");
+    size_t anchor_count = 0;
+    (void)store_anchors(s->store, &anchor_count);
+    if (anchor_count == 0) {
+        return refuse_no_root(s, "the context trusts no root, and a client verifies under every "
+                                 "verify mode: call SSL_CTX_load_verify_locations or "
+                                 "SSL_CTX_set_default_verify_paths");
     }
     // chapulin's client checks no revocation list (docs/decisions.md 259).
-    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) != 0) {
+    if ((s->store->flags & X509_V_FLAG_CRL_CHECK) != 0) {
         return failure_refuse(s, ERR_R_UNSUPPORTED,
                               "X509_V_FLAG_CRL_CHECK on a client: chapulin's client checks no "
                               "certificate revocation list");
@@ -136,8 +164,7 @@ static int start_client(SSL *s) {
     }
     ch_cfg *cfg = &s->cfg;
     fill_common(s, cfg);
-    cfg->anchors = s->ctx->roots.anchors;
-    cfg->anchor_count = s->ctx->roots.count;
+    cfg->anchors = store_anchors(s->store, &cfg->anchor_count);
     cfg->hostname = (const uint8_t *)name;
     cfg->hostname_len = strlen(name);
     cfg->cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
@@ -196,14 +223,14 @@ static int server_asks_ok(SSL *s) {
                               "SSL_VERIFY_POST_HANDSHAKE asks for a certificate after the "
                               "handshake, and chapulin's server asks inside it alone");
     }
-    if (s->ctx->roots.count == 0) {
-        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
-        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "the context trusts no root, and a server with SSL_VERIFY_PEER "
-                              "verifies its client's certificate: call "
-                              "SSL_CTX_load_verify_locations");
+    size_t anchor_count = 0;
+    (void)store_anchors(s->store, &anchor_count);
+    if (anchor_count == 0) {
+        return refuse_no_root(s, "the context trusts no root, and a server with SSL_VERIFY_PEER "
+                                 "verifies its client's certificate: call "
+                                 "SSL_CTX_load_verify_locations");
     }
-    if ((s->ctx->crl_flags & X509_V_FLAG_CRL_CHECK) != 0 && s->ctx->roots.crl_count == 0) {
+    if ((s->store->flags & X509_V_FLAG_CRL_CHECK) != 0 && s->store->roots.crl_count == 0) {
         s->verify_result = X509_V_ERR_UNABLE_TO_GET_CRL;
         return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
                               "X509_V_FLAG_CRL_CHECK with no revocation list: load one with "
@@ -216,12 +243,11 @@ static int server_asks_ok(SSL *s) {
 // X509_V_FLAG_CRL_CHECK, the client's whole path with
 // X509_V_FLAG_CRL_CHECK_ALL beside it, and its leaf otherwise, as OpenSSL
 // reads the two flags.
-static uint8_t crl_scope(const SSL_CTX *ctx) {
-    if ((ctx->crl_flags & X509_V_FLAG_CRL_CHECK) == 0) {
+static uint8_t crl_scope(const X509_STORE *store) {
+    if ((store->flags & X509_V_FLAG_CRL_CHECK) == 0) {
         return CH_CRL_SCOPE_NONE;
     }
-    return (ctx->crl_flags & X509_V_FLAG_CRL_CHECK_ALL) != 0 ? CH_CRL_SCOPE_CHAIN
-                                                             : CH_CRL_SCOPE_LEAF;
+    return (store->flags & X509_V_FLAG_CRL_CHECK_ALL) != 0 ? CH_CRL_SCOPE_CHAIN : CH_CRL_SCOPE_LEAF;
 }
 
 // What a server that asks gives chapulin: whether a client with no
@@ -230,12 +256,11 @@ static uint8_t crl_scope(const SSL_CTX *ctx) {
 static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
     int required = (s->verify_mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
     cfg->srv.client_auth = required ? CH_CLIENT_AUTH_REQUIRED : CH_CLIENT_AUTH_OPTIONAL;
-    cfg->srv.client_anchors = s->ctx->roots.anchors;
-    cfg->srv.client_anchor_count = s->ctx->roots.count;
-    cfg->srv.client_crl_scope = crl_scope(s->ctx);
+    cfg->srv.client_anchors = store_anchors(s->store, &cfg->srv.client_anchor_count);
+    cfg->srv.client_crl_scope = crl_scope(s->store);
     if (cfg->srv.client_crl_scope != CH_CRL_SCOPE_NONE) {
-        cfg->srv.client_crls = s->ctx->roots.crls;
-        cfg->srv.client_crl_count = s->ctx->roots.crl_count;
+        cfg->srv.client_crls = s->store->roots.crls;
+        cfg->srv.client_crl_count = s->store->roots.crl_count;
     }
     cfg->peer_chain = s->peer_room;
     cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
@@ -280,15 +305,46 @@ static int start_server(SSL *s) {
     return 1;
 }
 
+// 1 when s is a client whose context's store holds no root that ends a
+// path, on its first handshake call. s then waits for the next call.
+static int client_waits_for_roots(SSL *s) {
+    size_t anchor_count = 0;
+    if (s->role != SSL_ROLE_CLIENT || s->roots_waited) {
+        return 0;
+    }
+    (void)store_anchors(s->ctx->store, &anchor_count);
+    if (anchor_count != 0) {
+        return 0;
+    }
+    s->roots_waited = 1;
+    s->want = SSL_WRITING;
+    s->last_error = SSL_ERROR_WANT_WRITE;
+    return 1;
+}
+
+// Takes the context's store for s: the session points into its roots
+// and lists from here on, so the store takes no more of either.
+static void take_store(SSL *s) {
+    s->store = s->ctx->store;
+    if (s->store != NULL) {
+        (void)X509_STORE_up_ref(s->store);
+        atomic_store(&s->store->in_use, 1);
+    }
+}
+
 int config_start(SSL *s) {
-    if (s->ctx->store_refused) {
+    if (s->ctx->store != NULL && s->ctx->store->refused) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
                               "X509_STORE_set_flags asked the context's store for a check that "
                               "chapulin does not make");
     }
     if (!common_settings_ok(s)) {
-        return 0;
+        return CONFIG_REFUSED;
     }
+    if (client_waits_for_roots(s)) {
+        return CONFIG_WAITS;
+    }
+    take_store(s);
     s->handshake = OPENSSL_malloc(SSL_HANDSHAKE_CAP);
     // The room for the peer's certificates is as long as the handshake
     // buffer, the least chapulin takes (webpki_cfg.h). A client has one,
@@ -309,5 +365,5 @@ int config_start(SSL *s) {
         info_report(s, SSL_CB_HANDSHAKE_START, 1);
         s->phase = SSL_PHASE_HANDSHAKE;
     }
-    return started;
+    return started ? CONFIG_STARTED : CONFIG_REFUSED;
 }

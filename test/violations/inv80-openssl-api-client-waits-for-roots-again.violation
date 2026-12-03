@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client with no root waits on every call, so a program that loads no
+  root never hears the refusal. expect_client_refusal objects.
+
+--- old
+    if (s->role != SSL_ROLE_CLIENT || s->roots_waited) {
+--- new
+    if (s->role != SSL_ROLE_CLIENT) {

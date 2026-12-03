@@ -156,7 +156,7 @@ int handshake_run(SSL *s) {
                              "call SSL_set_connect_state or SSL_set_accept_state first");
         return -1;
     }
-    if (s->phase == SSL_PHASE_NEW && !config_start(s)) {
+    if (s->phase == SSL_PHASE_NEW && config_start(s) != CONFIG_STARTED) {
         return -1;
     }
     return pump(s);

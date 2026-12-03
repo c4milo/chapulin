@@ -7,12 +7,8 @@ reason: A server with SSL_VERIFY_PEER and no root is refused by chapulin's
   program's log sends its reader to the wrong setting.
 
 --- old
-    if (s->ctx->roots.count == 0) {
-        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
-        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "the context trusts no root, and a server with SSL_VERIFY_PEER "
+    if (anchor_count == 0) {
+        return refuse_no_root(s, "the context trusts no root, and a server with SSL_VERIFY_PEER "
 --- new
     if (0) {
-        s->verify_result = X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
-        return failure_refuse(s, SSL_R_CERTIFICATE_VERIFY_FAILED,
-                              "the context trusts no root, and a server with SSL_VERIFY_PEER "
+        return refuse_no_root(s, "the context trusts no root, and a server with SSL_VERIFY_PEER "

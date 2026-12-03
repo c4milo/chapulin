@@ -18,8 +18,15 @@ typedef struct root_block {
 } root_block;
 
 typedef struct {
-    ch_trust_anchor *anchors; // what ch_cfg.anchors takes
-    size_t count;             // what ch_cfg.anchor_count takes
+    // Every root: what ch_cfg.anchors and anchor_count take under
+    // X509_V_FLAG_PARTIAL_CHAIN.
+    ch_trust_anchor *anchors;
+    size_t count;
+    // The roots that OpenSSL calls self-signed (self_signed.h), in the
+    // same order: what the two fields take without that flag
+    // (docs/decisions.md 260).
+    ch_trust_anchor *self_signed;
+    size_t self_signed_count;
     root_block *blocks;
     // The certificate revocation lists of the same files, which a server
     // checks its clients' chains against (docs/decisions.md 259).
@@ -28,9 +35,10 @@ typedef struct {
 } trust_roots;
 
 // Each adds the certificates of its source to roots and returns 1.
-// Returns 0, with an error queued and roots unchanged, when it added
-// none. A certificate whose subject and key roots already holds adds
-// nothing.
+// Returns 0, with an error queued and the roots and lists of roots
+// unchanged, when it added none. An array of roots may then have grown,
+// so trust_roots_free still frees roots. A certificate that roots already
+// holds adds nothing.
 //  - _file: one PEM bundle, which ch_anchors_from_pem takes or refuses
 //    whole, or one file of certificate revocation lists, which
 //    ch_crls_from_pem takes or refuses whole. OpenSSL's file lookup
@@ -41,6 +49,10 @@ typedef struct {
 //  - _defaults: the file SSL_CERT_FILE names and the directory
 //    SSL_CERT_DIR names, or else the first system bundle that exists.
 int trust_roots_add_file(trust_roots *roots, const char *path);
+// Adds the lists of one file of certificate revocation lists, which
+// ch_crls_from_pem takes or refuses whole, and returns 1. Returns 0, with
+// an error queued and roots unchanged, when it added none.
+int trust_roots_add_crl_file(trust_roots *roots, const char *path);
 int trust_roots_add_directory(trust_roots *roots, const char *path);
 int trust_roots_add_defaults(trust_roots *roots);
 
