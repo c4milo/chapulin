@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Draws docs/img/speed-vs-openssl-*.svg: chapulin's speed beside OpenSSL's on each CPU of
+"""Draws the charts speed-vs-openssl-*.svg: chapulin's speed beside OpenSSL's on each CPU of
 docs/performance-openssl.md's table.
 
-    python3 tools/speed_chart.py
+    python3 tools/speed_chart.py <folder>
 
 The charts read the CSVs that table reads, through tools/bench_scoreboard.py's own functions, so
 a chart and the table pick the same rows: the widest ch_cfg.cpu value a CSV holds for chapulin,
@@ -11,11 +11,10 @@ is OpenSSL's time over chapulin's: the inverse of the table's ratio. A row whose
 times another operation has no ratio in the table and no bar here. One chart holds one CPU, and
 a Linux CPU's chart holds a bar for each of the two compilers the table holds.
 
-tools/bench-numbers.py calls check_charts, so `make lint-bench-numbers` fails when a committed
-SVG is not what this file draws from the CSVs. After a run moves a CSV, run this file and commit
-its SVGs with the CSVs. It also adds the run to bench/history-speed-vs-openssl.csv and draws
-docs/img/speed-history-*.svg (tools/speed_history.py). The output holds no date and no time of its own, so the same CSVs draw
-the same bytes.
+Each release draws its charts from its own run with tools/speed_release.py, which compares each
+with the previous release (docs/decisions.md 254). Run with a folder, this file draws the charts
+of bench/'s CSVs into it, for a person to look at a run before it is recorded. The output holds
+no date and no time of its own, so the same CSVs draw the same bytes.
 """
 import math
 import os
@@ -34,8 +33,6 @@ CHARTS = [
     ("arm64", ["arm64 gcc", "arm64 clang"]),
 ]
 
-IMG = "docs/img"
-
 # The heading over each run of rows, by the first row it holds.
 SECTIONS = {
     "SHA-256, 16 KiB": "Hashes",
@@ -47,10 +44,6 @@ SECTIONS = {
 
 # The bar colors, one CSS variable for each bar of a row.
 FILLS = ["--first", "--second"]
-
-
-def chart_path(slug):
-    return "%s/speed-vs-openssl-%s.svg" % (IMG, slug)
 
 
 def compiler_name(text):
@@ -135,15 +128,6 @@ def cpu_name(text):
         text = " ".join(w if any(ch.isdigit() for ch in w) else w.capitalize()
                         for w in text.split())
     return text
-
-
-def headline(names):
-    """The README's sentence for one chart: its CPU and its title."""
-    drawn = series(names)
-    known = next((f for _, f, _ in drawn if f), None)
-    if known is None:
-        return None
-    return "%s: %s" % (cpu_name(known["cpu"]), title_of(drawn, known["openssl"]))
 
 
 # The colors of a change, light and dark, which a chart holds only when it compares with a
@@ -298,45 +282,18 @@ def draw(names, root=".", compare=None):
     return "\n".join(parts) + "\n"
 
 
-def check_charts():
-    """Each committed chart against what this file draws from the CSVs, and the README's
-    sentence for each chart: its CPU and its title, in the "Performance" section's first line
-    or in a <summary> line."""
-    rc = 0
-    readme = " ".join(open("README.md").read().split())
+def main(argv):
+    if len(argv) != 1:
+        print("usage: speed_chart.py <folder>", file=sys.stderr)
+        return 2
+    os.makedirs(argv[0], exist_ok=True)
     for slug, names in CHARTS:
-        want = headline(names)
-        if want is not None and want not in readme:
-            print("lint-bench-numbers: README.md does not state %r, which the CSVs give for "
-                  "%s" % (want, chart_path(slug)))
-            rc = 1
-    for slug, names in CHARTS:
-        path = chart_path(slug)
-        want = draw(names)
-        try:
-            got = open(path).read()
-        except OSError:
-            got = None
-        if got != want:
-            print("lint-bench-numbers: %s is not what tools/speed_chart.py draws from the CSVs; "
-                  "run python3 tools/speed_chart.py and commit the SVGs" % path)
-            rc = 1
-    return rc
-
-
-def main():
-    for slug, names in CHARTS:
-        path = chart_path(slug)
+        path = os.path.join(argv[0], "speed-vs-openssl-%s.svg" % slug)
         with open(path, "w") as f:
             f.write(draw(names))
         print("wrote %s" % path)
-    # The history reads this file's speeds, so it is imported here and not at the top.
-    import speed_history
-    for name in speed_history.record():
-        print("added a point for %s to %s" % (name, speed_history.HISTORY))
-    speed_history.draw_all()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

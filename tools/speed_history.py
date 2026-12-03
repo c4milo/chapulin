@@ -1,36 +1,31 @@
 #!/usr/bin/env python3
-"""Keeps bench/history-speed-vs-openssl.csv and draws docs/img/speed-history-*.svg: chapulin's
-speed beside OpenSSL's on each CPU, for each recording of the table "chapulin beside OpenSSL".
-
-    python3 tools/speed_chart.py              adds a point for each column a run moved, and
-                                              draws the bars and these charts
-    python3 tools/speed_history.py --backfill writes the history again from git's commits of
-                                              the CSVs (a local clone with its whole history)
+"""Reads, adds to and draws the history of chapulin's speed beside OpenSSL on each CPU: one
+point for each column group of docs/performance-openssl.md's table at each recording.
 
 A point is one column group's speeds, as tools/speed_chart.py computes them: OpenSSL's time over
 chapulin's for each row. A group's next point is written when its CSVs state another run, or
-when a row's speed moved, so a run that records a few rows again makes a point too. The history
-keeps the CPU each run states, and a chart draws the points of its CPU alone: an x-86-64 CSV
-could come from another CPU model before the bench workflow checked which kind it drew.
+when a row's speed moved. The history keeps the CPU each run states, and a chart draws the points
+of its CPU alone: an x86-64 CSV could come from another CPU model before the bench workflow
+checked which kind it drew.
 
-tools/bench-numbers.py calls check_history, so `make lint-bench-numbers` fails when a group's
-last point is not what its CSVs give now, or when a committed chart is not what this file draws.
+bench/history-speed-vs-openssl.csv holds the points until 2026-12-03, from git's commits of the
+CSVs and from each run that a person recorded. Since then each release adds its points with
+tools/speed_release.py, and keeps the history in its archive and on the branch charts
+(docs/decisions.md 254). The first release's history starts as that file.
 """
 import csv
 import io
 import os
-import subprocess
-import sys
 
-from bench_scoreboard import MACHINES, facts, parse_csv, read_csv
-from speed_chart import CHARTS, FILLS, IMG, escape, speeds
+from bench_scoreboard import MACHINES, facts, read_csv
+from speed_chart import FILLS, escape, speeds
 
 HISTORY = "bench/history-speed-vs-openssl.csv"
 COLUMNS = ["group", "point", "cpu", "date", "tree", "row", "speed"]
 HEAD = ("# chapulin's speed beside OpenSSL on each column group of docs/performance-openssl.md's "
         "table:\n"
-        "# OpenSSL's time over chapulin's, one point for each run tools/speed_history.py saw.\n"
-        "# tools/speed_chart.py adds the points, and make lint-bench-numbers checks the last.\n")
+        "# OpenSSL's time over chapulin's, one point for each recorded run.\n"
+        "# tools/speed_release.py adds the points of each release (docs/decisions.md 254).\n")
 
 
 def state(primitives, record):
@@ -88,49 +83,6 @@ def current(root="."):
     """Each group's point from the CSVs under root, at bench/'s file names."""
     return {name: state(read_csv(os.path.join(root, p)), read_csv(os.path.join(root, r)))
             for name, p, r in MACHINES}
-
-
-def record():
-    """Adds a point for each group whose CSVs moved. The names of those groups."""
-    points = read_history()
-    moved = [name for name, now in current().items() if add(points, name, now)]
-    if moved:
-        write_history(points)
-    return moved
-
-
-def git(*args):
-    return subprocess.run(["git"] + list(args), check=True, capture_output=True,
-                          text=True).stdout
-
-
-def at(commit, path):
-    """A CSV parsed from one commit, or None where the commit holds no such file."""
-    try:
-        return parse_csv(git("show", "%s:%s" % (commit, path)))
-    except subprocess.CalledProcessError:
-        return None
-
-
-def backfill():
-    """Writes the history again from each commit that changed a group's CSVs, oldest first."""
-    points = {}
-    for name, p, r in MACHINES:
-        for commit in git("log", "--reverse", "--format=%H", "HEAD", "--", p, r).split():
-            try:
-                now = state(at(commit, p), at(commit, r))
-            except (KeyError, ValueError, AttributeError, StopIteration):
-                print("speed_history: %s at %s does not parse; skipped" % (name, commit[:8]))
-                continue
-            add(points, name, now)
-        add(points, name, current()[name])
-    write_history(points)
-    for name, _, _ in MACHINES:
-        print("speed_history: %s, %d points" % (name, len(points.get(name, []))))
-
-
-def history_path(slug):
-    return "%s/speed-history-%s.svg" % (IMG, slug)
 
 
 def chart_series(points, names):
@@ -242,46 +194,3 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
               % (px + plot_w + 4, oy + 12 + 14 * k, fill, last_v))
     a('</svg>')
     return "\n".join(parts) + "\n"
-
-
-def draw_all():
-    for slug, names in CHARTS:
-        with open(history_path(slug), "w") as f:
-            f.write(draw(names))
-
-
-def check_history():
-    """Each group's last point against its CSVs, and each chart against what this file draws."""
-    rc = 0
-    points = read_history()
-    for name, now in current().items():
-        group = points.get(name)
-        if now is not None and (not group or group[-1][1:] != now):
-            print("lint-bench-numbers: %s's last point in %s is not what its CSVs give; run "
-                  "python3 tools/speed_chart.py and commit the history" % (name, HISTORY))
-            rc = 1
-    for slug, names in CHARTS:
-        path = history_path(slug)
-        try:
-            got = open(path).read()
-        except OSError:
-            got = None
-        if got != draw(names):
-            print("lint-bench-numbers: %s is not what tools/speed_history.py draws from %s; "
-                  "run python3 tools/speed_chart.py and commit the SVGs" % (path, HISTORY))
-            rc = 1
-    return rc
-
-
-def main():
-    if sys.argv[1:] == ["--backfill"]:
-        backfill()
-    else:
-        for name in record():
-            print("speed_history: a point for %s" % name)
-    draw_all()
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

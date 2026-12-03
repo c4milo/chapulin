@@ -26,24 +26,29 @@ The four charts of [docs/performance.md](performance.md), "chapulin beside OpenS
 of the table as speed, one chart for each CPU. A bar is chapulin's speed in multiples of OpenSSL's:
 OpenSSL's time over chapulin's, the inverse of the table's ratio. So a bar past the dashed line at 1
 is a row where chapulin is faster. A row whose OpenSSL cell times another operation has no bar.
-`tools/speed_chart.py` draws the charts from the CSVs the table reads, and `make lint-bench-numbers`
-fails when a committed chart is not what the CSVs draw. After a run moves a CSV, run `python3
-tools/speed_chart.py` and commit its SVGs with the CSVs (decision 237).
+
+Each release tag draws the charts from a run of its own tree, and the branch `charts` holds the
+latest release's (decision 254). `tools/speed_release.py` draws them through the readers that the
+table reads. A dashed tick on each bar shows the previous release's speed. A bar's value ends with
+▲ or ▼ when its speed moved 5% or more, and more than the spread of the four cells: chapulin's and
+OpenSSL's, in both releases. No release measures the M1 Pro, which a person measures by hand, or
+the EPYC 7763, which GitHub's runners no longer offer. A release draws their charts from the CSVs
+at its tag and marks no bar of them.
+`python3 tools/speed_chart.py <folder>` draws the charts of this page's CSVs into a folder.
 
 The four history charts draw the same rows at each run since 2026-10-08, one panel for each row.
-`bench/history-speed-vs-openssl.csv` holds a point for each run of each column: the speeds the bars
-draw, with the CPU, the date and the tree the CSVs state. `tools/speed_chart.py` adds a point when a
-run moves a column, and `make lint-bench-numbers` fails when a column's last point is not what its
-CSVs give, or when a history chart is not what the file draws. The points before the history file
-came from git's commits of the CSVs (`python3 tools/speed_history.py --backfill`).
+A point holds the speeds the bars draw, with the CPU, the date and the tree the CSVs state.
+`bench/history-speed-vs-openssl.csv` holds the points until 2026-12-03, from git's commits of the
+CSVs and from each recorded run. Since then each release adds a point for each column whose CSVs
+moved, and keeps the history in its archive and on the branch `charts`.
 
-![Lines of chapulin's speed in multiples of OpenSSL's at each run on the Apple M1 Pro, one panel for each row](img/speed-history-m1-pro.svg)
+![Lines of chapulin's speed in multiples of OpenSSL's at each run on the Apple M1 Pro, one panel for each row](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-history-m1-pro.svg)
 
-![Lines of chapulin's speed in multiples of OpenSSL's at each run on the AMD EPYC 7763, under gcc and clang, one panel for each row](img/speed-history-x86-64.svg)
+![Lines of chapulin's speed in multiples of OpenSSL's at each run on the AMD EPYC 7763, under gcc and clang, one panel for each row](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-history-x86-64.svg)
 
-![Lines of chapulin's speed in multiples of OpenSSL's at each run on the x86-64 CPU with AVX-512 IFMA that the last run drew, under gcc and clang, one panel for each row](img/speed-history-x86-64-avx512.svg)
+![Lines of chapulin's speed in multiples of OpenSSL's at each run on the x86-64 CPU with AVX-512 IFMA that the last run drew, under gcc and clang, one panel for each row](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-history-x86-64-avx512.svg)
 
-![Lines of chapulin's speed in multiples of OpenSSL's at each run on an Arm Neoverse N2, under gcc and clang, one panel for each row](img/speed-history-arm64.svg)
+![Lines of chapulin's speed in multiples of OpenSSL's at each run on an Arm Neoverse N2, under gcc and clang, one panel for each row](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-history-arm64.svg)
 
 ## The table
 

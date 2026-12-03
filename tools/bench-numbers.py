@@ -22,16 +22,12 @@
 # OpenSSL in docs/performance-openssl.md, from those CSVs and
 # bench/primitives.sh's, and
 # tools/bench_handshake.py for the server handshake tables
-# bench/handshake-n2.sh's CSV fills. tools/speed_chart.py draws that table
-# as one chart for each CPU, and check_charts fails when a committed chart
-# is not what the CSVs draw. tools/speed_history.py keeps each run's
-# speeds, and check_history fails when the last run it holds is not the
-# CSVs' or a history chart is not what it draws. tools/speed_release.py
-# draws a release's charts against the previous release's, and
-# check_release runs its cases (docs/decisions.md 254). tools/inplace_chart.py
-# draws each of bench/inplace.sh's CSVs, and its check_charts fails when a
-# committed chart is not what its CSV draws, or docs/performance.md does
-# not show it.
+# bench/handshake-n2.sh's CSV fills. tools/speed_release.py draws that
+# table as a chart for each CPU at each release, against the previous
+# release's, and check_release runs its cases (docs/decisions.md 254).
+# tools/inplace_chart.py draws each of bench/inplace.sh's CSVs, and its
+# check_charts fails when a committed chart is not what its CSV draws, or
+# docs/performance.md does not show it.
 import csv
 import re
 import sys
@@ -40,8 +36,6 @@ from bench_handshake import check_handshake
 from bench_record import check_record
 from bench_scoreboard import PAGE as SCOREBOARD_PAGE, check_scoreboard
 from inplace_chart import check_charts as check_inplace_charts
-from speed_chart import check_charts
-from speed_history import check_history
 from speed_release import check_release
 
 MHZ_HZ = 500_000  # 500 MHz at one instruction per cycle, in kilo-instructions
@@ -569,9 +563,7 @@ def main():
     rc |= check_decision_x25519()
     rc |= check_record(readme)
     rc |= check_scoreboard(open(SCOREBOARD_PAGE).read(), readme)
-    rc |= check_charts()
     rc |= check_inplace_charts()
-    rc |= check_history()
     rc |= check_release()
     rc |= check_handshake(readme)
     if rc == 0:

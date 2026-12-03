@@ -65,40 +65,42 @@ code, with fast paths for its CPU:
 
 ## Performance
 
-Intel Xeon 6975P-C: chapulin is faster than OpenSSL 3.6.5 in 25 of 27 rows under gcc and 25 of 27 under clang.
+Each release times chapulin beside OpenSSL on GitHub's runners, and each
+chart's title counts the rows where chapulin is faster. The rows are the
+primitives TLS runs: hashes, key exchange, signatures, ML-KEM and ML-DSA,
+and AES-GCM and ChaCha20-Poly1305 records. A bar is OpenSSL's time over
+chapulin's, in one run on one machine, so a bar past the dashed line at 1
+is faster than OpenSSL. A dashed tick on each bar shows the previous
+release's speed, and ▲ or ▼ marks a change of 5% or more.
 
-The rows are the primitives TLS runs: hashes, key exchange, signatures,
-ML-KEM and ML-DSA, and AES-GCM and ChaCha20-Poly1305 records. A bar is
-OpenSSL's time over chapulin's, in one run on one machine, so a bar past
-the dashed line at 1 is faster than OpenSSL.
-
-![Bars of chapulin's speed in multiples of OpenSSL's on an x86-64 CPU with AVX-512 IFMA, under gcc and clang](docs/img/speed-vs-openssl-x86-64-avx512.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on an x86-64 CPU with AVX-512 IFMA, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64-avx512.svg)
 
 <details>
-<summary>AMD EPYC 7763: chapulin is faster than OpenSSL 3.6.5 in 25 of 27 rows under gcc and 25 of 27 under clang</summary>
+<summary>AMD EPYC 7763, under gcc and clang, its last run</summary>
 
-![Bars of chapulin's speed in multiples of OpenSSL's on the AMD EPYC 7763, under gcc and clang](docs/img/speed-vs-openssl-x86-64.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on the AMD EPYC 7763, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64.svg)
 
 </details>
 
 <details>
-<summary>Apple M1 Pro: chapulin is faster than OpenSSL 3.6.5 in 26 of 27 rows under Apple clang</summary>
+<summary>Arm Neoverse N2, under gcc and clang</summary>
 
-![Bars of chapulin's speed in multiples of OpenSSL's on the Apple M1 Pro, under Apple clang](docs/img/speed-vs-openssl-m1-pro.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on an Arm Neoverse N2, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-arm64.svg)
 
 </details>
 
 <details>
-<summary>ARM Neoverse-N2: chapulin is faster than OpenSSL 3.6.5 in 18 of 27 rows under gcc and 19 of 27 under clang</summary>
+<summary>Apple M1 Pro, under Apple clang, a run by hand</summary>
 
-![Bars of chapulin's speed in multiples of OpenSSL's on an Arm Neoverse N2, under gcc and clang](docs/img/speed-vs-openssl-arm64.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on the Apple M1 Pro, under Apple clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-m1-pro.svg)
 
 </details>
 
+Each release draws these charts from its own run, and its notes list the
+bars that moved (docs/decisions.md 254).
 [`docs/performance-openssl.md`](docs/performance-openssl.md) holds the
-times, how each run was made, each run's machine and load, and each
-row's speed at every run since 2026-10-08. `make lint-bench-numbers`
-fails when a chart or a sentence above disagrees with the recorded CSVs.
+times of each recorded run, how each run was made, and each run's
+machine and load.
 
 ## Quick start
 
