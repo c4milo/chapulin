@@ -748,7 +748,15 @@ webpki_cert_key 322
 webpki_chain 301
 webpki_ext 281
 webpki_ext_one 353
-webpki_ext_walk 377
+# webpki_ext_walk's cover run took 2640 s and held 4.6 GB at its peak on
+# 2026-12-03, on an x86-64 Linux machine of 4 cores, with the pinned cbmc
+# and its default solver. It reached 495 of 722 locations. The walk now
+# compares each extnID with the ones before it (docs/decisions.md 263),
+# and that loop took the run past the 1800 s of the other cover runs. Its
+# budget is 5400 s, 2.05 times that run, about the margin that
+# p384_wide_digits carries. No nightly measured the walk since, so the
+# floor stays at the last nightly's count.
+webpki_ext_walk 377 budget=5400
 webpki_leaf_pin 172
 webpki_name 133
 webpki_pin 274
