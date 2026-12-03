@@ -155,6 +155,41 @@ static void test_store_loads(void) {
     X509_STORE_free(store);
 }
 
+// A root file that holds a certificate OpenSSL's d2i_X509 refuses:
+// OpenSSL's loader takes none of the file, and neither does the layer's.
+// decode_bundle.pem holds decode_root.pem first, so a client whose store
+// refused it waits for roots, and one whose store took decode_root.pem
+// alone connects.
+static void test_store_undecodable(void) {
+    static const char *const refused[] = {"decode_bundle.pem", "decode_chain.pem",
+                                          "decode_key_bits_chain.pem", "text_bad_chain.pem"};
+    test_pair pair = {0};
+    X509_STORE *store = X509_STORE_new();
+    REQUIRE(store != NULL);
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        CHECK(X509_STORE_load_file(store, fixture(refused[i])) == 0);
+        CHECK(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_PEM_LIB);
+        ERR_clear_error();
+    }
+    pair.client_ctx = new_store_client_ctx(store);
+    X509_STORE_free(store);
+    pair.server_ctx = new_server_ctx("decode_good_chain.pem", "decode_key.pem");
+    join_pair(&pair, 0);
+    expect_client_waits(&pair);
+    expect_client_refusal(&pair, SSL_R_CERTIFICATE_VERIFY_FAILED);
+    free_pair(&pair);
+    test_pair control = {0};
+    store = X509_STORE_new();
+    REQUIRE(store != NULL);
+    CHECK(X509_STORE_load_file(store, fixture("decode_root.pem")) == 1);
+    control.client_ctx = new_store_client_ctx(store);
+    X509_STORE_free(store);
+    control.server_ctx = new_server_ctx("decode_good_chain.pem", "decode_key.pem");
+    join_pair(&control, 0);
+    connect_pair(&control);
+    free_pair(&control);
+}
+
 // What test_store_root's client does: it connects, it waits one call for
 // roots and then refuses, or chapulin's walk refuses the root.
 #define STORE_CONNECTS 0
@@ -243,6 +278,7 @@ static void run_store_tests(void) {
     test_store_lookup();
     test_store_loads();
     test_store_mixed_roots();
+    test_store_undecodable();
     for (size_t i = 0; i < sizeof store_roots / sizeof store_roots[0]; i++) {
         for (size_t f = 0; f < sizeof store_flag_sets / sizeof store_flag_sets[0]; f++) {
             unsigned long flags = store_flag_sets[f];

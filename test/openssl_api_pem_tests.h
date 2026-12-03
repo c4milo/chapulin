@@ -294,6 +294,21 @@ static void test_pem_blocks_before(void) {
     check_pem_taken(text, len);
 }
 
+// Two certificates that OpenSSL's d2i_X509 refuses, which the layer
+// refuses too: a name that holds a VisibleString (x509_name.c), and a key
+// whose BIT STRING counts 8 unused bits (x509_object.c). OpenSSL queues
+// its decoder's reason, and the layer ERR_R_UNSUPPORTED.
+static void test_pem_decode_refusals(void) {
+    static const char *const refused[] = {"decode_chain.pem", "decode_key_bits_chain.pem"};
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        ERR_clear_error();
+        BIO *bio = pem_file_bio(refused[i]);
+        CHECK(PEM_read_bio_X509(bio, NULL, NULL, NULL) == NULL);
+        CHECK(pem_error_is(ERR_LIB_X509, ERR_R_UNSUPPORTED));
+        BIO_free(bio);
+    }
+}
+
 // Each allocation of a read fails in turn: the read returns NULL with the
 // failure queued, until every allocation succeeds.
 static void test_pem_allocation_failures(void) {
@@ -324,6 +339,7 @@ static void run_pem_tests(void) {
     test_pem_lines_taken();
     test_pem_lines_refused();
     test_pem_blocks_before();
+    test_pem_decode_refusals();
     test_pem_allocation_failures();
 }
 

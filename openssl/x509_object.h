@@ -81,10 +81,13 @@ struct x509_st {
 };
 
 // A copy of the der_len bytes at der as an X509 with one reference, with
-// its fields found and its two names read. Returns NULL with an error
-// queued: ERR_R_MALLOC_FAILURE when an allocation fails, and
-// ERR_R_UNSUPPORTED for bytes that chapulin's readers do not take as one
-// certificate.
+// its fields found and its two names read. It takes no certificate that
+// OpenSSL's d2i_X509 refuses: chapulin's readers hold every field that
+// d2i_X509 decodes, its key and its names among them, to DER
+// (x509_fields.h), and x509_name_read holds a name to the string types
+// OpenSSL takes. Returns NULL with an error queued: ERR_R_MALLOC_FAILURE
+// when an allocation fails, and ERR_R_UNSUPPORTED for bytes that it does
+// not take as one certificate.
 X509 *x509_from_der(const uint8_t *der, size_t der_len);
 
 // The extensions of the certificate whose der_len bytes are at der: how

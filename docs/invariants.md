@@ -5493,6 +5493,17 @@ last `ROLE=server` stub, as the entry said it would.
   that repeats an extension, or whose key identifiers do not decode
   (docs/decisions.md 260).
 
+  The layer takes a certificate only where OpenSSL's `d2i_X509` takes
+  it: one that `PEM_read_bio_X509` reads, the leaf of an identity a
+  program loads, each root of a file a store loads, and each certificate
+  of the peer's chain. chapulin's readers read it whole first. A name
+  whose value is of no string type that OpenSSL takes is refused, and so
+  is a key whose BIT STRING does not decode. A store takes none of a
+  file that holds such a root, as OpenSSL's loader takes none. A
+  handshake whose peer presents such a certificate ends with the alert
+  OpenSSL sends: bad_certificate from a client, decode_error from a
+  server.
+
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
   the name under every mode, `SSL_VERIFY_NONE` too. A client's callback
@@ -5545,7 +5556,14 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl/ssl_identity.c` names. `verify_accepts` in
   `openssl/ssl_verify.c` runs when a handshake that verified a peer
   completes: where the callback answers 0, it fails chapulin's
-  session with `ch_fail_out` and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
+  session with `ch_fail_out` and marks the `SSL` failed.
+  `x509_from_der` in `openssl/x509_object.c` calls
+  `ch_x509_fields_read` and `ch_x509_public_key_read`, and
+  `value_tag_ok` in `openssl/x509_name.c` holds each attribute's tag to
+  the string types. `each_decodes` in `openssl/trust_roots.c` makes an
+  `X509` of each root of a file before the store takes the file.
+  `failure_alert_of` in `openssl/ssl_peer.c` picks the alert by the
+  connection's role. `ssl_read.c`, `ssl_write.c` and
   `ssl_shutdown.c` read the phase and the shutdown bits before they
   call chapulin. `openssl/pem_text.c` reads PEM text by OpenSSL 3's
   line rules and hands each block's base64 to chapulin's
@@ -5612,7 +5630,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 215 files
+  program's bytes. Each of the 220 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5645,13 +5663,19 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-self-signed-key-identifier-ignored`,
   `inv80-openssl-api-client-waits-for-roots-again`,
   `inv80-openssl-api-store-lookup-null-taken`,
-  `inv80-openssl-api-pem-header-block-taken` and
+  `inv80-openssl-api-pem-header-block-taken`,
+  `inv80-openssl-api-store-takes-a-root-that-does-not-decode` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 214.
+  `test/openssl-api-check.sh` catches 217.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
   `test/openssl-api.sh` catches it with `openssl s_client`.
+  `inv80-openssl-api-refused-server-certificate-decode-error` and
+  `inv80-openssl-api-refused-client-certificate-bad-certificate` change
+  the alert for a peer certificate that OpenSSL's decoder refuses.
+  `test/openssl-api.sh` catches each: Go's client and Go's server
+  report the alert that they receive.
 - See [decisions: Engineering](decisions.md#engineering), entry 253.
 
 ### INV-81 — a server's caller chooses its protocol from the client's ALPN list alone, once in a handshake

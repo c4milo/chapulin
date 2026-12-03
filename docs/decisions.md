@@ -21566,7 +21566,9 @@ does nothing more.
       PEM files at random, and the OpenSSL API read certificates that OpenSSL 3.6.5's
       `d2i_X509` refuses: a padded or cut OBJECT IDENTIFIER, a BOOLEAN of 0x01, a NULL
       with content, a string with bytes of no character. The OpenSSL API parses no byte
-      that a peer sent (entry 253), so the core holds the rules.
+      that a peer sent (entry 253), so the core holds the rules. With them and the
+      checks of the OpenSSL API that INV-80 names, the layer reads no certificate of the
+      40,000 that OpenSSL refuses.
     - **The rules check no alphabet and no digit.** OpenSSL prints a PrintableString with
       a `*`, and reads the digits of a time only where a program asks for the date. A
       tag of another class than universal names a type that the caller reads.

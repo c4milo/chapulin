@@ -4,7 +4,8 @@
 // chapulin's readers walk a Name (x509_fields.h): one call opens it, one
 // takes each RelativeDistinguishedName off it, and one each attribute.
 // This file counts the attributes, allocates an entry for each, and
-// copies the ranges the readers gave. It reads no byte of the name.
+// copies the ranges the readers gave. It reads no byte of the name: it
+// compares each value's tag with the types OpenSSL takes.
 #include "x509_object.h"
 
 #include <limits.h>
@@ -35,9 +36,34 @@ static void attribute_take(const ch_x509_attribute *attribute, X509_NAME_ENTRY *
     entry->value.flags = 0;
 }
 
+// The types of an attribute's value that OpenSSL's decoder of a Name
+// takes and that ch_x509_character_next reads. OpenSSL reads a value as
+// ASN1_PRINTABLE, whose types refuse a VisibleString, a time and
+// several more (crypto/asn1/tasn_dec.c). It converts each string of
+// these seven types but NumericString to UTF-8, and refuses a name
+// whose characters do not convert (crypto/x509/x_name.c). chapulin's
+// readers hold those characters (x509_fields.h). OpenSSL also takes a
+// BIT STRING, a SEQUENCE and the types it does not know, which the layer
+// refuses: it holds no reader of their bytes.
+static int value_tag_ok(uint8_t tag) {
+    switch (tag) {
+    case CH_X509_STRING_UTF8:
+    case CH_X509_STRING_NUMERIC:
+    case CH_X509_STRING_PRINTABLE:
+    case CH_X509_STRING_T61:
+    case CH_X509_STRING_IA5:
+    case CH_X509_STRING_UNIVERSAL:
+    case CH_X509_STRING_BMP:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 // Walks the attributes of the names at names. It writes each to the next
 // of entries where entries is not NULL. Returns how many it walked, or -1
-// for bytes the readers refuse.
+// for bytes the readers refuse and for a value of a type value_tag_ok
+// refuses.
 static int attributes_walk(ch_x509_range names, X509_NAME_ENTRY *entries) {
     ch_x509_range set;
     ch_x509_attribute attribute;
@@ -47,6 +73,9 @@ static int attributes_walk(ch_x509_range names, X509_NAME_ENTRY *entries) {
     while ((got = ch_x509_name_next(&names, &set)) == 1) {
         int inner = 0;
         while (count < INT_MAX && (inner = ch_x509_attribute_next(&set, &attribute)) == 1) {
+            if (!value_tag_ok(attribute.value_tag)) {
+                return -1;
+            }
             attribute_take(&attribute, entries != NULL ? &entries[count] : NULL, sets);
             count++;
         }
@@ -64,7 +93,8 @@ X509_NAME *x509_name_read(const ch_x509_range *tlv) {
     int count = ch_x509_sequence_open(tlv, &names) == CH_OK ? attributes_walk(names, NULL) : -1;
     if (count < 0) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
-                 "chapulin's readers do not take a name of this certificate");
+                 "chapulin's readers, or the string types OpenSSL takes, refuse a name of this "
+                 "certificate");
         return NULL;
     }
     X509_NAME *name = OPENSSL_zalloc(sizeof *name + (size_t)count * sizeof name->entries[0]);

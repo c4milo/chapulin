@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A store takes a file of roots whose certificate OpenSSL's d2i_X509
+  refuses, where OpenSSL's loader takes none of the file.
+
+--- old
+each_decodes(decoded, decoded_count) && append(roots, decoded, decoded_count);
+--- new
+append(roots, decoded, decoded_count);

@@ -12,7 +12,8 @@
 # six text_ files alone, with `dh` the four dh_ files alone, with
 # `extensions` the nine ext_ files alone, with `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
-# and with `pem` the two pem_ files alone.
+# with `pem` the two pem_ files alone, and with `decode` the six decode_
+# files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -84,8 +85,8 @@
 #                   1.2.3.4.5, which the layer has no name for
 #   text_bad_chain.pem text_t61_chain.pem with each T61String's tag
 #                   changed to a UTF8String's, so its subject holds bytes
-#                   that are no UTF-8. Its signature does not verify,
-#                   and no test verifies it
+#                   that are no UTF-8. OpenSSL and the layer read no such
+#                   certificate
 #   dh_params.pem   the DH parameters of RFC 7919's group ffdhe2048, as
 #                   `openssl genpkey -genparam` writes them
 #   dh_crlf_params.pem the same block with a carriage return before each
@@ -164,6 +165,22 @@
 #                   does not verify
 #   store_bad_authority_root.pem the same with an authorityKeyIdentifier
 #                   that holds an OCTET STRING and no subjectKeyIdentifier
+#   decode_root.pem a P-256 root of its own
+#   decode_chain.pem a P-256 leaf for localhost and layer.example.test
+#                   under decode_root.pem, for servers and clients, whose
+#                   subject's countryName is a VisibleString, which
+#                   OpenSSL's d2i_X509 refuses in a name. Its signature
+#                   verifies: decode_root.key signed it again after the
+#                   tag changed
+#   decode_key.pem  its key
+#   decode_key_bits_chain.pem the same leaf before its tag changed, with 8
+#                   unused bits in its key's BIT STRING, which OpenSSL's
+#                   d2i_X509 refuses. Its signature does not verify, and
+#                   no test verifies it
+#   decode_good_chain.pem the same leaf before any change, which every
+#                   decoder takes, under decode_key.pem
+#   decode_bundle.pem decode_root.pem then decode_chain.pem: a file of
+#                   roots that OpenSSL's loader refuses whole
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -536,6 +553,69 @@ print("-----END CERTIFICATE-----")' > text_bad_chain.pem
     rm -f text.cnf
 }
 
+# A leaf that chapulin's walk verifies and OpenSSL's decoder refuses: its
+# countryName's PrintableString tag becomes a VisibleString's, which has
+# the same length, and the root signs the changed TBSCertificate again.
+make_decode() {
+    make_root decode_root "OpenSSL API decode root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out decode_key.pem
+    "$OPENSSL" req -new -key decode_key.pem -subj "/C=CO/CN=localhost" -out leaf.csr
+    printf '%s\n' "subjectAltName=DNS:localhost,DNS:layer.example.test" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth,clientAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA decode_root.pem -CAkey decode_root.key \
+        -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -outform DER -out decode.der
+    "$OPENSSL" x509 -inform DER -in decode.der -out decode_good_chain.pem
+    python3 -c '
+import sys
+der = open("decode.der", "rb").read()
+def end_of(at):
+    first = der[at + 1]
+    if first < 0x80:
+        return at + 2 + first
+    count = first & 0x7f
+    return at + 2 + count + int.from_bytes(der[at + 2:at + 2 + count], "big")
+tbs_at = 4 if der[1] == 0x82 else 3
+tbs = der[tbs_at:end_of(tbs_at)]
+assert tbs.count(b"\x13\x02CO") == 1
+open("decode.tbs", "wb").write(tbs.replace(b"\x13\x02CO", b"\x1a\x02CO"))
+open("decode.algorithm", "wb").write(der[end_of(tbs_at):end_of(end_of(tbs_at))])'
+    # A P-256 key is a BIT STRING of 66 bytes whose count of unused bits
+    # is 0, then the point's form byte 4.
+    python3 -c '
+import base64, textwrap
+der = open("decode.der", "rb").read()
+assert der.count(b"\x03\x42\x00\x04") == 1
+text = base64.b64encode(der.replace(b"\x03\x42\x00\x04", b"\x03\x42\x08\x04")).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' > decode_key_bits_chain.pem
+    "$OPENSSL" dgst -sha256 -sign decode_root.key -out decode.signature decode.tbs
+    python3 -c '
+import base64, textwrap
+def tlv(tag, content):
+    n = len(content)
+    if n < 0x80:
+        return bytes([tag, n]) + content
+    size = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([tag, 0x80 | len(size)]) + size + content
+parts = [open(name, "rb").read() for name in ("decode.tbs", "decode.algorithm")]
+signature = tlv(0x03, b"\x00" + open("decode.signature", "rb").read())
+text = base64.b64encode(tlv(0x30, parts[0] + parts[1] + signature)).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' > decode_chain.pem
+    "$OPENSSL" verify -CAfile decode_root.pem decode_chain.pem > /dev/null 2>&1 &&
+        { echo "openssl took decode_chain.pem" >&2; exit 1; }
+    cat decode_root.pem decode_chain.pem > decode_bundle.pem
+    rm -f decode_root.key decode_root.srl decode.der decode.tbs decode.algorithm decode.signature \
+        leaf.csr leaf.cnf
+}
+
+if [ "${1:-}" = decode ]; then
+    make_decode
+    exit 0
+fi
 if [ "${1:-}" = names ]; then
     make_names
     exit 0
@@ -602,5 +682,6 @@ make_pem
 make_extensions
 make_renewed
 make_store
+make_decode
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf
