@@ -46,7 +46,9 @@ jobs:
   # From 2026-11-01 to 2026-11-03 the parts took 212 to 274, 185 to 221
   # and 73 to 159 minutes. Then proof/reach-floors.txt moved three cover
   # runs that never converged into its skips, 60 minutes of part 1 and
-  # 30 of part 2, and gave p384_wide_digits 3600 s.
+  # 30 of part 2, and gave p384_wide_digits 3600 s. On 2026-12-03 it gave
+  # webpki_ext_walk 5400 s in part 1. That cover run took 2640 s on a
+  # development machine, so part 1 can take about 60 minutes more.
   # The limit stays below the 360 minutes that GitHub gives a job on a
   # hosted runner.
   proof-reach:
