@@ -25,6 +25,9 @@ void chacha20_avx2_xor(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHAC
     uint32_t words[16];
     setup(words, key, nonce);
     xor_message(words, counter, in, out, n);
+    // The input words hold the key side by side, for every length, as
+    // chacha20_avx512_xor's do, so they are wiped (docs/decisions.md 226).
+    ct_wipe(words, sizeof words);
     // The registers hold a pass's state and keystream, which give the key,
     // and VZEROALL writes zero to all sixteen (docs/decisions.md 129).
     _mm256_zeroall();

@@ -7103,6 +7103,11 @@ last `ROLE=server` stub, as the entry said it would.
   body's depth against the length and searches the stack below each
   entry for the key and for any block's rounds, and catches
   `inv17-chacha20-block-skips-wipe-below`,
+  `chacha20_avx2_xor` wipes its own input words too, at every length,
+  since they hold the key side by side. `bin/chacha20_equiv_test` searches
+  the stack below five calls of it, from one byte to a pass and a part of
+  a second, on a CPU with AVX2, and catches
+  `inv17-chacha20-avx2-words-kept`.
   `inv17-chacha20-xor-skips-wipe-below` and
   `inv17-chacha20-wipe-below-too-short`. The AVX-512 IFMA Poly1305 computes r^2 to
   r^16 into one struct of 1,984 bytes and wipes it the same way, and the

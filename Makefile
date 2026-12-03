@@ -820,7 +820,7 @@ TESTH := test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h te
          test/diff_x25519.h test/handshake_sequence_server.h test/rfc8439_tests.h test/rfc8448_vectors.h \
          test/cnsa2_mock.h test/cnsa2_cases.h test/cnsa2_mldsa_cases.h test/cnsa2_mldsa_fixture.h \
          test/mldsa_sign.h test/mldsa_cert.h \
-         test/chacha20_equiv_residue.h test/poly1305_equiv_residue.h test/poly1305_ifma_model.h test/poly1305_ifma_model_lanes.h test/chacha20_avx512_model_lanes.h test/aead_avx512_equiv_residue.h \
+         test/chacha20_equiv_residue.h test/chacha20_equiv_residue_avx2.h test/poly1305_equiv_residue.h test/poly1305_ifma_model.h test/poly1305_ifma_model_lanes.h test/chacha20_avx512_model_lanes.h test/aead_avx512_equiv_residue.h \
          test/p256_equiv_field.h test/p256_equiv_residue.h \
          test/p256_equiv_table.h test/p256_verify_equiv_joint.h \
          test/rfc8448_tests.h \

@@ -1,0 +1,12 @@
+invariant: INV-17
+file: src/chacha20_avx2.c
+catches: chacha20_equiv_test
+reason: chacha20_avx2_xor returns without wiping its input words, which hold
+  the key side by side. The dead frame then keeps the key after every call
+  of the AVX2 kernel, at every length, as the AVX-512 kernel's does not.
+
+--- old
+    // The input words hold the key side by side, for every length, as
+    // chacha20_avx512_xor's do, so they are wiped (docs/decisions.md 226).
+    ct_wipe(words, sizeof words);
+--- new

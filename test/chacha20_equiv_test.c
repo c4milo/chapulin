@@ -349,6 +349,7 @@ static void run_path(const vector_path *path, uint64_t seed) {
 }
 
 #include "chacha20_equiv_residue.h"
+#include "chacha20_equiv_residue_avx2.h"
 
 #ifdef __x86_64__
 #include "avx2_registers.h"
@@ -435,6 +436,7 @@ int main(void) {
     if (x86_cpu_has_avx2()) {
         run_path(&vector_avx2, seed);
         run_avx2_registers();
+        run_avx2_residue();
     } else if (x86_kernels_required()) {
         (void)fprintf(stderr, "chacha20 equivalence: this CPU lacks AVX2, and "
                               "CH_REQUIRE_X86_KERNELS is 1\n");
