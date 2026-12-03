@@ -223,8 +223,8 @@ static uint64_t test_clock(void *clock_io) {
 static const uint8_t kAnchorName[] = {0x30, 0x00};
 static const uint8_t kAnchorSpki[] = {0x30, 0x00};
 static const ch_trust_anchor kAnchors[2] = {
-    {kAnchorName, sizeof kAnchorName, kAnchorSpki, sizeof kAnchorSpki},
-    {kAnchorName, sizeof kAnchorName, kAnchorSpki, sizeof kAnchorSpki},
+    {kAnchorName, sizeof kAnchorName, kAnchorSpki, sizeof kAnchorSpki, nullptr, 0},
+    {kAnchorName, sizeof kAnchorName, kAnchorSpki, sizeof kAnchorSpki, nullptr, 0},
 };
 
 // The ALPN offer the rows below make: "h2" and "http/1.1", the two an

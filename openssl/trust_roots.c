@@ -39,12 +39,25 @@ static size_t count_blocks(const uint8_t *pem, size_t pem_len) {
     return count;
 }
 
+// 1 when n bytes of held and of anchor are equal. A length of 0 compares
+// no byte, so a NULL pointer with it is never read.
+static int same_bytes(const uint8_t *held, const uint8_t *anchor, size_t n) {
+    return n == 0 || memcmp(held, anchor, n) == 0;
+}
+
+// 1 when roots holds anchor already: its Name, its key and its
+// certificate. A root renewed under its own Name and key is a second
+// anchor, because the walk reads each anchor's certificate
+// (docs/decisions.md 260): an expired copy before a current one must
+// not hide it.
 static int holds(const trust_roots *roots, const ch_trust_anchor *anchor) {
     for (size_t i = 0; i < roots->count; i++) {
         const ch_trust_anchor *held = &roots->anchors[i];
         if (held->name_len == anchor->name_len && held->spki_len == anchor->spki_len &&
-            memcmp(held->name, anchor->name, anchor->name_len) == 0 &&
-            memcmp(held->spki, anchor->spki, anchor->spki_len) == 0) {
+            held->certificate_len == anchor->certificate_len &&
+            same_bytes(held->name, anchor->name, anchor->name_len) &&
+            same_bytes(held->spki, anchor->spki, anchor->spki_len) &&
+            same_bytes(held->certificate, anchor->certificate, anchor->certificate_len)) {
             return 1;
         }
     }

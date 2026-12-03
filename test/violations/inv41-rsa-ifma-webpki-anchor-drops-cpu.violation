@@ -13,6 +13,6 @@ reason: the chain walk verifies a certificate's signature under an
   than caught.
 
 --- old
-        if (read_anchor_key(anchor, &key) && webpki_verify(rules->cpu, cert, &key)) {
+        if (!read_anchor_key(anchor, &key) || !webpki_verify(rules->cpu, cert, &key)) {
 --- new
-        if (read_anchor_key(anchor, &key) && webpki_verify(0U, cert, &key)) {
+        if (!read_anchor_key(anchor, &key) || !webpki_verify(0U, cert, &key)) {

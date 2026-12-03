@@ -58,7 +58,8 @@ SHORT_NOT_AFTER = "20260930235959Z"
 NOW = epoch("20260701000000Z")
 
 # Labels whose validity is not the one their prefix picks.
-VALIDITY = {"int_aws_rsa2048_short": (SHORT_NOT_BEFORE, SHORT_NOT_AFTER)}
+VALIDITY = {"int_aws_rsa2048_short": (SHORT_NOT_BEFORE, SHORT_NOT_AFTER),
+            "root_p384_expired": ("20200101000000Z", "20251231235959Z")}
 
 # When the four captures were taken, in UTC; the row clock for them.
 CAPTURE_TIME_UTC = "20260915111915Z"
@@ -97,6 +98,7 @@ SUBJECT = {
     "int_r2_p256_alias": "/C=US/O=Corpus/CN=Corpus R2 Intermediate Alias",
     "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Intermediate",
     "int_r2_p256_server_only": "/C=US/O=Corpus/CN=Corpus R2 Server Intermediate",
+    "int_r2_p256_constrained_plain": "/C=US/O=Corpus/CN=Corpus R2 Plain Constrained Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -128,6 +130,8 @@ def impostor_ext(minter):
 
 RSA_LEAF_KU = "digitalSignature,keyEncipherment"
 NAME_CONSTRAINTS = "nameConstraints=critical,permitted;DNS:.example.test\n"
+# The same constraint, not critical, which the corpus leaf satisfies.
+PLAIN_NAME_CONSTRAINTS = "nameConstraints=permitted;DNS:.example.test\n"
 
 
 def long_dns_name(index):
@@ -205,6 +209,27 @@ CERTS = [
     ("int_r2_p256_server_only", "int_r2_p256", SUBJECT["int_r2_p256_server_only"], "root_p384",
      intermediate_ext(0, eku="serverAuth"), "sha384"),
     ("leaf_r2_under_server_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_server_only", leaf_ext(), "sha256"),
+    # Six more certificates of the P-384 root, under its Name and its key,
+    # for the rows whose anchor carries its certificate (docs/decisions.md
+    # 260): expired, cA FALSE, no keyCertSign, the client purpose alone, a
+    # pathLenConstraint of 0, and a name constraint the leaf satisfies.
+    ("root_p384_expired", "root_p384", SUBJECT["root_p384"], None, ROOT_EXT, "sha384"),
+    ("root_p384_not_ca", "root_p384", SUBJECT["root_p384"], None,
+     "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,keyCertSign,cRLSign\n", "sha384"),
+    ("root_p384_no_cert_sign", "root_p384", SUBJECT["root_p384"], None,
+     "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,cRLSign\n", "sha384"),
+    ("root_p384_client_only", "root_p384", SUBJECT["root_p384"], None,
+     ROOT_EXT + "extendedKeyUsage=clientAuth\n", "sha384"),
+    ("root_p384_path_len_0", "root_p384", SUBJECT["root_p384"], None,
+     "basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n", "sha384"),
+    ("root_p384_name_constraints", "root_p384", SUBJECT["root_p384"], None,
+     ROOT_EXT + PLAIN_NAME_CONSTRAINTS, "sha384"),
+    # An intermediate whose nameConstraints is not critical, and a leaf
+    # under it.
+    ("int_r2_p256_constrained_plain", "int_r2_p256", SUBJECT["int_r2_p256_constrained_plain"], "root_p384",
+     intermediate_ext(0, extra=PLAIN_NAME_CONSTRAINTS), "sha384"),
+    ("leaf_r2_constrained_plain", "leaf_p256", "/CN=" + HOST, "int_r2_p256_constrained_plain", leaf_ext(),
+     "sha256"),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -214,11 +239,25 @@ R2 = ["leaf_r2", "int_r2_p256"]
 LE = ["leaf_le", "int_le1_p384", "int_le2_p384", "root_p384"]
 
 
+# An anchor label that ends in CARRIES names an anchor that carries its
+# certificate (docs/decisions.md 260). Every other anchor is its Name and
+# its key alone.
+CARRIES = "+certificate"
+
+
+def anchor_label(anchor):
+    """The certificate label of an anchor, and whether it carries it."""
+    if anchor.endswith(CARRIES):
+        return anchor[: -len(CARRIES)], True
+    return anchor, False
+
+
 def chain(name, entries, anchors, expected, note, hostname=HOST, now=NOW, anchor_set=None):
     """One table row. anchor_set names the C anchor array; the default is
     the anchor labels joined, which reads well for one or two anchors."""
+    joined = "_".join(a.replace(CARRIES, "_certificate") for a in anchors)
     return dict(name=name, entries=entries, anchors=anchors, hostname=hostname,
-                now=now, expected=expected, note=note, anchor_set=anchor_set or "_".join(anchors))
+                now=now, expected=expected, note=note, anchor_set=anchor_set or joined)
 
 
 CHAINS = [
@@ -332,6 +371,31 @@ CHAINS = [
           "ok",
           "issuer_eku_server_only: the intermediate's extendedKeyUsage lists id-kp-serverAuth\n"
           "alone. A server's chain passes, and the walk over a client's chain refuses it."),
+    chain("anchor_certificate", R2, ["root_p384" + CARRIES], "ok",
+          "anchor_certificate: the r2 shape, under an anchor that carries its certificate,\n"
+          "which passes the checks of an issuer (docs/decisions.md 260)."),
+    chain("anchor_expired", R2, ["root_p384_expired" + CARRIES], "anchor_expired",
+          "anchor_expired: the anchor's own certificate expired before now_seconds."),
+    chain("anchor_not_ca", R2, ["root_p384_not_ca" + CARRIES], "anchor_not_ca",
+          "anchor_not_ca: the anchor's own certificate asserts cA FALSE."),
+    chain("anchor_no_cert_sign", R2, ["root_p384_no_cert_sign" + CARRIES], "anchor_no_cert_sign",
+          "anchor_no_cert_sign: the anchor's own keyUsage leaves out keyCertSign."),
+    chain("anchor_eku_client_only", R2, ["root_p384_client_only" + CARRIES], "anchor_eku_client_only",
+          "anchor_eku_client_only: the anchor's own extendedKeyUsage lists id-kp-clientAuth\n"
+          "alone. A server's chain fails, and a client's chain under it passes."),
+    chain("anchor_path_len_exceeded", R2, ["root_p384_path_len_0" + CARRIES], "anchor_path_len_exceeded",
+          "anchor_path_len_exceeded: the anchor's own pathLenConstraint of 0 admits no CA\n"
+          "certificate under it, and the intermediate is one."),
+    chain("anchor_name_constraints", R2, ["root_p384_name_constraints" + CARRIES], "anchor_name_constraints",
+          "anchor_name_constraints: the anchor's own certificate carries a nameConstraints\n"
+          "that the leaf satisfies. This mode applies none, so it refuses the anchor."),
+    chain("anchor_renewed", R2, ["root_p384_expired" + CARRIES, "root_p384" + CARRIES], "ok",
+          "anchor_renewed: two anchors under one Name and one key, the first with an expired\n"
+          "certificate and the second with a valid one. The second ends the path."),
+    chain("noncritical_name_constraints", ["leaf_r2_constrained_plain", "int_r2_p256_constrained_plain"],
+          ["root_p384"], "noncritical_name_constraints",
+          "noncritical_name_constraints: the intermediate's nameConstraints is not critical,\n"
+          "and the leaf satisfies it. This mode applies none, so it refuses the certificate."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Six are
@@ -345,7 +409,8 @@ CHAINS = [
 EXPECTED_DISAGREEMENTS = {
     "no_subject_alt_name", "key_usage_no_digital_signature", "sha1_signature",
     "rsa_1024_leaf", "critical_name_constraints", "leaf_over_cert_max", "leaf_asserts_ca",
-    "not_after_boundary", "issuer_not_after_boundary",
+    "not_after_boundary", "issuer_not_after_boundary", "anchor_name_constraints",
+    "noncritical_name_constraints",
 }
 
 CAPTURE_ANCHORS = ["AmazonRootCA1", "SFSRootCAG2", "GTSRootR1", "GTSRootR4", "ISRGRootX2"]
@@ -390,6 +455,7 @@ def build_rows(ossl, tmp, certs, chains, prefix, anchor_pems):
     text openssl verify takes for it. Returns (rows, text)."""
     names = emit.Pool(f"{prefix}_name")
     spkis = emit.Pool(f"{prefix}_spki")
+    roots = emit.Pool(f"{prefix}_anchor_certificate")
     messages = {}
     message_text = []
     anchor_sets = {}
@@ -410,19 +476,23 @@ def build_rows(ossl, tmp, certs, chains, prefix, anchor_pems):
             anchor_sets[anchors] = symbol
             members = []
             for a in anchors:
-                name = names.add(a, der.subject_name_tlv(certs[a]), f"{a}: subject Name TLV")
-                spki = spkis.add(a, der.spki_tlv(certs[a]), f"{a}: subjectPublicKeyInfo TLV")
-                members.append((name, spki, a))
+                label, carries = anchor_label(a)
+                name = names.add(label, der.subject_name_tlv(certs[label]), f"{label}: subject Name TLV")
+                spki = spkis.add(label, der.spki_tlv(certs[label]), f"{label}: subjectPublicKeyInfo TLV")
+                root = roots.add(label, certs[label], f"{label}: the whole certificate") if carries else None
+                members.append((name, spki, root, a))
             anchor_text.append(emit.anchor_set(symbol, members))
         leaf = der.pem_certificate(certs[entries[0]])
         untrusted = "".join(der.pem_certificate(certs[e]) for e in entries[1:])
         accepts, reason = mint.openssl_verify(
-            ossl, tmp, leaf, untrusted, "".join(anchor_pems[a] for a in anchors), c["hostname"], c["now"])
+            ossl, tmp, leaf, untrusted, "".join(anchor_pems[anchor_label(a)[0]] for a in anchors),
+            c["hostname"], c["now"])
         rows.append(dict(
             name=c["name"], message=messages[entries], anchors=anchor_sets[anchors],
             anchor_count=len(anchors), hostname=c["hostname"], now_seconds=c["now"],
             expected=c["expected"], openssl_accepts=accepts, note=c["note"] + f"\nopenssl: {reason}"))
-    text = names.render() + spkis.render() + "\n".join(message_text) + "\n".join(anchor_text)
+    text = (names.render() + spkis.render() + roots.render() + "\n".join(message_text)
+            + "\n".join(anchor_text))
     return rows, text
 
 
@@ -512,8 +582,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         minter = mint.Minter(ossl, tmp, KEYS)
         mint_all(minter)
-        anchor_pems = {a: der.pem_certificate(minter.der[a]) for a in ["root_aws_rsa2048", "root_gcs_rsa4096",
-                                                                        "root_p384", "impostor_p384"]}
+        roots = ["root_aws_rsa2048", "root_gcs_rsa4096", "root_p384", "impostor_p384", "root_p384_expired",
+                 "root_p384_not_ca", "root_p384_no_cert_sign", "root_p384_client_only", "root_p384_path_len_0",
+                 "root_p384_name_constraints"]
+        anchor_pems = {a: der.pem_certificate(minter.der[a]) for a in roots}
         corpus_rows, corpus_text = build_rows(ossl, tmp, minter.der, CHAINS, "webpki_corpus", anchor_pems)
         check_oracle(corpus_rows)
         identity_text = server_identity(ossl, minter.der)

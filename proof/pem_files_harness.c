@@ -383,6 +383,15 @@ static void prove_anchors(void) {
             __CPROVER_assert(inside(bundle_der, der_len, anchors[i].name, anchors[i].name_len) &&
                                  inside(bundle_der, der_len, anchors[i].spki, anchors[i].spki_len),
                              "anchors: each Name and key inside the caller's room");
+            __CPROVER_assert(
+                anchors[i].certificate_len > 0 &&
+                    inside(bundle_der, der_len, anchors[i].certificate,
+                           anchors[i].certificate_len) &&
+                    inside(anchors[i].certificate, anchors[i].certificate_len, anchors[i].name,
+                           anchors[i].name_len) &&
+                    inside(anchors[i].certificate, anchors[i].certificate_len, anchors[i].spki,
+                           anchors[i].spki_len),
+                "anchors: each certificate inside the room, its Name and key inside it");
         }
     } else {
         __CPROVER_assert(count == 0, "anchors: a refusal counts 0");

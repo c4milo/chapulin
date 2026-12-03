@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_cert.c
+catches: webpki_chain_test
+reason: the anchor parse judges the root's signature algorithm, so a root
+  that signs itself under SHA-1 or SHA-512 refuses every chain under it.
+  test_anchor_fields_not_judged objects.
+
+--- old
+    if (!x509_skip(t, TAG_INTEGER) || !x509_skip(t, TAG_SEQUENCE)) {
+--- new
+    if (!x509_skip(t, TAG_INTEGER) || !webpki_read_sigalg(t, sigalg)) {

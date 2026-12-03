@@ -1,0 +1,10 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: the walk reads no date of an anchor's certificate, so an expired
+  root ends the path. The anchor_expired row and test_anchor_order object.
+
+--- old
+    if (!validity_covers(&root, now)) {
+--- new
+    if (0 && !validity_covers(&root, now)) {

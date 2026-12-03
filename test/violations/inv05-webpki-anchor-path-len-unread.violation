@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: the walk reads no pathLenConstraint of an anchor's certificate, so
+  a root limited to no intermediate ends a path through one. The
+  anchor_path_len_exceeded row objects.
+
+--- old
+    if (!path_len_admits(&root, below)) {
+--- new
+    if (0 && !path_len_admits(&root, below)) {

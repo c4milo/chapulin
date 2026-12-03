@@ -119,6 +119,29 @@ def readTime (b : ByteArray) (off : Nat) : Option (Nat × Nat) := do
   guard f.valid
   some (f.pack, bodyOff + len)
 
+/-! ## An anchor's own dates -/
+
+/-- A GeneralizedTime year in an anchor's own certificate: four digits,
+any year from 0000 to 9999 (docs/decisions.md 260). The walk reads an
+anchor's dates for their values. It judges no rule of §4.1.2.5 that binds
+the CA's choice of encoding. Returns the year and the offset past it. -/
+def anchorGeneralizedYear? (b : ByteArray) (off : Nat) : Option (Nat × Nat) := do
+  let hi ← pair? b off
+  let lo ← pair? b (off + 2)
+  some (hi * 100 + lo, off + 4)
+
+/-- One Time TLV of an anchor's own certificate: `readTime`, with a
+GeneralizedTime of any year. -/
+def readAnchorTime (b : ByteArray) (off : Nat) : Option (Nat × Nat) := do
+  let tag ← byteAt? b off
+  let utc ← shape? tag
+  let (len, bodyOff) ← readLen b (off + 1)
+  guard (len == if utc then 13 else 15)
+  let (year, clockOff) ← if utc then utcYear? b bodyOff else anchorGeneralizedYear? b bodyOff
+  let f ← clock? year b clockOff
+  guard f.valid
+  some (f.pack, bodyOff + len)
+
 /-! ## The caller's clock -/
 
 /-- The last second of the year 9999, 9999-12-31T23:59:59Z. A later
@@ -174,13 +197,18 @@ def packSeconds (s : Nat) : Nat :=
 
 set_option compiler.extract_closed false in
 /-- Structural checks: the century split, the GeneralizedTime floor,
-the leap rule at 2024, 2023 and 2100, and the clock at 1970-01-01,
+the leap rule at 2024, 2023 and 2100, an anchor's GeneralizedTime below
+2050 with the leap rule at 0000 and 1900, and the clock at 1970-01-01,
 2000-02-29 and 2100-01-01. -/
 def selftest (_ : Unit) : Bool :=
   let utc (body : String) : Option (Nat × Nat) :=
     readTime (ByteArray.mk #[0x17, 13] ++ ascii body) 0
   let gen (body : String) : Option (Nat × Nat) :=
     readTime (ByteArray.mk #[0x18, 15] ++ ascii body) 0
+  let anchorUtc (body : String) : Option (Nat × Nat) :=
+    readAnchorTime (ByteArray.mk #[0x17, 13] ++ ascii body) 0
+  let anchorGen (body : String) : Option (Nat × Nat) :=
+    readAnchorTime (ByteArray.mk #[0x18, 15] ++ ascii body) 0
   utc "490101000000Z" == some (20490101000000, 15)
     && utc "500101000000Z" == some (19500101000000, 15)
     && gen "20490101000000Z" == none
@@ -190,6 +218,10 @@ def selftest (_ : Unit) : Bool :=
     && gen "21000229000000Z" == none
     && gen "20500101240000Z" == none
     && gen "20500101000000+" == none
+    && anchorGen "20491231235959Z" == some (20491231235959, 17)
+    && anchorGen "00000229000000Z" == some (229000000, 17)
+    && anchorGen "19000229000000Z" == none
+    && anchorUtc "490101000000Z" == utc "490101000000Z"
     && packSeconds 0 == 19700101000000
     && packSeconds 951782400 == 20000229000000
     && packSeconds 4102444800 == 21000101000000

@@ -60,8 +60,10 @@ static int read_pair(const uint8_t *c, uint32_t *out) {
 // low digits only, and RFC 5280 §4.1.2.5 fixes the century: 50..99 is
 // 1950..1999, 00..49 is 2000..2049. GeneralizedTime encodes all four
 // digits and is admitted from 2050 on, because the same section makes
-// UTCTime the only encoding of a date through 2049.
-static int read_year(const uint8_t *c, size_t body_len, uint32_t *century, uint32_t *low) {
+// UTCTime the only encoding of a date through 2049. any_year admits a
+// GeneralizedTime of any year, for webpki_read_anchor_time.
+static int read_year(const uint8_t *c, size_t body_len, int any_year, uint32_t *century,
+                     uint32_t *low) {
     if (body_len == UTC_TIME_LEN) {
         if (!read_pair(c, low)) {
             return 0;
@@ -72,7 +74,7 @@ static int read_year(const uint8_t *c, size_t body_len, uint32_t *century, uint3
     if (!read_pair(c, century) || !read_pair(c + 2, low)) {
         return 0;
     }
-    return *century * 100 + *low >= 2050;
+    return any_year || *century * 100 + *low >= 2050;
 }
 
 // The five two-digit fields after the year: month, day, hour, minute,
@@ -109,10 +111,10 @@ static int is_leap_year(uint32_t century, uint32_t low) {
 
 // The body of one Time, its length already checked against its tag:
 // the year, the five clock fields, the trailing 'Z'.
-static int read_body(const uint8_t *c, size_t body_len, civil_time *t) {
+static int read_body(const uint8_t *c, size_t body_len, int any_year, civil_time *t) {
     uint32_t century = 0;
     uint32_t low = 0;
-    if (!read_year(c, body_len, &century, &low)) {
+    if (!read_year(c, body_len, any_year, &century, &low)) {
         return 0;
     }
     size_t at = body_len == UTC_TIME_LEN ? 2 : 4;
@@ -123,7 +125,9 @@ static int read_body(const uint8_t *c, size_t body_len, civil_time *t) {
     return fields_in_range(t, is_leap_year(century, low));
 }
 
-int webpki_read_time(rbuf *r, uint64_t *packed) {
+// webpki_read_time and webpki_read_anchor_time, with any_year naming
+// which one reads.
+static int read_time(rbuf *r, int any_year, uint64_t *packed) {
     uint8_t tag = rb_u8(r);
     size_t body_len = 0;
     if (tag == TAG_UTC_TIME) {
@@ -142,11 +146,19 @@ int webpki_read_time(rbuf *r, uint64_t *packed) {
         return 0;
     }
     civil_time t;
-    if (!read_body(c, body_len, &t)) {
+    if (!read_body(c, body_len, any_year, &t)) {
         return 0;
     }
     *packed = pack(&t);
     return 1;
+}
+
+int webpki_read_time(rbuf *r, uint64_t *packed) {
+    return read_time(r, 0, packed);
+}
+
+int webpki_read_anchor_time(rbuf *r, uint64_t *packed) {
+    return read_time(r, 1, packed);
 }
 
 // Days since 1970-01-01 to a proleptic Gregorian date, by Howard

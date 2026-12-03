@@ -1,0 +1,15 @@
+invariant: INV-80
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: the store keeps one anchor per Name and key, so a root renewed under
+  both is dropped behind its expired copy, and every chain under it fails
+  as expired where OpenSSL verifies it. test_renewed_root objects.
+
+--- old
+            held->certificate_len == anchor->certificate_len &&
+            same_bytes(held->name, anchor->name, anchor->name_len) &&
+            same_bytes(held->spki, anchor->spki, anchor->spki_len) &&
+            same_bytes(held->certificate, anchor->certificate, anchor->certificate_len)) {
+--- new
+            same_bytes(held->name, anchor->name, anchor->name_len) &&
+            same_bytes(held->spki, anchor->spki, anchor->spki_len)) {

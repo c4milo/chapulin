@@ -33,9 +33,9 @@ static void row_chain(const uint8_t *p, size_t n, size_t der_len, size_t chain_m
 }
 
 // One pemanchors row: a DER room of der_len bytes and anchor_max entries.
-// The spec replies each anchor as its Name's hex and its key's, a space
-// between them. Commas join the anchors. So a Name that ends a byte early
-// or late shows.
+// The spec replies each anchor as its Name's hex, its key's and its
+// certificate's, a space between each. Commas join the anchors. So a Name
+// that ends a byte early or late shows.
 static void row_anchors(const uint8_t *p, size_t n, size_t der_len, size_t anchor_max) {
     static ch_trust_anchor anchors[ENTRIES_MAX];
     size_t count = 0;
@@ -43,7 +43,9 @@ static void row_anchors(const uint8_t *p, size_t n, size_t der_len, size_t ancho
         size_t at = 3;
         memcpy(want, "ok ", 3);
         for (size_t i = 0; i < count; i++) {
-            if (at + 2 * (anchors[i].name_len + anchors[i].spki_len) + 3 >= WANT_MAX) {
+            if (at + 2 * (anchors[i].name_len + anchors[i].spki_len + anchors[i].certificate_len) +
+                    4 >=
+                WANT_MAX) {
                 die("a reply outgrew the want buffer");
             }
             if (i != 0) {
@@ -52,6 +54,8 @@ static void row_anchors(const uint8_t *p, size_t n, size_t der_len, size_t ancho
             at += hex_encode(want + at, anchors[i].name, anchors[i].name_len);
             want[at++] = ' ';
             at += hex_encode(want + at, anchors[i].spki, anchors[i].spki_len);
+            want[at++] = ' ';
+            at += hex_encode(want + at, anchors[i].certificate, anchors[i].certificate_len);
         }
         want[at] = '\0';
     } else {

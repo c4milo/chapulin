@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_cert.c
+catches: webpki_chain_test
+reason: the anchor parse judges the serialNumber, so a root of serial 0,
+  as six roots of a system bundle are, refuses every chain under it.
+  test_anchor_fields_not_judged objects.
+
+--- old
+    if (!x509_skip(t, TAG_INTEGER) || !x509_skip(t, TAG_SEQUENCE)) {
+--- new
+    if (!x509_read_serial(t) || !x509_skip(t, TAG_SEQUENCE)) {

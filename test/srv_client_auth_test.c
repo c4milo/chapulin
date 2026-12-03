@@ -235,6 +235,10 @@ static void test_configurations(void) {
     server_config(&cfg, CH_CLIENT_AUTH_OPTIONAL, 0);
     cfg.recv = read_to_server;
     REFUSES(client_anchor_set[1].spki = NULL);
+    server_config(&cfg, CH_CLIENT_AUTH_OPTIONAL, 0);
+    cfg.recv = read_to_server;
+    // A certificate's length without its pointer (webpki_cfg.h).
+    REFUSES(client_anchor_set[1].certificate_len = 1);
     // A server that asks for nothing sets no anchor and no room.
     server_config(&cfg, CH_CLIENT_AUTH_NONE, 0);
     cfg.recv = read_to_server;

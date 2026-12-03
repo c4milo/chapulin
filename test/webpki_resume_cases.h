@@ -20,19 +20,19 @@ static const uint8_t other_host[] = {'s', '3', '.', 'e', 'x', 'a', 'm',
 static uint8_t ticket_psk[SHA256_LEN + 1]; // 0x00..0x20; the byte past SHA256_LEN is a length row
 static uint8_t ticket_id[CH_TICKET_ID_MAX + 1];
 
-// The binding of ticket_psk under base_cfg's hostname, two anchors and no
-// SPKI pins, computed outside this tree: Python's hashlib and hmac over the layout
-// webpki_ticket.h states.
+// The binding of ticket_psk under base_cfg's hostname, two anchors with no
+// certificate and no SPKI pins, computed outside this tree: Python's
+// hashlib and hmac over the layout webpki_ticket.h states.
 static const uint8_t known_binding[SHA256_LEN] = {
-    0x2f, 0x52, 0xb3, 0x95, 0xde, 0x95, 0xb8, 0x92, 0x58, 0xe5, 0x1a, 0xf0, 0x9f, 0x5c, 0x68, 0x3c,
-    0x08, 0x7a, 0x9f, 0x77, 0x3c, 0x56, 0x76, 0x99, 0xcf, 0x7b, 0xcf, 0x7c, 0x86, 0x7f, 0x18, 0x52};
+    0xe6, 0x45, 0xfa, 0x3f, 0xe6, 0x33, 0x67, 0x46, 0x58, 0x27, 0x18, 0x35, 0x2c, 0x26, 0xd3, 0xd5,
+    0xbc, 0x9a, 0xaf, 0x5c, 0x21, 0xc2, 0x11, 0xe0, 0x2f, 0x8d, 0x24, 0x7f, 0xe9, 0xa7, 0x99, 0x9d};
 
 // A valid TRUST=webpki config with no PSK: two anchors, a hostname and a
 // clock. It resets the mock and the received ticket.
 static ch_cfg base_cfg(void) {
     for (size_t i = 0; i < sizeof anchors / sizeof anchors[0]; i++) {
-        anchors[i] =
-            (ch_trust_anchor){anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der};
+        anchors[i] = (ch_trust_anchor){
+            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0};
     }
     for (size_t i = 0; i < sizeof ticket_psk; i++) {
         ticket_psk[i] = (uint8_t)i;
@@ -188,6 +188,21 @@ static void test_ticket_names_its_config(void) {
     anchors[1].spki = other_spki;
     anchors[1].spki_len = sizeof other_spki;
     CHECK(refused(&cfg));
+    // An anchor that carries its certificate: a ticket bound under the
+    // anchor alone is refused, and one bound under the certificate too
+    // resumes, so a certificate that would refuse the chain cannot resume
+    // a session the anchor alone judged (docs/decisions.md 260).
+    cfg = base_cfg();
+    present(&cfg, ticket_psk, known_binding);
+    anchors[1].certificate = anchor_der;
+    anchors[1].certificate_len = sizeof anchor_der;
+    CHECK(refused(&cfg));
+    uint8_t hash[SHA256_LEN];
+    uint8_t bound[SHA256_LEN];
+    webpki_ticket_config_hash(0, &cfg, hash);
+    webpki_ticket_binding(0, ticket_psk, SHA256_LEN, hash, bound);
+    present(&cfg, ticket_psk, bound);
+    CHECK(resumes(&cfg, ticket_psk));
     // Another SPKI pin set: a ticket bound under no pins is refused under
     // one, so a pin change cannot resume a session the old pins judged.
     static const uint8_t pin[1][SHA256_LEN] = {{0x70}};

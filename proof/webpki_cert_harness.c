@@ -1,7 +1,13 @@
-// Proves: webpki_parse_certificate (webpki_cert.c) reads no byte outside
-// cert[0..n) and is UB-free for every n up to one past
-// CH_WEBPKI_CERT_MAX, every byte cert holds and any arm value, and its
-// result contract holds. It returns CH_OK or CH_EPROTO.
+// Proves: webpki_parse_certificate and webpki_parse_anchor_certificate
+// (webpki_cert.c) read no byte outside cert[0..n) and are UB-free for
+// every n up to one past CH_WEBPKI_CERT_MAX, every byte cert holds and
+// any arm value, and their result contract holds. Each returns CH_OK or
+// CH_EPROTO. The anchor parse (docs/decisions.md 260) calls neither
+// webpki_read_sigalg nor webpki_read_time, reads its dates with
+// webpki_read_anchor_time, and writes WEBPKI_SIG_NOT_READ to sigalg.
+// This file proves webpki_parse_certificate, and
+// proof/webpki_cert_anchor_harness.c selects the anchor parse in it: one
+// formula over both parses passed the runner's memory cap.
 // A refusal leaves the alert at the caller's ALERT_BAD_CERTIFICATE or
 // sets ALERT_UNSUPPORTED_CERTIFICATE. On CH_OK the alert is untouched,
 // the length is at most CH_WEBPKI_CERT_MAX, and every pointer webpki.h
@@ -14,8 +20,9 @@
 //     not empty
 //   - issuer and subject are whole TLVs of two bytes or more
 //   - notBefore is no later than notAfter
-//   - sigalg is one of the four WEBPKI_SIG_* values and spki.alg one of
-//     the three WEBPKI_KEY_* values
+//   - sigalg is one of the four WEBPKI_SIG_* values, or
+//     WEBPKI_SIG_NOT_READ for the anchor parse, and spki.alg one of the
+//     three WEBPKI_KEY_* values
 //   - is_ca is set for the two issuer arms alone, under any value of the arm,
 //     and the seen bits hold the required extensions of the arm the value
 //     names: a value that names no arm reads as a server's leaf
@@ -68,7 +75,12 @@ int main(void) {
     webpki_cert out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
 
+#ifdef CH_PROOF_ANCHOR_PARSE
+    stub_anchor_parse = 1;
+    int rc = webpki_parse_anchor_certificate(cert, n, arm, &out, &alert);
+#else
     int rc = webpki_parse_certificate(cert, n, arm, &out, &alert);
+#endif
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "parse: CH_OK or CH_EPROTO");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
@@ -98,8 +110,10 @@ int main(void) {
     __CPROVER_assert(out.san == NULL || inside(out.tbs, out.tbs_len, out.san, out.san_len),
                      "parse: san is NULL or inside tbs");
     __CPROVER_assert(out.not_before <= out.not_after, "parse: notBefore no later than notAfter");
-    __CPROVER_assert(out.sigalg >= WEBPKI_SIG_RSA_SHA256 && out.sigalg <= WEBPKI_SIG_ECDSA_SHA384,
-                     "parse: sigalg is one of the four");
+    __CPROVER_assert(stub_anchor_parse ? out.sigalg == WEBPKI_SIG_NOT_READ
+                                       : out.sigalg >= WEBPKI_SIG_RSA_SHA256 &&
+                                             out.sigalg <= WEBPKI_SIG_ECDSA_SHA384,
+                     "parse: sigalg is one of the four, or not read by the anchor parse");
     __CPROVER_assert(out.spki.alg >= WEBPKI_KEY_RSA && out.spki.alg <= WEBPKI_KEY_P384,
                      "parse: the key algorithm is one of the three");
     int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;

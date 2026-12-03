@@ -27,6 +27,7 @@ static const uint8_t oid_key_usage[] = {0x55, 0x1d, 0x0f};
 static const uint8_t oid_subject_alt_name[] = {0x55, 0x1d, 0x11};
 static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
+static const uint8_t oid_name_constraints[] = {0x55, 0x1d, 0x1e};
 
 // id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12), content octets,
 // and id-kp-clientAuth, 1.3.6.1.5.5.7.3.2, which a client's leaf needs.
@@ -258,11 +259,18 @@ static int read_one_extension(rbuf *list, int arm, webpki_cert *out, uint8_t *al
     if (!x509_read_extension(list, CH_WEBPKI_EXT_TLV_MAX, &ext)) {
         return CH_EPROTO;
     }
+    if (bytes_are(ext.oid, ext.oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        // RFC 5280 §4.2.1.10: a CA marks nameConstraints critical, and
+        // §6.1.4 (g) applies it whatever its criticality. This walk
+        // applies no name constraint, so it refuses the extension in
+        // either form (docs/decisions.md 260).
+        return off_profile(alert);
+    }
     uint8_t bit = extension_bit(&ext);
     if (bit == 0) {
         // RFC 5280 §4.2: an unrecognized critical extension MUST be
-        // refused. This is the rule that refuses nameConstraints, the
-        // policy extensions and the CT poison extension.
+        // refused. This is the rule that refuses the policy extensions
+        // and the CT poison extension.
         return ext.critical ? off_profile(alert) : CH_OK;
     }
     if ((out->seen & bit) != 0) {

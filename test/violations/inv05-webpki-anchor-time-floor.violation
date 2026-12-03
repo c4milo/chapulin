@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_time.c
+catches: webpki_time_test
+reason: an anchor's date reader keeps the floor at 2050 for a
+  GeneralizedTime, so a root that writes its dates that way refuses every
+  chain under it. test_anchor_years objects.
+
+--- old
+    return any_year || *century * 100 + *low >= 2050;
+--- new
+    return (any_year & 0) || *century * 100 + *low >= 2050;

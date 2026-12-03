@@ -1,7 +1,8 @@
 // Proves: webpki_resumption_ok reads a presented ticket's PSK and binding
 // only after the shape check admits them, and webpki_ticket_config_hash,
 // which it runs on that path, reads only inside the hostname, the
-// anchors and the SPKI pins the config names.
+// anchors, each one's certificate when it carries one, and the SPKI pins
+// the config names.
 //
 // The properties, over unconstrained inputs:
 //  - a hostname of 0 to CH_HOSTNAME_MAX bytes, the module's real bound;
@@ -33,9 +34,10 @@
 // harness.h, so hmac_sha256 runs over a digest CBMC picks freshly each
 // call and the binding comparison is unconstrained. Which bindings match is
 // tested instead, in test/webpki_resume_cases.h, against a known answer
-// computed outside this tree. Each anchor's name and spki are at most
-// ANCHOR_FIELD_MAX bytes here: the hash passes them to sha256_update whole,
-// so their length changes only the stub's readability check.
+// computed outside this tree. Each anchor's name, spki and certificate are
+// at most ANCHOR_FIELD_MAX bytes here: the hash passes them to
+// sha256_update whole, so their length changes only the stub's
+// readability check.
 #define CH_PROOF_STUB_SHA256
 #include "harness.h"
 
@@ -51,6 +53,7 @@
 static uint8_t hostname[CH_HOSTNAME_MAX];
 static uint8_t names[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
 static uint8_t spkis[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
+static uint8_t certificates[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
 static ch_trust_anchor anchors[PROOF_ANCHORS];
 static uint8_t psk[SHA256_LEN + 1];
 static uint8_t psk_id[CH_TICKET_ID_MAX + 1];
@@ -107,11 +110,19 @@ int main(void) {
     for (size_t i = 0; i < PROOF_ANCHORS; i++) {
         fill_nondet(names[i], ANCHOR_FIELD_MAX);
         fill_nondet(spkis[i], ANCHOR_FIELD_MAX);
+        fill_nondet(certificates[i], ANCHOR_FIELD_MAX);
         size_t name_len = nondet_size_t();
         size_t spki_len = nondet_size_t();
         __CPROVER_assume(name_len >= 1 && name_len <= ANCHOR_FIELD_MAX);
         __CPROVER_assume(spki_len >= 1 && spki_len <= ANCHOR_FIELD_MAX);
-        anchors[i] = (ch_trust_anchor){names[i], name_len, spkis[i], spki_len};
+        // An anchor carries no certificate, NULL with a length of 0, or one
+        // of 1 to ANCHOR_FIELD_MAX bytes, as the webpki config rules admit.
+        int carries = nondet_u8() & 1;
+        size_t certificate_len = carries ? nondet_size_t() : 0;
+        __CPROVER_assume(!carries || (certificate_len >= 1 && certificate_len <= ANCHOR_FIELD_MAX));
+        anchors[i] = (ch_trust_anchor){
+            names[i],       name_len, spkis[i], spki_len, carries ? certificates[i] : NULL,
+            certificate_len};
     }
     cfg.anchors = anchors;
     fill_nondet((uint8_t *)pins, sizeof pins);

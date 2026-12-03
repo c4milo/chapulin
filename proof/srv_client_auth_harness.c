@@ -301,8 +301,7 @@ int srv_out_sealed(handshake_state *h, const uint8_t *pt, size_t n) {
 
 #include "srv_client_auth.c"
 
-// A session and its state over a configuration the rule admits, with the
-// stubs' records cleared.
+// A session and its state over a configuration the rule admits, with the stubs' records cleared.
 static ch_trust_anchor anchors[CH_PROOF_ANCHORS];
 static ch_crl crls[CH_PROOF_CRLS];
 static uint8_t room[CH_PROOF_ROOM];
@@ -374,6 +373,12 @@ static void prove_config(void) {
                      "config: one of the two modes that ask");
     __CPROVER_assert(cfg->srv.client_anchors != NULL && cfg->srv.client_anchor_count >= 1,
                      "config: a server that asks has an anchor");
+    for (size_t i = 0; i < cfg->srv.client_anchor_count; i++) {
+        const ch_trust_anchor *a = &cfg->srv.client_anchors[i];
+        __CPROVER_assert((a->certificate == NULL) == (a->certificate_len == 0),
+                         "config: an anchor's certificate is NULL with a length of 0, or set with "
+                         "one (docs/decisions.md 260)");
+    }
     __CPROVER_assert(cfg->peer_chain != NULL ? cfg->peer_chain_cap >= cfg->buf_len
                                              : cfg->peer_chain_cap == 0,
                      "config: no room, or one that holds any message");
@@ -403,9 +408,8 @@ static void prove_request(void) {
 
 static void prove_certificate(void) {
     havoc_session();
-    // What the init call that made the session checked: this file's rule,
-    // and srv_config_ok's floor for cfg.buf (srv.h), under which a room
-    // the rule admits is not empty.
+    // What the init call that made the session checked: this file's rule, and srv_config_ok's
+    // floor for cfg.buf (srv.h), under which a room the rule admits is not empty.
     __CPROVER_assume(session.cfg.buf_len >= CH_MIN_RXBUF);
     __CPROVER_assume(srv_client_auth_config_ok(&session.cfg));
     __CPROVER_assume(session.cfg.srv.client_auth != CH_CLIENT_AUTH_NONE);

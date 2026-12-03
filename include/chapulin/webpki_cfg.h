@@ -91,15 +91,34 @@
 
 // A trust anchor: a root's subject Name and its public key, each the
 // whole DER TLV the root certificate carries — the Name SEQUENCE and the
-// SubjectPublicKeyInfo SEQUENCE, header included. Nothing else is read
-// from the root, not even its dates. The caller embeds the roots it
-// trusts; the array is the whole trust boundary, and any anchor may
-// certify any name (docs/webpki.md, "Trust anchors").
+// SubjectPublicKeyInfo SEQUENCE, header included. The caller embeds the
+// roots it trusts; the array is the whole trust boundary, and any anchor
+// may certify any name (docs/webpki.md, "Trust anchors").
+//
+// certificate is the root's whole DER certificate, or NULL with a
+// length of 0. An anchor without one is its Name and its key alone, and
+// the walk reads nothing else of the root, not even its dates. An
+// anchor with one ends a path only when that certificate passes the
+// checks the walk makes of an issuer: its dates, its profile, its
+// pathLenConstraint and its chain's purpose. Its subject and its
+// SubjectPublicKeyInfo must equal name and spki byte for byte, or the
+// anchor refuses the path with unknown_ca. The walk never verifies the
+// root's signature on itself, so it does not judge the serial number,
+// either signature algorithm field or the signature. It reads the dates
+// as GeneralizedTime of any year or as UTCTime.
+//
+// Every anchor whose name matches the issuer and whose key verifies the
+// issuer's signature is tried, in array order. The first one that admits
+// the path ends it. When none admits it, the walk ends with the first
+// refusal and its alert (docs/decisions.md 260). ch_anchors_from_pem
+// fills certificate.
 typedef struct {
     const uint8_t *name;
     size_t name_len;
     const uint8_t *spki;
     size_t spki_len;
+    const uint8_t *certificate;
+    size_t certificate_len;
 } ch_trust_anchor;
 
 // SPKI pins one configuration may carry. RFC 7858 §4.2 asks for a

@@ -60,8 +60,9 @@ def emitNat? (n : Option Nat) : String :=
   | some v => toString v
   | none => "-"
 
-/-- The anchors of a `webpki_chain` request: `-` for none, else
-`name.spki` hex pairs joined by commas. -/
+/-- The anchors of a `webpki_chain` request: `-` for none, else anchors
+joined by commas, each `name.spki` in hex, or `name.spki.certificate` for
+an anchor that carries its certificate (docs/decisions.md 260). -/
 def anchorsArg? (s : String) : Option (List Spec.Webpki.Anchor) :=
   if s == "-" then some []
   else (s.splitOn ",").mapM fun pair =>
@@ -70,6 +71,11 @@ def anchorsArg? (s : String) : Option (List Spec.Webpki.Anchor) :=
       let nb ← hexArg? n
       let kb ← hexArg? k
       return { name := nb, spki := kb }
+    | [n, k, c] => do
+      let nb ← hexArg? n
+      let kb ← hexArg? k
+      let cb ← hexArg? c
+      return { name := nb, spki := kb, certificate := some cb }
     | _ => none
 
 /-- The SPKI pins of a `webpki_chain`, `webpki_raw` or `webpki_leaf`
@@ -1257,7 +1263,8 @@ def dispatch : List String → Option String
     let m ← anchorMax.toNat?
     let p ← hexArg? pem
     return match Spec.PemFiles.anchorsFromPem? d m p with
-      | some anchors => s!"ok {",".intercalate (anchors.map fun a => s!"{emit a.1} {emit a.2}")}"
+      | some anchors =>
+        s!"ok {",".intercalate (anchors.map fun a => s!"{emit a.1} {emit a.2.1} {emit a.2.2}")}"
       | none => "ERR pemanchors reject"
   | ["pemkey", pem, leaf] => do
     let p ← hexArg? pem
@@ -1281,6 +1288,13 @@ def dispatch : List String → Option String
     return match Spec.WebpkiTime.readTime b 0 with
       | some (packed, endOff) => s!"ok {packed} {endOff}"
       | none => "ERR webpki_time reject"
+  -- The same for a Time of an anchor's own certificate
+  -- (docs/decisions.md 260), a GeneralizedTime of any year among them.
+  | ["webpki_anchor_time", tlv] => do
+    let b ← hexArg? tlv
+    return match Spec.WebpkiTime.readAnchorTime b 0 with
+      | some (packed, endOff) => s!"ok {packed} {endOff}"
+      | none => "ERR webpki_anchor_time reject"
   | ["webpki_pack", seconds] => do
     let s ← seconds.toNat?
     return toString (Spec.WebpkiTime.packSeconds s)
@@ -1348,6 +1362,22 @@ def dispatch : List String → Option String
           s!"{c.keyAlg.name} {emit c.key} " ++
           s!"{c.sigAlg.name} {c.signature.off} {c.signature.len} {san} {e.seen} " ++
           s!"{if e.isCa then 1 else 0} {emitNat? e.pathLen}"
+  -- An anchor's own certificate (docs/decisions.md 260) under the issuer arm
+  -- of a server's chain (0) or a client's (1): the subject range, the dates,
+  -- the SubjectPublicKeyInfo range, the subjectAltName range (`- 0` when
+  -- absent), the webpki_cert.seen byte, cA and the pathLenConstraint.
+  | ["webpki_anchor_cert", client, cert] => do
+    let c ← (match client with | "0" => some false | "1" => some true | _ => none)
+    let b ← hexArg? cert
+    return match Spec.WebpkiCert.parseAnchorCertificate? c b with
+      | none => "ERR webpki_anchor_cert reject"
+      | some a =>
+        let e := a.extensions
+        let san := match e.subjectAltName with
+          | some r => s!"{r.off} {r.len}"
+          | none => "- 0"
+        s!"ok {a.subject.off} {a.subject.len} {a.notBefore} {a.notAfter} {a.spki.off} " ++
+          s!"{a.spki.len} {san} {e.seen} {if e.isCa then 1 else 0} {emitNat? e.pathLen}"
   -- One chain walk: the clock as a packed date, the reference hostname, the
   -- anchors, the SPKI pins and the CertificateEntry list. The reply on
   -- acceptance is the leaf key, the path the walk reports and whether a pin

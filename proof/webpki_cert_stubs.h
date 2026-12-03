@@ -2,7 +2,8 @@
 // assert what the parser passes them and havoc their outputs within
 // exactly what their own harnesses prove: webpki_read_sigalg
 // (webpki_sigalg: 15 or 12 bytes, one of four values), webpki_read_time
-// (webpki_time: 15 or 17 bytes, a packed date in range), webpki_read_spki
+// and webpki_read_anchor_time (webpki_time: 15 or 17 bytes, a packed date
+// in range), webpki_read_spki
 // (webpki_spki: at most 550 bytes, the key inside them, one of three
 // algorithms) and webpki_read_extensions (webpki_ext: the arm's bits,
 // is_ca set for the issuer arm alone, path_len from -1 to 32767, san NULL
@@ -24,7 +25,14 @@ uint64_t nondet_u64(void);
 // webpki_spki's proven bound on an accepted SubjectPublicKeyInfo.
 #define SPKI_MAX 550
 #define PACKED_MIN UINT64_C(19500101000000)
+#define PACKED_ANCHOR_MIN UINT64_C(101000000) // 0000-01-01T00:00:00Z
 #define PACKED_MAX UINT64_C(99991231235959)
+
+// Set by a harness around webpki_parse_anchor_certificate. The anchor
+// parse reads its dates with webpki_read_anchor_time and never calls
+// webpki_read_sigalg or webpki_read_time, and the other parses never
+// call webpki_read_anchor_time.
+static int stub_anchor_parse;
 
 // A reader failure: any prefix of what remains consumed, err maybe set.
 static int havoc_failure(rbuf *r) {
@@ -48,6 +56,7 @@ static const uint8_t *consume(rbuf *r, size_t take) {
 }
 
 int webpki_read_sigalg(rbuf *r, uint8_t *sigalg) {
+    __CPROVER_assert(!stub_anchor_parse, "sigalg stub: not called by the anchor parse");
     __CPROVER_assert(__CPROVER_w_ok(r, sizeof *r), "sigalg stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(sigalg, sizeof *sigalg), "sigalg stub: out writable");
     if (nondet_u8() & 1) {
@@ -61,6 +70,7 @@ int webpki_read_sigalg(rbuf *r, uint8_t *sigalg) {
 }
 
 int webpki_read_time(rbuf *r, uint64_t *packed) {
+    __CPROVER_assert(!stub_anchor_parse, "time stub: not called by the anchor parse");
     __CPROVER_assert(__CPROVER_w_ok(r, sizeof *r), "time stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(packed, sizeof *packed), "time stub: out writable");
     if (nondet_u8() & 1) {
@@ -68,6 +78,20 @@ int webpki_read_time(rbuf *r, uint64_t *packed) {
     }
     uint64_t value = nondet_u64();
     __CPROVER_assume(value >= PACKED_MIN && value <= PACKED_MAX);
+    (void)consume(r, (nondet_u8() & 1) ? 15U : 17U);
+    *packed = value;
+    return 1;
+}
+
+int webpki_read_anchor_time(rbuf *r, uint64_t *packed) {
+    __CPROVER_assert(stub_anchor_parse, "anchor time stub: called by the anchor parse alone");
+    __CPROVER_assert(__CPROVER_w_ok(r, sizeof *r), "anchor time stub: rbuf writable");
+    __CPROVER_assert(__CPROVER_w_ok(packed, sizeof *packed), "anchor time stub: out writable");
+    if (nondet_u8() & 1) {
+        return havoc_failure(r);
+    }
+    uint64_t value = nondet_u64();
+    __CPROVER_assume(value >= PACKED_ANCHOR_MIN && value <= PACKED_MAX);
     (void)consume(r, (nondet_u8() & 1) ? 15U : 17U);
     *packed = value;
     return 1;

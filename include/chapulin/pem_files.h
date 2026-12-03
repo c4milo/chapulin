@@ -357,7 +357,10 @@ int CH_MUST_USE ch_mldsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t p
 // Writes each certificate's DER into der, der_len bytes, one certificate
 // after another. Points anchors[i].name and anchors[i].spki at the
 // certificate's subject Name and its SubjectPublicKeyInfo, each the whole
-// DER TLV. anchors holds anchor_max entries. Then anchors and
+// DER TLV, and anchors[i].certificate at the whole certificate, which the
+// walk checks as it checks an issuer (docs/decisions.md 260). A caller
+// that wants an anchor of a Name and a key alone clears the certificate
+// and its length. anchors holds anchor_max entries. Then anchors and
 // *anchor_count are what ch_cfg.anchors and anchor_count take, which no
 // cap bounds (webpki_cfg.h). der must outlive every session that uses the
 // anchors.

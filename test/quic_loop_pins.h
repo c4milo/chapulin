@@ -170,18 +170,17 @@ static void test_pin_count_boundary(void) {
 }
 
 // A pin on a key the walk did not verify is refused with bad_certificate. Under the impostor
-// anchor, which carries the root's Name over another key, then the root, the chain ends at the
-// root: a pin on the root passes and a pin on the impostor, which named the issuer and verified
-// nothing, does not.
+// anchor, which carries the root's Name over another key, and then the root, the chain ends at
+// the root. A pin on the root passes, and a pin on the impostor, which verified nothing, fails.
 static void test_pin_on_unused_anchor(void) {
     static ch_trust_anchor both[2];
     ch_cfg scfg;
     ch_cfg ccfg;
     const webpki_corpus_anchor *impostor = webpki_corpus_anchors_impostor_p384;
     const webpki_corpus_anchor *root = webpki_corpus_anchors_root_p384;
-    both[0] =
-        (ch_trust_anchor){impostor->name, impostor->name_len, impostor->spki, impostor->spki_len};
-    both[1] = (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len};
+    both[0] = (ch_trust_anchor){
+        impostor->name, impostor->name_len, impostor->spki, impostor->spki_len, NULL, 0};
+    both[1] = (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0};
     webpki_server(&scfg, ticket_key);
     anchor_pin(root, pins[0]);
     pinned_client(&ccfg, root, 1);
@@ -207,7 +206,7 @@ static void test_many_anchors(void) {
     for (size_t i = 0; i < 300; i++) {
         const webpki_corpus_anchor *a =
             i < 298 ? &webpki_capture_anchors_published_roots[i % 5] : last[i - 298];
-        many[i] = (ch_trust_anchor){a->name, a->name_len, a->spki, a->spki_len};
+        many[i] = (ch_trust_anchor){a->name, a->name_len, a->spki, a->spki_len, NULL, 0};
     }
     ch_cfg scfg;
     ch_cfg ccfg;

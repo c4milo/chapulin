@@ -66,8 +66,8 @@
 #include "cpu.h"
 #endif
 
-// The bytes behind each anchor's name and spki. Only their pointers and
-// lengths are read here, so four bytes are enough.
+// The bytes behind each anchor's name, spki and certificate. Only their
+// pointers and lengths are read here, so four bytes are enough.
 #define ANCHOR_FIELD_MAX 4
 // The entries the formula's anchors array holds. The rule reads each
 // entry up to the count, the same read for every entry, so twelve stand
@@ -79,6 +79,7 @@ static ch_cfg cfg;
 static uint8_t hostname[CH_HOSTNAME_MAX + 1];
 static uint8_t names[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
 static uint8_t spkis[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
+static uint8_t certificates[PROOF_ANCHORS][ANCHOR_FIELD_MAX];
 static ch_trust_anchor anchors[PROOF_ANCHORS];
 static uint8_t pins[CH_SPKI_PIN_MAX][SHA256_LEN];
 static uint8_t alpn_names[CH_ALPN_MAX][CH_ALPN_NAME_MAX];
@@ -131,6 +132,9 @@ int webpki_resumption_ok(const ch_cfg *c) {
         const ch_trust_anchor *a = &c->anchors[i];
         __CPROVER_assert(a->name != NULL && a->name_len > 0 && a->spki != NULL && a->spki_len > 0,
                          "resumption_ok: every anchor has a name and a key");
+        __CPROVER_assert((a->certificate == NULL) == (a->certificate_len == 0),
+                         "resumption_ok: every anchor's certificate is NULL with a length of 0, "
+                         "or set with one");
     }
     resumption_called = 1;
     resumption_verdict = nondet_u8() & 1;
@@ -183,8 +187,10 @@ static void havoc_anchors(void) {
     for (size_t i = 0; i < PROOF_ANCHORS; i++) {
         const uint8_t *name = maybe(names[i]);
         const uint8_t *spki = maybe(spkis[i]);
-        anchors[i] = (ch_trust_anchor){name, field_len(name, ANCHOR_FIELD_MAX), spki,
-                                       field_len(spki, ANCHOR_FIELD_MAX)};
+        const uint8_t *certificate = maybe(certificates[i]);
+        anchors[i] = (ch_trust_anchor){name,        field_len(name, ANCHOR_FIELD_MAX),
+                                       spki,        field_len(spki, ANCHOR_FIELD_MAX),
+                                       certificate, field_len(certificate, ANCHOR_FIELD_MAX)};
     }
     cfg.anchors = (nondet_u8() & 1) ? anchors : NULL;
     cfg.anchor_count = nondet_size_t();

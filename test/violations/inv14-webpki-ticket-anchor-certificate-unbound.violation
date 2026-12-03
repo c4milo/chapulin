@@ -1,0 +1,15 @@
+invariant: INV-14
+file: src/webpki_ticket.c
+catches: webpki_resume_test
+reason: the configuration hash leaves out each anchor's certificate, so a
+  ticket issued under a root's Name and key alone resumes under an anchor
+  whose certificate refuses that path. The known-answer row and the anchor
+  certificate row object.
+
+--- old
+        hash_len(cpu, &s, a->certificate_len);
+        if (a->certificate_len > 0) {
+            config_update(cpu, &s, a->certificate, a->certificate_len);
+        }
+--- new
+        // the anchor's certificate is not bound

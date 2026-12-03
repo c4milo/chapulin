@@ -6,6 +6,8 @@
 #ifndef CH_TEST_PEM_FILES_BUNDLE_TESTS_H
 #define CH_TEST_PEM_FILES_BUNDLE_TESTS_H
 
+#include "handshake_message.h"
+
 // Whether the anchors verify the corpus or capture chain row, through the
 // chain walk a session runs, and the index of the anchor that verified.
 static int anchors_verify(const webpki_corpus_chain *row, size_t anchor_count,
@@ -37,7 +39,8 @@ static const webpki_corpus_chain *corpus_row(const char *name) {
 }
 
 // The bundle file decodes to the five published roots and root_p384, in
-// its order, each anchor equal to the one webpki_corpus.h extracted. The
+// its order, each anchor equal to the one webpki_corpus.h extracted, and
+// root_p384's certificate of the corpus root's subject and key. The
 // anchors then verify a captured public chain and the corpus r2 chain.
 static void test_bundle_file(void) {
     size_t count = 0;
@@ -51,6 +54,16 @@ static void test_bundle_file(void) {
     const webpki_corpus_anchor *p384 = &webpki_corpus_anchors_root_p384[0];
     CHECK(count == 6 && same(anchors[5].name, anchors[5].name_len, p384->name, p384->name_len));
     CHECK(count == 6 && same(anchors[5].spki, anchors[5].spki_len, p384->spki, p384->spki_len));
+    // Each anchor carries its root's whole certificate (docs/decisions.md
+    // 260). The bundle's root_p384 is another signature of the corpus root,
+    // so its subject and key are compared, not its bytes.
+    webpki_cert root;
+    uint8_t alert = ALERT_BAD_CERTIFICATE;
+    CHECK(count == 6 &&
+          webpki_parse_anchor_certificate(anchors[5].certificate, anchors[5].certificate_len,
+                                          WEBPKI_ARM_ISSUER, &root, &alert) == CH_OK);
+    CHECK(count == 6 && same(root.subject, root.subject_len, p384->name, p384->name_len) &&
+          same(root.spki_tlv, root.spki_tlv_len, p384->spki, p384->spki_len));
 
     const webpki_corpus_chain *r2 = corpus_row("r2");
     size_t index = 0;

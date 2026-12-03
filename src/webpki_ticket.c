@@ -72,6 +72,12 @@ void webpki_ticket_config_hash(uint32_t cpu, const ch_cfg *cfg, uint8_t out[SHA2
         config_update(cpu, &s, a->name, a->name_len);
         hash_len(cpu, &s, a->spki_len);
         config_update(cpu, &s, a->spki, a->spki_len);
+        // A resumed session walks no chain, so a ticket the anchor's
+        // certificate would refuse must not resume (docs/decisions.md 260).
+        hash_len(cpu, &s, a->certificate_len);
+        if (a->certificate_len > 0) {
+            config_update(cpu, &s, a->certificate, a->certificate_len);
+        }
     }
     hash_len(cpu, &s, cfg->spki_pin_count);
     const uint8_t *pin = cfg->spki_pins;

@@ -30,8 +30,12 @@ static void setup_webpki_rows(void) {
     for (size_t i = 0; i < WEBPKI_ANCHORS; i++) {
         fill(webpki_names[i], sizeof webpki_names[i], (uint8_t)(0x20 + i));
         fill(webpki_spkis[i], sizeof webpki_spkis[i], (uint8_t)(0x60 + i));
-        webpki_anchors[i] = (ch_trust_anchor){webpki_names[i], sizeof webpki_names[i],
-                                              webpki_spkis[i], sizeof webpki_spkis[i]};
+        webpki_anchors[i] = (ch_trust_anchor){webpki_names[i],
+                                              sizeof webpki_names[i],
+                                              webpki_spkis[i],
+                                              sizeof webpki_spkis[i],
+                                              NULL,
+                                              0};
     }
     fill((uint8_t *)webpki_pins, sizeof webpki_pins, 0x33);
     memset(&webpki_cfg, 0, sizeof webpki_cfg);

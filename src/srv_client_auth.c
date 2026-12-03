@@ -26,14 +26,16 @@
 
 // The anchor rule of a server's clients, webpki_cfg.c's rule for a
 // client's anchors: 1 or more, each with a non-empty name and a non-empty
-// spki, because the walk reads through both pointers of every anchor.
+// spki, and a certificate whose pointer and length are both set or both
+// clear, because the walk reads through every pointer of each anchor.
 static int client_anchors_ok(const ch_srv_cfg *srv) {
     if (srv->client_anchors == NULL || srv->client_anchor_count == 0) {
         return 0;
     }
     for (size_t i = 0; i < srv->client_anchor_count; i++) {
         const ch_trust_anchor *a = &srv->client_anchors[i];
-        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0) {
+        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
+            (a->certificate == NULL) != (a->certificate_len == 0)) {
             return 0;
         }
     }

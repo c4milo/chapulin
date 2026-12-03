@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: a nameConstraints extension that is not critical passes, so a CA's
+  name constraint goes unapplied, against RFC 5280 section 6.1.4 (g).
+  test/webpki_ext_mutants.h and the noncritical_name_constraints row object.
+
+--- old
+    if (bytes_are(ext.oid, ext.oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+--- new
+    if (ext.critical &&
+        bytes_are(ext.oid, ext.oid_len, oid_name_constraints, sizeof oid_name_constraints)) {

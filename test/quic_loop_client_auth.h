@@ -34,7 +34,7 @@ static void asking_server(ch_cfg *scfg, uint8_t mode) {
     webpki_server(scfg, ticket_key);
     test_clock_set(scfg, test_server_seconds(), r2_row()->now_seconds);
     quic_client_anchors[0] =
-        (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len};
+        (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0};
     scfg->srv.client_auth = mode;
     scfg->srv.client_anchors = quic_client_anchors;
     scfg->srv.client_anchor_count = 1;

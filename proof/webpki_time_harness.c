@@ -1,10 +1,12 @@
-// Proves: webpki_read_time is memory-safe and UB-free on any bytes
-// from any reader state — any length up to 40 bytes, any position,
-// either err value — where 40 bytes hold either Time shape with bytes
-// after it, and honours its contract: a success leaves err clear,
-// consumes exactly one Time TLV (15 or 17 bytes), and yields a packed
-// value inside [19500101000000, 99991231235959], the range the chain
-// walk compares the caller's clock against. webpki_pack_seconds is
+// Proves: webpki_read_time and webpki_read_anchor_time are memory-safe
+// and UB-free on any bytes from any reader state — any length up to 40
+// bytes, any position, either err value — where 40 bytes hold either
+// Time shape with bytes after it, and honour their contract: a success
+// leaves err clear, consumes exactly one Time TLV (15 or 17 bytes), and
+// yields a packed value inside [19500101000000, 99991231235959], the
+// range the chain walk compares the caller's clock against, or for an
+// anchor's own certificate inside [00000101000000, 99991231235959]
+// (docs/decisions.md 260). webpki_pack_seconds is
 // safe over every uint64 — the clamp at SECONDS_MAX is under proof,
 // not assumed — and yields a value inside the same range.
 //
@@ -28,6 +30,7 @@
 uint64_t nondet_u64(void);
 
 #define PACKED_MIN UINT64_C(19500101000000)
+#define PACKED_ANCHOR_MIN UINT64_C(101000000) // 0000-01-01T00:00:00Z
 #define PACKED_EPOCH UINT64_C(19700101000000)
 #define PACKED_MAX UINT64_C(99991231235959)
 
@@ -43,12 +46,15 @@ int main(void) {
     r.err = nondet_u8() & 1;
     size_t before = r.off;
     uint64_t packed = 0;
-    if (webpki_read_time(&r, &packed)) {
+    int anchor = nondet_u8() & 1;
+    int ok = anchor ? webpki_read_anchor_time(&r, &packed) : webpki_read_time(&r, &packed);
+    if (ok) {
         __CPROVER_assert(!r.err, "read_time success leaves err clear");
         size_t consumed = r.off - before;
         __CPROVER_assert(consumed == 15 || consumed == 17,
                          "read_time consumes exactly one Time TLV");
-        __CPROVER_assert(packed >= PACKED_MIN && packed <= PACKED_MAX,
+        __CPROVER_assert(packed >= (anchor ? PACKED_ANCHOR_MIN : PACKED_MIN) &&
+                             packed <= PACKED_MAX,
                          "read_time yields a packed value inside the range");
     }
 

@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_cert.c
+catches: webpki_chain_test
+reason: the anchor parse compares the outer signatureAlgorithm with a TBS
+  field it never kept, so every anchor's certificate is refused and every
+  chain under such an anchor fails. test_anchor_fields_not_judged objects.
+
+--- old
+    return anchor ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);
+--- new
+    return (anchor & 0) ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);

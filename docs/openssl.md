@@ -185,7 +185,7 @@ an error that names the setting.
 | A name with an attribute type that has no name | Writes the type as its numbers and the value in hexadecimal | Returns -1 and writes nothing. The layer names the 25 attribute types of `openssl/obj_mac.h`. |
 | A value of a name that is no string, or whose bytes are no characters of its type | Writes the first in hexadecimal, and reads no certificate with the second | Returns -1 and writes nothing. chapulin's reader takes UTF-8 in its shortest form alone. |
 | An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
-| `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
+| `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin copies the certificates the peer sent, and the root is not among them. |
 | `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
 | `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
 | `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 97. |
@@ -462,6 +462,11 @@ chapulin hands its caller no certificate of a chain it did not verify.
 callback that reads the store or a chain fails to compile. A server's callback hears the
 verdict on its client's certificate the same way ("Client certificates" below).
 
+Each root keeps its certificate, so chapulin checks a root's dates, its profile and its
+`pathLenConstraint` as OpenSSL does. A root renewed under its own Name and key is a second
+root: the store keeps a root once for each Name, key and certificate, so the renewed copy is
+there beside an expired one, and a chain under it verifies.
+
 `SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
 `SSL_CERT_DIR` names. With neither, it reads the first of these that exists:
 `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
@@ -687,7 +692,8 @@ the stack lives past its `X509`. libpq and curl match a host name against these 
   free a stack. The layer has none that sorts or searches one.
 - **The chain.** `SSL_get_peer_cert_chain` and `SSL_get0_verified_chain` give the certificates
   of the path chapulin verified, the leaf first, as a stack the connection owns. The root is
-  not among them: chapulin holds a root's name and key and no certificate of it.
+  not among them: chapulin copies the certificates the peer sent, and checks the root's own
+  certificate in place (docs/webpki.md, "An anchor's own certificate").
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
 

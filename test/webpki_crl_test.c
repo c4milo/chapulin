@@ -101,7 +101,7 @@ static void verify_r2(void) {
     r2_list = webpki_corpus_message_r2 + 8;
     r2_list_len = sizeof webpki_corpus_message_r2 - 8;
     const webpki_corpus_anchor *root = &webpki_corpus_anchors_root_p384[0];
-    anchors[0] = (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len};
+    anchors[0] = (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0};
     const webpki_client_trust trust = {anchors, 1, 0};
     uint8_t spki_hash[CH_SPKI_PIN_LEN];
     uint8_t alert = 0;
