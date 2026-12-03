@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: A certificate whose key's BIT STRING counts 8 unused bits is taken,
+  which OpenSSL's d2i_X509 refuses.
+
+--- old
+    if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK ||
+        ch_x509_public_key_read(&x->fields.public_key_info, &key) != CH_OK) {
+--- new
+    (void)key;
+    if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK) {

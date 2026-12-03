@@ -571,6 +571,15 @@ SHA-512.
   presented none, for a connection that is not complete, and for one that failed.
 - **A failed allocation** of the copy fails the handshake with internal_error. OpenSSL fails a
   handshake the same way.
+- **A certificate that OpenSSL's decoder refuses.** chapulin's walk takes a few certificates
+  that OpenSSL's `d2i_X509` refuses, such as a name that holds a VisibleString or a key whose
+  BIT STRING counts unused bits. The layer reads each certificate with chapulin's readers
+  (decision 259) and refuses such a certificate, as OpenSSL does. The connection ends with the
+  alert that OpenSSL 3.6.5 sends: bad_certificate from a client and decode_error from a server.
+  The queued error is `ERR_R_UNSUPPORTED`. chapulin has sent its Finished by then, and OpenSSL
+  sends the alert before its Finished. The program reads and writes no byte on the connection.
+  `PEM_read_bio_X509` refuses such a certificate too, and a store takes none of a file of roots
+  that holds one, as OpenSSL's loader takes none.
 
 ## Client certificates
 

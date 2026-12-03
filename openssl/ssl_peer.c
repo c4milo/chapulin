@@ -11,8 +11,20 @@
 #include "error_queue.h"
 
 // RFC 9846 §6.2's internal_error: the alert of a failure that is this
-// side's own.
+// side's own. The alerts OpenSSL sends for a peer's certificate that
+// d2i_X509 refuses: bad_certificate from a client, and decode_error from
+// a server.
 #define ALERT_INTERNAL_ERROR 80
+#define ALERT_BAD_CERTIFICATE 42
+#define ALERT_DECODE_ERROR 50
+
+// The alert for a failure of peer_chain_read, which queued its reason.
+static int failure_alert_of(const SSL *s) {
+    if (ERR_GET_REASON(ERR_peek_last_error()) != ERR_R_UNSUPPORTED) {
+        return ALERT_INTERNAL_ERROR;
+    }
+    return s->role == SSL_ROLE_SERVER ? ALERT_DECODE_ERROR : ALERT_BAD_CERTIFICATE;
+}
 
 int peer_take(SSL *s) {
     int failed = 0;
@@ -22,9 +34,14 @@ int peer_take(SSL *s) {
     OPENSSL_free(s->peer_room);
     s->peer_room = NULL;
     if (failed) {
-        failure_alert(s, ALERT_INTERNAL_ERROR);
-        return failure_refuse(s, ERR_R_INTERNAL_ERROR,
-                              "the layer could not keep the peer's certificates");
+        // chapulin's walk takes a few certificates that OpenSSL's decoder
+        // refuses (x509_from_der), and the connection ends where
+        // OpenSSL's would.
+        int alert = failure_alert_of(s);
+        failure_alert(s, alert);
+        return failure_refuse(
+            s, alert == ALERT_INTERNAL_ERROR ? ERR_R_INTERNAL_ERROR : ERR_R_UNSUPPORTED,
+            "the layer could not keep the peer's certificates");
     }
     if (chain == NULL && s->offered != NULL && ch_psk_selected(s->report) != 0) {
         // A ticket resumed the session, so the server sent no

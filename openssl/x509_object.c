@@ -37,7 +37,11 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     memcpy(x->der, der, der_len);
     // The fields are ranges of the X509's own copy, so they live as long
     // as it does. x509_extensions_count read the same bytes.
-    if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK) {
+    // OpenSSL's decoder reads the key's algorithm and its BIT STRING, so
+    // the readers hold them too (x509_fields.h).
+    ch_x509_public_key key;
+    if (ch_x509_fields_read(x->der, x->der_len, &x->fields) != CH_OK ||
+        ch_x509_public_key_read(&x->fields.public_key_info, &key) != CH_OK) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
                  "chapulin's readers do not take these bytes as one certificate");
         X509_free(x);

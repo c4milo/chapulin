@@ -43,6 +43,11 @@
 #      each root of test/openssl_api_store_tests.h's table, with and
 #      without -partial_chain, and must take it where the table says the
 #      layer takes it (docs/decisions.md 263).
+#  10. A certificate that OpenSSL's decoder refuses. Go presents
+#      decode_chain.pem, which chapulin's walk verifies and whose name
+#      holds a VisibleString, to a client and to a server of the layer.
+#      Each must end the connection with the alert of OpenSSL's same
+#      role: bad_certificate from a client, decode_error from a server.
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -253,7 +258,11 @@ server_demos_against_openssl() {
     # The guide's server reads chain.pem and pkey.pem from its directory.
     cp "$FIXTURES/chain.pem" "$work/chain.pem"
     cp "$FIXTURES/key.pem" "$work/pkey.pem"
-    cp "$FIXTURES/chain.pem" "$work/cert.pem"
+    # sslecho's server presents cert.pem, and its client trusts the same
+    # file. A root that signed itself ends a path there (decision 263), as
+    # the demo's own self-signed certificate does, so the file ends with
+    # root.pem.
+    cat "$FIXTURES/chain.pem" "$FIXTURES/root.pem" > "$work/cert.pem"
     cp "$FIXTURES/key.pem" "$work/key.pem"
     port=$(free_port)
     (cd "$work" && exec "$DIR/api$line/guide-tls-server-block" "$port") > "$work/guide.log" 2>&1 &
@@ -515,6 +524,67 @@ ip_address_refused() {
     echo "ok   API $line: sslecho's client, which names an IP address, is refused"
 }
 
+# Waits until the file $1 holds a line that matches $2, for 5 seconds at
+# most. A peer writes its line after the other side ends.
+wait_for_line() {
+    for _ in $(seq 50); do
+        grep -q "$2" "$1" && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# Step 10: Go presents decode_chain.pem as its bytes. The layer's client,
+# a demo that trusts decode_root.pem, must send bad_certificate, and the
+# layer's server, which takes clients under decode_root.pem, must send
+# decode_error (openssl/ssl_peer.c).
+decode_refused() {
+    local line=$1 port out=$DIR/decode-$1
+    port=$(free_port)
+    "$DIR/goecho" -unparsed -cert "$FIXTURES/decode_chain.pem" -key "$FIXTURES/decode_key.pem" \
+        -addr "127.0.0.1:$port" > "$out.go-server" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port"
+    if SSL_CERT_FILE=$FIXTURES/decode_root.pem "$DIR/api$line/guide-tls-client-block" \
+        localhost "$port" > "$out.client" 2>&1; then
+        fail "API $line: a client took a certificate that OpenSSL's decoder refuses"
+    fi
+    wait_for_line "$out.go-server" "handshake: remote error: tls: bad certificate" ||
+        fail "API $line: Go read no bad_certificate from the client: $(cat "$out.go-server")"
+    start_client_auth_server "$line" required 1 "$out.server" chain.pem key.pem decode_root.pem
+    "$DIR/goecho" -dial "127.0.0.1:$CLIENT_AUTH_PORT" -cert "$FIXTURES/decode_chain.pem" \
+        -key "$FIXTURES/decode_key.pem" -ca "$FIXTURES/root.pem" > "$out.go-client" 2>&1
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server that met decode_chain.pem failed"
+    grep -q "^refused: unsupported; verify 0$" "$out.server" ||
+        fail "API $line: the server took decode_chain.pem: $(cat "$out.server")"
+    grep -q "handshake: remote error: tls: error decoding message" "$out.go-client" ||
+        fail "API $line: Go read no decode_error from the server: $(cat "$out.go-client")"
+    echo "ok   API $line: a client sends bad_certificate and a server decode_error for decode_chain.pem"
+}
+
+# Step 10 for OpenSSL itself: s_client sends bad_certificate for
+# decode_chain.pem, which Go cannot read, because s_client sends it before
+# it changes its keys, so s_client's own trace shows it. s_server sends
+# decode_error, which Go reads.
+decode_refused_by_openssl() {
+    local port out=$DIR/decode-openssl
+    port=$(free_port)
+    "$DIR/goecho" -unparsed -cert "$FIXTURES/decode_chain.pem" -key "$FIXTURES/decode_key.pem" \
+        -addr "127.0.0.1:$port" > "$out.go-server" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$port"
+    "$OPENSSL" s_client -msg -connect "127.0.0.1:$port" -servername localhost \
+        -CAfile "$FIXTURES/decode_root.pem" -tls1_3 < /dev/null > "$out.client" 2>&1 || true
+    grep -q "^>>> .*Alert .*fatal bad_certificate$" "$out.client" ||
+        fail "s_client sent no bad_certificate for decode_chain.pem: $(tail -3 "$out.client")"
+    start_requiring_s_server decode_root.pem "$out.server"
+    "$DIR/goecho" -dial "127.0.0.1:$S_SERVER_PORT" -cert "$FIXTURES/decode_chain.pem" \
+        -key "$FIXTURES/decode_key.pem" -ca "$FIXTURES/root.pem" > "$out.go-client" 2>&1
+    grep -q "handshake: remote error: tls: error decoding message" "$out.go-client" ||
+        fail "Go read no decode_error from s_server: $(cat "$out.go-client")"
+    echo "ok   s_client sends bad_certificate and s_server decode_error for decode_chain.pem"
+}
+
 # Step 9: OpenSSL's verdict on each root of the layer's store tests, with
 # and without -partial_chain. $1: the root file, $2: its kind in the
 # table: 2 for a self-signed root, 1 for one that ends a path under
@@ -537,7 +607,7 @@ store_roots_against_openssl() {
     while read -r root kind; do
         store_root_against_openssl "$root" "$kind"
         count=$((count + 1))
-    done < <(sed -n 's/^    {"\(store_[a-z_]*\.pem\)", \([012]\)},$/\1 \2/p' \
+    done < <(sed -n 's/^    {"\(store_[a-z_]*\.pem\)", *\([012]\)},$/\1 \2/p' \
         test/openssl_api_store_tests.h)
     [ "$count" -ge 11 ] || fail "read $count roots from test/openssl_api_store_tests.h"
     echo "ok   openssl verify agrees with the layer's table of $count roots"
@@ -559,7 +629,9 @@ for line in 3 4; do
     client_certificate_against_openssl "$line"
     revocation_against_server "$line"
     names_against_openssl "$line"
+    decode_refused "$line"
 done
+decode_refused_by_openssl
 client_against_server 3 4
 client_against_server 4 3
 store_roots_against_openssl

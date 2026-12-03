@@ -7,7 +7,7 @@ reason: An allocation fails while the layer copies the server's certificates,
 
 --- old
     if (failed) {
-        failure_alert(s, ALERT_INTERNAL_ERROR);
+        // chapulin's walk takes
 --- new
     if (failed && s->peer_room != NULL) {
-        failure_alert(s, ALERT_INTERNAL_ERROR);
+        // chapulin's walk takes

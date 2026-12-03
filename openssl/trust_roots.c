@@ -12,6 +12,7 @@
 #include "error_queue.h"
 #include "host_system.h"
 #include "self_signed.h"
+#include "x509_object.h"
 
 // The longest path of a file in a directory of roots, in bytes.
 #define ROOT_PATH_LEN_MAX 4096
@@ -97,8 +98,24 @@ static int append(trust_roots *roots, const ch_trust_anchor *decoded, size_t dec
     return 1;
 }
 
+// OpenSSL's loader reads each certificate of a file with d2i_X509, and
+// takes none of the file when one does not decode. x509_from_der refuses
+// what d2i_X509 refuses (x509_object.h). Returns 1 when every
+// certificate decodes.
+static int each_decodes(const ch_trust_anchor *decoded, size_t decoded_count) {
+    for (size_t i = 0; i < decoded_count; i++) {
+        X509 *x = x509_from_der(decoded[i].certificate, decoded[i].certificate_len);
+        if (x == NULL) {
+            return 0;
+        }
+        X509_free(x);
+    }
+    return 1;
+}
+
 // Decodes one PEM text and adds its certificates. Returns 1, or 0 when
-// chapulin refuses the text or memory runs out, with nothing added.
+// chapulin refuses the text, a certificate does not decode as OpenSSL
+// decodes it, or memory runs out, with nothing added.
 static int add_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
     size_t block_max = count_blocks(pem, pem_len);
     size_t der_len = pem_len / 4 * 3 + 3; // a DER room of this length holds any file (pem_files.h)
@@ -111,7 +128,7 @@ static int add_pem(trust_roots *roots, const uint8_t *pem, size_t pem_len) {
     int added = block != NULL && decoded != NULL &&
                 ch_anchors_from_pem(pem, pem_len, block->der, der_len, decoded, block_max,
                                     &decoded_count) == CH_OK &&
-                append(roots, decoded, decoded_count);
+                each_decodes(decoded, decoded_count) && append(roots, decoded, decoded_count);
     OPENSSL_free(decoded);
     if (!added) {
         OPENSSL_free(block);

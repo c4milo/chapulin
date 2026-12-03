@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_peer.c
+catches: test/openssl-api.sh
+reason: A server sends bad_certificate for a client's certificate that
+  OpenSSL's decoder refuses, where OpenSSL's server sends decode_error.
+
+--- old
+    return s->role == SSL_ROLE_SERVER ? ALERT_DECODE_ERROR : ALERT_BAD_CERTIFICATE;
+--- new
+    return ALERT_BAD_CERTIFICATE;

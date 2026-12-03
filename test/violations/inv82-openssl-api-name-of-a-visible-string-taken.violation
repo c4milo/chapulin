@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: A certificate whose name holds a VisibleString is taken, which OpenSSL's
+  d2i_X509 refuses: the layer would take bytes OpenSSL does not.
+
+--- old
+    case CH_X509_STRING_BMP:
+        return 1;
+--- new
+    case CH_X509_STRING_BMP:
+    case CH_X509_STRING_VISIBLE:
+        return 1;
