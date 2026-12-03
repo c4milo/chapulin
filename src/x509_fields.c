@@ -298,6 +298,27 @@ int ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
     return CH_OK;
 }
 
+int ch_x509_public_key_read(const ch_x509_range *public_key_info, ch_x509_public_key *key) {
+    if (public_key_info == NULL || public_key_info->bytes == NULL || key == NULL) {
+        return CH_EINVAL;
+    }
+    rbuf r;
+    rbuf s;
+    ch_x509_range whole;
+    ch_x509_public_key read;
+    rb_init(&r, public_key_info->bytes, public_key_info->len);
+    // SubjectPublicKeyInfo ::= SEQUENCE { algorithm AlgorithmIdentifier,
+    // subjectPublicKey BIT STRING } (RFC 5280 section 4.1), which fills
+    // the range.
+    if (!read_content(&r, TAG_SEQUENCE, &s) || rb_left(&r) != 0 ||
+        !read_algorithm(&s, &whole, &read.algorithm, &read.parameters) ||
+        !x509_read_bitstring(&s, &read.key.bytes, &read.key.len) || s.err || rb_left(&s) != 0) {
+        return CH_EPROTO;
+    }
+    *key = read;
+    return CH_OK;
+}
+
 // Whether a caller's rest is one a reader can take: a range with bytes.
 // A rest of no byte may have a NULL pointer.
 static int rest_ok(const ch_x509_range *rest) {

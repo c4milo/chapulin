@@ -181,6 +181,7 @@ static void vectors_hold(void) {
 
 #include "x509_fields_characters.h"
 #include "x509_fields_integers.h"
+#include "x509_fields_keys.h"
 #include "x509_fields_shapes.h"
 #include "x509_fields_values.h"
 
@@ -191,13 +192,14 @@ int main(void) {
     integers_hold();
     characters_hold();
     values_hold();
+    keys_hold();
     if (failures != 0) {
         return 1;
     }
-    printf("x509_fields: %zu certificates read as a second reader read them, each cut at every "
-           "byte, the least certificates, every INTEGER of one byte and of two, every "
-           "character of Unicode, every KeyUsage of up to two bytes of bits, and every refusal "
-           "x509_fields.h states\n",
+    printf("x509_fields: %zu certificates read as a second reader read them, their keys and "
+           "key identifiers too, each cut at every byte, the least certificates, every INTEGER "
+           "of one byte and of two, every character of Unicode, every KeyUsage of up to two "
+           "bytes of bits, and every refusal x509_fields.h states\n",
            COUNT(fields_vectors));
     return 0;
 }

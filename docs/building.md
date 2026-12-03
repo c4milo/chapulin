@@ -70,15 +70,19 @@ Other targets:
   Each takes the bits of `ch_cfg.cpu` and runs where a session's hash
   runs, so the object holds `sha512_hw.c` without `SUITE=aesgcm` too. It
   takes the same objects, and stands beside `SCRAM=on` in one object.
-  `X509_FIELDS=on` adds eleven calls (`x509_fields.h`, decision 259), for
+  `X509_FIELDS=on` adds fourteen calls (`x509_fields.h`, decision 259), for
   a caller that reads a certificate `ch_peer_certificate` gave it:
   `ch_x509_fields_read` gives each field as a range of the certificate's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, four
   calls each take one item off a list, `ch_x509_integer_read` gives an
-  INTEGER's sign and absolute value, and `ch_x509_character_next` takes
-  one character off a string. `ch_x509_basic_constraints_read`,
-  `ch_x509_key_usage_read` and `ch_x509_object_next` read the values of
-  basicConstraints, keyUsage and extendedKeyUsage. They return no verdict
+  INTEGER's sign and absolute value, `ch_x509_character_next` takes
+  one character off a string, and `ch_x509_public_key_read` gives the
+  three parts of a key. `ch_x509_basic_constraints_read`,
+  `ch_x509_key_usage_read`, `ch_x509_object_next`,
+  `ch_x509_subject_key_identifier_read` and
+  `ch_x509_authority_key_identifier_read` read the values of
+  basicConstraints, keyUsage, extendedKeyUsage, subjectKeyIdentifier and
+  authorityKeyIdentifier. They return no verdict
   about a certificate. It takes the same objects.
   `WIDEMUL` is a device object's
   variable alone. `WIDEMUL=native` defines `CH_NATIVE_WIDEMUL` in the

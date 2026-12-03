@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: The fields are read into the caller's struct, so a refused value writes
+  the fields read before the refusal.
+
+--- old
+        !read_authority_fields(&r, &read)) {
+--- new
+        !read_authority_fields(&r, identifier)) {

@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: An authorityCertSerialNumber that is not in its shortest form reads,
+  so two encodings give one serial.
+
+--- old
+    return !(content->bytes[0] == 0x00 && !next_top_bit) &&
+--- new
+    return 1 ||

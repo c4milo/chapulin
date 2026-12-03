@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: An authorityCertIssuer of no GeneralName reads, which GeneralNames
+  does not allow (RFC 5280 section 4.2.1.6).
+
+--- old
+        (!read_octets(r, TAG_AUTHORITY_ISSUER, &read->issuer) || read->issuer.len == 0)) {
+--- new
+        (!read_octets(r, TAG_AUTHORITY_ISSUER, &read->issuer))) {

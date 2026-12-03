@@ -21739,6 +21739,14 @@ does nothing more.
       pathLenConstraint that is not negative and is in its shortest form, and a BIT
       STRING with no trailing 0 bit and no unused bit set. A KeyUsage bit past
       decipherOnly is refused, because the type names none.
+    - **A key and its two identifiers (2026-12-03).** Entry 263 adds three calls.
+      `ch_x509_subject_key_identifier_read` and `ch_x509_authority_key_identifier_read`,
+      in `x509_fields_values.c`, read the values of the two key identifier extensions.
+      `ch_x509_public_key_read`, in `x509_fields.c`, splits a SubjectPublicKeyInfo into its
+      algorithm, its parameters and its key, as `ch_x509_fields_read` splits
+      signatureAlgorithm. Each holds its value to DER, and none judges a profile: an
+      authorityKeyIdentifier with an issuer and no serial reads, though RFC 5280 requires
+      both or neither.
     - **The readers judge nothing.** They compare no name, read no digit of a date and
       check no signature. The session did that before it gave the certificate.
     - **The readers hold DER.** They read through `x509_der.c`: a definite length in its
@@ -21765,8 +21773,10 @@ does nothing more.
       the three readers of extensions' values to each refusal, and
       `ch_x509_key_usage_read` to every KeyUsage of up to two bytes of bits against an
       encoder of its own. The `x509_values` harness proves the three over any 10 bytes,
-      with the one encoding of each mask. INV-85 holds the rules, and its 42 mutants are
-      each CAUGHT.
+      with the one encoding of each mask. `test/x509_fields_keys.h` compares each minted
+      certificate's key and key identifiers with `cryptography`'s reading, and the
+      `x509_keys` harness proves the three readers over any 12 bytes. INV-85 holds the
+      rules, and its 52 mutants are each CAUGHT.
     - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
     - **The OpenSSL API** gives its room to each client, copies the certificates when the
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,
@@ -22097,12 +22107,17 @@ does nothing more.
       rewrites of each, and on cuts and changed bytes. A new harness, webpki_cert_anchor,
       proves the anchor parse, and webpki_time proves both date readers. INV-5, INV-14,
       INV-36, INV-82 and INV-86 hold the rules with 19 mutants.
-    - **Key identifiers.** Ruled, not built yet. A new call of `X509_FIELDS=on` gives a
-      certificate's subjectKeyIdentifier and the keyIdentifier of its
-      authorityKeyIdentifier. Without `X509_V_FLAG_PARTIAL_CHAIN`, the OpenSSL API then
-      anchors a certificate of its store only when its issuer and subject names are
-      byte-equal and its authorityKeyIdentifier is absent or names its own
-      subjectKeyIdentifier.
+    - **Key identifiers.** Built third. Two calls of `X509_FIELDS=on` read a
+      subjectKeyIdentifier and an authorityKeyIdentifier, all three of its fields
+      (entry 259). Without `X509_V_FLAG_PARTIAL_CHAIN`, the OpenSSL API then anchors a
+      certificate of its store only when its issuer and subject names are byte-equal and
+      its authorityKeyIdentifier is absent or names its own subjectKeyIdentifier.
+    - **The key's algorithm.** OpenSSL calls a certificate self-signed only when its
+      signature algorithm also fits its key's type, as `X509_check_issued` requires of
+      an issuer. So a third call, `ch_x509_public_key_read`, gives the key's algorithm,
+      and the layer compares it with the signature algorithm's key type in its table of
+      OpenSSL's signature algorithms. A certificate that fails names no key that signed
+      it, and the layer does not anchor it. INV-82 would fail without the call.
 
     Rejected:
 

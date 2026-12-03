@@ -5854,7 +5854,7 @@ last `ROLE=server` stub, as the entry said it would.
 
 ### INV-85 — a reader of a certificate's fields gives one reading of canonical DER, inside the caller's bytes, and a refusal changes nothing
 
-- **Claim.** In an `X509_FIELDS=on` object six of the eight calls of
+- **Claim.** In an `X509_FIELDS=on` object six of the calls of
   `x509_fields.h` give a caller only ranges inside the bytes it passed
   (docs/decisions.md 259). `ch_x509_fields_read` takes one certificate
   that fills its input, in canonical DER: each length in its shortest
@@ -5872,13 +5872,19 @@ last `ROLE=server` stub, as the entry said it would.
   takes one character off a string of eight types. It gives a code
   point of Unicode and no surrogate, takes UTF-8 in its shortest form
   alone, refuses a tag of no string type, and writes nothing when it
-  takes no character. Three calls read an extension's value:
+  takes no character. Five calls read an extension's value:
   `ch_x509_basic_constraints_read` takes cA written as TRUE alone and a
   pathLenConstraint that is not negative and is in its shortest form,
   `ch_x509_key_usage_read` takes a BIT STRING with no trailing 0 bit, no
   unused bit set and no bit past decipherOnly, and `ch_x509_object_next`
   takes one identifier off a list as the other list readers take an
-  item. Each writes nothing when it refuses. No call returns a verdict
+  item. `ch_x509_subject_key_identifier_read` takes one OCTET STRING,
+  and `ch_x509_authority_key_identifier_read` takes its three fields
+  each at most once, in the order of their tags, with an issuer of one
+  byte or more and a serial in its shortest form.
+  `ch_x509_public_key_read` takes one SubjectPublicKeyInfo that fills
+  its range, with a key whose count of unused bits is 0. Each writes
+  nothing when it refuses. No call returns a verdict
   about a certificate, and no session calls one (INV-5).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
@@ -5897,11 +5903,13 @@ last `ROLE=server` stub, as the entry said it would.
   `is_character` refuses a surrogate and a value above U+10FFFF.
   `x509_fields_values.c` reads each value into storage of its own and
   writes it to the caller's last, and `last_byte_ok` holds a KeyUsage's
-  last byte to X.690 section 11.2.
-- **Check.** *test + proof.* `bin/x509_fields_test` reads 8
+  last byte to X.690 section 11.2. `read_authority_fields` reads each
+  field of an authorityKeyIdentifier only where its tag comes next, and
+  requires the value to end after the third.
+- **Check.** *test + proof.* `bin/x509_fields_test` reads 10
   certificates that OpenSSL minted and compares each field, attribute,
-  extension and GeneralName with what the Python package `cryptography`
-  read (`test/gen_x509_fields_vectors.py`). It cuts each certificate at
+  extension, GeneralName, key and key identifier with what the Python
+  package `cryptography` read (`test/gen_x509_fields_vectors.py`). It cuts each certificate at
   every byte and adds a byte after it. `test/x509_fields_shapes.h`
   builds the least certificate of each version and one wrong field at a
   time, and `test/x509_fields_lists.h` holds each answer of the list
@@ -5916,8 +5924,10 @@ last `ROLE=server` stub, as the entry said it would.
   encoding of each character. `test/x509_fields_values.h` holds the
   three readers of extensions' values to each refusal, and every
   KeyUsage of up to two bytes of bits to an encoder of its own, and the
-  `x509_values` harness proves them over any 10 bytes
-  (docs/verification.md).
+  `x509_values` harness proves them over any 10 bytes.
+  `test/x509_fields_keys.h` holds the readers of a key and of the two
+  key identifiers to each refusal, and the `x509_keys` harness proves
+  them over any 12 bytes (docs/verification.md).
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
   shortest; gives an algorithm the signed bytes do not name; changes
@@ -5926,7 +5936,10 @@ last `ROLE=server` stub, as the entry said it would.
   character that the string's bytes do not hold in their one form; or
   takes an extension's value in a form that is not DER's one form.
   The 16 files `inv85-x509-fields-values-*` hold the last, such as
-  `inv85-x509-fields-values-key-usage-trailing-zero-taken`.
+  `inv85-x509-fields-values-key-usage-trailing-zero-taken`, and the 10
+  files `inv85-x509-fields-keys-*` hold it for the key and the key
+  identifiers, such as
+  `inv85-x509-fields-keys-authority-serial-not-shortest-taken`.
   `inv85-x509-fields-bytes-after-the-certificate`,
   `inv85-x509-fields-algorithms-not-compared`,
   `inv85-x509-fields-extensions-in-any-version`,

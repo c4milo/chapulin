@@ -3713,6 +3713,13 @@ launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUS
 # that the call reads every mask from that encoding. Measured in the
 # same container: 1348 properties, 1 s, 0.05 GB.
 launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c
+# ch_x509_public_key_read in x509_fields.c, and the readers of the two key
+# identifiers in x509_fields_values.c, over any 12 bytes: each call's
+# results, that a refusal writes nothing, and where the ranges lie in
+# the caller's bytes. The unwindset covers the fill and the compare of a
+# struct of up to 56 bytes. Measured in the same container: 2037
+# properties, 6 s, 0.08 GB.
+launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

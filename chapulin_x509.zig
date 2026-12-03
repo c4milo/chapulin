@@ -1,6 +1,6 @@
 //! The readers of a certificate's fields in the Zig API (docs/decisions.md 259): the fields of one
 //! certificate as slices of the DER the caller passed, and the lists inside them one item a call.
-//! The eight C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
+//! The fourteen C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
 //! chapulin.zig declares this file as chapulin.x509. No call returns a verdict about a
 //! certificate. It sits in a file of its own for the reason chapulin_dnssec.zig does. docs/zig.md
 //! is the reference.
@@ -78,6 +78,25 @@ pub const Fields = if (has_fields) struct {
         };
     }
 } else @compileError("chapulin.x509.Fields needs X509_FIELDS=on");
+
+/// The parts of one subjectPublicKeyInfo (RFC 5280 section 4.1.2.7), each a slice of the caller's
+/// DER.
+pub const PublicKey = if (has_fields) struct {
+    /// algorithm: the content of its OBJECT IDENTIFIER, and its parameters with their tag and
+    /// length, or no bytes.
+    algorithm: []const u8,
+    parameters: []const u8,
+    /// subjectPublicKey: the BIT STRING's bytes.
+    key: []const u8,
+
+    /// ch_x509_public_key_read over Fields.public_key_info. error.Proto for bytes that are not
+    /// one SubjectPublicKeyInfo, and for a BIT STRING with unused bits.
+    pub fn read(public_key_info: []const u8) error{Proto}!PublicKey {
+        var key: c.ch_x509_public_key = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_public_key_read(&range_of(public_key_info), &key));
+        return .{ .algorithm = slice_of(key.algorithm), .parameters = slice_of(key.parameters), .key = slice_of(key.key) };
+    }
+} else @compileError("chapulin.x509.PublicKey needs X509_FIELDS=on");
 
 /// A Name's RelativeDistinguishedNames, one a call (RFC 5280 section 4.1.2.4).
 pub const Name = if (has_fields) struct {
@@ -222,6 +241,40 @@ pub const KeyUsage = if (has_fields) struct {
         return bits;
     }
 } else @compileError("chapulin.x509.KeyUsage needs X509_FIELDS=on");
+
+/// The value of a subjectKeyIdentifier extension (RFC 5280 section 4.2.1.2).
+pub const SubjectKeyIdentifier = if (has_fields) struct {
+    /// ch_x509_subject_key_identifier_read: the content of the OCTET STRING, which may hold no
+    /// byte. error.Proto for bytes that are not one OCTET STRING.
+    pub fn read(value: []const u8) error{Proto}![]const u8 {
+        var key_identifier: c.ch_x509_range = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_subject_key_identifier_read(&range_of(value), &key_identifier));
+        return slice_of(key_identifier);
+    }
+} else @compileError("chapulin.x509.SubjectKeyIdentifier needs X509_FIELDS=on");
+
+/// The value of an authorityKeyIdentifier extension (RFC 5280 section 4.2.1.1). Each field is
+/// null where the extension leaves it out.
+pub const AuthorityKeyIdentifier = if (has_fields) struct {
+    /// keyIdentifier: the content of its OCTET STRING, which may hold no byte.
+    key_identifier: ?[]const u8,
+    /// authorityCertIssuer: its GeneralNames, one or more.
+    issuer: ?GeneralNames,
+    /// authorityCertSerialNumber: the content of its INTEGER, which Integer.read reads.
+    serial: ?[]const u8,
+
+    /// ch_x509_authority_key_identifier_read. error.Proto for bytes that are not one
+    /// AuthorityKeyIdentifier.
+    pub fn read(value: []const u8) error{Proto}!AuthorityKeyIdentifier {
+        var identifier: c.ch_x509_authority_key_identifier = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_authority_key_identifier_read(&range_of(value), &identifier));
+        return .{
+            .key_identifier = if (identifier.has_key_identifier != 0) slice_of(identifier.key_identifier) else null,
+            .issuer = if (identifier.issuer.len != 0) GeneralNames{ .rest = identifier.issuer } else null,
+            .serial = if (identifier.serial.len != 0) slice_of(identifier.serial) else null,
+        };
+    }
+} else @compileError("chapulin.x509.AuthorityKeyIdentifier needs X509_FIELDS=on");
 
 /// One INTEGER as a sign and an absolute value, such as the serial number in Fields.serial.
 pub const Integer = if (has_fields) struct {

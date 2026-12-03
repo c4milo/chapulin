@@ -1,5 +1,6 @@
-// Readers of three extensions' values: basicConstraints, keyUsage and the
-// identifiers of an extendedKeyUsage. Contract in x509_fields.h. This is
+// Readers of five extensions' values: basicConstraints, keyUsage, the
+// identifiers of an extendedKeyUsage, subjectKeyIdentifier and
+// authorityKeyIdentifier. Contract in x509_fields.h. This is
 // a certificate file (INV-5), as x509_fields.c is: it reads DER through
 // x509_der.c's canonical readers, gives the caller values and ranges
 // inside the bytes it passed, and judges no value against a profile.
@@ -14,8 +15,16 @@
 #define TAG_BOOLEAN 0x01
 #define TAG_INTEGER 0x02
 #define TAG_BIT_STRING 0x03
+#define TAG_OCTET_STRING 0x04
 #define TAG_OBJECT_IDENTIFIER 0x06
 #define TAG_SEQUENCE 0x30
+// AuthorityKeyIdentifier's three fields (RFC 5280 section 4.2.1.1),
+// tagged IMPLICIT by their module: keyIdentifier [0] an OCTET STRING,
+// authorityCertIssuer [1] a GeneralNames, which is a SEQUENCE OF and so
+// constructed, and authorityCertSerialNumber [2] an INTEGER.
+#define TAG_KEY_IDENTIFIER 0x80
+#define TAG_AUTHORITY_ISSUER 0xa1
+#define TAG_AUTHORITY_SERIAL 0x82
 
 // cA TRUE, the BOOLEAN whole: DER writes TRUE as 0xff (X.690 section
 // 11.1), and leaves out a FALSE that is the default (X.690 section 11.5).
@@ -145,6 +154,98 @@ int ch_x509_key_usage_read(const ch_x509_range *value, uint16_t *bits) {
         return CH_EPROTO;
     }
     *bits = key_usage_mask(data, len - 1);
+    return CH_OK;
+}
+
+// One TLV of tag: its content, which may hold no byte.
+static int read_octets(rbuf *r, uint8_t tag, ch_x509_range *content) {
+    size_t len = 0;
+    if (!x509_read_header(r, tag, &len)) {
+        return 0;
+    }
+    const uint8_t *bytes = rb_bytes(r, len);
+    if (bytes == NULL) {
+        return 0;
+    }
+    content->bytes = bytes;
+    content->len = len;
+    return 1;
+}
+
+int ch_x509_subject_key_identifier_read(const ch_x509_range *value, ch_x509_range *key_identifier) {
+    if (value == NULL || (value->bytes == NULL && value->len != 0) || key_identifier == NULL) {
+        return CH_EINVAL;
+    }
+    rbuf r;
+    ch_x509_range read;
+    rb_init(&r, value->bytes, value->len);
+    // SubjectKeyIdentifier ::= KeyIdentifier ::= OCTET STRING (RFC 5280
+    // section 4.2.1.2), which fills the value.
+    if (!read_octets(&r, TAG_OCTET_STRING, &read) || rb_left(&r) != 0) {
+        return CH_EPROTO;
+    }
+    *key_identifier = read;
+    return CH_OK;
+}
+
+// The content of an INTEGER of tag, one byte or more, in its shortest
+// form (X.690 section 8.3.2): its first nine bits are not all 0 and not
+// all 1. Its sign is a profile's rule (RFC 5280 section 4.1.2.2).
+static int read_integer(rbuf *r, uint8_t tag, ch_x509_range *content) {
+    if (!read_octets(r, tag, content) || content->len == 0) {
+        return 0;
+    }
+    if (content->len < 2) {
+        return 1;
+    }
+    int next_top_bit = (content->bytes[1] & 0x80) != 0;
+    return !(content->bytes[0] == 0x00 && !next_top_bit) &&
+           !(content->bytes[0] == 0xff && next_top_bit);
+}
+
+// The three optional fields of an AuthorityKeyIdentifier's content, each
+// at most once and in the order of their tags.
+static int read_authority_fields(rbuf *r, ch_x509_authority_key_identifier *read) {
+    if (tag_follows(r, TAG_KEY_IDENTIFIER)) {
+        if (!read_octets(r, TAG_KEY_IDENTIFIER, &read->key_identifier)) {
+            return 0;
+        }
+        read->has_key_identifier = 1;
+    }
+    // GeneralNames ::= SEQUENCE SIZE (1..MAX) OF GeneralName (RFC 5280
+    // section 4.2.1.6): one byte or more.
+    if (tag_follows(r, TAG_AUTHORITY_ISSUER) &&
+        (!read_octets(r, TAG_AUTHORITY_ISSUER, &read->issuer) || read->issuer.len == 0)) {
+        return 0;
+    }
+    if (tag_follows(r, TAG_AUTHORITY_SERIAL) &&
+        !read_integer(r, TAG_AUTHORITY_SERIAL, &read->serial)) {
+        return 0;
+    }
+    return !r->err && rb_left(r) == 0;
+}
+
+int ch_x509_authority_key_identifier_read(const ch_x509_range *value,
+                                          ch_x509_authority_key_identifier *identifier) {
+    if (value == NULL || (value->bytes == NULL && value->len != 0) || identifier == NULL) {
+        return CH_EINVAL;
+    }
+    rbuf r;
+    size_t len = 0;
+    ch_x509_authority_key_identifier read = {
+        {NULL, 0},
+        {NULL, 0},
+        {NULL, 0},
+        0
+    };
+    rb_init(&r, value->bytes, value->len);
+    // AuthorityKeyIdentifier ::= SEQUENCE { ... } (RFC 5280 section
+    // 4.2.1.1), which fills the value.
+    if (!x509_read_header(&r, TAG_SEQUENCE, &len) || len != rb_left(&r) ||
+        !read_authority_fields(&r, &read)) {
+        return CH_EPROTO;
+    }
+    *identifier = read;
     return CH_OK;
 }
 

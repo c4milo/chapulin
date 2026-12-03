@@ -140,6 +140,36 @@ typedef struct {
 #define CH_X509_KEY_USAGE_ENCIPHER_ONLY 0x080
 #define CH_X509_KEY_USAGE_DECIPHER_ONLY 0x100
 
+// authorityKeyIdentifier, as ch_x509_authority_key_identifier_read
+// reads it (RFC 5280 section 4.2.1.1). Each of its three fields is
+// optional.
+typedef struct {
+    // keyIdentifier: the content of its OCTET STRING, which may hold no
+    // byte. has_key_identifier tells whether the field is present.
+    ch_x509_range key_identifier;
+    // authorityCertIssuer: the content of its GeneralNames, one
+    // GeneralName or more, for ch_x509_general_name_next. No byte where
+    // the field is absent.
+    ch_x509_range issuer;
+    // authorityCertSerialNumber: the content of its INTEGER, for
+    // ch_x509_integer_read. No byte where the field is absent.
+    ch_x509_range serial;
+    // 1 where keyIdentifier is present, and 0 where it is absent.
+    uint8_t has_key_identifier;
+} ch_x509_authority_key_identifier;
+
+// subjectPublicKeyInfo, as ch_x509_public_key_read reads it (RFC 5280
+// section 4.1.2.7).
+typedef struct {
+    // algorithm: the content of its OBJECT IDENTIFIER, and the whole TLV
+    // of its parameters, with a len of 0 where it has none.
+    ch_x509_range algorithm;
+    ch_x509_range parameters;
+    // subjectPublicKey: the BIT STRING's bytes after its count of unused
+    // bits, which the call requires to be 0.
+    ch_x509_range key;
+} ch_x509_public_key;
+
 #ifdef CH_X509_FIELDS
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -152,6 +182,9 @@ typedef struct {
 #define ch_x509_object_next ch_x509_object_next_quic_nonblocking
 #define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_quic_nonblocking
 #define ch_x509_key_usage_read ch_x509_key_usage_read_quic_nonblocking
+#define ch_x509_public_key_read ch_x509_public_key_read_quic_nonblocking
+#define ch_x509_subject_key_identifier_read ch_x509_subject_key_identifier_read_quic_nonblocking
+#define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_quic_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
 #define ch_x509_character_next ch_x509_character_next_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
@@ -164,6 +197,9 @@ typedef struct {
 #define ch_x509_object_next ch_x509_object_next_tcp_nonblocking
 #define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_tcp_nonblocking
 #define ch_x509_key_usage_read ch_x509_key_usage_read_tcp_nonblocking
+#define ch_x509_public_key_read ch_x509_public_key_read_tcp_nonblocking
+#define ch_x509_subject_key_identifier_read ch_x509_subject_key_identifier_read_tcp_nonblocking
+#define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_tcp_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
 #define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
 #else
@@ -176,6 +212,9 @@ typedef struct {
 #define ch_x509_object_next ch_x509_object_next_tcp_blocking
 #define ch_x509_basic_constraints_read ch_x509_basic_constraints_read_tcp_blocking
 #define ch_x509_key_usage_read ch_x509_key_usage_read_tcp_blocking
+#define ch_x509_public_key_read ch_x509_public_key_read_tcp_blocking
+#define ch_x509_subject_key_identifier_read ch_x509_subject_key_identifier_read_tcp_blocking
+#define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_tcp_blocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
 #define ch_x509_character_next ch_x509_character_next_tcp_blocking
 #endif
@@ -196,6 +235,19 @@ int CH_MUST_USE ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_
 // not written, for bytes that are not one SEQUENCE with nothing after
 // it.
 int CH_MUST_USE ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content);
+
+// Reads one SubjectPublicKeyInfo: public_key_info is its whole TLV, as
+// ch_x509_fields.public_key_info gives it, and *key becomes its three
+// parts. SubjectPublicKeyInfo ::= SEQUENCE { algorithm
+// AlgorithmIdentifier, subjectPublicKey BIT STRING } (RFC 5280 section
+// 4.1). The call reads the algorithm as ch_x509_fields_read reads
+// signatureAlgorithm, and does not judge the algorithm, its parameters
+// or the key. Returns CH_OK. Returns CH_EINVAL for a NULL pointer.
+// Returns CH_EPROTO, with *key not written, for bytes that are not one
+// SubjectPublicKeyInfo with nothing after it, and for a BIT STRING whose
+// count of unused bits is not 0.
+int CH_MUST_USE ch_x509_public_key_read(const ch_x509_range *public_key_info,
+                                        ch_x509_public_key *key);
 
 // The five calls below each take the first item off *rest. Each returns
 // 1 with the item written and *rest moved past it, and 0 with nothing
@@ -223,7 +275,7 @@ int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_n
 // *oid becomes the identifier's content, one byte or more.
 int CH_MUST_USE ch_x509_object_next(ch_x509_range *rest, ch_x509_range *oid);
 
-// The two calls below read the value of one extension,
+// The four calls below read the value of one extension,
 // ch_x509_extension.value, as its type in RFC 5280 section 4.2.1. Neither
 // judges a value against a profile: a caller that reads a leaf's
 // basicConstraints learns what it says, and not whether a verifier takes
@@ -246,6 +298,26 @@ int CH_MUST_USE ch_x509_basic_constraints_read(const ch_x509_range *value,
 // becomes 0. A bit past decipherOnly is refused, because the type names
 // none.
 int CH_MUST_USE ch_x509_key_usage_read(const ch_x509_range *value, uint16_t *bits);
+
+// SubjectKeyIdentifier ::= KeyIdentifier ::= OCTET STRING (RFC 5280
+// section 4.2.1.2). *key_identifier becomes the string's content, which
+// may hold no byte.
+int CH_MUST_USE ch_x509_subject_key_identifier_read(const ch_x509_range *value,
+                                                    ch_x509_range *key_identifier);
+
+// AuthorityKeyIdentifier ::= SEQUENCE { keyIdentifier [0] KeyIdentifier
+// OPTIONAL, authorityCertIssuer [1] GeneralNames OPTIONAL,
+// authorityCertSerialNumber [2] CertificateSerialNumber OPTIONAL } (RFC
+// 5280 section 4.2.1.1), whose module tags each field IMPLICIT. The
+// call holds authorityCertIssuer to one byte or more, since GeneralNames
+// holds one GeneralName or more, and ch_x509_general_name_next reads
+// each one. It holds authorityCertSerialNumber to an INTEGER of one byte
+// or more in its shortest form (X.690 section 8.3.2), and does not judge
+// its sign. RFC 5280 requires the issuer and the serial to be both
+// present or both absent: a profile's rule, which the call does not
+// judge either.
+int CH_MUST_USE ch_x509_authority_key_identifier_read(const ch_x509_range *value,
+                                                      ch_x509_authority_key_identifier *identifier);
 
 // Reads one INTEGER, such as ch_x509_fields.serial, as a sign and an
 // absolute value. content is the INTEGER's content, which holds the

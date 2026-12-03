@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A keyIdentifier reads as absent, so a caller cannot tell an empty one
+  from none.
+
+--- old
+        read->has_key_identifier = 1;
+--- new
+        read->has_key_identifier = 0;
