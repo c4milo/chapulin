@@ -21375,6 +21375,20 @@ does nothing more.
       hands to the sink, and `record_in` and `crypto_in` refuse it. Each server session
       reports `client_auth()`. docs/zig.md holds the calls, and INV-36 holds them with 12
       mutants.
+    - **The order and the device arm (ruled on 2026-12-03).** curl comes first, and then
+      ML-DSA-87 under `PROFILE=cnsa2`. Camilo also settled the three questions of the device
+      arm.
+      - *The server.* Every `ROLE=server` and `ROLE=both` object holds `x509.c`, the CA
+        verifier, for ECDSA P-256 and RSA-PSS, as it holds both signature verifiers.
+        `ch_srv_cfg` names the key of the clients' CA and its algorithm. No axis is added,
+        as Builds says. A device server object grows by the second arm of `x509.c`.
+      - *The client.* A raw or ca client signs with the algorithm of its `TRUST` value alone:
+        ECDSA P-256 under raw-ecdsa and ca-ecdsa, RSA-PSS under raw-rsa and ca-rsa, and
+        ML-DSA-87 under raw-mldsa and ca-mldsa. A device object keeps one algorithm, so the
+        client's key takes its CA's algorithm.
+      - *A pinned client key.* The server hashes the SubjectPublicKeyInfo of the client's leaf
+        certificate and compares the hash with each pin. The client sends an X.509
+        Certificate, as a `TRUST=webpki` client does.
 
     Rejected:
 
@@ -21388,6 +21402,12 @@ does nothing more.
       of bytes of configuration, and `TRUST=webpki`'s pins have another form.
     - **A build axis that leaves client authentication out.** It keeps today's objects
       byte for byte. Camilo ruled that every object of a role carries its half.
+    - **A `TRUST` value on a server that names its clients' CA algorithm.** The objects are
+      smaller, but `TRUST=none` then leaves the half out, which Builds refuses.
+    - **Both classic signers in every raw or ca client.** The client's key could then differ
+      from its CA's algorithm, but each device object grows and holds two algorithms.
+    - **RFC 7250 raw keys for a client.** They add an extension to negotiate and its code to
+      each device object, and a pin of the leaf's key needs neither.
 255. **A server's caller can choose the session's protocol from the client's ALPN list.** A
      server names its protocols in `ch_cfg.alpn_protocols` before the handshake, and takes
      the first of its names that the client lists. A program written against OpenSSL cannot
@@ -21787,3 +21807,68 @@ does nothing more.
       `X509_V_FLAG_CRL_CHECK`, and a server that sets it with no list, fail before they send a
       byte (INV-80). A refusal reads as OpenSSL reports it: certificate_revoked as
       `X509_V_ERR_CERT_REVOKED`, and certificate_unknown as `X509_V_ERR_UNABLE_TO_GET_CRL`.
+260. **An issuer's extendedKeyUsage must list its chain's purpose, and an anchor may carry its
+     certificate.** curl gives the OpenSSL API (entry 253) a file of CA certificates. Run on
+     such a file, `openssl verify` refuses chains that the walk accepted, so INV-80 kept the
+     layer from taking one. OpenSSL refuses a chain in three cases that the walk took:
+
+    - an issuer's extendedKeyUsage leaves out the chain's purpose;
+    - the root certificate is expired, asserts no CA, lacks keyCertSign, leaves out the
+      purpose, has a pathLenConstraint that the chain exceeds, or has nameConstraints;
+    - without `X509_V_FLAG_PARTIAL_CHAIN`, the last certificate of the path is not
+      self-signed.
+
+    Camilo ruled on 2026-12-03 that the core closes the first two, and that a reader of key
+    identifiers lets the layer close the third. The rules below are chapulin's. OpenSSL showed
+    only where the walk read less.
+
+    - **An issuer's purposes (RFC 5280 §4.2.1.12).** Built first. A certificate whose
+      extendedKeyUsage is present "MUST only be used for one of the purposes indicated"
+      (`rfc5280.txt:2444-2445`). Step 6c of the walk (docs/webpki.md) now reads an issuer's
+      list. An issuer whose list leaves out the chain's purpose ends the walk with
+      unsupported_certificate. An issuer with no extendedKeyUsage serves every purpose, as
+      before.
+    - **Two issuer arms.** Each walk reads its issuers under an arm of its own chain.
+      `WEBPKI_ARM_ISSUER` wants id-kp-serverAuth, and the new `WEBPKI_ARM_CLIENT_ISSUER`
+      wants id-kp-clientAuth. The walk over a client's chain (entry 254) and
+      `webpki_crl_check.c` (entry 259) read under the second.
+    - **anyExtendedKeyUsage is not the purpose.** The ruling's question counted it as one.
+      OpenSSL 3.6.5 refuses an intermediate that lists it alone, and RFC 5280 lets an
+      application that needs a purpose refuse it (`rfc5280.txt:2457-2460`). So chapulin
+      reads it as no purpose, on an issuer as on a leaf. chapulin interprets no identifier but
+      the two purposes. So it also refuses the two Server Gated Crypto identifiers, which
+      OpenSSL takes as the server purpose on an issuer.
+    - **The corpus.** Two rows under the r2 root join `test/gen_webpki_corpus.py`.
+      `issuer_eku_client_only` has an intermediate that lists id-kp-clientAuth alone, and
+      the server's walk refuses it. `issuer_eku_server_only` has one that lists
+      id-kp-serverAuth alone: the server's walk accepts it, and the client's walk refuses
+      it. OpenSSL agrees on both, and now on 24 of 33 chains.
+    - **The checks.** `Spec.WebpkiCert` reads the purpose on both arms, and `Spec.Webpki`'s
+      walk and its `HasPath` take the side of their chain. `make diff-webpki` compares the C
+      with the spec on all four arms. Five harnesses assert the two issuer arms: webpki_ext,
+      webpki_cert, webpki_chain, webpki_client_chain and webpki_crl_check. INV-5 holds the
+      rule with 5 mutants, and INV-86 with 1.
+    - **An anchor that carries its certificate.** Ruled, not built yet. `ch_trust_anchor`
+      may carry its certificate's DER. The walk then checks it as an issuer, at steps 6c and
+      6d: its dates, cA, keyCertSign, pathLenConstraint and purpose. It refuses one with
+      nameConstraints, which chapulin does not process. An anchor of a name and a key alone
+      works as today. For an anchor that carries a certificate, this amends docs/webpki.md's
+      rule that an anchor's dates are not read.
+    - **Key identifiers.** Ruled, not built yet. A new call of `X509_FIELDS=on` gives a
+      certificate's subjectKeyIdentifier and the keyIdentifier of its
+      authorityKeyIdentifier. Without `X509_V_FLAG_PARTIAL_CHAIN`, the OpenSSL API then
+      anchors a certificate of its store only when its issuer and subject names are
+      byte-equal and its authorityKeyIdentifier is absent or names its own
+      subjectKeyIdentifier.
+
+    Rejected:
+
+    - **The layer checks the path after the handshake**, or filters its store with the field
+      readers. Every other caller of `TRUST=webpki` then keeps the gaps, and the filter also
+      drops roots that OpenSSL takes.
+    - **A stated exception to INV-80.** The layer would then accept chains that OpenSSL
+      refuses.
+    - **anyExtendedKeyUsage as the purpose.** OpenSSL refuses it, so the layer would accept
+      chains that OpenSSL refuses.
+    - **Names alone for a self-signed certificate.** A self-issued certificate that another
+      key signed would then end a path.

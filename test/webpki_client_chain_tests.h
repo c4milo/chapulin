@@ -6,9 +6,11 @@
 // Each row here runs both walks with the row's anchors and clock. The two
 // must agree on every row but those whose rule is the hostname's, the
 // subjectAltName's or the server purpose's: the client walk reads none of
-// the three, so it accepts those rows. One more row is this file's own:
-// a leaf whose extendedKeyUsage lacks id-kp-clientAuth, which the client
-// walk refuses and the server walk accepts.
+// the three, so it accepts those rows. They also differ on
+// issuer_eku_server_only, whose intermediate lists id-kp-serverAuth alone:
+// the client walk refuses it (docs/decisions.md 260). One more row is this
+// file's own: a leaf whose extendedKeyUsage lacks id-kp-clientAuth, which
+// the client walk refuses and the server walk accepts.
 //
 // Included by test/webpki_loop_test.c, whose binaries hold a server role:
 // only an object with one holds the walk.
@@ -25,11 +27,16 @@
 
 // The rows the client walk accepts and the server walk refuses, by the
 // rule each row breaks: the three hostname rules, the missing
-// subjectAltName and the missing id-kp-serverAuth.
+// subjectAltName, and id-kp-serverAuth missing from the leaf or from the
+// intermediate.
 static const char *const chain_server_only_rules[] = {
     "hostname_mismatch",   "wildcard_two_labels", "wildcard_public_suffix",
-    "no_subject_alt_name", "no_server_auth_eku",
+    "no_subject_alt_name", "no_server_auth_eku",  "issuer_eku_client_only",
 };
+
+// The row the server walk accepts and the client walk refuses: its
+// intermediate lists id-kp-serverAuth alone.
+#define CHAIN_CLIENT_REFUSED_ROW "issuer_eku_server_only"
 
 static int chain_server_only_rule(const char *rule) {
     for (size_t i = 0; i < sizeof chain_server_only_rules / sizeof chain_server_only_rules[0];
@@ -147,6 +154,9 @@ static int chain_check_row(const webpki_corpus_chain *row) {
     chain_server_walk(row, list, list_len, &from_server);
     if (chain_server_only_rule(row->expected)) {
         CHECK(from_server.rc != CH_OK && from_client.rc == CH_OK);
+    } else if (strcmp(row->name, CHAIN_CLIENT_REFUSED_ROW) == 0) {
+        CHECK(from_server.rc == CH_OK && from_client.rc == CH_EPROTO &&
+              from_client.alert == ALERT_UNSUPPORTED_CERTIFICATE);
     } else if (from_client.rc != from_server.rc || from_client.alert != from_server.alert) {
         (void)fprintf(stderr, "FAIL %s (%s): client rc %d alert %u, server rc %d alert %u\n",
                       row->name, row->expected, from_client.rc, from_client.alert, from_server.rc,
@@ -180,9 +190,9 @@ static void test_client_chain_corpus(void) {
     for (size_t i = 0; i < rows; i++) {
         accepted += (size_t)chain_check_row(&webpki_corpus_chains[i]);
     }
-    // The 11 rows the server walk accepts, and the 5 it refuses for a
-    // rule the client walk does not read.
-    CHECK(rows == 31 && accepted == 16);
+    // The 12 rows the server walk accepts but issuer_eku_server_only, and
+    // the 6 it refuses for a rule the client walk does not read.
+    CHECK(rows == 33 && accepted == 17);
 }
 
 static const webpki_corpus_chain *chain_row_named(const char *name) {

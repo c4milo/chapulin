@@ -168,6 +168,28 @@ static void test_basic_constraints(void) {
     EXPECT_UNSUPPORTED(mutant, with_extension(base_issuer, base_issuer_len, oid_bc, NULL, 0), 1);
 }
 
+// An issuer's extendedKeyUsage under the two issuer arms: serverAuth
+// alone serves a server's chain alone, anyExtendedKeyUsage alone serves
+// neither, and an issuer with no extendedKeyUsage serves both.
+static void test_issuer_purposes(void) {
+    static const uint8_t eku_server[] = {0x30, 0x13, 0x06, 0x03, 0x55, 0x1d, 0x25,
+                                         0x04, 0x0c, 0x30, 0x0a, 0x06, 0x08, 0x2b,
+                                         0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01};
+    static const uint8_t eku_any[] = {0x30, 0x0f, 0x06, 0x03, 0x55, 0x1d, 0x25, 0x04, 0x08,
+                                      0x30, 0x06, 0x06, 0x04, 0x55, 0x1d, 0x25, 0x00};
+    size_t n = with_extension(base_issuer, base_issuer_len, oid_eku, eku_server, sizeof eku_server);
+    EXPECT_OK(mutant, n, WEBPKI_ARM_ISSUER);
+    EXPECT_UNSUPPORTED(mutant, n, WEBPKI_ARM_CLIENT_ISSUER);
+    n = with_extension(base_issuer, base_issuer_len, oid_eku, eku_any, sizeof eku_any);
+    EXPECT_UNSUPPORTED(mutant, n, WEBPKI_ARM_ISSUER);
+    EXPECT_UNSUPPORTED(mutant, n, WEBPKI_ARM_CLIENT_ISSUER);
+    n = with_extension(base_issuer, base_issuer_len, oid_eku, NULL, 0);
+    EXPECT_OK(mutant, n, WEBPKI_ARM_ISSUER);
+    EXPECT_OK(mutant, n, WEBPKI_ARM_CLIENT_ISSUER);
+    // The corpus issuer lists both purposes.
+    EXPECT_OK(base_issuer, base_issuer_len, WEBPKI_ARM_CLIENT_ISSUER);
+}
+
 // keyUsage and extendedKeyUsage against each arm.
 static void test_purposes(void) {
     // keyUsage, critical, over a two-octet BIT STRING value.
@@ -210,7 +232,15 @@ static void test_purposes(void) {
     eku[30] = 0x02; // clientAuth twice
     EXPECT_UNSUPPORTED(mutant, with_extension(base_leaf, base_leaf_len, oid_eku, eku, sizeof eku),
                        0);
-    EXPECT_OK(mutant, with_extension(base_issuer, base_issuer_len, oid_eku, eku, sizeof eku), 1);
+    // An issuer's list limits the chain below it to the purposes it names
+    // (docs/decisions.md 260): clientAuth alone serves a client's chain and
+    // not a server's.
+    EXPECT_UNSUPPORTED(mutant,
+                       with_extension(base_issuer, base_issuer_len, oid_eku, eku, sizeof eku),
+                       WEBPKI_ARM_ISSUER);
+    EXPECT_OK(mutant, with_extension(base_issuer, base_issuer_len, oid_eku, eku, sizeof eku),
+              WEBPKI_ARM_CLIENT_ISSUER);
+    test_issuer_purposes();
     eku[22] = 0x00; // the second OID zero bytes long, its content left as a stray
     EXPECT_BAD(mutant, with_extension(base_leaf, base_leaf_len, oid_eku, eku, sizeof eku), 0);
     // serverAuth, then an OBJECT IDENTIFIER with no content octets.

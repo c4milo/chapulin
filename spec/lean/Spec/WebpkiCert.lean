@@ -14,9 +14,9 @@ DER readers of `Spec.X509Der`.
 
 `parseCertificate?` takes the arm as two flags and one whole
 certificate. `isCa` is `false` for a leaf and `true` for an issuer.
-`client` is `true` for the leaf a client presents to a server
-(`WEBPKI_ARM_CLIENT_LEAF`, docs/decisions.md 254), and an issuer reads it
-nowhere:
+`client` is `true` for a certificate of the chain a client presents to a
+server: its leaf (`WEBPKI_ARM_CLIENT_LEAF`, docs/decisions.md 254) or an
+issuer (`WEBPKI_ARM_CLIENT_ISSUER`, docs/decisions.md 260):
 
 * version 3, a serial of at most 20 value bytes, one of the four
   signature algorithms of `Spec.WebpkiSigalg`, the issuer and subject
@@ -39,7 +39,8 @@ subjectAltName, and a basicConstraints it carries asserts no CA. The leaf
 a client presents needs id-kp-clientAuth in that place, and needs no
 subjectAltName, because a server matches it against no hostname. An
 issuer needs keyUsage with keyCertSign and a critical basicConstraints
-asserting CA, and its extendedKeyUsage is not read. A pathLenConstraint
+asserting CA, and an extendedKeyUsage it carries lists the purpose of its
+chain, as a leaf's does (§4.2.1.12). A pathLenConstraint
 without cA is refused on either arm, and one above `pathLenMax` is
 refused.
 
@@ -127,9 +128,9 @@ def oidServerAuth : ByteArray := ByteArray.mk #[0x2b, 0x06, 0x01, 0x05, 0x05, 0x
 purpose the leaf a client presents needs. -/
 def oidClientAuth : ByteArray := ByteArray.mk #[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02]
 
-/-- The purpose a leaf's extendedKeyUsage must name: id-kp-clientAuth on
-the leaf a client presents, id-kp-serverAuth on a server's. -/
-def leafPurpose (client : Bool) : ByteArray := if client then oidClientAuth else oidServerAuth
+/-- The purpose an extendedKeyUsage must name: id-kp-clientAuth in the
+chain a client presents, id-kp-serverAuth in a server's. -/
+def chainPurpose (client : Bool) : ByteArray := if client then oidClientAuth else oidServerAuth
 
 /-- A BOOLEAN TRUE in its one DER encoding (X.690 §11.1). -/
 def booleanTrue : ByteArray := ByteArray.mk #[0x01, 0x01, 0xff]
@@ -194,12 +195,11 @@ def record (isCa client critical : Bool) (k : Known) (value : ByteArray) (range 
     guard (!acc.keyUsage ∧ readKeyUsage value (if isCa then 0x04 else 0x80))
     some { acc with keyUsage := true }
   | .extKeyUsage => do
+    -- A certificate that lists purposes serves those alone, on either arm.
     guard (!acc.extKeyUsage)
-    if isCa then some { acc with extKeyUsage := true }
-    else do
-      let named ← readPurpose? (leafPurpose client) value
-      guard named
-      some { acc with extKeyUsage := true }
+    let named ← readPurpose? (chainPurpose client) value
+    guard named
+    some { acc with extKeyUsage := true }
   | .basicConstraints => do
     guard (!acc.basicConstraints)
     let (ca, pathLen) ← readBasicConstraints? value
@@ -457,7 +457,7 @@ ranges, and one refusal or acceptance per rule over the rebuilt leaf:
 each required extension removed, keyUsage without digitalSignature,
 extendedKeyUsage without serverAuth, a leaf asserting CA, a duplicate,
 an unknown extension critical and not, and the count and size caps on
-both sides. -/
+both sides. Then an issuer's extendedKeyUsage under both of its arms. -/
 def selftest (_ : Unit) : Bool :=
   let joined := fun (l : List ByteArray) => l.foldl (· ++ ·) ByteArray.empty
   let without := fun (i : Nat) => joined (r2LeafExtensions.eraseIdx i)
@@ -488,6 +488,12 @@ def selftest (_ : Unit) : Bool :=
   let ku := hex "300e0603551d0f0101ff040403020520"
   let ekuClient := hex "30130603551d25040c300a06082b06010505070302"
   let ekuServer := hex "30130603551d25040c300a06082b06010505070301"
+  let ekuClientValue := hex "300a06082b06010505070302"
+  let ekuServerValue := hex "300a06082b06010505070301"
+  -- anyExtendedKeyUsage, 2.5.29.37.0 (§4.2.1.12), alone in a list.
+  let anyValue := hex "30060604551d2500"
+  let issuerTakes := fun (client : Bool) (value : ByteArray) =>
+    (record true client false .extKeyUsage value ⟨0, value.size⟩ Extensions.empty).isSome
   let bcCa := hex "300f0603551d130101ff040530030101ff"
   let critical := hex "300c0603551d1e0101ff04023000"
   let plain := hex "30090603551d1e04023000"
@@ -516,7 +522,14 @@ def selftest (_ : Unit) : Bool :=
     !acceptsClient (r2LeafWith (without 2)) && !acceptsClient (r2LeafWith (without 1)) &&
     !acceptsClient (r2LeafWith (without 1 ++ ku)) &&
     !acceptsClient (r2LeafWith (without 0 ++ bcCa)) && !acceptsClient r2Issuer &&
-    !acceptsClient (r2LeafWith (joined r2LeafExtensions ++ critical))
+    !acceptsClient (r2LeafWith (joined r2LeafExtensions ++ critical)) &&
+    -- An issuer's extendedKeyUsage lists its chain's purpose, and
+    -- anyExtendedKeyUsage alone is not that purpose.
+    issuerTakes false ekuServerValue && !issuerTakes false ekuClientValue &&
+    issuerTakes true ekuClientValue && !issuerTakes true ekuServerValue &&
+    !issuerTakes false anyValue && !issuerTakes true anyValue &&
+    issuerTakes false (hex "3010" ++ slice anyValue 2 6 ++ slice ekuServerValue 2 10) &&
+    (parseCertificate? true true r2Issuer).isSome
 
 /-!
 ## Proofs
@@ -781,15 +794,11 @@ private theorem record_isCa {isCa client critical : Bool} {k : Known} {value : B
     subst h
     exact h_acc
   · obtain ⟨_, -, h⟩ := bind_some_elim h
-    split at h
-    · simp only [Option.some.injEq] at h
-      subst h
-      exact h_acc
-    · obtain ⟨_, -, h⟩ := bind_some_elim h
-      obtain ⟨_, -, h⟩ := bind_some_elim h
-      simp only [Option.some.injEq] at h
-      subst h
-      exact h_acc
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact h_acc
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, h_judged, h⟩ := bind_some_elim h
@@ -814,15 +823,11 @@ private theorem record_subjectAltName {isCa client critical : Bool} {k : Known} 
     subst h
     exact Or.inl rfl
   · obtain ⟨_, -, h⟩ := bind_some_elim h
-    split at h
-    · simp only [Option.some.injEq] at h
-      subst h
-      exact Or.inl rfl
-    · obtain ⟨_, -, h⟩ := bind_some_elim h
-      obtain ⟨_, -, h⟩ := bind_some_elim h
-      simp only [Option.some.injEq] at h
-      subst h
-      exact Or.inl rfl
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact Or.inl rfl
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, -, h⟩ := bind_some_elim h

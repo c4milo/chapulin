@@ -1323,8 +1323,9 @@ def dispatch : List String → Option String
       | none => "0"
       | some (keyAlg, key) =>
         if Spec.WebpkiSigalg.verify a keyAlg key tbsB sigB then "1" else "0"
-  -- One certificate under an arm, 0 for a server's leaf, 1 for an issuer and
-  -- 2 for the leaf a client presents (webpki.h's WEBPKI_ARM_ values). The
+  -- One certificate under an arm, 0 for a server's leaf, 1 for an issuer in a
+  -- server's chain, 2 for the leaf a client presents and 3 for an issuer in a
+  -- client's chain (webpki.h's WEBPKI_ARM_ values). The
   -- reply lists every range as an offset and a length into the certificate,
   -- the dates, the SubjectPublicKeyInfo range, the key, the algorithm, the
   -- signature range, the subjectAltName range (`- 0` when absent), the
@@ -1333,7 +1334,7 @@ def dispatch : List String → Option String
   | ["webpki_cert", arm, cert] => do
     let (isCa, client) ← (match arm with
       | "0" => some (false, false) | "1" => some (true, false) | "2" => some (false, true)
-      | _ => none)
+      | "3" => some (true, true) | _ => none)
     let b ← hexArg? cert
     return match Spec.WebpkiCert.parseCertificate? isCa client b with
       | none => "ERR webpki_cert reject"

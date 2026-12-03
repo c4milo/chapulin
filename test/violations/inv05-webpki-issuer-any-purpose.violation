@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: anyExtendedKeyUsage counts as the purpose the arm wants, so an
+  issuer that lists it alone passes, which OpenSSL refuses and RFC 5280
+  §4.2.1.12 lets an application refuse (docs/decisions.md 260).
+  test/webpki_ext_mutants.h's issuer with anyExtendedKeyUsage objects.
+
+--- old
+    if (bytes_are(oid, oid_len, wanted, sizeof oid_server_auth)) {
+--- new
+    static const uint8_t any_purpose[] = {0x55, 0x1d, 0x25, 0x00};
+    if (bytes_are(oid, oid_len, wanted, sizeof oid_server_auth) ||
+        bytes_are(oid, oid_len, any_purpose, sizeof any_purpose)) {

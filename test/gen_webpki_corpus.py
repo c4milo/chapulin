@@ -95,6 +95,8 @@ SUBJECT = {
     "int_r2_p256_constrained": "/C=US/O=Corpus/CN=Corpus R2 Constrained Intermediate",
     "int_r2_p256_not_ca": "/C=US/O=Corpus/CN=Corpus R2 Non-CA Intermediate",
     "int_r2_p256_alias": "/C=US/O=Corpus/CN=Corpus R2 Intermediate Alias",
+    "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Intermediate",
+    "int_r2_p256_server_only": "/C=US/O=Corpus/CN=Corpus R2 Server Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -102,11 +104,11 @@ SUBJECT = {
 ROOT_EXT = "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
 
 
-def intermediate_ext(path_len, ca="TRUE", extra=""):
+def intermediate_ext(path_len, ca="TRUE", extra="", eku="serverAuth,clientAuth"):
     return (
         f"basicConstraints=critical,CA:{ca},pathlen:{path_len}\n"
         "keyUsage=critical,keyCertSign,cRLSign\n"
-        "extendedKeyUsage=serverAuth,clientAuth\n" + extra
+        f"extendedKeyUsage={eku}\n" + extra
     )
 
 
@@ -195,6 +197,14 @@ CERTS = [
     # there by its subjectAltName, which SPKI pins alone take
     # (docs/decisions.md 65).
     ("leaf_r2_large", "leaf_p256", "/CN=" + HOST, "int_r2_p256", leaf_ext(san=LARGE_LEAF_SAN), "sha256"),
+    # Two intermediates whose extendedKeyUsage lists one purpose each, and a
+    # leaf under each, for the issuer purpose rows (docs/decisions.md 260).
+    ("int_r2_p256_client_only", "int_r2_p256", SUBJECT["int_r2_p256_client_only"], "root_p384",
+     intermediate_ext(0, eku="clientAuth"), "sha384"),
+    ("leaf_r2_under_client_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_client_only", leaf_ext(), "sha256"),
+    ("int_r2_p256_server_only", "int_r2_p256", SUBJECT["int_r2_p256_server_only"], "root_p384",
+     intermediate_ext(0, eku="serverAuth"), "sha384"),
+    ("leaf_r2_under_server_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_server_only", leaf_ext(), "sha256"),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -314,6 +324,14 @@ CHAINS = [
           "by twenty 250-byte dNSNames after s3.example.test, the shape of the QUIC Interop\n"
           "Runner's amplificationlimit leaf. The walk refuses the entry for its size, and SPKI\n"
           "pins alone take it (docs/decisions.md 65)."),
+    chain("issuer_eku_client_only", ["leaf_r2_under_client_only", "int_r2_p256_client_only"], ["root_p384"],
+          "issuer_eku_client_only",
+          "issuer_eku_client_only: the intermediate's extendedKeyUsage lists id-kp-clientAuth\n"
+          "alone, so it serves no server's chain (RFC 5280 section 4.2.1.12)."),
+    chain("issuer_eku_server_only", ["leaf_r2_under_server_only", "int_r2_p256_server_only"], ["root_p384"],
+          "ok",
+          "issuer_eku_server_only: the intermediate's extendedKeyUsage lists id-kp-serverAuth\n"
+          "alone. A server's chain passes, and the walk over a client's chain refuses it."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Six are

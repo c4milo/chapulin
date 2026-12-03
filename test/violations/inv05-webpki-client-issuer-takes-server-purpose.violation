@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the issuer arm of a client's chain wants id-kp-serverAuth, so an
+  intermediate restricted to server certificates issues a client's leaf,
+  and one restricted to client certificates cannot (docs/decisions.md
+  260). test/webpki_ext_mutants.h's issuer rows object.
+
+--- old
+    return arm == WEBPKI_ARM_CLIENT_LEAF || arm == WEBPKI_ARM_CLIENT_ISSUER;
+--- new
+    return arm == WEBPKI_ARM_CLIENT_LEAF;

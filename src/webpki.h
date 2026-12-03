@@ -78,12 +78,16 @@ typedef struct {
 #define WEBPKI_SIG_ECDSA_SHA384 4 // ecdsa-with-SHA384
 
 // The profile arm a certificate is read under: a server's leaf, an
-// issuer, or the leaf a client presents to a server (docs/decisions.md
-// 254). Any other value reads as WEBPKI_ARM_SERVER_LEAF, the arm that
-// requires the most.
+// issuer in a server's chain, the leaf a client presents to a server
+// (docs/decisions.md 254), or an issuer in a client's chain. An issuer's
+// arm names the purpose of its chain's leaf, which the issuer's
+// extendedKeyUsage must list when it carries one (docs/decisions.md 260).
+// Any other value reads as WEBPKI_ARM_SERVER_LEAF, the arm that requires
+// the most.
 #define WEBPKI_ARM_SERVER_LEAF 0
 #define WEBPKI_ARM_ISSUER 1
 #define WEBPKI_ARM_CLIENT_LEAF 2
+#define WEBPKI_ARM_CLIENT_ISSUER 3
 
 // Which recognized extensions a certificate carried, as bits in
 // webpki_cert.seen. A duplicate of any of them is refused.
@@ -217,8 +221,9 @@ typedef struct {
 // webpki_verify_chain's walk with three differences. It ends at one of
 // trust->anchors. It reads the leaf under WEBPKI_ARM_CLIENT_LEAF: keyUsage
 // digitalSignature and extendedKeyUsage id-kp-clientAuth, and no
-// subjectAltName is required. It matches no hostname, so no refusal here
-// is the hostname's.
+// subjectAltName is required. It reads each issuer under
+// WEBPKI_ARM_CLIENT_ISSUER. It matches no hostname, so no refusal here is
+// the hostname's.
 //
 // Returns CH_OK with out filled as webpki_verify_chain fills it, where
 // out->anchor_index is an index in trust->anchors, and with spki_hash the
@@ -264,7 +269,10 @@ int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t *
 // that arm, a WEBPKI_ARM_ value, names. A server's leaf needs
 // subjectAltName, keyUsage digitalSignature, extendedKeyUsage
 // id-kp-serverAuth and basicConstraints absent or cA FALSE. An issuer
-// needs basicConstraints critical with cA TRUE and keyUsage keyCertSign.
+// needs basicConstraints critical with cA TRUE and keyUsage keyCertSign,
+// and an extendedKeyUsage it carries lists its chain's purpose:
+// id-kp-serverAuth under WEBPKI_ARM_ISSUER and id-kp-clientAuth under
+// WEBPKI_ARM_CLIENT_ISSUER.
 // A client's leaf needs keyUsage digitalSignature, extendedKeyUsage
 // id-kp-clientAuth and basicConstraints absent or cA FALSE; its
 // subjectAltName is recorded when it has one, and is not required.
@@ -304,10 +312,11 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // is still read, so a malformed one, or an extnID over the 16 bytes
 // x509_read_extension admits, refuses the certificate.
 // keyUsage needs the arm's bit and admits others beside it;
-// extendedKeyUsage needs the arm's purpose among its purposes on a
-// leaf, id-kp-serverAuth on a server's and id-kp-clientAuth on a
-// client's, and is not read on an issuer; a pathLenConstraint is a
-// canonical INTEGER of one or two content octets, only beside cA TRUE.
+// extendedKeyUsage needs the arm's purpose among its purposes,
+// id-kp-serverAuth in a server's chain and id-kp-clientAuth in a
+// client's, and a leaf needs the extension where an issuer may leave it
+// out; a pathLenConstraint is a canonical INTEGER of one or two content
+// octets, only beside cA TRUE.
 // A KeyPurposeId other than the arm's purpose is read for its tag and
 // length alone, so a non-minimal OBJECT IDENTIFIER beside it is
 // accepted; every extnID is checked for minimal sub-identifiers.

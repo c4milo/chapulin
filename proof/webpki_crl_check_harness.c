@@ -88,8 +88,8 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
                              uint8_t *alert) {
     __CPROVER_assert(__CPROVER_r_ok(cert, cert_len), "parse stub: the certificate is readable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
-    __CPROVER_assert(arm == (entry_reads == 1 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_ISSUER),
-                     "parse stub: the client's leaf arm first, then the issuer arm");
+    __CPROVER_assert(arm == (entry_reads == 1 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_CLIENT_ISSUER),
+                     "parse stub: the client's leaf arm first, then its chain's issuer arm");
     *alert = nondet_u8();
     if (nondet_u8() & 1) {
         return CH_EPROTO;

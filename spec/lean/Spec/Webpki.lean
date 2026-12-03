@@ -176,10 +176,12 @@ def anchorIndex? (cfg : Config) (cert : ByteArray) (c : Certificate) : Option Na
 
 /-- Steps 6a to 6g from the certificate in hand, which `read`
 certificates into the chain with `below` of the issuers among them not
-self-issued. The anchors come first at every depth, so a chain that
-reaches one leaves the entries after it unread. -/
-def walkFrom (cfg : Config) (cert : ByteArray) (c : Certificate) (rest : List ByteArray)
-    (read below : Nat) : Step :=
+self-issued. `client` is `true` in the chain a client presents, whose
+issuers are read under that chain's purpose (docs/decisions.md 260). The
+anchors come first at every depth, so a chain that reaches one leaves the
+entries after it unread. -/
+def walkFrom (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
+    (rest : List ByteArray) (read below : Nat) : Step :=
   match anchorIndex? cfg cert c with
   | some anchor => .reached read anchor
   | none =>
@@ -188,14 +190,14 @@ def walkFrom (cfg : Config) (cert : ByteArray) (c : Certificate) (rest : List By
       match rest with
       | [] => .unknownCa
       | next :: more =>
-        match parseCertificate? true false next with
+        match parseCertificate? true client next with
         | none => .rejected
         | some issuer =>
           if !validityCovers issuer cfg.now then .expired
           else if subjectName next issuer != issuerName cert c then .rejected
           else if !pathLenAdmits issuer below then .rejected
           else if !verifyUnder cert c issuer.keyAlg issuer.key then .unauthenticated
-          else walkFrom cfg next issuer more (read + 1)
+          else walkFrom cfg client next issuer more (read + 1)
             (if selfIssued next issuer then below else below + 1)
 
 /-- Step 5: a dNSName of the leaf's subjectAltName matches the reference
@@ -218,7 +220,7 @@ def verifyChain (cfg : Config) (list : ByteArray) : Verdict :=
       if !validityCovers leaf cfg.now then .expired
       else if !hostMatches leafBytes leaf cfg.hostname then .unauthenticated
       else
-        match walkFrom cfg leafBytes leaf rest 1 0 with
+        match walkFrom cfg false leafBytes leaf rest 1 0 with
         | .reached path anchor => .ok leaf.keyAlg leaf.key path anchor
         | .rejected => .rejected
         | .expired => .expired
@@ -227,8 +229,8 @@ def verifyChain (cfg : Config) (list : ByteArray) : Verdict :=
 
 /-- The walk a server runs over the CertificateEntry list a client sent
 (`webpki_verify_client_chain`, docs/decisions.md 254). It is
-`verifyChain`'s walk with two differences: the leaf is read under the arm
-of the leaf a client presents, and no hostname is matched, so
+`verifyChain`'s walk with two differences: the leaf and its issuers are
+read under the arms of a client's chain, and no hostname is matched, so
 `cfg.hostname` is read nowhere. -/
 def verifyClientChain (cfg : Config) (list : ByteArray) : Verdict :=
   match readEntries? list with
@@ -240,7 +242,7 @@ def verifyClientChain (cfg : Config) (list : ByteArray) : Verdict :=
     | some leaf =>
       if !validityCovers leaf cfg.now then .expired
       else
-        match walkFrom cfg leafBytes leaf rest 1 0 with
+        match walkFrom cfg true leafBytes leaf rest 1 0 with
         | .reached path anchor => .ok leaf.keyAlg leaf.key path anchor
         | .rejected => .rejected
         | .expired => .expired
@@ -340,26 +342,28 @@ def selftest (_ : Unit) : Bool :=
 of `path` certificates counted from the one `read` numbers, ending at the
 anchor with index `anchor`: either that anchor is the first to name this
 certificate's issuer and verify its signature, or the next entry is an
-issuer this mode admits, valid at the clock, named by this certificate,
-whose pathLenConstraint admits the `below` CA certificates under it, whose
-key verifies this certificate, and which itself heads such a path,
-counted below it unless it is self-issued. -/
-inductive HasPath (cfg : Config) :
+issuer this mode admits under the purpose `client` names, valid at the
+clock, named by this certificate, whose pathLenConstraint admits the
+`below` CA certificates under it, whose key verifies this certificate, and
+which itself heads such a path, counted below it unless it is
+self-issued. -/
+inductive HasPath (cfg : Config) (client : Bool) :
     ByteArray → Certificate → List ByteArray → Nat → Nat → Nat → Nat → Prop where
   /-- Step 6a: an anchor ends the path. -/
   | anchor {cert : ByteArray} {c : Certificate} {rest : List ByteArray} {read below anchor : Nat}
-      (h : anchorIndex? cfg cert c = some anchor) : HasPath cfg cert c rest read below read anchor
+      (h : anchorIndex? cfg cert c = some anchor) :
+      HasPath cfg client cert c rest read below read anchor
   /-- Steps 6c to 6g: the next entry is the issuer, and the path goes on. -/
   | issuer {cert : ByteArray} {c : Certificate} {read below path anchor : Nat} (next : ByteArray)
       (more : List ByteArray) (ic : Certificate)
-      (h_parse : parseCertificate? true false next = some ic)
+      (h_parse : parseCertificate? true client next = some ic)
       (h_valid : validityCovers ic cfg.now = true)
       (h_name : (subjectName next ic == issuerName cert c) = true)
       (h_path : pathLenAdmits ic below = true)
       (h_sig : verifyUnder cert c ic.keyAlg ic.key = true)
-      (h_more : HasPath cfg next ic more (read + 1)
+      (h_more : HasPath cfg client next ic more (read + 1)
         (if selfIssued next ic then below else below + 1) path anchor) :
-      HasPath cfg cert c (next :: more) read below path anchor
+      HasPath cfg client cert c (next :: more) read below path anchor
 
 /-- The index an anchor search returns names an anchor that verifies
 `cert`, and no anchor before it does. -/
@@ -372,10 +376,10 @@ theorem anchorIndex?_verifies (cfg : Config) (cert : ByteArray) (c : Certificate
 
 /-- A walk that reaches an anchor has a verified signature path to it, of
 the length and at the anchor the walk reports. -/
-theorem walkFrom_reached (cfg : Config) (rest : List ByteArray) :
+theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) :
     ∀ (cert : ByteArray) (c : Certificate) (read below path anchor : Nat),
-      walkFrom cfg cert c rest read below = .reached path anchor →
-        HasPath cfg cert c rest read below path anchor := by
+      walkFrom cfg client cert c rest read below = .reached path anchor →
+        HasPath cfg client cert c rest read below path anchor := by
   induction rest with
   | nil =>
     intro cert c read below path anchor h
@@ -430,7 +434,7 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
         leaf.keyAlg = alg ∧ leaf.key = key ∧
         validityCovers leaf cfg.now = true ∧
         hostMatches leafBytes leaf cfg.hostname = true ∧
-        HasPath cfg leafBytes leaf rest 1 0 path anchor := by
+        HasPath cfg false leafBytes leaf rest 1 0 path anchor := by
   unfold verifyChain at h
   split at h
   · simp at h
@@ -450,7 +454,7 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
     simp only [Verdict.ok.injEq] at h
     obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
     exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
-      by simpa using h_matched, walkFrom_reached cfg rest leafBytes leaf 1 0 _ _ h_walk⟩
+      by simpa using h_matched, walkFrom_reached cfg false rest leafBytes leaf 1 0 _ _ h_walk⟩
   all_goals simp at h
 
 /-- Soundness of the walk over a client's chain: an accepted chain is the
@@ -466,7 +470,7 @@ theorem verifyClientChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (k
         parseCertificate? false true leafBytes = some leaf ∧
         leaf.keyAlg = alg ∧ leaf.key = key ∧
         validityCovers leaf cfg.now = true ∧
-        HasPath cfg leafBytes leaf rest 1 0 path anchor := by
+        HasPath cfg true leafBytes leaf rest 1 0 path anchor := by
   unfold verifyClientChain at h
   split at h
   · simp at h
@@ -483,7 +487,7 @@ theorem verifyClientChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (k
     simp only [Verdict.ok.injEq] at h
     obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
     exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
-      walkFrom_reached cfg rest leafBytes leaf 1 0 _ _ h_walk⟩
+      walkFrom_reached cfg true rest leafBytes leaf 1 0 _ _ h_walk⟩
   all_goals simp at h
 
 end Spec.Webpki

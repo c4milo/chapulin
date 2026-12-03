@@ -9,8 +9,8 @@ reason: the walk over a client's chain reads its leaf under the arm of a
   requires the client arm at the first certificate.
 
 --- old
-    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
-                              WEBPKI_ARM_CLIENT_LEAF, trust->cpu};
+    const walk_rules rules = {trust->anchors,         trust->anchor_count,      NULL,      0,
+                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
 --- new
-    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
-                              WEBPKI_ARM_SERVER_LEAF, trust->cpu};
+    const walk_rules rules = {trust->anchors,         trust->anchor_count,      NULL,      0,
+                              WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};

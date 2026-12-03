@@ -63,8 +63,10 @@
 #ifdef CH_PROOF_CLIENT_CHAIN
 #include "sha256.h"
 #define LEAF_ARM WEBPKI_ARM_CLIENT_LEAF
+#define ISSUER_ARM WEBPKI_ARM_CLIENT_ISSUER
 #else
 #define LEAF_ARM WEBPKI_ARM_SERVER_LEAF
+#define ISSUER_ARM WEBPKI_ARM_ISSUER
 #endif
 
 int nondet_int(void);
@@ -132,14 +134,14 @@ static size_t leaf_spki_tlv_len;
 
 int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "parse stub: the certificate is readable");
     parse_calls++;
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "parse stub: alert writable");
-    __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : WEBPKI_ARM_ISSUER),
-                     "parse stub: the entry's leaf arm first, then the issuer arm");
+    __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : ISSUER_ARM),
+                     "parse stub: the chain's leaf arm first, then its issuer arm");
     if (nondet_u8() & 1) {
         if (nondet_u8() & 1) {
             *alert = ALERT_UNSUPPORTED_CERTIFICATE;
