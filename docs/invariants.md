@@ -316,7 +316,10 @@ last `ROLE=server` stub, as the entry said it would.
   one certificate's fields and hands each to its reader, and
   `webpki_ext.c` reads its extensions: it decodes keyUsage,
   extendedKeyUsage and basicConstraints, records subjectAltName, and
-  refuses every other critical extension. `webpki.c` is the walk over
+  refuses every other critical extension. It reads extendedKeyUsage on
+  the leaf and on every issuer, and requires id-kp-serverAuth in each
+  one present, so a CA limited to other purposes issues no server
+  certificate this verifier accepts. `webpki.c` is the walk over
   them: it frames the CertificateEntry list, checks the leaf's clock and
   hostname, and walks issuers until an anchor both names the issuer and
   verifies the signature. It is the mode's one entry point for a chain
@@ -387,7 +390,11 @@ last `ROLE=server` stub, as the entry said it would.
   extension "for compatibility" — or a library source calls
   `ch_pubkey_from_pem` or a `pem_files.h` call. That call puts a reader
   of provisioned files on a path that peer input can reach. Or a reader
-  grows a verdict and no longer returns bytes alone.
+  grows a verdict and no longer returns bytes alone. Or the walk stops
+  reading an issuer's extendedKeyUsage, `inv05-webpki-issuer-eku-unread`,
+  or passes one without id-kp-serverAuth, `inv05-webpki-issuer-eku-chain`:
+  `bin/webpki_cert_test` and `bin/webpki_chain_test`'s
+  `issuer_no_server_auth_eku` row catch them.
 - See [decisions: Trust model](decisions.md#trust-model).
 
 ### INV-6 — PKCS#1 v1.5 signatures in rsa_pkcs1.c alone, signed for JWS alone
@@ -7096,6 +7103,11 @@ last `ROLE=server` stub, as the entry said it would.
   `row_pass` and `pass_with_rows`, and catches
   `inv17-chacha-avx512-row-pass-inline` and
   `inv17-chacha-avx512-pass-with-rows-inline` on every machine.
+  `chacha20_avx2_xor` wipes its own input words too, at every length,
+  since they hold the key side by side. `bin/chacha20_equiv_test` searches
+  the stack below five calls of it, from one byte to a pass and a part of
+  a second, on a CPU with AVX2, and catches
+  `inv17-chacha20-avx2-words-kept`.
   `chacha20_block`, which keys Poly1305 for `aead.c` in every build, and a
   device object's `chacha20_xor` each call a body that is never inlined
   and then wipe `CHACHA20_BELOW_LEN` bytes of the stack below, in
@@ -7103,11 +7115,6 @@ last `ROLE=server` stub, as the entry said it would.
   body's depth against the length and searches the stack below each
   entry for the key and for any block's rounds, and catches
   `inv17-chacha20-block-skips-wipe-below`,
-  `chacha20_avx2_xor` wipes its own input words too, at every length,
-  since they hold the key side by side. `bin/chacha20_equiv_test` searches
-  the stack below five calls of it, from one byte to a pass and a part of
-  a second, on a CPU with AVX2, and catches
-  `inv17-chacha20-avx2-words-kept`.
   `inv17-chacha20-xor-skips-wipe-below` and
   `inv17-chacha20-wipe-below-too-short`. The AVX-512 IFMA Poly1305 computes r^2 to
   r^16 into one struct of 1,984 bytes and wipes it the same way, and the
@@ -7352,6 +7359,14 @@ last `ROLE=server` stub, as the entry said it would.
   `-O0` gcc 13.3 and clang 18 report a frame of 4,112 to 7,632 bytes
   for the function, and the binary makes no search of the stack in such
   a build.
+  The portable `sha256.c`'s `sha256_of` wipes the context it hashes in
+  too, which HMAC-SHA-256 calls for a key longer than a block (RFC 2104
+  section 2). `bin/hmac_wipe_test` paints the stack, calls it and then
+  `hmac_sha256` with a 100-byte key, and finds neither four of
+  SHA-256(key)'s state words side by side nor 16 bytes of the key's
+  tail. `inv17-sha256-of-context-kept` drops the wipe, and the binary
+  catches it. The portable compression function's message schedule is
+  not wiped, and hash.h and scram.h state that exception.
   On x86-64 `sha512_hw.c`, that arm compiled once more, wipes
   `SHA512_AVX2_BELOW_LEN` bytes of the stack below each call of
   `sha512_avx2.c`'s kernel, which leaves the last sixteen schedule
@@ -7364,14 +7379,6 @@ last `ROLE=server` stub, as the entry said it would.
   requires no one 64-bit word of the same six kinds of call in the
   bytes they wrote, and reads every word of the sixteen registers back
   as zero after a call of the kernel
-  The portable `sha256.c`'s `sha256_of` wipes the context it hashes in
-  too, which HMAC-SHA-256 calls for a key longer than a block (RFC 2104
-  section 2). `bin/hmac_wipe_test` paints the stack, calls it and then
-  `hmac_sha256` with a 100-byte key, and finds neither four of
-  SHA-256(key)'s state words side by side nor 16 bytes of the key's
-  tail. `inv17-sha256-of-context-kept` drops the wipe, and the binary
-  catches it. The portable compression function's message schedule is
-  not wiped, and hash.h and scram.h state that exception.
   (`test/sha2_equiv_residue512_avx2.h`). Three violations each undo one
   of those, and the binary catches each built for x86-64, under
   `qemu-x86_64`: `inv17-sha512-avx2-copy-never-wipes-stack` drops the

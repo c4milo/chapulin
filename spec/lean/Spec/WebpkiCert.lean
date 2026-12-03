@@ -34,7 +34,8 @@ when it is. The leaf needs keyUsage with digitalSignature,
 extendedKeyUsage with id-kp-serverAuth among its purposes, and
 subjectAltName, and a basicConstraints it carries asserts no CA. An
 issuer needs keyUsage with keyCertSign and a critical basicConstraints
-asserting CA, and its extendedKeyUsage is not read. A pathLenConstraint
+asserting CA, and an extendedKeyUsage it carries names id-kp-serverAuth
+among its purposes, as the leaf's must. A pathLenConstraint
 without cA is refused on either arm, and one above `pathLenMax` is
 refused.
 
@@ -181,12 +182,11 @@ def record (isCa critical : Bool) (k : Known) (value : ByteArray) (range : Range
     guard (!acc.keyUsage ∧ readKeyUsage value (if isCa then 0x04 else 0x80))
     some { acc with keyUsage := true }
   | .extKeyUsage => do
+    -- Both arms: an issuer's purposes bound the certificates under it.
     guard (!acc.extKeyUsage)
-    if isCa then some { acc with extKeyUsage := true }
-    else do
-      let serverAuth ← readServerAuth? value
-      guard serverAuth
-      some { acc with extKeyUsage := true }
+    let serverAuth ← readServerAuth? value
+    guard serverAuth
+    some { acc with extKeyUsage := true }
   | .basicConstraints => do
     guard (!acc.basicConstraints)
     let (ca, pathLen) ← readBasicConstraints? value
@@ -754,15 +754,11 @@ private theorem record_isCa {isCa critical : Bool} {k : Known} {value : ByteArra
     subst h
     exact h_acc
   · obtain ⟨_, -, h⟩ := bind_some_elim h
-    split at h
-    · simp only [Option.some.injEq] at h
-      subst h
-      exact h_acc
-    · obtain ⟨_, -, h⟩ := bind_some_elim h
-      obtain ⟨_, -, h⟩ := bind_some_elim h
-      simp only [Option.some.injEq] at h
-      subst h
-      exact h_acc
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact h_acc
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, h_judged, h⟩ := bind_some_elim h
@@ -787,15 +783,11 @@ private theorem record_subjectAltName {isCa critical : Bool} {k : Known} {value 
     subst h
     exact Or.inl rfl
   · obtain ⟨_, -, h⟩ := bind_some_elim h
-    split at h
-    · simp only [Option.some.injEq] at h
-      subst h
-      exact Or.inl rfl
-    · obtain ⟨_, -, h⟩ := bind_some_elim h
-      obtain ⟨_, -, h⟩ := bind_some_elim h
-      simp only [Option.some.injEq] at h
-      subst h
-      exact Or.inl rfl
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    obtain ⟨_, -, h⟩ := bind_some_elim h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact Or.inl rfl
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, -, h⟩ := bind_some_elim h

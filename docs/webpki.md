@@ -213,8 +213,11 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
    c. Check the issuer's profile: `basicConstraints` critical and asserting
       CA, `keyUsage` asserting `keyCertSign`, a `pathLenConstraint` that
       admits the CA certificates below it, where a self-issued one does
-      not count (RFC 5280 §6.1.4 (l); see "Decisions"), and no
-      unrecognized critical extension.
+      not count (RFC 5280 §6.1.4 (l); see "Decisions"), an
+      `extendedKeyUsage`, when present, asserting `id-kp-serverAuth`, and
+      no unrecognized critical extension. An issuer limited to S/MIME or
+      `id-kp-clientAuth` issues no TLS server certificate this mode
+      accepts, and an issuer with no `extendedKeyUsage` is not limited.
    d. Check the issuer's validity against `now_seconds`.
    e. Check that the issuer's subject Name equals this certificate's issuer
       Name, byte for byte.
@@ -922,10 +925,10 @@ What is proved, what is tested, and at what bounds. The rule
   chains the walk accepts, and `spec/lean/Spec/Webpki.lean` states that
   property instead.
 - **Fixtures.** Two corpora, doing different jobs. The captured chains above
-  carry real extension bulk and test the bounds. A generated corpus of 31
+  carry real extension bulk and test the bounds. A generated corpus of 32
   chains — 11 positive (the four shapes above, a P-384 leaf, one wildcard
   match, the two leaf validity boundaries, the two issuer validity boundaries
-  and a re-keyed intermediate), 20 negative taking one rule each — is
+  and a re-keyed intermediate), 21 negative taking one rule each — is
   small, offline and deterministic, and tests the logic. `test/gen_webpki_corpus.py` renders
   both into exact RFC 9846 §4.5.1 `Certificate` message bytes, so a test feeds
   the parser what the wire would. `test/webpki_auth_vectors.h` adds a

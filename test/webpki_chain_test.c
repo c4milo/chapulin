@@ -68,6 +68,7 @@ static const verdict verdicts[] = {
     {"rsa_1024_leaf",                  CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"critical_name_constraints",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"intermediate_not_ca",            CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_no_server_auth_eku",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     // the walk's own off-profile facts
     {"path_len_exceeded",              CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_name_mismatch",           CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},

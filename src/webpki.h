@@ -258,8 +258,8 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // is still read, so a malformed one, or an extnID over the 16 bytes
 // x509_read_extension admits, refuses the certificate.
 // keyUsage needs the arm's bit and admits others beside it;
-// extendedKeyUsage needs id-kp-serverAuth among its purposes on the
-// leaf and is not read on an issuer; a pathLenConstraint is a
+// extendedKeyUsage needs id-kp-serverAuth among its purposes on
+// either arm, and an issuer that carries none passes; a pathLenConstraint is a
 // canonical INTEGER of one or two content octets, only beside cA TRUE.
 // A KeyPurposeId other than id-kp-serverAuth is read for its tag and
 // length alone, so a non-minimal OBJECT IDENTIFIER beside serverAuth is

@@ -190,9 +190,11 @@ static int judge_basic_constraints(const x509_extension *ext, int is_ca, webpki_
 // One recognized extension, its seen bit already recorded. keyUsage
 // needs the arm's bit and admits others beside it: an RSA leaf often
 // asserts keyEncipherment too, and an issuer cRLSign.
-// extendedKeyUsage needs id-kp-serverAuth on the leaf and is not read
-// on an issuer. subjectAltName is recorded for webpki_match_san and not
-// read here.
+// extendedKeyUsage needs id-kp-serverAuth on either arm: an issuer's
+// purposes bound what the certificates under it may be used for, so a
+// CA limited to S/MIME or clientAuth issues no TLS server certificate.
+// An issuer with no extendedKeyUsage is not limited and passes.
+// subjectAltName is recorded for webpki_match_san and not read here.
 static int judge_extension(const x509_extension *ext, uint8_t bit, int is_ca, webpki_cert *out,
                            uint8_t *alert) {
     if (bit == WEBPKI_EXT_KEY_USAGE) {
@@ -204,12 +206,13 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int is_ca, we
     }
     if (bit == WEBPKI_EXT_EXT_KEY_USAGE) {
         int server_auth = 0;
-        if (is_ca) {
-            return CH_OK;
-        }
         if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {
             return CH_EPROTO;
         }
+        // RFC 5280 §4.2.1.12: a certificate that carries the extension
+        // is used only for a purpose it names. An issuer whose list lacks
+        // id-kp-serverAuth issues no TLS server certificate this mode
+        // accepts. anyExtendedKeyUsage is not admitted.
         return server_auth ? CH_OK : off_profile(alert);
     }
     if (bit == WEBPKI_EXT_BASIC_CONSTRAINTS) {

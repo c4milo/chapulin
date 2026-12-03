@@ -1,0 +1,18 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the walk accepts an issuer whose extendedKeyUsage names clientAuth
+  alone, or is malformed, without reading it. A CA limited to S/MIME or
+  client certificates then issues TLS server certificates this mode
+  accepts, for any hostname. test/webpki_ext_mutants.h refuses such an
+  issuer, critical and not.
+
+--- old
+        int server_auth = 0;
+        if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {
+--- new
+        int server_auth = 0;
+        if (is_ca) {
+            return CH_OK;
+        }
+        if (!read_ext_key_usage(ext->value, ext->value_len, &server_auth)) {

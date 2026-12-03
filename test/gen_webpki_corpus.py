@@ -95,6 +95,7 @@ SUBJECT = {
     "int_r2_p256_constrained": "/C=US/O=Corpus/CN=Corpus R2 Constrained Intermediate",
     "int_r2_p256_not_ca": "/C=US/O=Corpus/CN=Corpus R2 Non-CA Intermediate",
     "int_r2_p256_alias": "/C=US/O=Corpus/CN=Corpus R2 Intermediate Alias",
+    "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Auth Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -102,11 +103,11 @@ SUBJECT = {
 ROOT_EXT = "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
 
 
-def intermediate_ext(path_len, ca="TRUE", extra=""):
+def intermediate_ext(path_len, ca="TRUE", extra="", eku="serverAuth,clientAuth"):
     return (
         f"basicConstraints=critical,CA:{ca},pathlen:{path_len}\n"
         "keyUsage=critical,keyCertSign,cRLSign\n"
-        "extendedKeyUsage=serverAuth,clientAuth\n" + extra
+        f"extendedKeyUsage={eku}\n" + extra
     )
 
 
@@ -195,6 +196,11 @@ CERTS = [
     # there by its subjectAltName, which SPKI pins alone take
     # (docs/decisions.md 65).
     ("leaf_r2_large", "leaf_p256", "/CN=" + HOST, "int_r2_p256", leaf_ext(san=LARGE_LEAF_SAN), "sha256"),
+    # An intermediate whose critical extendedKeyUsage names clientAuth
+    # alone, and a TLS server leaf under it.
+    ("int_r2_p256_client_only", "int_r2_p256", SUBJECT["int_r2_p256_client_only"], "root_p384",
+     intermediate_ext(0, eku="critical,clientAuth"), "sha384"),
+    ("leaf_r2_under_client_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_client_only", leaf_ext(), "sha256"),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -314,6 +320,10 @@ CHAINS = [
           "by twenty 250-byte dNSNames after s3.example.test, the shape of the QUIC Interop\n"
           "Runner's amplificationlimit leaf. The walk refuses the entry for its size, and SPKI\n"
           "pins alone take it (docs/decisions.md 65)."),
+    chain("issuer_no_server_auth_eku", ["leaf_r2_under_client_only", "int_r2_p256_client_only"], ["root_p384"],
+          "issuer_no_server_auth_eku",
+          "issuer_no_server_auth_eku: the intermediate's critical extendedKeyUsage asserts\n"
+          "id-kp-clientAuth alone, so it issues no TLS server certificate."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Six are

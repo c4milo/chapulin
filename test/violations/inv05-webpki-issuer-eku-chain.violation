@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_chain_test
+reason: an issuer's extendedKeyUsage passes when it lacks id-kp-serverAuth,
+  so the corpus chain under an intermediate limited to clientAuth verifies.
+  openssl verify -purpose sslserver refuses that chain too, and the row
+  issuer_no_server_auth_eku objects.
+
+--- old
+        return server_auth ? CH_OK : off_profile(alert);
+    }
+--- new
+        return (server_auth || is_ca) ? CH_OK : off_profile(alert);
+    }
