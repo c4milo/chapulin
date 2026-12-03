@@ -1,0 +1,12 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: Tag number 0, which ends an indefinite length that DER never writes,
+  is taken as a value (X.690 section 8.1.5).
+
+--- old
+        // never writes.
+        return 0;
+--- new
+        // never writes.
+        return 1;

@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: An attribute's value and an algorithm's parameters are taken whatever
+  their content, as a BOOLEAN of 0x01 or a NULL with a byte.
+
+--- old
+    return content->bytes != NULL && x509_value_ok(got, content->bytes, len);
+--- new
+    return content->bytes != NULL;

@@ -318,13 +318,15 @@ last `ROLE=server` stub, as the entry said it would.
   signatureAlgorithm, finds the hash it names, and returns the hash of
   the certificate's bytes, the tls-server-end-point value of RFC 5929.
   It leaves the signature, the dates and the names unread, and no
-  session calls it. The fourth is `x509_fields.c`, with
-  `x509_fields_text.c`, in a `CH_X509_FIELDS` build alone
-  (docs/decisions.md 259). It gives a caller the ranges of a
-  certificate's fields inside the bytes the caller passed, and the
-  second file the characters of one of its strings. It compares
-  no name, reads no date's digits and checks no signature, and no
-  session calls it. A raw-pin client compiles none of them: it hashes
+  session calls it. The fourth is `x509_fields.c`, in a
+  `CH_X509_FIELDS` build alone (docs/decisions.md 259). It gives a
+  caller the ranges of a certificate's fields inside the bytes the
+  caller passed. Three files go with it. `x509_fields_text.c` gives
+  the characters of one of its strings, and `x509_fields_values.c`
+  the values of its extensions. `x509_fields_content.c` holds each
+  value they give to X.690's content rules. These files compare no
+  name, read no date's digits and check no signature, and no session
+  calls them. A raw-pin client compiles none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
   reads validity dates, `webpki_name.c` matches hostnames against
@@ -392,7 +394,8 @@ last `ROLE=server` stub, as the entry said it would.
   to identifiers that begin with `x509_`, `asn1_` or `der_`, or carry
   one of the three right after an underscore, outside
   p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
-  x509_end_point.c, x509_fields.c, x509_fields_values.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
+  x509_end_point.c, x509_fields.c, x509_fields_values.c,
+  x509_fields_content.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c and webpki_cert.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
@@ -5912,7 +5915,15 @@ last `ROLE=server` stub, as the entry said it would.
   byte or more and a serial in its shortest form.
   `ch_x509_public_key_read` takes one SubjectPublicKeyInfo that fills
   its range, with a key whose count of unused bits is 0. Each writes
-  nothing when it refuses. No call returns a verdict
+  nothing when it refuses. Each call that gives an OBJECT IDENTIFIER,
+  an attribute's value, an algorithm's parameters, a unique identifier
+  or a registeredID holds that content to X.690. An OBJECT IDENTIFIER
+  has one byte or more, and no subidentifier is cut or starts with the
+  byte 0x80. A BIT STRING counts at most 7 unused bits, and none is
+  set. A value of a universal type takes the form DER gives its type.
+  A BOOLEAN, an INTEGER, an ENUMERATED, a NULL, a UTCTime, a
+  GeneralizedTime, a UTF8String, a BMPString and a UniversalString each
+  take their content rule too. No call returns a verdict
   about a certificate, and no session calls one (INV-5).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
@@ -5933,7 +5944,10 @@ last `ROLE=server` stub, as the entry said it would.
   writes it to the caller's last, and `last_byte_ok` holds a KeyUsage's
   last byte to X.690 section 11.2. `read_authority_fields` reads each
   field of an authorityKeyIdentifier only where its tag comes next, and
-  requires the value to end after the third.
+  requires the value to end after the third. `x509_fields_content.c`
+  holds the content rules in three calls: `x509_object_identifier_ok`,
+  `x509_bit_string_ok` and `x509_value_ok`. `x509_value_ok` reads a
+  string's characters through `ch_x509_character_next`.
 - **Check.** *test + proof.* `bin/x509_fields_test` reads 10
   certificates that OpenSSL minted and compares each field, attribute,
   extension, GeneralName, key and key identifier with what the Python
@@ -5955,15 +5969,24 @@ last `ROLE=server` stub, as the entry said it would.
   `x509_values` harness proves them over any 10 bytes.
   `test/x509_fields_keys.h` holds the readers of a key and of the two
   key identifiers to each refusal, and the `x509_keys` harness proves
-  them over any 12 bytes (docs/verification.md).
+  them over any 12 bytes. `test/x509_fields_content.h` holds each
+  content rule on both sides of its edge, through the readers that
+  call it. The `x509_content` harness proves the three calls over any
+  16 bytes, and the `x509_content_strings` harness proves the three
+  string types over any 8 bytes, each against rules of its own. The
+  four harnesses of the readers link a stub of the three calls
+  (docs/verification.md).
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
   shortest; gives an algorithm the signed bytes do not name; changes
   the caller's fields or list on a refusal; gives an INTEGER another
   sign or another absolute value than its content holds; gives a
-  character that the string's bytes do not hold in their one form; or
-  takes an extension's value in a form that is not DER's one form.
-  The 16 files `inv85-x509-fields-values-*` hold the last, such as
+  character that the string's bytes do not hold in their one form;
+  takes an extension's value in a form that is not DER's one form; or
+  takes a value whose content X.690 forbids. The 24 files
+  `inv85-x509-fields-content-*` hold the last, such as
+  `inv85-x509-fields-content-oid-padding-first-byte-alone`. The 16
+  files `inv85-x509-fields-values-*` hold an extension's value, such as
   `inv85-x509-fields-values-key-usage-trailing-zero-taken`, and the 10
   files `inv85-x509-fields-keys-*` hold it for the key and the key
   identifiers, such as

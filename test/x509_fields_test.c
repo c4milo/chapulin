@@ -189,6 +189,7 @@ int main(void) {
     vectors_hold();
     shapes_hold();
     lists_hold();
+    contents_hold();
     integers_hold();
     characters_hold();
     values_hold();

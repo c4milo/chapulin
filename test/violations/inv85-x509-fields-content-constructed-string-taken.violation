@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A string written in the constructed form is taken, where DER writes
+  each string type primitive (X.690 section 10.2).
+
+--- old
+    if (constructed != constructed_only(number)) {
+--- new
+    if (!constructed && constructed_only(number)) {

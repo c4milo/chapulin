@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A BOOLEAN of any one byte is taken, where DER writes 0x00 or 0xff alone
+  (X.690 section 11.1).
+
+--- old
+        return len == 1 && (content[0] == BOOLEAN_FALSE || content[0] == BOOLEAN_TRUE);
+--- new
+        return len == 1;

@@ -1,0 +1,13 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A tag of another class than universal is held to the universal type of
+  its number, so a context-specific value is refused for a rule that is
+  not its own.
+
+--- old
+    if ((tag & TAG_CLASS_MASK) != 0) {
+        return 1;
+--- new
+    if ((tag & TAG_CLASS_MASK) == TAG_CLASS_MASK) {
+        return 1;

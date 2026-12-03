@@ -4,20 +4,6 @@ catches: x509_fields_test
 reason: An OBJECT IDENTIFIER of no byte reads as an identifier.
 
 --- old
-    if (!x509_read_header(&r, TAG_OBJECT_IDENTIFIER, &len) || len == 0) {
-        return CH_EPROTO;
-    }
-    const uint8_t *bytes = rb_bytes(&r, len);
-    if (bytes == NULL) {
-        return CH_EPROTO;
-    }
-    oid->bytes
+    if (bytes == NULL || !x509_object_identifier_ok(bytes, len)) {
 --- new
-    if (!x509_read_header(&r, TAG_OBJECT_IDENTIFIER, &len)) {
-        return CH_EPROTO;
-    }
-    const uint8_t *bytes = rb_bytes(&r, len);
-    if (bytes == NULL) {
-        return CH_EPROTO;
-    }
-    oid->bytes
+    if (bytes == NULL || (len != 0 && !x509_object_identifier_ok(bytes, len))) {

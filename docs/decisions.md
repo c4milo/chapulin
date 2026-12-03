@@ -21754,6 +21754,22 @@ does nothing more.
       the two algorithm fields with the same bytes. So a certificate has one reading
       here. A leaf that a session took under pins alone may be refused, because that
       session read its key and no other field.
+    - **Each value holds to X.690 (2026-12-03).** `x509_fields_content.[ch]` holds three
+      rules, which each reader calls on what it gives. `x509_object_identifier_ok`
+      refuses an OBJECT IDENTIFIER of no byte, a subidentifier that is cut, and one that
+      starts with the byte 0x80. `x509_bit_string_ok` refuses a count of more than 7
+      unused bits and an unused bit that is set. `x509_value_ok` holds a value of each
+      universal type to the form DER gives the type. It holds a BOOLEAN, an INTEGER, an
+      ENUMERATED, a NULL, the two times and three string types to their content rules.
+      It reads a UTF8String, a BMPString and a UniversalString through
+      `ch_x509_character_next`. A differential found the gap. It cut and changed 40,000
+      PEM files at random, and the OpenSSL API read certificates that OpenSSL 3.6.5's
+      `d2i_X509` refuses: a padded or cut OBJECT IDENTIFIER, a BOOLEAN of 0x01, a NULL
+      with content, a string with bytes of no character. The OpenSSL API parses no byte
+      that a peer sent (entry 256), so the core holds the rules.
+    - **The rules check no alphabet and no digit.** OpenSSL prints a PrintableString with
+      a `*`, and reads the digits of a time only where a program asks for the date. A
+      tag of another class than universal names a type that the caller reads.
     - **A list is read one item a call.** The caller holds what is left of the list, and
       a call moves it. A call that cannot read an item leaves the list as it was.
     - **The axis.** `X509_FIELDS=on` defines `CH_X509_FIELDS`, off by default, for a host
@@ -21775,8 +21791,12 @@ does nothing more.
       encoder of its own. The `x509_values` harness proves the three over any 10 bytes,
       with the one encoding of each mask. `test/x509_fields_keys.h` compares each minted
       certificate's key and key identifiers with `cryptography`'s reading, and the
-      `x509_keys` harness proves the three readers over any 12 bytes. INV-85 holds the
-      rules, and its 52 mutants are each CAUGHT.
+      `x509_keys` harness proves the three readers over any 12 bytes.
+      `test/x509_fields_content.h` holds each content rule on both sides of its edge,
+      and the `x509_content` and `x509_content_strings` harnesses prove the three rules
+      over any 16 bytes and any string of 8. The harnesses of the readers link a stub of
+      the rules, which takes or refuses at random. INV-85 holds the rules, and its 76
+      mutants are each CAUGHT.
     - **The readers' Zig API** is `chapulin.x509` (docs/zig.md).
     - **The OpenSSL API** gives its room to each client, copies the certificates when the
       handshake completes, and hands a program the leaf: `SSL_get1_peer_certificate`,

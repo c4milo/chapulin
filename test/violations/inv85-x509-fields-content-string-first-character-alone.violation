@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: The string rule reads one character and stops, so it refuses every
+  string of a character and takes no longer one.
+
+--- old
+    for (size_t calls = 0; calls <= len && rc == 1; calls++) {
+--- new
+    for (size_t calls = 0; calls < 1 && rc == 1; calls++) {

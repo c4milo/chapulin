@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: An algorithm's OBJECT IDENTIFIER and every OBJECT IDENTIFIER read_oid
+  reads are taken whatever their bytes.
+
+--- old
+    return content->bytes != NULL && x509_object_identifier_ok(content->bytes, len);
+--- new
+    return content->bytes != NULL && len != 0;

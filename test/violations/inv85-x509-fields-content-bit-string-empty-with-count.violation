@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A BIT STRING of no bit whose count of unused bits is not 0 is taken
+  (X.690 section 8.6.2.3).
+
+--- old
+        return content[0] == 0;
+--- new
+        return 1;

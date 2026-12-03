@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: An OBJECT IDENTIFIER whose last byte promises another byte is taken: its
+  last subidentifier is cut, and OpenSSL refuses it.
+
+--- old
+    return len != 0 && at_start;
+--- new
+    return len != 0;

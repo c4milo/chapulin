@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: An OBJECT IDENTIFIER of no byte is taken, which names no object and
+  which OpenSSL refuses.
+
+--- old
+    return len != 0 && at_start;
+--- new
+    return at_start;

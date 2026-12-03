@@ -6,6 +6,6 @@ reason: The reader takes a unique identifier in a certificate of version 1,
 
 --- old
     if (out->version >= 2 &&
-        (!skip_optional(t, TAG_ISSUER_UNIQUE_ID) || !skip_optional(t, TAG_SUBJECT_UNIQUE_ID))) {
+        (!read_unique_id(t, TAG_ISSUER_UNIQUE_ID) || !read_unique_id(t, TAG_SUBJECT_UNIQUE_ID))) {
 --- new
-    if (!skip_optional(t, TAG_ISSUER_UNIQUE_ID) || !skip_optional(t, TAG_SUBJECT_UNIQUE_ID)) {
+    if (!read_unique_id(t, TAG_ISSUER_UNIQUE_ID) || !read_unique_id(t, TAG_SUBJECT_UNIQUE_ID)) {

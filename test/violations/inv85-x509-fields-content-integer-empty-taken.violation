@@ -1,0 +1,14 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: An INTEGER of no byte is taken, which holds no value (X.690 section
+  8.3.1).
+
+--- old
+        return len == 1;
+    }
+    int next_top_bit
+--- new
+        return 1;
+    }
+    int next_top_bit

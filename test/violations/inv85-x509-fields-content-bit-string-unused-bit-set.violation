@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A BIT STRING whose unused bits are not 0 is taken, so two encodings
+  name one value (X.690 section 11.2.1).
+
+--- old
+    return (content[len - 1] & unused_mask) == 0;
+--- new
+    return (content[len - 1] & (unused_mask >> 8)) == 0;

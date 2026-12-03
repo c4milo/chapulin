@@ -13,6 +13,7 @@
 #include "buf.h"
 #include "ct.h"
 #include "x509_der.h"
+#include "x509_fields_content.h"
 
 #define TAG_INTEGER 0x02
 #define TAG_OBJECT_IDENTIFIER 0x06
@@ -82,7 +83,8 @@ static int read_content(rbuf *r, uint8_t tag, rbuf *content) {
     return 1;
 }
 
-// One TLV of any tag whose number is under 31: its tag and its content.
+// One TLV of any tag whose number is under 31, which holds a value that
+// DER writes (x509_value_ok): its tag and its content.
 static int read_any(rbuf *r, uint8_t *tag, ch_x509_range *content) {
     uint8_t got = rb_u8(r);
     size_t len = 0;
@@ -92,18 +94,18 @@ static int read_any(rbuf *r, uint8_t *tag, ch_x509_range *content) {
     content->bytes = rb_bytes(r, len);
     content->len = len;
     *tag = got;
-    return content->bytes != NULL;
+    return content->bytes != NULL && x509_value_ok(got, content->bytes, len);
 }
 
-// One OBJECT IDENTIFIER of one byte or more: its content.
+// One OBJECT IDENTIFIER in DER: its content.
 static int read_oid(rbuf *r, ch_x509_range *content) {
     size_t len = 0;
-    if (!x509_read_header(r, TAG_OBJECT_IDENTIFIER, &len) || len == 0) {
+    if (!x509_read_header(r, TAG_OBJECT_IDENTIFIER, &len)) {
         return 0;
     }
     content->bytes = rb_bytes(r, len);
     content->len = len;
-    return content->bytes != NULL;
+    return content->bytes != NULL && x509_object_identifier_ok(content->bytes, len);
 }
 
 // One TLV of tag, read as a whole and not opened.
@@ -197,9 +199,17 @@ static int read_validity(rbuf *t, ch_x509_fields *out) {
            read_time(&v, &out->not_after) && rb_left(&v) == 0;
 }
 
-// A field that may be absent: when the next byte is tag, one TLV of it.
-static int skip_optional(rbuf *t, uint8_t tag) {
-    return !tag_follows(t, tag) || x509_skip(t, tag);
+// issuerUniqueID [1] or subjectUniqueID [2], each an IMPLICIT BIT STRING
+// that may be absent (RFC 5280 section 4.1): when the next byte is tag,
+// one TLV of it whose content is a BIT STRING's.
+static int read_unique_id(rbuf *t, uint8_t tag) {
+    if (!tag_follows(t, tag)) {
+        return 1;
+    }
+    rbuf u;
+    ch_x509_range content;
+    return read_content(t, tag, &u) && rest_of(&u, &content) &&
+           x509_bit_string_ok(content.bytes, content.len);
 }
 
 // extensions [3] EXPLICIT SEQUENCE OF Extension, or nothing.
@@ -220,7 +230,7 @@ static int read_extensions(rbuf *t, ch_x509_range *extensions) {
 static int read_tbs_tail(rbuf *t, ch_x509_fields *out) {
     range_clear(&out->extensions);
     if (out->version >= 2 &&
-        (!skip_optional(t, TAG_ISSUER_UNIQUE_ID) || !skip_optional(t, TAG_SUBJECT_UNIQUE_ID))) {
+        (!read_unique_id(t, TAG_ISSUER_UNIQUE_ID) || !read_unique_id(t, TAG_SUBJECT_UNIQUE_ID))) {
         return 0;
     }
     if (out->version == 3 && !read_extensions(t, &out->extensions)) {
@@ -421,6 +431,12 @@ int ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
     ch_x509_general_name read;
     rb_init(&r, rest->bytes, rest->len);
     if (!read_any(&r, &read.tag, &read.value) || !general_name_tag_ok(read.tag)) {
+        return CH_EPROTO;
+    }
+    // registeredID [8] IMPLICIT OBJECT IDENTIFIER (RFC 5280 section
+    // 4.2.1.6).
+    if (read.tag == CH_X509_GENERAL_NAME_REGISTERED_ID &&
+        !x509_object_identifier_ok(read.value.bytes, read.value.len)) {
         return CH_EPROTO;
     }
     *name = read;

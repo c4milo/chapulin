@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-156 of the 205 C sources in the tree root are compiled into a
+157 of the 206 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2060,7 +2060,11 @@ The entries are grouped by area:
   and free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c`
   real, and keep what `x509_fields.h` states
   ([x509_integer](#x509_integer) is the seventh, and
-  [x509_character](#x509_character) is `x509_fields_text.c`'s call):
+  [x509_character](#x509_character) is `x509_fields_text.c`'s call).
+  `proof/x509_fields_content_stub.c` stands for `x509_fields_content.c`
+  here and in the three entries after this one: each content rule reads
+  the bytes it is given and gives any answer its contract allows, which
+  [x509_content](#x509_content) proves of the rules themselves:
   - `ch_x509_fields_read` answers `CH_OK` or `CH_EPROTO`. A refusal
     leaves the caller's fields as they were. On `CH_OK` every range lies
     inside the caller's bytes, the version is 1, 2 or 3, each Time is 13
@@ -2094,7 +2098,8 @@ The entries are grouped by area:
 - **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
 - **Proves:** `ch_x509_integer_read` is memory safe and free of UB over
   any content and any room for it, with `x509_fields.c`, `x509_der.c`,
-  `buf.c` and `ct.c` real, and keeps what `x509_fields.h` states:
+  `buf.c` and `ct.c` real and the content rules stubbed, and keeps what
+  `x509_fields.h` states:
   - it answers `CH_OK`, `CH_EPROTO` or `CH_ECAP`: `CH_EPROTO` for
     content of no byte, and `CH_ECAP` only for a room shorter than the
     content;
@@ -2148,14 +2153,76 @@ The entries are grouped by area:
   encoder of its own, and over each type and each refusal. Seven of
   INV-85's mutants each fail it there.
 
+#### x509_content
+
+- **Harness:** `x509_content` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** the three calls of `x509_fields_content.c` are memory
+  safe and free of UB over any tag and any content, with
+  `x509_fields_content.c` real, and each answer is the one X.690's rule
+  gives, in a form of the rule that the harness writes itself:
+  - `x509_object_identifier_ok` takes one byte or more, whose last byte
+    ends a subidentifier, where no subidentifier starts with 0x80
+    (X.690 section 8.19.2);
+  - `x509_bit_string_ok` takes a count of unused bits from 0 to 7, 0
+    where no byte follows, and unused bits of 0 (X.690 sections 8.6.2
+    and 11.2.1);
+  - `x509_value_ok` takes every tag of another class than universal,
+    holds a universal tag to the form X.690 gives its type, holds
+    BOOLEAN, INTEGER, ENUMERATED, BIT STRING, NULL, OBJECT IDENTIFIER,
+    RELATIVE-OID, UTCTime and GeneralizedTime to their rules, refuses tag
+    number 0, and takes any content of the other types;
+  - each call reads the content's bytes and no other byte: the content
+    is an allocation of its length.
+
+  The three string types whose characters take more than one byte are
+  [x509_content_strings](#x509_content_strings)'s. This harness assumes
+  no such tag, and its `ch_x509_character_next` asserts that no call
+  reaches it.
+- **Bound:** content ≤ 16 B, more than the 15 of the shortest
+  GeneralizedTime, so each rule meets both sides of its edge. Each loop
+  steps once for each byte and reads no bound but the length.
+- **Not proved:** the rules over longer content, whose loops add steps
+  of the same kind.
+- **Tested instead:** `bin/x509_fields_test` holds each rule at its edges
+  through `ch_x509_attribute_next`, an algorithm's parameters, the unique
+  identifiers, `ch_x509_object_next` and a registeredID
+  (`test/x509_fields_content.h`).
+
+#### x509_content_strings
+
+- **Harness:** `x509_content_strings` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `x509_value_ok` holds the three string types whose
+  characters take more than one byte to their encodings, memory safe and
+  free of UB, with `x509_fields_content.c`, `x509_fields_text.c` and
+  `buf.c` real:
+  - a UTF8String is a run of RFC 3629 section 4's UTF8-char, which the
+    harness writes as byte ranges;
+  - a BMPString is a run of 2-byte units and a UniversalString a run of
+    4-byte units, each a code point of Unicode and no surrogate;
+  - the call reads the content's bytes and no other byte: the content is
+    the last bytes of an array, so a read past its length leaves the
+    array.
+- **Bound:** strings ≤ 8 B: two characters of the longest form of UTF-8,
+  so each rule meets a character after another. The loop calls
+  `ch_x509_character_next` once for each character, which
+  [x509_character](#x509_character) proves over any bytes. An allocation
+  of a length that cbmc does not know took 6.5 GB at 6 bytes, so the
+  content sits in an array.
+- **Not proved:** strings longer than 8 bytes.
+- **Tested instead:** `bin/x509_fields_test` holds the three types at
+  their refusals: a character cut short, a longer form than the shortest,
+  a surrogate, and a value past 0x10ffff.
+
 #### x509_values
 
 - **Harness:** `x509_values` (fast)
 - **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
 - **Proves:** the three calls of `x509_fields_values.c` are memory safe
   and free of UB over any bytes, with `x509_fields_values.c`,
-  `x509_der.c`, `buf.c` and `ct.c` real, and keep what `x509_fields.h`
-  states:
+  `x509_der.c`, `buf.c` and `ct.c` real and the content rules stubbed,
+  and keep what `x509_fields.h` states:
   - `ch_x509_object_next` answers 1, 0 or `CH_EPROTO`, 0 exactly for a
     list of no byte. A refusal leaves the list and the identifier as
     they were. On 1 the rest is the list's end and shorter, and the
@@ -2185,8 +2252,8 @@ The entries are grouped by area:
 - **Proves:** `ch_x509_public_key_read` (`x509_fields.c`) and the
   readers of the two key identifiers (`x509_fields_values.c`) are memory
   safe and free of UB over any bytes, with `x509_fields.c`,
-  `x509_fields_values.c`, `x509_der.c`, `buf.c` and `ct.c` real, and keep
-  what `x509_fields.h` states:
+  `x509_fields_values.c`, `x509_der.c`, `buf.c` and `ct.c` real and the
+  content rules stubbed, and keep what `x509_fields.h` states:
   - `ch_x509_public_key_read` answers `CH_OK` or `CH_EPROTO`, and a
     refusal writes nothing. On `CH_OK` the algorithm is one byte or more,
     and the algorithm, the parameters and the key lie in the range in

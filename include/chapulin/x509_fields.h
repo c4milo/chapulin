@@ -13,9 +13,18 @@
 // once it returns. ch_x509_integer_read alone writes bytes: an INTEGER's
 // absolute value, to a room of the caller's. Each holds what it reads to
 // canonical DER (x509_der.h): a definite length in its shortest form, at
-// most 65,535 bytes. A session under pins alone read its leaf's key and
-// no other field, so these calls may refuse a certificate that such a
-// session took.
+// most 65,535 bytes. Each OBJECT IDENTIFIER a call gives holds one byte
+// or more, each subidentifier in its fewest bytes (X.690 section
+// 8.19.2). A value whose tag a call gives, an attribute's value or an
+// algorithm's parameters, takes the form and the content that X.690
+// gives its universal type: a BOOLEAN of 0x00 or 0xff, an INTEGER or an
+// ENUMERATED in its shortest form, a BIT STRING with no unused bit set,
+// a NULL of no byte, an OBJECT IDENTIFIER as above, a UTCTime or a
+// GeneralizedTime that ends in 'Z', and the characters of a UTF8String,
+// a BMPString or a UniversalString as ch_x509_character_next reads
+// them. A tag of another class names a type the caller reads. A session
+// under pins alone read its leaf's key and no other field, so these
+// calls may refuse a certificate that such a session took.
 //
 // One image may link one object of each transport, so each call carries
 // the object's transport in its symbol name, as ch_srv_check does
@@ -220,9 +229,13 @@ typedef struct {
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
-// fields to *fields. Returns CH_OK. Returns CH_EINVAL for a NULL pointer.
-// Returns CH_EPROTO, with *fields not written, for bytes that are not
-// one certificate in canonical DER, with nothing after it.
+// fields to *fields. The call reads the two algorithm fields and the two
+// unique identifiers, each a BIT STRING, to the rules above, and gives
+// the Names and subjectPublicKeyInfo whole: ch_x509_name_next,
+// ch_x509_attribute_next and ch_x509_public_key_read read them. Returns
+// CH_OK. Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO, with
+// *fields not written, for bytes that are not one certificate in
+// canonical DER, with nothing after it.
 int CH_MUST_USE ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields);
 
 // Opens one SEQUENCE: tlv is its whole TLV, and *content becomes its
@@ -268,7 +281,8 @@ int CH_MUST_USE ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *a
 // One Extension of ch_x509_fields.extensions.
 int CH_MUST_USE ch_x509_extension_next(ch_x509_range *rest, ch_x509_extension *extension);
 
-// One GeneralName of a GeneralNames' content.
+// One GeneralName of a GeneralNames' content. A registeredID's content
+// is an OBJECT IDENTIFIER's, held to the rule above.
 int CH_MUST_USE ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name);
 
 // One OBJECT IDENTIFIER of a SEQUENCE OF OBJECT IDENTIFIER's content:

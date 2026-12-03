@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A GeneralizedTime without its seconds is taken, where DER writes them
+  (X.690 section 11.7) and OpenSSL refuses the shorter form.
+
+--- old
+        return len >= GENERALIZED_TIME_LEN_MIN && content[len - 1] == TIME_ZONE_UTC;
+--- new
+        return len >= UTC_TIME_LEN && content[len - 1] == TIME_ZONE_UTC;
