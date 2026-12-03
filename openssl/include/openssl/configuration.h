@@ -6,10 +6,12 @@
 //
 // TLS 1.3 is the one protocol version. No older version, no DTLS and no
 // QUIC through this API. No compression, no renegotiation, no engine, no
-// SRP, no PSK callback, no DSA, no OCSP stapling, no CT, no early data
-// and no kernel TLS. DH parameters have no macro: a server takes them
-// and keeps nothing of them, as OpenSSL's TLS 1.3 uses none
-// (openssl/dh.h).
+// SRP, no PSK callback, no DSA, no OCSP stapling, no CT and no kernel
+// TLS. Two families have no macro. DH parameters: a server takes them and
+// keeps nothing of them, as OpenSSL's TLS 1.3 uses none (openssl/dh.h).
+// Early data: OpenSSL has no macro for it, so the layer declares a
+// client's three calls, and each says that no early data goes out
+// (openssl/ssl.h).
 #ifndef OPENSSL_CONFIGURATION_H
 #define OPENSSL_CONFIGURATION_H
 
@@ -41,7 +43,6 @@
 #define OPENSSL_NO_SRTP 1
 #define OPENSSL_NO_NEXTPROTONEG 1
 #define OPENSSL_NO_KTLS 1
-#define OPENSSL_NO_EARLY_DATA 1
 #define OPENSSL_NO_ECH 1
 #define OPENSSL_NO_SCTP 1
 #define OPENSSL_NO_HEARTBEATS 1

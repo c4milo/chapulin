@@ -129,6 +129,18 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
         return ctx_take_dh(parg);
     case SSL_CTRL_SET_GROUPS_LIST:
         return settings_set_groups(&ctx->groups, parg);
+    case SSL_CTRL_SET_SIGALGS_LIST:
+        return settings_refuse_sigalgs();
+    case SSL_CTRL_SET_MSG_CALLBACK_ARG:
+        ctx->msg_callback_arg = parg;
+        return 1;
+    case SSL_CTRL_GET_READ_AHEAD:
+        return ctx->read_ahead;
+    case SSL_CTRL_SET_READ_AHEAD: {
+        long before = ctx->read_ahead;
+        ctx->read_ahead = larg;
+        return before;
+    }
     default:
         return 0;
     }
@@ -155,6 +167,20 @@ void SSL_CTX_set_verify(SSL_CTX *ctx, int mode, SSL_verify_cb callback) {
 
 int SSL_CTX_get_verify_mode(const SSL_CTX *ctx) {
     return ctx->verify_mode;
+}
+
+// chapulin's client sends no post_handshake_auth extension (RFC 9846
+// section 4.3.6), so there is nothing to keep.
+void SSL_CTX_set_post_handshake_auth(SSL_CTX *ctx, int val) {
+    (void)ctx;
+    (void)val;
+}
+
+// Each SSL reads into a room of SSL_INPUT_CAP bytes, whatever the length
+// (ssl_types.h).
+void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len) {
+    (void)ctx;
+    (void)len;
 }
 
 // 1 while the program may still change the roots and the identities. A

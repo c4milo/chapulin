@@ -41,7 +41,10 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 
 // What SSL_CTX_ctrl and SSL_ctrl take as cmd. A program calls the macros
 // below. A cmd outside this list returns 0.
+#define SSL_CTRL_SET_MSG_CALLBACK_ARG 16
 #define SSL_CTRL_MODE 33
+#define SSL_CTRL_GET_READ_AHEAD 40
+#define SSL_CTRL_SET_READ_AHEAD 41
 #define SSL_CTRL_SET_SESS_CACHE_SIZE 42
 #define SSL_CTRL_GET_SESS_CACHE_SIZE 43
 #define SSL_CTRL_SET_SESS_CACHE_MODE 44
@@ -57,6 +60,8 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 #endif
 #define SSL_CTRL_SET_GROUPS_LIST 92
 #define SSL_CTRL_SET_CURVES_LIST SSL_CTRL_SET_GROUPS_LIST
+#define SSL_CTRL_SET_SIGALGS_LIST 98
+#define SSL_CTRL_GET_NEGOTIATED_GROUP 134
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 
 // The groups a server may select, OpenSSL's names between colons, such
@@ -72,6 +77,14 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 // 3.5's '*', '-' and '/'.
 #define SSL_CTX_set1_groups_list(ctx, s) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_GROUPS_LIST, 0, (char *)(s))
 #define SSL_CTX_set1_curves_list SSL_CTX_set1_groups_list
+
+// The signature schemes a side offers and takes. chapulin's are fixed:
+// its client offers the schemes its chain walk verifies, and its server
+// signs with the scheme its identity's key has (docs/webpki.md). So each
+// returns 0 with ERR_R_UNSUPPORTED queued, for every list, and the
+// context or the connection stays as it was.
+#define SSL_CTX_set1_sigalgs_list(ctx, s)                                                          \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_SET_SIGALGS_LIST, 0, (char *)(s))
 
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 // The DH parameters of the DHE key exchange of TLS 1.2 and older. TLS 1.3
@@ -147,6 +160,7 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
     (SSL_OP_CRYPTOPRO_TLSEXT_BUG | SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS | SSL_OP_TLSEXT_PADDING |    \
      SSL_OP_SAFARI_ECDHE_ECDSA_BUG)
 // Options of older releases, which OpenSSL 3 keeps as 0.
+#define SSL_OP_NETSCAPE_REUSE_CIPHER_CHANGE_BUG 0x0
 #define SSL_OP_SINGLE_ECDH_USE 0x0
 #define SSL_OP_SINGLE_DH_USE 0x0
 #define SSL_OP_NO_SSLv2 0x0
@@ -171,6 +185,15 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 #define SSL_CTX_set_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, (op), NULL)
 #define SSL_CTX_clear_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_CLEAR_MODE, (op), NULL)
 #define SSL_CTX_get_mode(ctx) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, 0, NULL)
+
+// How a connection reads its input. OpenSSL reads records ahead into a
+// buffer of the length set, which a new SSL takes. The layer reads what
+// the BIO gives into a room of its own length, 17 KiB, for every value.
+// So it keeps read_ahead, which SSL_CTX_get_read_ahead gives back, and
+// keeps nothing of the length.
+#define SSL_CTX_get_read_ahead(ctx) SSL_CTX_ctrl(ctx, SSL_CTRL_GET_READ_AHEAD, 0, NULL)
+#define SSL_CTX_set_read_ahead(ctx, m) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_READ_AHEAD, m, NULL)
+void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len);
 
 // Verification. A client checks the server's chain against the
 // context's roots, and the server's name, in every handshake. A server
@@ -221,6 +244,12 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 typedef int (*SSL_verify_cb)(int preverify_ok, X509_STORE_CTX *x509_ctx);
 void SSL_CTX_set_verify(SSL_CTX *ctx, int mode, SSL_verify_cb callback);
 int SSL_CTX_get_verify_mode(const SSL_CTX *ctx);
+// A client's consent to a server's request for a certificate after the
+// handshake. OpenSSL's client then sends the post_handshake_auth
+// extension (RFC 9846 section 4.3.6). chapulin's client sends it in no
+// case, so a server never asks it after the handshake, and the layer
+// keeps nothing of val.
+void SSL_CTX_set_post_handshake_auth(SSL_CTX *ctx, int val);
 
 // The roots a client trusts. Each call reads PEM certificates and adds
 // them to the context's roots, and returns 1, or 0 with an error queued
@@ -374,32 +403,6 @@ long SSL_CTX_get_timeout(const SSL_CTX *ctx);
 // one. 0 sends none, and any other count sends one. Returns 1.
 int SSL_CTX_set_num_tickets(SSL_CTX *ctx, size_t num_tickets);
 size_t SSL_CTX_get_num_tickets(const SSL_CTX *ctx);
-
-// A callback that hears what each connection of the context does.
-// chapulin reports no step of a handshake, so the layer calls it at
-// four events alone, and never with SSL_CB_LOOP or SSL_CB_EXIT:
-//  - SSL_CB_HANDSHAKE_START, with val 1, when the handshake starts;
-//  - SSL_CB_HANDSHAKE_DONE, with val 1, when it is complete;
-//  - SSL_CB_READ_ALERT when the peer's alert was read, and
-//    SSL_CB_WRITE_ALERT when this side chose one. val is the alert's
-//    level in its second byte, 1 for a warning and 2 for a fatal alert,
-//    and its description in its first (RFC 9846 section 6).
-#define SSL_ST_CONNECT 0x1000
-#define SSL_ST_ACCEPT 0x2000
-#define SSL_CB_LOOP 0x01
-#define SSL_CB_EXIT 0x02
-#define SSL_CB_READ 0x04
-#define SSL_CB_WRITE 0x08
-#define SSL_CB_ALERT 0x4000
-#define SSL_CB_READ_ALERT (SSL_CB_ALERT | SSL_CB_READ)
-#define SSL_CB_WRITE_ALERT (SSL_CB_ALERT | SSL_CB_WRITE)
-#define SSL_CB_ACCEPT_LOOP (SSL_ST_ACCEPT | SSL_CB_LOOP)
-#define SSL_CB_ACCEPT_EXIT (SSL_ST_ACCEPT | SSL_CB_EXIT)
-#define SSL_CB_CONNECT_LOOP (SSL_ST_CONNECT | SSL_CB_LOOP)
-#define SSL_CB_CONNECT_EXIT (SSL_ST_CONNECT | SSL_CB_EXIT)
-#define SSL_CB_HANDSHAKE_START 0x10
-#define SSL_CB_HANDSHAKE_DONE 0x20
-void SSL_CTX_set_info_callback(SSL_CTX *ctx, void (*cb)(const SSL *ssl, int type, int val));
 
 // A program's own pointers in a context, by CRYPTO_set_ex_data's and
 // CRYPTO_get_ex_data's rules (openssl/crypto.h).

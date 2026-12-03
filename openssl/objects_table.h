@@ -130,6 +130,10 @@ static const uint8_t object_oid_sha512[] = {0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 
 static const uint8_t object_oid_rsaEncryption[] = {0x2a, 0x86, 0x48, 0x86, 0xf7,
                                                    0x0d, 0x01, 0x01, 0x01};
 static const uint8_t object_oid_X9_62_id_ecPublicKey[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01};
+static const uint8_t object_oid_X25519[] = {0x2b, 0x65, 0x6e};
+static const uint8_t object_oid_X9_62_prime256v1[] = {0x2a, 0x86, 0x48, 0xce,
+                                                      0x3d, 0x03, 0x01, 0x07};
+static const uint8_t object_oid_secp521r1[] = {0x2b, 0x81, 0x04, 0x00, 0x23};
 
 static const object_row object_rows[] = {
     {NID_commonName,                                   SN_commonName,                      LN_commonName,                                   object_oid_commonName,
@@ -290,6 +294,10 @@ static const object_row object_rows[] = {
      sizeof object_oid_rsaEncryption                                                                                                                                                                                                                  },
     {NID_X9_62_id_ecPublicKey,                         SN_X9_62_id_ecPublicKey,            SN_X9_62_id_ecPublicKey,
      object_oid_X9_62_id_ecPublicKey,                                                                                                                                                   sizeof object_oid_X9_62_id_ecPublicKey                        },
+    {NID_X25519,                                       SN_X25519,                          SN_X25519,                                       object_oid_X25519,                          sizeof object_oid_X25519                                      },
+    {NID_X9_62_prime256v1,                             SN_X9_62_prime256v1,                SN_X9_62_prime256v1,                             object_oid_X9_62_prime256v1,
+     sizeof object_oid_X9_62_prime256v1                                                                                                                                                                                                               },
+    {NID_secp521r1,                                    SN_secp521r1,                       SN_secp521r1,                                    object_oid_secp521r1,                       sizeof object_oid_secp521r1                                   },
 };
 
 static const signature_row signature_rows[] = {

@@ -105,6 +105,14 @@ struct ssl_ctx_st {
     unsigned long crl_flags;
     // SSL_CTX_set_info_callback's callback, or NULL.
     void (*info_callback)(const SSL *ssl, int type, int val);
+    // The message callback and its argument, and the key log callback,
+    // which the context keeps and no call makes (openssl/ssl_ctx_events.h).
+    void (*msg_callback)(int write_p, int version, int content_type, const void *buf, size_t len,
+                         SSL *ssl, void *arg);
+    void *msg_callback_arg;
+    SSL_CTX_keylog_cb_func keylog_callback;
+    // SSL_CTX_set_read_ahead's value, which no call reads (openssl/ssl_ctx.h).
+    long read_ahead;
     // SSL_CTX_set_default_passwd_cb's callback and its argument, which
     // the context keeps and no call reads (openssl/ssl_ctx.h).
     pem_password_cb *password_callback;

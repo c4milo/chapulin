@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: A code put where the full queue dropped a marked one takes the old
+  mark, so ERR_pop_to_mark stops at a mark the program never set.
+
+--- old
+    entry->marks = 0;
+    errq.count++;
+--- new
+    errq.count++;

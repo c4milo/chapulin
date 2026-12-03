@@ -59,31 +59,44 @@ static void test_group_lists(void) {
 }
 
 // A handshake of the layer's client with a server whose context holds the
-// list. Returns 1 when it completed.
-static int connects_under_groups(const char *list) {
+// list. Returns the group both sides report, by SSL_get_negotiated_group,
+// or -1 when the handshake failed. Neither side reports one before it.
+static long connects_under_groups(const char *list) {
     test_pair pair = {0};
     pair.client_ctx = new_client_ctx("root.pem");
     pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
     CHECK(SSL_CTX_set1_groups_list(pair.server_ctx, list) == 1);
     join_pair(&pair, 0);
+    CHECK(SSL_get_negotiated_group(pair.client) == NID_undef);
+    CHECK(SSL_get_negotiated_group(pair.server) == NID_undef);
     int client_result = 0;
     int server_result = 0;
-    int connected = handshake_pair(&pair, &client_result, &server_result);
+    long group = -1;
+    if (handshake_pair(&pair, &client_result, &server_result)) {
+        group = SSL_get_negotiated_group(pair.client);
+        CHECK(SSL_get_negotiated_group(pair.server) == group);
+    }
     ERR_clear_error();
     free_pair(&pair);
-    return connected;
+    return group;
 }
 
 // The server selects among the groups the list names: P-256 alone takes
 // a HelloRetryRequest, and ML-KEM-1024 alone or secp521r1 alone, which
 // the client does not list, shares nothing with the client.
+// X25519MLKEM768 has no NID, so it reads as its code point beside
+// TLSEXT_nid_unknown.
 static void test_server_groups(void) {
-    CHECK(connects_under_groups("X25519:prime256v1"));
-    CHECK(connects_under_groups("X25519:prime256v1:secp521r1"));
-    CHECK(connects_under_groups("X25519MLKEM768"));
-    CHECK(connects_under_groups("P-256"));
-    CHECK(!connects_under_groups("MLKEM1024"));
-    CHECK(!connects_under_groups("secp521r1"));
+    CHECK(connects_under_groups("X25519:prime256v1") == NID_X25519);
+    CHECK(connects_under_groups("X25519:prime256v1:secp521r1") == NID_X25519);
+    CHECK(connects_under_groups("X25519MLKEM768") == (TLSEXT_nid_unknown | 0x11ec));
+    CHECK(connects_under_groups("P-256") == NID_X9_62_prime256v1);
+    CHECK(connects_under_groups("MLKEM1024") == -1);
+    CHECK(connects_under_groups("secp521r1") == -1);
+    // The names curl prints for the three groups that have a NID.
+    CHECK(strcmp(OBJ_nid2sn(NID_X25519), "X25519") == 0);
+    CHECK(strcmp(OBJ_nid2sn(NID_X9_62_prime256v1), "prime256v1") == 0);
+    CHECK(strcmp(OBJ_nid2sn(NID_secp521r1), "secp521r1") == 0);
 }
 
 // A connection takes a list of its own before its handshake, in place of

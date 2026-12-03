@@ -45,6 +45,9 @@ void info_report(const SSL *s, int type, int val);
 #define INFO_ALERT_WARNING(description) ((1 << 8) | (description))
 #define INFO_ALERT_FATAL(description) ((2 << 8) | (description))
 
+// SSL_get_negotiated_group's answer for s (openssl/ssl.h, ssl_report.c).
+long report_negotiated_group(const SSL *s);
+
 // Checks s's settings and starts chapulin's session (ssl_config.c).
 // Returns 1, or 0 after failure_refuse.
 int config_start(SSL *s);

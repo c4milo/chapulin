@@ -1,0 +1,10 @@
+invariant: INV-80
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: X25519 reads as a group with no NID, so a program names the group of
+  its handshake wrongly.
+
+--- old
+    case CH_GROUP_X25519:
+        return NID_X25519;
+--- new

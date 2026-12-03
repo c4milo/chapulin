@@ -17,7 +17,9 @@
 #include <openssl/e_os2.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
+#include <openssl/ssl3.h>
 #include <openssl/ssl_ctx.h>
+#include <openssl/ssl_ctx_events.h>
 #include <openssl/sslerr.h>
 #include <openssl/tls1.h>
 #include <openssl/types.h>
@@ -85,6 +87,8 @@ uint64_t SSL_get_options(const SSL *s);
 // starts.
 #define SSL_set1_groups_list(s, str) SSL_ctrl(s, SSL_CTRL_SET_GROUPS_LIST, 0, (char *)(str))
 #define SSL_set1_curves_list SSL_set1_groups_list
+// Refused, as SSL_CTX_set1_sigalgs_list is (ssl_ctx.h).
+#define SSL_set1_sigalgs_list(s, str) SSL_ctrl(s, SSL_CTRL_SET_SIGALGS_LIST, 0, (char *)(str))
 
 // This connection's verification mode, with ssl_ctx.h's rules.
 void SSL_set_verify(SSL *s, int mode, SSL_verify_cb callback);
@@ -300,6 +304,11 @@ uint16_t SSL_CIPHER_get_protocol_id(const SSL_CIPHER *c);
 #define SSL_get_cipher_name(s) SSL_CIPHER_get_name(SSL_get_current_cipher(s))
 #define SSL_get_cipher_bits(s, np) SSL_CIPHER_get_bits(SSL_get_current_cipher(s), np)
 #define SSL_get_cipher_version(s) SSL_CIPHER_get_version(SSL_get_current_cipher(s))
+// The group the key exchange ran, as OpenSSL numbers it: NID_X25519,
+// NID_X9_62_prime256v1 or NID_secp521r1, or TLSEXT_nid_unknown with the
+// group's code point in its low 16 bits for X25519MLKEM768 and
+// MLKEM1024, which have no NID. NID_undef (0) before the key exchange.
+#define SSL_get_negotiated_group(s) SSL_ctrl(s, SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL)
 
 // Resumption, over chapulin's tickets. A client's SSL_SESSION holds one
 // ticket and the instant it arrived. SSL_get1_session returns the
@@ -315,6 +324,19 @@ int SSL_set_session(SSL *to, SSL_SESSION *session);
 int SSL_SESSION_up_ref(SSL_SESSION *ses);
 void SSL_SESSION_free(SSL_SESSION *ses);
 int SSL_session_reused(const SSL *s);
+
+// Early data (RFC 9846 section 4.3.10). chapulin's client sends none, and
+// its server takes none. So a session's ticket allows none: the first
+// call returns 0 for every session, which tells a program to send no
+// early data. SSL_write_early_data returns 0 with ERR_R_UNSUPPORTED
+// queued and sends nothing. SSL_get_early_data_status returns
+// SSL_EARLY_DATA_NOT_SENT.
+#define SSL_EARLY_DATA_NOT_SENT 0
+#define SSL_EARLY_DATA_REJECTED 1
+#define SSL_EARLY_DATA_ACCEPTED 2
+uint32_t SSL_SESSION_get_max_early_data(const SSL_SESSION *s);
+int SSL_write_early_data(SSL *s, const void *buf, size_t num, size_t *written);
+int SSL_get_early_data_status(const SSL *s);
 
 // The peer's certificate, once the handshake is complete: the leaf of
 // the chain that chapulin verified. For a client it is the server's. For

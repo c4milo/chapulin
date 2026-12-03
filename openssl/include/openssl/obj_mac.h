@@ -372,4 +372,13 @@
 #define SN_X9_62_id_ecPublicKey "id-ecPublicKey"
 #define NID_X9_62_id_ecPublicKey 408
 
+#define SN_X25519 "X25519"
+#define NID_X25519 1034
+
+#define SN_X9_62_prime256v1 "prime256v1"
+#define NID_X9_62_prime256v1 415
+
+#define SN_secp521r1 "secp521r1"
+#define NID_secp521r1 716
+
 #endif

@@ -3209,7 +3209,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/x509_extension_text.c openssl/x509_name.c \
                     openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
                     openssl/own_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
-                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_identity.c openssl/ssl_info.c openssl/ssl_object.c \
+                    openssl/ssl_early_data.c openssl/ssl_failure.c openssl/ssl_handshake.c \
+                    openssl/ssl_identity.c openssl/ssl_info.c openssl/ssl_object.c \
                     openssl/ssl_peer.c openssl/x509_store.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
@@ -3238,6 +3239,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
+                     test/openssl_api_settings_tests.h \
                      test/openssl_api_text_tests.h test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
