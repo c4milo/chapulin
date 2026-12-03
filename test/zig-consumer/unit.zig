@@ -1027,6 +1027,39 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expectError(error.Proto, no_purpose.next());
 }
 
+test "X509_FIELDS=on: a key's parts and the two key identifiers are read, and broken bytes are refused" {
+    if (!@hasDecl(c, "ch_x509_fields_read")) return error.SkipZigTest;
+    const x509 = chapulin.x509;
+    const expectBytes = std.testing.expectEqualSlices;
+    // A SubjectPublicKeyInfo of the identifier 1.2 with NULL parameters and a key of two bytes,
+    // then one whose BIT STRING has an unused bit.
+    const key = try x509.PublicKey.read(&.{ 0x30, 0x0c, 0x30, 0x05, 0x06, 0x01, 0x2a, 0x05, 0x00, 0x03, 0x03, 0x00, 0xab, 0xcd });
+    try expectBytes(u8, &.{0x2a}, key.algorithm);
+    try expectBytes(u8, &.{ 0x05, 0x00 }, key.parameters);
+    try expectBytes(u8, &.{ 0xab, 0xcd }, key.key);
+    try expectError(error.Proto, x509.PublicKey.read(&.{ 0x30, 0x08, 0x30, 0x03, 0x06, 0x01, 0x2a, 0x03, 0x01, 0x01 }));
+
+    try expectBytes(u8, &.{ 0x01, 0x02 }, try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x02, 0x01, 0x02 }));
+    try expectEqual(@as(usize, 0), (try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x00 })).len);
+    try expectError(error.Proto, x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x01, 0x01, 0x00 }));
+
+    // keyIdentifier 0x01, authorityCertIssuer of the dNSName a, and authorityCertSerialNumber 7.
+    const all = try x509.AuthorityKeyIdentifier.read(&.{ 0x30, 0x0b, 0x80, 0x01, 0x01, 0xa1, 0x03, 0x82, 0x01, 'a', 0x82, 0x01, 0x07 });
+    try expectBytes(u8, &.{0x01}, all.key_identifier.?);
+    var issuer = all.issuer.?;
+    try expectBytes(u8, "a", (try issuer.next()).?.value);
+    try expect((try issuer.next()) == null);
+    try expectBytes(u8, &.{0x07}, all.serial.?);
+    // An empty keyIdentifier is present, and a SEQUENCE of no field leaves out all three.
+    const empty_key = try x509.AuthorityKeyIdentifier.read(&.{ 0x30, 0x02, 0x80, 0x00 });
+    try expectEqual(@as(usize, 0), empty_key.key_identifier.?.len);
+    const none = try x509.AuthorityKeyIdentifier.read(&.{ 0x30, 0x00 });
+    try expect(none.key_identifier == null and none.issuer == null and none.serial == null);
+    // The serial before the key identifier, and an issuer of no GeneralName.
+    try expectError(error.Proto, x509.AuthorityKeyIdentifier.read(&.{ 0x30, 0x06, 0x82, 0x01, 0x07, 0x80, 0x01, 0x01 }));
+    try expectError(error.Proto, x509.AuthorityKeyIdentifier.read(&.{ 0x30, 0x02, 0xa1, 0x00 }));
+}
+
 /// Refers to each named declaration of T, so it compiles.
 fn compile(comptime T: type, comptime names: []const []const u8) void {
     inline for (names) |name| _ = &@field(T, name);
@@ -1044,7 +1077,7 @@ test "every declaration this object has compiles" {
     if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "CrlScope", "ClientAuthInfo", "Crls" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
-    if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag" });
+    if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "sha256", "sha384", "sha512", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };

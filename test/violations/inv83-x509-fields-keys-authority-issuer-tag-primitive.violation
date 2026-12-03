@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: authorityCertIssuer reads as a primitive [1], which an IMPLICIT
+  GeneralNames, a SEQUENCE OF, is not.
+
+--- old
+#define TAG_AUTHORITY_ISSUER 0xa1
+--- new
+#define TAG_AUTHORITY_ISSUER 0x81

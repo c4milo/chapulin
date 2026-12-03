@@ -836,12 +836,18 @@ while ((got = ch_x509_character_next(attribute.value_tag, &rest, &character)) ==
 }
 ```
 
-Three more calls read the values of three extensions.
+Five more calls read the values of five extensions.
 `ch_x509_basic_constraints_read` gives cA and the content of a
 pathLenConstraint, and `ch_x509_key_usage_read` gives the mask of a
 KeyUsage's bits, as `CH_X509_KEY_USAGE_` names them. `ch_x509_object_next`
 takes one identifier off the list of an extendedKeyUsage, which
-`ch_x509_sequence_open` opens.
+`ch_x509_sequence_open` opens. `ch_x509_subject_key_identifier_read`
+gives a subjectKeyIdentifier's bytes, and
+`ch_x509_authority_key_identifier_read` gives an authorityKeyIdentifier's
+keyIdentifier, authorityCertIssuer and authorityCertSerialNumber, each
+where it is present. `ch_x509_public_key_read` splits
+`ch_x509_fields.public_key_info` into the key's algorithm, its parameters
+and the key.
 
 These calls return no verdict. The session judged the certificate, and
 they find its fields. They hold each field to canonical DER, so they may

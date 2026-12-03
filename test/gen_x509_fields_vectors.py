@@ -20,6 +20,16 @@ gave, and no value is typed by hand:
 - empty_subject: a subject of no RelativeDistinguishedName.
 - long_serial: a serial of 20 bytes whose first bit is 1, so its INTEGER
   has 21.
+- authority_issuer: an authorityKeyIdentifier of all three fields, the
+  certificate's own issuer and serial among them.
+- authority_issuer_only: an authorityKeyIdentifier of an issuer and a
+  serial, and no keyIdentifier.
+
+Each certificate that names `full` holds a subjectKeyIdentifier and an
+authorityKeyIdentifier of a keyIdentifier, and empty_subject holds
+neither. The script reads each key's parts back from `cryptography`'s
+encodings of the key: PKCS #1 for RSA, the uncompressed point for P-256
+and the raw key for Ed25519.
 
 The script needs `openssl` 3.4 or newer on the path and `cryptography`.
 It writes the header's long rows on one line each, so format the header
@@ -38,6 +48,7 @@ import tempfile
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 
 HERE = pathlib.Path(__file__).parent
 OUT = HERE / "x509_fields_vectors.h"
@@ -62,11 +73,21 @@ O = Directory
 CN = entry
 [full]
 basicConstraints = critical,CA:FALSE
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
 keyUsage = critical,digitalSignature
 extendedKeyUsage = serverAuth,clientAuth
 subjectAltName = {SAN}
 [san_only]
 subjectAltName = critical,DNS:only.example.test
+subjectKeyIdentifier = none
+authorityKeyIdentifier = none
+[authority]
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always,issuer:always
+[authority_issuer_only]
+subjectKeyIdentifier = none
+authorityKeyIdentifier = issuer:always
 """
 
 # (name, the arguments that make the key, the arguments that make the
@@ -86,6 +107,12 @@ CERTS = [
         "long_serial",
         ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"],
         ["-extensions", "full", "-set_serial", "0x" + "f1" * 20],
+    ),
+    ("authority_issuer", ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"], ["-extensions", "authority", "-sha256"]),
+    (
+        "authority_issuer_only",
+        ["ec", "-pkeyopt", "ec_paramgen_curve:P-256"],
+        ["-extensions", "authority_issuer_only", "-sha256"],
     ),
 ]
 
@@ -162,36 +189,79 @@ def attributes(name):
     return rows
 
 
+def general_name(name):
+    """One GeneralName as its tag and its content."""
+    if isinstance(name, x509.DNSName):
+        return 0x82, name.value.encode()
+    if isinstance(name, x509.RFC822Name):
+        return 0x81, name.value.encode()
+    if isinstance(name, x509.UniformResourceIdentifier):
+        return 0x86, name.value.encode()
+    if isinstance(name, x509.IPAddress):
+        return 0x87, name.value.packed
+    if isinstance(name, x509.RegisteredID):
+        return 0x88, oid_content(name.value.dotted_string)
+    if isinstance(name, x509.DirectoryName):
+        return 0xA4, name.value.public_bytes()
+    if isinstance(name, x509.OtherName):
+        return 0xA0, tlv(0x06, oid_content(name.type_id.dotted_string)) + tlv(0xA0, name.value)
+    raise SystemExit(f"a GeneralName this script does not write: {name!r}")
+
+
 def general_names(cert):
     try:
         san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     except x509.ExtensionNotFound:
         return []
-    rows = []
-    for name in san:
-        if isinstance(name, x509.DNSName):
-            rows.append((0x82, name.value.encode()))
-        elif isinstance(name, x509.RFC822Name):
-            rows.append((0x81, name.value.encode()))
-        elif isinstance(name, x509.UniformResourceIdentifier):
-            rows.append((0x86, name.value.encode()))
-        elif isinstance(name, x509.IPAddress):
-            rows.append((0x87, name.value.packed))
-        elif isinstance(name, x509.RegisteredID):
-            rows.append((0x88, oid_content(name.value.dotted_string)))
-        elif isinstance(name, x509.DirectoryName):
-            rows.append((0xA4, name.value.public_bytes()))
-        elif isinstance(name, x509.OtherName):
-            rows.append((0xA0, tlv(0x06, oid_content(name.type_id.dotted_string)) + tlv(0xA0, name.value)))
-        else:
-            raise SystemExit(f"a GeneralName this script does not write: {name!r}")
-    return rows
+    return [general_name(name) for name in san]
 
 
 def extension_value(extension):
     if isinstance(extension.value, x509.UnrecognizedExtension):
         return extension.value.value
     return extension.value.public_bytes()
+
+
+def public_key_parts(cert):
+    """The algorithm, the parameters and the key of the certificate's key, as
+    `cryptography` encodes them."""
+    key = cert.public_key()
+    algorithm = oid_content(cert.public_key_algorithm_oid.dotted_string)
+    if isinstance(key, rsa.RSAPublicKey):
+        return algorithm, tlv(0x05, b""), key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.PKCS1)
+    if isinstance(key, ec.EllipticCurvePublicKey):
+        assert key.curve.name == "secp256r1"
+        curve = tlv(0x06, oid_content(ec.EllipticCurveOID.SECP256R1.dotted_string))
+        return algorithm, curve, key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    assert isinstance(key, ed25519.Ed25519PublicKey)
+    return algorithm, b"", key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def extension_or_none(cert, kind):
+    try:
+        return cert.extensions.get_extension_for_class(kind).value
+    except x509.ExtensionNotFound:
+        return None
+
+
+def key_identifiers(cert):
+    """The subjectKeyIdentifier and the authorityKeyIdentifier's three
+    fields, or None for each that the certificate leaves out."""
+    subject = extension_or_none(cert, x509.SubjectKeyIdentifier)
+    authority = extension_or_none(cert, x509.AuthorityKeyIdentifier)
+    issuer = serial = key_id = None
+    if authority is not None:
+        key_id = authority.key_identifier
+        issuer = [general_name(name) for name in authority.authority_cert_issuer or []]
+        if authority.authority_cert_serial_number is not None:
+            serial = integer_content(authority.authority_cert_serial_number)
+    return {
+        "subject_key_identifier": None if subject is None else subject.digest,
+        "authority": authority is not None,
+        "authority_key_identifier": key_id,
+        "authority_issuer": issuer or [],
+        "authority_serial": serial or b"",
+    }
 
 
 def fields_of(der):
@@ -227,6 +297,8 @@ def fields_of(der):
             (oid_content(e.oid.dotted_string), 1 if e.critical else 0, extension_value(e)) for e in cert.extensions
         ],
         "names": general_names(cert),
+        "public_key": public_key_parts(cert),
+        **key_identifiers(cert),
     }
 
 
@@ -315,6 +387,22 @@ typedef struct {
     size_t extension_count;
     const fields_general_name *names;
     size_t name_count;
+    // The key's algorithm, its parameters and the key, from the key's own
+    // encodings.
+    fields_bytes public_key_algorithm;
+    fields_bytes public_key_parameters;
+    fields_bytes public_key;
+    // has_subject_key_identifier and has_authority are 1 where the
+    // certificate holds the extension, and has_authority_key_identifier
+    // where the authorityKeyIdentifier holds a keyIdentifier.
+    uint8_t has_subject_key_identifier;
+    fields_bytes subject_key_identifier;
+    uint8_t has_authority;
+    uint8_t has_authority_key_identifier;
+    fields_bytes authority_key_identifier;
+    const fields_general_name *authority_issuer;
+    size_t authority_issuer_count;
+    fields_bytes authority_serial;
 } fields_vector;
 """
 
@@ -360,6 +448,18 @@ def write_vector(w, name, der):
     row = [f'"{name}"', whole, str(f["version"])] + ranges
     for table in (subject, issuer, extensions, names):
         row += list(table)
+    algorithm, parameters, key = f["public_key"]
+    row += [w.array(algorithm), w.array(parameters), w.part(der, key)]
+    subject_key = f["subject_key_identifier"]
+    row += [str(int(subject_key is not None)), w.array(subject_key or b"")]
+    authority_key = f["authority_key_identifier"]
+    row += [str(int(f["authority"])), str(int(authority_key is not None)), w.array(authority_key or b"")]
+    authority_issuer = w.table(
+        "fields_general_name",
+        f"fields_{name}_authority_issuer",
+        [f"0x{tag:02x}, {w.array(value)}" for tag, value in f["authority_issuer"]],
+    )
+    row += list(authority_issuer) + [w.array(f["authority_serial"])]
     return "    {" + ", ".join(row) + "},"
 
 

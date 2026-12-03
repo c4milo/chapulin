@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: Bytes after the subjectPublicKey's BIT STRING read, inside the
+  SubjectPublicKeyInfo.
+
+--- old
+        !x509_read_bitstring(&s, &read.key.bytes, &read.key.len) || s.err || rb_left(&s) != 0) {
+--- new
+        !x509_read_bitstring(&s, &read.key.bytes, &read.key.len) || s.err) {

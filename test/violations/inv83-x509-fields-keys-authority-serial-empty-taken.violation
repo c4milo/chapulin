@@ -1,0 +1,9 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: An authorityCertSerialNumber of no byte reads, which no INTEGER is.
+
+--- old
+    if (!read_octets(r, tag, content) || content->len == 0) {
+--- new
+    if (!read_octets(r, tag, content)) {

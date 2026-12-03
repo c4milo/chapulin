@@ -510,7 +510,7 @@ rules:
       hash and no verdict (docs/decisions.md 222). x509_fields.c reads a
       certificate's fields for the caller of an X509_FIELDS=on object,
       and returns ranges and no verdict (docs/decisions.md 256), and
-      x509_fields_values.c reads three of its extensions' values for
+      x509_fields_values.c reads five of its extensions' values for
       the same caller, and returns values and no verdict. The
       webpki_*.c files
       read it for the TRUST=webpki chain

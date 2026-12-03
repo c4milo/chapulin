@@ -806,7 +806,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_values.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -1870,7 +1870,8 @@ LIB_DEF += -DCH_X509_FIELDS
 PUBLIC_X509_FIELDS := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
                       ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
                       ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
-                      ch_x509_key_usage_read
+                      ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
+                      ch_x509_authority_key_identifier_read
 else ifeq ($(X509_FIELDS),off)
 PUBLIC_X509_FIELDS :=
 else
@@ -2958,7 +2959,8 @@ DECLARES_hash.h := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_has
 DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_next ch_x509_attribute_next \
                           ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
                           ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
-                          ch_x509_key_usage_read
+                          ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
+                          ch_x509_authority_key_identifier_read
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes
 DECLARES_keylog.h := ch_keylog
@@ -9849,7 +9851,7 @@ lint-impact:
 #     (docs/decisions.md 222).
 #   x509_fields.c, x509_fields_text.c, x509_fields_values.c: the ranges
 #     of a certificate's fields, the characters of its strings and the
-#     values of three of its extensions, for a caller that reads a
+#     values of five of its extensions, for a caller that reads a
 #     certificate its peer sent in the clear (docs/decisions.md 256).
 #   mldsa.c, mldsa_poly.c: ML-DSA-87 verify. Every product is over the
 #     public key, the message's mu and the signature, and no file here

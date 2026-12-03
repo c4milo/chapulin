@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: Bytes after the three fields read: a field out of order, a field twice
+  or an unknown one.
+
+--- old
+    return !r->err && rb_left(r) == 0;
+--- new
+    return !r->err;

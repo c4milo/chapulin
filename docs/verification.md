@@ -2080,11 +2080,12 @@ The entries are grouped by area:
   real certificate is longer in its Names, its key, its extensions and
   its signature, which the call reads as whole TLVs by their lengths.
 - **Not proved:** which bytes each field holds in a real certificate.
-- **Tested instead:** `bin/x509_fields_test` compares each field of 8
+- **Tested instead:** `bin/x509_fields_test` compares each field of 10
   certificates that OpenSSL minted with what the Python package
   `cryptography` read: P-256, RSA with NULL parameters, RSASSA-PSS,
-  Ed25519, a GeneralizedTime, an empty subject, a serial of 21 bytes and
-  a version 1 certificate. It cuts each one at every byte. Twelve of
+  Ed25519, a GeneralizedTime, an empty subject, a serial of 21 bytes, two
+  authorityKeyIdentifiers that name an issuer and a serial, and a
+  version 1 certificate. It cuts each one at every byte. Twelve of
   INV-83's mutants each fail it there.
 
 #### x509_integer
@@ -2176,6 +2177,36 @@ The entries are grouped by area:
   over every string of up to two bytes of bits against an encoder of its
   own, and each reader over each refusal. INV-83's 16
   `inv83-x509-fields-values-*` mutants each fail it there.
+
+#### x509_keys
+
+- **Harness:** `x509_keys` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_public_key_read` (`x509_fields.c`) and the
+  readers of the two key identifiers (`x509_fields_values.c`) are memory
+  safe and free of UB over any bytes, with `x509_fields.c`,
+  `x509_fields_values.c`, `x509_der.c`, `buf.c` and `ct.c` real, and keep
+  what `x509_fields.h` states:
+  - `ch_x509_public_key_read` answers `CH_OK` or `CH_EPROTO`, and a
+    refusal writes nothing. On `CH_OK` the algorithm is one byte or more,
+    and the algorithm, the parameters and the key lie in the range in
+    that order, the key at its end;
+  - `ch_x509_subject_key_identifier_read` answers `CH_OK` or
+    `CH_EPROTO`, and a refusal writes nothing. On `CH_OK` the identifier
+    is the value's last bytes, after a tag and a length;
+  - `ch_x509_authority_key_identifier_read` answers `CH_OK` or
+    `CH_EPROTO`, and a refusal writes nothing. On `CH_OK`
+    `has_key_identifier` is 0 or 1, an absent keyIdentifier has no byte,
+    the three fields lie in the value in the order of their tags, and a
+    serial is in its shortest form, which the harness checks itself.
+- **Bound:** values ≤ 12 B. The least SubjectPublicKeyInfo is 10 B, and
+  an AuthorityKeyIdentifier of 12 B holds all three fields.
+- **Not proved:** which bytes each part holds in a real certificate.
+- **Tested instead:** `bin/x509_fields_test` compares each minted
+  certificate's key and key identifiers with `cryptography`'s reading,
+  which takes the key's parts from its own encodings of the key. It runs
+  each reader over each refusal. INV-83's 10 `inv83-x509-fields-keys-*`
+  mutants each fail it there.
 
 #### x509_end_point
 

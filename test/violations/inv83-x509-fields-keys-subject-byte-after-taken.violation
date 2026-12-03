@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_values.c
+catches: x509_fields_test
+reason: A byte after the subjectKeyIdentifier's OCTET STRING reads, so two values
+  give one identifier.
+
+--- old
+    if (!read_octets(&r, TAG_OCTET_STRING, &read) || rb_left(&r) != 0) {
+--- new
+    if (!read_octets(&r, TAG_OCTET_STRING, &read)) {

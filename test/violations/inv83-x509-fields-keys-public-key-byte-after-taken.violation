@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: A byte after the SubjectPublicKeyInfo reads, so two ranges give one
+  key.
+
+--- old
+    if (!read_content(&r, TAG_SEQUENCE, &s) || rb_left(&r) != 0 ||
+--- new
+    if (!read_content(&r, TAG_SEQUENCE, &s) ||
