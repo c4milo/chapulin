@@ -517,8 +517,8 @@ launch slow:5 noovf x25519_sqr 65 ""
 # no x25519 draw (docs/decisions.md 151). Measured the same way on
 # 2026-10-25 at a load average near 35: psk 1867 properties in 561 s at
 # 2.43 GB, pin 1869 in 137 s at 1.28 GB.
-launch slow full handshake_psk 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow full handshake_pin 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow full handshake_psk 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow full handshake_pin 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # ML-KEM's chained-product functions, one formula each; the inverse
 # NTT is two half formulas, because the whole transform returns no
 # verdict in 900 s (the mlkem comment below states the split and the
@@ -565,9 +565,11 @@ launch fast:10 full handshake_parser_suite 260 "hsp_parse_server_hello.0:66" src
 launch fast full eeparse 260 "hsp_parse_encrypted_exts.0:66" src/handshake_parser_ee.c src/buf.c
 launch fast full certparse 260 "" src/handshake_parser.c src/buf.c
 # certrequest bounds the parser's extension walk at 18: its 64-byte body
-# holds at most 16 extensions of 4 bytes. Measured through proof/prove-one.sh on
-# 2026-12-02: 535 properties, 22 s, 0.19 GB.
-launch fast full certrequest 70 "find_signature_algorithms.0:18" src/handshake_parser.c src/buf.c
+# holds at most 16 extensions of 4 bytes. It bounds the walk of the scheme
+# list at 29: one signature_algorithms in that body holds at most 27
+# schemes. Measured through proof/prove-one.sh with PROVE_NO_CACHE=1 on
+# 2026-12-02, on 4 x86-64 cores.
+launch fast full certrequest 70 "find_signature_algorithms.0:18,read_signature_algorithms.0:29" src/handshake_parser.c src/buf.c
 # The eeparse lines compile handshake_parser_ee.c, which holds the
 # EncryptedExtensions parser alone; the certparse, certverify and
 # handshake_parser lines compile handshake_parser.c, which holds the
@@ -2290,6 +2292,25 @@ launch fast full srv_auth 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
 # (docs/decisions.md 180). Measured in the pinned amd64 container on
 # 2026-11-02: 497 properties, 112 s, 0.41 GB.
 launch fast full srv_auth_mldsa 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER -DCH_SIGN_MLDSA
+# A TRUST=webpki client's own certificate, handshake_client_auth.c
+# (docs/decisions.md 254): the scheme for every offer and the
+# CertificateVerify in every room, with the signers stubbed as in
+# srv_auth (hca); the slot and sink rule over two unconstrained slots of
+# up to 255 certificates (hca_chain); and the Certificate message's head,
+# then any entry's prefix once a head is written (hca_head). The global
+# unwind covers fill_nondet over the 512-byte RSA objects of a
+# TRUST=webpki build and ct_wipe over the 520-byte message. Each sum of a
+# chain is in a formula of its own: hca_config_ok beside a second sum of
+# the same chain ran past 300 s at 32 certificates, with no claim that
+# related the two. Measured on x86-64 Linux with the pinned CBMC and
+# kissat on 2026-12-03: hca 679 properties, 37 s, 2.57 GB; hca_chain
+# 677, 44 s, 1.06 GB; hca_head 709, 1,130 s, 0.66 GB. hca_head proves
+# that a written head leaves no length outside the prefix's CH_ASSERT,
+# over a symbolic entry, and that link is its cost: with the prefix's
+# contract assumed it took 94 s. It runs in the slow tier.
+launch fast:3 full hca 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
+launch fast full hca_chain 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
+launch slow:2 full hca_head 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
 # The PROFILE=cnsa2 server's authentication, srv_mldsa.c (docs/decisions.md
 # 162), over one unconstrained mldsa87 slot, every scheme and every
 # selection hash length, with the signer, the verifier, the transcript

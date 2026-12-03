@@ -60,7 +60,9 @@ static void r2_trust(ch_cfg *cfg, const webpki_corpus_anchor *root_anchor, const
     }
 }
 
-#ifdef CH_ROLE_SERVER
+// A server presents the chains below, and so does a client in a test that
+// defines TEST_R2_IDENTITY (test/handshake_client_auth_test.c).
+#if defined(CH_ROLE_SERVER) || defined(TEST_R2_IDENTITY)
 // Each chain's two certificates, pointing into its Certificate message:
 // the r2 row's, and the leaf_over_cert_max row's.
 static ch_cert r2_chain[2];

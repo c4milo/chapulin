@@ -1,8 +1,7 @@
 // The CertificateRequest parser (RFC 9846 §4.4.2), which every client
-// build compiles: this client answers each request it accepts with an
-// empty Certificate (§4.5.1), so the parser checks the message and keeps
-// nothing. Split out of test/handshake_strict_test.c to keep that file
-// inside the 500-line limit, and included by that file alone.
+// build compiles. The parser checks the message and keeps which of the two
+// schemes a client signs with it offers. Split out of test/handshake_strict_test.c to keep that
+// file inside the 500-line limit, and included by that file alone.
 #ifndef CH_TEST_HANDSHAKE_STRICT_CERTIFICATE_REQUEST_H
 #define CH_TEST_HANDSHAKE_STRICT_CERTIFICATE_REQUEST_H
 
@@ -26,7 +25,8 @@ static size_t make_certificate_request(uint8_t *out, const uint8_t *exts, size_t
 // is one no refusal writes, so a refusal that kept it reads back as 0xff.
 static uint8_t request_alert(const uint8_t *body, size_t n) {
     uint8_t alert = 0xff;
-    int rc = hsp_parse_certificate_request(body, n, &alert);
+    uint8_t offered = 0xff;
+    int rc = hsp_parse_certificate_request(body, n, &offered, &alert);
     if (rc == CH_OK) {
         return alert == 0xff ? 0 : 0xfe; // an acceptance writes no alert
     }
@@ -126,11 +126,38 @@ static void test_certificate_request_framing(void) {
     CHECK(request_alert(with_context, sizeof with_context) == ALERT_ILLEGAL_PARAMETER);
 }
 
+// What the parser reports of the list: a bit for ecdsa_secp256r1_sha256
+// and one for rsa_pss_rsae_sha256, none for another scheme, and nothing
+// written on a refusal.
+static uint8_t request_offered(const uint8_t *exts, size_t n) {
+    uint8_t body[CR_CASE_CAP];
+    size_t len = make_certificate_request(body, exts, n);
+    uint8_t alert = 0;
+    uint8_t offered = 0xee;
+    (void)hsp_parse_certificate_request(body, len, &offered, &alert);
+    return offered;
+}
+
+static void test_certificate_request_offered(void) {
+    static const uint8_t ecdsa[] = {0x00, 0x0d, 0x00, 0x04, 0x00, 0x02, 0x04, 0x03};
+    static const uint8_t pss[] = {0x00, 0x0d, 0x00, 0x04, 0x00, 0x02, 0x08, 0x04};
+    static const uint8_t both[] = {0x00, 0x0d, 0x00, 0x08, 0x00, 0x06,
+                                   0x05, 0x03, 0x08, 0x04, 0x04, 0x03};
+    static const uint8_t neither[] = {0x00, 0x0d, 0x00, 0x06, 0x00, 0x04, 0x05, 0x03, 0x04, 0x01};
+    static const uint8_t refused[] = {0x00, 0x0d, 0x00, 0x03, 0x00, 0x01, 0x04};
+    CHECK(request_offered(ecdsa, sizeof ecdsa) == HSP_OFFERED_ECDSA_P256);
+    CHECK(request_offered(pss, sizeof pss) == HSP_OFFERED_RSA_PSS);
+    CHECK(request_offered(both, sizeof both) == (HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS));
+    CHECK(request_offered(neither, sizeof neither) == 0);
+    CHECK(request_offered(refused, sizeof refused) == 0xee);
+}
+
 static void test_certificate_request(void) {
     test_certificate_request_framing();
     test_certificate_request_signature_algorithms();
     test_certificate_request_forbidden();
     test_certificate_request_skipped();
+    test_certificate_request_offered();
 }
 
 #endif

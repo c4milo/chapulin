@@ -10,7 +10,6 @@ reason: A client that took a CertificateRequest sends its Finished alone. RFC
     size_t n = 0;
     if (h->certificate_requested) {
         n = hsa_write_empty_certificate(h, out);
-        (void)hsr_transcript_hash(h, hash_len, hash);
     }
 --- new
     size_t n = 0;

@@ -1,0 +1,14 @@
+invariant: INV-87
+file: src/handshake_flight_last.c
+catches: webpki_loop_tcp_nonblocking
+reason: The client writes each message of its flight without adding it to the
+  transcript, so the CertificateVerify signs the transcript from before
+  its Certificate (RFC 9846 section 4.5.2) and the server's check of the
+  signature fails.
+
+--- old
+    TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, p, n);
+    return w->put(w->ctx, p, n);
+--- new
+    (void)h;
+    return w->put(w->ctx, p, n);

@@ -96,6 +96,53 @@ static int setup_webpki(char *spec, ch_cfg *cfg) {
     return 0;
 }
 
+// WEBPKI_CLIENT_CHAIN and WEBPKI_CLIENT_KEY name the PEM files of the
+// identity this client presents when a server asks for a certificate
+// (docs/decisions.md 254): a chain, the leaf first, and its P-256 or RSA
+// key, which the PEM calls decode as a program would. Unset, the client
+// presents none, and answers a request with an empty Certificate.
+static uint8_t g_client_pem[16384];
+static uint8_t g_client_chain_der[8192];
+static ch_cert g_client_chain[8];
+static uint8_t g_client_p256_priv[32];
+static uint8_t g_client_p256_pub[64];
+static ch_rsa_priv g_client_rsa;
+
+static int setup_client_identity(ch_cfg *cfg) {
+    const char *chain_path = getenv("WEBPKI_CLIENT_CHAIN");
+    const char *key_path = getenv("WEBPKI_CLIENT_KEY");
+    if (chain_path == NULL && key_path == NULL) {
+        return 0;
+    }
+    uint8_t count = 0;
+    size_t n =
+        chain_path != NULL ? read_der_file(chain_path, g_client_pem, sizeof g_client_pem) : 0;
+    if (n == 0 || key_path == NULL ||
+        ch_chain_from_pem(g_client_pem, n, g_client_chain_der, sizeof g_client_chain_der,
+                          g_client_chain, 8, &count) != CH_OK) {
+        (void)fprintf(stderr, "webpki: could not read the client's chain\n");
+        return -1;
+    }
+    const ch_cert *leaf = &g_client_chain[0];
+    n = read_der_file(key_path, g_client_pem, sizeof g_client_pem);
+    if (ch_p256_key_from_pem(CH_CFG_CPU(*cfg), g_client_pem, n, leaf->der, leaf->len,
+                             g_client_p256_priv, g_client_p256_pub) == CH_OK) {
+        cfg->client_ecdsa_p256 = (ch_identity){g_client_chain,     count,
+                                               g_client_p256_priv, sizeof g_client_p256_priv,
+                                               g_client_p256_pub,  sizeof g_client_p256_pub};
+        return 0;
+    }
+    if (ch_rsa_key_from_pem(CH_CFG_CPU(*cfg), g_client_pem, n, leaf->der, leaf->len,
+                            &g_client_rsa) == CH_OK) {
+        cfg->client_rsa_pss =
+            (ch_identity){g_client_chain,      count,          &g_client_rsa,
+                          sizeof g_client_rsa, g_client_rsa.n, g_client_rsa.n_len};
+        return 0;
+    }
+    (void)fprintf(stderr, "webpki: could not read the client's key\n");
+    return -1;
+}
+
 // WEBPKI_ALPN carries the protocols to offer, comma separated, the way
 // WEBPKI_HOST carries the hostname: "h2,http/1.1". Unset or empty
 // offers none, which sends no extension. Splits the text in place, so

@@ -11,6 +11,6 @@ reason: A non-blocking client takes a second CertificateRequest, and its
         h->alert = ALERT_UNEXPECTED_MESSAGE;
         return CH_EPROTO;
     }
-    int rc = hsp_parse_certificate_request
+    uint8_t offered = 0;
 --- new
-    int rc = hsp_parse_certificate_request
+    uint8_t offered = 0;

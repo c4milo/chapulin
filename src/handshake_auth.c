@@ -54,7 +54,7 @@
 // CONTEXT_LEN, so the content has one layout in either direction.
 #define CONTEXT_LEN sizeof "TLS 1.3, server CertificateVerify"
 static const char server_context[] = "TLS 1.3, server CertificateVerify";
-#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+#ifdef CH_TRUST_WEBPKI
 static const char client_context[] = "TLS 1.3, client CertificateVerify";
 _Static_assert(sizeof client_context == CONTEXT_LEN, "the two context strings have one length");
 #endif
@@ -139,14 +139,18 @@ static int verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
 }
 #endif
 
-#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
-// What a server checks a client's CertificateVerify with (handshake_auth.h):
-// the three rules above under the names srv_client_auth.c calls.
+#ifdef CH_TRUST_WEBPKI
+// The digest a client signs, and a server checks, in a client's
+// CertificateVerify (handshake_auth.h).
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
                                     uint8_t *out) {
     hash_signed_content(client_context, scheme, hash, hash_len, out);
 }
+#endif
 
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+// What a server checks a client's CertificateVerify with (handshake_auth.h):
+// the two other rules above under the names srv_client_auth.c calls.
 uint16_t hsa_leaf_scheme(uint8_t alg) {
     return leaf_scheme(alg);
 }
@@ -368,12 +372,14 @@ static int take_certificate_request(handshake_state *h, const uint8_t *raw, size
         h->alert = ALERT_UNEXPECTED_MESSAGE;
         return CH_EPROTO;
     }
-    int rc = hsp_parse_certificate_request(raw + 4, raw_len - 4, &h->alert);
+    uint8_t offered = 0;
+    int rc = hsp_parse_certificate_request(raw + 4, raw_len - 4, &offered, &h->alert);
     if (rc != CH_OK) {
         return rc;
     }
     TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, raw, raw_len);
     h->certificate_requested = 1;
+    h->requested_schemes = offered;
     return CH_OK;
 }
 

@@ -107,17 +107,21 @@ size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CER
 // digest and cannot fail.
 void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out);
 
-#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
-// What a server needs to check the CertificateVerify of a client that
-// presented a chain (srv_client_auth.c, docs/decisions.md 254). The three
-// calls are the ones this file's own check of a server's CertificateVerify
-// runs, so one copy of each rule serves both directions.
-//
+#ifdef CH_TRUST_WEBPKI
 // hsa_hash_client_signed_content is hsa_hash_signed_content with the
 // context string of RFC 9846 §4.5.2's other direction, "TLS 1.3, client
-// CertificateVerify", under the same requirements.
+// CertificateVerify", under the same requirements. A client that presents
+// a chain signs this digest (handshake_client_auth.c), and a server that
+// asked for it checks it (srv_client_auth.c, docs/decisions.md 254).
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
                                     uint8_t *out);
+#endif
+
+#if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)
+// What a server needs to check the CertificateVerify of a client that
+// presented a chain (srv_client_auth.c, docs/decisions.md 254). The two
+// calls are the ones this file's own check of a server's CertificateVerify
+// runs, so one copy of each rule serves both directions.
 
 // The one CertificateVerify scheme a leaf key of family alg, a WEBPKI_KEY_
 // value, can produce: rsa_pss_rsae_sha256, ecdsa_secp256r1_sha256 or

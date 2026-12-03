@@ -2,9 +2,10 @@
 // 254). Included by test/quic_loop_test.c, whose sessions, configurations
 // and CRYPTO sink it uses, after test/quic_loop_webpki.h.
 //
-// This tree's client presents no certificate yet, so two clients run
-// here. The first is the real one, which answers the request with an
-// empty Certificate (RFC 9846 §4.5.1). The second is scripted.
+// Two clients run here. The first is the real one, which answers the
+// request with an empty Certificate (RFC 9846 §4.5.1) when it has no
+// slot, and presents the r2 chain through client_crypto_sink when it has
+// one. The second is scripted, so a row can stop the flight at each step.
 // A QUIC stack hands the server each handshake message as plain CRYPTO
 // bytes, so the script needs no record key. It builds the client's
 // Certificate over the r2 corpus chain, signs the CertificateVerify with
@@ -203,6 +204,99 @@ static void test_quic_second_request(void) {
     CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + ALERT_UNEXPECTED_MESSAGE);
 }
 
+// The sink of the real client's Certificate and CertificateVerify
+// (webpki_cfg.h, docs/decisions.md 254).
+static struct {
+    uint8_t bytes[4096];
+    size_t len;
+    int refuse;
+} client_pushed;
+
+static int client_crypto_sink(void *io, uint8_t level, const uint8_t *p, size_t n) {
+    (void)io;
+    if (client_pushed.refuse || level != CH_LEVEL_HANDSHAKE ||
+        client_pushed.len + n > sizeof client_pushed.bytes) {
+        return -1;
+    }
+    memcpy(client_pushed.bytes + client_pushed.len, p, n);
+    client_pushed.len += n;
+    return 0;
+}
+
+// The real client with the r2 chain and its leaf key in its ECDSA slot.
+static void presenting_client(ch_cfg *ccfg) {
+    webpki_client(ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
+    CHECK(r2_identity(&ccfg->client_ecdsa_p256));
+    ccfg->on_crypto_out = client_crypto_sink;
+}
+
+// A handshake whose client presents: after the server's flight, the
+// server takes what the client pushed and then what ch_quic_crypto_out
+// hands over, both at the Handshake level, in that order. Returns 1 when
+// both ends connected.
+static int run_presenting(const ch_cfg *ccfg, const ch_cfg *scfg) {
+    static uint8_t buf[4096];
+    size_t n = 0;
+    client_pushed.len = 0;
+    if (!open_handshake(ccfg, scfg) ||
+        ch_quic_crypto_in(quic_public(&client), CH_LEVEL_INITIAL,
+                          from_server.bytes[CH_LEVEL_INITIAL],
+                          from_server.len[CH_LEVEL_INITIAL]) != CH_OK ||
+        ch_quic_crypto_in(quic_public(&client), CH_LEVEL_HANDSHAKE,
+                          from_server.bytes[CH_LEVEL_HANDSHAKE],
+                          from_server.len[CH_LEVEL_HANDSHAKE]) != CH_OK) {
+        return 0;
+    }
+    if (to_asking_server(client_pushed.bytes, client_pushed.len) != CH_OK ||
+        ch_quic_crypto_out(quic_public(&client), CH_LEVEL_HANDSHAKE, buf, sizeof buf, &n) !=
+            CH_OK ||
+        to_asking_server(buf, n) != CH_OK) {
+        return 0;
+    }
+    return ch_quic_state(quic_public(&client)) == CH_ST_CONNECTED &&
+           ch_quic_state(quic_public(&server)) == CH_ST_CONNECTED;
+}
+
+// The real client presents the r2 chain and signs, through its sink, and
+// a sink that refuses fails it with internal_error as its QUIC error.
+static void test_quic_real_client_presents(void) {
+    ch_cfg scfg;
+    ch_cfg ccfg;
+    ch_client_auth_info who;
+    asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
+    presenting_client(&ccfg);
+    CHECK(run_presenting(&ccfg, &scfg));
+    CHECK(client_pushed.len > 0 && client_pushed.bytes[0] == HS_CERTIFICATE);
+    CHECK(ch_client_auth(ch_quic_tls(quic_public(&server)), &who) == CH_OK);
+    CHECK(who.anchor_index == 0 && from_server.len[CH_LEVEL_APPLICATION] == 0);
+
+    asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
+    presenting_client(&ccfg);
+    client_pushed.refuse = 1;
+    CHECK(!run_presenting(&ccfg, &scfg));
+    CHECK(ch_quic_state(quic_public(&client)) == CH_ST_FAILED);
+    CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + ALERT_INTERNAL_ERROR);
+    client_pushed.refuse = 0;
+}
+
+// The sink rule (webpki_cfg.h): a provisioned slot needs on_crypto_out,
+// on_crypto_out needs a provisioned slot, and a server takes neither.
+static void test_quic_client_sink_rule(void) {
+    ch_cfg cfg;
+    presenting_client(&cfg);
+    cfg.on_crypto_out = NULL;
+    CHECK(ch_quic_init(quic_public(&client), &cfg) == CH_EINVAL);
+    webpki_client(&cfg, webpki_corpus_anchors_root_p384, "s3.example.test");
+    cfg.on_crypto_out = client_crypto_sink;
+    CHECK(ch_quic_init(quic_public(&client), &cfg) == CH_EINVAL);
+    webpki_server(&cfg, ticket_key);
+    cfg.on_crypto_out = client_crypto_sink;
+    CHECK(ch_srv_quic_init(quic_public(&server), &cfg) == CH_EINVAL);
+    webpki_server(&cfg, ticket_key);
+    CHECK(r2_identity(&cfg.client_ecdsa_p256));
+    CHECK(ch_srv_quic_init(quic_public(&server), &cfg) == CH_EINVAL);
+}
+
 static void test_quic_client_auth(void) {
     ch_cfg scfg;
     ch_cfg ccfg;
@@ -226,6 +320,8 @@ static void test_quic_client_auth(void) {
 
     test_quic_client_presents(CH_CLIENT_AUTH_REQUIRED);
     test_quic_client_presents(CH_CLIENT_AUTH_OPTIONAL);
+    test_quic_real_client_presents();
+    test_quic_client_sink_rule();
 
     // An empty list. A server that asks and does not require goes on to
     // the Finished, reports no client, and issues its ticket.

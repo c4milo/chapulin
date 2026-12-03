@@ -157,6 +157,42 @@ static int step_certificate_verify(ch_quic_priv *q) {
 _Static_assert(sizeof((ch_tls_priv *)0)->tx >= HSF_LAST_FLIGHT_MAX,
                "ch_tls.tx holds the client's last flight");
 
+#ifdef CH_TRUST_WEBPKI
+// The Certificate and CertificateVerify of a presenting flight, as CRYPTO
+// bytes at the Handshake level through the caller's on_crypto_out, as a
+// server's flight goes out (srv_out.c). RFC 9001 §4.1.3 makes a handshake
+// message's bytes the content of CRYPTO frames, with no record to seal
+// (rfc9001.txt:462-464). hca_config_ok requires on_crypto_out beside a
+// provisioned slot, and only a provisioned slot presents (webpki_cfg.h).
+static int push_crypto(void *ctx, const uint8_t *p, size_t n) {
+    ch_quic_priv *q = ctx;
+    const ch_cfg *cfg = &q->t.cfg;
+    if (cfg->on_crypto_out(cfg->io, CH_LEVEL_HANDSHAKE, p, n) != 0) {
+        q->hs.alert = ALERT_INTERNAL_ERROR;
+        return CH_EIO;
+    }
+    return CH_OK;
+}
+#endif
+
+// Stages the client's last flight at t.tx for ch_quic_crypto_out: the
+// Finished, after the empty Certificate a request that selects no slot
+// gets, or after the Certificate and CertificateVerify that push_crypto
+// handed out (docs/decisions.md 254). Writes the length it staged to
+// *staged and returns CH_OK, or returns hsf_present's error with
+// q->hs.alert written.
+static int stage_last_flight(ch_quic_priv *q, size_t *staged) {
+#ifdef CH_TRUST_WEBPKI
+    uint16_t sigalg = hsf_presented_scheme(&q->hs);
+    if (sigalg != 0) {
+        const hsf_writer w = {push_crypto, q};
+        return hsf_present(&q->hs, sigalg, &w, q->t.tx, staged);
+    }
+#endif
+    *staged = hsf_complete(&q->hs, q->t.tx);
+    return CH_OK;
+}
+
 static int step_finished(ch_quic_priv *q) {
     int rc = hsf_read_finished(&q->hs);
     if (rc != CH_OK) {
@@ -165,7 +201,12 @@ static int step_finished(ch_quic_priv *q) {
 #ifdef CH_TRUST_CA
     hsa_epoch_commit(&q->hs);
 #endif
-    q->tx_len = hsf_complete(&q->hs, q->t.tx);
+    size_t staged = 0;
+    rc = stage_last_flight(q, &staged);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    q->tx_len = staged;
     q->tx_level = CH_LEVEL_HANDSHAKE;
     install_application_keys(q);
     q->rx_level = CH_LEVEL_APPLICATION;

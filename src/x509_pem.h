@@ -87,7 +87,7 @@ int x509_pem_read_sec1(const uint8_t *der, size_t der_len, uint8_t scalar[32],
 // after the OBJECT IDENTIFIER answer 0. Returns 1 or 0.
 int x509_pem_parameters_are_p256(const uint8_t *der, size_t der_len);
 
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#if (defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)) && !defined(CH_PROFILE_CNSA2)
 // One INTEGER's content octets in der: where they start and how many
 // there are. The count is the DER's length field, which the reader
 // branches on. The octets themselves may be secret, and the reader reads

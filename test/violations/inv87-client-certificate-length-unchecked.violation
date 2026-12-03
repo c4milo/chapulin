@@ -1,0 +1,11 @@
+invariant: INV-87
+file: src/handshake_client_auth.c
+catches: handshake_client_auth_test
+reason: The slot rule takes a certificate of any length, so a length near
+  SIZE_MAX wraps the sum to a small value that passes the check of the
+  message's 3-byte field, and the flight frames a length it cannot send.
+
+--- old
+        if (cert->der == NULL || cert->len == 0 || cert->len > HCA_U24_MAX) {
+--- new
+        if (cert->der == NULL || cert->len == 0) {

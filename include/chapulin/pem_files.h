@@ -45,17 +45,24 @@
 
 #include "cfg.h"
 
+// The calls that decode an identity, a chain and its key: every object with
+// a server role, and every TRUST=webpki object, whose client presents an
+// identity when a server asks for one (docs/decisions.md 254).
+#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)
+#define CH_PEM_IDENTITY_CALLS
+#endif
+
 // A PROFILE=cnsa2 server holds no P-256 or RSA identity and no P-256 or
 // RSA arithmetic, so it defines the chain call and ch_mldsa_key_from_pem
 // below, and not the P-256 and RSA key calls (docs/decisions.md 162 and
 // 184).
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#if defined(CH_PEM_IDENTITY_CALLS) && !defined(CH_PROFILE_CNSA2)
 #define CH_PEM_P256_KEY_CALL
 #define CH_PEM_RSA_KEY_CALL
 #include "rsa_key.h"
 #endif
 
-#ifdef CH_ROLE_SERVER
+#ifdef CH_PEM_IDENTITY_CALLS
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_chain_from_pem ch_chain_from_pem_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)

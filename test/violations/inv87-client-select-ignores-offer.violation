@@ -1,0 +1,12 @@
+invariant: INV-87
+file: src/handshake_client_auth.c
+catches: handshake_client_auth_test
+reason: The client signs with its ECDSA slot whether or not the request's
+  signature_algorithms lists ecdsa_secp256r1_sha256. RFC 9846 section 4.4.2
+  limits the client to a scheme the request lists, so a server that asked
+  for RSA-PSS alone reads a signature it did not offer.
+
+--- old
+    if ((offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256)) {
+--- new
+    if (slot_provisioned(&cfg->client_ecdsa_p256)) {

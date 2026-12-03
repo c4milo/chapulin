@@ -459,42 +459,12 @@ int hsf_read_finished(handshake_state *h) {
 }
 
 size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]) {
-    ch_tls_priv *t = h->t;
-    // Running the client Finished before the server proved it holds the keys would answer an
-    // unauthenticated peer, which is programmer error rather than peer input.
-    CH_ASSERT(h->server_finished_ok);
-    size_t hash_len = hsr_suite_hash_len(h);
-    uint8_t hash[HKDF_HASH_MAX];
-    (void)hsr_transcript_hash(h, hash_len, hash);
-    KS_MASTER_CPU(t->cfg.cpu, hash_len, h->handshake_secret, hash, h->master, t->wr_secret,
-                  t->rd_secret);
-#ifdef CH_EXPORTER
-    // RFC 9846 §7.5 derives the exporter secret from this transcript, the same one the application
-    // traffic secrets take, so it is derived here rather than at a point of its own.
-    KS_EXP_MASTER_CPU(t->cfg.cpu, hash_len, h->master, hash, t->exp_master);
-#endif
+    hsf_derive_application(h);
     // The secrets above take the transcript through the server Finished, and the client Finished
     // takes it through this client's Certificate (RFC 9846 §4.5, rfc9846.txt:2756-2757).
     size_t n = 0;
     if (h->certificate_requested) {
         n = hsa_write_empty_certificate(h, out);
-        (void)hsr_transcript_hash(h, hash_len, hash);
     }
-    uint8_t *finished = out + n;
-    finished[0] = HS_FINISHED;
-    finished[1] = 0;
-    finished[2] = 0;
-    finished[3] = (uint8_t)hash_len;
-    KS_VERIFY_DATA_CPU(t->cfg.cpu, hash_len, h->c_hs, hash, finished + 4);
-    TRANSCRIPT_UPDATE_CPU(t->cfg.cpu, &t->transcript, finished, 4 + hash_len);
-    n += 4 + hash_len;
-    (void)hsr_transcript_hash(h, hash_len, hash);
-    KS_RES_MASTER_CPU(t->cfg.cpu, hash_len, h->master, hash, t->res_master);
-#ifdef CH_KEYLOG
-    // After ks_master, which wrote this client's write secret into
-    // wr_secret and the server's into rd_secret.
-    ch_keylog(t->cfg.io, CH_KEYLOG_CLIENT_TRAFFIC, h->client_random, t->wr_secret, hash_len);
-    ch_keylog(t->cfg.io, CH_KEYLOG_SERVER_TRAFFIC, h->client_random, t->rd_secret, hash_len);
-#endif
-    return n;
+    return n + hsf_write_finished(h, out + n);
 }

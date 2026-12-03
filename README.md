@@ -366,13 +366,16 @@ platform, start with [`docs/porting.md`](docs/porting.md).
 
 ## Limits
 
-- chapulin does not implement 0-RTT, DTLS, CRL or OCSP, general X.509
-  path building, or any fallback to an older protocol. It reads no system
-  root store.
-- Client certificates are half built. A server in a `TRUST=webpki` object
-  can ask its client for one and verify it
-  ([`docs/server.md`](docs/server.md), "Client certificates"). A client
-  presents none yet, and a server in any other object asks for none.
+- chapulin does not implement 0-RTT, DTLS, OCSP, general X.509 path
+  building, or any fallback to an older protocol. It reads no system root
+  store. A server checks its client's chain against the CRLs its caller
+  gives it, and a client reads no CRL.
+- Client certificates are built in `TRUST=webpki` objects alone. A server
+  there can ask its client for one and verify it
+  ([`docs/server.md`](docs/server.md), "Client certificates"), and a
+  client there can present one ([`docs/webpki.md`](docs/webpki.md), "A
+  client's own certificate"). A server in any other object asks for
+  none, and a client in one presents none.
 - The device modes, raw and ca, do not trust public CAs. The web PKI
   mode does, against roots you supply. `ch_anchors_from_pem` decodes
   them from a CA bundle.

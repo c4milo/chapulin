@@ -214,8 +214,9 @@ of its own, and a program that needs one of them cannot move to the layer today.
   `SSL_CTX_set_client_hello_cb`. chapulin holds one identity for each kind of key, with no
   choice by name. The ALPN callback is there (decision 255).
 - **A client that presents a certificate.** `SSL_CTX_use_certificate_chain_file` and its
-  key on a client, and `SSL_CTX_set_client_cert_cb`. chapulin's client presents none yet,
-  and ends a handshake that asks for one (decision 254). A server of the layer asks and
+  key on a client, and `SSL_CTX_set_client_cert_cb`. The core's `TRUST=webpki` client
+  presents a chain (decision 254), and the layer's calls over it are not built. A client of
+  the layer answers a request with an empty Certificate. A server of the layer asks and
   verifies ("Client certificates" below).
 - **A KeyUpdate that the program starts.** `SSL_key_update`. chapulin answers the peer's and
   updates an AES-GCM key at its limit, and it has no call that starts one.
@@ -280,7 +281,8 @@ with no edit. No script of this tree repeats that run yet.
     keyUsage and no extendedKeyUsage. chapulin's client takes a server's leaf only with
     digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads "certificate
     verify failed" for each of them.
-  - **A client's certificate.** chapulin's client presents none yet (decision 254). libpq
+  - **A client's certificate.** A client of the layer presents none yet: the core's client
+    presents a chain (decision 254), and the layer's calls over it are not built. libpq
     loads its key with `SSL_use_PrivateKey_file`, which the layer refuses for one
     connection. So every case of `cert` authentication fails, the server's checks of a
     revoked client certificate among them.
@@ -309,7 +311,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
 - **Client certificates.** PostgreSQL's `cert` authentication and Redpanda's mutual TLS ask a
   client for a certificate. The core's server asks for one and verifies it (decision 254),
   and a server of the layer does so under `SSL_VERIFY_PEER` ("Client certificates" below).
-  chapulin's client sends none yet, which libpq and curl need.
+  The core's client presents one too, and the layer's client calls over it, which libpq and
+  curl need, are not built.
 - **libcrypto.** Each program hashes, computes HMACs and draws random bytes through libcrypto,
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
@@ -327,7 +330,8 @@ reports the client's ALPN list and takes its caller's choice. The core gets mutu
 that does not verify. The ALPN choice is built (decision 255), and so are the chain's DER and
 the field readers (decision 256). Mutual TLS has its server half, in a `TRUST=webpki` object
 (decision 254), and the layer's server calls over it, with a check of the client's chain
-against revocation lists (decision 259). Its client half is not built.
+against revocation lists (decision 259). Its client half is built in the core, and the
+layer's client calls over it are not.
 
 ## Memory
 

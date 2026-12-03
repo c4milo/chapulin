@@ -41,10 +41,8 @@ static void fill_buf_nondet(uint8_t *p, size_t n) {
 // ch_rand_bytes under the RAND=extern pattern every harness declares.
 void ch_rand_bytes(uint8_t *p, size_t n) {
     fill_nondet(p, n);
-    // rand.h requires strong random bytes and forbids failure, and the
-    // driver now asserts the buffer is not left as it found it. State
-    // that contract here rather than proving over a hook that returns
-    // without writing, which rand.h already rules out.
+    // rand.h requires strong random bytes and forbids failure, and the driver asserts the buffer is
+    // not left as it found it. A hook that returns without writing is one rand.h rules out.
     uint32_t any = 0;
     for (size_t i = 0; i < n; i++) {
         any |= p[i];
@@ -247,13 +245,15 @@ int hsp_parse_encrypted_exts(const uint8_t *body, size_t n, uint16_t *peer_limit
     return (nondet_u8() & 1) ? CH_OK : CH_EPROTO;
 }
 
-// A CertificateRequest leaves nothing but the transcript, so the stub's contract is the body it
-// reads and the alert it may write. certrequest_harness.c proves the real parser.
-int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert) {
+// The body it reads, the scheme bits it writes on CH_OK alone, and the alert (certrequest_harness).
+int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *offered, uint8_t *alert) {
     __CPROVER_assert(n == 0 || __CPROVER_r_ok(body, n), "cr: body readable");
-    __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "cr: alert writable");
+    __CPROVER_assert(__CPROVER_w_ok(offered, 1) && __CPROVER_w_ok(alert, 1), "cr: out writable");
     fill_nondet(alert, sizeof *alert);
-    return (nondet_u8() & 1) ? CH_OK : CH_EPROTO;
+    uint8_t schemes = nondet_u8() & (HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS);
+    int ok = nondet_u8() & 1;
+    *offered = ok ? schemes : *offered;
+    return ok ? CH_OK : CH_EPROTO;
 }
 
 // On success the list points into the caller's message with a length

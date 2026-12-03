@@ -1,0 +1,11 @@
+invariant: INV-87
+file: src/handshake_client_auth.c
+catches: handshake_client_auth_test
+reason: The client signs the content with the server's context string. RFC 9846
+  section 4.5.2 gives each direction its own string, so a server that
+  checks the client's string refuses the signature.
+
+--- old
+    hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
+--- new
+    hsa_hash_signed_content(sigalg, transcript_hash, hash_len, digest);

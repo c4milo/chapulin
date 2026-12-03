@@ -1,0 +1,14 @@
+invariant: INV-87
+file: src/tcp_nonblocking_step.c
+catches: webpki_loop_tcp_nonblocking
+reason: A tcp-nonblocking client goes on after on_record_out refuses a record,
+  so the server reads a flight with a record missing. webpki_cfg.h has a
+  refusal fail the handshake with CH_EIO and internal_error.
+
+--- old
+    if (cfg->on_record_out(cfg->io, r->t.tx, sealed_len) != 0) {
+        r->hs.alert = ALERT_INTERNAL_ERROR;
+        return CH_EIO;
+    }
+--- new
+    (void)cfg->on_record_out(cfg->io, r->t.tx, sealed_len);

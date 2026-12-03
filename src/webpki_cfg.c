@@ -13,6 +13,7 @@
 #ifdef CH_TRUST_WEBPKI
 
 #include "ct.h"
+#include "handshake_client_auth.h"
 #include "suite.h"
 #include "webpki_ticket.h"
 
@@ -205,7 +206,7 @@ int webpki_cfg_ok(const ch_cfg *cfg) {
     }
 #endif
     return spki_pins_ok(cfg) && trust_ok(cfg) && webpki_resumption_ok(cfg) &&
-           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg);
+           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg) && hca_config_ok(cfg);
 }
 
 #endif // CH_TRUST_WEBPKI

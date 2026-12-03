@@ -399,6 +399,17 @@ typedef struct {
     // peer_chain. NULL with 0 copies nothing. webpki_cfg.h states the rule.
     uint8_t *peer_chain;
     size_t peer_chain_cap;
+    // This client's own certificate, for a server that asks for one, and the sink of a
+    // non-blocking client's last flight when it presents one (docs/decisions.md 254).
+    // webpki_cfg.h states the rules.
+    ch_identity client_ecdsa_p256;
+    ch_identity client_rsa_pss;
+#ifdef CH_TRANSPORT_TCP_NONBLOCKING
+    int (*on_record_out)(void *io, const uint8_t *p, size_t n);
+#endif
+#ifdef CH_TRANSPORT_QUIC_NONBLOCKING
+    int (*on_crypto_out)(void *io, uint8_t level, const uint8_t *p, size_t n);
+#endif
 #ifdef CH_SUITE_AES_GCM
     const uint16_t *cipher_suites;
     size_t cipher_suite_count;

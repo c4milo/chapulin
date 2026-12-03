@@ -21291,6 +21291,65 @@ does nothing more.
         through its I/O callback. The other choice was one buffer that holds the whole
         flight, which takes the length of the largest chain from every client object.
 
+    - **Built fourth: a `TRUST=webpki` client presents a chain and signs (2026-12-02).** A
+      client in a `TRUST=webpki` object holds two slots, and a server's request selects one.
+      Every client object carries the half, as Builds says, and a raw or ca client's half
+      waits for the device arm, as the server's did.
+      - *The configuration.* `ch_cfg.client_ecdsa_p256` and `ch_cfg.client_rsa_pss` are
+        `ch_identity` values, the type a server's identities take, so `ch_cert` and
+        `ch_identity` moved out of the server's section of `srv_cfg.h`. A slot whose
+        `chain_count` is 0 holds no other field. A provisioned slot holds a chain of 1 or
+        more non-empty certificates that a Certificate message frames, and the key lengths
+        of its scheme. Its private key passes the signer's own key test, as a server's slot
+        does. A tcp-nonblocking client also names `ch_cfg.on_record_out`, and a QUIC
+        client `ch_cfg.on_crypto_out`, beside a provisioned slot, and leaves each NULL
+        beside none. Every init call refuses a configuration that breaks a rule with
+        `CH_EINVAL`, and so does a server's init when either slot or either sink is set.
+        `ch_chain_from_pem`, `ch_p256_key_from_pem` and `ch_rsa_key_from_pem` now build in
+        every `TRUST=webpki` object, a client's too.
+      - *The choice.* `hsp_parse_certificate_request` reports which of
+        ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256 the request's `signature_algorithms`
+        lists. The client signs with the first of those two whose slot is provisioned. With
+        neither, it sends the empty Certificate of the third part (RFC 9846 §4.4.2 and
+        §4.5.1).
+      - *The flight.* `hsf_present` derives the application secrets, then writes the
+        Certificate of the slot from the caller's chain, its leaf first. It signs the
+        CertificateVerify over the transcript through that Certificate with the client's
+        context string, and writes the Finished over both (§4.5.2 and §4.5.3). Each message
+        enters the transcript as the driver takes it. The two TCP drivers cut the flight
+        into records of at most 512 bytes of plaintext, or the peer's `record_size_limit`
+        where that is less. The blocking driver sends each record through its I/O callback.
+        The tcp-nonblocking driver hands each record but the last to `on_record_out`, and
+        stages the last for `ch_tcp_out`. The QUIC driver hands the Certificate and the
+        CertificateVerify to `on_crypto_out` at the Handshake level, and stages the
+        Finished for `ch_quic_crypto_out`. So in each driver the call that hands over the
+        end of the Finished raises the session to connected, as before.
+      - *The signers.* The ECDSA slot signs with `p256_sign_hedged_cpu`, as a server's slot
+        does, and the RSA-PSS slot with `widemul_rsa_pss_sign_cpu`. Each draws its noise,
+        salt and blind from the session's random source. So a `TRUST=webpki` client object
+        now packages `p256_sign.c`, `rsa_sign.c` and, in a host object, the CRT signer's
+        files.
+      - *The cost.* `bench/sram.sh` printed its session rows on Linux before its stack step
+        stopped, for entry 255's reason. The `TRUST=webpki` session grows from 3,088 to
+        3,184 bytes, 2,960 to 3,008 on rv32, and the QUIC session of `ROLE=both` from
+        5,216 to 5,320. Every raw, ca and server object keeps its size. Of the growth,
+        `ch_cfg` takes 96 bytes in a tcp-blocking host client, by `sizeof` under gcc 14
+        for x86-64. The host client object's text grows from 526,998 to 563,610 bytes for
+        tcp-blocking, 532,126 to 568,858 for tcp-nonblocking and 576,000 to 611,876 for
+        QUIC, under the same compiler, most of it the two signers.
+      - *The checks.* `bin/handshake_client_auth_test` holds the slot rule at its exact
+        bounds, the scheme for each offer, the r2 Certificate byte for byte, each slot's
+        CertificateVerify under the verifier a server runs, and the records under a peer
+        limit of 64 bytes. A slot whose chain changed after the init call fails the flight
+        with internal_error before it writes a byte. The loop tests run this tree's client against this tree's
+        server over tcp-nonblocking and QUIC, and require the server to report the
+        client. `test/e2e.sh` runs the blocking client with P-256 and RSA certificates
+        against OpenSSL's `s_server -Verify`. The hca, hca_chain and hca_head harnesses
+        prove the new file, each sum of the chain in a formula of its own. INV-87 holds the
+        rules with 12 mutants.
+      - *Not built yet.* The device arm, ML-DSA-87 under `PROFILE=cnsa2`, the Zig API's
+        fields, and the OpenSSL API's client certificate calls.
+
     Rejected:
 
     - **Issue 226's trust model alone.** The OpenSSL API would then refuse

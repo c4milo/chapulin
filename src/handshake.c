@@ -76,6 +76,33 @@ static int send_client_finished(handshake_state *h, const uint8_t *msg, size_t n
     return send_staged(h, out_len);
 }
 
+#ifdef CH_TRUST_WEBPKI
+// Sends one record of a presenting flight, each as send_client_finished
+// sends the flight of a client that presents nothing.
+static int send_flight_record(void *ctx, size_t sealed_len, int last) {
+    (void)last;
+    return send_staged(ctx, sealed_len);
+}
+#endif
+
+// The client's last flight under the handshake keys: the Certificate and
+// CertificateVerify of the slot a request selects, then the Finished
+// (handshake_flight.h), or the Finished alone, after an empty Certificate
+// where a request selects no slot.
+static int send_last_flight(handshake_state *h) {
+#ifdef CH_TRUST_WEBPKI
+    uint16_t sigalg = hsf_presented_scheme(h);
+    if (sigalg != 0) {
+        return hsf_present_records(h, sigalg, send_flight_record, h);
+    }
+#endif
+    uint8_t flight[HSF_LAST_FLIGHT_MAX];
+    size_t flight_len = hsf_complete(h, flight);
+    int rc = send_client_finished(h, flight, flight_len);
+    ct_wipe(flight, sizeof flight);
+    return rc;
+}
+
 // Builds the hello a HelloRetryRequest asked for and sends it.
 static int send_retry_hello(handshake_state *h) {
     size_t n = build_client_hello(h);
@@ -173,9 +200,7 @@ static int run(handshake_state *h, size_t hello_len) {
 
     // Server Finished is in; derive the application schedule, answer with
     // our last flight under the handshake keys, then switch both directions.
-    uint8_t flight[HSF_LAST_FLIGHT_MAX];
-    size_t flight_len = hsf_complete(h, flight);
-    rc = send_client_finished(h, flight, flight_len);
+    rc = send_last_flight(h);
     if (rc != CH_OK) {
         return rc;
     }

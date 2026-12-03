@@ -466,7 +466,11 @@ Home: github.com/c4milo.
   secrets) +
   `handshake_auth.[ch]` (server authentication: the Certificate and
   CertificateVerify flight, the CA build's revocation epoch, and the
-  webpki build's chain walk and hostname check) ←
+  webpki build's chain walk and hostname check) +
+  `handshake_client_auth.[ch]` (a TRUST=webpki client's own
+  certificate: the rule of its two slots, the scheme a request
+  selects, and the CertificateVerify it signs; `handshake_flight_last.c`
+  writes the client's last flight with it, docs/decisions.md 254) ←
   `handshake.[ch]` (client state machine) ←
   `handshake_post.[ch]` (NewSessionTicket and KeyUpdate, the messages
   that arrive after the handshake) with `ticket.h` (the resumption

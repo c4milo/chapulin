@@ -305,11 +305,26 @@ static int certificate_request_forbids(uint16_t ext) {
 // rfc9846.txt:1863), whose
 // entries are two bytes each, filling the extension exactly (§4.3,
 // rfc9846.txt:1560-1564). A body of another shape is decode_error.
-static int signature_algorithms_ok(const uint8_t *ext_data, size_t ext_len) {
+// Returns 1 for a list of that shape, with *offered holding a bit for
+// each of the two schemes this client signs with that the list names.
+static int read_signature_algorithms(const uint8_t *ext_data, size_t ext_len, uint8_t *offered) {
     rbuf e;
     rb_init(&e, ext_data, ext_len);
     size_t list_len = rb_u16(&e);
-    return !e.err && list_len >= 2 && list_len % 2 == 0 && list_len == rb_left(&e);
+    if (e.err || list_len < 2 || list_len % 2 != 0 || list_len != rb_left(&e)) {
+        return 0;
+    }
+    uint8_t found = 0;
+    while (rb_left(&e) > 0) {
+        uint16_t scheme = rb_u16(&e);
+        if (scheme == SIGALG_ECDSA_P256_SHA256) {
+            found |= HSP_OFFERED_ECDSA_P256;
+        } else if (scheme == SIGALG_RSA_PSS_RSAE_SHA256) {
+            found |= HSP_OFFERED_RSA_PSS;
+        }
+    }
+    *offered = found;
+    return !e.err;
 }
 
 // Walks the extension block that fills what r holds, and finds
@@ -348,7 +363,7 @@ static int find_signature_algorithms(rbuf *r, const uint8_t **found, size_t *fou
     return CH_OK;
 }
 
-int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert) {
+int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *offered, uint8_t *alert) {
     rbuf r;
     rb_init(&r, body, n);
     if (rb_u8(&r) != 0) {
@@ -377,7 +392,7 @@ int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert)
         *alert = ALERT_MISSING_EXTENSION;
         return CH_EPROTO;
     }
-    if (!signature_algorithms_ok(signature_algorithms, signature_algorithms_len)) {
+    if (!read_signature_algorithms(signature_algorithms, signature_algorithms_len, offered)) {
         *alert = ALERT_DECODE_ERROR;
         return CH_EPROTO;
     }

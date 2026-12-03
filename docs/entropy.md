@@ -43,6 +43,11 @@ What the draws protect:
   (docs/decisions.md 153). The noise stays secret. A weak seed cannot
   repeat an ECDSA nonce over two messages: with the same noise twice,
   the nonce is still a function of the key, the message and the noise.
+- **A client's own signature.** A `TRUST=webpki` client with a
+  certificate slot draws the same salt and blind or the same noise once
+  per handshake whose CertificateRequest names that slot's scheme.
+  `handshake_client_auth.c` draws them and hands them to the signers
+  above (docs/decisions.md 254).
 
 Devices that generate keys at first boot, before any entropy exists, are
 a documented disaster class: Heninger, Durumeric, Wustrow, Halderman,
