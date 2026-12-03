@@ -7745,7 +7745,7 @@ endif
 
 # Checks and thresholds live in .clang-tidy; every disable carries a reason
 # there (fix-or-drop, never NOLINT in code).
-lint: lint-toolchain lint-pins lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-frame-align lint-schedule-order lint-prove-status
+lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-frame-align lint-schedule-order lint-prove-status
 
 # The Zig build a Zig project depends on (build.zig, docs/decisions.md 69),
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
@@ -7997,6 +7997,14 @@ lint-toolchain:
 .PHONY: lint-pins
 lint-pins:
 	@python3 tools/toolchain-pins.py
+
+# No workflow job that holds a write token runs a package installer, and
+# dependabot-automerge.yml's allowlist equals .github/dependabot.yml.
+# tools/workflow-tokens.py carries the reasoning and runs its own cases
+# first.
+.PHONY: lint-workflow-tokens
+lint-workflow-tokens:
+	@python3 tools/workflow-tokens.py
 
 # lint-tidy, lint-cppcheck, lint-wide-multiply and lint-runtime-symbols
 # fail on a checker at another version (REQUIRE_PINNED): each gets a

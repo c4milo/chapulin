@@ -5,7 +5,13 @@ name: dependabot auto-merge
 # person.
 #
 # What auto-merges: patch and minor updates to the GitHub Actions this
-# repository runs and to the npm devDependencies under tools/. Auto-merge
+# repository runs and to the npm devDependencies under tools/, which are the
+# ecosystems and directories .github/dependabot.yml names. Dependabot also
+# opens security updates for manifests that file does not name, such as the
+# pip requirements in .semgrep/ and tools/, and those wait for a person: the
+# step below enables auto-merge only for an ecosystem and a directory on its
+# allowlist, and tools/workflow-tokens.py fails when that list and
+# dependabot.yml disagree. Auto-merge
 # does not skip CI. GitHub holds the pull request until every check the
 # branch requires reports success, then merges it. A red check leaves the
 # pull request sitting open.
@@ -79,11 +85,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          # Through the environment, so the values cannot turn into shell
+          # syntax.
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          DIRECTORY: ${{ steps.metadata.outputs.directory }}
         # --auto, never a plain merge: GitHub queues the merge and performs
         # it only after the required checks pass, so nothing lands unchecked.
         # --squash keeps main linear, which it is today — the history holds
         # no merge commits.
         run: |
+          # The allowlist: each ecosystem and directory of
+          # .github/dependabot.yml, as fetch-metadata names them. Every
+          # other update, a security update included, waits for a person.
+          case "$ECOSYSTEM:$DIRECTORY" in
+            "github_actions:/" | "github_actions:/.github/actions/"*) ;;
+            "npm_and_yarn:/tools") ;;
+            *)
+              {
+                echo "### No auto-merge: not on the allowlist"
+                echo
+                echo "\`$ECOSYSTEM\` in \`$DIRECTORY\` is not an ecosystem and"
+                echo "directory of .github/dependabot.yml. Review it and merge it by hand."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+          esac
           gh pr merge --auto --squash "$PR_URL" || {
             echo "could not enable auto-merge on $PR_URL"
             echo "check that Settings > General has \"Allow auto-merge\" and squash"

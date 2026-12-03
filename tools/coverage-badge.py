@@ -4,14 +4,20 @@
 Usage: coverage-badge.py bin/coverage.json > .github/badges/coverage.svg
 
 Self-contained on purpose: the repository takes no badge service or
-third-party action for this. CI regenerates the SVG after make coverage
-and commits it only when the number changed.
+third-party action for this. CI's coverage-badge job renders the SVG
+from the coverage.json that the coverage job uploads, and commits it only
+when the number changed. That job holds a write token and the coverage job
+runs pip packages, so the script takes a number from 0 to 100 and nothing
+else, and the badge holds no text from the file.
 """
 
 import json
 import sys
 
-pct = json.load(open(sys.argv[1]))["line_percent"]
+with open(sys.argv[1]) as summary:
+    pct = json.load(summary).get("line_percent")
+if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not 0 <= pct <= 100:
+    sys.exit("coverage-badge: line_percent is not a number from 0 to 100")
 label = "coverage"
 value = f"{pct:.1f}%"
 # Green at or above 90, yellow above 75, red below: the same bands the
