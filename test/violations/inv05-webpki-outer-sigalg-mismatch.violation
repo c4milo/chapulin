@@ -9,6 +9,6 @@ reason: the outer signatureAlgorithm is read as any SEQUENCE instead of
   value no check reads. The mismatched sigAlg mutants object.
 
 --- old
-    if (!x509_read_exact(&r, sigalg_tlv, sigalg_tlv_len)) {
+    return anchor ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);
 --- new
-    if (!x509_skip(&r, TAG_SEQUENCE)) {
+    return (anchor | 1) ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);

@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: an anchor's certificate of another subject passes, so a valid
+  certificate of another root's Name stands in for this anchor's own.
+  test_anchor_certificate_names objects.
+
+--- old
+    if (!names_equal(root.subject, root.subject_len, anchor->name, anchor->name_len) ||
+        !names_equal(root.spki_tlv, root.spki_tlv_len, anchor->spki, anchor->spki_len)) {
+--- new
+    if (!names_equal(root.spki_tlv, root.spki_tlv_len, anchor->spki, anchor->spki_len)) {

@@ -24,7 +24,8 @@ Three files, three functions:
   against the end-entity certificate's key;
 * `anchorsFromPem?`: a CA bundle of one to `anchorMax` roots that share
   `derLen` bytes, each read for its subject Name and its
-  SubjectPublicKeyInfo and nothing else.
+  SubjectPublicKeyInfo, and kept whole as the anchor's certificate
+  (docs/decisions.md 263).
 
 The caller gives `derLen`, `chainMax` and `anchorMax`, as the C caller
 gives its rooms (docs/decisions.md 131).
@@ -151,12 +152,12 @@ def chainFromPem? (derLen chainMax : Nat) (input : ByteArray) : Option (List Byt
 
 /-- `ch_anchors_from_pem`: one to `anchorMax` roots under the bundle's
 text rule. Their DER shares `derLen` bytes, and each is read for its
-subject Name and SubjectPublicKeyInfo. -/
+subject Name and SubjectPublicKeyInfo and kept whole. -/
 def anchorsFromPem? (derLen anchorMax : Nat) (input : ByteArray) :
-    Option (List (ByteArray × ByteArray)) := do
+    Option (List (ByteArray × ByteArray × ByteArray)) := do
   let certs ← readCertificates? derLen input
   guard (certs.length ≤ anchorMax)
-  certs.mapM readSubjectKey
+  certs.mapM fun cert => (readSubjectKey cert).map fun (name, spki) => (name, spki, cert)
 
 /-- Byte-string equality through the hex text of each, which
 `Spec.Bytes.bytesToHex_inj` makes faithful: ByteArray carries no
@@ -295,7 +296,7 @@ private theorem length_of_mapM {α β : Type} (f : α → Option β) :
 
 /-- An accepted bundle holds one to `anchorMax` roots. -/
 theorem anchorsFromPem?_bounds (derLen anchorMax : Nat) (input : ByteArray)
-    (anchors : List (ByteArray × ByteArray))
+    (anchors : List (ByteArray × ByteArray × ByteArray))
     (h : anchorsFromPem? derLen anchorMax input = some anchors) :
     1 ≤ anchors.length ∧ anchors.length ≤ anchorMax := by
   simp only [anchorsFromPem?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -306,14 +307,14 @@ theorem anchorsFromPem?_bounds (derLen anchorMax : Nat) (input : ByteArray)
     split at h_count
     · assumption
     · simp at h_count
-  have h_len := length_of_mapM readSubjectKey certs anchors h_map
+  have h_len := length_of_mapM _ certs anchors h_map
   omega
 
 /-- A bundle that the call accepts holds "-----BEGIN " only at the start
 of a line, and there CERTIFICATE's BEGIN line starts. So a BEGIN line of
 any other label refuses the bundle (docs/decisions.md 131). -/
 theorem anchorsFromPem?_begins (derLen anchorMax : Nat) (input : ByteArray)
-    (anchors : List (ByteArray × ByteArray))
+    (anchors : List (ByteArray × ByteArray × ByteArray))
     (h : anchorsFromPem? derLen anchorMax input = some anchors) (k : Nat)
     (h_k : beginPrefix.isPrefixOf (input.toList.drop k) = true) :
     (k = 0 ∨ input.toList[k - 1]? = some 10) ∧

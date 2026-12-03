@@ -1,0 +1,12 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: a server's check takes a client anchor whose certificate has a
+  length and no pointer, and the walk reads through it. The refusal row of
+  srv_client_auth_test objects.
+
+--- old
+        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
+            (a->certificate == NULL) != (a->certificate_len == 0)) {
+--- new
+        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0) {

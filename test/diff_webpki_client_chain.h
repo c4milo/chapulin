@@ -71,6 +71,8 @@ static void diff_client_chain_c_reply(const diff_chain_case *c, char *reply, siz
         anchors[i].name_len = c->anchors[i].name_len;
         anchors[i].spki = c->anchors[i].spki;
         anchors[i].spki_len = c->anchors[i].spki_len;
+        anchors[i].certificate = c->anchors[i].certificate;
+        anchors[i].certificate_len = c->anchors[i].certificate_len;
     }
     const webpki_client_trust trust = {anchors, c->anchor_count, 0};
     memset(&leaf, 0, sizeof leaf);

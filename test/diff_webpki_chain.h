@@ -35,7 +35,8 @@
 // Included by test/diff_test.c after diff_driver.h (single translation
 // unit). spec/lean/Main.lean serves the op:
 //   webpki_chain <packed clock> <hostname> <anchors> <pins> <list>
-// where <anchors> is "-" or "name.spki" hex pairs joined by commas, and
+// where <anchors> is "-" or anchors joined by commas, each "name.spki" in
+// hex or "name.spki.certificate" for one that carries its certificate, and
 // <pins> is "-" or hex pins joined by commas.
 #ifndef CH_DIFF_WEBPKI_CHAIN_H
 #define CH_DIFF_WEBPKI_CHAIN_H
@@ -63,7 +64,8 @@
 #define DIFF_CHAIN_ANCHORS 40
 // One request line: the op, the clock, the hostname, the anchors and the
 // list, all in hex.
-#define DIFF_CHAIN_ANCHOR_HEX ((size_t)2 * DIFF_CHAIN_ANCHORS * (256 + 2 * CH_WEBPKI_KEY_MAX + 32))
+#define DIFF_CHAIN_ANCHOR_HEX                                                                      \
+    ((size_t)2 * DIFF_CHAIN_ANCHORS * (256 + 2 * CH_WEBPKI_KEY_MAX + 32 + CH_WEBPKI_CERT_MAX))
 #define DIFF_CHAIN_PIN_HEX ((size_t)CH_SPKI_PIN_MAX * (2 * SHA256_LEN + 1))
 #define DIFF_CHAIN_LINE_MAX                                                                        \
     ((size_t)2 * DIFF_CHAIN_LIST_MAX + DIFF_CHAIN_ANCHOR_HEX + DIFF_CHAIN_PIN_HEX + 1024)
@@ -127,6 +129,8 @@ static void diff_chain_c_reply(const diff_chain_case *c, char *reply, size_t cap
         anchors[i].name_len = c->anchors[i].name_len;
         anchors[i].spki = c->anchors[i].spki;
         anchors[i].spki_len = c->anchors[i].spki_len;
+        anchors[i].certificate = c->anchors[i].certificate;
+        anchors[i].certificate_len = c->anchors[i].certificate_len;
     }
     cfg.anchors = anchors;
     cfg.anchor_count = c->anchor_count;
@@ -158,8 +162,9 @@ static void diff_chain_c_reply(const diff_chain_case *c, char *reply, size_t cap
     }
 }
 
-// The anchors as the op spells them: "-" for none, else "name.spki" hex
-// pairs joined by commas. Returns the characters written.
+// The anchors as the op spells them: "-" for none, else "name.spki" in
+// hex, with ".certificate" after it for an anchor that carries one, joined
+// by commas. Returns the characters written.
 static size_t diff_chain_anchors_hex(char *out, const diff_chain_case *c) {
     if (c->anchor_count == 0) {
         out[0] = '-';
@@ -174,6 +179,10 @@ static size_t diff_chain_anchors_hex(char *out, const diff_chain_case *c) {
         at += hex_encode(out + at, c->anchors[i].name, c->anchors[i].name_len);
         out[at++] = '.';
         at += hex_encode(out + at, c->anchors[i].spki, c->anchors[i].spki_len);
+        if (c->anchors[i].certificate_len > 0) {
+            out[at++] = '.';
+            at += hex_encode(out + at, c->anchors[i].certificate, c->anchors[i].certificate_len);
+        }
     }
     out[at] = '\0';
     return at;
@@ -289,43 +298,6 @@ static void diff_chain_hostnames(const diff_chain_case *base) {
         c.hostname = diff_chain_hosts[i];
         diff_chain_compare(&c);
     }
-}
-
-// Each anchor dropped in turn, and the array emptied.
-static void diff_chain_anchor_sets(const diff_chain_case *base) {
-    static webpki_corpus_anchor kept[DIFF_CHAIN_ANCHORS];
-    diff_chain_case c = *base;
-    c.anchor_count = 0;
-    diff_chain_compare(&c);
-    for (size_t drop = 0; drop < base->anchor_count; drop++) {
-        size_t n = 0;
-        for (size_t i = 0; i < base->anchor_count; i++) {
-            if (i != drop) {
-                kept[n++] = base->anchors[i];
-            }
-        }
-        c.anchors = kept;
-        c.anchor_count = n;
-        diff_chain_compare(&c);
-    }
-}
-
-// Every anchor's key swapped for a key no corpus certificate is signed
-// under, so each anchor's Name still names an issuer and no anchor
-// verifies one.
-static void diff_chain_anchor_keys(const diff_chain_case *base, const webpki_corpus_anchor *other) {
-    static webpki_corpus_anchor swapped[DIFF_CHAIN_ANCHORS];
-    if (base->anchor_count == 0) {
-        return;
-    }
-    for (size_t i = 0; i < base->anchor_count; i++) {
-        swapped[i] = base->anchors[i];
-        swapped[i].spki = other->spki;
-        swapped[i].spki_len = other->spki_len;
-    }
-    diff_chain_case c = *base;
-    c.anchors = swapped;
-    diff_chain_compare(&c);
 }
 
 #include "diff_webpki_chain_anchors.h"
@@ -446,6 +418,7 @@ static void diff_chain_row(const webpki_corpus_chain *row, size_t row_index,
     diff_chain_anchor_sets(&base);
     diff_chain_anchor_keys(&base, other);
     diff_chain_many_anchors(&base, other);
+    diff_chain_anchor_certificates(&base);
     diff_chain_entry_sets(&base);
     diff_chain_bytes(&base);
 }

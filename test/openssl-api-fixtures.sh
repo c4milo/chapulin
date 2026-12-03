@@ -9,8 +9,9 @@
 # `serials` the
 # five serial_ files alone, with `refused` revocation_list.pem and the key
 # under a password, with `crls` the six crl_ files alone, with `text` the
-# six text_ files alone, with `dh` the four dh_ files alone, and with
-# `extensions` the nine ext_ files alone.
+# six text_ files alone, with `dh` the four dh_ files alone, with
+# `extensions` the nine ext_ files alone, and with `renewed` the four
+# renewed_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -116,9 +117,17 @@
 #                   written as FALSE, which DER leaves out, so chapulin's
 #                   reader refuses its list of extensions. Its signature
 #                   does not verify, and no test verifies it
+#   renewed_expired.pem a P-256 root valid in 2020 alone
+#   renewed_roots.pem renewed_expired.pem, then the same root renewed under
+#                   its Name and its key, valid from the day it is made:
+#                   two anchors that differ in their certificates alone
+#                   (docs/decisions.md 263)
+#   renewed_chain.pem a P-256 leaf for layer.example.test and localhost
+#                   under that root
+#   renewed_key.pem its key
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
-# no test meets an expired one. The keys are test keys: they sign for
+# no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
 # names no public root certifies, and anybody may read them.
 set -euo pipefail
 cd "$(dirname "$0")/openssl_api_fixtures"
@@ -194,6 +203,29 @@ make_client_kinds() {
         -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=clientAuth" \
         -out client_mldsa_chain.pem
     rm -f client_rsa_root.key client_rsa_root.srl leaf.csr leaf.cnf
+}
+
+# A root renewed under its own Name and key, and a leaf under it, for the
+# test of test/openssl_api_verify_tests.h that loads both copies.
+make_renewed() {
+    local subject="/O=chapulin test/CN=OpenSSL API renewed root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out renewed_root.key
+    "$OPENSSL" req -x509 -new -key renewed_root.key -sha256 -subj "$subject" \
+        -not_before 20200101000000Z -not_after 20201231235959Z \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" -out renewed_expired.pem
+    "$OPENSSL" req -x509 -new -key renewed_root.key -sha256 -days "$DAYS" -subj "$subject" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" -out renewed_root.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out renewed_key.pem
+    "$OPENSSL" req -new -key renewed_key.pem -subj "/CN=layer.example.test" -out leaf.csr
+    printf '%s\n' "subjectAltName=DNS:layer.example.test,DNS:localhost" \
+        "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA renewed_root.pem -CAkey renewed_root.key \
+        -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -out renewed_chain.pem
+    cat renewed_expired.pem renewed_root.pem > renewed_roots.pem
+    rm -f renewed_root.pem renewed_root.key renewed_root.srl leaf.csr leaf.cnf
 }
 
 # The leaves test/openssl_api_serial_tests.h reads serial numbers from.
@@ -370,6 +402,10 @@ if [ "${1:-}" = client_kinds ]; then
     make_client_kinds
     exit 0
 fi
+if [ "${1:-}" = renewed ]; then
+    make_renewed
+    exit 0
+fi
 if [ "${1:-}" = serials ]; then
     make_serials
     exit 0
@@ -409,5 +445,6 @@ make_crls
 make_text
 make_dh
 make_extensions
+make_renewed
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

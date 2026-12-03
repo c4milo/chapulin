@@ -27,10 +27,16 @@ apart, so the differential compares them:
 * `unknownCa` is `CH_EAUTH` with `unknown_ca`: the entries ran out, or
   `chainMax` certificates were read, before an anchor verified.
 
+An anchor that carries its certificate (docs/decisions.md 263) gives the
+first three of those refusals as an issuer does, and `unknownCa` when its
+certificate names another subject or key.
+
 The order is the C's, and it is what the verdicts mean: the leaf's
 profile, then its validity, then the hostname, then the walk, which
-consults the anchors before it reads each next entry and stops at the
-first anchor that both names the issuer and verifies the signature.
+consults the anchors before it reads each next entry. It stops at the
+first anchor that names the issuer, verifies the signature and, when it
+carries its certificate, admits the path. When none does, the first
+anchor that verified and refused ends the walk with its refusal.
 
 What the model leaves out: the alert itself, which
 test/webpki_chain_test.c pins, and the entry bytes after the
@@ -49,14 +55,18 @@ def chainMax : Nat := 3
 carry. -/
 def flightEntries : Nat := 4
 
-/-- One trust anchor: a root's subject Name as its whole DER `Name` TLV
-and its public key as its whole DER `SubjectPublicKeyInfo`. Nothing else
-of the root is read, not even its dates. -/
+/-- One trust anchor: a root's subject Name as its whole DER `Name` TLV,
+its public key as its whole DER `SubjectPublicKeyInfo`, and, when the
+caller gives it, the root's own certificate (docs/decisions.md 263). An
+anchor without its certificate has no dates and no extensions to read. -/
 structure Anchor where
   /-- The subject Name TLV, compared byte for byte against an issuer Name. -/
   name : ByteArray
   /-- The SubjectPublicKeyInfo, read by `Spec.WebpkiSpki.readSpki?`. -/
   spki : ByteArray
+  /-- The root's certificate, read as an issuer when the anchor ends a
+  path. -/
+  certificate : Option ByteArray := none
 
 /-- What the caller configures: the anchors, the reference hostname, and
 the clock as the packed date `Spec.WebpkiTime` produces. -/
@@ -169,22 +179,80 @@ def anchorVerifies (cert : ByteArray) (c : Certificate) (a : Anchor) : Bool :=
      | none => false
      | some (alg, key) => verifyUnder cert c alg key)
 
-/-- Step 6a: the index of the first anchor that verifies `cert`, trying
-every anchor in order, so a root re-keyed under one Name works. -/
-def anchorIndex? (cfg : Config) (cert : ByteArray) (c : Certificate) : Option Nat :=
-  cfg.anchors.findIdx? (anchorVerifies cert c)
+/-- The refusals an anchor's own certificate gives: the profile or its
+pathLenConstraint, its validity, and a certificate of another subject or
+key. -/
+inductive AnchorRefusal where
+  /-- `CH_EPROTO` with `unsupported_certificate`. -/
+  | rejected
+  /-- `CH_EAUTH` with `certificate_expired`. -/
+  | expired
+  /-- `CH_EAUTH` with `unknown_ca`. -/
+  | unknownCa
+  deriving DecidableEq, Repr
+
+/-- The walk's step for an anchor's refusal. -/
+def AnchorRefusal.step : AnchorRefusal → Step
+  | .rejected => .rejected
+  | .expired => .expired
+  | .unknownCa => .unknownCa
+
+/-- Step 6a for an anchor that carries its certificate
+(docs/decisions.md 263): the certificate parses under the issuer arm of
+the purpose `client` names, with its serial, its signature on itself and
+the encoding of its dates not judged (`parseAnchorCertificate?`), names
+the anchor's subject and key byte for
+byte, is valid at the clock, and has a pathLenConstraint that admits the
+`below` CA certificates under it. `none` admits the path, as an anchor
+without its certificate does. A certificate of another subject or key is
+not this anchor's, and reads as `unknownCa`. -/
+def anchorRefusal? (cfg : Config) (client : Bool) (a : Anchor) (below : Nat) :
+    Option AnchorRefusal :=
+  match a.certificate with
+  | none => none
+  | some root =>
+    match parseAnchorCertificate? client root with
+    | none => some .rejected
+    | some rc =>
+      if slice root rc.subject.off rc.subject.len != a.name ||
+          slice root rc.spki.off rc.spki.len != a.spki then
+        some .unknownCa
+      else if !(decide (rc.notBefore ≤ cfg.now) && decide (cfg.now ≤ rc.notAfter)) then
+        some .expired
+      else if !(match rc.extensions.pathLen with | none => true | some p => below ≤ p) then
+        some .rejected
+      else none
+
+/-- Step 6a over the anchors from index `i`, every one in order, so a root
+re-keyed or renewed under one Name works. The first anchor that verifies
+`cert` and admits the path ends the walk: `.inl` with its index. When
+none does, `.inr` holds `refused`, the first refusal of an anchor that
+verified, or `none` when no anchor verified. -/
+def anchorSearch (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
+    (below : Nat) : List Anchor → Nat → Option AnchorRefusal → Nat ⊕ Option AnchorRefusal
+  | [], _, refused => .inr refused
+  | a :: more, i, refused =>
+    if anchorVerifies cert c a then
+      match anchorRefusal? cfg client a below with
+      | none => .inl i
+      | some refusal =>
+        anchorSearch cfg client cert c below more (i + 1)
+          (if refused.isSome then refused else some refusal)
+    else anchorSearch cfg client cert c below more (i + 1) refused
 
 /-- Steps 6a to 6g from the certificate in hand, which `read`
 certificates into the chain with `below` of the issuers among them not
 self-issued. `client` is `true` in the chain a client presents, whose
-issuers are read under that chain's purpose (docs/decisions.md 263). The
-anchors come first at every depth, so a chain that reaches one leaves the
-entries after it unread. -/
+issuers and anchor certificates are read under that chain's purpose
+(docs/decisions.md 263). The anchors come first at every depth, so a
+chain that reaches one leaves the entries after it unread, and an anchor
+that verified and refused the path ends the walk with its refusal. -/
 def walkFrom (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
     (rest : List ByteArray) (read below : Nat) : Step :=
-  match anchorIndex? cfg cert c with
-  | some anchor => .reached read anchor
-  | none =>
+  match anchorSearch cfg client cert c below cfg.anchors 0 none with
+  | .inl anchor => .reached read anchor
+  | .inr (some refusal) => refusal.step
+  | .inr none =>
     if read == chainMax then .unknownCa
     else
       match rest with
@@ -272,6 +340,23 @@ def impostorP384Spki : ByteArray := hex
    "87d98fe406fc13bb73cbe8b2ce7fb98033c5d3de5b067143cfcc494ff00e12e6bfb9f6960e6837e89bfb624b2e" ++
    "a757026c5293201ec34d498febd8d0eb2dd187e1d932f8c5db16355590ff")
 
+/-- The same root's certificate (test/webpki_corpus.h,
+`webpki_corpus_anchor_certificate_root_p384`), valid from 2025 to 2040,
+with no extendedKeyUsage and no pathLenConstraint. -/
+def rootP384Certificate : ByteArray := hex
+  ("308201e130820168a003020102020104300a06082a8648ce3d040303303a310b300906035504061302555331" ++
+   "0f300d060355040a0c06436f72707573311a301806035504030c11436f7270757320502d33383420526f6f74" ++
+   "301e170d3235303130313030303030305a170d3430313233313233353935395a303a310b3009060355040613" ++
+   "025553310f300d060355040a0c06436f72707573311a301806035504030c11436f7270757320502d33383420" ++
+   "526f6f743076301006072a8648ce3d020106052b8104002203620004f46519a97e1933bb9895601ab933026b" ++
+   "2da86345c9ab9d4ceb1799154c3cd9f6d388d5939f4115ea57a498b4197916df6c8d12308b76b046d963b5b7" ++
+   "d717153e6de029f1ab15a119d1ffede111bf0cb4f74810f4e54830ffa72bc999e14f69dba3423040300f0603" ++
+   "551d130101ff040530030101ff300e0603551d0f0101ff040403020106301d0603551d0e04160414d9c3e3e6" ++
+   "50ed33e56381d80031e486e9426654d3300a06082a8648ce3d0403030367003064023049f9c1875e4ca9dd73" ++
+   "5ff83a7fd178e0b17c4327eb76ed8ecf4d64a1964fa43f0194be09cfa6c3e5c0b2c2ca7a3245c902303fc0ea" ++
+   "ff30b4ba10802ce1835751149775c50a725bfec0c2725e5cf4313097f042cf52b858a8c328543b8a98d528e5" ++
+   "e4")
+
 /-- One CertificateEntry around a certificate. -/
 def entry (cert : ByteArray) : ByteArray :=
   natToBytesBE cert.size 3 ++ cert ++ ByteArray.mk #[0, 0]
@@ -285,7 +370,8 @@ def corpusHost : List UInt8 := "s3.example.test".toUTF8.toList
 
 /-- The corpus `r2` configuration at a clock inside both validities. -/
 def r2Config : Config :=
-  { anchors := [⟨rootP384Name, rootP384Spki⟩], hostname := corpusHost, now := 20260701000000 }
+  { anchors := [⟨rootP384Name, rootP384Spki, none⟩], hostname := corpusHost,
+    now := 20260701000000 }
 
 set_option compiler.extract_closed false in
 /-- The corpus r2 chain accepted over a path of two entries ending at
@@ -293,10 +379,12 @@ anchor 0, and at anchor 1 behind the impostor anchor, which names the
 issuer and verifies nothing; and one refusal per rule: the clock one
 second past the leaf's notAfter and one before its notBefore, a hostname
 no dNSName names, an anchor whose Name matches over another key, no
-anchor at all, a fifth entry, and an empty list. Last, the walk over a
-client's chain: accepted under a hostname no dNSName names, and refused
-by the clock, with no anchor, for an issuer as its leaf and for an empty
-list. -/
+anchor at all, a fifth entry, and an empty list. Then an anchor that
+carries its certificate: the root's admits, the intermediate's names
+another subject and refuses, the root's after it still admits, and bytes
+the issuer arm refuses. Last, the walk over a client's chain: accepted
+under a hostname no dNSName names, and refused by the clock, with no
+anchor, for an issuer as its leaf and for an empty list. -/
 def selftest (_ : Unit) : Bool :=
   let ok := verifyChain r2Config r2List
   let leafKey := match parseCertificate? false false r2Leaf with
@@ -307,7 +395,9 @@ def selftest (_ : Unit) : Bool :=
     verifyChain { r2Config with hostname := h.toUTF8.toList } r2List
   let anchors := fun (a : List Anchor) => verifyChain { r2Config with anchors := a } r2List
   let five := r2List ++ entry r2Leaf ++ entry r2Leaf ++ entry r2Leaf
-  let rekeyed := anchors [⟨rootP384Name, impostorP384Spki⟩, ⟨rootP384Name, rootP384Spki⟩]
+  let rekeyed :=
+    anchors [⟨rootP384Name, impostorP384Spki, none⟩, ⟨rootP384Name, rootP384Spki, none⟩]
+  let carried := fun (cert : ByteArray) => (⟨rootP384Name, rootP384Spki, some cert⟩ : Anchor)
   (match ok with
    | .ok alg key path anchor => alg == .p256 && key == leafKey && key.size == 64 && path == 2 &&
        anchor == 0
@@ -321,7 +411,13 @@ def selftest (_ : Unit) : Bool :=
     (clock 20260101000000).name == "ok" &&
     (clock 20251231235959).name == "expired" &&
     (host "other.example.test").name == "unauthenticated" &&
-    (anchors [⟨rootP384Name, impostorP384Spki⟩]).name == "unknown_ca" &&
+    (anchors [⟨rootP384Name, impostorP384Spki, none⟩]).name == "unknown_ca" &&
+    (anchors [carried rootP384Certificate]).name == "ok" &&
+    (anchors [carried r2Issuer]).name == "unknown_ca" &&
+    (match anchors [carried r2Issuer, carried rootP384Certificate] with
+     | .ok _ _ path anchor => path == 2 && anchor == 1
+     | _ => false) &&
+    (anchors [carried (rootP384Certificate ++ ByteArray.mk #[0])]).name == "rejected" &&
     (anchors []).name == "unknown_ca" &&
     (verifyChain r2Config five).name == "rejected" &&
     (verifyChain r2Config ByteArray.empty).name == "rejected" &&
@@ -351,7 +447,7 @@ inductive HasPath (cfg : Config) (client : Bool) :
     ByteArray → Certificate → List ByteArray → Nat → Nat → Nat → Nat → Prop where
   /-- Step 6a: an anchor ends the path. -/
   | anchor {cert : ByteArray} {c : Certificate} {rest : List ByteArray} {read below anchor : Nat}
-      (h : anchorIndex? cfg cert c = some anchor) :
+      (h : anchorSearch cfg client cert c below cfg.anchors 0 none = .inl anchor) :
       HasPath cfg client cert c rest read below read anchor
   /-- Steps 6c to 6g: the next entry is the issuer, and the path goes on. -/
   | issuer {cert : ByteArray} {c : Certificate} {read below path anchor : Nat} (next : ByteArray)
@@ -365,14 +461,49 @@ inductive HasPath (cfg : Config) (client : Bool) :
         (if selfIssued next ic then below else below + 1) path anchor) :
       HasPath cfg client cert c (next :: more) read below path anchor
 
-/-- The index an anchor search returns names an anchor that verifies
-`cert`, and no anchor before it does. -/
-theorem anchorIndex?_verifies (cfg : Config) (cert : ByteArray) (c : Certificate) (anchor : Nat)
-    (h : anchorIndex? cfg cert c = some anchor) :
-    ∃ h_lt : anchor < cfg.anchors.length, anchorVerifies cert c cfg.anchors[anchor] = true ∧
-      ∀ j (h_before : j < anchor), anchorVerifies cert c cfg.anchors[j] = false := by
-  obtain ⟨h_lt, h_fits, h_first⟩ := List.findIdx?_eq_some_iff_getElem.mp h
-  exact ⟨h_lt, h_fits, fun j h_before => by simpa using h_first j h_before⟩
+/-- The index an anchor search from index `i` returns names an anchor
+that verifies `cert` and whose certificate, when it carries one, admits
+the path; and each anchor before it verifies nothing or refuses the
+path. -/
+theorem anchorSearch_ends (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
+    (below : Nat) :
+    ∀ (l : List Anchor) (i : Nat) (refused : Option AnchorRefusal) (anchor : Nat),
+      anchorSearch cfg client cert c below l i refused = .inl anchor →
+        ∃ k, anchor = i + k ∧ ∃ h_lt : k < l.length, anchorVerifies cert c l[k] = true ∧
+          anchorRefusal? cfg client l[k] below = none ∧
+          ∀ j (h_before : j < k), anchorVerifies cert c l[j] = false ∨
+            (anchorRefusal? cfg client l[j] below).isSome = true := by
+  intro l
+  induction l with
+  | nil =>
+    intro i refused anchor h
+    simp [anchorSearch] at h
+  | cons a more ih =>
+    intro i refused anchor h
+    unfold anchorSearch at h
+    split at h
+    · rename_i h_verifies
+      split at h
+      · rename_i h_none
+        simp only [Sum.inl.injEq] at h
+        subst h
+        refine ⟨0, by omega, by simp, by simpa using h_verifies, by simpa using h_none, ?_⟩
+        intro j h_before
+        omega
+      · rename_i refusal h_some
+        obtain ⟨k, h_eq, h_lt, h_v, h_r, h_first⟩ := ih _ _ _ h
+        refine ⟨k + 1, by omega, by simpa using h_lt, by simpa using h_v, by simpa using h_r, ?_⟩
+        intro j h_before
+        cases j with
+        | zero => exact Or.inr (by simp [h_some])
+        | succ j => simpa using h_first j (by omega)
+    · rename_i h_not
+      obtain ⟨k, h_eq, h_lt, h_v, h_r, h_first⟩ := ih _ _ _ h
+      refine ⟨k + 1, by omega, by simpa using h_lt, by simpa using h_v, by simpa using h_r, ?_⟩
+      intro j h_before
+      cases j with
+      | zero => exact Or.inl (by simpa using h_not)
+      | succ j => simpa using h_first j (by omega)
 
 /-- A walk that reaches an anchor has a verified signature path to it, of
 the length and at the anchor the walk reports. -/
@@ -389,6 +520,8 @@ theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) 
       simp only [Step.reached.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact .anchor h_anchor
+    · rename_i refusal _
+      cases refusal <;> simp [AnchorRefusal.step] at h
     · split at h <;> simp at h
   | cons next more ih =>
     intro cert c read below path anchor h
@@ -398,6 +531,8 @@ theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) 
       simp only [Step.reached.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact .anchor h_anchor
+    · rename_i refusal _
+      cases refusal <;> simp [AnchorRefusal.step] at h
     split at h
     · simp at h
     split at h

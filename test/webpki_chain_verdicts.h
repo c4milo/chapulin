@@ -40,6 +40,13 @@ static const verdict verdicts[] = {
     {"issuer_no_server_auth_eku",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"noncritical_name_constraints",   CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_eku_client_only",         CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    // the anchor's own certificate, checked as an issuer
+    {"anchor_expired",                 CH_EAUTH,  ALERT_CERTIFICATE_EXPIRED    },
+    {"anchor_not_ca",                  CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"anchor_no_cert_sign",            CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"anchor_eku_client_only",         CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"anchor_path_len_exceeded",       CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"anchor_name_constraints",        CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     // the walk's own off-profile facts
     {"path_len_exceeded",              CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_name_mismatch",           CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},

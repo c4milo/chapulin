@@ -384,8 +384,8 @@ static void fill_alpn(void) {
 
 static ch_cfg valid_cfg(mock_server *s) {
     for (size_t i = 0; i < sizeof anchors / sizeof anchors[0]; i++) {
-        anchors[i] =
-            (ch_trust_anchor){anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der};
+        anchors[i] = (ch_trust_anchor){
+            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0};
     }
     fill_alpn();
     memset(s, 0, sizeof *s);
@@ -437,6 +437,7 @@ static ch_saved_ticket empty_ticket; // a ticket with no identity, PSK or lifeti
 #include "webpki_groups_cases.h"
 #include "webpki_p256_cases.h"
 #include "webpki_pins_cases.h"
+#include "webpki_session_anchors.h"
 #include "webpki_session_cases.h"
 #include "webpki_session_cpu.h"
 #include "webpki_session_widemul.h"

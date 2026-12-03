@@ -1,6 +1,7 @@
 // The TRUST=webpki date reader and clock packer at their boundaries:
 // the UTCTime century split at 49/50, the GeneralizedTime floor at
-// 2050, every field's range on both sides of its edge, the leap rule
+// 2050 and its absence for an anchor's own certificate, every field's
+// range on both sides of its edge, the leap rule
 // at 2024, 2023, 2000 and 2100, the shape rules (tag, length, zone,
 // digits), and the packed compare the validity check uses, with now at
 // notAfter accepted and one second later refused. Its own binary
@@ -74,6 +75,39 @@ static void test_year_boundaries(void) {
     accept(GEN, "99991231235959Z", UINT64_C(99991231235959));
     refuse(GEN, "19700101000000Z");
     refuse(GEN, "00000101000000Z");
+}
+
+// An anchor's own certificate (docs/decisions.md 263): webpki_read_anchor_time
+// takes a GeneralizedTime of any year, with the leap rule at 0000 and
+// 1900, and reads a UTCTime as webpki_read_time does.
+static void test_anchor_years(void) {
+    static const struct {
+        const char *body;
+        uint64_t want;
+        int ok;
+        uint8_t tag;
+    } rows[] = {
+        {"20491231235959Z", UINT64_C(20491231235959), 1, GEN},
+        {"19700101000000Z", UINT64_C(19700101000000), 1, GEN},
+        {"00000229000000Z", UINT64_C(229000000),      1, GEN},
+        {"99991231235959Z", UINT64_C(99991231235959), 1, GEN},
+        {"19000229000000Z", 0,                        0, GEN},
+        {"2049123123595Z",  0,                        0, GEN},
+        {"490101000000Z",   UINT64_C(20490101000000), 1, UTC},
+        {"500101000000Z",   UINT64_C(19500101000000), 1, UTC},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        uint8_t tlv[32];
+        size_t body_len = strlen(rows[i].body);
+        tlv[0] = rows[i].tag;
+        tlv[1] = (uint8_t)body_len;
+        memcpy(tlv + 2, rows[i].body, body_len);
+        rbuf r;
+        rb_init(&r, tlv, body_len + 2);
+        uint64_t packed = 0;
+        CHECK(webpki_read_anchor_time(&r, &packed) == rows[i].ok);
+        CHECK(packed == rows[i].want);
+    }
 }
 
 // Each field on both sides of its edge.
@@ -209,6 +243,7 @@ static void test_validity_compare(void) {
 
 int main(void) {
     test_year_boundaries();
+    test_anchor_years();
     test_field_ranges();
     test_leap_years();
     test_shapes();

@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: when no anchor admits the path, the walk names the last refusal
+  and not the first, against the order docs/decisions.md 263 rules.
+  test_anchor_order objects.
+
+--- old
+        if (*refused == CH_OK) {
+--- new
+        if (rc != CH_OK) {

@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/webpki_cfg.c
+catches: webpki_session_test
+reason: ch_connect takes an anchor whose certificate has a pointer and no
+  length, or a length and no pointer, and the walk reads through it.
+  test/webpki_session_anchors.h's anchor rule objects.
+
+--- old
+        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
+            (a->certificate == NULL) != (a->certificate_len == 0)) {
+--- new
+        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0) {

@@ -2276,7 +2276,8 @@ of them.
 Every init call returns `CH_EINVAL` for these configurations:
 
 - A server that asks with no anchor, or with an anchor whose name or key is
-  empty.
+  empty, or whose certificate pointer and length disagree about whether a
+  certificate is set.
 - A server that asks with no clock, or with a clock that answers 0. The check
   reads each certificate's dates.
 - A room shorter than `cfg.buf_len`, or a length with no room.
@@ -2310,6 +2311,7 @@ A refusal ends the handshake with one of these results:
 | --- | --- | --- |
 | No certificate, to a server that requires one | `CH_EAUTH` | `certificate_required` |
 | A chain that ends at none of the anchors | `CH_EAUTH` | `unknown_ca` |
+| A chain whose anchor carries a certificate that refuses the path | the result of that refusal | its alert, as docs/webpki.md, "An anchor's own certificate", lists |
 | A certificate outside its dates | `CH_EAUTH` | `certificate_expired` |
 | A leaf with no id-kp-clientAuth | `CH_EPROTO` | `unsupported_certificate` |
 | A certificate_request_context that is not empty | `CH_EPROTO` | `illegal_parameter` |

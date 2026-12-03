@@ -7,15 +7,20 @@
 // message buffer's reuse cannot disturb — copied into out, at most
 // CH_WEBPKI_KEY_MAX bytes, under one of the three key algorithms — and
 // the path the SPKI pins may name: path_entries is the count of
-// certificates the walk parsed, 1 to CH_WEBPKI_CHAIN_MAX, and the key
-// that verified the last of them lies inside the spki of the anchor at
-// anchor_index, which is below anchor_count.
+// certificates the walk parsed from the list, 1 to CH_WEBPKI_CHAIN_MAX,
+// and the key that verified the last of them lies inside the spki of the
+// anchor at anchor_index, which is below anchor_count. Each anchor carries
+// no certificate or one of 1 to CH_PROOF_ANCHOR_LEN bytes, which the walk
+// parses under its issuer arm alone and reads only inside
+// (docs/decisions.md 263).
 //
-// Layered, the webpki_cert pattern. The six calls the walk makes are
+// Layered, the webpki_cert pattern. The seven calls the walk makes are
 // stubs that assert what the walk passes them and havoc their outputs
 // within exactly what their own harnesses prove:
 //
-//   - webpki_parse_certificate (webpki_cert): CH_OK or CH_EPROTO, the
+//   - webpki_parse_certificate and webpki_parse_anchor_certificate
+//     (webpki_cert), the second for an anchor's certificate alone and
+//     the first for the list's entries alone: CH_OK or CH_EPROTO, the
 //     alert left or set to unsupported_certificate, and on CH_OK every
 //     pointer inside the certificate, the dates ordered and in range,
 //     sigalg and spki.alg in range, the key at most CH_WEBPKI_KEY_MAX
@@ -36,9 +41,9 @@
 //     measurements)
 //
 // So the object under proof is the walk itself: the entry framing, the
-// anchor loop, the count of certificates read and of the non-self-issued
-// ones below each issuer, the pathLenConstraint arithmetic and the
-// memcpy of the leaf key.
+// anchor loop with each anchor's own certificate, the count of
+// certificates read and of the non-self-issued ones below each issuer,
+// the pathLenConstraint arithmetic and the memcpy of the leaf key.
 //
 // Not proved here: that the walk accepts only a chain whose signatures
 // verify. The stubs answer a nondet verdict, so the formula says
@@ -89,6 +94,7 @@ uint64_t nondet_u64(void);
 // webpki_spki's proven bound on an accepted SubjectPublicKeyInfo.
 #define SPKI_MAX 550
 #define PACKED_MIN UINT64_C(19500101000000)
+#define PACKED_ANCHOR_MIN UINT64_C(101000000) // 0000-01-01T00:00:00Z
 #define PACKED_MAX UINT64_C(99991231235959)
 
 // A reader failure: any prefix of what remains consumed, err maybe set.
@@ -123,25 +129,50 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
     return 1;
 }
 
-// Certificates the walk parsed, the signer key of the last signature
-// the verify stub accepted, and the SubjectPublicKeyInfo of the first
-// certificate the parse stub accepted, which is the leaf.
+// The certificates the anchors may carry. A parse of one of them is an
+// anchor's, which the walk makes under its issuer arm; every other parse
+// is of an entry of the list.
+static uint8_t anchor_certificates[CH_PROOF_ANCHORS][CH_PROOF_ANCHOR_LEN];
+
+static int anchor_certificate(const uint8_t *cert) {
+    return __CPROVER_same_object(cert, anchor_certificates);
+}
+
+// Entries the walk parsed, anchor certificates it parsed, the signer key
+// of the last signature the verify stub accepted, and the
+// SubjectPublicKeyInfo of the first entry the parse stub accepted, which
+// is the leaf.
 static size_t parse_calls;
+static size_t anchor_parses;
 static const uint8_t *verified_key;
 static size_t verified_key_len;
 static const uint8_t *leaf_spki_tlv;
 static size_t leaf_spki_tlv_len;
 
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
-                             uint8_t *alert) {
+// The stub of both parses: from_anchor names
+// webpki_parse_anchor_certificate, which the walk calls for an anchor's
+// certificate alone, and webpki_parse_certificate for the list's entries
+// alone. The anchor parse's dates reach back to the year 0000 and its
+// sigalg is WEBPKI_SIG_NOT_READ (webpki_cert's own harness proves both).
+static int parse_stub(const uint8_t *cert, size_t cert_len, int arm, int from_anchor,
+                      webpki_cert *out, uint8_t *alert) {
     int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "parse stub: the certificate is readable");
-    parse_calls++;
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "parse stub: alert writable");
-    __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : ISSUER_ARM),
-                     "parse stub: the chain's leaf arm first, then its issuer arm");
+    __CPROVER_assert(from_anchor == anchor_certificate(cert),
+                     "parse stub: the anchor parse for an anchor's certificate alone");
+    if (from_anchor) {
+        anchor_parses++;
+        __CPROVER_assert(
+            parse_calls >= 1 && arm == ISSUER_ARM,
+            "parse stub: an anchor's certificate under the issuer arm, after the leaf");
+    } else {
+        parse_calls++;
+        __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : ISSUER_ARM),
+                         "parse stub: the chain's leaf arm first, then its issuer arm");
+    }
     if (nondet_u8() & 1) {
         if (nondet_u8() & 1) {
             *alert = ALERT_UNSUPPORTED_CERTIFICATE;
@@ -173,10 +204,12 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
                      spki_off <= cert_len - spki_len);
     uint64_t not_before = nondet_u64();
     uint64_t not_after = nondet_u64();
-    __CPROVER_assume(not_before >= PACKED_MIN && not_after <= PACKED_MAX &&
-                     not_before <= not_after);
+    __CPROVER_assume(not_before >= (from_anchor ? PACKED_ANCHOR_MIN : PACKED_MIN) &&
+                     not_after <= PACKED_MAX && not_before <= not_after);
     uint8_t sigalg = nondet_u8();
-    __CPROVER_assume(sigalg >= WEBPKI_SIG_RSA_SHA256 && sigalg <= WEBPKI_SIG_ECDSA_SHA384);
+    __CPROVER_assume(from_anchor
+                         ? sigalg == WEBPKI_SIG_NOT_READ
+                         : sigalg >= WEBPKI_SIG_RSA_SHA256 && sigalg <= WEBPKI_SIG_ECDSA_SHA384);
     uint8_t alg = nondet_u8();
     __CPROVER_assume(alg >= WEBPKI_KEY_RSA && alg <= WEBPKI_KEY_P384);
     int path_len = nondet_int();
@@ -195,7 +228,7 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
     out->spki.key_len = key_len;
     out->spki_tlv = cert + spki_off;
     out->spki_tlv_len = spki_len;
-    if (parse_calls == 1) {
+    if (parse_calls == 1 && !from_anchor) {
         leaf_spki_tlv = out->spki_tlv;
         leaf_spki_tlv_len = spki_len;
     }
@@ -208,6 +241,16 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
     out->is_ca = (uint8_t)is_ca;
     out->path_len = path_len;
     return CH_OK;
+}
+
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
+                             uint8_t *alert) {
+    return parse_stub(cert, cert_len, arm, 0, out, alert);
+}
+
+int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
+                                    uint8_t *alert) {
+    return parse_stub(cert, cert_len, arm, 1, out, alert);
 }
 
 int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *signer) {
@@ -309,6 +352,15 @@ int main(void) {
         anchors[i].name_len = name_len;
         anchors[i].spki = spki_bytes[i];
         anchors[i].spki_len = spki_len;
+        // No certificate, NULL with a length of 0, or one of 1 to
+        // CH_PROOF_ANCHOR_LEN bytes, as the webpki config rules admit.
+        fill_nondet(anchor_certificates[i], CH_PROOF_ANCHOR_LEN);
+        int carries = nondet_u8() & 1;
+        size_t certificate_len = carries ? nondet_size_t() : 0;
+        __CPROVER_assume(!carries ||
+                         (certificate_len >= 1 && certificate_len <= CH_PROOF_ANCHOR_LEN));
+        anchors[i].certificate = carries ? anchor_certificates[i] : NULL;
+        anchors[i].certificate_len = certificate_len;
     }
     size_t list_len = nondet_size_t();
     __CPROVER_assume(list_len <= sizeof list);
@@ -339,6 +391,7 @@ int main(void) {
     // than what this line left.
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     parse_calls = 0;
+    anchor_parses = 0;
     verified_key = NULL;
     verified_key_len = 0;
     leaf_spki_tlv = NULL;

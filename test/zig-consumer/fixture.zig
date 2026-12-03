@@ -98,8 +98,8 @@ var pem_anchors: if (has_webpki) chapulin.Anchors else void = if (has_webpki) .{
 
 /// Decodes the r2 chain file and its key file, under the EC PARAMETERS
 /// block that `openssl ecparam -genkey` writes. Under TRUST=webpki it
-/// decodes the curl-style bundle too, whose last root is root_p384. It
-/// holds each value to webpki_corpus.h's.
+/// decodes the curl-style bundle too, whose last root is root_p384 with a
+/// certificate of its key. It holds each value to webpki_corpus.h's.
 fn decodeFiles() void {
     if (decoded) return;
     pem_chain = chapulin.Chain.from_pem(&pem.pem_fixture_r2_chain, &chain_der, &chain_slices) catch @panic("the r2 chain file does not decode");
@@ -116,6 +116,9 @@ fn decodeFiles() void {
         const root = pem_anchors.anchors[pem_anchors.anchors.len - 1];
         if (!std.mem.eql(u8, root.name, &corpus.webpki_corpus_name_root_p384) or
             !std.mem.eql(u8, root.spki, &corpus.webpki_corpus_spki_root_p384)) @panic("the bundle's last root is not root_p384");
+        // Another signature of the corpus root: it holds the root's key, not the corpus's bytes.
+        const certificate = root.certificate orelse @panic("the bundle's last root carries no certificate");
+        if (std.mem.indexOf(u8, certificate, &corpus.webpki_corpus_spki_root_p384) == null) @panic("the bundle's last root carries another key's certificate");
     }
     decoded = true;
 }

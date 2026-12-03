@@ -76,6 +76,9 @@ typedef struct {
 #define WEBPKI_SIG_RSA_SHA384 2   // sha384WithRSAEncryption, PKCS#1 v1.5
 #define WEBPKI_SIG_ECDSA_SHA256 3 // ecdsa-with-SHA256
 #define WEBPKI_SIG_ECDSA_SHA384 4 // ecdsa-with-SHA384
+// The value webpki_parse_anchor_certificate writes: it frames the field
+// and does not read the algorithm.
+#define WEBPKI_SIG_NOT_READ 0
 
 // The profile arm a certificate is read under: a server's leaf, an
 // issuer in a server's chain, the leaf a client presents to a server
@@ -116,7 +119,7 @@ typedef struct {
     // included: the bytes an SPKI pin hashes (webpki_pin.h).
     const uint8_t *spki_tlv;
     size_t spki_tlv_len;
-    uint8_t sigalg; // WEBPKI_SIG_*, equal in the TBS and the outer field
+    uint8_t sigalg; // WEBPKI_SIG_*, equal in the TBS and the outer field, or NOT_READ
     const uint8_t *sig;
     size_t sig_len;
     const uint8_t *san; // subjectAltName extnValue, the GeneralNames TLV; NULL if absent
@@ -284,6 +287,20 @@ int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t *
 int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert);
 
+// An anchor's own certificate (docs/decisions.md 263), read as
+// webpki_parse_certificate reads one under arm, with three changes. The
+// serialNumber INTEGER and the TBS signature AlgorithmIdentifier are
+// framed as one TLV each and not judged. The two dates are read by
+// webpki_read_anchor_time. The outer signatureAlgorithm is framed as one
+// TLV and not compared with the TBS field, and the signature is a BIT
+// STRING of at least one byte. The walk never verifies an anchor's
+// signature on itself and rests no trust on its serial, so a root that
+// signs itself under SHA-1 or SHA-512, or carries serial 0, still
+// parses. Writes WEBPKI_SIG_NOT_READ to out->sigalg. Alert convention as
+// webpki_verify_chain. Defined in webpki_cert.c.
+int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
+                                    uint8_t *alert);
+
 // One certificate read only as far as its key: the Certificate SEQUENCE,
 // of at most CH_WEBPKI_LEAF_PIN_CERT_MAX bytes and filling cert, and its
 // TBSCertificate's fields through subjectPublicKeyInfo, each under the
@@ -383,6 +400,13 @@ int webpki_verify_signed(uint32_t cpu, const uint8_t *tbs, size_t tbs_len, uint8
 // compares. Returns 1 and sets *packed, or 0. Defined in
 // webpki_time.c.
 int webpki_read_time(rbuf *r, uint64_t *packed);
+
+// One Time of an anchor's own certificate (docs/decisions.md 263):
+// webpki_read_time with a GeneralizedTime of any year, 0000 to 9999.
+// The walk reads an anchor's dates for their values. It judges no rule
+// of §4.1.2.5 that binds the CA's choice of encoding, as it judges no
+// signature of the root on itself. Defined in webpki_time.c.
+int webpki_read_anchor_time(rbuf *r, uint64_t *packed);
 
 // The caller's clock, seconds since 1970-01-01T00:00:00Z, in the same
 // packed form. A clock past 9999-12-31T23:59:59Z packs as that

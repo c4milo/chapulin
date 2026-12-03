@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: an anchor that admits the path after another refused it writes the
+  refusal's alert, so a chain the walk accepts leaves an alert the caller
+  did not seed. The anchor_renewed row objects.
+
+--- old
+            *index = i;
+            return 1;
+--- new
+            *index = i;
+            *alert = refused_alert;
+            return 1;

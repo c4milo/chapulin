@@ -355,7 +355,12 @@ last `ROLE=server` stub, as the entry said it would.
   id-kp-serverAuth and no subjectAltName, and it matches no hostname.
   Each walk reads its issuers under the issuer arm of its own chain,
   which refuses an extendedKeyUsage that leaves out the chain's purpose
-  (docs/decisions.md 263). A
+  (docs/decisions.md 263). An anchor that carries its certificate ends
+  a path only when `webpki_parse_anchor_certificate` reads that
+  certificate and the walk's issuer checks pass on it. Its subject and
+  its key must equal the anchor's. That parse frames the serial, both
+  signature algorithm fields and the date encoding, and judges none of
+  them, because the walk verifies no signature of a root on itself. A
   configuration of SPKI pins alone judges a chain by its leaf's key
   (docs/decisions.md 65): `webpki_pin.c` frames the list through
   `webpki_read_leaf_entry` and reads the leaf through
@@ -435,6 +440,18 @@ last `ROLE=server` stub, as the entry said it would.
   bin/webpki_chain_test's issuer_eku_client_only row objects, and the
   client's walk reads the server's, and
   test/webpki_client_chain_tests.h's issuer_eku_server_only row objects.
+  Fourteen mutants hold an anchor's certificate (docs/decisions.md 263).
+  Eight change the walk: it reads no certificate of an anchor, no date,
+  no pathLenConstraint, no subject or no key of it, it ends at the first
+  anchor that refuses, it keeps the last refusal, or it writes a refusal's
+  alert on success. bin/webpki_chain_test's anchor rows,
+  test_anchor_certificate_names and test_anchor_order object. Four
+  change the anchor parse: it judges the serial, the TBS signature field
+  or the outer one, or keeps the floor of 2050 on a GeneralizedTime.
+  test_anchor_fields_not_judged and bin/webpki_time_test object. One
+  takes a non-critical nameConstraints, and test/webpki_ext_mutants.h
+  objects. One leaves each certificate of `ch_anchors_from_pem` unset,
+  and bin/pem_files_test objects.
 - **Violation.** A PR accepts a second CertificateEntry, an
   absent-params AlgorithmIdentifier, or an unknown critical
   extension "for compatibility" — or a library source calls
@@ -3874,6 +3891,9 @@ last `ROLE=server` stub, as the entry said it would.
   `inv36-zig-cache-takes-a-macro-include`,
   `inv36-zig-cache-keeps-one-directory` and
   `inv36-zig-build-check-builds-in-another-cache`.
+  `inv36-zig-api-drops-anchor-certificate` gives `ch_cfg` no anchor
+  certificate from a Zig `TrustAnchor`, and the Client values test of
+  `test/zig-consumer/unit.zig` objects (docs/decisions.md 263).
 - **Violation.** A PR changes an axis in the Makefile and not in
   `build.zig`, or the reverse, or teaches the localizer a symbol it leaves
   global, or translates the module under other defines or headers than
@@ -4785,7 +4805,7 @@ last `ROLE=server` stub, as the entry said it would.
   bin/webpki_resume_tcp_nonblocking, one test over both TCP drivers: a binding checked against a known
   answer, the shape rows at each boundary, a ticket refused under
   another hostname, other anchors or another ticket's binding, and a
-  resumed handshake whose own ticket resumes the next one. Seventeen
+  resumed handshake whose own ticket resumes the next one. Nineteen
   violations named `inv14-webpki-ticket-`, `inv14-webpki-connect-` or
   `inv14-webpki-record-init-` guard it, and the list below names six of
   them. The webpki_ticket CBMC harness proves the rule memory-safe and
@@ -4814,6 +4834,11 @@ last `ROLE=server` stub, as the entry said it would.
   inv14-webpki-connect-takes-tickets-unrecorded,
   inv14-webpki-record-init-takes-tickets-unrecorded and
   inv14-quic-takes-tickets-unrecorded.
+  `inv14-webpki-ticket-anchor-certificate-unbound` leaves each anchor's
+  certificate out of the binding, and the known answer objects
+  (docs/decisions.md 263). `inv14-webpki-cfg-anchor-certificate-half`
+  takes an anchor whose certificate pointer and length disagree, and
+  bin/webpki_session_test objects.
   `ch_quic_init` applies the same configuration rules through
   `webpki_cfg_ok` (docs/decisions.md 64). bin/quic_loop_webpki holds
   them over QUIC at each boundary: `CH_SPKI_PIN_MAX` pins with anchors
@@ -5710,7 +5735,8 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-cut-input-reads-as-close`,
   `inv82-openssl-api-sigalgs-list-taken`,
   `inv82-openssl-api-early-data-write-taken`,
-  `inv82-openssl-api-error-mark-outlives-its-code` and
+  `inv82-openssl-api-error-mark-outlives-its-code`,
+  `inv82-openssl-api-renewed-root-dropped` and
   `inv82-openssl-api-chapulin-call-listed` among them.
   `test/openssl-api-check.sh` catches 182.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
@@ -6000,7 +6026,8 @@ last `ROLE=server` stub, as the entry said it would.
   `inv86-ticket-after-client-certificate`,
   `inv86-client-signs-the-server-context`,
   `inv86-certificate-request-carries-a-context` and
-  `inv86-blocking-skips-the-certificate-verify` fail
+  `inv86-blocking-skips-the-certificate-verify` and
+  `inv86-client-anchor-certificate-half` fail
   `bin/srv_client_auth_test`.
   `inv86-client-auth-asks-a-resumed-client`,
   `inv86-required-server-takes-a-ticket` and

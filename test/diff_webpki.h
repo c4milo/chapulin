@@ -2,17 +2,16 @@
 // TRUST=webpki routines that read no certificate, each against the
 // Lean spec on the same bytes.
 //
-// Times come three ways: a valid random date under the tag its year
-// takes; that date with one field pushed out of range, one digit
-// replaced, or its tag, length or zone byte changed; and raw random
-// bytes. The clock op takes fixed edges, random seconds inside the
-// admitted range, and random whole uint64 values, which both sides
-// clamp. Hostnames and presented names are drawn over the seven-byte
-// alphabet {a, b, A, -, ., *, NUL} at lengths 0..16, the space
-// docs/webpki.md says the differential should cover: every byte is
-// either in the reference-name alphabet on one side of a rule or the
-// one byte a rule exists to refuse. Half the hosts derive from the
-// presented name — case flipped, or one label put under a wildcard —
+// Times come four ways: a valid random date under the tag its year
+// takes; a GeneralizedTime of any year, the shape an anchor's own
+// certificate may carry; either date with one field pushed out of
+// range, one digit replaced, or its tag, length or zone byte changed;
+// and raw random bytes. Each row goes to both date readers. The clock op takes fixed edges, random
+// seconds inside the admitted range, and random whole uint64 values, which both sides clamp.
+// Hostnames and presented names are drawn over the seven-byte alphabet {a, b, A, -, ., *, NUL} at
+// lengths 0..16, the space docs/webpki.md says the differential should cover: every byte is either
+// in the reference-name alphabet on one side of a rule or the one byte a rule exists to refuse.
+// Half the hosts derive from the presented name — case flipped, or one label put under a wildcard —
 // so matches happen often enough to be compared, not only refusals.
 // GeneralName tags are drawn from the nine RFC 5280 admits, the first
 // byte of the high-tag-number form, a constructed dNSName and any byte
@@ -113,21 +112,66 @@ static void webpki_diff_perturb_time(uint8_t *tlv, size_t tlv_len) {
     }
 }
 
+// One Time row under one reader, webpki_read_time or
+// webpki_read_anchor_time, and the spec op of the same name.
+static void diff_webpki_time_row(const uint8_t *tlv, size_t tlv_len, int anchor) {
+    rbuf r;
+    rb_init(&r, tlv, tlv_len);
+    uint64_t packed = 0;
+    const char *op = anchor ? "webpki_anchor_time" : "webpki_time";
+    int ok = anchor ? webpki_read_anchor_time(&r, &packed) : webpki_read_time(&r, &packed);
+    char want[64];
+    if (ok) {
+        (void)snprintf(want, sizeof want, "ok %llu %zu", (unsigned long long)packed,
+                       tlv_len - rb_left(&r));
+    } else {
+        (void)snprintf(want, sizeof want, "ERR %s reject", op);
+    }
+    char tlv_hex[2 * WEBPKI_DIFF_TIME_MAX + 2];
+    (void)hex_encode(tlv_hex, tlv, tlv_len);
+    char cmd[2 * WEBPKI_DIFF_TIME_MAX + 32];
+    (void)snprintf(cmd, sizeof cmd, "%s %s", op, tlv_hex);
+    expect(cmd, want);
+}
+
+// A GeneralizedTime of a random year from 0000 to 9999, the shape an
+// anchor's own certificate may carry (docs/decisions.md 263), with
+// every other field drawn as webpki_diff_valid_time draws it.
+static size_t webpki_diff_any_year_time(uint8_t *tlv) {
+    size_t tlv_len = webpki_diff_valid_time(tlv);
+    if (tlv[0] == 0x17) {
+        memmove(tlv + 4, tlv + 2, 13);
+        tlv[0] = 0x18;
+        tlv[1] = 15;
+        tlv_len = 17;
+    }
+    uint32_t year = (uint32_t)rng_below(10000);
+    webpki_diff_put_pair(tlv + 2, year / 100);
+    webpki_diff_put_pair(tlv + 4, year % 100);
+    return tlv_len;
+}
+
+// One row's bytes: raw random bytes, a valid date, a date of any year
+// as GeneralizedTime, or one of the two perturbed. Returns the length.
+static size_t webpki_diff_time_bytes(int i, uint8_t *tlv) {
+    if (i % 3 == 2) {
+        size_t tlv_len = 13 + rng_below(WEBPKI_DIFF_TIME_MAX - 13 + 1);
+        rng_fill(tlv, tlv_len);
+        tlv[0] = (uint8_t)(rng_below(2) ? 0x17 : 0x18);
+        tlv[1] = (uint8_t)(13 + 2 * rng_below(2));
+        return tlv_len;
+    }
+    size_t tlv_len = i % 5 == 0 ? webpki_diff_any_year_time(tlv) : webpki_diff_valid_time(tlv);
+    if (i % 3 == 1) {
+        webpki_diff_perturb_time(tlv, tlv_len);
+    }
+    return tlv_len;
+}
+
 static void diff_webpki_time(void) {
-    for (int i = 0; i < 600; i++) {
+    for (int i = 0; i < 900; i++) {
         uint8_t tlv[WEBPKI_DIFF_TIME_MAX];
-        size_t tlv_len = 0;
-        if (i % 3 == 2) {
-            tlv_len = 13 + rng_below(WEBPKI_DIFF_TIME_MAX - 13 + 1);
-            rng_fill(tlv, tlv_len);
-            tlv[0] = (uint8_t)(rng_below(2) ? 0x17 : 0x18);
-            tlv[1] = (uint8_t)(13 + 2 * rng_below(2));
-        } else {
-            tlv_len = webpki_diff_valid_time(tlv);
-            if (i % 3 == 1) {
-                webpki_diff_perturb_time(tlv, tlv_len);
-            }
-        }
+        size_t tlv_len = webpki_diff_time_bytes(i, tlv);
         // Trailing bytes on some rows: the reader consumes one TLV.
         size_t extra = rng_below(3);
         if (tlv_len + extra > sizeof tlv) {
@@ -135,21 +179,8 @@ static void diff_webpki_time(void) {
         }
         rng_fill(tlv + tlv_len, extra);
         tlv_len += extra;
-        rbuf r;
-        rb_init(&r, tlv, tlv_len);
-        uint64_t packed = 0;
-        char want[64];
-        if (webpki_read_time(&r, &packed)) {
-            (void)snprintf(want, sizeof want, "ok %llu %zu", (unsigned long long)packed,
-                           tlv_len - rb_left(&r));
-        } else {
-            (void)snprintf(want, sizeof want, "ERR webpki_time reject");
-        }
-        char tlv_hex[2 * WEBPKI_DIFF_TIME_MAX + 2];
-        (void)hex_encode(tlv_hex, tlv, tlv_len);
-        char cmd[2 * WEBPKI_DIFF_TIME_MAX + 32];
-        (void)snprintf(cmd, sizeof cmd, "webpki_time %s", tlv_hex);
-        expect(cmd, want);
+        diff_webpki_time_row(tlv, tlv_len, 0);
+        diff_webpki_time_row(tlv, tlv_len, 1);
     }
 }
 

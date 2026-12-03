@@ -114,10 +114,14 @@ pub fn from_code(comptime E: type, code: c_int) E!void {
     @panic("chapulin: a C call returned a code its header does not name");
 }
 
-/// A root's subject Name and SubjectPublicKeyInfo, each the whole DER TLV (webpki_cfg.h).
+/// A root's subject Name and SubjectPublicKeyInfo, each the whole DER TLV, and its whole DER
+/// certificate or null (webpki_cfg.h). The walk reads a certificate as an issuer's, with its
+/// serial and its signature on itself not judged, and ends a path at the anchor only when the
+/// certificate passes (docs/decisions.md 263).
 pub const TrustAnchor = if (has_webpki) struct {
     name: []const u8,
     spki: []const u8,
+    certificate: ?[]const u8 = null,
 } else @compileError("TrustAnchor needs TRUST=webpki");
 
 /// The caps on the lists a session's values hold. A session type takes them at compile time, as

@@ -136,6 +136,8 @@ static void row_cfg(const webpki_corpus_chain *row, ch_trust_anchor *anchors, ch
         anchors[i].name_len = row->anchors[i].name_len;
         anchors[i].spki = row->anchors[i].spki;
         anchors[i].spki_len = row->anchors[i].spki_len;
+        anchors[i].certificate = row->anchors[i].certificate;
+        anchors[i].certificate_len = row->anchors[i].certificate_len;
     }
     cfg->anchors = anchors;
     cfg->anchor_count = row->anchor_count;
@@ -437,6 +439,7 @@ static void test_list_framing(void) {
     CHECK(walk(aws, list, list_len, &leaf, &alert) == CH_OK);
 }
 
+#include "webpki_chain_anchor.h"
 #include "webpki_chain_path.h"
 
 int main(void) {
@@ -454,6 +457,9 @@ int main(void) {
     test_path_outputs();
     test_anchor_index();
     test_kept_path();
+    test_anchor_certificate_names();
+    test_anchor_fields_not_judged();
+    test_anchor_order();
     if (failures == 0) {
         (void)printf("webpki_chain: all tests passed\n");
     }

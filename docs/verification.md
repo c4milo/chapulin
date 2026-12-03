@@ -4784,6 +4784,10 @@ harness proves.
     reader state, any position and either err value included. A success
     leaves err clear, consumes exactly one Time TLV (15 or 17 bytes),
     and yields a packed date inside [19500101000000, 99991231235959];
+  - the reader of an anchor's dates, `webpki_read_anchor_time`, the same
+    way. It takes a GeneralizedTime of any year (docs/decisions.md 263),
+    so its packed date lies inside [101000000, 99991231235959], from
+    0000-01-01T00:00:00Z;
   - the clock packer stays safe over every uint64, its clamp at
     9999-12-31T23:59:59Z included, and yields a value inside the same
     range.
@@ -4904,6 +4908,27 @@ harness proves.
   `webpki_ext_walk`'s bound, the only bound it is proven at; see
   [The extension walk over a full-size extensions field](#the-extension-walk-over-a-full-size-extensions-field).
 
+#### webpki_cert_anchor
+
+- **Harness:** `webpki_cert_anchor` (fast)
+- **Proves:** `webpki_parse_anchor_certificate`, the parse of an
+  anchor's own certificate (docs/decisions.md 263), over the same bytes,
+  arms and stubs as [webpki_cert](#webpki_cert), whose file it includes:
+  - the contract of `webpki_cert`, with sigalg `WEBPKI_SIG_NOT_READ`;
+  - it calls neither `webpki_read_sigalg` nor `webpki_read_time`, whose
+    stubs assert that, and reads each date through the stub of
+    `webpki_read_anchor_time`;
+  - it frames the serial, the TBS signature field and the outer
+    signatureAlgorithm, and compares neither signature field, so it calls
+    `ct_memeq` on the version alone.
+
+  One formula over both parses passed the runner's memory cap, so each
+  parse has its own line.
+- **Bound:** as [webpki_cert](#webpki_cert).
+- **Not proved:** as [webpki_cert](#webpki_cert), and that the stub of
+  `webpki_read_anchor_time` is the reader; [webpki_time](#webpki_time)
+  proves the reader.
+
 #### webpki_crl
 
 - **Harness:** `webpki_crl` (fast)
@@ -4988,10 +5013,15 @@ harness proves.
 
 - **Harness:** `webpki_chain` (fast)
 - **Proves:** `webpki_verify_chain` over any CertificateEntry list and
-  any anchor array, with the six calls it makes
-  (`webpki_parse_certificate`, `webpki_read_spki`, `webpki_verify`,
-  `webpki_match_san`, `webpki_pack_seconds`, `ct_memeq`) stubbed to the
-  contracts their own harnesses prove:
+  any anchor array, with the seven calls it makes
+  (`webpki_parse_certificate`, `webpki_parse_anchor_certificate`,
+  `webpki_read_spki`, `webpki_verify`, `webpki_match_san`,
+  `webpki_pack_seconds`, `ct_memeq`) stubbed to the contracts their own
+  harnesses prove:
+  - each anchor carries no certificate or one of 1 to 8 B. The walk reads
+    an anchor's certificate through the anchor parse alone, under the
+    issuer arm and after the leaf, and every entry of the list through
+    `webpki_parse_certificate` alone;
   - it returns `CH_OK`, `CH_EPROTO` or `CH_EAUTH`;
   - a refusal names one of the five alerts `webpki.h`'s table lists;
   - a success keeps the caller's alert and copies out a leaf key of at

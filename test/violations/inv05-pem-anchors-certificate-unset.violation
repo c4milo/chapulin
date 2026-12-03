@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/pem_files.c
+catches: pem_files_test
+reason: the bundle call leaves each anchor's certificate unset, so a
+  program that reads its roots from a file gets no check of a root's own
+  certificate. test_bundle_file objects.
+
+--- old
+        a->certificate = cert;
+        a->certificate_len = cert_len;
+--- new
+        a->certificate = NULL;
+        a->certificate_len = 0;

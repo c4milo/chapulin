@@ -1832,6 +1832,16 @@ launch fast:4 full webpki_san 17 "fill_nondet.0:1025,webpki_match_san.0:17" -DCH
 # 1253, 167 s, 0.70 GB), so a certificate at the cap reaches the tail.
 # The tier's default weight covers that peak.
 launch fast full webpki_cert 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# webpki_cert_anchor: the same harness over webpki_parse_anchor_certificate,
+# the parse of an anchor's own certificate (docs/decisions.md 263), whose
+# serialNumber and signature fields are framed and not judged and whose
+# dates webpki_read_anchor_time reads. One formula over both parses
+# failed at the runner's memory cap beside another proof, so each parse
+# has its own line, and webpki_cert's measurements above stand. Under
+# run.sh (PROVE_ONLY=webpki_cert_anchor PROVE_NO_CACHE=1 /usr/bin/time -v)
+# it took 286 s and 108 MB at a load average of 4 to 6 on x86-64 Linux.
+# The tier's default weight covers that peak.
+launch fast full webpki_cert_anchor 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # webpki_cert_key proves webpki_read_certificate_key, the reader a leaf
 # pinned with no anchor goes through, over the same stubs, with x509_skip
 # real for the fields it frames after the key, and over a certificate of
@@ -1903,7 +1913,7 @@ launch slow:5 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # GB; and an assert of 0 at the CH_OK tail fails that one assert (1 of
 # 1177, 110 s, 4.4 GB). fast:8 stays, whose 12 GB cap is 2.7 times the
 # highest of those peaks.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_verifies.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
@@ -1916,7 +1926,7 @@ launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,a
 # webpki_client_chain fails that one assert, so the tail is reached. The
 # three lines of webpki_ext proved 1219, 1190 and 1171 properties there,
 # the last in 1799 s.
-launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_verifies.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
 # CH_WEBPKI_SPKI_MAX, so both sides of the entry cap and of the exact fill

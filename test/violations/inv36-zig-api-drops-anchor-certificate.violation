@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: the Zig API gives ch_cfg no anchor certificate, so a Zig program's
+  anchors are a Name and a key alone and the walk reads none of the
+  certificates the program named. The Client values test objects.
+
+--- old
+    const certificate: ?[*]const u8 = if (anchor.certificate) |cert| cert.ptr else null;
+--- new
+    const certificate: ?[*]const u8 = null;

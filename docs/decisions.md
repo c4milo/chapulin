@@ -22049,12 +22049,54 @@ does nothing more.
       with the spec on all four arms. Five harnesses assert the two issuer arms: webpki_ext,
       webpki_cert, webpki_chain, webpki_client_chain and webpki_crl_check. INV-5 holds the
       rule with 5 mutants, and INV-88 with 1.
-    - **An anchor that carries its certificate.** Ruled, not built yet. `ch_trust_anchor`
-      may carry its certificate's DER. The walk then checks it as an issuer, at steps 6c and
-      6d: its dates, cA, keyCertSign, pathLenConstraint and purpose. It refuses one with
-      nameConstraints, which chapulin does not process. An anchor of a name and a key alone
-      works as today. For an anchor that carries a certificate, this amends docs/webpki.md's
-      rule that an anchor's dates are not read.
+    - **An anchor that carries its certificate.** Built second. `ch_trust_anchor` gains
+      `certificate` and `certificate_len`, NULL and 0 for an anchor of a Name and a key
+      alone, which works as before. Init refuses a pointer and a length that disagree.
+      `ch_anchors_from_pem` points each anchor at its certificate. The walk checks the
+      certificate as an issuer, at steps 6c and 6d: its dates, cA, keyCertSign,
+      pathLenConstraint and purpose. Its subject and its key must equal the anchor's, or the
+      anchor refuses the path with unknown_ca. For an anchor that carries a certificate, this
+      amends docs/webpki.md's rule that an anchor's dates are not read.
+    - **The order of the anchors.** The walk tries each anchor whose Name matches and whose
+      key verifies, in array order, as before. The first one that admits the path ends it.
+      When every one refuses, the walk ends with the first refusal and its alert. So an
+      expired copy of a root before its renewed copy, under one Name and key, refuses no
+      chain.
+    - **nameConstraints, critical or not.** The ruling refused an anchor with
+      nameConstraints. The walk now refuses the extension on every issuer, critical or not.
+      Before, it took the non-critical form and applied nothing, so the CA could certify
+      names outside its constraint. RFC 5280 §4.2.1.10 requires the extension to be
+      critical, so a conforming CA loses nothing.
+    - **What the anchor parse does not judge.** The walk never verifies a root's signature
+      on itself, and it rests no trust on its serial. So `webpki_parse_anchor_certificate`
+      frames the serialNumber, the TBS signature field and the outer signatureAlgorithm as
+      one TLV each, and does not compare the two signature fields. It reads a date as a
+      GeneralizedTime of any year or as a UTCTime. Ubuntu 24.04's `ca-certificates`
+      20260816 bundle holds 120 roots. The parse of a chain entry refuses 15 of them, and 13
+      of those are roots the walk can reach: SHA-1 and SHA-512 roots, roots of serial 0, and
+      Certum Trusted Network CA 2, whose dates before 2050 are GeneralizedTime. The anchor
+      parse refuses 2: NetLock Arany, whose RSA exponent is 43147, and e-Szigno TLS Root CA
+      2023, whose key is P-521. The walk verifies no signature under either key, so it never
+      parses either certificate.
+    - **The ticket binding.** `webpki_ticket_config_hash` adds each anchor's
+      certificate_len and certificate after its key. A ticket then resumes only under the
+      anchors' certificates it was issued under.
+    - **The OpenSSL API's store.** It kept one anchor for each Name and key. A renewed root
+      then stayed out behind its expired copy, and every chain under it failed as expired,
+      where OpenSSL verifies it. The store now keeps one anchor for each Name, key and
+      certificate.
+    - **The corpus.** Nine rows join. The walk accepts anchor_certificate and
+      anchor_renewed. It refuses anchor_expired, anchor_not_ca, anchor_no_cert_sign,
+      anchor_eku_client_only, anchor_path_len_exceeded, anchor_name_constraints and
+      satisfied_name_constraints, whose intermediate's nameConstraints is not critical and
+      admits the leaf. OpenSSL agrees on 33 of the 44 chains, and it accepts the two rows
+      of nameConstraints, which it applies.
+    - **The checks.** `Spec.WebpkiTime`'s `readAnchorTime`, `Spec.WebpkiCert`'s
+      `parseAnchorCertificate?` and `Spec.Webpki`'s `anchorRefusal?` state the rules. `make
+      diff-webpki` compares the C with them on each anchor certificate of the corpus, on four
+      rewrites of each, and on cuts and changed bytes. A new harness, webpki_cert_anchor,
+      proves the anchor parse, and webpki_time proves both date readers. INV-5, INV-14,
+      INV-36, INV-82 and INV-86 hold the rules with 19 mutants.
     - **Key identifiers.** Ruled, not built yet. A new call of `X509_FIELDS=on` gives a
       certificate's subjectKeyIdentifier and the keyIdentifier of its
       authorityKeyIdentifier. Without `X509_V_FLAG_PARTIAL_CHAIN`, the OpenSSL API then

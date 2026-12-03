@@ -16,6 +16,7 @@
 #include "x509_der.h"
 
 // DER tags this file reads.
+#define TAG_INTEGER 0x02
 #define TAG_BIT_STRING 0x03
 #define TAG_SEQUENCE 0x30
 #define TAG_EXTENSIONS 0xa3        // [3] EXPLICIT Extensions
@@ -76,8 +77,9 @@ static int read_spki_tlv(rbuf *t, webpki_cert *out) {
 
 // Validity ::= SEQUENCE { notBefore Time, notAfter Time }, filling its
 // length exactly, with notBefore no later than notAfter. Whether the
-// caller's clock falls inside is the walk's check.
-static int read_validity(rbuf *t, webpki_cert *out) {
+// caller's clock falls inside is the walk's check. An anchor's dates
+// are read by webpki_read_anchor_time.
+static int read_validity(rbuf *t, int anchor, webpki_cert *out) {
     size_t validity_len = 0;
     if (!x509_read_header(t, TAG_SEQUENCE, &validity_len)) {
         return 0;
@@ -88,18 +90,37 @@ static int read_validity(rbuf *t, webpki_cert *out) {
     }
     rbuf v;
     rb_init(&v, validity, validity_len);
-    if (!webpki_read_time(&v, &out->not_before) || !webpki_read_time(&v, &out->not_after)) {
+    int (*read_time)(rbuf *, uint64_t *) = anchor ? webpki_read_anchor_time : webpki_read_time;
+    if (!read_time(&v, &out->not_before) || !read_time(&v, &out->not_after)) {
         return 0;
     }
     return !v.err && rb_left(&v) == 0 && out->not_before <= out->not_after;
 }
 
-// The TBSCertificate fields through the subject: version, serialNumber,
-// signature, issuer, validity, subject. Leaves the signature
-// AlgorithmIdentifier's bytes in *sigalg_tlv for the outer compare.
-static int read_tbs_names(rbuf *t, webpki_cert *out, const uint8_t **sigalg_tlv,
-                          size_t *sigalg_tlv_len, uint8_t *alert) {
-    if (!x509_read_exact(t, version_v3, sizeof version_v3) || !x509_read_serial(t)) {
+// An anchor's serialNumber and signature fields: each one TLV, framed
+// and not judged (webpki_parse_anchor_certificate).
+static int read_anchor_serial_sigalg(rbuf *t, uint8_t *sigalg) {
+    if (!x509_skip(t, TAG_INTEGER) || !x509_skip(t, TAG_SEQUENCE)) {
+        return 0;
+    }
+    *sigalg = WEBPKI_SIG_NOT_READ;
+    return 1;
+}
+
+// version, serialNumber and signature: serialNumber under
+// x509_read_serial and signature under webpki_read_sigalg, or for an
+// anchor both framed alone. Leaves the signature AlgorithmIdentifier's
+// bytes in *sigalg_tlv for the outer compare, or for an anchor leaves
+// *sigalg_tlv NULL.
+static int read_tbs_head(rbuf *t, int anchor, webpki_cert *out, const uint8_t **sigalg_tlv,
+                         size_t *sigalg_tlv_len, uint8_t *alert) {
+    if (!x509_read_exact(t, version_v3, sizeof version_v3)) {
+        return CH_EPROTO;
+    }
+    if (anchor) {
+        return read_anchor_serial_sigalg(t, &out->sigalg) ? CH_OK : CH_EPROTO;
+    }
+    if (!x509_read_serial(t)) {
         return CH_EPROTO;
     }
     if (!read_sigalg_tlv(t, &out->sigalg, sigalg_tlv, sigalg_tlv_len)) {
@@ -109,7 +130,18 @@ static int read_tbs_names(rbuf *t, webpki_cert *out, const uint8_t **sigalg_tlv,
         *alert = ALERT_UNSUPPORTED_CERTIFICATE;
         return CH_EPROTO;
     }
-    if (!read_name(t, &out->issuer, &out->issuer_len) || !read_validity(t, out) ||
+    return CH_OK;
+}
+
+// The TBSCertificate fields through the subject: read_tbs_head's, then
+// issuer, validity and subject.
+static int read_tbs_names(rbuf *t, int anchor, webpki_cert *out, const uint8_t **sigalg_tlv,
+                          size_t *sigalg_tlv_len, uint8_t *alert) {
+    int rc = read_tbs_head(t, anchor, out, sigalg_tlv, sigalg_tlv_len, alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    if (!read_name(t, &out->issuer, &out->issuer_len) || !read_validity(t, anchor, out) ||
         !read_name(t, &out->subject, &out->subject_len)) {
         return CH_EPROTO;
     }
@@ -126,9 +158,9 @@ static int unique_id_follows(const rbuf *t) {
 
 // The TBSCertificate fields through subjectPublicKeyInfo: the ones
 // read_tbs_names reads, then the key.
-static int read_tbs_key(rbuf *t, webpki_cert *out, const uint8_t **sigalg_tlv,
+static int read_tbs_key(rbuf *t, int anchor, webpki_cert *out, const uint8_t **sigalg_tlv,
                         size_t *sigalg_tlv_len, uint8_t *alert) {
-    int rc = read_tbs_names(t, out, sigalg_tlv, sigalg_tlv_len, alert);
+    int rc = read_tbs_names(t, anchor, out, sigalg_tlv, sigalg_tlv_len, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -143,11 +175,11 @@ static int read_tbs_key(rbuf *t, webpki_cert *out, const uint8_t **sigalg_tlv,
 }
 
 // The TBSCertificate body, first byte to last, exact-fill.
-static int read_tbs(const uint8_t *tbs, size_t tbs_len, int arm, webpki_cert *out,
+static int read_tbs(const uint8_t *tbs, size_t tbs_len, int arm, int anchor, webpki_cert *out,
                     const uint8_t **sigalg_tlv, size_t *sigalg_tlv_len, uint8_t *alert) {
     rbuf t;
     rb_init(&t, tbs, tbs_len);
-    int rc = read_tbs_key(&t, out, sigalg_tlv, sigalg_tlv_len, alert);
+    int rc = read_tbs_key(&t, anchor, out, sigalg_tlv, sigalg_tlv_len, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -207,7 +239,7 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
     rb_init(&t, out->tbs, out->tbs_len);
     const uint8_t *sigalg_tlv = NULL;
     size_t sigalg_tlv_len = 0;
-    int rc = read_tbs_key(&t, out, &sigalg_tlv, &sigalg_tlv_len, alert);
+    int rc = read_tbs_key(&t, 0, out, &sigalg_tlv, &sigalg_tlv_len, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -225,23 +257,33 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
     return CH_OK;
 }
 
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
-                             uint8_t *alert) {
+// The outer signatureAlgorithm. RFC 5280 §4.1.1.2: it MUST equal the TBS
+// signature field, whose bytes are tlv. An anchor's is framed alone: the
+// walk never verifies an anchor's signature on itself, and the field
+// belongs to that signature (webpki_parse_anchor_certificate).
+static int read_outer_sigalg(rbuf *r, int anchor, const uint8_t *tlv, size_t tlv_len) {
+    return anchor ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);
+}
+
+// webpki_parse_certificate and webpki_parse_anchor_certificate: the
+// whole certificate, with anchor naming which one reads it.
+static int parse_certificate(const uint8_t *cert, size_t cert_len, int arm, int anchor,
+                             webpki_cert *out, uint8_t *alert) {
     rbuf r;
     if (!read_certificate_head(cert, cert_len, CH_WEBPKI_CERT_MAX, &r, out)) {
         return CH_EPROTO;
     }
     const uint8_t *sigalg_tlv = NULL;
     size_t sigalg_tlv_len = 0;
-    int rc = read_tbs(out->tbs, out->tbs_len, arm, out, &sigalg_tlv, &sigalg_tlv_len, alert);
+    int rc =
+        read_tbs(out->tbs, out->tbs_len, arm, anchor, out, &sigalg_tlv, &sigalg_tlv_len, alert);
     if (rc != CH_OK) {
         return rc;
     }
-    if (!x509_read_exact(&r, sigalg_tlv, sigalg_tlv_len)) {
-        // RFC 5280 §4.1.1.2: signatureAlgorithm MUST equal the TBS
-        // signature field. A byte compare answers one verdict for a
-        // different algorithm and for a malformed or missing field
-        // (webpki.h's alert exception).
+    if (!read_outer_sigalg(&r, anchor, sigalg_tlv, sigalg_tlv_len)) {
+        // A byte compare answers one verdict for a different algorithm
+        // and for a malformed or missing field (webpki.h's alert
+        // exception).
         *alert = ALERT_UNSUPPORTED_CERTIFICATE;
         return CH_EPROTO;
     }
@@ -252,4 +294,14 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
         return CH_EPROTO;
     }
     return CH_OK;
+}
+
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
+                             uint8_t *alert) {
+    return parse_certificate(cert, cert_len, arm, 0, out, alert);
+}
+
+int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
+                                    uint8_t *alert) {
+    return parse_certificate(cert, cert_len, arm, 1, out, alert);
 }

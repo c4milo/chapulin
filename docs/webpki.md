@@ -206,10 +206,16 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
 4. Check the leaf's validity against `now_seconds`.
 5. Match the hostname against the leaf's subjectAltName `dNSName` entries.
 6. Then, for the certificate in hand at each depth:
-   a. **Consult the anchors first.** For every anchor whose subject Name
-      equals this certificate's issuer Name, byte for byte, verify this
-      certificate's signature under that anchor's public key. On the first
-      that verifies, the path is complete: stop, and read no further entry.
+   a. **Consult the anchors first.** Take each anchor whose subject Name
+      equals this certificate's issuer Name, byte for byte, in array
+      order, and verify this certificate's signature under its public key.
+      Pass over an anchor whose key does not verify it. An anchor with no
+      certificate then completes the path. An anchor that carries its
+      certificate completes it only when that certificate passes the
+      issuer checks (see "Trust anchors"). On the first anchor that
+      completes the path, stop, and read no further entry. When anchors
+      verified the signature and every one refused the path, fail with the
+      first refusal and its alert, and read no further entry.
    b. Otherwise read the next entry as the issuer. If there is none, fail.
    c. Check the issuer's profile: `basicConstraints` critical and asserting
       CA, `keyUsage` asserting `keyCertSign`, a `pathLenConstraint` that
@@ -256,9 +262,11 @@ rows `issuer_not_after_boundary` and `issuer_not_before_boundary` sit on an
 intermediate's two boundaries with the leaf valid throughout, and
 `issuer_expired` and `issuer_not_yet_valid` are one second past each.
 
-The anchor's own dates are not read. An anchor is trusted because the caller
-configured it, not because it carries a date, and a caller who ships an
-expired root has a provisioning problem the client cannot see.
+An anchor of a Name and a key alone has no dates, so none is read. An anchor
+that carries its certificate has the certificate's dates, and step 6a reads
+them under the same rule (`docs/decisions.md` 263). `ch_anchors_from_pem`
+keeps each root's certificate, so an expired root in a bundle completes no
+path. The corpus row `anchor_expired` holds that case.
 
 Dates are compared as a packed field-wise number rather than as a count of
 seconds, so no comparison needs a division. `docs/proofs.md` records what a
@@ -332,8 +340,11 @@ The caller supplies an A-label. A hostname with non-ASCII bytes fails
 `ch_cfg.anchors` points at `ch_cfg.anchor_count` entries of
 `ch_trust_anchor`. Each entry is a subject Name as its DER `Name` TLV
 (`name`, `name_len`), and a public key as its DER `SubjectPublicKeyInfo`
-(`spki`, `spki_len`). The caller embeds the roots it wants; nothing is
-bundled, nothing is fetched, and the array is the whole trust boundary.
+(`spki`, `spki_len`). An entry may also carry the root's whole DER
+certificate (`certificate`, `certificate_len`), which the walk then
+checks as it checks an issuer (see "An anchor's own certificate"). The
+caller embeds the roots it wants; nothing is bundled, nothing is fetched,
+and the array is the whole trust boundary.
 
 The rest of the configuration is the hostname and the clock:
 
@@ -347,8 +358,9 @@ The rest of the configuration is the hostname and the clock:
 `ch_connect` returns `CH_EINVAL` before it sends a byte when:
 
 - `anchor_count` is 0, or any entry has a NULL or empty `name` or
-  `spki`. Pins that stand alone are the exception (see "Raw public keys
-  and SPKI pins"). No cap bounds the count;
+  `spki`, or a `certificate` and a `certificate_len` that disagree about
+  whether a certificate is set. Pins that stand alone are the exception
+  (see "Raw public keys and SPKI pins"). No cap bounds the count;
 - the hostname fails `webpki_hostname_ok`, or is unset beside anchors;
 - `now_seconds` is NULL beside anchors, or it answers 0;
 - `spki_pin_count` is over `CH_SPKI_PIN_MAX`, or a pin list and its count
@@ -399,8 +411,8 @@ checks in a step. A walk has `CH_WEBPKI_CHAIN_MAX` steps, and its last
 step checks no next entry, so a walk runs 3(k + 1) - 1 checks at most.
 In Homebrew's bundle of 192 roots, two roots share one Name, so k is 2.
 
-A client that takes tickets, with `on_ticket` set, also hashes the Name
-and the key of every anchor at init. The hash goes into
+A client that takes tickets, with `on_ticket` set, also hashes the Name,
+the key and the certificate of every anchor at init. The hash goes into
 `ch_tls.ticket_config_hash` and binds a ticket to the configuration
 (`webpki_ticket.h`). A connect that presents a ticket hashes them to
 check its binding. So a connect that presents a ticket and takes tickets
@@ -447,13 +459,58 @@ boundary, whatever follows them.
 
 The caller gives two rooms and their sizes: a DER room of `der_len`
 bytes and an array of `anchor_max` entries. The call writes each
-certificate's DER into the room and points `name` and `spki` into it. It
+certificate's DER into the room and points `name`, `spki` and
+`certificate` into it. It
 refuses a bundle that does not fit either room, and it does not cut the
 bundle short. A room of `pem_len / 4 * 3` bytes holds the DER of any
 bundle. It reads each certificate's outer fields as far as its key and
 judges nothing else: no signature, date, extension or key algorithm.
 Homebrew's `ca-certificates` bundle of 192 roots decodes whole, and so
 does `/etc/ssl/cert.pem` on macOS, 128 roots under LibreSSL's text lines.
+
+### An anchor's own certificate
+
+An anchor that carries its certificate ends a path only when the
+certificate passes the checks the walk makes of an issuer at steps 6c and
+6d (`docs/decisions.md` 263):
+
+- its dates cover `now_seconds`, or the walk sends `certificate_expired`;
+- `basicConstraints` is critical and asserts CA, `keyUsage` asserts
+  `keyCertSign`, and no unrecognized critical extension appears;
+- its `pathLenConstraint` admits the CA certificates below it, or the walk
+  sends `unsupported_certificate`;
+- its `extendedKeyUsage`, when present, lists the chain's purpose;
+- its subject and its `SubjectPublicKeyInfo` equal the anchor's `name`
+  and `spki` byte for byte, or the walk sends `unknown_ca`.
+
+The walk never verifies the root's signature on itself, and it rests no
+trust on the root's serial number. So the parse of an anchor's
+certificate, `webpki_parse_anchor_certificate`, does not judge four
+fields that the parse of a chain entry judges:
+
+- the serialNumber, which it frames as one INTEGER;
+- the TBS signature field, which it frames as one SEQUENCE;
+- the outer signatureAlgorithm, which it frames as one SEQUENCE and does
+  not compare with the TBS field;
+- the encoding of the dates: it takes a GeneralizedTime of any year,
+  where RFC 5280 §4.1.2.5 asks for UTCTime through 2049.
+
+The signature must still be a BIT STRING of at least one byte, and every
+field must frame whole.
+
+Ubuntu 24.04's `ca-certificates` 20260816 bundle holds 120 roots. The
+parse of a chain entry refuses 15 of them. 13 of those are roots the walk
+can reach: roots that sign themselves under SHA-1 or SHA-512, roots of
+serial 0, and Certum Trusted Network CA 2, whose dates before 2050 are
+GeneralizedTime. The anchor parse refuses 2. NetLock Arany's RSA key has
+the exponent 43147, and e-Szigno TLS Root CA 2023's key is P-521. The walk
+cannot verify a signature under either key (see "Algorithms"), so it never
+parses either certificate.
+
+An expired copy of a root and its renewed copy may carry one Name and one
+key. The walk tries both, in array order, so the renewed copy ends the
+path whichever comes first. The OpenSSL API keeps both copies in its
+store (`docs/openssl.md`).
 
 ## Application protocols (ALPN)
 
@@ -533,8 +590,9 @@ received it, and refuses to present it under any other.
   (`docs/decisions.md` 132).
 - **What the binding covers.** `webpki_ticket_config_hash` hashes the
   hostname with its ASCII capitals in lower case, then every anchor's
-  `name` and `spki` in array order, then the SPKI pins, each field
-  prefixed by its length.
+  `name`, `spki` and `certificate` in array order, then the SPKI pins,
+  each field prefixed by its length. An anchor with no certificate adds
+  the length 0 and no bytes.
   The binding is HMAC-SHA256 keyed by the ticket's PSK over the label
   `chapulin webpki ticket` and that hash. `webpki_ticket.h` states the
   bytes, and `test/webpki_resume_cases.h` checks them against a value
@@ -987,14 +1045,15 @@ Read this list as part of the profile, not as a list of future work.
   unknown-critical rule rather than by a rule of its own.
 - **No name constraints, and no policy extensions.** The walk does not
   apply `nameConstraints`, so it refuses a certificate that carries one,
-  critical or not. A constraint the walk skipped would let a constrained
-  sub-CA issue for every name, and the CA/Browser Forum lets such a sub-CA
-  mark the extension non-critical. `policyConstraints`, `inhibitAnyPolicy`
-  and `policyMappings` are refused when critical, because RFC 5280 requires
-  refusing a critical extension a client cannot honour, and skipped when
-  not, because the walk requires no policy. This is a real interop limit
-  rather than a bug: this mode cannot verify a chain under a
-  technically constrained sub-CA.
+  critical or not, in an intermediate and in an anchor's certificate
+  (`docs/decisions.md` 263). A constraint the walk skipped would let a
+  constrained sub-CA issue for every name, and the CA/Browser Forum lets
+  such a sub-CA mark the extension non-critical. `policyConstraints`,
+  `inhibitAnyPolicy` and `policyMappings` are refused when critical,
+  because RFC 5280 requires refusing a critical extension a client cannot
+  honour, and skipped when not, because the walk requires no policy. This
+  is a real interop limit rather than a bug: this mode cannot verify a
+  chain under a technically constrained sub-CA.
 - **A resumed connection checks no certificate.** It authenticates the
   server by the ticket's PSK. The chain, the clock and the hostname were
   checked by the full handshake that issued the ticket, and the binding
@@ -1023,10 +1082,13 @@ Read this list as part of the profile, not as a list of future work.
 
 `test/gen_webpki_corpus.py` runs every corpus chain through `openssl verify
 -purpose sslserver -verify_hostname` as an oracle, and fails unless the
-disagreements are exactly the nine it expects. openssl agrees on 24 of 33
-corpus chains. Seven of the nine disagreements are rows where this mode refuses what
-openssl accepts. Six of them are the table below: each is a rule that would
-otherwise rot unnoticed, so each carries a `test/violations/` mutant.
+disagreements are exactly the eleven it expects. openssl agrees on 33 of 44
+corpus chains. Nine of the eleven disagreements are rows where this mode
+refuses what openssl accepts. Eight of them are the table below, whose
+`nameConstraints` row covers three corpus rows: `critical_name_constraints`,
+`satisfied_name_constraints` and `anchor_name_constraints`. Each is a rule
+that would otherwise rot unnoticed, so each carries a `test/violations/`
+mutant.
 
 | case | openssl | this mode | why |
 | --- | --- | --- | --- |
@@ -1034,10 +1096,10 @@ otherwise rot unnoticed, so each carries a `test/violations/` mutant.
 | `keyUsage` without `digitalSignature` | accepts | refuses | openssl admits `keyEncipherment` for `sslserver`; TLS 1.3 has no RSA key transport |
 | SHA-1 signature | accepts | refuses | web PKI retired SHA-1 in 2017 |
 | RSA-1024 leaf | accepts | refuses | below the modulus floor |
-| critical `nameConstraints` | accepts | refuses | openssl implements them; this mode does not, and RFC 5280 requires refusing what it cannot honour |
+| `nameConstraints`, critical or not, in an intermediate or an anchor's certificate | accepts | refuses | openssl implements them; this mode does not, and a constraint it does not apply would widen the CA's authority |
 | leaf over `CH_WEBPKI_CERT_MAX` | accepts | refuses | the walk caps each certificate at 3072 bytes; SPKI pins alone take it (`docs/decisions.md` 65) |
 
-The seventh is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
+The ninth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
 this mode refuses and openssl, under `-purpose sslserver`, does not read. The
 rows where openssl refuses what this mode accepts are `not_after_boundary`
 and `issuer_not_after_boundary`: at `now_seconds` equal to a certificate's
@@ -1124,11 +1186,12 @@ What is proved, what is tested, and at what bounds. The rule
   chains the walk accepts, and `spec/lean/Spec/Webpki.lean` states that
   property instead.
 - **Fixtures.** Two corpora, doing different jobs. The captured chains above
-  carry real extension bulk and test the bounds. A generated corpus of 35
-  chains — 12 positive (the four shapes above, a P-384 leaf, one wildcard
+  carry real extension bulk and test the bounds. A generated corpus of 44
+  chains — 14 positive (the four shapes above, a P-384 leaf, one wildcard
   match, the two leaf validity boundaries, the two issuer validity boundaries,
-  a re-keyed intermediate and an intermediate restricted to the server
-  purpose), 23 negative taking one rule each — is
+  a re-keyed intermediate, an intermediate restricted to the server
+  purpose, an anchor that carries its certificate and a root renewed under
+  one Name and key), 30 negative taking one rule each — is
   small, offline and deterministic, and tests the logic. `test/gen_webpki_corpus.py` renders
   both into exact RFC 9846 §4.5.1 `Certificate` message bytes, so a test feeds
   the parser what the wire would. `test/webpki_auth_vectors.h` adds a

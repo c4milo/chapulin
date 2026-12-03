@@ -1,0 +1,16 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: the first anchor whose certificate refuses the path ends the walk,
+  so an expired copy of a root before its renewed copy refuses every chain
+  under it. test_anchor_order and the anchor_renewed row object.
+
+--- old
+        if (*refused == CH_OK) {
+            *refused = rc;
+            refused_alert = anchor_alert;
+        }
+--- new
+        *refused = rc;
+        *alert = anchor_alert;
+        return 0;

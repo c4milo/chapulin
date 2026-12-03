@@ -416,6 +416,10 @@ int ch_anchors_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t
                                        &a->spki_len)) {
             return CH_EINVAL;
         }
+        // The walk checks the root's own certificate as an issuer
+        // (docs/decisions.md 263).
+        a->certificate = cert;
+        a->certificate_len = cert_len;
         count++;
     }
     if (count == 0) {

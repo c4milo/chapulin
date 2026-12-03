@@ -9,6 +9,6 @@ reason: the reader a leaf pinned without anchors goes through parses the
   harness asserts the extensions reader never runs.
 
 --- old
-    int rc = read_tbs_key(&t, out, &sigalg_tlv, &sigalg_tlv_len, alert);
+    int rc = read_tbs_key(&t, 0, out, &sigalg_tlv, &sigalg_tlv_len, alert);
 --- new
-    int rc = read_tbs(out->tbs, out->tbs_len, 0, out, &sigalg_tlv, &sigalg_tlv_len, alert);
+    int rc = read_tbs(out->tbs, out->tbs_len, 0, 0, out, &sigalg_tlv, &sigalg_tlv_len, alert);

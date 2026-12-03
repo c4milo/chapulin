@@ -48,8 +48,9 @@ static ch_trust_anchor r2_anchors[1];
 // as the caller set it.
 static void r2_trust(ch_cfg *cfg, const webpki_corpus_anchor *root_anchor, const char *hostname) {
     const webpki_corpus_chain *row = r2_row();
-    r2_anchors[0] = (ch_trust_anchor){root_anchor->name, root_anchor->name_len, root_anchor->spki,
-                                      root_anchor->spki_len};
+    r2_anchors[0] = (ch_trust_anchor){root_anchor->name,        root_anchor->name_len,
+                                      root_anchor->spki,        root_anchor->spki_len,
+                                      root_anchor->certificate, root_anchor->certificate_len};
     cfg->anchors = r2_anchors;
     cfg->anchor_count = 1;
     cfg->hostname = (const uint8_t *)hostname;

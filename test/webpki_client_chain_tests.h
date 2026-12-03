@@ -27,12 +27,12 @@
 
 // The rows the client walk accepts and the server walk refuses, by the
 // rule each row breaks: the three hostname rules, the missing
-// subjectAltName, and id-kp-serverAuth missing from the leaf or from the
-// intermediate.
+// subjectAltName, and id-kp-serverAuth missing from the leaf, from the
+// intermediate or from the anchor's own certificate.
 static const char *const chain_server_only_rules[] = {
-    "hostname_mismatch",         "wildcard_two_labels", "wildcard_public_suffix",
-    "no_subject_alt_name",       "no_server_auth_eku",  "issuer_eku_client_only",
-    "issuer_no_server_auth_eku",
+    "hostname_mismatch",         "wildcard_two_labels",    "wildcard_public_suffix",
+    "no_subject_alt_name",       "no_server_auth_eku",     "issuer_eku_client_only",
+    "issuer_no_server_auth_eku", "anchor_eku_client_only",
 };
 
 // The row the server walk accepts and the client walk refuses: its
@@ -73,6 +73,8 @@ static size_t chain_row_anchors(const webpki_corpus_chain *row, ch_trust_anchor 
         anchors[i].name_len = row->anchors[i].name_len;
         anchors[i].spki = row->anchors[i].spki;
         anchors[i].spki_len = row->anchors[i].spki_len;
+        anchors[i].certificate = row->anchors[i].certificate;
+        anchors[i].certificate_len = row->anchors[i].certificate_len;
     }
     return row->anchor_count;
 }
@@ -191,9 +193,9 @@ static void test_client_chain_corpus(void) {
     for (size_t i = 0; i < rows; i++) {
         accepted += (size_t)chain_check_row(&webpki_corpus_chains[i]);
     }
-    // The 12 rows the server walk accepts but issuer_eku_server_only, and
-    // the 7 it refuses for a rule the client walk does not read.
-    CHECK(rows == 35 && accepted == 18);
+    // The 14 rows the server walk accepts but issuer_eku_server_only, and
+    // the 8 it refuses for a rule the client walk does not read.
+    CHECK(rows == 44 && accepted == 21);
 }
 
 static const webpki_corpus_chain *chain_row_named(const char *name) {

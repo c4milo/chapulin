@@ -163,24 +163,86 @@ static int read_anchor_key(const ch_trust_anchor *anchor, webpki_spki *key) {
     return webpki_read_spki(&r, key) && !r.err && rb_left(&r) == 0;
 }
 
+// RFC 5280 §4.2.1.9 and §6.1.4 (l): pathLenConstraint is the number of
+// CA certificates that may follow this one on the path down to the end
+// entity, the self-issued ones not counted. below is that count for
+// the issuer in hand: the certificates the walk read as issuers so far
+// that are not self-issued. An absent constraint, which webpki_ext.c
+// records as -1, admits any count.
+static int path_len_admits(const webpki_cert *issuer, size_t below) {
+    return issuer->path_len < 0 || (size_t)issuer->path_len >= below;
+}
+
+// Step 6a for an anchor that carries its certificate
+// (docs/decisions.md 263): the certificate parses under the walk's
+// issuer arm, which checks its profile and its chain's purpose, with
+// its serial and its signature on itself not judged
+// (webpki_parse_anchor_certificate), names
+// the anchor's subject and key byte for byte, is valid at the clock, and
+// has a pathLenConstraint that admits the below CA certificates under
+// it. Returns CH_OK, or a refusal with its alert. A certificate of
+// another subject or key reads as unknown_ca: it is not this anchor's.
+static int anchor_certificate_admits(const walk_rules *rules, const ch_trust_anchor *anchor,
+                                     size_t below, uint64_t now, uint8_t *alert) {
+    webpki_cert root;
+    int rc = webpki_parse_anchor_certificate(anchor->certificate, anchor->certificate_len,
+                                             rules->issuer_arm, &root, alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    if (!names_equal(root.subject, root.subject_len, anchor->name, anchor->name_len) ||
+        !names_equal(root.spki_tlv, root.spki_tlv_len, anchor->spki, anchor->spki_len)) {
+        *alert = ALERT_UNKNOWN_CA;
+        return CH_EAUTH;
+    }
+    if (!validity_covers(&root, now)) {
+        *alert = ALERT_CERTIFICATE_EXPIRED;
+        return CH_EAUTH;
+    }
+    if (!path_len_admits(&root, below)) {
+        *alert = ALERT_UNSUPPORTED_CERTIFICATE;
+        return CH_EPROTO;
+    }
+    return CH_OK;
+}
+
 // Step 6a: the anchors, consulted before any further entry is read. For
 // every anchor whose subject Name equals cert's issuer Name, this
-// verifies cert's signature under that anchor's key, and the first
-// anchor that verifies ends the walk: this returns 1 and writes its
-// index in rules->anchors to *index. Every anchor naming the issuer is
-// tried, so a root re-keyed under one Name works.
-static int anchor_verifies(const walk_rules *rules, const webpki_cert *cert, size_t *index) {
+// verifies cert's signature under that anchor's key. The first anchor
+// that verifies, and whose certificate admits the path when it carries
+// one, ends the walk: this returns 1, writes its index in
+// rules->anchors to *index, and leaves *alert as it was. Every anchor
+// naming the issuer is tried, so a root re-keyed or renewed under one
+// Name works. When none ends the walk, this returns 0, and *refused
+// holds CH_OK, or the refusal of the first anchor that verified and
+// whose certificate did not admit the path, with its alert in *alert.
+static int anchor_ends_path(const walk_rules *rules, const webpki_cert *cert, size_t below,
+                            uint64_t now, size_t *index, int *refused, uint8_t *alert) {
+    *refused = CH_OK;
+    uint8_t refused_alert = *alert;
     for (size_t i = 0; i < rules->anchor_count; i++) {
         const ch_trust_anchor *anchor = &rules->anchors[i];
         if (!names_equal(anchor->name, anchor->name_len, cert->issuer, cert->issuer_len)) {
             continue;
         }
         webpki_spki key;
-        if (read_anchor_key(anchor, &key) && webpki_verify(rules->cpu, cert, &key)) {
+        if (!read_anchor_key(anchor, &key) || !webpki_verify(rules->cpu, cert, &key)) {
+            continue;
+        }
+        uint8_t anchor_alert = ALERT_BAD_CERTIFICATE;
+        int rc = anchor->certificate == NULL
+                     ? CH_OK
+                     : anchor_certificate_admits(rules, anchor, below, now, &anchor_alert);
+        if (rc == CH_OK) {
             *index = i;
             return 1;
         }
+        if (*refused == CH_OK) {
+            *refused = rc;
+            refused_alert = anchor_alert;
+        }
     }
+    *alert = refused_alert;
     return 0;
 }
 
@@ -190,16 +252,6 @@ static int anchor_verifies(const walk_rules *rules, const webpki_cert *cert, siz
 // out of the pathLenConstraint count (docs/webpki.md, "Decisions").
 static int self_issued(const webpki_cert *cert) {
     return names_equal(cert->subject, cert->subject_len, cert->issuer, cert->issuer_len);
-}
-
-// RFC 5280 §4.2.1.9 and §6.1.4 (l): pathLenConstraint is the number of
-// CA certificates that may follow this one on the path down to the end
-// entity, the self-issued ones not counted. below is that count for
-// the issuer in hand: the certificates the walk read as issuers so far
-// that are not self-issued. An absent constraint, which webpki_ext.c
-// records as -1, admits any count.
-static int path_len_admits(const webpki_cert *issuer, size_t below) {
-    return issuer->path_len < 0 || (size_t)issuer->path_len >= below;
 }
 
 // Steps 6c to 6f for the entry at index, which the walk reads as the
@@ -303,13 +355,17 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
     size_t below = 0;
     for (size_t read = 1; read <= CH_WEBPKI_CHAIN_MAX; read++) {
         size_t anchor = 0;
-        if (anchor_verifies(rules, &cert, &anchor)) {
+        int refused = CH_OK;
+        if (anchor_ends_path(rules, &cert, below, now, &anchor, &refused, alert)) {
             copy_leaf_key(&leaf->spki, out);
             // The path the pins may name (webpki_pin.h): the read
             // entries, the leaf first, and the anchor that verified.
             out->path_entries = (uint8_t)read;
             out->anchor_index = anchor;
             return CH_OK;
+        }
+        if (refused != CH_OK) {
+            return refused; // an anchor verified, and its own certificate refused the path
         }
         if (read == CH_WEBPKI_CHAIN_MAX || read == entries.count) {
             break; // the walk's cap, or the entries ran out

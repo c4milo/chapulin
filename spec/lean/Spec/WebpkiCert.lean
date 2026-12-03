@@ -395,6 +395,69 @@ def parseCertificate? (isCa client : Bool) (cert : ByteArray) : Option Certifica
     signature := ⟨bodyOff + sigOff + 1, sig.size - 1⟩
     extensions := fields.extensions.shift base }
 
+/-! ## An anchor's own certificate -/
+
+/-- The fields the walk reads of an anchor's own certificate
+(docs/decisions.md 263). Every range is an offset into the certificate's
+bytes. -/
+structure AnchorCertificate where
+  /-- The subject Name TLV. -/
+  subject : Range
+  /-- notBefore, packed as `Spec.WebpkiTime.readAnchorTime` packs it. -/
+  notBefore : Nat
+  /-- notAfter, packed the same way. -/
+  notAfter : Nat
+  /-- The SubjectPublicKeyInfo TLV, header included. -/
+  spki : Range
+  /-- The extension record. -/
+  extensions : Extensions
+
+/-- `readValidity?` with each date read by `readAnchorTime`. -/
+def readAnchorValidity? (b : ByteArray) (off : Nat) : Option (Nat × Nat × Nat) := do
+  let (validity, validityEnd) ← readTlv b off 0x30
+  let (notBefore, o1) ← Spec.WebpkiTime.readAnchorTime validity 0
+  let (notAfter, o2) ← Spec.WebpkiTime.readAnchorTime validity o1
+  guard (o2 == validity.size ∧ notBefore ≤ notAfter)
+  some (notBefore, notAfter, validityEnd)
+
+/-- `readTbs?` for an anchor's own certificate: the serialNumber INTEGER
+and the signature AlgorithmIdentifier framed as one TLV each and not
+judged, and the dates read by `readAnchorValidity?`. Returns the record,
+with the subject, validity and key ranges relative to the TBS content. -/
+def readAnchorTbs? (client : Bool) (tbs : ByteArray) : Option AnchorCertificate := do
+  let o1 ← matchAt tbs 0 versionV3
+  let (_, o2) ← readTlv tbs o1 0x02
+  let (_, o3) ← readTlv tbs o2 0x30
+  let (_, o4) ← readTlv tbs o3 0x30
+  let (notBefore, notAfter, o5) ← readAnchorValidity? tbs o4
+  let (_, o6) ← readTlv tbs o5 0x30
+  let (_, o7) ← readTlv tbs o6 0x30
+  let _ ← readSpki? (slice tbs o6 (o7 - o6))
+  let (extensions, o8) ← readExtensions? true client tbs o7
+  guard (o8 == tbs.size)
+  some ⟨⟨o5, o6 - o5⟩, notBefore, notAfter, ⟨o6, o7 - o6⟩, extensions⟩
+
+/-- An anchor's own certificate (docs/decisions.md 263): `parseCertificate?`
+under the issuer arm of `client`'s chain, over `readAnchorTbs?`. The outer
+signatureAlgorithm is framed as one TLV and not compared with the TBS
+field, and the signature is a BIT STRING of at least one byte. The walk
+never verifies an anchor's signature on itself and rests no trust on its
+serial, so no field of either is judged. -/
+def parseAnchorCertificate? (client : Bool) (cert : ByteArray) : Option AnchorCertificate := do
+  guard (cert.size ≤ certificateMax)
+  let (bodyOff, body, bodyEnd) ← readTlvAt cert 0 0x30
+  guard (bodyEnd == cert.size)
+  let (tbsOff, tbs, tbsEnd) ← readTlvAt body 0 0x30
+  let fields ← readAnchorTbs? client tbs
+  let (_, o1) ← readTlv body tbsEnd 0x30
+  let (_, sig, sigEnd) ← readTlvAt body o1 0x03
+  guard (sigEnd == body.size ∧ 2 ≤ sig.size ∧ sig[0]! == 0)
+  let base := bodyOff + tbsOff
+  some { fields with
+    subject := fields.subject.shift base
+    spki := fields.spki.shift base
+    extensions := fields.extensions.shift base }
+
 /-- Hex for a selftest constant; a malformed literal becomes one byte no
 reader accepts as a certificate. -/
 private def hex (s : String) : ByteArray := (hexToBytes? s).getD (ByteArray.mk #[0])
@@ -465,7 +528,8 @@ each required extension removed, keyUsage without digitalSignature,
 extendedKeyUsage without serverAuth, a leaf asserting CA, a duplicate,
 an unknown extension critical and not, nameConstraints critical and not,
 and the count and size caps on both sides. Then an issuer's
-extendedKeyUsage under both of its arms. -/
+extendedKeyUsage under both of its arms, and an anchor's own certificate
+with the fields its parse does not judge. -/
 def selftest (_ : Unit) : Bool :=
   let joined := fun (l : List ByteArray) => l.foldl (· ++ ·) ByteArray.empty
   let without := fun (i : Nat) => joined (r2LeafExtensions.eraseIdx i)
@@ -506,6 +570,23 @@ def selftest (_ : Unit) : Bool :=
   let critical := hex "300c0603551d1e0101ff04023000"
   let plain := hex "30090603551d1e04023000"
   let tenUnknown := joined ((List.range 10).map fun i => unknown (UInt8.ofNat (0x40 + i)))
+  let anchorOk := fun (b : ByteArray) =>
+    match parseAnchorCertificate? false b, parseCertificate? true false r2Issuer with
+    | some a, some c =>
+      slice b a.subject.off a.subject.len == slice r2Issuer c.subject.off c.subject.len &&
+        slice b a.spki.off a.spki.len == slice r2Issuer c.spki.off c.spki.len &&
+        a.extensions.pathLen == some 0
+    | _, _ => false
+  -- Byte 15 is the serial's one value byte, bytes 27 and 424 the last
+  -- bytes of the two ecdsa-with-SHA384 OIDs, and byte 413 the outer
+  -- signatureAlgorithm's SEQUENCE tag.
+  let serialZero := r2Issuer.set! 15 0
+  let sha512 := (r2Issuer.set! 27 4).set! 424 4
+  -- The Validity at byte 88, 32 bytes, rewritten as two GeneralizedTimes,
+  -- 4 bytes longer, with the two SEQUENCE lengths before it.
+  let generalized := hex "3082021230820199" ++ slice r2Issuer 8 80 ++
+    hex ("3022180f32303235303130313030303030305a180f32303430313233313233353935395a") ++
+    slice r2Issuer 120 (r2Issuer.size - 120)
   fieldsOk && issuerOk && r2LeafWith (joined r2LeafExtensions) == r2Leaf &&
     !accepts true r2Leaf && !accepts false r2Issuer &&
     !accepts false (r2LeafWith (without 1)) && !accepts false (r2LeafWith (without 2)) &&
@@ -538,7 +619,17 @@ def selftest (_ : Unit) : Bool :=
     issuerTakes true ekuClientValue && !issuerTakes true ekuServerValue &&
     !issuerTakes false anyValue && !issuerTakes true anyValue &&
     issuerTakes false (hex "3010" ++ slice anyValue 2 6 ++ slice ekuServerValue 2 10) &&
-    (parseCertificate? true true r2Issuer).isSome
+    (parseCertificate? true true r2Issuer).isSome &&
+    -- An anchor's own certificate: serial 0, ecdsa-with-SHA512 in both
+    -- signature fields, the outer field alone changed, and dates as
+    -- GeneralizedTime before 2050 each refused by `parseCertificate?` and
+    -- taken by the anchor parse.
+    anchorOk r2Issuer && !anchorOk r2Leaf &&
+    !accepts true serialZero && anchorOk serialZero &&
+    !accepts true sha512 && anchorOk sha512 &&
+    !accepts true (r2Issuer.set! 424 4) && anchorOk (r2Issuer.set! 424 4) &&
+    !accepts true generalized && anchorOk generalized &&
+    !anchorOk (r2Issuer.set! 413 0x31)
 
 /-!
 ## Proofs

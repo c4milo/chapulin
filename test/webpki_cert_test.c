@@ -152,9 +152,10 @@ static const refused_row refused_rows[] = {
     {"sha1_signature",                 0, ALERT_UNSUPPORTED_CERTIFICATE},
     {"rsa_1024_leaf",                  0, ALERT_UNSUPPORTED_CERTIFICATE},
     {"critical_name_constraints",      1, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"noncritical_name_constraints",   1, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"satisfied_name_constraints",     1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"intermediate_not_ca",            1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_no_server_auth_eku",      1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"noncritical_name_constraints",   1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_eku_client_only",         1, ALERT_UNSUPPORTED_CERTIFICATE},
     // A leaf over CH_WEBPKI_CERT_MAX, which pins alone take.
     {"leaf_over_cert_max",             0, ALERT_BAD_CERTIFICATE        },
@@ -241,7 +242,7 @@ static void test_corpus(void) {
         entries += f.count;
     }
     CHECK(refused == REFUSED_ROW_COUNT);
-    CHECK(entries == 85); // every entry of the 35 corpus chains
+    CHECK(entries == 103); // every entry of the 44 corpus chains
 }
 
 static const uint8_t leaf_host[] = "s3.example.test";

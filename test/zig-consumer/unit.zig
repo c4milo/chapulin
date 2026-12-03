@@ -118,7 +118,8 @@ fn wantTicket(want: *c.ch_cfg, ticket: *const chapulin.Ticket, age_ms: u64) void
 
 test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, pins, ALPN, a ticket and require_pq" {
     if (!has_client or !has_webpki) return error.SkipZigTest;
-    const anchors = [_]chapulin.TrustAnchor{.{ .name = &anchor_name, .spki = &anchor_spki }};
+    // The second anchor carries a certificate: toCfg passes the caller's bytes and judges none.
+    const anchors = [_]chapulin.TrustAnchor{ .{ .name = &anchor_name, .spki = &anchor_spki }, .{ .name = &anchor_name, .spki = &anchor_spki, .certificate = &anchor_name } };
     const alpn = [_][]const u8{ alpn_names[0], alpn_names[1] };
     const ticket = try sampleTicket();
     const age_ms: u64 = (1 << 32) + 1234;
@@ -133,7 +134,7 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     }));
     var want = std.mem.zeroes(c.ch_cfg);
     want.anchors = &lists.anchors;
-    want.anchor_count = 1;
+    want.anchor_count = 2;
     want.hostname = "s3.example.test";
     want.hostname_len = "s3.example.test".len;
     want.now_seconds = clock.now_seconds;
@@ -154,6 +155,10 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     try expectEqual(anchor_name.len, lists.anchors[0].name_len);
     try expectEqual(@as([*c]const u8, &anchor_spki), lists.anchors[0].spki);
     try expectEqual(anchor_spki.len, lists.anchors[0].spki_len);
+    try expectEqual(@as([*c]const u8, null), lists.anchors[0].certificate);
+    try expectEqual(@as(usize, 0), lists.anchors[0].certificate_len);
+    try expectEqual(@as([*c]const u8, &anchor_name), lists.anchors[1].certificate);
+    try expectEqual(anchor_name.len, lists.anchors[1].certificate_len);
     for (alpn_names, lists.alpn[0..2]) |name, entry| {
         try expectEqual(@as([*c]const u8, name.ptr), entry.name);
         try expectEqual(name.len, entry.name_len);

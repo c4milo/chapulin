@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: an anchor's certificate is never read, so an expired or non-CA
+  certificate ends the path as the anchor's Name and key alone do, against
+  docs/decisions.md 263. The anchor rows of test/webpki_chain_verdicts.h
+  object.
+
+--- old
+        int rc = anchor->certificate == NULL
+--- new
+        int rc = anchor->certificate == NULL || anchor->certificate_len > 0

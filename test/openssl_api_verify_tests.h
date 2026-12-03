@@ -150,6 +150,25 @@ static void test_verify_callback_on_a_server(void) {
     free_pair(&pair);
 }
 
+// A root renewed under its own Name and key: renewed_roots.pem holds its
+// expired copy, then its current copy. The layer keeps both, and the walk
+// passes the expired copy and ends the path at the current one
+// (docs/decisions.md 263). The expired copy alone refuses the server.
+static void test_renewed_root(void) {
+    test_pair pair = {0};
+    pair.client_ctx = new_client_ctx("renewed_roots.pem");
+    pair.server_ctx = new_server_ctx("renewed_chain.pem", "renewed_key.pem");
+    join_pair(&pair, 0);
+    connect_pair(&pair);
+    CHECK(SSL_get_verify_result(pair.client) == X509_V_OK);
+    free_pair(&pair);
+    pair.client_ctx = new_client_ctx("renewed_expired.pem");
+    pair.server_ctx = new_server_ctx("renewed_chain.pem", "renewed_key.pem");
+    join_pair(&pair, 0);
+    expect_server_refused(&pair, X509_V_ERR_CERT_HAS_EXPIRED);
+    free_pair(&pair);
+}
+
 static void run_verify_tests(void) {
     test_verify_none_still_verifies();
     test_verify_callback_hears_a_verified_server();
@@ -158,6 +177,7 @@ static void run_verify_tests(void) {
     test_verify_callback_refuses(X509_V_OK, X509_V_ERR_UNSPECIFIED);
     test_verify_callback_refuses(X509_V_ERR_CERT_UNTRUSTED, X509_V_ERR_CERT_UNTRUSTED);
     test_verify_callback_on_a_server();
+    test_renewed_root();
 }
 
 #endif

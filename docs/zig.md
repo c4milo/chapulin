@@ -209,8 +209,10 @@ types (docs/decisions.md 168):
 - a server identity's `chain` is `[]const []const u8`, DER, end-entity
   first;
 - `Trust.web_pki.anchors` is `[]const TrustAnchor`, each `.{ .name,
-  .spki }`, a root's subject Name and SubjectPublicKeyInfo, each the
-  whole DER TLV;
+  .spki, .certificate }`, a root's subject Name and SubjectPublicKeyInfo,
+  each the whole DER TLV, and its whole DER certificate or `null`, the
+  default (`ch_trust_anchor.certificate`, docs/decisions.md 263);
+  `Anchors.from_pem` sets each certificate;
 - `alpn` is `[]const []const u8`, the protocol names.
 
 A session type takes `Limits` at compile time, as it takes its receive

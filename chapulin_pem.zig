@@ -150,6 +150,8 @@ pub const Anchors = if (has_webpki) struct {
 
     /// ch_anchors_from_pem: one or more CERTIFICATE blocks, with the text lines around them
     /// skipped, each read for its subject Name and SubjectPublicKeyInfo, into der and room.
+    /// Each anchor's certificate is the block's whole DER certificate, which the walk reads as
+    /// an issuer's (docs/decisions.md 263).
     /// A BEGIN line of any other label refuses the file (pem_files.h).
     /// error.Invalid for a file pem_files.h refuses, for DER over der.len bytes, and for more
     /// blocks than room.len or limits.anchors_max. limits is the session type's, so a bundle
@@ -160,7 +162,11 @@ pub const Anchors = if (has_webpki) struct {
         var entries: [limits.anchors_max]c.ch_trust_anchor = undefined;
         var count: usize = 0;
         try chapulin.from_code(error{Invalid}, c.ch_anchors_from_pem(pem.ptr, pem.len, der.ptr, der.len, &entries, @min(room.len, entries.len), &count));
-        for (entries[0..count], room[0..count]) |entry, *anchor| anchor.* = .{ .name = entry.name[0..entry.name_len], .spki = entry.spki[0..entry.spki_len] };
+        for (entries[0..count], room[0..count]) |entry, *anchor| anchor.* = .{
+            .name = entry.name[0..entry.name_len],
+            .spki = entry.spki[0..entry.spki_len],
+            .certificate = if (entry.certificate_len == 0) null else entry.certificate[0..entry.certificate_len],
+        };
         return .{ .anchors = room[0..count] };
     }
 } else @compileError("Anchors needs TRUST=webpki");
