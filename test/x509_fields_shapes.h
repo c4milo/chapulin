@@ -292,4 +292,6 @@ static void shapes_hold(void) {
 
 #include "x509_fields_lists.h"
 
+#include "x509_fields_content.h"
+
 #endif

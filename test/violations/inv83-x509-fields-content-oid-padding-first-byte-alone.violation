@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: An OBJECT IDENTIFIER whose second subidentifier starts with the byte
+  0x80 is taken, which X.690 section 8.19.2 forbids and OpenSSL refuses.
+
+--- old
+        if (at_start && content[i] == SUBIDENTIFIER_PADDING) {
+--- new
+        if (i == 0 && content[i] == SUBIDENTIFIER_PADDING) {

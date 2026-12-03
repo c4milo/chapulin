@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A SEQUENCE or a SET written in the primitive form is taken, where DER
+  writes them constructed (X.690 sections 8.9.1 and 8.11.1).
+
+--- old
+    if (constructed != constructed_only(number)) {
+--- new
+    if (constructed && !constructed_only(number)) {

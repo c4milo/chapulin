@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: A registeredID is taken whatever its bytes, where RFC 5280 section
+  4.2.1.6 makes it an OBJECT IDENTIFIER.
+
+--- old
+    if (read.tag == CH_X509_GENERAL_NAME_REGISTERED_ID &&
+        !x509_object_identifier_ok(read.value.bytes, read.value.len)) {
+--- new
+    if (read.tag == CH_X509_GENERAL_NAME_REGISTERED_ID && read.value.len > 64) {

@@ -3687,15 +3687,21 @@ launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_C
 # proves six calls' memory accesses and x509_fields.h's contracts:
 # every range a call gives lies in the caller's bytes, a refusal writes
 # nothing and leaves a list as it was, and a call that takes an item
-# leaves a shorter list that ends where the list ended.
-launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c
+# leaves a shorter list that ends where the list ended. It and the three
+# lines after it link proof/x509_fields_content_stub.c in place of
+# x509_fields_content.c, whose rules x509_content and
+# x509_content_strings prove. Measured on 2026-12-03 with /usr/bin/time
+# -v under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, kissat
+# 4.0.4): 1670 properties, 307 s, 0.81 GB. Before the rules it took 188 s
+# and 0.76 GB: each stub's free answer adds paths.
+launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_integer_read, the seventh call of x509_fields.c, over any content
 # of up to 24 bytes and any room for it: its memory accesses, its three
 # results, that a refusal writes nothing, and, for content of up to 8
 # bytes, that the sign and the absolute value are those of the two's
-# complement value in one 64-bit word. Measured in the same container:
-# 1394 properties, 4 s, 0.06 GB.
-launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c
+# complement value in one 64-bit word. Measured with the stub as
+# x509_fields was: 1423 properties, 3 s, 0.06 GB.
+launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_character_next, the eighth call, in x509_fields_text.c, over
 # any tag and any 6 bytes: its memory accesses, its three results, that a
 # call which takes no character writes nothing, and that the bytes it
@@ -3704,20 +3710,35 @@ launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST
 # character. Measured in the same container: 634 properties, 1 s,
 # 0.03 GB.
 launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_text.c src/buf.c
+# x509_fields_content.c, the X.690 rules the readers hold each value to,
+# over any tag and any 16 bytes: each rule's answer against this
+# harness's own form of it, but those of the three string types whose
+# characters take more than one byte. Measured as x509_fields was: 322
+# properties, 2 s, 0.15 GB.
+launch fast full x509_content 18 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_content.c
+# The rule of those three string types over any 8 bytes, through
+# x509_fields_text.c's real reader: a UTF8String against RFC 3629's
+# syntax, and a BMPString and a UniversalString against their widths.
+# The content ends where its array ends, because an allocation of a
+# length that cbmc does not know took 6.5 GB at 6 bytes. Measured as
+# x509_fields was: 712 properties, 15 s, 0.20 GB.
+launch fast full x509_content_strings 10 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_content.c src/x509_fields_text.c src/buf.c
 # x509_fields_values.c, the readers of three extensions' values, over
 # any 10 bytes: ch_x509_object_next's results as the other list readers',
 # ch_x509_basic_constraints_read's, and ch_x509_key_usage_read's, whose
 # value on CH_OK is the one encoding of its mask. A second arm proves
 # that the call reads every mask from that encoding. Measured in the
-# same container: 1348 properties, 1 s, 0.05 GB.
-launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c
+# same container: 1348 properties, 1 s, 0.05 GB. With the stub, as
+# x509_fields was measured: 1509 properties, 1 s, 0.05 GB.
+launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_public_key_read in x509_fields.c, and the readers of the two key
 # identifiers in x509_fields_values.c, over any 12 bytes: each call's
 # results, that a refusal writes nothing, and where the ranges lie in
 # the caller's bytes. The unwindset covers the fill and the compare of a
 # struct of up to 56 bytes. Measured in the same container: 2037
-# properties, 6 s, 0.08 GB.
-launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c
+# properties, 6 s, 0.08 GB. With the stub, as x509_fields was measured:
+# 2042 properties, 7 s, 0.09 GB.
+launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: An INTEGER with a needless leading byte of 0 is taken, so two encodings
+  name one value (X.690 section 8.3.2).
+
+--- old
+    return !(content[0] == 0x00 && !next_top_bit) && !(content[0] == 0xff && next_top_bit);
+--- new
+    return !(content[0] == 0xff && next_top_bit);

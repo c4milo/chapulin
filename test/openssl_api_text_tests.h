@@ -127,34 +127,39 @@ static void check_name_refused(const X509_NAME *name, unsigned long flags) {
     BIO_free(bio);
 }
 
+// A UTF8String that holds bytes that are no UTF-8: OpenSSL's d2i_X509
+// refuses the certificate, and so does the layer, before any name prints.
+static void check_bad_text_refused(void) {
+    SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
+    REQUIRE(ctx != NULL);
+    CHECK(SSL_CTX_use_certificate_chain_file(ctx, fixture("text_bad_chain.pem")) == 0);
+    CHECK(ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_UNSUPPORTED);
+    ERR_clear_error();
+    SSL_CTX_free(ctx);
+}
+
 // What the layer refuses: other flags than RFC 2253's, an attribute type
-// it has no name for, bytes that are no UTF-8, a value that is no
-// string, and a BIO that takes no write.
+// it has no name for, a certificate whose name holds bytes that are no
+// UTF-8, a value that is no string, and a BIO that takes no write.
 static void test_text_refusals(void) {
     SSL_CTX *ctx = NULL;
     SSL_CTX *unknown_ctx = NULL;
-    SSL_CTX *bad_ctx = NULL;
     SSL *ssl = text_server("text_chain.pem", "text_key.pem", &ctx);
     SSL *unknown_ssl = text_server("text_unknown_chain.pem", "text_key.pem", &unknown_ctx);
-    SSL *bad_ssl = text_server("text_bad_chain.pem", "text_key.pem", &bad_ctx);
     X509 *own = SSL_get_certificate(ssl);
     const X509_NAME *subject = X509_get_subject_name(own);
-    const X509_NAME *bad = X509_get_subject_name(SSL_get_certificate(bad_ssl));
-    REQUIRE(subject != NULL && bad != NULL);
+    REQUIRE(subject != NULL);
     check_name_refused(subject, XN_FLAG_RFC2253 & ~(unsigned long)ASN1_STRFLGS_ESC_MSB);
     check_name_refused(subject, 0);
     check_name_refused(NULL, XN_FLAG_RFC2253);
     check_name_refused(X509_get_subject_name(SSL_get_certificate(unknown_ssl)), XN_FLAG_RFC2253);
-    check_name_refused(bad, XN_FLAG_RFC2253);
+    check_bad_text_refused();
 
     BIO *bio = BIO_new(BIO_s_mem());
     REQUIRE(bio != NULL);
     const ASN1_STRING *value = X509_NAME_ENTRY_get_data(X509_NAME_get_entry(subject, 0));
-    int bad_at = X509_NAME_get_index_by_NID(bad, NID_commonName, -1);
-    const ASN1_STRING *bad_value = X509_NAME_ENTRY_get_data(X509_NAME_get_entry(bad, bad_at));
     CHECK(ASN1_STRING_print_ex(bio, value, 0) == -1);
     CHECK(ASN1_STRING_print_ex(bio, NULL, ASN1_STRFLGS_RFC2253) == -1);
-    CHECK(ASN1_STRING_print_ex(bio, bad_value, ASN1_STRFLGS_RFC2253) == -1);
     // A serial number is an INTEGER, and no string.
     CHECK(ASN1_STRING_print_ex(bio, X509_get_serialNumber(own), ASN1_STRFLGS_RFC2253) == -1);
     CHECK(BIO_ctrl_pending(bio) == 0);
@@ -169,10 +174,8 @@ static void test_text_refusals(void) {
     BIO_free(fixed);
     SSL_free(ssl);
     SSL_free(unknown_ssl);
-    SSL_free(bad_ssl);
     SSL_CTX_free(ctx);
     SSL_CTX_free(unknown_ctx);
-    SSL_CTX_free(bad_ctx);
 }
 
 // A client's name as a server reads it after a handshake, the way

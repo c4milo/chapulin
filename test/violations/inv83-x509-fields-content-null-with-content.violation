@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A NULL with content is taken, where X.690 section 8.8.2 gives it none
+  and OpenSSL refuses it.
+
+--- old
+        return len == 0; // X.690 section 8.8.2
+--- new
+        return 1; // X.690 section 8.8.2

@@ -11,6 +11,7 @@
 
 #include "buf.h"
 #include "x509_der.h"
+#include "x509_fields_content.h"
 
 #define TAG_BOOLEAN 0x01
 #define TAG_INTEGER 0x02
@@ -259,11 +260,11 @@ int ch_x509_object_next(ch_x509_range *rest, ch_x509_range *oid) {
     rbuf r;
     size_t len = 0;
     rb_init(&r, rest->bytes, rest->len);
-    if (!x509_read_header(&r, TAG_OBJECT_IDENTIFIER, &len) || len == 0) {
+    if (!x509_read_header(&r, TAG_OBJECT_IDENTIFIER, &len)) {
         return CH_EPROTO;
     }
     const uint8_t *bytes = rb_bytes(&r, len);
-    if (bytes == NULL) {
+    if (bytes == NULL || !x509_object_identifier_ok(bytes, len)) {
         return CH_EPROTO;
     }
     oid->bytes = bytes;

@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A BIT STRING that counts 8 unused bits or more is taken, which X.690
+  section 8.6.2.2 forbids and OpenSSL refuses.
+
+--- old
+    if (len == 0 || content[0] > BIT_STRING_UNUSED_MAX) {
+--- new
+    if (len == 0 || content[0] > 31) {

@@ -1,0 +1,12 @@
+invariant: INV-83
+file: src/x509_fields_content.c
+catches: x509_fields_test
+reason: A UTF8String, a BMPString or a UniversalString is taken whatever its
+  bytes, so a name holds bytes that are no characters of its type.
+
+--- old
+    return rc == 0;
+}
+--- new
+    return rc == 0 || rc == CH_EPROTO;
+}

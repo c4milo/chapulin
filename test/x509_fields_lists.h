@@ -146,8 +146,10 @@ static void general_names_hold(void) {
         ch_x509_general_name name;
         CHECK(ch_x509_general_name_next(&rest, &name) == 1);
         CHECK(name.tag == tags[i] && name.value.bytes == list + 2 && name.value.len == 2);
-        CHECK(ch_x509_general_name_next(&rest, &name) == 1 && name.value.len == 0);
-        CHECK(ch_x509_general_name_next(&rest, &name) == 0);
+        // A registeredID holds an OBJECT IDENTIFIER, of one byte or more.
+        int empty_answer = tags[i] == CH_X509_GENERAL_NAME_REGISTERED_ID ? CH_EPROTO : 1;
+        CHECK(ch_x509_general_name_next(&rest, &name) == empty_answer);
+        CHECK(empty_answer != 1 || (name.value.len == 0 && rest.len == 0));
     }
     for (size_t i = 0; i < COUNT(refused); i++) {
         const uint8_t list[] = {refused[i], 0x01, 'a'};
