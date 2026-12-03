@@ -18,6 +18,7 @@ last point is not what its CSVs give now, or when a committed chart is not what 
 """
 import csv
 import io
+import os
 import subprocess
 import sys
 
@@ -42,11 +43,11 @@ def state(primitives, record):
     return known["cpu"], known["date"], known["tree"], rows
 
 
-def read_history():
+def read_history(path=HISTORY):
     """Each group's points, in order, as (point, cpu, date, tree, rows)."""
     points = {}
     try:
-        text = open(HISTORY).read()
+        text = open(path).read()
     except OSError:
         return points
     lines = [line for line in text.splitlines() if not line.startswith("#")]
@@ -59,7 +60,7 @@ def read_history():
     return points
 
 
-def write_history(points):
+def write_history(points, path=HISTORY):
     out = io.StringIO()
     out.write(HEAD)
     w = csv.writer(out, lineterminator="\n")
@@ -68,7 +69,7 @@ def write_history(points):
         for key, cpu, date, tree, rows in points.get(name, []):
             for row, speed in rows:
                 w.writerow([name, key, cpu, date, tree, row, speed])
-    with open(HISTORY, "w") as f:
+    with open(path, "w") as f:
         f.write(out.getvalue())
 
 
@@ -83,8 +84,10 @@ def add(points, name, now):
     return True
 
 
-def current():
-    return {name: state(read_csv(p), read_csv(r)) for name, p, r in MACHINES}
+def current(root="."):
+    """Each group's point from the CSVs under root, at bench/'s file names."""
+    return {name: state(read_csv(os.path.join(root, p)), read_csv(os.path.join(root, r)))
+            for name, p, r in MACHINES}
 
 
 def record():
@@ -145,12 +148,14 @@ def chart_series(points, names):
     return out
 
 
-def draw(names):
-    """One CPU's chart: a panel for each row, a line for each group, over the dates."""
-    drawn = chart_series(read_history(), names)
+def draw(names, points=None):
+    """One CPU's chart: a panel for each row, a line for each group, over the dates. The points
+    are the history file's unless the caller gives them."""
+    points = read_history() if points is None else points
+    drawn = chart_series(points, names)
     cpu = next((c for _, c, _ in drawn if c), names[0])
     dates = sorted({d for _, _, pts in drawn for d, _ in pts})
-    labels = [row for row, _ in read_history()[names[0]][-1][4]] if drawn[0][2] else []
+    labels = [row for row, _ in points[names[0]][-1][4]] if drawn[0][2] else []
     width, pad_l, cols = 960, 24, 3
     gap = 18
     panel_w = (width - 2 * pad_l - (cols - 1) * gap) / cols

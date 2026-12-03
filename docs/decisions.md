@@ -20091,6 +20091,9 @@ does nothing more.
     sentence the CSVs give for a chart, so a run that moves a count or lands on another CPU moves
     the README too.
 
+    Addendum, 2026-12-03. Decision 254 draws the charts on each release tag, from the release's
+    own run, and compares each with the previous release.
+
 238. **Under clang, the AVX-512 one pass runs each chunk of a Poly1305 group after a half
     round.** Camilo chose the ChaCha20-Poly1305 row on the Xeon Platinum 8370C on 2026-11-18. There
     the seal of 16 KiB read 1.09 times OpenSSL's time under gcc and 1.18 times under clang (bench
@@ -20917,3 +20920,85 @@ does nothing more.
       A caller with a separate side buffer, as the Zig API's `seal` takes, would lose up to 27
       bytes of each write when a KeyUpdate is due. Its proofs and its tests rest on that
       meaning too.
+
+254. **Each release tag measures and draws the charts beside OpenSSL again.** Camilo asked on
+    2026-12-03 that a release draw chapulin's charts again, as the releases of stdx and connect-zig
+    do. Under decision 237 a chart moved only when a person copied a bench run into `bench/`, so
+    the README could show a run that was several releases old. This entry amends decision 237.
+
+    - **The run.** `.github/workflows/bench.yml` runs on each tag `v*`. A person can also run it
+      with a `release` input, which names a tag. `record-x86_64`, both entries of its matrix, and
+      `record-arm64` measure the tag's tree, as a person's run does. `aead-x86_64` does not run
+      for a release, because no chart reads its CSV.
+    - **The CPU each job draws.** The job without AVX-512 keeps its check, and fails on a CPU with
+      AVX-512. Each of its 27 recorded runs drew an AMD EPYC 7763. A tag has no `avx512_model`
+      input, so the AVX-512 job takes any CPU with AVX-512 IFMA. Its recorded runs drew three
+      models: the Xeon Platinum 8573C, the Xeon 6975P-C and the Xeon Platinum 8370C. A job that
+      fails its check runs again from "Re-run failed jobs", and the charts job then runs.
+    - **The charts job.** It waits for both record jobs. `tools/speed_release.py` draws each chart
+      from the run's CSVs, and compares it with the same chart of the previous release.
+      `tools/charts_release.sh` then attaches each chart and `speed-csvs-<tag>.tar.gz`, an archive
+      of the CSVs and the history, to the tag's release. It writes the charts and the history as
+      the one commit of the branch `charts`. This job alone has `contents: write`. It fails when
+      the tag has no release, so it adds nothing to a release that a person did not publish.
+      - With `release` and a `reports` input, which names an earlier run, the job draws again from
+        that run's CSVs and measures nothing. It draws with the tools of the workflow's commit. So
+        a failure of the charts job costs minutes, and not the record jobs again.
+    - **What a mark means.** A bar's change is its speed at this release over its speed at the
+      previous release. A release marks a bar when the change is 5% or more, and more than the
+      noise. The noise is the sum of four spreads: chapulin's cell and OpenSSL's cell, in both
+      releases. A primitive's spread is `run_spread_pct`, and a record's is `spread_pct`. A faster
+      bar's value ends with a green ▲ and the change, and a slower bar's with a red ▼. A dashed
+      tick on each bar shows its speed at the previous release.
+      - A chart whose CPU model differs from the previous release's marks nothing, and its
+        subtitle says so. So does a chart that the previous release has no CSVs for.
+      - Where OpenSSL's version or a compiler's version differs between the two releases, the
+        subtitle names both, and the marks stay. A mark then shows a change in either library.
+    - **The release notes.** The job adds the section "Speed beside OpenSSL" to the release's
+      notes: for each chart, the bars that moved, or the reason that it marks none. A run again
+      replaces that section and keeps the rest of the notes.
+    - **What the README and the docs show.** The README and docs/performance.md show each chart
+      from the branch, at `https://raw.githubusercontent.com/c4milo/chapulin/charts/<chart>.svg`.
+      GitHub serves a release's files as downloads, and a page cannot show a download as an image.
+      Neither page states a count, because each chart's title states its own.
+    - **What stays on main.** The CSVs under `bench/` and the table of docs/performance-openssl.md
+      stay. They are the record that a decision or a commit cites, and a person still copies a run
+      into `bench/` for that. `make lint-bench-numbers` still checks the table and each quoted
+      number against the CSVs. The speed charts of `docs/img/` go, and `check_charts` stops
+      reading them and the README's sentences.
+    - **The history.** Each release's archive holds `history-speed-vs-openssl.csv`, and the branch
+      holds it too. The first release's history starts as main's file. Each release adds a point
+      for each column group whose CSVs moved, and draws the history charts from the file. The
+      history charts move to the branch. `bench/history-speed-vs-openssl.csv` on main stops at
+      this entry, and `check_history` goes.
+    - **The first comparison.** A run by hand with `release: v0.12.0` makes v0.12.0's archive, so
+      the first tag after this entry compares with it. v0.11.0 has no archive, so that run marks
+      nothing.
+    - **The cost.** Each tag runs three record jobs of up to 45 minutes each, and the charts job.
+    - **The Apple chart.** GitHub offers no M1 Pro runner. Camilo chose on 2026-12-03 between
+      three plans:
+      - (a) `macos-26`, GitHub's standard arm64 runner: an Apple M1 in a virtual machine with 3
+        cores. A public repository pays nothing for it. Every job gets the same model, so each
+        release compares. The chart says "Apple M1 (virtual machine)", not M1 Pro.
+      - (b) `macos-26-xlarge`: an Apple M2 Pro with 5 cores, at $0.102 a minute. A 45-minute job
+        costs about $4.60 for each release.
+      - (c) No Apple job. The M1 Pro stays a run by hand under decision 237.
+
+      Camilo chose (a), after one run by hand shows two things: the job builds the bench and the
+      pinned OpenSSL on the runner, and its spread stays near the M1 Pro's. Until then, (c) holds.
+      The M1 Pro's CSVs and its columns of the table stay on main. The charts job draws its chart
+      from the tag's tree and marks no bar, and the chart says that a person measures the CPU by
+      hand.
+
+    The alternatives refused:
+
+    - A commit to main of each release's CSVs and charts. It needs a push or a pull request for
+      each release, and stdx refused it for that reason.
+    - The previous release measured again in each job. It doubles the runner time. stdx compares
+      with the previous release's archive, and connect-zig with a file of values.
+    - The AVX-512 job run again until it draws the previous release's model. A hosted runner's
+      model is drawn, and each try costs up to 45 minutes.
+    - A file of values of its own, as connect-zig keeps. The archive of CSVs holds the same
+      numbers.
+    - A mark at the end of a row's name. A row holds a bar for each compiler, and one mark cannot
+      say which bar moved.

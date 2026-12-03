@@ -544,7 +544,8 @@ def select_ct_taint(out, changed):
 BENCH_NUMBER_TOOLS = {"tools/bench-numbers.py", "tools/bench_handshake.py",
                       "tools/bench_record.py", "tools/bench_scoreboard.py",
                       "tools/inplace_chart.py", "tools/speed_chart.py",
-                      "tools/speed_history.py"}
+                      "tools/speed_history.py", "tools/speed_release.py",
+                      "tools/charts_release.sh"}
 
 SCRIPT_BUILDS_FILES = {"test/script-builds.sh", "bench/aead.sh", "bench/record.sh",
                        "bench/primitives.sh", "bench/openssl.sh", "test/qemu-m3.sh",

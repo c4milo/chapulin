@@ -18,6 +18,7 @@ docs/img/speed-history-*.svg (tools/speed_history.py). The output holds no date 
 the same bytes.
 """
 import math
+import os
 import re
 import sys
 
@@ -81,12 +82,13 @@ def speeds(primitives, record):
     return out
 
 
-def series(names):
-    """For each column group: its compiler, its facts and its speeds."""
+def series(names, root="."):
+    """For each column group: its compiler, its facts and its speeds, from the CSVs under root,
+    at bench/'s file names."""
     by_name = {name: (primitives, record) for name, primitives, record in MACHINES}
     out = []
     for name in names:
-        primitives, record = (read_csv(path) for path in by_name[name])
+        primitives, record = (read_csv(os.path.join(root, path)) for path in by_name[name])
         known = facts(*primitives) if primitives else None
         out.append((compiler_name(known["compiler"]) if known else name, known,
                     speeds(primitives, record)))
@@ -144,14 +146,71 @@ def headline(names):
     return "%s: %s" % (cpu_name(known["cpu"]), title_of(drawn, known["openssl"]))
 
 
-def draw(names):
-    """One chart's SVG text."""
-    drawn = series(names)
+# The colors of a change, light and dark, which a chart holds only when it compares with a
+# previous release (tools/speed_release.py).
+MARK_COLORS = ("--up:#1a7f37; --down:#cf222e; ", "--up:#3fb950; --down:#f85149; ")
+MARK_STYLE = ".up { fill: var(--up); }\n.down { fill: var(--down); }\n"
+
+
+def style(marked):
+    """The chart's style. A chart that compares holds the two colors of a change."""
+    light, dark = MARK_COLORS if marked else ("", "")
+    return ('''<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --first:#2a78d6; --second:#eb6834; --unit:#52514e; %s}
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --first:#3987e5; --second:#d95926; --unit:#c3c2b7; %s}
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.section { font-size: 13.5px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+%s</style>''' % (light, dark, MARK_STYLE if marked else ""))
+
+
+def mark_text(change):
+    """The text after a bar's value: its change against the previous release, or nothing."""
+    if change is None:
+        return ""
+    return '<tspan class="%s"> %s %d%%</tspan>' % ("up" if change > 0 else "down",
+                                                   "▲" if change > 0 else "▼", round(abs(change)))
+
+
+def draw_bar(a, at, fill, value, before, change, sx):
+    """One bar at (x, y, height), its value, and with a comparison the previous release's tick
+    and the change."""
+    ox, by, bar_h = at
+    if value is None:
+        a('<text class="val" x="%.1f" y="%d">absent</text>' % (ox + 6, by + bar_h - 1))
+        return
+    w = max(sx(value), 1)
+    a(bar(ox, by, w, bar_h, fill))
+    end = w
+    if before is not None:
+        tick = ox + sx(before)
+        a('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="var(--ink2)" stroke-width="1.5" '
+          'stroke-dasharray="2 2"/>' % (tick, by - 2, tick, by + bar_h + 2))
+        end = max(w, sx(before))
+    a('<text class="val" x="%.1f" y="%d">%.2f×%s</text>'
+      % (ox + end + 5, by + bar_h - 1, value, mark_text(change)))
+
+
+def draw(names, root=".", compare=None):
+    """One chart's SVG text, from the CSVs under root. compare, from tools/speed_release.py,
+    holds a sentence on the previous release, and for each group and row the speed at that
+    release and the change it marks."""
+    drawn = series(names, root)
     known = next((f for _, f, _ in drawn if f), None)
     labels = [label for label, _ in drawn[0][2]]
     cpu = known["cpu"] if known else names[0]
     openssl = known["openssl"] if known else "OpenSSL"
     title = title_of(drawn, openssl)
+    before = compare["before"] if compare else [[None] * len(labels) for _ in drawn]
+    changes = compare["change"] if compare else [[None] * len(labels) for _ in drawn]
+    shift = 18 if compare else 0
 
     width = 960
     pad_l = 24
@@ -160,9 +219,10 @@ def draw(names):
     bar_h, bar_gap, group_gap, section_h = 10, 2, 8, 26
     group_h = len(drawn) * bar_h + (len(drawn) - 1) * bar_gap
     present = [v for _, _, s in drawn for _, v in s if v is not None]
+    present += [v for group in before for v in group if v is not None]
     x_max = max(2, math.ceil(max(present, default=1) * 2) / 2)
     tick_step = 0.5 if x_max <= 3 else 1
-    top = 146
+    top = 146 + shift
     rows_h = sum(group_h + group_gap + (section_h if label in SECTIONS else 0)
                  for label in labels)
     height = top + rows_h + 40
@@ -178,24 +238,13 @@ def draw(names):
     a('<title id="t">chapulin beside %s on the %s</title>' % (escape(openssl), escape(cpu)))
     desc = ["On the %s, %s. Each bar is chapulin's speed in multiples of %s's: %s's time over chapulin's, "
             "on the same machine in the same run." % (cpu, title, openssl, openssl)]
+    if compare:
+        desc.append(compare["line"])
     for compiler, _, values in drawn:
         desc.append("Under %s: %s." % (compiler, "; ".join(
             "%s %s" % (label, "absent" if v is None else "%.2fx" % v) for label, v in values)))
     a('<desc id="d">%s</desc>' % escape(" ".join(desc)))
-    a('''<style>
-svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --first:#2a78d6; --second:#eb6834; --unit:#52514e; }
-@media (prefers-color-scheme: dark) {
-  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --first:#3987e5; --second:#d95926; --unit:#c3c2b7; }
-}
-text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
-.title { font-size: 17px; font-weight: 600; }
-.sub { font-size: 12.5px; fill: var(--ink2); }
-.section { font-size: 13.5px; font-weight: 600; }
-.row { font-size: 12.5px; fill: var(--ink2); }
-.val { font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
-.tick { font-size: 11px; fill: var(--muted); }
-.legend { font-size: 12.5px; fill: var(--ink2); }
-</style>''')
+    a(style(compare is not None))
     a('<rect width="%d" height="%d" rx="8" fill="var(--surface)"/>' % (width, height))
     a('<text class="title" x="%d" y="34">%s</text>' % (pad_l, escape(title)))
     a('<text class="sub" x="%d" y="56">Each bar is chapulin\'s speed in multiples of %s\'s: '
@@ -206,7 +255,9 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
           % (pad_l, escape(cpu), escape(known["os"]), known["date"], escape(known["tree"])))
     a('<text class="sub" x="%d" y="92">chapulin runs under the widest ch_cfg.cpu value each CSV '
       'holds, as docs/performance-openssl.md\'s table does.</text>' % pad_l)
-    legend_y = 118
+    if compare:
+        a('<text class="sub" x="%d" y="110">%s</text>' % (pad_l, escape(compare["line"])))
+    legend_y = 118 + shift
     legend_x = pad_l
     for (compiler, _, _), fill in zip(drawn, FILLS):
         name = "chapulin, %s" % compiler
@@ -237,14 +288,8 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
         a('<text class="row" x="%d" y="%.1f" text-anchor="end">%s</text>'
           % (ox - 10, y + group_h / 2 + 4, escape(label)))
         for k, ((_, _, values), fill) in enumerate(zip(drawn, FILLS)):
-            by = y + k * (bar_h + bar_gap)
-            v = values[i][1]
-            if v is None:
-                a('<text class="val" x="%.1f" y="%d">absent</text>' % (ox + 6, by + bar_h - 1))
-                continue
-            w = max(sx(v), 1)
-            a(bar(ox, by, w, bar_h, fill))
-            a('<text class="val" x="%.1f" y="%d">%.2f×</text>' % (ox + w + 5, by + bar_h - 1, v))
+            draw_bar(a, (ox, y + k * (bar_h + bar_gap), bar_h), fill, values[i][1],
+                     before[k][i], changes[k][i], sx)
         y += group_h + group_gap
     x1 = ox + sx(1)
     a('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="var(--unit)" stroke-width="1.5" '
