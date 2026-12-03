@@ -18,6 +18,11 @@
 // The bytes may be secret: a key, a password or a secret a program
 // derives. Each call wipes every copy of a key and every hash state it
 // makes, and the call that ends a streaming state wipes the whole state.
+// One copy stays: the portable SHA-256 compression function, which a cpu
+// value without CH_CPU_CONSTANT_TIME_SHA256 runs, leaves the message
+// schedule of each block it hashed in its dead frame. Under HMAC that
+// schedule holds the key's block XOR the pad, and a later call may write
+// over it or not. The SHA-256 instructions' path wipes its schedule.
 //
 // SHA-1 is not here: dnssec.h's DS digests hold it, and no new caller
 // takes it. scram.h's ch_sha256 and ch_hmac_sha256 take no CPU value and

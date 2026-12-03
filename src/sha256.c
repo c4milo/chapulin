@@ -1,5 +1,7 @@
 #include "sha256.h"
 
+#include "ct.h"
+
 static const uint32_t K[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -123,4 +125,8 @@ void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
     sha256_init(&s);
     sha256_update(&s, in, n);
     sha256_final(&s, out);
+    // The input may be a secret, such as an HMAC key longer than a block
+    // (RFC 2104 section 2): the state then holds its digest, which is the
+    // key HMAC runs under, and the block holds its last bytes.
+    ct_wipe(&s, sizeof s);
 }

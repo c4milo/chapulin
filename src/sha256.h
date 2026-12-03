@@ -24,6 +24,8 @@ void sha256_update(sha256 *s, const uint8_t *in, size_t n);
 // callers hashing secrets wipe the context themselves.
 void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]);
 
+// One whole message into out[32]. It wipes the context it hashes in, so
+// a secret input, such as an HMAC key over a block, leaves no copy there.
 void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]);
 
 #if defined(CH_CPU_RUNTIME) && !defined(__cplusplus)

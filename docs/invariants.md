@@ -7359,6 +7359,14 @@ last `ROLE=server` stub, as the entry said it would.
   requires no one 64-bit word of the same six kinds of call in the
   bytes they wrote, and reads every word of the sixteen registers back
   as zero after a call of the kernel
+  The portable `sha256.c`'s `sha256_of` wipes the context it hashes in
+  too, which HMAC-SHA-256 calls for a key longer than a block (RFC 2104
+  section 2). `bin/hmac_wipe_test` paints the stack, calls it and then
+  `hmac_sha256` with a 100-byte key, and finds neither four of
+  SHA-256(key)'s state words side by side nor 16 bytes of the key's
+  tail. `inv17-sha256-of-context-kept` drops the wipe, and the binary
+  catches it. The portable compression function's message schedule is
+  not wiped, and hash.h and scram.h state that exception.
   (`test/sha2_equiv_residue512_avx2.h`). Three violations each undo one
   of those, and the binary catches each built for x86-64, under
   `qemu-x86_64`: `inv17-sha512-avx2-copy-never-wipes-stack` drops the
