@@ -160,7 +160,8 @@ an error that names the setting.
 | A context that made an `SSL` | Takes more identities | The loaders of identities return 0. Sessions point into the identities. |
 | A store that a session started on | Takes more roots and lists | The loaders return 0 with `ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED`. Sessions point into both ("The store" below). |
 | A certificate of the store that is not self-signed, without `X509_V_FLAG_PARTIAL_CHAIN` | Puts it on a path between the peer's chain and a self-signed root of the store | Puts it on no path. chapulin takes no issuer from outside the peer's chain, so a peer that leaves out its intermediates fails. |
-| A root that repeats an extension, or whose key identifier does not decode, under `X509_V_FLAG_PARTIAL_CHAIN` | Takes it as no issuer | Takes it: chapulin's walk refuses a repeat of the four extensions it reads alone. This is a check the layer lacks ("The store" below). |
+| A root that repeats an extension, or whose key identifier does not decode, under `X509_V_FLAG_PARTIAL_CHAIN` | Takes it as no issuer, and reports `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY` | chapulin's walk refuses the root, and the client reports `X509_V_ERR_CERT_REJECTED` ("The store" below) |
+| A peer's certificate that carries an unknown extension twice | Takes it: it marks a repeat of the extensions it decodes alone | Refuses it with unsupported_certificate. RFC 5280 §4.2 forbids a repeat of any extension. |
 | `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
@@ -531,12 +532,12 @@ X509_STORE_free(store);
   `X509_LOOKUP_file()`, the one method a program can name, and refuses NULL.
   `X509_load_crl_file` adds the lists of a PEM file to the store and returns how many it added.
   It refuses a DER file.
-- **A check the layer lacks.** OpenSSL takes no certificate as an issuer that repeats an
-  extension, or whose key identifiers do not decode, under either flag. chapulin's walk
-  refuses a repeat of the four extensions it reads alone (docs/webpki.md). So under
-  `X509_V_FLAG_PARTIAL_CHAIN` such a root still ends a path, and a peer's intermediate of
-  that kind is still on one. RFC 5280 §4.2 forbids a repeat of any extension. Closing this
-  is a change to the walk, which waits on Camilo's ruling (decision 263).
+- **A root that OpenSSL takes as no issuer.** OpenSSL takes no certificate as an issuer
+  that repeats an extension, or whose key identifiers do not decode, under either flag.
+  chapulin's walk refuses each such certificate: the leaf, an intermediate, and a root of
+  the store (docs/webpki.md, "The chain walk"). So under `X509_V_FLAG_PARTIAL_CHAIN` the
+  client fails with `X509_V_ERR_CERT_REJECTED`, where OpenSSL reports
+  `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY`.
 
 The checks: `test/openssl_api_store_tests.h` holds the store's references, its loads, its
 lookup, its flags and the one wait, and runs a client under each root of

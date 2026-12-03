@@ -201,8 +201,8 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
 3. Check the leaf's profile: version 3, a serial inside 20 value bytes, a
    subjectAltName present, `keyUsage` asserting `digitalSignature`,
    `extendedKeyUsage` asserting `id-kp-serverAuth`, `basicConstraints` not
-   asserting CA, no `nameConstraints`, and no unrecognized critical
-   extension.
+   asserting CA, no `nameConstraints`, no unrecognized critical extension,
+   no extension twice, and key identifiers that decode (see below).
 4. Check the leaf's validity against `now_seconds`.
 5. Match the hostname against the leaf's subjectAltName `dNSName` entries.
 6. Then, for the certificate in hand at each depth:
@@ -225,12 +225,26 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
       `nameConstraints`, critical or not, and no unrecognized critical
       extension. The purpose is `id-kp-serverAuth` for a server's chain and
       `id-kp-clientAuth` for a client's. `anyExtendedKeyUsage` alone is not
-      the purpose (`docs/decisions.md` 263).
+      the purpose (`docs/decisions.md` 263). No extension appears twice, and
+      the key identifiers decode.
    d. Check the issuer's validity against `now_seconds`.
    e. Check that the issuer's subject Name equals this certificate's issuer
       Name, byte for byte.
    f. Verify this certificate's signature under the issuer's public key.
    g. Descend.
+
+Each certificate that the walk parses holds two more rules: the leaf, an
+issuer, and an anchor's own certificate. RFC 5280 §4.2 forbids a second
+instance of any extension, so the walk refuses two extensions whose
+`extnID`s hold equal bytes, with `unsupported_certificate`. A
+`subjectKeyIdentifier` and an `authorityKeyIdentifier`, when present, must
+decode by the syntax of RFC 5280 §4.2.1.2 and §4.2.1.1, or the walk sends
+`bad_certificate`. The walk reads the `authorityCertIssuer` for its tag
+and its length alone. It compares no key identifier with another: it
+chains by Name and by signature (step 6). OpenSSL marks a certificate
+with a repeat of an extension it decodes, or with a key identifier that
+does not decode, invalid, and never takes it as an issuer
+(`docs/decisions.md` 263).
 
 Step 6a is what makes the measured AWS flight cost two signature
 verifications and leave the third entry unparsed and unverified; the next
@@ -477,6 +491,8 @@ certificate passes the checks the walk makes of an issuer at steps 6c and
 - its dates cover `now_seconds`, or the walk sends `certificate_expired`;
 - `basicConstraints` is critical and asserts CA, `keyUsage` asserts
   `keyCertSign`, and no unrecognized critical extension appears;
+- no extension appears twice, or the walk sends `unsupported_certificate`,
+  and its key identifiers decode, or the walk sends `bad_certificate`;
 - its `pathLenConstraint` admits the CA certificates below it, or the walk
   sends `unsupported_certificate`;
 - its `extendedKeyUsage`, when present, lists the chain's purpose;
@@ -1088,9 +1104,9 @@ Read this list as part of the profile, not as a list of future work.
 
 `test/gen_webpki_corpus.py` runs every corpus chain through `openssl verify
 -purpose sslserver -verify_hostname` as an oracle, and fails unless the
-disagreements are exactly the eleven it expects. openssl agrees on 33 of 44
-corpus chains. Nine of the eleven disagreements are rows where this mode
-refuses what openssl accepts. Eight of them are the table below, whose
+disagreements are exactly the twelve it expects. openssl agrees on 36 of 48
+corpus chains. Ten of the twelve disagreements are rows where this mode
+refuses what openssl accepts. Nine of them are the table below, whose
 `nameConstraints` row covers three corpus rows: `critical_name_constraints`,
 `satisfied_name_constraints` and `anchor_name_constraints`. Each is a rule
 that would otherwise rot unnoticed, so each carries a `test/violations/`
@@ -1104,8 +1120,9 @@ mutant.
 | RSA-1024 leaf | accepts | refuses | below the modulus floor |
 | `nameConstraints`, critical or not, in an intermediate or an anchor's certificate | accepts | refuses | openssl implements them; this mode does not, and a constraint it does not apply would widen the CA's authority |
 | leaf over `CH_WEBPKI_CERT_MAX` | accepts | refuses | the walk caps each certificate at 3072 bytes; SPKI pins alone take it (`docs/decisions.md` 65) |
+| an unknown extension twice | accepts | refuses | RFC 5280 §4.2 forbids a second instance of any extension; openssl marks a repeat of the extensions it decodes alone |
 
-The ninth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
+The tenth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
 this mode refuses and openssl, under `-purpose sslserver`, does not read. The
 rows where openssl refuses what this mode accepts are `not_after_boundary`
 and `issuer_not_after_boundary`: at `now_seconds` equal to a certificate's
@@ -1192,12 +1209,12 @@ What is proved, what is tested, and at what bounds. The rule
   chains the walk accepts, and `spec/lean/Spec/Webpki.lean` states that
   property instead.
 - **Fixtures.** Two corpora, doing different jobs. The captured chains above
-  carry real extension bulk and test the bounds. A generated corpus of 44
+  carry real extension bulk and test the bounds. A generated corpus of 48
   chains — 14 positive (the four shapes above, a P-384 leaf, one wildcard
   match, the two leaf validity boundaries, the two issuer validity boundaries,
   a re-keyed intermediate, an intermediate restricted to the server
   purpose, an anchor that carries its certificate and a root renewed under
-  one Name and key), 30 negative taking one rule each — is
+  one Name and key), 34 negative taking one rule each — is
   small, offline and deterministic, and tests the logic. `test/gen_webpki_corpus.py` renders
   both into exact RFC 9846 §4.5.1 `Certificate` message bytes, so a test feeds
   the parser what the wire would. `test/webpki_auth_vectors.h` adds a

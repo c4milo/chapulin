@@ -7,10 +7,11 @@ import Spec.WebpkiSigalg
 One certificate for the `TRUST=webpki` chain verifier, written from
 RFC 5280 §4.1 (Certificate and TBSCertificate), §4.1.2.1 (version),
 §4.1.2.2 (serialNumber), §4.1.1.2 (the two signature fields must match),
-§4.1.2.8 (the unique identifiers), §4.2 (extensions and criticality),
-§4.2.1.3 (keyUsage), §4.2.1.6 (subjectAltName), §4.2.1.9
-(basicConstraints) and §4.2.1.12 (extendedKeyUsage), over the canonical
-DER readers of `Spec.X509Der`.
+§4.1.2.8 (the unique identifiers), §4.2 (extensions, criticality and
+one instance of each), §4.2.1.1 (authorityKeyIdentifier), §4.2.1.2
+(subjectKeyIdentifier), §4.2.1.3 (keyUsage), §4.2.1.6 (subjectAltName),
+§4.2.1.9 (basicConstraints) and §4.2.1.12 (extendedKeyUsage), over the
+canonical DER readers of `Spec.X509Der`.
 
 `parseCertificate?` takes the arm as two flags and one whole
 certificate. `isCa` is `false` for a leaf and `true` for an issuer.
@@ -31,10 +32,11 @@ issuer (`WEBPKI_ARM_CLIENT_ISSUER`, docs/decisions.md 263):
 `readExtensions?` reads the extensions field: one to `extensionCountMax`
 Extensions of at most `extensionTlvMax` bytes each. It decodes keyUsage,
 extendedKeyUsage and basicConstraints and judges them by the arm, records
-where subjectAltName's value lies, refuses a second copy of any of the
-four, refuses nameConstraints critical or not, skips every other
-extension when it is not critical and refuses it when it is. A server's
-leaf needs keyUsage with digitalSignature,
+where subjectAltName's value lies, decodes the two key identifiers and
+judges neither, refuses a second copy of any extension, refuses
+nameConstraints critical or not, skips every other extension when it is
+not critical and refuses it when it is. A server's leaf needs keyUsage
+with digitalSignature,
 extendedKeyUsage with id-kp-serverAuth among its purposes, and
 subjectAltName, and a basicConstraints it carries asserts no CA. The leaf
 a client presents needs id-kp-clientAuth in that place, and needs no
@@ -122,6 +124,12 @@ inductive Known
 /-- subjectAltName, arc 2.5.29.17, content octets. -/
 def oidSubjectAltName : ByteArray := ByteArray.mk #[0x55, 0x1d, 0x11]
 
+/-- subjectKeyIdentifier, arc 2.5.29.14 (§4.2.1.2), content octets. -/
+def oidSubjectKeyIdentifier : ByteArray := ByteArray.mk #[0x55, 0x1d, 0x0e]
+
+/-- authorityKeyIdentifier, arc 2.5.29.35 (§4.2.1.1), content octets. -/
+def oidAuthorityKeyIdentifier : ByteArray := ByteArray.mk #[0x55, 0x1d, 0x23]
+
 /-- nameConstraints, arc 2.5.29.30 (§4.2.1.10), content octets. The walk
 does not apply it, so it refuses it critical or not: a CA whose
 constraint were skipped would issue for every name. -/
@@ -191,29 +199,73 @@ def readBasicConstraints? (value : ByteArray) : Option (Bool × Option Nat) := d
     guard (o2 == seq.size ∧ pathLen ≤ pathLenMax)
     some (ca, some pathLen)
 
-/-- Judges one read extension by the arm and records it: a second copy
-of any of the four is refused. `range` is where the extnValue lies. -/
+/-- SubjectKeyIdentifier ::= KeyIdentifier ::= OCTET STRING (§4.2.1.2),
+filling the extnValue. -/
+def subjectKeyIdentifierDecodes (value : ByteArray) : Bool :=
+  match readTlv value 0 0x04 with
+  | some (_, contentEnd) => contentEnd == value.size
+  | none => false
+
+/-- An INTEGER's content in its shortest form, of either sign: one byte
+or more, and its first nine bits neither all 0 nor all 1 (X.690
+§8.3.2). -/
+def integerMinimal (c : ByteArray) : Bool :=
+  c.size != 0 &&
+    (c.size == 1 ||
+      !((c[0]! == 0x00 && c[1]! &&& 0x80 == 0) || (c[0]! == 0xff && c[1]! &&& 0x80 == 0x80)))
+
+/-- An optional field of tag at `off`, whose content passes `ok`: the
+offset past it, or `off` when the next byte is not tag. -/
+def readOptional? (b : ByteArray) (off : Nat) (tag : UInt8) (ok : ByteArray → Bool) :
+    Option Nat :=
+  if byteAt? b off == some tag then do
+    let (content, contentEnd) ← readTlv b off tag
+    guard (ok content)
+    some contentEnd
+  else some off
+
+/-- AuthorityKeyIdentifier ::= SEQUENCE { keyIdentifier [0] OPTIONAL,
+authorityCertIssuer [1] GeneralNames OPTIONAL, authorityCertSerialNumber
+[2] OPTIONAL } (§4.2.1.1), filling the extnValue: each field IMPLICIT, at
+most once and in this order. GeneralNames is SIZE (1..MAX) (§4.2.1.6)
+and is read for its tag and length alone. The serial number is an
+INTEGER of either sign. -/
+def readAuthorityKeyIdentifier? (value : ByteArray) : Option Unit := do
+  let (seq, seqEnd) ← readTlv value 0 0x30
+  guard (seqEnd == value.size)
+  let o1 ← readOptional? seq 0 0x80 (fun _ => true)
+  let o2 ← readOptional? seq o1 0xa1 (fun c => c.size != 0)
+  let o3 ← readOptional? seq o2 0x82 integerMinimal
+  guard (o3 == seq.size)
+
+/-- Whether an extension whose value the walk decodes and does not judge
+decodes: the two key identifiers by their syntax, and every other
+extension passes. -/
+def keyIdentifierDecodes (oid value : ByteArray) : Bool :=
+  if oid == oidSubjectKeyIdentifier then subjectKeyIdentifierDecodes value
+  else if oid == oidAuthorityKeyIdentifier then (readAuthorityKeyIdentifier? value).isSome
+  else true
+
+/-- Judges one read extension by the arm and records it. A second copy is
+refused by the walk, which compares extnIDs. `range` is where the
+extnValue lies. -/
 def record (isCa client critical : Bool) (k : Known) (value : ByteArray) (range : Range)
     (acc : Extensions) : Option Extensions :=
   match k with
   | .keyUsage => do
     -- The leaf signs handshakes, an issuer signs certificates; other bits may be set too.
-    guard (!acc.keyUsage ∧ readKeyUsage value (if isCa then 0x04 else 0x80))
+    guard (readKeyUsage value (if isCa then 0x04 else 0x80))
     some { acc with keyUsage := true }
   | .extKeyUsage => do
     -- A certificate that lists purposes serves those alone, on either arm.
-    guard (!acc.extKeyUsage)
     let named ← readPurpose? (chainPurpose client) value
     guard named
     some { acc with extKeyUsage := true }
   | .basicConstraints => do
-    guard (!acc.basicConstraints)
     let (ca, pathLen) ← readBasicConstraints? value
     guard (ca == isCa ∧ (critical || !isCa) ∧ (ca || pathLen.isNone))
     some { acc with basicConstraints := true, isCa := ca, pathLen := pathLen }
-  | .subjectAltName => do
-    guard acc.subjectAltName.isNone
-    some { acc with subjectAltName := some range }
+  | .subjectAltName => some { acc with subjectAltName := some range }
 
 /-- An Extension's critical field at `off`: TRUE exactly as `01 01 ff`,
 FALSE absent, since it is the DEFAULT (X.690 §11.5). Returns the flag and
@@ -228,13 +280,13 @@ def readCritical? (ext : ByteArray) (off : Nat) : Option (Bool × Nat) := do
 /-- One Extension (§4.1) at `off` in the extension list: SEQUENCE {
 extnID OBJECT IDENTIFIER, critical BOOLEAN DEFAULT FALSE, extnValue OCTET
 STRING } in canonical DER, the whole TLV at most `extensionTlvMax` bytes,
-the extnID §8.19-minimal. An extension the walk does not read is skipped
-when not critical and refused when critical (§4.2), except
-nameConstraints, which is refused either way (§4.2.1.10). Returns the record,
-the subjectAltName range relative to `list`, and the offset past the
-Extension. -/
+the extnID §8.19-minimal. A key identifier whose value does not decode is
+refused. An extension the walk does not read is skipped when not critical
+and refused when critical (§4.2), except nameConstraints, which is refused
+either way (§4.2.1.10). Returns the record, the subjectAltName range
+relative to `list`, the offset past the Extension, and its extnID. -/
 def readOneExtension (isCa client : Bool) (list : ByteArray) (off : Nat) (acc : Extensions) :
-    Option (Extensions × Nat) := do
+    Option (Extensions × Nat × ByteArray) := do
   let (extOff, ext, extEnd) ← readTlvAt list off 0x30
   guard (extEnd - off ≤ extensionTlvMax)
   let (oid, o1) ← readTlv ext 0 0x06
@@ -242,21 +294,26 @@ def readOneExtension (isCa client : Bool) (list : ByteArray) (off : Nat) (acc : 
   let (critical, o2) ← readCritical? ext o1
   let (valueOff, value, o3) ← readTlvAt ext o2 0x04
   guard (o3 == ext.size)
+  guard (keyIdentifierDecodes oid value)
   match known? oid with
-  | none => if critical || oid == oidNameConstraints then none else some (acc, extEnd)
+  | none => if critical || oid == oidNameConstraints then none else some (acc, extEnd, oid)
   | some k => do
     let recorded ← record isCa client critical k value ⟨extOff + valueOff, value.size⟩ acc
-    some (recorded, extEnd)
+    some (recorded, extEnd, oid)
 
 /-- The Extensions from `off` to the end of `list`, at most `fuel` of
-them. -/
-def extensionsWalk (isCa client : Bool) (list : ByteArray) : Nat → Nat → Extensions → Option Extensions
-  | 0, off, acc => if off == list.size then some acc else none
-  | fuel + 1, off, acc =>
+them. `ids` holds the extnIDs read before `off`, and one equal to them
+is refused: a certificate carries one instance of an extension at most
+(§4.2). -/
+def extensionsWalk (isCa client : Bool) (list : ByteArray) :
+    Nat → Nat → Extensions → List ByteArray → Option Extensions
+  | 0, off, acc, _ => if off == list.size then some acc else none
+  | fuel + 1, off, acc, ids =>
     if off == list.size then some acc
     else do
-      let (acc', off') ← readOneExtension isCa client list off acc
-      extensionsWalk isCa client list fuel off' acc'
+      let (acc', off', oid) ← readOneExtension isCa client list off acc
+      guard (!ids.contains oid)
+      extensionsWalk isCa client list fuel off' acc' (oid :: ids)
 
 /-- What each arm must have seen: keyUsage, extendedKeyUsage and
 subjectAltName on a server's leaf; keyUsage and extendedKeyUsage on the
@@ -283,7 +340,7 @@ def readExtensions? (isCa client : Bool) (b : ByteArray) (off : Nat) : Option (E
   let (wrapOff, wrap, wrapEnd) ← readTlvAt b off 0xa3
   let (listOff, list, listEnd) ← readTlvAt wrap 0 0x30
   guard (listEnd == wrap.size ∧ list.size ≠ 0)
-  let walked ← extensionsWalk isCa client list extensionCountMax 0 Extensions.empty
+  let walked ← extensionsWalk isCa client list extensionCountMax 0 Extensions.empty []
   guard (walked.complete isCa client)
   some (walked.shift (wrapOff + listOff), wrapEnd)
 
@@ -525,9 +582,10 @@ set_option compiler.extract_closed false in
 /-- The corpus leaf and issuer under both arms, the leaf's fields and
 ranges, and one refusal or acceptance per rule over the rebuilt leaf:
 each required extension removed, keyUsage without digitalSignature,
-extendedKeyUsage without serverAuth, a leaf asserting CA, a duplicate,
-an unknown extension critical and not, nameConstraints critical and not,
-and the count and size caps on both sides. Then an issuer's
+extendedKeyUsage without serverAuth, a leaf asserting CA, a duplicate of
+a read extension and of an unknown one, an unknown extension critical and
+not, nameConstraints critical and not, the two key identifiers decoded and
+not, and the count and size caps on both sides. Then an issuer's
 extendedKeyUsage under both of its arms, and an anchor's own certificate
 with the fields its parse does not judge. -/
 def selftest (_ : Unit) : Bool :=
@@ -595,9 +653,24 @@ def selftest (_ : Unit) : Bool :=
     !accepts false (r2LeafWith (without 2 ++ ekuClient)) &&
     !accepts false (r2LeafWith (without 0 ++ bcCa)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ r2LeafExtensions[3]!)) &&
+    -- A repeat of an extension the walk does not read (§4.2).
+    !accepts false (r2LeafWith (joined r2LeafExtensions ++ unknown 0x40 ++ unknown 0x40)) &&
+    -- The key identifiers (§4.2.1.2, §4.2.1.1): an empty KeyIdentifier and
+    -- an empty AuthorityKeyIdentifier decode; an INTEGER and an OCTET
+    -- STRING in their places do not.
+    accepts false (r2LeafWith (without 4 ++ hex "30090603551d0e04020400")) &&
+    !accepts false (r2LeafWith (without 4 ++ hex "300a0603551d0e0403020101")) &&
+    accepts false (r2LeafWith (without 5 ++ hex "30090603551d2304023000")) &&
+    !accepts false (r2LeafWith (without 5 ++ hex "30090603551d2304020400")) &&
+    (readAuthorityKeyIdentifier? (hex "30098001aaa10100820107")).isSome &&
+    (readAuthorityKeyIdentifier? (hex "30068201078001aa")).isNone &&
+    (readAuthorityKeyIdentifier? (hex "3002a100")).isNone &&
+    integerMinimal (hex "ff") && integerMinimal (hex "0080") && !integerMinimal (hex "007f") &&
+    integerMinimal (hex "ff7f") && !integerMinimal (hex "ff80") &&
+    !integerMinimal ByteArray.empty &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ critical)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ plain)) &&
-    accepts false (r2LeafWith (joined r2LeafExtensions ++ unknown 0x23)) &&
+    accepts false (r2LeafWith (joined r2LeafExtensions ++ unknown 0x24)) &&
     accepts false (r2LeafWith (joined r2LeafExtensions ++ tenUnknown)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ tenUnknown ++ unknown 0x60)) &&
     accepts false (r2LeafWith (joined r2LeafExtensions ++ sized extensionTlvMax)) &&
@@ -857,7 +930,8 @@ theorem parseCertificate?_spki (isCa client : Bool) (cert : ByteArray) (c : Cert
 the four the walk reads, recorded with an extnValue range inside the
 list. -/
 private theorem readOneExtension_cases {isCa client : Bool} {list : ByteArray} {off off' : Nat}
-    {acc acc' : Extensions} (h : readOneExtension isCa client list off acc = some (acc', off')) :
+    {oid' : ByteArray} {acc acc' : Extensions}
+    (h : readOneExtension isCa client list off acc = some (acc', off', oid')) :
     acc' = acc ∨ ∃ critical k value range, range.off + range.len ≤ list.size ∧
       record isCa client critical k value range acc = some acc' := by
   unfold readOneExtension at h
@@ -868,6 +942,7 @@ private theorem readOneExtension_cases {isCa client : Bool} {list : ByteArray} {
   obtain ⟨⟨critical, o2⟩, -, h⟩ := bind_some_elim h
   obtain ⟨⟨valueOff, value, o3⟩, h_value, h⟩ := bind_some_elim h
   obtain ⟨_, h_fill, h⟩ := bind_some_elim h
+  obtain ⟨_, -, h⟩ := bind_some_elim h
   obtain ⟨-, h_ext_size, h_ext_fits, -⟩ := readTlvAt_range h_ext
   obtain ⟨-, h_value_size, h_value_fits, -⟩ := readTlvAt_range h_value
   split at h
@@ -878,7 +953,7 @@ private theorem readOneExtension_cases {isCa client : Bool} {list : ByteArray} {
   · next k _ =>
     obtain ⟨recorded, h_record, h⟩ := bind_some_elim h
     simp only [Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h
+    obtain ⟨rfl, -, -⟩ := h
     exact Or.inr ⟨critical, k, value, ⟨extOff + valueOff, value.size⟩, by simp only; omega,
       h_record⟩
 
@@ -895,20 +970,17 @@ private theorem record_isCa {isCa client critical : Bool} {k : Known} {value : B
     exact h_acc
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨_, -, h⟩ := bind_some_elim h
-    obtain ⟨_, -, h⟩ := bind_some_elim h
     simp only [Option.some.injEq] at h
     subst h
     exact h_acc
-  · obtain ⟨_, -, h⟩ := bind_some_elim h
-    obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
+  · obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, h_judged, h⟩ := bind_some_elim h
     simp only [Option.some.injEq] at h
     subst h
     have h_ca : ca = isCa := eq_of_beq (guard_some h_judged).1
     simp only [Bool.and_true]
     exact h_ca
-  · obtain ⟨_, -, h⟩ := bind_some_elim h
-    simp only [Option.some.injEq] at h
+  · simp only [Option.some.injEq] at h
     subst h
     exact h_acc
 
@@ -924,44 +996,42 @@ private theorem record_subjectAltName {isCa client critical : Bool} {k : Known} 
     exact Or.inl rfl
   · obtain ⟨_, -, h⟩ := bind_some_elim h
     obtain ⟨_, -, h⟩ := bind_some_elim h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact Or.inl rfl
+  · obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
     obtain ⟨_, -, h⟩ := bind_some_elim h
     simp only [Option.some.injEq] at h
     subst h
     exact Or.inl rfl
-  · obtain ⟨_, -, h⟩ := bind_some_elim h
-    obtain ⟨⟨ca, pathLen⟩, -, h⟩ := bind_some_elim h
-    obtain ⟨_, -, h⟩ := bind_some_elim h
-    simp only [Option.some.injEq] at h
-    subst h
-    exact Or.inl rfl
-  · obtain ⟨_, -, h⟩ := bind_some_elim h
-    simp only [Option.some.injEq] at h
+  · simp only [Option.some.injEq] at h
     subst h
     exact Or.inr rfl
 
 /-- A property every accepted extension keeps holds of the walk's result. -/
 private theorem extensionsWalk_inv (isCa client : Bool) (list : ByteArray) (P : Extensions → Prop)
-    (h_step : ∀ off off' acc acc', P acc →
-      readOneExtension isCa client list off acc = some (acc', off') → P acc') :
-    ∀ fuel off acc result, P acc → extensionsWalk isCa client list fuel off acc = some result →
-      P result := by
+    (h_step : ∀ off off' acc acc' oid, P acc →
+      readOneExtension isCa client list off acc = some (acc', off', oid) → P acc') :
+    ∀ fuel off acc ids result, P acc →
+      extensionsWalk isCa client list fuel off acc ids = some result → P result := by
   intro fuel
   induction fuel with
   | zero =>
-    intro off acc result h_acc h
+    intro off acc ids result h_acc h
     simp only [extensionsWalk] at h
     split at h
     · simp only [Option.some.injEq] at h
       exact h ▸ h_acc
     · cases h
   | succ fuel ih =>
-    intro off acc result h_acc h
+    intro off acc ids result h_acc h
     simp only [extensionsWalk] at h
     split at h
     · simp only [Option.some.injEq] at h
       exact h ▸ h_acc
-    · obtain ⟨⟨acc', off'⟩, h_one, h⟩ := bind_some_elim h
-      exact ih off' acc' result (h_step off off' acc acc' h_acc h_one) h
+    · obtain ⟨⟨acc', off', oid⟩, h_one, h⟩ := bind_some_elim h
+      obtain ⟨_, -, h⟩ := bind_some_elim h
+      exact ih off' acc' (oid :: ids) result (h_step off off' acc acc' oid h_acc h_one) h
 
 /-- The pieces of an accepted extensions field: the [3] wrapper and the
 list inside it, the walk's record, and the record `readExtensions?`
@@ -971,7 +1041,7 @@ private theorem readExtensions?_parts {isCa client : Bool} {b : ByteArray} {off 
     ∃ wrapOff wrap listOff list walked,
       readTlvAt b off 0xa3 = some (wrapOff, wrap, off') ∧
       (∃ listEnd, readTlvAt wrap 0 0x30 = some (listOff, list, listEnd)) ∧
-      extensionsWalk isCa client list extensionCountMax 0 Extensions.empty = some walked ∧
+      extensionsWalk isCa client list extensionCountMax 0 Extensions.empty [] = some walked ∧
       walked.complete isCa client = true ∧ e = walked.shift (wrapOff + listOff) := by
   unfold readExtensions? at h
   obtain ⟨⟨wrapOff, wrap, wrapEnd⟩, h_wrap, h⟩ := bind_some_elim h
@@ -999,7 +1069,7 @@ theorem readExtensions?_subjectAltName (isCa client : Bool) (b : ByteArray) (off
   have h_inside := extensionsWalk_inv isCa client list
     (fun acc => ∀ r, acc.subjectAltName = some r → r.off + r.len ≤ list.size)
     (by
-      intro o o' acc acc' h_acc h_one r h_r
+      intro o o' acc acc' oid h_acc h_one r h_r
       rcases readOneExtension_cases h_one with h_same | ⟨critical, k, value, range, h_fits, h_rec⟩
       · exact h_acc r (h_same ▸ h_r)
       · rcases record_subjectAltName h_rec with h_kept | h_new
@@ -1007,7 +1077,7 @@ theorem readExtensions?_subjectAltName (isCa client : Bool) (b : ByteArray) (off
         · rw [h_new] at h_r
           cases h_r
           exact h_fits)
-    extensionCountMax 0 Extensions.empty walked (by intro r h_r; cases h_r) h_walk
+    extensionCountMax 0 Extensions.empty [] walked (by intro r h_r; cases h_r) h_walk
   simp only [Extensions.shift, Option.map_eq_some_iff] at h_san
   obtain ⟨r0, h_r0, rfl⟩ := h_san
   have h_r0_fits := h_inside r0 h_r0
@@ -1028,11 +1098,11 @@ theorem readExtensions?_complete (isCa client : Bool) (b : ByteArray) (off off' 
   have h_isCa := extensionsWalk_inv isCa client list
     (fun acc => acc.isCa = (isCa && acc.basicConstraints))
     (by
-      intro o o' acc acc' h_acc h_one
+      intro o o' acc acc' oid h_acc h_one
       rcases readOneExtension_cases h_one with h_same | ⟨critical, k, value, range, -, h_rec⟩
       · exact h_same ▸ h_acc
       · exact record_isCa h_rec h_acc)
-    extensionCountMax 0 Extensions.empty walked (by simp [Extensions.empty]) h_walk
+    extensionCountMax 0 Extensions.empty [] walked (by simp [Extensions.empty]) h_walk
   cases isCa <;> simp only [Extensions.complete, Extensions.shift, Bool.and_eq_true,
     Bool.or_eq_true, if_true, if_false, Bool.false_eq_true, Option.isSome_map] at h_complete ⊢
   · simp only [Bool.false_and] at h_isCa

@@ -17,14 +17,16 @@
 //     certificate
 //   - random extension lists inside the r2 leaf's fixed TBS fields and
 //     signature: drawn from a pool of keyUsage, extendedKeyUsage,
-//     basicConstraints, subjectAltName and unknown extensions, each
-//     critical or not, well-formed and malformed, in random order and
-//     count from 0 to CH_WEBPKI_EXT_COUNT_MAX + 2, half of them seeded
-//     with one arm's required set so accepted certificates are compared
-//     too, one required entry in three swapped for another value of the
-//     same extension, one Extension in eight sized at the TLV cap or one
-//     past it, and one frame in four carrying a validity that is swapped,
-//     empty or in the wrong Time type
+//     basicConstraints, subjectAltName, the two key identifiers and
+//     unknown extensions, each critical or not, well-formed and
+//     malformed, in random order and count from 0 to
+//     CH_WEBPKI_EXT_COUNT_MAX + 2, half of them seeded with one arm's
+//     required set so accepted certificates are compared too, one
+//     required entry in three swapped for another value of the same
+//     extension, an unknown extension of a seeded list a new extnID or,
+//     one in eight, the one before it, one Extension in eight sized at
+//     the TLV cap or one past it, and one frame in four carrying a
+//     validity that is swapped, empty or in the wrong Time type
 //
 // The reply carries every range as an offset and a length into the
 // certificate, so the C side's pointers are compared, not only its
@@ -260,6 +262,13 @@ static void diff_cert_put_pool(uint8_t *list, size_t *at, size_t index, int crit
     diff_cert_put(list, at, 0x30, body, n);
 }
 
+// Appends an unknown non-critical Extension of extnID 2.5.29.<arc> and an
+// empty SEQUENCE for its value.
+static void diff_cert_put_unknown(uint8_t *list, size_t *at, uint8_t arc) {
+    const uint8_t extension[] = {0x06, 0x03, 0x55, 0x1d, arc, 0x04, 0x02, 0x30, 0x00};
+    diff_cert_put(list, at, 0x30, extension, sizeof extension);
+}
+
 // Appends an unknown non-critical Extension (2.5.29.9) whose whole TLV is
 // total bytes, total from 269 up: both its lengths take the long form.
 static void diff_cert_put_sized(uint8_t *list, size_t *at, size_t total) {
@@ -328,8 +337,9 @@ static size_t diff_cert_frame(uint8_t *out, const uint8_t *list, size_t list_len
 // extendedKeyUsage serverAuth and subjectAltName; keyUsage keyCertSign
 // and basicConstraints with cA, which an issuer marks critical; keyUsage
 // digitalSignature and extendedKeyUsage clientAuth. Then the
-// pool's unknown extensions, which a list seeded with a required set
-// mostly draws its others from, so that some of those lists are accepted.
+// unknown extensions of new extnIDs, which a list seeded with a required
+// set mostly draws its others from, so that some of those lists are
+// accepted.
 static const size_t diff_cert_leaf_set[] = {0, 7, 26};
 static const size_t diff_cert_issuer_set[] = {1, 16};
 static const size_t diff_cert_client_set[] = {0, 8};
@@ -346,8 +356,9 @@ static const size_t *diff_cert_required_set(int arm, size_t *set_len) {
     *set_len = 3;
     return diff_cert_leaf_set;
 }
-static const size_t diff_cert_unknown_set[] = {28, 29, 30, 32};
 #define DIFF_CERT_BASIC_CONSTRAINTS_CA 16
+// The last arc of a seeded list's first unknown extension, 2.5.29.64.
+#define DIFF_CERT_FIRST_ARC 0x40
 
 // The pool's index range for each of the four read extensions, first and
 // last: keyUsage, extendedKeyUsage, basicConstraints, subjectAltName.
@@ -374,21 +385,30 @@ static size_t diff_cert_variant(size_t index) {
     return index;
 }
 
-// One planned Extension: a pool entry, critical or not, or an unknown
-// extension sized to total bytes when total is not 0.
+// One planned Extension: a pool entry, critical or not, an unknown
+// extension sized to total bytes when total is not 0, or an unknown
+// extension of extnID 2.5.29.<arc> when arc is not 0.
 typedef struct {
     size_t index;
-    int critical;
     size_t total;
+    int critical;
+    uint8_t arc;
 } diff_cert_planned;
 
-// Plans one extension other than a required one.
-static diff_cert_planned diff_cert_plan_other(int seeded) {
-    diff_cert_planned e = {0, (int)rng_below(2), 0};
+// Plans one extension other than a required one. *arc is the arc of the
+// seeded list's last unknown extension.
+static diff_cert_planned diff_cert_plan_other(int seeded, uint8_t *arc) {
+    diff_cert_planned e = {.critical = (int)rng_below(2)};
     if (rng_below(8) == 0) {
         e.total = CH_WEBPKI_EXT_TLV_MAX + rng_below(2);
-    } else if (seeded && rng_below(4) != 0) {
-        e.index = diff_cert_unknown_set[rng_below(4)];
+    } else if (seeded && rng_below(4) == 0) {
+        e.index = DIFF_CERT_KEY_ID_FIRST + rng_below(DIFF_CERT_KEY_ID_COUNT);
+        e.critical = 0;
+    } else if (seeded && rng_below(3) != 0) {
+        if (*arc < DIFF_CERT_FIRST_ARC || rng_below(8) != 0) {
+            *arc = *arc < DIFF_CERT_FIRST_ARC ? DIFF_CERT_FIRST_ARC : (uint8_t)(*arc + 1);
+        }
+        e.arc = *arc;
         e.critical = 0;
     } else {
         e.index = rng_below(DIFF_CERT_POOL_COUNT);
@@ -407,12 +427,14 @@ static size_t diff_cert_plan(diff_cert_planned plan[DIFF_CERT_PLAN_MAX], int arm
         const size_t *set = diff_cert_required_set(arm, &set_len);
         for (size_t i = 0; i < set_len; i++) {
             int critical = set[i] == DIFF_CERT_BASIC_CONSTRAINTS_CA ? 1 : (int)rng_below(2);
-            plan[count++] = (diff_cert_planned){diff_cert_variant(set[i]), critical, 0};
+            plan[count++] =
+                (diff_cert_planned){.index = diff_cert_variant(set[i]), .critical = critical};
         }
     }
     size_t total = count + rng_below(DIFF_CERT_PLAN_MAX + 1 - count);
+    uint8_t arc = 0;
     while (count < total) {
-        plan[count++] = diff_cert_plan_other(seeded);
+        plan[count++] = diff_cert_plan_other(seeded, &arc);
     }
     for (size_t i = count; i > 1; i--) {
         size_t j = rng_below(i);
@@ -434,6 +456,8 @@ static void diff_cert_random_list(void) {
     for (size_t i = 0; i < count; i++) {
         if (plan[i].total != 0) {
             diff_cert_put_sized(list, &at, plan[i].total);
+        } else if (plan[i].arc != 0) {
+            diff_cert_put_unknown(list, &at, plan[i].arc);
         } else {
             diff_cert_put_pool(list, &at, plan[i].index, plan[i].critical);
         }

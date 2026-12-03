@@ -452,6 +452,15 @@ last `ROLE=server` stub, as the entry said it would.
   takes a non-critical nameConstraints, and test/webpki_ext_mutants.h
   objects. One leaves each certificate of `ch_anchors_from_pem` unset,
   and bin/pem_files_test objects.
+  Six mutants hold the rules of RFC 5280 §4.2 that every certificate of
+  the walk keeps (docs/decisions.md 263). One takes an extension twice.
+  One takes a key identifier that does not decode. Four widen the
+  grammar of a key identifier: a subjectKeyIdentifier with a byte after
+  it, an authorityKeyIdentifier with bytes after its last field, an
+  empty authorityCertIssuer, and an authorityCertSerialNumber that is
+  not in its shortest form. test/webpki_ext_mutants.h objects to each,
+  and bin/webpki_chain_test's leaf_repeated_extension row objects to
+  the first.
 - **Violation.** A PR accepts a second CertificateEntry, an
   absent-params AlgorithmIdentifier, or an unknown critical
   extension "for compatibility" — or a library source calls
@@ -5603,9 +5612,10 @@ last `ROLE=server` stub, as the entry said it would.
   Without `X509_V_FLAG_PARTIAL_CHAIN`, a session gives chapulin the roots
   of its store that OpenSSL calls self-signed alone (docs/decisions.md
   263). A client with no such root waits one call, so that a program can
-  load roots, and then refuses before it sends a byte. One gap is open:
-  under the flag, a root that OpenSSL takes as no issuer still ends a
-  path (docs/decisions.md 263, "A gap that stays").
+  load roots, and then refuses before it sends a byte. Under the flag,
+  chapulin's walk refuses a root that OpenSSL takes as no issuer: one
+  that repeats an extension, or whose key identifiers do not decode
+  (docs/decisions.md 263).
 
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and

@@ -155,23 +155,33 @@ static void test_store_loads(void) {
     X509_STORE_free(store);
 }
 
+// What test_store_root's client does: it connects, it waits one call for
+// roots and then refuses, or chapulin's walk refuses the root.
+#define STORE_CONNECTS 0
+#define STORE_WAITS 1
+#define STORE_REJECTS 2
+
 // A client whose store holds the one root file root, under flags: without
 // X509_V_FLAG_PARTIAL_CHAIN a root ends a path only where OpenSSL calls
 // it self-signed, and with the flag each root does. A client that has no
-// such root waits one call for roots and then refuses.
-static void test_store_root(const char *root, unsigned long flags, int connects) {
+// such root waits one call for roots and then refuses. The walk refuses a
+// root that carries an extension twice or a key identifier that does not
+// decode (docs/webpki.md, "The chain walk").
+static void test_store_root(const char *root, unsigned long flags, int outcome) {
     test_pair pair = {0};
     pair.client_ctx = new_client_ctx(root);
     pair.server_ctx = new_server_ctx("store_chain.pem", "store_key.pem");
     CHECK(X509_STORE_set_flags(SSL_CTX_get_cert_store(pair.client_ctx), flags) == 1);
     join_pair(&pair, 0);
-    if (connects) {
+    if (outcome == STORE_CONNECTS) {
         connect_pair(&pair);
         CHECK(SSL_get_verify_result(pair.client) == X509_V_OK);
-    } else {
+    } else if (outcome == STORE_WAITS) {
         expect_client_waits(&pair);
         expect_client_refusal(&pair, SSL_R_CERTIFICATE_VERIFY_FAILED);
         CHECK(SSL_get_verify_result(pair.client) == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY);
+    } else {
+        expect_server_refused(&pair, X509_V_ERR_CERT_REJECTED);
     }
     free_pair(&pair);
 }
@@ -210,9 +220,23 @@ static const struct {
     {"store_bad_authority_root.pem",  0},
 };
 
+// The four sets of flags each root runs under.
+static const unsigned long store_flag_sets[] = {
+    0,
+    X509_V_FLAG_TRUSTED_FIRST,
+    X509_V_FLAG_PARTIAL_CHAIN,
+    X509_V_FLAG_PARTIAL_CHAIN | X509_V_FLAG_TRUSTED_FIRST,
+};
+
+// What a client does under flags whose store holds one root of kind.
+static int store_outcome(int kind, unsigned long flags) {
+    if ((flags & X509_V_FLAG_PARTIAL_CHAIN) != 0) {
+        return kind == 0 ? STORE_REJECTS : STORE_CONNECTS;
+    }
+    return kind == 2 ? STORE_CONNECTS : STORE_WAITS;
+}
+
 static void run_store_tests(void) {
-    const unsigned long partial = X509_V_FLAG_PARTIAL_CHAIN;
-    const unsigned long trusted_first = X509_V_FLAG_TRUSTED_FIRST;
     test_store_shared();
     test_store_replaced();
     test_store_none();
@@ -220,14 +244,9 @@ static void run_store_tests(void) {
     test_store_loads();
     test_store_mixed_roots();
     for (size_t i = 0; i < sizeof store_roots / sizeof store_roots[0]; i++) {
-        int self_signed = store_roots[i].kind == 2;
-        test_store_root(store_roots[i].root, 0, self_signed);
-        test_store_root(store_roots[i].root, trusted_first, self_signed);
-        // A root of kind 0 is left out here: under the flag chapulin's walk
-        // takes it, where OpenSSL refuses it (docs/openssl.md, "The store").
-        if (store_roots[i].kind != 0) {
-            test_store_root(store_roots[i].root, partial, 1);
-            test_store_root(store_roots[i].root, partial | trusted_first, 1);
+        for (size_t f = 0; f < sizeof store_flag_sets / sizeof store_flag_sets[0]; f++) {
+            unsigned long flags = store_flag_sets[f];
+            test_store_root(store_roots[i].root, flags, store_outcome(store_roots[i].kind, flags));
         }
     }
 }

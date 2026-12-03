@@ -195,7 +195,7 @@ static void test_client_chain_corpus(void) {
     }
     // The 14 rows the server walk accepts but issuer_eku_server_only, and
     // the 8 it refuses for a rule the client walk does not read.
-    CHECK(rows == 44 && accepted == 21);
+    CHECK(rows == 48 && accepted == 21);
 }
 
 static const webpki_corpus_chain *chain_row_named(const char *name) {

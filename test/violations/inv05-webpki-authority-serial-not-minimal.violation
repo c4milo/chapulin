@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: an authorityCertSerialNumber whose first nine bits are all 0 or
+  all 1 decodes, though X.690 section 8.3.2 refuses it.
+  test_authority_serial's 007f and ff80 rows object.
+
+--- old
+    return !(c[0] == 0x00 && !next_top_bit) && !(c[0] == 0xff && next_top_bit);
+--- new
+    (void)next_top_bit;
+    return 1;

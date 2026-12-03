@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: an authorityCertIssuer of no GeneralName decodes, though RFC 5280
+  section 4.2.1.6 makes GeneralNames SIZE (1..MAX).
+  test_authority_key_identifier's empty_issuer row objects.
+
+--- old
+        (!x509_read_header(&v, TAG_AUTHORITY_ISSUER, &issuer_len) || issuer_len == 0 ||
+--- new
+        (!x509_read_header(&v, TAG_AUTHORITY_ISSUER, &issuer_len) ||

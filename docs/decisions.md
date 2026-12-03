@@ -22118,12 +22118,33 @@ does nothing more.
       none either. `openssl verify` of OpenSSL 3.0.13 and 3.6.5 agrees with the layer on
       the 11 roots of `test/openssl_api_fixtures/store_*_root.pem`, with and without
       `-partial_chain`.
-    - **A gap that stays.** Under `X509_V_FLAG_PARTIAL_CHAIN`, a root that repeats an
-      extension, or whose key identifiers do not decode, still ends a path in the layer.
-      OpenSSL takes it as no issuer, and the same holds for an intermediate of the peer's
-      chain. RFC 5280 §4.2 forbids a repeat of any extension, and the walk refuses a repeat
-      of the four extensions it reads alone. A filter of the layer's store would be the
-      first rejected alternative below, so the change waits on a ruling for the walk.
+    - **No extension twice, and key identifiers that decode.** Built fourth. Under
+      `X509_V_FLAG_PARTIAL_CHAIN`, a root that repeats an extension, or whose key
+      identifiers do not decode, ended a path in the layer, where OpenSSL takes it as no
+      issuer. The same held for an intermediate of the peer's chain. Camilo ruled on
+      2026-12-03 that the walk refuses both, for every `TRUST=webpki` caller. RFC 5280 §4.2
+      forbids a second instance of any extension. The walk refused a repeat of the four
+      extensions it reads alone, and now refuses two `extnID`s of equal bytes, with
+      unsupported_certificate. A subjectKeyIdentifier and an authorityKeyIdentifier must
+      decode by the syntax of RFC 5280 §4.2.1.2 and §4.2.1.1, or the walk sends
+      bad_certificate. It compares neither with anything. The rules hold for the leaf,
+      each issuer and an anchor's certificate. OpenSSL marks a repeat of the extensions it
+      decodes alone, so the walk refuses a leaf that carries an unknown extension twice,
+      which OpenSSL accepts (docs/webpki.md, "Where this profile is stricter than
+      OpenSSL").
+    - **The corpus.** Four rows join: leaf_repeated_extension,
+      issuer_repeated_key_identifier, issuer_bad_key_identifier and
+      anchor_bad_authority_key_identifier. `openssl x509` writes no such certificate, so the
+      generator writes an extension under 2.5.29.99, gives it the identifier the row needs,
+      and signs the certificate again. OpenSSL refuses the last three and accepts the first,
+      so it agrees on 36 of the 48 chains.
+    - **The checks.** `Spec.WebpkiCert`'s walk of the extension list keeps the identifiers
+      it read, and its `keyIdentifierDecodes` states both syntaxes. `make diff-webpki`
+      writes unknown extensions under few arcs, so that a list repeats one, and draws key
+      identifiers from a pool. The webpki_ext harness proves the repeat check and both
+      readers. INV-5 holds the rules with 6 mutants. The layer's test runs the three roots
+      that OpenSSL takes as no issuer under `X509_V_FLAG_PARTIAL_CHAIN`, and each client
+      fails with `X509_V_ERR_CERT_REJECTED`.
     - **The key's algorithm.** OpenSSL calls a certificate self-signed only when its
       signature algorithm also fits its key's type, as `X509_check_issued` requires of
       an issuer. So a third call, `ch_x509_public_key_read`, gives the key's algorithm,

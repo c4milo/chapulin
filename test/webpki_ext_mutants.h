@@ -44,9 +44,9 @@ static void test_extension_size_bound(void) {
     EXPECT_BAD(mutant, with_first_extension(base_leaf, base_leaf_len, e, n), 0);
 }
 
-// Duplicates of a recognized extension and unknown critical ones are
-// refused; an unknown extension non-critical is skipped, and
-// nameConstraints is refused critical or not.
+// A repeat of any extension and unknown critical ones are refused; an
+// unknown extension non-critical is skipped, and nameConstraints is
+// refused critical or not.
 static void test_duplicates_and_critical(void) {
     static uint8_t copy[CH_WEBPKI_EXT_TLV_MAX];
     size_t san = find_ext(base_leaf, base_leaf_len, oid_san);
@@ -68,22 +68,21 @@ static void test_duplicates_and_critical(void) {
                        1);
     EXPECT_UNSUPPORTED(mutant, with_first_extension(base_leaf, base_leaf_len, critical, 14), 0);
     EXPECT_UNSUPPORTED(mutant, with_first_extension(base_leaf, base_leaf_len, constraints, 11), 0);
-    // authorityKeyIdentifier (2.5.29.35) with an empty value, which the
-    // walk does not read: skipped when not critical, refused when it is.
+    // policyConstraints (2.5.29.36) with an empty value, which the walk
+    // does not read: skipped when not critical, refused when it is.
     static const uint8_t plain[] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d,
-                                    0x23, 0x04, 0x02, 0x30, 0x00};
-    static const uint8_t plain_critical[] = {0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x23,
+                                    0x24, 0x04, 0x02, 0x30, 0x00};
+    static const uint8_t plain_critical[] = {0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x24,
                                              0x01, 0x01, 0xff, 0x04, 0x02, 0x30, 0x00};
     EXPECT_OK(mutant, with_first_extension(base_issuer, base_issuer_len, plain, 11), 1);
     EXPECT_UNSUPPORTED(mutant,
                        with_first_extension(base_issuer, base_issuer_len, plain_critical, 14), 1);
-    // A second copy of an unknown non-critical extension is accepted:
-    // webpki.h states that the duplicate rule covers the four the walk
-    // judges and no others.
+    // A second copy is refused: RFC 5280 §4.2 forbids a repeat of any
+    // extension, and webpki.h states it.
     static uint8_t twice[X509MUT_CAP];
     size_t n = with_first_extension(base_issuer, base_issuer_len, plain, 11);
     memcpy(twice, mutant, n);
-    EXPECT_OK(mutant, with_first_extension(twice, n, plain, 11), 1);
+    EXPECT_UNSUPPORTED(mutant, with_first_extension(twice, n, plain, 11), 1);
     // An unknown non-critical extension is skipped with its extnValue
     // unread, but its extnID still goes through x509_read_extension's
     // 16-byte cap: 16 canonical octets are skipped, 17 refuse the
@@ -331,12 +330,123 @@ static void test_purposes(void) {
     CHECK(mutant_parsed.san == NULL && mutant_parsed.san_len == 0);
 }
 
+// An Extension, not critical, of extnID 2.5.29.<oid3[2]> whose extnValue
+// holds the value_len bytes of value. Returns its length.
+static size_t arc_extension(uint8_t *e, const uint8_t oid3[3], const uint8_t *value,
+                            size_t value_len) {
+    static const uint8_t head[] = {0x30, 0x00, 0x06, 0x03, 0x55, 0x1d, 0x00, 0x04, 0x00};
+    memcpy(e, head, sizeof head);
+    e[1] = (uint8_t)(sizeof head - 2 + value_len);
+    e[6] = oid3[2];
+    e[8] = (uint8_t)value_len;
+    if (value_len > 0) {
+        memcpy(e + sizeof head, value, value_len);
+    }
+    return sizeof head + value_len;
+}
+
+// Replaces the leaf's extension of extnID oid3 with one whose extnValue is
+// value, and requires want_rc with the caller's alert.
+static void expect_key_identifier(const uint8_t oid3[3], const uint8_t *value, size_t value_len,
+                                  int want_rc, const char *file, int line) {
+    uint8_t e[32];
+    size_t n = arc_extension(e, oid3, value, value_len);
+    expect_verdict(mutant, with_extension(base_leaf, base_leaf_len, oid3, e, n), 0, want_rc,
+                   ALERT_BAD_CERTIFICATE, file, line);
+}
+#define SKI(value, rc) expect_key_identifier(oid_ski, value, sizeof(value), rc, __FILE__, __LINE__)
+#define AKI(value, rc) expect_key_identifier(oid_aki, value, sizeof(value), rc, __FILE__, __LINE__)
+
+// subjectKeyIdentifier: an OCTET STRING of any length that fills the
+// extnValue (RFC 5280 §4.2.1.2).
+static void test_subject_key_identifier(void) {
+    static const uint8_t empty[] = {0x04, 0x00};
+    static const uint8_t one[] = {0x04, 0x01, 0xaa};
+    static const uint8_t integer[] = {0x02, 0x01, 0x01};
+    static const uint8_t trailing[] = {0x04, 0x01, 0xaa, 0x00};
+    static const uint8_t cut[] = {0x04, 0x02, 0xaa};
+    static const uint8_t long_form[] = {0x04, 0x81, 0x01, 0xaa};
+    SKI(empty, CH_OK);
+    SKI(one, CH_OK);
+    SKI(integer, CH_EPROTO);
+    SKI(trailing, CH_EPROTO);
+    SKI(cut, CH_EPROTO);
+    SKI(long_form, CH_EPROTO);
+    expect_key_identifier(oid_ski, NULL, 0, CH_EPROTO, __FILE__, __LINE__);
+}
+
+// authorityKeyIdentifier: a SEQUENCE that fills the extnValue, of
+// [0] keyIdentifier, [1] authorityCertIssuer of one byte or more and
+// [2] authorityCertSerialNumber, each optional, at most once and in
+// this order (RFC 5280 §4.2.1.1).
+static void test_authority_key_identifier(void) {
+    static const uint8_t none[] = {0x30, 0x00};
+    static const uint8_t key_id[] = {0x30, 0x03, 0x80, 0x01, 0xaa};
+    static const uint8_t all[] = {0x30, 0x09, 0x80, 0x01, 0xaa, 0xa1, 0x01, 0x00, 0x82, 0x01, 0x07};
+    static const uint8_t reordered[] = {0x30, 0x06, 0x82, 0x01, 0x07, 0x80, 0x01, 0xaa};
+    static const uint8_t key_id_twice[] = {0x30, 0x06, 0x80, 0x01, 0xaa, 0x80, 0x01, 0xbb};
+    static const uint8_t empty_issuer[] = {0x30, 0x02, 0xa1, 0x00};
+    static const uint8_t primitive_issuer[] = {0x30, 0x03, 0x81, 0x01, 0x00};
+    static const uint8_t empty_serial[] = {0x30, 0x02, 0x82, 0x00};
+    static const uint8_t octet_string[] = {0x04, 0x00};
+    static const uint8_t trailing[] = {0x30, 0x00, 0x00};
+    AKI(none, CH_OK);
+    AKI(key_id, CH_OK);
+    AKI(all, CH_OK);
+    AKI(reordered, CH_EPROTO);
+    AKI(key_id_twice, CH_EPROTO);
+    AKI(empty_issuer, CH_EPROTO);
+    AKI(primitive_issuer, CH_EPROTO);
+    AKI(empty_serial, CH_EPROTO);
+    AKI(octet_string, CH_EPROTO);
+    AKI(trailing, CH_EPROTO);
+}
+
+// authorityCertSerialNumber: an INTEGER in its shortest form, of either
+// sign (X.690 §8.3.2). Each rule's last accepted value and its first
+// refused one.
+static void test_authority_serial(void) {
+    static const uint8_t negative[] = {0x30, 0x03, 0x82, 0x01, 0xff};
+    static const uint8_t padded_needed[] = {0x30, 0x04, 0x82, 0x02, 0x00, 0x80};
+    static const uint8_t padded_not_needed[] = {0x30, 0x04, 0x82, 0x02, 0x00, 0x7f};
+    static const uint8_t negative_needed[] = {0x30, 0x04, 0x82, 0x02, 0xff, 0x7f};
+    static const uint8_t negative_not_needed[] = {0x30, 0x04, 0x82, 0x02, 0xff, 0x80};
+    AKI(negative, CH_OK);
+    AKI(padded_needed, CH_OK);
+    AKI(padded_not_needed, CH_EPROTO);
+    AKI(negative_needed, CH_OK);
+    AKI(negative_not_needed, CH_EPROTO);
+}
+
+// A key identifier is read on an issuer as on a leaf, a critical one is an
+// unknown critical extension, and a second copy is a repeat.
+static void test_key_identifier_rules(void) {
+    static const uint8_t critical[] = {0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x0e,
+                                       0x01, 0x01, 0xff, 0x04, 0x02, 0x04, 0x00};
+    static const uint8_t integer[] = {0x30, 0x0a, 0x06, 0x03, 0x55, 0x1d,
+                                      0x0e, 0x04, 0x03, 0x02, 0x01, 0x01};
+    static const uint8_t empty[] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d,
+                                    0x0e, 0x04, 0x02, 0x04, 0x00};
+    EXPECT_BAD(mutant,
+               with_extension(base_issuer, base_issuer_len, oid_ski, integer, sizeof integer), 1);
+    EXPECT_OK(mutant, with_extension(base_issuer, base_issuer_len, oid_ski, empty, sizeof empty),
+              1);
+    EXPECT_UNSUPPORTED(
+        mutant, with_extension(base_leaf, base_leaf_len, oid_ski, critical, sizeof critical), 0);
+    EXPECT_UNSUPPORTED(mutant, with_first_extension(base_leaf, base_leaf_len, empty, sizeof empty),
+                       0);
+}
+
 static void test_extension_mutants(void) {
     test_extension_count_bound();
     test_extension_size_bound();
     test_duplicates_and_critical();
     test_basic_constraints();
     test_purposes();
+    test_subject_key_identifier();
+    test_authority_key_identifier();
+    test_authority_serial();
+    test_key_identifier_rules();
 }
 
 #endif

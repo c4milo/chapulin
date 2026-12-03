@@ -4885,13 +4885,19 @@ harness proves.
       extnValue inside them;
     - basicConstraints over any extnValue, cA 0 or 1 and a
       pathLenConstraint from −1 to 32767;
-    - the whole purposes loop.
+    - the decoders of a subjectKeyIdentifier and an
+      authorityKeyIdentifier over any extnValue, each answering 0 or 1;
+    - the whole purposes loop;
+    - `id_repeats` over any table of up to 15 extnIDs, each a heap
+      object of 1 to 16 bytes, which answers 1 exactly when an entry
+      holds the extnID's bytes, as the harness's own compare finds.
   - `webpki_ext_one` judges one Extension from any reader state and any
     walk state before it. A refusal names one of the two alerts. An
-    accepted one consumes 7 to 1024 bytes, adds at most one seen bit not
-    already set, moves san only with its bit and inside the consumed
-    bytes, and moves is_ca and path_len only with basicConstraints,
-    is_ca set for the two issuer arms alone.
+    accepted one consumes 7 to 1024 bytes, gives its extnID of 1 to 16
+    bytes inside them, and adds at most one seen bit not already set. It
+    moves san only with subjectAltName's extnID, its bit set and san
+    inside the consumed bytes. It moves is_ca and path_len only with
+    basicConstraints' extnID, is_ca set for the two issuer arms alone.
   - `webpki_ext_walk` runs `webpki_read_extensions` whole, the field
     read from its first byte, under any value of the arm. On `CH_OK` the
     arm's required extensions were seen, is_ca is set for the two issuer
@@ -4899,10 +4905,13 @@ harness proves.
     and present on a server's leaf. A value that names no arm reads as a
     server's leaf. Asserting 0 on each arm's success tail fails both, so
     both tails are reached.
-- **Bound:** one KeyPurposeId, `x509_read_extension` and
-  basicConstraints at `CH_WEBPKI_EXT_TLV_MAX` (1024 B), the real bound;
-  the purposes loop ≤ 64 B; one judged Extension ≤ 96 B; the whole walk
-  ≤ 48 B, which holds the leaf's shortest accepted field of 47 B.
+- **Bound:** one KeyPurposeId, `x509_read_extension`, basicConstraints
+  and the two key identifiers at `CH_WEBPKI_EXT_TLV_MAX` (1024 B), the
+  real bound; the purposes loop ≤ 64 B; the repeat check over 15 extnIDs,
+  the most the walk holds when it asks, of 16 B or fewer, the most
+  `x509_read_extension` takes, both real bounds; one judged Extension
+  ≤ 96 B; the whole walk ≤ 48 B, which holds the leaf's shortest
+  accepted field of 47 B.
   - One judged Extension at 128 B returned no verdict in 31 minutes.
   - The whole walk from any reader state converged at 40 B and returned
     no verdict at 48 B in 31 minutes; from the first byte it returned

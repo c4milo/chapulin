@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import sys
 
+import webpki_corpus_der as der
+
 KEY_DIR = pathlib.Path(__file__).with_name("webpki_corpus") / "keys"
 
 
@@ -70,6 +72,8 @@ class Minter:
         self.pem = {}  # label -> PEM path
         self.der = {}  # label -> DER bytes
         self.key_of = {}  # label -> key label
+        self.signer_of = {}  # label -> the key label that signed it
+        self.digest_of = {}  # label -> the digest it was signed with
 
     def issue(self, label, key, subject, issuer, extensions, serial, not_before, not_after, digest):
         """Mints one certificate under the key labelled key. issuer is the
@@ -96,8 +100,33 @@ class Minter:
         sh(*cmd, stdin=csr)
         self.pem[label] = out
         self.key_of[label] = key
+        self.signer_of[label] = signer
+        self.digest_of[label] = digest
         self.der[label] = sh(self.ossl, "x509", "-in", str(out), "-outform", "DER")
         return self.der[label]
+
+    def rename_extension(self, label, old_oid, new_oid):
+        """Gives the one extension of label whose OBJECT IDENTIFIER content
+        is old_oid the identifier new_oid, of the same length, and signs the
+        TBSCertificate again under the same key and digest. openssl x509
+        writes no certificate with one extension twice, or with a key
+        identifier that does not decode, so the corpus makes them this way.
+        Issue every certificate under label first: openssl x509 refuses an
+        issuer that carries either."""
+        tbs, algorithm = der.certificate_parts(self.der[label])
+        old = der.tlv(0x06, old_oid)
+        new = der.tlv(0x06, new_oid)
+        if len(old) != len(new) or tbs.count(old) != 1:
+            sys.exit(f"{label}: no one extension {old.hex()} to rename to {new.hex()}")
+        tbs = tbs.replace(old, new)
+        signer = self.signer_of[label]
+        cmd = [self.ossl, "dgst", f"-{self.digest_of[label]}", "-sign", str(key_path(signer))]
+        if self.keys[signer][0] == "ec":
+            cmd += ["-sigopt", "nonce-type:1"]
+        signature = sh(*cmd, stdin=tbs)
+        cert = der.tlv(0x30, tbs + algorithm + der.tlv(0x03, b"\x00" + signature))
+        self.der[label] = cert
+        self.pem[label].write_text(der.pem_certificate(cert))
 
     def subject_key_identifier(self, label):
         """The SKID openssl printed for a minted certificate, as colon hex,

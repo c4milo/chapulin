@@ -73,6 +73,8 @@ static const uint8_t oid_ku[3] = {0x55, 0x1d, 0x0f};
 static const uint8_t oid_san[3] = {0x55, 0x1d, 0x11};
 static const uint8_t oid_bc[3] = {0x55, 0x1d, 0x13};
 static const uint8_t oid_eku[3] = {0x55, 0x1d, 0x25};
+static const uint8_t oid_ski[3] = {0x55, 0x1d, 0x0e};
+static const uint8_t oid_aki[3] = {0x55, 0x1d, 0x23};
 
 // RFC 5280 §4.1.2.2 at 20 value octets: 20 with the pad a top-bit-set
 // value needs and 20 without a pad are accepted, 21 are refused.
@@ -109,6 +111,13 @@ static size_t sized_extension(uint8_t *e, size_t total) {
 // both its SEQUENCE content and its OCTET STRING content need 256 bytes.
 #define PAD_EXTENSION_MIN 269
 
+// The byte of sized_extension's extnID that names its last arc.
+#define PAD_EXTENSION_ARC 8
+// The last arc of padded_leaf's first pad extension, 2.5.29.64. Each pad
+// takes an extnID of its own, since the walk refuses a repeat of any
+// extension (RFC 5280 §4.2).
+#define PAD_EXTENSION_FIRST_ARC 0x40
+
 // base_leaf rebuilt at exactly total bytes, the extra length carried by
 // unknown non-critical extensions after its own six. Every header in
 // the rebuilt certificate takes the four-byte form. Returns total.
@@ -135,13 +144,16 @@ static size_t padded_leaf(uint8_t *out, size_t total) {
     at += put_header(out + at, 0x30, list_len);
     memcpy(out + at, base_leaf + list_off + list.header_len, list.content_len);
     at += list.content_len;
+    uint8_t arc = PAD_EXTENSION_FIRST_ARC;
     while (pad_len > 0) {
         size_t size = pad_len;
         if (size > CH_WEBPKI_EXT_TLV_MAX) {
             size = pad_len - CH_WEBPKI_EXT_TLV_MAX < PAD_EXTENSION_MIN ? pad_len - PAD_EXTENSION_MIN
                                                                        : CH_WEBPKI_EXT_TLV_MAX;
         }
-        at += sized_extension(out + at, size);
+        (void)sized_extension(out + at, size);
+        out[at + PAD_EXTENSION_ARC] = arc++;
+        at += size;
         pad_len -= size;
     }
     memcpy(out + at, base_leaf + tail, tail_len);

@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the walk takes a certificate that carries one extension twice,
+  which RFC 5280 section 4.2 forbids. test_key_identifier_rules' second
+  subjectKeyIdentifier and the repeated policyConstraints object.
+
+--- old
+        if (id_repeats(&ids, &id)) {
+--- new
+        if (0 && id_repeats(&ids, &id)) {

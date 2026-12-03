@@ -8,5 +8,11 @@ reason: read_basic_constraints accepts bytes after the BasicConstraints
 
 --- old
     if (!x509_read_header(&v, TAG_SEQUENCE, &seq_len) || seq_len != rb_left(&v)) {
+        return 0;
+    }
+    *ca = 0;
 --- new
     if (!x509_read_header(&v, TAG_SEQUENCE, &seq_len)) {
+        return 0;
+    }
+    *ca = 0;

@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: the walk takes a subjectKeyIdentifier or an authorityKeyIdentifier
+  that does not decode, which OpenSSL takes as no issuer.
+  test_subject_key_identifier and test_authority_key_identifier object.
+
+--- old
+    if (!key_identifier_decodes(&ext)) {
+--- new
+    if (0 && !key_identifier_decodes(&ext)) {
