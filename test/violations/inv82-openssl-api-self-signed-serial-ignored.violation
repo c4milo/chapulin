@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/self_signed.c
+catches: test/openssl-api-check.sh
+reason: A root whose authorityKeyIdentifier names another serial number counts
+  as self-signed, where OpenSSL refuses a chain under it without
+  X509_V_FLAG_PARTIAL_CHAIN. test_store_root objects to
+  store_other_serial_root.pem.
+
+--- old
+    if (authority->serial.len != 0 && !range_equal(&authority->serial, &fields->serial)) {
+--- new
+    if (0 && authority->serial.len != 0 && !range_equal(&authority->serial, &fields->serial)) {

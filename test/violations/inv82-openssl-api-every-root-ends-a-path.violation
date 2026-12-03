@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A store without X509_V_FLAG_PARTIAL_CHAIN gives chapulin every root, so a
+  root that OpenSSL does not call self-signed ends a path, and the layer
+  verifies a chain OpenSSL refuses. test_store_root objects.
+
+--- old
+    *count = store->roots.self_signed_count;
+    return store->roots.self_signed;
+--- new
+    *count = store->roots.count;
+    return store->roots.anchors;

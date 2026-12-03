@@ -97,6 +97,7 @@ void SSL_free(SSL *ssl) {
     BIO_free_all(ssl->wbio);
     BIO_free_all(ssl->rbio);
     SSL_SESSION_free(ssl->offered);
+    X509_STORE_free(ssl->store);
     SSL_CTX *ctx = ssl->ctx;
     OPENSSL_free(ssl);
     SSL_CTX_free(ctx);

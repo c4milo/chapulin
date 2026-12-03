@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_load_crl_file returns every list of the store, not the lists of the
+  file, as OpenSSL counts them. test_store_lookup objects.
+
+--- old
+    return (int)(roots->crl_count - before);
+--- new
+    return (int)(roots->crl_count - before * 0);

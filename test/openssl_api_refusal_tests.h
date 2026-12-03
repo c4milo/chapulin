@@ -26,13 +26,29 @@ static void expect_client_refusal(test_pair *pair, int reason) {
     ERR_clear_error();
 }
 
+// Runs a client's first handshake call on pair, whose store holds no
+// root that ends a path, and requires it to wait for the next call: it
+// returns -1 with SSL_ERROR_WANT_WRITE, queues no error and writes no
+// byte. curl loads its roots in that time.
+static void expect_client_waits(test_pair *pair) {
+    unsigned char probe[8];
+    ERR_clear_error();
+    int rc = SSL_connect(pair->client);
+    CHECK(rc == -1 && SSL_get_error(pair->client, rc) == SSL_ERROR_WANT_WRITE);
+    CHECK(SSL_want(pair->client) == SSL_WRITING);
+    CHECK(ERR_peek_error() == 0);
+    CHECK(BIO_read(SSL_get_rbio(pair->server), probe, sizeof probe) <= 0);
+}
+
 static void test_client_must_verify(void) {
     test_pair pair = {0};
-    // A context with no root verifies nothing.
+    // A context with no root verifies nothing. The first call waits for
+    // roots, and the second refuses.
     pair.client_ctx = SSL_CTX_new(TLS_client_method());
     SSL_CTX_set_verify(pair.client_ctx, SSL_VERIFY_PEER, NULL);
     pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
     join_pair(&pair, 0);
+    expect_client_waits(&pair);
     expect_client_refusal(&pair, SSL_R_CERTIFICATE_VERIFY_FAILED);
     CHECK(SSL_get_verify_result(pair.client) == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY);
     free_pair(&pair);
@@ -118,10 +134,19 @@ static void test_server_settings_refused(void) {
     int rc = SSL_accept(pair.server);
     CHECK(rc <= 0 && ERR_GET_REASON(ERR_peek_error()) == SSL_R_NO_CERTIFICATE_ASSIGNED);
     free_pair(&pair);
-    // A context that made an SSL takes no more roots and no more identities.
+    // A context that made an SSL takes no more identities. Its store takes
+    // roots until a session starts on it, and none after: the session
+    // points into them.
     start_pair(&pair, "chain.pem", "key.pem");
-    CHECK(SSL_CTX_load_verify_file(pair.client_ctx, fixture("other_root.pem")) == 0);
     CHECK(SSL_CTX_use_certificate_chain_file(pair.server_ctx, fixture("rsa_chain.pem")) == 0);
+    CHECK(SSL_CTX_load_verify_file(pair.client_ctx, fixture("other_root.pem")) == 1);
+    rc = SSL_connect(pair.client);
+    CHECK(rc == -1 && would_block(pair.client, rc));
+    ERR_clear_error();
+    CHECK(SSL_CTX_load_verify_file(pair.client_ctx, fixture("names_root.pem")) == 0);
+    CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED);
+    free_pair(&pair);
+    start_pair(&pair, "chain.pem", "key.pem");
     // A context's method fixes its role.
     ERR_clear_error();
     rc = SSL_accept(pair.client);

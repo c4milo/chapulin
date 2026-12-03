@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A session that started on a store leaves it open to loads, which
+  reallocate the arrays the session points into. test_store_shared
+  objects.
+
+--- old
+        (void)X509_STORE_up_ref(s->store);
+        atomic_store(&s->store->in_use, 1);
+--- new
+        (void)X509_STORE_up_ref(s->store);

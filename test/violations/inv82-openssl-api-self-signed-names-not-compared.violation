@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/self_signed.c
+catches: test/openssl-api-check.sh
+reason: A certificate whose issuer is not its subject counts as self-signed, so
+  an intermediate ends a path without X509_V_FLAG_PARTIAL_CHAIN.
+  test_store_root objects to store_intermediate.pem.
+
+--- old
+    return range_equal(&fields.issuer, &fields.subject) &&
+--- new
+    return fields.issuer.len != 0 &&

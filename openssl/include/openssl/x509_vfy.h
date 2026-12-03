@@ -72,33 +72,70 @@ void *X509_STORE_CTX_get_ex_data(const X509_STORE_CTX *ctx, int idx);
 #define X509_STORE_CTX_set_app_data(ctx, data) X509_STORE_CTX_set_ex_data(ctx, 0, data)
 #define X509_STORE_CTX_get_app_data(ctx) X509_STORE_CTX_get_ex_data(ctx, 0)
 
-// A context's store, which SSL_CTX_get_cert_store gives (ssl_ctx.h). In
-// the layer it is a name for the context's roots and certificate
-// revocation lists, and no object of its own.
-//  - X509_STORE_load_locations adds roots as SSL_CTX_load_verify_locations
-//    does, with its results. A file of X509 CRL blocks adds revocation
-//    lists instead, which ch_crls_from_pem takes or refuses whole, as is a
-//    file of a directory. A file that mixes the two kinds is refused.
-//  - X509_STORE_set_flags takes X509_V_FLAG_CRL_CHECK and
-//    X509_V_FLAG_CRL_CHECK_ALL and returns 1, and sets them beside the
-//    ones set before. A server that asks for its client's certificate
-//    then checks the client's leaf, or with both flags each certificate
-//    of its path, against the lists (docs/decisions.md 262).
-//    X509_V_FLAG_CRL_CHECK_ALL alone checks nothing, as in OpenSSL. A
-//    client's connection refuses X509_V_FLAG_CRL_CHECK, because
-//    chapulin's client checks no revocation list, and so does a server's
-//    that holds no list. For any other flag it returns 0 with an error
-//    queued: chapulin takes no other verification flag. A program may not
-//    read that result, so from then on each connection of the context
-//    fails before it sends a byte, with SSL_R_INVALID_CONFIG.
+// A store: roots and certificate revocation lists, which a context holds
+// and SSL_CTX_get_cert_store gives (ssl_ctx.h). Contexts may share one,
+// as curl shares its store between connections.
+//  - X509_STORE_new makes an empty store with one reference.
+//    X509_STORE_up_ref adds one, and X509_STORE_free drops one and frees
+//    the store with the last.
+//  - X509_STORE_load_file reads one PEM bundle of certificates, or one
+//    file of X509 CRL blocks, which ch_crls_from_pem takes or refuses
+//    whole. A file that mixes the two kinds is refused.
+//    X509_STORE_load_path reads each regular file of a directory the same
+//    way, and needs no hashed names. X509_STORE_load_locations reads
+//    file, then dir, as SSL_CTX_load_verify_locations does.
+//    X509_STORE_set_default_paths reads what
+//    SSL_CTX_set_default_verify_paths reads.
+//  - X509_STORE_add_lookup takes X509_LOOKUP_file alone, and gives the
+//    store's file lookup, which lives as long as the store.
+//    X509_load_crl_file reads a file of X509 CRL blocks into the lookup's
+//    store and returns the count of lists. It takes X509_FILETYPE_PEM
+//    alone, and adds every list of the file or none.
+//  - Each call that adds returns 1, or 0 with an error queued and the
+//    store as it was. Once a session started on the store, it points
+//    into the roots and the lists, so each such call then refuses.
+//  - X509_STORE_set_flags sets flags beside the ones set before and
+//    returns 1. It takes four:
+//    - X509_V_FLAG_CRL_CHECK and X509_V_FLAG_CRL_CHECK_ALL. A server
+//      that asks for its client's certificate then checks the client's
+//      leaf, or with both flags each certificate of its path, against the
+//      lists (docs/decisions.md 262). X509_V_FLAG_CRL_CHECK_ALL alone
+//      checks nothing, as in OpenSSL. A client's connection refuses
+//      X509_V_FLAG_CRL_CHECK, because chapulin's client checks no
+//      revocation list, and so does a server's that holds no list.
+//    - X509_V_FLAG_PARTIAL_CHAIN. Each root of the store then ends a
+//      path. Without it a root ends one only when OpenSSL calls it
+//      self-signed: its names are equal, and its key identifiers and its
+//      signature algorithm name its own key (docs/decisions.md 263).
+//      OpenSSL then also takes a root that is not self-signed as an
+//      issuer on the way to one that is, and chapulin's walk takes
+//      issuers from the peer's chain alone.
+//    - X509_V_FLAG_TRUSTED_FIRST, which chapulin's walk does in every
+//      case: at each step it tries the roots before the next certificate
+//      of the chain.
+//    For any other flag it returns 0 with an error queued: chapulin takes
+//    no other verification flag. A program may not read that result, so
+//    from then on each connection that starts on the store fails before
+//    it sends a byte, with SSL_R_INVALID_CONFIG.
 #define X509_V_FLAG_CRL_CHECK 0x4
 #define X509_V_FLAG_CRL_CHECK_ALL 0x8
+#define X509_V_FLAG_TRUSTED_FIRST 0x8000
+#define X509_V_FLAG_PARTIAL_CHAIN 0x80000
+X509_STORE *X509_STORE_new(void);
+void X509_STORE_free(X509_STORE *xs);
+int X509_STORE_up_ref(X509_STORE *xs);
 int X509_STORE_set_flags(X509_STORE *xs, unsigned long flags);
+int X509_STORE_load_file(X509_STORE *xs, const char *file);
+int X509_STORE_load_path(X509_STORE *xs, const char *path);
 int X509_STORE_load_locations(X509_STORE *s, const char *file, const char *dir);
+int X509_STORE_set_default_paths(X509_STORE *xs);
+X509_LOOKUP *X509_STORE_add_lookup(X509_STORE *xs, X509_LOOKUP_METHOD *m);
+X509_LOOKUP_METHOD *X509_LOOKUP_file(void);
+int X509_load_crl_file(X509_LOOKUP *ctx, const char *file, int type);
 
-// A program's own pointers in a context's store, by CRYPTO_set_ex_data's
-// and CRYPTO_get_ex_data's rules (openssl/crypto.h). They live as long as
-// the context.
+// A program's own pointers in a store, by CRYPTO_set_ex_data's and
+// CRYPTO_get_ex_data's rules (openssl/crypto.h). They live as long as the
+// store.
 #define X509_STORE_get_ex_new_index(l, p, newf, dupf, freef)                                       \
     CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_X509_STORE, l, p, newf, dupf, freef)
 int X509_STORE_set_ex_data(X509_STORE *xs, int idx, void *data);

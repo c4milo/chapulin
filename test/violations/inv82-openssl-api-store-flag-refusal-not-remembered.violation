@@ -1,11 +1,11 @@
 invariant: INV-82
 file: openssl/x509_store.c
 catches: test/openssl-api-check.sh
-reason: The context forgets that X509_STORE_set_flags refused a flag. A
+reason: The store forgets that X509_STORE_set_flags refused a flag. A
   program that reads no result, as PostgreSQL's server does not, then
   serves clients with no revocation check where its operator set one.
 
 --- old
-    xs->ctx->store_refused = 1;
+    xs->refused = 1;
 --- new
-    xs->ctx->store_refused = 0;
+    xs->refused = 0;

@@ -49,7 +49,16 @@ void info_report(const SSL *s, int type, int val);
 long report_negotiated_group(const SSL *s);
 
 // Checks s's settings and starts chapulin's session (ssl_config.c).
-// Returns 1, or 0 after failure_refuse.
+// Returns CONFIG_STARTED, or CONFIG_REFUSED after failure_refuse. A
+// client whose context's store holds no root that ends a path gets
+// CONFIG_WAITS on its first handshake call instead, with s->last_error
+// SSL_ERROR_WANT_WRITE: OpenSSL reads its store only when the server's
+// Certificate arrives, and a program may load its roots after its first
+// SSL_connect returns, as curl does (docs/openssl.md). The next call
+// starts the session or refuses it.
+#define CONFIG_REFUSED 0
+#define CONFIG_STARTED 1
+#define CONFIG_WAITS 2
 int config_start(SSL *s);
 
 // Runs s's handshake as far as its BIOs carry it (ssl_handshake.c).

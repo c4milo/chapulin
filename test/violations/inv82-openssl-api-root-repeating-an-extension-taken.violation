@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/self_signed.c
+catches: test/openssl-api-check.sh
+reason: A root that carries its subjectKeyIdentifier twice counts as
+  self-signed, where OpenSSL takes it as no issuer. test_store_root objects
+  to store_twice_root.pem.
+
+--- old
+        if (seen_before(extensions, start, &extension.id)) {
+--- new
+        if (0 && seen_before(extensions, start, &extension.id)) {

@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_add_lookup takes NULL for a method and calls through it.
+  test_store_lookup objects.
+
+--- old
+    if (m == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PASSED_NULL_PARAMETER, "no lookup method");
+        return NULL;
+    }
+    return m->lookup(xs);
+--- new
+    return m->lookup(xs);

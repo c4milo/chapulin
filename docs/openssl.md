@@ -99,13 +99,14 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 284 and 291 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 326 and 333 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
 | --- | --- |
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
-| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert`, `SSL_CTX_get_cert_store`, `X509_STORE_load_locations`, `X509_STORE_set_flags` |
+| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
+| The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
@@ -142,7 +143,7 @@ an error that names the setting.
 | A client without `SSL_VERIFY_PEER`, the mode of a new context | Goes on after a chain that does not verify | Verifies all the same. chapulin has no client that does not verify, so a chain or a name that does not verify fails the handshake under every mode. |
 | A client's verify callback | Calls it for each certificate, and goes on where it answers 1 | Calls it once, with chapulin's verdict and no certificate. A 0 for a server that chapulin verified fails the connection. A 1 for a server that chapulin refused changes nothing. |
 | A server's verify callback | Calls it for each certificate of a client's chain, and goes on where it answers 1 | Calls it once, with chapulin's verdict, for a client that presented a certificate. A 0 for a client that chapulin verified fails the connection. A 1 for a client that chapulin refused changes nothing. |
-| A client with no root | Fails after the server's flight | `SSL_connect` fails before it sends a byte. |
+| A client with no root | Fails after the server's flight | The first `SSL_connect` returns -1 with `SSL_ERROR_WANT_WRITE` and sends no byte, so a program can load roots, as curl does. The next call fails before it sends a byte ("The store" below). |
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
@@ -156,7 +157,11 @@ an error that names the setting.
 | `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
 | A read after this side's `SSL_shutdown` | Reads until the peer's close_notify | Fails. chapulin wipes the session's keys with this side's close_notify. A program reads to `SSL_ERROR_ZERO_RETURN` first. |
 | A second `SSL_shutdown` that lacks the peer's close_notify | Reads for it | Returns -1. The first call returns 0, as in OpenSSL. |
-| A context that made an `SSL` | Takes more roots and identities | The loaders return 0. Sessions point into both. |
+| A context that made an `SSL` | Takes more identities | The loaders of identities return 0. Sessions point into the identities. |
+| A store that a session started on | Takes more roots and lists | The loaders return 0 with `ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED`. Sessions point into both ("The store" below). |
+| A certificate of the store that is not self-signed, without `X509_V_FLAG_PARTIAL_CHAIN` | Puts it on a path between the peer's chain and a self-signed root of the store | Puts it on no path. chapulin takes no issuer from outside the peer's chain, so a peer that leaves out its intermediates fails. |
+| A root that repeats an extension, or whose key identifier does not decode, under `X509_V_FLAG_PARTIAL_CHAIN` | Takes it as no issuer | Takes it: chapulin's walk refuses a repeat of the four extensions it reads alone. This is a check the layer lacks ("The store" below). |
+| `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
@@ -164,7 +169,7 @@ an error that names the setting.
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it for the certificate that the connection holds | Loads it for the chain that the context loaded with no key, before the handshake starts. Without that chain it returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED` ("A client that presents a certificate" below). |
 | An ML-DSA-87 identity on a client | Presents it to a server that asks | `SSL_connect` fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin's client presents an ECDSA P-256 or an RSA-PSS certificate. |
-| `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK` and `X509_V_FLAG_CRL_CHECK_ALL` | Makes that flag's checks | Returns 0, and each connection of the context then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
+| `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK`, `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and `X509_V_FLAG_TRUSTED_FIRST` | Makes that flag's checks | Returns 0, and each connection that reads the store then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
 | `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
 | A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
@@ -473,6 +478,71 @@ there beside an expired one, and a chain under it verifies.
 `/etc/ssl/ca-bundle.pem`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`,
 `/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`.
 
+## The store
+
+A context reads its roots and its revocation lists from an `X509_STORE`. A program can make
+one with `X509_STORE_new` and give it to several contexts, as curl does to read a bundle once.
+
+```c
+X509_STORE *store = X509_STORE_new();
+X509_STORE_load_file(store, "ca-bundle.crt");
+SSL_CTX_set1_cert_store(first, store);
+SSL_CTX_set1_cert_store(second, store);
+X509_STORE_free(store);
+```
+
+- **References.** A context holds a reference to its store, and so does each session that
+  started on it. `SSL_CTX_set_cert_store` takes the program's reference, and
+  `SSL_CTX_set1_cert_store` takes one of its own. The context frees the store it held
+  before. A context whose store is NULL holds no root: its loads return 0, and its client
+  refuses.
+- **When a session takes the store.** A session takes its context's store at its first
+  handshake call, and not at `SSL_new`. From then on the store takes no more roots and no
+  more lists, through any context that holds it, because the session points into both. The
+  loads return 0 with `ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED`. OpenSSL takes them.
+- **A client with no root waits one call.** curl loads its roots after its first
+  `SSL_connect` call, or in the BIO callback that call makes. So a client whose store holds
+  no root that ends a path returns -1 from its first handshake call, with
+  `SSL_ERROR_WANT_WRITE`. It sends no byte and queues no error. The next call starts the
+  handshake, or fails before it sends a byte when there is still no root.
+- **Which roots end a path.** With `X509_V_FLAG_PARTIAL_CHAIN`, each root ends a path, as in
+  OpenSSL. Without it, a root ends a path only where OpenSSL calls it self-signed
+  (decision 263). The layer reads each root with chapulin's readers and compares the fields:
+  - its issuer and its subject are equal byte for byte;
+  - an authorityKeyIdentifier's keyIdentifier equals the subjectKeyIdentifier, where both
+    are present;
+  - an authorityKeyIdentifier's serial number equals the root's, and the first
+    directoryName of its issuer equals the root's issuer, where each is present;
+  - its signature algorithm names the type of its key, or names RSASSA-PSS beside an RSA
+    key;
+  - it carries no extension twice, and its two key identifiers decode, because OpenSSL takes
+    no other certificate as an issuer.
+
+  OpenSSL compares names in a canonical form, so the layer finds fewer roots self-signed,
+  never more.
+- **`X509_V_FLAG_TRUSTED_FIRST`** is taken and changes nothing. chapulin's walk reads the
+  roots before the next certificate of the chain, under either flag (docs/webpki.md, step
+  6a).
+- **A certificate of the store that is not self-signed.** OpenSSL can put one on the path
+  between the peer's chain and a self-signed root of the store. chapulin takes no issuer from
+  outside the peer's chain, so without `X509_V_FLAG_PARTIAL_CHAIN` such a certificate is on
+  no path. A peer that sends its intermediates connects.
+- **The file lookup.** `X509_STORE_add_lookup` gives a store's one lookup for
+  `X509_LOOKUP_file()`, the one method a program can name, and refuses NULL.
+  `X509_load_crl_file` adds the lists of a PEM file to the store and returns how many it added.
+  It refuses a DER file.
+- **A check the layer lacks.** OpenSSL takes no certificate as an issuer that repeats an
+  extension, or whose key identifiers do not decode, under either flag. chapulin's walk
+  refuses a repeat of the four extensions it reads alone (docs/webpki.md). So under
+  `X509_V_FLAG_PARTIAL_CHAIN` such a root still ends a path, and a peer's intermediate of
+  that kind is still on one. RFC 5280 §4.2 forbids a repeat of any extension. Closing this
+  is a change to the walk, which waits on Camilo's ruling (decision 263).
+
+The checks: `test/openssl_api_store_tests.h` holds the store's references, its loads, its
+lookup, its flags and the one wait, and runs a client under each root of
+`test/openssl_api_fixtures/store_*_root.pem` with each flag. `test/openssl-api.sh` holds
+`openssl verify` to that file's table of roots, with and without `-partial_chain`.
+
 ## The peer's certificate
 
 A client reads the certificate of its server once the handshake is complete, and a server
@@ -590,8 +660,9 @@ X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
 - **Loading.** `X509_STORE_load_locations` and `SSL_CTX_load_verify_locations` take a file
   of `X509 CRL` blocks, or a directory of such files, through `ch_crls_from_pem`. A file
   that holds certificates and CRLs in one is refused: chapulin reads a file of one kind of
-  block. Put the roots and the lists in two files. A context that made an `SSL` takes no
-  more lists, as it takes no more roots.
+  block. Put the roots and the lists in two files. `X509_load_crl_file` reads a file of
+  lists through the store's file lookup, as curl reads `CURLOPT_CRLFILE`. A store that a
+  session started on takes no more lists, as it takes no more roots ("The store" above).
 - **The scope.** `X509_V_FLAG_CRL_CHECK` checks the client's leaf, and
   `X509_V_FLAG_CRL_CHECK_ALL` beside it checks each certificate of the path below the
   anchor. `X509_V_FLAG_CRL_CHECK_ALL` alone checks nothing, as in OpenSSL.

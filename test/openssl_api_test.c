@@ -25,6 +25,7 @@
 #include "openssl_api_refusal_tests.h"
 #include "openssl_api_serial_tests.h"
 #include "openssl_api_settings_tests.h"
+#include "openssl_api_store_tests.h"
 #include "openssl_api_text_tests.h"
 #include "openssl_api_verify_tests.h"
 
@@ -78,6 +79,7 @@ int main(int argc, char **argv) {
     run_client_auth_tests();
     run_client_certificate_tests();
     run_crl_tests();
+    run_store_tests();
     run_serial_tests();
     run_program_tests();
     run_text_tests();
