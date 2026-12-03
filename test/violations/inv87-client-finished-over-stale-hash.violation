@@ -1,12 +1,15 @@
 invariant: INV-87
-file: src/handshake_flight.c
+file: src/handshake_auth.c
 catches: quic_loop_webpki
-reason: The client Finished takes the transcript hash from before this
-  client's Certificate. RFC 9846 section 4.5 has the Finished cover the
-  Certificate, so the server's check of the MAC fails.
+reason: The client's empty Certificate does not enter the transcript, so the
+  client Finished takes the hash from before it. RFC 9846 section 4.5 has the
+  Finished cover the Certificate, so the server's check of the MAC fails.
+  inv87-client-certificate-not-hashed makes the same edit against the
+  tcp-nonblocking driver, and this one holds the QUIC driver to it.
 
 --- old
-        n = hsa_write_empty_certificate(h, out);
-        (void)hsr_transcript_hash(h, hash_len, hash);
+    TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, out, w.len);
+    return w.len;
 --- new
-        n = hsa_write_empty_certificate(h, out);
+    (void)h;
+    return w.len;

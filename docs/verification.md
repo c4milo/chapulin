@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-154 of the 203 C sources in the tree root are compiled into a
+156 of the 205 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3239,6 +3239,47 @@ The entries are grouped by area:
   comes to be owed only after a rekey below the sender's epoch cap.
 - **Bound:** messages ≤ 128 B.
 
+#### handshake_client_auth
+
+- **Harnesses:** `hca` (fast), `hca_chain` (fast), `hca_head` (slow)
+- **Proves:** the calls of `handshake_client_auth.c`, a `TRUST=webpki`
+  client's own certificate (`docs/decisions.md` 257), read and write only
+  inside their own buffers and commit no undefined behavior, over two
+  unconstrained identity slots and either value of `on_record_out`.
+  - `hca_chain` runs `hca_config_ok` over a chain of up to 255
+    certificates, each of unconstrained length, so the sums in
+    `chain_total` cannot wrap.
+  - `hca_head` runs `hca_certificate_head` over the same domain, with a
+    chain that is not NULL, as its contract requires. It answers 0 or 1,
+    and a head that it writes states a length that its 3-byte field
+    holds. After a written head, `hca_entry_prefix`'s CH_ASSERT holds for
+    any entry, as `put_certificate` calls it. Each sum of the chain is in
+    a formula of its own: a formula with both sums did not end in 300 s
+    at 32 certificates.
+    `hca_certificate_head` refuses a chain that does not fit by itself,
+    and `bin/handshake_client_auth_test` holds the two calls to one
+    answer at the boundary.
+  - `hca` proves that `hca_select` names a scheme only when the request
+    offered it and its slot is provisioned, the ECDSA slot first. It
+    then runs `hca_write_certificate_verify` in every room up to
+    `HCA_CERTIFICATE_VERIFY_MAX`. A message it writes fits the room and
+    states the scheme and the signature's length, and a refusal leaves
+    `*out_len` 0 and internal_error. Of the slot rule, the signers rely on
+    the key lengths alone, so this formula assumes them, and `hca_chain`
+    proves the rule.
+
+  The signers, the ECDSA key test, the hash of the signed content and
+  `ch_rand_bytes` are contract stubs, as in [srv_auth](#srv_auth). The
+  RSA key test is inline in `rsa_sign.h` and runs as written.
+- **Bound:** the full domain at `TRANSPORT=tcp-nonblocking`. The QUIC
+  arm reads `on_crypto_out` in the same way, and the blocking arm reads
+  no field.
+- **Not proved:** that a signature is correct, that `hca_config_ok` and
+  `hca_certificate_head` give one answer for one slot, and the order of
+  the flight.
+  `handshake_flight_last.c` writes the flight, and
+  `bin/handshake_client_auth_test` and the loop tests hold it (INV-89).
+
 ### Server
 
 Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
@@ -3295,7 +3336,11 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 - **Bound:** as [srv_accept](#srv_accept).
 - **Not proved:** as [srv_accept](#srv_accept). `srv_client_auth.h`'s
   calls are contract stubs too, and [srv_client_auth](#srv_client_auth)
-  is where they are real.
+  is where they are real. So are `hca_slots_empty` and `hca_config_ok`,
+  the rules of a client's own certificate that a server configuration
+  must leave unset, and
+  [handshake_client_auth](#handshake_client_auth) is where they are
+  real.
 
 #### srv_kex
 

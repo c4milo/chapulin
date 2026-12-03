@@ -50,51 +50,15 @@
 // A QUIC server compiles this header, srv_flight.c's QUIC arm and
 // srv_quic.c's driver (docs/quic_server.md).
 
-#ifdef CH_ROLE_SERVER
+#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include "alpn_cfg.h"
-#ifdef CH_TRUST_WEBPKI
-#include "webpki_cfg.h" // ch_trust_anchor, which judges a client's chain
-#endif
-
-// What a server does about its client's certificate (ch_srv_cfg.client_auth,
-// docs/decisions.md 257). CH_CLIENT_AUTH_NONE sends no CertificateRequest.
-// The other two send one in each handshake that no ticket resumes.
-// CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
-// certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
-// certificate_required (RFC 9846 §6.2). Either refuses a client whose
-// chain or CertificateVerify does not verify.
-#define CH_CLIENT_AUTH_NONE 0
-#define CH_CLIENT_AUTH_OPTIONAL 1
-#define CH_CLIENT_AUTH_REQUIRED 2
-
-#ifdef CH_TRUST_WEBPKI
-// Which certificates of a client's path a server checks against its CRLs
-// (ch_srv_cfg.client_crl_scope, docs/decisions.md 262): the leaf alone, or
-// each certificate below the anchor. CH_CRL_SCOPE_NONE, which is 0, keeps
-// a server that checks none.
-#define CH_CRL_SCOPE_NONE 0
-#define CH_CRL_SCOPE_LEAF 1
-#define CH_CRL_SCOPE_CHAIN 2
-
-// One certificate revocation list, the DER CertificateList of RFC 5280
-// §5.1 as the program read it: len bytes at der. ch_crls_from_pem decodes
-// the X509 CRL blocks of a PEM file into an array of them (pem_files.h).
-typedef struct {
-    const uint8_t *der;
-    size_t len;
-} ch_crl;
-#endif
-
-// The lengths of the two keys ch_srv_cfg points at, cookie_key and
-// ticket_key. They are defined here, in the header the caller includes,
-// because the caller sizes its key storage by them. srv_cookie.h and
-// srv_ticket.h check each against the primitive that takes the key.
-#define CH_SRV_COOKIE_KEY_LEN 32
-#define CH_SRV_TICKET_KEY_LEN 32
+// A server proves itself with the identities below, and a TRUST=webpki
+// client proves itself with the same type when a server asks it for a
+// certificate (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h,
+// docs/decisions.md 257). So the two types are declared for both.
 
 // One certificate, as the DER bytes the caller holds in flash. A session
 // writes them out unread: no session of a ROLE=server object reads a
@@ -159,6 +123,51 @@ typedef struct {
     const uint8_t *pub;
     size_t pub_len;
 } ch_identity;
+
+#endif
+
+#ifdef CH_ROLE_SERVER
+
+#include "alpn_cfg.h"
+#ifdef CH_TRUST_WEBPKI
+#include "webpki_cfg.h" // ch_trust_anchor, which judges a client's chain
+#endif
+
+// What a server does about its client's certificate (ch_srv_cfg.client_auth,
+// docs/decisions.md 257). CH_CLIENT_AUTH_NONE sends no CertificateRequest.
+// The other two send one in each handshake that no ticket resumes.
+// CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
+// certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
+// certificate_required (RFC 9846 §6.2). Either refuses a client whose
+// chain or CertificateVerify does not verify.
+#define CH_CLIENT_AUTH_NONE 0
+#define CH_CLIENT_AUTH_OPTIONAL 1
+#define CH_CLIENT_AUTH_REQUIRED 2
+
+#ifdef CH_TRUST_WEBPKI
+// Which certificates of a client's path a server checks against its CRLs
+// (ch_srv_cfg.client_crl_scope, docs/decisions.md 262): the leaf alone, or
+// each certificate below the anchor. CH_CRL_SCOPE_NONE, which is 0, keeps
+// a server that checks none.
+#define CH_CRL_SCOPE_NONE 0
+#define CH_CRL_SCOPE_LEAF 1
+#define CH_CRL_SCOPE_CHAIN 2
+
+// One certificate revocation list, the DER CertificateList of RFC 5280
+// §5.1 as the program read it: len bytes at der. ch_crls_from_pem decodes
+// the X509 CRL blocks of a PEM file into an array of them (pem_files.h).
+typedef struct {
+    const uint8_t *der;
+    size_t len;
+} ch_crl;
+#endif
+
+// The lengths of the two keys ch_srv_cfg points at, cookie_key and
+// ticket_key. They are defined here, in the header the caller includes,
+// because the caller sizes its key storage by them. srv_cookie.h and
+// srv_ticket.h check each against the primitive that takes the key.
+#define CH_SRV_COOKIE_KEY_LEN 32
+#define CH_SRV_TICKET_KEY_LEN 32
 
 // mldsa87 is the ML-DSA-87 identity of an object that signs ML-DSA-87
 // (CH_SIGN_MLDSA): the one identity of a PROFILE=cnsa2 server

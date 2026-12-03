@@ -337,4 +337,65 @@ int hsf_read_finished(handshake_state *h);
 // the application traffic keys from t->wr_secret and t->rd_secret.
 size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]);
 
+// The client Finished: its 4-byte header and a verify_data as long as the
+// suite's hash, HKDF_HASH_MAX at the longest (RFC 9846 §4.5.3).
+#define HSF_FINISHED_MAX (4 + HKDF_HASH_MAX)
+
+// The two steps of hsf_complete that every last flight shares, which
+// handshake_flight_last.c holds. hsf_derive_application derives the
+// application traffic secrets, and the exporter secret under CH_EXPORTER,
+// from the transcript through the server Finished. It requires
+// h->server_finished_ok, which CH_ASSERT holds. hsf_write_finished writes
+// the client Finished over the transcript as it stands, adds it to the
+// transcript, derives the resumption secret, and returns its length,
+// 4 + hsr_suite_hash_len(h).
+void hsf_derive_application(handshake_state *h);
+size_t hsf_write_finished(handshake_state *h, uint8_t out[HSF_FINISHED_MAX]);
+
+#ifdef CH_TRUST_WEBPKI
+// How a driver takes the Certificate and CertificateVerify of a client that
+// presents a chain, which no fixed buffer holds (docs/decisions.md 257).
+// put takes n more bytes of the flight, in order, under the handshake write
+// key. It returns CH_OK, or an error code with the driver's alert written
+// into the handshake state.
+typedef struct {
+    int (*put)(void *ctx, const uint8_t *p, size_t n);
+    void *ctx;
+} hsf_writer;
+
+// The scheme the client signs with for the request it took, as
+// hca_select picks it, or 0: no request, or no slot the request offers a
+// scheme for. A driver calls hsf_present for a scheme and hsf_complete for
+// 0.
+uint16_t hsf_presented_scheme(const handshake_state *h);
+
+// The last flight of a client that presents a chain: the application
+// secrets as hsf_complete derives them, then the Certificate of the slot of
+// sigalg and the CertificateVerify over the transcript through it (RFC 9846
+// §4.5.1 and §4.5.2), each added to the transcript as the writer takes it.
+// Last it writes the client Finished to finished and its length to
+// *finished_len, as hsf_write_finished does, for the driver to send after
+// what the writer took. Requires sigalg to be hsf_presented_scheme(h) and
+// not 0. Returns CH_OK, the writer's error, or
+// hca_write_certificate_verify's, with h->alert written and *finished_len
+// 0.
+int hsf_present(handshake_state *h, uint16_t sigalg, const hsf_writer *w,
+                uint8_t finished[HSF_FINISHED_MAX], size_t *finished_len);
+
+#ifndef CH_TRANSPORT_QUIC_NONBLOCKING
+// Where a TCP driver's records of a presenting flight go: sealed_len bytes
+// at h->t->tx, one record sealed under the handshake write key. last is 1
+// for the record that holds the end of the client Finished, and 0 for each
+// record before it. It returns CH_OK, or an error code with h->alert
+// written.
+typedef int (*hsf_send_sealed)(void *ctx, size_t sealed_len, int last);
+
+// hsf_present for a TCP driver: the whole flight, the Finished included,
+// cut into records of the lesser of HSF_RECORD_PT and the peer's
+// record_size_limit (RFC 8449 §4), each sealed into h->t->tx and handed to
+// send with ctx. Returns CH_OK, hsf_present's error, or send's.
+int hsf_present_records(handshake_state *h, uint16_t sigalg, hsf_send_sealed send, void *ctx);
+#endif
+#endif
+
 #endif

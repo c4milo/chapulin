@@ -1,0 +1,11 @@
+invariant: INV-89
+file: src/handshake_client_auth.c
+catches: webpki_loop_tcp_nonblocking
+reason: An init call takes a provisioned slot with no on_record_out, or a sink
+  beside two empty slots, so a client that presents has no call to hand
+  its flight to. check_client_sink_rule requires each init to refuse.
+
+--- old
+    return hca_slots_empty(cfg) ? sink_unset(cfg) : sink_set(cfg);
+--- new
+    return sink_unset(cfg) || sink_set(cfg);

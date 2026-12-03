@@ -126,6 +126,10 @@ static int flight_result(handshake_state *h) {
 #define CLIENT_AUTH_READ(h) flight_result(h)
 #include "srv_client_auth_stubs.h"
 #endif
+
+#ifdef CH_TRUST_WEBPKI
+#include "srv_accept_hca_stubs.h"
+#endif
 #include "srv_accept_groups.h"
 
 // The two client_hello members this driver reads, havocked through

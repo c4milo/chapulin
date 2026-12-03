@@ -47,6 +47,27 @@
 //    the certificates of any Certificate message the session takes fit
 //    it. The caller owns the room and keeps it while it reads a
 //    certificate there.
+//  - client_ecdsa_p256 and client_rsa_pss: this client's own certificate,
+//    for a server that sends a CertificateRequest (RFC 9846 §4.4.2,
+//    docs/decisions.md 257). Each is a ch_identity, a chain and its key
+//    as a server holds its own, under srv_cfg.h's rules for the slot of
+//    the same scheme: 1 to 255 certificates, each non-empty, the leaf
+//    first, and the key lengths of the scheme. A slot whose chain_count
+//    is 0 and whose pointers are NULL is not provisioned. The client
+//    presents the slot whose scheme the request lists, ECDSA P-256 first,
+//    and an empty Certificate where the request lists neither
+//    (RFC 9846 §4.5.1).
+//  - on_record_out, in a tcp-nonblocking object, and on_crypto_out, in a
+//    QUIC object: where a client that presents a chain writes its last
+//    flight, which may not fit the session's buffer (docs/decisions.md
+//    257). A tcp-nonblocking client hands one sealed record a call, as a
+//    server does through ch_srv_cfg.on_record_out, and a QUIC client its
+//    CRYPTO bytes at the Handshake level, as ch_srv_cfg.on_crypto_out
+//    takes a server's. The caller sends them in the order they come,
+//    before the bytes the next ch_tcp_out or ch_quic_crypto_out hands
+//    out. Each returns 0 for bytes it took and anything else to fail the
+//    handshake with CH_EIO and internal_error. Required beside a
+//    provisioned slot, and NULL beside none.
 //  - cipher_suites: cipher_suite_count code points, under SUITE=aesgcm
 //    alone: the suites the ClientHello offers, in the caller's order of
 //    preference. NULL with a count of 0 offers suite.h's

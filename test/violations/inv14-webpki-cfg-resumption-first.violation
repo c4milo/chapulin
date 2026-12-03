@@ -9,7 +9,7 @@ reason: webpki_cfg_ok checks the ticket before the pin, hostname and
 
 --- old
     return spki_pins_ok(cfg) && trust_ok(cfg) && webpki_resumption_ok(cfg) &&
-           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg);
+           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg) && hca_config_ok(cfg);
 --- new
     return webpki_resumption_ok(cfg) && spki_pins_ok(cfg) && trust_ok(cfg) &&
-           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg);
+           pin_slots_unset(cfg) && alpn_ok(cfg) && peer_chain_ok(cfg) && hca_config_ok(cfg);

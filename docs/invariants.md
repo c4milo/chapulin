@@ -131,8 +131,8 @@ last `ROLE=server` stub, as the entry said it would.
   (`rand_draw.h`), which calls the one source the build's entropy
   pattern names: `ch_rand_bytes` under `RAND=extern` and `RAND=drbg`,
   and under `RAND=session` the `rand_bytes` of the session's own
-  `ch_cfg`, handed that session's `rand_io`. It draws at exactly thirteen
-  sites in seven files. A client draws at four of them:
+  `ch_cfg`, handed that session's `rand_io`. It draws at exactly fifteen
+  sites in eight files. A client draws at six of them:
   - `hsf_begin` in `handshake_flight.c` draws the x25519 key-share
     scalar and the ClientHello random, and in the `KEX=pq` and
     `TRUST=webpki` builds the ML-KEM (d, z) seed: three calls.
@@ -140,6 +140,14 @@ last `ROLE=server` stub, as the entry said it would.
   - `draw_p256_key` in `handshake_groups.c` draws the `TRUST=webpki`
     client's P-256 scalar, only when a HelloRetryRequest names
     secp256r1 (decisions.md 63).
+  - `sign_rsa_pss` and `sign_ecdsa` in `handshake_client_auth.c` draw
+    what the server's two signers of the same names draw, below, for the
+    same reasons: 48 bytes of salt and blind, or 32 bytes of noise. A
+    `TRUST=webpki` client signs only when a CertificateRequest names
+    the scheme of a provisioned slot, once per such handshake, from
+    `hsf_present` through `hca_write_certificate_verify` (decisions.md
+    257). Each hands its bytes to the signer that the server's calls,
+    and wipes them.
 
   A server draws at the other nine:
   - `srv_kex_begin` in `srv_kex.c` draws the x25519 key-share scalar,
@@ -213,10 +221,10 @@ last `ROLE=server` stub, as the entry said it would.
   `RAND=session` puts the source in each session's `ch_cfg`, and
   `rand.h` then declares no `ch_rand_bytes`, so a library call to it
   does not compile. No build carries a fallback that quietly produces
-  bytes. The `ROLE` and `TRUST` axes choose which of the seven files a
+  bytes. The `ROLE` and `TRUST` axes choose which of the eight files a
   packaged object compiles:
   - `ROLE=client` compiles `handshake_flight.c`, and `TRUST=webpki`
-    adds `handshake_groups.c`.
+    adds `handshake_groups.c` and `handshake_client_auth.c`.
   - `ROLE=server` compiles `srv_flight.c`, `srv_kex.c`, `srv_resume.c`,
     `srv_auth.c` and `srv_mldsa.c` on every transport. `srv_mldsa.c`
     holds code under `PROFILE=cnsa2` alone.
@@ -226,10 +234,12 @@ last `ROLE=server` stub, as the entry said it would.
   `rand_draw`'s body in `rand_draw.h`; it excludes `drbg.c`, which
   defines the hook. `inv-4-randomness-files` refuses a `rand_draw` call
   in any file other than `handshake_flight.c`, `handshake_groups.c`,
-  `srv_flight.c`, `srv_kex.c`, `srv_resume.c`, `srv_auth.c` and
-  `srv_mldsa.c`. `inv-4-randomness-calls` reads only those seven files
-  and refuses a call outside the eleven functions the claim names, a
-  fourth call in `hsf_begin`, and a second call in any of the other ten. It counts a
+  `handshake_client_auth.c`, `srv_flight.c`, `srv_kex.c`,
+  `srv_resume.c`, `srv_auth.c` and `srv_mldsa.c`.
+  `inv-4-randomness-calls` reads only those eight files and refuses a
+  call outside the functions of the eleven names the claim gives, a
+  fourth call in `hsf_begin`, and a second call in any of the other
+  twelve. It counts a
   call in a branch, a loop or a block the same as one at the top of the
   function. `test/lint-invariants.sh` fails on each of five violations:
   - `inv04-draw-in-handshake-post` adds a call to `handshake_post.c`.
@@ -5962,8 +5972,9 @@ last `ROLE=server` stub, as the entry said it would.
 
 - **Claim.** A client that took a server's CertificateRequest sends a
   Certificate before its Finished, in the same record or the same
-  CRYPTO bytes (RFC 9846 §4.5.1). It holds no certificate yet, so the
-  Certificate's context and certificate_list are empty. The Certificate
+  CRYPTO bytes (RFC 9846 §4.5.1). Where no slot of the client matches the
+  request, the Certificate's context and certificate_list are empty, and
+  INV-89 states the client that presents a chain. The Certificate
   enters the transcript, so the client Finished covers it (§4.5), while
   the application traffic secrets and the exporter secret take the
   transcript through the server Finished (§7.1). A client takes one
@@ -5977,9 +5988,10 @@ last `ROLE=server` stub, as the entry said it would.
   reads the Certificate in the same call. The two non-blocking drivers
   read one message a call, so their `step_certificate` stays at the
   Certificate step after a call that took a request.
-  `hsf_complete` derives the application secrets first, then writes the
-  Certificate through `hsa_write_empty_certificate`, which adds it to
-  the transcript, and takes the hash again before the Finished.
+  `hsf_complete` derives the application secrets first through
+  `hsf_derive_application`, then writes the Certificate through
+  `hsa_write_empty_certificate`, which adds it to the transcript, and
+  `hsf_write_finished` takes the hash again before the Finished.
   `hsf_read_finished` refuses a request in a PSK handshake and after the
   server's CertificateVerify.
 - **Check.** *test + proof + model.* `bin/webpki_loop_tcp_nonblocking`
@@ -6054,6 +6066,75 @@ last `ROLE=server` stub, as the entry said it would.
   names the path, or skips the check. The `inv88-*` violations fail
   `bin/webpki_crl_test` or `bin/srv_client_auth_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 262.
+
+### INV-89 — a client presents only a slot that the request names, and signs over the transcript through its own Certificate
+
+- **Claim.** A `TRUST=webpki` client presents a chain only in answer to
+  a CertificateRequest whose `signature_algorithms` names the scheme of
+  a provisioned slot, ecdsa_secp256r1_sha256 before
+  rsa_pss_rsae_sha256 (RFC 9846 §4.4.2). It sends that slot's chain as
+  given, the leaf first, then a CertificateVerify signed with the slot's
+  key over the transcript through that Certificate, with the client's
+  context string (§4.5.2), then a Finished over both (§4.5.3). Where no
+  slot matches, it sends the empty Certificate of INV-87. Every init
+  call refuses a slot that holds part of its fields, a chain that a
+  Certificate message cannot frame, key lengths of another scheme, a
+  private key the scheme's signer refuses, and a non-blocking client
+  whose sink and slots disagree. A TCP record of the flight carries at
+  most 512 bytes of plaintext, or the peer's `record_size_limit` where
+  that is less. A non-blocking driver stages the part of the flight
+  that ends the Finished for its output call, so the session is
+  connected only once the caller took the whole flight.
+- **Mechanism.** `hca_config_ok` holds the slot and sink rules, and
+  `webpki_cfg_ok` and the server's `client_fields_unset` call it.
+  `take_certificate_request` keeps the schemes the parser reports in
+  `handshake_state.requested_schemes`, and `hsf_presented_scheme` asks
+  `hca_select`. `hsf_present` writes the Certificate through the
+  driver's writer, hashes the transcript, signs through
+  `hca_write_certificate_verify`, and writes the Finished after it.
+  `hsf_present_records` cuts the TCP flight into records under the
+  handshake write key and marks the last one. The QUIC driver hands
+  the first two messages to `on_crypto_out` and stages the Finished.
+  `hca_certificate_head` sums the chain again before it writes the
+  head, and a slot that changed after the init call fails the flight
+  with internal_error before a byte of it is written.
+- **Check.** *test + proof.* `bin/handshake_client_auth_test` holds the
+  slot rule row by row, the scheme for each offer, the r2 Certificate
+  rebuilt byte for byte, and each slot's CertificateVerify under the
+  verifier a server runs. `bin/webpki_loop_tcp_nonblocking` and
+  `bin/quic_loop_webpki` run this tree's client against this tree's
+  server that requires a certificate, and require the server to report
+  the client's anchor and key, a refusing sink to fail the client with
+  internal_error, and each init to refuse a sink and a slot that
+  disagree. `bin/handshake_client_auth_test` also cuts the flight under
+  a peer limit of 64 bytes, and a head that does not fit refused with
+  internal_error and no record. The hca, hca_chain and hca_head
+  harnesses prove the slot rule's sums, the head's length field, the
+  choice of scheme,
+  and the CertificateVerify in every room. `test/e2e.sh` runs the
+  blocking client with a P-256 and an RSA client certificate against
+  OpenSSL's `s_server -Verify`, and one under a root `s_server` lacks,
+  which it refuses with unknown_ca.
+- **Violation.** A PR signs with a slot the request did not offer, leaves a
+  message of the flight out of the transcript, signs with the server's
+  context string, takes a chain whose length passes its field or wraps
+  its sum, sends a head it did not write, takes a key the signer
+  refuses, drops the sink rule, cuts
+  records past the peer's limit, ignores a sink that refuses, pushes the
+  last record instead of staging it, or hands QUIC's flight to another
+  level. `inv89-client-select-ignores-offer`,
+  `inv89-client-verify-server-context`,
+  `inv89-client-certificate-length-unchecked`,
+  `inv89-client-message-length-unchecked`,
+  `inv89-client-head-refusal-ignored`, `inv89-client-key-test-skipped`
+  and `inv89-client-records-ignore-peer-limit` fail
+  `bin/handshake_client_auth_test`.
+  `inv89-client-certificate-outside-transcript`,
+  `inv89-client-sink-rule-dropped`, `inv89-client-sink-refusal-ignored`
+  and `inv89-client-last-record-pushed` fail
+  `bin/webpki_loop_tcp_nonblocking`, and `inv89-quic-client-wrong-level`
+  fails `bin/quic_loop_webpki`.
+- See [decisions: Engineering](decisions.md#engineering), entry 257.
 
 ## Timing
 

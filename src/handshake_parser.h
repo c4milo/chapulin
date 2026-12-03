@@ -212,11 +212,20 @@ int hsp_parse_encrypted_exts(const uint8_t *body, size_t n, uint16_t *peer_limit
 int hsp_parse_certificate(const uint8_t *body, size_t n, const uint8_t **list, size_t *list_len,
                           uint8_t *alert);
 
+// The two schemes a client signs a CertificateVerify with, as bits of
+// what a CertificateRequest offers (hsp_parse_certificate_request):
+// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256 (RFC 9846 §4.3.3).
+#define HSP_OFFERED_ECDSA_P256 0x01
+#define HSP_OFFERED_RSA_PSS 0x02
+
 // CertificateRequest body (RFC 9846 §4.4.2), which a server sends after
 // EncryptedExtensions to ask this client for a certificate. The parser
-// checks the message and keeps nothing: this client answers every request
-// with the empty Certificate of §4.5.1 (handshake_auth.h). It writes
-// *alert on every refusal and returns CH_EPROTO:
+// checks the message and keeps one thing: on CH_OK *offered holds
+// HSP_OFFERED_ECDSA_P256 and HSP_OFFERED_RSA_PSS for each of the two
+// schemes its signature_algorithms names, and no other bit. The client
+// presents the identity of a scheme the request offers, or the empty
+// Certificate of §4.5.1 (handshake_auth.h). It writes *offered on CH_OK
+// alone, and *alert on every refusal, and returns CH_EPROTO:
 //  - decode_error for framing that does not fill the body exactly, an
 //    extension that runs past it, and a signature_algorithms extension
 //    that is not one list of two-byte entries, at least one, filling it;
@@ -226,7 +235,7 @@ int hsp_parse_certificate(const uint8_t *body, size_t n, const uint8_t **list, s
 //  - missing_extension for a request with no signature_algorithms.
 // Every other extension is skipped by its length. Returns CH_OK for a
 // request it accepts.
-int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *alert);
+int hsp_parse_certificate_request(const uint8_t *body, size_t n, uint8_t *offered, uint8_t *alert);
 
 // CertificateVerify body: the one offered algorithm, then the
 // signature, exact-fill. On CH_OK *sig points into body and lives as

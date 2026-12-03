@@ -2,7 +2,9 @@
 // which faces attacker bytes under the handshake keys, is memory-safe and
 // UB-free on any input up to 64 bytes, and names one of its three alerts,
 // decode_error, illegal_parameter or missing_extension, on every refusal.
-// A request it accepts carries an empty context and signature_algorithms.
+// A request it accepts carries an empty context and signature_algorithms,
+// and reports no bit beside the two offered schemes. A refusal leaves
+// *offered as it was.
 // Built with handshake_parser.c and buf.c on the CBMC command line, the
 // full dependency closure (see run.sh). It is a harness of its own rather
 // than a third parser in certparse's formula, which then holds more
@@ -24,10 +26,15 @@ int main(void) {
     __CPROVER_assume(n <= sizeof msg);
 
     uint8_t alert = 0;
-    if (hsp_parse_certificate_request(msg, n, &alert) == CH_OK) {
+    uint8_t before = nondet_u8();
+    uint8_t offered = before;
+    if (hsp_parse_certificate_request(msg, n, &offered, &alert) == CH_OK) {
         __CPROVER_assert(n >= 3 && msg[0] == 0, "an accepted request has an empty context");
         __CPROVER_assert(alert == 0, "an acceptance writes no alert");
+        __CPROVER_assert((offered & ~(HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS)) == 0,
+                         "an acceptance reports the two schemes alone");
     } else {
+        __CPROVER_assert(offered == before, "a refusal leaves offered as it was");
         __CPROVER_assert(alert == ALERT_DECODE_ERROR || alert == ALERT_ILLEGAL_PARAMETER ||
                              alert == ALERT_MISSING_EXTENSION,
                          "a refused request names its alert");

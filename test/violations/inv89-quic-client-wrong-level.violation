@@ -1,0 +1,12 @@
+invariant: INV-89
+file: src/quic_step.c
+catches: quic_loop_webpki
+reason: A QUIC client hands its Certificate and CertificateVerify to
+  on_crypto_out at the application level. RFC 9001 section 4 carries each
+  chunk under the keys TLS is using, which for this flight are the
+  Handshake keys, and the server reads it at that level alone.
+
+--- old
+    if (cfg->on_crypto_out(cfg->io, CH_LEVEL_HANDSHAKE, p, n) != 0) {
+--- new
+    if (cfg->on_crypto_out(cfg->io, CH_LEVEL_APPLICATION, p, n) != 0) {

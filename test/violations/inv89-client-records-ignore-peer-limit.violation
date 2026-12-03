@@ -1,0 +1,11 @@
+invariant: INV-89
+file: src/handshake_flight_last.c
+catches: handshake_client_auth_test
+reason: The flight's records carry 512 bytes of plaintext whatever the peer's
+  record_size_limit, so a peer that sent a smaller limit (RFC 8449
+  section 4) reads records over it and fails the handshake.
+
+--- old
+    o.room = h->t->peer_limit < HSF_RECORD_PT ? h->t->peer_limit : HSF_RECORD_PT;
+--- new
+    o.room = HSF_RECORD_PT;

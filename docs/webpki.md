@@ -835,6 +835,48 @@ and the loop binaries run both walks over every corpus row
 the C with them, and the `webpki_client_chain` harness proves the walk
 ([verification.md](verification.md)).
 
+## A client's own certificate
+
+A client in this mode can present a chain when a server asks for one
+(docs/decisions.md 257). It holds two slots in `ch_cfg`, each a
+`ch_identity`, the type of a server's identities:
+
+- `client_ecdsa_p256`, an ECDSA P-256 key;
+- `client_rsa_pss`, an RSA-PSS key of 2,048 to 4,096 bits.
+
+`ch_chain_from_pem`, `ch_p256_key_from_pem` and `ch_rsa_key_from_pem`
+decode the files of each slot. A slot is empty, with every field 0 or
+NULL, or provisioned in full. Every init call refuses a slot with part
+of its fields, a chain that a Certificate message cannot frame, key
+lengths of the other scheme, and a private key the signer refuses.
+
+The client presents a slot only when the request's
+`signature_algorithms` names its scheme. The ECDSA slot comes first. A
+request that names neither scheme of a provisioned slot gets an empty
+Certificate (RFC 9846 §4.5.1). The client sends no chain without a
+request.
+
+The flight after the server's Finished is the Certificate, the
+CertificateVerify and the Finished. It grows with the chain, so a
+non-blocking client hands most of it to a call of its caller's:
+
+- A tcp-nonblocking client names `ch_cfg.on_record_out`. It hands that
+  call each sealed record of the flight but the last, in order. The
+  caller sends those bytes before the bytes of the next `ch_tcp_out`.
+- A QUIC client names `ch_cfg.on_crypto_out`. It hands that call the
+  CRYPTO bytes of the Certificate and the CertificateVerify, at the
+  Handshake level. The caller sends them before the bytes of the next
+  `ch_quic_crypto_out`.
+
+Each sink is required beside a provisioned slot and NULL beside none.
+A sink that returns nonzero fails the handshake with `CH_EIO` and
+internal_error. A blocking client sends the flight through its I/O
+callback. A TCP record of the flight carries at most 512 bytes of
+plaintext, or the server's `record_size_limit` where that is less.
+
+INV-89 states the rules, and `bin/handshake_client_auth_test`, the loop
+tests and `test/e2e.sh` hold them.
+
 ## Bounds
 
 Every cap and the measurement behind it. *Derived* means a formula over

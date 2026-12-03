@@ -22,12 +22,9 @@
 // a pin on the leaf's key passes with no hostname, anchor or clock, its
 // ticket resumes under that pin alone, and a pin on the intermediate's
 // key is refused with bad_certificate. Pins alone also take the chain
-// whose leaf the walk refuses for its size, the leaf_over_cert_max row,
-// and that leaf's key verifies CertificateVerify.
-//
-// In every build it feeds the server a ClientHello that lists the three
-// suites in each of their orders and checks the one the server's default
-// order selects (test/webpki_loop_order.h, docs/decisions.md 80).
+// whose leaf the walk refuses for its size, and that leaf's key verifies
+// CertificateVerify. In every build it feeds the server a ClientHello
+// that lists the three suites in each order (test/webpki_loop_order.h).
 //
 // Built at TX_RECORD=16384 as bin/webpki_loop_tx_record, it also sends
 // application records of CH_TX_PT bytes each way
@@ -225,11 +222,16 @@ static void present_kept(ch_cfg *cfg) {
 
 static ch_tcp_priv client;
 static ch_tcp_priv server;
+#include "webpki_loop_client_sink.h"
 
-// Moves what the client staged into the server. Returns 0 on a refusal.
+// Moves what the client pushed and then what it staged into the server.
+// Returns 0 on a refusal.
 static int client_to_server(void) {
     uint8_t wire[REC_HDR + CH_TX_STAGE + 64];
     size_t n = 0;
+    if (!client_pushed_to_server()) {
+        return 0;
+    }
     CHECK(ch_tcp_out(tcp_public(&client), wire, sizeof wire, &n) == CH_OK);
     if (n == 0) {
         return 1;

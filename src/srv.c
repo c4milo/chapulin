@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "ct.h"
+#include "handshake_client_auth.h"
 #include "handshake_message.h"
 #include "rand_draw.h"
 #include "srv_auth.h"
@@ -94,6 +95,14 @@ static int client_fields_unset(const ch_cfg *cfg) {
     // the room for that client's certificates, which a server that asks
     // nothing leaves unset (srv_client_auth.h).
     if (!srv_client_auth_config_ok(cfg)) {
+        return 0;
+    }
+#endif
+#ifdef CH_TRUST_WEBPKI
+    // This object's client's own certificate and the sink of its last
+    // flight (webpki_cfg.h): a server proves itself with ch_srv_cfg's
+    // identities and writes through ch_srv_cfg's sinks instead.
+    if (!hca_slots_empty(cfg) || !hca_config_ok(cfg)) {
         return 0;
     }
 #endif

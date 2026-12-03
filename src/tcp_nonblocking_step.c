@@ -49,6 +49,48 @@ static int stage_sealed(ch_tcp_priv *r, const uint8_t *pt, size_t n) {
     return CH_OK;
 }
 
+#ifdef CH_TRUST_WEBPKI
+// One record of a presenting flight (handshake_flight.h). Each record
+// before the last goes to the caller's on_record_out at once, since
+// ch_tls.tx holds one record. The last one, which ends the client
+// Finished, is staged for ch_tcp_out as stage_sealed stages a flight, so
+// the call that hands its last byte over raises the session to
+// CH_ST_CONNECTED, as for every client (docs/decisions.md 257).
+static int take_flight_record(void *ctx, size_t sealed_len, int last) {
+    ch_tcp_priv *r = ctx;
+    if (last) {
+        r->tx_len = sealed_len;
+        r->tx_off = 0;
+        return CH_OK;
+    }
+    // hca_config_ok requires on_record_out beside a provisioned slot, and
+    // only a provisioned slot presents (webpki_cfg.h).
+    const ch_cfg *cfg = &r->t.cfg;
+    if (cfg->on_record_out(cfg->io, r->t.tx, sealed_len) != 0) {
+        r->hs.alert = ALERT_INTERNAL_ERROR;
+        return CH_EIO;
+    }
+    return CH_OK;
+}
+#endif
+
+// Stages the client's last flight: the Certificate and CertificateVerify
+// of the slot a request selects and the Finished, or the Finished alone
+// after an empty Certificate where a request selects no slot.
+static int stage_last_flight(ch_tcp_priv *r) {
+#ifdef CH_TRUST_WEBPKI
+    uint16_t sigalg = hsf_presented_scheme(&r->hs);
+    if (sigalg != 0) {
+        return hsf_present_records(&r->hs, sigalg, take_flight_record, r);
+    }
+#endif
+    uint8_t flight[HSF_LAST_FLIGHT_MAX];
+    size_t flight_len = hsf_complete(&r->hs, flight);
+    int rc = stage_sealed(r, flight, flight_len);
+    ct_wipe(flight, sizeof flight);
+    return rc;
+}
+
 // The ServerHello step, which TCP_NONBLOCKING_STEP_AWAIT_SERVER_HELLO and
 // TCP_NONBLOCKING_STEP_AWAIT_RETRY_HELLO share. A HelloRetryRequest at the
 // retry step is the second one, which RFC 9846 section 4.2.4 forbids; the
@@ -165,10 +207,7 @@ static int step_finished(ch_tcp_priv *r) {
 #ifdef CH_TRUST_CA
     hsa_epoch_commit(&r->hs);
 #endif
-    uint8_t flight[HSF_LAST_FLIGHT_MAX];
-    size_t flight_len = hsf_complete(&r->hs, flight);
-    rc = stage_sealed(r, flight, flight_len);
-    ct_wipe(flight, sizeof flight);
+    rc = stage_last_flight(r);
     if (rc != CH_OK) {
         return rc;
     }

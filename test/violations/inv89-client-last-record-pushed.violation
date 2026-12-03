@@ -1,0 +1,15 @@
+invariant: INV-89
+file: src/tcp_nonblocking_step.c
+catches: webpki_loop_tcp_nonblocking
+reason: A tcp-nonblocking client hands the last record of its flight to
+  on_record_out too, and stages nothing for ch_tcp_out. The step that
+  stages the Finished is what makes the session connected, so the
+  session claims a flight it did not hand over in the order
+  webpki_cfg.h states.
+
+--- old
+    if (last) {
+        r->tx_len = sealed_len;
+--- new
+    if (last < 0) {
+        r->tx_len = sealed_len;

@@ -1239,6 +1239,35 @@ grep -q "^alpn none$" "$DIR/err_wp_alpn_absent" || {
 
 kill $SRV_PID 2>/dev/null
 
+# --- A client that presents a chain (docs/decisions.md 257): s_server
+# requires a certificate under client-ca, minted above. The client presents
+# the P-256 and then the RSA client certificate, from the PEM files through
+# ch_chain_from_pem and the key calls, and signs with ECDSA and with
+# RSA-PSS. With -verify_return_error, a certificate under another root
+# ends at s_server's unknown_ca (48), which the client reads. ---
+start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/wpleaf.pem" -key "$DIR/wpleaf.key" -cert_chain "$DIR/wpint.pem" -Verify 1 -verify_return_error -CAfile "$DIR/client-ca.pem" -rev
+MSG='cliente p256'
+WEBPKI_HOST=$WEBPKI_HOSTNAME WEBPKI_NOW=$(date +%s) WEBPKI_CLIENT_CHAIN="$DIR/client-p256.pem" \
+    WEBPKI_CLIENT_KEY="$DIR/client-p256.key" expect webpki-client-p256 "652p etneilc" \
+    "$DIR/err_wp_client_p256" ./bin/tlsclient_webpki 127.0.0.1 "$SRV_PORT" "$WEBPKI_ANCHOR" -
+MSG='cliente rsa'
+WEBPKI_HOST=$WEBPKI_HOSTNAME WEBPKI_NOW=$(date +%s) WEBPKI_CLIENT_CHAIN="$DIR/client-rsa.pem" \
+    WEBPKI_CLIENT_KEY="$DIR/client-rsa.key" expect webpki-client-rsa "asr etneilc" \
+    "$DIR/err_wp_client_rsa" ./bin/tlsclient_webpki 127.0.0.1 "$SRV_PORT" "$WEBPKI_ANCHOR" -
+if printf '%s\n' "$MSG" | WEBPKI_HOST=$WEBPKI_HOSTNAME WEBPKI_NOW=$(date +%s) \
+    WEBPKI_CLIENT_CHAIN="$DIR/client-other.pem" WEBPKI_CLIENT_KEY="$DIR/client-other.key" \
+    ./bin/tlsclient_webpki 127.0.0.1 "$SRV_PORT" "$WEBPKI_ANCHOR" - \
+    > /dev/null 2> "$DIR/err_wp_client_other"; then
+    echo "FAIL e2e webpki-client-other: a server took a certificate under a root it lacks"
+    exit 1
+fi
+grep -q "^alert received 48$" "$DIR/err_wp_client_other" || {
+    echo "FAIL e2e webpki-client-other: the client did not read unknown_ca"
+    cat "$DIR/err_wp_client_other"
+    exit 1
+}
+kill $SRV_PID 2>/dev/null
+
 # The server supports h2 alone, so it selects the first name the client
 # offered.
 start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/wpleaf.pem" -key "$DIR/wpleaf.key" -cert_chain "$DIR/wpint.pem" -alpn h2 -rev

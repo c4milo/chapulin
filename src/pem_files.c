@@ -18,7 +18,7 @@
 #include "pem_blocks.h"
 #include "x509_pem.h"
 
-#ifdef CH_ROLE_SERVER
+#ifdef CH_PEM_IDENTITY_CALLS
 #include "cpu.h"
 #include "p256_ecdh.h"
 #include "widemul.h"
@@ -32,7 +32,7 @@
 #include "webpki_crl.h"
 #endif
 
-#ifdef CH_ROLE_SERVER
+#ifdef CH_PEM_IDENTITY_CALLS
 // Whether cert reads as a certificate's outer fields (x509_pem.h). The
 // call keeps neither the Name nor the key it finds.
 static int is_certificate(const uint8_t *cert, size_t cert_len) {

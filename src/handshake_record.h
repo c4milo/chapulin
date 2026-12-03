@@ -196,6 +196,11 @@ typedef struct {
     // Certificate the request asks for before the client Finished, and a
     // second request is refused. A server's handshake leaves it 0.
     uint8_t certificate_requested;
+    // What that request's signature_algorithms offers of the two schemes a
+    // client signs with, as hsp_parse_certificate_request reports it
+    // (HSP_OFFERED_ECDSA_P256 and HSP_OFFERED_RSA_PSS). hsf_complete picks
+    // the identity it presents by it. 0 where no request came.
+    uint8_t requested_schemes;
 #ifdef CH_TRUST_CA
     x509_leaf_info leaf; // the chain's verified leaf key, for CertificateVerify
 #endif

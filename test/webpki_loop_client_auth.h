@@ -1,11 +1,9 @@
 // A tcp-nonblocking server that asks its client for a certificate
-// (docs/decisions.md 257), against this tree's client, which presents
-// none yet and answers a CertificateRequest with an empty Certificate
-// (RFC 9846 §4.5.1). So each case here ends at a server that requires a
-// certificate, or completes with no client certificate: the ticket rules
-// of a server that asks. test/srv_client_auth_test.c holds the
-// handshakes a certificate completes, over the blocking transport and a
-// scripted client.
+// (docs/decisions.md 257), against this tree's client. A client with no
+// slot answers with an empty Certificate (RFC 9846 §4.5.1): the ticket
+// rules of a server that asks. A client with the r2 chain in its ECDSA
+// slot presents it, and writes the records before its last one through
+// client_sink (test/webpki_loop_client_sink.h).
 //
 // Included by test/webpki_loop_test.c, whose sessions, configurations and
 // run() it uses.
@@ -41,7 +39,7 @@ static void check_refused_empty_certificate(void) {
     CHECK(ch_client_auth(ch_tcp_tls(tcp_public(&server)), &who) == CH_EINVAL);
 }
 
-static void check_client_auth(void) {
+static void check_client_auth_tickets(void) {
     ch_cfg scfg;
     ch_cfg ccfg;
     ch_client_auth_info who;
@@ -89,6 +87,91 @@ static void check_client_auth(void) {
     ask_for_certificate(&scfg, CH_CLIENT_AUTH_OPTIONAL);
     scfg.now_seconds = NULL;
     CHECK(ch_srv_tcp_init(tcp_public(&server), &scfg) == CH_EINVAL);
+}
+
+// ask_for_certificate with the server's clock at the instant the client
+// walks the r2 chain at, so the server's walk of that chain judges the
+// same dates. No row here carries a ticket across that clock.
+static void ask_at_r2_instant(ch_cfg *scfg, uint8_t mode) {
+    ask_for_certificate(scfg, mode);
+    test_clock_set(scfg, test_server_seconds(), r2_row()->now_seconds);
+}
+
+// A client that verifies the r2 chain as client_config's does, with that
+// chain and its leaf key in its ECDSA slot and client_sink as its sink.
+static void presenting_config(ch_cfg *ccfg) {
+    client_config(ccfg, webpki_corpus_anchors_root_p384, "s3.example.test", 0);
+    CHECK(r2_identity(&ccfg->client_ecdsa_p256));
+    ccfg->on_record_out = client_sink;
+}
+
+// The server that requires a certificate verified the client's chain and
+// signature: it reports the anchor, the leaf's key and the leaf.
+static void check_client_reported(void) {
+    ch_client_auth_info who;
+    const uint8_t *der = NULL;
+    size_t der_len = 0;
+    const ch_tls *s = ch_tcp_tls(tcp_public(&server));
+    CHECK(ch_client_auth(s, &who) == CH_OK && who.anchor_index == 0);
+    CHECK(r2_pin(0) && memcmp(who.spki_sha256, loop_pin[0], SHA256_LEN) == 0);
+    CHECK(ch_peer_certificate(s, 0, &der, &der_len) == CH_OK && der_len == r2_chain[0].len &&
+          memcmp(der, r2_chain[0].der, der_len) == 0);
+}
+
+static void check_client_presents(void) {
+    ch_cfg scfg;
+    ch_cfg ccfg;
+    ch_client_auth_info who;
+    // The r2 chain is longer than one record, so the client pushes at
+    // least one record before the one it stages.
+    memset(&to_server, 0, sizeof to_server);
+    server_config(&scfg, ticket_key);
+    ask_at_r2_instant(&scfg, CH_CLIENT_AUTH_REQUIRED);
+    presenting_config(&ccfg);
+    CHECK(run(&ccfg, &scfg) && to_server.records >= 1);
+    check_client_reported();
+
+    // A server that asks for nothing gets nothing, and the sink no record.
+    memset(&to_server, 0, sizeof to_server);
+    server_config(&scfg, ticket_key);
+    presenting_config(&ccfg);
+    CHECK(run(&ccfg, &scfg) && to_server.records == 0);
+    CHECK(ch_client_auth(ch_tcp_tls(tcp_public(&server)), &who) == CH_EINVAL);
+
+    // A sink that refuses fails the handshake with internal_error.
+    memset(&to_server, 0, sizeof to_server);
+    to_server.refuse = 1;
+    server_config(&scfg, ticket_key);
+    ask_at_r2_instant(&scfg, CH_CLIENT_AUTH_REQUIRED);
+    presenting_config(&ccfg);
+    CHECK(!run(&ccfg, &scfg));
+    CHECK(ch_tcp_state(tcp_public(&client)) == CH_ST_FAILED &&
+          ch_alert_sent(ch_tcp_tls(tcp_public(&client))) == ALERT_INTERNAL_ERROR);
+    to_server.refuse = 0;
+}
+
+// The sink rule (webpki_cfg.h): a provisioned slot needs the sink, the
+// sink needs a provisioned slot, and a server takes neither.
+static void check_client_sink_rule(void) {
+    ch_cfg cfg;
+    presenting_config(&cfg);
+    cfg.on_record_out = NULL;
+    CHECK(ch_tcp_init(tcp_public(&client), &cfg) == CH_EINVAL);
+    client_config(&cfg, webpki_corpus_anchors_root_p384, "s3.example.test", 0);
+    cfg.on_record_out = client_sink;
+    CHECK(ch_tcp_init(tcp_public(&client), &cfg) == CH_EINVAL);
+    server_config(&cfg, ticket_key);
+    cfg.on_record_out = client_sink;
+    CHECK(ch_srv_tcp_init(tcp_public(&server), &cfg) == CH_EINVAL);
+    server_config(&cfg, ticket_key);
+    CHECK(r2_identity(&cfg.client_ecdsa_p256));
+    CHECK(ch_srv_tcp_init(tcp_public(&server), &cfg) == CH_EINVAL);
+}
+
+static void check_client_auth(void) {
+    check_client_auth_tickets();
+    check_client_presents();
+    check_client_sink_rule();
 }
 
 #endif

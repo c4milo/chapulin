@@ -233,7 +233,7 @@ int x509_pem_parameters_are_p256(const uint8_t *der, size_t der_len) {
     return x509_read_exact(&r, p256_parameters, sizeof p256_parameters) && rb_left(&r) == 0;
 }
 
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#if (defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)) && !defined(CH_PROFILE_CNSA2)
 // rsaEncryption with NULL parameters (RFC 8017 appendix A.1), the
 // AlgorithmIdentifier SEQUENCE whole, as an RSA SubjectPublicKeyInfo and
 // an RSA PrivateKeyInfo both carry it.

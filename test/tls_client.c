@@ -18,6 +18,8 @@
 #include "test_random.h"
 #include "tls.h"
 #ifdef CH_TRUST_WEBPKI
+#include "cpu.h"
+#include "pem_files.h"
 #include "webpki.h"
 #endif
 
@@ -402,6 +404,9 @@ int main(int argc, char **argv) {
 #endif
 #ifdef CH_TRUST_WEBPKI
     setup_alpn(&cfg);
+    if (setup_client_identity(&cfg) != 0) {
+        return 2;
+    }
 #endif
 #ifdef CH_CLIENT_AES_SUITES
     if (setup_suites(&cfg) != 0) {
