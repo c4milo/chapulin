@@ -18,17 +18,25 @@ const has_quic = @hasField(c.ch_cfg, "quic_original_version");
 const has_client_suite_order = @hasField(c.ch_cfg, "cipher_suites");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
+const has_classic_identity = has_classic_server or has_client_identity;
 
 /// The C arrays a session's options become under limits, which a session holds and ch_cfg points
 /// at. Each array a build does not use is void.
 pub fn Lists(comptime limits: chapulin.Limits) type {
     if (limits.chain_max == 0 or limits.chain_max > 255) @compileError("Limits.chain_max is 1 to 255, the range of chain_count");
     return struct {
+        /// A client's roots, ch_cfg.anchors, or a server's client anchors, srv.client_anchors:
+        /// a server session reads no ch_cfg.anchors (srv_cfg.h).
         anchors: if (has_webpki) [limits.anchors_max]c.ch_trust_anchor else void,
+        /// The options' ALPN list, or the one name a server's choose_alpn chose.
         alpn: if (has_alpn) [c.CH_ALPN_MAX]c.ch_alpn_protocol else void,
-        ecdsa_chain: if (has_classic_server) [limits.chain_max]c.ch_cert else void,
-        rsa_chain: if (has_classic_server) [limits.chain_max]c.ch_cert else void,
+        ecdsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
+        rsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
         mldsa_chain: if (has_mldsa_server) [limits.chain_max]c.ch_cert else void,
+        crls: if (has_client_auth) [limits.crls_max]c.ch_crl else void,
     };
 }
 
@@ -76,7 +84,19 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
         cfg.cipher_suite_count = options.cipher_suites.len;
     }
     if (has_cpu) cfg.cpu = chapulin.cpu_bits(options.cpu);
+    if (has_client_identity) {
+        if (options.ecdsa_p256) |id| cfg.client_ecdsa_p256 = try ecdsa_identity_of(id, &lists.ecdsa_chain);
+        if (options.rsa_pss) |id| cfg.client_rsa_pss = try rsa_identity_of(id, &lists.rsa_chain);
+    }
+    if (has_peer_chain) set_peer_chain(&cfg, options.peer_chain);
     return cfg;
+}
+
+/// Whether a client's options carry an identity, so that its session sets the sink of its last
+/// flight, which C requires beside a provisioned slot and refuses beside none (webpki_cfg.h).
+pub fn client_presents(options: *const chapulin.ClientOptions) bool {
+    if (!has_client_identity) return false;
+    return options.ecdsa_p256 != null or options.rsa_pss != null;
 }
 
 /// The ch_cfg a server's options set, with its lists copied into lists, which must outlive the
@@ -111,28 +131,57 @@ pub fn server_cfg(options: *const chapulin.ServerOptions, comptime limits: chapu
     cfg.srv.group_count = options.groups.len;
     if (has_quic) cfg.quic_original_version = version_code(options.quic_version);
     if (has_cpu) cfg.cpu = chapulin.cpu_bits(options.cpu);
+    if (has_client_auth) try set_client_auth(&cfg, options, limits, lists);
+    if (has_peer_chain) set_peer_chain(&cfg, options.peer_chain);
     return cfg;
 }
 
 /// The ECDSA and RSA slots of every server outside PROFILE=cnsa2, with each chain copied into its
 /// array of lists.
 fn set_classic_identities(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, ecdsa_chain: []c.ch_cert, rsa_chain: []c.ch_cert) error{Invalid}!void {
-    if (options.ecdsa_p256) |id| cfg.srv.ecdsa_p256 = .{
-        .chain = try fill([]const u8, c.ch_cert, ecdsa_chain, id.chain, cert_of),
+    if (options.ecdsa_p256) |id| cfg.srv.ecdsa_p256 = try ecdsa_identity_of(id, ecdsa_chain);
+    if (options.rsa_pss) |id| cfg.srv.rsa_pss = try rsa_identity_of(id, rsa_chain);
+}
+
+/// The ch_identity of an ECDSA P-256 identity, a server's or a client's, with its chain copied
+/// into room.
+fn ecdsa_identity_of(id: chapulin.EcdsaP256Identity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+    return .{
+        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
         .chain_count = @intCast(id.chain.len),
         .priv = id.private_key,
         .priv_len = id.private_key.len,
         .@"pub" = id.public_key,
         .pub_len = id.public_key.len,
     };
-    if (options.rsa_pss) |id| cfg.srv.rsa_pss = .{
-        .chain = try fill([]const u8, c.ch_cert, rsa_chain, id.chain, cert_of),
+}
+
+/// The ch_identity of an RSA-PSS identity, as ecdsa_identity_of.
+fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+    return .{
+        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
         .chain_count = @intCast(id.chain.len),
         .priv = id.private_key.c_key(),
         .priv_len = @sizeOf(c.ch_rsa_priv),
         .@"pub" = id.public_key.ptr,
         .pub_len = id.public_key.len,
     };
+}
+
+/// A TRUST=webpki server's request for its client's certificate, with the anchors copied into
+/// lists.anchors, which a server session leaves unused, and the CRLs into lists.crls.
+fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
+    cfg.srv.client_auth = @intFromEnum(options.client_auth);
+    cfg.srv.client_anchors = try fill(chapulin.TrustAnchor, c.ch_trust_anchor, &lists.anchors, options.client_anchors, trust_anchor_of);
+    cfg.srv.client_anchor_count = options.client_anchors.len;
+    cfg.srv.client_crls = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
+    cfg.srv.client_crl_count = options.client_crls.len;
+    cfg.srv.client_crl_scope = @intFromEnum(options.client_crl_scope);
+}
+
+fn set_peer_chain(cfg: *c.ch_cfg, room: []u8) void {
+    cfg.peer_chain = if (room.len == 0) null else room.ptr;
+    cfg.peer_chain_cap = room.len;
 }
 
 /// Each item through convert into room, or error.Invalid when room holds fewer. An empty list is
@@ -152,6 +201,10 @@ fn alpn_protocol_of(name: []const u8) c.ch_alpn_protocol {
 }
 
 fn cert_of(der: []const u8) c.ch_cert {
+    return .{ .der = der.ptr, .len = der.len };
+}
+
+fn crl_of(der: []const u8) c.ch_crl {
     return .{ .der = der.ptr, .len = der.len };
 }
 

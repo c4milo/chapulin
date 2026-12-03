@@ -1,0 +1,10 @@
+invariant: INV-36
+file: chapulin_tcp.zig
+catches: test/zig-build-check.sh
+reason: record_in reads for a client with an identity, whose sink then has no
+  output for the records of its last flight.
+
+--- old
+            if (self.presents) return error.Invalid;
+--- new
+            _ = self.presents;

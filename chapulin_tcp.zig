@@ -12,6 +12,7 @@
 const std = @import("std");
 const chapulin = @import("chapulin.zig");
 const cfg_of = @import("chapulin_cfg.zig");
+const session_calls = @import("chapulin_session.zig");
 const c = chapulin.c;
 /// Whether a session reports a suite of its own: ch_tls_priv holds suite under SUITE=aesgcm, whose
 /// ch_cfg takes cipher_suites, and in a server role, whose ch_cfg takes srv (session.h).
@@ -22,6 +23,9 @@ const has_suite = @hasField(c.ch_cfg, "cipher_suites") or @hasField(c.ch_cfg, "s
 const has_client = @hasDecl(c, "ch_tcp_init");
 const has_server = @hasDecl(c, "ch_srv_tcp_init");
 const has_tcp = @hasDecl(c, "ch_tcp_whole_len");
+// A TRUST=webpki client presents a chain when a server asks, and writes its
+// last flight through cfg.on_record_out (webpki_cfg.h).
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
 
 /// A client whose lists hold the anchors and ALPN names limits allows
 /// (chapulin.Limits; pass .{} for the defaults). Do not move it after init:
@@ -39,8 +43,8 @@ fn ServerSession(comptime limits: chapulin.Limits) type {
     return Session(.server, limits);
 }
 
-/// What a server's record_in did: input bytes it took, and bytes of its
-/// flight it wrote into output.
+/// What a server's record_in or a client's record_in_flight did: input
+/// bytes it took, and bytes of its flight it wrote into output.
 pub const Progress = struct { consumed: usize, written: usize };
 
 /// What read did (ch_read_result). consumed: input bytes taken, which the
@@ -78,6 +82,7 @@ pub const Sealed = struct { records: []u8, side: []u8 };
 /// What each call can answer, one error set per C call (chapulin.Error names each code).
 pub const InitError = error{Invalid};
 pub const RecordInError = error{ Invalid, Proto, Auth, Cap };
+pub const RecordInFlightError = error{ Invalid, Proto, Auth, Cap, Io };
 pub const ServerRecordInError = error{ Proto, Auth, Cap, Io };
 pub const RecordOutError = error{ Invalid, Cap };
 pub const ReadError = error{ Invalid, Proto, Auth, Cap, KeyUpdateLimit };
@@ -89,43 +94,8 @@ pub const ExportError = error{Invalid};
 
 const Side = enum { client, server };
 
-/// The slice the API's on_record_out copies into during one call.
-const Io = struct {
-    /// Where on_record_out copies what the C server pushes, and how many
-    /// bytes it holds.
-    output: []u8 = &.{},
-    written: usize = 0,
-    /// Set when on_record_out could not take all of what C pushed.
-    refused: bool = false,
-    /// Bytes the last read wrote into reply.
-    reply_len: usize = 0,
-    /// Bytes the last seal wrote into side.
-    side_len: usize = 0,
-    /// Bytes a server's last record_in wrote into output.
-    output_len: usize = 0,
-
-    fn begin(io: *Io, output: []u8) void {
-        io.output = output;
-        io.written = 0;
-        io.refused = false;
-    }
-
-    /// Drops the borrowed slice, so no callback outside a call writes it.
-    fn end(io: *Io) void {
-        io.output = &.{};
-    }
-
-    /// Copies all of bytes into output, or refuses them whole.
-    fn put(io: *Io, bytes: []const u8) bool {
-        if (bytes.len > io.output.len - io.written) {
-            io.refused = true;
-            return false;
-        }
-        @memcpy(io.output[io.written..][0..bytes.len], bytes);
-        io.written += bytes.len;
-        return true;
-    }
-};
+/// The slice the API's on_record_out copies into during one call (chapulin_tcp_io.zig).
+const Io = @import("chapulin_tcp_io.zig").Io;
 
 fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
     return struct {
@@ -148,6 +118,15 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// The sni_buf init took, where the C server copies server_name. A
         /// client has none.
         sni_buf: if (side == .server) []u8 else void,
+        /// The options' choose_alpn, which on_choose_alpn calls, and the
+        /// copy of the name it chose. A client has neither.
+        choose_alpn: if (side == .server) ?chapulin.ChooseAlpn else void,
+        alpn_name: if (side == .server) [c.CH_ALPN_NAME_MAX]u8 else void,
+        /// Whether init set cfg.on_record_out, for a client whose options
+        /// carry an identity. A server has none.
+        presents: if (side == .client) bool else void,
+
+        const shared = session_calls.Shared(Self, tls, from_hook);
 
         /// Client: the ch_cfg the options build, then ch_tcp_init with,
         /// when the options' takes_tickets is true, on_ticket. Server: the
@@ -163,32 +142,50 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// options' random, and points rand_bytes at it. On error.Invalid
         /// the session is failed until the next init.
         pub const init = if (side == .client) init_client else init_server;
-        /// Client: ch_tcp_in. Server: ch_srv_tcp_in, which writes the
+        /// Client: ch_tcp_in, and error.Invalid with nothing read for a
+        /// client whose options carry an identity, which calls
+        /// record_in_flight. Server: ch_srv_tcp_in, which writes the
         /// server's flight into output, and after a failure the failure's
         /// alert record, which output_len counts.
         pub const record_in = if (side == .client) record_in_client else record_in_server;
+        /// ch_tcp_in for a client whose options carry an identity: the
+        /// session writes the records of its last flight into output through
+        /// cfg.on_record_out, and record_out returns what follows them
+        /// (webpki_cfg.h). error.Io when output could not take a record; the
+        /// session is dead then. output_len counts what a failed call wrote,
+        /// which the caller sends before the alert record_out returns.
+        pub const record_in_flight = if (side == .client and has_client_identity) record_in_flight_client else @compileError("record_in_flight needs a TRUST=webpki client");
         /// ch_tcp_out: bytes the client owes, 0 when it owes none. After
         /// a failed record_in, the failure's alert record, and error.Invalid
         /// once all of it has been returned.
         pub const record_out = if (side == .client) record_out_client else @compileError("a server writes its flight from record_in");
-        /// Bytes the last record_in wrote into output, which a failed
-        /// record_in also sets: the records of the flight before the
-        /// failure, then the failure's alert record
-        /// (srv_tcp_nonblocking.h). Progress.written when it succeeds.
-        pub const output_len = if (side == .server) output_len_server else @compileError("a client's record_in writes no output; record_out returns its bytes");
+        /// Bytes a server's last record_in, or a client's last
+        /// record_in_flight, wrote into output, which a failed call also
+        /// sets: the records of the flight before the failure, then on a
+        /// server the failure's alert record (srv_tcp_nonblocking.h).
+        /// Progress.written when it succeeds.
+        pub const output_len = if (side == .server or has_client_identity) output_len_of else @compileError("a client's record_in writes no output; record_out returns its bytes");
         /// Moves the latest ticket out and zeroes the slot.
         pub const take_ticket = if (side == .client) take_ticket_client else @compileError("a server receives no ticket");
         /// The server_name the client sent: sni_buf[0..ch_tls.sni_len], null when 0.
-        pub const sni = if (side == .server) sni_server else @compileError("a client sends server_name and reports none");
+        pub const sni = if (side == .server) shared.sni else @compileError("a client sends server_name and reports none");
         /// ch_export (EXPORTER=on).
         pub const export_keying_material = if (@hasDecl(c, "ch_export")) export_of else @compileError("export_keying_material needs EXPORTER=on");
         /// The protocol ALPN selected, null for CH_ALPN_NONE.
-        pub const alpn_selected = if (@hasDecl(c, "ch_alpn_selected")) alpn_selected_of else @compileError("alpn_selected needs TRUST=webpki or a server role");
+        pub const alpn_selected = if (@hasDecl(c, "ch_alpn_selected")) shared.alpn_selected else @compileError("alpn_selected needs TRUST=webpki or a server role");
         /// ch_tls.suite, null while 0. A client offers ChaCha20 alone
         /// outside SUITE=aesgcm and writes no suite there.
-        pub const suite = if (has_suite) suite_of else @compileError("suite needs SUITE=aesgcm or a server role");
+        pub const suite = if (has_suite) shared.suite else @compileError("suite needs SUITE=aesgcm or a server role");
         /// ch_tls.server_cert_type.
-        pub const server_cert_type = if (@hasDecl(c, "ch_server_cert_type")) server_cert_type_of else @compileError("server_cert_type needs TRUST=webpki");
+        pub const server_cert_type = if (@hasDecl(c, "ch_server_cert_type")) shared.server_cert_type else @compileError("server_cert_type needs TRUST=webpki");
+        /// ch_tls.group, null while 0.
+        pub const group = shared.group;
+        /// ch_tls.psk_selected: a PSK authenticated the handshake.
+        pub const psk_selected = shared.psk_selected;
+        /// ch_peer_certificate: a certificate of the path the session verified.
+        pub const peer_certificate = if (@hasDecl(c, "ch_peer_certificate")) shared.peer_certificate else @compileError("peer_certificate needs TRUST=webpki");
+        /// ch_client_auth: the client a server session authenticated.
+        pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a TRUST=webpki server");
         /// Reserved. No C call starts a tcp-nonblocking KeyUpdate: seal
         /// writes one into side, as the answer the peer's request owes or
         /// when an AES-GCM write key cannot seal every record of a write.
@@ -202,6 +199,10 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             };
             self.set_callbacks(&cfg, handshake_buf);
             if (options.takes_tickets) cfg.on_ticket = on_ticket;
+            if (has_client_identity and cfg_of.client_presents(options)) {
+                cfg.on_record_out = on_record_out;
+                self.presents = true;
+            }
             cfg_of.attach_random(&cfg, &self.random, options.random);
             return chapulin.from_code(InitError, c.ch_tcp_init(&self.tcp, &cfg));
         }
@@ -214,6 +215,8 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             };
             self.set_callbacks(&cfg, handshake_buf);
             cfg.srv.on_record_out = on_record_out;
+            self.choose_alpn = options.choose_alpn;
+            if (self.choose_alpn != null) cfg.srv.choose_alpn = shared.on_choose_alpn;
             cfg.srv.sni_buf = if (sni_buf.len == 0) null else sni_buf.ptr;
             cfg.srv.sni_cap = sni_buf.len;
             self.sni_buf = sni_buf;
@@ -242,6 +245,8 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             self.hook = .{ .context = context };
             self.io = .{};
             self.zero_ticket_slot();
+            if (side == .client) self.presents = false;
+            if (side == .server) self.choose_alpn = null;
         }
 
         fn set_callbacks(self: *Self, cfg: *c.ch_cfg, handshake_buf: []u8) void {
@@ -251,18 +256,29 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         }
 
         fn record_in_client(self: *Self, input: []u8) RecordInError!usize {
+            // The sink of the last flight would have no output here.
+            if (self.presents) return error.Invalid;
             var consumed: usize = 0;
             try chapulin.from_code(RecordInError, c.ch_tcp_in(&self.tcp, input.ptr, input.len, &consumed));
             return consumed;
         }
 
+        fn record_in_flight_client(self: *Self, input: []u8, output: []u8) RecordInFlightError!Progress {
+            return self.record_in_output(RecordInFlightError, input, output);
+        }
+
         fn record_in_server(self: *Self, input: []u8, output: []u8) ServerRecordInError!Progress {
+            return self.record_in_output(ServerRecordInError, input, output);
+        }
+
+        /// ch_tcp_in or ch_srv_tcp_in with on_record_out writing into output.
+        fn record_in_output(self: *Self, comptime E: type, input: []u8, output: []u8) E!Progress {
             var consumed: usize = 0;
             self.io.begin(output);
             defer self.io.end();
-            const rc = c.ch_srv_tcp_in(&self.tcp, input.ptr, input.len, &consumed);
+            const rc = if (side == .client) c.ch_tcp_in(&self.tcp, input.ptr, input.len, &consumed) else c.ch_srv_tcp_in(&self.tcp, input.ptr, input.len, &consumed);
             self.io.output_len = self.io.written;
-            try chapulin.from_code(ServerRecordInError, rc);
+            try chapulin.from_code(E, rc);
             return .{ .consumed = consumed, .written = self.io.written };
         }
 
@@ -292,14 +308,8 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             }
         }
 
-        fn output_len_server(self: *const Self) usize {
+        fn output_len_of(self: *const Self) usize {
             return self.io.output_len;
-        }
-
-        fn sni_server(self: *const Self) ?[]const u8 {
-            const len = c.ch_sni_len(self.tls());
-            if (len == 0) return null;
-            return self.sni_buf[0..len];
         }
 
         /// ch_tcp_state.
@@ -436,34 +446,6 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             return chapulin.from_code(ExportError, c.ch_export(self.tls(), label.ptr, context.ptr, context.len, out.ptr, out.len));
         }
 
-        fn alpn_selected_of(self: *const Self) ?[]const u8 {
-            const index = c.ch_alpn_selected(self.tls());
-            if (index == c.CH_ALPN_NONE) return null;
-            // The list init copied into lists, which cfg.alpn_protocols points at.
-            const entry = self.lists.alpn[index];
-            return entry.name[0..entry.name_len];
-        }
-
-        /// ch_tls.group, null while 0.
-        pub fn group(self: *const Self) ?chapulin.Group {
-            const code = c.ch_group(self.tls());
-            return if (code == 0) null else @enumFromInt(code);
-        }
-
-        fn suite_of(self: *const Self) ?chapulin.Suite {
-            const code = c.ch_suite(self.tls());
-            return if (code == 0) null else @enumFromInt(code);
-        }
-
-        /// ch_tls.psk_selected: a PSK authenticated the handshake.
-        pub fn psk_selected(self: *const Self) bool {
-            return c.ch_psk_selected(self.tls()) != 0;
-        }
-
-        fn server_cert_type_of(self: *const Self) chapulin.CertType {
-            return @enumFromInt(c.ch_server_cert_type(self.tls()));
-        }
-
         /// ch_tls.peer_limit: the most plaintext per record the peer takes.
         pub fn peer_limit(self: *const Self) u16 {
             return c.ch_peer_limit(self.tls());
@@ -486,7 +468,8 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
             return @alignCast(@fieldParentPtr("hook", hook));
         }
 
-        /// cfg.srv.on_record_out's rule: 0 for a whole record taken.
+        /// cfg.srv.on_record_out's rule, and a client's cfg.on_record_out:
+        /// 0 for a whole record taken.
         fn on_record_out(io: ?*anyopaque, p: [*c]const u8, n: usize) callconv(.c) c_int {
             return if (from_hook(io).io.put(p[0..n])) 0 else -1;
         }

@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_tcp.zig
+catches: test/zig-build-check.sh
+reason: A record server keeps the options' chooser and leaves srv.choose_alpn
+  NULL, so the session never asks it and selects no protocol where the
+  chooser takes h2.
+
+--- old
+            if (self.choose_alpn != null) cfg.srv.choose_alpn = shared.on_choose_alpn;
+--- new
+            if (self.choose_alpn != null) cfg.srv.choose_alpn = null;

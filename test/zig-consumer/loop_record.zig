@@ -12,12 +12,14 @@
 //! CH_TX_PT bytes each. Under SUITE=aesgcm, loop_key_limit.zig then has
 //! each side write across its AES-GCM write key's ceiling, and
 //! loop_key_update_run.zig has the server refuse one KeyUpdate past the
-//! run limit in every object.
+//! run limit in every object. Under TRUST=webpki, loop_record_mutual.zig
+//! has the server ask for the client's certificate and choose its protocol.
 const std = @import("std");
 const chapulin = @import("chapulin");
 const fixture = @import("fixture.zig");
 const key_limit = @import("loop_key_limit.zig");
 const key_update_run = @import("loop_key_update_run.zig");
+const mutual = @import("loop_record_mutual.zig");
 const c = chapulin.c;
 const check = fixture.check;
 const tcp = chapulin.tcp;
@@ -493,6 +495,8 @@ pub fn run() !void {
     try callerFails();
     try key_limit.run();
     try key_update_run.run();
+    try mutual.run();
     const across = if (key_limit.runs) ", each side's write across its AES-GCM write key's ceiling under both AES-GCM suites" else "";
-    std.debug.print("a tcp-nonblocking client and server ran through the API at CH_TX_PT {d}: a handshake, {d} bytes each way, two frames of a header and a payload sealed where they lie, a resumed ticket, a stale one refused, a client that takes no tickets, first with no ticket and then with one it resumes, both closes, four refusals, each side's failure alert on each side of its write key{s}, and error.KeyUpdateLimit for one KeyUpdate past a run of {d}\n", .{ c.CH_TX_PT, payload.len, across, c.CH_KEY_UPDATE_RUN_MAX });
+    const asked = if (mutual.runs) ", a client's certificate asked for, presented and refused, a server's choice of protocol from the client's offer" else "";
+    std.debug.print("a tcp-nonblocking client and server ran through the API at CH_TX_PT {d}: a handshake, {d} bytes each way, two frames of a header and a payload sealed where they lie, a resumed ticket, a stale one refused, a client that takes no tickets, first with no ticket and then with one it resumes, both closes, four refusals, each side's failure alert on each side of its write key{s}{s}, and error.KeyUpdateLimit for one KeyUpdate past a run of {d}\n", .{ c.CH_TX_PT, payload.len, across, asked, c.CH_KEY_UPDATE_RUN_MAX });
 }

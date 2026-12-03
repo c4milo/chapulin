@@ -28,6 +28,10 @@ comptime {
     hooks.define(&.{c});
 }
 
+test {
+    _ = @import("unit_mutual.zig");
+}
+
 // A client role: the client entry point of the object's transport, which a
 // header declares only where the object defines it.
 const has_client = @hasDecl(c, "ch_connect") or @hasDecl(c, "ch_tcp_init") or @hasDecl(c, "ch_quic_init");
@@ -1030,22 +1034,31 @@ test "every declaration this object has compiles" {
     if (has_classic_server) compile(chapulin, &.{ "ServerOptions", "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
     if (has_mldsa_server) compile(chapulin, &.{ "ServerOptions", "MlDsa87Identity", "Chain", "MlDsa87Key" });
     if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Anchors" });
+    if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{ "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
+    if (has_server) compile(chapulin, &.{ "ChooseAlpn", "AlpnOffer" });
+    if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "CrlScope", "ClientAuthInfo", "Crls" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "sha256", "sha384", "sha512", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };
-    compile(chapulin.tcp, &.{ "Sealed", "InitError", "RecordInError", "ServerRecordInError", "RecordOutError", "ReadError", "SealError", "EndError", "FailError", "ExportError" });
+    compile(chapulin.tcp, &.{ "Sealed", "InitError", "RecordInError", "RecordInFlightError", "ServerRecordInError", "RecordOutError", "ReadError", "SealError", "EndError", "FailError", "ExportError" });
     if (@hasDecl(c, "ch_tcp_whole_len")) compile(chapulin.tcp, &.{ "plaintext_offset", "alert_record_len", "key_update_record_len" });
     if (@hasDecl(c, "ch_tcp_init")) compileSession(chapulin.tcp.Client(.{}), &(record ++ .{ "record_out", "take_ticket" }));
     if (@hasDecl(c, "ch_srv_tcp_init")) compileSession(chapulin.tcp.Server(.{}), &(record ++ .{ "sni", "output_len" }));
-    if (has_quic) compile(chapulin.quic, &.{ "Version", "InitError", "CryptoInError", "ServerCryptoInError", "CryptoOutError", "SealError", "OpenError", "TokenMintError" });
+    if (has_quic) compile(chapulin.quic, &.{ "Version", "InitError", "CryptoInError", "ServerCryptoInError", "CryptoInFlightError", "CryptoOutError", "SealError", "OpenError", "TokenMintError" });
     if (@hasDecl(c, "ch_quic_init")) compileSession(chapulin.quic.Client(c.CH_MIN_RXBUF, .{}), &(quic ++ .{ "crypto_out", "take_ticket", "switch_version" }));
     if (@hasDecl(c, "ch_srv_quic_init")) {
         compileSession(chapulin.quic.Server(c.CH_MIN_RXBUF, .{}), &(quic ++ .{"sni"}));
         compile(chapulin.quic, &.{ "retry_tag", "token_mint", "token_check", "ChooseVersion", "RetryConnectionIds" });
     }
+    // A TRUST=webpki client's flight calls, and a TRUST=webpki server's report of its client.
+    const presents = @hasField(c.ch_cfg, "client_ecdsa_p256");
+    if (presents and @hasDecl(c, "ch_tcp_init")) compile(chapulin.tcp.Client(.{}), &.{ "record_in_flight", "output_len" });
+    if (presents and @hasDecl(c, "ch_quic_init")) compile(chapulin.quic.Client(c.CH_MIN_RXBUF, .{}), &.{"crypto_in_flight"});
+    if (@hasDecl(c, "ch_client_auth") and @hasDecl(c, "ch_srv_tcp_init")) compile(chapulin.tcp.Server(.{}), &.{"client_auth"});
+    if (@hasDecl(c, "ch_client_auth") and @hasDecl(c, "ch_srv_quic_init")) compile(chapulin.quic.Server(c.CH_MIN_RXBUF, .{}), &.{"client_auth"});
 }
 
 /// compile, and the calls a session declares only where its ch_tls or the
@@ -1056,4 +1069,5 @@ fn compileSession(comptime T: type, comptime names: []const []const u8) void {
     if (has_suite) compile(T, &.{"suite"});
     if (@hasDecl(c, "ch_server_cert_type")) compile(T, &.{"server_cert_type"});
     if (@hasDecl(c, "ch_export") and @hasDecl(T, "export_keying_material")) compile(T, &.{"export_keying_material"});
+    if (@hasDecl(c, "ch_peer_certificate")) compile(T, &.{"peer_certificate"});
 }

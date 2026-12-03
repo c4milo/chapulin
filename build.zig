@@ -499,6 +499,9 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     _ = api_files.addCopyFile(b.path("chapulin_x509.zig"), "chapulin_x509.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cpu.zig"), "chapulin_cpu.zig");
     _ = api_files.addCopyFile(b.path("chapulin_cfg.zig"), "chapulin_cfg.zig");
+    _ = api_files.addCopyFile(b.path("chapulin_identity.zig"), "chapulin_identity.zig");
+    _ = api_files.addCopyFile(b.path("chapulin_session.zig"), "chapulin_session.zig");
+    _ = api_files.addCopyFile(b.path("chapulin_tcp_io.zig"), "chapulin_tcp_io.zig");
     _ = api_files.add("defines.txt", lines(b, plan.defs));
     const api = b.createModule(.{
         .root_source_file = root,

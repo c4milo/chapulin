@@ -229,11 +229,11 @@ typedef struct {
     // protocols before it sees the client's (docs/decisions.md 258).
     // Optional: NULL keeps the rule of ch_cfg.alpn_protocols, where the
     // server takes the first of its own names that the client lists. A
-    // caller sets one or the other: every init call and ch_srv_check
-    // return CH_EINVAL for a choose_alpn beside a list. A QUIC server
-    // holds one of the two: ch_srv_quic_init returns CH_EINVAL for
-    // neither, because RFC 9001 §8.1 makes ALPN mandatory over QUIC.
-    // There a choice of no protocol fails the handshake with
+    // caller sets one or the other: every init call returns CH_EINVAL
+    // for a choose_alpn beside a list. ch_srv_check reads neither field.
+    // A QUIC server holds one of the two: ch_srv_quic_init returns
+    // CH_EINVAL for neither, because RFC 9001 §8.1 makes ALPN mandatory
+    // over QUIC. There a choice of no protocol fails the handshake with
     // no_application_protocol and CH_EPROTO, as a hello that shares no
     // name with the list does.
     //

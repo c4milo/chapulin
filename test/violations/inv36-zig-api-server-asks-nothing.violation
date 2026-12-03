@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: server_cfg leaves srv.client_auth at CH_CLIENT_AUTH_NONE whatever the
+  options' client_auth says, so a server that requires a certificate asks for
+  none.
+
+--- old
+    cfg.srv.client_auth = @intFromEnum(options.client_auth);
+--- new
+    cfg.srv.client_auth = c.CH_CLIENT_AUTH_NONE;

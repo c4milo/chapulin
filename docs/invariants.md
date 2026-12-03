@@ -3760,7 +3760,7 @@ last `ROLE=server` stub, as the entry said it would.
   comparison builds only values both builds accept, so
   `test/tx-record-builds.sh` holds `build.zig`'s `TX_RECORD` refusals to
   the Makefile's, and `inv36-zig-build-tx-record-past-2-14` requires it
-  to fail. Eighteen more break the API, the module, the public headers or
+  to fail. Thirty more break the API, the module, the public headers or
   the reverse check in `matches.zig`, and `test/zig-build-check.sh`
   catches each:
   `inv36-zig-module-drops-object` takes the object off the module, so
@@ -3788,6 +3788,24 @@ last `ROLE=server` stub, as the entry said it would.
   (decisions.md 132);
   `inv36-zig-api-ticket-dropped-without-tickets` drops the ticket of a
   client whose `takes_tickets` is false, so the ticket does not resume;
+  `inv36-zig-api-client-identity-dropped` drops a client's ECDSA slot from
+  its `ch_cfg`, and `inv36-zig-api-record-flight-sink-unset` and
+  `inv36-zig-api-quic-flight-sink-unset` leave its flight's sink NULL, so
+  C refuses each client at init;
+  `inv36-zig-api-record-presenting-client-takes-record-in` and
+  `inv36-zig-api-quic-presenting-client-takes-crypto-in` let a client
+  with an identity read through the call that holds no output for its
+  flight; `inv36-zig-api-server-asks-nothing` leaves `srv.client_auth`
+  at none; `inv36-zig-api-server-drops-client-crls` leaves
+  `srv.client_crls` NULL beside its count;
+  `inv36-zig-api-peer-chain-dropped` names no `peer_chain`, so
+  `peer_certificate` answers null; `inv36-zig-api-check-keeps-client-anchors`
+  makes `ServerOptions.check` refuse every server that asks;
+  `inv36-zig-api-record-chooser-not-installed` and
+  `inv36-zig-api-quic-chooser-not-installed` leave `srv.choose_alpn`
+  NULL beside a chooser; `inv36-zig-api-chosen-name-not-copied` hands C
+  the chooser's name inside the client's offer, which the handshake
+  then overwrites;
   `inv36-header-client-driver-in-server` declares the client's driver in
   `tcp_nonblocking.h` for a `ROLE=server` object, and
   `inv36-header-connect-in-tcp-nonblocking` declares `ch_connect` in a

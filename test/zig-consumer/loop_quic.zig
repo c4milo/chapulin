@@ -10,11 +10,14 @@
 //! resumes one, a server whose choose_version answers version 2 and a
 //! client that switches to it, that connection's ticket refused in version
 //! 1 and resumed in version 2, and close. Under KEYLOG=on, ch_keylog finds
-//! the client's context through chapulin.hook_context.
+//! the client's context through chapulin.hook_context. Under TRUST=webpki,
+//! loop_quic_mutual.zig has the server ask for the client's certificate and
+//! choose its protocol.
 const std = @import("std");
 const chapulin = @import("chapulin");
 const fixture = @import("fixture.zig");
 const hooks = @import("hooks.zig");
+const mutual = @import("loop_quic_mutual.zig");
 const c = chapulin.c;
 const check = fixture.check;
 const quic = chapulin.quic;
@@ -278,5 +281,7 @@ pub fn run() !void {
     try check(client.psk_selected() and server.psk_selected() and client.negotiated_version() == .v2, "the version 2 ticket did not resume in version 2");
     client.close();
     server.close();
-    std.debug.print("a QUIC client and server ran through the API: a handshake at each level, a packet each way, a key update, the Retry tag and token, a resumed ticket, a stale one refused, a client that takes no tickets, first with no ticket and then with one it resumes, version 2 chosen by the server and its ticket resumed in version 2, and close\n", .{});
+    try mutual.run();
+    const asked = if (mutual.runs) ", a client's certificate asked for and presented, a server's choice of protocol from the client's offer" else "";
+    std.debug.print("a QUIC client and server ran through the API: a handshake at each level, a packet each way, a key update, the Retry tag and token, a resumed ticket, a stale one refused, a client that takes no tickets, first with no ticket and then with one it resumes, version 2 chosen by the server and its ticket resumed in version 2{s}, and close\n", .{asked});
 }

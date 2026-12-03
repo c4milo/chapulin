@@ -49,6 +49,12 @@ const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 // TRUST=webpki or a server role: the session reads the caller's clock (cfg.h).
 const has_clock = @hasField(c.ch_cfg, "clock_io");
+// TRUST=webpki: a client presents a chain of its own when a server asks, and
+// a server asks its client for one (docs/decisions.md 257 and 262), and a
+// session copies the certificates it verified (docs/decisions.md 259).
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 
 /// One error per ch_err code a call returns, named as chapulin.hpp's Status names it. Each call's
 /// error set is the part of this one its C call returns. CH_TCP_AGAIN and CH_ECLOSED are no
@@ -119,10 +125,15 @@ pub const TrustAnchor = if (has_webpki) struct {
 /// error.Invalid for a longer list. An ALPN list holds CH_ALPN_MAX names at most in every session,
 /// and needs no field here (docs/decisions.md 168).
 pub const Limits = struct {
-    /// Certificates in each server identity's chain: 1 to 255, the range of chain_count.
+    /// Certificates in each identity's chain, a server's or a client's: 1 to 255, the range of
+    /// chain_count.
     chain_max: usize = 8,
-    /// Roots a TRUST=webpki client takes, and the most Anchors.from_pem decodes.
+    /// Roots a TRUST=webpki client takes, or the anchors a server judges its clients by, and the
+    /// most Anchors.from_pem decodes.
     anchors_max: usize = 256,
+    /// Certificate revocation lists a TRUST=webpki server checks its clients against, and the
+    /// most Crls.from_pem decodes.
+    crls_max: usize = 16,
 };
 
 /// The SHA-256 of a DER SubjectPublicKeyInfo. A slice of them is ch_cfg.spki_pins as it is.
@@ -191,6 +202,16 @@ const ClientValues = struct {
     /// What the caller states about its CPU, in a host object alone: cpu. null leaves it 0, which
     /// init refuses with error.Invalid. void in every other build.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
+    /// This client's ECDSA P-256 identity, for a server that asks for a certificate, under
+    /// TRUST=webpki alone: client_ecdsa_p256. null leaves the slot unprovisioned. A session whose
+    /// values carry either slot writes its last flight through record_in_flight or
+    /// crypto_in_flight (docs/decisions.md 257).
+    ecdsa_p256: if (has_client_identity) ?EcdsaP256Identity else void = if (has_client_identity) null else {},
+    /// This client's RSA-PSS identity, under TRUST=webpki alone: client_rsa_pss.
+    rsa_pss: if (has_client_identity) ?RsaPssIdentity else void = if (has_client_identity) null else {},
+    /// Where the session copies the certificates of the path it verified, under TRUST=webpki
+    /// alone: peer_chain, peer_chain_cap. Empty copies nothing. peer_certificate reads them.
+    peer_chain: if (has_peer_chain) []u8 else void = if (has_peer_chain) &.{} else {},
     /// The caller's context, which a session's init stores in its hook: what hook_context answers
     /// in ch_keylog.
     context: ?*anyopaque = null,
@@ -214,6 +235,7 @@ pub const EcdsaP256Key = @import("chapulin_pem.zig").EcdsaP256Key;
 pub const RsaKey = @import("chapulin_pem.zig").RsaKey;
 pub const MlDsa87Key = @import("chapulin_pem.zig").MlDsa87Key;
 pub const Anchors = @import("chapulin_pem.zig").Anchors;
+pub const Crls = @import("chapulin_pem.zig").Crls;
 /// The DNSSEC calls of an object built with DNSSEC=on (chapulin_dnssec.zig).
 pub const dnssec = @import("chapulin_dnssec.zig");
 /// The JWS calls of an object built with JWS=on (chapulin_jws.zig).
@@ -226,36 +248,15 @@ pub const hash = @import("chapulin_hash.zig");
 /// (chapulin_x509.zig).
 pub const x509 = @import("chapulin_x509.zig");
 
-/// An ecdsa_secp256r1_sha256 identity: srv.ecdsa_p256.
-pub const EcdsaP256Identity = if (has_classic_server) struct {
-    /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
-    chain: []const []const u8,
-    /// The leaf's point X||Y: pub, pub_len.
-    public_key: *const [64]u8,
-    /// The private scalar, big-endian: priv, priv_len.
-    private_key: *const [32]u8,
-} else @compileError("EcdsaP256Identity needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
-
-/// An rsa_pss_rsae_sha256 identity: srv.rsa_pss.
-pub const RsaPssIdentity = if (has_classic_server) struct {
-    /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
-    chain: []const []const u8,
-    /// The modulus, big-endian: pub, pub_len.
-    public_key: []const u8,
-    /// The key RsaKey.init_from_pem decoded: priv, priv_len = @sizeOf(c.ch_rsa_priv).
-    private_key: *const RsaKey,
-} else @compileError("RsaPssIdentity needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
-
-/// An mldsa87 identity: srv.mldsa87, a PROFILE=cnsa2 server's one and a third beside the other
-/// two in every host server (docs/decisions.md 180). MlDsa87Key.init_from_pem writes both keys.
-pub const MlDsa87Identity = if (has_mldsa_server) struct {
-    /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
-    chain: []const []const u8,
-    /// The ML-DSA-87 public key: pub, pub_len.
-    public_key: *const [2592]u8,
-    /// The expanded ML-DSA-87 secret key: priv, priv_len.
-    private_key: *const [4896]u8,
-} else @compileError("MlDsa87Identity needs a host server object, or PROFILE=cnsa2 ROLE=server");
+/// The identities a server and a TRUST=webpki client present, and what a server does about its
+/// client's certificate (chapulin_identity.zig).
+pub const EcdsaP256Identity = identity.EcdsaP256Identity;
+pub const RsaPssIdentity = identity.RsaPssIdentity;
+pub const MlDsa87Identity = identity.MlDsa87Identity;
+pub const ClientAuth = identity.ClientAuth;
+pub const CrlScope = identity.CrlScope;
+pub const ClientAuthInfo = identity.ClientAuthInfo;
+const identity = @import("chapulin_identity.zig");
 
 /// What a server sets. Every slice and pointer is borrowed and must outlive the session. A
 /// session's init copies what it keeps and keeps no pointer to the options.
@@ -279,6 +280,10 @@ const ServerValues = struct {
     /// Protocol names to select from, in this server's order, CH_ALPN_MAX at most:
     /// alpn_protocols, alpn_count.
     alpn: []const []const u8 = &.{},
+    /// The chooser of the protocol from the client's list, in place of alpn: srv.choose_alpn,
+    /// through the session's own adapter (ChooseAlpn). null keeps alpn's rule, and init refuses
+    /// both together with error.Invalid (docs/decisions.md 258).
+    choose_alpn: ?ChooseAlpn = null,
     /// Refuse a ClientHello with no server_name: srv.require_server_name.
     require_server_name: bool = false,
     /// Suites in this server's order, empty for the default: srv.cipher_suites, cipher_suite_count.
@@ -298,8 +303,22 @@ const ServerValues = struct {
     random: if (has_rand_session) ?std.Random else void = if (has_rand_session) null else {},
     /// What the caller states about its CPU, in a host object alone, as ClientOptions.cpu is.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
-    /// The caller's context, which a session's init stores in its hook: what choose_version
-    /// receives, and what hook_context answers in ch_keylog.
+    /// Whether this server asks its client for a certificate, under TRUST=webpki alone:
+    /// srv.client_auth.
+    client_auth: if (has_client_auth) ClientAuth else void = if (has_client_auth) .none else {},
+    /// The roots a client's chain may end at, at most Limits.anchors_max: srv.client_anchors,
+    /// client_anchor_count.
+    client_anchors: if (has_client_auth) []const TrustAnchor else void = if (has_client_auth) &.{} else {},
+    /// The DER CRLs a client's path is checked against, at most Limits.crls_max:
+    /// srv.client_crls, client_crl_count. Crls.from_pem decodes a PEM file of them.
+    client_crls: if (has_client_auth) []const []const u8 else void = if (has_client_auth) &.{} else {},
+    /// Which certificates of the client's path the CRLs judge: srv.client_crl_scope.
+    client_crl_scope: if (has_client_auth) CrlScope else void = if (has_client_auth) .none else {},
+    /// Where the session copies the certificates of the client's path, under TRUST=webpki
+    /// alone, as ClientOptions.peer_chain is.
+    peer_chain: if (has_peer_chain) []u8 else void = if (has_peer_chain) &.{} else {},
+    /// The caller's context, which a session's init stores in its hook: what choose_version and
+    /// choose_alpn receive, and what hook_context answers in ch_keylog.
     context: ?*anyopaque = null,
 
     /// ch_srv_check: each provisioned key signs, the signature verifies, and the two keys meet the
@@ -308,14 +327,46 @@ const ServerValues = struct {
     /// C holds for the call alone.
     pub fn check(options: *const ServerValues) error{Invalid}!void {
         // Its lists live for this call alone, on its stack, at the C cap of 255 certificates.
-        const limits: Limits = .{ .chain_max = 255, .anchors_max = 0 };
+        // ch_srv_check reads no field of a request for the client's certificate (srv_cfg.h), so
+        // the client's anchors and CRLs are left out.
+        const limits: Limits = .{ .chain_max = 255, .anchors_max = 0, .crls_max = 0 };
         var lists: cfg_of.Lists(limits) = undefined;
-        var cfg = try cfg_of.server_cfg(options, limits, &lists);
+        var checked = options.*;
+        if (has_client_auth) {
+            checked.client_anchors = &.{};
+            checked.client_crls = &.{};
+        }
+        var cfg = try cfg_of.server_cfg(&checked, limits, &lists);
         var source: RandomSource = undefined;
         cfg_of.attach_random(&cfg, &source, options.random);
         return from_code(error{Invalid}, c.ch_srv_check(&cfg));
     }
 };
+
+/// A server's choice of protocol, srv.choose_alpn (srv_cfg.h), called with the options' context
+/// once in a handshake, when the first ClientHello carries an ALPN extension. It returns a name
+/// of the offer, null for no protocol, or error.NoApplicationProtocol to end the handshake with
+/// no_application_protocol. The session copies the name, so a name of the offer itself serves.
+/// It must not call a function of the session.
+pub const ChooseAlpn = if (has_server) *const fn (context: ?*anyopaque, offer: AlpnOffer) error{NoApplicationProtocol}!?[]const u8 else @compileError("ChooseAlpn needs ROLE=server or ROLE=both");
+
+/// The client's ALPN list, as choose_alpn receives it: each name one length byte and then its
+/// bytes, in the client's order, which C held to RFC 7301 §3.1's syntax. The bytes are valid
+/// during the call alone.
+pub const AlpnOffer = if (has_server) struct {
+    list: []const u8,
+
+    /// The next name of the offer, null after the last.
+    pub fn next(offer: *@This()) ?[]const u8 {
+        if (offer.list.len == 0) return null;
+        const len = offer.list[0];
+        // C held the list to its syntax, so each length byte names bytes the list holds.
+        std.debug.assert(len > 0 and len < offer.list.len);
+        const name = offer.list[1..][0..len];
+        offer.list = offer.list[1 + len ..];
+        return name;
+    }
+} else @compileError("AlpnOffer needs ROLE=server or ROLE=both");
 
 /// ch_cfg.cpu in a host object, and the C value one gives (chapulin_cpu.zig).
 pub const Cpu = @import("chapulin_cpu.zig").Cpu;

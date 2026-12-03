@@ -21564,6 +21564,13 @@ does nothing more.
         rules with 12 mutants.
       - *Not built yet.* The device arm, ML-DSA-87 under `PROFILE=cnsa2`, the Zig API's
         fields, and the OpenSSL API's client certificate calls.
+    - **Built fifth: the Zig API's fields (2026-12-03).** `ClientOptions` takes the two
+      slots, `ecdsa_p256` and `rsa_pss`. `ServerOptions` takes `client_auth`,
+      `client_anchors`, `client_crls` and `client_crl_scope`. A client with an identity reads
+      through `record_in_flight` or `crypto_in_flight`, whose output takes the flight that C
+      hands to the sink, and `record_in` and `crypto_in` refuse it. Each server session
+      reports `client_auth()`. docs/zig.md holds the calls, and INV-36 holds them with 12
+      mutants.
 
     Rejected:
 
@@ -21623,8 +21630,10 @@ does nothing more.
       this tree's client and reads what the client was told, a resumed ticket included. The
       `srv_alpn` harness proves the walk over any list of up to 12 bytes. INV-83 holds the
       rule, and its 8 mutants are each CAUGHT, one of them by the harness alone.
-    - **The Zig API** sets no `choose_alpn` yet. A Zig server names its protocols in
-      `ServerOptions.alpn`.
+    - **The Zig API (2026-12-03).** `ServerOptions.choose_alpn` takes a `ChooseAlpn`. The
+      session's own adapter calls it with the options' `context` and copies the name it
+      returns (docs/zig.md). `srv_cfg.h` said that `ch_srv_check` refuses a chooser beside
+      a list too. It reads neither field, and the header now says so.
 
     Rejected:
 
@@ -21679,7 +21688,9 @@ does nothing more.
       `peer_chain` harness proves the three calls over any list, room and session.
       INV-84 holds the rule, and its 13 mutants are each CAUGHT, one of them by the
       harness alone.
-    - **The Zig API** has no call for the room yet.
+    - **The Zig API (2026-12-03).** `ClientOptions.peer_chain` and
+      `ServerOptions.peer_chain` give the room, and each session's `peer_certificate(index)`
+      reads it (docs/zig.md).
     - **The readers.** `x509_fields.[ch]` holds eight calls. `ch_x509_fields_read` gives
       each field of a certificate as a range of the caller's bytes. `ch_x509_sequence_open`
       opens a Name or a GeneralNames. Four calls each take one item off a list: a

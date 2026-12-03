@@ -1,0 +1,10 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: server_cfg fills its list of CRLs and leaves srv.client_crls NULL
+  beside a count, so the server's caller gives CRLs that C never reads.
+
+--- old
+    cfg.srv.client_crls = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
+--- new
+    _ = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
