@@ -96,7 +96,7 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
 static size_t extensions_reads;
 
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     extensions_reads++;
     __CPROVER_assert(__CPROVER_w_ok(t, sizeof *t), "extensions stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "extensions stub: out writable");
@@ -115,11 +115,10 @@ int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
     }
     size_t take = nondet_size_t();
     const uint8_t *start = consume(t, take);
-    uint8_t required =
-        (arm == WEBPKI_ARM_ISSUER ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
-         : arm == WEBPKI_ARM_CLIENT_LEAF
-             ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
-             : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
+    uint8_t required = (is_ca ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
+                        : arm == WEBPKI_ARM_CLIENT_LEAF
+                            ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
+                            : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
     __CPROVER_assume((out->seen & required) == required);
     out->is_ca = (uint8_t)is_ca;
     __CPROVER_assume(out->path_len >= -1 && out->path_len <= 32767);

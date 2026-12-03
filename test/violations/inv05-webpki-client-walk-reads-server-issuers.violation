@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_loop_tcp_nonblocking
+reason: the walk over a client's chain reads each issuer under the arm of a
+  server's chain, so an intermediate restricted to server certificates
+  issues a client's leaf (docs/decisions.md 263).
+  test/webpki_client_chain_tests.h requires the client walk to refuse the
+  corpus row issuer_eku_server_only.
+
+--- old
+                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
+--- new
+                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_ISSUER, trust->cpu};

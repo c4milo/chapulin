@@ -8,6 +8,7 @@ reason: the arm of the leaf a client presents accepts id-kp-serverAuth in
   leaf with clientAuth alone objects.
 
 --- old
-        const uint8_t *wanted = arm == WEBPKI_ARM_CLIENT_LEAF ? oid_client_auth : oid_server_auth;
+        const uint8_t *wanted = arm_is_client(arm) ? oid_client_auth : oid_server_auth;
 --- new
-        const uint8_t *wanted = oid_server_auth;
+        int client_issuer = arm_is_client(arm) && arm != WEBPKI_ARM_CLIENT_LEAF;
+        const uint8_t *wanted = client_issuer ? oid_client_auth : oid_server_auth;

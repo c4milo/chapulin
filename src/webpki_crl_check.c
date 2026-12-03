@@ -110,7 +110,7 @@ int webpki_check_client_crls(const uint8_t *list, size_t list_len, const webpki_
         // The walk took this path, so neither call refuses an entry of it.
         // Each writes its alert on entry, so they write a local byte and
         // *alert changes on a refusal alone.
-        int arm = i == 0 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_ISSUER;
+        int arm = i == 0 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_CLIENT_ISSUER;
         uint8_t entry_alert = 0;
         if (webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &der[i], &der_len[i], &entry_alert) !=
                 CH_OK ||

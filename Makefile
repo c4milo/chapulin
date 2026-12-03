@@ -849,6 +849,7 @@ TESTH := test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_val
          test/handshake_strict_certificate_request.h \
          test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/webpki_loop_client_auth.h test/srv_client_auth_script.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
          test/webpki_auth_vectors.h test/webpki_auth_pins.h test/webpki_leaf_pins.h test/webpki_chain_path.h \
+         test/webpki_chain_verdicts.h \
          test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
          test/srv_message_tests.h test/srv_cookie_tests.h test/srv_ticket_tests.h test/srv_resume_tests.h test/srv_resume_issue_tests.h test/srv_flight_tests.h test/srv_alpn_tests.h test/webpki_loop_alpn.h test/webpki_loop_peer_chain.h test/srv_flight_suite_tests.h test/srv_flight_p256_tests.h \
          test/quic_token_tests.h test/quic_retry_tests.h test/quic_version_tests.h test/srv_quic_version_tests.h test/srv_quic_retry_tests.h test/srv_quic_retry_count_tests.h test/srv_quic_retry_vectors.h \

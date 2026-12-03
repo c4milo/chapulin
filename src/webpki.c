@@ -47,7 +47,8 @@ typedef struct {
     size_t anchor_count;
     const uint8_t *hostname;
     size_t hostname_len;
-    int leaf_arm; // WEBPKI_ARM_SERVER_LEAF or WEBPKI_ARM_CLIENT_LEAF
+    int leaf_arm;   // WEBPKI_ARM_SERVER_LEAF or WEBPKI_ARM_CLIENT_LEAF
+    int issuer_arm; // WEBPKI_ARM_ISSUER or WEBPKI_ARM_CLIENT_ISSUER, of the same chain
     uint32_t cpu;
 } walk_rules;
 
@@ -202,15 +203,16 @@ static int path_len_admits(const webpki_cert *issuer, size_t below) {
 }
 
 // Steps 6c to 6f for the entry at index, which the walk reads as the
-// issuer of the certificate in hand: parse it under the issuer arm,
-// check the clock against its validity, check it is the certificate
+// issuer of the certificate in hand: parse it under the walk's issuer
+// arm, check the clock against its validity, check it is the certificate
 // this one names, check its pathLenConstraint admits the below CA
 // certificates under it, and verify this certificate's signature under
-// its key, with cpu, the session's ch_cfg.cpu.
-static int read_issuer(uint32_t cpu, const certificate_list *entries, size_t index, size_t below,
-                       uint64_t now, const webpki_cert *cert, webpki_cert *issuer, uint8_t *alert) {
+// its key, with rules->cpu, the session's ch_cfg.cpu.
+static int read_issuer(const walk_rules *rules, const certificate_list *entries, size_t index,
+                       size_t below, uint64_t now, const webpki_cert *cert, webpki_cert *issuer,
+                       uint8_t *alert) {
     int rc = webpki_parse_certificate(entries->cert[index], entries->cert_len[index],
-                                      WEBPKI_ARM_ISSUER, issuer, alert);
+                                      rules->issuer_arm, issuer, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -226,7 +228,7 @@ static int read_issuer(uint32_t cpu, const certificate_list *entries, size_t ind
         *alert = ALERT_UNSUPPORTED_CERTIFICATE;
         return CH_EPROTO;
     }
-    if (!webpki_verify(cpu, cert, &issuer->spki)) {
+    if (!webpki_verify(rules->cpu, cert, &issuer->spki)) {
         *alert = ALERT_BAD_CERTIFICATE;
         return CH_EAUTH;
     }
@@ -313,7 +315,7 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
             break; // the walk's cap, or the entries ran out
         }
         webpki_cert issuer;
-        rc = read_issuer(rules->cpu, &entries, read, below, now, &cert, &issuer, alert);
+        rc = read_issuer(rules, &entries, read, below, now, &cert, &issuer, alert);
         if (rc != CH_OK) {
             return rc;
         }
@@ -327,7 +329,8 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
 int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
                         uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert) {
     const walk_rules rules = {cfg->anchors,      cfg->anchor_count,      cfg->hostname,
-                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, CH_CFG_CPU(*cfg)};
+                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_ISSUER,
+                              CH_CFG_CPU(*cfg)};
     webpki_cert leaf;
     return walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
 }
@@ -339,8 +342,8 @@ int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
                                const webpki_client_trust *trust, uint64_t now_seconds,
                                webpki_leaf_info *out, uint8_t spki_hash[CH_SPKI_PIN_LEN],
                                uint8_t *alert) {
-    const walk_rules rules = {trust->anchors,         trust->anchor_count, NULL, 0,
-                              WEBPKI_ARM_CLIENT_LEAF, trust->cpu};
+    const walk_rules rules = {trust->anchors,         trust->anchor_count,      NULL,      0,
+                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
     webpki_cert leaf;
     int rc = walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
     if (rc != CH_OK) {

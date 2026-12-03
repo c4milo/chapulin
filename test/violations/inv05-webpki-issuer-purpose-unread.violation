@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: an issuer whose extendedKeyUsage leaves out the chain's purpose
+  passes, as before docs/decisions.md 263, so an intermediate restricted
+  to client certificates issues a server's leaf. test/webpki_ext_mutants.h's
+  issuer rows and the corpus row issuer_eku_client_only object.
+
+--- old
+        return found ? CH_OK : off_profile(alert);
+--- new
+        return found || is_ca ? CH_OK : off_profile(alert);

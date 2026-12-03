@@ -2,14 +2,14 @@
 // section (webpki_cert.c and webpki_ext.c against
 // spec/lean/Spec/WebpkiCert.lean).
 //
-// Three sources of certificates, each compared under the three arms,
-// a server's leaf, an issuer and the leaf a client presents
-// (webpki.h's WEBPKI_ARM_ values), or under the arms its position names:
-// an issuer's for an entry after the first, and both leaf arms for the
-// first:
+// Three sources of certificates, each compared under the four arms, a
+// server's leaf, an issuer in a server's chain, the leaf a client
+// presents and an issuer in a client's chain (webpki.h's WEBPKI_ARM_
+// values), or under the arms its position names: both issuer arms for an
+// entry after the first, and both leaf arms for the first:
 //
 //   - every certificate of every corpus and capture row
-//     (test/webpki_corpus.h), under the three arms whole, and cut short
+//     (test/webpki_corpus.h), under the four arms whole, and cut short
 //     and with one byte after it under the arms of its position
 //   - single-byte changes of those certificates: every byte once, by a
 //     random nonzero delta, for the r2 leaf and its intermediate, the
@@ -154,18 +154,19 @@ static void diff_cert_entries(const uint8_t *message, size_t message_len,
     }
 }
 
-// One certificate under the arms its position names: the issuer arm for
-// an entry after the first, and both leaf arms for the first.
+// One certificate under the arms its position names: both issuer arms
+// for an entry after the first, and both leaf arms for the first.
 static void diff_cert_compare_at(const uint8_t *cert, size_t n, size_t index) {
     if (index > 0) {
         diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
+        diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_ISSUER);
         return;
     }
     diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
     diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
 }
 
-// One corpus certificate: the three arms whole, then the arms its
+// One corpus certificate: the four arms whole, then the arms its
 // position names cut short, one byte longer, and with single bytes
 // changed.
 static void diff_cert_corpus_entry(const uint8_t *cert, size_t n, size_t index) {
@@ -173,6 +174,7 @@ static void diff_cert_corpus_entry(const uint8_t *cert, size_t n, size_t index) 
     diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
     diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
     diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
+    diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_ISSUER);
     diff_cert_compare_at(cert, rng_below(n), index);
     memcpy(changed, cert, n);
     changed[n] = (uint8_t)rng_next();
@@ -335,7 +337,7 @@ static const size_t diff_cert_client_set[] = {0, 8};
 // The required set of an arm, and its length.
 static const size_t *diff_cert_required_set(int arm, size_t *set_len) {
     *set_len = 2;
-    if (arm == WEBPKI_ARM_ISSUER) {
+    if (arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER) {
         return diff_cert_issuer_set;
     }
     if (arm == WEBPKI_ARM_CLIENT_LEAF) {
@@ -426,7 +428,7 @@ static void diff_cert_random_list(void) {
     static uint8_t list[DIFF_CERT_LIST_MAX];
     static uint8_t cert[DIFF_CERT_FRAME_MAX];
     diff_cert_planned plan[DIFF_CERT_PLAN_MAX];
-    int arm = (int)rng_below(3);
+    int arm = (int)rng_below(4);
     size_t count = diff_cert_plan(plan, arm, rng_below(2) == 0);
     size_t at = 0;
     for (size_t i = 0; i < count; i++) {

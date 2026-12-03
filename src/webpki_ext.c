@@ -56,10 +56,21 @@ static const uint8_t ca_true[] = {TAG_BOOLEAN, 0x01, 0xff};
 #define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
 #define ISSUER_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
 
-// The bits an arm requires. Any value but the two named ones reads as the
+// Whether an arm reads an issuer: one of the two issuer arms.
+static int arm_is_issuer(int arm) {
+    return arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+}
+
+// Whether an arm reads a certificate of a client's chain, whose purpose is
+// id-kp-clientAuth. Every other arm reads one of a server's chain.
+static int arm_is_client(int arm) {
+    return arm == WEBPKI_ARM_CLIENT_LEAF || arm == WEBPKI_ARM_CLIENT_ISSUER;
+}
+
+// The bits an arm requires. Any value but the four named ones reads as the
 // server's leaf, the arm that requires the most.
 static uint8_t required_bits(int arm) {
-    if (arm == WEBPKI_ARM_ISSUER) {
+    if (arm_is_issuer(arm)) {
         return ISSUER_REQUIRED;
     }
     return arm == WEBPKI_ARM_CLIENT_LEAF ? CLIENT_LEAF_REQUIRED : LEAF_REQUIRED;
@@ -208,15 +219,16 @@ static int judge_basic_constraints(const x509_extension *ext, int is_ca, webpki_
 // One recognized extension, its seen bit already recorded. keyUsage
 // needs the arm's bit and admits others beside it: an RSA leaf often
 // asserts keyEncipherment too, and an issuer cRLSign.
-// extendedKeyUsage needs id-kp-serverAuth on a server's leaf and on an
-// issuer, and id-kp-clientAuth on a client's leaf. An issuer's purposes
-// bound what the certificates under it may be used for, so a CA limited
-// to S/MIME or clientAuth issues no TLS server certificate. An issuer
-// with no extendedKeyUsage is not limited and passes. subjectAltName is
-// recorded for webpki_match_san and not read here.
+// extendedKeyUsage needs the purpose of the arm's chain on every arm:
+// id-kp-serverAuth in a server's chain and id-kp-clientAuth in a
+// client's. RFC 5280 §4.2.1.12 limits a certificate that carries the
+// extension to the purposes it lists, and an issuer's list limits the
+// certificates below it (docs/decisions.md 263). anyExtendedKeyUsage is
+// not the purpose. subjectAltName is recorded for webpki_match_san and
+// not read here.
 static int judge_extension(const x509_extension *ext, uint8_t bit, int arm, webpki_cert *out,
                            uint8_t *alert) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm_is_issuer(arm);
     if (bit == WEBPKI_EXT_KEY_USAGE) {
         uint8_t required = is_ca ? KEY_USAGE_KEY_CERT_SIGN : KEY_USAGE_DIGITAL_SIGNATURE;
         // x509_read_keyusage answers one 0 for malformed DER and for a
@@ -226,14 +238,11 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int arm, webp
     }
     if (bit == WEBPKI_EXT_EXT_KEY_USAGE) {
         int found = 0;
-        const uint8_t *wanted = arm == WEBPKI_ARM_CLIENT_LEAF ? oid_client_auth : oid_server_auth;
+        const uint8_t *wanted = arm_is_client(arm) ? oid_client_auth : oid_server_auth;
         if (!read_ext_key_usage(ext->value, ext->value_len, wanted, &found)) {
             return CH_EPROTO;
         }
-        // RFC 5280 §4.2.1.12: a certificate that carries the extension
-        // is used only for a purpose it names. An issuer whose list lacks
-        // id-kp-serverAuth issues no TLS server certificate this mode
-        // accepts. anyExtendedKeyUsage is not admitted.
+        // RFC 5280 §4.2.1.12: a certificate that lists purposes serves those alone.
         return found ? CH_OK : off_profile(alert);
     }
     if (bit == WEBPKI_EXT_BASIC_CONSTRAINTS) {

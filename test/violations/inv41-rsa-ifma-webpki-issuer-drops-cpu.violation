@@ -13,6 +13,6 @@ reason: the chain walk verifies a certificate's signature under the key of
   this then reports unguarded rather than caught.
 
 --- old
-        rc = read_issuer(rules->cpu, &entries, read, below, now, &cert, &issuer, alert);
+    if (!webpki_verify(rules->cpu, cert, &issuer->spki)) {
 --- new
-        rc = read_issuer(0U, &entries, read, below, now, &cert, &issuer, alert);
+    if (!webpki_verify(0U, cert, &issuer->spki)) {

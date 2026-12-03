@@ -110,7 +110,7 @@ static int inside(const uint8_t *outer, size_t outer_len, const uint8_t *inner, 
 // arm, a WEBPKI_ARM_ value. A value that names no arm reads as a server's
 // leaf (webpki.h).
 static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cert_len, int arm) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     CHECK(inside(cert, cert_len, c->tbs, c->tbs_len));
     CHECK(inside(c->tbs, c->tbs_len, c->issuer, c->issuer_len) && c->issuer[0] == 0x30);
     CHECK(inside(c->tbs, c->tbs_len, c->subject, c->subject_len) && c->subject[0] == 0x30);
@@ -155,6 +155,7 @@ static const refused_row refused_rows[] = {
     {"intermediate_not_ca",            1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_no_server_auth_eku",      1, ALERT_UNSUPPORTED_CERTIFICATE},
     {"noncritical_name_constraints",   1, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_eku_client_only",         1, ALERT_UNSUPPORTED_CERTIFICATE},
     // A leaf over CH_WEBPKI_CERT_MAX, which pins alone take.
     {"leaf_over_cert_max",             0, ALERT_BAD_CERTIFICATE        },
 };
@@ -240,7 +241,7 @@ static void test_corpus(void) {
         entries += f.count;
     }
     CHECK(refused == REFUSED_ROW_COUNT);
-    CHECK(entries == 81); // every entry of the 33 corpus chains
+    CHECK(entries == 85); // every entry of the 35 corpus chains
 }
 
 static const uint8_t leaf_host[] = "s3.example.test";

@@ -19,8 +19,11 @@ KEY_DIR = pathlib.Path(__file__).with_name("webpki_corpus") / "keys"
 
 def find_openssl():
     """OpenSSL 3, which has -not_before, -not_after and nonce-type; the
-    LibreSSL at /usr/bin has none of them, so Homebrew's path goes first."""
-    ossl = shutil.which("openssl", path="/opt/homebrew/bin:/usr/bin:" + (os.environ.get("PATH") or ""))
+    LibreSSL at /usr/bin has none of them, so Homebrew's path goes first.
+    OPENSSL names another binary, for a host whose /usr/bin holds an
+    OpenSSL 3 older than those options."""
+    ossl = os.environ.get("OPENSSL") or shutil.which(
+        "openssl", path="/opt/homebrew/bin:/usr/bin:" + (os.environ.get("PATH") or ""))
     if ossl is None:
         sys.exit("openssl not found")
     version = subprocess.run([ossl, "version"], capture_output=True, text=True).stdout.strip()

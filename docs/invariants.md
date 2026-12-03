@@ -352,7 +352,10 @@ last `ROLE=server` stub, as the entry said it would.
   same walk, `webpki_verify_client_chain`, for the chain a client sent
   (docs/decisions.md 257). It reads the leaf under the arm of the leaf a
   client presents, which requires id-kp-clientAuth in place of
-  id-kp-serverAuth and no subjectAltName, and it matches no hostname. A
+  id-kp-serverAuth and no subjectAltName, and it matches no hostname.
+  Each walk reads its issuers under the issuer arm of its own chain,
+  which refuses an extendedKeyUsage that leaves out the chain's purpose
+  (docs/decisions.md 263). A
   configuration of SPKI pins alone judges a chain by its leaf's key
   (docs/decisions.md 65): `webpki_pin.c` frames the list through
   `webpki_read_leaf_entry` and reads the leaf through
@@ -423,6 +426,15 @@ last `ROLE=server` stub, as the entry said it would.
   hostname rows object. Two change the client walk: it reads its leaf
   under the server's arm, or hashes the certificate in place of the
   key. test/webpki_client_chain_tests.h objects to both.
+  Five mutants hold an issuer's purpose (docs/decisions.md 263). Three
+  change the extensions reader: it reads no purpose on an issuer, the
+  issuer arm of a client's chain wants id-kp-serverAuth, or
+  anyExtendedKeyUsage counts as the purpose.
+  test/webpki_ext_mutants.h's issuer rows object to each. Two change the
+  issuer arm a walk reads: the server's walk reads the client's, and
+  bin/webpki_chain_test's issuer_eku_client_only row objects, and the
+  client's walk reads the server's, and
+  test/webpki_client_chain_tests.h's issuer_eku_server_only row objects.
 - **Violation.** A PR accepts a second CertificateEntry, an
   absent-params AlgorithmIdentifier, or an unknown critical
   extension "for compatibility" — or a library source calls
@@ -6097,7 +6109,9 @@ last `ROLE=server` stub, as the entry said it would.
   covers, applies a CRL without its signature, its dates or its issuer,
   uses a CRL with a critical extension, checks the leaf where the scope
   names the path, or skips the check. The `inv88-*` violations fail
-  `bin/webpki_crl_test` or `bin/srv_client_auth_test`.
+  `bin/webpki_crl_test` or `bin/srv_client_auth_test`, and one that reads
+  the path's issuers under the arm of a server's chain fails the
+  webpki_crl_check harness.
 - See [decisions: Engineering](decisions.md#engineering), entry 262.
 
 ### INV-89 — a client presents only a slot that the request names, and signs over the transcript through its own Certificate

@@ -4841,8 +4841,8 @@ harness proves.
   - `webpki_ext` proves the pieces that read one element, the first
     three over heap objects of exactly their input's length, so none
     reads a byte past the end:
-    - one KeyPurposeId from any reader state, for either purpose a leaf
-      arm names, which, when accepted, leaves err clear and moves the
+    - one KeyPurposeId from any reader state, for either purpose an arm
+      names, which, when accepted, leaves err clear and moves the
       position forward by three bytes or more and never past the end, so
       the purposes loop ends;
     - `x509_read_extension` at the 1024-byte cap from any reader state,
@@ -4856,11 +4856,11 @@ harness proves.
     accepted one consumes 7 to 1024 bytes, adds at most one seen bit not
     already set, moves san only with its bit and inside the consumed
     bytes, and moves is_ca and path_len only with basicConstraints,
-    is_ca set for the issuer arm alone.
+    is_ca set for the two issuer arms alone.
   - `webpki_ext_walk` runs `webpki_read_extensions` whole, the field
     read from its first byte, under any value of the arm. On `CH_OK` the
-    arm's required extensions were seen, is_ca is set for the issuer arm
-    alone, path_len is −1 on a leaf, and san is inside the consumed bytes
+    arm's required extensions were seen, is_ca is set for the two issuer
+    arms alone, path_len is −1 on a leaf, and san is inside the consumed bytes
     and present on a server's leaf. A value that names no arm reads as a
     server's leaf. Asserting 0 on each arm's success tail fails both, so
     both tails are reached.
@@ -4892,8 +4892,8 @@ harness proves.
     non-NULL san lie inside tbs; the signature is non-empty, inside the
     certificate and after tbs;
   - notBefore is no later than notAfter, the algorithm values are in
-    range, and is_ca is the arm normalized to 0 or 1 with that arm's
-    extensions seen.
+    range, and is_ca is 1 for the two issuer arms and 0 for every other
+    value, with that arm's extensions seen.
 
   Asserting at the success tail that the length is under
   `CH_WEBPKI_CERT_MAX` fails, so a certificate at the cap reaches the
@@ -5022,8 +5022,9 @@ harness proves.
   shares:
   - the three results of `webpki_chain`, and the same path;
   - the walk reads its first certificate under the arm of the leaf a
-    client presents, and each one after it under the issuer arm. The
-    `webpki_chain` line asserts the same of the server's leaf arm;
+    client presents, and each one after it under the issuer arm of a
+    client's chain. The `webpki_chain` line asserts the same of the two
+    arms of a server's chain;
   - the walk never calls the hostname match;
   - on `CH_OK` it hashed the leaf's SubjectPublicKeyInfo, whole and
     once, into the caller's 32 bytes, and on a refusal it hashed nothing.

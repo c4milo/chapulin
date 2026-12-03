@@ -97,6 +97,8 @@ SUBJECT = {
     "int_r2_p256_alias": "/C=US/O=Corpus/CN=Corpus R2 Intermediate Alias",
     "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Auth Intermediate",
     "int_r2_p256_noncritical_constrained": "/C=US/O=Corpus/CN=Corpus R2 Non-Critical Constrained Intermediate",
+    "int_r2_p256_client_purpose": "/C=US/O=Corpus/CN=Corpus R2 Client Intermediate",
+    "int_r2_p256_server_only": "/C=US/O=Corpus/CN=Corpus R2 Server Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -212,6 +214,14 @@ CERTS = [
      "root_p384", intermediate_ext(0, extra=NONCRITICAL_NAME_CONSTRAINTS), "sha384"),
     ("leaf_r2_under_noncritical_constrained", "leaf_p256", "/CN=" + HOST, "int_r2_p256_noncritical_constrained",
      leaf_ext(), "sha256"),
+    # Two intermediates whose extendedKeyUsage lists one purpose each, and a
+    # leaf under each, for the issuer purpose rows (docs/decisions.md 263).
+    ("int_r2_p256_client_purpose", "int_r2_p256", SUBJECT["int_r2_p256_client_purpose"], "root_p384",
+     intermediate_ext(0, eku="clientAuth"), "sha384"),
+    ("leaf_r2_under_client_purpose", "leaf_p256", "/CN=" + HOST, "int_r2_p256_client_purpose", leaf_ext(), "sha256"),
+    ("int_r2_p256_server_only", "int_r2_p256", SUBJECT["int_r2_p256_server_only"], "root_p384",
+     intermediate_ext(0, eku="serverAuth"), "sha384"),
+    ("leaf_r2_under_server_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_server_only", leaf_ext(), "sha256"),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -342,6 +352,14 @@ CHAINS = [
           "nameConstraints permitting .allowed.test, and the leaf names s3.example.test.\n"
           "openssl refuses the name; this mode refuses nameConstraints critical or not,\n"
           "since a constraint it skipped would let the CA issue for every name."),
+    chain("issuer_eku_client_only", ["leaf_r2_under_client_purpose", "int_r2_p256_client_purpose"], ["root_p384"],
+          "issuer_eku_client_only",
+          "issuer_eku_client_only: the intermediate's extendedKeyUsage lists id-kp-clientAuth\n"
+          "alone, so it serves no server's chain (RFC 5280 section 4.2.1.12)."),
+    chain("issuer_eku_server_only", ["leaf_r2_under_server_only", "int_r2_p256_server_only"], ["root_p384"],
+          "ok",
+          "issuer_eku_server_only: the intermediate's extendedKeyUsage lists id-kp-serverAuth\n"
+          "alone. A server's chain passes, and the walk over a client's chain refuses it."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Six are

@@ -1,0 +1,13 @@
+invariant: INV-88
+file: src/webpki_crl_check.c
+catches: proof/prove-one.sh webpki_crl_check
+reason: the CRL check reads each issuer of the client's path under the arm of
+  a server's chain, so a path the walk took fails the check when an
+  issuer is restricted to client certificates (docs/decisions.md 263). No
+  corpus row pairs such an issuer with a CRL, and the webpki_crl_check
+  harness requires the client issuer arm past the leaf.
+
+--- old
+        int arm = i == 0 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_CLIENT_ISSUER;
+--- new
+        int arm = i == 0 ? WEBPKI_ARM_CLIENT_LEAF : WEBPKI_ARM_ISSUER;

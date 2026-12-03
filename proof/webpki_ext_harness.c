@@ -40,7 +40,7 @@
 // four seen bits, never one already set. When it adds the
 // subjectAltName bit, san points inside the bytes it consumed; otherwise
 // san is unchanged. When it adds the basicConstraints bit, is_ca is set
-// for the issuer arm alone and path_len is -1 or a constraint up to
+// for the two issuer arms alone and path_len is -1 or a constraint up to
 // 32767, and -1 on a leaf arm; otherwise both are unchanged.
 //
 // Bit 16. webpki_read_extensions whole — the [3] wrapper, the SEQUENCE
@@ -48,7 +48,7 @@
 // over any bytes of up to CH_PROOF_EXT_LEN, read from their first byte
 // with err clear, under any value of the arm. On CH_OK, err is clear, the
 // seen bits hold the arm's required extensions, is_ca is set for the
-// issuer arm alone, path_len is -1 on a leaf, and san is NULL or inside
+// two issuer arms alone, path_len is -1 on a leaf, and san is NULL or inside
 // the bytes the call consumed, and not NULL on a server's leaf. A value
 // that names no arm reads as a server's leaf. The reader starts at the buffer's start rather than
 // in any state, because that formula converges at 48 bytes where the any-state one does not (run.sh
@@ -195,7 +195,7 @@ static void one_extension(void) {
     havoc_reader(&r, list, sizeof list);
     size_t before = r.off;
     int arm = nondet_int();
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     webpki_cert out;
     out.seen = nondet_u8();
     out.is_ca = nondet_u8();
@@ -232,7 +232,8 @@ static void one_extension(void) {
                          "one extension: san changes only with its bit");
     }
     if (added == WEBPKI_EXT_BASIC_CONSTRAINTS) {
-        __CPROVER_assert(out.is_ca == is_ca, "one extension: cA is set for the issuer arm alone");
+        __CPROVER_assert(out.is_ca == is_ca,
+                         "one extension: cA is set for the two issuer arms alone");
         __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767,
                          "one extension: path_len is -1 or a two-octet constraint");
         __CPROVER_assert(is_ca || out.path_len == -1, "one extension: no constraint on a leaf");
@@ -251,7 +252,7 @@ static void whole_walk(void) {
     rb_init(&t, field, field_len);
     size_t before = t.off;
     int arm = nondet_int();
-    int is_ca = arm == WEBPKI_ARM_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     webpki_cert out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
 
@@ -272,7 +273,7 @@ static void whole_walk(void) {
         required = CLIENT_LEAF_REQUIRED;
     }
     __CPROVER_assert((out.seen & required) == required, "walk: the arm's extensions were seen");
-    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca is set for the issuer arm alone");
+    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca is set for the two issuer arms alone");
     __CPROVER_assert(is_ca || out.path_len == -1, "walk: no constraint on a leaf");
     __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767, "walk: path_len in range");
     __CPROVER_assert(out.san == NULL || inside(field + before, consumed, out.san, out.san_len),
