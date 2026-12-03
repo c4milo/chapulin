@@ -100,10 +100,12 @@ ERR_peek_error
 ERR_peek_error_line
 ERR_peek_last_error
 ERR_peek_last_error_line
+ERR_pop_to_mark
 ERR_print_errors
 ERR_print_errors_cb
 ERR_print_errors_fp
 ERR_reason_error_string
+ERR_set_mark
 EVP_DigestFinal_ex
 EVP_DigestInit_ex
 EVP_DigestUpdate
@@ -163,6 +165,7 @@ SSL_CTX_ctrl
 SSL_CTX_free
 SSL_CTX_get_cert_store
 SSL_CTX_get_ex_data
+SSL_CTX_get_keylog_callback
 SSL_CTX_get_num_tickets
 SSL_CTX_get_options
 SSL_CTX_get_timeout
@@ -178,11 +181,15 @@ SSL_CTX_set_ciphersuites
 SSL_CTX_set_client_CA_list
 SSL_CTX_set_default_passwd_cb
 SSL_CTX_set_default_passwd_cb_userdata
+SSL_CTX_set_default_read_buffer_len
 SSL_CTX_set_default_verify_paths
 SSL_CTX_set_ex_data
 SSL_CTX_set_info_callback
+SSL_CTX_set_keylog_callback
+SSL_CTX_set_msg_callback
 SSL_CTX_set_num_tickets
 SSL_CTX_set_options
+SSL_CTX_set_post_handshake_auth
 SSL_CTX_set_session_id_context
 SSL_CTX_set_timeout
 SSL_CTX_set_verify
@@ -191,9 +198,12 @@ SSL_CTX_use_PrivateKey_file
 SSL_CTX_use_certificate_chain_file
 SSL_CTX_use_certificate_file
 SSL_SESSION_free
+SSL_SESSION_get_max_early_data
 SSL_SESSION_up_ref
 SSL_accept
 SSL_add1_host
+SSL_alert_desc_string_long
+SSL_alert_type_string_long
 SSL_check_private_key
 SSL_clear_options
 SSL_connect
@@ -211,6 +221,7 @@ SSL_get_SSL_CTX
 SSL_get_certificate
 SSL_get_current_cipher
 SSL_get_current_compression
+SSL_get_early_data_status
 SSL_get_error
 SSL_get_ex_data
 SSL_get_ex_data_X509_STORE_CTX_idx
@@ -262,6 +273,7 @@ SSL_use_PrivateKey_file
 SSL_version
 SSL_want
 SSL_write
+SSL_write_early_data
 SSL_write_ex
 TLS_client_method
 TLS_method

@@ -7,6 +7,8 @@
 
 #include <string.h>
 
+#include <openssl/obj_mac.h>
+
 #include "cpu_statement.h"
 #include "error_queue.h"
 
@@ -71,6 +73,23 @@ const char *SSL_get0_peername(SSL *s) {
 const COMP_METHOD *SSL_get_current_compression(const SSL *s) {
     (void)s;
     return NULL;
+}
+
+long report_negotiated_group(const SSL *s) {
+    const ch_tls *t = report_of(s);
+    uint16_t group = t != NULL ? ch_group(t) : 0;
+    switch (group) {
+    case 0:
+        return NID_undef;
+    case CH_GROUP_X25519:
+        return NID_X25519;
+    case CH_GROUP_SECP256R1:
+        return NID_X9_62_prime256v1;
+    case CH_GROUP_SECP521R1:
+        return NID_secp521r1;
+    default:
+        return TLSEXT_nid_unknown | (long)group;
+    }
 }
 
 int SSL_session_reused(const SSL *s) {

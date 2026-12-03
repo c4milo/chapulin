@@ -79,6 +79,13 @@ long settings_set_groups(group_list *list, const char *str) {
     return 1;
 }
 
+long settings_refuse_sigalgs(void) {
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+             "chapulin's signature schemes are fixed: a client offers the ones its chain walk "
+             "verifies, and a server signs with its key's");
+    return 0;
+}
+
 int settings_set_name(char *out, size_t len_max, const char *name) {
     if (name == NULL) {
         out[0] = '\0';

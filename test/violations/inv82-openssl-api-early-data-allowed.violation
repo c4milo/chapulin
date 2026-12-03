@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/ssl_early_data.c
+catches: test/openssl-api-check.sh
+reason: A ticket reports that its server allows early data, so a program sends
+  early data that chapulin's client never sends.
+
+--- old
+uint32_t SSL_SESSION_get_max_early_data(const SSL_SESSION *s) {
+    (void)s;
+    return 0;
+--- new
+uint32_t SSL_SESSION_get_max_early_data(const SSL_SESSION *s) {
+    (void)s;
+    return 16384;

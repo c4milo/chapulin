@@ -179,10 +179,13 @@ _Static_assert(sizeof(struct layer_EDIPartyName_st) == sizeof(EDIPARTYNAME) &&
 #include <layer_openssl/prov_ssl.h>
 #undef OPENSSL_TLS1_H
 #include <layer_openssl/tls1.h>
+#undef OPENSSL_SSL3_H
+#include <layer_openssl/ssl3.h>
 #undef OPENSSL_RAND_H
 #include <layer_openssl/rand.h>
 #undef OPENSSL_SSL_CTX_H
 #include <layer_openssl/ssl_ctx.h>
+#include <layer_openssl/ssl_ctx_events.h>
 #undef OPENSSL_SSL_H
 #include <layer_openssl/ssl.h>
 

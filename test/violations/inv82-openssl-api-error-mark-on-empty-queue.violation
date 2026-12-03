@@ -1,0 +1,16 @@
+invariant: INV-82
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: ERR_set_mark reports a mark on an empty queue, where it marked nothing,
+  as OpenSSL's reports none.
+
+--- old
+    if (entry == NULL) {
+        return 0;
+    }
+    entry->marks++;
+--- new
+    if (entry == NULL) {
+        return 1;
+    }
+    entry->marks++;

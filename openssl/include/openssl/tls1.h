@@ -18,6 +18,10 @@ extern "C" {
 #define TLSEXT_NAMETYPE_host_name 0
 #define TLSEXT_MAXLEN_host_name 255
 
+// What SSL_get_negotiated_group sets beside the code point of a group
+// that has no NID (ssl.h).
+#define TLSEXT_nid_unknown 0x1000000
+
 // What an extension callback answers (SSL_CTX_set_alpn_select_cb).
 #define SSL_TLSEXT_ERR_OK 0
 #define SSL_TLSEXT_ERR_ALERT_WARNING 1

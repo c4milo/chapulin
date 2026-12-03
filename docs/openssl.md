@@ -168,6 +168,12 @@ an error that names the setting.
 | `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
 | A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
+| The message callback, `SSL_CTX_set_msg_callback` | Hears each record's header and each handshake message | Is kept and never called. chapulin hands the layer no record and no message. |
+| The key log callback, `SSL_CTX_set_keylog_callback` | Hears each secret, which curl and libpq write to the file that `SSLKEYLOGFILE` or `sslkeylogfile` names | Is kept and never called, so the file gets no line. chapulin gives its caller no secret outside a `KEYLOG=on` object (decision 44), and the layer's object is not one. The call returns no value, so it cannot fail. |
+| `SSL_CTX_set1_sigalgs_list` and `SSL_set1_sigalgs_list` | Set the signature schemes a side offers and takes | Return 0 with `ERR_R_UNSUPPORTED`. chapulin's schemes are fixed. |
+| Early data | A client sends it under a ticket that allows it | None is sent. `SSL_SESSION_get_max_early_data` returns 0, `SSL_write_early_data` returns 0 with `ERR_R_UNSUPPORTED`, and `SSL_get_early_data_status` gives `SSL_EARLY_DATA_NOT_SENT`. |
+| `SSL_CTX_set_post_handshake_auth` | The client offers a certificate after the handshake, when the server asks | The client offers nothing. chapulin's client sends no post_handshake_auth extension, so a server asks inside the handshake alone. |
+| `SSL_CTX_set_read_ahead` and `SSL_CTX_set_default_read_buffer_len` | Read records ahead into a buffer of that length | The layer keeps the read-ahead value and nothing of the length. Each connection reads into a room of 17 KiB. |
 | `CRYPTO_get_ex_new_index` | Registers an index of any class, and copies an object's pointers through `dup_func` | Registers 31 indexes a class, for the classes of the layer's objects alone. Another class returns -1. The layer copies no object, so it calls no `dup_func` ("A program's own pointers" below). |
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
@@ -182,7 +188,7 @@ an error that names the setting.
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin holds a root's name and key, and no certificate of it. |
 | `SSL_get_peer_cert_chain` | Every certificate the peer sent, and on a server all but the client's own | The certificates of the path chapulin verified, the peer's own first, on a server too. One that the peer sent after them is not there. |
 | `X509_get_ext_d2i` for an extension other than the subjectAltName | Decodes it | Returns NULL with the extension's critical flag in `*crit` and an error queued, where the certificate has it |
-| `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 94. |
+| `OBJ_nid2sn` of a number the layer has no object for | The name | NULL, with an error queued. `openssl/obj_mac.h` holds the layer's 97. |
 | `OBJ_txt2nid` of a name or numbers the layer has no object for | The number | `NID_undef` |
 | `X509V3_EXT_print` of an extension other than subjectAltName, basicConstraints, keyUsage and extendedKeyUsage | Writes its text | Returns 0 with `ERR_R_UNSUPPORTED` queued for one OpenSSL writes, and treats one the layer has no row for as OpenSSL treats one it knows no printer for ("A certificate's extensions" below) |
 | `X509V3_EXT_print` of a directoryName, an otherName or a registeredID, or of a purpose the layer has no name for | Writes them | Returns 0 with `ERR_R_UNSUPPORTED` queued, and writes nothing |
@@ -198,8 +204,10 @@ an error that names the setting.
 A call the layer has no part of is not declared, so a program that makes it fails to compile.
 `openssl/configuration.h` defines OpenSSL's `OPENSSL_NO_` macro for each family that is left
 out whole: TLS 1.2 and older, DTLS, QUIC through this API, compression, engines, SRP, PSK
-callbacks, DSA, OCSP stapling, CT, early data, ECH and kernel TLS. DH parameters have no such
-macro: a server takes them and keeps nothing ("DH parameters" below).
+callbacks, DSA, OCSP stapling, CT, ECH and kernel TLS. DH parameters have no such macro: a
+server takes them and keeps nothing ("DH parameters" below). Early data has no such macro in
+OpenSSL either: a client of the layer sends none, and its three calls say so ("Where the layer
+differs from OpenSSL" above).
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
@@ -222,8 +230,7 @@ of its own, and a program that needs one of them cannot move to the layer today.
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
 Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
-(`BIO_f_ssl`, `BIO_new_ssl_connect`), the signature lists, the key log callback,
-the session callbacks and `SSL_get_session`.
+(`BIO_f_ssl`, `BIO_new_ssl_connect`), the session callbacks and `SSL_get_session`.
 
 ## The programs it is built toward
 
@@ -241,11 +248,11 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | Program part | Functions it names | The layer has | The layer lacks |
 | --- | --- | --- | --- |
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
-| PostgreSQL 18.6, libpq's TLS | 70 | 61 | 9 |
+| PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 100 | 143 |
+| curl 8.23.0, the TLS backend | 243 | 112 | 131 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 79 | 49 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 82 | 46 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
@@ -255,9 +262,12 @@ with no edit. No script of this tree repeats that run yet.
 
 - **`configure`** finds `CRYPTO_new_ex_data` in `libcrypto` and `SSL_new` in `libssl`, and
   then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info` and `SSL_CTX_set_num_tickets`.
-  It does not find `SSL_CTX_set_cert_cb` or `SSL_CTX_set_keylog_callback`, and PostgreSQL
-  builds without them. The nine names that libpq lacks stand under an `#ifdef` that this build
-  leaves out: those two, and the engine calls.
+  It did not find `SSL_CTX_set_cert_cb` or `SSL_CTX_set_keylog_callback`, and PostgreSQL
+  built without them. The nine names that libpq lacked then stood under an `#ifdef` that this
+  build left out: those two, the engine calls with the `SSL_use_PrivateKey` of their key, and
+  an assertion's `SSL_get_read_ahead`. The layer has declared `SSL_CTX_set_keylog_callback`
+  since, for curl, and keeps the callback without a call. libpq's `sslkeylogfile` then writes
+  no line, and libpq prints no warning.
 - **The server and psql** run over the layer. psql with `sslmode=verify-full` and the layer's
   test root connects to the server under the P-256 test identity, over TLS 1.3 with
   TLS_AES_256_GCM_SHA384, and its queries answer. A wrong host name fails, and so does
@@ -736,6 +746,10 @@ takes (decision 261).
   its handshake starts.
 - **A client** with a list fails its handshake before it sends a byte. chapulin's client
   offers X25519MLKEM768 and X25519 with a key share each, then P-256 with none.
+- **The group a handshake ran**, `SSL_get_negotiated_group`, is OpenSSL's number for it on
+  both sides: `NID_X25519`, `NID_X9_62_prime256v1` or `NID_secp521r1`. X25519MLKEM768 and
+  ML-KEM-1024 have no NID, so each reads as its code point beside `TLSEXT_nid_unknown`, as in
+  OpenSSL. curl prints the group's name with `OBJ_nid2sn`.
 
 ## DH parameters
 

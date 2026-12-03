@@ -24,6 +24,7 @@
 #include "openssl_api_program_tests.h"
 #include "openssl_api_refusal_tests.h"
 #include "openssl_api_serial_tests.h"
+#include "openssl_api_settings_tests.h"
 #include "openssl_api_text_tests.h"
 #include "openssl_api_verify_tests.h"
 
@@ -82,6 +83,7 @@ int main(int argc, char **argv) {
     run_text_tests();
     run_dh_tests();
     run_groups_tests();
+    run_settings_tests();
     run_extension_tests();
     run_ex_data_tests(); // last: it takes every index of a class
     // The calls stay once the layer has allocated, and every block came back.

@@ -13,6 +13,7 @@ typedef struct {
     const char *file;
     const char *detail;
     int line;
+    int marks; // how many times ERR_set_mark marked this code
 } errq_entry;
 
 typedef struct {
@@ -33,6 +34,7 @@ static void put(unsigned long code, const char *file, int line, const char *deta
     entry->file = file;
     entry->line = line;
     entry->detail = detail;
+    entry->marks = 0;
     errq.count++;
 }
 
@@ -103,6 +105,36 @@ unsigned long ERR_peek_last_error(void) {
 void ERR_clear_error(void) {
     errq.first = 0;
     errq.count = 0;
+}
+
+// The newest entry, which a program may mark, or NULL for an empty queue.
+static errq_entry *newest_entry(void) {
+    if (errq.count == 0) {
+        return NULL;
+    }
+    return &errq.entries[(errq.first + errq.count - 1) % ERRQ_ENTRIES];
+}
+
+int ERR_set_mark(void) {
+    errq_entry *entry = newest_entry();
+    if (entry == NULL) {
+        return 0;
+    }
+    entry->marks++;
+    return 1;
+}
+
+int ERR_pop_to_mark(void) {
+    errq_entry *entry = newest_entry();
+    while (entry != NULL && entry->marks == 0) {
+        errq.count--;
+        entry = newest_entry();
+    }
+    if (entry == NULL) {
+        return 0;
+    }
+    entry->marks--;
+    return 1;
 }
 
 const char *ERR_lib_error_string(unsigned long e) {

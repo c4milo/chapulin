@@ -248,6 +248,10 @@ long SSL_ctrl(SSL *ssl, int cmd, long larg, void *parg) {
         return takes_settings(ssl) && settings_set_name(ssl->server_name, SSL_NAME_LEN_MAX, parg);
     case SSL_CTRL_SET_GROUPS_LIST:
         return takes_settings(ssl) && settings_set_groups(&ssl->groups, parg);
+    case SSL_CTRL_SET_SIGALGS_LIST:
+        return settings_refuse_sigalgs();
+    case SSL_CTRL_GET_NEGOTIATED_GROUP:
+        return report_negotiated_group(ssl);
     default:
         return 0;
     }

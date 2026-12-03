@@ -44,6 +44,9 @@ extern "C" {
 #define BIO_CTRL_SET_CLOSE 9
 #define BIO_CTRL_PENDING 10
 #define BIO_CTRL_FLUSH 11
+// The control that copies a BIO's state into a copy of the BIO. The layer
+// copies no BIO and sends it to none, so a kind's ctrl never sees it.
+#define BIO_CTRL_DUP 12
 #define BIO_CTRL_WPENDING 13
 
 #define BIO_C_DO_STATE_MACHINE 101

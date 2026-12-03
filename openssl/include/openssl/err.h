@@ -102,6 +102,14 @@ unsigned long ERR_get_error_line(const char **file, int *line);
 unsigned long ERR_peek_error_line(const char **file, int *line);
 unsigned long ERR_peek_last_error_line(const char **file, int *line);
 void ERR_clear_error(void);
+// A mark on the newest code. ERR_set_mark marks it and returns 1, or
+// returns 0 for an empty queue. ERR_pop_to_mark removes each code newer
+// than the newest mark, and that mark. It returns 1, or 0 when it found
+// no mark and emptied the queue. A program puts its own failures between
+// the two calls and drops them, as OpenSSL's own calls do. A code the
+// queue drops when it is full takes its mark with it.
+int ERR_set_mark(void);
+int ERR_pop_to_mark(void);
 
 // Writes "error:<code in hex>:<library>::<reason>" for e into buf, at
 // most len bytes with the terminator. ERR_error_string takes a buf of

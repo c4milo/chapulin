@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/error_queue.c
+catches: test/openssl-api-check.sh
+reason: ERR_pop_to_mark leaves its mark, so a later pop keeps codes the
+  program meant to drop.
+
+--- old
+    entry->marks--;
+    return 1;
+--- new
+    return 1;

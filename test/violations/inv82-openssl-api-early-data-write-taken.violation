@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/ssl_early_data.c
+catches: test/openssl-api-check.sh
+reason: A write of early data reports its bytes sent, and chapulin's client sent
+  none of them.
+
+--- old
+        *written = 0;
+    }
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED, "chapulin's client sends no early data");
+    return 0;
+--- new
+        *written = num;
+    }
+    return 1;

@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_set_read_ahead returns the value it set, where OpenSSL returns
+  the one it replaced.
+
+--- old
+        ctx->read_ahead = larg;
+        return before;
+--- new
+        ctx->read_ahead = larg;
+        (void)before;
+        return larg;

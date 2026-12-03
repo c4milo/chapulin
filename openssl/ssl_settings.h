@@ -32,6 +32,10 @@ int settings_set_suites(suite_list *list, const char *str);
 // (group_list.h).
 long settings_set_groups(group_list *list, const char *str);
 
+// SSL_CTRL_SET_SIGALGS_LIST's result for every list: 0 with
+// ERR_R_UNSUPPORTED queued (openssl/ssl_ctx.h).
+long settings_refuse_sigalgs(void);
+
 // Copies name, of 1 to len_max bytes, with its terminator into out,
 // which holds len_max + 1 bytes. Returns 1. A NULL name empties out and
 // returns 1. Returns 0 with an error queued, and out unchanged, for an

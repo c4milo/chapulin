@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_settings.c
+catches: test/openssl-api-check.sh
+reason: A signature list is taken and changes nothing, so the program believes
+  its side offers and takes the schemes it named.
+
+--- old
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+             "chapulin's signature schemes are fixed: a client offers the ones its chain walk "
+             "verifies, and a server signs with its key's");
+    return 0;
+--- new
+    return 1;

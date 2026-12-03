@@ -66,7 +66,10 @@ PURPOSES = [
 ]
 DIGESTS = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"]
 KEYS = ["rsaEncryption", "X9_62_id_ecPublicKey"]
-NAMES = ATTRIBUTES + EXTENSIONS + PURPOSES + SIGNATURES + DIGESTS + KEYS
+# The groups chapulin runs that OpenSSL gives a NID, which
+# SSL_get_negotiated_group returns (ssl/t1_lib.c's nid_to_group).
+GROUPS = ["X25519", "X9_62_prime256v1", "secp521r1"]
+NAMES = ATTRIBUTES + EXTENSIONS + PURPOSES + SIGNATURES + DIGESTS + KEYS + GROUPS
 
 
 def macro_lines(header_text, name):
