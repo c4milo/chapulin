@@ -1,0 +1,170 @@
+//! The API's unit tests of mutual TLS and of a server's choice of protocol
+//! (docs/decisions.md 254, 255, 256 and 259): each value's ch_cfg field, the
+//! client's offer as choose_alpn reads it, and Crls.from_pem. unit.zig
+//! names this file, so its tests run in the unit binary.
+const std = @import("std");
+const chapulin = @import("chapulin");
+const c = chapulin.c;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectError = std.testing.expectError;
+
+const has_client = @hasDecl(c, "ch_connect") or @hasDecl(c, "ch_tcp_init") or @hasDecl(c, "ch_quic_init");
+const has_server = @hasField(c.ch_cfg, "srv");
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+
+/// The C arrays the ch_cfg builder fills at the default Limits.
+var lists: chapulin.testing.Lists(.{}) = undefined;
+
+/// Fails naming the first ch_cfg field whose value differs, nested ones included, as unit.zig's
+/// expectFields does.
+fn expectFields(comptime T: type, want: T, got: T) !void {
+    inline for (@typeInfo(T).@"struct".fields) |field| {
+        const w = @field(want, field.name);
+        const g = @field(got, field.name);
+        if (@typeInfo(field.type) == .@"struct") {
+            try expectFields(field.type, w, g);
+        } else if (!std.meta.eql(w, g)) {
+            std.debug.print("ch_cfg.{s} differs\n", .{field.name});
+            return error.TestExpectedEqual;
+        }
+    }
+}
+
+const chain = [_][]const u8{ "leaf", "intermediate" };
+const point = [_]u8{0x41} ** 64;
+const scalar = [_]u8{0x42} ** 32;
+const modulus = [_]u8{0x43} ** 256;
+const pins = [_]chapulin.SpkiPin{@splat(0xa1)};
+
+test "the Client values' ch_cfg under TRUST=webpki: both of the client's identities and the peer chain's room" {
+    if (!has_client or !has_client_identity) return error.SkipZigTest;
+    const rsa_key = std.mem.zeroes(chapulin.RsaKey);
+    var room: [64]u8 = undefined;
+    var values: chapulin.ClientOptions = .{ .trust = .{ .pins = .{ .pins = &pins } } };
+    try expect(!chapulin.testing.client_presents(&values));
+    values.ecdsa_p256 = .{ .chain = &chain, .public_key = &point, .private_key = &scalar };
+    try expect(chapulin.testing.client_presents(&values));
+    values.rsa_pss = .{ .chain = chain[1..], .public_key = &modulus, .private_key = &rsa_key };
+    values.peer_chain = &room;
+    const got = try chapulin.testing.client_cfg(&values, .{}, &lists);
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.spki_pins = @ptrCast(&pins);
+    want.spki_pin_count = 1;
+    want.client_ecdsa_p256 = .{ .chain = &lists.ecdsa_chain, .chain_count = 2, .priv = &scalar, .priv_len = 32, .@"pub" = &point, .pub_len = 64 };
+    want.client_rsa_pss = .{ .chain = &lists.rsa_chain, .chain_count = 1, .priv = rsa_key.c_key(), .priv_len = @sizeOf(c.ch_rsa_priv), .@"pub" = &modulus, .pub_len = 256 };
+    want.peer_chain = &room;
+    want.peer_chain_cap = room.len;
+    if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
+    try expectFields(c.ch_cfg, want, got);
+    for (chain, lists.ecdsa_chain[0..2]) |der, entry| {
+        try expectEqual(@as([*c]const u8, der.ptr), entry.der);
+        try expectEqual(der.len, entry.len);
+    }
+    try expectEqual(@as([*c]const u8, chain[1].ptr), lists.rsa_chain[0].der);
+    // A chain past Limits.chain_max is refused, as a server's is.
+    const long = [_][]const u8{"x"} ** 9;
+    values.rsa_pss = null;
+    values.ecdsa_p256.?.chain = &long;
+    try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
+}
+
+test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's room" {
+    if (!has_client_auth) return error.SkipZigTest;
+    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const anchors = [_]chapulin.TrustAnchor{ .{ .name = "name one", .spki = "key one" }, .{ .name = "name two", .spki = "key two" } };
+    const crls = [_][]const u8{ "first crl", "second crl" };
+    var room: [64]u8 = undefined;
+    var values: chapulin.ServerOptions = .{
+        .cookie_key = &cookie_key,
+        .client_auth = .optional,
+        .client_anchors = &anchors,
+        .client_crls = &crls,
+        .client_crl_scope = .chain,
+        .peer_chain = &room,
+    };
+    const got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.srv.cookie_key = &cookie_key;
+    want.srv.client_auth = c.CH_CLIENT_AUTH_OPTIONAL;
+    want.srv.client_anchors = &lists.anchors;
+    want.srv.client_anchor_count = 2;
+    want.srv.client_crls = &lists.crls;
+    want.srv.client_crl_count = 2;
+    want.srv.client_crl_scope = c.CH_CRL_SCOPE_CHAIN;
+    want.peer_chain = &room;
+    want.peer_chain_cap = room.len;
+    if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
+    try expectFields(c.ch_cfg, want, got);
+    for (anchors, lists.anchors[0..2]) |anchor, entry| {
+        try expectEqual(@as([*c]const u8, anchor.name.ptr), entry.name);
+        try expectEqual(anchor.spki.len, entry.spki_len);
+    }
+    for (crls, lists.crls[0..2]) |der, entry| {
+        try expectEqual(@as([*c]const u8, der.ptr), entry.der);
+        try expectEqual(der.len, entry.len);
+    }
+    try expectEqual(@as(u8, c.CH_CLIENT_AUTH_REQUIRED), @intFromEnum(chapulin.ClientAuth.required));
+    try expectEqual(@as(u8, c.CH_CRL_SCOPE_LEAF), @intFromEnum(chapulin.CrlScope.leaf));
+    // Limits.crls_max CRLs fit the default lists, and one more does not.
+    const long = [_][]const u8{"crl"} ** 17;
+    const crls_max = (chapulin.Limits{}).crls_max;
+    values.client_crls = long[0..crls_max];
+    try expectEqual(crls_max, (try chapulin.testing.server_cfg(&values, .{}, &lists)).srv.client_crl_count);
+    values.client_crls = long[0 .. crls_max + 1];
+    try expectError(error.Invalid, chapulin.testing.server_cfg(&values, .{}, &lists));
+    // A chooser leaves srv.choose_alpn to the session's init, which points it at its adapter.
+    values.client_crls = &crls;
+    values.choose_alpn = chooseNone;
+    try expectEqual(@as(@TypeOf(want.srv.choose_alpn), null), (try chapulin.testing.server_cfg(&values, .{}, &lists)).srv.choose_alpn);
+}
+
+fn chooseNone(_: ?*anyopaque, _: chapulin.AlpnOffer) error{NoApplicationProtocol}!?[]const u8 {
+    return null;
+}
+
+test "AlpnOffer: the client's names, in its order" {
+    if (!has_server) return error.SkipZigTest;
+    var offer: chapulin.AlpnOffer = .{ .list = "\x02h2\x08http/1.1" };
+    try expect(std.mem.eql(u8, offer.next().?, "h2"));
+    try expect(std.mem.eql(u8, offer.next().?, "http/1.1"));
+    try expectEqual(@as(?[]const u8, null), offer.next());
+    try expectEqual(@as(?[]const u8, null), offer.next());
+}
+
+/// test/webpki_crl_vectors.h's webpki_crl_int_none, 216 bytes of DER, as an X509 CRL block.
+const crl_pem =
+    \\-----BEGIN X509 CRL-----
+    \\MIHVMH4CAQEwCgYIKoZIzj0EAwIwPzELMAkGA1UEBhMCVVMxDzANBgNVBAoMBkNv
+    \\cnB1czEfMB0GA1UEAwwWQ29ycHVzIFIyIEludGVybWVkaWF0ZRcNMjYwNjMwMDAw
+    \\MDAwWhcNMjYwNzMxMDAwMDAwWqAOMAwwCgYDVR0UBAMCAQEwCgYIKoZIzj0EAwID
+    \\RwAwRAIgUsglC/TPjTFArSNNNZKtUlsPqwzWv5eZujapPWM5fxICIGTbVnZPm83r
+    \\RCNCjNaja6OAPiqQiMuav2nLwjqW0IFk
+    \\-----END X509 CRL-----
+    \\
+;
+/// The SHA-256 of that DER.
+const crl_sha256 = [_]u8{ 0xd3, 0x0e, 0xf3, 0x92, 0xde, 0xfa, 0x72, 0x1b, 0xfa, 0x3e, 0x48, 0x6e, 0x4d, 0xed, 0x4c, 0xba, 0x1e, 0x2b, 0xa2, 0x76, 0xd1, 0x21, 0x93, 0xbd, 0x10, 0x77, 0x56, 0xd3, 0xc1, 0xac, 0x07, 0x08 };
+
+test "Crls.from_pem: CRL blocks decode into the caller's rooms, and a refusal is error.Invalid" {
+    if (!@hasDecl(c, "ch_crls_from_pem")) return error.SkipZigTest;
+    var der: [2 * 216]u8 = undefined;
+    var slices: [2][]const u8 = undefined;
+    const one = try chapulin.Crls.from_pem(.{}, crl_pem, &der, &slices);
+    try expectEqual(@as(usize, 1), one.crls.len);
+    try expectEqual(@as([*]const u8, &der), one.crls[0].ptr);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(one.crls[0], &digest, .{});
+    try expect(std.mem.eql(u8, &digest, &crl_sha256));
+    const two = try chapulin.Crls.from_pem(.{}, crl_pem ++ crl_pem, &der, &slices);
+    try expectEqual(@as(usize, 2), two.crls.len);
+    // Past the DER room, the slices, or the session type's crls_max.
+    try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, crl_pem, der[0..215], &slices));
+    try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, crl_pem ++ crl_pem, &der, slices[0..1]));
+    try expectError(error.Invalid, chapulin.Crls.from_pem(.{ .crls_max = 1 }, crl_pem ++ crl_pem, &der, &slices));
+    // A block of another label, and no block.
+    const other = "-----BEGIN CERTIFICATE-----\nMBkwEgIBATAAMAAwADADDAFhMAIFADAAAwEA\n-----END CERTIFICATE-----\n";
+    try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, other, &der, &slices));
+    try expectError(error.Invalid, chapulin.Crls.from_pem(.{}, "# no block\n", &der, &slices));
+}

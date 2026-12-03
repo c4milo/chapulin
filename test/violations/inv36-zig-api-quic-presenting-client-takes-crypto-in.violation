@@ -1,0 +1,10 @@
+invariant: INV-36
+file: chapulin_quic.zig
+catches: test/zig-build-check.sh
+reason: crypto_in reads for a client with an identity, whose sink then has no
+  Outgoing for its Certificate and CertificateVerify.
+
+--- old
+            if (self.presents) return error.Invalid;
+--- new
+            _ = self.presents;

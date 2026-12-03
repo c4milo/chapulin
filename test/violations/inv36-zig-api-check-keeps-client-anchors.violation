@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin.zig
+catches: test/zig-build-check.sh
+reason: ServerOptions.check keeps the client anchors in its own lists, which
+  hold no anchor, so it refuses every server that asks for a client's
+  certificate, although ch_srv_check reads none of those fields.
+
+--- old
+            checked.client_anchors = &.{};
+--- new
+            checked.client_anchors = options.client_anchors;

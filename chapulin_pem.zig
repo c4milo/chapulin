@@ -1,9 +1,9 @@
-//! The PEM files of the Zig API: a server's certificate chain and its P-256, RSA and ML-DSA-87
-//! private keys, and a client's CA bundle. The C calls that pem_files.h declares decode them, and
-//! chapulin.zig declares the values as chapulin.Chain, chapulin.EcdsaP256Key, chapulin.RsaKey,
-//! chapulin.MlDsa87Key and chapulin.Anchors. A chain
-//! and a bundle decode into rooms the caller places and sizes, and each value names the entries
-//! the C call filled. A key decodes into the value's own storage. It sits in a file of its own
+//! The PEM files of the Zig API: a certificate chain and its P-256, RSA and ML-DSA-87 private
+//! keys, a client's CA bundle, and a server's CRLs. The C calls that pem_files.h declares decode
+//! them, and chapulin.zig declares the values as chapulin.Chain, chapulin.EcdsaP256Key,
+//! chapulin.RsaKey, chapulin.MlDsa87Key, chapulin.Anchors and chapulin.Crls. A chain, a bundle
+//! and a file of CRLs decode into rooms the caller places and sizes, and each value names the
+//! entries the C call filled. A key decodes into the value's own storage. It sits in a file of its own
 //! because chapulin.zig stands near the 500-line cap CLAUDE.md sets and make lint-size holds.
 //! docs/zig.md is the reference.
 const std = @import("std");
@@ -13,18 +13,22 @@ const c = chapulin.c;
 const has_server = @hasField(c.ch_cfg, "srv");
 const has_webpki = @hasField(c.ch_cfg, "anchors");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
-// The key calls each server role's object exports: the P-256 and RSA ones,
-// and the ML-DSA-87 one in a host object, or the ML-DSA-87 one alone in a
-// PROFILE=cnsa2 server (docs/decisions.md 162, 180 and 184).
-const has_p256_key = has_server and @hasDecl(c, "ch_p256_key_from_pem");
-const has_rsa_key = has_server and @hasDecl(c, "ch_rsa_key_from_pem");
+// The identity calls each server role's object and each TRUST=webpki object
+// exports: the chain call, the P-256 and RSA key calls outside
+// PROFILE=cnsa2, and the ML-DSA-87 one in a host server object or a
+// PROFILE=cnsa2 server (docs/decisions.md 162, 180, 184 and 254).
+const has_chain = @hasDecl(c, "ch_chain_from_pem");
+const has_p256_key = @hasDecl(c, "ch_p256_key_from_pem");
+const has_rsa_key = @hasDecl(c, "ch_rsa_key_from_pem");
 const has_mldsa_key = has_server and @hasDecl(c, "ch_mldsa_key_from_pem");
+// A TRUST=webpki server's CRL call (docs/decisions.md 259).
+const has_crls = @hasDecl(c, "ch_crls_from_pem");
 
-/// A server's certificate chain, decoded from a PEM file by ch_chain_from_pem into the caller's
-/// rooms. certs is the start of the caller's slices that the call filled. Each slice points into
+/// A server's or a TRUST=webpki client's certificate chain, decoded from a PEM file by
+/// ch_chain_from_pem into the caller's rooms. certs is the start of the caller's slices that the call filled. Each slice points into
 /// the caller's DER room. So both rooms stay where from_pem filled them for as long as a session
 /// uses certs.
-pub const Chain = if (has_server) struct {
+pub const Chain = if (has_chain) struct {
     /// The certificates' DER, end-entity first, as the identities' chain fields take them.
     certs: []const []const u8 = &.{},
 
@@ -45,7 +49,7 @@ pub const Chain = if (has_server) struct {
         if (self.certs.len == 0) return &.{};
         return self.certs[0];
     }
-} else @compileError("Chain needs ROLE=server or ROLE=both");
+} else @compileError("Chain needs TRUST=webpki, or ROLE=server or ROLE=both");
 
 /// A P-256 private key, decoded from a PEM file by ch_p256_key_from_pem: the scalar and its point,
 /// which EcdsaP256Identity.private_key and public_key point at. The scalar is a secret: wipe zeroes
@@ -58,7 +62,7 @@ pub const EcdsaP256Key = if (has_p256_key) struct {
     /// ch_p256_key_from_pem: one PRIVATE KEY (PKCS #8) or EC PRIVATE KEY (SEC 1) block that holds
     /// a P-256 key. leaf, the end-entity certificate's DER, carries the key's point. An EC
     /// PARAMETERS block that names prime256v1 may come before an EC PRIVATE KEY block. cpu is the
-    /// value a session's ServerOptions.cpu takes, in a host object alone, where null is refused.
+    /// value a session's cpu option takes, in a host object alone, where null is refused.
     /// error.Invalid for a cpu, a file or a leaf that pem_files.h refuses, and both fields are then
     /// zero.
     pub fn init_from_pem(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: []const u8) error{Invalid}!void {
@@ -70,7 +74,7 @@ pub const EcdsaP256Key = if (has_p256_key) struct {
     pub fn wipe(self: *@This()) void {
         std.crypto.secureZero(u8, &self.private_key);
     }
-} else @compileError("EcdsaP256Key needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("EcdsaP256Key needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An RSA private key, decoded from a PEM file by ch_rsa_key_from_pem, which
 /// RsaPssIdentity.private_key points at. public_key returns its modulus, which
@@ -83,7 +87,7 @@ pub const RsaKey = if (has_rsa_key) struct {
 
     /// ch_rsa_key_from_pem: one PRIVATE KEY block, a PKCS #8 PrivateKeyInfo of rsaEncryption that
     /// holds a two-prime key with the public exponent 65537. leaf, the end-entity certificate's
-    /// DER, carries the modulus. cpu is the value a session's ServerOptions.cpu takes, in a host object
+    /// DER, carries the modulus. cpu is the value a session's cpu option takes, in a host object
     /// alone, where null is refused. The call signs once with the key and verifies the signature
     /// under the leaf's key. error.Invalid for a cpu, a file, a leaf or a key that pem_files.h
     /// refuses, and every byte of the key is then zero.
@@ -104,7 +108,7 @@ pub const RsaKey = if (has_rsa_key) struct {
         std.crypto.secureZero(u8, &self.bytes);
     }
 
-    /// The C key the bytes are, which ch_cfg's srv.rsa_pss.priv points at.
+    /// The C key the bytes are, which ch_cfg's srv.rsa_pss.priv or client_rsa_pss.priv points at.
     pub fn c_key(self: *const @This()) *const c.ch_rsa_priv {
         return @ptrCast(&self.bytes);
     }
@@ -112,7 +116,7 @@ pub const RsaKey = if (has_rsa_key) struct {
     fn c_key_mut(self: *@This()) *c.ch_rsa_priv {
         return @ptrCast(&self.bytes);
     }
-} else @compileError("RsaKey needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("RsaKey needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An ML-DSA-87 key pair, expanded from a PEM file's 32-byte seed by ch_mldsa_key_from_pem:
 /// the secret and public keys MlDsa87Identity.private_key and public_key point at. The secret
@@ -160,3 +164,26 @@ pub const Anchors = if (has_webpki) struct {
         return .{ .anchors = room[0..count] };
     }
 } else @compileError("Anchors needs TRUST=webpki");
+
+/// A server's certificate revocation lists, decoded from a PEM file by ch_crls_from_pem into the
+/// caller's rooms. crls is the start of the caller's slices that the call filled. Each slice
+/// points into the caller's DER room. So both rooms stay where from_pem filled them for as long as
+/// a session uses crls.
+pub const Crls = if (has_crls) struct {
+    /// Each CRL's DER, in the file's order, as ServerOptions.client_crls takes them.
+    crls: []const []const u8 = &.{},
+
+    /// ch_crls_from_pem: one or more X509 CRL blocks, with the text lines around them skipped,
+    /// each one a CRL the server applies (webpki_crl.h). A BEGIN line of any other label refuses
+    /// the file (pem_files.h). error.Invalid for a file pem_files.h refuses, for DER over der.len
+    /// bytes, and for more blocks than slices.len or limits.crls_max. limits is the session
+    /// type's, as for Anchors.from_pem, and the C call writes its entries into an array of
+    /// limits.crls_max on this call's stack.
+    pub fn from_pem(comptime limits: chapulin.Limits, pem: []const u8, der: []u8, slices: [][]const u8) error{Invalid}!@This() {
+        var entries: [limits.crls_max]c.ch_crl = undefined;
+        var count: usize = 0;
+        try chapulin.from_code(error{Invalid}, c.ch_crls_from_pem(pem.ptr, pem.len, der.ptr, der.len, &entries, @min(slices.len, entries.len), &count));
+        for (entries[0..count], slices[0..count]) |entry, *slice| slice.* = entry.der[0..entry.len];
+        return .{ .crls = slices[0..count] };
+    }
+} else @compileError("Crls needs TRUST=webpki with ROLE=server or ROLE=both");

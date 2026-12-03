@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_quic.zig
+catches: test/zig-build-check.sh
+reason: A QUIC client with an identity sets no on_crypto_out, so C has no
+  sink for its Certificate and CertificateVerify and refuses the
+  configuration at init.
+
+--- old
+                cfg.on_crypto_out = on_crypto_out;
+--- new
+                cfg.on_crypto_out = null;

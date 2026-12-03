@@ -1,0 +1,14 @@
+invariant: INV-36
+file: chapulin_session.zig
+catches: test/zig-build-check.sh
+reason: The adapter hands C the chooser's name where it lies, inside the
+  client's offer, which is valid during the call alone. The session's report
+  of the protocol then reads bytes the handshake no longer holds.
+
+--- old
+            const kept = if (name.len <= self.alpn_name.len) copy: {
+                @memcpy(self.alpn_name[0..name.len], name);
+                break :copy self.alpn_name[0..name.len];
+            } else name;
+--- new
+            const kept = name;

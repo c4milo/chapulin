@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_quic.zig
+catches: test/zig-build-check.sh
+reason: A QUIC server keeps the options' chooser and leaves srv.choose_alpn
+  NULL, so the session never asks it and selects no protocol where the
+  chooser takes h3.
+
+--- old
+            if (self.choose_alpn != null) cfg.srv.choose_alpn = shared.on_choose_alpn;
+--- new
+            if (self.choose_alpn != null) cfg.srv.choose_alpn = null;

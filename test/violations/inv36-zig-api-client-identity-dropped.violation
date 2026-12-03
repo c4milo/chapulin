@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: client_cfg builds the ECDSA P-256 identity's chain and drops the slot,
+  so ch_cfg.client_ecdsa_p256 stays empty beside the flight's sink. C refuses
+  that configuration at init, and the client presents nothing.
+
+--- old
+        if (options.ecdsa_p256) |id| cfg.client_ecdsa_p256 = try ecdsa_identity_of(id, &lists.ecdsa_chain);
+--- new
+        if (options.ecdsa_p256) |id| _ = try ecdsa_identity_of(id, &lists.ecdsa_chain);

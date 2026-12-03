@@ -178,16 +178,38 @@ fn splitChain() void {
 pub const cookie_key = [_]u8{7} ** c.CH_SRV_COOKIE_KEY_LEN;
 pub const ticket_key = [_]u8{0x61} ** c.CH_SRV_TICKET_KEY_LEN;
 
+/// The r2 identity: the chain decoded from its file and its key. The
+/// server presents it, and a client that a server asks for a certificate
+/// presents it too, as test/webpki_loop_client_auth.h's client does: the
+/// leaf carries id-kp-clientAuth beside id-kp-serverAuth.
+pub fn r2Identity() chapulin.EcdsaP256Identity {
+    decodeFiles();
+    return .{ .chain = pem_chain.certs, .public_key = &pem_key.public_key, .private_key = &pem_key.private_key };
+}
+
+/// The anchor a server that asks judges its client's r2 chain by:
+/// root_p384, the bundle's last root.
+pub fn clientAnchors() []const chapulin.TrustAnchor {
+    decodeFiles();
+    return pem_anchors.anchors[pem_anchors.anchors.len - 1 ..];
+}
+
+/// The SHA-256 of the r2 leaf's SubjectPublicKeyInfo, which ch_client_auth
+/// reports: P-256's fixed header of RFC 5480 section 2, then the
+/// uncompressed point, 0x04 and X||Y.
+pub fn leafSpkiSha256() [32]u8 {
+    const header = [_]u8{ 0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04 };
+    var hash = std.crypto.hash.sha2.Sha256.init(.{});
+    hash.update(&header);
+    hash.update(&corpus.webpki_corpus_server_pub);
+    return hash.finalResult();
+}
+
 /// This tree's server with the r2 identity, sealing tickets under
 /// ticket_key at clock now_seconds and selecting from alpn.
 pub fn server(alpn: []const []const u8, now_seconds: u64) chapulin.ServerOptions {
-    decodeFiles();
     return .{
-        .ecdsa_p256 = .{
-            .chain = pem_chain.certs,
-            .public_key = &pem_key.public_key,
-            .private_key = &pem_key.private_key,
-        },
+        .ecdsa_p256 = r2Identity(),
         .cookie_key = &cookie_key,
         .ticket_key = &ticket_key,
         .clock = blk: {

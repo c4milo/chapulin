@@ -229,8 +229,8 @@ typedef struct {
     // protocols before it sees the client's (docs/decisions.md 255).
     // Optional: NULL keeps the rule of ch_cfg.alpn_protocols, where the
     // server takes the first of its own names that the client lists. A
-    // caller sets one or the other: every init call and ch_srv_check
-    // return CH_EINVAL for a choose_alpn beside a list.
+    // caller sets one or the other: every init call returns CH_EINVAL
+    // for a choose_alpn beside a list. ch_srv_check reads neither field.
     //
     // The session asks at most once in a handshake, when the first
     // ClientHello carries an ALPN extension. A hello with none asks

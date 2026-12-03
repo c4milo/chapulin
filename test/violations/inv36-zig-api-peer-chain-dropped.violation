@@ -1,0 +1,12 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: Neither side's ch_cfg names the options' peer_chain, so neither
+  session copies the path it verified, and peer_certificate answers null.
+
+--- old
+    cfg.peer_chain = if (room.len == 0) null else room.ptr;
+    cfg.peer_chain_cap = room.len;
+--- new
+    _ = cfg;
+    _ = room;

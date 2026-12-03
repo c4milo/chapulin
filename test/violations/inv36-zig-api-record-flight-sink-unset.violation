@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_tcp.zig
+catches: test/zig-build-check.sh
+reason: A record client with an identity sets no on_record_out, so C has no
+  sink for the records of its last flight and refuses the configuration at
+  init.
+
+--- old
+                cfg.on_record_out = on_record_out;
+--- new
+                cfg.on_record_out = null;

@@ -2,19 +2,27 @@
 
 A Zig program runs chapulin's tcp-nonblocking and QUIC sessions through Zig
 values, Zig errors and session types it places in its own memory. It
-never builds a `ch_cfg` or writes a C callback. The API is twelve files
+never builds a `ch_cfg` or writes a C callback. The API is seventeen files
 at the repository root: `chapulin.zig`, `chapulin_tcp.zig`,
-`chapulin_quic.zig`, `chapulin_quic_token.zig`, `chapulin_ticket.zig`,
-`chapulin_pem.zig`, `chapulin_dnssec.zig`, `chapulin_jws.zig`,
-`chapulin_scram.zig`, `chapulin_hash.zig`, `chapulin_cpu.zig` and
-`chapulin_cfg.zig`. `chapulin_quic_token.zig` holds the Retry token calls,
-`chapulin_ticket.zig` holds `Ticket`, `chapulin_pem.zig` holds `Chain`,
-`EcdsaP256Key`, `RsaKey`, `MlDsa87Key` and `Anchors`, `chapulin_dnssec.zig`
-holds the DNSSEC calls, `chapulin_jws.zig` holds the JWS calls,
+`chapulin_tcp_io.zig`, `chapulin_quic.zig`, `chapulin_quic_token.zig`,
+`chapulin_session.zig`, `chapulin_ticket.zig`, `chapulin_identity.zig`,
+`chapulin_pem.zig`, `chapulin_x509.zig`, `chapulin_dnssec.zig`,
+`chapulin_jws.zig`, `chapulin_scram.zig`, `chapulin_hash.zig`,
+`chapulin_cpu.zig`, `chapulin_pair.zig` and `chapulin_cfg.zig`.
+`chapulin_tcp_io.zig` holds the slice a record session's callbacks copy
+into, `chapulin_quic_token.zig` holds the Retry token calls,
+`chapulin_session.zig` holds the reports that both kinds of session read
+and the adapter of a server's `choose_alpn`, `chapulin_ticket.zig` holds
+`Ticket`, `chapulin_identity.zig` holds the identities and the values of
+a request for a client's certificate, `chapulin_pem.zig` holds `Chain`,
+`EcdsaP256Key`, `RsaKey`, `MlDsa87Key`, `Anchors` and `Crls`,
+`chapulin_x509.zig` holds the readers of a certificate's fields,
+`chapulin_dnssec.zig` holds the DNSSEC calls, `chapulin_jws.zig` holds the JWS calls,
 `chapulin_scram.zig` holds the parts of SCRAM-SHA-256,
 `chapulin_hash.zig` holds the hashes, HMAC and HKDF,
-`chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, and
-`chapulin_cfg.zig` builds each `ch_cfg`. The API is chapulin.hpp's kind of
+`chapulin_cpu.zig` holds `Cpu` and `cpu_bits`, `chapulin_pair.zig` is
+the module of a `TRANSPORT=nonblocking` request (docs/decisions.md 245),
+and `chapulin_cfg.zig` builds each `ch_cfg`. The API is chapulin.hpp's kind of
 wrapper: each call
 forwards to the C call of the same name. It adds four things and no
 more:
@@ -24,7 +32,8 @@ more:
 - the callbacks C calls, which copy bytes between the caller's slices and
   the session;
 - storage: a QUIC session's receive buffer, the latest ticket, the peer's
-  transport parameters, a P-256 key that a PEM file decodes to and, under
+  transport parameters, a P-256 key that a PEM file decodes to, the name
+  a server's `choose_alpn` returns and, under
   `RAND=session`, the session's `std.Random`. A tcp-nonblocking session
   holds no receive or send buffer: its `init` takes the handshake buffer,
   `read` opens records in the caller's input and `seal` seals them in the
@@ -205,9 +214,16 @@ types (docs/decisions.md 168):
 - `alpn` is `[]const []const u8`, the protocol names.
 
 A session type takes `Limits` at compile time, as it takes its receive
-length: `chain_max`, 8 by default and 255 at most, the certificates of
-each identity's chain, and `anchors_max`, 256 by default, the roots a
-client takes. Pass `.{}` for the defaults. The session holds storage for
+length:
+
+- `chain_max`, 8 by default and 255 at most, the certificates of each
+  identity's chain, a client's own identity included;
+- `anchors_max`, 256 by default, the roots a client takes, or the roots a
+  server takes for its clients' chains;
+- `crls_max`, 16 by default, the CRLs a server takes for its clients'
+  chains.
+
+Pass `.{}` for the defaults. The session holds storage for
 that many entries and builds the C lists there in `init`, which answers
 `error.Invalid` for a longer list. An ALPN list holds `CH_ALPN_MAX`
 names at most in every session. The builder is `chapulin_cfg.zig`,
@@ -255,6 +271,8 @@ The client's trust, whose variants are the object's trust mode's:
 | `cipher_suites`, empty for the build's order, SUITE=aesgcm TRUST=webpki alone | `cipher_suites`, `cipher_suite_count` |
 | `random`, null by default, `RAND=session` alone | `rand_bytes` and `rand_io`, through the session's own copy |
 | `cpu`, null by default, a host object alone | `cpu`: `CH_CPU_PROBED`, and the bit of each field of the `Cpu` value that is true, or 0 for null, which `init` refuses. `constant_time_multiply` is the caller's statement about the widening multiply on its CPU and in its thread's mode, and runs the native multiply, and X25519 on the 51-bit-word field |
+| `ecdsa_p256`, `rsa_pss`, null by default, TRUST=webpki alone | `client_ecdsa_p256`, `client_rsa_pss`: this client's own identities, each an `EcdsaP256Identity` or an `RsaPssIdentity` as a server's is (docs/decisions.md 254). With either, a session's `init` sets `on_record_out` or `on_crypto_out` to the API's sink |
+| `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`: the room for the certificates of the path the session verified, empty for none (docs/decisions.md 256) |
 | `context`, null by default | none in `ch_cfg`: a session's `init` stores it in the session's `hook`, which `cfg.io` points at, and `hook_context` returns it in `ch_keylog` |
 
 A session's `init` takes the options by `*const` pointer, builds that
@@ -268,9 +286,19 @@ seven days (`ticket.h`, RFC 9846 §4.3.11.1 and §4.7.1), so `init`
 answers `error.Invalid` for it: an age of exactly the lifetime is still
 offered, and one millisecond more is refused.
 
-The options have no field for `peer_chain` yet, and a session has no call
-for `ch_peer_certificate` (docs/decisions.md 256). So a Zig client does not
-read the certificates that its session verified.
+A server's CertificateRequest selects one of the client's identities
+(`webpki_cfg.h`). The client then writes its last flight while it reads
+the server's flight, through the sink that C calls. So a client with an
+identity reads through `record_in_flight` or `crypto_in_flight`, which
+take an output for that flight. `record_in` and `crypto_in` answer
+`error.Invalid` for such a client and leave its session as it was. The
+caller sends the flight's bytes before the bytes that the next
+`record_out` or `crypto_out` returns.
+
+`peer_chain` holds at least the length of the session's handshake
+buffer, or of a QUIC session's receive buffer (`webpki_cfg.h`).
+`peer_certificate(index)` then gives the DER of each certificate that
+the session verified, the peer's leaf at index 0.
 
 ### Ticket
 
@@ -339,23 +367,28 @@ over.
 | `ticket_key_previous`, null for none | `srv.ticket_key_previous` |
 | `clock`, null for no clock | `now_seconds`, `clock_io` |
 | `alpn`, empty by default | `alpn_protocols`, `alpn_count` |
+| `choose_alpn`, null by default | none in the options' `ch_cfg`: the session's `init` points `srv.choose_alpn` at its own adapter, which calls this `ChooseAlpn` with the options' `context` and copies the name it returns. `init` refuses it beside an `alpn` list (docs/decisions.md 255) |
 | `require_server_name` | `srv.require_server_name` |
 | `cipher_suites`, empty for the default order | `srv.cipher_suites`, `srv.cipher_suite_count` |
 | `groups`, empty for every group the build holds | `srv.groups`, `srv.group_count`: the set the server selects from, in its own order (decisions.md 257) |
+| `client_auth`, `.none` by default, TRUST=webpki alone | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 254) |
+| `client_anchors`, empty by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, each a `TrustAnchor` |
+| `client_crls`, empty by default, TRUST=webpki alone | `srv.client_crls`, `srv.client_crl_count`: the DER of each CRL, which `Crls.from_pem` gives (docs/decisions.md 259) |
+| `client_crl_scope`, `.none` by default, TRUST=webpki alone | `srv.client_crl_scope`, a `CrlScope`: the certificates of a client's chain that the CRLs judge |
+| `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`, as for a client |
 | `quic_version`, null by default, `TRANSPORT=quic-nonblocking` alone | `quic_original_version`, as for a client: the Version field of the client's first Initial packet |
 | `choose_version`, null by default, `TRANSPORT=quic-nonblocking` alone | none in the options' `ch_cfg`: the session's `init` points `srv.choose_version` at its own adapter, which calls this `quic.ChooseVersion` with the options' `context`. null keeps the original version |
 | `random`, null by default, `RAND=session` alone | `rand_bytes` and `rand_io`, as for a client |
 | `cpu`, null by default, a host object alone | `cpu`, as for a client |
 | `context`, null by default | none in `ch_cfg`, as for a client; `choose_version` gets it too |
 
-The options have no field for `srv.choose_alpn` yet (docs/decisions.md 255): a
-Zig server names its protocols in `alpn`. They have no field for
-`srv.client_auth` and `srv.client_anchors` either, and a session has no call
-for `ch_client_auth` (docs/decisions.md 254). So a Zig server asks its client
-for no certificate.
+A server that asks judges its client's chain at its `clock`'s answer, so
+`init` refuses one with no clock (`srv_cfg.h`). `client_auth()` reports the client it authenticated, and
+`peer_certificate(index)` the client's path.
 
 `EcdsaP256Identity` takes the chain, the leaf's point X||Y as
-`*const [64]u8` and the private scalar as `*const [32]u8`.
+`*const [64]u8` and the private scalar as `*const [32]u8`. A client's
+identity takes the same values.
 `RsaPssIdentity` takes the chain, the modulus and a `*const RsaKey`. In a
 host object the key holds its five CRT integers after its modulus and
 private exponent (`rsa_sign.h`), and a session that states its multiply
@@ -365,12 +398,16 @@ answers `error.Invalid` for a chain longer than its `Limits.chain_max`.
 and runs
 `ch_srv_check`: each provisioned key signs, and the signature verifies.
 It also refuses a `cookie_key`, `ticket_key` or `ticket_key_previous`
-that a server init call refuses. It takes no session.
+that a server init call refuses. It takes no session. `ch_srv_check`
+reads no field of a request for a client's certificate and no
+`choose_alpn`. So `check()` leaves the client anchors and the CRLs out
+of its lists, and takes a `choose_alpn` beside an `alpn` list, which
+`init` refuses.
 
 ### PEM files
 
-Three values decode the files an operator holds, through the three calls
-that `pem_files.h` declares (docs/decisions.md 131). None reads a file:
+Six values decode the files an operator holds, through the calls that
+`pem_files.h` declares (docs/decisions.md 131 and 259). None reads a file:
 the program reads it into a slice and passes the slice. `Chain.from_pem`
 and `Anchors.from_pem` return a value. Each key's `init_from_pem` fills
 the key in place. Each answers `error.Invalid` for a file that the C call
@@ -382,7 +419,8 @@ refuses.
 | `EcdsaP256Key` | `ch_p256_key_from_pem` | `private_key` and `public_key`, what `EcdsaP256Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
 | `RsaKey` | `ch_rsa_key_from_pem` | the key, which `RsaPssIdentity.private_key` points at, as bytes the API promises nothing about; `public_key()` is its modulus, which `RsaPssIdentity.public_key` takes; `init_from_pem` takes the `cpu` value and the leaf the key must match; `wipe` zeroes the key |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem` | `private_key` and `public_key`, what `MlDsa87Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
-| `Anchors` | `ch_anchors_from_pem` | `anchors`, the `TrustAnchor` values the call filled, which `Trust.web_pki.anchors` takes |
+| `Anchors` | `ch_anchors_from_pem` | `anchors`, the `TrustAnchor` values the call filled, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` take |
+| `Crls` | `ch_crls_from_pem` | `crls`, the DER slices of the X509 CRL blocks the call filled, which `ServerOptions.client_crls` takes |
 
 `Chain.from_pem` and `Anchors.from_pem` take two rooms that the program
 places and sizes: a DER room, and a slice of `[]const u8` or of
@@ -391,7 +429,9 @@ refuses a file that does not fit them. A DER room of `pem.len / 4 * 3`
 bytes holds the DER of any file. A chain holds 255 certificates at most.
 `Anchors.from_pem` takes the session type's `Limits` first and refuses a
 bundle of more than `anchors_max` roots, which that session could not
-take. Each call has the C call write its entries into an array on its
+take. `Crls.from_pem` does the same with `crls_max` CRLs. `Chain`,
+`EcdsaP256Key` and `RsaKey` exist in a TRUST=webpki client object too,
+for the client's own identity. Each call has the C call write its entries into an array on its
 own stack, because a bundle has no C cap and the API allocates nothing.
 The value's slices point into the DER room, so both rooms stay where
 `from_pem` filled them for as long as a session uses them.
@@ -620,6 +660,22 @@ while (try name.next()) |set| {
 - `Suite`: `ch_suite`'s, `cipher_suites`' and `srv.cipher_suites`' code points.
 - `State`: `start`, `connected`, `closed`, `failed`.
 - `CertType`: `x509`, `raw_public_key`.
+- `ClientAuth`: `none`, `optional`, `required`, the values of
+  `srv.client_auth`.
+- `CrlScope`: `none`, `leaf`, `chain`, the values of
+  `srv.client_crl_scope`.
+- `ClientAuthInfo`: what `client_auth()` reports, `ch_client_auth_info`:
+  `anchor_index`, the client anchor that the client's chain reached, and
+  `spki_sha256`, the SHA-256 of its leaf's SubjectPublicKeyInfo.
+- `ChooseAlpn`: `*const fn (context: ?*anyopaque, offer: AlpnOffer)
+  error{NoApplicationProtocol}!?[]const u8`, a server's choice of
+  protocol. It returns a name of the offer, or null for no protocol.
+  `error.NoApplicationProtocol` ends the handshake with
+  no_application_protocol. A name that the client did not offer fails
+  the session with internal_error (`srv_cfg.h`). It must not call a
+  function of the session.
+- `AlpnOffer`: the client's list, as `ChooseAlpn` receives it. `next()`
+  gives each name in the client's order, and null after the last.
 - `AlertDescription`: RFC 9846 §6's alert descriptions, with the RFC's
   names, which `std.crypto.tls.Alert.Description` uses too, and `_` for
   any other byte. `alert_sent`, `alert_received`, a QUIC session's
@@ -697,13 +753,14 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 
 | Zig call | C call | Errors |
 |---|---|---|
-| `Client.init(options, handshake_buf)` | the options' `ch_cfg`, built into `lists`, with `handshake_buf` as `cfg.buf`, then `ch_tcp_init` with the API's `on_ticket` when `takes_tickets` is true, and under `RAND=session` the options' `random` | Invalid |
+| `Client.init(options, handshake_buf)` | the options' `ch_cfg`, built into `lists`, with `handshake_buf` as `cfg.buf`, then `ch_tcp_init` with the API's `on_ticket` when `takes_tickets` is true, the API's `on_record_out` when the options carry an identity, and under `RAND=session` the options' `random` | Invalid |
 | `Client.record_out(output)` | `ch_tcp_out`; after a failed `record_in`, the failure's alert record, then `error.Invalid` | Invalid, Cap |
-| `Client.record_in(input)` | `ch_tcp_in`; returns the bytes consumed | Invalid, Proto, Auth, Cap |
+| `Client.record_in(input)` | `ch_tcp_in`; returns the bytes consumed. `error.Invalid` for a client with an identity, whose session stays as it was | Invalid, Proto, Auth, Cap |
+| `Client.record_in_flight(input, output)` | `ch_tcp_in`, TRUST=webpki alone: the records of the client's last flight, which C hands to `on_record_out`, go into `output`; returns `Progress{ consumed, written }` | Invalid, Proto, Auth, Cap, Io |
 | `Client.take_ticket()` | none: moves the slot out and zeroes it | none |
-| `Server.init(options, sni_buf, handshake_buf)` | the options' `ch_cfg`, built into `lists`, with `handshake_buf` as `cfg.buf`, then `ch_srv_tcp_init` with the API's `on_record_out`, and under `RAND=session` the options' `random`; `sni_buf` is `srv.sni_buf` and `srv.sni_cap` | Invalid |
+| `Server.init(options, sni_buf, handshake_buf)` | the options' `ch_cfg`, built into `lists`, with `handshake_buf` as `cfg.buf`, then `ch_srv_tcp_init` with the API's `on_record_out`, the session's adapter as `srv.choose_alpn` when the options carry a `choose_alpn`, and under `RAND=session` the options' `random`; `sni_buf` is `srv.sni_buf` and `srv.sni_cap` | Invalid |
 | `Server.record_in(input, output)` | `ch_srv_tcp_in`, whose flight goes into `output`; returns `Progress{ consumed, written }` | Proto, Auth, Cap, Io |
-| `Server.output_len()` | the bytes the last `record_in` wrote into `output`, which a failed `record_in` also sets: `Progress.written` on success | none |
+| `Server.output_len()`, and `Client.output_len()` under TRUST=webpki | the bytes the last `record_in` or `record_in_flight` wrote into `output`, which a failed call also sets: `Progress.written` on success | none |
 | `Server.sni()` | `sni_buf[0..ch_sni_len]`, null when 0 | none |
 | `state()` | `ch_tcp_state` | none |
 | `alert_sent()`, `alert_received()` | `ch_alert_sent`, `ch_alert_received` on the session's `ch_tls` (alert.h), as an `AlertDescription`; each null when 0 | none |
@@ -720,6 +777,8 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `group()`, `suite()` | `ch_group`, `ch_suite`; null while 0 | none |
 | `psk_selected()`, `server_cert_type()`, `peer_limit()`, `read_closed()` | `ch_psk_selected`, `ch_server_cert_type`, `ch_peer_limit`, `ch_read_closed` | none |
 | `reply_len()` | the bytes the last `read` wrote into `reply`, which a failed read also sets | none |
+| `peer_certificate(index)`, TRUST=webpki alone | `ch_peer_certificate`: the DER at `index` of the path the session verified, which `peer_chain` holds; null where C answers `CH_EINVAL` | none |
+| `Server.client_auth()`, TRUST=webpki alone | `ch_client_auth`, as a `ClientAuthInfo`; null where C answers `CH_EINVAL`, as for a client that presented no certificate | none |
 
 A session in an object without SUITE=aesgcm runs ChaCha20 alone, and
 `ch_suite` answers ChaCha20 for it, before the handshake too. A SUITE=aesgcm
@@ -927,16 +986,17 @@ each init zeroes it before the C init call.
 hold the C session, `quic`, the receive buffer, the storage of its lists,
 the hook, under `RAND=session` the
 source `random`, the caller's `peer_params` slice, the length of what
-arrived there, the client's ticket slot and the server's current
+arrived there, the client's ticket slot and each side's current
 `Outgoing`. colibri passes a
 `peer_params` of 1,024 bytes and a `sni_buf` of 255.
 
 | Zig call | C call | Errors |
 |---|---|---|
-| `Client.init(options, transport_params, peer_params)` | the options' `ch_cfg`, built into `lists`, then `ch_quic_init` with the API's `on_level_ready` and `on_transport_params`, the API's `on_ticket` when `takes_tickets` is true, and under `RAND=session` the options' `random` | Invalid |
-| `Server.init(options, transport_params, peer_params, sni_buf)` | the options' `ch_cfg`, built into `lists`, then `ch_srv_quic_init` with the API's `on_level_ready`, `on_transport_params`, `srv.on_crypto_out` and, when the options carry a `choose_version`, `srv.choose_version`, and under `RAND=session` the options' `random` | Invalid |
+| `Client.init(options, transport_params, peer_params)` | the options' `ch_cfg`, built into `lists`, then `ch_quic_init` with the API's `on_level_ready` and `on_transport_params`, the API's `on_ticket` when `takes_tickets` is true, the API's `on_crypto_out` when the options carry an identity, and under `RAND=session` the options' `random` | Invalid |
+| `Server.init(options, transport_params, peer_params, sni_buf)` | the options' `ch_cfg`, built into `lists`, then `ch_srv_quic_init` with the API's `on_level_ready`, `on_transport_params`, `srv.on_crypto_out`, the session's adapters as `srv.choose_version` and `srv.choose_alpn` when the options carry a `choose_version` or a `choose_alpn`, and under `RAND=session` the options' `random` | Invalid |
 | `initial_keys(dcid)` | `ch_quic_initial_keys` | Invalid |
-| `Client.crypto_in(level, bytes)` | `ch_quic_crypto_in` | Invalid (live), Proto, Auth, Cap |
+| `Client.crypto_in(level, bytes)` | `ch_quic_crypto_in`. `error.Invalid` for a client with an identity, whose session stays as it was | Invalid (live), Proto, Auth, Cap |
+| `Client.crypto_in_flight(level, bytes, outgoing)` | `ch_quic_crypto_in`, TRUST=webpki alone: the client's Certificate and CertificateVerify, which C hands to `on_crypto_out` at the Handshake level, go into `outgoing` | Invalid (live), Proto, Auth, Cap, Io |
 | `Client.crypto_out(level, out)` | `ch_quic_crypto_out` | Invalid, Cap (live) |
 | `Server.crypto_in(level, bytes, outgoing)` | `ch_srv_quic_crypto_in` | Invalid (live), Proto, Auth, Cap, Io |
 | `Client.take_ticket()`, `Server.sni()` | as in a tcp-nonblocking session | none |
@@ -951,6 +1011,7 @@ arrived there, the client's ticket slot and the server's current
 | `state()`, `alert()`, `error_code()` | `ch_quic_state`, `ch_quic_alert` as an `AlertDescription`, null when 0, `ch_quic_error_code` | none |
 | `close()` | `ch_quic_close`, then the ticket slot zeroed | none |
 | `alpn_selected()`, `group()`, `suite()`, `psk_selected()`, `server_cert_type()` | as in a tcp-nonblocking session | none |
+| `peer_certificate(index)`, `Server.client_auth()`, TRUST=webpki alone | as in a tcp-nonblocking session | none |
 | `quic.retry_tag(version, pseudo, tag)` | `ch_srv_quic_retry_tag` | Invalid |
 | `quic.token_mint(key, version, address, ids, issued_seconds, out)` | `ch_srv_quic_token_mint`, the token bound to `version`, the original version; returns the token's length | Invalid, Cap |
 | `quic.token_check(key, version, token, address, now_seconds, lifetime_seconds)` | `ch_srv_quic_token_check` under `version`; a token minted under another version is `.invalid` | Invalid |
@@ -983,6 +1044,11 @@ try server.crypto_in(.handshake, message[0..finished], &outgoing);
 // client.state() and server.state() are .connected, and the server's
 // ticket waits at the application level of outgoing.
 ```
+
+A client with an identity calls `crypto_in_flight` in place of
+`crypto_in`, at the Initial and the Handshake levels. The Finished that
+`crypto_out` then returns goes after the flight in the Handshake buffer
+of `outgoing`, in the order the server reads them.
 
 A client calls `crypto_out` at each level after `crypto_in`, because
 `ch_quic_crypto_in` refuses more bytes while a message is staged
@@ -1055,7 +1121,10 @@ each through the module alone (INV-36):
   `chapulin.testing`, against the `ch_cfg` written out field by field,
   each list's C entries and the first list over each cap, the Ticket constructors and their
   bounds, the error of every code, and every declaration the object has,
-  compiled. Under `RAND=session`, a client refused at init without a
+  compiled. `unit_mutual.zig`, which `unit.zig` names, holds the
+  `ch_cfg` of a client's identities and of a server's request for a
+  client's certificate, `AlpnOffer` and `Crls.from_pem`. Under
+  `RAND=session`, a client refused at init without a
   `random`, and one whose ClientHello random is the second fill of the
   `std.Random` it was given. For each PEM value the object has, a
   refused file is `error.Invalid`. A DER room one byte short and a slice
@@ -1125,7 +1194,18 @@ each through the module alone (INV-36):
     client's `key_update_owed` before each write of one byte. It hands
     the server the KeyUpdate record and drops the data record, which
     would end the run. Then it moves the server's read sequence number
-    past the dropped record.
+    past the dropped record;
+  - in a TRUST=webpki object, a server that requires a client's
+    certificate and a client that presents the r2 chain through
+    `record_in_flight` (`loop_record_mutual.zig`). The server reports
+    the client's anchor and key, and each side reads the other's path.
+    A client with no identity gets certificate_required. `record_in` is
+    refused to a client that presents, and an output too short for the
+    flight fails the client with internal_error;
+  - in the same object, a server whose `choose_alpn` takes h2 from the
+    client's offer, the chooser beside a list refused at `init`, a
+    chooser that refuses every offer, and a name that the client did not
+    offer.
 
   Over QUIC:
   - a handshake at each level, with `keys_ready` checked at each step;
@@ -1141,6 +1221,9 @@ each through the module alone (INV-36):
     key update in version 2;
   - that connection's ticket, which records version 2, refused in a
     version 1 connection and resumed in a version 2 one;
+  - in a TRUST=webpki object, a server that requires a client's
+    certificate and chooses h3, and a client that presents the r2 chain
+    through `crypto_in_flight` (`loop_quic_mutual.zig`);
   - under `KEYLOG=on`, `hook_context` finding the client's context.
 - `pair.zig` starts a client on each of colibri's two objects in one
   image, and computes a ticket's age through each object's call.
@@ -1159,7 +1242,7 @@ machine it is the one build that needs the evex512 feature above, and
 `inv36-zig-x86-64-host-drops-evex512`, which takes the feature off,
 fails it.
 
-Seventeen mutants in `test/violations/` break the API, the module, the
+Thirty mutants in `test/violations/` break the API, the module, the
 public headers or the reverse check in `matches.zig`, and the script
 catches each. INV-36 names them. The script also catches
 `inv38-zig-writable-len-in-place-counts-key-update`, which makes
