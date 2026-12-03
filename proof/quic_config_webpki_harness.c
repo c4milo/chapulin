@@ -38,7 +38,7 @@
 // cpu_cfg.h leaves undefined, and without CH_CPU_CONSTANT_TIME_AES only
 // for a list that names no AES-GCM suite (docs/decisions.md 81 and 89).
 //
-// Three callees are contract stubs, each proven by its own harness.
+// Four callees are contract stubs, each proven by its own harness.
 // webpki_hostname_ok asserts it may read the name and answers 1 only for
 // 1 to CH_HOSTNAME_MAX bytes (webpki_name). webpki_resumption_ok asserts
 // the rules webpki_ticket.h requires before it runs, the hostname, anchor
@@ -51,6 +51,9 @@
 // names and answers 0 or 1 (ct). The real ct_memeq, compared byte by
 // byte across every pair of eight 32-byte names, took the formula from
 // 2 s and 72 MB to 141 s and 2.7 GB and reached no further code.
+// hca_config_ok, the rule of the client's own certificate slots
+// (docs/decisions.md 257), asserts it may read the configuration and
+// answers 0 or 1 (hca).
 #include "harness.h"
 
 #include <string.h>
@@ -99,6 +102,11 @@ int webpki_hostname_ok(const uint8_t *host, size_t host_len) {
     int ok = nondet_u8() & 1;
     __CPROVER_assume(!ok || (host_len >= 1 && host_len <= CH_HOSTNAME_MAX));
     return ok;
+}
+
+int hca_config_ok(const ch_cfg *c) {
+    __CPROVER_assert(__CPROVER_r_ok(c, sizeof *c), "hca_config_ok: the configuration is readable");
+    return nondet_u8() & 1;
 }
 
 int webpki_resumption_ok(const ch_cfg *c) {

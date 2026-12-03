@@ -6629,10 +6629,10 @@ else
 	$(call REQUIRE_MATHLIB,diff-webpki)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
 	./bin/diff_webpki
 ifneq ($(HOST_TARGET),)
-	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
+	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
 	./bin/diff_webpki_aes
 else
 	@echo "SKIP diff-webpki's SUITE=aesgcm binary: $(CC) fails the host test"
