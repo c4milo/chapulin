@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bio_file.c
+catches: test/openssl-api-check.sh
+reason: A read that the system refuses reads as the file's end, so a program
+  learns of no error.
+
+--- old
+    if (n == 0 && ferror(file)) {
+--- new
+    if (0) {

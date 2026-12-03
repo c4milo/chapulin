@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A second blank line in a block is taken, where OpenSSL's read of the
+  block ends there and fails.
+
+--- old
+    if (body->header_done) {
+        ERRQ_PUT
+--- new
+    if (0) {
+        ERRQ_PUT

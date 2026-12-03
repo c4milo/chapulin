@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: A read with x leaves *x as it was, so a program that reads into x keeps
+  the certificate of the read before.
+
+--- old
+    if (read != NULL && x != NULL) {
+--- new
+    if (read != NULL && x == NULL) {

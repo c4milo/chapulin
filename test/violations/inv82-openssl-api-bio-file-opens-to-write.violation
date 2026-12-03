@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/bio_file.c
+catches: test/openssl-api-check.sh
+reason: A file BIO takes a mode that writes, which the layer's BIO cannot do.
+
+--- old
+    if ((mode & ~(long)BIO_CLOSE) != BIO_FP_READ) {
+--- new
+    if (0) {

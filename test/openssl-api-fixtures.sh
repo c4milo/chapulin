@@ -11,7 +11,8 @@
 # under a password, with `crls` the six crl_ files alone, with `text` the
 # six text_ files alone, with `dh` the four dh_ files alone, with
 # `extensions` the nine ext_ files alone, with `renewed` the four
-# renewed_ files alone, and with `store` the thirteen store_ files alone.
+# renewed_ files alone, with `store` the thirteen store_ files alone,
+# and with `pem` the two pem_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -95,6 +96,11 @@
 #   dh_x942_params.pem the X9.42 parameters of RFC 5114's group of 2048
 #                   bits with a subgroup of 224, whose label the layer
 #                   does not read
+#   pem_trusted_root.pem root.pem as a TRUSTED CERTIFICATE block, which
+#                   holds trust settings after the certificate
+#   pem_mixed.pem   a line of text, key.pem in its older form under a
+#                   password, whose block has header lines, then root.pem
+#                   and chain.pem
 #   ext_key.pem     the key of the seven ext_ certificates, each of which
 #                   signs itself
 #   ext_chain.pem   a subjectAltName of five names of four kinds,
@@ -446,6 +452,17 @@ make_dh() {
     rm -f dh_second.pem
 }
 
+# The files test/openssl_api_pem_tests.h reads. make_pem reads root.pem,
+# chain.pem and key.pem, so the full run calls it after they are written.
+make_pem() {
+    "$OPENSSL" x509 -in root.pem -trustout -addtrust serverAuth -out pem_trusted_root.pem
+    {
+        echo "A key under a password, then two certificates"
+        "$OPENSSL" ec -in key.pem -aes256 -passout pass:pem
+        cat root.pem chain.pem
+    } > pem_mixed.pem
+}
+
 # The certificates test/openssl_api_extension_tests.h prints the
 # extensions of. Each signs itself: a server loads it as its own. Each
 # argument after the file is one -addext, and a value of DER: writes its
@@ -563,6 +580,10 @@ if [ "${1:-}" = extensions ]; then
     make_extensions
     exit 0
 fi
+if [ "${1:-}" = pem ]; then
+    make_pem
+    exit 0
+fi
 make_root root "OpenSSL API test root"
 make_root other_root "OpenSSL API other root"
 "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out key.pem
@@ -577,6 +598,7 @@ make_refused
 make_crls
 make_text
 make_dh
+make_pem
 make_extensions
 make_renewed
 make_store

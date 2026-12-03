@@ -54,6 +54,7 @@ BIO_read
 BIO_read_ex
 BIO_s_accept
 BIO_s_bio
+BIO_s_file
 BIO_s_mem
 BIO_s_socket
 BIO_set_data
@@ -149,6 +150,8 @@ OpenSSL_version
 OpenSSL_version_num
 PEM_read_DHparams
 PEM_read_bio_DHparams
+PEM_read_bio_X509
+PEM_read_bio_X509_AUX
 RAND_bytes
 RAND_poll
 RAND_priv_bytes

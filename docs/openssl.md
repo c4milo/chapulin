@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 326 and 333 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 329 and 336 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -118,11 +118,12 @@ header states its calls' contracts. By group:
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
+| A certificate from PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
-| BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
+| BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_file`, `BIO_read_filename`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
 | Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `CRYPTO_memcmp`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
@@ -200,6 +201,9 @@ an error that names the setting.
 | `X509V3_EXT_print` of a directoryName, an otherName or a registeredID, or of a purpose the layer has no name for | Writes them | Returns 0 with `ERR_R_UNSUPPORTED` queued, and writes nothing |
 | `X509V3_EXT_print` of a value that is not DER, such as a keyUsage whose last bit is 0 | Writes what it reads | Returns 0 with `ERR_R_UNSUPPORTED` queued. chapulin's readers take DER alone. |
 | A certificate whose list of extensions is not DER | Reads it | The layer holds no such certificate: loading one as a server's own fails |
+| A PEM block with header lines, such as a key's under a password | Decrypts it with the password callback | Refuses it with `ERR_R_UNSUPPORTED`. The layer reads no block under a password ("PEM text" below). |
+| White space inside a line of base64 | Skips it | Refuses the block with `PEM_R_BAD_BASE64_DECODE`. chapulin's `ch_base64_decode` takes no white space. |
+| `PEM_read_bio_X509_AUX` of a `TRUSTED CERTIFICATE` block | Reads the certificate and its trust settings | Refuses it with `ERR_R_UNSUPPORTED`. The layer keeps no trust settings. |
 | `PEM_read_bio_DHparams` and `PEM_read_DHparams` | Read a `DH PARAMETERS` or an `X9.42 DH PARAMETERS` block, and decode its numbers | Read a `DH PARAMETERS` block alone and keep nothing of it ("DH parameters" below) |
 | `DH_check` | Tests the parameters | Returns 0: the layer calls no parameters good |
 | `SSL_CTX_set1_groups_list` on a server | Since 3.5, the list's order is the server's preference, and `*`, `-`, `/` and `DEFAULT` mark key shares, removals, tuples and the default list | The list makes the server's set smaller and orders nothing ("Groups" below). The marks are refused. |
@@ -392,6 +396,9 @@ chapulin does no input or output. Every byte enters or leaves the layer through 
 - `SSL_set_fd` makes a socket BIO over the program's descriptor. It reads with `read` and writes
   with `write`, as OpenSSL's does.
 - `BIO_s_mem` and `BIO_new_bio_pair` hold bytes in memory, for a program that moves them itself.
+- `BIO_s_file` with `BIO_read_filename` opens a file to read, as curl reads a bundle of
+  certificates. The layer's file BIO reads alone, so `BIO_C_SET_FILENAME` refuses a mode that
+  writes.
 - `BIO_meth_new` makes a kind of the program's own, which is how a program puts its event loop
   under an `SSL`.
 - `BIO_new_accept`, `BIO_lookup_ex`, `BIO_socket` and `BIO_connect` open sockets for a program
@@ -829,6 +836,29 @@ takes (decision 261).
   ML-KEM-1024 have no NID, so each reads as its code point beside `TLSEXT_nid_unknown`, as in
   OpenSSL. curl prints the group's name with `OBJ_nid2sn`.
 
+## PEM text
+
+The PEM reads, of DH parameters and of a certificate, read one block a call from a BIO or from a
+file the program opened (RFC 7468). `openssl/pem_text.c` reads the text by the line rules of
+OpenSSL 3's `PEM_read_bio_ex`, so the layer takes no text that OpenSSL refuses.
+
+- **The block a read takes.** A read takes text up to the end line of the first block whose
+  label it reads. It reads each block before that one whole, decodes its base64 and drops it,
+  and fails where one does not decode, as OpenSSL does. It stops after the end line, so the
+  next read of the same BIO finds the next block. curl reads a bundle of certificates this way.
+- **The lines.** A line is read in pieces of 254 bytes, as OpenSSL's `BIO_gets` reads it, and
+  each piece loses the bytes at its end that compare at most `' '`. A byte order mark before
+  the first begin line is dropped. A blank line ends a header, and a second one ends the read.
+  After a header, each data line holds 64 characters but the last.
+- **What the layer refuses where OpenSSL reads on.** A block with header lines, such as a key's
+  under a password. White space inside a line of base64, because chapulin's `ch_base64_decode`
+  takes none. A read takes 16 MiB of text at most.
+- **`PEM_read_bio_X509`** takes a block of the label `CERTIFICATE` or `X509 CERTIFICATE`, and
+  `PEM_read_bio_X509_AUX` a `TRUSTED CERTIFICATE` block too, which it refuses: the layer keeps no
+  trust settings. chapulin's readers then read the block's bytes as one certificate, as they read
+  a peer's ("The peer's certificate" above). Where `x` is not NULL, the call frees `*x` and
+  writes the new object there.
+
 ## DH parameters
 
 A server of TLS 1.2 or older runs the DHE key exchange over parameters that the program sets.
@@ -836,14 +866,10 @@ TLS 1.3 negotiates a named group and reads no parameters (RFC 9846 §4.2.7), in 
 and chapulin speaks TLS 1.3 alone. So the layer takes the parameters and keeps nothing of them,
 by Camilo's ruling of 2026-12-02.
 
-- **`PEM_read_bio_DHparams` and `PEM_read_DHparams`** read up to the end line of the first
-  `DH PARAMETERS` block, and give a `DH` object that keeps nothing of it. Text before the block
-  and blocks of other labels are read and dropped. Each read stops after the block's end line,
-  so a second read finds the next block. The block must be base64 with no header line, in
-  lines of 80 bytes or fewer and 4,096 characters in all, and its bytes must be one DER
-  SEQUENCE. chapulin's `ch_base64_decode` and `ch_x509_sequence_open` check the last two. The
-  reads take no INTEGER out of the SEQUENCE, because no call uses one. A read takes at most
-  1 MiB of text before the block's end.
+- **`PEM_read_bio_DHparams` and `PEM_read_DHparams`** read the first `DH PARAMETERS` block
+  by the rules of "PEM text" below, and give a `DH` object that keeps nothing of it. The
+  block's bytes must be one DER SEQUENCE, which chapulin's `ch_x509_sequence_open` checks. The
+  reads take no INTEGER out of the SEQUENCE, because no call uses one.
 - **`SSL_CTX_set_tmp_dh`** returns 1 and changes no connection.
 - **`DH_check`** returns 0 with an error queued and writes no bit to its codes. The layer calls
   no parameters good, because no handshake tests them.

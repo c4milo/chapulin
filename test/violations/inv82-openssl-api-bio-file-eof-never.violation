@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bio_file.c
+catches: test/openssl-api-check.sh
+reason: BIO_eof answers 0 at a file's end, so a program that reads blocks until
+  the end reads on.
+
+--- old
+        return b->ptr != NULL && feof((FILE *)b->ptr);
+--- new
+        return 0;

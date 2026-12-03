@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: PEM_read_bio_X509 takes a TRUSTED CERTIFICATE block too, and fails on
+  it with another reason than OpenSSL, which passes the block.
+
+--- old
+    return read_certificate(out, certificate_label, "Expecting: " PEM_STRING_X509, x);
+--- new
+    return read_certificate(out, trusted_certificate_label, "Expecting: " PEM_STRING_X509, x);

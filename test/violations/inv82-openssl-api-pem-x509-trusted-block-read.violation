@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: The AUX read takes a TRUSTED CERTIFICATE block as a certificate and drops
+  its trust settings, where the layer keeps none to honor.
+
+--- old
+    if (strcmp(block.label, PEM_STRING_X509_TRUSTED) == 0) {
+--- new
+    if (0) {

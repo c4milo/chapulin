@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A block whose end line names another label than its begin line is
+  taken, where OpenSSL refuses it with PEM_R_BAD_END_LINE.
+
+--- old
+        memcmp(p->bytes + TEXT_LEN(END_PREFIX), label, label_len) != 0 ||
+
+--- new
+

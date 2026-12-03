@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A read takes a byte past PEM_TEXT_LEN_MAX, so the bound on a text with
+  no end line is not the one pem_text.h names.
+
+--- old
+    while (p->len < PEM_PIECE_LEN_MAX && text->taken < PEM_TEXT_LEN_MAX) {
+--- new
+    while (p->len < PEM_PIECE_LEN_MAX && text->taken < PEM_TEXT_LEN_MAX + 1) {

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/bio_file.c
+catches: test/openssl-api-check.sh
+reason: A file BIO keeps no BIO_CLOSE, so BIO_free leaves the file open.
+
+--- old
+    b->shutdown = (int)(mode & BIO_CLOSE);
+--- new
+    b->shutdown = 0;
