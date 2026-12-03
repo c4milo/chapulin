@@ -1,5 +1,5 @@
 invariant: INV-80
-file: openssl/server_identity.c
+file: openssl/own_identity.c
 catches: test/openssl-api-check.sh
 reason: SSL_get_certificate gives a certificate where the context holds two.
   chapulin does not report which one a handshake signed with, so a

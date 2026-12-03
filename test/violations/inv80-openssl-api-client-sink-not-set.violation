@@ -1,0 +1,14 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client that holds an identity names no sink for its last
+  flight, so chapulin refuses the configuration and every client with a
+  certificate fails before it sends a byte.
+
+--- old
+        cfg->on_record_out = queue_record;
+    }
+    return 1;
+--- new
+    }
+    return 1;

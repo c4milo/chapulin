@@ -335,20 +335,26 @@ X509 *SSL_get1_peer_certificate(const SSL *s);
 #define SSL_get_peer_certificate SSL_get1_peer_certificate
 
 // The connection's own certificate: the first certificate of the chain
-// that the context loaded with its key (SSL_CTX_use_certificate_chain_file
-// and SSL_CTX_use_PrivateKey_file, ssl_ctx.h). It belongs to the context:
-// take a reference with X509_up_ref to keep it. Returns NULL for a
-// context that holds no such chain. It also returns NULL for a context
-// that holds chains of two kinds of key or of three, because chapulin
-// does not report which one a handshake signed with (docs/openssl.md,
-// "A certificate's serial number and a server's own certificate").
+// of the connection's identity. That is the chain that the context
+// loaded with its key (SSL_CTX_use_certificate_chain_file and
+// SSL_CTX_use_PrivateKey_file, ssl_ctx.h), or the identity that
+// SSL_use_PrivateKey_file made for the connection. It belongs to the
+// identity: take a reference with X509_up_ref to keep it. Returns NULL
+// for an identity that holds no such chain. It also returns NULL for a
+// context that holds chains of two kinds of key or of three, because
+// chapulin does not report which one a handshake signed with
+// (docs/openssl.md, "A certificate's serial number and a server's own
+// certificate").
 X509 *SSL_get_certificate(const SSL *ssl);
-// An identity belongs to a context, and one connection takes no key of
-// its own.
-//  - SSL_use_PrivateKey_file returns 0 with an error queued. Load the
-//    key with SSL_CTX_use_PrivateKey_file before SSL_new.
-//  - SSL_check_private_key answers for the connection's context, as
-//    SSL_CTX_check_private_key does.
+// A key for one connection, as libpq loads a client's key
+// (docs/openssl.md, "A client that presents a certificate").
+//  - SSL_use_PrivateKey_file gives the connection an identity of its
+//    own: a copy of the chain that the context loaded with no key, and
+//    the key of file. It returns 0 with an error queued for a context
+//    that holds no such chain, for a handshake that has started, and for
+//    a key that is not the chain's, and the connection stays as it was.
+//  - SSL_check_private_key answers for the connection's own identity,
+//    or else for its context, as SSL_CTX_check_private_key does.
 int SSL_use_PrivateKey_file(SSL *ssl, const char *file, int type);
 int SSL_check_private_key(const SSL *ctx);
 

@@ -14,7 +14,7 @@
 #include "chapulin_object.h"
 #include "cipher_suites.h"
 #include "group_list.h"
-#include "server_identity.h"
+#include "own_identity.h"
 #include "trust_roots.h"
 #include "x509_object.h"
 
@@ -112,7 +112,7 @@ struct ssl_ctx_st {
     // The names SSL_CTX_set_client_CA_list gave, which the context frees
     // and no call reads (openssl/ssl_ctx.h), or NULL.
     STACK_OF(X509_NAME) * client_ca_names;
-    server_identity identity;
+    own_identity identity;
     // A server's two keys (srv_cfg.h), drawn when the context is made.
     // Each lives as long as the context, so a ticket resumes on any
     // connection of the context and on none of another.
@@ -154,6 +154,9 @@ struct ssl_st {
     char server_name[TLSEXT_MAXLEN_host_name + 1];
 
     long verify_result;
+    // The identity SSL_use_PrivateKey_file made for this connection, or
+    // NULL: the connection presents its context's (ssl_identity.c).
+    own_identity *identity;
     CRYPTO_EX_DATA ex_data; // a program's own pointers (openssl/crypto.h)
     int shutdown;           // SSL_SENT_SHUTDOWN and SSL_RECEIVED_SHUTDOWN
     int want;               // SSL_NOTHING, SSL_READING or SSL_WRITING

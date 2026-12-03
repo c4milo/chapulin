@@ -2373,10 +2373,10 @@ Resumption has three rules, and INV-84 holds them.
   server under `CH_CLIENT_AUTH_OPTIONAL` still resumes a ticket of a session
   whose client showed no certificate.
 
-Three parts of decision 254 are not built. This tree's client presents no
-certificate: it ends a handshake that asks with `handshake_failure`. A server
-in an object without `TRUST=webpki` cannot ask. And no server asks after the
-handshake (RFC 9846 §4.6.2).
+Two parts of decision 254 are not built. A server in an object without
+`TRUST=webpki` cannot ask, and no server asks after the handshake (RFC 9846
+§4.6.2). A `TRUST=webpki` client presents a chain
+([webpki.md](webpki.md), "A client's own certificate").
 
 ## The state machine
 

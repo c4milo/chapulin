@@ -3208,26 +3208,28 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/objects.c openssl/stack.c openssl/x509_alt_names.c openssl/x509_extensions.c \
                     openssl/x509_extension_text.c openssl/x509_name.c \
                     openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
-                    openssl/server_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
-                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_info.c openssl/ssl_object.c \
+                    openssl/own_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
+                    openssl/ssl_failure.c openssl/ssl_handshake.c openssl/ssl_identity.c openssl/ssl_info.c openssl/ssl_object.c \
                     openssl/ssl_peer.c openssl/x509_store.c \
                     openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
                     openssl/ssl_verify.c openssl/ssl_write.c openssl/trust_roots.c openssl/x509_object.c
 OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
 OPENSSL_API_TEST_C := test/openssl_api_test.c
-# A program of the tests that test/openssl-api.sh builds against the
-# layer and runs against OpenSSL's s_client: the lints read it with the
-# tests, and no make rule links it.
-OPENSSL_API_PROGRAM_C := test/openssl_api_client_auth_server.c
+# The programs of the tests that test/openssl-api.sh builds against the
+# layer and runs against OpenSSL's s_client and s_server: the lints read
+# them with the tests, and no make rule links them.
+OPENSSL_API_PROGRAM_C := test/openssl_api_client_auth_server.c \
+                         test/openssl_api_client_certificate_client.c
 # A file openssl-api-check compiles five ways, for the marks of OpenSSL's
 # deprecated declarations. clang-format and cppcheck read it with the
-# program above. clang-tidy does not, because at the line's own level the
+# programs above. clang-tidy does not, because at the line's own level the
 # compiler warns of the call the file makes, as the check requires.
 OPENSSL_API_DEPRECATED_C := test/openssl_api_deprecated.c
 OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_alt_names_tests.h \
                      test/openssl_api_basics_tests.h test/openssl_api_client_auth_tests.h \
+                     test/openssl_api_client_certificate_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_crl_tests.h \
                      test/openssl_api_dh_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \

@@ -20999,6 +20999,25 @@ does nothing more.
       `SSL_VERIFY_POST_HANDSHAKE` is refused, because chapulin's server asks inside the
       handshake alone. A client of the layer presents no certificate until the core's
       client half is built.
+    - **A client that presents a certificate (2026-12-03).** The core's client presents a
+      chain (entry 254), so the layer gives a client the identities that a server's context
+      holds, through the same loaders. The core's design decides the layer's, and OpenSSL's
+      calls are the surface over it.
+      - *The slots.* A context's ECDSA P-256 and RSA identities fill the client's two slots,
+        and `on_record_out` queues each record of the last flight on the connection's
+        output. That output holds the flight of the context's longest chain. An ML-DSA-87
+        identity on a client fails `SSL_connect` before a byte is sent, with
+        `SSL_R_INVALID_CONFIG`, because the core's client has no such slot. An empty
+        Certificate would answer where OpenSSL presents the chain.
+      - *A key for one connection.* libpq loads its chain into the context and its key into
+        the connection. `SSL_use_PrivateKey_file` now takes that key, and the refusal under
+        "The calls PostgreSQL makes" ends. The connection copies the chain that waits for its
+        key in the context, and holds an identity of its own. The context does not change, so
+        the rule that a context which made an `SSL` takes no change still holds. The other
+        way was a copy of every identity in each connection, as OpenSSL keeps one. It costs
+        each connection the context's chains, and libpq calls this one loader alone.
+      `SSL_CTX_set_client_cert_cb` is not declared, because the core's client holds its
+      identities before the handshake starts.
     - **A serial number and a server's own certificate (2026-12-02).** PostgreSQL's server
       reports a client's serial number in decimal, and hashes its own certificate for a
       channel binding. `X509_get_serialNumber` gives the number as OpenSSL holds one, from

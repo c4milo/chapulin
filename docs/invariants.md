@@ -5400,6 +5400,9 @@ last `ROLE=server` stub, as the entry said it would.
     second handshake on an `SSL` that failed;
   - a root or an identity loaded into a context that already made an
     `SSL`, and a key that is not the certificate's;
+  - an ML-DSA-87 identity on a client, which chapulin's client cannot
+    present, and a key for one connection with no chain in the context
+    that waits for it, or after the handshake started;
   - a host name, an ALPN list, a suite list or a group list given to an
     `SSL` whose handshake already started, and a group list on a client;
   - a digest or an HMAC under MD5, SHA-1 or SHA-224, which chapulin
@@ -5421,7 +5424,9 @@ last `ROLE=server` stub, as the entry said it would.
   for a certificate in every handshake that no ticket resumed, and
   `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` refuses a client that presents none.
   A certificate that a client presents is verified under both modes,
-  and a server's callback can only refuse, as a client's.
+  and a server's callback can only refuse, as a client's. A client of
+  the layer presents the ECDSA P-256 or the RSA identity of its
+  connection, or else of its context, to a server that asks.
 
   A connection reports its own state the same way. A client's
   `SSL_get_verify_result` is a failure until its handshake has verified
@@ -5452,7 +5457,9 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl/ssl_config.c` run before the session's init call, and each
   refusal goes through `failure_refuse`, which queues the error and marks
   the `SSL` failed. `fill_client_auth` there gives chapulin's server the
-  mode and the context's roots. `verify_accepts` in
+  mode and the context's roots, and `fill_own_certificate` gives
+  chapulin's client the identity that `ssl_identity` in
+  `openssl/ssl_identity.c` names. `verify_accepts` in
   `openssl/ssl_verify.c` runs when a handshake that verified a peer
   completes: where the callback answers 0, it fails chapulin's
   session with `ch_fail_out` and marks the `SSL` failed. `ssl_read.c`, `ssl_write.c` and
@@ -5477,7 +5484,8 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_verify_tests.h` the cases of the verify mode and the
   verify callback, `test/openssl_api_client_auth_tests.h` those of a
   server that asks its client for a certificate,
-  `test/openssl_api_serial_tests.h` those of a serial number and of a
+  `test/openssl_api_client_certificate_tests.h` those of a client that
+  presents one, `test/openssl_api_serial_tests.h` those of a serial number and of a
   connection's own certificate,
   `test/openssl_api_program_tests.h` those of the context's store, the
   info callback and the other calls PostgreSQL makes beside a handshake,
@@ -5502,8 +5510,9 @@ last `ROLE=server` stub, as the entry said it would.
   `make check-slow` runs `test/openssl-api.sh`, which holds the layer's
   headers to OpenSSL's and its demo programs to OpenSSL's and Go's
   peers, a server of the layer that asks for a certificate to
-  `openssl s_client` with one and without one, and the serial numbers
-  and names that server prints to what the `openssl` binary prints.
+  `openssl s_client` with one and without one, a client of the layer
+  that presents one to `openssl s_server`, and the serial numbers and
+  names that server prints to what the `openssl` binary prints.
   `make san-check` runs
   `san-openssl-api`, the same test under
   the address and undefined-behavior sanitizers. No Semgrep rule reads
@@ -5512,13 +5521,16 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 169 files
+  program's bytes. Each of the 175 files
   `test/violations/inv80-openssl-api-*` is one such change:
   `inv80-openssl-api-verify-callback-not-called`,
   `inv80-openssl-api-verify-callback-refusal-read-as-yes`,
   `inv80-openssl-api-verify-refusal-leaves-the-session-connected`,
   `inv80-openssl-api-server-verify-peer-asks-nothing`,
   `inv80-openssl-api-fail-if-no-peer-cert-not-required`,
+  `inv80-openssl-api-client-identity-not-given`,
+  `inv80-openssl-api-client-mldsa-identity-taken`,
+  `inv80-openssl-api-connection-identity-ignored`,
   `inv80-openssl-api-serial-number-sign-lost`,
   `inv80-openssl-api-own-certificate-of-two-identities`,
   `inv80-openssl-api-store-flag-refusal-not-remembered`,
@@ -5536,7 +5548,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv80-openssl-api-ceiling-under-tls13-accepted`,
   `inv80-openssl-api-cut-input-reads-as-close` and
   `inv80-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 168.
+  `test/openssl-api-check.sh` catches 174.
   `inv80-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

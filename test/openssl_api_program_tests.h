@@ -187,7 +187,9 @@ static void test_password_callback(void) {
     SSL_CTX_free(ctx);
 }
 
-// One connection takes no key of its own, and answers for its context's.
+// A connection answers for its context's key. One whose context holds
+// no chain takes no key of its own (openssl_api_client_certificate_tests.h
+// has the connection that does).
 static void test_connection_key(void) {
     SSL_CTX *with = new_server_ctx("chain.pem", "key.pem");
     SSL_CTX *without = SSL_CTX_new(TLS_server_method());
@@ -200,7 +202,7 @@ static void test_connection_key(void) {
     CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_NO_CERTIFICATE_ASSIGNED);
     ERR_clear_error();
     CHECK(SSL_use_PrivateKey_file(bare, fixture("key.pem"), SSL_FILETYPE_PEM) == 0);
-    CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_UNSUPPORTED);
+    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_NO_CERTIFICATE_ASSIGNED);
     ERR_clear_error();
     CHECK(SSL_check_private_key(bare) == 0);
     ERR_clear_error();

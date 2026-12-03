@@ -54,6 +54,16 @@ int config_start(SSL *s);
 // set.
 int handshake_run(SSL *s);
 
+// The identity s presents (ssl_identity.c): the one SSL_use_PrivateKey_file
+// made for s, or else its context's.
+const own_identity *ssl_identity(const SSL *s);
+// Wipes and frees the identity SSL_use_PrivateKey_file made for s, where
+// it made one (ssl_identity.c).
+void ssl_identity_free(SSL *s);
+// 1 for SSL_FILETYPE_PEM. 0 with an error queued for any other type: the
+// layer reads PEM files alone (ssl_ctx.c).
+int ssl_filetype_is_pem(int type);
+
 // Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
 void session_on_ticket(void *io, const ch_ticket *ticket);
 

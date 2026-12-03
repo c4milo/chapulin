@@ -32,6 +32,13 @@
 #      list names with certificate_revoked, and takes one it does not
 #      name. Under a list of another CA it refuses s_client with
 #      certificate_unknown (docs/decisions.md 259).
+#   8. A client's certificate.
+#      test/openssl_api_client_certificate_client.c, a client of the
+#      layer, presents its ECDSA P-256 and its RSA certificates to
+#      OpenSSL's s_server, which requires one. It loads the key into its
+#      context as curl does, or into the connection as libpq does. With
+#      no key it presents none, and s_server refuses it
+#      (docs/decisions.md 254).
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -167,6 +174,10 @@ build_line() {
     ${CC:-cc} -O2 -Wall -Wextra -Werror -DCH_OPENSSL_API="$line" -Iopenssl/include \
         -o "$out/client-auth-server" test/openssl_api_client_auth_server.c "$library" ||
         fail "test/openssl_api_client_auth_server.c does not build against the layer at API $line"
+    ${CC:-cc} -O2 -Wall -Wextra -Werror -DCH_OPENSSL_API="$line" -Iopenssl/include \
+        -o "$out/client-certificate-client" test/openssl_api_client_certificate_client.c \
+        "$library" ||
+        fail "test/openssl_api_client_certificate_client.c does not build against the layer at API $line"
 }
 
 # A demo client fetches a page from OpenSSL's s_server, which closes with
@@ -434,6 +445,54 @@ revocation_against_server() {
 
 # sslecho's client verifies its server by IP address. chapulin verifies a
 # DNS name alone, so the layer refuses before the client sends a byte.
+# Starts OpenSSL's s_server for one client after the one that
+# wait_for_port makes. It requires a certificate under the fixture $1,
+# and serves its page with the client's certificate in it. Its port goes
+# to S_SERVER_PORT, and its lines to $2.
+start_requiring_s_server() {
+    S_SERVER_PORT=$(free_port)
+    "$OPENSSL" s_server -accept "$S_SERVER_PORT" -cert "$FIXTURES/chain.pem" \
+        -key "$FIXTURES/key.pem" -tls1_3 -www -naccept 2 -Verify 2 -verify_return_error \
+        -CAfile "$FIXTURES/$1" > "$2" 2>&1 &
+    PIDS="$PIDS $!"
+    wait_for_port "$S_SERVER_PORT"
+}
+
+# The client of API $1 presents the chain $3 and the key $4 under the
+# roots $2, its key loaded in the place $5. s_server must verify the
+# certificate of the common name $6.
+present_to_openssl() {
+    local line=$1 out=$DIR/present$1-$5-$3
+    start_requiring_s_server "$2" "$out.server"
+    "$DIR/api$line/client-certificate-client" "$S_SERVER_PORT" "$FIXTURES/root.pem" \
+        "$FIXTURES/$3" "$FIXTURES/$4" "$5" > "$out.out" 2> "$out.err" ||
+        fail "API $line: the client with $3 in the place $5 failed: $(cat "$out.err")"
+    grep -q "Verify return code: 0 (ok)" "$out.out" ||
+        fail "API $line: s_server did not verify the client with $3 in the place $5"
+    sed -n '/^Client certificate$/,$p' "$out.out" | grep -q "Subject: .*CN *= *$6\$" ||
+        fail "API $line: s_server read no certificate of $6 from the client in the place $5"
+}
+
+# A client of the layer presents its certificate to s_server, and with
+# no key it presents none, which s_server refuses.
+client_certificate_against_openssl() {
+    local line=$1 out=$DIR/present$1-none
+    present_to_openssl "$line" client_root.pem client_chain.pem client_key.pem context "test client"
+    present_to_openssl "$line" client_root.pem client_chain.pem client_key.pem connection \
+        "test client"
+    present_to_openssl "$line" client_rsa_root.pem client_rsa_chain.pem client_rsa_key.pem \
+        context "rsa client"
+    start_requiring_s_server client_root.pem "$out.server"
+    if "$DIR/api$line/client-certificate-client" "$S_SERVER_PORT" "$FIXTURES/root.pem" \
+        "$FIXTURES/client_chain.pem" "$FIXTURES/client_key.pem" chain > "$out.out" 2> "$out.err"; then
+        fail "API $line: s_server took the client that presented no certificate"
+    fi
+    sleep 0.5
+    grep -q "peer did not return a certificate" "$out.server" ||
+        fail "API $line: s_server did not refuse the client with no certificate: $(tail -3 "$out.server")"
+    echo "ok   API $line: openssl s_server verifies the ECDSA and RSA certificates of the layer's client"
+}
+
 ip_address_refused() {
     local line=$1 work=$DIR/work$1 out=$DIR/refused$1
     (cd "$work" && exec "$DIR/api$line/sslecho-main" s) > "$work/sslecho2.log" 2>&1 &
@@ -465,6 +524,7 @@ for line in 3 4; do
     server_demos_against_openssl "$line"
     ip_address_refused "$line"
     client_certificates_against_server "$line"
+    client_certificate_against_openssl "$line"
     revocation_against_server "$line"
     names_against_openssl "$line"
 done

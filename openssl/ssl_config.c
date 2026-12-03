@@ -16,10 +16,11 @@
 #include "host_system.h"
 #include "ssl_settings.h"
 
-// A server's records, as chapulin pushes them: cfg.srv.on_record_out.
-// The SSL's output holds a whole flight (ssl_object.c), so a record that
-// does not fit is the layer's own failure, and chapulin then fails the
-// handshake with internal_error.
+// The records chapulin pushes: a server's first flight, through
+// cfg.srv.on_record_out, and the flight of a client that presents a
+// certificate, through cfg.on_record_out. The SSL's output holds a whole
+// flight (ssl_object.c), so a record that does not fit is the layer's own
+// failure, and chapulin then fails the handshake with internal_error.
 static int queue_record(void *io, const uint8_t *p, size_t n) {
     return transport_queue(io, p, n) ? 0 : -1;
 }
@@ -105,6 +106,25 @@ static int client_keeps_tickets(const SSL *s) {
            (s->options & SSL_OP_NO_TICKET) == 0;
 }
 
+// The certificate a client presents when its server asks: the ECDSA
+// P-256 and the RSA-PSS identities of the SSL or its context. chapulin's
+// client presents no ML-DSA-87 chain (docs/decisions.md 254), and a
+// client that holds one would send an empty Certificate where OpenSSL
+// sends that chain, so the layer refuses it. Returns 1, or 0 after a
+// refusal.
+static int fill_own_certificate(SSL *s, ch_cfg *cfg) {
+    const own_identity *identity = ssl_identity(s);
+    if (own_identity_has_mldsa(identity)) {
+        return failure_refuse(s, SSL_R_INVALID_CONFIG,
+                              "an ML-DSA-87 certificate on a client: chapulin's client presents "
+                              "an ECDSA P-256 or an RSA-PSS one");
+    }
+    if (own_identity_fill_client(identity, cfg)) {
+        cfg->on_record_out = queue_record;
+    }
+    return 1;
+}
+
 static int start_client(SSL *s) {
     const char *name = NULL;
     if (!client_settings_ok(s)) {
@@ -125,6 +145,9 @@ static int start_client(SSL *s) {
     cfg->on_ticket = client_keeps_tickets(s) ? session_on_ticket : NULL;
     cfg->peer_chain = s->peer_room;
     cfg->peer_chain_cap = SSL_HANDSHAKE_CAP;
+    if (!fill_own_certificate(s, cfg)) {
+        return 0;
+    }
     if (s->offered != NULL) {
         uint64_t now_ms = host_milliseconds();
         cfg->ticket = &s->offered->ticket;
@@ -143,7 +166,8 @@ static int start_client(SSL *s) {
     if (rc != CH_OK) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
                               "chapulin refused the client's configuration: the host name's "
-                              "shape, or a cipher suite this CPU does not run");
+                              "shape, a cipher suite this CPU does not run, or a certificate "
+                              "it cannot sign with");
     }
     return 1;
 }
@@ -221,13 +245,13 @@ static int start_server(SSL *s) {
     if (server_asks(s) && !server_asks_ok(s)) {
         return 0;
     }
-    if (!server_identity_is_set(&s->ctx->identity)) {
+    if (!own_identity_is_set(ssl_identity(s))) {
         return failure_refuse(s, SSL_R_NO_CERTIFICATE_ASSIGNED,
                               "the server has no certificate chain with its key");
     }
     ch_cfg *cfg = &s->cfg;
     fill_common(s, cfg);
-    server_identity_fill(&s->ctx->identity, &cfg->srv);
+    own_identity_fill_server(ssl_identity(s), &cfg->srv);
     cfg->srv.cookie_key = s->ctx->cookie_key;
     cfg->srv.ticket_key = server_issues_tickets(s) ? s->ctx->ticket_key : NULL;
     cfg->srv.sni_buf = (uint8_t *)s->server_name;

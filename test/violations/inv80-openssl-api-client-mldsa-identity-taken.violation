@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client that holds an ML-DSA-87 identity connects, and answers a
+  server's request with an empty Certificate where OpenSSL presents that
+  chain.
+
+--- old
+    if (own_identity_has_mldsa(identity)) {
+--- new
+    if (own_identity_has_mldsa(identity) && 0) {

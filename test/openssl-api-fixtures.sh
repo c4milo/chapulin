@@ -4,7 +4,9 @@
 # under. The files are committed, so `make check` needs no openssl
 # binary. Run this script again only to replace them: with no argument it
 # writes every file, with `names` the three names_ files alone, with
-# `clients` the files of a server's clients alone, with `serials` the
+# `clients` the files of a server's clients alone, with `client_kinds`
+# the five files of a client's RSA and ML-DSA-87 identities alone, with
+# `serials` the
 # five serial_ files alone, with `refused` revocation_list.pem and the key
 # under a password, with `crls` the six crl_ files alone, with `text` the
 # six text_ files alone, with `dh` the four dh_ files alone, and with
@@ -32,6 +34,16 @@
 #                   keyUsage and no extendedKeyUsage, as many private CAs
 #                   issue one, which chapulin's server refuses
 #   client_plain_key.pem its key
+#   client_rsa_root.pem a P-256 root of its own
+#   client_rsa_chain.pem an RSA-2048 leaf under client_rsa_root.pem with
+#                   keyUsage digitalSignature and extendedKeyUsage
+#                   clientAuth, which chapulin's client presents and its
+#                   server takes
+#   client_rsa_key.pem its key, PKCS #8
+#   client_mldsa_chain.pem an ML-DSA-87 certificate that signs itself,
+#                   with extendedKeyUsage clientAuth: chapulin's client
+#                   presents no ML-DSA-87 chain, and the layer refuses it
+#   client_mldsa_key.pem its key, PKCS #8 with the seed and the expanded key
 #   ca_names.pem    root.pem, other_root.pem and root.pem again: three
 #                   certificates with two subjects
 #   serial_root.pem a P-256 root of its own
@@ -163,6 +175,25 @@ make_clients() {
         -days "$DAYS" -sha256 -extfile leaf.cnf -out client_plain_chain.pem
     cat root.pem other_root.pem root.pem > ca_names.pem
     rm -f client_root.key client_root.srl leaf.csr leaf.cnf
+}
+
+# A client's RSA-PSS identity, and an ML-DSA-87 one that a client of the
+# layer refuses (docs/decisions.md 254).
+make_client_kinds() {
+    make_root client_rsa_root "OpenSSL API RSA client root"
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out client_rsa_key.pem
+    "$OPENSSL" req -new -key client_rsa_key.pem -subj "/O=chapulin test/CN=rsa client" \
+        -out leaf.csr
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA client_rsa_root.pem -CAkey client_rsa_root.key \
+        -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -out client_rsa_chain.pem
+    "$OPENSSL" genpkey -algorithm ML-DSA-87 -out client_mldsa_key.pem
+    "$OPENSSL" req -x509 -new -key client_mldsa_key.pem -days "$DAYS" \
+        -subj "/O=chapulin test/CN=mldsa client" -addext "basicConstraints=critical,CA:FALSE" \
+        -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=clientAuth" \
+        -out client_mldsa_chain.pem
+    rm -f client_rsa_root.key client_rsa_root.srl leaf.csr leaf.cnf
 }
 
 # The leaves test/openssl_api_serial_tests.h reads serial numbers from.
@@ -335,6 +366,10 @@ if [ "${1:-}" = clients ]; then
     make_clients
     exit 0
 fi
+if [ "${1:-}" = client_kinds ]; then
+    make_client_kinds
+    exit 0
+fi
 if [ "${1:-}" = serials ]; then
     make_serials
     exit 0
@@ -367,6 +402,7 @@ make_leaf key.pem chain.pem
 make_leaf rsa_key.pem rsa_chain.pem
 make_names
 make_clients
+make_client_kinds
 make_serials
 make_refused
 make_crls

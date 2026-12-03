@@ -1,0 +1,11 @@
+invariant: INV-80
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client gives chapulin none of its context's identities, so it
+  answers a server's request with an empty Certificate although the
+  program loaded a chain and its key.
+
+--- old
+    if (own_identity_fill_client(identity, cfg)) {
+--- new
+    if (0 && own_identity_fill_client(identity, cfg)) {
