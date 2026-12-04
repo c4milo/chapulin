@@ -212,15 +212,16 @@ def read_tag(previous):
         return ""
 
 
-def gather(artifacts, run, tag):
-    """The record jobs' CSVs, and the CSVs of the hand-measured groups at the tag's tree."""
+def gather(artifacts, run, tag, repository="."):
+    """The record jobs' CSVs, and the CSVs of the hand-measured groups at the tag's tree in the
+    git repository at repository."""
     os.makedirs(os.path.join(run, "bench"), exist_ok=True)
     for path in sorted(glob.glob(os.path.join(artifacts, "**", "*.csv"), recursive=True)):
         shutil.copy(path, os.path.join(run, "bench"))
     for name, primitives, record in MACHINES:
         for path in (primitives, record) if name in HAND else ():
-            text = subprocess.run(["git", "show", "%s:%s" % (tag, path)], check=True,
-                                  capture_output=True, text=True).stdout
+            text = subprocess.run(["git", "show", "%s:%s" % (tag, path)], cwd=repository,
+                                  check=True, capture_output=True, text=True).stdout
             write(os.path.join(run, path), text)
 
 
@@ -386,19 +387,38 @@ def test_first(scratch):
 
 def test_gather(scratch):
     """Each CSV of the artifacts, at any depth, and the CSVs of each group of HAND at the tag's
-    tree."""
+    tree. The tree is a repository the case makes, so the case runs where the checkout is no
+    git repository, as in test/violations.py's copies of the tree."""
     artifacts, run = os.path.join(scratch, "artifacts"), os.path.join(scratch, "run")
+    repository = os.path.join(scratch, "repository")
     os.makedirs(os.path.join(artifacts, "results-linux-arm64-n2"))
     write(os.path.join(artifacts, "results-linux-arm64-n2", "results-one.csv"), "# one\n")
-    gather(artifacts, run, "HEAD")
-    assert open(os.path.join(run, "bench", "results-one.csv")).read() == "# one\n"
     hand = ("M1 Pro", "x86-64 gcc", "x86-64 clang")
+    paths = [path for name, primitives, record in MACHINES if name in hand
+             for path in (primitives, record)]
+    os.makedirs(os.path.join(repository, "bench"))
+    for path in paths:
+        write(os.path.join(repository, path), "# %s at the tag\n" % path)
+
+    def git(*args):
+        subprocess.run(("git", "-c", "user.name=test", "-c", "user.email=test@example.com",
+                        "-c", "commit.gpgsign=false") + args, cwd=repository, check=True,
+                       capture_output=True)
+
+    git("init", "-q")
+    git("add", *paths)
+    git("commit", "-q", "-m", "at the tag")
+    git("tag", "v0.1.0")
+    for path in paths:
+        write(os.path.join(repository, path), "# %s after the tag\n" % path)
+    git("commit", "-q", "-a", "-m", "after the tag")
+    gather(artifacts, run, "v0.1.0", repository)
+    assert open(os.path.join(run, "bench", "results-one.csv")).read() == "# one\n"
     for name, primitives, record in MACHINES:
         for path in (primitives, record):
             here = os.path.join(run, path)
             assert os.path.exists(here) == (name in hand), path
-            assert name not in hand or open(here).read() == subprocess.run(
-                ["git", "show", "HEAD:" + path], check=True, capture_output=True, text=True).stdout
+            assert name not in hand or open(here).read() == "# %s at the tag\n" % path, path
 
 
 def test_previous(scratch):
