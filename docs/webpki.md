@@ -232,6 +232,10 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
       Name, byte for byte.
    f. Verify this certificate's signature under the issuer's public key.
    g. Descend.
+7. When an anchor completes the path, hold each certificate the walk read,
+   the leaf first, to the values check, `webpki_values_ok`. Refuse a
+   certificate that fails it with `bad_certificate` (see "The values of a
+   certificate").
 
 Each certificate that the walk parses holds two more rules: the leaf, an
 issuer, and an anchor's own certificate. RFC 5280 §4.2 forbids a second
@@ -245,6 +249,37 @@ chains by Name and by signature (step 6). OpenSSL marks a certificate
 with a repeat of an extension it decodes, or with a key identifier that
 does not decode, invalid, and never takes it as an issuer
 (`docs/decisions.md` 260).
+
+### The values of a certificate
+
+The steps above read the fields that the profile names. They skip a Name,
+the value of an extension that the walk does not read, and a non-critical
+extension, each as one TLV. Step 7 reads those bytes too
+(`docs/decisions.md` 262). `webpki_values_ok` in `webpki_values.c` reads
+one certificate with the readers of `x509_fields_read.h`:
+
+- the fields of the Certificate and of its TBSCertificate, in DER;
+- each RelativeDistinguishedName of the issuer's and the subject's Name,
+  and the value of each attribute, under X.690's rules for its universal
+  type (INV-83);
+- the subjectPublicKeyInfo, whose key is a BIT STRING;
+- each Extension, whose value `x509_extension_value_ok` holds to the ASN.1
+  module of its RFC and to RFC 5280's rules on that one value (INV-88).
+
+The check does not compare the outer signatureAlgorithm with the
+TBSCertificate's signature field. The parse of each entry compares them
+at step 3 or 6c, and the parse of an anchor's certificate does not
+(`docs/decisions.md` 260).
+
+The check runs once every other step admitted the path, so each earlier
+refusal keeps its own alert. It reads no entry after the path. An anchor
+that carries its certificate takes the check last among its issuer checks.
+A certificate that fails it is that anchor's refusal, and the walk tries
+the next anchor that verifies. Pins alone read a leaf only as far as its
+key (`docs/decisions.md` 65), and the check does not run there.
+
+OpenSSL verifies two of the corpus rows that the check refuses (see "Where
+this profile is stricter than OpenSSL").
 
 Step 6a is what makes the measured AWS flight cost two signature
 verifications and leave the third entry unparsed and unverified; the next
@@ -1118,11 +1153,12 @@ Read this list as part of the profile, not as a list of future work.
 
 `test/gen_webpki_corpus.py` runs every corpus chain through `openssl verify
 -purpose sslserver -verify_hostname` as an oracle, and fails unless the
-disagreements are exactly the twelve it expects. openssl agrees on 34 of 46
-corpus chains. Ten of the twelve disagreements are rows where this mode
-refuses what openssl accepts. Nine of them are the table below, whose
+disagreements are exactly the fourteen it expects. openssl agrees on 37 of 51
+corpus chains. Twelve of the fourteen disagreements are rows where this mode
+refuses what openssl accepts. Eleven of them are the table below. Its
 `nameConstraints` row covers three corpus rows: `critical_name_constraints`,
-`noncritical_name_constraints` and `anchor_name_constraints`. Each is a rule
+`noncritical_name_constraints` and `anchor_name_constraints`. Its policy row
+covers two: `leaf_bad_policies` and `anchor_bad_inhibit_any_policy`. Each is a rule
 that would otherwise rot unnoticed, so each carries a `test/violations/`
 mutant.
 
@@ -1135,8 +1171,9 @@ mutant.
 | `nameConstraints`, critical or not, in an intermediate or an anchor's certificate | accepts | refuses | openssl implements them; this mode does not, and a constraint it does not apply would widen the CA's authority |
 | leaf over `CH_WEBPKI_CERT_MAX` | accepts | refuses | the walk caps each certificate at 3072 bytes; SPKI pins alone take it (`docs/decisions.md` 65) |
 | an unknown extension twice | accepts | refuses | RFC 5280 §4.2 forbids a second instance of any extension; openssl marks a repeat of the extensions it decodes alone |
+| a `certificatePolicies` or `inhibitAnyPolicy` value that its RFC refuses | accepts | refuses | `openssl verify` reads neither extension unless a caller asks for its policy check; the walk holds every value to its RFC (`docs/decisions.md` 262) |
 
-The tenth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
+The twelfth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
 this mode refuses and openssl, under `-purpose sslserver`, does not read. The
 rows where openssl refuses what this mode accepts are `not_after_boundary`
 and `issuer_not_after_boundary`: at `now_seconds` equal to a certificate's

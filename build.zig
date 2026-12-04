@@ -116,9 +116,9 @@ const client_replaced = [_][]const u8{
     "handshake_flight_last.c",
 };
 const webpki_srcs = [_][]const u8{
-    "webpki_time.c", "webpki_name.c", "webpki_spki.c",      "webpki_sigalg.c",         "webpki_ext.c",
-    "webpki_cert.c", "webpki.c",      "webpki_ticket.c",    "webpki_pin.c",            "webpki_cfg.c",
-    "peer_chain.c",  "webpki_crl.c",  "webpki_crl_check.c", "handshake_client_auth.c",
+    "webpki_time.c", "webpki_name.c", "webpki_spki.c",   "webpki_sigalg.c",    "webpki_ext.c",
+    "webpki_cert.c", "webpki.c",      "webpki_values.c", "webpki_ticket.c",    "webpki_pin.c",
+    "webpki_cfg.c",  "peer_chain.c",  "webpki_crl.c",    "webpki_crl_check.c", "handshake_client_auth.c",
 };
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 254).

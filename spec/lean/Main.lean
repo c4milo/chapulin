@@ -78,6 +78,14 @@ def anchorsArg? (s : String) : Option (List Spec.Webpki.Anchor) :=
       return { name := nb, spki := kb, certificate := some cb }
     | _ => none
 
+/-- The certificates whose values `webpki_values_ok` refuses, as a
+`webpki_chain` or `webpki_client_chain` request carries them: `-` for
+none, else certificates in hex joined by commas (docs/decisions.md 262).
+The model reads the check as this list. -/
+def refusedArg? (s : String) : Option (ByteArray → Bool) := do
+  let refused ← if s == "-" then some [] else (s.splitOn ",").mapM hexToBytes?
+  return fun cert => !refused.contains cert
+
 /-- The SPKI pins of a `webpki_chain`, `webpki_raw` or `webpki_leaf`
 request: `-` for none, else 32-byte hex pins joined by commas. -/
 def pinsArg? (s : String) : Option (List ByteArray) :=
@@ -1379,31 +1387,36 @@ def dispatch : List String → Option String
         s!"ok {a.subject.off} {a.subject.len} {a.notBefore} {a.notAfter} {a.spki.off} " ++
           s!"{a.spki.len} {san} {e.seen} {if e.isCa then 1 else 0} {emitNat? e.pathLen}"
   -- One chain walk: the clock as a packed date, the reference hostname, the
-  -- anchors, the SPKI pins and the CertificateEntry list. The reply on
-  -- acceptance is the leaf key, the path the walk reports and whether a pin
-  -- names a key on it (1/0), and otherwise the name of the refusal, which is
-  -- the pair of return code and alert the C answers.
-  | ["webpki_chain", now, host, anchors, pins, list] => do
+  -- anchors, the SPKI pins, the CertificateEntry list and the certificates
+  -- whose values the C refuses. The reply on acceptance is the leaf key, the
+  -- path the walk reports and whether a pin names a key on it (1/0), and
+  -- otherwise the name of the refusal, which is the pair of return code and
+  -- alert the C answers.
+  | ["webpki_chain", now, host, anchors, pins, list, refused] => do
     let n ← now.toNat?
     let hostB ← hexArg? host
     let anchorList ← anchorsArg? anchors
     let pinList ← pinsArg? pins
     let listB ← hexArg? list
+    let valuesOk ← refusedArg? refused
     let cfg : Spec.Webpki.Config :=
-      { anchors := anchorList, hostname := hostB.toList, now := n }
+      { anchors := anchorList, hostname := hostB.toList, now := n, valuesOk := valuesOk }
     return match Spec.Webpki.verifyChain cfg listB with
       | .ok alg key path anchor =>
         let pinned := Spec.WebpkiPin.pathPinned pinList anchorList listB path anchor
         s!"ok {alg.name} {emit key} {path} {anchor} {if pinned then 1 else 0}"
       | v => v.name
   -- One CertificateEntry list a client sent, under a server's anchors
-  -- (webpki_verify_client_chain). The reply is the leaf key and the path the
-  -- walk reports on acceptance, and otherwise the name of the refusal.
-  | ["webpki_client_chain", now, anchors, list] => do
+  -- (webpki_verify_client_chain), with the certificates whose values the C
+  -- refuses. The reply is the leaf key and the path the walk reports on
+  -- acceptance, and otherwise the name of the refusal.
+  | ["webpki_client_chain", now, anchors, list, refused] => do
     let n ← now.toNat?
     let anchorList ← anchorsArg? anchors
     let listB ← hexArg? list
-    let cfg : Spec.Webpki.Config := { anchors := anchorList, hostname := [], now := n }
+    let valuesOk ← refusedArg? refused
+    let cfg : Spec.Webpki.Config :=
+      { anchors := anchorList, hostname := [], now := n, valuesOk := valuesOk }
     return match Spec.Webpki.verifyClientChain cfg listB with
       | .ok alg key path anchor => s!"ok {alg.name} {emit key} {path} {anchor}"
       | v => v.name

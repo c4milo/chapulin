@@ -101,6 +101,7 @@ SUBJECT = {
     "int_r2_p256_constrained_plain": "/C=US/O=Corpus/CN=Corpus R2 Plain Constrained Intermediate",
     "int_r2_p256_repeated_key_identifier": "/C=US/O=Corpus/CN=Corpus R2 Repeated Key Identifier Intermediate",
     "int_r2_p256_bad_key_identifier": "/C=US/O=Corpus/CN=Corpus R2 Bad Key Identifier Intermediate",
+    "int_r2_p256_bad_distribution_points": "/C=US/O=Corpus/CN=Corpus R2 Bad Distribution Points Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -151,7 +152,13 @@ OID_UNKNOWN = bytes([0x55, 0x1D, 0x62])
 OID_PLACEHOLDER = bytes([0x55, 0x1D, 0x63])
 OID_SUBJECT_KEY_IDENTIFIER = bytes([0x55, 0x1D, 0x0E])
 OID_AUTHORITY_KEY_IDENTIFIER = bytes([0x55, 0x1D, 0x23])
+OID_CERTIFICATE_POLICIES = bytes([0x55, 0x1D, 0x20])
+OID_DISTRIBUTION_POINTS = bytes([0x55, 0x1D, 0x1F])
+OID_INHIBIT_ANY_POLICY = bytes([0x55, 0x1D, 0x36])
 PLACEHOLDER = "2.5.29.99"
+# The organization of the leaf whose subject RETYPED gives a BMPString of
+# an odd count of bytes.
+BMP_PLACEHOLDER = "Corpus Odd BMPs"
 
 
 def repeated_key_identifier_ext(minter):
@@ -268,6 +275,23 @@ CERTS = [
      leaf_ext(), "sha256"),
     ("root_p384_bad_authority_key_identifier", "root_p384", SUBJECT["root_p384"], None,
      ROOT_EXT + f"authorityKeyIdentifier=none\n{PLACEHOLDER}=ASN1:FORMAT:HEX,OCTETSTRING:01\n", "sha384"),
+    # Five certificates with one value that X.690 or RFC 5280 section 4.2
+    # refuses, in a field that the walk reads for no other rule
+    # (docs/decisions.md 262). RENAMED and RETYPED make them once every
+    # certificate is issued: a leaf whose certificatePolicies names an
+    # OBJECT IDENTIFIER that DER does not write, an intermediate whose
+    # cRLDistributionPoints holds an INTEGER, a leaf under it, the P-384
+    # root whose inhibitAnyPolicy is below zero, and a leaf whose subject
+    # holds a BMPString of 15 bytes.
+    ("leaf_r2_bad_policies", "leaf_p256", "/CN=" + HOST, "int_r2_p256",
+     leaf_ext() + f"{PLACEHOLDER}=DER:3007300506032a8001\n", "sha256"),
+    ("int_r2_p256_bad_distribution_points", "int_r2_p256", SUBJECT["int_r2_p256_bad_distribution_points"],
+     "root_p384", intermediate_ext(0, extra=f"{PLACEHOLDER}=DER:3003020101\n"), "sha384"),
+    ("leaf_r2_under_bad_distribution_points", "leaf_p256", "/CN=" + HOST, "int_r2_p256_bad_distribution_points",
+     leaf_ext(), "sha256"),
+    ("root_p384_bad_inhibit_any_policy", "root_p384", SUBJECT["root_p384"], None,
+     ROOT_EXT + f"{PLACEHOLDER}=ASN1:INTEGER:-1\n", "sha384"),
+    ("leaf_r2_bad_name", "leaf_p256", f"/CN={HOST}/O={BMP_PLACEHOLDER}", "int_r2_p256", leaf_ext(), "sha256"),
 ]
 
 # (label, the OBJECT IDENTIFIER content to give its 2.5.29.99 extension).
@@ -276,6 +300,18 @@ RENAMED = [
     ("int_r2_p256_repeated_key_identifier", OID_SUBJECT_KEY_IDENTIFIER),
     ("int_r2_p256_bad_key_identifier", OID_SUBJECT_KEY_IDENTIFIER),
     ("root_p384_bad_authority_key_identifier", OID_AUTHORITY_KEY_IDENTIFIER),
+    ("leaf_r2_bad_policies", OID_CERTIFICATE_POLICIES),
+    ("int_r2_p256_bad_distribution_points", OID_DISTRIBUTION_POINTS),
+    ("root_p384_bad_inhibit_any_policy", OID_INHIBIT_ANY_POLICY),
+]
+
+# (label, the bytes of one TLV in its TBSCertificate, the bytes that take
+# its place). openssl x509 writes a subject's attribute as a UTF8String,
+# and a BMPString writes each character in two bytes, so the corpus makes
+# one of an odd count of bytes this way.
+RETYPED = [
+    ("leaf_r2_bad_name", bytes([0x0C, len(BMP_PLACEHOLDER)]) + BMP_PLACEHOLDER.encode(),
+     bytes([0x1E, len(BMP_PLACEHOLDER)]) + BMP_PLACEHOLDER.encode()),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -461,6 +497,24 @@ CHAINS = [
           "anchor_bad_authority_key_identifier",
           "anchor_bad_authority_key_identifier: the anchor's own authorityKeyIdentifier holds\n"
           "an OCTET STRING where RFC 5280 section 4.2.1.1 puts a SEQUENCE."),
+    chain("leaf_bad_policies", ["leaf_r2_bad_policies", "int_r2_p256"], ["root_p384"], "leaf_bad_value",
+          "leaf_bad_policies: the leaf's certificatePolicies names the OBJECT IDENTIFIER 2a 80 01,\n"
+          "whose second subidentifier DER writes in one byte (X.690 section 8.19.2)."),
+    chain("leaf_bad_name", ["leaf_r2_bad_name", "int_r2_p256"], ["root_p384"], "leaf_bad_value",
+          "leaf_bad_name: the leaf's subject holds a BMPString of 15 bytes, and a BMPString\n"
+          "writes each character in two bytes."),
+    chain("issuer_bad_distribution_points",
+          ["leaf_r2_under_bad_distribution_points", "int_r2_p256_bad_distribution_points"], ["root_p384"],
+          "issuer_bad_value",
+          "issuer_bad_distribution_points: the intermediate's cRLDistributionPoints holds an INTEGER\n"
+          "where RFC 5280 section 4.2.1.13 puts a DistributionPoint."),
+    chain("anchor_bad_inhibit_any_policy", R2, ["root_p384_bad_inhibit_any_policy" + CARRIES],
+          "anchor_bad_value",
+          "anchor_bad_inhibit_any_policy: the anchor's own inhibitAnyPolicy is -1, where RFC 5280\n"
+          "section 4.2.1.14 puts an INTEGER (0..MAX)."),
+    chain("unread_bad_value", R2 + ["int_r2_p256_bad_distribution_points"], ["root_p384"], "ok",
+          "unread_bad_value: the r2 chain, then the intermediate of issuer_bad_distribution_points.\n"
+          "The walk stops at entry 1 and reads no value of entry 2."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Nine are
@@ -471,12 +525,16 @@ CHAINS = [
 # not_after_boundary and issuer_not_after_boundary: openssl's
 # X509_cmp_time reports now_seconds equal to notAfter as expired, and RFC
 # 5280 section 4.1.2.5 makes notAfter the last valid instant, which
-# docs/webpki.md's "Validity" keeps.
+# docs/webpki.md's "Validity" keeps. leaf_bad_policies and
+# anchor_bad_inhibit_any_policy: openssl verify runs its policy check, the
+# one reader of certificatePolicies and inhibitAnyPolicy, only when asked
+# for one (docs/decisions.md 262).
 EXPECTED_DISAGREEMENTS = {
     "no_subject_alt_name", "key_usage_no_digital_signature", "sha1_signature",
     "rsa_1024_leaf", "critical_name_constraints", "leaf_over_cert_max", "leaf_asserts_ca",
     "not_after_boundary", "issuer_not_after_boundary", "anchor_name_constraints",
-    "noncritical_name_constraints", "leaf_repeated_extension",
+    "noncritical_name_constraints", "leaf_repeated_extension", "leaf_bad_policies",
+    "anchor_bad_inhibit_any_policy",
 }
 
 CAPTURE_ANCHORS = ["AmazonRootCA1", "SFSRootCAG2", "GTSRootR1", "GTSRootR4", "ISRGRootX2"]
@@ -512,6 +570,8 @@ def mint_all(minter):
         minter.issue(label, key, subject, issuer, ext, serial, not_before, not_after, digest)
     for label, oid in RENAMED:
         minter.rename_extension(label, OID_PLACEHOLDER, oid)
+    for label, old, new in RETYPED:
+        minter.replace_in_tbs(label, old, new)
     corrupt = bytearray(minter.der["leaf_aws"])
     corrupt[-1] ^= 0x01
     minter.der["leaf_aws_corrupt"] = bytes(corrupt)
@@ -652,7 +712,8 @@ def main():
         mint_all(minter)
         roots = ["root_aws_rsa2048", "root_gcs_rsa4096", "root_p384", "impostor_p384", "root_p384_expired",
                  "root_p384_not_ca", "root_p384_no_cert_sign", "root_p384_client_only", "root_p384_path_len_0",
-                 "root_p384_name_constraints", "root_p384_bad_authority_key_identifier"]
+                 "root_p384_name_constraints", "root_p384_bad_authority_key_identifier",
+                 "root_p384_bad_inhibit_any_policy"]
         anchor_pems = {a: der.pem_certificate(minter.der[a]) for a in roots}
         corpus_rows, corpus_text = build_rows(ossl, tmp, minter.der, CHAINS, "webpki_corpus", anchor_pems)
         check_oracle(corpus_rows)

@@ -1,7 +1,7 @@
 // X.690's content rules for the values the readers of x509_fields.h give.
 // Contract in x509_fields_content.h. This is a certificate file (INV-5),
 // as x509_fields.c is: it reads bytes that a reader of that file gave, and
-// returns no verdict about a certificate. Outside an X509_FIELDS build it
+// returns no verdict about a certificate. Outside a TRUST=webpki build it
 // holds nothing, and x509_fields.h's includes keep the unit from being
 // empty.
 #include "x509_fields_content.h"
@@ -9,7 +9,7 @@
 #include "x509_fields.h"
 #include "x509_fields_read.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 // The parts of a tag byte (X.690 section 8.1.2): its class, its form and
 // its number. A tag number of 31 or more takes more bytes, and the

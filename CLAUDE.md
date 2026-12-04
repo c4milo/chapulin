@@ -104,13 +104,15 @@ Home: github.com/c4milo.
   webpki_crl.[ch] under a server role and TRUST=webpki. They are also
   x509_end_point.c under SCRAM=on, which
   reads a certificate's signatureAlgorithm alone, and x509_fields.c under
-  X509_FIELDS=on, which gives a caller the ranges of a certificate's
-  fields, with x509_fields_text.c, which gives the characters of one of
-  its strings, and x509_fields_values.c, which reads the values of five
-  extensions. x509_pem.[ch] reads the
+  TRUST=webpki, which gives the ranges of a certificate's fields, with
+  x509_fields_text.c, which gives the characters of one of its strings,
+  and x509_fields_values.c, which reads the values of five extensions.
+  x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
   x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
-  and no session calls them. Pinned mode hashes the certificate into the
+  and no session calls them, except that `webpki_values.c` holds each
+  certificate of a webpki path to x509_fields.c's readers
+  (docs/decisions.md 262). Pinned mode hashes the certificate into the
   transcript and never reads it. No RFC 7250
   raw-public-key certificate types outside TRUST=webpki (below), no
   0-RTT, no compression, no renegotiation-era anything. Within a mode the client offers exactly one
@@ -444,8 +446,11 @@ Home: github.com/c4milo.
   key in PKCS #8 form; a server role and TRUST=webpki) +
   `x509.[ch]` (profiled certificate verify, the ca modes) +
   `webpki.[ch]` with `webpki_cert.c`, `webpki_ext.c`, `webpki_name.c`,
-  `webpki_sigalg.c`, `webpki_spki.c` and `webpki_time.c` (chain verify
-  against caller-supplied anchors, TRUST=webpki) + `webpki_ticket.[ch]`
+  `webpki_sigalg.c`, `webpki_spki.c`, `webpki_time.c` and
+  `webpki_values.c` (chain verify against caller-supplied anchors, which
+  holds each certificate of a path to X.690 and RFC 5280's value rules
+  through `x509_fields.[ch]`'s readers, docs/decisions.md 262,
+  TRUST=webpki) + `webpki_ticket.[ch]`
   (the binding that holds a resumption ticket to the configuration that
   received it, TRUST=webpki) + `webpki_pin.[ch]` (SPKI pins and RFC 7250
   raw public keys, TRUST=webpki) + `webpki_cfg.[ch]` (the mode's ch_cfg
@@ -602,6 +607,9 @@ Home: github.com/c4milo.
   transport in its symbol name. Thirteen of the readers have their bodies
   under the names of `x509_fields_read.h`, which the library's own files
   call, and `x509_fields_calls.c` defines the `ch_x509_` calls over them.
+  Every TRUST=webpki object holds those bodies and the extension checks,
+  and the walk calls them through `webpki_values.c` (docs/decisions.md
+  262); an X509_FIELDS=on object adds the `ch_x509_` calls.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),
   `tcp-nonblocking` or `quic-nonblocking` (docs/decisions.md 62). Each

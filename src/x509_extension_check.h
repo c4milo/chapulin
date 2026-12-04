@@ -2,8 +2,9 @@
 // to (docs/decisions.md 261). Each value is held to its type's ASN.1
 // notation in DER, and to each rule that RFC 5280 section 4.2 states on
 // that value alone. A certificate file (INV-5): it reads bytes that a
-// reader of x509_fields.h gave, through those readers, and no session
-// calls it. Bodies in x509_extension_check.c, x509_extension_names.c,
+// reader of x509_fields.h gave, through those readers, and a session
+// calls it only through webpki_values.c (docs/decisions.md 262). Bodies
+// in x509_extension_check.c, x509_extension_names.c,
 // x509_extension_or_address.c, x509_extension_policies.c and
 // x509_extension_resources.c.
 #ifndef CH_X509_EXTENSION_CHECK_H
@@ -70,11 +71,15 @@ int x509_extension_bytes_are(const uint8_t *a, size_t len, const uint8_t *want, 
 // directory_names is not NULL.
 int x509_extension_general_names(const ch_x509_range *content, x509_ip_rule ip_rule,
                                  size_t *directory_names);
-// One GeneralName that ch_x509_general_name_next gave, held to its type.
+// One GeneralName that x509_general_name_next gave, held to its type.
 int x509_extension_general_name(const ch_x509_general_name *name, x509_ip_rule ip_rule);
 // The content of a RelativeDistinguishedName: one AttributeTypeAndValue
 // or more (RFC 5280 section 4.1.2.4).
 int x509_extension_attributes(const ch_x509_range *content);
+// The whole TLV of one Name: a SEQUENCE of RelativeDistinguishedNames,
+// which may hold none, each held to x509_extension_attributes (RFC 5280
+// section 4.1.2.4).
+int x509_extension_name(const ch_x509_range *name);
 // The content of an x400Address: one ORAddress (RFC 5280 Appendix A.1).
 int x509_extension_or_address(const ch_x509_range *content);
 

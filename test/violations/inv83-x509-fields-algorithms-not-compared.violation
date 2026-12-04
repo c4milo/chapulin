@@ -7,6 +7,6 @@ reason: The reader gives the outer signatureAlgorithm without the compare
   4.1.1.2).
 
 --- old
-        !same_bytes(&tbs_algorithm, &outer_algorithm)) {
+    if (compare && !same_bytes(&tbs_algorithm, &outer_algorithm)) {
 --- new
-        (!same_bytes(&tbs_algorithm, &outer_algorithm) && tbs_algorithm.len == 0)) {
+    if (compare && !same_bytes(&tbs_algorithm, &outer_algorithm) && tbs_algorithm.len == 0) {

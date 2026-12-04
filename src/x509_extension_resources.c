@@ -4,11 +4,11 @@
 // its RFC's notation alone. RFC 3779's rules of order and overlap need
 // the addresses' arithmetic, and the call does not judge them. Contract in
 // x509_extension_check.h. A certificate file (INV-5), as
-// x509_extension_check.c is. Outside an X509_FIELDS build it holds
+// x509_extension_check.c is. Outside a TRUST=webpki build it holds
 // nothing.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "x509_extension_check.h"
 #include "x509_fields_content.h"
@@ -202,4 +202,4 @@ int x509_extension_proxy_ok(const ch_x509_range *value) {
            (x509_extension_open(&p, TAG_OCTET_STRING, &text) && x509_extension_end(&p));
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-163 of the 212 C sources in the tree root are compiled into a
+164 of the 213 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2082,7 +2082,13 @@ The entries are grouped by area:
     it was and is two bytes shorter or more, and the item's ranges lie in
     the bytes the call took. `proof/x509_fields_lists_stub.c` holds the
     callers in [x509_extension_names](#x509_extension_names) to these
-    rules.
+    rules;
+  - `x509_fields_read_uncompared`, the read that `webpki_values.c` makes
+    (docs/decisions.md 262), keeps the rules of `ch_x509_fields_read`.
+    It does not compare the two signature algorithm fields, because the
+    parse of a chain entry compares them and the parse of an anchor's
+    certificate does not (docs/decisions.md 260). The harness calls
+    either read on any path.
 - **Bound:** certificates ≤ 80 B and lists ≤ 24 B. The least
   certificate the call accepts is 58 bytes. Version 3 with one extension
   is 74, and parameters of two bytes in both algorithm fields make 78. A
@@ -5203,11 +5209,11 @@ harness proves.
 
 - **Harness:** `webpki_chain` (fast)
 - **Proves:** `webpki_verify_chain` over any CertificateEntry list and
-  any anchor array, with the seven calls it makes
+  any anchor array, with the eight calls it makes
   (`webpki_parse_certificate`, `webpki_parse_anchor_certificate`,
   `webpki_read_spki`, `webpki_verify`, `webpki_match_san`,
-  `webpki_pack_seconds`, `ct_memeq`) stubbed to the contracts their own
-  harnesses prove:
+  `webpki_pack_seconds`, `webpki_values_ok`, `ct_memeq`) stubbed to the
+  contracts their own harnesses prove:
   - each anchor carries no certificate or one of 1 to 8 B. The walk reads
     an anchor's certificate through the anchor parse alone, under the
     issuer arm and after the leaf, and every entry of the list through
@@ -5216,7 +5222,11 @@ harness proves.
   - a refusal names one of the five alerts `webpki.h`'s table lists;
   - a success keeps the caller's alert and copies out a leaf key of at
     most `CH_WEBPKI_KEY_MAX` bytes under one of the three key
-    algorithms.
+    algorithms;
+  - on a success the walk called `webpki_values_ok` once for each entry
+    of the path. The stub answers either verdict, and
+    [webpki_values](#webpki_values) proves the call
+    (docs/decisions.md 262).
 
   Asserting 0 at the success tail fails, so the tail is reached.
 - **Bound:** lists ≤ 48 B, which holds eight framed entries of 6 bytes
@@ -5256,6 +5266,36 @@ harness proves.
   conditions. `test/webpki_client_chain_tests.h` runs both walks over
   the corpus, and `test/diff_webpki_client_chain.h` compares the C with
   the spec on every case of the chain differential.
+
+#### webpki_values
+
+- **Harness:** `webpki_values` (fast)
+- **Proves:** `webpki_values_ok`, the values check that the walk holds
+  each certificate of a path to (docs/decisions.md 262), is memory safe
+  and free of UB over any certificate of up to 16 bytes. The five
+  readers it calls are stubs held to what their own harnesses prove:
+  `x509_fields_read_uncompared` ([x509_fields](#x509_fields)),
+  `x509_extension_name` and `x509_extension_value_ok` (the
+  `x509_extension_*` harnesses), `x509_public_key_read`
+  ([x509_keys](#x509_keys)) and `x509_extension_next`
+  ([x509_fields](#x509_fields)). The call keeps the contract in
+  `webpki.h`:
+  - it answers 1 or 0;
+  - it answers 1 exactly when every reader it called passed;
+  - on 1 it held each extension that the list gave to the value check,
+    once, with that extension's own extnID and value;
+  - its loop over the extensions ends.
+
+  An assert of 0 at the tail fails, and so does one that no two
+  extensions pass, so the tail is reached with two extensions taken.
+- **Bound:** certificates ≤ 16 B. An extension takes two bytes or more,
+  so the list holds up to 8, and the unwindset bounds the loop at 10.
+- **Not proved:** which certificates each reader refuses. The harnesses
+  of the readers prove what each one reads, and `bin/x509_fields_test`
+  holds the check to whole certificates. `bin/webpki_chain_test` and
+  `test/diff_webpki_chain.h` run the walk over the corpus's chains whose
+  leaf, issuer or anchor carries a value that breaks its RFC's ASN.1
+  module.
 
 #### webpki_pin
 

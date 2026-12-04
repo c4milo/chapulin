@@ -3,11 +3,11 @@
 // alternative names, the two information accesses, nameConstraints and
 // the two lists of CRL distribution points. Contract in
 // x509_extension_check.h. A certificate file (INV-5), as
-// x509_extension_check.c is. Outside an X509_FIELDS build it holds
+// x509_extension_check.c is. Outside a TRUST=webpki build it holds
 // nothing.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "x509_extension_check.h"
 #include "x509_fields_content.h"
@@ -88,10 +88,11 @@ int x509_extension_attributes(const ch_x509_range *content) {
     return got == 0 && count != 0;
 }
 
-// directoryName [4] Name: Name is a CHOICE, so the tag is explicit, and
+// A directoryName [4] Name: Name is a CHOICE, so the tag is explicit, and
 // content is one Name (RFC 5280 section 4.2.1.6). An RDNSequence may hold
-// no RelativeDistinguishedName.
-static int directory_name_ok(const ch_x509_range *content) {
+// no RelativeDistinguishedName. webpki_values.c holds a certificate's
+// issuer and subject to the same rules (docs/decisions.md 262).
+int x509_extension_name(const ch_x509_range *content) {
     ch_x509_range rest;
     ch_x509_range set;
     if (x509_sequence_open(content, &rest) != CH_OK) {
@@ -163,7 +164,7 @@ int x509_extension_general_name(const ch_x509_general_name *name, x509_ip_rule i
     case CH_X509_GENERAL_NAME_X400:
         return x509_extension_or_address(&name->value);
     case CH_X509_GENERAL_NAME_DIRECTORY:
-        return directory_name_ok(&name->value);
+        return x509_extension_name(&name->value);
     case CH_X509_GENERAL_NAME_EDI_PARTY:
         return edi_party_name_ok(&name->value);
     case CH_X509_GENERAL_NAME_IP:
@@ -407,4 +408,4 @@ int x509_extension_distribution_points_ok(const ch_x509_range *value) {
     return x509_extension_end(&list);
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

@@ -5,7 +5,8 @@
 // defines the ch_x509_ calls over them in an X509_FIELDS=on object, and
 // the library's own files never call a ch_x509_ name. A certificate
 // file (INV-5). Bodies in x509_fields.c, x509_fields_values.c and
-// x509_fields_text.c.
+// x509_fields_text.c. x509_fields_read_uncompared, the fourteenth, has no
+// ch_x509_ call.
 #ifndef CH_X509_FIELDS_READ_H
 #define CH_X509_FIELDS_READ_H
 
@@ -15,6 +16,12 @@
 #include "x509_fields.h"
 
 int x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields);
+// As x509_fields_read, except that it does not compare the outer
+// signatureAlgorithm with the TBSCertificate's signature field (RFC 5280
+// section 4.1.1.2). webpki_values.c reads with it: the parse of a chain
+// entry compares the two, and the parse of an anchor's certificate does
+// not (docs/decisions.md 260 and 262).
+int x509_fields_read_uncompared(const uint8_t *der, size_t der_len, ch_x509_fields *fields);
 int x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content);
 int x509_public_key_read(const ch_x509_range *public_key_info, ch_x509_public_key *key);
 int x509_name_next(ch_x509_range *rest, ch_x509_range *attributes);

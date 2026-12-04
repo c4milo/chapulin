@@ -1,0 +1,16 @@
+invariant: INV-89
+file: src/webpki_values.c
+catches: x509_fields_test
+reason: The values check takes a list of extensions whose reader refused an Extension, such as
+  one whose extnID is an INTEGER.
+
+--- old
+    return got == 0;
+}
+
+int webpki_values_ok(
+--- new
+    return 1;
+}
+
+int webpki_values_ok(

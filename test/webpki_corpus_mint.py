@@ -113,11 +113,15 @@ class Minter:
         identifier that does not decode, so the corpus makes them this way.
         Issue every certificate under label first: openssl x509 refuses an
         issuer that carries either."""
+        self.replace_in_tbs(label, der.tlv(0x06, old_oid), der.tlv(0x06, new_oid))
+
+    def replace_in_tbs(self, label, old, new):
+        """Puts the bytes new in place of the one run of the bytes old in the
+        TBSCertificate of label, of the same length, and signs it again
+        under the same key and digest."""
         tbs, algorithm = der.certificate_parts(self.der[label])
-        old = der.tlv(0x06, old_oid)
-        new = der.tlv(0x06, new_oid)
         if len(old) != len(new) or tbs.count(old) != 1:
-            sys.exit(f"{label}: no one extension {old.hex()} to rename to {new.hex()}")
+            sys.exit(f"{label}: no one run of {old.hex()} to replace with {new.hex()}")
         tbs = tbs.replace(old, new)
         signer = self.signer_of[label]
         cmd = [self.ossl, "dgst", f"-{self.digest_of[label]}", "-sign", str(key_path(signer))]
@@ -160,4 +164,8 @@ def openssl_verify(ossl, tmp, leaf_pem, untrusted_pem, anchors_pem, hostname, no
     for line in (r.stdout + r.stderr).splitlines():
         if line.startswith("error ") and "depth lookup" in line:
             return False, line
+    # A leaf whose DER openssl does not decode, such as a Name that holds a
+    # BMPString of an odd count of bytes, refuses the chain before a lookup.
+    if f"Could not find certificate file from {leaf}" in r.stderr:
+        return False, "openssl does not decode the leaf"
     sys.exit(f"openssl verify failed without a lookup error: {r.stdout} {r.stderr[:200]}")

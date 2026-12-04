@@ -187,6 +187,7 @@ static void vectors_hold(void) {
 #include "x509_fields_keys.h"
 #include "x509_fields_shapes.h"
 #include "x509_fields_values.h"
+#include "x509_fields_webpki_values.h"
 
 int main(void) {
     vectors_hold();
@@ -199,6 +200,7 @@ int main(void) {
     keys_hold();
     extension_names_hold();
     extension_values_hold();
+    webpki_values_hold();
     if (failures != 0) {
         return 1;
     }

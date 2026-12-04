@@ -1,0 +1,12 @@
+invariant: INV-89
+file: src/webpki.c
+catches: webpki_chain_test
+reason: The walk holds every entry to the values check, those after the path too, so it refuses
+  unread_bad_value for an entry it never reads.
+
+--- old
+    for (size_t i = 0; i < read; i++) {
+        if (!webpki_values_ok(entries->cert[i], entries->cert_len[i])) {
+--- new
+    for (size_t i = 0; read != 0 && i < entries->count; i++) {
+        if (!webpki_values_ok(entries->cert[i], entries->cert_len[i])) {

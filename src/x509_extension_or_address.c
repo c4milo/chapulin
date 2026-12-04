@@ -1,7 +1,7 @@
 // The check of an x400Address's content for ch_x509_extension_value_check
 // (docs/decisions.md 261): one ORAddress, held to RFC 5280 Appendix A.1's
 // notation. Contract in x509_extension_check.h. A certificate file
-// (INV-5), as x509_extension_check.c is. Outside an X509_FIELDS build it
+// (INV-5), as x509_extension_check.c is. Outside a TRUST=webpki build it
 // holds nothing.
 //
 // The module of Appendix A.1 tags EXPLICIT unless a field says IMPLICIT,
@@ -10,7 +10,7 @@
 // string's length, as for every other value (docs/decisions.md 261).
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "x509_extension_check.h"
 
@@ -262,4 +262,4 @@ int x509_extension_or_address(const ch_x509_range *content) {
     return x509_extension_end(&r);
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

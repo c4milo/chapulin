@@ -1,8 +1,9 @@
 // The content rules that the readers of x509_fields.h hold a value to:
 // X.690's rules for the content of an OBJECT IDENTIFIER, of a BIT STRING
 // and of each universal type a value may carry. A certificate file
-// (INV-5): x509_fields.c and x509_fields_values.c call it, and no session
-// does. Bodies in x509_fields_content.c.
+// (INV-5): x509_fields.c and x509_fields_values.c call it, and a session
+// reaches it only through webpki_values.c (docs/decisions.md 262). Bodies
+// in x509_fields_content.c.
 #ifndef CH_X509_FIELDS_CONTENT_H
 #define CH_X509_FIELDS_CONTENT_H
 

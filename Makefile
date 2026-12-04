@@ -755,7 +755,7 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_model_test.c test/rsa_avx2_equiv_test.c test/rsa_avx2_model.c \
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
-LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
+LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
           test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
@@ -810,6 +810,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
+         test/diff_webpki_chain_refused.h \
          test/test_random.h test/test_widemul.h test/test_aead.h test/test_hash.h test/x86_kernels_cpu.h \
          test/mldsa_vector_count.h test/mldsa_signer_frames.h \
          test/hash_instructions_cpu.h test/sve2_cpu.h test/hash_runtime_count.h test/hash_runtime_quic.h test/hash_runtime_sha3.h test/hash_runtime_hashes.h \
@@ -922,8 +923,8 @@ endif
 # without webpki.c still builds; the object then fails every handshake
 # closed (handshake_auth.c).
 WEBPKI_SRCS := src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_sigalg.c src/webpki_ext.c \
-                src/webpki_cert.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \
-                src/webpki_crl.c src/webpki_crl_check.c src/handshake_client_auth.c
+                src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c \
+                src/peer_chain.c src/webpki_crl.c src/webpki_crl_check.c src/handshake_client_auth.c
 # What a TRUST=webpki client signs its CertificateVerify with when a server
 # asks it for a certificate (docs/decisions.md 254): the two signers a
 # server holds. A host object adds the 64-bit RSA signer below, as it does
@@ -931,10 +932,22 @@ WEBPKI_SRCS := src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_
 WEBPKI_SIGN_SRCS := src/p256_sign.c src/rsa_sign.c
 # ch_x509_extension_value_check and the checks of each extension's value
 # under it (docs/decisions.md 261). Each compiles to nothing outside a
+# CH_TRUST_WEBPKI build, and its public call to nothing outside a
 # CH_X509_FIELDS build.
 X509_EXTENSION_SRCS := src/x509_extension_check.c src/x509_extension_names.c \
                        src/x509_extension_or_address.c src/x509_extension_policies.c \
                        src/x509_extension_resources.c
+# What webpki_values.c reads a certificate's values with
+# (docs/decisions.md 262): the readers of a certificate's fields, of its
+# strings' characters and of three extensions' values,
+# x509_fields_content.c, the DER rules of the values they give,
+# x509_fields_calls.c, their public calls, and the checks of each
+# extension's value. Each compiles to nothing outside a CH_TRUST_WEBPKI
+# build, and each public call to nothing outside a CH_X509_FIELDS build
+# (docs/decisions.md 256). A build line that names webpki.c by hand names
+# webpki_values.c and these too.
+WEBPKI_VALUES_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c \
+                      src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS)
 # The verifiers and the SHA-384 core a public chain needs. SRCS lists
 # x509_der.c, rsa.c, rsa_mont.c and p256.c already; these five it does
 # not, because the device objects never package them. dnssec.c, the
@@ -946,17 +959,11 @@ X509_EXTENSION_SRCS := src/x509_extension_check.c src/x509_extension_names.c \
 # parts of SCRAM-SHA-256, compile to nothing outside a CH_SCRAM build
 # (docs/decisions.md 222), and base64_codec.c serves both axes. hash.c,
 # the hashes, HMAC and HKDF as public calls, compiles to nothing outside a
-# CH_HASH build (docs/decisions.md 246). x509_fields.c,
-# x509_fields_text.c and x509_fields_values.c, the readers of a
-# certificate's fields, of its strings' characters and of three
-# extensions' values, x509_fields_content.c, the DER rules of the
-# values they give, and x509_fields_calls.c, their public calls, compile
-# to nothing outside a CH_X509_FIELDS build (docs/decisions.md 256). So do the x509_extension_*.c files, which hold
-# an extension's value to its RFC's notation (docs/decisions.md 261).
+# CH_HASH build (docs/decisions.md 246). WEBPKI_VALUES_SRCS are what
+# webpki_values.c reads a certificate's values with.
 WEBPKI_CHAIN_SRCS := src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/dnssec.c src/sha1.c \
                      src/jws.c src/jws_sign.c src/base64_codec.c src/scram.c src/pbkdf2.c src/x509_end_point.c src/hash.c \
-                     src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c \
-                     src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS)
+                     $(WEBPKI_VALUES_SRCS)
 # The constant-time P-256 key exchange: p256_ecdh.c over the arithmetic
 # p256_sign.c computes with too. p256.c is the variable-time verifier and
 # is not among them. Every server role and every TRUST=webpki client
@@ -4019,11 +4026,9 @@ bin/scram_test: test/scram_test.c test/scram_vectors.h $(SCRAM_TEST_SRCS) $(HDRS
 # (test/gen_x509_fields_vectors.py), against the least certificate of each
 # version, and at every refusal x509_fields.h states. It builds as a host
 # object with CH_X509_FIELDS.
-X509_FIELDS_TEST_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c \
-                         src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS) \
-                         src/x509_der.c \
+X509_FIELDS_TEST_SRCS := $(WEBPKI_VALUES_SRCS) src/webpki_values.c src/x509_der.c \
                          src/buf.c src/ct.c src/ct_wipe.c
-bin/x509_fields_test: test/x509_fields_test.c test/x509_fields_vectors.h $(X509_FIELDS_TEST_SRCS) $(HDRS) $(TESTH)
+bin/x509_fields_test: test/x509_fields_test.c test/x509_fields_vectors.h test/x509_fields_webpki_values.h $(X509_FIELDS_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS)
@@ -5127,7 +5132,8 @@ bin/webpki_cert_test: test/webpki_cert_test.c $(WEBPKI_CERT_SRC) $(HDRS) $(TESTH
 # bounds. It builds with -DCH_TRUST_WEBPKI rather than RSA_WIDE_DEF,
 # because ch_cfg declares the anchors, the hostname and the clock only
 # there, and that define widens the modulus gate the same way.
-WEBPKI_CHAIN_TEST_SRC := src/webpki.c src/webpki_name.c src/peer_chain.c $(WEBPKI_CERT_SRC)
+WEBPKI_CHAIN_TEST_SRC := src/webpki.c src/webpki_values.c src/webpki_name.c src/peer_chain.c $(WEBPKI_CERT_SRC) \
+                         $(WEBPKI_VALUES_SRCS)
 bin/webpki_chain_test: test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC)
@@ -6635,10 +6641,10 @@ else
 	$(call REQUIRE_MATHLIB,diff-webpki)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
 	./bin/diff_webpki
 ifneq ($(HOST_TARGET),)
-	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
+	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
 	./bin/diff_webpki_aes
 else
 	@echo "SKIP diff-webpki's SUITE=aesgcm binary: $(CC) fails the host test"
@@ -9032,8 +9038,8 @@ endif
 	# 23.1.1: 2.9 s.
 	@$(call TIDY_EACH,src/tls.c src/tls_entry.c src/session_report.c src/handshake_parser.c src/handshake_parser_ee.c \
 	  src/handshake_message.c src/handshake_auth.c src/handshake.c src/handshake_record.c src/handshake_flight.c src/handshake_flight_last.c \
-	  src/handshake_groups.c src/webpki.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \
-	  src/handshake_client_auth.c test/webpki_session_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
+	  src/handshake_groups.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c \
+	  src/peer_chain.c src/handshake_client_auth.c test/webpki_session_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
 	  test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c test/handshake_strict_test.c \
 	  test/diff_test.c examples/webpki_client.c test/webpki_resume_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I.)
@@ -10267,8 +10273,8 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
 WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/dnssec.c src/sha1.c src/jws.c src/x509_end_point.c src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS) src/pem_blocks.c src/x509.c src/x509_der.c src/x509_ca.c \
                   src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/rsa_pkcs1.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c \
                   src/webpki_sigalg.c \
-                  src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c \
-                  src/webpki_crl.c src/webpki_crl_check.c src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS)
+                  src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_pin.c src/webpki_cfg.c \
+                  src/peer_chain.c src/webpki_crl.c src/webpki_crl_check.c src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS)
 
 # The library sources are $(SRCS), drbg.c, and every .c file git tracks
 # at the repository root. The KEX=pq sources join LIB_SRCS by += rather
@@ -12210,7 +12216,8 @@ FUZZ_X509_LINK := src/x509.c src/x509_der.c src/buf.c src/ct.c src/ct_wipe.c src
 # public root carries.
 FUZZ_WEBPKI_LINK := -DCH_TRUST_WEBPKI src/webpki.c src/webpki_cert.c src/webpki_ext.c src/webpki_name.c src/webpki_sigalg.c \
                     src/webpki_spki.c src/webpki_time.c src/x509_der.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/sha512.c \
-                    src/sha512_compress.c src/p256.c src/p384.c src/p384_field.c src/rsa.c src/rsa_mont.c src/rsa_pkcs1.c
+                    src/sha512_compress.c src/p256.c src/p384.c src/p384_field.c src/rsa.c src/rsa_mont.c src/rsa_pkcs1.c \
+                    src/webpki_values.c $(WEBPKI_VALUES_SRCS)
 # The two rules SPKI pins run (webpki_pin.c), on a raw public key and on a
 # chain under pins alone, over the walk's files, which hold their entry
 # framing (webpki.c), the raw key's reader (webpki_spki.c) and the leaf's

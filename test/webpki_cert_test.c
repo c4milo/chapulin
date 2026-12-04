@@ -198,13 +198,16 @@ static int check_entry(const webpki_corpus_chain *row, const flight *f, size_t i
 // Parses every entry of one row, the leaf with is_ca = 0 and each later
 // entry with is_ca = 1. In a row where every entry parses, each
 // certificate's issuer Name is the next entry's subject Name, byte for
-// byte, except in the row built to break that: so the Name pointers
-// cover the whole TLV and no more. Returns the number of entries refused.
+// byte, except in issuer_name_mismatch, built to break that, and in
+// unread_bad_value, whose last entry follows the path: so the Name
+// pointers cover the whole TLV and no more. Returns the number of entries
+// refused.
 static size_t check_row(const webpki_corpus_chain *row, flight *f) {
     CHECK(read_flight(row->message, row->message_len, f));
     check_reframed(f, row->message, row->message_len);
     const refused_row *refused = refused_row_named(row->name);
-    int names_chain = refused == NULL && strcmp(row->name, "issuer_name_mismatch") != 0;
+    int names_chain = refused == NULL && strcmp(row->name, "issuer_name_mismatch") != 0 &&
+                      strcmp(row->name, "unread_bad_value") != 0;
     size_t accepted = 0;
     webpki_cert previous;
     memset(&previous, 0, sizeof previous);
@@ -245,7 +248,7 @@ static void test_corpus(void) {
         entries += f.count;
     }
     CHECK(refused == REFUSED_ROW_COUNT);
-    CHECK(entries == 107); // every entry of the 46 corpus chains
+    CHECK(entries == 118); // every entry of the 51 corpus chains
 }
 
 static const uint8_t leaf_host[] = "s3.example.test";

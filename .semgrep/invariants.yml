@@ -518,7 +518,9 @@ rules:
       X.690's content rules, and returns a yes or a no to them. The
       x509_extension_*.c files hold an extension's value to its RFC's
       notation for the same caller, and return a yes or a no to it
-      (docs/decisions.md 261). The
+      (docs/decisions.md 261). webpki_values.c holds each certificate of
+      a path the TRUST=webpki walk accepts to the rules of those files,
+      and returns a yes or a no (docs/decisions.md 262). The
       webpki_*.c files
       read it for the TRUST=webpki chain
       verifier docs/webpki.md describes, which only that object packages,
@@ -536,7 +538,7 @@ rules:
                 x509_extension_or_address.c, x509_extension_policies.c, x509_extension_resources.c,
                 pem_files.c, webpki.h,
                 webpki_time.c, webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c,
-                webpki_crl.c, webpki_crl_check.c]
+                webpki_crl.c, webpki_crl_check.c, webpki_values.c]
     patterns:
       - pattern: $F(...)
       # The prefix has to start a name component: the whole identifier,
