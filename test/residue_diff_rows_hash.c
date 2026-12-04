@@ -21,15 +21,9 @@
 #ifdef CH_CPU_RUNTIME
 #define CPU_CALL(f, ...) f##_cpu(residue_cpu, __VA_ARGS__)
 #define KS_CALL(f, ...) f##_cpu(residue_cpu, __VA_ARGS__)
-// A host object compresses SHA-512 on sha512_compress_blocks.c and wipes
-// the stack below each call (docs/decisions.md 127).
-#define SHA512_KNOWN NULL
 #else
 #define CPU_CALL(f, ...) f(__VA_ARGS__)
 #define KS_CALL(f, ...) f(__VA_ARGS__)
-#define SHA512_KNOWN                                                                               \
-    "a device object's sha512_compress keeps its schedule in its frame, and sha512.c wipes "       \
-    "nothing below it (sha512_compress.h)"
 #endif
 
 // Two whole blocks and 7 bytes of a third for SHA-256, so an update takes
@@ -230,34 +224,34 @@ const residue_row residue_rows_hash[] = {
     ROW("sha256_update", "2 blocks and 7 bytes", row_sha256_update, 0, NULL),
     ROW("sha256_final", "100 bytes, then the digest", row_sha256_final, 0, NULL),
     ROW("sha256_of", "100 bytes", row_sha256_of, 0, NULL),
-    ROW("sha512_update", "2 blocks and 7 bytes", row_sha512_update, 0, SHA512_KNOWN),
-    ROW("sha512_final", "200 bytes, then the digest", row_sha512_final, 0, SHA512_KNOWN),
-    ROW("sha384_final", "200 bytes, then the digest", row_sha384_final, 0, SHA512_KNOWN),
-    ROW("sha512_of", "200 bytes", row_sha512_of, 0, SHA512_KNOWN),
-    ROW("sha384_of", "200 bytes", row_sha384_of, 0, SHA512_KNOWN),
+    ROW("sha512_update", "2 blocks and 7 bytes", row_sha512_update, 0, NULL),
+    ROW("sha512_final", "200 bytes, then the digest", row_sha512_final, 0, NULL),
+    ROW("sha384_final", "200 bytes, then the digest", row_sha384_final, 0, NULL),
+    ROW("sha512_of", "200 bytes", row_sha512_of, 0, NULL),
+    ROW("sha384_of", "200 bytes", row_sha384_of, 0, NULL),
     ROW("sha3_256", "200 bytes", row_sha3_256, 0, NULL),
     ROW("sha3_512", "200 bytes", row_sha3_512, 0, NULL),
     ROW("shake_absorb", "SHAKE256: 200 bytes in, 277 out", row_shake256, 0, NULL),
     ROW("shake_squeeze", "SHAKE128: 200 bytes in, 341 out", row_shake128, 0, NULL),
     ROW("hmac_sha256", "a key of 32 bytes", row_hmac_sha256_short, 0, NULL),
     ROW("hmac_sha256", "a key of 100 bytes", row_hmac_sha256_long, 0, NULL),
-    ROW("hmac", "SHA-384, a key of 48 bytes", row_hmac_sha384_short, 0, SHA512_KNOWN),
-    ROW("hmac", "SHA-384, a key of 200 bytes", row_hmac_sha384_long, 0, SHA512_KNOWN),
+    ROW("hmac", "SHA-384, a key of 48 bytes", row_hmac_sha384_short, 0, NULL),
+    ROW("hmac", "SHA-384, a key of 200 bytes", row_hmac_sha384_long, 0, NULL),
     ROW("hkdf_extract", "SHA-256", row_hkdf_extract, 0, NULL),
-    ROW("hkdf_extract", "SHA-384", row_hkdf_extract_384, 0, SHA512_KNOWN),
+    ROW("hkdf_extract", "SHA-384", row_hkdf_extract_384, 0, NULL),
     ROW("hkdf_expand", "SHA-256, 101 bytes", row_hkdf_expand, 0, NULL),
     ROW("hkdf_expand_label", "SHA-256", row_hkdf_expand_label, 0, NULL),
-    ROW("hkdf_expand_label", "SHA-384", row_hkdf_expand_label_384, 0, SHA512_KNOWN),
+    ROW("hkdf_expand_label", "SHA-384", row_hkdf_expand_label_384, 0, NULL),
     ROW("hkdf_derive_secret", "SHA-256", row_hkdf_derive_secret, 0, NULL),
     ROW("ks_early", "SHA-256, a PSK", row_ks_early, 0, NULL),
     ROW("ks_verify_data", "SHA-256", row_ks_verify_data, SHA256_LEN, NULL),
-    ROW("ks_handshake", "SHA-384", row_ks_handshake, 0, SHA512_KNOWN),
+    ROW("ks_handshake", "SHA-384", row_ks_handshake, 0, NULL),
     ROW("ks_master", "SHA-256", row_ks_master, 0, NULL),
-    ROW("ks_res_master", "SHA-384", row_ks_res_master, 0, SHA512_KNOWN),
+    ROW("ks_res_master", "SHA-384", row_ks_res_master, 0, NULL),
     ROW("ks_res_psk", "SHA-256", row_ks_res_psk, 0, NULL),
-    ROW("hmac_sha384", "a key of 200 bytes", row_hmac_sha384, 0, SHA512_KNOWN),
+    ROW("hmac_sha384", "a key of 200 bytes", row_hmac_sha384, 0, NULL),
 #ifdef CH_EXPORTER
-    ROW("ks_exp_master", "SHA-384", row_ks_exp_master, 0, SHA512_KNOWN),
+    ROW("ks_exp_master", "SHA-384", row_ks_exp_master, 0, NULL),
     ROW("ks_exporter", "SHA-256, 64 bytes", row_ks_exporter, 0, NULL),
 #endif
 #ifdef CH_SCRAM

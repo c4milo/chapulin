@@ -22632,7 +22632,8 @@ does nothing more.
     - **What it found.** Each finding is a mark today. The counts are for gcc 13.3 for x86-64,
       where a line names no other compiler.
       - A device object's SHA-512 and SHA-384, and the HMAC, HKDF and key schedule over them,
-        leave the schedule in `sha512_compress`'s frame: 550 to 820 bytes.
+        leave the schedule in `sha512_compress`'s frame: 550 to 820 bytes. Decision 270 wipes
+        it.
       - A host object's ChaCha20 leaves keystream on every path. `chacha20_avx2.c`'s kernel
         leaves 256 bytes of the key's rows, under a value with AVX2 and no AVX-512.
         `chacha20_avx512.c` leaves 509 bytes of the working state, from which the key follows.
@@ -22687,3 +22688,78 @@ does nothing more.
       and targets, so an exact mark fails a build that leaves less.
     - Zero the stack below each call with a compiler option. It removes the residue on one
       compiler and checks nothing on the others.
+
+270. **A device object's sha512.c wipes the stack below its five calls, and its sha512_of and
+    sha384_of wipe their context.** Decision 269's check found that a device object's SHA-512
+    and SHA-384 left each block's message schedule in the dead frame of `sha512_compress`.
+    Camilo asked for the fix on 2026-12-04, in a commit of its own.
+
+    - **What it left.** `sha512_compress` keeps the schedule in an array of 80 words, and the
+      first 16 words are the block. A device object with `SUITE=aesgcm`, which takes
+      `AES=extern`, and a `PROFILE=cnsa2` client run `TLS_AES_256_GCM_SHA384`'s key schedule on
+      it, through `hmac_sha384`. So the blocks are HMAC keys XOR the pads. After each SHA-384
+      row, `bin/residue_diff_test` found 550 to 820 bytes that depend on the secret.
+      `sha512_of` and `sha384_of` also left their context in their own frame: the state after
+      the last block and that block's bytes. `hmac_sha384` hashes a key longer than a block
+      through `sha384_of`, so the state was the key HMAC runs under. A host object's arm wipes
+      both since decision 127.
+    - **What changed.** Each entry calls a body that is never inlined, and then calls
+      `sha512_wipe_frame` through a volatile pointer, in `sha256.c`'s form (decision 268). Its
+      array of `SHA512_BELOW_LEN` bytes, 1,024, lies where the bodies' frames lay, and the call
+      writes zero over it. One body serves both finals, with the count of words it writes.
+      `sha512_of` and `sha384_of` call both bodies, wipe below once, and then wipe the context.
+    - **Depth.** A scratch harness painted the stack, called each body with no wipe after it,
+      and measured the deepest byte it wrote below its caller. The figures are for
+      `sha512_update_body` and then the final's body:
+
+      | Compiler and target | `-O2` | `-Os` |
+      | --- | --- | --- |
+      | gcc 13.3, x86-64 | 816, 832 | 816, 816 |
+      | clang 18, x86-64 | 800, 816 | 800, 816 |
+      | clang 21.1 of Zig 0.16, arm64 under QEMU | 752, 768 | 736, 816 |
+      | Arm GNU gcc 15.3, Cortex-M3 under QEMU | 832, 840 | 820, 828 |
+      | Bootlin gcc 14.3, rv32 under QEMU | 816, 832 | 804, 804 |
+      | Ubuntu gcc 12.4, mips32r2 under QEMU | 876, 892 | 836, 844 |
+
+      The nightly's cross lane builds the mips binary with UBSan that traps, and there the
+      final's body writes 932 bytes. gcc 13.3 for x86-64 with UBSan alone writes 1,032, past
+      the length. No lane builds the check that way.
+    - **Tests.** No test of its own: decision 269's check is the test. The 13 rows of
+      `bin/residue_diff_test` that run SHA-512 or SHA-384 in a device object lose their mark,
+      so each now fails on one byte. `bin/sha2_equiv_test` makes its six kinds of call on the
+      device arm too, and requires no word of the set below them. So every host lane's
+      compiler, gcc for arm64 among them, holds the length. The check catches
+      `inv17-sha512-update-skips-wipe-below`, `inv17-sha512-final-skips-wipe-below`,
+      `inv17-sha384-final-skips-wipe-below`, `inv17-sha512-of-skips-wipe-below`,
+      `inv17-sha384-of-skips-wipe-below`, `inv17-sha512-wipe-below-too-short` and
+      `inv17-sha384-of-context-kept`, and `bin/sha2_equiv_test` catches each of them too.
+    - **Stack ceilings.** lint-stack holds `sha512.c` under the length and 512 bytes more, as
+      `sha256.c`. It holds `sha512_compress.c` under the length less 128 bytes, 896, so that
+      its frame and a body's lie inside the wipe. That frame is 632 to 824 bytes under the
+      compilers of the table. check-stack-cnsa2 compiles both files in a device object.
+    - **Cost.** On a Xeon at 2.30 GHz under gcc 13.3 at `-O2`, best of 15 runs, with the tree
+      before and after in turn: `hmac_sha384` with a 48-byte key over 48 bytes went from 1,354
+      to 1,360 ns to 1,402 to 1,424 ns. `sha384_of` of 200 bytes went from 631 to 656 ns to 664
+      to 686 ns. A hash of 16 KiB moved less than the noise.
+    - **Stack.** `bench/stack.py` under clang 23 for arm64 Mach-O, on the tree before and after,
+      for `PROFILE=cnsa2 TRUST=raw-mldsa`: `ch_read` rose from 2,624 to 2,896 bytes and
+      `ch_write` from 2,336 to 2,608. Each deepest chain now ends in `hmac_sha384`, `sha384_of`
+      and `sha512_wipe_frame`. `bench/sram.sh` prints neither figure, and none of the figures it
+      prints moved.
+    - **The proof.** The `sha512` harness links the stub of `ct_wipe` and proves that the wipe
+      writes inside `sha512_wipe_frame`'s array: 416 properties in 759 s at a peak of 0.83 GB on
+      x86-64 Linux, so its weight of 3 stays.
+    - **Branches.** lint-wide-multiply counts fewer branches in `sha512.c`, and the ceilings fell
+      with them: under clang 23 from 24 to 21 for the Cortex-M3, from 20 to 18 for mips32r2 and
+      from 23 to 20 for rv32imac; under gcc from 12 to 11 for the Cortex-M3 and for mips32r2,
+      and from 27 to 21 for mips32r2 at `-O2`. The rv32 gcc entries stay at 14.
+
+    The alternatives refused:
+
+    - A test that searches for SHA-512's schedule, as `bin/sha256_wipe_test` does for SHA-256's.
+      Decision 269's check finds the same bytes with no form to know, and it found this leak.
+    - Wipe the schedule array by name at the end of `sha512_compress`. A compiler keeps the
+      working variables in slots that no wipe names, as decision 268 records.
+    - A length of 768 bytes. mips gcc 12.4 writes 892 bytes at `-O2`.
+    - Keep the device arm as a reference that wipes nothing. A device object runs that arm, and
+      under `SUITE=aesgcm` and `PROFILE=cnsa2` it hashes secrets.

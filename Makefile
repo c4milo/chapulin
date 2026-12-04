@@ -139,6 +139,19 @@ STACK_BUDGET_CHACHA20 := $(shell expr $(CHACHA20_BELOW_LEN) + 512)
 # bodies write, and requires that inside the length.
 SHA256_BELOW_LEN := $(shell sed -n 's/^.define SHA256_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/sha256.c)
 STACK_BUDGET_SHA256 := $(shell expr $(SHA256_BELOW_LEN) + 512)
+# sha512.c gets a ceiling of its own the same way: in a device object
+# each of its five calls that hash wipes SHA512_BELOW_LEN bytes, 1,024, of
+# the stack below its body, and the array of that wipe is a frame of this
+# file (docs/decisions.md 270). sha512_compress.c's one frame has to lie
+# inside that length beside a body's frame, so it gets a ceiling of the
+# length less 128 bytes. Its frame is 784 bytes under gcc 13.3 and 632
+# under clang 18 for x86-64, 824 under mips gcc 12.4, 800 under Bootlin
+# gcc 14.3 for rv32 and 800 under Arm GNU gcc 15.3 for the Cortex-M3, the
+# largest of -O2 and -Os. bin/residue_diff_test fails on a word of the
+# schedule that a frame leaves below the length.
+SHA512_BELOW_LEN := $(shell sed -n 's/^.define SHA512_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/sha512.c)
+STACK_BUDGET_SHA512 := $(shell expr $(SHA512_BELOW_LEN) + 512)
+STACK_BUDGET_SHA512_COMPRESS := $(shell expr $(SHA512_BELOW_LEN) - 128)
 # gcm_avx512_kernel.c, the 512-bit AES-GCM kernel, which only an x86-64
 # host object holds, gets a ceiling of its own for the same reason:
 # gcm_avx512.c's entries wipe GCM_AVX512_BELOW_LEN bytes of the stack below
@@ -2387,7 +2400,7 @@ print-aes-runtime-qemu-srcs:
 	@echo $(call sha512_avx2_named,$(RSA_BLOCKS_EQUIV_TEST_UNITS) $(RSA_MONT64_SRCS) src/ct.c src/ct_wipe.c)
 	@echo $(call sha512_avx2_named,$(RSA_SIGN_EQUIV_TEST_SRCS))
 	@echo $(call sha512_avx2_named,$(RSA_AVX2_EQUIV_TEST_UNITS) src/rsa_mont.c $(RSA_AVX2_TEST_SRCS))
-	@echo $(call sha512_avx2_named,$(call host_srcs,$(SHA512_TEST_SRCS) src/ct_wipe.c))
+	@echo $(call sha512_avx2_named,$(call host_srcs,$(SHA512_TEST_SRCS)))
 	@echo $(call sha512_avx2_named,$(call host_srcs,$(HKDF384_SRCS)))
 	@echo $(call sha512_avx2_named,$(CHACHA20_EQUIV_TEST_SRCS))
 	@echo $(call sha512_avx2_named,$(GHASH_EQUIV_TEST_SRCS))
@@ -5070,7 +5083,8 @@ bin/srv_flight_test: test/srv_flight_test.c $(SRV_FLIGHT_SRCS) $(SRV_FLIGHT_DEPS
 	  $(SRV_FLIGHT_DEPS) $(SRV_SIGNERS)
 # SHA-512 and SHA-384 vectors and the streaming contract. Its own binary,
 # out of the packaged object like sha3: only TRUST=webpki links sha512.c.
-SHA512_TEST_SRCS := src/sha512.c src/sha512_compress.c
+# Both arms of sha512.c wipe through ct_wipe (docs/decisions.md 127 and 270).
+SHA512_TEST_SRCS := src/sha512.c src/sha512_compress.c src/ct_wipe.c
 bin/sha512_test: test/sha512_test.c $(SHA512_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/sha512_test.c $(SHA512_TEST_SRCS)
@@ -5085,7 +5099,7 @@ bin/hkdf384_test: test/hkdf384_test.c $(HKDF384_SRCS) $(HDRS) $(TESTH)
 # P-384 ECDSA verification against RFC 6979 A.2.6 and openssl, and PKCS#1
 # v1.5 against openssl: their own binaries, out of the packaged object
 # like sha3, until TRUST=webpki links them.
-P384_TEST_SRCS := src/p384.c src/p384_field.c src/buf.c src/sha512.c src/sha512_compress.c
+P384_TEST_SRCS := src/p384.c src/p384_field.c src/buf.c src/sha512.c src/sha512_compress.c src/ct_wipe.c
 bin/p384_test: test/p384_test.c $(P384_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/p384_test.c $(P384_TEST_SRCS)
@@ -5094,7 +5108,7 @@ bin/p384_test: test/p384_test.c $(P384_TEST_SRCS) $(HDRS) $(TESTH)
 # (docs/decisions.md 97). It takes no ch_cfg.cpu value, because no bit
 # picks P-384's verifier. ct_wipe.c links for sha512_hw.c, which host_srcs
 # writes beside sha512.c and which wipes its working state.
-P384_TEST_HOST_SRCS := $(call host_srcs,$(P384_TEST_SRCS)) src/ct_wipe.c
+P384_TEST_HOST_SRCS := $(call host_srcs,$(P384_TEST_SRCS))
 bin/p384_test_host: test/p384_test.c $(P384_TEST_HOST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/p384_test.c $(P384_TEST_HOST_SRCS)
@@ -5557,7 +5571,7 @@ $(eval $(call HOST_VECTOR_BIN,mldsa_signer_test,test/mldsa_signer_test.c,$(MLDSA
 # takes, which on arm64 names the SHA-512 instructions and on x86-64
 # CH_CPU_AVX2, whose kernel sha512_hw.c runs there. sha512_hw.c wipes
 # what it computes, so the first links ct_wipe.c beside the hash.
-$(eval $(call HOST_VECTOR_BIN,sha512_test,test/sha512_test.c,$(SHA512_TEST_SRCS) src/ct_wipe.c,))
+$(eval $(call HOST_VECTOR_BIN,sha512_test,test/sha512_test.c,$(SHA512_TEST_SRCS),))
 $(eval $(call HOST_VECTOR_BIN,hkdf384_test,test/hkdf384_test.c,$(HKDF384_SRCS),-DCH_HASH_SHA384))
 # The counting test: the files whose entries widemul.h dispatches to again
 # under the second names of test/widemul_count_names.h, in the
@@ -8351,6 +8365,8 @@ lint-stack-run:
 	  case "$$f" in src/sha3.c) budget=$(STACK_BUDGET_SHA3) ;; esac; \
 	  case "$$f" in src/chacha20.c) budget=$(STACK_BUDGET_CHACHA20) ;; esac; \
 	  case "$$f" in src/sha256.c) budget=$(STACK_BUDGET_SHA256) ;; esac; \
+	  case "$$f" in src/sha512.c) budget=$(STACK_BUDGET_SHA512) ;; esac; \
+	  case "$$f" in src/sha512_compress.c) budget=$(STACK_BUDGET_SHA512_COMPRESS) ;; esac; \
 	  case "$$f" in src/sha512_avx2.c) budget=$(STACK_BUDGET_SHA512_AVX2); apart="$(call unit_cflags,src/sha512_avx2.c)" ;; esac; \
 	  case "$$f" in src/gcm_avx512_kernel.c) budget=$(STACK_BUDGET_GCM_AVX512) ;; esac; \
 	  case "$$f" in src/gcm_avx512.c) budget=$(STACK_BUDGET_GCM_AVX512_WIPE) ;; esac; \
@@ -11578,10 +11594,10 @@ BRANCH_CEILING := \
   rv32ic-gcc/src/rsa_sign.c:33 mips32r2-gcc-O2/src/aes.c:3 mips32r2-gcc-O2/src/quic_aes_soft.c:12 \
   mips32r2-gcc-O2/src/aes_extern.c:0 mips32r2-gcc-O2/src/gcm.c:16 \
   mips32r2-gcc-O2/src/rsa_sign.c:31 \
-  m3/src/sha512.c:24 m3/src/sha512_compress.c:4 mips32r2/src/sha512.c:20 mips32r2/src/sha512_compress.c:4 \
-  rv32imac/src/sha512.c:23 rv32imac/src/sha512_compress.c:4 m3-gcc/src/sha512.c:12 \
-  m3-gcc/src/sha512_compress.c:4 mips32r2-gcc/src/sha512.c:12 mips32r2-gcc/src/sha512_compress.c:4 \
-  mips32r2-gcc-O2/src/sha512.c:27 mips32r2-gcc-O2/src/sha512_compress.c:4 rv32imac-gcc/src/sha512.c:14 \
+  m3/src/sha512.c:21 m3/src/sha512_compress.c:4 mips32r2/src/sha512.c:18 mips32r2/src/sha512_compress.c:4 \
+  rv32imac/src/sha512.c:20 rv32imac/src/sha512_compress.c:4 m3-gcc/src/sha512.c:11 \
+  m3-gcc/src/sha512_compress.c:4 mips32r2-gcc/src/sha512.c:11 mips32r2-gcc/src/sha512_compress.c:4 \
+  mips32r2-gcc-O2/src/sha512.c:21 mips32r2-gcc-O2/src/sha512_compress.c:4 rv32imac-gcc/src/sha512.c:14 \
   rv32imac-gcc/src/sha512_compress.c:5 rv32ic-gcc/src/sha512.c:14 rv32ic-gcc/src/sha512_compress.c:5 \
   m3/src/base64.c:0 mips32r2/src/base64.c:0 rv32imac/src/base64.c:0 m3-gcc/src/base64.c:0 mips32r2-gcc/src/base64.c:0 \
   mips32r2-gcc-O2/src/base64.c:0 rv32imac-gcc/src/base64.c:0 rv32ic-gcc/src/base64.c:0 \

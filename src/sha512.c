@@ -202,7 +202,38 @@ void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]) {
 
 #else // !CH_CPU_RUNTIME
 
+#include "ct.h"
 #include "sha512_compress.h"
+
+// The wipe of the stack below the five calls that hash (docs/decisions.md 270), in sha256.c's
+// form (docs/decisions.md 268). sha512_compress keeps the message schedule in an array of 80
+// words in its frame, and its first 16 words are the block. Each compiler also keeps the working
+// variables in stack slots of its own, which no ct_wipe can name. In a SUITE=aesgcm or a
+// PROFILE=cnsa2 device object the blocks are HMAC keys XOR the pads and the secrets of
+// TLS_AES_256_GCM_SHA384's key schedule (sha512.h).
+//
+// So each entry calls a body that is never inlined, and then calls sha512_wipe_frame through
+// sha512_wipe_frame_call. The frames of the body and of every call it made lay right under the
+// entry's frame. sha512_wipe_frame's array lies in the same place, and the call writes zero over
+// it. SHA512_BELOW_LEN has to cover the deepest of those frames under every compiler:
+// bin/residue_diff_test fails on a byte of the schedule left below it, and lint-stack holds every
+// frame of this file and of sha512_compress.c under ceilings of their own. The names carry the
+// file's prefix, as sha256.c's do. What no wipe clears: a register, which holds what the last
+// instruction left in it until another writes it.
+#define SHA512_BELOW_LEN 1024
+
+// The frame of this function is the array. ct_wipe is compiled apart from it and takes the
+// array's address, so the compiler keeps the array in memory and cannot delete the call.
+static void sha512_wipe_frame(void) {
+    uint8_t below[SHA512_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+// The entries call sha512_wipe_frame through this pointer, which is a volatile object
+// (docs/decisions.md 91). So the compiler cannot tell which function the call runs and cannot
+// compile it into the entry, where the array would join the entry's frame and lie above the
+// frames it is there to wipe.
+static void (*const volatile sha512_wipe_frame_call)(void) = sha512_wipe_frame;
 
 static void store_be64(uint64_t v, uint8_t out[8]) {
     for (size_t i = 0; i < 8; i++) {
@@ -210,7 +241,9 @@ static void store_be64(uint64_t v, uint8_t out[8]) {
     }
 }
 
-void sha512_update(sha512 *s, const uint8_t *in, size_t n) {
+// The body of sha512_update, never inlined, so that its frame and sha512_compress's lie under
+// the entry's frame.
+static __attribute__((noinline)) void sha512_update_body(sha512 *s, const uint8_t *in, size_t n) {
     s->total_bytes += n;
     if (s->fill > 0) {
         while (n > 0 && s->fill < SHA512_BLOCK) {
@@ -265,32 +298,50 @@ static void finalize(sha512 *s) {
     s->fill = 0;
 }
 
-void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
+// The body of both finals, never inlined for the reason sha512_update_body is: the padding, and
+// the first count words of the state into out.
+static __attribute__((noinline)) void sha512_final_body(sha512 *s, uint8_t *out, size_t count) {
     finalize(s);
-    for (size_t i = 0; i < 8; i++) {
+    for (size_t i = 0; i < count; i++) {
         store_be64(s->h[i], out + 8 * i);
     }
+}
+
+void sha512_update(sha512 *s, const uint8_t *in, size_t n) {
+    sha512_update_body(s, in, n);
+    sha512_wipe_frame_call();
+}
+
+void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
+    sha512_final_body(s, out, 8);
+    sha512_wipe_frame_call();
 }
 
 void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
-    finalize(s);
-    for (size_t i = 0; i < 6; i++) {
-        store_be64(s->h[i], out + 8 * i);
-    }
+    sha512_final_body(s, out, 6);
+    sha512_wipe_frame_call();
 }
 
+// The context is on this frame, so the call wipes it: the state after the last block and the
+// bytes of that block, as the host arm's does. Both bodies' frames lie under this one's, so one
+// wipe below covers them. It runs before the context's wipe, so that this frame is still live
+// and the wipe's array starts under it, as sha256_of's does.
 void sha512_of(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]) {
     sha512 s;
     sha512_init(&s);
-    sha512_update(&s, in, n);
-    sha512_final(&s, out);
+    sha512_update_body(&s, in, n);
+    sha512_final_body(&s, out, 8);
+    sha512_wipe_frame_call();
+    ct_wipe(&s, sizeof s);
 }
 
 void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]) {
     sha512 s;
     sha384_init(&s);
-    sha512_update(&s, in, n);
-    sha384_final(&s, out);
+    sha512_update_body(&s, in, n);
+    sha512_final_body(&s, out, 6);
+    sha512_wipe_frame_call();
+    ct_wipe(&s, sizeof s);
 }
 
 #endif // CH_CPU_RUNTIME

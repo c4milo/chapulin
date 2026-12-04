@@ -699,7 +699,14 @@ launch slow:7 full sha256 3 "fill_nondet.0:97,sha256_update_body.0:66,sha256_upd
 # the split (cbmc 6.11.0, kissat, /usr/bin/time -l): sha512_compress
 # 0.5 s / 24 MB, 259 properties; sha512 536 s / 2.0 GB, 417 properties.
 launch fast full sha512_compress 3 "main.0:9,fill_nondet.0:129,sha512_compress.0:17,sha512_compress.1:65,sha512_compress.2:81,load_be64.0:9"
-launch slow:3 full sha512 3 "fill_nondet.0:193,sha512_update.0:130,sha512_update.1:3,sha512_update.2:130,sha512_final.0:9,sha384_final.0:7,sha512_compress.0:9,store_be64.0:9,finalize.0:130,finalize.1:130"
+# A device object's five calls that hash call their bodies and then wipe
+# SHA512_BELOW_LEN bytes, 1,024, through sha512_wipe_frame
+# (docs/decisions.md 270), in sha256.c's form: the stub's loop proves that
+# the wipe writes inside sha512_wipe_frame's array. The two bodies' loops
+# keep the bounds the entries' loops had. Measured on 2026-12-04 (x86-64
+# Linux, cbmc 6.11.0, kissat, PROVE_NO_CACHE=1 /usr/bin/time -v
+# proof/prove-one.sh sha512): 416 properties, 759 s, 0.83 GB.
+launch slow:3 full sha512 3 "fill_nondet.0:193,sha512_update_body.0:130,sha512_update_body.1:3,sha512_update_body.2:130,sha512_final_body.0:9,sha512_compress.0:9,store_be64.0:9,finalize.0:130,finalize.1:130,ct_wipe.0:1025" proof/ct_wipe_stub.c
 # SHA-512 as a host object runs it (docs/decisions.md 127): sha512.c's
 # first arm over sha512_compress_blocks.c, which the lines above do not
 # compile. It splits the same way, the framing over a stubbed compression

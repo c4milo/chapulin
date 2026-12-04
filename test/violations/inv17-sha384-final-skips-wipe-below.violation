@@ -1,0 +1,17 @@
+invariant: INV-17
+file: src/sha512.c
+catches: residue_diff_test
+reason: a device object's sha384_final returns without the wipe of the
+  stack below it, so the dead frame of sha512_compress keeps the schedule
+  of the last blocks. hmac_sha384 ends each hash with it, so under
+  TLS_AES_256_GCM_SHA384 the frame keeps a block of a key schedule
+  secret. Every digest is still right. bin/residue_diff_test runs the call
+  twice with two secrets and finds the bytes of dead stack that differ.
+
+--- old
+    sha512_final_body(s, out, 6);
+    sha512_wipe_frame_call();
+}
+--- new
+    sha512_final_body(s, out, 6);
+}

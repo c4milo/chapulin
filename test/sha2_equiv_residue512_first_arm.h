@@ -1,5 +1,6 @@
-// What sha512.c's first arm leaves on the stack: the plain C every session
-// of a host object hashes SHA-512 and SHA-384 with (docs/decisions.md 127).
+// What sha512.c's two arms leave on the stack. The first is the plain C
+// every session of a host object hashes SHA-512 and SHA-384 with
+// (docs/decisions.md 127).
 // sha512_compress_blocks leaves the sixteen words of its message schedule
 // in its frame, and whichever working variables its compiler wrote to stack
 // slots of its own, so sha512.c wipes SHA512_COMPRESS_BLOCKS_BELOW_LEN bytes
@@ -18,12 +19,10 @@
 //   test/sha2_equiv_residue512.h lists under the library's own names, and
 //   requires no word of the set in the copy, at any byte offset, and the
 //   copy's lowest bytes still painted, so the copy holds every byte the
-//   calls wrote.
-//
-//   report_residue512_reference makes one of those calls on sha512.c's
-//   second arm, the reference, and prints how many words it finds. That
-//   arm and sha512_compress.c wipe nothing (docs/invariants.md INV-17),
-//   and the line is the measure of it on this compiler. It fails nothing.
+//   calls wrote. Then it makes them on sha512.c's second arm, a device
+//   object's, which wipes SHA512_BELOW_LEN bytes below each of its five
+//   calls (docs/decisions.md 270), and requires the same. So the
+//   compilers of the host lanes hold that arm's length too.
 //
 // One word is enough to fail the first arm: a compiler that keeps a value
 // in a slot of its own need not keep two side by side, and a word of 64
@@ -194,19 +193,6 @@ static void run_residue512_wiped_shape(const residue512_shape *shape, const path
     }
 }
 
-// What the reference leaves after SHA-384 of a whole message, printed and
-// not judged.
-static void report_residue512_reference(void) {
-    const residue512_shape *shape = &residue512_shapes[RESIDUE512_SHAPES - 2];
-    if (!residue512_painted_call(shape, &PATH512_REFERENCE)) {
-        return;
-    }
-    size_t first_at = 0;
-    (void)printf("sha2 equivalence: sha512.c's second arm, which wipes nothing, leaves %zu words "
-                 "it computed from a %zu-byte message on the stack after sha384_of\n",
-                 residue512_found(&first_at), shape->n);
-}
-
 // The three checks, in a binary whose stack the search can read: an
 // optimized build without AddressSanitizer (test/stack_residue.c).
 static void run_residue512_first_arm(void) {
@@ -220,8 +206,8 @@ static void run_residue512_first_arm(void) {
     run_residue512_depth();
     for (size_t i = 0; i < RESIDUE512_SHAPES; i++) {
         run_residue512_wiped_shape(&residue512_shapes[i], &PATH512_FIRST_ARM);
+        run_residue512_wiped_shape(&residue512_shapes[i], &PATH512_REFERENCE);
     }
-    report_residue512_reference();
 }
 
 #endif

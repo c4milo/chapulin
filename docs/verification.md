@@ -246,7 +246,8 @@ The entries are grouped by area:
   - `sha512`: the framing is safe for both SHA-512 and SHA-384, with the
     compression function stubbed to its contract. The framing is the
     block assembly across a two-chunk split, the padding and the 128-bit
-    length.
+    length. Each call's wipe of the stack below it writes inside
+    `sha512_wipe_frame`'s array (decision 270).
   - `sha512_compress`: the compression function is safe over any state
     and any block, which discharges that stub.
 - **Bound:** framing: messages ≤ 192 B, every fill state the padding

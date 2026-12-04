@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/sha512.c
+catches: residue_diff_test
+reason: a device object's sha512_update returns without the wipe of the
+  stack below it, so the dead frame of sha512_compress keeps the message
+  schedule of each block it hashed, whose first 16 words are the block.
+  Every digest is still right. bin/residue_diff_test runs the call twice
+  with two secrets and finds the bytes of dead stack that differ.
+
+--- old
+    sha512_update_body(s, in, n);
+    sha512_wipe_frame_call();
+--- new
+    sha512_update_body(s, in, n);

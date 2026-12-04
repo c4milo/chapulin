@@ -8474,6 +8474,20 @@ last `ROLE=server` stub, as the entry said it would.
   `inv17-sha256-final-skips-wipe-below`,
   `inv17-sha256-of-skips-wipe-below` and
   `inv17-sha256-wipe-below-too-short`.
+  A device object's `sha512.c` does the same for its five calls that
+  hash, with `SHA512_BELOW_LEN` bytes, 1,024, and its `sha512_of` and
+  `sha384_of` wipe their context (decision 270). `bin/residue_diff_test`
+  runs each of the five calls, and HMAC-SHA-384, HKDF and the key
+  schedule over them, twice with two secrets, and fails on a byte of the
+  stack below that differs (decision 269). It catches
+  `inv17-sha512-update-skips-wipe-below`,
+  `inv17-sha512-final-skips-wipe-below`,
+  `inv17-sha384-final-skips-wipe-below`,
+  `inv17-sha512-of-skips-wipe-below`,
+  `inv17-sha384-of-skips-wipe-below`,
+  `inv17-sha512-wipe-below-too-short` and
+  `inv17-sha384-of-context-kept`. lint-stack holds `sha512_compress.c`'s
+  frame under the length less 128 bytes.
   On x86-64 `sha512_hw.c`, that arm compiled once more, wipes
   `SHA512_AVX2_BELOW_LEN` bytes of the stack below each call of
   `sha512_avx2.c`'s kernel, which leaves the last sixteen schedule
@@ -8500,14 +8514,13 @@ last `ROLE=server` stub, as the entry said it would.
   27,960, so this length too is for an optimized object. VZEROALL
   clears the vector registers alone: the general registers the ABI lets
   a call change hold words of the state when the kernel returns.
-  `sha256.c`'s `compress` wipes neither its schedule array nor its
-  working variables, `sha512_compress.c`'s the same, and `sha256_of`,
-  and a device object's `sha384_of` and `sha512_of`, do not wipe their
-  contexts (`sha256.h`, `sha512.h`): decisions 93 and 127 leave that
-  code as it was. A device object with `SUITE=aesgcm` hashes HMAC keys
-  through it, and the same binary prints how many words it leaves, 76
-  to 86 after one `sha384_of` under the seven builds decision 127
-  lists.
+  `sha256.c`'s `compress` and `sha512_compress.c` wipe neither their
+  schedule arrays nor their working variables. The entries of
+  `sha256.c` and of a device object's `sha512.c` wipe the stack below
+  their bodies instead (decisions 268 and 270), and `sha256_of`,
+  `sha384_of` and `sha512_of` wipe their contexts. The same binary
+  makes the six kinds of call on the device arm too, and requires no
+  word of the set below them.
   `sha3_hw.c` keeps the 25 lanes of a state in registers from a
   message's first whole block to its last and writes them to the
   caller's state alone, and `sha3.c`'s `sha3_256` and `sha3_512`, which

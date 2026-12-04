@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/sha512.c
+catches: residue_diff_test
+reason: the wipe below a device object's five SHA-512 calls covers 512
+  bytes, less than the frames of their bodies and of sha512_compress, so
+  the deepest of those frames keep what the bodies left there.
+  bin/residue_diff_test finds the bytes below the wiped length that differ
+  between two runs with two secrets.
+
+--- old
+#define SHA512_BELOW_LEN 1024
+--- new
+#define SHA512_BELOW_LEN 512

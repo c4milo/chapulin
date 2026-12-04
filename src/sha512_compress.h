@@ -11,9 +11,11 @@
 // a TRUST=webpki object it reads public bytes alone. In a SUITE=aesgcm
 // device object, which takes AES=extern, it also reads HMAC keys and the
 // PSK, as sha512.h says. It wipes nothing: its eighty schedule words and
-// its working variables stay in its dead frame, and sha512.c's calls that
-// take a whole message leave their context in theirs (docs/invariants.md,
-// INV-17).
+// its working variables stay in its dead frame until sha512.c's caller
+// returns. Each of sha512.c's five calls that hash wipes
+// SHA512_BELOW_LEN bytes of the stack below its own frame, where this
+// frame lay, and lint-stack holds this frame under that length less 128
+// bytes (docs/decisions.md 270).
 #ifndef CH_SHA512_COMPRESS_H
 #define CH_SHA512_COMPRESS_H
 

@@ -21,9 +21,11 @@
 // sha512_compress.c, the reference CBMC proves. A host object
 // (-DCH_CPU_RUNTIME, cpu_cfg.h) compiles the other, over
 // sha512_compress_blocks.c, in every session and for the calls that take
-// no ch_cfg.cpu, with the same contract but for two things: after each
-// compression it wipes the stack that function used, and sha512_of and
-// sha384_of wipe the context they hash in (docs/decisions.md 127).
+// no ch_cfg.cpu (docs/decisions.md 127). Both wipe the stack the
+// compression function used: a host object after each compression, and a
+// device object below each of the five calls before it returns
+// (docs/decisions.md 270). In both, sha512_of and sha384_of wipe the
+// context they hash in.
 #ifndef CH_SHA512_H
 #define CH_SHA512_H
 
