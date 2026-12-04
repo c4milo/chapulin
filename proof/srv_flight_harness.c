@@ -187,9 +187,10 @@ static void fill_hello(client_hello *ch) {
     // Only srv_kex.c reads the shares, and its stubs read none of them.
     ch->x25519_share = NULL;
     ch->hybrid_share = NULL;
-    ch->cookie = (nondet_u8() & 1) ? cookie_bytes : NULL;
+    // The echo ends where cookie_bytes ends: a read past it leaves the object.
     ch->cookie_len = nondet_size_t();
     __CPROVER_assume(ch->cookie_len <= sizeof cookie_bytes);
+    ch->cookie = (nondet_u8() & 1) ? cookie_bytes + (sizeof cookie_bytes - ch->cookie_len) : NULL;
     ch->server_name = (nondet_u8() & 1) ? name_bytes : NULL;
     ch->server_name_len = nondet_size_t();
     __CPROVER_assume(ch->server_name_len <= sizeof name_bytes);
@@ -407,6 +408,10 @@ static void fresh(void) {
     fill_nondet(h.c_hs, sizeof h.c_hs);
     fill_nondet(h.s_hs, sizeof h.s_hs);
     fill_nondet(h.handshake_secret, sizeof h.handshake_secret);
+    // Any cookie the mint can write, which srv_check_retry_hello compares.
+    h.cookie_len = nondet_size_t();
+    __CPROVER_assume(h.cookie_len <= SRV_COOKIE_MAX);
+    fill_nondet(h.cookie, h.cookie_len);
     fill_hello(&hello);
     sel.suite = nondet_u16();
     sel.hash_len = SHA256_LEN; // this build's one transcript hash

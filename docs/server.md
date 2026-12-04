@@ -2488,6 +2488,13 @@ without storing the first hello. The MAC is compared with `ct_memeq` over all 32
 is `illegal_parameter`, because a cookie the server did not mint is a
 semantically invalid field (`rfc9846.txt:3947`).
 
+The MAC shows only that this key minted the cookie. The cookie can come from
+another connection under the same key. So `srv_send_hello_retry_request` keeps
+the cookie it sent in `h->cookie`. `srv_check_retry_hello` then requires the
+echo to equal it byte for byte, before it opens the cookie, as RFC 9846 §4.2.2
+has the client copy it (`rfc9846.txt:1787-1789`). A mismatch is
+`illegal_parameter`.
+
 `hrr_transcript` (`handshake.c:117-125`) already builds the §4.1 synthetic
 message and is exactly what the server needs with its own bytes in `raw`. It
 moves to a file both roles compile rather than being duplicated, so one

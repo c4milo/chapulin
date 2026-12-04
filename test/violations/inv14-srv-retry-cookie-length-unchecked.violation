@@ -1,0 +1,14 @@
+invariant: INV-14
+file: src/srv_flight.c
+catches: proof/prove-one.sh srv_flight
+reason: srv_check_retry_hello compares h->cookie_len bytes of the echoed
+  cookie without first holding the echo to that length, so a shorter echo
+  makes ct_memeq read past the bytes the parser framed. srv_cookie_open
+  refuses the short cookie after that read, so no unit test sees it. The
+  srv_flight harness ends the echo where its buffer ends, and its pointer
+  checks object.
+
+--- old
+    if (ch->cookie == NULL || ch->cookie_len != h->cookie_len ||
+--- new
+    if (ch->cookie == NULL ||

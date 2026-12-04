@@ -4811,6 +4811,14 @@ last `ROLE=server` stub, as the entry said it would.
   ClientHello whose head or covered extensions differ from the first's,
   compared as a set through the frozen digest, and accepts one that
   carries the same extensions in another order (docs/decisions.md 59).
+  It also refuses with illegal_parameter a second ClientHello whose cookie
+  is not byte for byte the cookie of this connection's HelloRetryRequest
+  (RFC 9846 §4.2.2, `rfc9846.txt:1787-1789`). So a cookie that the key
+  minted for another connection does not pass. test/srv_flight_cookie_tests.h
+  refuses such a cookie and an echo one byte short.
+  `inv14-srv-retry-cookie-unbound` requires bin/srv_flight_test to fail.
+  `inv14-srv-retry-cookie-length-unchecked` requires the srv_flight CBMC
+  harness to object to a comparison that reads past a shorter echo.
   test/srv_parser_tests.h holds one case per refusal, the boundary pair
   of every length rule, and the ignore rule. Twenty `srv-parser-`
   violations require bin/srv_test to object when one of those rules is

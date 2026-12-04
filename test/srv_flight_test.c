@@ -65,6 +65,7 @@ static uint32_t flight_cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;
 #endif
 
 #include "session_report_tests.h"
+#include "srv_flight_cookie_tests.h"
 #include "srv_flight_kex_tests.h"
 #include "srv_flight_keys_tests.h"
 #include "srv_flight_mlkem1024_tests.h"
@@ -91,6 +92,8 @@ int main(void) {
     test_flight_read_hello();
     test_flight_server_name();
     test_flight_retry();
+    test_flight_retry_foreign_cookie();
+    test_flight_retry_short_cookie();
     test_flight_server_hello();
     test_flight_keys();
     test_flight_select_group();

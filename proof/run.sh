@@ -2851,8 +2851,10 @@ launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -D
 #
 # The unwindset entries are the loops a global bound would unroll to no
 # purpose: ct_wipe runs over the 64-byte key exchange secret, ct_memeq
-# over a 32-byte verify_data, and fill_nondet's longest call is the
-# 117-byte cookie the mint stub writes. The chain loop runs CHAIN_MAX
+# over the echoed cookie, which srv_check_retry_hello holds to h->cookie
+# and which the parser stub frames in at most the 117 bytes of
+# cookie_bytes, and fill_nondet's longest call is the 117-byte cookie the
+# mint stub writes. The chain loop runs CHAIN_MAX
 # times, inside the global bound of 4.
 #
 # This harness had no launch line until 2026-10-30
@@ -2865,8 +2867,11 @@ launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -D
 # the client Finished, longer than the 16 bytes the reader stub yielded,
 # and the ALPN arms, with no list in the configuration. Measured on
 # 2026-10-30 in the pinned amd64 container, the way the runner runs it:
-# 1686 properties, 34 s, 1.25 GB resident.
-launch fast:2 full srv_flight 4 "ct_wipe.0:65,ct_memeq.0:33,fill_nondet.0:118" -DCH_ROLE_SERVER src/ct.c proof/ct_wipe_stub.c
+# 1686 properties, 34 s, 1.25 GB resident. On 2026-12-04 each handler
+# began to start from any cookie the mint can write, so the retry check
+# compares a nonzero h->cookie_len; on an x86-64 Linux host that
+# measured 1718 properties, 65 s, 2.26 GB resident, so its weight is 3.
+launch fast:3 full srv_flight 4 "ct_wipe.0:65,ct_memeq.0:118,fill_nondet.0:118" -DCH_ROLE_SERVER src/ct.c proof/ct_wipe_stub.c
 # srv_out.c, the server's handshake output, under each transport: the
 # record split, the plaintext header, the writer that streams the
 # Certificate, and the alert on each refusal. rec_seal, the transport, the

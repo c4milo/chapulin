@@ -1,0 +1,13 @@
+invariant: INV-14
+file: src/srv_flight.c
+catches: srv_flight_test
+reason: srv_check_retry_hello takes any cookie its key minted, not the one
+  this connection's HelloRetryRequest carried. A client can then answer
+  the retry with a cookie from another connection whose suite and group
+  differ from the retry this transcript holds. RFC 9846 §4.2.2 has the
+  client copy the cookie it received. test/srv_flight_cookie_tests.h
+  echoes a foreign cookie and requires illegal_parameter.
+
+--- old
+        !ct_memeq_public(ch->cookie, h->cookie, h->cookie_len) ||
+--- new

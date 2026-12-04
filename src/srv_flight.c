@@ -197,7 +197,10 @@ int srv_send_compat_ccs(handshake_state *h, const client_hello *ch) {
 
 int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection *sel) {
     h->alert = ALERT_ILLEGAL_PARAMETER;
-    if (ch->cookie == NULL || (ch->seen & SRV_EXT_EARLY_DATA) != 0) {
+    // RFC 9846 §4.2.2: the client copies the cookie this connection sent.
+    if (ch->cookie == NULL || ch->cookie_len != h->cookie_len ||
+        !ct_memeq_public(ch->cookie, h->cookie, h->cookie_len) ||
+        (ch->seen & SRV_EXT_EARLY_DATA) != 0) {
         return CH_EPROTO;
     }
     uint16_t suite = 0;
@@ -214,11 +217,8 @@ int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection 
     if (!ct_memeq(frozen, ch->frozen, sizeof frozen)) {
         return CH_EPROTO;
     }
-    // srv_cookie_open refused a suite this build does not hold, so the
-    // suite needs no second check here: it is whichever one srv_select
-    // chose for the first hello, AES-GCM included. In a host object it
-    // may be a server's that shares the cookie key on a CPU whose caller
-    // set CH_CPU_CONSTANT_TIME_AES, and this session's caller may not have.
+    // The cookie is this session's, so srv_select chose its suite, AES-GCM
+    // included. The check below holds it to this session's cpu value.
 #if defined(CH_CPU_RUNTIME) && defined(CH_SUITE_AES_GCM)
     if (!suite_runs_here(&h->t->cfg, suite)) {
         return CH_EPROTO;

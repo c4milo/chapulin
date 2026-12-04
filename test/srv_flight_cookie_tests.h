@@ -1,0 +1,57 @@
+// The cookie a second ClientHello echoes. RFC 9846 §4.2.2 has the client
+// copy the cookie the HelloRetryRequest carried (rfc9846.txt:1787-1789),
+// and srv_check_retry_hello holds the echo to h->cookie byte for byte.
+// Included by test/srv_flight_test.c. It uses test/srv_flight_tests.h's
+// session, retry_round and cookie_key.
+#ifndef CH_TEST_SRV_FLIGHT_COOKIE_TESTS_H
+#define CH_TEST_SRV_FLIGHT_COOKIE_TESTS_H
+
+#include "srv_flight_tests.h"
+
+// A cookie the session's key minted for another connection, over the same
+// frozen fields and the same selection, opens under the key and names
+// what this connection's retry named. It is still not the cookie this
+// connection's HelloRetryRequest carried, so the second hello that echoes
+// it is refused with illegal_parameter. The session's own cookie in the
+// same hello then passes, so the refusal comes from the echo alone.
+static void test_flight_retry_foreign_cookie(void) {
+    selection sel;
+    retry_round(&sel);
+    static const uint8_t other_ch1[SRV_COOKIE_HASH_MAX] = {0x5a, 0xa5};
+    static uint8_t foreign[HSP_COOKIE_MAX];
+    size_t n = srv_cookie_mint(cookie_key, sel.suite, sel.group, other_ch1, sel.hash_len,
+                               flight_hello.frozen, foreign, sizeof foreign);
+    CHECK(n == hs.cookie_len && memcmp(foreign, hs.cookie, n) != 0);
+    flight_hello.shares = SRV_GROUP_X25519;
+    flight_hello.cookie = foreign;
+    flight_hello.cookie_len = n;
+    selection second;
+    memset(&second, 0, sizeof second);
+    CHECK(srv_check_retry_hello(&hs, &flight_hello, &second) == CH_EPROTO);
+    CHECK(hs.alert == ALERT_ILLEGAL_PARAMETER && second.suite == 0);
+
+    memcpy(cookie_echo, hs.cookie, hs.cookie_len);
+    flight_hello.cookie = cookie_echo;
+    flight_hello.cookie_len = hs.cookie_len;
+    CHECK(srv_check_retry_hello(&hs, &flight_hello, &second) == CH_OK);
+    CHECK(second.suite == sel.suite && second.group == sel.group);
+}
+
+// An echo one byte shorter than the cookie is refused, though the buffer
+// behind it still holds the cookie's last byte. srv_cookie_open refuses a
+// truncated cookie too, so the comparison that reads past a short echo is
+// the srv_flight proof's to catch (inv14-srv-retry-cookie-length-unchecked).
+static void test_flight_retry_short_cookie(void) {
+    selection sel;
+    retry_round(&sel);
+    memcpy(cookie_echo, hs.cookie, hs.cookie_len);
+    flight_hello.shares = SRV_GROUP_X25519;
+    flight_hello.cookie = cookie_echo;
+    flight_hello.cookie_len = hs.cookie_len - 1;
+    selection second;
+    memset(&second, 0, sizeof second);
+    CHECK(srv_check_retry_hello(&hs, &flight_hello, &second) == CH_EPROTO);
+    CHECK(hs.alert == ALERT_ILLEGAL_PARAMETER && second.suite == 0);
+}
+
+#endif

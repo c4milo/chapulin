@@ -3384,6 +3384,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   - every refusal, `CH_EIO` included, leaves `h->alert` holding a
     description somebody wrote (INV-13);
   - a checked retry hello asks for no second retry;
+  - `srv_check_retry_hello` reads no byte past the echoed cookie, which
+    the harness ends where its buffer ends, whatever cookie the session
+    holds;
   - `srv_derive_handshake_secrets` leaves the x25519 scalar and its
     public value wiped on both exits;
   - `srv_complete` leaves the session connected.

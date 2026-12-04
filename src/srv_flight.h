@@ -249,9 +249,9 @@ static inline void srv_store_selection(handshake_state *h, const client_hello *c
 // with §4.1's synthetic message_hash construction over the first
 // ClientHello (rfc9846.txt:1084-1087). It mints the cookie with
 // srv_cookie_mint from the first hello's transcript hash, the
-// selection and ch->frozen, and copies it into h->cookie so the second
-// hello's echo can be compared, and so the HelloRetryRequest's own
-// bytes can be rebuilt on the way in.
+// selection and ch->frozen, and copies it into h->cookie, which
+// srv_check_retry_hello holds the second hello's echo to byte for
+// byte.
 //
 // It is reached from exactly one call site, so a second
 // HelloRetryRequest is unreachable by call position. No RFC sentence
@@ -291,15 +291,15 @@ int srv_send_hello_retry_request(handshake_state *h, const client_hello *ch, con
 // failed send.
 int srv_send_compat_ccs(handshake_state *h, const client_hello *ch);
 
-// Checks the second ClientHello against the first and restarts the
-// transcript from the cookie. It opens ch->cookie with
-// srv_cookie_open, hashes the HelloRetryRequest bytes it rebuilds from
-// the cookie's suite and group and the client's echoed session id,
-// recomputes the frozen-fields digest over this hello and compares it
-// with ct_memeq against the one the cookie carried, and confirms that
-// the selection the cookie named still matches what this build holds:
-// srv_cookie_open refuses a suite this build does not hold, and this
-// call refuses a group.
+// Checks the second ClientHello against the first. It requires
+// ch->cookie to be byte for byte h->cookie, the cookie this session's
+// HelloRetryRequest carried, which RFC 9846 §4.2.2 has the client copy
+// (rfc9846.txt:1787-1789), so a cookie the key minted for another
+// connection is refused. It opens the cookie with srv_cookie_open,
+// compares this hello's frozen-fields digest with ct_memeq against the
+// one the cookie carried, and confirms that the selection the cookie
+// named still matches what this build holds: srv_cookie_open refuses
+// a suite this build does not hold, and this call refuses a group.
 // It writes sel from the cookie, so the two hellos cannot be answered
 // under different parameters. The signature scheme it selects again from
 // this hello, which gives the first hello's answer because the frozen
@@ -318,15 +318,15 @@ int srv_send_compat_ccs(handshake_state *h, const client_hello *ch);
 // srv_select_auth returns.
 //
 // Returns CH_EPROTO with ALERT_ILLEGAL_PARAMETER when the cookie is
-// absent, when srv_cookie_open refuses it, when the frozen digest does
-// not compare equal, which is a client that changed a field RFC 9846
-// §4.2.2 freezes (rfc9846.txt:1191-1213), and when the second hello
-// carries an early_data extension, which §4.3.10 forbids there
-// (rfc9846.txt:2397-2398). The digest compares the extensions as a
-// set (client_hello.frozen, srv_parser.h), so a second hello that sends
-// the same extensions in another order passes, as ngtcp2's does, and
-// one that adds, drops or changes one does not. Returns CH_EPROTO with
-// ALERT_HANDSHAKE_FAILURE when the second hello still carries no
+// absent or is not h->cookie, when srv_cookie_open refuses it, when the
+// frozen digest does not compare equal, which is a client that changed
+// a field RFC 9846 §4.2.2 freezes (rfc9846.txt:1191-1213), and when the
+// second hello carries an early_data extension, which §4.3.10 forbids
+// there (rfc9846.txt:2397-2398). The digest compares the extensions as
+// a set (client_hello.frozen, srv_parser.h), so a second hello that
+// sends the same extensions in another order passes, as ngtcp2's does,
+// and one that adds, drops or changes one does not. Returns CH_EPROTO
+// with ALERT_HANDSHAKE_FAILURE when the second hello still carries no
 // key_share for the group the cookie named.
 int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection *sel);
 
