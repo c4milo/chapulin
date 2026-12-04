@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/chacha20.c
+catches: residue_diff_host
+reason: a host object's chacha20_xor returns without the wipe of the stack
+  below it, so the dead frames of chacha20_vector.c's path keep the state's
+  rows, whose words 4 to 11 are the key. aead_seal and aead_open call it.
+  Every byte it writes is still right. bin/residue_diff_host runs the call
+  twice with two keys and finds the bytes of dead stack that differ.
+
+--- old
+    chacha20_vector_xor(key, nonce, counter, in, out, n);
+    wipe_frame_xor_call();
+#else
+--- new
+    chacha20_vector_xor(key, nonce, counter, in, out, n);
+#else

@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/chacha20.c
+catches: residue_diff_host
+reason: chacha20_xor_cpu returns from the AVX2 kernel without the wipe of
+  the stack below it, so the kernel's dead frames keep the state's rows and
+  keystream, which give the key back. Every byte it writes is still right.
+  bin/residue_diff_host runs the call twice with two keys and finds the
+  bytes of dead stack that differ. It needs an x86-64 CPU with AVX2.
+
+--- old
+        chacha20_avx2_xor(key, nonce, counter, in, out, n);
+        wipe_frame_xor_call();
+--- new
+        chacha20_avx2_xor(key, nonce, counter, in, out, n);

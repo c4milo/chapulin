@@ -531,11 +531,13 @@ def select_aes_runtime_qemu(out, changed):
 
 # test/avx512-run.sh runs one binary on a CPU with what CH_CPU_AVX512
 # names, or under Intel SDE where SDE64 names it (docs/decisions.md 130).
-# The violations that only a run of the 512-bit AES-GCM kernel sees name
-# it with the binary, and the script runs no make, so a source that binary
-# compiles, or the script itself, selects the build of the binary and the
-# run, which carries the violations' catches line as its gate.
-AVX512_RUN_BINARIES = ("gcm_avx512_equiv_test", "aead_avx512_equiv_test")
+# The violations that only a run of a 512-bit kernel sees name it with the
+# binary: the AES-GCM kernel, the one-pass AEAD, and the wipe below
+# chacha20_xor_cpu after the ChaCha20 kernel (docs/decisions.md 274). The
+# script runs no make, so a source that binary compiles, or the script
+# itself, selects the build of the binary and the run, which carries the
+# violations' catches line as its gate.
+AVX512_RUN_BINARIES = ("gcm_avx512_equiv_test", "aead_avx512_equiv_test", "residue_diff_host")
 AVX512_RUN_SCRIPT = "test/avx512-run.sh"
 
 

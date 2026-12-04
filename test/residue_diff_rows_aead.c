@@ -32,13 +32,12 @@
 #endif
 
 // What each call may still leave (docs/decisions.md 269). Every path of a
-// host object leaves some, so each mark holds for the whole row; a device
-// object's ChaCha20 wipes the stack below its entries (docs/decisions.md
-// 229) and leaves none.
+// host object leaves some, so each mark holds for the whole row. ChaCha20
+// wipes the stack below its entries, a device object's (docs/decisions.md
+// 229) and a host object's on each path (docs/decisions.md 274), and
+// leaves none.
+#define CHACHA20_KNOWN NULL
 #ifdef CH_CPU_RUNTIME
-#define CHACHA20_KNOWN                                                                             \
-    "the keystream and the state's rows in the frames of chacha20_vector.c's passes, and the "     \
-    "key's rows in chacha20_avx2.c's and chacha20_avx512.c's"
 #define POLY1305_KNOWN                                                                             \
     "the accumulator and its products by r and by r's powers in the frames of poly1305.c's "       \
     "block loop, of poly1305_vector.c, poly1305_avx2.c and poly1305_ifma.c"
@@ -49,7 +48,6 @@
     "the nonce, the IV XOR the sequence number, in rec_seal's and rec_open's frames, and what "    \
     "the AEAD below them leaves"
 #else
-#define CHACHA20_KNOWN NULL
 #define POLY1305_KNOWN                                                                             \
     "the accumulator and its products by r in the frames of poly1305.c's block loop and its "      \
     "multiplies"
@@ -85,6 +83,16 @@ static void row_chacha20_xor(void) {
     chacha20_xor(residue_secret, nonce, 1, message, residue_secret_output, MESSAGE_LEN);
 #endif
 }
+
+#ifdef CH_CPU_RUNTIME
+// A host object's chacha20_xor, which aead_seal and aead_open call for a
+// caller that holds no ch_cfg.cpu: the 128-bit path under every value of
+// residue_cpu.
+static void row_chacha20_xor_no_cpu(void) {
+    message_fill();
+    chacha20_xor(residue_secret, nonce, 1, message, residue_secret_output, MESSAGE_LEN);
+}
+#endif
 
 static void row_chacha20_block(void) {
     chacha20_block(residue_secret, nonce, 0, residue_secret_output);
@@ -210,6 +218,9 @@ static void row_rec_open_aes256(void) {
 
 const residue_row residue_rows_aead[] = {
     ROW("chacha20_xor", "2,100 bytes", row_chacha20_xor, 0, CHACHA20_KNOWN),
+#ifdef CH_CPU_RUNTIME
+    ROW("chacha20_xor", "2,100 bytes, no ch_cfg.cpu", row_chacha20_xor_no_cpu, 0, NULL),
+#endif
     ROW("chacha20_block", "one block", row_chacha20_block, 0, NULL),
     ROW("poly1305_update", "2,100 bytes, then the tag", row_poly1305, POLY1305_TAG, POLY1305_KNOWN),
     ROW("aead_seal", "2,100 bytes", row_aead_seal, MESSAGE_LEN + AEAD_TAG, AEAD_KNOWN),

@@ -132,6 +132,34 @@ static void wipe_frame(void) {
 // join the entry's frame and lie above the frames it is there to wipe.
 static void (*const volatile wipe_frame_call)(void) = wipe_frame;
 
+#ifdef CH_CPU_RUNTIME
+// The wipe of the stack below a host object's chacha20_xor and
+// chacha20_xor_cpu (docs/decisions.md 274). Each path keeps the state's
+// rows, whose words 4 to 11 are the key, and keystream in stack slots of
+// its compiler's choosing, in its own frames and in its entry's: under gcc
+// 13 the AVX-512 kernel left 1,789 bytes that depend on the key, 2,424
+// bytes deep. So the two entries call the path and then wipe the stack
+// below their own frame, where the path's frames lay, as chacha20_block
+// does. The entries hold no state themselves: they pass the pointers on.
+// A wipe as long as the AVX-512 kernel's would cost every other path
+// twice its own, so each path has the length its own frames need.
+static void wipe_frame_xor(void) {
+    uint8_t below[CHACHA20_XOR_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_xor_call)(void) = wipe_frame_xor;
+#endif
+
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+static void wipe_frame_avx512(void) {
+    uint8_t below[CHACHA20_AVX512_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_avx512_call)(void) = wipe_frame_avx512;
+#endif
+
 // The body of chacha20_block, never inlined, so that its frame and block's
 // lie under the entry's frame.
 static __attribute__((noinline)) void block_body(const uint8_t key[CHACHA20_KEY],
@@ -181,6 +209,7 @@ void chacha20_xor(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHACHA20_
     // targets has. The loop below is a device object's, and the reference
     // that bin/chacha20_equiv_test compares the vector paths with.
     chacha20_vector_xor(key, nonce, counter, in, out, n);
+    wipe_frame_xor_call();
 #else
     xor_body(key, nonce, counter, in, out, n);
     wipe_frame_call();
@@ -196,12 +225,14 @@ void chacha20_xor_cpu(uint32_t cpu, const uint8_t key[CHACHA20_KEY],
     // says the CPU has AVX-512 (chacha20_avx512.h).
     if (use_avx512(cpu)) {
         chacha20_avx512_xor(key, nonce, counter, in, out, n);
+        wipe_frame_avx512_call();
         return;
     }
     // Eight blocks a pass in 256-bit vectors where the session's caller
     // says the CPU has AVX2 (chacha20_avx2.h).
     if (use_avx2(cpu)) {
         chacha20_avx2_xor(key, nonce, counter, in, out, n);
+        wipe_frame_xor_call();
         return;
     }
 #elif defined(CH_CHACHA20_SVE2)
@@ -209,6 +240,7 @@ void chacha20_xor_cpu(uint32_t cpu, const uint8_t key[CHACHA20_KEY],
     // the session's caller says the CPU has SVE2 (chacha20_sve2.h).
     if (use_sve2(cpu)) {
         chacha20_sve2_xor(key, nonce, counter, in, out, n);
+        wipe_frame_xor_call();
         return;
     }
 #else
@@ -216,5 +248,6 @@ void chacha20_xor_cpu(uint32_t cpu, const uint8_t key[CHACHA20_KEY],
     (void)cpu;
 #endif
     chacha20_vector_xor(key, nonce, counter, in, out, n);
+    wipe_frame_xor_call();
 }
 #endif

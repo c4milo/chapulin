@@ -22978,3 +22978,87 @@ does nothing more.
       already. OpenSSL's programs read the timeout as their cache's.
     - **Resuming each session the program offers.** OpenSSL offers none of the three above, and
       INV-82 holds the layer to OpenSSL's refusals.
+
+274. **A host object's chacha20_xor and chacha20_xor_cpu wipe the stack below their own frame
+    after each path.** Decision 269's check marked what a host object's ChaCha20 left: every path
+    leaves the state's rows and keystream in dead frames, and the key follows from either. Under
+    gcc 13.3 for x86-64 the AVX-512 kernel left 1,783 bytes that depend on the key, 2,392 bytes
+    deep, and the AVX2 kernel 478. Each kernel wipes the arrays it names (decisions 226 and 268),
+    but its compiler keeps rows in spill slots of its own, which no `ct_wipe` can name. Camilo
+    asked on 2026-12-04 to fix what the check marks, ChaCha20 first.
+
+    - **What changed.**
+      - `chacha20_xor` in a host object calls `chacha20_vector_xor` and then wipes
+        `CHACHA20_XOR_BELOW_LEN` bytes, 1,280, below its own frame, in `chacha20_block`'s form
+        (decision 229). `chacha20_xor_cpu` does the same after the 128-bit, SVE2 and AVX2 paths,
+        and wipes `CHACHA20_AVX512_BELOW_LEN` bytes, 2,816, after the AVX-512 kernel. Each wipe
+        is an array in a function of its own, called through a volatile pointer. The two
+        lengths sit in `chacha20.h`, beside the calls they serve.
+      - lint-stack holds each frame of `chacha20_vector.c`, `chacha20_sve2.c` and
+        `chacha20_avx2.c` under 768 bytes, and of `chacha20_avx512.c` under 2,304: each length
+        less 512, as `gcm_avx512_kernel.c` is held (decision 130). In a host object
+        `chacha20.c`'s own frames are held under 3,328, the longer array and 512 bytes.
+      - `bin/chacha20_equiv_test` paints the stack, calls each path over 100, 2,100 and 16,384
+        bytes from a frame of its own, and requires the deepest byte it wrote inside the path's
+        length (`test/chacha20_equiv_depth.h`). check-march builds it for each level.
+      - `bin/residue_diff_host` has a row for `chacha20_xor`, which `aead_seal` and `aead_open`
+        call, beside the row for `chacha20_xor_cpu`. ChaCha20's mark is gone: both rows find
+        no byte of dead stack that depends on the key, under each `ch_cfg.cpu` value.
+    - **Depth.** The most of the three lengths, in bytes, at `-O2` and `-O3`, with the flags
+      `make check` builds the test with. On arm64 the builds ran under QEMU with `-cpu max`, for
+      `armv8-a` and `armv9-a`.
+
+      | Compiler | 128-bit | AVX2 | AVX-512 |
+      | --- | --- | --- | --- |
+      | gcc 13.3, x86-64 | 224, 952 | 880, 880 | 2,392, 2,360 |
+      | gcc 13.3, x86-64-v4 | 136 | 384 | 2,344 |
+      | clang 18, x86-64 | 448, 448 | 896, 896 | 1,312, 1,312 |
+      | Bootlin gcc 15.3, x86-64 to x86-64-v4 | 288 to 856 | 384 to 928 | 2,344 to 2,424 |
+      | Bootlin gcc 16.2, x86-64 to x86-64-v4 | 272 to 800 | 368 to 928 | 2,344 to 2,392 |
+      | Bootlin gcc 15.3, arm64 | 680 to 712 | 552 to 712 (SVE2) | |
+      | Bootlin gcc 16.2, arm64 | 680 to 696 | 552 to 712 (SVE2) | |
+      | clang 23, arm64 | 544 | 784 (SVE2) | |
+
+      gcc aligns the AVX-512 kernel's frame to 64 bytes with `andq`, so its depth changes by up
+      to 64 bytes with the place ASLR gives the caller. 1,280 covers the deepest 128-bit, SVE2
+      and AVX2 path by 328 bytes, and 2,816 covers the AVX-512 kernel by 392.
+    - **Cost.** `bench/insn-host.sh` counted the tree before and after under gcc 13.3 for
+      x86-64. Each wipe after the 128-bit or the AVX2 path is 281 instructions. `chacha20_xor`
+      over 64 bytes rises 11% on the 128-bit path and 17% on the AVX2 kernel. A record of 16
+      bytes rises 3 to 5%, one of 1 KiB 0.4 to 1.3%, and one of 16 KiB 0.1% or less. A
+      handshake rises by 2,810 instructions, 0.1% or less. The one-pass AEAD of decisions 199
+      and 226 calls neither entry, and its rows do not move. Valgrind runs no AVX-512
+      instruction, so no count covers the wipe of 2,816 bytes: it stores 352 words where the
+      other stores 160. The host instruction gates count with Ubuntu's gcc 15.2, which this
+      machine lacks, so the next CI run gives the counts to record.
+    - **Stack.** Each wipe's array lies where the path's frames lay, so a call writes as deep as
+      the length and the wipe's own frame record. Under gcc 13.3 at `-O2` that is 1,056 bytes
+      more than the 128-bit path's 224, and 424 more than the AVX-512 kernel's 2,392. A
+      device object's `chacha20_xor` keeps its wipe of 512 bytes, so no figure of
+      `docs/performance.md` moves.
+    - **Mutations.**
+      - `wipe_frame_xor_call` dropped after the host `chacha20_xor`, after the 128-bit path
+        and after the AVX2 kernel, and `wipe_frame_avx512_call` dropped after the AVX-512
+        kernel: `bin/residue_diff_host` fails under the values that run each path. CAUGHT, four
+        times.
+      - `CHACHA20_AVX512_BELOW_LEN` at 1,024 and at 2,048, and `CHACHA20_XOR_BELOW_LEN` at 768:
+        lint-stack fails on `chacha20_avx512.c` and on `chacha20_avx2_lanes.h`, and
+        `bin/chacha20_equiv_test` fails on the depth. CAUGHT.
+      - Each is a violation under `test/violations/`. The dropped AVX-512 wipe runs through
+        `test/avx512-run.sh`, which needs AVX-512 IFMA or SDE.
+    - **What the wipes cannot see.** A register: the AVX2 kernel writes zero to ymm0 to ymm15
+      (decision 129) and the AVX-512 kernel calls `avx512_wipe_registers` (decision 121), but
+      the 128-bit paths leave their last values in the vector registers. The SVE2 drop has no
+      run here: no CI runner has SVE2. Under Bootlin gcc 16.2 at `-O3` for arm64,
+      `bin/chacha20_equiv_test`'s search below the NEON path itself finds one word of keystream
+      584 bytes deep. The entry's wipe covers it. CI builds at `-O2`, where the search passes.
+
+    The alternatives refused:
+
+    - One length for every path, 2,816 bytes. Each record that runs the 128-bit or the AVX2
+      path would write 1,536 bytes more for no frame that lies there.
+    - A wipe inside each kernel, before it returns. A kernel's own frame is live until it
+      returns, so its spill slots stay below any wipe it calls.
+    - A wipe in `aead.c` alone. `chacha20_xor` and `chacha20_xor_cpu` are the calls that hold
+      the key, and a wipe at the AEAD would leave each other caller to its own.
+    - Decision 269's mark kept. The mark said the key stays in dead stack after each record.

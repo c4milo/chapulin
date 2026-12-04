@@ -8238,7 +8238,22 @@ last `ROLE=server` stub, as the entry said it would.
   entry for the key and for any block's rounds, and catches
   `inv17-chacha20-block-skips-wipe-below`,
   `inv17-chacha20-xor-skips-wipe-below` and
-  `inv17-chacha20-wipe-below-too-short`. The AVX-512 IFMA Poly1305 computes r^2 to
+  `inv17-chacha20-wipe-below-too-short`. A host object's `chacha20_xor`
+  and `chacha20_xor_cpu` call a path and then wipe the stack below their
+  own frame: `CHACHA20_XOR_BELOW_LEN` bytes, 1,280, after the 128-bit,
+  SVE2 and AVX2 paths, and `CHACHA20_AVX512_BELOW_LEN` bytes, 2,816,
+  after the AVX-512 kernel (decision 274). Each path keeps the state's
+  rows and keystream in spill slots that its own wipes cannot name.
+  `bin/chacha20_equiv_test` measures each path's depth against its
+  length, and lint-stack holds each frame of a path's file under its
+  length less 512 bytes. `bin/residue_diff_host` runs each entry twice
+  with two keys and catches `inv17-chacha20-xor-host-skips-wipe-below`,
+  `inv17-chacha20-xor-cpu-skips-wipe-below`,
+  `inv17-chacha20-avx2-skips-wipe-below` and, on a CPU with AVX-512 IFMA
+  or under SDE, `inv17-chacha20-avx512-skips-wipe-below`.
+  `test/lint-stack-webpki.sh` catches
+  `inv17-chacha20-avx512-wipe-below-too-short` and
+  `inv17-chacha20-path-wipe-below-too-short` on every machine. The AVX-512 IFMA Poly1305 computes r^2 to
   r^16 into one struct of 1,984 bytes and wipes it the same way, and the
   binary's search reads its digits as well, on the instructions and over
   the lane model. That kernel and the AVX-512 ChaCha20 also hold the key's
@@ -8504,10 +8519,10 @@ last `ROLE=server` stub, as the entry said it would.
   `inv17-sha256-wipe-below-too-short`. A frame lies deeper when the
   compiler may use more instructions, so check-march builds that binary,
   `bin/chacha20_wipe_test`, `bin/sha3_equiv_test`,
-  `bin/residue_diff_test`, `bin/residue_diff_host` and
-  `bin/sha2_equiv_test` again for x86-64-v3 and x86-64-v4, and for arm64
-  with SHA-3 and with SVE2, and runs each where the CPU has the level
-  (decision 272).
+  `bin/residue_diff_test`, `bin/residue_diff_host`,
+  `bin/sha2_equiv_test` and `bin/chacha20_equiv_test` again for x86-64-v3
+  and x86-64-v4, and for arm64 with SHA-3 and with SVE2, and runs each
+  where the CPU has the level (decisions 272 and 274).
   A device object's `sha512.c` does the same for its five calls that
   hash, with `SHA512_BELOW_LEN` bytes, 1,024, and its `sha512_of` and
   `sha384_of` wipe their context (decision 270). `bin/residue_diff_test`
