@@ -89,14 +89,25 @@ charts_commit() {
     git push --force origin "$commit:refs/heads/$charts_branch"
 }
 
+# Prints the release notes on standard input with the file $1 in place of
+# the section that starts at the heading. One blank line separates the file
+# from the notes above it, so a run that replaces the section again leaves
+# those notes as they were. Notes written on GitHub's page end each line
+# with a carriage return, which the heading's match leaves out.
+notes_with_section() {
+    awk -v heading="$notes_heading" '
+        { line = $0; sub(/\r$/, "", line) }
+        line == heading { exit }
+        line == "" { blank = blank $0 "\n"; next }
+        { printf "%s", blank; blank = ""; print; kept = 1 }
+        END { if (kept) print "" }'
+    cat "$1"
+}
+
 # Replaces the section of the release's notes that starts at the heading
 # with the file $1, for the tag $2, and adds the file to the run's summary.
-# Notes written on GitHub's page end each line with a carriage return,
-# which the heading's match leaves out.
 release_notes() {
-    gh release view "$2" --json body --jq .body |
-        awk -v heading="$notes_heading" '{ line = $0; sub(/\r$/, "", line) } line == heading { exit } { print }' >"$1.notes"
-    cat "$1" >>"$1.notes"
+    gh release view "$2" --json body --jq .body | notes_with_section "$1" >"$1.notes"
     gh release edit "$2" --notes-file "$1.notes"
     rm -f "$1.notes"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

@@ -418,10 +418,26 @@ def test_previous(scratch):
         assert got == want, "previous_tag %s gave %r, not %r" % (tag, got, want)
 
 
+def test_notes(scratch):
+    """tools/charts_release.sh's notes_with_section puts the section after the notes above the
+    old one and one blank line, so a run that adds it again leaves the notes as they were."""
+    script = os.path.abspath("tools/charts_release.sh")
+    section = "%s\n\nNew.\n" % NOTES_HEADING
+    write(os.path.join(scratch, "notes.md"), section)
+    for notes, want in (("Notes.\r\n\r\n- One.\r\n\r\n%s\r\n\r\n- Old.\r\n" % NOTES_HEADING,
+                         "Notes.\r\n\r\n- One.\r\n\n"),
+                        ("Notes.\n- One.\n", "Notes.\n- One.\n\n"),
+                        ("\n\n%s\n" % NOTES_HEADING, "")):
+        got = subprocess.run(["sh", "-c", '. "$1"; notes_with_section notes.md', "sh", script],
+                             cwd=scratch, input=notes.encode(), check=True,
+                             capture_output=True).stdout.decode()
+        assert got == want + section, "notes_with_section gave %r, not %r" % (got, want + section)
+
+
 def check_release():
     """The release's cases, in a scratch folder; 0 when each passes."""
     for case in (lambda s: test_history(*test_release(s)), test_other_model, test_first,
-                 test_gather, test_previous):
+                 test_gather, test_previous, test_notes):
         with tempfile.TemporaryDirectory() as scratch:
             try:
                 case(scratch)
