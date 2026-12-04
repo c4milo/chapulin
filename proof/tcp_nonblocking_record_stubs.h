@@ -1,6 +1,7 @@
-// Contract stubs for the five record-layer calls both tcp-nonblocking
-// drivers make: hsr_feed, hsr_check_record_end, hsr_peek_message and
-// hsr_refuse_alert, which handshake_record.c's harness proves, and
+// Contract stubs for the record-layer calls both tcp-nonblocking
+// drivers make: hsr_feed, hsr_check_record_end, hsr_peek_message,
+// hsr_refuse_alert, hsr_ccs_tolerable and hsr_quiet_capped, which
+// handshake_record.c's harness proves, and
 // rec_open, which record.c's harness proves, and for session.c's
 // tlsi_give_back_buf. proof/tcp_nonblocking_harness.c
 // and proof/srv_tcp_nonblocking_harness.c include it after their helpers,
@@ -97,6 +98,24 @@ int hsr_refuse_alert(ch_tls_priv *t, const uint8_t *pt, size_t n, uint8_t *alert
         t->alert_received = pt[1];
     }
     return CH_EPROTO;
+}
+
+// The judgment of a change_cipher_spec record, proven with
+// handshake_record.c's harness. It reads the body, and here may answer
+// either way: 0 makes the driver fail the session.
+int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len) {
+    __CPROVER_assert(h != NULL, "ccs: state valid");
+    __CPROVER_assert(body_len == 0 || __CPROVER_r_ok(body, body_len), "ccs: body readable");
+    return nondet_int() != 0;
+}
+
+// The count of a handshake record that added added_len bytes, proven with
+// handshake_record.c's harness. Here it may answer either way: 1 makes
+// the driver fail the session.
+int hsr_quiet_capped(handshake_state *h, size_t added_len) {
+    (void)added_len;
+    __CPROVER_assert(h != NULL, "quiet: state valid");
+    return nondet_int() != 0;
 }
 
 // Record protection, proven in record.c's harness.
