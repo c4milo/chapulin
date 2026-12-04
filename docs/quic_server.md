@@ -305,6 +305,16 @@ level it had installed and nothing else. `docs/quic.md`, "When a session
 fails", states the rule, the calls colibri makes and what chapulin does not
 check, and `docs/decisions.md` entry 57 states why.
 
+RFC 9001 section 8.1 makes ALPN mandatory for QUIC
+(`rfc9001.txt:1889-1900`). So `ch_srv_quic_init` refuses a configuration
+that offers no protocol, and the server answers no_application_protocol to
+a ClientHello that carries no ALPN extension, as it does to one whose list
+shares no name with its own. A TCP server negotiates no protocol in both
+cases, as RFC 7301 section 3.2 permits. `test/srv_quic_alpn_tests.h`,
+which `bin/srv_quic_test` and `bin/srv_quic_both_test` run, holds the
+three cases, and `inv14-srv-quic-alpn-optional` and
+`inv14-srv-quic-alpn-extension-optional` require it to fail.
+
 Which levels a server can close at depends on where it failed:
 
 - **At a ClientHello.** no_application_protocol (RFC 9001 section 8.1),

@@ -54,7 +54,9 @@
 //
 // Returns CH_EINVAL for every configuration ch_srv_accept refuses
 // (srv.h), and additionally when cfg.srv.on_crypto_out is NULL, because a
-// server whose flight reaches nobody completes no handshake, and when
+// server whose flight reaches nobody completes no handshake, when the ALPN
+// offer names no protocol, because RFC 9001 §8.1 makes ALPN mandatory for
+// QUIC (rfc9001.txt:1891-1895), and when
 // cfg.quic_original_version, the Version field of the client's first
 // Initial packet, is one this build derives no keys for (quic_version.h),
 // 0 included. Nothing was sent and the session is dead. On CH_OK the
@@ -89,6 +91,11 @@ int CH_MUST_USE ch_srv_quic_init(ch_quic *q, const ch_cfg *cfg);
 // returns no CH_EINVAL: ch_srv_quic_init refused every configuration it
 // could fail on (srv_identities_usable, srv_auth.h). Returns CH_EPROTO
 // without reading a byte on a session that failed or closed.
+//
+// A ClientHello that carries no ALPN extension, or whose list names no
+// protocol the server offers, fails with CH_EPROTO and
+// no_application_protocol, QUIC error 0x0178, before any Handshake key
+// exists (RFC 9001 §8.1).
 //
 // Every other code leaves the session dead, and ch_quic_error_code names
 // the code the caller puts in CONNECTION_CLOSE: 0x0100 plus ch_quic_alert

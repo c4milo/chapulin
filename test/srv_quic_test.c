@@ -174,8 +174,8 @@ static void test_initial_seal_uses_the_server_labels(void) {
 
     static uint8_t out[A3_PACKET];
     size_t out_len = 0;
-    CHECK(ch_quic_seal(quic_public(&q), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN, hdr, sizeof hdr,
-                       pt, sizeof pt, out, sizeof out, &out_len) == CH_OK);
+    CHECK(ch_quic_seal(quic_public(&q), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN, hdr,
+                       sizeof hdr, pt, sizeof pt, out, sizeof out, &out_len) == CH_OK);
     CHECK(out_len == sizeof out);
     CHECK(memcmp(out, want, sizeof want) == 0);
 }
@@ -257,15 +257,15 @@ static void test_both_roles_take_their_own_labels(const ch_cfg *server_cfg) {
     uint8_t key_set = 0;
     uint64_t pn = 0;
     size_t pt_len = 0;
-    CHECK(ch_quic_seal(quic_public(&server), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN, hdr,
-                       sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
+    CHECK(ch_quic_seal(quic_public(&server), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN,
+                       hdr, sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
     CHECK(pkt_len == sizeof want && memcmp(pkt, want, sizeof want) == 0);
     CHECK(ch_quic_open(quic_public(&client), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, pkt, pkt_len,
                        A3_HDR_LEN - A3_PN_LEN, 0, 0, &key_set, &pn, &pt_len) == CH_OK);
     CHECK(pn == A3_PN && pt_len == sizeof pt);
 
-    CHECK(ch_quic_seal(quic_public(&client), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN, hdr,
-                       sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
+    CHECK(ch_quic_seal(quic_public(&client), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, A3_PN, A3_PN_LEN,
+                       hdr, sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
     CHECK(ch_quic_open(quic_public(&server), CH_LEVEL_INITIAL, CH_QUIC_VERSION_1, pkt, pkt_len,
                        A3_HDR_LEN - A3_PN_LEN, 0, 0, &key_set, &pn, &pt_len) == CH_OK);
     CHECK(pn == A3_PN && pt_len == sizeof pt);
@@ -332,7 +332,8 @@ static void test_client_hello_ends_level(const ch_cfg *cfg, const uint8_t *hello
     more[hello_len] = 0;
     for (size_t extra = 0; extra <= 1; extra++) {
         CHECK(ch_srv_quic_init(quic_public(&server), &quiet) == CH_OK);
-        int rc = ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_INITIAL, more, hello_len + extra);
+        int rc =
+            ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_INITIAL, more, hello_len + extra);
         if (extra == 0) {
             CHECK(rc == CH_OK && ch_quic_state(quic_public(&server)) == CH_ST_START);
         } else {
@@ -353,6 +354,9 @@ static void test_client_hello_ends_level(const ch_cfg *cfg, const uint8_t *hello
 
 // The version rules, which read seen and CHECK above.
 #include "srv_quic_version_tests.h"
+
+// The ALPN rules of RFC 9001 §8.1, which read seen, CHECK and alpn above.
+#include "srv_quic_alpn_tests.h"
 
 int main(void) {
     // The client's side of the wire: one hello, built the way a QUIC
@@ -442,6 +446,7 @@ int main(void) {
     test_retry_tag_versions(&cfg);
     test_server_choose_version(&cfg, hello, hello_len);
     test_retry_in_version_2();
+    test_alpn_is_required(&cfg);
 
     if (failures == 0) {
         (void)printf("srv_quic: a ClientHello in, %zu fragments out (%zu initial, %zu handshake)\n",

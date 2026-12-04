@@ -421,7 +421,8 @@ typedef struct {
 #endif
 
 // The same two fields serve all three builds; ch_connect, ch_quic_init or ch_srv_accept
-// checks them, and ch_quic_init alone refuses an offer of none (rfc9001.txt:1891-1895).
+// checks them, and ch_quic_init and ch_srv_quic_init refuse an offer of none
+// (rfc9001.txt:1891-1895).
 #if defined(CH_TRUST_WEBPKI) || defined(CH_TRANSPORT_QUIC_NONBLOCKING) || defined(CH_ROLE_SERVER)
     // Application protocols to offer through ALPN (RFC 7301), in the order the caller
     // prefers them: alpn_count entries, 0 to CH_ALPN_MAX. Offering none — alpn_protocols

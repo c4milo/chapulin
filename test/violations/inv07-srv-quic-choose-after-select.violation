@@ -16,11 +16,27 @@ reason: choose_version fires after srv_select, so the server selects a
     if (rc != CH_OK) {
         return rc;
     }
+    // RFC 9001 §8.1: a QUIC endpoint closes with no_application_protocol
+    // when no application protocol is negotiated, so a hello that sends no
+    // ALPN extension fails here. srv_select fails one whose list shares no
+    // name with the caller's (RFC 7301 §3.2).
+    if ((ch.seen & SRV_EXT_ALPN) == 0) {
+        h->alert = ALERT_NO_APPLICATION_PROTOCOL;
+        return CH_EPROTO;
+    }
     rc = srv_select(h, &ch, &sel);
     if (rc != CH_OK) {
         return rc;
     }
 --- new
+    // RFC 9001 §8.1: a QUIC endpoint closes with no_application_protocol
+    // when no application protocol is negotiated, so a hello that sends no
+    // ALPN extension fails here. srv_select fails one whose list shares no
+    // name with the caller's (RFC 7301 §3.2).
+    if ((ch.seen & SRV_EXT_ALPN) == 0) {
+        h->alert = ALERT_NO_APPLICATION_PROTOCOL;
+        return CH_EPROTO;
+    }
     rc = srv_select(h, &ch, &sel);
     if (rc != CH_OK) {
         return rc;

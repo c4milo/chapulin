@@ -4763,7 +4763,12 @@ last `ROLE=server` stub, as the entry said it would.
   inv14-alpn-empty-name, inv14-alpn-list-length,
   inv14-alpn-extension-trailing, inv14-alpn-without-offer,
   inv14-alpn-duplicate-name, inv14-alpn-name-length,
-  inv14-alpn-count-cap and inv14-alpn-selection-unseeded. The
+  inv14-alpn-count-cap and inv14-alpn-selection-unseeded. A QUIC
+  server refuses an ALPN offer of none at init, and answers
+  no_application_protocol to a hello with no ALPN extension (RFC 9001
+  §8.1). test/srv_quic_alpn_tests.h holds both in bin/srv_quic_test, and
+  inv14-srv-quic-alpn-optional and inv14-srv-quic-alpn-extension-optional
+  require it to fail. The
   server_name and server_certificate_type rules have boundary rows in
   test/handshake_strict_cert_type.h, which bin/handshake_strict_webpki
   runs: the acknowledgement with and without server_name sent, each

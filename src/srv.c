@@ -51,13 +51,20 @@ static int alpn_name_repeats(const ch_cfg *cfg, size_t i) {
 }
 
 // The ALPN rule: offering nothing is legal and selects nothing, so a NULL
-// list with a count of 0 passes. An offer is 1 to CH_ALPN_MAX entries,
-// each a name alpn_name_ok accepts and none repeating another. A count
-// without a list, or a list without a count, is a configuration with a
-// field missing.
+// list with a count of 0 passes, except over QUIC. An offer is 1 to
+// CH_ALPN_MAX entries, each a name alpn_name_ok accepts and none repeating
+// another. A count without a list, or a list without a count, is a
+// configuration with a field missing.
 static int alpn_ok(const ch_cfg *cfg) {
     if (cfg->alpn_protocols == NULL) {
+#ifdef CH_TRANSPORT_QUIC_NONBLOCKING
+        // RFC 9001 §8.1: a QUIC endpoint MUST use ALPN to agree on the
+        // application protocol, so a QUIC server that offers none could
+        // complete no handshake.
+        return 0;
+#else
         return cfg->alpn_count == 0;
+#endif
     }
     if (cfg->alpn_count == 0 || cfg->alpn_count > CH_ALPN_MAX) {
         return 0;

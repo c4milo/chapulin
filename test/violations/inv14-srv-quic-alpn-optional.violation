@@ -1,0 +1,15 @@
+invariant: INV-14
+file: src/srv.c
+catches: srv_quic_test
+reason: a QUIC server takes a configuration that offers no ALPN protocol,
+  as a TCP server may. RFC 9001 §8.1 makes ALPN mandatory over QUIC, so
+  such a server negotiates no protocol and every handshake it runs fails
+  or ends with none agreed. test/srv_quic_alpn_tests.h requires init to
+  refuse it.
+
+--- old
+        // complete no handshake.
+        return 0;
+--- new
+        // complete no handshake.
+        return cfg->alpn_count == 0;

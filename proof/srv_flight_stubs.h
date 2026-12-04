@@ -99,6 +99,11 @@ int srv_read_client_hello(handshake_state *h, client_hello *ch) {
     ch->record_size_limit = nondet_u16();
     ch->alpn_selected = nondet_u8();
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
+    // srv_quic.c refuses a hello without SRV_EXT_ALPN in seen (RFC 9001
+    // §8.1), so both answers are in the formula.
+    if (nondet_u8() & 1) {
+        ch->seen |= SRV_EXT_ALPN;
+    }
     // srv_parser.h: the body of quic_transport_parameters inside the
     // message in cfg.buf, or NULL when the hello carried none.
     // hello_params records which, for proof/srv_quic_harness.c.
