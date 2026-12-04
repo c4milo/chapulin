@@ -763,7 +763,7 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
 LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
-          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
+          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c $(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)) test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
           test/mlkem_test.c test/mldsa_test.c test/handshake_strict_test.c test/handshake_sequence_test.c \
@@ -3630,6 +3630,36 @@ SHA256_WIPE_SRCS := test/sha256_wipe_test.c test/stack_residue.c src/hkdf.c src/
 bin/sha256_wipe_test: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(SHA256_WIPE_SRCS)
+# The differential residue check (docs/decisions.md 269): each row's call
+# runs twice from the same code, with two secrets and the same public
+# inputs, and no byte of the dead stack below its caller may differ between
+# the two runs (test/residue_diff.h). bin/residue_diff_test is a device
+# object's build, with SHA-384 as a CNSA 2.0 device's, and the cross-check
+# lines and m3-check build it for the targets of their own compilers.
+# bin/residue_diff_host is a host object's, which runs each row under each
+# ch_cfg.cpu value that test/residue_diff_test.c's residue_cpu_values gives.
+# tools/residue-cover.py requires a row, or a line of
+# test/residue_exempt.txt, for each function of the headers it reads.
+RESIDUE_DIFF_SRCS := test/residue_diff_test.c test/residue_diff.c test/residue_diff_rows_hash.c \
+                     test/residue_diff_rows_aead.c test/residue_diff_rows_kex.c test/stack_residue.c
+RESIDUE_DIFF_LIB := src/sha256.c src/sha512.c src/sha512_compress.c src/sha3.c src/hkdf.c \
+                    src/keysched.c src/chacha20.c src/poly1305.c src/aead.c src/record.c src/buf.c \
+                    src/x25519.c $(P256_ECDH_SRCS) src/mlkem.c src/mlkem_poly.c src/ct.c src/ct_wipe.c
+RESIDUE_DIFF_HOST_LIB := $(RESIDUE_DIFF_LIB) src/gcm.c src/aes.c $(AES_HW_SRCS) $(P521_ECDH_SRCS) \
+                         src/scram.c src/pbkdf2.c src/base64_codec.c src/base64.c
+RESIDUE_DIFF_DEF := -DCH_HASH_SHA384 -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF)
+# A host object holds SCRAM=on's calls alone (scram.h).
+RESIDUE_DIFF_HOST_DEF := -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF) -DCH_SCRAM -DCH_TRUST_WEBPKI
+bin/residue_diff_test: $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB) test/residue_diff.h $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) $(RESIDUE_DIFF_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)
+bin/residue_diff_host: $(RESIDUE_DIFF_SRCS) $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB)) test/residue_diff.h \
+                       $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) -Isrc \
+	  -Iinclude/chapulin -Iinclude -I. -Itest -o $@ $(RESIDUE_DIFF_SRCS) \
+	  $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB))
 # What chacha20.c's portable entries leave on the stack: the depth of each
 # body under its entry, inside CHACHA20_BELOW_LEN, and no key and no
 # block's rounds below chacha20_block and a device object's chacha20_xor
@@ -5663,6 +5693,7 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/chacha20_equiv_test bin/poly1305_equiv_test bin/aead_avx2_equiv_test \
                                  bin/aead_avx512_equiv_test \
                                  bin/sha2_equiv_test bin/sha3_hw_equiv_test bin/sha3_equiv_test_host \
+                                 bin/residue_diff_host \
                                  bin/mlkem_hw_equiv_test \
                                  bin/mlkem_vector_equiv_test bin/mlkem_avx2_equiv_test bin/hash_runtime_test \
                                  bin/mldsa_vector_equiv_test bin/mldsa_runtime_test \
@@ -5857,7 +5888,7 @@ bin/diff: test/diff_test.c $(DIFF_SRCS) $(HDRS) $(TESTH)
 run-%: bin/%
 	./bin/$*
 
-.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-frame-align lint-schedule-order prove diff fmt clean
+.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
 # check is the inner loop and holds a one-minute budget, so it runs what
 # answers "did I break the build or a contract": the linters, every unit
 # and strict-parser binary, the packaged-object export check, the
@@ -5886,7 +5917,7 @@ CHECK_BUILDS := bin/tlsclient bin/tlsclient_ecdsa bin/tlsclient_ca bin/tlsclient
 # The binaries check runs. The host object's are named only where the
 # host test passed; check-skips says which were left out.
 CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_test sha3_test sha3_equiv_test \
-                  chacha20_wipe_test hmac_wipe_test sha256_wipe_test \
+                  chacha20_wipe_test hmac_wipe_test sha256_wipe_test residue_diff_test \
                   sha512_test \
                   hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test p256_sign_fault_test \
                   rsa_pkcs1_test \
@@ -8090,6 +8121,8 @@ cross-check:
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/sha3_equiv_test $(SHA3_EQUIV_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/chacha20_wipe_test $(CHACHA20_WIPE_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/sha256_wipe_test $(SHA256_WIPE_SRCS)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RESIDUE_DIFF_DEF) -static -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	  -o bin/cross/residue_diff_test $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/sha512_test test/sha512_test.c $(SHA512_TEST_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -DCH_HASH_SHA384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/hkdf384_test test/hkdf384_test.c $(HKDF384_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/p384_test test/p384_test.c $(P384_TEST_SRCS)
@@ -8128,7 +8161,7 @@ cross-check:
 	  [ -n "$$CI" ] && { echo "wycheproof: clone failed and CI must not skip a gate"; exit 1; }; \
 	  echo "SKIP cross wycheproof: no checkout and no network"; \
 	fi
-	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test sha256_wipe_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
+	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test sha256_wipe_test residue_diff_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
 	  echo "== $$b ($(RUNNER))"; ENUM_DEPTH=3 $(RUNNER) ./$$b; done; \
 	if [ -x wycheproof_test ]; then echo "== wycheproof_test ($(RUNNER))"; $(RUNNER) ./wycheproof_test; fi; \
 	if [ -x wycheproof_mlkem1024_test ]; then echo "== wycheproof_mlkem1024_test ($(RUNNER))"; \
@@ -8195,7 +8228,7 @@ endif
 
 # Checks and thresholds live in .clang-tidy; every disable carries a reason
 # there (fix-or-drop, never NOLINT in code).
-lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-frame-align lint-schedule-order lint-prove-status
+lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
 
 # The Zig build a Zig project depends on (build.zig, docs/decisions.md 69),
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
@@ -8482,6 +8515,13 @@ lint-size-floor:
 lint-proof-cover:
 	@python3 tools/proof-cover.py
 
+# docs/decisions.md 269: every function of tools/residue-cover.py's
+# headers has a row of the differential residue check, or a line of
+# test/residue_exempt.txt that says why it has none.
+.PHONY: lint-residue-cover
+lint-residue-cover:
+	@python3 tools/residue-cover.py
+
 # INV-75: proof/run.sh reports each harness's own verdict, though bash 5.2
 # forgets a job's status once a new child takes the job's process id, and
 # wait and kill -0 then answer for that child. test/prove-status-check.sh
@@ -8662,7 +8702,8 @@ else
 	  test/x86_kernels_test.c test/x86_kernels_count.c test/rsa_ifma_count.c test/aead_avx512_count.c \
 	  test/gcm_avx512_equiv_test.c test/webpki_ticket_count.c test/ct_taint_test.c test/ct_taint_keys.c \
 	  test/ct_taint_p521.c \
-	  examples/cpu_probe.c $(RSA_HOST_LINT_C) $(WIDEMUL_HOST_LINT_C) $(HASH_HOST_LINT_C),$(LINT_C)), \
+	  examples/cpu_probe.c $(RSA_HOST_LINT_C) $(WIDEMUL_HOST_LINT_C) $(HASH_HOST_LINT_C) \
+	  $(RESIDUE_DIFF_SRCS),$(LINT_C)), \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The wide X25519 field. x25519_wide.c guards its body on
 	# -DCH_CPU_RUNTIME and compiles x25519.c's clamp and all-zero check
@@ -9362,6 +9403,15 @@ endif
 	# along, so ks_exporter's SHA-384 arm is read too.
 	@$(call TIDY_EACH,src/hkdf.c src/keysched.c test/hkdf384_test.c test/diff_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_HASH_SHA384 $(EXPORTER_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
+	# The differential residue check (docs/decisions.md 269), under the
+	# defines of its device build and of its host build: its rows of
+	# SHA-384, the exporter, both ML-KEM ranks, the AES-GCM suites, P-521
+	# and SCRAM compile only there.
+	@$(call TIDY_EACH,$(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)), \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(RESIDUE_DIFF_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	@$(call TIDY_EACH,$(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)), \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# The exporter, behind its own axis: without these defines tls.h
 	# declares no ch_export and keysched.h no ks_exporter, so this pass
 	# would read a file with nothing in it.

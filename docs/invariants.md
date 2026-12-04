@@ -8627,6 +8627,18 @@ last `ROLE=server` stub, as the entry said it would.
   the open's register wipe, and the binary catches it on such a CPU or
   under SDE. The length is for an optimized object, as the others above
   are.
+  `bin/residue_diff_test`, a device object's build, and
+  `bin/residue_diff_host`, a host object's, run each call of a row twice,
+  with two secrets and the same public inputs, and fail on a byte of the
+  dead stack below the caller that differs between the two runs (decision
+  269). The host build runs each row under each `ch_cfg.cpu` value that
+  picks a path on the CPU it runs on. A row whose call leaves residue
+  today names it in a mark and passes, so a mark records a gap in this
+  invariant and not a part of it. Four canary rows hold the check: one
+  must find a kept copy of its secret, and three must find nothing.
+  `tools/residue-cover.py`, which `make lint-residue-cover` runs, requires
+  each function of the headers it reads to have a row, or a line of
+  `test/residue_exempt.txt` with a kind and a reason.
 - **Violation.** A PR adds an early return between fail and wipe, or
   lets a failed QUIC session keep a read key, or a write key past its
   one close, or keeps the read key once the peer's close_notify has

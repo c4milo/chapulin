@@ -1,0 +1,145 @@
+# The functions of tools/residue-cover.py's HEADERS that have no row in
+# test/residue_diff_rows_*.c, each with why (docs/decisions.md 269). A line
+# reads `<function> <kind> <why>`, and covers the function's copies, as a row
+# does: the names that end in _cpu, _hw, _native, _avx2, _avx512, _neon,
+# _sve2, _adx or _rank. The kinds:
+#
+#   public   it takes no secret
+#   through  it forwards to a function that has a row, with no state of its
+#            own on the stack
+#   inside   a row's call runs it with the secret
+#   pending  it takes a secret, and a row is owed: the reason says what stands
+#            in the way
+#
+# A pending line is a gap of the check, and each one is work to do.
+
+# The hashes' streams: a row of the update or the one-shot call runs each.
+sha256_init public it writes the initial hash value of FIPS 180-4 and reads no input
+sha384_init public it writes the initial hash value of FIPS 180-4 and reads no input
+sha512_init public it writes the initial hash value of FIPS 180-4 and reads no input
+shake128_init public it clears a state and reads no input
+shake256_init public it clears a state and reads no input
+shake128_init_public public ML-KEM's and ML-DSA-87's samplers absorb the public seed rho with it (INV-71)
+hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it
+
+# Poly1305 and the AEAD: the poly1305_update row runs each with the key.
+poly1305_init inside the poly1305_update row loads the one-time key with it
+poly1305_final inside the poly1305_update row writes the tag with it
+poly1305_update_ifma inside the poly1305_update row runs it under a ch_cfg.cpu value with CH_CPU_AVX512_IFMA
+
+# AES and AES-GCM. A traffic key's body is private to five sources (INV-26),
+# so the rec_seal and rec_open rows of the AES-GCM suites run these.
+aes_traffic_key_init inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs it
+aes_traffic_key_store inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs it
+aes_traffic_key_load inside the AES-GCM rec_seal and rec_open rows run it for each record
+aes_traffic_key inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs aes_traffic_key_cpu
+aes_traffic_encrypt_block inside the AES-GCM rec_seal and rec_open rows run it
+aes_encrypt_schedule inside the AES-GCM rec_seal and rec_open rows run it under a traffic key
+gcm_traffic_key_store inside the rec_dir_init_suite call of the AES-GCM rec_seal and rec_open rows runs it
+gcm_traffic_seal inside the AES-GCM rec_seal row runs it
+gcm_traffic_open inside the AES-GCM rec_open row runs it
+rec_dir_init_suite inside the record rows key their direction with it in a host build (REC_DIR_INIT_SUITE)
+aes_public_key_initial public RFC 9001 section 5.2 derives the Initial keys from a salt it prints and a connection ID sent in the clear
+aes_public_key_retry public RFC 9001 section 5.8 prints the Retry key
+aes_encrypt_block public it takes an aes_public_key alone (INV-26)
+aes_encrypt_block_hp public it takes an aes_public_key alone (INV-26)
+gcm_seal public it takes an aes_public_key alone (INV-26)
+gcm_open public it takes an aes_public_key alone (INV-26)
+gcm_ghash public it takes an aes_public_key alone (INV-26)
+
+# QUIC's packet protection: a QUIC object holds these, and the check builds
+# a TCP object alone.
+quic_keys_init pending a QUIC object holds it, and the check builds none
+quic_keys_init_suite pending a QUIC object holds it, and the check builds none
+quic_keys_update pending a QUIC object holds it, and the check builds none
+quic_receive_keys_init pending a QUIC object holds it, and the check builds none
+quic_receive_keys_init_suite pending a QUIC object holds it, and the check builds none
+quic_receive_keys_update pending a QUIC object holds it, and the check builds none
+quic_hp_key_init pending a QUIC object holds it, and the check builds none
+quic_hp_key_init_suite pending a QUIC object holds it, and the check builds none
+quic_hp_mask pending a QUIC object holds it, and the check builds none
+quic_header_protect pending a QUIC object holds it, and the check builds none
+quic_header_unprotect pending a QUIC object holds it, and the check builds none
+quic_packet_seal pending a QUIC object holds it, and the check builds none
+quic_packet_open_handshake pending a QUIC object holds it, and the check builds none
+quic_packet_open_application pending a QUIC object holds it, and the check builds none
+quic_keys_select pending a QUIC object holds it, and the check builds none
+quic_nonce pending a QUIC object holds it, and the check builds none
+quic_key_set_select public it reads a packet's key phase and number, which the packet carries
+quic_pn_decode public it reads a packet number, which RFC 9001 section 5.4 protects with a mask alone
+quic_pn_read public it reads a packet number, which RFC 9001 section 5.4 protects with a mask alone
+quic_confidentiality_limit_reached public it reads a count of packets
+quic_integrity_limit_exceeded public it reads a count of packets
+
+# The key exchanges.
+p256_ecdh_point_valid public it checks the peer's public point
+p521_ecdh_point_valid public it checks the peer's public point
+mlkem_keygen_derand pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
+mlkem_keygen_dk pending its public key comes from the secret seed d, so the matrix A, which an observer computes from ek, differs between the two runs and reads as residue
+
+# The signers: a signature publishes values that come from the secret, such
+# as the nonce's point R, which the two runs make differently, and the check
+# cannot yet tell them from residue.
+p256_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+p256_sign_hedged pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+p256_sign_hedged_raw pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+p256_sign_key_ok pending it compares a private key with the group order: a row is owed
+p256_sign_fault_point public a test's hook that changes a point, which no session calls
+p256_sign_fault_scalar public a test's hook that changes a scalar, which no session calls
+rsa_pss_sign pending its blinding draws from the random source, so the two runs need a draw the check fixes
+rsa_sp1 pending its blinding draws from the random source, so the two runs need a draw the check fixes
+rsa_sign_blinded_exponent pending its blinding draws from the random source, so the two runs need a draw the check fixes
+mldsa87_keygen pending its public key comes from the secret seed, so the matrix A, which an observer computes from rho, reads as residue
+mldsa87_sign pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
+mldsa87_sign_any_rnd pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
+mldsa87_sign_mu pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
+mldsa87_sign_mu_device pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
+ed25519_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
+
+# A server's secrets: the check builds no server object yet.
+srv_ticket_seal pending a server object holds it, and the check builds none
+srv_ticket_open pending a server object holds it, and the check builds none
+srv_cookie_mint pending a server object holds it, and the check builds none
+srv_cookie_open pending a server object holds it, and the check builds none
+ch_srv_quic_token_mint pending a server object holds it, and the check builds none
+ch_srv_quic_token_check pending a server object holds it, and the check builds none
+ch_drbg_seed pending a RAND=drbg object holds it, and the check builds none
+
+# hash.h's calls, which a HASH=on object exports: each checks its arguments
+# and calls the entry named, with no state on its own frame.
+ch_sha256_init through sha256_init
+ch_sha256_update through sha256_update_cpu, which the sha256_update row runs
+ch_sha256_final through sha256_final_cpu, which the sha256_final row runs
+ch_sha256_hash through ch_sha256_init, ch_sha256_update and ch_sha256_final
+ch_sha384_init through sha384_init
+ch_sha384_update through sha512_update_cpu, which the sha512_update row runs
+ch_sha384_final through sha384_final_cpu, which the sha384_final row runs
+ch_sha384_hash through ch_sha384_init, ch_sha384_update and ch_sha384_final
+ch_sha512_init through sha512_init
+ch_sha512_update through sha512_update_cpu, which the sha512_update row runs
+ch_sha512_final through sha512_final_cpu, which the sha512_final row runs
+ch_sha512_hash through ch_sha512_init, ch_sha512_update and ch_sha512_final
+ch_sha3_256_hash through sha3_256_cpu, which the sha3_256 row runs
+ch_sha3_512_hash through sha3_512_cpu, which the sha3_512 row runs
+ch_shake128_init through shake128_init
+ch_shake256_init through shake256_init
+ch_shake_absorb through shake_absorb_cpu, which the shake_absorb row runs
+ch_shake_squeeze through shake_squeeze_cpu, which the shake_squeeze row runs
+ch_shake_wipe through ct_wipe
+ch_shake128_hash through ch_shake128_init, ch_shake_absorb, ch_shake_squeeze and ch_shake_wipe
+ch_shake256_hash through ch_shake256_init, ch_shake_absorb, ch_shake_squeeze and ch_shake_wipe
+ch_hmac through hmac_cpu, which the hmac rows run
+ch_hkdf_extract through hkdf_extract_cpu, which the hkdf_extract rows run
+ch_hkdf_expand through hkdf_expand_cpu, which the hkdf_expand row runs
+
+# scram.h's and jws.h's other calls.
+ch_hmac_sha256 through hmac_sha256, which the hmac_sha256 rows run
+ch_pbkdf2_hmac_sha256 through pbkdf2_hmac_sha256, which the pbkdf2_hmac_sha256 row runs
+ch_ct_compare through ct_memeq_public, which compares in constant time and keeps no copy
+ch_base64_encode public it encodes bytes as text, as RFC 4648 section 4 does, and SCRAM's messages are public
+ch_base64_decode public it decodes text as RFC 4648 section 4 does, and SCRAM's messages are public
+ch_base64url_encode public it encodes a JWS's parts, which RFC 7515 sends in the clear
+ch_base64url_decode public it decodes a JWS's parts, which RFC 7515 sends in the clear
+ch_tls_server_end_point public it hashes the server's certificate (RFC 5929 section 4.1)
+ch_jws_verify public it verifies a signature under a public key
+ch_jws_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue

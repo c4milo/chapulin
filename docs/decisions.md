@@ -22593,3 +22593,97 @@ does nothing more.
       compiler writes past 512, and the length grows then.
     - Keep the exception in hash.h and scram.h. Then a later read of dead stack, such as a fault
       dump or another caller's use of memory it never set, can find an HMAC key's block.
+
+269. **A differential check runs each call that takes a secret twice, and a lint requires its
+    rows.** Decision 268's leak passed `bin/hmac_wipe_test`, which searched for the key's bytes
+    in their own order. Camilo asked on 2026-12-04 for a check that finds such a miss before it
+    lands.
+
+    - **The check.** A row is one call that takes a secret. The check paints 64 KiB of stack
+      below the row's caller, makes the call, and copies the dead stack. It runs the call twice
+      through one function, with two secrets that differ in every byte and the same public
+      inputs. A byte that differs between the two copies depends on the secret. So the check
+      needs no idea of the form a residue takes: a key, a hash's schedule, a field element and
+      a lane of a vector register's spill all differ.
+    - **What it sets apart.** A first pair of runs with one secret finds the bytes that differ
+      for other reasons, and the second pair leaves them out. A row declares the length of its
+      public output, and a byte inside a window of four bytes that occurs in each run's output,
+      in either byte order, is left out. A row fails when its call wrote within 1,024 bytes of
+      the copy's end, since the copy may then miss the deepest frame. A first run before the
+      pairs binds the call's symbols where a loader binds them lazily.
+    - **The binaries.** `test/residue_diff.c` is the driver, and `test/residue_diff_rows_hash.c`,
+      `test/residue_diff_rows_aead.c` and `test/residue_diff_rows_kex.c` hold the rows: the
+      hashes, the MACs and the key schedule; ChaCha20, Poly1305, the AEAD, AES-GCM and the
+      record layer; and X25519, P-256, P-521 and ML-KEM. `bin/residue_diff_test` is a device
+      object's build with SHA-384. `bin/residue_diff_host` is a host object's, and runs each row
+      under each `ch_cfg.cpu` value of `residue_cpu_values`: the portable code, the widening
+      multiply's copies, every bit the CPU has, and on x86-64 every bit but the 512-bit
+      kernels'. A host build's AES-GCM rows run nothing under a value without
+      `CH_CPU_CONSTANT_TIME_AES`, and the report says so.
+    - **The canaries.** Four rows of `test/residue_diff_test.c` hold the check itself. One keeps
+      a copy of its secret, and the check must find it. One wipes its copy, one leaves bytes
+      that differ in every run whatever the secret, and one keeps a copy of its public output.
+      The check must find nothing in those three.
+    - **Marks.** A row whose call leaves residue today names what it leaves, and the check
+      reports the count and passes the row. A call may also name it at run time in
+      `residue_known`, where only some of its paths leave it. Which bytes a call leaves depends
+      on the compiler and the target, so a mark says what a call may leave. A build where it
+      leaves none still passes. Every other row fails on one byte.
+    - **What it found.** Each finding is a mark today. The counts are for gcc 13.3 for x86-64,
+      where a line names no other compiler.
+      - A device object's SHA-512 and SHA-384, and the HMAC, HKDF and key schedule over them,
+        leave the schedule in `sha512_compress`'s frame: 550 to 820 bytes.
+      - A host object's ChaCha20 leaves keystream on every path. `chacha20_avx2.c`'s kernel
+        leaves 256 bytes of the key's rows, under a value with AVX2 and no AVX-512.
+        `chacha20_avx512.c` leaves 509 bytes of the working state, from which the key follows.
+        `aead_avx512.c`'s one pass leaves 512 bytes of the key, and `rec_seal` leaves 512 bytes
+        of the record key under it.
+      - Poly1305 leaves the accumulator and products by r, or by r's powers, on every path.
+        `rec_seal` and `rec_open` leave the nonce, the IV XOR the sequence number.
+      - `x25519.c`'s field and `x25519_wide.c`'s leave field elements of the ladder.
+        `x25519_adx.c` leaves none. A public key from the wide field leaves 340 bytes.
+      - P-256's 32-bit field leaves coordinates; the wide and ADX copies leave none. P-521's
+        key generation leaves coordinates, and clang 23 leaves four bytes of its key exchange.
+      - ML-KEM leaves a few coefficients of the ciphertext under the decomposed multiply, under
+        mips gcc 12.4 and under Arm GNU gcc 15.3 for the Cortex-M3, and 240 bytes under
+        `mlkem_avx2.c` at rank 3.
+      - AES-GCM on `gcm_vaes.c` leaves GHASH's and the counter's lanes; on
+        `gcm_avx512_kernel.c` it leaves the nonce alone.
+    - **Coverage.** `tools/residue-cover.py` reads the 30 headers of its `HEADERS` list. It
+      requires each function they declare to have a row, or a line of `test/residue_exempt.txt`
+      with a kind and a reason. The kinds are `public`, `through`, `inside` and `pending`. A
+      function whose name ends in a copy's suffix, such as `_cpu` or `_avx2`, is covered by the
+      function without it. The script fails on a line that names no function, a line for a
+      function with a row, an unknown kind, and a line with no reason. Today 90 of 220
+      functions have rows, and 40 lines are `pending`: the QUIC keys and packets, ML-KEM's key
+      generation, the signers, the server's tickets, cookies and tokens, and the DRBG.
+      `make lint-residue-cover` runs it in lint.
+    - **Where it runs.** check runs both binaries, the host one where the host test passed.
+      suite-check, the cross-check lines and m3-check run `bin/residue_diff_test`. Both passed
+      under gcc 13.3 and clang 23 for x86-64, mips gcc 12.4 and Bootlin gcc 14.3 for rv32 under
+      QEMU, Arm GNU gcc 15.3 for the Cortex-M3 under QEMU, and clang for arm64 under QEMU.
+    - **Mutations.** The check caught a dropped wipe below each SHA-256, ChaCha20 and SHA-3
+      entry, a dropped wipe of `x25519_adx.c`'s z2 and of the wide P-256 field's products, a
+      noise mask that leaves nothing out, an output that is not left out, a canary that wipes
+      its copy, and a copy too short for the call. It did not catch a dropped wipe of the wide
+      P-256 field's z inverse: later frames write over those bytes. The script caught a row
+      removed, a stale line, a line for a function with a row, a line with no reason, an
+      unknown kind and a line removed.
+    - **What it cannot see.** A register, which keeps what the last instruction wrote. A byte
+      that happens to be equal in both runs. A path that no value of the CPU running the binary
+      picks, such as SVE2 under a CPU without it. A second leak of a row that already carries a
+      mark, until the mark goes. The stack above the row's caller.
+
+    The alternatives refused:
+
+    - One search for each form of residue, as `bin/sha256_wipe_test` and
+      `bin/chacha20_wipe_test` do. Each knows the form it searches for, and decision 268's
+      leak had another.
+    - A lint of local arrays that no `ct_wipe` follows. A compiler spills to slots that have no
+      name in the source, as decision 229 found.
+    - `make ct-taint`. Memcheck reports a branch or an address that a secret decides, and not a
+      store that outlives the call.
+    - Marks that require the count they name. The residue of a row differs between compilers
+      and targets, so an exact mark fails a build that leaves less.
+    - Zero the stack below each call with a compiler option. It removes the residue on one
+      compiler and checks nothing on the others.
