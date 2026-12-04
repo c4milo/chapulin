@@ -96,6 +96,7 @@ SUBJECT = {
     "int_r2_p256_not_ca": "/C=US/O=Corpus/CN=Corpus R2 Non-CA Intermediate",
     "int_r2_p256_alias": "/C=US/O=Corpus/CN=Corpus R2 Intermediate Alias",
     "int_r2_p256_client_only": "/C=US/O=Corpus/CN=Corpus R2 Client Auth Intermediate",
+    "int_r2_p256_noncritical_constrained": "/C=US/O=Corpus/CN=Corpus R2 Non-Critical Constrained Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
 }
@@ -127,6 +128,10 @@ def impostor_ext(minter):
 
 RSA_LEAF_KU = "digitalSignature,keyEncipherment"
 NAME_CONSTRAINTS = "nameConstraints=critical,permitted;DNS:.example.test\n"
+# A constraint left non-critical, which RFC 5280 section 4.2.1.10 asks
+# against and public CAs still issue, that does not permit the corpus
+# host.
+NONCRITICAL_NAME_CONSTRAINTS = "nameConstraints=permitted;DNS:.allowed.test\n"
 
 
 def long_dns_name(index):
@@ -201,6 +206,12 @@ CERTS = [
     ("int_r2_p256_client_only", "int_r2_p256", SUBJECT["int_r2_p256_client_only"], "root_p384",
      intermediate_ext(0, eku="critical,clientAuth"), "sha384"),
     ("leaf_r2_under_client_only", "leaf_p256", "/CN=" + HOST, "int_r2_p256_client_only", leaf_ext(), "sha256"),
+    # An intermediate whose non-critical nameConstraints permits
+    # .allowed.test alone, and a leaf under it for the corpus host.
+    ("int_r2_p256_noncritical_constrained", "int_r2_p256", SUBJECT["int_r2_p256_noncritical_constrained"],
+     "root_p384", intermediate_ext(0, extra=NONCRITICAL_NAME_CONSTRAINTS), "sha384"),
+    ("leaf_r2_under_noncritical_constrained", "leaf_p256", "/CN=" + HOST, "int_r2_p256_noncritical_constrained",
+     leaf_ext(), "sha256"),
 ]
 
 AWS = ["leaf_aws", "int_aws_rsa2048", "root_aws_rsa2048_cross"]
@@ -324,6 +335,13 @@ CHAINS = [
           "issuer_no_server_auth_eku",
           "issuer_no_server_auth_eku: the intermediate's critical extendedKeyUsage asserts\n"
           "id-kp-clientAuth alone, so it issues no TLS server certificate."),
+    chain("noncritical_name_constraints",
+          ["leaf_r2_under_noncritical_constrained", "int_r2_p256_noncritical_constrained"], ["root_p384"],
+          "noncritical_name_constraints",
+          "noncritical_name_constraints: the intermediate carries a non-critical\n"
+          "nameConstraints permitting .allowed.test, and the leaf names s3.example.test.\n"
+          "openssl refuses the name; this mode refuses nameConstraints critical or not,\n"
+          "since a constraint it skipped would let the CA issue for every name."),
 ]
 
 # Rows where openssl verify's verdict is not this mode's. Six are

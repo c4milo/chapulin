@@ -1,0 +1,16 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: nameConstraints is refused only when critical, as any unknown
+  extension is, so a sub-CA whose non-critical constraint the walk skips
+  issues for every name. The corpus row noncritical_name_constraints and
+  the non-critical mutants object.
+
+--- old
+    if (bytes_are(ext->oid, ext->oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        return 1;
+    }
+--- new
+    if (bytes_are(ext->oid, ext->oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        return ext->critical != 0;
+    }

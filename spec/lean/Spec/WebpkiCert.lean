@@ -29,8 +29,8 @@ issuer, and one whole certificate:
 Extensions of at most `extensionTlvMax` bytes each. It decodes keyUsage,
 extendedKeyUsage and basicConstraints and judges them by the arm, records
 where subjectAltName's value lies, refuses a second copy of any of the
-four, skips every other extension when it is not critical and refuses it
-when it is. The leaf needs keyUsage with digitalSignature,
+four, refuses nameConstraints critical or not, skips every other
+extension when it is not critical and refuses it when it is. The leaf needs keyUsage with digitalSignature,
 extendedKeyUsage with id-kp-serverAuth among its purposes, and
 subjectAltName, and a basicConstraints it carries asserts no CA. An
 issuer needs keyUsage with keyCertSign and a critical basicConstraints
@@ -115,6 +115,11 @@ inductive Known
 
 /-- subjectAltName, arc 2.5.29.17, content octets. -/
 def oidSubjectAltName : ByteArray := ByteArray.mk #[0x55, 0x1d, 0x11]
+
+/-- nameConstraints, arc 2.5.29.30 (§4.2.1.10), content octets. The walk
+does not apply it, so it refuses it critical or not: a CA whose
+constraint were skipped would issue for every name. -/
+def oidNameConstraints : ByteArray := ByteArray.mk #[0x55, 0x1d, 0x1e]
 
 /-- id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (§4.2.1.12), content octets. -/
 def oidServerAuth : ByteArray := ByteArray.mk #[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
@@ -210,7 +215,8 @@ def readCritical? (ext : ByteArray) (off : Nat) : Option (Bool × Nat) := do
 extnID OBJECT IDENTIFIER, critical BOOLEAN DEFAULT FALSE, extnValue OCTET
 STRING } in canonical DER, the whole TLV at most `extensionTlvMax` bytes,
 the extnID §8.19-minimal. An extension the walk does not read is skipped
-when not critical and refused when critical (§4.2). Returns the record,
+when not critical and refused when critical (§4.2), except
+nameConstraints, which is refused either way (§4.2.1.10). Returns the record,
 the subjectAltName range relative to `list`, and the offset past the
 Extension. -/
 def readOneExtension (isCa : Bool) (list : ByteArray) (off : Nat) (acc : Extensions) :
@@ -223,7 +229,7 @@ def readOneExtension (isCa : Bool) (list : ByteArray) (off : Nat) (acc : Extensi
   let (valueOff, value, o3) ← readTlvAt ext o2 0x04
   guard (o3 == ext.size)
   match known? oid with
-  | none => if critical then none else some (acc, extEnd)
+  | none => if critical || oid == oidNameConstraints then none else some (acc, extEnd)
   | some k => do
     let recorded ← record isCa critical k value ⟨extOff + valueOff, value.size⟩ acc
     some (recorded, extEnd)
@@ -441,8 +447,8 @@ set_option compiler.extract_closed false in
 ranges, and one refusal or acceptance per rule over the rebuilt leaf:
 each required extension removed, keyUsage without digitalSignature,
 extendedKeyUsage without serverAuth, a leaf asserting CA, a duplicate,
-an unknown extension critical and not, and the count and size caps on
-both sides. -/
+an unknown extension critical and not, nameConstraints critical and not,
+and the count and size caps on both sides. -/
 def selftest (_ : Unit) : Bool :=
   let joined := fun (l : List ByteArray) => l.foldl (· ++ ·) ByteArray.empty
   let without := fun (i : Nat) => joined (r2LeafExtensions.eraseIdx i)
@@ -484,7 +490,8 @@ def selftest (_ : Unit) : Bool :=
     !accepts false (r2LeafWith (without 0 ++ bcCa)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ r2LeafExtensions[3]!)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ critical)) &&
-    accepts false (r2LeafWith (joined r2LeafExtensions ++ plain)) &&
+    !accepts false (r2LeafWith (joined r2LeafExtensions ++ plain)) &&
+    accepts false (r2LeafWith (joined r2LeafExtensions ++ unknown 0x23)) &&
     accepts false (r2LeafWith (joined r2LeafExtensions ++ tenUnknown)) &&
     !accepts false (r2LeafWith (joined r2LeafExtensions ++ tenUnknown ++ unknown 0x60)) &&
     accepts false (r2LeafWith (joined r2LeafExtensions ++ sized extensionTlvMax)) &&

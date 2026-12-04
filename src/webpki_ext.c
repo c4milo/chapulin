@@ -26,6 +26,7 @@
 static const uint8_t oid_key_usage[] = {0x55, 0x1d, 0x0f};
 static const uint8_t oid_subject_alt_name[] = {0x55, 0x1d, 0x11};
 static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
+static const uint8_t oid_name_constraints[] = {0x55, 0x1d, 0x1e};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
 
 // id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12), content octets.
@@ -223,6 +224,21 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int is_ca, we
     return CH_OK;
 }
 
+// Whether the walk refuses an extension it does not read.
+static int unread_extension_refused(const x509_extension *ext) {
+    // RFC 5280 §4.2.1.10: nameConstraints limits the names of every
+    // certificate below the CA. The walk does not apply it, and a CA
+    // whose constraint is skipped issues for every name, so it is
+    // refused whether or not it is critical (docs/webpki.md).
+    if (bytes_are(ext->oid, ext->oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        return 1;
+    }
+    // RFC 5280 §4.2: an unrecognized critical extension MUST be refused.
+    // This is the rule that refuses the policy extensions and the CT
+    // poison extension.
+    return ext->critical != 0;
+}
+
 // One Extension TLV of at most CH_WEBPKI_EXT_TLV_MAX bytes.
 static int read_one_extension(rbuf *list, int is_ca, webpki_cert *out, uint8_t *alert) {
     x509_extension ext;
@@ -231,10 +247,7 @@ static int read_one_extension(rbuf *list, int is_ca, webpki_cert *out, uint8_t *
     }
     uint8_t bit = extension_bit(&ext);
     if (bit == 0) {
-        // RFC 5280 §4.2: an unrecognized critical extension MUST be
-        // refused. This is the rule that refuses nameConstraints, the
-        // policy extensions and the CT poison extension.
-        return ext.critical ? off_profile(alert) : CH_OK;
+        return unread_extension_refused(&ext) ? off_profile(alert) : CH_OK;
     }
     if ((out->seen & bit) != 0) {
         // RFC 5280 §4.2: a certificate MUST NOT carry one extension twice.

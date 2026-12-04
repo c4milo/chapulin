@@ -2,16 +2,13 @@
 // test/webpki_corpus.h, and over lists this file reframes from those
 // fixtures to reach the bounds no minted chain reaches.
 //
-// The corpus half drives each row through webpki_verify_chain with that
-// row's anchors, hostname and now_seconds, and requires the row's
-// recorded verdict: CH_OK for the 11 positive rows and the 4 positive
-// captures, and for each negative row the return code and the alert
-// webpki.h names for its rule. The bounds half reframes corpus entries
-// into new CertificateEntry lists: a trailing entry of junk, one byte
-// over CH_WEBPKI_CERT_MAX or the corpus leaf over it, a fifth entry, a
-// chain that would need a fourth certificate, and a non-empty per-entry
-// extensions vector on the leaf's entry and on a trailing one.
-// test/webpki_chain_path.h checks the path the walk reports.
+// The corpus half drives each row through webpki_verify_chain with that row's anchors, hostname and
+// now_seconds, and requires the row's recorded verdict: CH_OK for the 11 positive rows and the 4
+// positive captures, and for each negative row the return code and the alert webpki.h names for its
+// rule. The bounds half reframes corpus entries into new CertificateEntry lists: a trailing entry
+// of junk, one byte over CH_WEBPKI_CERT_MAX or the corpus leaf over it, a fifth entry, a chain that
+// would need a fourth certificate, and a non-empty per-entry extensions vector on the leaf's entry
+// and on a trailing one. test/webpki_chain_path.h checks the path the walk reports.
 //
 // Its own binary, built with -DCH_TRUST_WEBPKI: ch_cfg carries the
 // anchors, the hostname and the clock only there, and the RSA-4096 keys
@@ -69,6 +66,7 @@ static const verdict verdicts[] = {
     {"critical_name_constraints",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"intermediate_not_ca",            CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_no_server_auth_eku",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"noncritical_name_constraints",   CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     // the walk's own off-profile facts
     {"path_len_exceeded",              CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_name_mismatch",           CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},

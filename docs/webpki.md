@@ -201,7 +201,8 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
 3. Check the leaf's profile: version 3, a serial inside 20 value bytes, a
    subjectAltName present, `keyUsage` asserting `digitalSignature`,
    `extendedKeyUsage` asserting `id-kp-serverAuth`, `basicConstraints` not
-   asserting CA, and no unrecognized critical extension.
+   asserting CA, no `nameConstraints`, and no unrecognized critical
+   extension.
 4. Check the leaf's validity against `now_seconds`.
 5. Match the hostname against the leaf's subjectAltName `dNSName` entries.
 6. Then, for the certificate in hand at each depth:
@@ -214,8 +215,9 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
       CA, `keyUsage` asserting `keyCertSign`, a `pathLenConstraint` that
       admits the CA certificates below it, where a self-issued one does
       not count (RFC 5280 §6.1.4 (l); see "Decisions"), an
-      `extendedKeyUsage`, when present, asserting `id-kp-serverAuth`, and
-      no unrecognized critical extension. An issuer limited to S/MIME or
+      `extendedKeyUsage`, when present, asserting `id-kp-serverAuth`, no
+      `nameConstraints`, critical or not, and no unrecognized critical
+      extension. An issuer limited to S/MIME or
       `id-kp-clientAuth` issues no TLS server certificate this mode
       accepts, and an issuer with no `extendedKeyUsage` is not limited.
    d. Check the issuer's validity against `now_seconds`.
@@ -789,13 +791,16 @@ Read this list as part of the profile, not as a list of future work.
   to this client, and CT is the only ecosystem control that would catch it.
   The CT poison extension is critical, so a precertificate is refused by the
   unknown-critical rule rather than by a rule of its own.
-- **No name constraints, and no policy extensions.** `nameConstraints`,
-  `policyConstraints`, `inhibitAnyPolicy` and `policyMappings` are refused
-  when critical, because RFC 5280 requires refusing a critical extension a
-  client cannot honour, and honouring them is substantial work. This is a
-  real interop limit rather than a bug: a technically-constrained corporate
-  sub-CA is required to carry critical `nameConstraints`, so this mode cannot
-  verify a chain under one.
+- **No name constraints, and no policy extensions.** The walk does not
+  apply `nameConstraints`, so it refuses a certificate that carries one,
+  critical or not. A constraint the walk skipped would let a constrained
+  sub-CA issue for every name, and the CA/Browser Forum lets such a sub-CA
+  mark the extension non-critical. `policyConstraints`, `inhibitAnyPolicy`
+  and `policyMappings` are refused when critical, because RFC 5280 requires
+  refusing a critical extension a client cannot honour, and skipped when
+  not, because the walk requires no policy. This is a real interop limit
+  rather than a bug: this mode cannot verify a chain under a
+  technically constrained sub-CA.
 - **A resumed connection checks no certificate.** It authenticates the
   server by the ticket's PSK. The chain, the clock and the hostname were
   checked by the full handshake that issued the ticket, and the binding
@@ -824,7 +829,7 @@ Read this list as part of the profile, not as a list of future work.
 
 `test/gen_webpki_corpus.py` runs every corpus chain through `openssl verify
 -purpose sslserver -verify_hostname` as an oracle, and fails unless the
-disagreements are exactly the nine it expects. openssl agrees on 22 of 31
+disagreements are exactly the nine it expects. openssl agrees on 24 of 33
 corpus chains. Seven of the nine disagreements are rows where this mode refuses what
 openssl accepts. Six of them are the table below: each is a rule that would
 otherwise rot unnoticed, so each carries a `test/violations/` mutant.
@@ -925,10 +930,10 @@ What is proved, what is tested, and at what bounds. The rule
   chains the walk accepts, and `spec/lean/Spec/Webpki.lean` states that
   property instead.
 - **Fixtures.** Two corpora, doing different jobs. The captured chains above
-  carry real extension bulk and test the bounds. A generated corpus of 32
+  carry real extension bulk and test the bounds. A generated corpus of 33
   chains — 11 positive (the four shapes above, a P-384 leaf, one wildcard
   match, the two leaf validity boundaries, the two issuer validity boundaries
-  and a re-keyed intermediate), 21 negative taking one rule each — is
+  and a re-keyed intermediate), 22 negative taking one rule each — is
   small, offline and deterministic, and tests the logic. `test/gen_webpki_corpus.py` renders
   both into exact RFC 9846 §4.5.1 `Certificate` message bytes, so a test feeds
   the parser what the wire would. `test/webpki_auth_vectors.h` adds a

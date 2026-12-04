@@ -2,11 +2,11 @@ invariant: INV-5
 file: src/webpki_ext.c
 catches: webpki_cert_test
 reason: an unknown critical extension is skipped instead of refused, so
-  a critical nameConstraints the mode cannot honour, and the CT poison
-  extension of a precertificate, pass unread. The corpus row
-  critical_name_constraints and the critical mutants object.
+  the CT poison extension of a precertificate and a critical policy
+  extension the mode cannot honour pass unread. The critical mutants
+  object.
 
 --- old
-        return ext.critical ? off_profile(alert) : CH_OK;
+    return ext->critical != 0;
 --- new
-        return CH_OK;
+    return 0;

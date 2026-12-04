@@ -117,6 +117,7 @@ static void test_leaf_read_as_far_as_its_key(void) {
         "hostname_mismatch",
         "intermediate_not_ca",
         "issuer_no_server_auth_eku",
+        "noncritical_name_constraints",
         "leaf_over_cert_max",
     };
     uint8_t alert = 0;

@@ -45,7 +45,8 @@ static void test_extension_size_bound(void) {
 }
 
 // Duplicates of a recognized extension and unknown critical ones are
-// refused; the same unknown extension non-critical is skipped.
+// refused; an unknown extension non-critical is skipped, and
+// nameConstraints is refused critical or not.
 static void test_duplicates_and_critical(void) {
     static uint8_t copy[CH_WEBPKI_EXT_TLV_MAX];
     size_t san = find_ext(base_leaf, base_leaf_len, oid_san);
@@ -56,14 +57,26 @@ static void test_duplicates_and_critical(void) {
     size_t ku_len = tlv_total(base_issuer, base_issuer_len, ku);
     memcpy(copy, base_issuer + ku, ku_len);
     EXPECT_UNSUPPORTED(mutant, with_first_extension(base_issuer, base_issuer_len, copy, ku_len), 1);
-    // nameConstraints (2.5.29.30) with an empty value, critical and not.
+    // nameConstraints (2.5.29.30) with an empty value, critical and not:
+    // refused on both arms either way.
     static const uint8_t critical[] = {0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x1e,
                                        0x01, 0x01, 0xff, 0x04, 0x02, 0x30, 0x00};
-    static const uint8_t plain[] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d,
-                                    0x1e, 0x04, 0x02, 0x30, 0x00};
+    static const uint8_t constraints[] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d,
+                                          0x1e, 0x04, 0x02, 0x30, 0x00};
     EXPECT_UNSUPPORTED(mutant, with_first_extension(base_issuer, base_issuer_len, critical, 14), 1);
-    EXPECT_OK(mutant, with_first_extension(base_issuer, base_issuer_len, plain, 11), 1);
+    EXPECT_UNSUPPORTED(mutant, with_first_extension(base_issuer, base_issuer_len, constraints, 11),
+                       1);
     EXPECT_UNSUPPORTED(mutant, with_first_extension(base_leaf, base_leaf_len, critical, 14), 0);
+    EXPECT_UNSUPPORTED(mutant, with_first_extension(base_leaf, base_leaf_len, constraints, 11), 0);
+    // authorityKeyIdentifier (2.5.29.35) with an empty value, which the
+    // walk does not read: skipped when not critical, refused when it is.
+    static const uint8_t plain[] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d,
+                                    0x23, 0x04, 0x02, 0x30, 0x00};
+    static const uint8_t plain_critical[] = {0x30, 0x0c, 0x06, 0x03, 0x55, 0x1d, 0x23,
+                                             0x01, 0x01, 0xff, 0x04, 0x02, 0x30, 0x00};
+    EXPECT_OK(mutant, with_first_extension(base_issuer, base_issuer_len, plain, 11), 1);
+    EXPECT_UNSUPPORTED(mutant,
+                       with_first_extension(base_issuer, base_issuer_len, plain_critical, 14), 1);
     // A second copy of an unknown non-critical extension is accepted:
     // webpki.h states that the duplicate rule covers the four the walk
     // judges and no others.

@@ -1,0 +1,15 @@
+invariant: INV-5
+file: src/webpki_ext.c
+catches: webpki_chain_test
+reason: the walk skips a non-critical nameConstraints, so the corpus row
+  noncritical_name_constraints, a leaf for s3.example.test under a sub-CA
+  that permits .allowed.test alone, verifies.
+
+--- old
+    if (bytes_are(ext->oid, ext->oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        return 1;
+    }
+--- new
+    if (bytes_are(ext->oid, ext->oid_len, oid_name_constraints, sizeof oid_name_constraints)) {
+        return ext->critical != 0;
+    }

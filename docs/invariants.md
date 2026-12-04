@@ -319,12 +319,14 @@ last `ROLE=server` stub, as the entry said it would.
   refuses every other critical extension. It reads extendedKeyUsage on
   the leaf and on every issuer, and requires id-kp-serverAuth in each
   one present, so a CA limited to other purposes issues no server
-  certificate this verifier accepts. `webpki.c` is the walk over
-  them: it frames the CertificateEntry list, checks the leaf's clock and
-  hostname, and walks issuers until an anchor both names the issuer and
-  verifies the signature. It is the mode's one entry point for a chain
-  the anchors judge, the way `x509_verify_leaf` is the ca mode's. A
-  configuration of SPKI pins alone judges a chain by its leaf's key
+  certificate this verifier accepts. It refuses nameConstraints
+  critical or not, since the walk does not apply it and a sub-CA whose
+  constraint it skipped would issue for every name. `webpki.c` is the
+  walk over them: it frames the CertificateEntry list, checks the leaf's
+  clock and hostname, and walks issuers until an anchor both names the
+  issuer and verifies the signature. It is the mode's one entry point
+  for a chain the anchors judge, the way `x509_verify_leaf` is the ca
+  mode's. A configuration of SPKI pins alone judges a chain by its leaf's key
   (docs/decisions.md 65): `webpki_pin.c` frames the list through
   `webpki_read_leaf_entry` and reads the leaf through
   `webpki_read_certificate_key`, which is `webpki_cert.c`'s own field
@@ -394,7 +396,11 @@ last `ROLE=server` stub, as the entry said it would.
   reading an issuer's extendedKeyUsage, `inv05-webpki-issuer-eku-unread`,
   or passes one without id-kp-serverAuth, `inv05-webpki-issuer-eku-chain`:
   `bin/webpki_cert_test` and `bin/webpki_chain_test`'s
-  `issuer_no_server_auth_eku` row catch them.
+  `issuer_no_server_auth_eku` row catch them. Or the walk refuses
+  nameConstraints only when critical,
+  `inv05-webpki-noncritical-name-constraints` and its `-chain` twin:
+  `bin/webpki_cert_test` and the `noncritical_name_constraints` row
+  catch them.
 - See [decisions: Trust model](decisions.md#trust-model).
 
 ### INV-6 — PKCS#1 v1.5 signatures in rsa_pkcs1.c alone, signed for JWS alone
