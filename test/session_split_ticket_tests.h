@@ -32,7 +32,8 @@ static void split_ticket_push(mock_io *m, rec_dir *server, size_t records, int f
         } else if (finish && i + 1 == records) {
             take = half;
         }
-        uint8_t pt[96];
+        uint8_t pt[96] = {0};
+        CHECK(take > 0 && take <= sizeof pt);
         for (size_t j = 0; j < take; j++) {
             pt[j] = msg[(pos + j) % msg_len];
         }
