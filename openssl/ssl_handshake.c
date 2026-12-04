@@ -80,6 +80,7 @@ static int complete(SSL *s) {
     s->phase = SSL_PHASE_CONNECTED;
     s->report = ch_tcp_tls(&s->session);
     s->want = SSL_NOTHING;
+    session_mark_resumed(s);
     if (!peer_was_verified(s)) {
         return 1;
     }

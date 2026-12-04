@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import takes an identity longer than CH_TICKET_ID_MAX, and copies it
+  past the ticket's room.
+
+--- old
+    if (ticket->identity_len == 0 || ticket->identity_len > CH_TICKET_ID_MAX) {
+--- new
+    if (ticket->identity_len == 0) {

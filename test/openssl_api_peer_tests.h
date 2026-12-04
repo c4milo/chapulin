@@ -153,6 +153,9 @@ static void test_resumed_peer_certificate(void) {
     CHECK(SSL_read(pair.client, out, sizeof out) == 1);
     SSL_SESSION *session = SSL_get1_session(pair.client);
     REQUIRE(session != NULL);
+    // A client that sent its close_notify leaves its session resumable,
+    // as OpenSSL's does (docs/openssl.md, "Session export").
+    (void)SSL_shutdown(pair.client);
     SSL_free(pair.client);
     SSL_free(pair.server);
     join_pair(&pair, 0);

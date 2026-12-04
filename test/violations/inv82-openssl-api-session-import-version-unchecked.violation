@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import reads bytes of another version of the format as its own.
+
+--- old
+    if (r.failed || version != SESSION_FORMAT_VERSION) {
+--- new
+    if (r.failed) {

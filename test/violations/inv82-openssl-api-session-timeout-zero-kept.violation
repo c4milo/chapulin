@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session.c
+catches: test/openssl-api-check.sh
+reason: A context's timeout of 0 gives its sessions a timeout of 0, where
+  OpenSSL gives its default of 7200 seconds.
+
+--- old
+    session->timeout = s->ctx->timeout != 0 ? s->ctx->timeout : SSL_SESSION_TIMEOUT_DEFAULT;
+--- new
+    session->timeout = s->ctx->timeout;

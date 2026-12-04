@@ -92,6 +92,9 @@ static void test_early_data(void) {
     REQUIRE(session != NULL);
     CHECK(SSL_SESSION_get_max_early_data(session) == 0);
     CHECK(SSL_get_early_data_status(pair.client) == SSL_EARLY_DATA_NOT_SENT);
+    // A client that sent its close_notify leaves its session resumable,
+    // as OpenSSL's does (docs/openssl.md, "Session export").
+    (void)SSL_shutdown(pair.client);
     SSL_free(pair.client);
     SSL_free(pair.server);
     join_pair(&pair, 0);

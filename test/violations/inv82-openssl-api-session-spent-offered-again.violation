@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A client offers a session that OpenSSL would offer no more: one used
+  once, or whose connection failed or ended with no close_notify.
+
+--- old
+    if (s->offered != NULL && !s->offered->not_resumable) {
+--- new
+    if (s->offered != NULL) {

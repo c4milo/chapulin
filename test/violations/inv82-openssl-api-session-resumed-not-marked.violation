@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A session that resumed a handshake under SSL_SESS_CACHE_CLIENT stays in
+  use, where OpenSSL uses a TLS 1.3 ticket once.
+
+--- old
+    session_mark_resumed(s);
+
+--- new

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import takes a session whose fields leave bytes of its declared length
+  unread.
+
+--- old
+    if (r.left != 0) {
+--- new
+    if (0) {

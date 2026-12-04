@@ -136,6 +136,10 @@ typedef struct {
 // Returns NULL with *failed 1, and an error queued, where x509_from_der
 // does for one of them.
 peer_chain *peer_chain_read(const ch_tls *report, int *failed);
+// The count certificates whose DER the der_lens bytes at ders hold, each
+// read as x509_from_der reads it, as a chain with one reference. Returns
+// NULL with an error queued where x509_from_der does for one of them.
+peer_chain *peer_chain_from_der(const uint8_t *const *ders, const size_t *der_lens, size_t count);
 // One more reference to chain, which may be NULL. Returns chain.
 peer_chain *peer_chain_keep(peer_chain *chain);
 // Gives up one reference to chain, which may be NULL.

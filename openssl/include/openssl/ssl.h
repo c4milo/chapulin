@@ -318,12 +318,50 @@ uint16_t SSL_CIPHER_get_protocol_id(const SSL_CIPHER *c);
 // gives a new client SSL a ticket to offer, and returns 1. A ticket the
 // server declines gives a full handshake, and SSL_session_reused says
 // which one ran. A session of a context with other roots or another
-// name is refused when the handshake starts.
+// name is refused when the handshake starts. As OpenSSL's, a client
+// offers no session that a resumed handshake used under
+// SSL_SESS_CACHE_CLIENT, or whose connection failed, or was freed after
+// its handshake with no close_notify sent.
 SSL_SESSION *SSL_get1_session(SSL *ssl);
 int SSL_set_session(SSL *to, SSL_SESSION *session);
 int SSL_SESSION_up_ref(SSL_SESSION *ses);
 void SSL_SESSION_free(SSL_SESSION *ses);
 int SSL_session_reused(const SSL *s);
+
+// The session of the newest ticket this connection received. Else the
+// one SSL_set_session gave, until a handshake completes that did not
+// resume it. Else NULL, where OpenSSL gives a new session with no
+// ticket. It gives the caller no reference: the session lives as long
+// as the SSL holds it.
+SSL_SESSION *SSL_get_session(const SSL *ssl);
+#define SSL_get0_session SSL_get_session
+
+// How long a program's cache may keep the session, in seconds: the
+// timeout of the client's context when the ticket arrived, or 7200 for
+// a timeout of 0, as in OpenSSL. A new context's is 604800. No call
+// reads it: chapulin offers no ticket past its lifetime.
+long SSL_SESSION_get_timeout(const SSL_SESSION *s);
+
+// A session as bytes, which a program keeps and reads back in another
+// connection or another process (docs/openssl.md, "Session export").
+// The bytes are the layer's own format, which OpenSSL does not read,
+// and they hold the ticket's PSK: a program keeps them as it keeps a
+// key.
+//  - i2d_SSL_SESSION returns the length of in's bytes, or 0 for a NULL
+//    session, with an error queued where it fails. Where pp is not NULL
+//    it writes them at *pp and moves *pp past them. Where *pp is NULL it
+//    writes them into a room it allocates, which *pp then names and the
+//    program frees with OPENSSL_free.
+//  - d2i_SSL_SESSION reads one session from the length bytes at *pp,
+//    moves *pp past it and returns it with one reference. It reads no
+//    byte past the session's own length. Where a is not NULL it frees
+//    *a and writes the session there. It returns NULL with an error
+//    queued for bytes that this layer did not write, a ticket whose
+//    fields no chapulin ticket holds, and a certificate that chapulin's
+//    readers refuse. The bytes carry no mark of a session that the
+//    client offers no more, as OpenSSL's carry none.
+int i2d_SSL_SESSION(const SSL_SESSION *in, unsigned char **pp);
+SSL_SESSION *d2i_SSL_SESSION(SSL_SESSION **a, const unsigned char **pp, long length);
 
 // Early data (RFC 9846 section 4.3.10). chapulin's client sends none, and
 // its server takes none. So a session's ticket allows none: the first

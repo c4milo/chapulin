@@ -40,6 +40,10 @@
 // holds.
 #define SSL_TICKET_LIFETIME 604800L
 
+// The timeout OpenSSL gives a session whose context's timeout is 0: its
+// methods' default, in seconds.
+#define SSL_SESSION_TIMEOUT_DEFAULT 7200L
+
 // The longest TLS record on the wire: the header, 2^14 bytes and the 256
 // bytes RFC 9846 §5.2 lets protection add.
 #define SSL_RECORD_LEN_MAX (REC_HDR + 16384 + 256)
@@ -121,6 +125,8 @@ struct ssl_ctx_st {
                          SSL *ssl, void *arg);
     void *msg_callback_arg;
     SSL_CTX_keylog_cb_func keylog_callback;
+    // SSL_CTX_sess_set_new_cb's callback, or NULL (ssl_session.c).
+    int (*new_session_callback)(SSL *ssl, SSL_SESSION *session);
     // SSL_CTX_set_read_ahead's value, which no call reads (openssl/ssl_ctx.h).
     long read_ahead;
     // SSL_CTX_set_default_passwd_cb's callback and its argument, which
@@ -142,6 +148,11 @@ struct ssl_session_st {
     atomic_int references;
     ch_saved_ticket ticket;
     uint64_t received_ms; // host_milliseconds when the ticket arrived
+    long timeout;         // seconds: the client context's timeout when the ticket arrived
+    // 1 once the client offers the session no more, where OpenSSL marks
+    // it not resumable (ssl_session.c). OpenSSL's export writes no such
+    // mark, and neither does the layer's.
+    int not_resumable;
     // The certificates the server presented in the handshake that gave
     // the ticket, which a connection the ticket resumes reports, or NULL.
     peer_chain *peer;
@@ -188,11 +199,14 @@ struct ssl_st {
 
     // Resumption (ssl_session.c). offered is the session the program set
     // for this connection. ticket is the newest one this connection
-    // received, with has_ticket 1 once one arrived.
+    // received, which chapulin's callback writes. ticket_unannounced is 1
+    // from then until session_announce makes its session, which the SSL
+    // then holds a reference to in ticket_session.
     SSL_SESSION *offered;
     ch_saved_ticket ticket;
     uint64_t ticket_received_ms;
-    int has_ticket;
+    int ticket_unannounced;
+    SSL_SESSION *ticket_session;
 
     // Input: the bytes input[input_off .. input_len) came from the BIO
     // and no call has consumed them. plain_len bytes at plain_off are the

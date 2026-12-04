@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The export drops the session's timeout, so an imported session reports
+  another one.
+
+--- old
+    put_number(&w, (uint64_t)(int64_t)session->timeout, 8);
+--- new
+    put_number(&w, 0, 8);

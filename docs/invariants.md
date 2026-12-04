@@ -5627,6 +5627,9 @@ last `ROLE=server` stub, as the entry said it would.
   - a bundle read from memory that holds a `PRIVATE KEY` block, a
     `TRUSTED CERTIFICATE` block, or a revocation list that chapulin's
     server does not apply (docs/decisions.md 271);
+  - bytes of a session that the layer's `i2d_SSL_SESSION` did not write,
+    and a session whose PSK, identity or lifetime no ticket of chapulin's
+    holds (docs/decisions.md 273);
   - a verification flag beside `X509_V_FLAG_CRL_CHECK`,
     `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and
     `X509_V_FLAG_TRUSTED_FIRST`, `X509_V_FLAG_CRL_CHECK` on a client,
@@ -5676,7 +5679,10 @@ last `ROLE=server` stub, as the entry said it would.
   `SSL_shutdown` reports this side's close_notify as sent only once it
   is sealed, after every record that still waits for the BIO. A server
   issues no ticket where the program turned tickets off or asked for a
-  shorter life than chapulin's tickets have. `DH_check` calls no DH
+  shorter life than chapulin's tickets have. A client offers no session
+  that OpenSSL would offer no more: one that a resumed handshake used
+  under `SSL_SESS_CACHE_CLIENT`, or whose connection failed, or was freed
+  after its handshake with no close_notify sent (docs/decisions.md 273). `DH_check` calls no DH
   parameters good, because no connection uses them, and the PEM reads
   of DH parameters refuse a block that is not one DER SEQUENCE under
   the label `DH PARAMETERS`. A server's group list reaches chapulin's
@@ -5722,6 +5728,12 @@ last `ROLE=server` stub, as the entry said it would.
   only after `ch_crls_from_pem` takes it. `trust_roots_add_certificate`
   and `trust_roots_add_crl` in `openssl/trust_roots.c` write the object
   as a PEM block and give it to the path a file's block takes.
+  `take_session` in `openssl/ssl_session_bytes.c` holds each field of an
+  imported session to what chapulin keeps. `session_mark_resumed` and
+  `session_mark_not_resumable` in `openssl/ssl_session.c` mark a session
+  as OpenSSL does: from `complete` in `openssl/ssl_handshake.c`, from
+  `mark_failed` and `failure_transport` in `openssl/ssl_failure.c`, and
+  from `SSL_free`. `start_client` offers no session so marked.
   `openssl/dh_params.c` hands a block's DER to
   chapulin's `ch_x509_sequence_open`, and
   `openssl/include/openssl/macros.h` derives the level from
@@ -5753,6 +5765,8 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_pem_tests.h` those of PEM text, the file BIO and a
   certificate read from PEM text, `test/openssl_api_info_tests.h` those
   of roots and lists read from memory,
+  `test/openssl_api_session_tests.h` those of session export and the
+  new-session callback,
   `test/openssl_api_groups_tests.h` those of a group list,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
   `test/openssl_api_extension_tests.h` those of a certificate's
@@ -5788,7 +5802,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 246 files
+  program's bytes. Each of the 269 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5827,9 +5841,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-store-takes-a-root-that-does-not-decode`,
   `inv82-openssl-api-x509-info-key-block-read`,
   `inv82-openssl-api-crl-unapplied-list-taken`,
-  `inv82-openssl-api-store-add-cert-after-session` and
+  `inv82-openssl-api-store-add-cert-after-session`,
+  `inv82-openssl-api-session-spent-offered-again`,
+  `inv82-openssl-api-session-import-long-identity-taken` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 243.
+  `test/openssl-api-check.sh` catches 266.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

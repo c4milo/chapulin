@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: d2i_SSL_SESSION keeps the program's reference to *a, which then never
+  comes back.
+
+--- old
+        SSL_SESSION_free(*a);
+        *a = session;
+--- new
+        *a = session;

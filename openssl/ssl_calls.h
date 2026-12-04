@@ -78,6 +78,25 @@ int ssl_filetype_is_pem(int type);
 
 // Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
 void session_on_ticket(void *io, const ch_ticket *ticket);
+// A session with one reference and no ticket, or NULL with an error
+// queued (ssl_session.c).
+SSL_SESSION *session_new(void);
+// Makes the session of the ticket session_on_ticket kept last, once
+// chapulin's call returned, and gives it to the context's new-session
+// callback. Returns 1, or 0 with s failed after an allocation failed.
+int session_announce(SSL *s);
+// The session OpenSSL's s->session would be: the newest ticket's, else
+// the one SSL_set_session gave, unless a handshake completed without
+// resuming it. NULL where there is none.
+SSL_SESSION *session_current(const SSL *s);
+// Marks session_current's session not resumable, as OpenSSL marks a
+// session whose connection sent or received a fatal alert, or was freed
+// after its handshake with no close_notify sent.
+void session_mark_not_resumable(SSL *s);
+// Marks the offered session not resumable once a client's handshake
+// resumed it under SSL_SESS_CACHE_CLIENT, as OpenSSL uses a TLS 1.3
+// ticket once there.
+void session_mark_resumed(SSL *s);
 
 // Carries chapulin's question to the ALPN callback of the context of
 // the SSL at io, as cfg.srv.choose_alpn (ssl_alpn.c). It keeps a copy of

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: d2i_SSL_SESSION frees *a and leaves the freed session there.
+
+--- old
+        SSL_SESSION_free(*a);
+        *a = session;
+--- new
+        SSL_SESSION_free(*a);

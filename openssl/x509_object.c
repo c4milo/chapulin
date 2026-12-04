@@ -119,26 +119,8 @@ int X509_digest(const X509 *data, const EVP_MD *type, unsigned char *md, unsigne
     return done;
 }
 
-// How many certificates the session reports: the first index it refuses.
-static size_t reported_count(const ch_tls *report) {
-    const uint8_t *der = NULL;
-    size_t der_len = 0;
-    size_t count = 0;
-    // A path holds 255 certificates at most (session_report.h).
-    while (count < UINT8_MAX && ch_peer_certificate(report, count, &der, &der_len) == CH_OK) {
-        count++;
-    }
-    return count;
-}
-
-peer_chain *peer_chain_read(const ch_tls *report, int *failed) {
-    size_t count = reported_count(report);
-    *failed = 0;
-    if (count == 0) {
-        return NULL;
-    }
+peer_chain *peer_chain_from_der(const uint8_t *const *ders, const size_t *der_lens, size_t count) {
     peer_chain *chain = OPENSSL_zalloc(sizeof *chain + count * sizeof chain->certificates[0]);
-    *failed = 1;
     if (chain == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
@@ -147,18 +129,31 @@ peer_chain *peer_chain_read(const ch_tls *report, int *failed) {
     chain->count = count;
     chain->stack = OPENSSL_sk_new_null();
     for (size_t i = 0; i < count; i++) {
-        const uint8_t *der = NULL;
-        size_t der_len = 0;
-        if (ch_peer_certificate(report, i, &der, &der_len) == CH_OK) {
-            chain->certificates[i] = x509_from_der(der, der_len);
-        }
+        chain->certificates[i] = x509_from_der(ders[i], der_lens[i]);
         if (chain->certificates[i] == NULL ||
             OPENSSL_sk_push(chain->stack, chain->certificates[i]) == 0) {
             peer_chain_free(chain);
             return NULL;
         }
     }
+    return chain;
+}
+
+peer_chain *peer_chain_read(const ch_tls *report, int *failed) {
+    const uint8_t *ders[UINT8_MAX];
+    size_t der_lens[UINT8_MAX];
+    size_t count = 0;
     *failed = 0;
+    // A path holds 255 certificates at most (session_report.h).
+    while (count < UINT8_MAX &&
+           ch_peer_certificate(report, count, &ders[count], &der_lens[count]) == CH_OK) {
+        count++;
+    }
+    if (count == 0) {
+        return NULL;
+    }
+    peer_chain *chain = peer_chain_from_der(ders, der_lens, count);
+    *failed = chain == NULL;
     return chain;
 }
 

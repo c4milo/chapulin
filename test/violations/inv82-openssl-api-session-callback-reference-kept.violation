@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/ssl_session.c
+catches: test/openssl-api-check.sh
+reason: A new-session callback that returns 0 keeps no reference, and the layer
+  keeps the one it gave, so the session never comes back.
+
+--- old
+    if (callback != NULL && SSL_SESSION_up_ref(session) && callback(s, session) == 0) {
+        // The callback kept no reference.
+        SSL_SESSION_free(session);
+    }
+--- new
+    if (callback != NULL && SSL_SESSION_up_ref(session)) {
+        (void)callback(s, session);
+    }

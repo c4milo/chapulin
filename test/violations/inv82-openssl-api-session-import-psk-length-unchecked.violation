@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import takes a PSK of a length no ticket of chapulin holds, and copies
+  up to 255 bytes into the 48 the ticket has.
+
+--- old
+    if (ticket->psk_len != SHA256_LEN && ticket->psk_len != SHA384_LEN) {
+        return 0;
+    }
+    const uint8_t *psk
+--- new
+    const uint8_t *psk

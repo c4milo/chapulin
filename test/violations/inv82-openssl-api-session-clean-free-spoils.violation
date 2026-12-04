@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: A connection freed after its close_notify takes its session out of use,
+  where OpenSSL resumes it.
+
+--- old
+    if (ssl->phase == SSL_PHASE_CONNECTED && (ssl->shutdown & SSL_SENT_SHUTDOWN) == 0) {
+--- new
+    if (ssl->phase == SSL_PHASE_CONNECTED) {

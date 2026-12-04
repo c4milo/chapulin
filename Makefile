@@ -3259,6 +3259,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/ssl_identity.c openssl/ssl_info.c openssl/ssl_object.c \
                     openssl/ssl_peer.c openssl/x509_store.c \
                     openssl/self_signed.c openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
+                    openssl/ssl_session_bytes.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
                     openssl/ssl_verify.c openssl/ssl_write.c openssl/trust_roots.c openssl/x509_object.c
 OPENSSL_API_HDRS := $(wildcard openssl/*.h openssl/include/openssl/*.h)
@@ -3283,6 +3284,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \
                      test/openssl_api_groups_tests.h test/openssl_api_info_tests.h \
+                     test/openssl_api_session_tests.h test/openssl_api_session_support.h \
+                     test/openssl_api_session_import_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \

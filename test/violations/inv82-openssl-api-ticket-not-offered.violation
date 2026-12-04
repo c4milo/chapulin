@@ -5,6 +5,6 @@ reason: SSL_set_session returns 1 and the handshake offers no ticket, so
   every connection the program meant to resume runs in full.
 
 --- old
-    if (s->offered != NULL) {
+    if (s->offered != NULL && !s->offered->not_resumable) {
 --- new
     if (0) {

@@ -175,7 +175,8 @@ static int start_client(SSL *s) {
     if (!fill_own_certificate(s, cfg)) {
         return 0;
     }
-    if (s->offered != NULL) {
+    // OpenSSL's client offers no session it marked not resumable.
+    if (s->offered != NULL && !s->offered->not_resumable) {
         uint64_t now_ms = host_milliseconds();
         cfg->ticket = &s->offered->ticket;
         cfg->ticket_age_ms =

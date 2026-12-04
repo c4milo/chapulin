@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import takes a ticket with no identity, which chapulin keeps no copy of.
+
+--- old
+    if (ticket->identity_len == 0 || ticket->identity_len > CH_TICKET_ID_MAX) {
+--- new
+    if (ticket->identity_len > CH_TICKET_ID_MAX) {

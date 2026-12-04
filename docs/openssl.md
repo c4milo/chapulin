@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 335 and 342 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 340 and 347 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -113,7 +113,7 @@ header states its calls' contracts. By group:
 | A program's own pointers | `CRYPTO_get_ex_new_index`, `CRYPTO_free_ex_index`, `CRYPTO_new_ex_data`, `CRYPTO_free_ex_data`, `CRYPTO_set_ex_data`, `CRYPTO_get_ex_data`, the `_set_ex_data` and `_get_ex_data` calls of `SSL`, `SSL_CTX`, `X509_STORE` and `X509_STORE_CTX` with their `_get_ex_new_index` and `_app_data` macros, `SSL_get_ex_data_X509_STORE_CTX_idx` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
-| Resumption | `SSL_get1_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free` |
+| Resumption | `SSL_get1_session`, `SSL_get_session` with its name `SSL_get0_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free`, `SSL_CTX_sess_set_new_cb`, `SSL_SESSION_get_timeout`, `i2d_SSL_SESSION`, `d2i_SSL_SESSION` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
@@ -169,6 +169,12 @@ an error that names the setting.
 | `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
+| `i2d_SSL_SESSION` and `d2i_SSL_SESSION` | Write and read OpenSSL's ASN.1 | Write and read a format of the layer's own, and refuse OpenSSL's bytes with `SSL_R_UNKNOWN_SSL_VERSION` ("Session export" below) |
+| `d2i_SSL_SESSION` with a slot | Writes the session into `*a` | Frees the program's reference to `*a` and writes the new session there. A connection may read the ticket that `*a` holds. |
+| A connection that fails | Offers its session no more where a fatal alert went either way | Offers its session no more after any failure, an alert or not |
+| The new-session callback on a server | Hears each ticket that the server issues | Is kept and never called. A server makes no session of its tickets. |
+| `SSL_get_session` after a handshake that resumed nothing | A new session, with no ticket until one arrives | NULL until a ticket arrives |
+| A new context's timeout | 7200 seconds, which each client session takes | 604800, the life of chapulin's tickets. A client session takes it the same way. |
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
@@ -247,7 +253,8 @@ of its own, and a program that needs one of them cannot move to the layer today.
   updates an AES-GCM key at its limit, and it has no call that starts one.
 
 Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
-(`BIO_f_ssl`, `BIO_new_ssl_connect`), the session callbacks and `SSL_get_session`.
+(`BIO_f_ssl`, `BIO_new_ssl_connect`), and the session callbacks of a cache,
+`SSL_CTX_sess_set_get_cb` and `SSL_CTX_sess_set_remove_cb`.
 
 ## The programs it is built toward
 
@@ -267,9 +274,9 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 129 | 114 |
+| curl 8.23.0, the TLS backend | 243 | 134 | 109 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 91 | 37 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 93 | 35 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
@@ -385,11 +392,14 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 | The server's certificates, for one of 510 bytes | 7 | 1,380: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,056 for the certificate with its fields and its extensions, 80 and 136 for its two names, and 20 for its serial number |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
-| `SSL_get1_session` | 1 | 464: one ticket |
+| A read that receives a ticket | 1 | 480: the ticket's session |
+| `SSL_get1_session` | 0 | 0 |
+| `i2d_SSL_SESSION` into a room it allocates | 1 | 756, for a ticket and a certificate of 510 bytes |
+| `d2i_SSL_SESSION` | 8 | 1,860: the session, and the certificate with its fields |
 | The first `CRYPTO_set_ex_data` of an object | 1 | 256: the object's 32 pointers |
 
-A read that receives a ticket allocates nothing: the `SSL` holds the newest ticket in its own
-block. A server's output grows with its certificate chain, since chapulin pushes a whole flight
+chapulin's read hands the layer each ticket and allocates nothing. The `SSL` keeps the ticket in
+its own block, and makes the ticket's session once chapulin's call returned. A server's output grows with its certificate chain, since chapulin pushes a whole flight
 in one call.
 
 `SSL_free` wipes the session's keys through `ch_tcp_close`, and the ticket. It wipes the two
@@ -967,6 +977,65 @@ sk_X509_INFO_pop_free(entries, X509_INFO_free);
 The checks: `test/openssl_api_info_tests.h` reads 23 texts into entries, adds them to a store,
 and runs a client against roots from memory and a server against lists from memory.
 `test/openssl-api-fixtures.sh info` writes the texts.
+
+## Session export
+
+curl keeps each ticket that a server sends. Its new-session callback writes the session as bytes,
+and a later connection reads them back and offers the session (decision 273).
+
+```c
+static int new_session(SSL *ssl, SSL_SESSION *session) {
+    int len = i2d_SSL_SESSION(session, NULL);
+    /* keep len bytes, written by i2d_SSL_SESSION(session, &room) */
+    return 0; /* the program keeps no reference */
+}
+
+SSL_CTX_set_session_cache_mode(ctx, SSL_SESS_CACHE_CLIENT | SSL_SESS_CACHE_NO_INTERNAL_STORE);
+SSL_CTX_sess_set_new_cb(ctx, new_session);
+/* later, for a new connection to the same server */
+const unsigned char *at = kept;
+SSL_SESSION *session = d2i_SSL_SESSION(NULL, &at, kept_len);
+SSL_set_session(ssl, session);
+SSL_SESSION_free(session);
+```
+
+- **The callback.** A client calls it under `SSL_SESS_CACHE_CLIENT` alone, the mode in which it
+  keeps tickets. It runs inside the `SSL_read` or `SSL_peek` that received the ticket, after
+  chapulin's call returned, so it may call the layer. A callback that returns 0 keeps no
+  reference, and one that returns 1 keeps the one it was given. `SSL_get_session` then gives
+  the same session. A server never calls it.
+- **The bytes.** They are the layer's own format, which OpenSSL does not read, and the layer
+  reads none of OpenSSL's. They hold the ticket: its PSK, its identity, its lifetime, its
+  age_add, its epoch and its binding. They also hold when the ticket arrived, the session's
+  timeout, and the certificates the server presented. Their first two bytes name the format's
+  version. The bytes hold the PSK, so a program keeps them as it keeps a key.
+- **The import.** `d2i_SSL_SESSION` reads one session and moves `*pp` past it. It reads no byte
+  past the session's own length. It refuses bytes of another version with
+  `SSL_R_UNKNOWN_SSL_VERSION`, and a length that passes the bytes given or that the fields do
+  not fill with `SSL_R_BAD_LENGTH`. It refuses a PSK other than 32 or 48 bytes, an identity
+  other than 1 to 320 bytes, a lifetime of 0 and a certificate that chapulin's readers refuse
+  with `ERR_R_ASN1_LIB`. With a slot, it frees the program's reference to `*a` and writes the
+  new session there.
+- **When a session resumes.** chapulin checks the ticket's binding before it sends a byte: the
+  roots and the host name must be those of the connection that received it. A ticket of another
+  configuration, or bytes changed in the binding or the PSK, give a full handshake. The layer
+  also keeps OpenSSL's rules. A client offers no session that a resumed handshake used under
+  `SSL_SESS_CACHE_CLIENT`, as OpenSSL uses a TLS 1.3 ticket once. Nor does it offer one whose
+  connection failed, or was freed after its handshake with no close_notify sent. The bytes carry
+  no such mark, as OpenSSL's carry none, so a session read back from bytes resumes.
+- **`SSL_get_session`.** It gives the newest ticket's session. Before one arrives it gives the
+  session that `SSL_set_session` gave, until a handshake completes without resuming it. Then it
+  gives NULL, where OpenSSL gives a new session with no ticket.
+- **The timeout.** A session takes its context's timeout when the ticket arrives, and 7200
+  seconds for a timeout of 0, as OpenSSL's does. A new context's timeout is 604800. Neither the
+  layer nor OpenSSL reads the timeout: a program's cache does. chapulin offers no ticket past
+  its lifetime.
+- **No secret.** The layer declares no `SSL_SESSION_get_master_key`. A session of TLS 1.3 has no
+  master secret, and curl names the call only where OpenSSL has no key log callback.
+
+The checks: `test/openssl_api_session_tests.h` exports sessions, resumes from them, and holds the
+import to each refusal above, and the use of a session to OpenSSL's three rules. A probe of
+OpenSSL 3.6.5 and 4.0.3 gave those rules and the timeouts.
 
 ## DH parameters
 

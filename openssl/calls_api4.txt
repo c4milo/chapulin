@@ -181,6 +181,7 @@ SSL_CTX_load_verify_dir
 SSL_CTX_load_verify_file
 SSL_CTX_load_verify_locations
 SSL_CTX_new
+SSL_CTX_sess_set_new_cb
 SSL_CTX_set1_cert_store
 SSL_CTX_set_alpn_protos
 SSL_CTX_set_alpn_select_cb
@@ -208,6 +209,7 @@ SSL_CTX_use_certificate_chain_file
 SSL_CTX_use_certificate_file
 SSL_SESSION_free
 SSL_SESSION_get_max_early_data
+SSL_SESSION_get_timeout
 SSL_SESSION_up_ref
 SSL_accept
 SSL_add1_dnsname
@@ -243,6 +245,7 @@ SSL_get_rbio
 SSL_get_rfd
 SSL_get_servername
 SSL_get_servername_type
+SSL_get_session
 SSL_get_shutdown
 SSL_get_verify_mode
 SSL_get_verify_result
@@ -339,4 +342,6 @@ X509_get_version
 X509_load_crl_file
 X509_up_ref
 X509_verify_cert_error_string
+d2i_SSL_SESSION
+i2d_SSL_SESSION
 i2d_X509

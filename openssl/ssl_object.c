@@ -82,6 +82,12 @@ void SSL_free(SSL *ssl) {
     // of its own, the ticket. The two buffers hold records, and the
     // plaintext of the last ones: a program that wants those wiped sets
     // SSL_OP_CLEANSE_PLAINTEXT, as it does with OpenSSL.
+    // OpenSSL takes a session out of use when its connection ends with no
+    // close_notify sent (ssl_clear_bad_session). The report is read before
+    // ch_tcp_close wipes it.
+    if (ssl->phase == SSL_PHASE_CONNECTED && (ssl->shutdown & SSL_SENT_SHUTDOWN) == 0) {
+        session_mark_not_resumable(ssl);
+    }
     if (ssl->phase != SSL_PHASE_NEW) {
         ch_tcp_close(&ssl->session);
     }
@@ -97,6 +103,7 @@ void SSL_free(SSL *ssl) {
     BIO_free_all(ssl->wbio);
     BIO_free_all(ssl->rbio);
     SSL_SESSION_free(ssl->offered);
+    SSL_SESSION_free(ssl->ticket_session);
     X509_STORE_free(ssl->store);
     SSL_CTX *ctx = ssl->ctx;
     OPENSSL_free(ssl);

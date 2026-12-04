@@ -5,7 +5,8 @@
 // chapulin reports a session's state, its alerts and no step of its
 // handshake (session_report.h). So the layer calls the info callback at
 // four events, and it calls neither the message callback nor the key log
-// callback: it has no record and no secret to give them.
+// callback: it has no record and no secret to give them. A client calls
+// the new-session callback with each ticket.
 #ifndef OPENSSL_SSL_CTX_EVENTS_H
 #define OPENSSL_SSL_CTX_EVENTS_H
 
@@ -70,6 +71,15 @@ void SSL_CTX_set_msg_callback(SSL_CTX *ctx,
 typedef void (*SSL_CTX_keylog_cb_func)(const SSL *ssl, const char *line);
 void SSL_CTX_set_keylog_callback(SSL_CTX *ctx, SSL_CTX_keylog_cb_func cb);
 SSL_CTX_keylog_cb_func SSL_CTX_get_keylog_callback(const SSL_CTX *ctx);
+
+// The new-session callback. A client of the context whose cache mode
+// holds SSL_SESS_CACHE_CLIENT calls it with the session of each ticket
+// it receives, inside the SSL_read or SSL_peek that read the ticket. The
+// session holds a reference for the callback: a callback that keeps it
+// returns 1, and one that returns 0 gives the reference back. A server
+// never calls it: chapulin's server keeps no session, since each ticket
+// holds its own (openssl/ssl_ctx.h, "Sessions").
+void SSL_CTX_sess_set_new_cb(SSL_CTX *ctx, int (*new_session_cb)(SSL *ssl, SSL_SESSION *sess));
 
 #ifdef __cplusplus
 }

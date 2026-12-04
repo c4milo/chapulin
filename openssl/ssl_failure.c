@@ -127,6 +127,7 @@ static const char *detail_of_alert(uint8_t alert) {
 }
 
 static int mark_failed(SSL *s) {
+    session_mark_not_resumable(s);
     s->phase = SSL_PHASE_FAILED;
     s->last_error = SSL_ERROR_SSL;
     s->want = SSL_NOTHING;
@@ -202,6 +203,7 @@ int failure_record(SSL *s, int rc) {
 
 int failure_transport(SSL *s, int moved) {
     int handshake = s->phase != SSL_PHASE_CONNECTED;
+    session_mark_not_resumable(s);
     s->phase = SSL_PHASE_FAILED;
     s->want = SSL_NOTHING;
     if (moved == TRANSPORT_END) {

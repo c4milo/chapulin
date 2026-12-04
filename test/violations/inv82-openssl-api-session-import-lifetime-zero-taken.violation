@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import takes a ticket of lifetime 0, which chapulin hands over to no
+  client (RFC 9846 section 4.7.1).
+
+--- old
+    if (r->failed || ticket->lifetime_s == 0) {
+--- new
+    if (r->failed) {

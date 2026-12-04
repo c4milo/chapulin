@@ -22922,3 +22922,59 @@ does nothing more.
       x86-64 too, at any level its builder picks.
     - Build the tests with `-march=native`. A hosted runner's CPU changes between runs, so a
       level would come and go, and a failure could not be run again.
+
+273. **The OpenSSL API exports a client's session in a format of its own, and keeps OpenSSL's
+     rules for when a session resumes.** curl hears each ticket through
+     `SSL_CTX_sess_set_new_cb`, writes it with `i2d_SSL_SESSION`, and reads it back with
+     `d2i_SSL_SESSION` for a later connection (https://github.com/c4milo/chapulin/issues/225).
+     The layer of entry 256 kept the newest ticket in its `SSL` and gave it out through
+     `SSL_get1_session` alone. These calls add no call to the core.
+
+    - **The callback runs after chapulin's read returns.** chapulin hands each ticket over
+      inside `ch_read_in_place`. The layer saves it there, and makes its `SSL_SESSION` once
+      that call returned. The callback so runs inside the `SSL_read` or `SSL_peek` that
+      received the ticket, as OpenSSL's does, and may call the layer. A client calls it under
+      `SSL_SESS_CACHE_CLIENT` alone, the mode in which it keeps tickets. A server never calls
+      it, because it makes no session of the tickets it issues.
+    - **The bytes are the layer's own.** OpenSSL's ASN.1 holds a master secret, a cipher and a
+      ticket of OpenSSL's server. A chapulin ticket holds a PSK, an identity, an age_add, a
+      lifetime, an epoch and a binding (ticket.h), and no OpenSSL field holds the last two. The
+      format holds those fields, the instant the ticket arrived, the session's timeout and the
+      server's certificates. Its first two bytes name its version. So a program that kept
+      OpenSSL's bytes gets `SSL_R_UNKNOWN_SSL_VERSION`, and so does one that keeps this
+      format's bytes after the format changes.
+    - **The import holds each field to what chapulin keeps.** A PSK of 32 or 48 bytes, an
+      identity of 1 to 320 bytes, a lifetime above 0, and certificates that `x509_from_der`
+      takes. chapulin then checks the binding when the client starts (entry 263). The binding
+      is an HMAC under the PSK, so bytes changed in either resume nothing, and the client runs
+      a full handshake.
+    - **`d2i_SSL_SESSION` replaces `*a`.** OpenSSL writes into `*a`. A connection may read the
+      ticket that `*a` holds, so the layer gives up the program's reference to it and writes
+      the new session there.
+    - **OpenSSL's rules for a session's use.** A probe of OpenSSL 3.6.5 and 4.0.3 found three
+      cases where the client offers a session no more. A resumed handshake used it under
+      `SSL_SESS_CACHE_CLIENT`, as OpenSSL uses a TLS 1.3 ticket once. Its connection sent or
+      received a fatal alert. Or its connection was freed after the handshake with no
+      close_notify sent. The layer marks a session in those cases, and when its connection
+      failed with no alert. Its client then runs a full handshake. The export writes no mark,
+      as OpenSSL's ASN.1 writes none, so bytes that curl kept resume.
+    - **The timeout is the context's.** An OpenSSL client session takes its context's timeout,
+      7200 seconds for a new context, and the client reads it nowhere. curl drops a session
+      from its cache when the timeout passes. The layer's sessions take the context's timeout
+      too. A new context's is 604800 seconds, the life of chapulin's tickets.
+    - **No `SSL_SESSION_get_master_key`.** A session of TLS 1.3 has no master secret. curl
+      names the call only where OpenSSL has no key log callback, so the layer leaves it out.
+    - **The checks.** `test/openssl_api_session_tests.h` holds the callback, `SSL_get_session`,
+      an export read back that resumes and reports the first connection's certificate, the
+      bytes the import refuses, each length past a field's bound, the three cases of OpenSSL's
+      above, and the timeout. Four tests that resumed a session from a connection freed with no
+      close_notify now send it first, as a program on OpenSSL must.
+
+    Rejected:
+
+    - **OpenSSL's ASN.1.** No field of it holds a chapulin ticket's binding, and bytes in that
+      form would read as OpenSSL's to a program that hands them to OpenSSL.
+    - **The ticket's lifetime as the timeout.** chapulin offers no ticket past its lifetime
+      already. OpenSSL's programs read the timeout as their cache's.
+    - **Resuming each session the program offers.** OpenSSL offers none of the three above, and
+      INV-82 holds the layer to OpenSSL's refusals.

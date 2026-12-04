@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: A connection whose input ended with no close_notify leaves its session
+  resumable, where OpenSSL takes it out of use.
+
+--- old
+    int handshake = s->phase != SSL_PHASE_CONNECTED;
+    session_mark_not_resumable(s);
+--- new
+    int handshake = s->phase != SSL_PHASE_CONNECTED;

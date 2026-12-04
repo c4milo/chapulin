@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_session.c
+catches: test/openssl-api-check.sh
+reason: A session resumes once with the cache off too, where OpenSSL's client
+  resumes it again.
+
+--- old
+    if (s->role == SSL_ROLE_CLIENT && s->offered != NULL && ch_psk_selected(s->report) != 0 &&
+        (s->ctx->session_cache_mode & SSL_SESS_CACHE_CLIENT) != 0) {
+--- new
+    if (s->role == SSL_ROLE_CLIENT && s->offered != NULL && ch_psk_selected(s->report) != 0) {

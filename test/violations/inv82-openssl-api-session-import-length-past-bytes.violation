@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: The import reads a session whose declared length passes the bytes the
+  program gave, and reads past them.
+
+--- old
+    if (body_len > r.left) {
+        return refuse(NULL, SSL_R_BAD_LENGTH
+--- new
+    if (0) {
+        return refuse(NULL, SSL_R_BAD_LENGTH

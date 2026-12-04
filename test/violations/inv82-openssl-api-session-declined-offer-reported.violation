@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_session.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_session gives the offered session after a handshake that resumed
+  nothing, where OpenSSL gives a new one.
+
+--- old
+    if (s->report != NULL && ch_psk_selected(s->report) == 0) {
+        return NULL;
+    }
+    return s->offered;
+--- new
+    return s->offered;

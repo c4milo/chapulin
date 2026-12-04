@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: A connection that failed on a record leaves its session resumable, where
+  OpenSSL takes it out of use with the fatal alert.
+
+--- old
+static int mark_failed(SSL *s) {
+    session_mark_not_resumable(s);
+--- new
+static int mark_failed(SSL *s) {

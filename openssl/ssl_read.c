@@ -92,6 +92,11 @@ static int open_next(SSL *s) {
         if (rc != CH_OK) {
             return read_failed(s, rc, reply, opened.reply_len);
         }
+        // chapulin's call has returned, so the program's new-session
+        // callback may now run.
+        if (!session_announce(s)) {
+            return -1;
+        }
         if (opened.pt_len != 0) {
             s->plain_off = s->input_off + opened.pt_off;
             s->plain_len = opened.pt_len;

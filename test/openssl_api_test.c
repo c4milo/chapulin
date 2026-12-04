@@ -27,6 +27,7 @@
 #include "openssl_api_program_tests.h"
 #include "openssl_api_refusal_tests.h"
 #include "openssl_api_serial_tests.h"
+#include "openssl_api_session_tests.h"
 #include "openssl_api_settings_tests.h"
 #include "openssl_api_store_tests.h"
 #include "openssl_api_text_tests.h"
@@ -90,6 +91,7 @@ int main(int argc, char **argv) {
     run_dh_tests();
     run_pem_tests();
     run_info_tests();
+    run_session_tests();
     run_groups_tests();
     run_settings_tests();
     run_extension_tests();

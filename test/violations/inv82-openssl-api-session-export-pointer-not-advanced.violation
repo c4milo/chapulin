@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: i2d_SSL_SESSION leaves *pp at the start of what it wrote, so a program
+  writes its next object over the session.
+
+--- old
+    encode(in, len, out);
+    *pp = out + len;
+--- new
+    encode(in, len, out);

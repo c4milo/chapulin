@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_session_bytes.c
+catches: test/openssl-api-check.sh
+reason: d2i_SSL_SESSION leaves *pp at the session's start, so a program reads the
+  same bytes again.
+
+--- old
+    *pp += consumed;
+
+--- new
+    (void)consumed;
+
