@@ -39,11 +39,12 @@
 #define sha256_final sha256_final_hw
 #define sha256_of sha256_of_hw
 
-// sha512.c's five calls that hash, which sha512_hw.c holds under these names. sha512_init and
-// sha384_init keep their names.
+// sha512.c's six calls that hash, which sha512_hw.c holds under these names. sha512_init,
+// sha384_init and sha512_256_init keep their names.
 #define sha512_update sha512_update_hw
 #define sha512_final sha512_final_hw
 #define sha384_final sha384_final_hw
+#define sha512_256_final sha512_256_final_hw
 #define sha512_of sha512_of_hw
 #define sha384_of sha384_of_hw
 

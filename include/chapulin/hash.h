@@ -1,9 +1,10 @@
 // The hashes, HMAC and HKDF of chapulin's key schedule, as calls a
-// program makes (docs/decisions.md 246): SHA-256, SHA-384 and SHA-512
-// (FIPS 180-4), SHA3-256 and SHA3-512, SHAKE128 and SHAKE256 (FIPS 202),
-// HMAC over the three SHA-2 hashes (RFC 2104), and HKDF's Extract and
-// Expand over them (RFC 5869). A host TRUST=webpki object built with
-// HASH=on, which defines CH_HASH, exports the calls below.
+// program makes (docs/decisions.md 246): SHA-256, SHA-384, SHA-512 and
+// SHA-512/256 (FIPS 180-4, docs/decisions.md 278), SHA3-256 and SHA3-512,
+// SHAKE128 and SHAKE256 (FIPS 202), HMAC over SHA-256, SHA-384 and
+// SHA-512 (RFC 2104), and HKDF's Extract and Expand over them (RFC
+// 5869). A host TRUST=webpki object built with HASH=on, which defines
+// CH_HASH, exports the calls below.
 //
 // Each init call, and each call over a whole input, takes a description
 // of the CPU, the bits of ch_cfg.cpu (cpu_cfg.h). It runs each hash where
@@ -46,11 +47,13 @@
 // The digest lengths, in bytes. CH_SHA256_LEN is public_sizes.h's.
 #define CH_SHA384_LEN 48
 #define CH_SHA512_LEN 64
+#define CH_SHA512_256_LEN 32
 #define CH_SHA3_256_LEN 32
 #define CH_SHA3_512_LEN 64
 
 // The hashes ch_hmac, ch_hkdf_extract and ch_hkdf_expand take. Each call
-// refuses every other number.
+// refuses every other number. No number names SHA-512/256: no protocol
+// chapulin serves keys an HMAC with it.
 #define CH_HASH_ALGORITHM_SHA256 1
 #define CH_HASH_ALGORITHM_SHA384 2
 #define CH_HASH_ALGORITHM_SHA512 3
@@ -72,6 +75,9 @@ typedef struct ch_sha384_state {
 typedef struct ch_sha512_state {
     uint64_t opaque[CH_SHA512_STATE_SIZE / 8];
 } ch_sha512_state;
+typedef struct ch_sha512_256_state {
+    uint64_t opaque[CH_SHA512_STATE_SIZE / 8];
+} ch_sha512_256_state;
 // SHAKE128's and SHAKE256's state: the init call names the function.
 typedef struct ch_shake_state {
     uint64_t opaque[CH_SHAKE_STATE_SIZE / 8];
@@ -92,6 +98,10 @@ typedef struct ch_shake_state {
 #define ch_sha512_update ch_sha512_update_quic_nonblocking
 #define ch_sha512_final ch_sha512_final_quic_nonblocking
 #define ch_sha512_hash ch_sha512_hash_quic_nonblocking
+#define ch_sha512_256_init ch_sha512_256_init_quic_nonblocking
+#define ch_sha512_256_update ch_sha512_256_update_quic_nonblocking
+#define ch_sha512_256_final ch_sha512_256_final_quic_nonblocking
+#define ch_sha512_256_hash ch_sha512_256_hash_quic_nonblocking
 #define ch_sha3_256_hash ch_sha3_256_hash_quic_nonblocking
 #define ch_sha3_512_hash ch_sha3_512_hash_quic_nonblocking
 #define ch_shake128_init ch_shake128_init_quic_nonblocking
@@ -117,6 +127,10 @@ typedef struct ch_shake_state {
 #define ch_sha512_update ch_sha512_update_tcp_nonblocking
 #define ch_sha512_final ch_sha512_final_tcp_nonblocking
 #define ch_sha512_hash ch_sha512_hash_tcp_nonblocking
+#define ch_sha512_256_init ch_sha512_256_init_tcp_nonblocking
+#define ch_sha512_256_update ch_sha512_256_update_tcp_nonblocking
+#define ch_sha512_256_final ch_sha512_256_final_tcp_nonblocking
+#define ch_sha512_256_hash ch_sha512_256_hash_tcp_nonblocking
 #define ch_sha3_256_hash ch_sha3_256_hash_tcp_nonblocking
 #define ch_sha3_512_hash ch_sha3_512_hash_tcp_nonblocking
 #define ch_shake128_init ch_shake128_init_tcp_nonblocking
@@ -142,6 +156,10 @@ typedef struct ch_shake_state {
 #define ch_sha512_update ch_sha512_update_tcp_blocking
 #define ch_sha512_final ch_sha512_final_tcp_blocking
 #define ch_sha512_hash ch_sha512_hash_tcp_blocking
+#define ch_sha512_256_init ch_sha512_256_init_tcp_blocking
+#define ch_sha512_256_update ch_sha512_256_update_tcp_blocking
+#define ch_sha512_256_final ch_sha512_256_final_tcp_blocking
+#define ch_sha512_256_hash ch_sha512_256_hash_tcp_blocking
 #define ch_sha3_256_hash ch_sha3_256_hash_tcp_blocking
 #define ch_sha3_512_hash ch_sha3_512_hash_tcp_blocking
 #define ch_shake128_init ch_shake128_init_tcp_blocking
@@ -156,9 +174,10 @@ typedef struct ch_shake_state {
 #define ch_hkdf_expand ch_hkdf_expand_tcp_blocking
 #endif
 
-// SHA-256, SHA-384 and SHA-512 as a stream: an init call, any number of
-// updates, and a final. The three hashes have the same three calls on
-// their own state types, and each one's contract is SHA-256's below.
+// SHA-256, SHA-384, SHA-512 and SHA-512/256 as a stream: an init call,
+// any number of updates, and a final. The four hashes have the same three
+// calls on their own state types, and each one's contract is SHA-256's
+// below.
 //
 // ch_sha256_init starts state under cpu. Returns CH_OK. Returns CH_EINVAL
 // for a cpu value the object refuses, and then state holds no hash, and
@@ -179,6 +198,10 @@ int CH_MUST_USE ch_sha512_init(ch_sha512_state *state, uint32_t cpu);
 void ch_sha512_update(ch_sha512_state *state, const uint8_t *p, size_t n);
 void ch_sha512_final(ch_sha512_state *state, uint8_t out[CH_SHA512_LEN]);
 
+int CH_MUST_USE ch_sha512_256_init(ch_sha512_256_state *state, uint32_t cpu);
+void ch_sha512_256_update(ch_sha512_256_state *state, const uint8_t *p, size_t n);
+void ch_sha512_256_final(ch_sha512_256_state *state, uint8_t out[CH_SHA512_256_LEN]);
+
 // One call over a whole input: writes the digest of the n bytes at p to
 // out. p may be NULL when n is 0. Each call wipes the state it hashes in.
 // Returns CH_OK. Returns CH_EINVAL, with nothing written, for a cpu value
@@ -189,6 +212,8 @@ int CH_MUST_USE ch_sha384_hash(uint32_t cpu, const uint8_t *p, size_t n,
                                uint8_t out[CH_SHA384_LEN]);
 int CH_MUST_USE ch_sha512_hash(uint32_t cpu, const uint8_t *p, size_t n,
                                uint8_t out[CH_SHA512_LEN]);
+int CH_MUST_USE ch_sha512_256_hash(uint32_t cpu, const uint8_t *p, size_t n,
+                                   uint8_t out[CH_SHA512_256_LEN]);
 // SHA3-256 and SHA3-512, one call over a whole input, under the same
 // contract. sha3.c keeps no stream with SHA-3's padding, so neither hash
 // has a streaming state.

@@ -1,0 +1,11 @@
+invariant: INV-72
+file: src/hash.c
+catches: hash_test
+reason: ch_sha512_256_init starts the stream from SHA-384's initial value,
+  so the final writes the first 32 bytes of a SHA-384 digest. bin/hash_test
+  holds the calls to hashlib's SHA-512/256 digests.
+
+--- old
+    sha512_256_init(&s->hash);
+--- new
+    sha384_init(&s->hash);

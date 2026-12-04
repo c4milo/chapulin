@@ -21,6 +21,7 @@
 _Static_assert(CH_SHA256_LEN == SHA256_LEN, "hash.h states SHA-256's digest length");
 _Static_assert(CH_SHA384_LEN == SHA384_LEN, "hash.h states SHA-384's digest length");
 _Static_assert(CH_SHA512_LEN == SHA512_LEN, "hash.h states SHA-512's digest length");
+_Static_assert(CH_SHA512_256_LEN == SHA512_256_LEN, "hash.h states SHA-512/256's digest length");
 _Static_assert(CH_SHA3_256_LEN == SHA3_256_LEN, "hash.h states SHA3-256's digest length");
 _Static_assert(CH_SHA3_512_LEN == SHA3_512_LEN, "hash.h states SHA3-512's digest length");
 _Static_assert(CH_HKDF_INFO_LEN_MAX <= HKDF_EXPAND_INFO_MAX, "hkdf_expand takes the longest info");
@@ -34,7 +35,8 @@ typedef struct {
     uint32_t cpu;
 } sha256_stream;
 
-// SHA-384 and SHA-512 share sha512.h's context, as sha512.h states.
+// SHA-384, SHA-512 and SHA-512/256 share sha512.h's context, as sha512.h
+// states.
 typedef struct {
     sha512 hash;
     uint32_t cpu;
@@ -48,9 +50,13 @@ typedef struct {
 _Static_assert(sizeof(sha256_stream) <= sizeof(ch_sha256_state), "CH_SHA256_STATE_SIZE holds it");
 _Static_assert(sizeof(sha512_stream) <= sizeof(ch_sha384_state), "CH_SHA512_STATE_SIZE holds it");
 _Static_assert(sizeof(sha512_stream) <= sizeof(ch_sha512_state), "CH_SHA512_STATE_SIZE holds it");
+_Static_assert(sizeof(sha512_stream) <= sizeof(ch_sha512_256_state),
+               "CH_SHA512_STATE_SIZE holds it");
 _Static_assert(sizeof(shake_stream) <= sizeof(ch_shake_state), "CH_SHAKE_STATE_SIZE holds it");
 _Static_assert(_Alignof(sha256_stream) <= _Alignof(ch_sha256_state), "a state aligns its stream");
 _Static_assert(_Alignof(sha512_stream) <= _Alignof(ch_sha512_state), "a state aligns its stream");
+_Static_assert(_Alignof(sha512_stream) <= _Alignof(ch_sha512_256_state),
+               "a state aligns its stream");
 _Static_assert(_Alignof(shake_stream) <= _Alignof(ch_shake_state), "a state aligns its stream");
 
 // The stream in a caller's state. The library compiles with
@@ -62,6 +68,9 @@ static sha512_stream *sha384_stream_of(ch_sha384_state *state) {
     return (sha512_stream *)(void *)state;
 }
 static sha512_stream *sha512_stream_of(ch_sha512_state *state) {
+    return (sha512_stream *)(void *)state;
+}
+static sha512_stream *sha512_256_stream_of(ch_sha512_256_state *state) {
     return (sha512_stream *)(void *)state;
 }
 static shake_stream *shake_stream_of(ch_shake_state *state) {
@@ -157,6 +166,32 @@ void ch_sha512_final(ch_sha512_state *state, uint8_t out[CH_SHA512_LEN]) {
     ct_wipe(state, sizeof *state);
 }
 
+int ch_sha512_256_init(ch_sha512_256_state *state, uint32_t cpu) {
+    sha512_stream *s = sha512_256_stream_of(state);
+    s->cpu = 0;
+    if (!cpu_value_ok(cpu)) {
+        return CH_EINVAL;
+    }
+    sha512_256_init(&s->hash);
+    s->cpu = cpu;
+    return CH_OK;
+}
+
+void ch_sha512_256_update(ch_sha512_256_state *state, const uint8_t *p, size_t n) {
+    sha512_stream *s = sha512_256_stream_of(state);
+    CH_ASSERT(cpu_value_ok(s->cpu));
+    if (n != 0) {
+        sha512_update_cpu(s->cpu, &s->hash, p, n);
+    }
+}
+
+void ch_sha512_256_final(ch_sha512_256_state *state, uint8_t out[CH_SHA512_256_LEN]) {
+    sha512_stream *s = sha512_256_stream_of(state);
+    CH_ASSERT(cpu_value_ok(s->cpu));
+    sha512_256_final_cpu(s->cpu, &s->hash, out);
+    ct_wipe(state, sizeof *state);
+}
+
 // The one-shots run the stream on their own frame, so each wipes the
 // context it hashed in whichever path ran: sha256.c's sha256_of does not.
 int ch_sha256_hash(uint32_t cpu, const uint8_t *p, size_t n, uint8_t out[CH_SHA256_LEN]) {
@@ -189,6 +224,17 @@ int ch_sha512_hash(uint32_t cpu, const uint8_t *p, size_t n, uint8_t out[CH_SHA5
     }
     ch_sha512_update(&state, p, n);
     ch_sha512_final(&state, out);
+    return CH_OK;
+}
+
+int ch_sha512_256_hash(uint32_t cpu, const uint8_t *p, size_t n, uint8_t out[CH_SHA512_256_LEN]) {
+    ch_sha512_256_state state;
+    int rc = ch_sha512_256_init(&state, cpu);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    ch_sha512_256_update(&state, p, n);
+    ch_sha512_256_final(&state, out);
     return CH_OK;
 }
 

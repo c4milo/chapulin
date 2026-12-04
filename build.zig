@@ -205,14 +205,15 @@ const public_jws_signer = [_][]const u8{ "ch_base64url_encode", "ch_base64url_de
 const public_scram = [_][]const u8{ "ch_sha256", "ch_hmac_sha256", "ch_pbkdf2_hmac_sha256", "ch_ct_compare", "ch_base64_encode", "ch_base64_decode", "ch_tls_server_end_point" };
 // PUBLIC_X509_FIELDS: X509_FIELDS=on's seventeen calls, each named for the transport.
 const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read", "ch_x509_character_next", "ch_x509_object_next", "ch_x509_basic_constraints_read", "ch_x509_key_usage_read", "ch_x509_public_key_read", "ch_x509_subject_key_identifier_read", "ch_x509_authority_key_identifier_read", "ch_x509_extension_value_check", "ch_x509_public_key_check", "ch_x509_rsa_public_key_read" };
-// PUBLIC_HASH: HASH=on's 24 calls, each named for the transport.
+// PUBLIC_HASH: HASH=on's 28 calls, each named for the transport.
 const public_hash = [_][]const u8{
-    "ch_sha256_init",   "ch_sha256_update", "ch_sha256_final",  "ch_sha256_hash",
-    "ch_sha384_init",   "ch_sha384_update", "ch_sha384_final",  "ch_sha384_hash",
-    "ch_sha512_init",   "ch_sha512_update", "ch_sha512_final",  "ch_sha512_hash",
-    "ch_sha3_256_hash", "ch_sha3_512_hash", "ch_shake128_init", "ch_shake256_init",
-    "ch_shake_absorb",  "ch_shake_squeeze", "ch_shake_wipe",    "ch_shake128_hash",
-    "ch_shake256_hash", "ch_hmac",          "ch_hkdf_extract",  "ch_hkdf_expand",
+    "ch_sha256_init",     "ch_sha256_update",     "ch_sha256_final",     "ch_sha256_hash",
+    "ch_sha384_init",     "ch_sha384_update",     "ch_sha384_final",     "ch_sha384_hash",
+    "ch_sha512_init",     "ch_sha512_update",     "ch_sha512_final",     "ch_sha512_hash",
+    "ch_sha512_256_init", "ch_sha512_256_update", "ch_sha512_256_final", "ch_sha512_256_hash",
+    "ch_sha3_256_hash",   "ch_sha3_512_hash",     "ch_shake128_init",    "ch_shake256_init",
+    "ch_shake_absorb",    "ch_shake_squeeze",     "ch_shake_wipe",       "ch_shake128_hash",
+    "ch_shake256_hash",   "ch_hmac",              "ch_hkdf_extract",     "ch_hkdf_expand",
 };
 const public_tcp_nonblocking = [_][]const u8{
     "ch_tcp_init",  "ch_tcp_in",        "ch_tcp_out",       "ch_tcp_state",     "ch_tcp_tls",

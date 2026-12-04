@@ -1,6 +1,6 @@
-//! The hashes, HMAC and HKDF of the Zig API (docs/decisions.md 246): SHA-256, SHA-384 and SHA-512 as
-//! a stream and over a whole input, SHA3-256 and SHA3-512, SHAKE128 and SHAKE256, HMAC, and HKDF's
-//! Extract and Expand. The 24 C calls hash.h declares do the work, in an object built with HASH=on,
+//! The hashes, HMAC and HKDF of the Zig API (docs/decisions.md 246): SHA-256, SHA-384, SHA-512 and
+//! SHA-512/256 as a stream and over a whole input, SHA3-256 and SHA3-512, SHAKE128 and SHAKE256,
+//! HMAC, and HKDF's Extract and Expand. The 28 C calls hash.h declares do the work, in an object built with HASH=on,
 //! and chapulin.zig declares this file as chapulin.hash. Every call takes a Cpu, which runs each
 //! hash where a session's would run. It sits in a file of its own for the reason chapulin_dnssec.zig
 //! does. docs/zig.md is the reference.
@@ -9,10 +9,11 @@ const c = chapulin.c;
 
 const has_hash = @hasDecl(c, "ch_hkdf_expand");
 
-/// CH_SHA256_LEN, CH_SHA384_LEN and CH_SHA512_LEN: the SHA-2 digest lengths.
+/// CH_SHA256_LEN, CH_SHA384_LEN, CH_SHA512_LEN and CH_SHA512_256_LEN: the SHA-2 digest lengths.
 pub const sha256_len = if (has_hash) c.CH_SHA256_LEN else @compileError("chapulin.hash.sha256_len needs HASH=on");
 pub const sha384_len = if (has_hash) c.CH_SHA384_LEN else @compileError("chapulin.hash.sha384_len needs HASH=on");
 pub const sha512_len = if (has_hash) c.CH_SHA512_LEN else @compileError("chapulin.hash.sha512_len needs HASH=on");
+pub const sha512_256_len = if (has_hash) c.CH_SHA512_256_LEN else @compileError("chapulin.hash.sha512_256_len needs HASH=on");
 /// CH_SHA3_256_LEN and CH_SHA3_512_LEN: the SHA-3 digest lengths.
 pub const sha3_256_len = if (has_hash) c.CH_SHA3_256_LEN else @compileError("chapulin.hash.sha3_256_len needs HASH=on");
 pub const sha3_512_len = if (has_hash) c.CH_SHA3_512_LEN else @compileError("chapulin.hash.sha3_512_len needs HASH=on");
@@ -55,6 +56,8 @@ pub const Sha256 = if (has_hash) Sha2Stream(c.ch_sha256_state, c.CH_SHA256_LEN, 
 pub const Sha384 = if (has_hash) Sha2Stream(c.ch_sha384_state, c.CH_SHA384_LEN, c.ch_sha384_init, c.ch_sha384_update, c.ch_sha384_final) else @compileError("chapulin.hash.Sha384 needs HASH=on");
 /// ch_sha512_init, ch_sha512_update and ch_sha512_final.
 pub const Sha512 = if (has_hash) Sha2Stream(c.ch_sha512_state, c.CH_SHA512_LEN, c.ch_sha512_init, c.ch_sha512_update, c.ch_sha512_final) else @compileError("chapulin.hash.Sha512 needs HASH=on");
+/// ch_sha512_256_init, ch_sha512_256_update and ch_sha512_256_final.
+pub const Sha512_256 = if (has_hash) Sha2Stream(c.ch_sha512_256_state, c.CH_SHA512_256_LEN, c.ch_sha512_256_init, c.ch_sha512_256_update, c.ch_sha512_256_final) else @compileError("chapulin.hash.Sha512_256 needs HASH=on");
 
 /// ch_sha256_hash: the SHA-256 digest of bytes, in out. The destination comes first, as in
 /// chapulin.scram. error.Invalid for a Cpu the object refuses.
@@ -73,6 +76,12 @@ fn sha384_of(cpu: chapulin.Cpu, out: *[sha384_len]u8, bytes: []const u8) error{I
 pub const sha512 = if (has_hash) sha512_of else @compileError("chapulin.hash.sha512 needs HASH=on");
 fn sha512_of(cpu: chapulin.Cpu, out: *[sha512_len]u8, bytes: []const u8) error{Invalid}!void {
     return chapulin.from_code(error{Invalid}, c.ch_sha512_hash(chapulin.cpu_bits(cpu), bytes.ptr, bytes.len, out));
+}
+
+/// ch_sha512_256_hash: the SHA-512/256 digest of bytes, in out.
+pub const sha512_256 = if (has_hash) sha512_256_of else @compileError("chapulin.hash.sha512_256 needs HASH=on");
+fn sha512_256_of(cpu: chapulin.Cpu, out: *[sha512_256_len]u8, bytes: []const u8) error{Invalid}!void {
+    return chapulin.from_code(error{Invalid}, c.ch_sha512_256_hash(chapulin.cpu_bits(cpu), bytes.ptr, bytes.len, out));
 }
 
 /// ch_sha3_256_hash: the SHA3-256 digest of bytes, in out.

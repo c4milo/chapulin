@@ -2014,8 +2014,8 @@ The entries are grouped by area:
 #### hash
 
 - **Harness:** `hash` (fast)
-- **Build:** a host object with `CH_HASH` (decision 246).
-- **Proves:** `hash.c`'s 24 calls are memory safe and free of UB over
+- **Build:** a host object with `CH_HASH` (decisions 246 and 278).
+- **Proves:** `hash.c`'s 28 calls are memory safe and free of UB over
   any CPU value, with a NULL pointer for each input of no bytes. Also:
   - each init and each call over a whole input answers `CH_EINVAL`
     exactly for a value `cpu_value_ok` refuses;
@@ -2030,10 +2030,12 @@ The entries are grouped by area:
   or an info past every bound `hash.h` sets.
 - **Not proved:** the digests, which stubs answer here. `bin/hash_test`
   holds them to RFC 6234's, RFC 4231's and RFC 5869's vectors and to
-  hashlib's SHA-3 and SHAKE, and `bin/hash_dispatch_test` counts which
-  path each call takes.
-- **Measured:** 305 properties, 12 s, 0.28 GB peak, on 2026-11-25 (cbmc
-  6.11.0, kissat 4.0.4, x86-64 Linux, `/usr/bin/time -v`).
+  hashlib's SHA-512/256, SHA-3 and SHAKE, and `bin/hash_dispatch_test`
+  counts which path each call takes.
+- **Measured:** 342 properties, 12 s, 0.38 GB peak, on 2026-12-04 (cbmc
+  6.11.0 on its own solver, x86-64 Linux, the peak resident size of
+  `proof/run.sh`'s children). The 305 properties of 2026-11-25 took
+  12 s and 0.28 GB under kissat 4.0.4.
 
 #### pbkdf2
 

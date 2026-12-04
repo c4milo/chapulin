@@ -1,5 +1,5 @@
-// SHA-512 and SHA-384 (FIPS 180-4): the two initial values, and the five calls that hash
-// (sha512.h), in two arms.
+// SHA-512, SHA-384 and SHA-512/256 (FIPS 180-4): the three initial values, and the six calls
+// that hash (sha512.h), in two arms.
 //
 // The second arm is a device object's, and the reference: update, the padding and the digest
 // move one byte at a time, in the loops proof/sha512_harness.c proves, around
@@ -13,7 +13,7 @@
 // same contexts and the same digests from them.
 //
 // sha512_hw.c compiles the first arm once more for an x86-64 host object, under the _hw names
-// hash_hw.h gives the five calls, for a session whose ch_cfg.cpu holds CH_CPU_AVX2
+// hash_hw.h gives the six calls, for a session whose ch_cfg.cpu holds CH_CPU_AVX2
 // (docs/decisions.md 128). That copy defines CH_SHA512_AVX2_COPY. It differs from this file in
 // two places, each under that define: it compresses on sha512_avx2.c's kernel, and it holds no
 // initial value and no init call, which both paths take from this file.
@@ -31,6 +31,13 @@ static const uint64_t IV512[8] = {0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6e
 static const uint64_t IV384[8] = {0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17,
                                   0x152fecd8f70e5939, 0x67332667ffc00b31, 0x8eb44a8768581511,
                                   0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4};
+
+// FIPS 180-4 §5.3.6.2: the SHA-512/256 initial value. §5.3.6 derives it as the SHA-512 digest of
+// the text "SHA-512/256", hashed from IV512 with each word XORed with a5a5a5a5a5a5a5a5.
+// spec/lean/Spec/Sha512.lean's selftest computes it that way and compares.
+static const uint64_t IV512_256[8] = {0x22312194fc2bf72c, 0x9f555fa3c84c64c2, 0x2393b86b6f53b151,
+                                      0x963877195940eabd, 0x96283ee2a88effe3, 0xbe5e1e2553863992,
+                                      0x2b0199fc2c85b8aa, 0x0eb72ddc81c52ca2};
 
 // Straight-line, the shape sha256_init has: with no loop the static
 // analyzer inlines it and carries fill = 0 into update, where the tail
@@ -54,6 +61,10 @@ void sha512_init(sha512 *s) {
 
 void sha384_init(sha512 *s) {
     init_from(s, IV384);
+}
+
+void sha512_256_init(sha512 *s) {
+    init_from(s, IV512_256);
 }
 #endif // CH_SHA512_AVX2_COPY
 
@@ -182,6 +193,11 @@ void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
     store_digest(s->h, 6, out);
 }
 
+void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    finalize(s);
+    store_digest(s->h, 4, out);
+}
+
 // The context is on this frame, so the call wipes it: the state after the last block and the
 // bytes of that block. sha512_final leaves a caller's context as it is (sha512.h).
 void sha512_of(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]) {
@@ -205,7 +221,7 @@ void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]) {
 #include "ct.h"
 #include "sha512_compress.h"
 
-// The wipe of the stack below the five calls that hash (docs/decisions.md 270), in sha256.c's
+// The wipe of the stack below the six calls that hash (docs/decisions.md 270), in sha256.c's
 // form (docs/decisions.md 268). sha512_compress keeps the message schedule in an array of 80
 // words in its frame, and its first 16 words are the block. Each compiler also keeps the working
 // variables in stack slots of its own, which no ct_wipe can name. In a SUITE=aesgcm or a
@@ -298,8 +314,8 @@ static void finalize(sha512 *s) {
     s->fill = 0;
 }
 
-// The body of both finals, never inlined for the reason sha512_update_body is: the padding, and
-// the first count words of the state into out.
+// The body of the three finals, never inlined for the reason sha512_update_body is: the padding,
+// and the first count words of the state into out.
 static __attribute__((noinline)) void sha512_final_body(sha512 *s, uint8_t *out, size_t count) {
     finalize(s);
     for (size_t i = 0; i < count; i++) {
@@ -319,6 +335,11 @@ void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
 
 void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
     sha512_final_body(s, out, 6);
+    sha512_wipe_frame_call();
+}
+
+void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    sha512_final_body(s, out, 4);
     sha512_wipe_frame_call();
 }
 

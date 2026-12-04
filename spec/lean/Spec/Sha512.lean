@@ -1,14 +1,16 @@
 import Spec.Bytes
 
 /-!
-SHA-512 and SHA-384, written from FIPS 180-4 (Secure Hash Standard) only.
+SHA-512, SHA-384 and SHA-512/256, written from FIPS 180-4 (Secure Hash
+Standard) only.
 
 `UInt64` arithmetic is exactly the standard's word arithmetic: FIPS
 180-4 §3.2 defines `+` on 64-bit words as addition modulo 2^64, and the
 logical operations are bitwise on 64-bit words, so `UInt64` matches the
 spec definitionally. SHA-384 is SHA-512 started from its own initial
-value with the first 384 bits of the result kept (§5.3.4 and §6.5), so
-one `digest` carries both and the two differ in two arguments.
+value with the first 384 bits of the result kept (§5.3.4 and §6.5), and
+SHA-512/256 the same with 256 bits kept (§5.3.6 and §6.7), so one
+`digest` carries the three and they differ in two arguments.
 -/
 
 namespace Spec.Sha512
@@ -72,6 +74,13 @@ of the ninth through sixteenth primes). -/
 def H0_384 : Array UInt64 := #[
   0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
   0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4]
+
+/-- FIPS 180-4 §5.3.6.2: the SHA-512/256 initial hash value H⁽⁰⁾.
+`ivGenerated` computes it by §5.3.6's generation function, and `selftest`
+compares the two. -/
+def H0_512_256 : Array UInt64 := #[
+  0x22312194fc2bf72c, 0x9f555fa3c84c64c2, 0x2393b86b6f53b151, 0x963877195940eabd,
+  0x96283ee2a88effe3, 0xbe5e1e2553863992, 0x2b0199fc2c85b8aa, 0x0eb72ddc81c52ca2]
 
 /-- FIPS 180-4 §5.1.2: append the bit `1`, then k zero bits with
 `l + 1 + k ≡ 896 (mod 1024)`, then the message bit length as a 128-bit
@@ -140,6 +149,17 @@ def sha512 (msg : ByteArray) : ByteArray := digest H0_512 8 msg
 bytes of the SHA-512 computation started from `H0_384`. -/
 def sha384 (msg : ByteArray) : ByteArray := digest H0_384 6 msg
 
+/-- FIPS 180-4 §6.7: SHA-512/256 of an arbitrary byte string, the first
+32 bytes of the SHA-512 computation started from `H0_512_256`. -/
+def sha512_256 (msg : ByteArray) : ByteArray := digest H0_512_256 4 msg
+
+/-- FIPS 180-4 §5.3.6: the SHA-512/t generation function at t = 256. It
+hashes the text "SHA-512/256" with SHA-512, started from `H0_512` with
+each word XORed with `a5a5a5a5a5a5a5a5`. Its 64 bytes are the eight words
+of `H0_512_256`, each big-endian. -/
+def ivGenerated : ByteArray :=
+  digest (H0_512.map (· ^^^ 0xa5a5a5a5a5a5a5a5)) 8 (ascii "SHA-512/256")
+
 /-- The compression function always returns eight words (FIPS 180-4
 §6.4.2 step 4). -/
 theorem compress_size (h w : Array UInt64) : (compress h w).size = 8 := by
@@ -171,6 +191,11 @@ eight, serialized the same way (FIPS 180-4 §6.5 step 3). -/
 theorem sha384_size (msg : ByteArray) : (sha384 msg).size = 48 :=
   digest_size H0_384 6 msg rfl (by decide)
 
+/-- The SHA-512/256 digest is always 32 bytes: the first four words of
+the eight (FIPS 180-4 §6.7). -/
+theorem sha512_256_size (msg : ByteArray) : (sha512_256 msg).size = 32 :=
+  digest_size H0_512_256 4 msg rfl (by decide)
+
 /-- Padding always produces a whole number of 128-byte blocks
 (FIPS 180-4 §5.1.2). -/
 theorem pad_blocks (msg : ByteArray) : (pad msg).size % 128 = 0 := by
@@ -187,10 +212,14 @@ theorem pad_prefix (msg : ByteArray) : (pad msg).extract 0 msg.size = msg := by
 
 set_option compiler.extract_closed false in
 /-- FIPS 180-4 appendix C and D examples: "abc" and the 896-bit two-block
-message for each hash, plus the empty string. -/
+message for each hash, plus the empty string. SHA-512/256's are NIST's
+examples of that hash. Last, `H0_512_256` must be what §5.3.6 generates. -/
 def selftest (_ : Unit) : Bool :=
   let vec512 (msg want : String) : Bool := bytesToHex (sha512 (ascii msg)) == want
   let vec384 (msg want : String) : Bool := bytesToHex (sha384 (ascii msg)) == want
+  let vec512_256 (msg want : String) : Bool := bytesToHex (sha512_256 (ascii msg)) == want
+  let wordsHex (h : Array UInt64) : String :=
+    String.join (h.toList.map fun word => bytesToHex (natToBytesBE word.toNat 8))
   let twoBlock := "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnop"
     ++ "jklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
   vec512 "abc"
@@ -211,5 +240,9 @@ def selftest (_ : Unit) : Bool :=
   && vec384 ""
       ("38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da"
         ++ "274edebfe76f65fbd51ad2f14898b95b")
+  && vec512_256 "abc" "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
+  && vec512_256 twoBlock "3928e184fb8690f840da3988121d31be65cb9d3ef83ee6146feac861e19b563a"
+  && vec512_256 "" "c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a"
+  && bytesToHex ivGenerated == wordsHex H0_512_256
 
 end Spec.Sha512

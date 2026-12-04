@@ -923,6 +923,7 @@ test "HASH=on: each call matches std.crypto under the portable and the host's Cp
         try expectSha2(hash.Sha256, sha2.Sha256, hash.sha256, cpu, &message);
         try expectSha2(hash.Sha384, sha2.Sha384, hash.sha384, cpu, &message);
         try expectSha2(hash.Sha512, sha2.Sha512, hash.sha512, cpu, &message);
+        try expectSha2(hash.Sha512_256, sha2.Sha512_256, hash.sha512_256, cpu, &message);
         try expectMacs(cpu, &message);
         try expectSha3(cpu, &message);
     }
@@ -1102,7 +1103,7 @@ test "every declaration this object has compiles" {
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters" });
-    if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "sha256", "sha384", "sha512", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
+    if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "Sha512_256", "sha256", "sha384", "sha512", "sha512_256", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };
     compile(chapulin.tcp, &.{ "Sealed", "InitError", "RecordInError", "RecordInFlightError", "ServerRecordInError", "RecordOutError", "ReadError", "SealError", "EndError", "FailError", "ExportError" });

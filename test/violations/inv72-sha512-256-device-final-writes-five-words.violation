@@ -1,0 +1,12 @@
+invariant: INV-72
+file: src/sha512.c
+catches: sha512_test
+reason: A device object's sha512_256_final writes five words, 40 bytes,
+  into an output of 32. Its first 32 bytes are still the digest.
+  bin/sha512_test fills SHA-512's room with 0x5a first and requires the
+  bytes past the 32 to keep it.
+
+--- old
+    sha512_final_body(s, out, 4);
+--- new
+    sha512_final_body(s, out, 5);

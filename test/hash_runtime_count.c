@@ -24,12 +24,14 @@
 #define sha512_update sha512_update_uncounted
 #define sha512_final sha512_final_uncounted
 #define sha384_final sha384_final_uncounted
+#define sha512_256_final sha512_256_final_uncounted
 #define sha512_of sha512_of_uncounted
 #define sha384_of sha384_of_uncounted
 #include "sha512.c"
 #undef sha512_update
 #undef sha512_final
 #undef sha384_final
+#undef sha512_256_final
 #undef sha512_of
 #undef sha384_of
 
@@ -43,6 +45,7 @@ void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]);
 void sha512_update(sha512 *s, const uint8_t *in, size_t n);
 void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]);
 void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]);
+void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]);
 void sha512_of(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]);
 void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]);
 
@@ -96,6 +99,11 @@ void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
     sha384_final_uncounted(s, out);
 }
 
+void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    sha512_c_calls.finals++;
+    sha512_256_final_uncounted(s, out);
+}
+
 void sha512_of(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]) {
     sha512_c_calls.whole_messages++;
     sha512_of_uncounted(in, n, out);
@@ -106,7 +114,7 @@ void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]) {
     sha384_of_uncounted(in, n, out);
 }
 
-// sha512_hw.c's five entries, which run arm64's SHA-512 instructions and on
+// sha512_hw.c's six entries, which run arm64's SHA-512 instructions and on
 // x86-64 sha512_avx2.c's kernel.
 void sha512_update_hw(sha512 *s, const uint8_t *in, size_t n) {
     sha512_hw_calls.updates++;
@@ -121,6 +129,11 @@ void sha512_final_hw(sha512 *s, uint8_t out[SHA512_LEN]) {
 void sha384_final_hw(sha512 *s, uint8_t out[SHA384_LEN]) {
     sha512_hw_calls.finals++;
     sha384_final_uncounted(s, out);
+}
+
+void sha512_256_final_hw(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    sha512_hw_calls.finals++;
+    sha512_256_final_uncounted(s, out);
 }
 
 void sha512_of_hw(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]) {

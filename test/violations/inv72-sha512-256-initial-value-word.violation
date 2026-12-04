@@ -1,0 +1,11 @@
+invariant: INV-72
+file: src/sha512.c
+catches: hash_test
+reason: The fourth word of SHA-512/256's initial value loses its last bit.
+  Every SHA-512/256 digest changes, and bin/hash_test holds the calls to
+  hashlib's digests of RFC 6234's SHA-512 messages.
+
+--- old
+                                      0x963877195940eabd, 0x96283ee2a88effe3, 0xbe5e1e2553863992,
+--- new
+                                      0x963877195940eabc, 0x96283ee2a88effe3, 0xbe5e1e2553863992,

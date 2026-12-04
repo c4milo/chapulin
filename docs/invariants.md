@@ -1863,9 +1863,10 @@ last `ROLE=server` stub, as the entry said it would.
   the instructions or the kernel its bit names, and on the portable code
   without the bit. A stream runs its update and its final on the value
   its init took, and its final, or `ch_shake_wipe`, leaves the caller's
-  whole state zero. The digests are FIPS 180-4's and FIPS 202's, HMAC is
-  RFC 2104's over SHA-256, SHA-384 and SHA-512, and HKDF is RFC 5869's
-  (docs/decisions.md 246).
+  whole state zero. A final writes no byte past its digest. The digests
+  are FIPS 180-4's, SHA-512/256 among them, and FIPS 202's, HMAC is RFC
+  2104's over SHA-256, SHA-384 and SHA-512, and HKDF is RFC 5869's
+  (docs/decisions.md 246 and 278).
 - **Mechanism.** `hash.c` asks `cpu.h`'s `cpu_value_ok`, the rule every
   init call asks, before it writes. A stream's struct keeps the hash's
   context and the value, and its update and final pass that value to
@@ -1875,9 +1876,13 @@ last `ROLE=server` stub, as the entry said it would.
   `hkdf.c`'s `hmac` takes SHA-512 under `CH_HASH` alone, so the key
   schedule's sizes do not move.
 - **Check.** `bin/hash_test` runs RFC 6234's, RFC 4231's and RFC 5869's
-  vectors, hashlib's SHA-3 and SHAKE, uneven splits and every refusal of
-  `test/test_cpu.h`, under `CH_CPU_PROBED` and under this CPU's bits, and
-  requires each final to leave zeros. `bin/hash_dispatch_test` counts the
+  vectors, hashlib's SHA-512/256 over RFC 6234's SHA-512 messages, its
+  SHA-3 and SHAKE, uneven splits and every refusal of `test/test_cpu.h`,
+  under `CH_CPU_PROBED` and under this CPU's bits. It requires each final
+  to leave zeros and to write no byte past its digest. `bin/sha512_test`
+  and `bin/sha512_test_host` hold `sha512.c`'s two arms to OpenSSL's
+  SHA-512/256 digests the same way, and `Spec.Sha512` generates the
+  initial value by FIPS 180-4 §5.3.6 and compares it with the constant. `bin/hash_dispatch_test` counts the
   calls into each path, with stand-ins that run the portable code, so its
   verdict is the same on every CPU. The Wycheproof hash test runs the
   HMAC and HKDF suites. The `hash` proof holds each refusal, the path of
@@ -1891,7 +1896,16 @@ last `ROLE=server` stub, as the entry said it would.
   makes `ch_sha512_init` keep `CH_CPU_PROBED`, every digest stays right,
   and `bin/hash_dispatch_test` catches it. A PR hashes a long HMAC-SHA-512
   key with SHA-384: `inv72-hmac-sha512-long-key-hashed-sha384`, which
-  `bin/hash_test` catches through RFC 4231's 131-byte keys.
+  `bin/hash_test` catches through RFC 4231's 131-byte keys. Six more
+  break SHA-512/256 (docs/decisions.md 278).
+  `inv72-sha512-256-initial-value-word` changes a word of its initial
+  value, `inv72-sha512-256-init-takes-sha384-value` starts the stream from
+  SHA-384's, `inv72-sha512-256-final-writes-five-words` writes 40 bytes
+  and `inv72-sha512-256-final-leaves-state` drops the final's wipe, which
+  `bin/hash_test` catches. `inv72-sha512-256-device-final-writes-five-words`
+  writes 40 bytes in a device object, which `bin/sha512_test` catches.
+  `inv72-sha512-256-stream-keeps-probed-alone` keeps `CH_CPU_PROBED`, and
+  `bin/hash_dispatch_test` catches it.
 - See [decisions: Engineering](decisions.md#engineering), entry 246.
 
 ### INV-73 — a tcp-nonblocking session reads in place, and its handshake buffer serves the handshake alone

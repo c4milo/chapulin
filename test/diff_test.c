@@ -60,6 +60,7 @@ int main(int argc, char **argv) {
     diff_sha256();
     diff_sha512();
     diff_sha384();
+    diff_sha512_256();
     diff_sha3_256();
     diff_sha3_512();
     diff_shake128();

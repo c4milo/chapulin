@@ -39,11 +39,16 @@ static void expect_bytes(const uint8_t *got, const uint8_t *want, size_t n, cons
 
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
 
-// One of the three SHA-2 streams, by algorithm number.
+// SHA-512/256's number in this test and in test/gen_hash_vectors.py.
+// hash.h names no number for it, so ch_hmac and HKDF refuse this one.
+#define TEST_SHA512_256 4
+
+// One of the four SHA-2 streams, by algorithm number.
 typedef union {
     ch_sha256_state sha256;
     ch_sha384_state sha384;
     ch_sha512_state sha512;
+    ch_sha512_256_state sha512_256;
 } sha2_state;
 
 static int sha2_init(sha2_state *s, uint8_t algorithm, uint32_t cpu) {
@@ -53,6 +58,9 @@ static int sha2_init(sha2_state *s, uint8_t algorithm, uint32_t cpu) {
     if (algorithm == CH_HASH_ALGORITHM_SHA384) {
         return ch_sha384_init(&s->sha384, cpu);
     }
+    if (algorithm == TEST_SHA512_256) {
+        return ch_sha512_256_init(&s->sha512_256, cpu);
+    }
     return ch_sha512_init(&s->sha512, cpu);
 }
 
@@ -61,6 +69,8 @@ static void sha2_update(sha2_state *s, uint8_t algorithm, const uint8_t *p, size
         ch_sha256_update(&s->sha256, p, n);
     } else if (algorithm == CH_HASH_ALGORITHM_SHA384) {
         ch_sha384_update(&s->sha384, p, n);
+    } else if (algorithm == TEST_SHA512_256) {
+        ch_sha512_256_update(&s->sha512_256, p, n);
     } else {
         ch_sha512_update(&s->sha512, p, n);
     }
@@ -71,6 +81,8 @@ static void sha2_final(sha2_state *s, uint8_t algorithm, uint8_t out[CH_SHA512_L
         ch_sha256_final(&s->sha256, out);
     } else if (algorithm == CH_HASH_ALGORITHM_SHA384) {
         ch_sha384_final(&s->sha384, out);
+    } else if (algorithm == TEST_SHA512_256) {
+        ch_sha512_256_final(&s->sha512_256, out);
     } else {
         ch_sha512_final(&s->sha512, out);
     }
@@ -84,6 +96,9 @@ static int sha2_hash(uint8_t algorithm, uint32_t cpu, const uint8_t *p, size_t n
     if (algorithm == CH_HASH_ALGORITHM_SHA384) {
         return ch_sha384_hash(cpu, p, n, out);
     }
+    if (algorithm == TEST_SHA512_256) {
+        return ch_sha512_256_hash(cpu, p, n, out);
+    }
     return ch_sha512_hash(cpu, p, n, out);
 }
 
@@ -92,6 +107,9 @@ static size_t digest_len(uint8_t algorithm) {
     if (algorithm == CH_HASH_ALGORITHM_SHA256) {
         return CH_SHA256_LEN;
     }
+    if (algorithm == TEST_SHA512_256) {
+        return CH_SHA512_256_LEN;
+    }
     return algorithm == CH_HASH_ALGORITHM_SHA384 ? CH_SHA384_LEN : CH_SHA512_LEN;
 }
 
@@ -99,6 +117,9 @@ static size_t digest_len(uint8_t algorithm) {
 static size_t state_len(uint8_t algorithm) {
     if (algorithm == CH_HASH_ALGORITHM_SHA256) {
         return sizeof(ch_sha256_state);
+    }
+    if (algorithm == TEST_SHA512_256) {
+        return sizeof(ch_sha512_256_state);
     }
     return algorithm == CH_HASH_ALGORITHM_SHA384 ? sizeof(ch_sha384_state)
                                                  : sizeof(ch_sha512_state);
@@ -114,19 +135,30 @@ static int all_zero(const void *p, size_t n) {
     return any == 0;
 }
 
-// RFC 6234's rows: the one-shot call where the message is not repeated,
-// and the stream with one update for each repeat. Then the final must have
-// wiped the state.
+// Whether the bytes of a SHA-512 room past a digest of len bytes still
+// hold the 0x5a the caller wrote: a call writes no byte past its digest.
+static void room_past_digest_holds(const uint8_t room[CH_SHA512_LEN], size_t len) {
+    for (size_t i = len; i < CH_SHA512_LEN; i++) {
+        expect(room[i], 0x5a, "a SHA-2 call writes no byte past its digest");
+    }
+}
+
+// RFC 6234's rows, and hashlib's SHA-512/256 rows over the same messages:
+// the one-shot call where the message is not repeated, and the stream
+// with one update for each repeat. Then the final must have wiped the
+// state.
 static void sha2_vectors_hold(uint32_t cpu) {
     for (size_t i = 0; i < COUNT(sha2_vectors); i++) {
         uint8_t algorithm = sha2_vectors[i].algorithm;
         uint8_t digest[CH_SHA512_LEN];
         if (sha2_vectors[i].repeat_count == 1) {
+            memset(digest, 0x5a, sizeof digest);
             expect(sha2_hash(algorithm, cpu, sha2_vectors[i].message, sha2_vectors[i].message_len,
                              digest),
                    CH_OK, "a one-shot SHA-2 call runs");
             expect_bytes(digest, sha2_vectors[i].digest, sha2_vectors[i].digest_len,
                          "an RFC 6234 vector, one-shot");
+            room_past_digest_holds(digest, digest_len(algorithm));
         }
         sha2_state s;
         memset(&s, 0x5a, sizeof s);
@@ -134,9 +166,11 @@ static void sha2_vectors_hold(uint32_t cpu) {
         for (size_t r = 0; r < sha2_vectors[i].repeat_count; r++) {
             sha2_update(&s, algorithm, sha2_vectors[i].message, sha2_vectors[i].message_len);
         }
+        memset(digest, 0x5a, sizeof digest);
         sha2_final(&s, algorithm, digest);
         expect_bytes(digest, sha2_vectors[i].digest, sha2_vectors[i].digest_len,
                      "an RFC 6234 vector, streamed");
+        room_past_digest_holds(digest, digest_len(algorithm));
         expect(all_zero(&s, state_len(algorithm)), 1, "a final wipes its whole state");
     }
 }
@@ -154,7 +188,7 @@ static void sha2_splits_hold(uint32_t cpu) {
         message[i] = (uint8_t)(i * 13 + 7);
     }
     static const uint8_t algorithms[] = {CH_HASH_ALGORITHM_SHA256, CH_HASH_ALGORITHM_SHA384,
-                                         CH_HASH_ALGORITHM_SHA512};
+                                         CH_HASH_ALGORITHM_SHA512, TEST_SHA512_256};
     for (size_t a = 0; a < COUNT(algorithms); a++) {
         uint8_t want[CH_SHA512_LEN];
         expect(sha2_hash(algorithms[a], cpu, message, sizeof message, want), CH_OK,
@@ -291,11 +325,13 @@ static void cpu_refusals_hold(uint32_t cpu) {
     expect(sha2_init(&s, CH_HASH_ALGORITHM_SHA256, cpu), CH_EINVAL, "SHA-256 init refuses");
     expect(sha2_init(&s, CH_HASH_ALGORITHM_SHA384, cpu), CH_EINVAL, "SHA-384 init refuses");
     expect(sha2_init(&s, CH_HASH_ALGORITHM_SHA512, cpu), CH_EINVAL, "SHA-512 init refuses");
+    expect(sha2_init(&s, TEST_SHA512_256, cpu), CH_EINVAL, "SHA-512/256 init refuses");
     expect(ch_shake128_init(&shake, cpu), CH_EINVAL, "SHAKE128 init refuses");
     expect(ch_shake256_init(&shake, cpu), CH_EINVAL, "SHAKE256 init refuses");
     expect(ch_sha256_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA-256 refuses");
     expect(ch_sha384_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA-384 refuses");
     expect(ch_sha512_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA-512 refuses");
+    expect(ch_sha512_256_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA-512/256 refuses");
     expect(ch_sha3_256_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA3-256 refuses");
     expect(ch_sha3_512_hash(cpu, NULL, 0, out), CH_EINVAL, "SHA3-512 refuses");
     expect(ch_shake128_hash(cpu, NULL, 0, out, sizeof out), CH_EINVAL, "SHAKE128 refuses");
@@ -320,6 +356,10 @@ static void hmac_refusals_hold(uint32_t cpu) {
            "HMAC refuses algorithm 0");
     expect(ch_hmac(cpu, CH_HASH_ALGORITHM_SHA512 + 1, NULL, 0, NULL, 0, out, CH_SHA512_LEN),
            CH_EINVAL, "HMAC refuses an algorithm past SHA-512");
+    expect(ch_hmac(cpu, TEST_SHA512_256, NULL, 0, NULL, 0, out, CH_SHA512_256_LEN), CH_EINVAL,
+           "HMAC refuses SHA-512/256, which hash.h gives no number");
+    expect(ch_hkdf_extract(cpu, TEST_SHA512_256, NULL, 0, NULL, 0, out, CH_SHA512_256_LEN),
+           CH_EINVAL, "Extract refuses SHA-512/256, which hash.h gives no number");
     expect(ch_hmac(cpu, CH_HASH_ALGORITHM_SHA384, NULL, 0, NULL, 0, out, CH_SHA512_LEN), CH_EINVAL,
            "HMAC refuses an out_len other than the digest's");
     expect(ch_hkdf_extract(cpu, CH_HASH_ALGORITHM_SHA512, NULL, 0, NULL, 0, out, CH_SHA384_LEN),

@@ -8,8 +8,8 @@
 //
 // Each row is one use of the calls: a stream, a one-shot call, an HMAC or
 // an HKDF step. It runs under CH_CPU_PROBED alone and under the bit of
-// the hash it runs: CH_CPU_CONSTANT_TIME_SHA256 for SHA-256; for SHA-384
-// and SHA-512 CH_CPU_AVX2 on x86-64 and CH_CPU_CONSTANT_TIME_SHA512 on
+// the hash it runs: CH_CPU_CONSTANT_TIME_SHA256 for SHA-256; for SHA-384,
+// SHA-512 and SHA-512/256 CH_CPU_AVX2 on x86-64 and CH_CPU_CONSTANT_TIME_SHA512 on
 // arm64; for SHA-3 and SHAKE CH_CPU_BMI1 with CH_CPU_BMI2_ADX on x86-64
 // and CH_CPU_CONSTANT_TIME_SHA3 on arm64 (sha3.h). Under the bit every
 // call the row makes into that hash must run on the instructions, and
@@ -92,6 +92,17 @@ static void sha512_stream(uint32_t cpu) {
     ch_sha512_final(&s, out);
 }
 
+static void sha512_256_stream(uint32_t cpu) {
+    ch_sha512_256_state s;
+    uint8_t out[CH_SHA512_256_LEN];
+    if (ch_sha512_256_init(&s, cpu) != CH_OK) {
+        abort();
+    }
+    ch_sha512_256_update(&s, message, 128);
+    ch_sha512_256_update(&s, message + 128, 172);
+    ch_sha512_256_final(&s, out);
+}
+
 static void sha2_one_shots(uint32_t cpu) {
     uint8_t out[CH_SHA512_LEN];
     if (ch_sha256_hash(cpu, message, sizeof message, out) != CH_OK) {
@@ -102,7 +113,8 @@ static void sha2_one_shots(uint32_t cpu) {
 static void sha512_one_shots(uint32_t cpu) {
     uint8_t out[CH_SHA512_LEN];
     if (ch_sha384_hash(cpu, message, sizeof message, out) != CH_OK ||
-        ch_sha512_hash(cpu, message, sizeof message, out) != CH_OK) {
+        ch_sha512_hash(cpu, message, sizeof message, out) != CH_OK ||
+        ch_sha512_256_hash(cpu, message, sizeof message, out) != CH_OK) {
         abort();
     }
 }
@@ -175,19 +187,20 @@ static const struct {
     void (*run)(uint32_t cpu);
     hash_kind kind;
 } rows[] = {
-    {"a SHA-256 stream",                       sha256_stream,    RUNS_SHA256},
-    {"a SHA-384 stream",                       sha384_stream,    RUNS_SHA512},
-    {"a SHA-512 stream",                       sha512_stream,    RUNS_SHA512},
-    {"SHA-256 over a whole input",             sha2_one_shots,   RUNS_SHA256},
-    {"SHA-384 and SHA-512 over a whole input", sha512_one_shots, RUNS_SHA512},
-    {"SHA-3 and SHAKE over a whole input",     sha3_one_shots,   RUNS_SHA3  },
-    {"a SHAKE128 stream",                      shake_stream,     RUNS_SHA3  },
-    {"HMAC-SHA-256",                           hmac_sha256,      RUNS_SHA256},
-    {"HMAC-SHA-384",                           hmac_sha384,      RUNS_SHA512},
-    {"HMAC-SHA-512",                           hmac_sha512,      RUNS_SHA512},
-    {"HKDF-SHA-256",                           hkdf_sha256,      RUNS_SHA256},
-    {"HKDF-SHA-384",                           hkdf_sha384,      RUNS_SHA512},
-    {"HKDF-SHA-512",                           hkdf_sha512,      RUNS_SHA512},
+    {"a SHA-256 stream",                                    sha256_stream,     RUNS_SHA256},
+    {"a SHA-384 stream",                                    sha384_stream,     RUNS_SHA512},
+    {"a SHA-512 stream",                                    sha512_stream,     RUNS_SHA512},
+    {"a SHA-512/256 stream",                                sha512_256_stream, RUNS_SHA512},
+    {"SHA-256 over a whole input",                          sha2_one_shots,    RUNS_SHA256},
+    {"SHA-384, SHA-512 and SHA-512/256 over a whole input", sha512_one_shots,  RUNS_SHA512},
+    {"SHA-3 and SHAKE over a whole input",                  sha3_one_shots,    RUNS_SHA3  },
+    {"a SHAKE128 stream",                                   shake_stream,      RUNS_SHA3  },
+    {"HMAC-SHA-256",                                        hmac_sha256,       RUNS_SHA256},
+    {"HMAC-SHA-384",                                        hmac_sha384,       RUNS_SHA512},
+    {"HMAC-SHA-512",                                        hmac_sha512,       RUNS_SHA512},
+    {"HKDF-SHA-256",                                        hkdf_sha256,       RUNS_SHA256},
+    {"HKDF-SHA-384",                                        hkdf_sha384,       RUNS_SHA512},
+    {"HKDF-SHA-512",                                        hkdf_sha512,       RUNS_SHA512},
 };
 
 static unsigned long total(const hash_calls *calls) {

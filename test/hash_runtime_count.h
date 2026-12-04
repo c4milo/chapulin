@@ -34,10 +34,10 @@ typedef struct {
 extern hash_calls sha256_portable_calls;
 // Calls to sha256_update_hw, sha256_final_hw and sha256_of_hw.
 extern hash_calls sha256_hw_calls;
-// Calls to sha512_update, sha512_final, sha384_final, sha512_of and
-// sha384_of, sha512.c's five.
+// Calls to sha512_update, sha512_final, sha384_final, sha512_256_final,
+// sha512_of and sha384_of, sha512.c's six.
 extern hash_calls sha512_c_calls;
-// Calls to the same five with _hw after their names: sha512_hw.c's, on
+// Calls to the same six with _hw after their names: sha512_hw.c's, on
 // arm64's SHA-512 instructions and on x86-64 over sha512_avx2.c's kernel.
 extern hash_calls sha512_hw_calls;
 // test/hash_runtime_sha3_count.c: a SHAKE absorb counts as an update, a squeeze as a final, and

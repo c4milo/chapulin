@@ -182,7 +182,7 @@ for a `@compileError` declaration too.
 | `dnssec.Algorithm`, `dnssec.DigestType`, `dnssec.Hash`, `dnssec.verify` | `dnssec.h`'s five calls (DNSSEC=on) |
 | `jws.Algorithm`, `jws.VerifyOptions`, `jws.verify`, `jws.base64url_encode`, `jws.base64url_decode`, `jws.base64url_len`, `jws.base64url_decoded_len_max` | `jws.h`'s three calls and two length macros (JWS=on) |
 | `scram.sha256`, `scram.hmac_sha256`, `scram.pbkdf2_hmac_sha256`, `scram.timing_safe_eql`, `scram.base64_encode`, `scram.base64_decode`, `scram.tls_server_end_point` | `scram.h`'s seven calls (SCRAM=on); `timing_safe_eql` is `ch_ct_compare` as a bool |
-| `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 24 calls (HASH=on) |
+| `hash.Sha256`, `hash.Sha384`, `hash.Sha512`, `hash.Sha512_256`, `hash.sha256`, `hash.sha384`, `hash.sha512`, `hash.sha512_256`, `hash.sha3_256`, `hash.sha3_512`, `hash.Shake128`, `hash.Shake256`, `hash.shake128`, `hash.shake256`, `hash.Algorithm`, `hash.hmac`, `hash.hkdf_extract`, `hash.hkdf_expand` | `hash.h`'s 28 calls (HASH=on) |
 | `x509.Fields`, `x509.PublicKey`, `x509.Name`, `x509.Attributes`, `x509.Attribute`, `x509.Extensions`, `x509.Extension`, `x509.GeneralNames`, `x509.GeneralName`, `x509.GeneralNameTag`, `x509.Objects`, `x509.BasicConstraints`, `x509.KeyUsage`, `x509.SubjectKeyIdentifier`, `x509.AuthorityKeyIdentifier`, `x509.Integer`, `x509.Characters` | `x509_fields.h`'s seventeen calls (X509_FIELDS=on) |
 | `Error.Discard`, `Error.AeadLimit` | `CH_QUIC_DISCARD` (a QUIC object) |
 | `Error.KeyUpdateLimit` | `CH_KEY_UPDATE_LIMIT` (a TCP object) |
@@ -585,11 +585,11 @@ SHA-3 instructions, or on x86-64 the AVX2 and BMI kernels, where the
 fields name them. `Cpu{}` runs the portable code. A value with a field
 of the other architecture is `error.Invalid`, as at init.
 
-- `Sha256`, `Sha384` and `Sha512` are streams: `init(cpu)`, then
+- `Sha256`, `Sha384`, `Sha512` and `Sha512_256` are streams: `init(cpu)`, then
   `update(bytes)`, then `final(out)`, which writes `digest_len` bytes and
   wipes the state. A stream keeps the `Cpu` its `init` took.
-- `sha256`, `sha384`, `sha512`, `sha3_256` and `sha3_512` hash a whole
-  input: `(cpu, out, bytes)`, the destination first.
+- `sha256`, `sha384`, `sha512`, `sha512_256`, `sha3_256` and `sha3_512`
+  hash a whole input: `(cpu, out, bytes)`, the destination first.
 - `Shake128` and `Shake256` are streams: `init(cpu)`, then `absorb`, then
   `squeeze` as often as the caller likes, and `wipe` last. An absorb after
   the first squeeze of one byte or more fails `hash.h`'s assertion.

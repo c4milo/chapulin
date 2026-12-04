@@ -1,11 +1,13 @@
-// SHA-512 and SHA-384 against the FIPS 180-4 example values and RFC 6234
-// §8.5, plus the streaming contract: a message delivered in two pieces
+// SHA-512, SHA-384 and SHA-512/256 against the FIPS 180-4 example values
+// and RFC 6234 §8.5, plus the streaming contract: a message delivered in two pieces
 // hashes as one piece does. Its own binary because nothing in the raw
 // or ca object calls SHA-512; the module stays testable without the rest
 // of the stack, the way sha3_test does.
 //
 // Every expected value below was produced by `printf '%s' msg | openssl
-// dgst -sha384` (or -sha512) with OpenSSL 3.6.4, and the standard's
+// dgst -sha384` (or -sha512) with OpenSSL 3.6.4, and SHA-512/256's with
+// -sha512-256 under OpenSSL 3.6.5, which Python's hashlib gives too
+// (docs/decisions.md 278). The standard's
 // own examples — "abc", the 896-bit message, the empty string — match
 // FIPS 180-4 appendix C and D. The 111, 112 and 113 byte messages sit
 // on the padding boundary of the 128-byte block: 111 leaves room for
@@ -59,6 +61,25 @@ static void check_sha384(const uint8_t *msg, size_t n, const char *want_hex) {
     CHECK(memcmp(got, want, sizeof got) == 0);
 }
 
+// SHA-512/256 has no call over a whole input in sha512.h, so the check
+// runs the stream. The digest goes into SHA-512's room, filled first, and
+// the final must write no byte past the 32 of SHA-512/256 (FIPS 180-4
+// §6.7).
+static void check_sha512_256(const uint8_t *msg, size_t n, const char *want_hex) {
+    uint8_t want[SHA512_256_LEN];
+    unhex(want_hex, want, sizeof want);
+    uint8_t got[SHA512_LEN];
+    memset(got, 0x5a, sizeof got);
+    sha512 s;
+    sha512_256_init(&s);
+    TEST_SHA512_UPDATE(&s, msg, n);
+    TEST_SHA512_256_FINAL(&s, got);
+    CHECK(memcmp(got, want, sizeof want) == 0);
+    for (size_t i = SHA512_256_LEN; i < sizeof got; i++) {
+        CHECK(got[i] == 0x5a);
+    }
+}
+
 static const char msg_448[] = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
 static const char msg_896[] =
     "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnop"
@@ -98,6 +119,40 @@ static void test_sha512_vectors(void) {
     check_sha512(a, 129,
                  "4f681e0bd53cda4b5a2041cc8a06f2eabde44fb16c951fbd5b87702f07aeab611565b19c"
                  "47fde30587177ebb852e3971bbd8d3fd30da18d71037dfbd98420429");
+}
+
+static void test_sha512_256_vectors(void) {
+    check_sha512_256((const uint8_t *)"", 0,
+                     "c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a");
+    check_sha512_256((const uint8_t *)"abc", 3,
+                     "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23");
+    check_sha512_256((const uint8_t *)msg_448, sizeof msg_448 - 1,
+                     "bde8e1f9f19bb9fd3406c90ec6bc47bd36d8ada9f11880dbc8a22a7078b6a461");
+    check_sha512_256((const uint8_t *)msg_896, sizeof msg_896 - 1,
+                     "3928e184fb8690f840da3988121d31be65cb9d3ef83ee6146feac861e19b563a");
+
+    uint8_t a[129];
+    memset(a, 'a', sizeof a);
+    check_sha512_256(a, 111, "0239e429f98d0ed61ee8e2a7c30afe98c1c3a80ce5dff62a107e9c538f7632ce");
+    check_sha512_256(a, 112, "9216b5303edb66504570bee90e48ea5beaa5e9fe9f760bbd3e0460559fc005f6");
+    check_sha512_256(a, 113, "d0ac79bea5bc97ac80c77c7cbbe92811ba9997eb0ce3c9888f9cef8362d187cd");
+    check_sha512_256(a, 127, "2fe3b2a6ee7e12f6fe4ba82166541ad9b4ed882c493581cbe300d68f3757b778");
+    check_sha512_256(a, 128, "b88f97e274f9c1d49f181c8cbd01a9c74930ad055a46ac4499a1d601f1c80bf2");
+    check_sha512_256(a, 129, "fb9035c9009ed4a60e37510339ebdb1c771339f30aa581d5dea3690a524c23f1");
+
+    // One million 'a', a thousand at a time, as the SHA-384 test feeds it.
+    sha512 s;
+    sha512_256_init(&s);
+    uint8_t chunk[1000];
+    memset(chunk, 'a', sizeof chunk);
+    for (int i = 0; i < 1000; i++) {
+        TEST_SHA512_UPDATE(&s, chunk, sizeof chunk);
+    }
+    uint8_t got[SHA512_256_LEN];
+    TEST_SHA512_256_FINAL(&s, got);
+    uint8_t want[SHA512_256_LEN];
+    unhex("9a59a052930187a97038cae692f30708aa6491923ef5194394dc68d56c74fb21", want, sizeof want);
+    CHECK(memcmp(got, want, sizeof got) == 0);
 }
 
 static void test_sha384_vectors(void) {
@@ -191,6 +246,7 @@ int main(int argc, char **argv) {
     test_take_cpu(argc, argv);
     test_sha512_vectors();
     test_sha384_vectors();
+    test_sha512_256_vectors();
     test_streaming();
     if (failures == 0) {
         (void)printf("sha512: all tests passed\n");

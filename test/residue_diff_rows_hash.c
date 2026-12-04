@@ -77,6 +77,12 @@ static void row_sha384_final(void) {
     CPU_CALL(sha384_final, &context_512, residue_secret_output);
 }
 
+static void row_sha512_256_final(void) {
+    sha512_256_init(&context_512);
+    CPU_CALL(sha512_update, &context_512, residue_secret, LONG_KEY_384);
+    CPU_CALL(sha512_256_final, &context_512, residue_secret_output);
+}
+
 static void row_sha512_of(void) {
     CPU_CALL(sha512_of, residue_secret, LONG_KEY_384, residue_secret_output);
 }
@@ -227,6 +233,7 @@ const residue_row residue_rows_hash[] = {
     ROW("sha512_update", "2 blocks and 7 bytes", row_sha512_update, 0, NULL),
     ROW("sha512_final", "200 bytes, then the digest", row_sha512_final, 0, NULL),
     ROW("sha384_final", "200 bytes, then the digest", row_sha384_final, 0, NULL),
+    ROW("sha512_256_final", "200 bytes, then the digest", row_sha512_256_final, 0, NULL),
     ROW("sha512_of", "200 bytes", row_sha512_of, 0, NULL),
     ROW("sha384_of", "200 bytes", row_sha384_of, 0, NULL),
     ROW("sha3_256", "200 bytes", row_sha3_256, 0, NULL),

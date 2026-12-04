@@ -194,7 +194,8 @@ Home: github.com/c4milo.
   on x86-64 `sha3.c` compiled once more over `sha3_andn.h`, FIPS 202's chi
   on ANDN from one state to a second one, a session whose caller sets
   CH_CPU_BMI1 and CH_CPU_BMI2_ADX, docs/decisions.md 217) +
-  `sha512.[ch]`/`sha512_compress.[ch]` (SHA-384 and SHA-512; the
+  `sha512.[ch]`/`sha512_compress.[ch]` (SHA-384 and SHA-512, and
+  SHA-512/256, which HASH=on's calls alone run, docs/decisions.md 278; the
   TRUST=webpki and SUITE=aesgcm builds package them, other builds keep
   them test-only; `sha512_compress.c` is the reference, and of the
   packaged objects a device object alone holds it) with

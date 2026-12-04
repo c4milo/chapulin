@@ -1,11 +1,11 @@
-// The five calls sha512.h declares with _hw after their names: SHA-512 and SHA-384 (FIPS 180-4)
-// for a session of a host object (-DCH_CPU_RUNTIME, cpu_cfg.h) whose ch_cfg.cpu names the
-// architecture's faster compression function. A host object with SUITE=aesgcm compiles this
-// file beside sha512.c and sha512_compress_blocks.c, and sha512.h's entries call it for such a
-// session. The file has two arms, one for each architecture.
+// The six calls sha512.h declares with _hw after their names: SHA-512, SHA-384 and SHA-512/256
+// (FIPS 180-4) for a session of a host object (-DCH_CPU_RUNTIME, cpu_cfg.h) whose ch_cfg.cpu
+// names the architecture's faster compression function. A host object with SUITE=aesgcm
+// compiles this file beside sha512.c and sha512_compress_blocks.c, and sha512.h's entries call
+// it for such a session. The file has two arms, one for each architecture.
 //
 // For x86-64 it is sha512.c's first arm compiled once more, under the _hw names hash_hw.h gives
-// the five calls, over sha512_avx2.c's kernel, which computes the message schedule in AVX2
+// the six calls, over sha512_avx2.c's kernel, which computes the message schedule in AVX2
 // registers. sha512.h's entries call it for a session whose caller set CH_CPU_AVX2
 // (docs/decisions.md 128). No x86-64 CPU this tree targets has SHA-512 instructions, and
 // cpu_cfg.h refuses CH_CPU_CONSTANT_TIME_SHA512 there, so on x86-64 the _hw names run no hash
@@ -17,7 +17,7 @@
 //
 // For arm64 it is the rest of this file: the compression function over whole blocks on arm64's
 // SHA-512 instructions, through <arm_neon.h>'s vsha512hq_u64, vsha512h2q_u64, vsha512su0q_u64
-// and vsha512su1q_u64, and the five calls around it. sha512.h's entries call it for a session
+// and vsha512su1q_u64, and the six calls around it. sha512.h's entries call it for a session
 // whose caller set CH_CPU_CONSTANT_TIME_SHA512 (docs/decisions.md 93).
 //
 // The object compiles this file with no instruction flag, so the rest of the object runs on any
@@ -42,8 +42,8 @@
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 
 // sha512.c's first arm compiled once more. The define makes the copy compress on
-// sha512_avx2.c's kernel and leave the two init calls to sha512.c, and the header's renames
-// give its five calls that hash the _hw names.
+// sha512_avx2.c's kernel and leave the three init calls to sha512.c, and the header's renames
+// give its six calls that hash the _hw names.
 #define CH_SHA512_AVX2_COPY
 #include "hash_hw.h"
 
@@ -299,6 +299,11 @@ void sha512_final_hw(sha512 *s, uint8_t out[SHA512_LEN]) {
 void sha384_final_hw(sha512 *s, uint8_t out[SHA384_LEN]) {
     finalize(s);
     store_digest(s->h, 6, out);
+}
+
+void sha512_256_final_hw(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    finalize(s);
+    store_digest(s->h, 4, out);
 }
 
 void sha512_of_hw(const uint8_t *in, size_t n, uint8_t out[SHA512_LEN]) {

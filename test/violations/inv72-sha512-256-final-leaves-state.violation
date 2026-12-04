@@ -1,0 +1,13 @@
+invariant: INV-72
+file: src/hash.c
+catches: hash_test
+reason: ch_sha512_256_final leaves the caller's state as the final left
+  it: the last block of the input, which may be secret, and the value
+  its init took. bin/hash_test requires every byte of the state to be
+  zero after each final.
+
+--- old
+    sha512_256_final_cpu(s->cpu, &s->hash, out);
+    ct_wipe(state, sizeof *state);
+--- new
+    sha512_256_final_cpu(s->cpu, &s->hash, out);

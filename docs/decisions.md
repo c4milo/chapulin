@@ -23192,3 +23192,40 @@ does nothing more.
       stack of certificates, and a program adds each certificate.
     - **A PKCS #12 reader in the layer.** The layer parses no file's bytes itself, and the
       core has no cipher of a PKCS #12 file.
+
+278. **HASH=on computes SHA-512/256.** curl's digest authentication takes SHA-512-256 (RFC
+     7616), and under OpenSSL it hashes with `EVP_sha512_256`, which no `OPENSSL_NO_` guard
+     leaves out (https://github.com/c4milo/chapulin/issues/225). Camilo ruled on 2026-12-04
+     that the core computes it, so the OpenSSL API's digest has a call to make.
+
+    - **It is SHA-512 from its own initial value.** FIPS 180-4 §5.3.6.2 gives the value, and
+      §6.7 keeps the first 32 bytes of the result. `sha512.c` holds the value beside
+      SHA-384's, and `sha512_256_final` keeps four words, as `sha384_final` keeps six, in both
+      arms and in `sha512_hw.c`. So the hash runs on each compression function that a
+      session's SHA-512 runs on, under the same bits.
+    - **Four calls in `hash.h`.** `ch_sha512_256_init`, `ch_sha512_256_update`,
+      `ch_sha512_256_final` and `ch_sha512_256_hash` keep SHA-256's contract, on a state of
+      `CH_SHA512_STATE_SIZE` bytes. The final writes the digest straight into the caller's
+      output, so `hash.c` keeps no copy of the 64-byte result on its frame. The residue row
+      of `sha512_256_final` covers the call.
+    - **No HMAC and no HKDF.** `hash.h` gives SHA-512/256 no algorithm number, so
+      `ch_hmac`, `ch_hkdf_extract` and `ch_hkdf_expand` refuse it. No protocol that chapulin
+      serves keys an HMAC with it.
+    - **The checks.** `Spec.Sha512` generates the initial value by §5.3.6's function and
+      compares it with the constant, and holds three digests. `bin/diff` holds
+      `sha512.c` to the model. `bin/sha512_test` and `bin/sha512_test_host` hold both arms
+      to OpenSSL 3.6.5's digests of ten messages, and require the final to write no byte past
+      its 32. `bin/hash_test` holds the calls to hashlib's digests of RFC 6234's SHA-512
+      messages, under the portable code and under the host's bits.
+      `bin/hash_dispatch_test` counts the path that each call takes. The `hash` harness
+      proves the four calls with the other 24. INV-72 holds the calls with six more mutants.
+
+    Rejected:
+
+    - **SHA-512 cut to 32 bytes in the OpenSSL API.** SHA-512/256 starts from its own
+      initial value, so the first 32 bytes of a SHA-512 digest are another hash.
+    - **A final in `hash.c` over `sha512_final`.** It would keep the whole 64-byte digest on
+      `hash.c`'s frame. The residue check builds no `HASH=on` object, so no row could search
+      that frame (`test/residue_exempt.txt`).
+    - **An algorithm number for HMAC and HKDF.** No caller asks for them. `hkdf.c` selects
+      its hash by the digest's length, and 32 bytes names SHA-256 there.

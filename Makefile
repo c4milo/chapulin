@@ -1868,10 +1868,11 @@ else
 $(error SCRAM=$(SCRAM) is not a setting; use SCRAM=on or SCRAM=off)
 endif
 # The hashes, HMAC and HKDF as public calls (hash.h, docs/decisions.md
-# 246), off by default. HASH=on adds 24 calls to the object: SHA-256,
-# SHA-384 and SHA-512 as a stream and over a whole input, SHA3-256 and
-# SHA3-512 over a whole input, SHAKE128 and SHAKE256 as a stream and over
-# a whole input, HMAC and HKDF's two steps over the three SHA-2 hashes.
+# 246), off by default. HASH=on adds 28 calls to the object: SHA-256,
+# SHA-384, SHA-512 and SHA-512/256 (docs/decisions.md 278) as a stream and
+# over a whole input, SHA3-256 and SHA3-512 over a whole input, SHAKE128
+# and SHAKE256 as a stream and over a whole input, HMAC and HKDF's two
+# steps over SHA-256, SHA-384 and SHA-512.
 # Each takes a description of the CPU and runs a hash where a session
 # would run it, so the object holds sha512_hw.c and sha512_avx2.c without
 # SUITE=aesgcm too. The axis takes a host TRUST=webpki object alone, as
@@ -1889,6 +1890,7 @@ LIB_DEF += -DCH_HASH
 PUBLIC_HASH := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_hash \
                ch_sha384_init ch_sha384_update ch_sha384_final ch_sha384_hash \
                ch_sha512_init ch_sha512_update ch_sha512_final ch_sha512_hash \
+               ch_sha512_256_init ch_sha512_256_update ch_sha512_256_final ch_sha512_256_hash \
                ch_sha3_256_hash ch_sha3_512_hash \
                ch_shake128_init ch_shake256_init ch_shake_absorb ch_shake_squeeze ch_shake_wipe \
                ch_shake128_hash ch_shake256_hash ch_hmac ch_hkdf_extract ch_hkdf_expand
@@ -3005,6 +3007,8 @@ DECLARES_scram.h := ch_sha256 ch_hmac_sha256 ch_pbkdf2_hmac_sha256 ch_ct_compare
 DECLARES_hash.h := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_hash \
                    ch_sha384_init ch_sha384_update ch_sha384_final ch_sha384_hash \
                    ch_sha512_init ch_sha512_update ch_sha512_final ch_sha512_hash \
+                   ch_sha512_256_init ch_sha512_256_update ch_sha512_256_final \
+                   ch_sha512_256_hash \
                    ch_sha3_256_hash ch_sha3_512_hash \
                    ch_shake128_init ch_shake256_init ch_shake_absorb ch_shake_squeeze ch_shake_wipe \
                    ch_shake128_hash ch_shake256_hash ch_hmac ch_hkdf_extract ch_hkdf_expand
@@ -6457,7 +6461,7 @@ endif
 # tcp-nonblocking job takes SCRAM=on too, as stdx's object does, so the
 # object exports both axes' calls, whose names differ. The QUIC job takes
 # HASH=on alone, without the suite, so the object holds sha512_hw.c for
-# the axis alone. Each proves the object exports the 24 calls under its
+# the axis alone. Each proves the object exports the 28 calls under its
 # transport's names.
 check-lib-hash:
 ifeq ($(HOST_TARGET),)

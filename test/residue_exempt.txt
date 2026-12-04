@@ -16,6 +16,7 @@
 # The hashes' streams: a row of the update or the one-shot call runs each.
 sha256_init public it writes the initial hash value of FIPS 180-4 and reads no input
 sha384_init public it writes the initial hash value of FIPS 180-4 and reads no input
+sha512_256_init public it writes the initial hash value of FIPS 180-4 and reads no input
 sha512_init public it writes the initial hash value of FIPS 180-4 and reads no input
 shake128_init public it clears a state and reads no input
 shake256_init public it clears a state and reads no input
@@ -119,6 +120,10 @@ ch_sha512_init through sha512_init
 ch_sha512_update through sha512_update_cpu, which the sha512_update row runs
 ch_sha512_final through sha512_final_cpu, which the sha512_final row runs
 ch_sha512_hash through ch_sha512_init, ch_sha512_update and ch_sha512_final
+ch_sha512_256_init through sha512_256_init
+ch_sha512_256_update through sha512_update_cpu, which the sha512_update row runs
+ch_sha512_256_final through sha512_256_final_cpu, which the sha512_256_final row runs
+ch_sha512_256_hash through ch_sha512_256_init, ch_sha512_256_update and ch_sha512_256_final
 ch_sha3_256_hash through sha3_256_cpu, which the sha3_256 row runs
 ch_sha3_512_hash through sha3_512_cpu, which the sha3_512 row runs
 ch_shake128_init through shake128_init

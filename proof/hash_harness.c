@@ -1,4 +1,4 @@
-// Proves: hash.c's 24 calls are memory safe and free of UB over any inputs
+// Proves: hash.c's 28 calls are memory safe and free of UB over any inputs
 // of up to the harness's bounds, NULL pointers with a length of 0 among
 // them, and any CPU value. And that they keep what hash.h states:
 // - each init and each one-shot call answers CH_EINVAL exactly for a value
@@ -93,6 +93,9 @@ void sha384_init(sha512 *s) {
 void sha512_init(sha512 *s) {
     written(s, sizeof *s);
 }
+void sha512_256_init(sha512 *s) {
+    written(s, sizeof *s);
+}
 void sha512_update(sha512 *s, const uint8_t *in, size_t n) {
     readable(in, n);
     written(s, sizeof *s);
@@ -121,6 +124,16 @@ void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
 void sha512_final_hw(sha512 *s, uint8_t out[SHA512_LEN]) {
     written(s, sizeof *s);
     written(out, SHA512_LEN);
+    took(1);
+}
+void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    written(s, sizeof *s);
+    written(out, SHA512_256_LEN);
+    took(0);
+}
+void sha512_256_final_hw(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    written(s, sizeof *s);
+    written(out, SHA512_256_LEN);
     took(1);
 }
 
@@ -271,12 +284,15 @@ static void sha256_stream(uint32_t cpu) {
 static void sha512_streams(uint32_t cpu) {
     ch_sha384_state state384;
     ch_sha512_state state512;
+    ch_sha512_256_state state512_256;
     uint8_t room[INPUT_MAX];
     size_t n = 0;
     const uint8_t *in = input(room, &n);
     uint8_t out[CH_SHA512_LEN];
     int rc = ch_sha384_init(&state384, cpu);
     __CPROVER_assert(rc == ch_sha512_init(&state512, cpu), "SHA-384 and SHA-512 refuse alike");
+    __CPROVER_assert(rc == ch_sha512_256_init(&state512_256, cpu),
+                     "SHA-384 and SHA-512/256 refuse alike");
     __CPROVER_assert(rc == (cpu_value_ok(cpu) ? CH_OK : CH_EINVAL), "init refuses what cpu.h does");
     if (rc != CH_OK) {
         return;
@@ -286,8 +302,11 @@ static void sha512_streams(uint32_t cpu) {
     ch_sha384_final(&state384, out);
     ch_sha512_update(&state512, in, n);
     ch_sha512_final(&state512, out);
+    ch_sha512_256_update(&state512_256, in, n);
+    ch_sha512_256_final(&state512_256, out);
     __CPROVER_assert(stream_path == sha512_on_instructions(cpu), "the stream runs its init's path");
-    __CPROVER_assert(all_zero(&state384, sizeof state384) && all_zero(&state512, sizeof state512),
+    __CPROVER_assert(all_zero(&state384, sizeof state384) && all_zero(&state512, sizeof state512) &&
+                         all_zero(&state512_256, sizeof state512_256),
                      "each final wipes the whole state");
 }
 
@@ -328,9 +347,10 @@ static void one_shots(uint32_t cpu) {
     int rc = part == 0   ? ch_sha256_hash(cpu, in, n, out)
              : part == 1 ? ch_sha384_hash(cpu, in, n, out)
              : part == 2 ? ch_sha512_hash(cpu, in, n, out)
-             : part == 3 ? ch_sha3_256_hash(cpu, in, n, out)
-             : part == 4 ? ch_sha3_512_hash(cpu, in, n, out)
-             : part == 5 ? ch_shake128_hash(cpu, in, n, out, out_len)
+             : part == 3 ? ch_sha512_256_hash(cpu, in, n, out)
+             : part == 4 ? ch_sha3_256_hash(cpu, in, n, out)
+             : part == 5 ? ch_sha3_512_hash(cpu, in, n, out)
+             : part == 6 ? ch_shake128_hash(cpu, in, n, out, out_len)
                          : ch_shake256_hash(cpu, in, n, out, out_len);
     __CPROVER_assert(rc == want, "a one-shot call refuses what cpu.h does");
 }

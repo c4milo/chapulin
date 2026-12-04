@@ -204,6 +204,8 @@ def dispatch : List String → Option String
     return emit (Spec.Sha512.sha512 (← hexArg? m))
   | ["sha384", m] => do
     return emit (Spec.Sha512.sha384 (← hexArg? m))
+  | ["sha512_256", m] => do
+    return emit (Spec.Sha512.sha512_256 (← hexArg? m))
   | ["sha3_256", m] => do
     return emit (Spec.Sha3.sha3_256 (← hexArg? m))
   | ["sha3_512", m] => do
