@@ -133,18 +133,19 @@ static void report(const char *what, size_t n, size_t offset, shape aliasing) {
 static void place(shape aliasing, size_t offset, size_t n, uint8_t **in, uint8_t **out) {
     uint8_t *base = buffer + GUARD + offset;
     base += (size_t)(-(uintptr_t)buffer % ALIGN_MAX);
+    // IN_PLACE's layout, which the other two shapes then move. Both
+    // pointers are written before the switch, so gcc 13 sees them set on
+    // every path once it inlines this into its callers.
+    *in = base;
+    *out = base;
     switch (aliasing) {
     case SEPARATE:
-        *in = base;
         *out = base + n + GUARD;
         return;
     case IN_PLACE:
-        *in = base;
-        *out = base;
         return;
     case BELOW:
         *in = base + SHIFT;
-        *out = base;
         return;
     }
 }
