@@ -11,6 +11,7 @@
 
 #include "x509_extension_check.h"
 #include "x509_fields_content.h"
+#include "x509_fields_read.h"
 
 #define TAG_SEQUENCE 0x30
 // The string types of a DirectoryString (RFC 5280 Appendix A.1).
@@ -79,7 +80,7 @@ int x509_extension_attributes(const ch_x509_range *content) {
     // Each attribute takes bytes off rest, so the loop ends within its
     // length.
     while (got == 1) {
-        got = ch_x509_attribute_next(&rest, &attribute);
+        got = x509_attribute_next(&rest, &attribute);
         count += got == 1;
     }
     // RelativeDistinguishedName ::= SET SIZE (1..MAX) OF
@@ -93,13 +94,13 @@ int x509_extension_attributes(const ch_x509_range *content) {
 static int directory_name_ok(const ch_x509_range *content) {
     ch_x509_range rest;
     ch_x509_range set;
-    if (ch_x509_sequence_open(content, &rest) != CH_OK) {
+    if (x509_sequence_open(content, &rest) != CH_OK) {
         return 0;
     }
     int got = 1;
     // Each name takes bytes off rest, so the loop ends within its length.
     while (got == 1) {
-        got = ch_x509_name_next(&rest, &set);
+        got = x509_name_next(&rest, &set);
         if (got == 1 && !x509_extension_attributes(&set)) {
             return 0;
         }
@@ -184,7 +185,7 @@ int x509_extension_general_names(const ch_x509_range *content, x509_ip_rule ip_r
     int got = 1;
     // Each name takes bytes off rest, so the loop ends within its length.
     while (got == 1) {
-        got = ch_x509_general_name_next(&rest, &name);
+        got = x509_general_name_next(&rest, &name);
         if (got == 1 && !x509_extension_general_name(&name, ip_rule)) {
             return 0;
         }
@@ -204,7 +205,7 @@ int x509_extension_general_names(const ch_x509_range *content, x509_ip_rule ip_r
 // 4.2.1.7).
 int x509_extension_alternative_names_ok(const ch_x509_range *value) {
     ch_x509_range content;
-    return ch_x509_sequence_open(value, &content) == CH_OK &&
+    return x509_sequence_open(value, &content) == CH_OK &&
            x509_extension_general_names(&content, X509_IP_ADDRESS, NULL);
 }
 
@@ -224,7 +225,7 @@ static int access_description_ok(rbuf *list) {
         return 0;
     }
     rest_of(&r, &rest);
-    return ch_x509_general_name_next(&rest, &location) == 1 && rest.len == 0 &&
+    return x509_general_name_next(&rest, &location) == 1 && rest.len == 0 &&
            x509_extension_general_name(&location, X509_IP_ANY);
 }
 
@@ -234,7 +235,7 @@ static int access_description_ok(rbuf *list) {
 int x509_extension_access_ok(const ch_x509_range *value) {
     rbuf list;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+    if (x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
         return 0;
     }
     rb_init(&list, content.bytes, content.len);
@@ -256,7 +257,7 @@ static int subtree_ok(rbuf *list) {
     ch_x509_general_name base;
     uint8_t zero = 0;
     if (!x509_extension_open(list, TAG_SEQUENCE, &subtree) ||
-        ch_x509_general_name_next(&subtree, &base) != 1 ||
+        x509_general_name_next(&subtree, &base) != 1 ||
         !x509_extension_general_name(&base, X509_IP_RANGE)) {
         return 0;
     }
@@ -298,7 +299,7 @@ static int subtrees_ok(rbuf *r, uint8_t tag) {
 int x509_extension_name_constraints_ok(const ch_x509_range *value) {
     rbuf r;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK) {
+    if (x509_sequence_open(value, &content) != CH_OK) {
         return 0;
     }
     rb_init(&r, content.bytes, content.len);
@@ -393,7 +394,7 @@ static int distribution_point_ok(rbuf *list) {
 int x509_extension_distribution_points_ok(const ch_x509_range *value) {
     rbuf list;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+    if (x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
         return 0;
     }
     rb_init(&list, content.bytes, content.len);

@@ -1,11 +1,11 @@
-// Four calls of x509_fields.c, which the harnesses of
-// x509_extension_names.c, x509_extension_policies.c and
-// x509_extension_resources.c link in place of that file
-// (docs/decisions.md 261).
+// Four readers of x509_fields.c, under the names of x509_fields_read.h,
+// which the harnesses of x509_extension_names.c,
+// x509_extension_policies.c and x509_extension_resources.c link in place
+// of that file (docs/decisions.md 261).
 //
 // Each stub holds its caller to what x509_fields.h states and what
 // proof/x509_fields_harness.c proves of the shipped body.
-// ch_x509_sequence_open gives a content that ends the TLV after its first
+// x509_sequence_open gives a content that ends the TLV after its first
 // two bytes, or writes nothing. Each call that takes an item off a list
 // returns 0 exactly for a list of no byte. It returns CH_EPROTO with
 // nothing written and the list as it was, or 1 with the list two bytes
@@ -13,7 +13,7 @@
 // GeneralName's tag is a context tag. Each stub returns any answer that
 // those rules allow, so a harness that links the stubs proves its file
 // for every answer of the readers.
-#include "x509_fields.h"
+#include "x509_fields_read.h"
 
 uint8_t nondet_u8(void);
 size_t nondet_size_t(void);
@@ -30,7 +30,7 @@ static void range_is_the_callers(const ch_x509_range *range) {
                      "a reader reads the caller's bytes");
 }
 
-int ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
+int x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
     range_is_the_callers(tlv);
     size_t len = nondet_size_t();
     if (!(nondet_u8() & 1U) || tlv->len < TLV_LEN_MIN || len > tlv->len - TLV_LEN_MIN) {
@@ -62,7 +62,7 @@ static int take_item(ch_x509_range *rest, ch_x509_range *item) {
     return 1;
 }
 
-int ch_x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
+int x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
     ch_x509_range item;
     int got = take_item(rest, &item);
     if (got == 1) {
@@ -71,7 +71,7 @@ int ch_x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
     return got;
 }
 
-int ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
+int x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
     ch_x509_range before = *rest;
     ch_x509_range type;
     int got = take_item(rest, &type);
@@ -89,7 +89,7 @@ int ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
     return 1;
 }
 
-int ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
+int x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
     ch_x509_range value;
     int got = take_item(rest, &value);
     if (got != 1) {

@@ -123,7 +123,7 @@ const webpki_srcs = [_][]const u8{
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 254).
 const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c" };
-const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c" };
+const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 /// P521_ECDH_SRCS: secp521r1's key exchange, which a host server object
 /// outside PROFILE=cnsa2 holds (docs/decisions.md 258).

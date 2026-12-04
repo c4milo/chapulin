@@ -8,6 +8,7 @@
 #ifdef CH_X509_FIELDS
 
 #include "x509_extension_check.h"
+#include "x509_fields_read.h"
 
 #define TAG_INTEGER 0x02
 #define TAG_SEQUENCE 0x30
@@ -163,7 +164,7 @@ int x509_extension_policies_ok(const ch_x509_range *value) {
     ch_x509_range content;
     ch_x509_range id;
     size_t count = 0;
-    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+    if (x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
         return 0;
     }
     rb_init(&list, content.bytes, content.len);
@@ -204,7 +205,7 @@ static int mapping_ok(rbuf *list) {
 int x509_extension_policy_mappings_ok(const ch_x509_range *value) {
     rbuf list;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+    if (x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
         return 0;
     }
     rb_init(&list, content.bytes, content.len);

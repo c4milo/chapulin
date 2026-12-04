@@ -90,7 +90,7 @@ static int time_rule(const uint8_t *content, size_t len, int generalized) {
 }
 
 // x509_fields_text.c's call, which no tag of this harness reaches.
-int ch_x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character) {
+int x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character) {
     (void)tag;
     (void)rest;
     (void)character;

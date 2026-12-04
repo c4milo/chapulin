@@ -7,6 +7,7 @@
 #include "x509_fields_content.h"
 
 #include "x509_fields.h"
+#include "x509_fields_read.h"
 
 #ifdef CH_X509_FIELDS
 
@@ -104,7 +105,7 @@ static int characters_ok(uint8_t tag, const uint8_t *content, size_t len) {
     uint32_t character = 0;
     int rc = 1;
     for (size_t calls = 0; calls <= len && rc == 1; calls++) {
-        rc = ch_x509_character_next(tag, &rest, &character);
+        rc = x509_character_next(tag, &rest, &character);
     }
     return rc == 0;
 }

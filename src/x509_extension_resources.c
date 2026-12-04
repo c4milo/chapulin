@@ -12,6 +12,7 @@
 
 #include "x509_extension_check.h"
 #include "x509_fields_content.h"
+#include "x509_fields_read.h"
 
 #define TAG_INTEGER 0x02
 #define TAG_BIT_STRING 0x03
@@ -90,7 +91,7 @@ static int address_family_ok(rbuf *list) {
 int x509_extension_address_blocks_ok(const ch_x509_range *value) {
     rbuf list;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK) {
+    if (x509_sequence_open(value, &content) != CH_OK) {
         return 0;
     }
     rb_init(&list, content.bytes, content.len);
@@ -156,7 +157,7 @@ static int as_choice_ok(rbuf *r, uint8_t tag) {
 int x509_extension_as_identifiers_ok(const ch_x509_range *value) {
     rbuf r;
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK) {
+    if (x509_sequence_open(value, &content) != CH_OK) {
         return 0;
     }
     rb_init(&r, content.bytes, content.len);
@@ -182,7 +183,7 @@ int x509_extension_proxy_ok(const ch_x509_range *value) {
     ch_x509_range policy;
     ch_x509_range language;
     ch_x509_range text;
-    if (ch_x509_sequence_open(value, &content) != CH_OK) {
+    if (x509_sequence_open(value, &content) != CH_OK) {
         return 0;
     }
     rb_init(&r, content.bytes, content.len);

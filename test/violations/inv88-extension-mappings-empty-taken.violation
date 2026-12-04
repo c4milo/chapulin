@@ -6,7 +6,7 @@ reason: The check takes a policyMappings of no mapping, which its SIZE (1..MAX)
 
 --- old
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+    if (x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
 --- new
     ch_x509_range content;
-    if (ch_x509_sequence_open(value, &content) != CH_OK) {
+    if (x509_sequence_open(value, &content) != CH_OK) {
