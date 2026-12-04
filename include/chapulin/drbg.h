@@ -26,6 +26,12 @@
 // ChaCha20 key the seed becomes.
 #define CH_DRBG_SEED_MIN 32
 
+// One ch_rand_bytes request runs ChaCha20's 32-bit block counter from 0,
+// and block 0 holds the next key. So a request stays under 2^32 - 1 blocks
+// of 64 bytes, about 256 GiB, or the counter wraps and the output repeats
+// that key. A 32-bit size_t cannot ask for that much, and no check guards
+// it: a caller on a 64-bit host splits a larger draw into requests.
+//
 // Mandatory before the first ch_rand_bytes call; generating without a
 // seed is a programmer error (CH_ASSERT). The generator key becomes the
 // SHA-256 of all seed_len bytes, so a caller concatenates its entropy
