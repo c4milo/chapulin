@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/srv_alpn.c
+catches: srv_flight_test
+reason: A caller's choice that the client did not list is taken, so the
+  EncryptedExtensions names a protocol the client never offered. RFC 7301
+  section 3.2 has the server select from the client's list.
+
+--- old
+           client_listed(ch, choice->name, choice->name_len);
+--- new
+           (client_listed(ch, choice->name, choice->name_len) || 1);

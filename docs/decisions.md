@@ -21072,7 +21072,10 @@ does nothing more.
       `openssl/`, outside `src/` and outside the packaged object. Its headers have an include
       root of their own, `openssl/include/`, so `-Iinclude` puts no `<openssl/ssl.h>` before
       a system's. It makes chapulin's public calls alone, as `chapulin.hpp` and the Zig API
-      do. It holds no TLS rule, and it parses no byte that a peer sent.
+      do. It holds no TLS rule, and it parses no byte that a peer sent. One call reads
+      bytes of a peer's: `SSL_select_next_proto` walks the ALPN list that a server's
+      callback was given, after chapulin held that list to its syntax (entry 258). The
+      call holds each length byte to the list's end itself.
     - **The object.** The layer sits on one host object: `TRANSPORT=tcp-nonblocking ROLE=both
       TRUST=webpki RAND=session SUITE=aesgcm EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on`.
       `openssl/chapulin_object.h` refuses any other at compile time. In that transport the
@@ -21145,8 +21148,8 @@ does nothing more.
       that the targets are OpenSSL's demos, and then PostgreSQL, curl and Redpanda.
       `test/openssl-api-programs.sh` counts the OpenSSL functions each one names, at a pinned
       commit. PostgreSQL 18.6 names 81 in its server's TLS file and 70 in libpq's, and the
-      layer has 41 and 37 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
-      has 69. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 61. None of
+      layer has 43 and 37 of them. curl 8.23.0 names 243 in its TLS backend, and the layer
+      has 69. Redpanda 26.2.2 names 128 in Seastar's TLS file, and the layer has 63. None of
       the three builds against the layer yet. docs/openssl.md, "The programs it is built
       toward", lists what each asks of chapulin's core.
     - **The choices for those programs.** Camilo first gave the targets and no ruling on how
@@ -21161,7 +21164,9 @@ does nothing more.
         that a peer sent.
       - *A server's choice at the ClientHello.* The core's server stops after the
         ClientHello, gives its caller the client's ALPN list and takes the caller's choice.
-        The layer then calls the program's `SSL_CTX_set_alpn_select_cb` callback.
+        The layer then calls the program's `SSL_CTX_set_alpn_select_cb` callback. Entry 258
+        holds the core's part, which is built, and the layer has the callback and
+        `SSL_select_next_proto`.
       - *Client certificates.* The core gets mutual TLS now, as
         [issue 226](https://github.com/c4milo/chapulin/issues/226) decides it: the server
         first, then the client.
@@ -21190,12 +21195,12 @@ does nothing more.
       copies above: OpenSSL's API takes and fills a buffer of the program's, and chapulin's
       calls work in place. No machine of docs/performance-openssl.md has run it.
     - **The checks.** `make check` runs `check-openssl-api`: the layer's tests at both lines,
-      1,717 and 1,718 checks under a counting allocator, then the archive's names against each
+      1,871 and 1,872 checks under a counting allocator, then the archive's names against each
       list. `make check-slow` runs `test/openssl-api.sh`, which also compiles
       `test/openssl_api_agreement.c`: each declaration, constant and macro of the layer must
       be OpenSSL's, for both releases. `make san-check` runs the layer's tests under the
-      address and undefined-behavior sanitizers. INV-82 names 54 mutants.
-      `test/openssl-api-check.sh` CAUGHT 53. `test/openssl-api.sh` CAUGHT the last, a
+      address and undefined-behavior sanitizers. INV-82 names 58 mutants.
+      `test/openssl-api-check.sh` CAUGHT 57. `test/openssl-api.sh` CAUGHT the last, a
       KeyUpdate answer that is not sent, which needs a peer that starts a KeyUpdate. One
       more mutant is equivalent and is not kept: an exporter call before the handshake,
       which chapulin refuses too.
@@ -21287,3 +21292,64 @@ does nothing more.
       of bytes of configuration, and `TRUST=webpki`'s pins have another form.
     - **A build axis that leaves client authentication out.** It keeps today's objects
       byte for byte. Camilo ruled that every object of a role carries its half.
+258. **A server's caller can choose the session's protocol from the client's ALPN list.** A
+     server names its protocols in `ch_cfg.alpn_protocols` before the handshake, and takes
+     the first of its names that the client lists. A program written against OpenSSL cannot
+     name them there. `SSL_CTX_set_alpn_select_cb` gives it the client's list in a callback,
+     and its own protocols are inside that callback (entry 256). PostgreSQL's server and
+     Seastar register one on every connection. Camilo ruled on 2026-12-01 that the core's
+     server gives its caller the client's list and takes the caller's choice.
+
+    - **The form.** `ch_srv_cfg.choose_alpn` is a call the session makes, as
+      `choose_version` is. The ruling's words were that the server stops after the
+      ClientHello. A call does that for the three transports alike. The blocking transport
+      has one call for a whole handshake, so it has no call that could return in the middle.
+    - **When the session asks.** At most once in a handshake, when the first ClientHello
+      carries an ALPN extension. A hello with none asks nothing. The second ClientHello
+      after a HelloRetryRequest does not ask again, because RFC 9846 §4.2.2 forbids it to
+      change the extension. The session clears its own copy of the pointer at the first ask.
+    - **The answers.** A protocol, no protocol, or a refusal. A refusal ends the handshake
+      with no_application_protocol (RFC 7301 §3.2).
+    - **A choice is a name the client listed.** RFC 7301 §3.2 has the server select from
+      the client's list. So the session compares the choice with each entry of the list,
+      and a name of other bytes or another length fails the handshake with internal_error.
+      A choice is 1 to `CH_ALPN_NAME_MAX` bytes, the most a ticket seals. OpenSSL sends
+      what its callback returns and compares nothing.
+    - **What a choice becomes.** The session's list becomes that one protocol. The session
+      writes `alpn_protocols` and `alpn_count` in its own copy of the configuration, and
+      the hello selects index 0. So each reader of the selection stays as it is: the
+      EncryptedExtensions, the ticket, which seals the name, and `ch_alpn_selected`. A
+      ticket resumes only where the caller chooses the name that it seals.
+    - **One way for a session.** Every init call refuses a `choose_alpn` beside a list of
+      the caller's own. The two would be two answers to one hello.
+    - **Over QUIC, a choice or a refusal.** RFC 9001 §8.1 makes ALPN mandatory over QUIC.
+      `ch_srv_quic_init` refuses a server with neither a list nor a `choose_alpn`. When
+      the caller chooses no protocol, the server ends the handshake with
+      no_application_protocol, as it does for a hello that shares no name with its list.
+    - **The declarations.** `ch_alpn_protocol` and its caps moved from `cfg.h` to a header
+      of their own, `alpn_cfg.h`, which `cfg.h` includes ahead of `srv_cfg.h`.
+    - **The cost.** `ch_srv_cfg` gains one pointer, so a server's `ch_tls` gains one too,
+      and `client_hello` gains a pointer and a length on the step's frame. `bench/sram.sh`
+      has not measured it: the script does not run on the Linux machine that built this
+      change. So the server rows of docs/performance.md's Memory table are one pointer
+      behind until it runs.
+    - **The checks.** `bin/srv_flight_test` holds each answer of one call, and the pair at
+      `CH_ALPN_NAME_MAX`. `bin/webpki_loop_tcp_nonblocking` runs whole handshakes against
+      this tree's client and reads what the client was told, a resumed ticket included. The
+      `srv_alpn` harness proves the walk over any list of up to 12 bytes. INV-83 holds the
+      rule, and its 8 mutants are each CAUGHT, one of them by the harness alone.
+    - **The Zig API** sets no `choose_alpn` yet. A Zig server names its protocols in
+      `ServerOptions.alpn`.
+
+    Rejected:
+
+    - **A stop in the non-blocking calls.** `ch_srv_tcp_in` would return a new result, the
+      caller would read the list and set its choice, and a next call would go on. The
+      parsed hello is on the step's frame and its bytes are in `cfg.buf`, so a stop needs
+      storage for both. The blocking transport would need a call all the same.
+    - **A list that the OpenSSL API reads from the ClientHello itself.** The layer parses
+      no byte that a peer sent (entry 256).
+    - **The chosen name stored in the session.** A session would hold `CH_ALPN_NAME_MAX`
+      bytes for a name that the caller already holds.
+    - **A choice by index into a list the caller fixed before the handshake.** A program
+      written against OpenSSL holds no list before its callback runs.

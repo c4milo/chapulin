@@ -1,9 +1,10 @@
 // The QUIC server's ALPN rules. RFC 9001 §8.1 has a QUIC endpoint use ALPN
 // and close with no_application_protocol, QUIC error 0x0178, whenever no
 // application protocol is negotiated (rfc9001.txt:1889-1900). So a server
-// configuration that offers no protocol is refused at init, and a hello
-// that carries no ALPN extension is refused the way a hello that shares no
-// name is. Included by test/srv_quic_test.c after seen, CHECK, alpn and the
+// configuration that offers no protocol and chooses none is refused at
+// init, and a hello that carries no ALPN extension, or for which the
+// caller chose no protocol, is refused the way a hello that shares no name
+// is. Included by test/srv_quic_test.c after seen, CHECK, alpn and the
 // client's transport parameters.
 #ifndef CH_TEST_SRV_QUIC_ALPN_TESTS_H
 #define CH_TEST_SRV_QUIC_ALPN_TESTS_H
@@ -24,6 +25,37 @@ static void test_init_refuses_no_alpn(const ch_cfg *base) {
     CHECK(ch_srv_quic_init(quic_public(&q), &cfg) == CH_EINVAL);
     CHECK(ch_quic_state(quic_public(&q)) == CH_ST_FAILED);
     CHECK(seen.count == 0);
+}
+
+// What alpn_chooser answers: the protocol it points at, or no protocol
+// when NULL.
+static const ch_alpn_protocol *alpn_chosen;
+
+// A caller's choice from the client's list, which takes alpn_chosen.
+static int alpn_chooser(void *io, const uint8_t *offered, size_t offered_len,
+                        const ch_alpn_protocol **choice) {
+    (void)io;
+    (void)offered;
+    (void)offered_len;
+    *choice = alpn_chosen;
+    return 0;
+}
+
+// A choose_alpn beside the server's list would be two answers to one
+// hello, so init refuses it and sends nothing. A choose_alpn with no list
+// is the server's whole offer, and init takes it (srv.c, alpn_ok).
+static void test_init_takes_a_chooser_alone(const ch_cfg *base) {
+    static ch_quic_priv q;
+    ch_cfg cfg = *base;
+    cfg.srv.choose_alpn = alpn_chooser;
+    memset(&seen, 0, sizeof seen);
+    CHECK(ch_srv_quic_init(quic_public(&q), &cfg) == CH_EINVAL);
+    CHECK(ch_quic_state(quic_public(&q)) == CH_ST_FAILED);
+    CHECK(seen.count == 0);
+    cfg.alpn_protocols = NULL;
+    cfg.alpn_count = 0;
+    CHECK(ch_srv_quic_init(quic_public(&q), &cfg) == CH_OK);
+    ch_quic_close(quic_public(&q));
 }
 
 // Builds a client hello with the transport parameters and the ALPN list
@@ -81,9 +113,34 @@ static void test_hello_without_a_common_protocol(const ch_cfg *cfg) {
     ch_quic_close(quic_public(&q));
 }
 
+// A chooser that chooses no protocol agrees on none, so the hello is
+// refused as one that shares no name with a list. The same hello gets the
+// flight when the chooser takes the client's protocol.
+static void test_chooser_without_a_choice(const ch_cfg *base) {
+    ch_cfg cfg = *base;
+    cfg.alpn_protocols = NULL;
+    cfg.alpn_count = 0;
+    cfg.srv.choose_alpn = alpn_chooser;
+    static uint8_t hello[CH_HELLO_MAX];
+    size_t hello_len = alpn_hello(hello, sizeof hello, alpn, 1);
+    CHECK(hello_len > 0);
+    alpn_chosen = NULL;
+    check_alpn_refused(&cfg, hello, hello_len);
+
+    static ch_quic_priv q;
+    alpn_chosen = &alpn[0];
+    memset(&seen, 0, sizeof seen);
+    CHECK(ch_srv_quic_init(quic_public(&q), &cfg) == CH_OK);
+    CHECK(ch_srv_quic_crypto_in(quic_public(&q), CH_LEVEL_INITIAL, hello, hello_len) == CH_OK);
+    CHECK(seen.total[CH_LEVEL_HANDSHAKE] > 0);
+    ch_quic_close(quic_public(&q));
+}
+
 static void test_alpn_is_required(const ch_cfg *cfg) {
     test_init_refuses_no_alpn(cfg);
+    test_init_takes_a_chooser_alone(cfg);
     test_hello_without_a_common_protocol(cfg);
+    test_chooser_without_a_choice(cfg);
 }
 
 #endif

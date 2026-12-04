@@ -1350,7 +1350,8 @@ Home: github.com/c4milo.
   (docs/openssl.md, docs/decisions.md 256). It is
   no part of the library object. It makes chapulin's public calls alone
   and holds no TLS rule, as `chapulin.hpp` does, and it parses no byte
-  that a peer sent. It differs from the library in three ways, each
+  that a peer sent, but the client's ALPN list in `SSL_select_next_proto`,
+  after chapulin held that list to its syntax. It differs from the library in three ways, each
   ruled in that decision. It allocates, through the calls that
   `CRYPTO_set_mem_functions` names, and never inside `SSL_read` or
   `SSL_write`. It opens files and sockets and reads the clock. And it

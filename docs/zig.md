@@ -342,6 +342,9 @@ over.
 | `cpu`, null by default, a host object alone | `cpu`, as for a client |
 | `context`, null by default | none in `ch_cfg`, as for a client; `choose_version` gets it too |
 
+The options have no field for `srv.choose_alpn` yet (docs/decisions.md 258): a
+Zig server names its protocols in `alpn`.
+
 `EcdsaP256Identity` takes the chain, the leaf's point X||Y as
 `*const [64]u8` and the private scalar as `*const [32]u8`.
 `RsaPssIdentity` takes the chain, the modulus and a `*const RsaKey`. In a

@@ -1,0 +1,10 @@
+invariant: INV-83
+file: src/srv_parser_ext.c
+catches: srv_test
+reason: The parser reports the client's list with no byte, so a caller that
+  chooses sees an empty offer and every choice it makes is refused.
+
+--- old
+    p->ch->alpn_list_len = list_len;
+--- new
+    p->ch->alpn_list_len = 0;

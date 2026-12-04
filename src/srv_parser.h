@@ -270,6 +270,14 @@ typedef struct {
     // the client's list inward.
     uint8_t alpn_selected;
 
+    // The client's ProtocolName entries, each one length byte and its
+    // name: alpn_list_len bytes at alpn_list in the hello's own bytes, in
+    // the client's order, or NULL and 0 when the client sent no ALPN
+    // extension. The parser held them to RFC 7301 §3.1's syntax.
+    // srv_alpn.c gives them to the caller's choose_alpn.
+    const uint8_t *alpn_list;
+    size_t alpn_list_len;
+
     // The peer's record_size_limit (RFC 8449), or 0 when the extension
     // was absent. It is the largest plaintext the server may put in one
     // record, and 0 means the 2^14 default applies.

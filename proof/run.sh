@@ -2398,6 +2398,14 @@ launch fast full quic_token 130 "fill_nondet.0:113,prove_mint.1:21,prove_mint.2:
 # key_share reader's refusals and its walk; bin/srv_test holds each group's
 # exact length.
 launch fast:2 full srv_parser_ext 26 "fill_nondet.0:129,ct_memeq.0:33" src/buf.c src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
+# The caller's choice from the client's ALPN list (docs/decisions.md 258):
+# srv_alpn.c over any list of up to 12 bytes, whatever its bytes, and every
+# answer a choose_alpn can give, with buf.c and ct.c real. It proves the
+# walk's memory accesses and what srv_alpn.h states of each answer: a
+# choice is a name that stands in the client's list, and any other answer
+# leaves the session's list empty. A list of 40 bytes did not converge in
+# 10 minutes, so bin/srv_flight_test holds the pair at CH_ALPN_NAME_MAX.
+launch fast full srv_alpn 14 "fill_nondet.0:34,ct_memeq.0:13" src/buf.c src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_SERVER
 # The same readers under the PROFILE=cnsa2 server's defines, and the one
 # shape a 24-byte body cannot hold: a key_share entry for ML-KEM-1024 at its
 # 1,568-byte length or one byte either side, which srv_parser_ext_cnsa2_share
@@ -2871,7 +2879,10 @@ launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -D
 # began to start from any cookie the mint can write, so the retry check
 # compares a nonzero h->cookie_len; on an x86-64 Linux host that
 # measured 1718 properties, 65 s, 2.26 GB resident, so its weight is 3.
-launch fast:3 full srv_flight 4 "ct_wipe.0:65,ct_memeq.0:118,fill_nondet.0:118" -DCH_ROLE_SERVER src/ct.c proof/ct_wipe_stub.c
+# srv_alpn.c is real here, with buf.c for its walk, so srv_select's ALPN
+# verdict is proved over the code that gives it. The harness sets no
+# choose_alpn, and the srv_alpn harness proves the ask.
+launch fast:3 full srv_flight 4 "ct_wipe.0:65,ct_memeq.0:118,fill_nondet.0:118" -DCH_ROLE_SERVER src/ct.c proof/ct_wipe_stub.c src/srv_alpn.c src/buf.c
 # srv_out.c, the server's handshake output, under each transport: the
 # record split, the plaintext header, the writer that streams the
 # Certificate, and the alert on each refusal. rec_seal, the transport, the

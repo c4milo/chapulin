@@ -1,7 +1,7 @@
 invariant: INV-14
-file: src/srv_flight.c
+file: src/srv_alpn.c
 catches: srv_flight_test
-reason: srv_select drops the term that reads SRV_EXT_ALPN, so it refuses a
+reason: srv_alpn_mismatch drops the term that reads SRV_EXT_ALPN, so it refuses a
   ClientHello that sent no application_layer_protocol_negotiation extension
   at all. alpn_selected is CH_ALPN_NONE for that hello and for one whose
   list missed, and the seen bit is the only thing that tells them apart, so

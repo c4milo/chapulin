@@ -54,16 +54,20 @@ static int alpn_name_repeats(const ch_cfg *cfg, size_t i) {
 // list with a count of 0 passes, except over QUIC. An offer is 1 to
 // CH_ALPN_MAX entries, each a name alpn_name_ok accepts and none repeating
 // another. A count without a list, or a list without a count, is a
-// configuration with a field missing.
+// configuration with a field missing. A caller that chooses from the
+// client's list holds no list of its own (srv_cfg.h, choose_alpn): the two
+// would be two answers to one hello. A QUIC server holds one of the two,
+// and srv_quic.c refuses a hello for which its caller chose no protocol.
 static int alpn_ok(const ch_cfg *cfg) {
-    if (cfg->alpn_protocols == NULL) {
+    if (cfg->alpn_protocols == NULL || cfg->srv.choose_alpn != NULL) {
+        int no_list = cfg->alpn_protocols == NULL && cfg->alpn_count == 0;
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
         // RFC 9001 §8.1: a QUIC endpoint MUST use ALPN to agree on the
-        // application protocol, so a QUIC server that offers none could
-        // complete no handshake.
-        return 0;
+        // application protocol, so a QUIC server with no list of its own
+        // chooses from the client's, or it could complete no handshake.
+        return no_list && cfg->srv.choose_alpn != NULL;
 #else
-        return cfg->alpn_count == 0;
+        return no_list;
 #endif
     }
     if (cfg->alpn_count == 0 || cfg->alpn_count > CH_ALPN_MAX) {

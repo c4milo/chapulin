@@ -78,6 +78,10 @@ struct ssl_ctx_st {
     long timeout;
     size_t num_tickets;
     alpn_list alpn;
+    // A server's choice from the client's ALPN list, or NULL for the
+    // rule of alpn above (openssl/ssl_ctx.h).
+    SSL_CTX_alpn_select_cb_func alpn_select_cb;
+    void *alpn_select_arg;
     suite_list suites;
     trust_roots roots;
     server_identity identity;

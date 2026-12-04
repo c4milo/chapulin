@@ -1,0 +1,11 @@
+invariant: INV-83
+file: src/srv_alpn.c
+catches: srv_flight_test
+reason: A choice of CH_ALPN_NAME_MAX + 1 bytes is taken. A ticket seals at
+  most CH_ALPN_NAME_MAX bytes of a name, so the ticket of that session
+  would hold another name than the session ran.
+
+--- old
+    return choice->name != NULL && choice->name_len > 0 && choice->name_len <= CH_ALPN_NAME_MAX &&
+--- new
+    return choice->name != NULL && choice->name_len > 0 &&

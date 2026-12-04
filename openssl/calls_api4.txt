@@ -140,6 +140,7 @@ SSL_CTX_load_verify_file
 SSL_CTX_load_verify_locations
 SSL_CTX_new
 SSL_CTX_set_alpn_protos
+SSL_CTX_set_alpn_select_cb
 SSL_CTX_set_cipher_list
 SSL_CTX_set_ciphersuites
 SSL_CTX_set_default_verify_paths
@@ -192,6 +193,7 @@ SSL_peek_ex
 SSL_pending
 SSL_read
 SSL_read_ex
+SSL_select_next_proto
 SSL_session_reused
 SSL_set0_rbio
 SSL_set0_wbio

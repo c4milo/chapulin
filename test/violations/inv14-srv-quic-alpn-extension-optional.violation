@@ -2,14 +2,14 @@ invariant: INV-14
 file: src/srv_quic.c
 catches: srv_quic_test
 reason: a QUIC server reads RFC 7301 §3.2 alone and completes a handshake
-  with a hello that carries no ALPN extension, with no protocol agreed.
-  RFC 9001 §8.1 requires no_application_protocol there, so a peer that
-  leaves the extension out gets 1-RTT keys for an application the server
-  never named. test/srv_quic_alpn_tests.h requires QUIC error 0x0178 for
-  that hello.
+  with no protocol agreed: a hello that carries no ALPN extension, or one
+  for which the caller's choose_alpn chose none. RFC 9001 §8.1 requires
+  no_application_protocol there, so the peer gets 1-RTT keys for an
+  application the server never named. test/srv_quic_alpn_tests.h requires
+  QUIC error 0x0178 for both hellos.
 
 --- old
-    if ((ch.seen & SRV_EXT_ALPN) == 0) {
+    if (ch.alpn_selected == CH_ALPN_NONE) {
         h->alert = ALERT_NO_APPLICATION_PROTOCOL;
         return CH_EPROTO;
     }

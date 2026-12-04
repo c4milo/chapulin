@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv.c
+catches: srv_quic_test
+reason: a QUIC server refuses a choose_alpn with no list, as it refuses a
+  configuration with neither. The caller's choice is then out of reach
+  over QUIC, and the Zig API's QUIC server with a chooser fails its init.
+  test/srv_quic_alpn_tests.h requires init to take a chooser alone.
+
+--- old
+        return no_list && cfg->srv.choose_alpn != NULL;
+--- new
+        return no_list && 0;

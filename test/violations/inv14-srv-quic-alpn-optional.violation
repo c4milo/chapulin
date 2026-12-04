@@ -8,8 +8,6 @@ reason: a QUIC server takes a configuration that offers no ALPN protocol,
   refuse it.
 
 --- old
-        // complete no handshake.
-        return 0;
+        return no_list && cfg->srv.choose_alpn != NULL;
 --- new
-        // complete no handshake.
-        return cfg->alpn_count == 0;
+        return no_list;

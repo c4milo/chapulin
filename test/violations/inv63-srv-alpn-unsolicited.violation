@@ -9,9 +9,7 @@ reason: the parser seeds the selected protocol with index 0, the first
 
 --- old
     ch->alpn_selected = CH_ALPN_NONE;
-
-    rbuf r;
+    ch->alpn_list = NULL;
 --- new
     ch->alpn_selected = 0;
-
-    rbuf r;
+    ch->alpn_list = NULL;

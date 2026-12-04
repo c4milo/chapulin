@@ -65,6 +65,7 @@ static uint32_t flight_cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;
 #endif
 
 #include "session_report_tests.h"
+#include "srv_alpn_tests.h"
 #include "srv_flight_cookie_tests.h"
 #include "srv_flight_kex_tests.h"
 #include "srv_flight_keys_tests.h"
@@ -89,6 +90,7 @@ int main(void) {
     test_flight_without_aes();
 #endif
     test_flight_alpn();
+    test_alpn_choose();
     test_flight_read_hello();
     test_flight_server_name();
     test_flight_retry();

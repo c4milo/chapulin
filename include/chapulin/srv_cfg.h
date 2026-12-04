@@ -55,6 +55,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "alpn_cfg.h"
+
 // The lengths of the two keys ch_srv_cfg points at, cookie_key and
 // ticket_key. They are defined here, in the header the caller includes,
 // because the caller sizes its key storage by them. srv_cookie.h and
@@ -180,6 +182,47 @@ typedef struct {
     // would refuse clients silently, and every init call returns
     // CH_EINVAL for that pair.
     uint8_t require_server_name;
+
+    // Chooses this session's application protocol from the list the
+    // client offered (RFC 7301 §3.2), for a caller that cannot name its
+    // protocols before it sees the client's (docs/decisions.md 258).
+    // Optional: NULL keeps the rule of ch_cfg.alpn_protocols, where the
+    // server takes the first of its own names that the client lists. A
+    // caller sets one or the other: every init call and ch_srv_check
+    // return CH_EINVAL for a choose_alpn beside a list. A QUIC server
+    // holds one of the two: ch_srv_quic_init returns CH_EINVAL for
+    // neither, because RFC 9001 §8.1 makes ALPN mandatory over QUIC.
+    // There a choice of no protocol fails the handshake with
+    // no_application_protocol and CH_EPROTO, as a hello that shares no
+    // name with the list does.
+    //
+    // The session asks at most once in a handshake, when the first
+    // ClientHello carries an ALPN extension. A hello with none asks
+    // nothing and the session runs with no protocol, and the second
+    // ClientHello after a HelloRetryRequest does not ask again.
+    //
+    // offered holds the client's ProtocolName entries in the client's
+    // order, each one length byte and then its name, offered_len bytes
+    // in all. The session held them to RFC 7301 §3.1's syntax. They are
+    // valid during the call alone. The caller answers one of three ways:
+    //
+    //   - Returns 0 with *choice a protocol. Its name is one of the
+    //     client's, of 1 to CH_ALPN_NAME_MAX bytes. The caller owns the
+    //     ch_alpn_protocol and its bytes, and both must outlive the
+    //     session. The server sends that name, and ch_alpn_selected then
+    //     answers 0, the index in a list of that one protocol.
+    //   - Returns 0 and leaves *choice NULL, as the session set it. The
+    //     session runs with no protocol and ch_alpn_selected answers
+    //     CH_ALPN_NONE.
+    //   - Returns any other value. The handshake fails with
+    //     no_application_protocol and CH_EPROTO.
+    //
+    // A choice that the client did not list, or of another length, fails
+    // the handshake with CH_EIO and internal_error, because the failure
+    // is this caller's and not the peer's. Nothing has gone out. The call
+    // must not call a function of this session.
+    int (*choose_alpn)(void *io, const uint8_t *offered, size_t offered_len,
+                       const ch_alpn_protocol **choice);
 
     // The key this server seals its resumption tickets under and opens
     // them with, ChaCha20-Poly1305's, or AES-256-GCM's under

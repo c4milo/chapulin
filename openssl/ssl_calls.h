@@ -45,6 +45,14 @@ int handshake_run(SSL *s);
 // Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
 void session_on_ticket(void *io, const ch_ticket *ticket);
 
+// Carries chapulin's question to the ALPN callback of the context of
+// the SSL at io, as cfg.srv.choose_alpn (ssl_alpn.c). It keeps a copy of
+// the name the callback selected in the SSL, and returns what srv_cfg.h
+// asks: 0 with *choice the copy, 0 with *choice untouched for
+// SSL_TLSEXT_ERR_NOACK, and 1 for any other answer.
+int alpn_choose(void *io, const uint8_t *offered, size_t offered_len,
+                const ch_alpn_protocol **choice);
+
 // Tells the verify callback of client s, where it has one, that chapulin
 // refused the server, with s->verify_result as the error (ssl_verify.c).
 // The callback's answer changes nothing.
