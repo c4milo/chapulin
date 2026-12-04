@@ -9,6 +9,7 @@
 #ifdef CH_X509_FIELDS
 
 #include "buf.h"
+#include "x509_fields_read.h"
 
 // The last code point of Unicode, and the surrogates, which are no
 // characters (RFC 3629 section 3).
@@ -106,7 +107,7 @@ static uint8_t width_of(uint8_t tag) {
     }
 }
 
-int ch_x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character) {
+int x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character) {
     if (rest == NULL || character == NULL || (rest->bytes == NULL && rest->len != 0)) {
         return CH_EINVAL;
     }

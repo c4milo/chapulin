@@ -5,6 +5,6 @@ reason: The check takes an extKeyUsage of no KeyPurposeId, which its SIZE
   (1..MAX) forbids (RFC 5280 section 4.2.1.12).
 
 --- old
-    if (ch_x509_sequence_open(value, &rest) != CH_OK || rest.len == 0) {
+    if (x509_sequence_open(value, &rest) != CH_OK || rest.len == 0) {
 --- new
-    if (ch_x509_sequence_open(value, &rest) != CH_OK) {
+    if (x509_sequence_open(value, &rest) != CH_OK) {

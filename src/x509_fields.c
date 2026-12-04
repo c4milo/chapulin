@@ -14,6 +14,7 @@
 #include "ct.h"
 #include "x509_der.h"
 #include "x509_fields_content.h"
+#include "x509_fields_read.h"
 
 #define TAG_INTEGER 0x02
 #define TAG_OBJECT_IDENTIFIER 0x06
@@ -281,7 +282,7 @@ static int read_certificate(const uint8_t *der, size_t der_len, ch_x509_fields *
            rb_left(&c) == 0;
 }
 
-int ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields) {
+int x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields) {
     if (der == NULL || fields == NULL) {
         return CH_EINVAL;
     }
@@ -293,7 +294,7 @@ int ch_x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fiel
     return CH_OK;
 }
 
-int ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
+int x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
     if (tlv == NULL || tlv->bytes == NULL || content == NULL) {
         return CH_EINVAL;
     }
@@ -308,7 +309,7 @@ int ch_x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
     return CH_OK;
 }
 
-int ch_x509_public_key_read(const ch_x509_range *public_key_info, ch_x509_public_key *key) {
+int x509_public_key_read(const ch_x509_range *public_key_info, ch_x509_public_key *key) {
     if (public_key_info == NULL || public_key_info->bytes == NULL || key == NULL) {
         return CH_EINVAL;
     }
@@ -335,7 +336,7 @@ static int rest_ok(const ch_x509_range *rest) {
     return rest != NULL && (rest->bytes != NULL || rest->len == 0);
 }
 
-int ch_x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
+int x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
     if (!rest_ok(rest) || attributes == NULL) {
         return CH_EINVAL;
     }
@@ -356,7 +357,7 @@ int ch_x509_name_next(ch_x509_range *rest, ch_x509_range *attributes) {
     return 1;
 }
 
-int ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
+int x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
     if (!rest_ok(rest) || attribute == NULL) {
         return CH_EINVAL;
     }
@@ -378,7 +379,7 @@ int ch_x509_attribute_next(ch_x509_range *rest, ch_x509_attribute *attribute) {
     return 1;
 }
 
-int ch_x509_extension_next(ch_x509_range *rest, ch_x509_extension *extension) {
+int x509_extension_next(ch_x509_range *rest, ch_x509_extension *extension) {
     if (!rest_ok(rest) || extension == NULL) {
         return CH_EINVAL;
     }
@@ -420,7 +421,7 @@ static int general_name_tag_ok(uint8_t tag) {
     }
 }
 
-int ch_x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
+int x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
     if (!rest_ok(rest) || name == NULL) {
         return CH_EINVAL;
     }

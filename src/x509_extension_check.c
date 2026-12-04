@@ -14,6 +14,7 @@
 #include "x509_der.h"
 #include "x509_extension_check.h"
 #include "x509_fields_content.h"
+#include "x509_fields_read.h"
 
 #define TAG_INTEGER 0x02
 #define TAG_BIT_STRING 0x03
@@ -113,14 +114,14 @@ static int whole(const ch_x509_range *value, uint8_t tag, rbuf *content) {
 // section 4.2.1.2).
 static int subject_key_identifier_ok(const ch_x509_range *value) {
     ch_x509_range identifier;
-    return ch_x509_subject_key_identifier_read(value, &identifier) == CH_OK;
+    return x509_subject_key_identifier_read(value, &identifier) == CH_OK;
 }
 
 // AuthorityKeyIdentifier (RFC 5280 section 4.2.1.1), whose issuer holds
 // GeneralNames.
 static int authority_key_identifier_ok(const ch_x509_range *value) {
     ch_x509_authority_key_identifier identifier;
-    if (ch_x509_authority_key_identifier_read(value, &identifier) != CH_OK) {
+    if (x509_authority_key_identifier_read(value, &identifier) != CH_OK) {
         return 0;
     }
     // RFC 5280 Appendix A.2: "authorityCertIssuer and
@@ -138,14 +139,14 @@ static int key_usage_ok(const ch_x509_range *value) {
     uint16_t bits = 0;
     // RFC 5280 section 4.2.1.3: "at least one of the bits MUST be set to
     // 1".
-    return ch_x509_key_usage_read(value, &bits) == CH_OK && bits != 0;
+    return x509_key_usage_read(value, &bits) == CH_OK && bits != 0;
 }
 
 // BasicConstraints (RFC 5280 section 4.2.1.9), whose pathLenConstraint
 // the reader holds to INTEGER (0..MAX).
 static int basic_constraints_ok(const ch_x509_range *value) {
     ch_x509_basic_constraints constraints;
-    return ch_x509_basic_constraints_read(value, &constraints) == CH_OK;
+    return x509_basic_constraints_read(value, &constraints) == CH_OK;
 }
 
 // ExtKeyUsageSyntax ::= SEQUENCE SIZE (1..MAX) OF KeyPurposeId (RFC 5280
@@ -153,13 +154,13 @@ static int basic_constraints_ok(const ch_x509_range *value) {
 static int extended_key_usage_ok(const ch_x509_range *value) {
     ch_x509_range rest;
     ch_x509_range purpose;
-    if (ch_x509_sequence_open(value, &rest) != CH_OK || rest.len == 0) {
+    if (x509_sequence_open(value, &rest) != CH_OK || rest.len == 0) {
         return 0;
     }
     int got = 1;
     // Each purpose takes bytes off rest, so the loop ends within its length.
     while (got == 1) {
-        got = ch_x509_object_next(&rest, &purpose);
+        got = x509_object_next(&rest, &purpose);
     }
     return got == 0;
 }

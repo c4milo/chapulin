@@ -12,6 +12,7 @@
 #include "buf.h"
 #include "x509_der.h"
 #include "x509_fields_content.h"
+#include "x509_fields_read.h"
 
 #define TAG_BOOLEAN 0x01
 #define TAG_INTEGER 0x02
@@ -67,8 +68,8 @@ static int read_unsigned(rbuf *r, ch_x509_range *content) {
     return 1;
 }
 
-int ch_x509_basic_constraints_read(const ch_x509_range *value,
-                                   ch_x509_basic_constraints *constraints) {
+int x509_basic_constraints_read(const ch_x509_range *value,
+                                ch_x509_basic_constraints *constraints) {
     if (value == NULL || (value->bytes == NULL && value->len != 0) || constraints == NULL) {
         return CH_EINVAL;
     }
@@ -136,7 +137,7 @@ static uint16_t key_usage_mask(const uint8_t *data, size_t data_len) {
     return mask;
 }
 
-int ch_x509_key_usage_read(const ch_x509_range *value, uint16_t *bits) {
+int x509_key_usage_read(const ch_x509_range *value, uint16_t *bits) {
     if (value == NULL || (value->bytes == NULL && value->len != 0) || bits == NULL) {
         return CH_EINVAL;
     }
@@ -173,7 +174,7 @@ static int read_octets(rbuf *r, uint8_t tag, ch_x509_range *content) {
     return 1;
 }
 
-int ch_x509_subject_key_identifier_read(const ch_x509_range *value, ch_x509_range *key_identifier) {
+int x509_subject_key_identifier_read(const ch_x509_range *value, ch_x509_range *key_identifier) {
     if (value == NULL || (value->bytes == NULL && value->len != 0) || key_identifier == NULL) {
         return CH_EINVAL;
     }
@@ -226,8 +227,8 @@ static int read_authority_fields(rbuf *r, ch_x509_authority_key_identifier *read
     return !r->err && rb_left(r) == 0;
 }
 
-int ch_x509_authority_key_identifier_read(const ch_x509_range *value,
-                                          ch_x509_authority_key_identifier *identifier) {
+int x509_authority_key_identifier_read(const ch_x509_range *value,
+                                       ch_x509_authority_key_identifier *identifier) {
     if (value == NULL || (value->bytes == NULL && value->len != 0) || identifier == NULL) {
         return CH_EINVAL;
     }
@@ -250,7 +251,7 @@ int ch_x509_authority_key_identifier_read(const ch_x509_range *value,
     return CH_OK;
 }
 
-int ch_x509_object_next(ch_x509_range *rest, ch_x509_range *oid) {
+int x509_object_next(ch_x509_range *rest, ch_x509_range *oid) {
     if (rest == NULL || (rest->bytes == NULL && rest->len != 0) || oid == NULL) {
         return CH_EINVAL;
     }

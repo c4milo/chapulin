@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-162 of the 211 C sources in the tree root are compiled into a
+163 of the 212 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2058,7 +2058,10 @@ The entries are grouped by area:
   (decision 259).
 - **Proves:** six of the seven calls of `x509_fields.c` are memory safe
   and free of UB over any bytes, with `x509_der.c`, `buf.c` and `ct.c`
-  real, and keep what `x509_fields.h` states
+  real, and keep what `x509_fields.h` states. The harness calls them
+  through `x509_fields_calls.c`, as [x509_character](#x509_character),
+  [x509_values](#x509_values) and [x509_keys](#x509_keys) do, so the
+  wrappers there are proved with the bodies
   ([x509_integer](#x509_integer) is the seventh, and
   [x509_character](#x509_character) is `x509_fields_text.c`'s call).
   `proof/x509_fields_content_stub.c` stands for `x509_fields_content.c`

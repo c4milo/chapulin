@@ -599,7 +599,9 @@ Home: github.com/c4milo.
   `ch_x509_extension_value_check`, which answers whether an extension's
   value is in its RFC's notation and keeps RFC 5280's rules on that value
   (docs/decisions.md 264). No session calls them, and each carries the
-  transport in its symbol name.
+  transport in its symbol name. Thirteen of the readers have their bodies
+  under the names of `x509_fields_read.h`, which the library's own files
+  call, and `x509_fields_calls.c` defines the `ch_x509_` calls over them.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),
   `tcp-nonblocking` or `quic-nonblocking` (docs/decisions.md 62). Each

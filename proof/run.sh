@@ -3703,7 +3703,8 @@ launch fast full pbkdf2 68 "pbkdf2_hmac_sha256.1:3,block_of.2:3,ct_wipe.0:225" -
 launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/x509_end_point.c src/x509_der.c src/buf.c src/ct.c
 # x509_fields.c, the readers of a certificate's fields (docs/decisions.md
 # 259), over any 80 bytes as a certificate and any 24 as a list. It
-# proves six calls' memory accesses and x509_fields.h's contracts:
+# calls them through x509_fields_calls.c, as x509_character, x509_values
+# and x509_keys do. It proves six calls' memory accesses and x509_fields.h's contracts:
 # every range a call gives lies in the caller's bytes, a refusal writes
 # nothing and leaves a list as it was, and a call that takes an item
 # leaves a list two bytes shorter or more that ends where the list ended,
@@ -3714,7 +3715,7 @@ launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_C
 # -v under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, kissat
 # 4.0.4): 1670 properties, 307 s, 0.81 GB. Before the rules it took 188 s
 # and 0.76 GB: each stub's free answer adds paths.
-launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_calls.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_integer_read, the seventh call of x509_fields.c, over any content
 # of up to 24 bytes and any room for it: its memory accesses, its three
 # results, that a refusal writes nothing, and, for content of up to 8
@@ -3729,7 +3730,7 @@ launch fast full x509_integer 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST
 # character. A second arm proves that it takes that encoding of every
 # character. Measured in the same container: 634 properties, 1 s,
 # 0.03 GB.
-launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_text.c src/buf.c
+launch fast full x509_character 8 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_text.c src/x509_fields_calls.c src/buf.c
 # x509_fields_content.c, the X.690 rules the readers hold each value to,
 # over any tag and any 16 bytes: each rule's answer against this
 # harness's own form of it, but those of the three string types whose
@@ -3750,7 +3751,7 @@ launch fast full x509_content_strings 10 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -D
 # that the call reads every mask from that encoding. Measured in the
 # same container: 1348 properties, 1 s, 0.05 GB. With the stub, as
 # x509_fields was measured: 1509 properties, 1 s, 0.05 GB.
-launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_values.c src/x509_fields_calls.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_public_key_read in x509_fields.c, and the readers of the two key
 # identifiers in x509_fields_values.c, over any 12 bytes: each call's
 # results, that a refusal writes nothing, and where the ranges lie in
@@ -3758,7 +3759,7 @@ launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_
 # struct of up to 56 bytes. Measured in the same container: 2037
 # properties, 6 s, 0.08 GB. With the stub, as x509_fields was measured:
 # 2042 properties, 7 s, 0.09 GB.
-launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_fields_calls.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_extension_value_check (docs/decisions.md 264), in layers. Each
 # file's harnesses link stubs of the layer below, which hold their callers
 # to the contracts that the lower harnesses prove: x509_extension_readers

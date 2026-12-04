@@ -321,9 +321,11 @@ last `ROLE=server` stub, as the entry said it would.
   session calls it. The fourth is `x509_fields.c`, in a
   `CH_X509_FIELDS` build alone (docs/decisions.md 259). It gives a
   caller the ranges of a certificate's fields inside the bytes the
-  caller passed. Three files go with it. `x509_fields_text.c` gives
+  caller passed. Four files go with it. `x509_fields_text.c` gives
   the characters of one of its strings, and `x509_fields_values.c`
-  the values of its extensions. `x509_fields_content.c` holds each
+  the values of its extensions. `x509_fields_calls.c` defines the
+  `ch_x509_` calls over the three files' bodies, which
+  `x509_fields_read.h` names. `x509_fields_content.c` holds each
   value they give to X.690's content rules, and the five
   `x509_extension_*.c` files hold an extension's value to its RFC's
   notation (docs/decisions.md 264, INV-90). These files compare no
