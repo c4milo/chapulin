@@ -145,7 +145,11 @@ int CH_MUST_USE ch_chain_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *d
 // leaf is the end-entity certificate's DER, chain[0] from
 // ch_chain_from_pem. Its subjectPublicKeyInfo must be P-256's with the
 // point pub, byte for byte. So the call refuses a key that is not the
-// certificate's, and the clients do not have to.
+// certificate's, and the clients do not have to. A NULL leaf, with
+// leaf_len 0, reads the key alone: the call holds it to no certificate,
+// and the caller holds it to one later by calling again with the leaf
+// (docs/decisions.md 275). A leaf that is not NULL is a certificate, and
+// 0 bytes of one are refused.
 //
 // Returns CH_OK. Returns CH_EINVAL, with priv and pub zeroed, for:
 //  - a cpu value that the object refuses;
@@ -222,11 +226,14 @@ int CH_MUST_USE ch_p256_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pe
 //
 // leaf is the end-entity certificate's DER, chain[0] from
 // ch_chain_from_pem. Its subjectPublicKeyInfo must be RSA's with the
-// modulus n and the exponent 65537, byte for byte.
+// modulus n and the exponent 65537, byte for byte. A NULL leaf, with
+// leaf_len 0, reads the key alone, as for ch_p256_key_from_pem.
 //
 // Then the call signs one fixed digest with the key, and verifies each
-// signature under the leaf's key. So the call refuses a private half that
-// is not the certificate's, as ch_p256_key_from_pem does:
+// signature under n and 65537, which are the leaf's key where there is a
+// leaf. So the call refuses a private half that is not the public half's,
+// and with a leaf one that is not the certificate's, as
+// ch_p256_key_from_pem does:
 //  - in every object, with rsa_sign.c's ladder, which reads n and d;
 //  - in a host object under CH_CPU_CONSTANT_TIME_MULTIPLY, also with
 //    rsa_sign64.c's signer, which reads p, q, dp, dq and qinv. It requires
@@ -302,7 +309,8 @@ int CH_MUST_USE ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem
 //
 // leaf is the end-entity certificate's DER, chain[0] from
 // ch_chain_from_pem. Its subjectPublicKeyInfo must be ML-DSA-87's with
-// the key pk, byte for byte.
+// the key pk, byte for byte. A NULL leaf, with leaf_len 0, reads the key
+// alone, as for ch_p256_key_from_pem.
 //
 // Returns CH_OK. Returns CH_EINVAL, with sk and pk zeroed, for:
 //  - a cpu value that the object refuses;

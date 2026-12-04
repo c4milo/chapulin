@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/pem_files.c
+catches: pem_files_test
+reason: ch_p256_key_from_pem stops comparing the file's point with the
+  scalar's when no leaf is given, so a key file whose publicKey names
+  another point reads. test_key_alone changes one byte of the point and
+  requires CH_EINVAL with no leaf.
+
+--- old
+             (file_point == NULL || ct_memeq(file_point, pub, 64) != 0) &&
+--- new
+             (leaf == NULL || file_point == NULL || ct_memeq(file_point, pub, 64) != 0) &&

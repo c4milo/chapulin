@@ -3214,8 +3214,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv62-mldsa-sign-zero-rnd-admitted`,
   `inv62-mldsa-eta-range-unchecked` and
   `inv62-mldsa-eta-last-pass-dropped` fail `bin/mldsa_signer_test`.
-  `inv62-mldsa-keygen-state-not-wiped` and
-  `inv62-mldsa-pem-both-form-unchecked` fail `bin/pem_files_mldsa_test`.
+  `inv62-mldsa-keygen-state-not-wiped`,
+  `inv62-mldsa-pem-both-form-unchecked`,
+  `inv62-mldsa-pem-alone-both-form-unchecked`,
+  `inv62-mldsa-pem-key-alone-refused` and
+  `inv62-mldsa-pem-key-empty-leaf-taken` fail `bin/pem_files_mldsa_test`.
+  The last three hold a key read with no leaf (docs/decisions.md 275).
   `inv62-mldsa-eta-sampler-branches` fails `lint-wide-multiply`.
   `inv62-mldsa-host-key-not-wiped`, `inv62-mldsa-host-s2-range-unchecked`,
   `inv62-mldsa-host-t0-row-zero` and

@@ -171,7 +171,8 @@ static void draw_scalar(uint8_t scalar[32]) {
 }
 
 // One pemkey row. A device object takes the cpu value 0 alone, and the
-// value picks no point, so the spec takes none.
+// value picks no point, so the spec takes none. A NULL leaf is the token
+// null, which the spec reads with keyAlone? (docs/decisions.md 275).
 static void row_key(const uint8_t *p, size_t n, const uint8_t *leaf, size_t leaf_len) {
     uint8_t priv[32];
     uint8_t pub[64];
@@ -186,7 +187,9 @@ static void row_key(const uint8_t *p, size_t n, const uint8_t *leaf, size_t leaf
     size_t at = (size_t)snprintf(cmd, sizeof cmd, "pemkey ");
     at += n == 0 ? (size_t)snprintf(cmd + at, sizeof cmd - at, "-") : hex_encode(cmd + at, p, n);
     cmd[at++] = ' ';
-    if (leaf_len == 0) {
+    if (leaf == NULL) {
+        (void)snprintf(cmd + at, sizeof cmd - at, "null");
+    } else if (leaf_len == 0) {
         cmd[at++] = '-';
         cmd[at] = '\0';
     } else {
@@ -268,8 +271,10 @@ static void diff_key_files(void) {
         n += pem_armor_label(pkcs8 ? "PRIVATE KEY" : "EC PRIVATE KEY", der, d, width,
                              eols[rng_below(2)], text + n);
         row_key(text, n, leaf, leaf_len);
+        row_key(text, n, NULL, 0);
         n = mutate(text, n, sizeof text);
         row_key(text, n, leaf, leaf_len);
+        row_key(text, n, NULL, 0);
     }
     // A key under its EC PARAMETERS block, with text lines before, between
     // and after the blocks, and 4 KiB of text after them: no cap bounds a

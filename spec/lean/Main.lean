@@ -1284,6 +1284,11 @@ def dispatch : List String → Option String
       | some anchors =>
         s!"ok {",".intercalate (anchors.map fun a => s!"{emit a.1} {emit a.2.1} {emit a.2.2}")}"
       | none => "ERR pemanchors reject"
+  | ["pemkey", pem, "null"] => do
+    let p ← hexArg? pem
+    return match Spec.PemFiles.keyAlone? p with
+      | some (scalar, pub) => s!"ok {emit scalar} {emit pub}"
+      | none => "ERR pemkey reject"
   | ["pemkey", pem, leaf] => do
     let p ← hexArg? pem
     let l ← hexArg? leaf

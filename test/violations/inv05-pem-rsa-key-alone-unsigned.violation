@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/pem_files.c
+catches: pem_files_rsa_test
+reason: ch_rsa_key_from_pem skips its check signature when no leaf is
+  given, so a private exponent that is not the modulus's reads, and the
+  first CertificateVerify it signs fails at every peer. test_alone
+  changes one bit of d and requires CH_EINVAL with no leaf.
+
+--- old
+             leaf_holds_rsa(leaf, leaf_len, key) && key_usable(cpu, key);
+--- new
+             leaf_holds_rsa(leaf, leaf_len, key) && (leaf == NULL || key_usable(cpu, key));

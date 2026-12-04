@@ -23062,3 +23062,43 @@ does nothing more.
     - A wipe in `aead.c` alone. `chacha20_xor` and `chacha20_xor_cpu` are the calls that hold
       the key, and a wipe at the AEAD would leave each other caller to its own.
     - Decision 269's mark kept. The mark said the key stays in dead stack after each record.
+
+275. **The three key calls read a key alone when the leaf is NULL.** `ch_p256_key_from_pem`,
+     `ch_rsa_key_from_pem` and `ch_mldsa_key_from_pem` take `leaf` NULL with `leaf_len` 0.
+     Then each call decodes and checks the key and holds it to no certificate. Camilo ruled
+     it on 2026-12-04, for curl's keys from memory
+     (https://github.com/c4milo/chapulin/issues/225). OpenSSL's `PEM_read_bio_PrivateKey`
+     and `d2i_PrivateKey_bio` read a key before any certificate, and refuse a malformed one
+     there. Under INV-82 the OpenSSL API must refuse it there too. Each call had required the
+     leaf, so the API could not check a key that it read.
+    - **Every check but the leaf's stays.** A P-256 key's scalar must lie in 1 to n - 1, and a
+      point that the file carries must be the scalar's. An RSA key signs one digest and
+      verifies the signature under its own modulus and 65537, which are the leaf's key where
+      there is a leaf. So a private exponent that is not the modulus's is refused with no
+      leaf too. An ML-DSA-87 file in the both form must hold the seed's expanded key.
+    - **NULL, not 0 bytes.** A leaf that is not NULL is a certificate, so a leaf of 0 bytes is
+      refused as before. A caller whose certificate came out empty gets `CH_EINVAL`, not a key
+      that no certificate checked. The `CH_ASSERT` of each call already held NULL to a
+      `leaf_len` of 0.
+    - **The caller checks the pair later.** The OpenSSL API keeps the key's text and calls
+      again with the leaf when `SSL_CTX_use_PrivateKey` pairs the key with a certificate. A
+      session still takes no key that the leaf did not check.
+    - **The Zig calls keep a leaf.** `chapulin_pem.zig` takes a slice, and a program in Zig
+      loads a key with its chain. An empty slice is not NULL, so the Zig calls refuse it as
+      before.
+    - **The checks.** `bin/pem_files_test`, `bin/pem_files_rsa_test` and
+      `bin/pem_files_mldsa_test` read each fixture with no leaf, and refuse a changed point, a
+      changed private exponent, a changed expanded key and a leaf of 0 bytes. The `pem_files`
+      and `pem_files_rsa` harnesses take a NULL leaf and prove that the call then asks the
+      leaf nothing. `Spec.PemFiles.keyAlone?` is the P-256 call with no leaf, and
+      `bin/diff_pem_files` runs each key row again with it. `keyFromPem?_alone` proves that a
+      key a leaf accepts reads with no leaf to the same scalar and point.
+
+    Rejected:
+
+    - **A new call that reads a key alone.** It would add a symbol to each object and a name
+      to the Zig API, and the three calls would hold the same reader twice.
+    - **No core change, with the reads refused.** curl's `CURLOPT_SSLKEY_BLOB` would fail on
+      every key.
+    - **The reads keep the text unchecked until the pair.** `PEM_read_bio_PrivateKey` would
+      succeed on a key that OpenSSL refuses, which INV-82 forbids.

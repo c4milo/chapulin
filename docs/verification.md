@@ -4883,7 +4883,8 @@ harness proves.
   - A key is accepted only under a `cpu` value the object takes. Its
     point is the one `p256_ecdh_keygen` wrote,
     under the multiply answer that `cpu` gives, and the leaf was asked
-    about that point and answered yes.
+    about that point and answered yes. A NULL leaf is asked nothing
+    (docs/decisions.md 275).
   - Each call names the labels it reads: CERTIFICATE for a chain and a
     bundle, and the three key labels for a key. Each key reader runs only
     on the DER of its shape's key block, in a run of blocks that ended:
@@ -4898,7 +4899,8 @@ harness proves.
   `CH_CPU_PROBED`, holds no undefined bit, and picks the multiply. The
   stub of the outer-field reader puts the Name and the key anywhere in
   the certificate, the Name first, as [x509_pem](#x509_pem) proves.
-- **Bound:** any input; up to 4 entries and 16 bytes of DER room. Each
+- **Bound:** any input; up to 4 entries and 16 bytes of DER room; a
+  leaf of up to 16 bytes, or NULL. Each
   pass of a call's loop over the blocks runs the same steps, so these
   sizes stand for any rooms a caller gives. Four probes fail in both
   objects. So the formulas reach a chain and a bundle that fill their
@@ -4928,6 +4930,8 @@ harness proves.
     `inv05-pem-anchors-room-one-byte-over`;
   - the composition: `inv05-pem-key-leaf-unchecked`,
     `inv05-pem-key-file-point-unchecked`, `inv05-pem-chain-unframed`,
+    `inv05-pem-key-alone-refused`, `inv05-pem-key-empty-leaf-taken`,
+    `inv05-pem-key-alone-point-unchecked`,
     `inv05-pem-anchors-skip-non-certificate`,
     `inv05-pem-key-other-label-after-key` and `inv14-pem-key-cpu-unchecked`;
   - the anchor index past one byte: `inv33-webpki-anchor-index-one-byte`;
@@ -4955,7 +4959,8 @@ harness proves.
   - A key is accepted only under a `cpu` value the object takes, and
     only after one PRIVATE KEY block alone and the end of the run. Its
     `n_len` lies inside `rsa.h`'s bound.
-  - The leaf was asked about the key's own modulus and answered yes.
+  - The leaf was asked about the key's own modulus and answered yes, or
+    the leaf is NULL and was asked nothing (docs/decisions.md 275).
   - The ladder signed, and its signature verified under that modulus.
     In a host object under `CH_CPU_CONSTANT_TIME_MULTIPLY`,
     `rsa_sign64.c` signed too, and its signature verified. In a host
@@ -4966,7 +4971,7 @@ harness proves.
   host object. The DER room is the call's own array, which CBMC lets hold
   any bytes, so the stub of the block reader writes none of them.
 - **Bound:** any input; the room of `CH_PEM_RSA_KEY_DER_MAX` bytes at a
-  modulus bound of 384.
+  modulus bound of 384; a leaf of up to 16 bytes, or NULL.
 - **Not proved:** the values. `bin/pem_files_rsa_test` and
   `bin/pem_files_rsa_host` read OpenSSL's keys, compare the integers with
   the ones Python read, and search the stack the call leaves.
@@ -4978,8 +4983,10 @@ harness proves.
   `inv05-pem-rsa-integer-negative-admitted`,
   `inv05-pem-rsa-integer-one-octet-over`,
   `inv14-pem-rsa-key-cpu-unchecked`, `inv17-pem-rsa-key-der-not-wiped`,
-  `inv17-pem-rsa-crt-room-not-wiped` and
-  `inv17-pem-rsa-refusal-keeps-key`. `bin/pem_files_rsa_host` catches
+  `inv17-pem-rsa-crt-room-not-wiped`,
+  `inv17-pem-rsa-refusal-keeps-key`, `inv05-pem-rsa-key-alone-refused`,
+  `inv05-pem-rsa-key-alone-unsigned` and
+  `inv05-pem-rsa-key-empty-leaf-taken`. `bin/pem_files_rsa_host` catches
   `inv05-pem-rsa-crt-check-skipped`.
 
 ### Certificates: TRUST=webpki
@@ -9956,7 +9963,7 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    exchanges, each exchange again with a point off the curve and with a
    compressed point's tag, then the scalars 1, n − 1, 0, n and 15 with one
    bit set, and X + p, which both sides must refuse.
-5. The PEM rows, 6,318 comparisons from the fixed seed, of which 1,715
+5. The PEM rows, 6,918 comparisons from the fixed seed, of which 1,810
    are acceptances. `bin/diff_pem_files` holds `pem.c`'s five labels,
    `pem_blocks.c`'s two text rules, `x509_pem.c`'s readers and
    `pem_files.c`'s chain, key and bundle calls to `Spec/PemBlocks.lean`
@@ -9971,7 +9978,8 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    Half of the key files carry an EC PARAMETERS block, whole or broken.
    A bundle's anchors reply with each Name and key apart. The key rows
    take their point from `p256_ecdh_keygen`, and the spec takes its own
-   from `Spec.P256.pubKey?`.
+   from `Spec.P256.pubKey?`. Each key row runs again with a NULL leaf,
+   which the spec reads with `keyAlone?` (docs/decisions.md 275).
 6. The AVX-512 IFMA rows, where the compiler passes the host test, on
    each kernel's text compiled over its lane model: `bin/diff_rsa_ifma`'s
    ([The AVX-512 IFMA public operation](#the-avx-512-ifma-public-operation)),

@@ -6,7 +6,8 @@
 //   - CH_OK only with n_len inside rsa.h's bound, and in a host object
 //     with both primes' top bits set in the key;
 //   - CH_OK only when the leaf was asked about the key's modulus and
-//     answered yes;
+//     answered yes, or the leaf is NULL and the call asked nothing
+//     (docs/decisions.md 275);
 //   - CH_OK only when the ladder signed and its signature verified under
 //     the key's modulus, and, in a host object under
 //     CH_CPU_CONSTANT_TIME_MULTIPLY, when rsa_sign64.c signed and its
@@ -253,15 +254,19 @@ static int crt_signer_runs(uint32_t cpu) {
 }
 
 static uint8_t pem[8];
-static uint8_t leaf[16];
+static uint8_t room[16];
 static ch_rsa_priv key;
 
 int main(void) {
     fill_nondet(pem, sizeof pem);
-    fill_nondet(leaf, sizeof leaf);
+    fill_nondet(room, sizeof room);
+    // A NULL leaf with leaf_len 0, or a leaf in the room.
+    const uint8_t *leaf = nondet_int() ? room : NULL;
     size_t pem_len = nondet_size_t();
     size_t leaf_len = nondet_size_t();
-    __CPROVER_assume(pem_len <= sizeof pem && leaf_len <= sizeof leaf);
+    __CPROVER_assume(pem_len <= sizeof pem &&
+                     (leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof room));
+    asked_n = NULL;
     uint32_t cpu = nondet_u32();
     call_cpu = cpu;
     call_key = &key;
@@ -272,8 +277,10 @@ int main(void) {
         __CPROVER_assert(cpu_taken(cpu), "rsa key: a cpu value the object takes");
         __CPROVER_assert(key.n_len >= 256 && key.n_len <= CH_RSA_MODULUS_MAX,
                          "rsa key: n_len inside the bound");
-        __CPROVER_assert(leaf_answered && asked_n == key.n && asked_n_len == key.n_len,
-                         "rsa key: the leaf answered yes for the key's modulus");
+        __CPROVER_assert(leaf == NULL
+                             ? asked_n == NULL
+                             : leaf_answered && asked_n == key.n && asked_n_len == key.n_len,
+                         "rsa key: the leaf answered yes for the key's modulus, or none was asked");
 #ifdef CH_CPU_RUNTIME
         __CPROVER_assert((key.p[0] & key.q[0] & 0x80) != 0, "rsa key: both top bits set");
 #endif

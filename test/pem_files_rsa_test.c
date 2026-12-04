@@ -9,12 +9,15 @@
 // refused, each with the key zeroed:
 //  - the PKCS #1 form, an id-RSASSA-PSS key, a three-prime key, a key
 //    with the exponent 3, a P-256 key file and a 257-byte modulus;
-//  - a leaf of another key, and a leaf that is not a certificate;
+//  - a leaf of another key, a leaf that is not a certificate, and 0 bytes
+//    of a leaf;
 //  - a cpu value the object refuses;
 //  - keys this test writes: a private exponent with one bit changed, a
 //    prime with its top bit clear, an INTEGER with a leading zero octet
 //    that is not canonical, a negative INTEGER, a CRT value one octet
 //    too long, and a byte after the last INTEGER.
+// With no leaf the key reads alone, and the changed private exponent and
+// the exponent 3 are refused still (docs/decisions.md 275).
 // The CRT values pass at their exact length: a value of n_len / 2 octets
 // whose top bit is set reads, and one octet more is refused. Then the
 // stack below each call holds no 8 bytes of d, p or q.
@@ -204,6 +207,29 @@ static int written_reads(uint32_t cpu, const key_integers *k, size_t extra) {
            key_of(cpu, file, n, pem_fixture_rsa2048_leaf, sizeof pem_fixture_rsa2048_leaf) == CH_OK;
 }
 
+// Whether k, written as a file, reads under cpu with no leaf.
+static int written_reads_alone(uint32_t cpu, const key_integers *k) {
+    size_t n = write_key(k, 0);
+    return n != 0 && key_of(cpu, file, n, NULL, 0) == CH_OK;
+}
+
+// A NULL leaf reads the key alone (docs/decisions.md 275). The key reads
+// as it reads with its leaf. A private exponent with one bit changed is
+// refused still, since the check signature verifies under the key's own
+// modulus. So is the exponent 3, and so are 0 bytes of a leaf.
+static void test_alone(uint32_t cpu) {
+    CHECK(key_of(cpu, pem_fixture_rsa2048, sizeof pem_fixture_rsa2048, NULL, 0) == CH_OK &&
+          key.n_len == 256 && memcmp(key.n, pem_fixture_rsa2048_n, 256) == 0 &&
+          memcmp(key.d, pem_fixture_rsa2048_d, 256) == 0);
+    key_integers k = fixture_integers();
+    CHECK(written_reads_alone(cpu, &k));
+    k.d.bytes[k.d.len - 1] ^= 0x02;
+    CHECK(!written_reads_alone(cpu, &k) && key_zeroed());
+    CHECK(refused(cpu, pem_fixture_rsa2048_e3, sizeof pem_fixture_rsa2048_e3, NULL, 0));
+    CHECK(
+        refused(cpu, pem_fixture_rsa2048, sizeof pem_fixture_rsa2048, pem_fixture_rsa2048_leaf, 0));
+}
+
 static void test_files(uint32_t cpu) {
     const uint8_t *leaf = pem_fixture_rsa2048_leaf;
     const size_t leaf_len = sizeof pem_fixture_rsa2048_leaf;
@@ -360,6 +386,7 @@ int main(void) {
         test_files(cpu_values[i]);
         test_signs(cpu_values[i]);
         test_written(cpu_values[i]);
+        test_alone(cpu_values[i]);
         test_wipes(cpu_values[i]);
     }
     test_cpu();

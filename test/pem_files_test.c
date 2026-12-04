@@ -239,6 +239,7 @@ static void test_certificate_framing(void) {
 static void key_cases(void) {
     test_key_files();
     test_key_refusals();
+    test_key_alone();
     test_key_grammar();
     test_key_fields();
     test_scalar_range();

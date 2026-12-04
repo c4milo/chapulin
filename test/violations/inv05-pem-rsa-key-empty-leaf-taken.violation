@@ -1,0 +1,28 @@
+invariant: INV-5
+file: src/pem_files.c
+catches: pem_files_rsa_test
+reason: ch_rsa_key_from_pem reads a key alone for a leaf of 0 bytes, not
+  for a NULL leaf, so a key is held to no certificate where the caller
+  gave one. test_alone passes the leaf with the length 0 and requires
+  CH_EINVAL.
+
+--- old
+    if (leaf == NULL) {
+        return 1;
+    }
+    const uint8_t *name = NULL;
+    const uint8_t *spki = NULL;
+    size_t name_len = 0;
+    size_t spki_len = 0;
+    return x509_pem_read_subject_key(leaf, leaf_len, &name, &name_len, &spki, &spki_len) &&
+           x509_pem_spki_is_rsa(spki, spki_len, key->n, key->n_len);
+--- new
+    if (leaf_len == 0) {
+        return 1;
+    }
+    const uint8_t *name = NULL;
+    const uint8_t *spki = NULL;
+    size_t name_len = 0;
+    size_t spki_len = 0;
+    return x509_pem_read_subject_key(leaf, leaf_len, &name, &name_len, &spki, &spki_len) &&
+           x509_pem_spki_is_rsa(spki, spki_len, key->n, key->n_len);

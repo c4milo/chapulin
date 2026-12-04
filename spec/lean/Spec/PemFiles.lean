@@ -21,7 +21,8 @@ Three files, three functions:
   PARAMETERS block that names prime256v1 for SEC 1, with text around the
   blocks as RFC 7468 §2 lets it, its point computed
   from the scalar and checked against any point the file carries and
-  against the end-entity certificate's key;
+  against the end-entity certificate's key, and `keyAlone?`, the same
+  key read with no certificate;
 * `anchorsFromPem?`: a CA bundle of one to `anchorMax` roots that share
   `derLen` bytes, each read for its subject Name and its
   SubjectPublicKeyInfo, and kept whole as the anchor's certificate
@@ -196,6 +197,16 @@ def keyFromPem? (input leaf : ByteArray) : Option (ByteArray × ByteArray) := do
   guard (sameBytes spki (p256Spki pub))
   some (scalar, pub)
 
+/-- `ch_p256_key_from_pem` with a NULL leaf: the scalar and its point
+when the file holds a key, the scalar is 1 to n - 1, and any point the
+file carries is that point. No certificate is read (docs/decisions.md
+275). -/
+def keyAlone? (input : ByteArray) : Option (ByteArray × ByteArray) := do
+  let (scalar, filePoint) ← readKeyFile? input
+  let pub ← Spec.P256.pubKey? (bytesToNatBE scalar)
+  guard (filePoint.all (sameBytes · pub))
+  some (scalar, pub)
+
 set_option compiler.extract_closed false in
 /-- Known answers: the corpus leaf key of `test/webpki_corpus/keys/leaf_p256.pem` in
 both forms against its scalar, a key at the boundaries of the range, and refusals of
@@ -256,6 +267,28 @@ theorem keyFromPem?_sound (input leaf scalar pub : ByteArray)
     · simp at h_spki
   subst h_eq
   exact ⟨h_pub, name, h_leaf⟩
+
+/-- A key read with no leaf has the point of its scalar, under
+`Spec.P256.pubKey?`, which holds the scalar to 1 to n - 1. -/
+theorem keyAlone?_sound (input scalar pub : ByteArray)
+    (h : keyAlone? input = some (scalar, pub)) :
+    Spec.P256.pubKey? (bytesToNatBE scalar) = some pub := by
+  simp only [keyAlone?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨scalar', filePoint⟩, -, pub', h_pub, _, -, h_out⟩ := h
+  simp only [Option.some.injEq, Prod.mk.injEq] at h_out
+  obtain ⟨rfl, rfl⟩ := h_out
+  exact h_pub
+
+/-- A key the leaf accepts reads with no leaf too, to the same scalar and
+point: the leaf adds a check and changes no answer. -/
+theorem keyFromPem?_alone (input leaf : ByteArray) (r : ByteArray × ByteArray)
+    (h : keyFromPem? input leaf = some r) : keyAlone? input = some r := by
+  simp only [keyFromPem?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨scalar, filePoint⟩, h_read, pub, h_pub, u, h_guard, ⟨name, spki⟩, -, -, -,
+    h_out⟩ := h
+  simp only [keyAlone?, Option.bind_eq_bind, h_read, Option.bind_some, h_pub]
+  rw [h_guard]
+  simpa using h_out
 
 /-- An accepted chain holds one to `chainMax` certificates, and
 `chainCountMax` at most, of at most `derLen` bytes together, and each

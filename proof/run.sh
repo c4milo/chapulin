@@ -1674,6 +1674,10 @@ launch fast full hello_build_suite 400 "fill_nondet.0:321,main.0:9,main.1:4,writ
 # on 2026-10-31 on an ubuntu-24.04 runner (PROVE_ONLY=<name>
 # PROVE_NO_CACHE=1 /usr/bin/time -v): pem_files 900 properties, 341 s,
 # 3.7 GB peak; pem_files_host 900 properties, 339 s, 3.6 GB peak.
+# With the key call's leaf NULL or a room (docs/decisions.md 275),
+# measured on 2026-12-04 on an x86-64 Linux container at a load average
+# near 1, peak from getrusage of the children: pem_files 1128 properties,
+# 281 s, 2.56 GB peak; pem_files_host 1128 properties, 335 s, 2.55 GB.
 #
 # x509ca proves the provisioning walk over any input, with the DER
 # primitives stubbed to the contracts x509der proves. Measured 7 s /
@@ -1708,6 +1712,9 @@ launch fast:4 full pem_files_host 152 "ch_chain_from_pem_tcp_blocking.4:6,ch_anc
 # 1.6 GB. At a symbolic field length it gave no verdict in 25 minutes.
 # pem_files_rsa and pem_files_rsa_host prove the call over its stubs:
 # 940 properties, 34 s, 0.23 GB, and 944 properties, 170 s, 0.48 GB.
+# With a NULL leaf too (docs/decisions.md 275), on 2026-12-04 on an
+# x86-64 Linux container at a load average near 0.5: 945 properties, 5 s,
+# 0.20 GB, and 954 properties, 29 s, 0.45 GB.
 # Their first stubs wrote whole fields and ran the solver out of memory.
 launch fast full x509_pem_rsa 8 "" -DCH_ROLE_SERVER src/buf.c
 launch slow:2 full x509_pem_rsa_integer 9 "x509_pem_integer_to_bytes.2:514,x509_pem_integer_to_bytes.3:514" -DCH_ROLE_SERVER src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c

@@ -7,7 +7,8 @@
 //     one's outer fields read; CH_EINVAL with a count of 0;
 //   - ch_p256_key_from_pem: CH_OK only for a cpu value the object takes.
 //     CH_OK only when the call asked the leaf about the point it returns,
-//     and the leaf answered yes. CH_OK only with the point that
+//     and the leaf answered yes, or the leaf is NULL and the call asked
+//     nothing (docs/decisions.md 275). CH_OK only with the point that
 //     p256_ecdh_keygen_cpu wrote for the scalar, under the multiply answer
 //     that cpu gives. CH_EINVAL with priv and pub zero, on every path.
 //     Each key reader runs only on the DER of its shape's key block, in a
@@ -323,10 +324,12 @@ static void prove_chain(void) {
 }
 
 static void prove_key(void) {
-    uint8_t leaf[16];
-    fill_nondet(leaf, sizeof leaf);
+    uint8_t room[16];
+    fill_nondet(room, sizeof room);
+    // A NULL leaf with leaf_len 0, or a leaf in the room.
+    const uint8_t *leaf = nondet_int() ? room : NULL;
     size_t leaf_len = nondet_size_t();
-    __CPROVER_assume(leaf_len <= sizeof leaf);
+    __CPROVER_assume(leaf == NULL ? leaf_len == 0 : leaf_len <= sizeof room);
     size_t pem_len = nondet_size_t();
     __CPROVER_assume(pem_len <= sizeof pem);
     allowed_labels = (1u << PEM_LABEL_PRIVATE_KEY) | (1u << PEM_LABEL_EC_PRIVATE_KEY) |
@@ -351,8 +354,9 @@ static void prove_key(void) {
     __CPROVER_assert(rc == CH_OK || rc == CH_EINVAL, "key: two codes");
     if (rc == CH_OK) {
         __CPROVER_assert(cpu_taken(cpu), "key: a cpu value the object takes");
-        __CPROVER_assert(keygen_ran && answered && asked_point == pub,
-                         "key: the leaf answered yes for the point returned");
+        __CPROVER_assert(keygen_ran &&
+                             (leaf == NULL ? asked_point == NULL : answered && asked_point == pub),
+                         "key: the leaf answered yes for the point returned, or none was asked");
         for (size_t i = 0; i < 64; i++) {
             __CPROVER_assert(pub[i] == keygen_xy[i], "key: the point is the scalar's");
         }

@@ -486,6 +486,7 @@ Spec.PemFiles.readPkcs8, readSec1 : ByteArray → Option (ByteArray × Option By
                         -- `pemkeyder <pkcs8|sec1> <hex>`.
 Spec.PemFiles.chainFromPem?, anchorsFromPem? : (derLen max : Nat) → ByteArray → ...
 Spec.PemFiles.keyFromPem? : ByteArray → ByteArray → Option (ByteArray × ByteArray)
+Spec.PemFiles.keyAlone? : ByteArray → Option (ByteArray × ByteArray)
                         -- the three calls pem_files.h declares, over the readers
                         -- above and Spec.P256.pubKey? for the key's point. A
                         -- chain and a bundle take the caller's DER room and
@@ -496,7 +497,8 @@ Spec.PemFiles.keyFromPem? : ByteArray → ByteArray → Option (ByteArray × Byt
                         -- `pemchain <derLen> <chainMax> <hex>`, `pemanchors
                         -- <derLen> <anchorMax> <hex>` → `ok <name>
                         -- <spki>,<name> <spki>...`, `pemkey <hex> <leaf
-                        -- hex>`.
+                        -- hex>`. keyAlone? is the key call with a NULL leaf
+                        -- (docs/decisions.md 275): `pemkey <hex> null`.
 Spec.X509Ca.caKey?    : Alg → (derMax : Nat) → ByteArray → Option ByteArray
                         -- provisioning: one PEM certificate to the SPKI key
                         -- bytes ch_cfg.server_pubkey takes. Composes
@@ -1312,6 +1314,12 @@ Spec.PemFiles.keyFromPem?_sound
                              an accepted key's point is pubKey? of its scalar, so
                              -- the scalar is in 1 to n - 1, and the leaf's
                              -- SubjectPublicKeyInfo is P-256's with that point
+Spec.PemFiles.keyAlone?_sound
+                             a key read with no leaf has the point pubKey? of its
+                             -- scalar, so the scalar is in 1 to n - 1
+Spec.PemFiles.keyFromPem?_alone
+                             a key that a leaf accepts reads with no leaf too,
+                             -- to the same scalar and point
 Spec.PemFiles.chainFromPem?_bounds
                              an accepted chain holds 1 to chainMax certificates,
                              -- and 255 at most, of at most derLen bytes together,

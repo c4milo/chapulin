@@ -9,8 +9,10 @@
 // form must give the same sk and pk. The expandedKey form, a file whose
 // expanded key differs from its seed's by one byte, a leaf of another
 // key, a P-256 key file, a cpu value the object refuses and a file one
-// byte over the text cap are each refused with sk and pk zeroed. The text
-// cap has its exact pair. A signature under the expanded key verifies
+// byte over the text cap are each refused with sk and pk zeroed. With no
+// leaf both forms read alone, and the changed file and 0 bytes of a leaf
+// are refused still (docs/decisions.md 275). The text cap has its exact
+// pair. A signature under the expanded key verifies
 // under the leaf's key. Then the stack below each call holds no 8 bytes of
 // the seed or of K, and no two coefficients of NTT(s1[0]), which key
 // generation holds, or of NTT(t0[7]), which a round of signing holds
@@ -119,6 +121,23 @@ static void test_forms(void) {
           key_zeroed());
 }
 
+// A NULL leaf reads the key alone (docs/decisions.md 275): both forms
+// expand to the key they expand to with the leaf. A both form whose
+// expanded key is not the seed's is refused still, and so are 0 bytes of
+// a leaf.
+static void test_alone(void) {
+    CHECK(key_of(0, pem_fixture_mldsa_both, sizeof pem_fixture_mldsa_both, NULL, 0) == CH_OK &&
+          memcmp(sk, first_sk, sizeof sk) == 0 && memcmp(pk, first_pk, sizeof pk) == 0);
+    CHECK(key_of(0, pem_fixture_mldsa_seed, sizeof pem_fixture_mldsa_seed, NULL, 0) == CH_OK &&
+          memcmp(sk, first_sk, sizeof sk) == 0 && memcmp(pk, first_pk, sizeof pk) == 0);
+    memcpy(file, pem_fixture_mldsa_both, sizeof pem_fixture_mldsa_both);
+    file[3000] = file[3000] == 'A' ? 'B' : 'A';
+    CHECK(key_of(0, file, sizeof pem_fixture_mldsa_both, NULL, 0) == CH_EINVAL && key_zeroed());
+    CHECK(key_of(0, pem_fixture_mldsa_both, sizeof pem_fixture_mldsa_both, pem_fixture_mldsa_leaf,
+                 0) == CH_EINVAL &&
+          key_zeroed());
+}
+
 // Text around the block reads, as RFC 7468 section 2 lets it, and no cap
 // bounds it (pem_blocks.h). A second block refuses the file.
 static void test_text(void) {
@@ -220,6 +239,7 @@ static void test_wipes(void) {
 
 int main(void) {
     test_forms();
+    test_alone();
     test_text();
     test_signs();
     test_wipes();

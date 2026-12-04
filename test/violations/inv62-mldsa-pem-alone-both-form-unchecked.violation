@@ -1,0 +1,12 @@
+invariant: INV-62
+file: src/pem_files.c
+catches: pem_files_mldsa_test
+reason: ch_mldsa_key_from_pem stops comparing the both form's expanded key
+  with the seed's when no leaf is given, so a file whose two halves
+  disagree reads. test_alone changes one byte of the expanded key and
+  requires CH_EINVAL with no leaf.
+
+--- old
+             (expanded == NULL || ct_memeq(expanded, sk, MLDSA87_SK_LEN) == 1) &&
+--- new
+             (leaf == NULL || expanded == NULL || ct_memeq(expanded, sk, MLDSA87_SK_LEN) == 1) &&

@@ -2,6 +2,7 @@
 //  - the r2 leaf's key from the files openssl wrote;
 //  - every optional field of both forms;
 //  - the keys and leaves the call refuses;
+//  - a key read with no leaf;
 //  - the scalar's range at both ends, and no cap on the text;
 //  - what the call leaves on the stack.
 // Included by test/pem_files_test.c alone,
@@ -109,7 +110,8 @@ static void test_key_refusals(void) {
     size_t good_len = sizeof pem_fixture_key_sec1;
     CHECK(key_of(good, good_len, r2.cert[1], r2.len[1]) == CH_EINVAL && key_zeroed());
     CHECK(key_of(good, good_len, webpki_corpus_server_pub, 64) == CH_EINVAL && key_zeroed());
-    CHECK(key_of(good, good_len, NULL, 0) == CH_EINVAL && key_zeroed());
+    // A leaf that is not NULL is a certificate, so 0 bytes of one are not.
+    CHECK(key_of(good, good_len, r2.cert[0], 0) == CH_EINVAL && key_zeroed());
 
     static const uint8_t gx_gy[64] = {
         0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47, 0xf8, 0xbc, 0xe6, 0xe5, 0x63,
@@ -121,6 +123,29 @@ static void test_key_refusals(void) {
     size_t n = pfd_ec_private_key(der, sizeof der, webpki_corpus_server_priv, gx_gy, pfd_key_full);
     size_t len = key_armor("EC PRIVATE KEY", der, n);
     CHECK(key_of(key_file, len, r2.cert[0], r2.len[0]) == CH_EINVAL && key_zeroed());
+}
+
+// A NULL leaf reads the key alone (docs/decisions.md 275). Both files
+// decode to the corpus key, and the call still refuses a password,
+// another curve, and a publicKey field that names another point.
+static void test_key_alone(void) {
+    CHECK(key_of(pem_fixture_key_pkcs8, sizeof pem_fixture_key_pkcs8, NULL, 0) == CH_OK &&
+          key_is_r2());
+    CHECK(key_of(pem_fixture_key_sec1, sizeof pem_fixture_key_sec1, NULL, 0) == CH_OK &&
+          key_is_r2());
+    CHECK(key_of(pem_fixture_key_encrypted, sizeof pem_fixture_key_encrypted, NULL, 0) ==
+              CH_EINVAL &&
+          key_zeroed());
+    CHECK(key_of(pem_fixture_key_p384_sec1, sizeof pem_fixture_key_p384_sec1, NULL, 0) ==
+              CH_EINVAL &&
+          key_zeroed());
+    uint8_t other[64];
+    memcpy(other, webpki_corpus_server_pub, sizeof other);
+    other[sizeof other - 1] ^= 1;
+    uint8_t der[CH_PEM_KEY_DER_MAX];
+    size_t n = pfd_ec_private_key(der, sizeof der, webpki_corpus_server_priv, other, pfd_key_full);
+    size_t len = key_armor("EC PRIVATE KEY", der, n);
+    CHECK(key_of(key_file, len, NULL, 0) == CH_EINVAL && key_zeroed());
 }
 
 // The key grammar. The cases are the PKCS #8 fields the readers refuse,

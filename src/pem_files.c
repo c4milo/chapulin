@@ -169,7 +169,11 @@ static int key_pair(uint32_t cpu, const uint8_t scalar[32], uint8_t priv[32], ui
 }
 
 // Whether leaf is a certificate whose key is P-256's with the point pub.
+// A NULL leaf holds the key to no certificate (pem_files.h).
 static int leaf_holds(const uint8_t *leaf, size_t leaf_len, const uint8_t pub[64]) {
+    if (leaf == NULL) {
+        return 1;
+    }
     const uint8_t *name = NULL;
     const uint8_t *spki = NULL;
     size_t name_len = 0;
@@ -259,8 +263,11 @@ static int read_secrets(const x509_pem_rsa_key *v, size_t n_len, uint8_t *d, con
 }
 
 // Whether leaf is a certificate whose key is RSA's with the modulus n and
-// the exponent 65537.
+// the exponent 65537. A NULL leaf holds the key to no certificate.
 static int leaf_holds_rsa(const uint8_t *leaf, size_t leaf_len, const ch_rsa_priv *key) {
+    if (leaf == NULL) {
+        return 1;
+    }
     const uint8_t *name = NULL;
     const uint8_t *spki = NULL;
     size_t name_len = 0;
@@ -271,7 +278,8 @@ static int leaf_holds_rsa(const uint8_t *leaf, size_t leaf_len, const ch_rsa_pri
 
 // The key test of the signer that the answer widemul picks, then one
 // signature with that signer, verified under the modulus, which
-// leaf_holds_rsa has matched to the leaf's.
+// leaf_holds_rsa has matched to the leaf's where the caller gave one.
+// So the private exponent is the modulus's, with a leaf or without one.
 static int signs(uint32_t cpu, uint8_t widemul, const ch_rsa_priv *key) {
     if (!widemul_rsa_pss_sign_key_ok(widemul, key)) {
         return 0;
@@ -349,8 +357,12 @@ static int expand_seed(uint32_t cpu, uint8_t sk[4896], uint8_t pk[2592],
 #endif
 }
 
-// Whether leaf is a certificate whose key is ML-DSA-87's key pk.
+// Whether leaf is a certificate whose key is ML-DSA-87's key pk. A NULL
+// leaf holds the key to no certificate.
 static int leaf_holds_mldsa(const uint8_t *leaf, size_t leaf_len, const uint8_t pk[2592]) {
+    if (leaf == NULL) {
+        return 1;
+    }
     const uint8_t *name = NULL;
     const uint8_t *spki = NULL;
     size_t name_len = 0;

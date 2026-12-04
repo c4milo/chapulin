@@ -1999,6 +1999,11 @@ signs once with the ladder and verifies the signature under the modulus. Under
 signer. So a wrong private integer is refused when the key loads, not when a
 session first signs.
 
+Each key call takes a NULL leaf too, with a `leaf_len` of 0. Then it reads the
+key alone and holds it to no certificate (decision 275). Every other check
+stays. A server that loads a key this way calls again with the leaf before a
+session takes the key.
+
 No call does I/O. The caller reads each file into its own buffer, and each
 call writes into rooms that the caller gives. No session calls one.
 

@@ -1,0 +1,25 @@
+invariant: INV-62
+file: src/pem_files.c
+catches: pem_files_mldsa_test
+reason: ch_mldsa_key_from_pem asks a NULL leaf for its key, so an
+  ML-DSA-87 key read with no certificate is refused (docs/decisions.md
+  275). test_alone expands both forms with no leaf and requires the key
+  they give with the leaf.
+
+--- old
+    if (leaf == NULL) {
+        return 1;
+    }
+    const uint8_t *name = NULL;
+    const uint8_t *spki = NULL;
+    size_t name_len = 0;
+    size_t spki_len = 0;
+    return x509_pem_read_subject_key(leaf, leaf_len, &name, &name_len, &spki, &spki_len) &&
+           x509_pem_spki_is_mldsa87(spki, spki_len, pk);
+--- new
+    const uint8_t *name = NULL;
+    const uint8_t *spki = NULL;
+    size_t name_len = 0;
+    size_t spki_len = 0;
+    return x509_pem_read_subject_key(leaf, leaf_len, &name, &name_len, &spki, &spki_len) &&
+           x509_pem_spki_is_mldsa87(spki, spki_len, pk);
