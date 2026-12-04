@@ -17,6 +17,11 @@ import sys
 CITATION = re.compile(r"(?<![0-9a-fx])\b([0-9a-f]{7})\b")
 LETTER = re.compile(r"[a-f]")
 
+# Words of this tree's vocabulary that are seven hex characters with a
+# letter, so the pattern above reads them as citations. A body names
+# ed25519-dalek and the Ed25519 mutants in lowercase, and 0157f602 does.
+NOT_COMMITS = {"ed25519"}
+
 
 def commits():
     """Yields (full hash, abbreviated hash, body), newest first."""
@@ -37,7 +42,8 @@ def citations(body):
     for line in body.splitlines():
         if line.startswith("Claude-Session:"):
             continue
-        cited.update(h for h in CITATION.findall(line) if LETTER.search(h))
+        cited.update(h for h in CITATION.findall(line)
+                     if LETTER.search(h) and h not in NOT_COMMITS)
     return sorted(cited)
 
 
