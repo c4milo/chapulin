@@ -144,15 +144,17 @@ static __attribute__((noinline)) void residue_entry_xor(void) {
 // Leaves the key side by side in its own frame, as a body with no wipe
 // after it may: 64 bytes into an array of 256, so the key lies deeper than
 // the few bytes at the top of the snapshot's frame that its saved
-// registers take.
-static volatile uint8_t residue_sink;
-
+// registers take. stack_residue_fill clears the array first, in a source
+// of its own, which takes the array's address, so the compiler keeps the
+// array whole in memory: without it, clang 23 for x86-64-v3 stored each
+// byte of the key to a slot of its own, and no 32 bytes side by side held
+// the key.
 static __attribute__((noinline)) void residue_plant(void) {
     volatile uint8_t frame[256];
+    stack_residue_fill(frame, sizeof frame, 0);
     for (size_t i = 0; i < CHACHA20_KEY; i++) {
         frame[64 + i] = residue_key[i];
     }
-    residue_sink = frame[64];
 }
 
 // Calls residue_plant one frame down, so its frame lies under this one's,

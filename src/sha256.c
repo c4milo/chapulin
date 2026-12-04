@@ -84,12 +84,14 @@ void sha256_init(sha256 *s) {
 // sha256_wipe_frame_call, in chacha20.c's form (docs/decisions.md 229). The frames of the body
 // and of every call it made lay right under the entry's frame. sha256_wipe_frame's array lies in
 // the same place, and the call writes zero over it. SHA256_BELOW_LEN has to cover the deepest of
-// those frames under every compiler: bin/sha256_wipe_test measures it and requires it inside the
-// length, and lint-stack holds every frame of this file under the length and 512 bytes more. The
+// those frames under every compiler and for every instruction set a program builds for: gcc 15
+// for x86-64-v4 writes up to 640 bytes deep (docs/decisions.md 272). bin/sha256_wipe_test measures
+// it and requires it inside the length, check-march builds that test again for each instruction
+// set level, and lint-stack holds every frame of this file under the length and 512 bytes more. The
 // names carry the file's prefix, because test/hash_runtime_count.c compiles this file and
 // sha512.c into one unit. What no wipe clears: a register, which holds what the last instruction
 // left in it until another writes it.
-#define SHA256_BELOW_LEN 512
+#define SHA256_BELOW_LEN 768
 
 // The frame of this function is the array. ct_wipe is compiled apart from it and takes the
 // array's address, so the compiler keeps the array in memory and cannot delete the call.

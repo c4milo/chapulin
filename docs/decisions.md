@@ -22838,3 +22838,87 @@ does nothing more.
       copy lists the same serial numbers, so it changes no verdict.
     - **OpenSSL's answer on a failure.** A program that kept its stack would free each entry a
       second time.
+
+272. **sha256.c wipes 768 bytes below its bodies, and check-march builds the tests that measure
+    the stack for each instruction set level.** The first CI run on main after decision 268
+    failed the check job: its gcc on Ubuntu 26.04 built `sha256_final_body` 520 bytes deep, and
+    `SHA256_BELOW_LEN` was 512. Bootlin's gcc 15.3 gives the same 392 and 520 bytes for
+    `-march=x86-64-v3`, so that image's gcc builds for that level. Every job builds for its
+    baseline, so no job had built the tests for a level beyond it. Camilo asked on 2026-12-04
+    what to do next.
+
+    - **Depth.** `bin/sha256_wipe_test` measured `sha256_update_body` and then
+      `sha256_final_body`, at `-O2` with the flags that Ubuntu's gcc turns on by itself:
+      `-fstack-protector-strong`, `-fstack-clash-protection`, `-fcf-protection` and PIE. Each
+      cell is the most of 200 runs. For x86-64-v3 and x86-64-v4, gcc aligns `compress` and
+      `sha256_final_body` to 32 or 64 bytes with `andq`, so the depth changes with the place
+      where ASLR puts the caller's frame. gcc 15.3 for x86-64-v4 writes 592 to 640 bytes.
+
+      | Compiler | x86-64 | x86-64-v3 | x86-64-v4 |
+      | --- | --- | --- | --- |
+      | gcc 13.3 | 384, 464 | 376, 456 | 368, 448 |
+      | Bootlin gcc 15.3 | 368, 448 | 392, 520 | 464, 640 |
+      | Bootlin gcc 16.2 | 400, 464 | 400, 464 | 396, 460 |
+      | clang 23 | 364, 428 | 348, 412 | 348, 412 |
+
+      At `-O3`, gcc 15.3 writes at most 624 bytes for x86-64-v4, and gcc 13.3 writes 512 for
+      x86-64 and 584 for x86-64-v3. Bootlin gcc 15.3 and 16.2 for arm64 write at most 408
+      bytes for `armv8.2-a` with SHA-3 and for `armv9-a`, under QEMU. clang 23's first column
+      leaves out the runs of the probe below.
+    - **What changed.**
+      - `SHA256_BELOW_LEN` is 768, the least multiple of 256 above 640. It covers every
+        depth at `-O3` too. lint-stack holds each frame of `sha256.c` under 1,280 bytes.
+        `inv17-sha256-wipe-below-too-short` now edits 768.
+      - lint-wide-multiply's ceilings for `sha256.c@host` go from 28 to 13 conditional branches
+        on arm64 and from 35 to 16 on x86-64. Before decision 268, `sha256_update`,
+        `sha256_final` and `sha256_of` each held an inlined copy of the update's tests and the
+        compression function's loops. The lint asked for the lower ceilings from that commit on.
+      - `test/march-check.sh`, which `make check` runs as check-march, builds six tests again
+        for each level beyond the baseline and runs each where the CPU has the level. They are
+        `bin/chacha20_wipe_test`, `bin/sha256_wipe_test`, `bin/sha3_equiv_test`,
+        `bin/residue_diff_test`, `bin/residue_diff_host` and `bin/sha2_equiv_test`. The
+        levels are x86-64-v3 and x86-64-v4 on x86-64, and `armv8.2-a+crypto+sha3` and
+        `armv9-a` on arm64. `make print-march-lists` gives the flags and sources of each. The
+        arm64 job runs the step after suite-check. The builds of both levels run at once: 24 s
+        of wall time and 38 s of CPU on four cores of a Xeon at 2.30 GHz.
+      - `bin/chacha20_wipe_test`'s control, which leaves the key in its frame, clears its
+        array through `stack_residue_fill` first. clang 23 for x86-64-v3 stored each byte of
+        the key to a slot of its own, since no address of the array left the function. The
+        search then found no key, and the test failed its own control.
+    - **Cost.** On a Xeon at 2.30 GHz under gcc 13.3 at `-O2`, best of 15 runs, three times
+      each in turn: `hmac_sha256` with a 32-byte key over 48 bytes took 1,060 to 1,100 ns at
+      768, against 1,078 to 1,094 ns at 512. A hash of 96 bytes in two updates took 587 to
+      591 ns, against 589 to 604 ns. Each moved less than the noise.
+    - **Stack.** `bench/sram.sh` ran on Linux, with `bench/stack.py` under clang 23 for arm64
+      Mach-O, on the tree before and after. In the raw-rsa, ca-rsa and ca-ecdsa builds,
+      `ch_read` rose from 1,920 to 2,176 bytes and `ch_write` from 1,648 to 1,904. Their
+      deepest chains end in `sha256_wipe_frame` below `hmac_sha256` and `sha256_of`. No other
+      figure moved. As for decision 268, `docs/performance.md`'s table and
+      `bench/results-sram.csv` keep their figures until `bench/sram.sh` runs on the Mac that
+      wrote them.
+    - **Mutations.**
+      - `SHA256_BELOW_LEN` at 512: check-march under Bootlin gcc 15.3 fails three binaries at
+        x86-64-v3 and three at x86-64-v4. CAUGHT. Under gcc 13.3 the frames stay within 512
+        bytes, and it passes.
+      - `residue_plant` without `stack_residue_fill`: check-march under clang 23 fails
+        `bin/chacha20_wipe_test` at both levels. CAUGHT.
+    - **What check-march cannot see.** A level that a CI runner's CPU lacks: the job prints
+      SKIP. A compiler that no job runs, such as Bootlin gcc 15.3, whose frames are the deepest.
+      An optimization level other than `-O2`.
+    - **A probe that writes a register.** clang 23 with `-fstack-clash-protection` allocates a
+      frame of 4 KiB with `movq $0, (%rsp)` and then `push %rax`. So the copy's frame holds
+      what the last call left in rax. `bin/sha256_wipe_test` built so failed 50 of 2,000 runs,
+      4,089 to 4,095 bytes deep: in the run with no call, rax held a stack address, and ASLR
+      gave it a byte equal to the paint. The run with no call finds a write that has one place
+      and one value, and not this one (decision 269 as amended). Neither CI nor Ubuntu's clang
+      turns that flag on.
+
+    The alternatives refused:
+
+    - A length of 1,024 bytes, as `sha512.c` takes. It covers 384 bytes past the deepest body
+      where 768 covers 128, and it adds 256 bytes more to each stack peak that runs through
+      SHA-256.
+    - One length for a host object and one for a device object. A device object builds for
+      x86-64 too, at any level its builder picks.
+    - Build the tests with `-march=native`. A hosted runner's CPU changes between runs, so a
+      level would come and go, and a failure could not be run again.

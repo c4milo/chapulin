@@ -202,6 +202,12 @@ jobs:
       # under CH_CPU_SVE2 run chacha20_sve2.c's copy or fail, and never
       # skip (docs/decisions.md 242).
       - run: CH_REQUIRE_SVE2=1 make suite-check
+      # The tests that measure the stack a call leaves, built again for
+      # armv8.2-a with the SHA-3 instructions and for armv9-a, which holds
+      # SVE2, and run on this Neoverse N2 (test/march-check.sh,
+      # docs/decisions.md 272). The check job runs the x86-64 levels in
+      # make check.
+      - run: make check-march
       # sha3_hw.c holds Keccak on the SHA-3 instructions under clang alone
       # (docs/decisions.md 99), so suite-check above, under gcc, ran none of
       # it. The pinned clang builds the two equivalence tests, and the step
