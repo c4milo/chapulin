@@ -34,10 +34,12 @@
 //
 // Included by test/diff_test.c after diff_driver.h (single translation
 // unit). spec/lean/Main.lean serves the op:
-//   webpki_chain <packed clock> <hostname> <anchors> <pins> <list>
+//   webpki_chain <packed clock> <hostname> <anchors> <pins> <list> <refused>
 // where <anchors> is "-" or anchors joined by commas, each "name.spki" in
-// hex or "name.spki.certificate" for one that carries its certificate, and
-// <pins> is "-" or hex pins joined by commas.
+// hex or "name.spki.certificate" for one that carries its certificate,
+// <pins> is "-" or hex pins joined by commas, and <refused> is "-" or the
+// certificates of the list and the anchors whose values webpki_values_ok
+// refuses, in hex joined by commas (docs/decisions.md 265).
 #ifndef CH_DIFF_WEBPKI_CHAIN_H
 #define CH_DIFF_WEBPKI_CHAIN_H
 
@@ -67,8 +69,14 @@
 #define DIFF_CHAIN_ANCHOR_HEX                                                                      \
     ((size_t)2 * DIFF_CHAIN_ANCHORS * (256 + 2 * CH_WEBPKI_KEY_MAX + 32 + CH_WEBPKI_CERT_MAX))
 #define DIFF_CHAIN_PIN_HEX ((size_t)CH_SPKI_PIN_MAX * (2 * SHA256_LEN + 1))
+// The certificates whose values the C refuses: each entry of the list and
+// each anchor's certificate, in hex, with a comma after each.
+#define DIFF_CHAIN_REFUSED_HEX                                                                     \
+    ((size_t)2 * DIFF_CHAIN_LIST_MAX + (size_t)DIFF_CHAIN_ANCHORS * (2 * CH_WEBPKI_CERT_MAX + 1) + \
+     2)
 #define DIFF_CHAIN_LINE_MAX                                                                        \
-    ((size_t)2 * DIFF_CHAIN_LIST_MAX + DIFF_CHAIN_ANCHOR_HEX + DIFF_CHAIN_PIN_HEX + 1024)
+    ((size_t)2 * DIFF_CHAIN_LIST_MAX + DIFF_CHAIN_ANCHOR_HEX + DIFF_CHAIN_PIN_HEX +                \
+     DIFF_CHAIN_REFUSED_HEX + 1024)
 #define DIFF_CHAIN_REPLY_MAX ((size_t)2 * CH_WEBPKI_KEY_MAX + 64)
 // Single bytes of a list changed, one drawn from each stride.
 #define DIFF_CHAIN_BYTES 24
@@ -207,6 +215,7 @@ static size_t diff_chain_pins_hex(char *out, const diff_chain_case *c) {
     return at;
 }
 
+#include "diff_webpki_chain_refused.h"
 #include "diff_webpki_client_chain.h"
 
 static void diff_chain_compare(const diff_chain_case *c) {
@@ -223,7 +232,9 @@ static void diff_chain_compare(const diff_chain_case *c) {
     cmd[at++] = ' ';
     at += (int)diff_chain_pins_hex(cmd + at, c);
     cmd[at++] = ' ';
-    (void)hex_encode(cmd + at, c->list, c->list_len);
+    at += (int)hex_encode(cmd + at, c->list, c->list_len);
+    cmd[at++] = ' ';
+    (void)diff_chain_refused_hex(cmd + at, c);
     diff_chain_c_reply(c, want, sizeof want);
     diff_chain_rows++;
     diff_chain_accepted += want[0] == 'o';

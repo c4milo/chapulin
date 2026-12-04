@@ -1,11 +1,11 @@
 // The checks of ch_x509_extension_value_check (docs/decisions.md 264)
 // for the two extensions of policies: certificatePolicies, with its
 // qualifiers, and policyMappings. Contract in x509_extension_check.h. A
-// certificate file (INV-5), as x509_extension_check.c is. Outside an
-// X509_FIELDS build it holds nothing.
+// certificate file (INV-5), as x509_extension_check.c is. Outside a
+// TRUST=webpki build it holds nothing.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "x509_extension_check.h"
 #include "x509_fields_read.h"
@@ -218,4 +218,4 @@ int x509_extension_policy_mappings_ok(const ch_x509_range *value) {
     return x509_extension_end(&list);
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

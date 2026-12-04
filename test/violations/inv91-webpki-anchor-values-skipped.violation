@@ -1,0 +1,12 @@
+invariant: INV-91
+file: src/webpki.c
+catches: webpki_chain_test
+reason: An anchor that carries its certificate admits a path with no values check of it, so the
+  walk takes anchor_bad_inhibit_any_policy, whose inhibitAnyPolicy is -1.
+
+--- old
+    if (!webpki_values_ok(anchor->certificate, anchor->certificate_len)) {
+        *alert = ALERT_BAD_CERTIFICATE;
+        return CH_EPROTO;
+    }
+--- new

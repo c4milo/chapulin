@@ -1,0 +1,11 @@
+invariant: INV-91
+file: src/webpki_values.c
+catches: webpki_chain_test
+reason: The values check compares the two signature fields, which decision 263 leaves out of the
+  parse of an anchor's certificate, so an anchor whose outer signatureAlgorithm differs from
+  its TBS field refuses the path.
+
+--- old
+    if (x509_fields_read_uncompared(cert, cert_len, &fields) != CH_OK) {
+--- new
+    if (x509_fields_read(cert, cert_len, &fields) != CH_OK) {

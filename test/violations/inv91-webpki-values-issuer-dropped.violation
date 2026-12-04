@@ -1,0 +1,10 @@
+invariant: INV-91
+file: src/webpki_values.c
+catches: x509_fields_test
+reason: The values check reads no attribute value of the issuer, so a walk takes a path whose
+  issuer Name holds a value X.690 refuses (RFC 5280 section 4.1.2.4).
+
+--- old
+    if (!x509_extension_name(&fields.issuer) || !x509_extension_name(&fields.subject)) {
+--- new
+    if (!x509_extension_name(&fields.subject)) {

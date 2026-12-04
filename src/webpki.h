@@ -178,6 +178,9 @@ typedef struct {
 //   under it exceed (RFC 5280 §6.1.4 (l): a self-issued one does not
 //   count), an issuer whose subject is not this certificate's
 //   issuer                                    -> ALERT_UNSUPPORTED_CERTIFICATE, CH_EPROTO
+//   a value of a certificate on the path, or of
+//   the anchor's own certificate, that
+//   webpki_values_ok refuses                  -> ALERT_BAD_CERTIFICATE, CH_EPROTO
 //   now_seconds outside a validity            -> ALERT_CERTIFICATE_EXPIRED, CH_EAUTH
 //   no dNSName matches the hostname           -> ALERT_BAD_CERTIFICATE, CH_EAUTH
 //   a signature that fails under its issuer   -> ALERT_BAD_CERTIFICATE, CH_EAUTH
@@ -300,6 +303,19 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
 // webpki_verify_chain. Defined in webpki_cert.c.
 int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                                     uint8_t *alert);
+
+// Whether the cert_len bytes at cert are one Certificate whose values
+// hold to X.690's content rules and to RFC 5280's rules on each
+// extension's value (docs/decisions.md 265). It reads the certificate
+// with x509_fields_read.h's readers, and does not compare its two
+// signature fields, which webpki_parse_certificate compares and the
+// anchor parse does not (docs/decisions.md 263): the fields, each Name's
+// RelativeDistinguishedNames and their values, the subjectPublicKeyInfo,
+// and each Extension, whose value x509_extension_value_ok checks.
+// Returns 1 or 0. The walk calls it on each certificate of a path that
+// reached an anchor, and on the certificate an anchor carries. Defined in
+// webpki_values.c.
+int webpki_values_ok(const uint8_t *cert, size_t cert_len);
 
 // One certificate read only as far as its key: the Certificate SEQUENCE,
 // of at most CH_WEBPKI_LEAF_PIN_CERT_MAX bytes and filling cert, and its

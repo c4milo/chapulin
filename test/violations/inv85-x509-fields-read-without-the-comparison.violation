@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields.c
+catches: x509_fields_test
+reason: ch_x509_fields_read takes a certificate whose outer signatureAlgorithm differs from the
+  TBSCertificate's signature field (RFC 5280 section 4.1.1.2).
+
+--- old
+    return read_fields(der, der_len, fields, 1);
+--- new
+    return read_fields(der, der_len, fields, 0);

@@ -1,12 +1,13 @@
 // The characters of a certificate's strings. Contract in x509_fields.h.
 // This is a certificate file (INV-5), as x509_fields.c is: it reads the
 // content of one string, which a reader of that file gave, one character
-// a call. It returns no verdict about a certificate, and no session
-// calls it. Outside an X509_FIELDS build it holds nothing, and
+// a call. It returns no verdict about a certificate, and a session calls
+// it only through webpki_values.c (docs/decisions.md 265). Outside a
+// TRUST=webpki build it holds nothing, and
 // x509_fields.h's includes keep the unit from being empty.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "buf.h"
 #include "x509_fields_read.h"
@@ -131,4 +132,4 @@ int x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character) {
     return 1;
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

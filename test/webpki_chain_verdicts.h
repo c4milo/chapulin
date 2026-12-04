@@ -52,6 +52,11 @@ static const verdict verdicts[] = {
     {"issuer_repeated_key_identifier",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_bad_key_identifier",           CH_EPROTO, ALERT_BAD_CERTIFICATE        },
     {"anchor_bad_authority_key_identifier", CH_EPROTO, ALERT_BAD_CERTIFICATE        },
+    // a value that X.690 or RFC 5280 section 4.2 refuses, in a field the
+    // walk reads for no other rule (docs/decisions.md 265)
+    {"leaf_bad_value",                      CH_EPROTO, ALERT_BAD_CERTIFICATE        },
+    {"issuer_bad_value",                    CH_EPROTO, ALERT_BAD_CERTIFICATE        },
+    {"anchor_bad_value",                    CH_EPROTO, ALERT_BAD_CERTIFICATE        },
     // the walk's own off-profile facts
     {"path_len_exceeded",                   CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_name_mismatch",                CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},

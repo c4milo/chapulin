@@ -5,10 +5,12 @@
 // Contract in x509_fields.h and x509_extension_check.h. This is a
 // certificate file (INV-5), as x509_fields.c is: it reads bytes that a
 // reader of that file gave, through those readers and x509_der.c's, and
-// no session calls it. Outside an X509_FIELDS build it holds nothing.
+// a session calls it only through webpki_values.c (docs/decisions.md
+// 265). Outside a TRUST=webpki build it holds nothing, and the public
+// call outside an X509_FIELDS build.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "ct.h"
 #include "x509_der.h"
@@ -317,6 +319,8 @@ int x509_extension_value_ok(const uint8_t *id, size_t id_len, const uint8_t *val
     return 1;
 }
 
+#ifdef CH_X509_FIELDS
+
 int ch_x509_extension_value_check(const ch_x509_extension *extension) {
     if (extension == NULL || (extension->id.bytes == NULL && extension->id.len != 0) ||
         (extension->value.bytes == NULL && extension->value.len != 0)) {
@@ -329,3 +333,5 @@ int ch_x509_extension_value_check(const ch_x509_extension *extension) {
 }
 
 #endif // CH_X509_FIELDS
+
+#endif // CH_TRUST_WEBPKI

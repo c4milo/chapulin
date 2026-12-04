@@ -4,10 +4,10 @@
 // a certificate file (INV-5), as x509_fields.c is: it reads DER through
 // x509_der.c's canonical readers, gives the caller values and ranges
 // inside the bytes it passed, and judges no value against a profile.
-// Outside an X509_FIELDS build it holds nothing.
+// Outside a TRUST=webpki build it holds nothing.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include "buf.h"
 #include "x509_der.h"
@@ -275,4 +275,4 @@ int x509_object_next(ch_x509_range *rest, ch_x509_range *oid) {
     return 1;
 }
 
-#endif // CH_X509_FIELDS
+#endif // CH_TRUST_WEBPKI

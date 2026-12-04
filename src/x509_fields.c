@@ -1,12 +1,12 @@
 // Readers of a certificate's fields. Contract in x509_fields.h. This is
 // a certificate file (INV-5): it reads DER through x509_der.c's canonical
 // readers and gives the caller ranges inside the bytes it passed. It
-// returns no verdict about a certificate, and no session calls it.
-// Outside an X509_FIELDS build it holds nothing, and x509_fields.h's
-// includes keep the unit from being empty.
+// returns no verdict about a certificate. A session calls it only through
+// webpki_values.c (docs/decisions.md 265). Outside a TRUST=webpki build it
+// holds nothing, and x509_fields.h's includes keep the unit from being empty.
 #include "x509_fields.h"
 
-#ifdef CH_X509_FIELDS
+#ifdef CH_TRUST_WEBPKI
 
 #include <string.h>
 
@@ -257,8 +257,9 @@ static int same_bytes(const ch_x509_range *a, const ch_x509_range *b) {
 }
 
 // Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm,
-// signatureValue }, which fills the caller's bytes.
-static int read_certificate(const uint8_t *der, size_t der_len, ch_x509_fields *out) {
+// signatureValue }, which fills the caller's bytes. With compare, the outer
+// signatureAlgorithm must equal the TBSCertificate's signature field.
+static int read_certificate(const uint8_t *der, size_t der_len, ch_x509_fields *out, int compare) {
     rbuf r;
     rbuf c;
     rbuf t;
@@ -274,24 +275,34 @@ static int read_certificate(const uint8_t *der, size_t der_len, ch_x509_fields *
         return 0;
     }
     if (!read_algorithm(&c, &outer_algorithm, &out->signature_algorithm,
-                        &out->signature_parameters) ||
-        !same_bytes(&tbs_algorithm, &outer_algorithm)) {
+                        &out->signature_parameters)) {
+        return 0;
+    }
+    if (compare && !same_bytes(&tbs_algorithm, &outer_algorithm)) { // RFC 5280 section 4.1.1.2
         return 0;
     }
     return x509_read_bitstring(&c, &out->signature.bytes, &out->signature.len) && !c.err &&
            rb_left(&c) == 0;
 }
 
-int x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields) {
+static int read_fields(const uint8_t *der, size_t der_len, ch_x509_fields *fields, int compare) {
     if (der == NULL || fields == NULL) {
         return CH_EINVAL;
     }
     ch_x509_fields read;
-    if (!read_certificate(der, der_len, &read)) {
+    if (!read_certificate(der, der_len, &read, compare)) {
         return CH_EPROTO;
     }
     *fields = read;
     return CH_OK;
+}
+
+int x509_fields_read(const uint8_t *der, size_t der_len, ch_x509_fields *fields) {
+    return read_fields(der, der_len, fields, 1);
+}
+
+int x509_fields_read_uncompared(const uint8_t *der, size_t der_len, ch_x509_fields *fields) {
+    return read_fields(der, der_len, fields, 0);
 }
 
 int x509_sequence_open(const ch_x509_range *tlv, ch_x509_range *content) {
@@ -445,6 +456,7 @@ int x509_general_name_next(ch_x509_range *rest, ch_x509_general_name *name) {
     return 1;
 }
 
+#ifdef CH_X509_FIELDS
 // Writes the absolute value of the len bytes of two's complement at
 // content to the len bytes at out. For a value below zero that is the
 // complement of each byte, plus 1 (X.690 section 8.3.3): the loop adds
@@ -484,3 +496,5 @@ int ch_x509_integer_read(const ch_x509_range *content, uint8_t *out, size_t out_
 }
 
 #endif // CH_X509_FIELDS
+
+#endif // CH_TRUST_WEBPKI

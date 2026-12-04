@@ -22237,10 +22237,10 @@ does nothing more.
     - **RFC 3820's two forms.** §3.8 writes pCPathLenConstraint as INTEGER (0..MAX)
       (`rfc3820.txt:754`), and Appendix A as INTEGER (`rfc3820.txt:1953`). The call takes
       §3.8's form, so it refuses a negative value.
-    - **Who calls it.** No session calls it yet. The ruling has two callers, each a change of
-      its own. The walk of `TRUST=webpki` is to call it on each extension of each certificate
-      it reads. The OpenSSL API is to call it in `X509_check_issued`, in its test of a
-      self-signed certificate and on the peer's chain.
+    - **Who calls it.** The ruling has two callers, each a change of its own. The walk of
+      `TRUST=webpki` calls it on each extension of each certificate of a path (entry 265).
+      The OpenSSL API is to call it in `X509_check_issued`, in its test of a self-signed
+      certificate and on the peer's chain.
     - **The checks.** `test/x509_fields_extension_names.h` and
       `test/x509_fields_extension_values.h` hold 160 values built by hand to the verdict of
       their RFC. `bin/x509_fields_test` also cuts each value that the call takes at every byte,
@@ -22264,3 +22264,91 @@ does nothing more.
     - **Every MUST of RFC 5280 §4.2**, with the syntax of each string and the rules on what
       a CA issues. A caller could then refuse a certificate that RFC 5280 asks it to
       handle, such as one with a long explicitText.
+265. **The walk holds each certificate of a path to X.690 and to RFC 5280's value rules.**
+     The walk of `TRUST=webpki` reads a certificate with `webpki_cert.c`'s own readers. Those
+     readers judge the fields that the profile names. They skip a Name, the value of an
+     extension that the walk does not read, and a non-critical extension, each as one TLV.
+     Camilo ruled on 2026-12-03 that the walk holds every value it passes over to the rules
+     of `x509_fields_content.c`, and that every `TRUST=webpki` caller refuses such a value
+     before Finished. A second ruling that day made entry 264's call the check of each
+     extension's value.
+
+    - **The check.** `webpki_values_ok` in `webpki_values.c` reads one certificate with the
+      readers of `x509_fields_read.h`. It reads the fields, each RelativeDistinguishedName of
+      the issuer's and the subject's Name with the value of each attribute, the
+      subjectPublicKeyInfo and each Extension. `x509_extension_value_ok`, the body of entry
+      264's call, checks the value of each extension. So the check holds each value to the
+      rules that INV-85 and INV-90 state, and to no rule that OpenSSL alone applies.
+    - **The read without the comparison.** `ch_x509_fields_read` compares the outer
+      signatureAlgorithm with the TBSCertificate's signature field. The check reads with
+      `x509_fields_read_uncompared`, which does not. The parse of each entry already compares
+      the two, and entry 263 leaves the comparison out of the parse of an anchor's
+      certificate. With the comparison, the check would refuse an anchor that entry 263
+      admits.
+    - **Where the walk calls it.** At step 7 of docs/webpki.md, when an anchor ends the path,
+      the walk holds each certificate it read, the leaf first, to the check. A refusal ends
+      the walk with bad_certificate and CH_EPROTO. An anchor's own certificate takes the
+      check last among its issuer checks (entry 263). So a refused certificate is that
+      anchor's refusal, and the walk tries the next anchor. The entries after the path stay
+      unread.
+    - **After the other rules.** The check runs only on a path that every other rule
+      admitted. So each refusal of the walk keeps its alert, and the check adds one refusal
+      for a path that would end at an anchor.
+    - **Pins alone.** Pins alone read a leaf only as far as its key (entry 65), and no walk
+      runs. The check does not run there, because it would read the fields that entry 65
+      leaves unread. `webpki_read_spki` reads a raw public key, and it takes the bytes of
+      the four algorithms of the mode alone.
+    - **The readers.** The readers of `x509_fields.h` and the checks of
+      `x509_extension_check.h` move from `X509_FIELDS=on` to every `TRUST=webpki` object.
+      `x509_fields_calls.c` gives the `ch_x509_` calls in an `X509_FIELDS=on` object alone,
+      as before.
+    - **The cost.** Measured on 2026-12-04 on an Intel Xeon at 2.30 GHz with AVX-512 IFMA,
+      over the four captured chains of `test/webpki_corpus.h` that verify. The object is `make lib
+      TRUST=webpki TRANSPORT=tcp-nonblocking RAND=session SUITE=aesgcm` under gcc 14. The
+      timer is a program that is not committed, the best of 5 runs. The check takes 1.5
+      to 1.6 µs a certificate, whose mean is 1,127 bytes:
+      - the fields 251 ns, the two Names 368 ns, the key 68 ns, the list of extensions
+        248 ns and their values 585 ns;
+      - with every bit this CPU has in `ch_cfg.cpu`, the walk takes 36 µs over the RSA-2048
+        chain of s3.amazonaws.com and 44 µs over that of storage.googleapis.com. The check
+        adds 13.5% and 10.8% to them;
+      - it adds 1.2% to the 395 µs over r2.cloudflarestorage.com and 0.5% to the 1,143 µs
+        over acme-v02.api.letsencrypt.org, whose chains verify an ECDSA P-384 signature;
+      - with `CH_CPU_PROBED` alone, it adds 9.1%, 4.9%, 1.1% and 0.5%.
+
+      The fields, the key and the list, 570 ns a certificate, read what the parse of the
+      entry read before. These shares are of the walk alone, and the share of a whole
+      handshake was not measured.
+    - **The checks.** The corpus adds five chains:
+      - a leaf whose certificatePolicies names an OBJECT IDENTIFIER that DER does not write;
+      - a leaf whose subject holds a BMPString of 15 bytes;
+      - an intermediate whose cRLDistributionPoints holds an INTEGER;
+      - an anchor whose own inhibitAnyPolicy is below zero;
+      - the r2 chain with the bad intermediate as an entry that the walk does not read.
+
+      The walk refuses the first four with bad_certificate and accepts the fifth. OpenSSL
+      refuses the subject and the cRLDistributionPoints and accepts the other two, because
+      `openssl verify` reads certificatePolicies and inhibitAnyPolicy only for a policy check
+      that its caller asks for. So it agrees on 39 of the 53 chains, and the two rows join
+      docs/webpki.md's list of rules stricter than OpenSSL. `bin/x509_fields_test` changes
+      one byte of each of its 10 certificates for each refusal of the check. `Spec.Webpki`
+      takes the check as a predicate of a certificate's bytes, `Config.valuesOk`, and
+      `verifyChain_ok` and `verifyClientChain_ok` prove that each certificate of an
+      accepted path passes it. `make diff-webpki` passes the C's answer for each
+      certificate of a case to the spec. The harness webpki_values proves the check over
+      stubs of its five readers, and webpki_chain and webpki_client_chain prove that a
+      walk that answers CH_OK called it once for each entry of the path. INV-91 holds the
+      rules with 10 mutants, and INV-85 holds the read without the comparison with 1. Each
+      of the 120 roots of Ubuntu 24.04's `ca-certificates` bundle passes the check.
+
+    Rejected:
+
+    - **The check as the walk reads each certificate.** The walk would refuse a value
+      before it checks the dates and the signature, and a refusal would change its alert
+      on paths that fail for another reason. The model would then hold the check in each
+      step.
+    - **The check under pins alone too.** It reads the fields after the key, which entry 65
+      leaves unread because pins alone have no anchor, clock or name to judge them against.
+    - **The comparison of the two signature fields in the check.** It would refuse an
+      anchor's certificate that entry 263 admits, and it repeats a comparison that the parse
+      of each entry makes.

@@ -2,12 +2,14 @@
 // of UB over any bytes, and that each keeps what x509_fields.h states.
 // proof/x509_integer_harness.c proves the seventh, ch_x509_integer_read.
 //
-//   - ch_x509_fields_read answers CH_OK or CH_EPROTO over any bytes of up
-//     to CERT_MAX. A refusal leaves *fields as it was. On CH_OK every
-//     range lies inside the caller's bytes, the version is 1, 2 or 3,
-//     each Time is 13 or 15 bytes that end in 'Z', the serial is 1 byte
-//     or more, the signature algorithm is 1 byte or more, and the
-//     certificate's outer SEQUENCE fills the bytes;
+//   - ch_x509_fields_read, and x509_fields_read_uncompared, which skips
+//     one compare of it (docs/decisions.md 265), answer CH_OK or
+//     CH_EPROTO over any bytes of up to CERT_MAX. A refusal leaves
+//     *fields as it was. On CH_OK every range lies inside the caller's
+//     bytes, the version is 1, 2 or 3, each Time is 13 or 15 bytes that
+//     end in 'Z', the serial is 1 byte or more, the signature algorithm
+//     is 1 byte or more, and the certificate's outer SEQUENCE fills the
+//     bytes;
 //   - ch_x509_sequence_open answers CH_OK or CH_EPROTO, and on CH_OK the
 //     content lies inside the TLV, after its first two bytes;
 //   - each of the four calls that take an item off a list answers 1, 0
@@ -33,6 +35,7 @@
 #include <string.h>
 
 #include "x509_fields.h"
+#include "x509_fields_read.h"
 
 #define CERT_MAX 80
 #define LIST_MAX 24
@@ -58,7 +61,8 @@ static void prove_fields(void) {
     ch_x509_fields fields;
     memset(&fields, 0, sizeof fields);
     fields.version = 9;
-    int rc = ch_x509_fields_read(bytes, bytes_len, &fields);
+    int rc = (nondet_u8() & 1U) ? ch_x509_fields_read(bytes, bytes_len, &fields)
+                                : x509_fields_read_uncompared(bytes, bytes_len, &fields);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "fields: the two results");
     if (rc != CH_OK) {
         __CPROVER_assert(fields.version == 9 && fields.tbs.bytes == NULL &&

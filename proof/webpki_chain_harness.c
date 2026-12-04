@@ -14,7 +14,7 @@
 // parses under its issuer arm alone and reads only inside
 // (docs/decisions.md 263).
 //
-// Layered, the webpki_cert pattern. The seven calls the walk makes are
+// Layered, the webpki_cert pattern. The eight calls the walk makes are
 // stubs that assert what the walk passes them and havoc their outputs
 // within exactly what their own harnesses prove:
 //
@@ -32,6 +32,9 @@
 //   - webpki_verify and webpki_match_san (webpki_sigalg, webpki_name):
 //     a nondet verdict over inputs the stub asserts are readable
 //   - webpki_pack_seconds (webpki_time): a packed date in range
+//   - webpki_values_ok (webpki_values): a nondet verdict over a
+//     certificate the stub asserts is readable. On CH_OK the walk called
+//     it once for each entry of the path (docs/decisions.md 265)
 //   - ct_memeq (ct): it may read n bytes of each operand, which the stub
 //     asserts, and answers 0 or 1. For each certificate it reads, the
 //     walk compares two Names once for each anchor, once for the
@@ -267,6 +270,19 @@ int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *sign
     return verified;
 }
 
+// Calls of webpki_values_ok on an entry of the list, which excludes an
+// anchor's certificate.
+static size_t values_entry_calls;
+
+int webpki_values_ok(const uint8_t *cert, size_t cert_len) {
+    __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
+                     "values stub: the certificate is readable");
+    if (!anchor_certificate(cert)) {
+        values_entry_calls++;
+    }
+    return (int)(nondet_u8() & 1);
+}
+
 int webpki_match_san(const uint8_t *san, size_t san_len, const uint8_t *host, size_t host_len) {
 #ifdef CH_PROOF_CLIENT_CHAIN
     __CPROVER_assert(0, "san stub: the walk over a client's chain matches no hostname");
@@ -429,6 +445,8 @@ int main(void) {
     __CPROVER_assert(out.path_entries >= 1 && out.path_entries <= CH_WEBPKI_CHAIN_MAX &&
                          out.path_entries == parse_calls,
                      "walk: path_entries counts the certificates the walk parsed");
+    __CPROVER_assert(values_entry_calls == out.path_entries,
+                     "walk: each certificate of the path took the values check once");
     __CPROVER_assert(out.anchor_index < anchor_count,
                      "walk: anchor_index names a configured anchor");
     __CPROVER_assert(inside(anchors[out.anchor_index].spki, anchors[out.anchor_index].spki_len,

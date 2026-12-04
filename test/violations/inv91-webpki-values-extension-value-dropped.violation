@@ -1,0 +1,15 @@
+invariant: INV-91
+file: src/webpki_values.c
+catches: webpki_chain_test
+reason: The values check frames each Extension and holds no value to its RFC, so the walk takes
+  the paths of leaf_bad_policies, issuer_bad_distribution_points and
+  anchor_bad_inhibit_any_policy.
+
+--- old
+        got = x509_extension_next(&rest, &extension);
+        if (got == 1 && !x509_extension_value_ok(extension.id.bytes, extension.id.len,
+                                                 extension.value.bytes, extension.value.len)) {
+            return 0;
+        }
+--- new
+        got = x509_extension_next(&rest, &extension);

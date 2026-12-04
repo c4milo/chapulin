@@ -1929,8 +1929,11 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # and five unused prototypes at the top of the harness, 4.2, 4.2 and 2.7
 # GB; and an assert of 0 at the CH_OK tail fails that one assert (1 of
 # 1177, 110 s, 4.4 GB). fast:8 stays, whose 12 GB cap is 2.7 times the
-# highest of those peaks.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+# highest of those peaks. Re-measured on 2026-12-04, when the walk began
+# to hold each certificate of a path to webpki_values_ok and the tail to
+# assert one call for each entry (docs/decisions.md 265): 1391
+# properties, 113 s, 1.6 GB, beside another proof and make check.
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,path_values_ok.0:4" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
@@ -1942,8 +1945,10 @@ launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,a
 # 1306 properties in 104 s. An assert of 0 at the CH_OK tail of
 # webpki_client_chain fails that one assert, so the tail is reached. The
 # three lines of webpki_ext proved 1219, 1190 and 1171 properties there,
-# the last in 1799 s.
-launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
+# the last in 1799 s. With the values check (docs/decisions.md 265),
+# measured on 2026-12-04 beside another proof and make check:
+# webpki_client_chain 1449 properties, 141 s, 2.6 GB.
+launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,path_values_ok.0:4,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
 # CH_WEBPKI_SPKI_MAX, so both sides of the entry cap and of the exact fill
@@ -1997,6 +2002,14 @@ launch fast full webpki_pin 5 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33" -DCH
 # 3 to 8: 1269 properties, 46 s, 1.2 GB; an assert of 0 at the CH_OK
 # tail fails that one assert (1 of 1270, 64 s, 3.9 GB).
 launch fast full webpki_leaf_pin 6 "fill_nondet.0:129,ct_memeq.0:33,memcmp.0:33" -DCH_TRUST_WEBPKI src/webpki.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# webpki_values: webpki_values_ok, the values check that the walk holds each
+# certificate of a path to (docs/decisions.md 265), over stubs of the five
+# readers it calls, each to what its own harness proves. Measured on
+# 2026-12-04 with /usr/bin/time -v under this file's flags, on 4 x86-64
+# cores (cbmc 6.11.0, kissat 4.0.4): 138 properties, 3 s, 0.05 GB. An
+# assert of 0 at the tail fails, and so does one that no two extensions
+# pass, so the tail is reached with two extensions taken.
+launch fast full webpki_values 10 "fill_nondet.0:17,extensions_ok.0:10" -DCH_TRUST_WEBPKI src/webpki_values.c
 # peer_chain: the copy of a verified path to the caller's room, its
 # reader and ch_peer_certificate (peer_chain.c, docs/decisions.md 259),
 # over any list of up to 30 bytes, any path_entries, any room of up to 34
@@ -3714,7 +3727,11 @@ launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_C
 # x509_content_strings prove. Measured on 2026-12-03 with /usr/bin/time
 # -v under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, kissat
 # 4.0.4): 1670 properties, 307 s, 0.81 GB. Before the rules it took 188 s
-# and 0.76 GB: each stub's free answer adds paths.
+# and 0.76 GB: each stub's free answer adds paths. Re-measured on
+# 2026-12-04, when the harness began to call x509_fields_read_uncompared
+# in place of ch_x509_fields_read on any path (docs/decisions.md 265):
+# 1670 properties, 511 s and 1.25 GB, beside two other proofs and a
+# differential.
 launch fast full x509_fields 12 "fill_nondet.0:81,ct_memeq.0:81,oid_minimal.0:17" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_calls.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # ch_x509_integer_read, the seventh call of x509_fields.c, over any content
 # of up to 24 bytes and any room for it: its memory accesses, its three
@@ -3791,11 +3808,11 @@ launch fast full x509_extension_unknown 3 "x509_extension_value_ok.0:22,ct_memeq
 # x509_extension_distribution_points 973, 502 s, 2.15 GB. The harness
 # x509_extension_reasons includes the file and reads one ReasonFlags
 # alone: 975 properties, 0.4 s, 0.02 GB.
-launch fast full x509_extension_alternative_names 7 "fill_nondet.0:13,directory_name_ok.0:6,x509_extension_attributes.0:6" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_alternative_names 7 "fill_nondet.0:13,x509_extension_name.0:6,x509_extension_attributes.0:6" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
 launch fast full x509_extension_general_name 7 "fill_nondet.0:13" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
 launch fast full x509_extension_access 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
 launch fast full x509_extension_name_constraints 4 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
-launch fast:3 full x509_extension_distribution_points 5 "fill_nondet.0:13,x509_extension_distribution_points_ok.0:3,directory_name_ok.0:4,x509_extension_attributes.0:4" --object-bits 11 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast:3 full x509_extension_distribution_points 5 "fill_nondet.0:13,x509_extension_distribution_points_ok.0:3,x509_extension_name.0:4,x509_extension_attributes.0:4" --object-bits 11 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
 launch fast full x509_extension_reasons 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
 # x509_extension_policies.c and x509_extension_resources.c, whose
 # harnesses include the file to reach its static functions:

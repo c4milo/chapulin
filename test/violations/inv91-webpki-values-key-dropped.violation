@@ -1,0 +1,12 @@
+invariant: INV-91
+file: src/webpki_values.c
+catches: x509_fields_test
+reason: The values check reads no subjectPublicKeyInfo, so a key whose BIT STRING counts more
+  than 7 unused bits passes (X.690 section 8.6.2.2).
+
+--- old
+    if (x509_public_key_read(&fields.public_key_info, &key) != CH_OK) {
+        return 0;
+    }
+--- new
+    (void)key;

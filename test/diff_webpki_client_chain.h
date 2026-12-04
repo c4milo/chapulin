@@ -17,7 +17,8 @@
 //
 // Included by test/diff_webpki_chain.h above diff_chain_compare, whose
 // case type and helpers it uses. spec/lean/Main.lean serves the op:
-//   webpki_client_chain <packed clock> <anchors> <list>
+//   webpki_client_chain <packed clock> <anchors> <list> <refused>
+// with <refused> as diff_webpki_chain.h's op spells it.
 #ifndef CH_DIFF_WEBPKI_CLIENT_CHAIN_H
 #define CH_DIFF_WEBPKI_CLIENT_CHAIN_H
 
@@ -101,7 +102,9 @@ static void diff_client_chain_compare(const diff_chain_case *c) {
                       (unsigned long long)webpki_pack_seconds(c->now_seconds));
     at += (int)diff_chain_anchors_hex(cmd + at, c);
     cmd[at++] = ' ';
-    (void)hex_encode(cmd + at, c->list, c->list_len);
+    at += (int)hex_encode(cmd + at, c->list, c->list_len);
+    cmd[at++] = ' ';
+    (void)diff_chain_refused_hex(cmd + at, c);
     diff_client_chain_c_reply(c, want, sizeof want);
     diff_client_chain_rows++;
     diff_client_chain_accepted += want[0] == 'o';

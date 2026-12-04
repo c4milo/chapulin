@@ -318,19 +318,23 @@ last `ROLE=server` stub, as the entry said it would.
   signatureAlgorithm, finds the hash it names, and returns the hash of
   the certificate's bytes, the tls-server-end-point value of RFC 5929.
   It leaves the signature, the dates and the names unread, and no
-  session calls it. The fourth is `x509_fields.c`, in a
-  `CH_X509_FIELDS` build alone (docs/decisions.md 259). It gives a
-  caller the ranges of a certificate's fields inside the bytes the
-  caller passed. Four files go with it. `x509_fields_text.c` gives
-  the characters of one of its strings, and `x509_fields_values.c`
+  session calls it. The fourth is `x509_fields.c`, in a `TRUST=webpki`
+  build, whose public calls an `X509_FIELDS=on` build alone gives
+  (docs/decisions.md 259 and 265). It gives a caller the ranges of a
+  certificate's fields inside the bytes the caller passed. Four files go
+  with it. `x509_fields_text.c` gives the characters of one of its
+  strings, and `x509_fields_values.c`
   the values of its extensions. `x509_fields_calls.c` defines the
   `ch_x509_` calls over the three files' bodies, which
   `x509_fields_read.h` names. `x509_fields_content.c` holds each
   value they give to X.690's content rules, and the five
   `x509_extension_*.c` files hold an extension's value to its RFC's
   notation (docs/decisions.md 264, INV-90). These files compare no
-  name, read no date's digits and check no signature, and no session
-  calls them. A raw-pin client compiles none of them: it hashes
+  name, read no date's digits and check no signature. A session calls
+  them only through `webpki_values.c`, which holds each certificate of a
+  path that the `TRUST=webpki` walk accepts to their rules and returns a
+  yes or a no (docs/decisions.md 265, INV-91). A raw-pin client compiles
+  none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
   reads validity dates, `webpki_name.c` matches hostnames against
@@ -352,9 +356,10 @@ last `ROLE=server` stub, as the entry said it would.
   constraint it skipped would issue for every name. `webpki.c` is the
   walk over them: it frames the CertificateEntry list, checks the leaf's
   clock and hostname, and walks issuers until an anchor both names the
-  issuer and verifies the signature. It is the mode's one entry point
-  for a chain the anchors judge, the way `x509_verify_leaf` is the ca
-  mode's. An object with a server role holds a second entry over the
+  issuer and verifies the signature. It then holds each certificate of
+  the path to `webpki_values_ok` (INV-91). It is the mode's one entry
+  point for a chain the anchors judge, the way `x509_verify_leaf` is the
+  ca mode's. An object with a server role holds a second entry over the
   same walk, `webpki_verify_client_chain`, for the chain a client sent
   (docs/decisions.md 257). It reads the leaf under the arm of the leaf a
   client presents, which requires id-kp-clientAuth in place of
@@ -400,7 +405,7 @@ last `ROLE=server` stub, as the entry said it would.
   p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
   x509_end_point.c, x509_fields.c, x509_fields_values.c,
   x509_fields_content.c, the five x509_extension_*.c files, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
-  webpki_sigalg.c, webpki_ext.c and webpki_cert.c. The rule reads a name component
+  webpki_sigalg.c, webpki_ext.c, webpki_cert.c and webpki_values.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
   .semgrep/invariants.c holds that case as an `ok:` line.
@@ -5961,7 +5966,8 @@ last `ROLE=server` stub, as the entry said it would.
   A BOOLEAN, an INTEGER, an ENUMERATED, a NULL, a UTCTime, a
   GeneralizedTime, a UTF8String, a BMPString and a UniversalString each
   take their content rule too. No call returns a verdict
-  about a certificate, and no session calls one (INV-5).
+  about a certificate. A session calls the readers only through
+  `webpki_values.c` (INV-5, INV-91).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
   its own and copies it to the caller's on success. `read_certificate`
@@ -6053,8 +6059,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-character-continuation-byte-not-checked`,
   `inv85-x509-fields-character-unknown-type-read-as-bytes`,
   `inv85-x509-fields-character-refusal-writes-the-character` and
-  `inv85-x509-fields-character-cut-string-taken` each fail
-  `bin/x509_fields_test`.
+  `inv85-x509-fields-character-cut-string-taken` and
+  `inv85-x509-fields-read-without-the-comparison` each fail
+  `bin/x509_fields_test`. The last makes `ch_x509_fields_read` read as
+  `x509_fields_read_uncompared` does, which compares neither signature
+  algorithm field (docs/decisions.md 265).
 - See [decisions: Engineering](decisions.md#engineering), entry 259.
 
 ### INV-86 — a server that asks for a client certificate connects no client it did not check, and reports one only after it proved its key
@@ -6326,8 +6335,9 @@ last `ROLE=server` stub, as the entry said it would.
   extension, and a DistributionPoint holds a name or a cRLIssuer and no
   relative name beside two directoryNames. An extnID that the call does
   not know answers CH_OK. A NULL extension, and a NULL pointer under a
-  length that is not 0, answer CH_EINVAL. The call writes nothing, and no
-  session calls it (INV-5).
+  length that is not 0, answer CH_EINVAL. The call writes nothing. A
+  session calls its body, `x509_extension_value_ok`, only through
+  `webpki_values.c` (INV-5, INV-91).
 - **Mechanism.** `x509_extension_value_ok` finds the extnID in a table of
   21 and calls its check. The checks read through `rbuf` and through the
   readers of `x509_fields.h`, whose rules INV-85 states, and each loop
@@ -6360,6 +6370,48 @@ last `ROLE=server` stub, as the entry said it would.
   needs, which the content rules make true: `x509_extension_readers` and
   `x509_extension_reasons` each fail one of them.
 - See [decisions: Engineering](decisions.md#engineering), entry 264.
+
+### INV-91 — the walk accepts no path whose certificate holds a value that X.690 or RFC 5280's value rules refuse
+
+- **Claim.** In a `TRUST=webpki` object, `webpki_verify_chain` and
+  `webpki_verify_client_chain` return CH_OK only when each certificate of
+  the path they report, the leaf first, passes `webpki_values_ok`. An
+  anchor that carries its certificate ends a path only when that
+  certificate passes it too. A refusal ends the walk with CH_EPROTO and
+  bad_certificate, after every other rule of the walk admitted the path.
+  The entries after the path stay unread (docs/decisions.md 265).
+- **Mechanism.** `webpki_values_ok` reads one certificate through the
+  readers of `x509_fields_read.h`: the fields, the attribute values of
+  both Names, the subjectPublicKeyInfo and each Extension, whose value
+  `x509_extension_value_ok` checks. INV-85 and INV-90 state their rules.
+  It reads the fields with `x509_fields_read_uncompared`, which does not
+  compare the two signature algorithm fields: the parse of a chain entry
+  compares them, and decision 263 leaves the comparison out of the parse
+  of an anchor's certificate. `webpki.c`'s `path_values_ok` calls it on
+  the `read` entries of an accepted path, and `anchor_certificate_admits`
+  calls it last among an anchor's checks.
+- **Check.** *test + differential + proof.* `bin/webpki_chain_test` holds
+  five corpus chains to their verdicts. Four carry one bad value: a
+  leaf's certificatePolicies, a leaf's subject, an intermediate's
+  cRLDistributionPoints and an anchor's inhibitAnyPolicy. The fifth puts
+  the bad intermediate as an entry after the path, and the walk accepts
+  it. `bin/x509_fields_test` changes one byte of each of its certificates
+  for each refusal of `webpki_values_ok`. `Spec.Webpki`'s `verifyChain_ok`
+  and `verifyClientChain_ok` prove that each certificate of an accepted
+  path passes the check, which the model takes as `Config.valuesOk`. The
+  differential passes the C's answer for each certificate of each case.
+  The `webpki_values` harness proves the call's memory accesses and its
+  contract over stubs of its five readers. The `webpki_chain` and
+  `webpki_client_chain` harnesses prove that a walk that returns CH_OK
+  called it once for each entry of the path.
+- **Violation.** A PR skips the check on a certificate of the path or on
+  an anchor's certificate, runs it on an entry after the path, drops one
+  of its readers, or compares the signature fields in it. The 10 files
+  `inv91-webpki-*` hold each, such as
+  `inv91-webpki-path-values-leaf-alone` and
+  `inv91-webpki-values-compared`. Each fails `bin/webpki_chain_test` or
+  `bin/x509_fields_test`.
+- See [decisions: Engineering](decisions.md#engineering), entry 265.
 
 ## Timing
 
