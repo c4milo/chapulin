@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check reads a P-384 key whose first byte names the compressed
+  form as an uncompressed point.
+
+--- old
+    if (point->len != P384_KEY_LEN || point->bytes[0] != POINT_UNCOMPRESSED) {
+--- new
+    if (point->len != P384_KEY_LEN) {

@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes an INTEGER with a padding byte that DER does not
+  write (X.690 section 8.3.2).
+
+--- old
+    if (content == NULL || len == 0 || !x509_value_ok(TAG_INTEGER, content, len)) {
+--- new
+    if (content == NULL || len == 0) {

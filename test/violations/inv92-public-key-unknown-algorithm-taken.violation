@@ -1,0 +1,13 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes a key of an algorithm it does not name.
+
+--- old
+        return key->parameters.len == 0 && key->key.len == ML_DSA_87_KEY_LEN;
+    }
+    return 0;
+--- new
+        return key->parameters.len == 0 && key->key.len == ML_DSA_87_KEY_LEN;
+    }
+    return 1;

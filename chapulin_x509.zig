@@ -96,6 +96,18 @@ pub const PublicKey = if (has_fields) struct {
         try chapulin.from_code(error{Proto}, c.ch_x509_public_key_read(&range_of(public_key_info), &key));
         return .{ .algorithm = slice_of(key.algorithm), .parameters = slice_of(key.parameters), .key = slice_of(key.key) };
     }
+
+    /// ch_x509_public_key_check: whether the key is a key of its algorithm. The call takes
+    /// rsaEncryption, P-256 and P-384, P-521 in a host server object, Ed25519 and ML-DSA-87,
+    /// each to its RFC. error.Proto for any other key.
+    pub fn check(key: PublicKey) error{Proto}!void {
+        const parts: c.ch_x509_public_key = .{
+            .algorithm = range_of(key.algorithm),
+            .parameters = range_of(key.parameters),
+            .key = range_of(key.key),
+        };
+        try chapulin.from_code(error{Proto}, c.ch_x509_public_key_check(&parts));
+    }
 } else @compileError("chapulin.x509.PublicKey needs X509_FIELDS=on");
 
 /// A Name's RelativeDistinguishedNames, one a call (RFC 5280 section 4.1.2.4).

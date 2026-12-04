@@ -1,0 +1,9 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes an RSAPublicKey that holds a third INTEGER.
+
+--- old
+    return rsa_integer_ok(&r) && rsa_integer_ok(&r) && rb_left(&r) == 0 && !r.err;
+--- new
+    return rsa_integer_ok(&r) && rsa_integer_ok(&r) && !r.err;

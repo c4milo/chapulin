@@ -22382,3 +22382,60 @@ does nothing more.
     - **The comparison of the two signature fields in the check.** It would refuse an
       anchor's certificate that entry 263 admits, and it repeats a comparison that the parse
       of each entry makes.
+
+266. **One call holds a certificate's key to its algorithm.** OpenSSL's `X509_check_issued`
+     reads the issuer's key with `X509_get0_pubkey`. A key that does not decode gives no key,
+     and OpenSSL answers `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`: a point off its curve and a curve
+     that OpenSSL does not hold are two such keys. The OpenSSL API (entry 256) may take no
+     issuer that OpenSSL refuses (INV-82). Camilo ruled on 2026-12-04 that the core gives one
+     call of `X509_FIELDS=on` for this. The call holds a key to its algorithm's RFC, takes
+     the algorithms that chapulin computes with, and refuses every other.
+
+    - **The call.** `ch_x509_public_key_check` takes one `ch_x509_public_key`, as
+      `ch_x509_public_key_read` gives it. It answers CH_OK, CH_EINVAL for a NULL key or for a
+      range of a NULL pointer under a length that is not 0, or CH_EPROTO. It writes nothing,
+      and no session calls it.
+    - **The five algorithms.**
+      - rsaEncryption: NULL parameters and a key that is one RSAPublicKey in DER (RFC 3279
+        §2.3.1), whose modulus and exponent are positive (RFC 8017 §3.1).
+      - id-ecPublicKey on secp256r1 or secp384r1: the namedCurve (RFC 5480 §2.1.1) and a
+        point of that curve in the uncompressed form (§2.2), each coordinate below p.
+        `p256_ecdh_point_valid` reads a P-256 point, as it reads a peer's key share, and
+        `p384_wide_point_decode` reads a P-384 point, as it reads a verifier's key.
+      - id-ecPublicKey on secp521r1, in a host server object outside `PROFILE=cnsa2`, which
+        holds `p521_ecdh.c` (entry 261): `p521_ecdh_point_valid` reads the point. Another
+        object holds no P-521 arithmetic and refuses the key.
+      - id-Ed25519: no parameters (RFC 8410 §3) and a key of 32 bytes (RFC 8032 §5.1.5).
+      - id-ml-dsa-87: no parameters (RFC 9881 §2) and a key of 2592 bytes (RFC 9881 §4).
+    - **Stricter than OpenSSL.** The call refuses five kinds of key that OpenSSL decodes:
+      - a key of an algorithm that chapulin does not compute with, such as id-RSASSA-PSS,
+        DSA, Ed448, ML-DSA-44 and ML-DSA-65, or of a curve that it does not hold;
+      - a P-521 key in an object that holds no P-521 arithmetic;
+      - a compressed point, which RFC 5480 §2.2 lets an implementation refuse;
+      - rsaEncryption with no parameters, which RFC 3279 §2.3.1 forbids;
+      - an RSA modulus or exponent of 0 or below, which RFC 8017 §3.1 forbids.
+    - **What the call does not check.** It does not decode an Ed25519 point, and it reads an
+      ML-DSA-87 key's length alone. It judges no RSA modulus's size, and it reads an RSA
+      exponent's sign alone, not RFC 8017 §3.1's range of 3 to n - 1. OpenSSL 3.6.5 took an
+      issuer whose RSA modulus was one byte and whose exponent was 1.
+    - **Who calls it.** The OpenSSL API calls it on the issuer's key in `X509_check_issued`,
+      and in its test of a self-signed certificate.
+    - **The checks.** `bin/x509_fields_test`, a host object of `ROLE=both`, holds each key of
+      its 10 minted certificates to CH_OK, and each of them one byte short to CH_EPROTO. It
+      holds each curve's generator to CH_OK, and refuses the generator off the curve, with a
+      coordinate at p, in the compressed form and one byte longer or shorter. It takes an
+      RSAPublicKey built by hand, and refuses each change of it that the RFCs forbid and each
+      cut of it. It holds Ed25519 and ML-DSA-87 keys at, below and above their length. `bin/x509_fields_test_client`, a client's object, refuses the P-521
+      generator. The harness `x509_public_key_check` proves the call's memory accesses and
+      its answers over stubs of the three curves' checks (`docs/verification.md`). INV-92
+      holds the rules with 16 mutants.
+
+    Rejected:
+
+    - **The layer reads the key itself.** The OpenSSL API reads no peer's bytes beyond
+      chapulin's calls (entry 253). It would need DER and curve arithmetic of its own, which
+      chapulin already holds.
+    - **No key check.** `X509_check_issued` would take an issuer whose key OpenSSL cannot
+      decode, such as a point off its curve. That is a gap in INV-82.
+    - **OpenSSL's decoders.** Taking each algorithm that OpenSSL decodes needs arithmetic
+      for each curve that it holds, which chapulin does not have and would not use.

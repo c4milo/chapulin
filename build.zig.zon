@@ -483,5 +483,6 @@
         "include/chapulin/x509_fields.h",
         "src/x509_pem.c",
         "src/x509_pem.h",
+        "src/x509_public_key_check.c",
     },
 }

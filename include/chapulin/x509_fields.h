@@ -197,6 +197,7 @@ typedef struct {
 #define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
 #define ch_x509_character_next ch_x509_character_next_quic_nonblocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_quic_nonblocking
+#define ch_x509_public_key_check ch_x509_public_key_check_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -213,6 +214,7 @@ typedef struct {
 #define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
 #define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_nonblocking
+#define ch_x509_public_key_check ch_x509_public_key_check_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -229,6 +231,7 @@ typedef struct {
 #define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
 #define ch_x509_character_next ch_x509_character_next_tcp_blocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_blocking
+#define ch_x509_public_key_check ch_x509_public_key_check_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -400,6 +403,29 @@ int CH_MUST_USE ch_x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_
 // know. Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO for any
 // other value.
 int CH_MUST_USE ch_x509_extension_value_check(const ch_x509_extension *extension);
+
+// Whether key, as ch_x509_public_key_read gives it, is a key of its
+// algorithm (docs/decisions.md 266). The call takes five algorithms and
+// refuses every other:
+//  - rsaEncryption, with NULL parameters and a key that is one
+//    RSAPublicKey in DER (RFC 3279 section 2.3.1), whose modulus and
+//    exponent are positive (RFC 8017 section 3.1);
+//  - id-ecPublicKey, with the namedCurve secp256r1 or secp384r1, or in a
+//    host server object outside PROFILE=cnsa2 secp521r1 (RFC 5480 section
+//    2.1.1.1), and a key that is a point of that curve in the
+//    uncompressed form (RFC 5480 section 2.2), each coordinate below p;
+//  - id-Ed25519, with no parameters (RFC 8410 section 3) and a key of 32
+//    bytes;
+//  - id-ml-dsa-87, with no parameters (RFC 9881 section 2) and a key of
+//    2592 bytes (RFC 9881 section 4).
+// The call checks no Ed25519 or ML-DSA-87 key beyond its length, no RSA
+// key's size, and no RSA exponent beyond its sign. It takes no compressed
+// point, which RFC 5480 section 2.2 lets an implementation refuse.
+//
+// Returns CH_OK for such a key. Returns CH_EINVAL for a NULL key, and for
+// a range of a NULL pointer under a length that is not 0. Returns
+// CH_EPROTO for any other key.
+int CH_MUST_USE ch_x509_public_key_check(const ch_x509_public_key *key);
 
 #endif // CH_X509_FIELDS
 

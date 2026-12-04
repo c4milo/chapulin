@@ -3819,6 +3819,14 @@ launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -D
 launch fast full x509_extension_readers 14 "fill_nondet.0:13,ct_memeq.0:13" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 launch fast full x509_extension_table 7 "x509_extension_value_ok.0:22,ct_memeq.0:10,fill_nondet.0:13,main.0:22,key_usage_mask.0:10" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 launch fast full x509_extension_unknown 3 "x509_extension_value_ok.0:22,ct_memeq.0:10,fill_nondet.0:10,is_known.0:22,same_id.0:10" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+# ch_x509_public_key_check (docs/decisions.md 266), with x509_der.c, buf.c
+# and ct.c real, and the content rules and the three curves' checks
+# stubbed. The defines are a host server object's, so the P-521 arm is in
+# the formula. The key's array is 2593 bytes, an ML-DSA-87 key and one,
+# and no loop reads it. Measured on 2026-12-04 with /usr/bin/time -v
+# under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, kissat
+# 4.0.4): 1055 properties, 89 s, 0.79 GB.
+launch fast full x509_public_key_check 3 "ct_memeq.0:11,same.0:10,fill_nondet.0:11" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/x509_public_key_check.c proof/x509_public_key_check_stub.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
 # The five checks of x509_extension_names.c, over the readers' stubs and
 # the stub of an ORAddress: x509_extension_alternative_names 972
 # properties, 161 s, 0.71 GB; x509_extension_general_name 971, 14 s,

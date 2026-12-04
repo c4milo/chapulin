@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes an ML-DSA-87 key longer than the 2592 bytes of RFC
+  9881 section 4.
+
+--- old
+        return key->parameters.len == 0 && key->key.len == ML_DSA_87_KEY_LEN;
+--- new
+        return key->parameters.len == 0 && key->key.len >= ML_DSA_87_KEY_LEN;

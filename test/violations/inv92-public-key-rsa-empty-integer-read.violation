@@ -1,0 +1,12 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: proof/prove-one.sh x509_public_key_check
+reason: rsa_integer_ok reads the sign bit of an INTEGER of no byte.
+  x509_value_ok refuses such an INTEGER, but the read then rests on
+  another file's rule. The proof links the stub of the content rules,
+  which may take it, and fails on the read past the content.
+
+--- old
+    if (content == NULL || len == 0 || !x509_value_ok(TAG_INTEGER, content, len)) {
+--- new
+    if (content == NULL || !x509_value_ok(TAG_INTEGER, content, len)) {

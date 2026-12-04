@@ -9,6 +9,7 @@
 #include <stdnoreturn.h>
 #include <string.h>
 
+#include "cfg.h" // CH_SRV_P521, in a host server build
 #include "ch_assert.h"
 #include "x509_fields.h"
 #include "x509_fields_vectors.h"
@@ -185,6 +186,7 @@ static void vectors_hold(void) {
 #include "x509_fields_extension_values.h"
 #include "x509_fields_integers.h"
 #include "x509_fields_keys.h"
+#include "x509_fields_public_keys.h"
 #include "x509_fields_shapes.h"
 #include "x509_fields_values.h"
 #include "x509_fields_webpki_values.h"
@@ -198,6 +200,7 @@ int main(void) {
     characters_hold();
     values_hold();
     keys_hold();
+    public_keys_hold();
     extension_names_hold();
     extension_values_hold();
     webpki_values_hold();
@@ -207,8 +210,9 @@ int main(void) {
     printf("x509_fields: %zu certificates read as a second reader read them, their keys and "
            "key identifiers too, each cut at every byte, the least certificates, every INTEGER "
            "of one byte and of two, every character of Unicode, every KeyUsage of up to two "
-           "bytes of bits, %zu extensions' values held to their RFCs' notation, and every "
-           "refusal x509_fields.h states\n",
-           COUNT(fields_vectors), COUNT(extension_name_cases) + COUNT(extension_value_cases));
+           "bytes of bits, %zu extensions' values held to their RFCs' notation, keys held to "
+           "their algorithms' RFCs with secp521r1 %s, and every refusal x509_fields.h states\n",
+           COUNT(fields_vectors), COUNT(extension_name_cases) + COUNT(extension_value_cases),
+           PUBLIC_KEYS_P521);
     return 0;
 }

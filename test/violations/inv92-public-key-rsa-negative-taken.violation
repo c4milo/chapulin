@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes a negative modulus or exponent, which RFC 8017
+  section 3.1 makes positive.
+
+--- old
+    return (content[0] & INTEGER_SIGN_BIT) == 0 && !(len == 1 && content[0] == 0);
+--- new
+    return !(len == 1 && content[0] == 0);

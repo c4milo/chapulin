@@ -1,0 +1,9 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes a P-256 key with bytes after its point.
+
+--- old
+        return point->len == P256_POINT_LEN && p256_ecdh_point_valid(0, point->bytes);
+--- new
+        return point->len >= P256_POINT_LEN && p256_ecdh_point_valid(0, point->bytes);

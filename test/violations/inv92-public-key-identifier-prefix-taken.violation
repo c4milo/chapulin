@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes an identifier that starts with a known one and holds
+  more bytes.
+
+--- old
+    return range->len == want_len && ct_memeq_public(range->bytes, want, want_len);
+--- new
+    return range->len >= want_len && ct_memeq_public(range->bytes, want, want_len);

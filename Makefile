@@ -806,7 +806,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
 
 # Test-local headers: prerequisites for every binary that includes them,
 # so a header edit rebuilds the binaries it changes.
-TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_room_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
+TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x509_fields_extension_values.h test/x509_fields_shapes.h test/x509_fields_lists.h test/x509_fields_content.h test/x509_fields_values.h test/x509_fields_keys.h test/x509_fields_public_keys.h test/x509_fields_integers.h test/x509_fields_characters.h test/test_read.h test/test_write.h test/tcp_nonblocking_seal_tests.h test/tcp_nonblocking_parts_tests.h test/tcp_nonblocking_address_tests.h test/tcp_nonblocking_input_end_tests.h test/tcp_nonblocking_seal_room_tests.h test/tcp_nonblocking_exact_fit_tests.h test/tcp_nonblocking_loop_keylog.h test/tcp_nonblocking_loop_send.h test/srv_tcp_nonblocking_extension_tests.h test/srv_tcp_nonblocking_groups_tests.h test/srv_flight_groups_tests.h test/srv_tcp_nonblocking_ccs_tests.h test/srv_quic_alpn_tests.h test/tcp_blocking_ccs_tests.h test/srv_flight_cookie_tests.h test/tcp_nonblocking_buffer_tests.h test/hash_host_cpu.h test/ghash_powers_soft.h test/ghash_equiv_stored.h test/ghash_powers_tests.h test/ct_taint.h test/ct_taint_cases.h test/wycheproof_mlkem.h test/wycheproof_mldsa.h test/session_report_tests.h test/session_ticket_tests.h test/test_ticket.h test/test_clock.h test/pem_fixtures.h test/pem_files_der.h test/pem_files_key_tests.h test/pem_files_chain_tests.h \
          test/pem_files_bundle_tests.h test/pem_files_parameters_tests.h \
          test/diff_pem_files_calls.h test/timing_pem.h test/timing_mldsa.h test/pem_fixtures_mldsa.h \
          test/diff_webpki_chain_anchors.h \
@@ -961,9 +961,11 @@ WEBPKI_VALUES_SRCS := src/x509_fields.c src/x509_fields_text.c src/x509_fields_v
 # the hashes, HMAC and HKDF as public calls, compiles to nothing outside a
 # CH_HASH build (docs/decisions.md 246). WEBPKI_VALUES_SRCS are what
 # webpki_values.c reads a certificate's values with.
+# x509_public_key_check.c, the check of a certificate's key, compiles to
+# nothing outside a CH_X509_FIELDS build (docs/decisions.md 266).
 WEBPKI_CHAIN_SRCS := src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/dnssec.c src/sha1.c \
                      src/jws.c src/jws_sign.c src/base64_codec.c src/scram.c src/pbkdf2.c src/x509_end_point.c src/hash.c \
-                     $(WEBPKI_VALUES_SRCS)
+                     $(WEBPKI_VALUES_SRCS) src/x509_public_key_check.c
 # The constant-time P-256 key exchange: p256_ecdh.c over the arithmetic
 # p256_sign.c computes with too. p256.c is the variable-time verifier and
 # is not among them. Every server role and every TRUST=webpki client
@@ -1887,7 +1889,8 @@ PUBLIC_X509_FIELDS := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_nex
                       ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
                       ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
                       ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
-                      ch_x509_authority_key_identifier_read ch_x509_extension_value_check
+                      ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
+                      ch_x509_public_key_check
 else ifeq ($(X509_FIELDS),off)
 PUBLIC_X509_FIELDS :=
 else
@@ -2976,7 +2979,8 @@ DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name
                           ch_x509_extension_next ch_x509_general_name_next ch_x509_integer_read \
                           ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
                           ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
-                          ch_x509_authority_key_identifier_read ch_x509_extension_value_check
+                          ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
+                          ch_x509_public_key_check
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes
 DECLARES_keylog.h := ch_keylog
@@ -4033,10 +4037,19 @@ bin/scram_test: test/scram_test.c test/scram_vectors.h $(SCRAM_TEST_SRCS) $(HDRS
 # minted, whose fields the Python package cryptography read
 # (test/gen_x509_fields_vectors.py), against the least certificate of each
 # version, and at every refusal x509_fields.h states. It builds as a host
-# object with CH_X509_FIELDS.
+# object with CH_X509_FIELDS. ch_x509_public_key_check holds a key of
+# secp521r1 in a host server object alone (docs/decisions.md 266), so the
+# binary builds as one of ROLE=both, with P-521's files, and as
+# bin/x509_fields_test_client, a client's, without them.
 X509_FIELDS_TEST_SRCS := $(WEBPKI_VALUES_SRCS) src/webpki_values.c src/x509_der.c \
-                         src/buf.c src/ct.c src/ct_wipe.c
-bin/x509_fields_test: test/x509_fields_test.c test/x509_fields_vectors.h test/x509_fields_webpki_values.h $(X509_FIELDS_TEST_SRCS) $(HDRS) $(TESTH)
+                         src/buf.c src/ct.c src/ct_wipe.c src/x509_public_key_check.c \
+                         $(P256_ECDH_SRCS) $(P256_WIDE_SRCS) $(P384_WIDE_SRCS)
+X509_FIELDS_SERVER_DEF := -DCH_ROLE_SERVER -DCH_ROLE_BOTH
+bin/x509_fields_test: test/x509_fields_test.c test/x509_fields_vectors.h test/x509_fields_webpki_values.h $(X509_FIELDS_TEST_SRCS) $(P521_ECDH_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI $(X509_FIELDS_SERVER_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS) $(P521_ECDH_SRCS)
+bin/x509_fields_test_client: test/x509_fields_test.c test/x509_fields_vectors.h test/x509_fields_webpki_values.h $(X509_FIELDS_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS)
@@ -5640,7 +5653,7 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/rsa_equiv_test_blocks \
                                  bin/rsa_mont64_adx_test \
                                  bin/rsa_exp_test bin/dnssec_test bin/jws_test bin/jws_sign_test bin/scram_test \
-                                 bin/hash_test bin/hash_dispatch_test bin/x509_fields_test \
+                                 bin/hash_test bin/hash_dispatch_test bin/x509_fields_test bin/x509_fields_test_client \
                                  bin/rsa_blocks_equiv_test bin/rsa_addcarry_equiv_test \
                                  bin/rsa_ifma_model_test bin/rsa_ifma_model_test_384 \
                                  bin/rsa_ifma_equiv_test bin/avx512_wipe_test bin/rsa_avx2_model_test \
@@ -7825,8 +7838,8 @@ san-check:
 	  for bits in $(HOST_VECTOR_CPU); do \
 	    echo "== rsa_sign_test_host $$bits (SAN -O$(O))"; ./bin/san/rsa_sign_test_host $$bits; \
 	  done; \
-	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
-	    -o bin/san/x509_fields_test test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS); \
+	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI $(X509_FIELDS_SERVER_DEF) -Isrc -Iinclude/chapulin \
+	    -Iinclude -I. -Itest -o bin/san/x509_fields_test test/x509_fields_test.c $(X509_FIELDS_TEST_SRCS) $(P521_ECDH_SRCS); \
 	  echo "== x509_fields_test (SAN -O$(O))"; ./bin/san/x509_fields_test; \
 	  [ -f bin/wycheproof_vectors.h ] || { echo "SKIP san wycheproof host object: the fetch above skipped"; exit 0; }; \
 	  $(CC) $(SAN_HOST_CFLAGS) -DCH_CPU_RUNTIME $(RSA_WIDE_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING \
@@ -9894,6 +9907,9 @@ lint-impact:
 #     (docs/decisions.md 259).
 #   x509_extension_*.c: the notation of an extension's value, in the
 #     same certificate (docs/decisions.md 264).
+#   x509_public_key_check.c: the form of the key in the same
+#     certificate, which it hands to each curve's check of a public point
+#     (docs/decisions.md 266).
 #   mldsa.c, mldsa_poly.c: ML-DSA-87 verify. Every product is over the
 #     public key, the message's mu and the signature, and no file here
 #     signs (docs/decisions.md 154).
@@ -10289,7 +10305,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/keysched_hw.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_HASH_SHA384 \
                    src/pem_files.c:-DCH_ROLE_SERVER$(COMMA)-DCH_ROLE_BOTH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    $(addsuffix :$(WIDE64_HOST_AES_DEFINES),$(AES_HW_SRCS))
-WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/dnssec.c src/sha1.c src/jws.c src/x509_end_point.c src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS) src/pem_blocks.c src/x509.c src/x509_der.c src/x509_ca.c \
+WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/dnssec.c src/sha1.c src/jws.c src/x509_end_point.c src/x509_fields.c src/x509_fields_text.c src/x509_fields_values.c src/x509_fields_content.c src/x509_fields_calls.c $(X509_EXTENSION_SRCS) src/x509_public_key_check.c src/pem_blocks.c src/x509.c src/x509_der.c src/x509_ca.c \
                   src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/rsa_pkcs1.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c \
                   src/webpki_sigalg.c \
                   src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_pin.c src/webpki_cfg.c \

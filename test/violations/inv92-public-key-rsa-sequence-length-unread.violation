@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The check takes an RSAPublicKey whose SEQUENCE length disagrees with
+  the bytes it holds.
+
+--- old
+    if (!x509_read_header(&r, TAG_SEQUENCE, &len) || len != rb_left(&r)) {
+--- new
+    if (!x509_read_header(&r, TAG_SEQUENCE, &len)) {

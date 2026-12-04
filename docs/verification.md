@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-164 of the 213 C sources in `src/` are compiled into a
+165 of the 214 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2324,6 +2324,38 @@ The entries are grouped by area:
 - **Tested instead:** `bin/x509_fields_test` holds 160 values to the
   verdict of their RFC, each through its extnID. INV-90's 51
   `inv90-extension-*` mutants each fail it there.
+
+#### x509_public_key_check
+
+- **Harnesses:** `x509_public_key_check` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields), with
+  `CH_ROLE_SERVER` and `CH_ROLE_BOTH`, so the P-521 arm is in the
+  formula.
+- **Proves:** `ch_x509_public_key_check` (docs/decisions.md 266) is
+  memory safe and free of UB over any algorithm of up to 9 bytes, any
+  parameters of up to 10 and any key of up to 2,593, with `x509_der.c`,
+  `buf.c` and `ct.c` real. The content rules and the three curves' checks
+  are stubbed by `proof/x509_fields_content_stub.c` and
+  `proof/x509_public_key_check_stub.c`, which hold the call to reading a
+  whole point inside the key and return any answer that their contracts
+  allow. The call answers `CH_EINVAL` exactly for a NULL key and a NULL
+  pointer under a length that is not 0. It answers `CH_OK` only for one
+  of its four identifiers, with that identifier's parameters and key
+  length: rsaEncryption's NULL and a SEQUENCE, a point of 65, 97 or 133
+  bytes whose first byte is 0x04, 32 bytes for id-Ed25519 and 2,592 for
+  id-ml-dsa-87, each with no parameters. The harness states the four
+  again, so a table that gains one fails it.
+- **Bound:** algorithm ≤ 9 B, the longest identifier the call names;
+  parameters ≤ 10 B, the longest namedCurve; key ≤ 2,593 B, an ML-DSA-87
+  key and one byte.
+- **Not proved:** which RSAPublicKeys the call takes, and the curves'
+  checks themselves, which [p256_ecdh](#p256_ecdh),
+  [p521_ecdh](#p521_ecdh) and [p384_wide](#p384_wide) state.
+- **Tested instead:** `bin/x509_fields_test` and
+  `bin/x509_fields_test_client` hold each minted key, each curve's
+  generator and each change of an RSAPublicKey to the verdict of its RFC.
+  INV-92's 16 `inv92-public-key-*` mutants each fail it there, and
+  `inv92-public-key-rsa-empty-integer-read` fails this proof.
 
 #### x509_extension_names
 

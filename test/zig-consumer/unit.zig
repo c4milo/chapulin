@@ -1047,6 +1047,13 @@ test "X509_FIELDS=on: a key's parts and the two key identifiers are read, and br
     try expectBytes(u8, &.{ 0x05, 0x00 }, key.parameters);
     try expectBytes(u8, &.{ 0xab, 0xcd }, key.key);
     try expectError(error.Proto, x509.PublicKey.read(&.{ 0x30, 0x08, 0x30, 0x03, 0x06, 0x01, 0x2a, 0x03, 0x01, 0x01 }));
+    // The key check: 1.2 is no algorithm the call names, an Ed25519 key of 32 bytes passes, and
+    // one of 31 does not.
+    try expectError(error.Proto, key.check());
+    const ed25519_id = [_]u8{ 0x2b, 0x65, 0x70 };
+    const ed25519_key = [_]u8{0x5c} ** 32;
+    try (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = &ed25519_key }).check();
+    try expectError(error.Proto, (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = ed25519_key[1..] }).check());
 
     try expectBytes(u8, &.{ 0x01, 0x02 }, try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x02, 0x01, 0x02 }));
     try expectEqual(@as(usize, 0), (try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x00 })).len);

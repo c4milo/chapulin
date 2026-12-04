@@ -936,6 +936,13 @@ while ((got = ch_x509_extension_next(&rest, &extension)) == 1) {
 }
 ```
 
+One more answers about a certificate's key. `ch_x509_public_key_check`
+takes the key as `ch_x509_public_key_read` gives it, and answers `CH_OK`
+when the key is a key of its algorithm (docs/decisions.md 266). It takes
+five algorithms, each to its RFC: rsaEncryption, P-256 and P-384, P-521
+in a host server object, Ed25519 and ML-DSA-87. It refuses any other
+algorithm, a point off its curve and a compressed point.
+
 ## The chain a client sends to a server
 
 A server that asks its client for a certificate judges the client's
