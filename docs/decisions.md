@@ -23030,7 +23030,8 @@ does nothing more.
       and 226 calls neither entry, and its rows do not move. Valgrind runs no AVX-512
       instruction, so no count covers the wipe of 2,816 bytes: it stores 352 words where the
       other stores 160. The host instruction gates count with Ubuntu's gcc 15.2, which this
-      machine lacks, so the next CI run gives the counts to record.
+      machine lacks, so CI's run gave the counts recorded in `bench/`. There each wipe is 278
+      instructions on x86-64 and 334 on arm64, and a handshake rises by 2,780 and 3,340.
     - **Stack.** Each wipe's array lies where the path's frames lay, so a call writes as deep as
       the length and the wipe's own frame record. Under gcc 13.3 at `-O2` that is 1,056 bytes
       more than the 128-bit path's 224, and 424 more than the AVX-512 kernel's 2,392. A
