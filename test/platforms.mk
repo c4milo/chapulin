@@ -369,7 +369,7 @@ m3-check:
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/webpki_name_test test/webpki_name_test.c $(WEBPKI_NAME_SRC)
 	$(M3_CC) $(M3_FLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/webpki_spki_test test/webpki_spki_test.c $(WEBPKI_SPKI_SRC)
 	$(M3_CC) $(M3_FLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/webpki_sigalg_test test/webpki_sigalg_test.c $(WEBPKI_SIGALG_SRC)
-	$(M3_CC) $(M3_FLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
+	$(M3_CC) $(M3_FLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o bin/m3/p256_sign_test test/p256_sign_test.c $(P256_SIGN_SRC)
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/mlkem_test test/mlkem_test.c $(MLKEM_TEST_SRCS)
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/mldsa_test test/mldsa_test.c $(MLDSA_TEST_SRCS)
