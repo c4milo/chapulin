@@ -1,0 +1,15 @@
+invariant: INV-17
+file: src/sha256.c
+catches: sha256_wipe_test
+reason: sha256_update returns without the wipe of the stack below it, so
+  the dead frame of the compression function keeps the message schedule
+  of each block it hashed, whose first 16 words are the block. Under HMAC
+  that block is the key XOR the pad. Every digest is still right.
+  bin/sha256_wipe_test copies the stack below a call and looks for the
+  schedule.
+
+--- old
+    sha256_update_body(s, in, n);
+    sha256_wipe_frame_call();
+--- new
+    sha256_update_body(s, in, n);

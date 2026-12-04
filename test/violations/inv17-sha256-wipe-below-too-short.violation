@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/sha256.c
+catches: sha256_wipe_test
+reason: the wipe below sha256_update, sha256_final and sha256_of covers
+  256 bytes, less than the frames of their bodies, so the deepest of those
+  frames keep what the bodies left there. bin/sha256_wipe_test measures
+  how far below its caller each body writes and requires that inside the
+  length.
+
+--- old
+#define SHA256_BELOW_LEN 512
+--- new
+#define SHA256_BELOW_LEN 256

@@ -88,9 +88,7 @@ void ch_sha256(const uint8_t *p, size_t n, uint8_t out[CH_SHA256_LEN]);
 // Writes HMAC-SHA-256 (RFC 2104) of msg under key to out. A key longer
 // than 64 bytes is hashed first, as RFC 2104 section 2 states. Either
 // pointer may be NULL when its length is 0. The key is secret: the call
-// wipes each copy of it that it makes, and its hash states, but for the
-// message schedule SHA-256's compression function leaves in its dead
-// frame, as hash.h states.
+// wipes each copy of it that it makes, and its hash states.
 void ch_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len,
                     uint8_t out[CH_SHA256_LEN]);
 
