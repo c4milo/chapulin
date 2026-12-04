@@ -25,16 +25,19 @@
 //     pointer inside the certificate, the dates ordered and in range,
 //     sigalg and spki.alg in range, the key at most CH_WEBPKI_KEY_MAX
 //     bytes (webpki_spki proves a modulus at most CH_RSA_MODULUS_MAX
-//     and the two EC keys at 64 and 96), is_ca the arm asked for, and
-//     path_len from -1 to 32767
+//     and the two EC keys at 64 and 96), is_ca the arm asked for,
+//     path_len from -1 to 32767, and values WEBPKI_VALUES_HOLD or
+//     WEBPKI_VALUES_REFUSED for an entry, WEBPKI_VALUES_NOT_READ for an
+//     anchor's certificate. On CH_OK no entry the walk parsed answered
+//     WEBPKI_VALUES_REFUSED (docs/decisions.md 262)
 //   - webpki_read_spki (webpki_spki): at most 550 bytes consumed, the
 //     key inside them, one of three algorithms
 //   - webpki_verify and webpki_match_san (webpki_sigalg, webpki_name):
 //     a nondet verdict over inputs the stub asserts are readable
 //   - webpki_pack_seconds (webpki_time): a packed date in range
 //   - webpki_values_ok (webpki_values): a nondet verdict over a
-//     certificate the stub asserts is readable. On CH_OK the walk called
-//     it once for each entry of the path (docs/decisions.md 262)
+//     certificate the stub asserts is readable and is an anchor's: the
+//     walk takes an entry's answer from its parse
 //   - ct_memeq (ct): it may read n bytes of each operand, which the stub
 //     asserts, and answers 0 or 1. For each certificate it reads, the
 //     walk compares two Names once for each anchor, once for the
@@ -147,6 +150,8 @@ static int anchor_certificate(const uint8_t *cert) {
 // is the leaf.
 static size_t parse_calls;
 static size_t anchor_parses;
+// The parses of entries of the list that answered WEBPKI_VALUES_REFUSED.
+static size_t values_refused_parses;
 static const uint8_t *verified_key;
 static size_t verified_key_len;
 static const uint8_t *leaf_spki_tlv;
@@ -243,6 +248,11 @@ static int parse_stub(const uint8_t *cert, size_t cert_len, int arm, int from_an
     out->seen = nondet_u8();
     out->is_ca = (uint8_t)is_ca;
     out->path_len = path_len;
+    out->values = WEBPKI_VALUES_NOT_READ;
+    if (!from_anchor) {
+        out->values = (nondet_u8() & 1) ? WEBPKI_VALUES_HOLD : WEBPKI_VALUES_REFUSED;
+        values_refused_parses += (size_t)(out->values == WEBPKI_VALUES_REFUSED);
+    }
     return CH_OK;
 }
 
@@ -270,16 +280,10 @@ int webpki_verify(uint32_t cpu, const webpki_cert *cert, const webpki_spki *sign
     return verified;
 }
 
-// Calls of webpki_values_ok on an entry of the list, which excludes an
-// anchor's certificate.
-static size_t values_entry_calls;
-
 int webpki_values_ok(const uint8_t *cert, size_t cert_len) {
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "values stub: the certificate is readable");
-    if (!anchor_certificate(cert)) {
-        values_entry_calls++;
-    }
+    __CPROVER_assert(anchor_certificate(cert), "values stub: an anchor's certificate alone");
     return (int)(nondet_u8() & 1);
 }
 
@@ -408,6 +412,7 @@ int main(void) {
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     parse_calls = 0;
     anchor_parses = 0;
+    values_refused_parses = 0;
     verified_key = NULL;
     verified_key_len = 0;
     leaf_spki_tlv = NULL;
@@ -445,8 +450,8 @@ int main(void) {
     __CPROVER_assert(out.path_entries >= 1 && out.path_entries <= CH_WEBPKI_CHAIN_MAX &&
                          out.path_entries == parse_calls,
                      "walk: path_entries counts the certificates the walk parsed");
-    __CPROVER_assert(values_entry_calls == out.path_entries,
-                     "walk: each certificate of the path took the values check once");
+    __CPROVER_assert(values_refused_parses == 0,
+                     "walk: no certificate of the path answered WEBPKI_VALUES_REFUSED");
     __CPROVER_assert(out.anchor_index < anchor_count,
                      "walk: anchor_index names a configured anchor");
     __CPROVER_assert(inside(anchors[out.anchor_index].spki, anchors[out.anchor_index].spki_len,

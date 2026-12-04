@@ -1,8 +1,9 @@
 invariant: INV-89
 file: src/webpki_values.c
-catches: webpki_chain_test
-reason: The values check reads no attribute value of the subject, so the walk takes the leaf of
-  leaf_bad_name, whose subject holds a BMPString of 15 bytes.
+catches: webpki_cert_test
+reason: The values check reads no attribute value of the subject, so it takes the leaf of
+  leaf_bad_name, whose subject holds a BMPString of 15 bytes, where the parse of that leaf
+  answers WEBPKI_VALUES_REFUSED.
 
 --- old
     if (!x509_extension_name(&fields.issuer) || !x509_extension_name(&fields.subject)) {

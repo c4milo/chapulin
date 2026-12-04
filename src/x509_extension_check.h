@@ -3,7 +3,8 @@
 // notation in DER, and to each rule that RFC 5280 section 4.2 states on
 // that value alone. A certificate file (INV-5): it reads bytes that a
 // reader of x509_fields.h gave, through those readers, and a session
-// calls it only through webpki_values.c (docs/decisions.md 262). Bodies
+// calls it only through webpki_values.c, webpki_cert.c and webpki_ext.c
+// (docs/decisions.md 262). Bodies
 // in x509_extension_check.c, x509_extension_names.c,
 // x509_extension_or_address.c, x509_extension_policies.c and
 // x509_extension_resources.c.

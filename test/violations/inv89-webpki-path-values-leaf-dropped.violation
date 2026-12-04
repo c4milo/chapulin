@@ -1,0 +1,10 @@
+invariant: INV-89
+file: src/webpki.c
+catches: webpki_chain_test
+reason: The walk keeps the issuers' answers on their values and drops the leaf's, so it takes
+  the paths of leaf_bad_policies and leaf_bad_name.
+
+--- old
+    uint8_t values_refused = (uint8_t)(leaf->values != WEBPKI_VALUES_HOLD);
+--- new
+    uint8_t values_refused = (uint8_t)(leaf->values > WEBPKI_VALUES_NOT_READ);

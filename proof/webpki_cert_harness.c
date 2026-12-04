@@ -26,6 +26,9 @@
 //   - is_ca is set for the two issuer arms alone, under any value of the arm,
 //     and the seen bits hold the required extensions of the arm the value
 //     names: a value that names no arm reads as a server's leaf
+//   - values is WEBPKI_VALUES_HOLD or WEBPKI_VALUES_REFUSED, and HOLD only
+//     when x509_extension_name took both Names, or WEBPKI_VALUES_NOT_READ
+//     for the anchor parse, which checks no Name (docs/decisions.md 262)
 //
 // Layered, the x509parse pattern. The four readers the parser hands
 // fields to are stubs (proof/webpki_cert_stubs.h, which
@@ -55,6 +58,8 @@
 #include "buf.h"
 #include "handshake_message.h"
 #include "webpki.h"
+
+#include "x509_extension_check.h"
 
 #include "webpki_cert_stubs.h"
 
@@ -123,6 +128,10 @@ int main(void) {
                             ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
                             : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
     __CPROVER_assert((out.seen & required) == required, "parse: the arm's extensions were seen");
+    __CPROVER_assert(stub_anchor_parse ? out.values == WEBPKI_VALUES_NOT_READ && names_reads == 0
+                                       : out.values == WEBPKI_VALUES_REFUSED ||
+                                             (out.values == WEBPKI_VALUES_HOLD && names_reads == 2),
+                     "parse: values HOLD after both Names, REFUSED, or not read by the anchor");
     free(cert);
     return 0;
 }

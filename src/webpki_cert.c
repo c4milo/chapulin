@@ -6,14 +6,18 @@
 // over the same grammar, and this file keeps their order and their
 // exact-fill checks. webpki_read_certificate_key reads the same fields
 // as far as the key and stops there, for a leaf an SPKI pin names with no
-// anchor to verify it (webpki_pin.h). The walk, the clock and the
-// hostname are the caller's; this file decides none of them. Every byte
+// anchor to verify it (webpki_pin.h). For a chain entry it records in
+// webpki_cert.values whether the two Names hold to x509_extension_name,
+// and the walk judges that answer at step 7 (docs/decisions.md 262). The
+// walk, the clock and the hostname are the caller's; this file decides
+// none of them. Every byte
 // here is public, so variable time is fine and deliberate.
 #include "webpki.h"
 
 #include "buf.h"
 #include "handshake_message.h"
 #include "x509_der.h"
+#include "x509_extension_check.h"
 
 // DER tags this file reads.
 #define TAG_INTEGER 0x02
@@ -231,6 +235,7 @@ static int read_certificate_head(const uint8_t *cert, size_t cert_len, size_t ce
 
 int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cert *out,
                                 uint8_t *alert) {
+    out->values = WEBPKI_VALUES_NOT_READ;
     rbuf r;
     if (!read_certificate_head(cert, cert_len, CH_WEBPKI_LEAF_PIN_CERT_MAX, &r, out)) {
         return CH_EPROTO;
@@ -265,10 +270,24 @@ static int read_outer_sigalg(rbuf *r, int anchor, const uint8_t *tlv, size_t tlv
     return anchor ? x509_skip(r, TAG_SEQUENCE) : x509_read_exact(r, tlv, tlv_len);
 }
 
+// The issuer's and the subject's Name, each held to x509_extension_name
+// (RFC 5280 section 4.1.2.4), for out->values (docs/decisions.md 262).
+// Each Name is a whole TLV that read_name framed.
+static int names_hold(const webpki_cert *out) {
+    const ch_x509_range issuer = {out->issuer, out->issuer_len};
+    const ch_x509_range subject = {out->subject, out->subject_len};
+    return x509_extension_name(&issuer) && x509_extension_name(&subject);
+}
+
 // webpki_parse_certificate and webpki_parse_anchor_certificate: the
-// whole certificate, with anchor naming which one reads it.
+// whole certificate, with anchor naming which one reads it. A chain
+// entry's values start as WEBPKI_VALUES_HOLD, and webpki_read_extensions
+// and names_hold may change them to WEBPKI_VALUES_REFUSED. No answer
+// there refuses the certificate: the walk judges it at step 7, after
+// every other rule (docs/decisions.md 262).
 static int parse_certificate(const uint8_t *cert, size_t cert_len, int arm, int anchor,
                              webpki_cert *out, uint8_t *alert) {
+    out->values = anchor ? WEBPKI_VALUES_NOT_READ : WEBPKI_VALUES_HOLD;
     rbuf r;
     if (!read_certificate_head(cert, cert_len, CH_WEBPKI_CERT_MAX, &r, out)) {
         return CH_EPROTO;
@@ -292,6 +311,9 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int arm, int 
     }
     if (r.err || rb_left(&r) != 0) {
         return CH_EPROTO;
+    }
+    if (out->values == WEBPKI_VALUES_HOLD && !names_hold(out)) {
+        out->values = WEBPKI_VALUES_REFUSED;
     }
     return CH_OK;
 }

@@ -5053,14 +5053,20 @@ harness proves.
     bytes inside them, and adds at most one seen bit not already set. It
     moves san only with subjectAltName's extnID, its bit set and san
     inside the consumed bytes. It moves is_ca and path_len only with
-    basicConstraints' extnID, is_ca set for the two issuer arms alone.
+    basicConstraints' extnID, is_ca set for the two issuer arms alone. It
+    moves values only from `WEBPKI_VALUES_HOLD` to
+    `WEBPKI_VALUES_REFUSED`, after a stub of `x509_extension_value_ok`
+    that asserts the extnID and the extnValue are readable
+    (docs/decisions.md 262). The three lines compile with
+    `-DCH_TRUST_WEBPKI`, because the step is in that build alone.
   - `webpki_ext_walk` runs `webpki_read_extensions` whole, the field
     read from its first byte, under any value of the arm. On `CH_OK` the
     arm's required extensions were seen, is_ca is set for the two issuer
     arms alone, path_len is −1 on a leaf, and san is inside the consumed bytes
     and present on a server's leaf. A value that names no arm reads as a
-    server's leaf. Asserting 0 on each arm's success tail fails both, so
-    both tails are reached.
+    server's leaf. values moves only from `WEBPKI_VALUES_HOLD` to
+    `WEBPKI_VALUES_REFUSED`. Asserting 0 on each arm's success tail fails
+    both, so both tails are reached.
 - **Bound:** one KeyPurposeId, `x509_read_extension`, basicConstraints
   and the two key identifiers at `CH_WEBPKI_EXT_TLV_MAX` (1024 B), the
   real bound; the purposes loop ≤ 64 B; the repeat check over 15 extnIDs,
@@ -5093,7 +5099,11 @@ harness proves.
     certificate and after tbs;
   - notBefore is no later than notAfter, the algorithm values are in
     range, and is_ca is 1 for the two issuer arms and 0 for every other
-    value, with that arm's extensions seen.
+    value, with that arm's extensions seen;
+  - values is `WEBPKI_VALUES_REFUSED`, or `WEBPKI_VALUES_HOLD` after
+    `x509_extension_name` took both Names. A stub of that check asserts
+    the Name is readable and answers either verdict (docs/decisions.md
+    262).
 
   Asserting at the success tail that the length is under
   `CH_WEBPKI_CERT_MAX` fails, so a certificate at the cap reaches the
@@ -5110,7 +5120,8 @@ harness proves.
 - **Proves:** `webpki_parse_anchor_certificate`, the parse of an
   anchor's own certificate (docs/decisions.md 260), over the same bytes,
   arms and stubs as [webpki_cert](#webpki_cert), whose file it includes:
-  - the contract of `webpki_cert`, with sigalg `WEBPKI_SIG_NOT_READ`;
+  - the contract of `webpki_cert`, with sigalg `WEBPKI_SIG_NOT_READ` and
+    values `WEBPKI_VALUES_NOT_READ`, and the Name check never called;
   - it calls neither `webpki_read_sigalg` nor `webpki_read_time`, whose
     stubs assert that, and reads each date through the stub of
     `webpki_read_anchor_time`;
@@ -5191,8 +5202,9 @@ harness proves.
   - a success keeps the alert, is at most `CH_WEBPKI_LEAF_PIN_CERT_MAX`
     bytes, and puts tbs inside the certificate; issuer, subject and the
     SubjectPublicKeyInfo TLV inside tbs; and the key inside that TLV;
-  - on every return, the extensions reader never ran and the fields the
-    call does not write are untouched.
+  - on every return, the extensions reader and the Name check never ran,
+    values is `WEBPKI_VALUES_NOT_READ`, and the fields the call does not
+    write are untouched.
 
   Asserting at the success tail that the length is under
   `CH_WEBPKI_LEAF_PIN_CERT_MAX` fails, so a certificate at the cap
@@ -5223,10 +5235,12 @@ harness proves.
   - a success keeps the caller's alert and copies out a leaf key of at
     most `CH_WEBPKI_KEY_MAX` bytes under one of the three key
     algorithms;
-  - on a success the walk called `webpki_values_ok` once for each entry
-    of the path. The stub answers either verdict, and
-    [webpki_values](#webpki_values) proves the call
-    (docs/decisions.md 262).
+  - the parse stub answers `WEBPKI_VALUES_HOLD` or
+    `WEBPKI_VALUES_REFUSED` for each entry of the list, and on a success
+    no entry the walk parsed answered `WEBPKI_VALUES_REFUSED`. The walk
+    calls `webpki_values_ok` on an anchor's certificate alone, and
+    [webpki_values](#webpki_values) proves the call (docs/decisions.md
+    262).
 
   Asserting 0 at the success tail fails, so the tail is reached.
 - **Bound:** lists ≤ 48 B, which holds eight framed entries of 6 bytes
@@ -5270,8 +5284,9 @@ harness proves.
 #### webpki_values
 
 - **Harness:** `webpki_values` (fast)
-- **Proves:** `webpki_values_ok`, the values check that the walk holds
-  each certificate of a path to (docs/decisions.md 262), is memory safe
+- **Proves:** `webpki_values_ok`, the values check that the walk holds an
+  anchor's certificate to and whose answer the parse of each chain entry
+  records (docs/decisions.md 262), is memory safe
   and free of UB over any certificate of up to 16 bytes. The five
   readers it calls are stubs held to what their own harnesses prove:
   `x509_fields_read_uncompared` ([x509_fields](#x509_fields)),

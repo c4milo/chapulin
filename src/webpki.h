@@ -99,6 +99,11 @@ typedef struct {
 #define WEBPKI_EXT_BASIC_CONSTRAINTS 4
 #define WEBPKI_EXT_SAN 8
 
+// webpki_cert.values, which the walk judges at step 7 (docs/decisions.md 262).
+#define WEBPKI_VALUES_REFUSED 0
+#define WEBPKI_VALUES_HOLD 1
+#define WEBPKI_VALUES_NOT_READ 2
+
 // One parsed certificate. Every pointer points into the caller's
 // buffer. tbs is the TBSCertificate content without its header: the
 // signed bytes are the re-emitted header followed by tbs, which is
@@ -124,9 +129,10 @@ typedef struct {
     size_t sig_len;
     const uint8_t *san; // subjectAltName extnValue, the GeneralNames TLV; NULL if absent
     size_t san_len;
-    uint8_t seen;  // WEBPKI_EXT_* bits
-    uint8_t is_ca; // basicConstraints cA
-    int path_len;  // pathLenConstraint, -1 when absent
+    uint8_t seen;   // WEBPKI_EXT_* bits
+    uint8_t is_ca;  // basicConstraints cA
+    uint8_t values; // WEBPKI_VALUES_*
+    int path_len;   // pathLenConstraint, -1 when absent
 } webpki_cert;
 
 // The verified leaf's key, copied out because the message buffer is
@@ -286,7 +292,8 @@ int webpki_read_leaf_entry(const uint8_t *list, size_t list_len, const uint8_t *
 // subjectUniqueID fields are refused. Fills out
 // with pointers into cert, spki_tlv among them: the bytes
 // webpki_read_spki consumed. Alert convention as webpki_verify_chain.
-// Defined in webpki_cert.c.
+// On CH_OK, out->values is webpki_values_ok's answer, HOLD or REFUSED;
+// the parse refuses nothing for it. Defined in webpki_cert.c.
 int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert);
 
@@ -299,7 +306,8 @@ int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webp
 // STRING of at least one byte. The walk never verifies an anchor's
 // signature on itself and rests no trust on its serial, so a root that
 // signs itself under SHA-1 or SHA-512, or carries serial 0, still
-// parses. Writes WEBPKI_SIG_NOT_READ to out->sigalg. Alert convention as
+// parses. Writes WEBPKI_SIG_NOT_READ to out->sigalg and
+// WEBPKI_VALUES_NOT_READ to out->values. Alert convention as
 // webpki_verify_chain. Defined in webpki_cert.c.
 int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                                     uint8_t *alert);
@@ -312,9 +320,9 @@ int webpki_parse_anchor_certificate(const uint8_t *cert, size_t cert_len, int ar
 // anchor parse does not (docs/decisions.md 260): the fields, each Name's
 // RelativeDistinguishedNames and their values, the subjectPublicKeyInfo,
 // and each Extension, whose value x509_extension_value_ok checks.
-// Returns 1 or 0. The walk calls it on each certificate of a path that
-// reached an anchor, and on the certificate an anchor carries. Defined in
-// webpki_values.c.
+// Returns 1 or 0. The walk calls it on an anchor's certificate, and the
+// parse of a chain entry writes its answer to webpki_cert.values.
+// Defined in webpki_values.c.
 int webpki_values_ok(const uint8_t *cert, size_t cert_len);
 
 // One certificate read only as far as its key: the Certificate SEQUENCE,
@@ -327,10 +335,10 @@ int webpki_values_ok(const uint8_t *cert, size_t cert_len);
 // extensions [3] TLV must fill the rest of the TBSCertificate, and one
 // signatureAlgorithm SEQUENCE and one signature BIT STRING the rest of
 // the Certificate (INV-25). Fills out's tbs, issuer, subject, dates,
-// sigalg, spki and spki_tlv, and writes no other field. Alert convention
-// as webpki_verify_chain. webpki_verify_leaf_pin reads the leaf of a
-// configuration with SPKI pins and no anchors with it (webpki_pin.h).
-// Defined in webpki_cert.c.
+// sigalg, spki, spki_tlv and values, WEBPKI_VALUES_NOT_READ, and writes
+// no other field. Alert convention as webpki_verify_chain.
+// webpki_verify_leaf_pin reads the leaf of a configuration with SPKI pins
+// and no anchors with it (webpki_pin.h). Defined in webpki_cert.c.
 int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cert *out,
                                 uint8_t *alert);
 
@@ -359,8 +367,10 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // accepted; every extnID is checked for minimal sub-identifiers.
 // subjectAltName is recorded and not read here: an extnValue that is
 // empty or is not a GeneralNames passes this walk, and webpki_match_san
-// then refuses it as a hostname that does not match. Returns CH_OK or
-// CH_EPROTO with *alert as above. Defined in webpki_ext.c.
+// then refuses it as a hostname that does not match. A value that
+// x509_extension_value_ok refuses turns out->values from HOLD to
+// REFUSED. Returns CH_OK or CH_EPROTO with *alert as above. Defined in
+// webpki_ext.c.
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert);
 
 // subjectPublicKeyInfo for the three admitted algorithms, each

@@ -7,11 +7,14 @@
 // (webpki_spki: at most 550 bytes, the key inside them, one of three
 // algorithms) and webpki_read_extensions (webpki_ext: the arm's bits,
 // is_ca set for the issuer arm alone, path_len from -1 to 32767, san NULL
-// or inside the bytes consumed, and not NULL on a server's leaf). The arm
+// or inside the bytes consumed, and not NULL on a server's leaf; values
+// kept, or moved from WEBPKI_VALUES_HOLD to WEBPKI_VALUES_REFUSED). The arm
 // is any value: one that names no arm reads as a server's leaf (webpki.h). Each stub may fail at
 // any point, consuming any prefix and setting err, as the real readers may. extensions_reads counts
 // the calls to the last one, which webpki_cert_key reads to show the key reader never calls the
-// extensions reader.
+// extensions reader. x509_extension_name, the check of a Name's values
+// (docs/decisions.md 262), is a stub that asserts the Name is readable and
+// answers either verdict; names_reads counts its calls.
 //
 // Shared by proof/webpki_cert_harness.c and proof/webpki_cert_key_harness.c,
 // each of which includes it after harness.h, buf.h, handshake_message.h and
@@ -118,6 +121,16 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
 }
 
 static size_t extensions_reads;
+static size_t names_reads;
+
+int x509_extension_name(const ch_x509_range *name) {
+    names_reads++;
+    __CPROVER_assert(!stub_anchor_parse, "name stub: not called by the anchor parse");
+    __CPROVER_assert(__CPROVER_r_ok(name, sizeof *name), "name stub: range readable");
+    __CPROVER_assert(name->len == 0 || __CPROVER_r_ok(name->bytes, name->len),
+                     "name stub: the Name's bytes readable");
+    return nondet_u8() & 1;
+}
 
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
     int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
@@ -125,6 +138,12 @@ int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
     __CPROVER_assert(__CPROVER_w_ok(t, sizeof *t), "extensions stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "extensions stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "extensions stub: alert writable");
+    __CPROVER_assert(out->values ==
+                         (stub_anchor_parse ? WEBPKI_VALUES_NOT_READ : WEBPKI_VALUES_HOLD),
+                     "extensions stub: the parse sets values before the walk");
+    if (out->values == WEBPKI_VALUES_HOLD && (nondet_u8() & 1)) {
+        out->values = WEBPKI_VALUES_REFUSED;
+    }
     out->seen = nondet_u8();
     out->is_ca = nondet_u8();
     out->path_len = nondet_int();

@@ -331,9 +331,10 @@ last `ROLE=server` stub, as the entry said it would.
   `x509_extension_*.c` files hold an extension's value to its RFC's
   notation (docs/decisions.md 261, INV-88). These files compare no
   name, read no date's digits and check no signature. A session calls
-  them only through `webpki_values.c`, which holds each certificate of a
-  path that the `TRUST=webpki` walk accepts to their rules and returns a
-  yes or a no (docs/decisions.md 262, INV-89). A raw-pin client compiles
+  them only through `webpki_values.c`, `webpki_cert.c` and `webpki_ext.c`,
+  which hold each certificate of a path that the `TRUST=webpki` walk
+  accepts to their rules and give a yes or a no (docs/decisions.md 262,
+  INV-89). A raw-pin client compiles
   none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -351,8 +352,9 @@ last `ROLE=server` stub, as the entry said it would.
   refuses every other critical extension. `webpki.c` is the walk over
   them: it frames the CertificateEntry list, checks the leaf's clock and
   hostname, and walks issuers until an anchor both names the issuer and
-  verifies the signature. It then holds each certificate of the path to
-  `webpki_values_ok` (INV-89). It is the mode's one entry point for a chain
+  verifies the signature. It then refuses the path when the parse of one
+  of its certificates answered that a value fails `webpki_values_ok`'s
+  rules (INV-89). It is the mode's one entry point for a chain
   the anchors judge, the way `x509_verify_leaf` is the ca mode's. An
   object with a server role holds a second entry over the same walk,
   `webpki_verify_client_chain`, for the chain a client sent
@@ -5836,7 +5838,9 @@ last `ROLE=server` stub, as the entry said it would.
   GeneralizedTime, a UTF8String, a BMPString and a UniversalString each
   take their content rule too. No call returns a verdict
   about a certificate. A session calls the readers only through
-  `webpki_values.c` (INV-5, INV-89).
+  `webpki_values.c`, and through the checks of
+  `x509_extension_check.h` that `webpki_cert.c` and `webpki_ext.c` call
+  (INV-5, INV-89).
 - **Mechanism.** Each call reads through `x509_der.c`'s readers and the
   bounds-checked `rbuf`. `ch_x509_fields_read` reads into a struct of
   its own and copies it to the caller's on success. `read_certificate`
@@ -6244,7 +6248,8 @@ last `ROLE=server` stub, as the entry said it would.
 
 - **Claim.** In a `TRUST=webpki` object, `webpki_verify_chain` and
   `webpki_verify_client_chain` return CH_OK only when each certificate of
-  the path they report, the leaf first, passes `webpki_values_ok`. An
+  the path they report, the leaf first, passes `webpki_values_ok`: the
+  answer that the parse of the certificate recorded is that check's. An
   anchor that carries its certificate ends a path only when that
   certificate passes it too. A refusal ends the walk with CH_EPROTO and
   bad_certificate, after every other rule of the walk admitted the path.
@@ -6256,30 +6261,43 @@ last `ROLE=server` stub, as the entry said it would.
   It reads the fields with `x509_fields_read_uncompared`, which does not
   compare the two signature algorithm fields: the parse of a chain entry
   compares them, and decision 260 leaves the comparison out of the parse
-  of an anchor's certificate. `webpki.c`'s `path_values_ok` calls it on
-  the `read` entries of an accepted path, and `anchor_certificate_admits`
-  calls it last among an anchor's checks.
+  of an anchor's certificate. `anchor_certificate_admits` calls it last
+  among an anchor's checks. For an entry of the list the parse gives the
+  same answer in `webpki_cert.values`: `webpki_cert.c` holds both Names to
+  `x509_extension_name`, and `webpki_ext.c` holds each extension's value
+  to `x509_extension_value_ok`. The parse holds the fields, the key and
+  the list to rules as strict as the check's. `webpki.c`'s walk sets
+  `values_refused` when an entry it read answers
+  `WEBPKI_VALUES_REFUSED`, and `accept_path` refuses the path for it.
 - **Check.** *test + differential + proof.* `bin/webpki_chain_test` holds
   five corpus chains to their verdicts. Four carry one bad value: a
   leaf's certificatePolicies, a leaf's subject, an intermediate's
   cRLDistributionPoints and an anchor's inhibitAnyPolicy. The fifth puts
   the bad intermediate as an entry after the path, and the walk accepts
-  it. `bin/x509_fields_test` changes one byte of each of its certificates
-  for each refusal of `webpki_values_ok`. `Spec.Webpki`'s `verifyChain_ok`
-  and `verifyClientChain_ok` prove that each certificate of an accepted
-  path passes the check, which the model takes as `Config.valuesOk`. The
-  differential passes the C's answer for each certificate of each case.
-  The `webpki_values` harness proves the call's memory accesses and its
-  contract over stubs of its five readers. The `webpki_chain` and
-  `webpki_client_chain` harnesses prove that a walk that returns CH_OK
-  called it once for each entry of the path.
-- **Violation.** A PR skips the check on a certificate of the path or on
-  an anchor's certificate, runs it on an entry after the path, drops one
-  of its readers, or compares the signature fields in it. The 10 files
-  `inv89-webpki-*` hold each, such as
-  `inv89-webpki-path-values-leaf-alone` and
-  `inv89-webpki-values-compared`. Each fails `bin/webpki_chain_test` or
-  `bin/x509_fields_test`.
+  it. `bin/webpki_cert_test` holds the parse's answer to
+  `webpki_values_ok`'s on each corpus and capture entry, each mutant it
+  accepts and each one-byte change of a corpus certificate that it
+  accepts. `bin/x509_fields_test` changes one byte of each of its
+  certificates for each refusal of `webpki_values_ok`. `Spec.Webpki`'s
+  `verifyChain_ok` and `verifyClientChain_ok` prove that each certificate
+  of an accepted path passes the check, which the model takes as
+  `Config.valuesOk`. The differential passes the C's answer for each
+  certificate of each case. The `webpki_values` harness proves the call's
+  memory accesses and its contract over stubs of its five readers. The
+  `webpki_chain` and `webpki_client_chain` harnesses prove that a walk
+  that returns CH_OK parsed no entry whose answer was
+  `WEBPKI_VALUES_REFUSED`. The `webpki_cert` harness proves that the
+  parse answers `WEBPKI_VALUES_HOLD` only after it checked both Names,
+  and the `webpki_ext` lines that the extensions move the answer only
+  from HOLD to REFUSED.
+- **Violation.** A PR skips the answer of a certificate of the path or
+  the check of an anchor's certificate, drops a Name or the extensions
+  from the parse's answer, drops one of the check's readers, or compares
+  the signature fields in it. The 14 files `inv89-webpki-*` hold each,
+  such as `inv89-webpki-path-values-leaf-alone`,
+  `inv89-webpki-parse-values-known-alone` and
+  `inv89-webpki-values-compared`. Each fails `bin/webpki_chain_test`,
+  `bin/webpki_cert_test` or `bin/x509_fields_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 262.
 
 ## Timing

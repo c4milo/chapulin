@@ -16,9 +16,9 @@
 //   - sigalg is one of the four WEBPKI_SIG_* values and spki.alg one of
 //     the three WEBPKI_KEY_* values
 //
-// And on every return: the extensions reader never ran, and the fields
-// the call does not write, san, seen, is_ca, path_len and sig, hold what
-// the caller left.
+// And on every return: the extensions reader and the Name check never
+// ran, values is WEBPKI_VALUES_NOT_READ, and the fields the call does not
+// write, san, seen, is_ca, path_len and sig, hold what the caller left.
 //
 // Layered as webpki_cert is, over the same four reader stubs
 // (proof/webpki_cert_stubs.h). The DER primitives in x509_der.c, rbuf
@@ -42,6 +42,8 @@
 #include "buf.h"
 #include "handshake_message.h"
 #include "webpki.h"
+
+#include "x509_extension_check.h"
 
 #include "webpki_cert_stubs.h"
 
@@ -73,6 +75,8 @@ int main(void) {
     int rc = webpki_read_certificate_key(cert, n, &out, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "key: CH_OK or CH_EPROTO");
     __CPROVER_assert(extensions_reads == 0, "key: the extensions are never read");
+    __CPROVER_assert(names_reads == 0 && out.values == WEBPKI_VALUES_NOT_READ,
+                     "key: the values are not read");
     __CPROVER_assert(unwritten_equal(&out, &before), "key: the unwritten fields are untouched");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,

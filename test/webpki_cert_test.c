@@ -109,8 +109,16 @@ static int inside(const uint8_t *outer, size_t outer_len, const uint8_t *inner, 
 // What every accepted certificate satisfies, whatever its bytes, under
 // arm, a WEBPKI_ARM_ value. A value that names no arm reads as a server's
 // leaf (webpki.h).
+// The accepted certificates whose parse wrote WEBPKI_VALUES_REFUSED.
+static size_t values_refused;
+
 static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cert_len, int arm) {
     int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    // The parse's answer on the values is webpki_values_ok's
+    // (docs/decisions.md 262).
+    int values_hold = webpki_values_ok(cert, cert_len);
+    CHECK(c->values == (values_hold ? WEBPKI_VALUES_HOLD : WEBPKI_VALUES_REFUSED));
+    values_refused += (size_t)!values_hold;
     CHECK(inside(cert, cert_len, c->tbs, c->tbs_len));
     CHECK(inside(c->tbs, c->tbs_len, c->issuer, c->issuer_len) && c->issuer[0] == 0x30);
     CHECK(inside(c->tbs, c->tbs_len, c->subject, c->subject_len) && c->subject[0] == 0x30);
@@ -242,6 +250,7 @@ static webpki_cert parse_entry(const webpki_corpus_chain *row, size_t index) {
 static void test_corpus(void) {
     size_t refused = 0;
     size_t entries = 0;
+    size_t values_before = values_refused;
     for (size_t i = 0; i < sizeof webpki_corpus_chains / sizeof webpki_corpus_chains[0]; i++) {
         flight f;
         refused += check_row(&webpki_corpus_chains[i], &f);
@@ -249,6 +258,9 @@ static void test_corpus(void) {
     }
     CHECK(refused == REFUSED_ROW_COUNT);
     CHECK(entries == 118); // every entry of the 51 corpus chains
+    // The leaves of leaf_bad_policies and leaf_bad_name, entry 1 of
+    // issuer_bad_distribution_points and entry 2 of unread_bad_value.
+    CHECK(values_refused - values_before == 4);
 }
 
 static const uint8_t leaf_host[] = "s3.example.test";
@@ -305,6 +317,7 @@ static void test_captures(void) {
 #include "webpki_ext_client_mutants.h"
 // The key reader's rows read webpki_cert_mutants.h's base leaf and helpers.
 #include "webpki_cert_key_mutants.h"
+#include "webpki_cert_values.h"
 
 int main(void) {
     test_corpus();
@@ -314,6 +327,7 @@ int main(void) {
     test_extension_mutants();
     test_client_arm_mutants();
     test_key_mutants();
+    test_value_flips();
     if (failures == 0) {
         (void)printf("webpki_cert: all tests passed\n");
     }
