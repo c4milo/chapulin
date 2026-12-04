@@ -4639,6 +4639,13 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_p256_key_from_pem` takes a `cpu` value and refuses one by the same
   rule, `cpu.h`'s `cpu_value_ok`. A device object defines no bit, so it
   takes 0 alone (docs/decisions.md 131).
+  Both TCP roles, on both TCP transports, refuse with unexpected_message
+  a change_cipher_spec record whose body is not the single byte 0x01,
+  the fifth valid one in one handshake (`HSR_CCS_MAX`), and the
+  handshake record past `CH_QUIET_CAP` that adds no byte. A server also
+  refuses a change_cipher_spec before the first ClientHello (RFC 9846
+  §5). `hsr_ccs_tolerable` and `hsr_quiet_capped` hold each rule once,
+  for `hsr_fetch_record` and `tcp_nonblocking_take_record` alike.
 - **Mechanism.** Fail-closed policy, each refusal an explicit branch
   with its alert.
 - **Check.** handshake_strict table cases per refusal; CBMC proves the
@@ -4937,6 +4944,22 @@ last `ROLE=server` stub, as the entry said it would.
   values in the host binary, and to 0 alone in the device binary.
   `inv14-pem-key-cpu-unchecked` drops the check, and bin/pem_files_test
   catches it.
+  test/srv_tcp_nonblocking_ccs_tests.h and
+  test/tcp_nonblocking_ccs_tests.h feed each record kind to the
+  tcp-nonblocking server and client. `inv14-tcp-nonblocking-ccs-unjudged`
+  drops the change_cipher_spec rules from that reader, and
+  `inv14-tcp-nonblocking-quiet-uncapped` its quiet cap.
+  `inv14-ccs-body-unchecked` and `inv14-ccs-uncounted` each drop one
+  rule from `hsr_ccs_tolerable`. bin/srv_tcp_nonblocking_test or
+  bin/tcp_nonblocking_loop_test catches each. Each TCP server driver sets
+  `ccs_refused` before its first read and clears it once the first
+  ClientHello is read. `inv14-srv-ccs-before-hello` and
+  `inv14-srv-ccs-after-hello-refused` break that in srv_tcp_nonblocking.c,
+  and bin/srv_tcp_nonblocking_test catches each.
+  `inv14-srv-blocking-ccs-before-hello` and
+  `inv14-srv-blocking-ccs-after-hello-refused` break it in
+  srv_handshake.c, and test/tcp_blocking_ccs_tests.h in
+  bin/tcp_blocking_loop_test catches each.
 - **Violation.** A PR relaxes one refusal for interop with a broken
   server, or makes the server refuse a ClientHello for carrying
   something it does not know, or lets a client entry take a PSK

@@ -99,6 +99,7 @@ static int step_client_hello(ch_tcp_priv *r) {
     if (rc != CH_OK) {
         return rc;
     }
+    h->ccs_refused = 0; // RFC 9846 §5 drops a change_cipher_spec record from here on
     rc = srv_select(h, &ch, &sel);
     if (rc != CH_OK) {
         return rc;
@@ -284,6 +285,9 @@ int srv_tcp_init(ch_tcp_priv *r, const ch_cfg *cfg) {
     // The key share this connection answers with, drawn before the first
     // byte arrives the way ch_srv_quic_init draws it.
     srv_begin(&r->hs);
+    // RFC 9846 §5: a change_cipher_spec record before the first ClientHello
+    // is an unexpected record type. step_client_hello lifts the refusal.
+    r->hs.ccs_refused = 1;
     r->step = SRV_TCP_NONBLOCKING_STEP_AWAIT_CLIENT_HELLO;
     r->t.state = CH_ST_START;
     return CH_OK;

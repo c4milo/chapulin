@@ -1,0 +1,10 @@
+invariant: INV-14
+file: src/handshake_record.c
+catches: srv_tcp_nonblocking_test
+reason: a change_cipher_spec record of any body is dropped as the single
+  byte 0x01 is, where RFC 9846 section 5 requires unexpected_message.
+
+--- old
+    if (body_len != 1 || body[0] != 1) {
+--- new
+    if (body_len > 0x4000 && body[0] != 1) {

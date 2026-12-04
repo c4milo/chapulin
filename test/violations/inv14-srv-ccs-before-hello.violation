@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv_tcp_nonblocking.c
+catches: srv_tcp_nonblocking_test
+reason: the tcp-nonblocking server tolerates a change_cipher_spec record
+  before the first ClientHello, which RFC 9846 section 5 makes an
+  unexpected record type. test/srv_tcp_nonblocking_ccs_tests.h feeds one
+  and requires unexpected_message.
+
+--- old
+    r->hs.ccs_refused = 1;
+--- new
+    r->hs.ccs_refused = 0;

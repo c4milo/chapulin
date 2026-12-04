@@ -139,6 +139,14 @@ typedef struct {
     int encrypted;
     uint8_t ccs_seen; // compat-mode CCS records tolerated so far
     uint8_t quiet;    // records that added no handshake bytes
+#ifdef CH_ROLE_SERVER
+    // Set by each TCP server driver before its first read and cleared
+    // once the first ClientHello is read, so a change_cipher_spec record
+    // before it is refused (RFC 9846 §5). A client's handshake starts
+    // with its own ClientHello sent, and its zeroed state leaves the
+    // field clear.
+    uint8_t ccs_refused;
+#endif
 #endif
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     // The encryption level the bytes this handler produces belong to, a
@@ -341,6 +349,33 @@ int hsr_check_record_end(handshake_state *h);
 //
 // Returns CH_EPROTO, and the caller fails the session.
 int hsr_refuse_alert(ch_tls_priv *t, const uint8_t *pt, size_t n, uint8_t *alert);
+
+// The compatibility-mode change_cipher_spec records one handshake
+// tolerates (RFC 9846 Appendix E.4): one from a client before each of
+// its two flights, with room to spare.
+#define HSR_CCS_MAX 4
+
+// Judges one change_cipher_spec record in the clear whose body is
+// body[0..body_len), for both TCP readers. RFC 9846 §5 has a receiver drop
+// the single byte 0x01 after the first ClientHello and before the peer's
+// Finished, and abort on any other value (rfc9846.txt:3425-3439). Neither
+// reader hands it a record after the peer's Finished, and a client reads
+// no record before its own ClientHello, so the one ordering rule left is
+// a server's before the first ClientHello, which h->ccs_refused holds.
+//
+// Returns 1 when the record is the single byte 0x01, the server has read
+// a ClientHello, and fewer than HSR_CCS_MAX such records came before it,
+// which it counts in h->ccs_seen. Returns 0 otherwise, and the caller
+// fails the session with ALERT_UNEXPECTED_MESSAGE.
+int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len);
+
+// Counts one handshake record that added added_len plaintext bytes, for
+// both TCP readers. A record that added none, an empty fragment, spends
+// one unit of h->quiet, so a peer cannot hold a handshake open with
+// records that carry nothing. Returns 1 once more than CH_QUIET_CAP such
+// records arrived, and the caller fails the session with
+// ALERT_UNEXPECTED_MESSAGE; returns 0 otherwise.
+int hsr_quiet_capped(handshake_state *h, size_t added_len);
 #endif
 
 // The hash length of the suite the server named, which every client

@@ -1,0 +1,13 @@
+invariant: INV-14
+file: src/tcp_nonblocking_frame.c
+catches: srv_tcp_nonblocking_test
+reason: the tcp-nonblocking reader drops every change_cipher_spec record
+  unread, whatever its body and however many arrive, so an attacker on
+  the path holds a handshake open with them and a malformed one passes
+  where RFC 9846 section 5 requires unexpected_message.
+  test/srv_tcp_nonblocking_ccs_tests.h feeds each.
+
+--- old
+    if (!hsr_ccs_tolerable(&r->hs, pt, pt_len)) {
+--- new
+    if (pt_len > 0x4000 && !hsr_ccs_tolerable(&r->hs, pt, pt_len)) {

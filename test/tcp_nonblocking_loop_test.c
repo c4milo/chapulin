@@ -294,6 +294,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
 #include "tcp_nonblocking_address_tests.h"
 #include "tcp_nonblocking_alert_tests.h"
 #include "tcp_nonblocking_buffer_tests.h"
+#include "tcp_nonblocking_ccs_tests.h"
 #include "tcp_nonblocking_close_tests.h"
 #include "tcp_nonblocking_coalesced_tests.h"
 #include "tcp_nonblocking_exact_fit_tests.h"
@@ -413,6 +414,10 @@ int main(void) {
     // Each in-place call on heap that ends where its bytes end, which the
     // sanitizers of make san-check hold to the byte.
     test_exact_fit(&client, &server);
+    // A change_cipher_spec of another value, one past the count, and one
+    // empty handshake record past the quiet cap (RFC 9846 §5).
+    client_config(&ccfg);
+    test_client_records_with_no_handshake_byte(&ccfg);
 
     if (failures == 0) {
         (void)printf(
@@ -430,7 +435,9 @@ int main(void) {
             " and sealed after, sends nothing after the peer's fatal alert and"
             " answers a 3-byte one with decode_error; the server refuses a client's"
             " NewSessionTicket; each write seals in place, all of it or none, and"
-            " ch_seal_room leaves room for the KeyUpdate a seal writes\n",
+            " ch_seal_room leaves room for the KeyUpdate a seal writes; the client"
+            " refuses a change_cipher_spec of another value, one past the count and"
+            " an empty handshake record past the quiet cap\n",
             (unsigned)LOOP_GROUP, rounds);
         return 0;
     }

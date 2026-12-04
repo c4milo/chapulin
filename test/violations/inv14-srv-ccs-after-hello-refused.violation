@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv_tcp_nonblocking.c
+catches: srv_tcp_nonblocking_test
+reason: the tcp-nonblocking server keeps refusing change_cipher_spec after
+  it reads the ClientHello, so a client in compatibility mode (RFC 9846
+  Appendix E.4) fails every handshake. test/srv_tcp_nonblocking_ccs_tests.h
+  requires HSR_CCS_MAX of them dropped after the hello.
+
+--- old
+    h->ccs_refused = 0; // RFC 9846 §5 drops a change_cipher_spec record from here on
+--- new
+    h->ccs_refused = 1;

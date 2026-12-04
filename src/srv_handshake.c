@@ -67,7 +67,11 @@ static int retry_round(handshake_state *h, client_hello *ch, selection *sel) {
 // before its ServerHello, for the same reason.
 static int hello_exchange(handshake_state *h, client_hello *ch, selection *sel) {
     srv_begin(h);
+    // RFC 9846 §5: a change_cipher_spec record before the first ClientHello
+    // is an unexpected record type, and one after it is dropped.
+    h->ccs_refused = 1;
     int rc = srv_read_client_hello(h, ch);
+    h->ccs_refused = 0;
     if (rc != CH_OK) {
         return rc;
     }

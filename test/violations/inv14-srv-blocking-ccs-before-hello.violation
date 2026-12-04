@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv_handshake.c
+catches: tcp_blocking_loop_test
+reason: ch_srv_accept tolerates a change_cipher_spec record before the
+  first ClientHello, which RFC 9846 section 5 makes an unexpected record
+  type. test/tcp_blocking_ccs_tests.h queues one ahead of the hello and
+  requires unexpected_message in the clear.
+
+--- old
+    h->ccs_refused = 1;
+--- new
+    h->ccs_refused = 0;

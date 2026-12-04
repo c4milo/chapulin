@@ -360,6 +360,7 @@ static void test_a_session_id_draws_the_change_cipher_spec_through_the_sink(void
     ch_tcp_close(tcp_public(&r));
 }
 
+#include "srv_tcp_nonblocking_ccs_tests.h"
 #include "srv_tcp_nonblocking_extension_tests.h"
 
 int main(void) {
@@ -431,6 +432,7 @@ int main(void) {
     test_a_refusing_sink_kills_the_session();
     test_a_session_id_draws_the_change_cipher_spec_through_the_sink();
     test_extension_count_bound();
+    test_records_with_no_handshake_byte();
 
     if (failures == 0) {
         (void)printf("srv_tcp_nonblocking: a ClientHello in, %zu records out (%zu bytes)\n",

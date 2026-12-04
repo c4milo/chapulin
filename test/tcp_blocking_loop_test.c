@@ -446,6 +446,7 @@ static void server_reads_client(int after_finished, size_t bytes) {
 }
 
 #include "tcp_blocking_alert_tests.h"
+#include "tcp_blocking_ccs_tests.h"
 #include "tcp_blocking_reply_tests.h"
 #include "tcp_blocking_retry_tests.h"
 #ifdef CH_RAND_SESSION
@@ -467,6 +468,7 @@ int main(void) {
         server_reads_retry_hello(bytes);
     }
     test_handshake_alerts();
+    test_server_change_cipher_spec();
     test_reply_extensions();
 #ifdef CH_RAND_SESSION
     test_session();
@@ -488,7 +490,8 @@ int main(void) {
                      " reads the peer's fatal alert, in the clear or protected, and sends"
                      " nothing after it, and answers a 3-byte alert with decode_error; the"
                      " server refuses a client's NewSessionTicket and answers the smallest hello"
-                     " with no extension it did not ask for\n");
+                     " with no extension it did not ask for, and drops a change_cipher_spec only"
+                     " after the first ClientHello\n");
         return 0;
     }
     (void)fprintf(stderr, "tcp_blocking_loop: %d failures\n", failures);

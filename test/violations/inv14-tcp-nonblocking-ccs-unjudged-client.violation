@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/tcp_nonblocking_frame.c
+catches: tcp_nonblocking_loop_test
+reason: the tcp-nonblocking reader drops every change_cipher_spec record
+  unread, so the client takes a malformed one and an unbounded run of
+  them. test/tcp_nonblocking_ccs_tests.h feeds each to the client.
+
+--- old
+    if (!hsr_ccs_tolerable(&r->hs, pt, pt_len)) {
+--- new
+    if (pt_len > 0x4000 && !hsr_ccs_tolerable(&r->hs, pt, pt_len)) {

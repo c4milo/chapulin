@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/srv_handshake.c
+catches: tcp_blocking_loop_test
+reason: ch_srv_accept keeps refusing change_cipher_spec after it reads the
+  ClientHello, so a client in compatibility mode (RFC 9846 Appendix E.4)
+  fails every handshake. test/tcp_blocking_ccs_tests.h requires
+  HSR_CCS_MAX of them dropped after the hello and the handshake done.
+
+--- old
+    h->ccs_refused = 0;
+--- new

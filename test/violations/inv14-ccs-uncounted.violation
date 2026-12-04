@@ -1,0 +1,10 @@
+invariant: INV-14
+file: src/handshake_record.c
+catches: tcp_nonblocking_loop_test
+reason: every valid change_cipher_spec record is dropped and none is
+  counted, so a peer holds the handshake open with them without end.
+
+--- old
+    return h->ccs_seen <= HSR_CCS_MAX;
+--- new
+    return 1;

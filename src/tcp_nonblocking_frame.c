@@ -118,6 +118,15 @@ int tcp_nonblocking_session_dead(const ch_tcp_priv *r) {
     return r->t.state == CH_ST_CLOSED || r->t.state == CH_ST_FAILED;
 }
 
+// One change_cipher_spec record in the clear, body pt[0..pt_len).
+static int take_ccs(ch_tcp_priv *r, const uint8_t *pt, size_t pt_len) {
+    if (!hsr_ccs_tolerable(&r->hs, pt, pt_len)) {
+        r->hs.alert = ALERT_UNEXPECTED_MESSAGE;
+        return CH_EPROTO;
+    }
+    return CH_OK;
+}
+
 int tcp_nonblocking_take_record(ch_tcp_priv *r, uint8_t *rec, size_t body_len, uint8_t outer) {
     const uint8_t *pt = rec + REC_HDR;
     size_t pt_len = body_len;
@@ -126,8 +135,9 @@ int tcp_nonblocking_take_record(ch_tcp_priv *r, uint8_t *rec, size_t body_len, u
         // never protected, whatever keys are installed, so this test sits
         // ahead of the decryption rather than after it: a peer that sends
         // one in the middle of the handshake is the common case, and
-        // decrypting it would fail the connection.
-        return CH_OK;
+        // decrypting it would fail the connection. hsr_ccs_tolerable
+        // holds it to the rules hsr_fetch_record holds it to.
+        return take_ccs(r, pt, pt_len);
     }
     // An alert in the clear, read ahead of the decryption for the same
     // reason: a peer that failed before it installed its own write key,
@@ -165,6 +175,10 @@ int tcp_nonblocking_take_record(ch_tcp_priv *r, uint8_t *rec, size_t body_len, u
         // larger than the record_size_limit this endpoint advertised.
         r->hs.alert = ALERT_RECORD_OVERFLOW;
         return CH_ECAP;
+    }
+    if (hsr_quiet_capped(&r->hs, pt_len)) {
+        r->hs.alert = ALERT_UNEXPECTED_MESSAGE;
+        return CH_EPROTO;
     }
     return CH_OK;
 }

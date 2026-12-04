@@ -56,28 +56,6 @@ static int accept_record(handshake_state *h, size_t part, uint8_t outer, size_t 
 // Reads records until one carrying handshake bytes lands, decrypting once
 // keys are up, and appends its plaintext to the unconsumed bytes already
 // in cfg.buf so messages may span records.
-// Middlebox-compat noise, never hashed. RFC 9846 §5: exactly one
-// 0x01 byte. Each call spends one of the four tolerated CCS
-// records, so a hostile stream stays finite.
-static int ccs_tolerable(handshake_state *h, size_t part, size_t record_len) {
-    if (record_len != REC_HDR + 1 || h->t->cfg.buf[part + REC_HDR] != 1) {
-        return 0;
-    }
-    h->ccs_seen++;
-    return h->ccs_seen <= 4;
-}
-
-// An empty fragment is legal once in a while; a stream of them must
-// not pin the handshake. A fragment that made progress is free; an
-// empty one spends quiet budget.
-static int quiet_stream_capped(handshake_state *h, size_t part) {
-    if (h->t->pt_len != part) {
-        return 0;
-    }
-    h->quiet++;
-    return h->quiet > CH_QUIET_CAP;
-}
-
 int hsr_fetch_record(handshake_state *h) {
     ch_tls_priv *t = h->t;
     if (t->pt_off > 0) {
@@ -95,7 +73,7 @@ int hsr_fetch_record(handshake_state *h) {
             return rc;
         }
         if (outer == REC_CCS) {
-            if (!ccs_tolerable(h, part, record_len)) {
+            if (!hsr_ccs_tolerable(h, t->cfg.buf + part + REC_HDR, record_len - REC_HDR)) {
                 h->alert = ALERT_UNEXPECTED_MESSAGE;
                 return CH_EPROTO;
             }
@@ -115,7 +93,7 @@ int hsr_fetch_record(handshake_state *h) {
         if (rc != CH_OK) {
             return rc;
         }
-        if (quiet_stream_capped(h, part)) {
+        if (hsr_quiet_capped(h, t->pt_len - part)) {
             h->alert = ALERT_UNEXPECTED_MESSAGE;
             return CH_EPROTO;
         }
@@ -231,6 +209,32 @@ int hsr_next_msg(handshake_state *h, uint8_t *type, const uint8_t **raw, size_t 
 #endif // CH_TRANSPORT_QUIC_NONBLOCKING || CH_TRANSPORT_TCP_NONBLOCKING
 
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
+// Middlebox-compat noise, never hashed. Each call that passes spends one
+// of the HSR_CCS_MAX tolerated records, so a hostile stream stays finite.
+int hsr_ccs_tolerable(handshake_state *h, const uint8_t *body, size_t body_len) {
+#ifdef CH_ROLE_SERVER
+    if (h->ccs_refused) {
+        return 0; // RFC 9846 §5: before the first ClientHello, an unexpected record type
+    }
+#endif
+    if (body_len != 1 || body[0] != 1) {
+        return 0; // RFC 9846 §5: any other change_cipher_spec value is unexpected_message
+    }
+    h->ccs_seen++;
+    return h->ccs_seen <= HSR_CCS_MAX;
+}
+
+// An empty fragment is legal once in a while; a stream of them must
+// not pin the handshake. A fragment that made progress is free; an
+// empty one spends quiet budget.
+int hsr_quiet_capped(handshake_state *h, size_t added_len) {
+    if (added_len != 0) {
+        return 0;
+    }
+    h->quiet++;
+    return h->quiet > CH_QUIET_CAP;
+}
+
 int hsr_check_record_end(handshake_state *h) {
     const ch_tls_priv *t = h->t;
     if (t->pt_off != t->pt_len) {

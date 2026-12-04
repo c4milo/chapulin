@@ -1,0 +1,11 @@
+invariant: INV-14
+file: src/tcp_nonblocking_frame.c
+catches: tcp_nonblocking_loop_test
+reason: the tcp-nonblocking reader takes empty handshake records without
+  end, so a peer holds the handshake open with five-byte records.
+  test/tcp_nonblocking_ccs_tests.h feeds one past CH_QUIET_CAP.
+
+--- old
+    if (hsr_quiet_capped(&r->hs, pt_len)) {
+--- new
+    if (0) {
