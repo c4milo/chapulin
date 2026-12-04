@@ -133,10 +133,11 @@ STACK_BUDGET_SHA3 := $(shell expr $(SHA3_BELOW_LEN) + 512)
 CHACHA20_BELOW_LEN := $(shell sed -n 's/^.define CHACHA20_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/chacha20.c)
 STACK_BUDGET_CHACHA20 := $(shell expr $(CHACHA20_BELOW_LEN) + 512)
 # sha256.c gets a ceiling of its own the same way: sha256_update,
-# sha256_final and sha256_of wipe SHA256_BELOW_LEN bytes, 512, of the stack
+# sha256_final and sha256_of wipe SHA256_BELOW_LEN bytes, 768, of the stack
 # below their bodies, and the array of that wipe is a frame of this file
-# (docs/decisions.md 268). bin/sha256_wipe_test measures how deep the
-# bodies write, and requires that inside the length.
+# (docs/decisions.md 268 and 271). bin/sha256_wipe_test measures how deep
+# the bodies write, and requires that inside the length; check-march builds
+# it again for each instruction set level beyond the baseline.
 SHA256_BELOW_LEN := $(shell sed -n 's/^.define SHA256_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/sha256.c)
 STACK_BUDGET_SHA256 := $(shell expr $(SHA256_BELOW_LEN) + 512)
 # sha512.c gets a ceiling of its own the same way: in a device object
@@ -3703,6 +3704,18 @@ print-sha3-host-lists:
 	@echo '$(SHA3_EQUIV_HOST_SRCS)'
 	@echo 'test/sha3_hw_equiv_test.c $(SHA3_HW_EQUIV_TEST_SRCS)'
 
+# The binaries test/march-check.sh builds for each instruction set level,
+# one a line: its name, its flags and its sources, apart by |, as the
+# rules above build each of them.
+.PHONY: print-march-lists
+print-march-lists:
+	@echo 'chacha20_wipe_test|$(CFLAGS)|$(CHACHA20_WIPE_SRCS)'
+	@echo 'sha256_wipe_test|$(CFLAGS)|$(SHA256_WIPE_SRCS)'
+	@echo 'sha3_equiv_test|$(CFLAGS)|$(SHA3_EQUIV_SRCS)'
+	@echo 'residue_diff_test|$(CFLAGS) $(RESIDUE_DIFF_DEF) -Itest|$(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)'
+	@echo 'residue_diff_host|$(HOST_CFLAGS) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) -Itest|$(RESIDUE_DIFF_SRCS) $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB))'
+	@echo 'sha2_equiv_test|$(HOST_CFLAGS) $(SHA2_EQUIV_TEST_DEFS) -Itest|test/sha2_equiv_test.c $(SHA2_EQUIV_TEST_SRCS)'
+
 # ML-KEM-768 known answers, the CCTV decaps anchors, and the input checks. Its
 # own binary, out of the packaged object like sha3
 # (https://github.com/c4milo/chapulin/issues/21).
@@ -5970,11 +5983,12 @@ CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx c
 CHECK_RUN_HOST_VECTOR := $(patsubst bin/%,check-run-%,$(HOST_VECTOR_BINS))
 .PHONY: $(CHECK_LIBRARY_BUILDS) $(addprefix check-run-,$(CHECK_RUN_BINS)) $(CHECK_RUN_HOST_VECTOR) \
         check-chacha-builds check-mlkem-builds check-widemul-builds check-host-builds check-hash-builds \
-        check-script-builds check-rosetta check-wycheproof check-skips
+        check-script-builds check-rosetta check-march check-wycheproof check-skips
 check: lint rand-check $(CHECK_BUILDS) $(CHECK_LIBRARY_BUILDS) $(addprefix check-run-,$(CHECK_RUN_BINS)) \
        $(CHECK_RUN_HOST_VECTOR) \
        check-chacha-builds check-mlkem-builds check-widemul-builds check-host-builds check-hash-builds \
-       check-script-builds check-rosetta check-wycheproof check-skips proof-coverage proof-reach-smoke
+       check-script-builds check-rosetta check-march check-wycheproof check-skips proof-coverage \
+       proof-reach-smoke
 	@echo "check: every lint, library build and test run passed"
 
 # A recipe line that runs a script which calls make itself starts with +,
@@ -6106,6 +6120,19 @@ check-script-builds:
 check-rosetta: $(SHA3_EQUIV_HOST_SRCS) test/sha3_hw_equiv_test.c $(SHA3_HW_EQUIV_TEST_SRCS) \
                src/sha3.c test/sha3_residue.h proof/sha3_reference.h $(HDRS) $(TESTH)
 	+@mkdir -p bin/check; CC='$(CC)' ./test/rosetta-check.sh > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+
+# The tests that measure the stack a call leaves, built again for each
+# instruction set level beyond the baseline and run where this CPU has
+# the level, by test/march-check.sh (docs/decisions.md 271). It is skipped
+# when it passed before on the same inputs: every .c and .h file, the
+# script, the Makefile, the compiler's version, the system's release and
+# this CPU's instructions (tools/stamp.py). sha512_avx2.c's object is
+# built once, with the flags of its own that unit_cflags gives it.
+check-march: $(call host_srcs,src/sha512_avx2.c)
+	+@mkdir -p bin/check; python3 tools/stamp.py check-march --content '*.[ch]' \
+	  --content test/march-check.sh $(STAMP_MAKEFILES) --output '$(CC) --version' \
+	  --output 'uname -srm' --output 'grep -m1 -E "^(flags|Features)" /proc/cpuinfo || true' -- \
+	  env CC='$(CC)' ./test/march-check.sh > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 
 # The Wycheproof tests, then the total docs/verification.md states against
 # the vectors they ran. The second is not stamped: an edit to the page
@@ -10837,12 +10864,14 @@ WIDEMUL_SPECS := \
 #   the sampler's tests of each entry's verdict, which mlds_expand
 #   unrolled, are now in mldsa_neon.c. Each reads the rank, a count or a
 #   coefficient of the public matrix, and none reads a secret.
-# sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 28 and 35:
+# sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
 #   loops that pad and write the digest, and the compression function's
 #   loops over its words, rounds and schedule. Each reads a length or a
-#   count, and none reads a message byte or a state word. sha512_hw.c's 13
+#   count, and none reads a message byte or a state word. sha256.c@host
+#   held 28 and 35 until its two bodies stopped being inlined into each
+#   entry, which held a copy of each (docs/decisions.md 268 and 271). sha512_hw.c's 13
 #   on x86-64 are another text's: there the file is sha512.c's first arm
 #   compiled once more over sha512_avx2.c's kernel (docs/decisions.md
 #   128). They are the five of sha512_update and finalize, read under
@@ -11633,7 +11662,7 @@ BRANCH_CEILING := \
   arm64/src/mlkem_poly.c@host:49 x86-64/src/mlkem_poly.c@host:50 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \
-  arm64/src/sha256.c@host:28 x86-64/src/sha256.c@host:35 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
+  arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
   arm64/src/hkdf.c@host:24 x86-64/src/hkdf.c@host:24 arm64/src/chacha20.c@host:2 x86-64/src/chacha20.c@host:3 \
   arm64/src/poly1305.c@host:21 x86-64/src/poly1305.c@host:19 arm64/src/aead.c@host:4 x86-64/src/aead.c@host:19 \
   arm64/src/mlkem.c@host:12 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:79 x86-64/src/rsa_sign.c@host:67 \

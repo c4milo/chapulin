@@ -8473,7 +8473,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv17-sha256-update-skips-wipe-below`,
   `inv17-sha256-final-skips-wipe-below`,
   `inv17-sha256-of-skips-wipe-below` and
-  `inv17-sha256-wipe-below-too-short`.
+  `inv17-sha256-wipe-below-too-short`. A frame lies deeper when the
+  compiler may use more instructions, so check-march builds that binary,
+  `bin/chacha20_wipe_test`, `bin/sha3_equiv_test`,
+  `bin/residue_diff_test`, `bin/residue_diff_host` and
+  `bin/sha2_equiv_test` again for x86-64-v3 and x86-64-v4, and for arm64
+  with SHA-3 and with SVE2, and runs each where the CPU has the level
+  (decision 271).
   A device object's `sha512.c` does the same for its five calls that
   hash, with `SHA512_BELOW_LEN` bytes, 1,024, and its `sha512_of` and
   `sha384_of` wipe their context (decision 270). `bin/residue_diff_test`

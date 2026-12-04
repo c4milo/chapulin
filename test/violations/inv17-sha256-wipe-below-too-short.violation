@@ -8,6 +8,6 @@ reason: the wipe below sha256_update, sha256_final and sha256_of covers
   length.
 
 --- old
-#define SHA256_BELOW_LEN 512
+#define SHA256_BELOW_LEN 768
 --- new
 #define SHA256_BELOW_LEN 256
