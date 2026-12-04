@@ -17,6 +17,10 @@ const char *stack_residue_unsearched(void);
 #define RESIDUE_PAINT_MARGIN ((size_t)512)
 // The bytes of a window that set an output's byte apart.
 #define RESIDUE_WINDOW ((size_t)4)
+// The runs with each secret, which alternate: a byte depends on the secret
+// when every run with one secret leaves it the same, and the two secrets
+// leave it different.
+#define RESIDUE_RUNS 3
 // The bytes that differ, which a failed row prints at most.
 #define RESIDUE_PRINT_MAX 16
 
@@ -30,11 +34,14 @@ const char *residue_skipped;
 static uint8_t secret_first[RESIDUE_SECRET_MAX];
 static uint8_t secret_second[RESIDUE_SECRET_MAX];
 static uint8_t snapshot[RESIDUE_DIFF_BYTES];
+static uint8_t harness[RESIDUE_DIFF_BYTES];
 static uint8_t copy_first[RESIDUE_DIFF_BYTES];
 static uint8_t copy_second[RESIDUE_DIFF_BYTES];
-static uint8_t noise[RESIDUE_DIFF_BYTES];
+static uint8_t copy_later[RESIDUE_DIFF_BYTES];
+static uint8_t unstable[RESIDUE_DIFF_BYTES];
 static uint8_t output_first[RESIDUE_OUTPUT_MAX];
 static uint8_t output_second[RESIDUE_OUTPUT_MAX];
+static uint8_t output_later[RESIDUE_OUTPUT_MAX];
 
 void residue_diff_escape(const uint8_t *p) {
     (void)p;
@@ -63,10 +70,13 @@ static __attribute__((noinline)) void residue_load(const uint8_t *secret) {
 }
 
 // One run: the paint, the call, and the copy of the stack below this
-// frame, where the call's frames lay.
+// frame, where the call's frames lay. With no call, the run copies what
+// the harness writes itself.
 static __attribute__((noinline)) void residue_trial(void (*call)(void)) {
     residue_paint();
-    call();
+    if (call != NULL) {
+        call();
+    }
     residue_snapshot();
 }
 
@@ -75,16 +85,40 @@ static __attribute__((noinline)) void residue_keep(uint8_t *copy, uint8_t *outpu
     memcpy(output, residue_output, RESIDUE_OUTPUT_MAX);
 }
 
-// Two runs from the same code: the first with first's secret, the second
-// with second's.
-static __attribute__((noinline)) void residue_pair(void (*call)(void), const uint8_t *first,
-                                                   const uint8_t *second) {
-    residue_load(first);
+// One run of call with secret, which keeps its copy of the stack and its
+// output. Every run enters from residue_runs, so each one's frames lie at
+// the same depth.
+static __attribute__((noinline)) void residue_run(void (*call)(void), const uint8_t *secret,
+                                                  uint8_t *copy, uint8_t *output) {
+    residue_load(secret);
     residue_trial(call);
-    residue_keep(copy_first, output_first);
-    residue_load(second);
-    residue_trial(call);
-    residue_keep(copy_second, output_second);
+    residue_keep(copy, output);
+}
+
+// Marks each byte of copy that a later run with the same secret left
+// different.
+static void residue_mark_unstable(const uint8_t *copy) {
+    for (size_t i = 0; i < RESIDUE_DIFF_BYTES; i++) {
+        unstable[i] |= (uint8_t)(copy[i] != copy_later[i]);
+    }
+}
+
+// The runs of one row. The first has no call, and copies what the harness
+// writes itself: a frame record of residue_paint's, or a probe that
+// gcc's -fstack-clash-protection writes into residue_snapshot's frame on
+// arm64, after the call. Then RESIDUE_RUNS runs with each secret, which
+// alternate.
+static __attribute__((noinline)) void residue_runs(void (*call)(void)) {
+    residue_run(NULL, secret_first, harness, output_later);
+    memset(unstable, 0, sizeof unstable);
+    residue_run(call, secret_first, copy_first, output_first);
+    residue_run(call, secret_second, copy_second, output_second);
+    for (size_t run = 1; run < RESIDUE_RUNS; run++) {
+        residue_run(call, secret_first, copy_later, output_later);
+        residue_mark_unstable(copy_first);
+        residue_run(call, secret_second, copy_later, output_later);
+        residue_mark_unstable(copy_second);
+    }
 }
 
 // The two secrets: every byte of the second differs from the first's.
@@ -126,27 +160,24 @@ static int residue_from_output(size_t i, size_t output_len) {
 }
 
 // How far below the top of the copy the lowest byte lies that the first
-// run wrote, or 0 when it wrote none.
+// run wrote, or 0 when it wrote none. A byte that holds what the harness
+// writes there itself is not the call's.
 static size_t residue_depth(void) {
     for (size_t i = 0; i < RESIDUE_DIFF_BYTES; i++) {
-        if (copy_first[i] != RESIDUE_PAINT) {
+        if (copy_first[i] != RESIDUE_PAINT && copy_first[i] != harness[i]) {
             return RESIDUE_DIFF_BYTES - i;
         }
     }
     return 0;
 }
 
-// The bytes that depend on the secret, after a pair with one secret and a
-// pair with two.
+// The bytes that depend on the secret: the same in every run with one
+// secret, and different between the two secrets.
 static size_t residue_count(const residue_row *row, int print) {
-    residue_pair(row->call, secret_first, secret_first);
-    for (size_t i = 0; i < RESIDUE_DIFF_BYTES; i++) {
-        noise[i] = copy_first[i] != copy_second[i];
-    }
-    residue_pair(row->call, secret_first, secret_second);
+    residue_runs(row->call);
     size_t count = 0;
     for (size_t i = 0; i < RESIDUE_DIFF_BYTES; i++) {
-        if (copy_first[i] == copy_second[i] || noise[i] ||
+        if (copy_first[i] == copy_second[i] || unstable[i] ||
             residue_from_output(i, row->output_len)) {
             continue;
         }

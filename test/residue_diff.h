@@ -1,21 +1,28 @@
 // The differential residue check (docs/decisions.md 269). A row is one
-// call that takes a secret. The check runs the call twice from the same
-// code, with two secrets and the same public inputs, and copies the dead
-// stack below its caller after each run. A byte that differs between the
-// two copies depends on the secret, so a wipe missed it. The check needs
-// no idea of the form a residue takes: a key's bytes, a hash's message
-// schedule and a ladder's field elements are all bytes that differ.
+// call that takes a secret. The check runs the call from the same code,
+// with two secrets and the same public inputs, three times with each
+// secret in turns, and copies the dead stack below its caller after each
+// run. A byte that each run with one secret leaves the same, and that the
+// two secrets leave different, depends on the secret, so a wipe missed
+// it. The check needs no idea of the form a residue takes: a key's bytes,
+// a hash's message schedule and a ladder's field elements are all bytes
+// that differ.
 //
-// Three things are not residue, and the check sets them apart:
+// Four things are not residue, and the check sets them apart:
 //
-//   - a byte that differs when both runs take the same secret. The two
-//     runs enter the call through one function, but the harness's own
+//   - a byte that differs between two runs with the same secret. The runs
+//     enter the call through one function, but the harness's own
 //     registers may differ between them, and the call's prologue writes
-//     them to its frame. A first pair of runs with one secret finds these
-//     bytes, and the second pair leaves them out;
+//     them to its frame. A byte can also change from one run to the next
+//     for a cause the check cannot see, as on a macOS runner;
 //   - a byte that belongs to the call's public output, which the row
 //     declares: a window of four bytes around it occurs in the output of
 //     each run, in either byte order;
+//   - a byte that the harness writes itself. A first run with no call
+//     copies them: a frame record of the paint's, or a probe that a
+//     compiler writes into the frame of the copy after the call, as gcc's
+//     -fstack-clash-protection does on arm64. A byte that holds the
+//     harness's own value is not the call's;
 //   - a byte below the copy. The check paints the stack before each run
 //     and fails a row whose call wrote within RESIDUE_DIFF_FLOOR bytes of
 //     the copy's lowest byte, so the copy reaches under the call's deepest
