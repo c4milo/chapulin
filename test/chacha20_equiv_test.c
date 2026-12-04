@@ -351,6 +351,9 @@ static void run_path(const vector_path *path, uint64_t seed) {
 #include "chacha20_equiv_residue.h"
 #include "chacha20_equiv_residue_avx2.h"
 
+// After the two above, which declare the stack's calls it uses.
+#include "chacha20_equiv_depth.h"
+
 #ifdef __x86_64__
 #include "avx2_registers.h"
 
@@ -409,12 +412,14 @@ static void run_avx2_registers(void) {
 int main(void) {
     uint64_t seed = rng_seed_from_env();
     run_path(&vector_128, seed);
+    run_depth(CHACHA20_XOR_BELOW_LEN);
 #ifdef __ARM_NEON
     run_residue();
 #endif
 #ifdef CH_CHACHA20_SVE2
     if (cpu_has_sve2()) {
         run_path(&vector_sve2, seed);
+        run_depth(CHACHA20_XOR_BELOW_LEN);
         run_residue();
     } else if (sve2_required()) {
         (void)fprintf(stderr, "chacha20 equivalence: this CPU lacks SVE2, and CH_REQUIRE_SVE2 is "
@@ -435,6 +440,7 @@ int main(void) {
 #ifdef __x86_64__
     if (x86_cpu_has_avx2()) {
         run_path(&vector_avx2, seed);
+        run_depth(CHACHA20_XOR_BELOW_LEN);
         run_avx2_registers();
         run_avx2_residue();
     } else if (x86_kernels_required()) {
@@ -446,6 +452,7 @@ int main(void) {
     }
     if (x86_cpu_has_avx512f()) {
         run_path(&vector_avx512, seed);
+        run_depth(CHACHA20_AVX512_BELOW_LEN);
     } else if (x86_ifma_required()) {
         (void)fprintf(stderr, "chacha20 equivalence: this CPU lacks AVX-512F, and "
                               "CH_REQUIRE_AVX512_IFMA is 1\n");

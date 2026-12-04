@@ -1,0 +1,18 @@
+invariant: INV-17
+file: src/chacha20.c
+catches: test/avx512-run.sh bin/residue_diff_host
+builds: bin/residue_diff_host
+reason: chacha20_xor_cpu returns from the AVX-512 kernel without the wipe
+  of the stack below it, so the kernel's dead frames keep the state's rows
+  and keystream, which give the key back: under gcc 13, 1,783 bytes that
+  depend on the key. Every byte it writes is still right.
+  bin/residue_diff_host runs the call twice with two keys and finds the
+  bytes of dead stack that differ. It needs a CPU with AVX-512 IFMA, or
+  Intel SDE through SDE64; without either this reports unguarded rather
+  than caught.
+
+--- old
+        chacha20_avx512_xor(key, nonce, counter, in, out, n);
+        wipe_frame_avx512_call();
+--- new
+        chacha20_avx512_xor(key, nonce, counter, in, out, n);

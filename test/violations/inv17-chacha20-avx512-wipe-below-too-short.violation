@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/chacha20.h
+catches: test/lint-stack-webpki.sh
+reason: the wipe below chacha20_xor_cpu after the AVX-512 kernel covers
+  1,024 bytes, less than the kernel's frames, so the deepest of them keep
+  the state's rows and keystream. lint-stack holds every frame of
+  chacha20_avx512.c under the length less 512 bytes, so the build fails on
+  any machine, whatever its CPU.
+
+--- old
+#define CHACHA20_AVX512_BELOW_LEN 2816
+--- new
+#define CHACHA20_AVX512_BELOW_LEN 1024

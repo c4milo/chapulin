@@ -130,8 +130,20 @@ STACK_BUDGET_SHA3 := $(shell expr $(SHA3_BELOW_LEN) + 512)
 # stack below their bodies, and the array of that wipe is a frame of this
 # file (docs/decisions.md 229). bin/chacha20_wipe_test measures how deep the
 # bodies write, and requires that inside the length.
+# A host object's chacha20_xor and chacha20_xor_cpu wipe
+# CHACHA20_XOR_BELOW_LEN bytes, 1,280, after the 128-bit, SVE2 and AVX2
+# paths and CHACHA20_AVX512_BELOW_LEN bytes, 2,816, after the AVX-512
+# kernel (docs/decisions.md 273), so there the ceiling is the longer
+# array's. Each path's file is held 512 bytes under its length, as
+# gcm_avx512_kernel.c is: a length cut short fails here on any machine,
+# and bin/chacha20_equiv_test measures the whole depth on a CPU with the
+# path's instructions.
 CHACHA20_BELOW_LEN := $(shell sed -n 's/^.define CHACHA20_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/chacha20.c)
-STACK_BUDGET_CHACHA20 := $(shell expr $(CHACHA20_BELOW_LEN) + 512)
+CHACHA20_XOR_BELOW_LEN := $(shell sed -n 's/^.define CHACHA20_XOR_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/chacha20.h)
+CHACHA20_AVX512_BELOW_LEN := $(shell sed -n 's/^.define CHACHA20_AVX512_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/chacha20.h)
+STACK_BUDGET_CHACHA20 = $(shell expr $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(CHACHA20_AVX512_BELOW_LEN),$(CHACHA20_BELOW_LEN)) + 512)
+STACK_BUDGET_CHACHA20_PATH := $(shell expr $(CHACHA20_XOR_BELOW_LEN) - 512)
+STACK_BUDGET_CHACHA20_AVX512 := $(shell expr $(CHACHA20_AVX512_BELOW_LEN) - 512)
 # sha256.c gets a ceiling of its own the same way: sha256_update,
 # sha256_final and sha256_of wipe SHA256_BELOW_LEN bytes, 768, of the stack
 # below their bodies, and the array of that wipe is a frame of this file
@@ -3716,6 +3728,7 @@ print-march-lists:
 	@echo 'residue_diff_test|$(CFLAGS) $(RESIDUE_DIFF_DEF) -Itest|$(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)'
 	@echo 'residue_diff_host|$(HOST_CFLAGS) -DCH_CPU_RUNTIME $(HOST_SUITE_DEF) $(RESIDUE_DIFF_HOST_DEF) -Itest|$(RESIDUE_DIFF_SRCS) $(call host_srcs,$(RESIDUE_DIFF_HOST_LIB))'
 	@echo 'sha2_equiv_test|$(HOST_CFLAGS) $(SHA2_EQUIV_TEST_DEFS) -Itest|test/sha2_equiv_test.c $(SHA2_EQUIV_TEST_SRCS)'
+	@echo 'chacha20_equiv_test|$(HOST_CFLAGS)|test/chacha20_equiv_test.c $(CHACHA20_EQUIV_TEST_SRCS)'
 
 # ML-KEM-768 known answers, the CCTV decaps anchors, and the input checks. Its
 # own binary, out of the packaged object like sha3
@@ -8392,6 +8405,9 @@ lint-stack-run:
 	  case "$$f" in src/sha512_compress_blocks.c) budget=$(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) ;; esac; \
 	  case "$$f" in src/sha3.c) budget=$(STACK_BUDGET_SHA3) ;; esac; \
 	  case "$$f" in src/chacha20.c) budget=$(STACK_BUDGET_CHACHA20) ;; esac; \
+	  case "$$f" in src/chacha20_vector.c|src/chacha20_sve2.c|src/chacha20_avx2.c) \
+	    budget=$(STACK_BUDGET_CHACHA20_PATH) ;; esac; \
+	  case "$$f" in src/chacha20_avx512.c) budget=$(STACK_BUDGET_CHACHA20_AVX512) ;; esac; \
 	  case "$$f" in src/sha256.c) budget=$(STACK_BUDGET_SHA256) ;; esac; \
 	  case "$$f" in src/sha512.c) budget=$(STACK_BUDGET_SHA512) ;; esac; \
 	  case "$$f" in src/sha512_compress.c) budget=$(STACK_BUDGET_SHA512_COMPRESS) ;; esac; \
@@ -8413,7 +8429,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants
