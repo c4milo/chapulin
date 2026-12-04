@@ -22600,17 +22600,21 @@ does nothing more.
     lands.
 
     - **The check.** A row is one call that takes a secret. The check paints 64 KiB of stack
-      below the row's caller, makes the call, and copies the dead stack. It runs the call twice
+      below the row's caller, makes the call, and copies the dead stack. It runs the call
       through one function, with two secrets that differ in every byte and the same public
-      inputs. A byte that differs between the two copies depends on the secret. So the check
-      needs no idea of the form a residue takes: a key, a hash's schedule, a field element and
-      a lane of a vector register's spill all differ.
-    - **What it sets apart.** A first pair of runs with one secret finds the bytes that differ
-      for other reasons, and the second pair leaves them out. A row declares the length of its
-      public output, and a byte inside a window of four bytes that occurs in each run's output,
-      in either byte order, is left out. A row fails when its call wrote within 1,024 bytes of
-      the copy's end, since the copy may then miss the deepest frame. A first run before the
-      pairs binds the call's symbols where a loader binds them lazily.
+      inputs, three times with each secret in turns (as amended on 2026-12-04).
+      A byte that each run with one secret leaves the same, and that the two secrets leave
+      different, depends on the secret. So the check needs no idea of the form a residue
+      takes: a key, a hash's schedule, a field element and a lane of a vector register's spill
+      all differ.
+    - **What it sets apart.** A byte that differs between two runs with one secret differs for
+      another reason, and the check leaves it out. A row declares the length of its public
+      output, and a byte inside a window of four bytes that occurs in each run's output, in
+      either byte order, is left out. A first run with no call copies what the harness writes
+      itself, and a byte that holds that value is not the call's. A row fails
+      when its call wrote within 1,024 bytes of the copy's end, since the copy may then miss
+      the deepest frame. A first run before the others binds the call's symbols where a loader
+      binds them lazily.
     - **The binaries.** `test/residue_diff.c` is the driver, and `test/residue_diff_rows_hash.c`,
       `test/residue_diff_rows_aead.c` and `test/residue_diff_rows_kex.c` hold the rows: the
       hashes, the MACs and the key schedule; ChaCha20, Poly1305, the AEAD, AES-GCM and the
@@ -22674,6 +22678,21 @@ does nothing more.
       that happens to be equal in both runs. A path that no value of the CPU running the binary
       picks, such as SVE2 under a CPU without it. A second leak of a row that already carries a
       mark, until the mark goes. The stack above the row's caller.
+    - **Amended on 2026-12-04.** The first CI run on main found two faults in the driver.
+      - On arm64, gcc's `-fstack-clash-protection`, on by default on Ubuntu, allocates
+        `residue_snapshot`'s 64 KiB frame with `str xzr, [sp, #1024]`. The probe writes zero
+        inside the array that the check copies, and every row failed 64,520 bytes deep.
+      - On macOS, `residue_canary_output` counted one byte, and the count after the failure
+        found none. A byte that changes from one run to the next had passed the one pair of
+        runs with one secret by chance.
+
+      So a first run with no call copies what the harness writes itself, and a byte that holds
+      that value is not the call's. Then each secret runs three times in turns, and a byte
+      counts only when every run with one secret leaves it the same. `RESIDUE_RUNS` at 1 makes
+      `residue_canary_noise` count 70 bytes and fail. Without the harness's values, 52 rows
+      fail under Bootlin gcc 15.3 for arm64 with that flag, under QEMU. No build for x86-64
+      can catch that one, since its probes write no byte, and the arm64 job's build is where it
+      fails.
 
     The alternatives refused:
 
@@ -22688,6 +22707,12 @@ does nothing more.
       and targets, so an exact mark fails a build that leaves less.
     - Zero the stack below each call with a compiler option. It removes the residue on one
       compiler and checks nothing on the others.
+    - Build the driver with `-fno-stack-clash-protection`. It names one compiler's probe. The
+      run with no call finds any byte that the harness writes itself at one place with one
+      value.
+    - A second pair of runs with one secret, in place of three runs with each in turns. A byte
+      that changes now and then passes two pairs by chance more often than it passes four
+      runs.
 
 270. **A device object's sha512.c wipes the stack below its five calls, and its sha512_of and
     sha384_of wipe their context.** Decision 269's check found that a device object's SHA-512
