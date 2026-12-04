@@ -21020,7 +21020,7 @@ does nothing more.
     rule for `ed25519_verify_hram`, and decision 227 added the refusal of a key outside the
     subgroup of prime order. libsodium also refuses an R of small order, and decision 169's list
     left that refusal out. A security review on 2026-12-04 found the gap. This entry completes
-    decision 169's rule, and Camilo has not yet ruled on it.
+    decision 169's rule. Camilo ruled on 2026-12-04 that the check refuses that R.
 
     - **The R.** The tests of A hold [S]B - [h]A in the subgroup of prime order L. Of the 8
       points of small order, the identity alone is in that subgroup, so it is the one R of small
@@ -21042,11 +21042,20 @@ does nothing more.
       `bin/dnssec_test` fails on it.
     - **Callers.** No signature changes and no result code is new: `ch_dnssec_verify` and
       `ch_jws_verify` return CH_EAUTH for such a signature, as for any signature that fails.
+    - **Other verifiers.** On 2026-12-04 the signature of the test above went to other
+      verifiers on x86-64 Linux, with the honest signature beside it and a copy with one byte
+      of S changed. Every verifier took the honest signature and refused the changed copy.
+      libsodium 1.0.18 and ed25519-dalek 2.2.0's `verify_strict` refuse the signature.
+      OpenSSL 4.0.2, 3.5.9 and 3.0.13, Go 1.24.7's `crypto/ed25519`, ring 0.17.14,
+      ed25519-dalek 2.2.0's `verify` and ed25519-zebra 4.0.3 accept it. The verifiers that
+      refuse keys of small order refuse the signature, and decision 227 puts chapulin with
+      them.
 
     The alternatives refused:
 
-    - Keep RFC 8032's verdict. Then two verifiers that each claim libsodium's rule give two
-      verdicts on one signature.
+    - Keep RFC 8032's verdict, as OpenSSL and Go do. Then two verifiers that each claim
+      libsodium's rule give two verdicts on one signature. A check that refuses keys of small
+      order and takes an R of small order would also match none of the verifiers above.
     - Compare R with all 8 encodings of small order and their copies with the sign bit set. Only
       the identity can pass the comparison, so the other 15 entries would be code that no input
       decides.
