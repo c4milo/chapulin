@@ -1,0 +1,11 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The RSA reader writes the caller's ranges as it reads, so a key it
+  refuses after the modulus leaves the modulus written. x509_fields.h
+  states that a call which does not return CH_OK writes nothing.
+
+--- old
+        !rsa_key_ok(key, &read_modulus, &read_exponent)) {
+--- new
+        !rsa_key_ok(key, modulus, exponent)) {

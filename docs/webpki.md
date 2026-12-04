@@ -942,6 +942,10 @@ when the key is a key of its algorithm (docs/decisions.md 266). It takes
 five algorithms, each to its RFC: rsaEncryption, P-256 and P-384, P-521
 in a host server object, Ed25519 and ML-DSA-87. It refuses any other
 algorithm, a point off its curve and a compressed point.
+`ch_x509_rsa_public_key_read` gives the modulus and the exponent of an
+rsaEncryption key that the check takes, each as an INTEGER's content
+that `ch_x509_integer_read` reads (docs/decisions.md 276). It refuses
+every other key, and judges no key's size.
 
 ## The chain a client sends to a server
 

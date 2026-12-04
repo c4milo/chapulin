@@ -1,0 +1,11 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The RSA reader takes an RSAPublicKey under any algorithm with NULL
+  parameters, such as id-ecPublicKey, which no RSA key names.
+
+--- old
+    if (!range_is(&key->algorithm, id_rsa_encryption, sizeof id_rsa_encryption) ||
+        !rsa_key_ok(key, &read_modulus, &read_exponent)) {
+--- new
+    if (!rsa_key_ok(key, &read_modulus, &read_exponent)) {

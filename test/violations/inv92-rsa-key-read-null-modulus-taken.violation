@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The RSA reader takes a NULL modulus room, which it must refuse with
+  CH_EINVAL, and then writes through it.
+
+--- old
+    if (key_unset(key) || modulus == NULL || exponent == NULL) {
+--- new
+    if (key_unset(key) || exponent == NULL) {

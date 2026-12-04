@@ -336,8 +336,9 @@ last `ROLE=server` stub, as the entry said it would.
   accepts to their rules and give a yes or a no (docs/decisions.md 265,
   INV-91). `x509_public_key_check.c`, in an
   `X509_FIELDS=on` object alone, holds a certificate's key to its
-  algorithm and gives a yes or a no to its caller. No session calls it
-  (docs/decisions.md 266, INV-92). A raw-pin client compiles
+  algorithm and gives a yes or a no to its caller. It also gives the two
+  INTEGERs of an RSA key that it takes. No session calls it
+  (docs/decisions.md 266 and 276, INV-92). A raw-pin client compiles
   none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -6484,14 +6485,20 @@ last `ROLE=server` stub, as the entry said it would.
   key has no parameters and 32 bytes, and an id-ml-dsa-87 key no
   parameters and 2592 bytes. A NULL key, and a NULL pointer under a
   length that is not 0, answer CH_EINVAL. The call writes nothing, and
-  no session calls it.
+  no session calls it. `ch_x509_rsa_public_key_read` answers CH_OK
+  exactly where the check answers CH_OK for an rsaEncryption key, and
+  then gives the content of the modulus and of the exponent inside the
+  key (docs/decisions.md 276). A NULL pointer answers CH_EINVAL, and
+  every answer but CH_OK writes nothing.
 - **Mechanism.** `x509_public_key_check.c` compares the algorithm and
   the parameters with their encodings through `ct_memeq_public`. It reads
   an RSAPublicKey through `rbuf` and `x509_der.c`'s readers, and holds
   each INTEGER to `x509_value_ok` (INV-85). It hands each point to the
   code that computes on its curve: `p256_ecdh_point_valid`,
   `p384_wide_point_decode` and `p521_ecdh_point_valid`. Only a host
-  server object compiles the P-521 arm.
+  server object compiles the P-521 arm. The RSA reader runs the check's
+  own `rsa_key_ok` into ranges on its frame, and copies them to the
+  caller's only after the key passed.
 - **Check.** *test + proof.* `bin/x509_fields_test`, a `ROLE=both`
   object, holds the key of each minted certificate to CH_OK, and the
   same key one byte short to CH_EPROTO. It takes each curve's generator,
@@ -6500,9 +6507,13 @@ last `ROLE=server` stub, as the entry said it would.
   name. It refuses each change of an RSAPublicKey that the RFCs forbid,
   and holds Ed25519 and ML-DSA-87 keys to their lengths.
   `bin/x509_fields_test_client`, a client's object, refuses the P-521
-  generator. The harness `x509_public_key_check` proves the call's
-  memory accesses and its answers over stubs of the three curves' checks
-  (`docs/verification.md`, x509_public_key_check).
+  generator. The binary holds the RSA reader to the check's answer for
+  each key that it builds, and reads each minted RSA key's modulus and
+  exponent. The harness `x509_public_key_check` proves the call's
+  memory accesses and its answers over stubs of the three curves' checks,
+  and the harness `x509_rsa_public_key_read` proves the reader's answers
+  and ranges over the real content rules (`docs/verification.md`,
+  x509_public_key_check).
 - **Violation.** A PR takes a key of another algorithm or curve, a key
   of the wrong length, a compressed point, a point off its curve, an
   rsaEncryption key without NULL parameters, or an RSA INTEGER that is
@@ -6510,7 +6521,9 @@ last `ROLE=server` stub, as the entry said it would.
   check, such as `inv92-public-key-p384-off-curve-taken`,
   `inv92-public-key-rsa-negative-taken` and
   `inv92-public-key-unknown-algorithm-taken`. Each fails
-  `bin/x509_fields_test`.
+  `bin/x509_fields_test`. A PR that makes the RSA reader write on a
+  refusal, take another algorithm, take a NULL room or give the exponent
+  as the modulus fails it too: the four files `inv92-rsa-key-read-*`.
 - See [decisions: Engineering](decisions.md#engineering), entry 266.
 
 ## Timing

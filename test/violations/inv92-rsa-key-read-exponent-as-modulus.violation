@@ -1,0 +1,10 @@
+invariant: INV-92
+file: src/x509_public_key_check.c
+catches: x509_fields_test
+reason: The RSA reader gives the exponent's INTEGER as the modulus, so a
+  caller measures the key's size on the exponent.
+
+--- old
+    *modulus = read_modulus;
+--- new
+    *modulus = read_exponent;

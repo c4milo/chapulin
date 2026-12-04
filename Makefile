@@ -1923,7 +1923,7 @@ PUBLIC_X509_FIELDS := ch_x509_fields_read ch_x509_sequence_open ch_x509_name_nex
                       ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
                       ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
                       ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
-                      ch_x509_public_key_check
+                      ch_x509_public_key_check ch_x509_rsa_public_key_read
 else ifeq ($(X509_FIELDS),off)
 PUBLIC_X509_FIELDS :=
 else
@@ -3013,7 +3013,7 @@ DECLARES_x509_fields.h := ch_x509_fields_read ch_x509_sequence_open ch_x509_name
                           ch_x509_character_next ch_x509_object_next ch_x509_basic_constraints_read \
                           ch_x509_key_usage_read ch_x509_public_key_read ch_x509_subject_key_identifier_read \
                           ch_x509_authority_key_identifier_read ch_x509_extension_value_check \
-                          ch_x509_public_key_check
+                          ch_x509_public_key_check ch_x509_rsa_public_key_read
 DECLARES_drbg.h := ch_drbg_seed
 DECLARES_rand.h := ch_rand_bytes
 DECLARES_keylog.h := ch_keylog

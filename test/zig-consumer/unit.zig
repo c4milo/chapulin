@@ -1054,6 +1054,14 @@ test "X509_FIELDS=on: a key's parts and the two key identifiers are read, and br
     const ed25519_key = [_]u8{0x5c} ** 32;
     try (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = &ed25519_key }).check();
     try expectError(error.Proto, (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = ed25519_key[1..] }).check());
+    // The RSA reader: SEQUENCE { INTEGER 0x00c5, INTEGER 0x010001 } gives each INTEGER's content,
+    // and the Ed25519 key gives none.
+    const rsa_id = [_]u8{ 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01 };
+    const rsa_key = [_]u8{ 0x30, 0x09, 0x02, 0x02, 0x00, 0xc5, 0x02, 0x03, 0x01, 0x00, 0x01 };
+    const rsa = try (x509.PublicKey{ .algorithm = &rsa_id, .parameters = &.{ 0x05, 0x00 }, .key = &rsa_key }).rsa();
+    try expectBytes(u8, &.{ 0x00, 0xc5 }, rsa.modulus);
+    try expectBytes(u8, &.{ 0x01, 0x00, 0x01 }, rsa.exponent);
+    try expectError(error.Proto, (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = &ed25519_key }).rsa());
 
     try expectBytes(u8, &.{ 0x01, 0x02 }, try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x02, 0x01, 0x02 }));
     try expectEqual(@as(usize, 0), (try x509.SubjectKeyIdentifier.read(&.{ 0x04, 0x00 })).len);

@@ -2328,7 +2328,7 @@ The entries are grouped by area:
 
 #### x509_public_key_check
 
-- **Harnesses:** `x509_public_key_check` (fast)
+- **Harnesses:** `x509_public_key_check` (fast), `x509_rsa_public_key_read` (fast)
 - **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields), with
   `CH_ROLE_SERVER` and `CH_ROLE_BOTH`, so the P-521 arm is in the
   formula.
@@ -2346,9 +2346,21 @@ The entries are grouped by area:
   bytes whose first byte is 0x04, 32 bytes for id-Ed25519 and 2,592 for
   id-ml-dsa-87, each with no parameters. The harness states the four
   again, so a table that gains one fails it.
+  `x509_rsa_public_key_read` proves `ch_x509_rsa_public_key_read`
+  (docs/decisions.md 276) over the same files, but with the real content
+  rules of `x509_fields_content.c` in place of their stub, so that the
+  reader and the check give one answer for one key. The reader answers
+  `CH_EINVAL` exactly for a NULL pointer and for a range of a NULL
+  pointer under a length that is not 0. It answers `CH_OK` exactly where
+  `ch_x509_public_key_check` answers `CH_OK` for rsaEncryption. Then the
+  modulus and the exponent each hold one byte or more with the sign bit
+  clear, inside the key, the modulus before the exponent, and the
+  exponent ends where the key ends. Any other answer writes nothing.
 - **Bound:** algorithm ≤ 9 B, the longest identifier the call names;
   parameters ≤ 10 B, the longest namedCurve; key ≤ 2,593 B, an ML-DSA-87
-  key and one byte.
+  key and one byte. The reader's harness: parameters ≤ 2 B, NULL's
+  length, and key ≤ 13 B, a SEQUENCE of two INTEGERs of 3 bytes each
+  and one byte.
 - **Not proved:** which RSAPublicKeys the call takes, and the curves'
   checks themselves, which [p256_ecdh](#p256_ecdh),
   [p521_ecdh](#p521_ecdh) and [p384_wide](#p384_wide) state.
@@ -2356,7 +2368,11 @@ The entries are grouped by area:
   `bin/x509_fields_test_client` hold each minted key, each curve's
   generator and each change of an RSAPublicKey to the verdict of its RFC.
   INV-92's 16 `inv92-public-key-*` mutants each fail it there, and
-  `inv92-public-key-rsa-empty-integer-read` fails this proof.
+  `inv92-public-key-rsa-empty-integer-read` fails this proof. The same
+  binary holds the RSA reader to the check's answer for each key it
+  builds, reads the modulus of 2,048 bits and the exponent 65537 of each
+  minted RSA key, and requires a refusal to write nothing. The four
+  `inv92-rsa-key-read-*` mutants each fail it.
 
 #### x509_extension_names
 

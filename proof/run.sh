@@ -3848,8 +3848,17 @@ launch fast full x509_extension_unknown 3 "x509_extension_value_ok.0:22,ct_memeq
 # the formula. The key's array is 2593 bytes, an ML-DSA-87 key and one,
 # and no loop reads it. Measured on 2026-12-04 with /usr/bin/time -v
 # under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, kissat
-# 4.0.4): 1055 properties, 89 s, 0.79 GB.
+# 4.0.4): 1055 properties, 89 s, 0.79 GB. Re-measured on 2026-12-04,
+# when rsa_key_ok began to give the two INTEGERs (docs/decisions.md 276):
+# 1079 properties, 101 s, 0.74 GB.
 launch fast full x509_public_key_check 3 "ct_memeq.0:11,same.0:10,fill_nondet.0:11" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/x509_public_key_check.c proof/x509_public_key_check_stub.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+# ch_x509_rsa_public_key_read (docs/decisions.md 276), over any 13 bytes
+# of key: the same files as x509_public_key_check, but the real content
+# rules of x509_fields_content.c, so that the reader and the check give
+# one answer for one key. Measured on 2026-12-04 under this file's flags,
+# on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4): 1399 properties, 3 s,
+# 0.09 GB.
+launch fast full x509_rsa_public_key_read 14 "ct_memeq.0:11,same.0:10" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/x509_public_key_check.c proof/x509_public_key_check_stub.c src/x509_der.c src/buf.c src/ct.c src/x509_fields_content.c src/x509_fields_text.c
 # The five checks of x509_extension_names.c, over the readers' stubs and
 # the stub of an ORAddress: x509_extension_alternative_names 972
 # properties, 161 s, 0.71 GB; x509_extension_general_name 971, 14 s,

@@ -108,6 +108,27 @@ pub const PublicKey = if (has_fields) struct {
         };
         try chapulin.from_code(error{Proto}, c.ch_x509_public_key_check(&parts));
     }
+
+    /// The two INTEGERs of an RSAPublicKey: the content of each, which Integer.read reads.
+    pub const Rsa = struct {
+        modulus: []const u8,
+        exponent: []const u8,
+    };
+
+    /// ch_x509_rsa_public_key_read: the modulus and the exponent of an rsaEncryption key that
+    /// check takes, each a slice of key.key. error.Proto for a key of another algorithm, and for
+    /// one that check refuses.
+    pub fn rsa(key: PublicKey) error{Proto}!Rsa {
+        const parts: c.ch_x509_public_key = .{
+            .algorithm = range_of(key.algorithm),
+            .parameters = range_of(key.parameters),
+            .key = range_of(key.key),
+        };
+        var modulus: c.ch_x509_range = undefined;
+        var exponent: c.ch_x509_range = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_rsa_public_key_read(&parts, &modulus, &exponent));
+        return .{ .modulus = slice_of(modulus), .exponent = slice_of(exponent) };
+    }
 } else @compileError("chapulin.x509.PublicKey needs X509_FIELDS=on");
 
 /// A Name's RelativeDistinguishedNames, one a call (RFC 5280 section 4.1.2.4).

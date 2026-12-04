@@ -198,6 +198,7 @@ typedef struct {
 #define ch_x509_character_next ch_x509_character_next_quic_nonblocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_quic_nonblocking
 #define ch_x509_public_key_check ch_x509_public_key_check_quic_nonblocking
+#define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -215,6 +216,7 @@ typedef struct {
 #define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_nonblocking
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_nonblocking
+#define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -232,6 +234,7 @@ typedef struct {
 #define ch_x509_character_next ch_x509_character_next_tcp_blocking
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_blocking
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_blocking
+#define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -426,6 +429,24 @@ int CH_MUST_USE ch_x509_extension_value_check(const ch_x509_extension *extension
 // a range of a NULL pointer under a length that is not 0. Returns
 // CH_EPROTO for any other key.
 int CH_MUST_USE ch_x509_public_key_check(const ch_x509_public_key *key);
+
+// Reads the modulus and the public exponent of key, as
+// ch_x509_public_key_read gives it, where its algorithm is rsaEncryption
+// (docs/decisions.md 276). *modulus and *exponent become the content of
+// the two INTEGERs of the RSAPublicKey (RFC 3279 section 2.3.1), inside
+// key->key, and ch_x509_integer_read reads each value. The call holds the
+// key to the rules that ch_x509_public_key_check holds an rsaEncryption
+// key to: NULL parameters, one RSAPublicKey in DER, and a modulus and an
+// exponent that are positive. It judges no modulus's size and no
+// exponent's value.
+//
+// Returns CH_OK for such a key. Returns CH_EINVAL for a NULL pointer, and
+// for a range of a NULL pointer under a length that is not 0. Returns
+// CH_EPROTO for a key of another algorithm, and for an rsaEncryption key
+// that ch_x509_public_key_check refuses. A call that does not return
+// CH_OK writes nothing.
+int CH_MUST_USE ch_x509_rsa_public_key_read(const ch_x509_public_key *key, ch_x509_range *modulus,
+                                            ch_x509_range *exponent);
 
 #endif // CH_X509_FIELDS
 

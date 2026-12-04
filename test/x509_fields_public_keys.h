@@ -1,5 +1,8 @@
-// ch_x509_public_key_check (docs/decisions.md 266). Each minted
-// certificate's key must pass. Keys built by hand must get the verdict of
+// ch_x509_public_key_check (docs/decisions.md 266) and
+// ch_x509_rsa_public_key_read (docs/decisions.md 276). Each minted
+// certificate's key must pass. The reader must answer as the check does
+// for each rsaEncryption key, refuse every other key, and write nothing
+// where it refuses. Keys built by hand must get the verdict of
 // their algorithm's RFC: each curve's generator from SEC 2 passes, and a
 // point off its curve, a coordinate at p, a compressed point and each
 // other parameter or length are refused. Included by
@@ -76,7 +79,29 @@ static size_t key_from_hex(const char *hex, uint8_t *out) {
     return n;
 }
 
-// The call's answer for the algorithm, the parameters and the key given.
+// A range that no call writes, which a refused read must leave as it is.
+static const uint8_t key_untouched_byte = 0;
+static const ch_x509_range key_untouched = {&key_untouched_byte, 1};
+
+static int key_range_is(const ch_x509_range *range, const uint8_t *bytes, size_t len) {
+    return range->bytes == bytes && range->len == len;
+}
+
+// The reader's answer for k. A refusal must write nothing.
+static int rsa_read(const ch_x509_public_key *k, ch_x509_range *modulus, ch_x509_range *exponent) {
+    *modulus = key_untouched;
+    *exponent = key_untouched;
+    int got = ch_x509_rsa_public_key_read(k, modulus, exponent);
+    if (got != CH_OK) {
+        CHECK(key_range_is(modulus, key_untouched.bytes, key_untouched.len));
+        CHECK(key_range_is(exponent, key_untouched.bytes, key_untouched.len));
+    }
+    return got;
+}
+
+// The check's answer for the algorithm, the parameters and the key given.
+// The reader must give the same answer for rsaEncryption, and CH_EPROTO
+// for any other algorithm that the check does not answer CH_EINVAL.
 static int key_check(const uint8_t *algorithm, size_t algorithm_len, const uint8_t *parameters,
                      size_t parameters_len, const uint8_t *key, size_t key_len) {
     ch_x509_public_key k = {
@@ -84,7 +109,13 @@ static int key_check(const uint8_t *algorithm, size_t algorithm_len, const uint8
         {parameters, parameters_len},
         {key,        key_len       },
     };
-    return ch_x509_public_key_check(&k);
+    int checked = ch_x509_public_key_check(&k);
+    int rsa = algorithm != NULL && algorithm_len == sizeof key_id_rsa &&
+              memcmp(algorithm, key_id_rsa, sizeof key_id_rsa) == 0;
+    ch_x509_range modulus;
+    ch_x509_range exponent;
+    CHECK(rsa_read(&k, &modulus, &exponent) == (rsa || checked == CH_EINVAL ? checked : CH_EPROTO));
+    return checked;
 }
 #define EC_CHECK(curve, key, len)                                                                  \
     key_check(key_id_ec, sizeof key_id_ec, curve, sizeof curve, key, len)
@@ -162,6 +193,10 @@ static void rsa_keys_hold(void) {
     CHECK(key_check(key_id_rsa, sizeof key_id_rsa, NULL, 0, rsa_small, sizeof rsa_small) ==
           CH_EPROTO);
     CHECK(key_check(key_id_rsa, sizeof key_id_rsa, key_curve_p256, sizeof key_curve_p256, rsa_small,
+                    sizeof rsa_small) == CH_EPROTO);
+    // The same parameters and key under id-ecPublicKey, which neither call
+    // reads as RSA.
+    CHECK(key_check(key_id_ec, sizeof key_id_ec, key_null, sizeof key_null, rsa_small,
                     sizeof rsa_small) == CH_EPROTO);
 }
 
@@ -245,6 +280,51 @@ static void lengths_hold(void) {
     CHECK(key_check(ed25519_longer, sizeof ed25519_longer, NULL, 0, key, 32) == CH_EPROTO);
 }
 
+// A modulus of 2048 bits is 256 bytes whose first byte has its top bit
+// set.
+#define RSA_2048_MODULUS_LEN 256
+#define TOP_BIT 0x80
+
+// The reader gives the two INTEGERs of rsa_small, and of each minted RSA
+// certificate a modulus of 2048 bits and the exponent 65537. It refuses
+// the key of each other minted certificate, and each NULL pointer.
+static void rsa_reads_hold(void) {
+    ch_x509_public_key k = {
+        {key_id_rsa, sizeof key_id_rsa},
+        {key_null,   sizeof key_null  },
+        {rsa_small,  sizeof rsa_small },
+    };
+    ch_x509_range modulus;
+    ch_x509_range exponent;
+    CHECK(rsa_read(&k, &modulus, &exponent) == CH_OK);
+    CHECK(key_range_is(&modulus, rsa_small + 4, 2) && key_range_is(&exponent, rsa_small + 8, 3));
+    CHECK(rsa_read(NULL, &modulus, &exponent) == CH_EINVAL);
+    CHECK(ch_x509_rsa_public_key_read(&k, NULL, &exponent) == CH_EINVAL);
+    CHECK(ch_x509_rsa_public_key_read(&k, &modulus, NULL) == CH_EINVAL);
+    size_t rsa_count = 0;
+    for (size_t i = 0; i < COUNT(fields_vectors); i++) {
+        ch_x509_fields f;
+        CHECK(ch_x509_fields_read(fields_vectors[i].der.bytes, fields_vectors[i].der.len, &f) ==
+              CH_OK);
+        CHECK(ch_x509_public_key_read(&f.public_key_info, &k) == CH_OK);
+        if (k.algorithm.len != sizeof key_id_rsa ||
+            memcmp(k.algorithm.bytes, key_id_rsa, sizeof key_id_rsa) != 0) {
+            CHECK(rsa_read(&k, &modulus, &exponent) == CH_EPROTO);
+            continue;
+        }
+        CHECK(rsa_read(&k, &modulus, &exponent) == CH_OK);
+        uint8_t value[KEY_ROOM];
+        size_t value_len = 0;
+        uint8_t negative = 1;
+        CHECK(ch_x509_integer_read(&modulus, value, sizeof value, &value_len, &negative) == CH_OK);
+        CHECK(value_len == RSA_2048_MODULUS_LEN && (value[0] & TOP_BIT) != 0 && negative == 0);
+        CHECK(ch_x509_integer_read(&exponent, value, sizeof value, &value_len, &negative) == CH_OK);
+        CHECK(value_len == 3 && value[0] == 1 && value[1] == 0 && value[2] == 1);
+        rsa_count++;
+    }
+    CHECK(rsa_count != 0);
+}
+
 static void public_key_refusals_hold(void) {
     static uint8_t key[KEY_ROOM];
     CHECK(ch_x509_public_key_check(NULL) == CH_EINVAL);
@@ -256,6 +336,7 @@ static void public_key_refusals_hold(void) {
 static void public_keys_hold(void) {
     public_key_vectors_hold();
     rsa_keys_hold();
+    rsa_reads_hold();
     ec_keys_hold();
     lengths_hold();
     public_key_refusals_hold();

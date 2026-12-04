@@ -23102,3 +23102,45 @@ does nothing more.
       every key.
     - **The reads keep the text unchecked until the pair.** `PEM_read_bio_PrivateKey` would
       succeed on a key that OpenSSL refuses, which INV-82 forbids.
+
+276. **One call gives an RSA key's modulus and exponent.** OpenSSL refuses a certificate whose
+     RSA key is shorter than 2048 bits at `SSL_CTX_use_certificate`, under its default
+     security level 2: OpenSSL 3.6.5 answered `SSL_R_EE_KEY_TOO_SMALL` for an RSA-1024 leaf.
+     The OpenSSL API reads no certificate itself (entry 253), and `ch_x509_public_key_check`
+     judges no modulus's size (entry 266). So the API could not refuse that key, and INV-82
+     forbids a call that checks less than OpenSSL does. Camilo ruled on 2026-12-04 that the
+     core gives one more call of `X509_FIELDS=on` for this.
+
+    - **The call.** `ch_x509_rsa_public_key_read` takes one `ch_x509_public_key`, as
+      `ch_x509_public_key_read` gives it, and writes two `ch_x509_range`s: the content of the
+      modulus INTEGER and of the exponent INTEGER of the RSAPublicKey (RFC 3279 §2.3.1),
+      inside the key's bytes. `ch_x509_integer_read` reads each value, and its length gives
+      the modulus's size. The call answers CH_OK, CH_EINVAL for a NULL pointer or for a range
+      of a NULL pointer under a length that is not 0, or CH_EPROTO. Every answer but CH_OK
+      writes nothing, and no session calls it.
+    - **One rule for both calls.** The reader runs `rsa_key_ok`, the check's own reader of
+      an rsaEncryption key, so it answers CH_OK exactly where `ch_x509_public_key_check`
+      answers CH_OK for that algorithm. It refuses every other algorithm.
+    - **What the call does not judge.** It judges no modulus's size and no exponent's
+      value. The caller compares the size with its own floor, as the OpenSSL API compares it
+      with OpenSSL's 2048 bits.
+    - **Who calls it.** The OpenSSL API calls it on the leaf of each certificate that a
+      program loads as its own (entry 277). curl's `RSA_get0_key` and its certificate
+      information read the same two values.
+    - **The checks.** `bin/x509_fields_test` holds the reader to the check's answer for each
+      key that it builds, and reads the modulus of 2048 bits and the exponent 65537 of each
+      minted RSA key. It requires a refusal to write nothing. The harness
+      `x509_rsa_public_key_read` proves the reader's answers and ranges over any 13 bytes of
+      key, with the real content rules (`docs/verification.md`, x509_public_key_check).
+      INV-92 holds the rules with four more mutants.
+
+    Rejected:
+
+    - **The layer reads the RSAPublicKey itself.** The OpenSSL API reads no certificate's
+      bytes beyond chapulin's calls (entry 253).
+    - **A call that answers a size.** The OpenSSL API also needs the modulus and the
+      exponent for `RSA_get0_key` and for curl's certificate information, so one call that
+      gives both serves each caller. A size alone would need a second call later.
+    - **A floor in the core.** `ch_x509_public_key_check` would refuse an RSA key under 2048
+      bits. OpenSSL's floor is a setting of its security level, which a program may lower,
+      and the core takes no such setting.

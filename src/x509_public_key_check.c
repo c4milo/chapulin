@@ -1,6 +1,8 @@
 // ch_x509_public_key_check (docs/decisions.md 266): whether the key of a
-// SubjectPublicKeyInfo is a key of its algorithm. Contract in
-// x509_fields.h. This is a certificate file (INV-5), as x509_fields.c is:
+// SubjectPublicKeyInfo is a key of its algorithm. Beside it,
+// ch_x509_rsa_public_key_read (docs/decisions.md 276) gives the modulus
+// and the exponent of an rsaEncryption key that the check takes. Contract
+// in x509_fields.h. This is a certificate file (INV-5), as x509_fields.c is:
 // it reads the ranges that ch_x509_public_key_read gave, and no session
 // calls it. It hands each curve point to the code that computes on that
 // curve: p256_ecdh.c's check of a peer's share, p384_wide_point.c's
@@ -66,7 +68,8 @@ static int range_is(const ch_x509_range *range, const uint8_t *want, size_t want
 }
 
 // One INTEGER of RSAPublicKey, at r: its content in DER and above 0.
-static int rsa_integer_ok(rbuf *r) {
+// *integer becomes its content.
+static int rsa_integer_ok(rbuf *r, ch_x509_range *integer) {
     size_t len = 0;
     if (!x509_read_header(r, TAG_INTEGER, &len)) {
         return 0;
@@ -75,13 +78,17 @@ static int rsa_integer_ok(rbuf *r) {
     if (content == NULL || len == 0 || !x509_value_ok(TAG_INTEGER, content, len)) {
         return 0; // X.690 section 8.3.2: one byte or more, in the fewest
     }
+    integer->bytes = content;
+    integer->len = len;
     // RFC 8017 section 3.1: n and e are positive integers. DER writes 0 as
     // the one byte 0x00.
     return (content[0] & INTEGER_SIGN_BIT) == 0 && !(len == 1 && content[0] == 0);
 }
 
-// rsaEncryption's parameters and key (RFC 3279 section 2.3.1).
-static int rsa_key_ok(const ch_x509_public_key *key) {
+// rsaEncryption's parameters and key (RFC 3279 section 2.3.1). *modulus
+// and *exponent become the content of each INTEGER.
+static int rsa_key_ok(const ch_x509_public_key *key, ch_x509_range *modulus,
+                      ch_x509_range *exponent) {
     if (!range_is(&key->parameters, parameters_null, sizeof parameters_null)) {
         return 0; // RFC 3279 section 2.3.1: the parameters MUST have type NULL
     }
@@ -93,7 +100,8 @@ static int rsa_key_ok(const ch_x509_public_key *key) {
     if (!x509_read_header(&r, TAG_SEQUENCE, &len) || len != rb_left(&r)) {
         return 0;
     }
-    return rsa_integer_ok(&r) && rsa_integer_ok(&r) && rb_left(&r) == 0 && !r.err;
+    return rsa_integer_ok(&r, modulus) && rsa_integer_ok(&r, exponent) && rb_left(&r) == 0 &&
+           !r.err;
 }
 
 // A P-384 point: the uncompressed form, then a point on the curve with
@@ -136,7 +144,9 @@ static int ec_key_ok(const ch_x509_public_key *key) {
 // not name is refused.
 static int public_key_ok(const ch_x509_public_key *key) {
     if (range_is(&key->algorithm, id_rsa_encryption, sizeof id_rsa_encryption)) {
-        return rsa_key_ok(key);
+        ch_x509_range modulus;
+        ch_x509_range exponent;
+        return rsa_key_ok(key, &modulus, &exponent);
     }
     if (range_is(&key->algorithm, id_ec_public_key, sizeof id_ec_public_key)) {
         return ec_key_ok(key);
@@ -157,12 +167,36 @@ static int range_unset(const ch_x509_range *range) {
     return range->bytes == NULL && range->len != 0;
 }
 
+// Whether key is NULL or holds a range of a NULL pointer under a length
+// that is not 0.
+static int key_unset(const ch_x509_public_key *key) {
+    return key == NULL || range_unset(&key->algorithm) || range_unset(&key->parameters) ||
+           range_unset(&key->key);
+}
+
 int ch_x509_public_key_check(const ch_x509_public_key *key) {
-    if (key == NULL || range_unset(&key->algorithm) || range_unset(&key->parameters) ||
-        range_unset(&key->key)) {
+    if (key_unset(key)) {
         return CH_EINVAL;
     }
     return public_key_ok(key) ? CH_OK : CH_EPROTO;
+}
+
+int ch_x509_rsa_public_key_read(const ch_x509_public_key *key, ch_x509_range *modulus,
+                                ch_x509_range *exponent) {
+    if (key_unset(key) || modulus == NULL || exponent == NULL) {
+        return CH_EINVAL;
+    }
+    // The call writes *modulus and *exponent only for a key that the check
+    // takes.
+    ch_x509_range read_modulus = {NULL, 0};
+    ch_x509_range read_exponent = {NULL, 0};
+    if (!range_is(&key->algorithm, id_rsa_encryption, sizeof id_rsa_encryption) ||
+        !rsa_key_ok(key, &read_modulus, &read_exponent)) {
+        return CH_EPROTO;
+    }
+    *modulus = read_modulus;
+    *exponent = read_exponent;
+    return CH_OK;
 }
 
 #endif // CH_X509_FIELDS

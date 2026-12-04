@@ -211,7 +211,8 @@ int main(void) {
            "key identifiers too, each cut at every byte, the least certificates, every INTEGER "
            "of one byte and of two, every character of Unicode, every KeyUsage of up to two "
            "bytes of bits, %zu extensions' values held to their RFCs' notation, keys held to "
-           "their algorithms' RFCs with secp521r1 %s, and every refusal x509_fields.h states\n",
+           "their algorithms' RFCs with secp521r1 %s, each RSA key's modulus and exponent read, "
+           "and every refusal x509_fields.h states\n",
            COUNT(fields_vectors), COUNT(extension_name_cases) + COUNT(extension_value_cases),
            PUBLIC_KEYS_P521);
     return 0;
