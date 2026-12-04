@@ -435,14 +435,14 @@ its commit, and a change that lowers one records it too.
 | work | mips32r2 insns | ms (500 MHz, 1 IPC) | Cortex-M3 insns | rv32imac insns |
 |---|---|---|---|---|
 | AEAD seal, per 1 KB record | 83 k | 0.17 | 68 k | 108 k |
-| SHA-256, per 1 KB | 68 k | 0.14 | 57 k | 90 k |
+| SHA-256, per 1 KB | 68 k | 0.14 | 58 k | 91 k |
 | x25519 scalar multiply | 35.0 M | 70 | 24.4 M | 38.2 M |
-| RSA-3072 PSS verify (default) | 11.6 M | 23 | 8.4 M | 13.2 M |
+| RSA-3072 PSS verify (default) | 11.7 M | 23 | 8.4 M | 13.3 M |
 | P-256 verify (`TRUST=raw-ecdsa`) | 46.0 M | 92 | 26.7 M | 42.6 M |
-| full pinned handshake crypto (default) | 82.3 M | 165 | 57.7 M | 90.4 M |
+| full pinned handshake crypto (default) | 82.4 M | 165 | 57.8 M | 90.6 M |
 | ML-KEM-768 keygen (`KEX=pq`) | 1.2 M | 2 | 1.0 M | 1.2 M |
 | ML-KEM-768 decapsulate (`KEX=pq`) | 1.6 M | 3 | 1.3 M | 1.6 M |
-| full hybrid handshake crypto (`KEX=pq`) | 86.4 M | 173 | 61.1 M | 94.5 M |
+| full hybrid handshake crypto (`KEX=pq`) | 86.6 M | 173 | 61.3 M | 94.7 M |
 
 ### The multiply decomposition
 
@@ -469,7 +469,7 @@ poly1305's unrolled block: the `total (CH_NATIVE_WIDEMUL)` row of
 modules over the native multiply.
 
 The `TRUST=raw-ecdsa` build trades 2.3 kB of RSA for 5.8 kB of P-256
-and totals 34.9 kB. Its verify costs 4.0 times the default's on
+and totals 34.9 kB. Its verify costs 3.9 times the default's on
 mips32r2, so the 64-byte pin costs both flash and handshake time.
 
 ### The hybrid key exchange
