@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1144" width="960" height="1144" role="img" aria-labelledby="t d">
+<title id="t">chapulin beside OpenSSL 3.6.5 on the ARM Neoverse-N2</title>
+<desc id="d">On the ARM Neoverse-N2, chapulin is faster than OpenSSL 3.6.5 in 18 of 27 rows under gcc and 19 of 27 under clang. Each bar is chapulin's speed in multiples of OpenSSL 3.6.5's: OpenSSL 3.6.5's time over chapulin's, on the same machine in the same run. v0.11.0 holds no CSVs of this CPU, so no bar is marked. Under gcc 15.2.0: SHA-256, 16 KiB 0.96x; SHA-256, 64 bytes 1.51x; SHA-384, 16 KiB 0.94x; SHA-384, 64 bytes 1.31x; SHA3-256, 16 KiB 0.92x; SHA3-256, 64 bytes 1.19x; X25519 key generation 1.63x; X25519 shared secret 1.02x; P-256 key generation 0.82x; P-256 shared secret 0.93x; ECDSA P-256 sign 0.96x; ECDSA P-256 verify 1.13x; ECDSA P-384 verify 1.81x; RSA-2048 PKCS#1 v1.5 verify 0.68x; RSA-3072 PKCS#1 v1.5 verify 0.66x; ML-KEM-768 key generation 1.36x; ML-KEM-768 encapsulation 1.34x; ML-KEM-768 decapsulation 0.97x; ML-DSA-87 key generation 1.03x; ML-DSA-87 sign 1.09x; ML-DSA-87 verify 1.64x; AES-128-GCM, the key set and one 16 KiB record sealed 1.03x; AES-128-GCM, the key set and one 16 KiB record opened 1.06x; AES-256-GCM, the key set and one 16 KiB record sealed 1.03x; AES-256-GCM, the key set and one 16 KiB record opened 1.03x; ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag 1.06x; ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag 1.06x. Under clang 23.1.7: SHA-256, 16 KiB 0.99x; SHA-256, 64 bytes 1.54x; SHA-384, 16 KiB 0.95x; SHA-384, 64 bytes 1.45x; SHA3-256, 16 KiB 0.97x; SHA3-256, 64 bytes 1.27x; X25519 key generation 1.87x; X25519 shared secret 0.94x; P-256 key generation 0.96x; P-256 shared secret 1.10x; ECDSA P-256 sign 1.13x; ECDSA P-256 verify 1.33x; ECDSA P-384 verify 1.87x; RSA-2048 PKCS#1 v1.5 verify 0.93x; RSA-3072 PKCS#1 v1.5 verify 0.96x; ML-KEM-768 key generation 1.50x; ML-KEM-768 encapsulation 1.48x; ML-KEM-768 decapsulation 1.07x; ML-DSA-87 key generation 0.85x; ML-DSA-87 sign 1.26x; ML-DSA-87 verify 1.75x; AES-128-GCM, the key set and one 16 KiB record sealed 1.02x; AES-128-GCM, the key set and one 16 KiB record opened 1.04x; AES-256-GCM, the key set and one 16 KiB record sealed 1.03x; AES-256-GCM, the key set and one 16 KiB record opened 1.03x; ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag 1.05x; ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag 1.05x.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --first:#2a78d6; --second:#eb6834; --unit:#52514e; --up:#1a7f37; --down:#cf222e; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --first:#3987e5; --second:#d95926; --unit:#c3c2b7; --up:#3fb950; --down:#f85149; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.section { font-size: 13.5px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.val { font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.tick { font-size: 11px; fill: var(--muted); }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+.up { fill: var(--up); }
+.down { fill: var(--down); }
+</style>
+<rect width="960" height="1144" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">chapulin is faster than OpenSSL 3.6.5 in 18 of 27 rows under gcc and 19 of 27 under clang</text>
+<text class="sub" x="24" y="56">Each bar is chapulin's speed in multiples of OpenSSL 3.6.5's: OpenSSL 3.6.5's time over chapulin's, on the same machine in the same run. A longer bar is faster.</text>
+<text class="sub" x="24" y="74">ARM Neoverse-N2, Linux 7.0.0-1020-azure, run on 2026-12-04, tree 89d5695-dirty.</text>
+<text class="sub" x="24" y="92">chapulin runs under the widest ch_cfg.cpu value each CSV holds, as docs/performance-openssl.md's table does.</text>
+<text class="sub" x="24" y="110">v0.11.0 holds no CSVs of this CPU, so no bar is marked.</text>
+<rect x="24" y="126" width="12" height="12" rx="2" fill="var(--first)"/>
+<text class="legend" x="42" y="136">chapulin, gcc 15.2.0</text>
+<rect x="206" y="126" width="12" height="12" rx="2" fill="var(--second)"/>
+<text class="legend" x="224" y="136">chapulin, clang 23.1.7</text>
+<line x1="402" y1="132" x2="418" y2="132" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="legend" x="424" y="136">OpenSSL 3.6.5: the unit, 1×</text>
+<line x1="396.0" y1="160" x2="396.0" y2="1100" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="396.0" y="1114" text-anchor="middle">0×</text>
+<line x1="519.0" y1="160" x2="519.0" y2="1100" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="519.0" y="1114" text-anchor="middle">0.5×</text>
+<line x1="642.0" y1="160" x2="642.0" y2="1100" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="642.0" y="1114" text-anchor="middle">1×</text>
+<line x1="765.0" y1="160" x2="765.0" y2="1100" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="765.0" y="1114" text-anchor="middle">1.5×</text>
+<line x1="888.0" y1="160" x2="888.0" y2="1100" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="888.0" y="1114" text-anchor="middle">2×</text>
+<text class="section" x="24" y="181">Hashes</text>
+<text class="row" x="386" y="205.0" text-anchor="end">SHA-256, 16 KiB</text>
+<path d="M396.0,190.0 h233.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-233.3 z" fill="var(--first)"/>
+<text class="val" x="637.3" y="199">0.96×</text>
+<path d="M396.0,202.0 h240.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-240.0 z" fill="var(--second)"/>
+<text class="val" x="644.0" y="211">0.99×</text>
+<text class="row" x="386" y="235.0" text-anchor="end">SHA-256, 64 bytes</text>
+<path d="M396.0,220.0 h369.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-369.0 z" fill="var(--first)"/>
+<text class="val" x="773.0" y="229">1.51×</text>
+<path d="M396.0,232.0 h375.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-375.9 z" fill="var(--second)"/>
+<text class="val" x="779.9" y="241">1.54×</text>
+<text class="row" x="386" y="265.0" text-anchor="end">SHA-384, 16 KiB</text>
+<path d="M396.0,250.0 h227.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-227.5 z" fill="var(--first)"/>
+<text class="val" x="631.5" y="259">0.94×</text>
+<path d="M396.0,262.0 h231.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-231.3 z" fill="var(--second)"/>
+<text class="val" x="635.3" y="271">0.95×</text>
+<text class="row" x="386" y="295.0" text-anchor="end">SHA-384, 64 bytes</text>
+<path d="M396.0,280.0 h319.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-319.6 z" fill="var(--first)"/>
+<text class="val" x="723.6" y="289">1.31×</text>
+<path d="M396.0,292.0 h352.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-352.7 z" fill="var(--second)"/>
+<text class="val" x="756.7" y="301">1.45×</text>
+<text class="row" x="386" y="325.0" text-anchor="end">SHA3-256, 16 KiB</text>
+<path d="M396.0,310.0 h222.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-222.9 z" fill="var(--first)"/>
+<text class="val" x="626.9" y="319">0.92×</text>
+<path d="M396.0,322.0 h235.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-235.6 z" fill="var(--second)"/>
+<text class="val" x="639.6" y="331">0.97×</text>
+<text class="row" x="386" y="355.0" text-anchor="end">SHA3-256, 64 bytes</text>
+<path d="M396.0,340.0 h290.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-290.9 z" fill="var(--first)"/>
+<text class="val" x="694.9" y="349">1.19×</text>
+<path d="M396.0,352.0 h309.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-309.5 z" fill="var(--second)"/>
+<text class="val" x="713.5" y="361">1.27×</text>
+<text class="section" x="24" y="387">Key exchange</text>
+<text class="row" x="386" y="411.0" text-anchor="end">X25519 key generation</text>
+<path d="M396.0,396.0 h399.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-399.2 z" fill="var(--first)"/>
+<text class="val" x="803.2" y="405">1.63×</text>
+<path d="M396.0,408.0 h456.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-456.7 z" fill="var(--second)"/>
+<text class="val" x="860.7" y="417">1.87×</text>
+<text class="row" x="386" y="441.0" text-anchor="end">X25519 shared secret</text>
+<path d="M396.0,426.0 h247.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-247.1 z" fill="var(--first)"/>
+<text class="val" x="651.1" y="435">1.02×</text>
+<path d="M396.0,438.0 h229.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-229.3 z" fill="var(--second)"/>
+<text class="val" x="633.3" y="447">0.94×</text>
+<text class="row" x="386" y="471.0" text-anchor="end">P-256 key generation</text>
+<path d="M396.0,456.0 h199.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-199.7 z" fill="var(--first)"/>
+<text class="val" x="603.7" y="465">0.82×</text>
+<path d="M396.0,468.0 h233.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-233.5 z" fill="var(--second)"/>
+<text class="val" x="637.5" y="477">0.96×</text>
+<text class="row" x="386" y="501.0" text-anchor="end">P-256 shared secret</text>
+<path d="M396.0,486.0 h225.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-225.6 z" fill="var(--first)"/>
+<text class="val" x="629.6" y="495">0.93×</text>
+<path d="M396.0,498.0 h266.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-266.7 z" fill="var(--second)"/>
+<text class="val" x="670.7" y="507">1.10×</text>
+<text class="section" x="24" y="533">Signatures</text>
+<text class="row" x="386" y="557.0" text-anchor="end">ECDSA P-256 sign</text>
+<path d="M396.0,542.0 h232.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-232.5 z" fill="var(--first)"/>
+<text class="val" x="636.5" y="551">0.96×</text>
+<path d="M396.0,554.0 h275.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-275.3 z" fill="var(--second)"/>
+<text class="val" x="679.3" y="563">1.13×</text>
+<text class="row" x="386" y="587.0" text-anchor="end">ECDSA P-256 verify</text>
+<path d="M396.0,572.0 h275.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-275.6 z" fill="var(--first)"/>
+<text class="val" x="679.6" y="581">1.13×</text>
+<path d="M396.0,584.0 h323.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-323.3 z" fill="var(--second)"/>
+<text class="val" x="727.3" y="593">1.33×</text>
+<text class="row" x="386" y="617.0" text-anchor="end">ECDSA P-384 verify</text>
+<path d="M396.0,602.0 h441.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-441.4 z" fill="var(--first)"/>
+<text class="val" x="845.4" y="611">1.81×</text>
+<path d="M396.0,614.0 h458.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-458.0 z" fill="var(--second)"/>
+<text class="val" x="862.0" y="623">1.87×</text>
+<text class="row" x="386" y="647.0" text-anchor="end">RSA-2048 PKCS#1 v1.5 verify</text>
+<path d="M396.0,632.0 h163.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-163.9 z" fill="var(--first)"/>
+<text class="val" x="567.9" y="641">0.68×</text>
+<path d="M396.0,644.0 h225.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-225.2 z" fill="var(--second)"/>
+<text class="val" x="629.2" y="653">0.93×</text>
+<text class="row" x="386" y="677.0" text-anchor="end">RSA-3072 PKCS#1 v1.5 verify</text>
+<path d="M396.0,662.0 h160.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-160.4 z" fill="var(--first)"/>
+<text class="val" x="564.4" y="671">0.66×</text>
+<path d="M396.0,674.0 h234.0 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-234.0 z" fill="var(--second)"/>
+<text class="val" x="638.0" y="683">0.96×</text>
+<text class="section" x="24" y="709">Post-quantum</text>
+<text class="row" x="386" y="733.0" text-anchor="end">ML-KEM-768 key generation</text>
+<path d="M396.0,718.0 h330.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-330.9 z" fill="var(--first)"/>
+<text class="val" x="734.9" y="727">1.36×</text>
+<path d="M396.0,730.0 h366.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-366.1 z" fill="var(--second)"/>
+<text class="val" x="770.1" y="739">1.50×</text>
+<text class="row" x="386" y="763.0" text-anchor="end">ML-KEM-768 encapsulation</text>
+<path d="M396.0,748.0 h327.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-327.7 z" fill="var(--first)"/>
+<text class="val" x="731.7" y="757">1.34×</text>
+<path d="M396.0,760.0 h360.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-360.5 z" fill="var(--second)"/>
+<text class="val" x="764.5" y="769">1.48×</text>
+<text class="row" x="386" y="793.0" text-anchor="end">ML-KEM-768 decapsulation</text>
+<path d="M396.0,778.0 h235.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-235.5 z" fill="var(--first)"/>
+<text class="val" x="639.5" y="787">0.97×</text>
+<path d="M396.0,790.0 h259.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-259.9 z" fill="var(--second)"/>
+<text class="val" x="663.9" y="799">1.07×</text>
+<text class="row" x="386" y="823.0" text-anchor="end">ML-DSA-87 key generation</text>
+<path d="M396.0,808.0 h249.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-249.7 z" fill="var(--first)"/>
+<text class="val" x="653.7" y="817">1.03×</text>
+<path d="M396.0,820.0 h206.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-206.1 z" fill="var(--second)"/>
+<text class="val" x="610.1" y="829">0.85×</text>
+<text class="row" x="386" y="853.0" text-anchor="end">ML-DSA-87 sign</text>
+<path d="M396.0,838.0 h264.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-264.1 z" fill="var(--first)"/>
+<text class="val" x="668.1" y="847">1.09×</text>
+<path d="M396.0,850.0 h308.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-308.1 z" fill="var(--second)"/>
+<text class="val" x="712.1" y="859">1.26×</text>
+<text class="row" x="386" y="883.0" text-anchor="end">ML-DSA-87 verify</text>
+<path d="M396.0,868.0 h400.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-400.9 z" fill="var(--first)"/>
+<text class="val" x="804.9" y="877">1.64×</text>
+<path d="M396.0,880.0 h427.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-427.3 z" fill="var(--second)"/>
+<text class="val" x="831.3" y="889">1.75×</text>
+<text class="section" x="24" y="915">Records</text>
+<text class="row" x="386" y="939.0" text-anchor="end">AES-128-GCM, the key set and one 16 KiB record sealed</text>
+<path d="M396.0,924.0 h250.1 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-250.1 z" fill="var(--first)"/>
+<text class="val" x="654.1" y="933">1.03×</text>
+<path d="M396.0,936.0 h248.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-248.2 z" fill="var(--second)"/>
+<text class="val" x="652.2" y="945">1.02×</text>
+<text class="row" x="386" y="969.0" text-anchor="end">AES-128-GCM, the key set and one 16 KiB record opened</text>
+<path d="M396.0,954.0 h257.2 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-257.2 z" fill="var(--first)"/>
+<text class="val" x="661.2" y="963">1.06×</text>
+<path d="M396.0,966.0 h253.9 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-253.9 z" fill="var(--second)"/>
+<text class="val" x="657.9" y="975">1.04×</text>
+<text class="row" x="386" y="999.0" text-anchor="end">AES-256-GCM, the key set and one 16 KiB record sealed</text>
+<path d="M396.0,984.0 h251.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-251.4 z" fill="var(--first)"/>
+<text class="val" x="655.4" y="993">1.03×</text>
+<path d="M396.0,996.0 h249.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-249.3 z" fill="var(--second)"/>
+<text class="val" x="653.3" y="1005">1.03×</text>
+<text class="row" x="386" y="1029.0" text-anchor="end">AES-256-GCM, the key set and one 16 KiB record opened</text>
+<path d="M396.0,1014.0 h250.6 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-250.6 z" fill="var(--first)"/>
+<text class="val" x="654.6" y="1023">1.03×</text>
+<path d="M396.0,1026.0 h249.3 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-249.3 z" fill="var(--second)"/>
+<text class="val" x="653.3" y="1035">1.03×</text>
+<text class="row" x="386" y="1059.0" text-anchor="end">ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag</text>
+<path d="M396.0,1044.0 h258.5 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-258.5 z" fill="var(--first)"/>
+<text class="val" x="662.5" y="1053">1.06×</text>
+<path d="M396.0,1056.0 h254.8 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-254.8 z" fill="var(--second)"/>
+<text class="val" x="658.8" y="1065">1.05×</text>
+<text class="row" x="386" y="1089.0" text-anchor="end">ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag</text>
+<path d="M396.0,1074.0 h258.4 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-258.4 z" fill="var(--first)"/>
+<text class="val" x="662.4" y="1083">1.06×</text>
+<path d="M396.0,1086.0 h254.7 a3.0,3.0 0 0 1 3.0,3.0 v4.0 a3.0,3.0 0 0 1 -3.0,3.0 h-254.7 z" fill="var(--second)"/>
+<text class="val" x="658.7" y="1095">1.05×</text>
+<line x1="642.0" y1="156" x2="642.0" y2="1100" stroke="var(--unit)" stroke-width="1.5" stroke-dasharray="4 3"/>
+</svg>
