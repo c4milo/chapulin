@@ -6227,7 +6227,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv88-extension-or-address-type-past-bound`. Each fails
   `bin/x509_fields_test`. Two more remove a length check that a read
   needs, which the content rules make true: `x509_extension_readers` and
-  `x509_extension_distribution_points` each fail one of them.
+  `x509_extension_reasons` each fail one of them.
 - See [decisions: Engineering](decisions.md#engineering), entry 261.
 
 ## Timing
