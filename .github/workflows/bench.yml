@@ -93,20 +93,23 @@ jobs:
     # models, Intel's and AMD's, and a record compares with the last one only
     # on the same model, so the avx512_model input names text the second
     # job's model name must hold. BENCH_MACHINE puts the second machine's
-    # name in its CSVs' file names. A release measures the tag's tree.
+    # name in its CSVs' file names. A release measures the tag's tree with
+    # the AVX-512 job alone: from 2026-12-03 seven draws for the job without
+    # AVX-512 gave CPUs with AVX-512 and no EPYC 7763, so a release draws
+    # that CPU's chart from the CSVs a person last recorded in bench/
+    # (docs/decisions.md 254).
     if: inputs.reports == ''
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - machine: ""
-            suffix: ""
-          - machine: avx512
-            suffix: -avx512
+        machine: >-
+          ${{ fromJSON((github.event_name == 'push' || inputs.release != '') &&
+          '["avx512"]' || '["", "avx512"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       BENCH_MACHINE: ${{ matrix.machine }}
+      SUFFIX: ${{ matrix.machine && format('-{0}', matrix.machine) || '' }}
     steps:
       - name: Check the CPU this runner drew
         env:
@@ -174,8 +177,6 @@ jobs:
       - name: Print the CSVs on the run page
         # Each CSV's header holds the runner's load average before and
         # after its run.
-        env:
-          SUFFIX: ${{ matrix.suffix }}
         run: |
           for csv in "results-primitives-linux-x86_64$SUFFIX-gcc" \
             "results-primitives-linux-x86_64$SUFFIX-clang" \
@@ -187,13 +188,13 @@ jobs:
       - name: Keep the CSVs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-linux-x86_64${{ matrix.suffix }}
+          name: results-linux-x86_64${{ env.SUFFIX }}
           path: |
-            bench/results-primitives-linux-x86_64${{ matrix.suffix }}-gcc.csv
-            bench/results-primitives-linux-x86_64${{ matrix.suffix }}-clang.csv
+            bench/results-primitives-linux-x86_64${{ env.SUFFIX }}-gcc.csv
+            bench/results-primitives-linux-x86_64${{ env.SUFFIX }}-clang.csv
             bench/results-primitives-calls.csv
-            bench/results-record-linux-x86_64${{ matrix.suffix }}-gcc.csv
-            bench/results-record-linux-x86_64${{ matrix.suffix }}-clang.csv
+            bench/results-record-linux-x86_64${{ env.SUFFIX }}-gcc.csv
+            bench/results-record-linux-x86_64${{ env.SUFFIX }}-clang.csv
           if-no-files-found: error
 
   record-arm64:
@@ -271,8 +272,8 @@ jobs:
   # (docs/decisions.md 254). It fails when the tag has no release, so it
   # adds nothing to a release that a person did not publish. The tools come
   # from this workflow's commit. The CSVs come from this run's jobs or the
-  # run `reports` names, and the M1 Pro's, which a person measures by hand,
-  # from the tag's tree.
+  # run `reports` names. The CSVs of the M1 Pro and the EPYC 7763, which no
+  # job of a release measures, come from the tag's tree.
   charts:
     needs: [record-x86_64, record-arm64]
     if: >-
@@ -294,8 +295,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Every tag, for the release before this one and for the tag's
-          # CSVs of the M1 Pro. The checkout keeps its token, which
-          # tools/charts_release.sh pushes the branch charts with.
+          # CSVs of the M1 Pro and the EPYC 7763. The checkout keeps its
+          # token, which tools/charts_release.sh pushes the branch charts
+          # with.
           fetch-depth: 0
       - name: Take the run's CSVs
         run: gh run download "${REPORTS:-$GITHUB_RUN_ID}" --pattern 'results-linux-*' --dir artifacts

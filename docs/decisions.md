@@ -21002,3 +21002,16 @@ does nothing more.
       numbers.
     - A mark at the end of a row's name. A row holds a bar for each compiler, and one mark cannot
       say which bar moved.
+
+    Addendum, 2026-12-04. The first run by hand, run 47232088001 with `release: v0.12.0`, drew no
+    EPYC 7763 in seven tries of the job without AVX-512. Its runners gave the Xeon 6975P-C four
+    times, the EPYC 9V45 twice and the EPYC 9V74 once. Each has AVX-512, so the job's check failed
+    each time. Camilo chose that the 7763 become a CPU no release measures, as the M1 Pro is.
+
+    - A release runs the AVX-512 entry of `record-x86_64` alone. A person's run keeps both entries,
+      so the job without AVX-512 can still record a 7763 into `bench/` when it draws one.
+    - `HAND` in `tools/speed_release.py` names the 7763's two column groups beside the M1 Pro's.
+      The charts job draws their chart from the CSVs at the tag's tree and marks no bar. Its
+      subtitle says that GitHub's runners no longer offer the CPU.
+    - v0.12.0's charts come from run 47232088001's CSVs, the AVX-512 job's and the N2's, with
+      `reports` naming that run, so nothing is measured again.
