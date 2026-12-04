@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: A subject signed under an algorithm of another key type counts as
+  issued, where OpenSSL answers X509_V_ERR_SIGNATURE_ALGORITHM_MISMATCH.
+  test_issued_pairs objects to issued_rsa_intermediate.pem.
+
+--- old
+    return X509_V_ERR_SIGNATURE_ALGORITHM_MISMATCH;
+--- new
+    return X509_V_OK;

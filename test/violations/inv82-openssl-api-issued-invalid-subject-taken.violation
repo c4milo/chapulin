@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_issued.c
+catches: test/openssl-api-check.sh
+reason: A subject that OpenSSL marks invalid counts as issued.
+  test_issued_pairs objects to issued_proxy_alt_name.pem.
+
+--- old
+        !issuer_extensions_read(&subject->fields, &subject_found)) {
+--- new
+        !(issuer_extensions_read(&subject->fields, &subject_found) || 1)) {

@@ -5693,7 +5693,9 @@ last `ROLE=server` stub, as the entry said it would.
   `client_name`, `server_asks_ok` and `start_server` in
   `openssl/ssl_config.c` run before the session's init call, and
   `store_anchors` there gives chapulin the roots that
-  `openssl/self_signed.c` finds self-signed, and each
+  `openssl/self_signed.c` finds self-signed, by the rules of
+  `openssl/issuer_rules.c` that `X509_check_issued` in
+  `openssl/x509_issued.c` applies too (docs/decisions.md 267), and each
   refusal goes through `failure_refuse`, which queues the error and marks
   the `SSL` failed. `fill_client_auth` there gives chapulin's server the
   mode and the context's roots, and `fill_own_certificate` gives
@@ -5749,7 +5751,9 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`, and
   `test/openssl_api_store_tests.h` those of a store that contexts share,
-  its flags, its self-signed roots and a client's one wait for roots. `test/openssl_api_digest_tests.h` holds the digests
+  its flags, its self-signed roots and a client's one wait for roots, and
+  `test/openssl_api_issued_tests.h` the verdicts of `X509_check_issued`
+  at each line. `test/openssl_api_digest_tests.h` holds the digests
   and HMAC to FIPS 180-4's and RFC 4231's vectors. The target
   then compares the archive's linkable names with the line's list,
   requires a header of the layer to declare each listed name, and
@@ -5775,7 +5779,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 220 files
+  program's bytes. Each of the 232 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5806,12 +5810,14 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-error-mark-outlives-its-code`,
   `inv82-openssl-api-renewed-root-dropped`,
   `inv82-openssl-api-self-signed-key-identifier-ignored`,
+  `inv82-openssl-api-issued-proxy-ca-taken`,
+  `inv82-openssl-api-issuer-undecoded-extension-taken`,
   `inv82-openssl-api-client-waits-for-roots-again`,
   `inv82-openssl-api-store-lookup-null-taken`,
   `inv82-openssl-api-pem-header-block-taken`,
   `inv82-openssl-api-store-takes-a-root-that-does-not-decode` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 217.
+  `test/openssl-api-check.sh` catches 229.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

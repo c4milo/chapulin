@@ -22439,3 +22439,67 @@ does nothing more.
       decode, such as a point off its curve. That is a gap in INV-82.
     - **OpenSSL's decoders.** Taking each algorithm that OpenSSL decodes needs arithmetic
       for each curve that it holds, which chapulin does not have and would not use.
+
+267. **The OpenSSL API answers `X509_check_issued` as OpenSSL does.** curl calls
+     `X509_check_issued` twice. Under `CURLOPT_ISSUERCERT` it reads a certificate from a file,
+     and fails the connection where that certificate did not issue the server's. For OCSP
+     stapling it finds the leaf's issuer in the peer's chain. The OpenSSL API (entry 256) may
+     take no issuer that OpenSSL refuses (INV-82). Camilo ruled on 2026-12-03 that the layer
+     applies OpenSSL's checks over chapulin's readers. The core gave it two calls for this
+     (entries 264 and 266).
+
+    - **The order.** The call follows `X509_check_issued` and `ossl_x509_likely_issued` in
+      `crypto/x509/v3_purp.c` of OpenSSL 3.6.5 and 4.0.3. It stops at the first check that
+      fails:
+      1. The issuer's subject and the subject's issuer, byte for byte:
+         `X509_V_ERR_SUBJECT_ISSUER_MISMATCH`.
+      2. Both certificates' extensions, as `ossl_x509v3_cache_extensions` reads them:
+         `X509_V_ERR_UNSPECIFIED` for a certificate that OpenSSL marks invalid.
+      3. `X509_check_akid`: `X509_V_ERR_AKID_SKID_MISMATCH` and
+         `X509_V_ERR_AKID_ISSUER_SERIAL_MISMATCH`.
+      4. `check_sig_alg_match`: `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`,
+         `X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM` and
+         `X509_V_ERR_SIGNATURE_ALGORITHM_MISMATCH`.
+      5. `ossl_x509_signing_allowed`: `X509_V_ERR_KEYUSAGE_NO_CERTSIGN`, or for a proxy
+         certificate (RFC 3820) `X509_V_ERR_KEYUSAGE_NO_DIGITAL_SIGNATURE`.
+    - **Line 4.** After step 2, OpenSSL 4 takes two certificates of one issuer and one serial
+      number as one certificate. It answers `X509_V_OK` where that certificate is
+      self-signed, and `X509_V_ERR_CERT_SIGNATURE_FAILURE` otherwise. Step 5 then follows.
+      OpenSSL 3 runs steps 3 and 4 on such a pair. The layer follows each line under
+      `CH_OPENSSL_API`.
+    - **An invalid certificate.** The layer marks a certificate invalid where it carries one
+      extnID twice, or where `ch_x509_extension_value_check` refuses a value. It also marks
+      one that carries proxyCertInfo beside a basicConstraints of cA TRUE, a subjectAltName
+      or an issuerAltName.
+    - **One set of rules.** `openssl/issuer_rules.c` holds the rules, and
+      `openssl/self_signed.c`, the test of a store's root (entry 263), reads them too. So
+      without `X509_V_FLAG_PARTIAL_CHAIN`, a root that the layer marks invalid now ends no
+      path, as in OpenSSL.
+    - **Stricter than OpenSSL.** The call refuses some pairs that OpenSSL takes, and takes no
+      pair that OpenSSL refuses:
+      - It compares names byte for byte. OpenSSL compares them in a canonical form.
+      - The value check holds 21 extensions to their RFCs. OpenSSL decodes fewer, and takes
+        an empty subjectAltName and a keyUsage that is not DER.
+      - `ch_x509_public_key_check` refuses a key that chapulin does not compute with, such
+        as a key on secp256k1, which OpenSSL decodes.
+      - The layer's table names fewer signature algorithms than OpenSSL's. A subject signed
+        under an algorithm that it does not name gets
+        `X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM`.
+    - **What the call does not check.** It verifies no signature. OpenSSL's call verifies
+      none either, and the handshake verifies the chain.
+    - **The checks.** `test/openssl_api_issued_tests.h` holds 46 pairs to their verdicts at
+      both lines. OpenSSL 3.6.5 and 4.0.3 give 43 of them. The other 3 are stricter cases
+      from the list above: a root on secp256k1, an empty subjectAltName and a keyUsage that
+      is not DER. `test/openssl-api-fixtures.sh issued` writes the 23 certificates of the
+      table. INV-82 holds the rules with 20 mutants that the 3.x line catches. Four more
+      change the path of line 4 alone. The 4.x run of `check-openssl-api` catches each, and
+      `test/violations/` holds none of them, since its catch script runs the 3.x line.
+
+    Rejected:
+
+    - **OpenSSL 3's answers at both lines.** A program built against OpenSSL 4 would read a
+      verdict that OpenSSL 4 does not give, for a certificate checked against itself.
+    - **The walk's verdict.** The walk verifies a path up to a root, and names no OpenSSL
+      verdict. `X509_check_issued` takes two certificates and no root.
+    - **A signature check.** OpenSSL's call verifies none, so a program reads its verdict as
+      a match of names, identifiers and key types. The handshake verified the chain already.

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_issued.c
+catches: test/openssl-api-check.sh
+reason: The call reads no keyUsage of the issuer. test_issued_pairs objects to
+  issued_signing_intermediate.pem.
+
+--- old
+    return rc == X509_V_OK ? issuer_signing_check(&issuer_found, &subject_found) : rc;
+--- new
+    return rc;

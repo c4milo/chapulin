@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: An rsaEncryption issuer refuses a subject signed under RSASSA-PSS,
+  which OpenSSL takes. test_issued_pairs objects to issued_pss_leaf.pem.
+
+--- old
+(key_nid == NID_rsaEncryption && signature_nid == NID_rsassaPss)
+--- new
+0

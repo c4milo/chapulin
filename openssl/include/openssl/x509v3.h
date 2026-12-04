@@ -93,6 +93,33 @@ int X509V3_EXT_print(BIO *out, CH_OPENSSL_API_CONST X509_EXTENSION *ext, unsigne
                      int indent);
 void GENERAL_NAMES_free(GENERAL_NAMES *a);
 
+// Whether subject names issuer as its issuer, by OpenSSL's rules
+// (docs/openssl.md, "Whether one certificate issued another"). Returns
+// X509_V_OK, or the first verdict of x509_vfy.h that fails:
+//  - X509_V_ERR_SUBJECT_ISSUER_MISMATCH: the issuer's subject is not the
+//    subject's issuer, byte for byte;
+//  - X509_V_ERR_UNSPECIFIED: either certificate repeats an extension,
+//    holds a value that chapulin's check refuses, or is a proxy
+//    certificate that is a CA or names an alternative name;
+//  - at line 4 only, X509_V_ERR_CERT_SIGNATURE_FAILURE: the two are one
+//    certificate, or carry one issuer and one serial number, and it does
+//    not sign itself as OpenSSL reads it;
+//  - X509_V_ERR_AKID_SKID_MISMATCH and
+//    X509_V_ERR_AKID_ISSUER_SERIAL_MISMATCH: the subject's
+//    authorityKeyIdentifier names another key, serial number or issuer;
+//  - X509_V_ERR_NO_ISSUER_PUBLIC_KEY: chapulin's check refuses the
+//    issuer's key, or its algorithm is not RSA, P-256, P-384, P-521,
+//    Ed25519 or ML-DSA-87;
+//  - X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM and
+//    X509_V_ERR_SIGNATURE_ALGORITHM_MISMATCH: the subject's signature
+//    algorithm is not one the layer names, or names another type of key;
+//  - X509_V_ERR_KEYUSAGE_NO_CERTSIGN and
+//    X509_V_ERR_KEYUSAGE_NO_DIGITAL_SIGNATURE: the issuer's keyUsage
+//    leaves out keyCertSign, or digitalSignature for a proxy subject.
+// It verifies no signature: OpenSSL does not either. It refuses some
+// pairs that OpenSSL takes, and takes none that OpenSSL refuses.
+int X509_check_issued(CH_OPENSSL_API_CONST X509 *issuer, CH_OPENSSL_API_CONST X509 *subject);
+
 #ifdef __cplusplus
 }
 #endif

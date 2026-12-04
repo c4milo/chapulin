@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: An issuer whose key is no point of its curve issues a certificate,
+  where OpenSSL decodes no key and answers X509_V_ERR_NO_ISSUER_PUBLIC_KEY.
+  test_issued_pairs objects to issued_bad_key_intermediate.pem.
+
+--- old
+    if (ch_x509_public_key_read(&issuer->public_key_info, &key) != CH_OK ||
+        ch_x509_public_key_check(&key) != CH_OK) {
+--- new
+    if (ch_x509_public_key_read(&issuer->public_key_info, &key) != CH_OK) {

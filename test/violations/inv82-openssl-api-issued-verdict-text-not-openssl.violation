@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/error_text.c
+catches: test/openssl-api-check.sh
+reason: X509_verify_cert_error_string gives another text for a verdict of
+  X509_check_issued than OpenSSL gives, and a program that compares the
+  text reads another failure. test_issued_texts objects.
+
+--- old
+"subject issuer mismatch"
+--- new
+"subject and issuer mismatch"

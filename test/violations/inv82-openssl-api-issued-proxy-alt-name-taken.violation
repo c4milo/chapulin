@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: A proxy certificate with a subjectAltName counts as valid, where
+  OpenSSL marks it invalid. test_issued_pairs objects to
+  issued_proxy_alt_name.pem.
+
+--- old
+!(found->proxy && (conflicts.ca || conflicts.alt_name))
+--- new
+!(found->proxy && conflicts.ca)

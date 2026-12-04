@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 329 and 336 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 330 and 337 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -119,6 +119,7 @@ header states its calls' contracts. By group:
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | A certificate from PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX` |
+| Issuers | `X509_check_issued` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print` |
@@ -162,6 +163,7 @@ an error that names the setting.
 | A store that a session started on | Takes more roots and lists | The loaders return 0 with `ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED`. Sessions point into both ("The store" below). |
 | A certificate of the store that is not self-signed, without `X509_V_FLAG_PARTIAL_CHAIN` | Puts it on a path between the peer's chain and a self-signed root of the store | Puts it on no path. chapulin takes no issuer from outside the peer's chain, so a peer that leaves out its intermediates fails. |
 | A root that repeats an extension, or whose key identifier does not decode, under `X509_V_FLAG_PARTIAL_CHAIN` | Takes it as no issuer, and reports `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY` | chapulin's walk refuses the root, and the client reports `X509_V_ERR_CERT_REJECTED` ("The store" below) |
+| `X509_check_issued` over a certificate that OpenSSL decodes and chapulin's readers refuse | Answers from the certificate's fields | Refuses the pair. A value that does not decode gives `X509_V_ERR_UNSPECIFIED`. An issuer's key that chapulin does not compute with gives `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`, or at line 4 `X509_V_ERR_CERT_SIGNATURE_FAILURE` for a certificate checked against itself ("Whether one certificate issued another" below). |
 | A peer's certificate that carries an unknown extension twice | Takes it: it marks a repeat of the extensions it decodes alone | Refuses it with unsupported_certificate. RFC 5280 §4.2 forbids a repeat of any extension. |
 | `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
@@ -260,9 +262,9 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 112 | 131 |
+| curl 8.23.0, the TLS backend | 243 | 125 | 118 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 82 | 46 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 86 | 42 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
@@ -523,8 +525,9 @@ X509_STORE_free(store);
     directoryName of its issuer equals the root's issuer, where each is present;
   - its signature algorithm names the type of its key, or names RSASSA-PSS beside an RSA
     key;
-  - it carries no extension twice, and its two key identifiers decode, because OpenSSL takes
-    no other certificate as an issuer.
+  - it carries no extension twice, each extension's value decodes, and as a proxy
+    certificate it is no CA and names no alternative name. OpenSSL marks any other
+    certificate invalid, and takes it as no issuer (decision 267).
 
   OpenSSL compares names in a canonical form, so the layer finds fewer roots self-signed,
   never more.
@@ -550,6 +553,46 @@ The checks: `test/openssl_api_store_tests.h` holds the store's references, its l
 lookup, its flags and the one wait, and runs a client under each root of
 `test/openssl_api_fixtures/store_*_root.pem` with each flag. `test/openssl-api.sh` holds
 `openssl verify` to that file's table of roots, with and without `-partial_chain`.
+
+## Whether one certificate issued another
+
+`X509_check_issued(issuer, subject)` answers `X509_V_OK` where `issuer` may have issued
+`subject`, and otherwise names the first check that failed. curl calls it for the certificate
+of `CURLOPT_ISSUERCERT`, and to find the leaf's issuer for OCSP stapling.
+
+```c
+if (X509_check_issued(issuer, server_cert) != X509_V_OK) {
+    /* the server's certificate is not the issuer's */
+}
+```
+
+The call applies OpenSSL's checks in OpenSSL's order (decision 267), over chapulin's readers:
+
+1. The issuer's subject is the subject's issuer, byte for byte, or the call answers
+   `X509_V_ERR_SUBJECT_ISSUER_MISMATCH`.
+2. Neither certificate is one that OpenSSL marks invalid, or the call answers
+   `X509_V_ERR_UNSPECIFIED`. Such a certificate carries an extension twice, carries a value
+   that does not decode, or is a proxy certificate that is a CA or names an alternative name.
+3. The subject's authorityKeyIdentifier names the issuer's key identifier, serial number and
+   issuer where it holds each, or the call answers `X509_V_ERR_AKID_SKID_MISMATCH` or
+   `X509_V_ERR_AKID_ISSUER_SERIAL_MISMATCH`.
+4. The issuer's key decodes and the subject's signature algorithm names its type, or the call
+   answers `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`, `X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM` or
+   `X509_V_ERR_SIGNATURE_ALGORITHM_MISMATCH`.
+5. An issuer with a keyUsage sets keyCertSign, or digitalSignature for a proxy certificate, or
+   the call answers `X509_V_ERR_KEYUSAGE_NO_CERTSIGN` or
+   `X509_V_ERR_KEYUSAGE_NO_DIGITAL_SIGNATURE`.
+
+At line 4, two certificates of one issuer and one serial number are one certificate, as in
+OpenSSL 4. Between steps 2 and 3 the call then answers `X509_V_OK` where the certificate is
+self-signed, and `X509_V_ERR_CERT_SIGNATURE_FAILURE` otherwise. Step 5 still runs.
+
+The call verifies no signature, as OpenSSL's does not. It refuses some pairs that OpenSSL takes:
+it compares names byte for byte, holds each extension's value to its RFC, and takes no key that
+chapulin does not compute with, such as one on secp256k1.
+
+The checks: `test/openssl_api_issued_tests.h` holds 46 pairs to their verdicts at each line,
+and `test/openssl-api-fixtures.sh issued` writes the certificates.
 
 ## The peer's certificate
 

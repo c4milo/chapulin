@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_issued.c
+catches: test/openssl-api-check.sh
+reason: The call answers from the authorityKeyIdentifier alone and reads no
+  signature algorithm. test_issued_pairs objects to
+  issued_rsa_intermediate.pem.
+
+--- old
+    return rc == X509_V_OK ? issuer_signature_check(&issuer->fields, &subject->fields) : rc;
+--- new
+    return rc;

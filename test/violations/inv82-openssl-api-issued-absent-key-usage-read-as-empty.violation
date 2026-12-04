@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: An issuer with no keyUsage reads as one whose keyUsage sets no bit, so
+  the call refuses it where OpenSSL takes it. test_issued_pairs objects to
+  issued_no_usage_root.pem.
+
+--- old
+    return found->has_key_usage && (found->key_usage & bit) == 0;
+--- new
+    return (found->key_usage & bit) == 0;

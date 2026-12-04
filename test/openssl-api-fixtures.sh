@@ -12,8 +12,8 @@
 # six text_ files alone, with `dh` the four dh_ files alone, with
 # `extensions` the nine ext_ files alone, with `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
-# with `pem` the two pem_ files alone, and with `decode` the six decode_
-# files alone.
+# with `pem` the two pem_ files alone, with `decode` the six decode_
+# files alone, and with `issued` the twenty-three issued_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -181,6 +181,47 @@
 #                   decoder takes, under decode_key.pem
 #   decode_bundle.pem decode_root.pem then decode_chain.pem: a file of
 #                   roots that OpenSSL's loader refuses whole
+#   issued_*.pem    the certificates of test/openssl_api_issued_tests.h,
+#                   whose table names what X509_check_issued answers for
+#                   each pair (docs/decisions.md 267):
+#     issued_root.pem a P-256 root
+#     issued_intermediate.pem a P-256 CA under it, serial 8
+#     issued_leaf.pem a P-256 leaf under the intermediate, whose
+#                   authorityKeyIdentifier names the intermediate's key
+#     issued_serial_leaf.pem the same leaf, whose authorityKeyIdentifier
+#                   also names the intermediate's issuer and serial number.
+#                   Its own serial number is the intermediate's, 8
+#     issued_reserial_intermediate.pem the intermediate's subject and key,
+#                   serial 11
+#     issued_twin_intermediate.pem the intermediate's subject under another
+#                   P-256 key
+#     issued_rsa_intermediate.pem the intermediate's subject under an RSA
+#                   key, with no subjectKeyIdentifier
+#     issued_signing_intermediate.pem the intermediate's subject and key,
+#                   whose keyUsage sets digitalSignature alone
+#     issued_cert_sign_leaf.pem the leaf's subject and key, whose keyUsage
+#                   sets keyCertSign alone
+#     issued_proxy.pem a proxy certificate (RFC 3820) under the leaf
+#     issued_proxy_alt_name.pem the same with a subjectAltName, which
+#                   OpenSSL marks invalid
+#     issued_proxy_ca.pem the same with basicConstraints cA TRUE, which
+#                   OpenSSL marks invalid
+#     issued_pss_leaf.pem a leaf under issued_rsa_root.pem, signed under
+#                   RSASSA-PSS
+#     issued_bad_key_intermediate.pem the intermediate with its point moved
+#                   off the curve. Its signature does not verify
+#     issued_unknown_signature_leaf.pem the leaf with its signature
+#                   algorithm renamed 1.2.840.10045.4.3.127, which no
+#                   table names. Its signature does not verify
+#     issued_p384_root.pem, issued_p521_root.pem, issued_ed25519_root.pem,
+#     issued_rsa_root.pem roots that sign themselves under each key
+#     issued_secp256k1_root.pem a root under secp256k1, which OpenSSL
+#                   decodes and chapulin does not compute on
+#     issued_signing_root.pem a P-256 root whose keyUsage sets
+#                   digitalSignature alone
+#     issued_no_usage_root.pem a P-256 root with no keyUsage
+#     issued_bad_alt_name_root.pem a P-256 root whose subjectAltName does
+#                   not decode, which OpenSSL marks invalid
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -556,6 +597,137 @@ print("-----END CERTIFICATE-----")' > text_bad_chain.pem
 # A leaf that chapulin's walk verifies and OpenSSL's decoder refuses: its
 # countryName's PrintableString tag becomes a VisibleString's, which has
 # the same length, and the root signs the changed TBSCertificate again.
+# Writes $1: the request of key $2 for subject $3, signed under the
+# certificate $4 and its key $5 with serial $6 and the extensions after it.
+make_issued_cert() {
+    local out=$1 key=$2 subject=$3 issuer=$4 issuer_key=$5 serial=$6
+    shift 6
+    printf '%s\n' "$@" > issued.cnf
+    "$OPENSSL" req -new -key "$key" -subj "$subject" -out issued.csr
+    "$OPENSSL" x509 -req -in issued.csr -CA "$issuer" -CAkey "$issuer_key" -set_serial "$serial" \
+        -days "$DAYS" -sha256 -extfile issued.cnf -out "$out"
+}
+
+# Writes $1: a root that signs itself under key $2, with the subject $3,
+# the keyUsage $4 and the digest options after it.
+make_issued_root() {
+    local out=$1 key=$2 subject=$3 usage=$4
+    shift 4
+    "$OPENSSL" req -x509 -new -key "$key" "$@" -days "$DAYS" -subj "$subject" -set_serial 7 \
+        -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,$usage" -out "$out"
+}
+
+# Writes $2: the certificate $1 with each byte string $3 replaced by $4,
+# hex, where $1 holds it $5 times.
+make_issued_edited() {
+    "$OPENSSL" x509 -in "$1" -outform DER | python3 -c '
+import base64, sys, textwrap
+der = sys.stdin.buffer.read()
+old, new = bytes.fromhex(sys.argv[1]), bytes.fromhex(sys.argv[2])
+assert len(old) == len(new) and der.count(old) == int(sys.argv[3])
+text = base64.b64encode(der.replace(old, new)).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' "$3" "$4" "$5" > "$2"
+}
+
+# The point of the P-256 key in $1, and the same point with the last byte
+# of Y changed so that the point is off the curve, both in hex.
+issued_point_moved() {
+    "$OPENSSL" x509 -in "$1" -noout -pubkey | "$OPENSSL" pkey -pubin -outform DER | python3 -c '
+import sys
+der = sys.stdin.buffer.read()
+point = der[-65:]
+assert point[0] == 4
+p = 2**256 - 2**224 + 2**192 + 2**96 - 1
+b = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+x = int.from_bytes(point[1:33], "big")
+for change in range(1, 256):
+    moved = point[:64] + bytes([(point[64] + change) % 256])
+    y = int.from_bytes(moved[33:], "big")
+    if (y * y - (x ** 3 - 3 * x + b)) % p != 0:
+        break
+print(point.hex(), moved.hex())'
+}
+
+make_issued() {
+    local root="/O=chapulin test/CN=OpenSSL API issued root"
+    local middle="/O=chapulin test/CN=OpenSSL API issued intermediate"
+    local leaf="/O=chapulin test/CN=OpenSSL API issued leaf"
+    local ca=("basicConstraints=critical,CA:TRUE" "keyUsage=critical,keyCertSign,cRLSign"
+        "subjectKeyIdentifier=hash" "authorityKeyIdentifier=keyid:always")
+    local end_entity=("basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature"
+        "subjectKeyIdentifier=hash")
+    local key
+    for key in root intermediate leaf twin proxy; do
+        "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "issued_$key.key"
+    done
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out issued_rsa.key
+    make_issued_root issued_root.pem issued_root.key "$root" keyCertSign,cRLSign -sha256
+    make_issued_cert issued_intermediate.pem issued_intermediate.key "$middle" issued_root.pem \
+        issued_root.key 8 "${ca[@]}"
+    make_issued_cert issued_leaf.pem issued_leaf.key "$leaf" issued_intermediate.pem \
+        issued_intermediate.key 9 "${end_entity[@]}" "authorityKeyIdentifier=keyid:always"
+    make_issued_cert issued_serial_leaf.pem issued_leaf.key "$leaf" issued_intermediate.pem \
+        issued_intermediate.key 8 "${end_entity[@]}" \
+        "authorityKeyIdentifier=keyid:always,issuer:always"
+    make_issued_cert issued_reserial_intermediate.pem issued_intermediate.key "$middle" \
+        issued_root.pem issued_root.key 11 "${ca[@]}"
+    make_issued_cert issued_twin_intermediate.pem issued_twin.key "$middle" issued_root.pem \
+        issued_root.key 12 "${ca[@]}"
+    make_issued_cert issued_rsa_intermediate.pem issued_rsa.key "$middle" issued_root.pem \
+        issued_root.key 13 "basicConstraints=critical,CA:TRUE" \
+        "keyUsage=critical,keyCertSign,cRLSign" "subjectKeyIdentifier=none" \
+        "authorityKeyIdentifier=keyid:always"
+    make_issued_cert issued_signing_intermediate.pem issued_intermediate.key "$middle" \
+        issued_root.pem issued_root.key 14 "basicConstraints=critical,CA:TRUE" \
+        "keyUsage=critical,digitalSignature" "subjectKeyIdentifier=hash" \
+        "authorityKeyIdentifier=keyid:always"
+    make_issued_cert issued_cert_sign_leaf.pem issued_leaf.key "$leaf" issued_intermediate.pem \
+        issued_intermediate.key 15 "basicConstraints=critical,CA:FALSE" \
+        "keyUsage=critical,keyCertSign" "subjectKeyIdentifier=hash" \
+        "authorityKeyIdentifier=keyid:always"
+    local proxy=("proxyCertInfo=critical,language:id-ppl-inheritAll"
+        "keyUsage=critical,digitalSignature" "authorityKeyIdentifier=keyid:always")
+    make_issued_cert issued_proxy.pem issued_proxy.key "$leaf/CN=proxy" issued_leaf.pem \
+        issued_leaf.key 16 "${proxy[@]}"
+    make_issued_cert issued_proxy_alt_name.pem issued_proxy.key "$leaf/CN=proxy" issued_leaf.pem \
+        issued_leaf.key 17 "${proxy[@]}" "subjectAltName=DNS:proxy.example.test"
+    make_issued_cert issued_proxy_ca.pem issued_proxy.key "$leaf/CN=proxy" issued_leaf.pem \
+        issued_leaf.key 18 "${proxy[@]}" "basicConstraints=critical,CA:TRUE"
+    local points
+    read -r -a points < <(issued_point_moved issued_intermediate.pem)
+    make_issued_edited issued_intermediate.pem issued_bad_key_intermediate.pem \
+        "${points[0]}" "${points[1]}" 1
+    # ecdsa-with-SHA256, 1.2.840.10045.4.3.2, in the TBSCertificate and in
+    # the Certificate, renamed 1.2.840.10045.4.3.127.
+    make_issued_edited issued_leaf.pem issued_unknown_signature_leaf.pem \
+        06082a8648ce3d040302 06082a8648ce3d04037f 2
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out issued_p384.key
+    make_issued_root issued_p384_root.pem issued_p384.key "$root" keyCertSign -sha384
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-521 -out issued_p521.key
+    make_issued_root issued_p521_root.pem issued_p521.key "$root" keyCertSign -sha512
+    "$OPENSSL" genpkey -algorithm ED25519 -out issued_ed25519.key
+    make_issued_root issued_ed25519_root.pem issued_ed25519.key "$root" keyCertSign
+    make_issued_root issued_rsa_root.pem issued_rsa.key "$root" keyCertSign -sha256
+    "$OPENSSL" req -new -key issued_leaf.key -subj "$leaf" -out issued.csr
+    printf '%s\n' "${end_entity[@]}" "authorityKeyIdentifier=keyid:always" > issued.cnf
+    "$OPENSSL" x509 -req -in issued.csr -CA issued_rsa_root.pem -CAkey issued_rsa.key \
+        -set_serial 19 -days "$DAYS" -sha256 -sigopt rsa_padding_mode:pss -extfile issued.cnf \
+        -out issued_pss_leaf.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:secp256k1 -out issued_k1.key
+    make_issued_root issued_secp256k1_root.pem issued_k1.key "$root" keyCertSign -sha256
+    make_issued_root issued_signing_root.pem issued_root.key "$root" digitalSignature -sha256
+    "$OPENSSL" req -x509 -new -key issued_root.key -sha256 -days "$DAYS" -subj "$root" \
+        -set_serial 7 -addext "basicConstraints=critical,CA:TRUE" -out issued_no_usage_root.pem
+    # subjectAltName, 2.5.29.17, whose one GeneralName claims 5 bytes and
+    # holds 1.
+    "$OPENSSL" req -x509 -new -key issued_root.key -sha256 -days "$DAYS" -subj "$root" \
+        -set_serial 7 -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "2.5.29.17=DER:30:03:82:05:61" -out issued_bad_alt_name_root.pem
+    rm -f issued_*.key issued.csr issued.cnf
+}
+
 make_decode() {
     make_root decode_root "OpenSSL API decode root"
     "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out decode_key.pem
@@ -612,6 +784,10 @@ print("-----END CERTIFICATE-----")' > decode_chain.pem
         leaf.csr leaf.cnf
 }
 
+if [ "${1:-}" = issued ]; then
+    make_issued
+    exit 0
+fi
 if [ "${1:-}" = decode ]; then
     make_decode
     exit 0
@@ -683,5 +859,6 @@ make_extensions
 make_renewed
 make_store
 make_decode
+make_issued
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

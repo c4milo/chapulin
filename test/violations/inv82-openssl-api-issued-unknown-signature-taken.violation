@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: A subject signed under an algorithm no table names counts as issued,
+  where OpenSSL answers X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM.
+  test_issued_pairs objects to issued_unknown_signature_leaf.pem.
+
+--- old
+        return X509_V_ERR_UNSUPPORTED_SIGNATURE_ALGORITHM;
+--- new
+        return X509_V_OK;

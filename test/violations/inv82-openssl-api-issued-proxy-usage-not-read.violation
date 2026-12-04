@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: An issuer of a proxy certificate needs keyCertSign in place of
+  digitalSignature, as for any other subject. test_issued_pairs objects to
+  issued_cert_sign_leaf.pem over issued_proxy.pem.
+
+--- old
+    if (subject_found->proxy) {
+--- new
+    if (0 && subject_found->proxy) {

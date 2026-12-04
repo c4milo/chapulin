@@ -1,12 +1,12 @@
 invariant: INV-82
-file: openssl/self_signed.c
+file: openssl/issuer_rules.c
 catches: test/openssl-api-check.sh
-reason: A root signed under an algorithm of another key type counts as
-  self-signed, where OpenSSL refuses a chain under it without
+reason: A root signed under an algorithm of another key type counts as self-
+  signed, where OpenSSL refuses a chain under it without
   X509_V_FLAG_PARTIAL_CHAIN. test_store_root objects to
   store_rsa_signed_root.pem.
 
 --- old
-           authority_names_itself(&fields, &found) && signature_fits_key(&fields);
+           issuer_signature_check(fields, fields) == X509_V_OK;
 --- new
-           authority_names_itself(&fields, &found);
+           1;

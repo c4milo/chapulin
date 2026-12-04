@@ -312,6 +312,7 @@ X509_STORE_set_default_paths
 X509_STORE_set_ex_data
 X509_STORE_set_flags
 X509_STORE_up_ref
+X509_check_issued
 X509_digest
 X509_free
 X509_get_ext

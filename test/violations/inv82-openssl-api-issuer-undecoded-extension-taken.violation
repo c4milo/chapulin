@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/issuer_rules.c
+catches: test/openssl-api-check.sh
+reason: A certificate with an extension whose value does not decode counts as
+  valid, where OpenSSL marks it invalid. The readers of the rules read no
+  subjectAltName, so test_issued_pairs objects to
+  issued_bad_alt_name_root.pem.
+
+--- old
+            ch_x509_extension_value_check(&extension) != CH_OK ||
+--- new
+            (0 && ch_x509_extension_value_check(&extension) != CH_OK) ||

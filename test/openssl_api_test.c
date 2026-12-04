@@ -19,6 +19,7 @@
 #include "openssl_api_ex_data_tests.h"
 #include "openssl_api_extension_tests.h"
 #include "openssl_api_groups_tests.h"
+#include "openssl_api_issued_tests.h"
 #include "openssl_api_names_tests.h"
 #include "openssl_api_peer_tests.h"
 #include "openssl_api_pem_tests.h"
@@ -81,6 +82,7 @@ int main(int argc, char **argv) {
     run_client_certificate_tests();
     run_crl_tests();
     run_store_tests();
+    run_issued_tests();
     run_serial_tests();
     run_program_tests();
     run_text_tests();
