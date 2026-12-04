@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes an iPAddress of a subjectAltName that is not 4 or 16
+  bytes, which RFC 5280 section 4.2.1.6 forbids.
+
+--- old
+        return len == IPV4_ADDRESS_LEN || len == IPV6_ADDRESS_LEN;
+--- new
+        return len != 0;

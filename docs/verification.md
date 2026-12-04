@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-157 of the 206 C sources in the tree root are compiled into a
+162 of the 211 C sources in the tree root are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2076,8 +2076,10 @@ The entries are grouped by area:
   - each of the four list readers answers 1, 0 or `CH_EPROTO`, and 0
     exactly for a list of no byte. On `CH_EPROTO` the list is as it was
     and the item is not written. On 1 the rest is the end of the list as
-    it was and is shorter, and the item's ranges lie in the bytes the
-    call took.
+    it was and is two bytes shorter or more, and the item's ranges lie in
+    the bytes the call took. `proof/x509_fields_lists_stub.c` holds the
+    callers in [x509_extension_names](#x509_extension_names) to these
+    rules.
 - **Bound:** certificates ≤ 80 B and lists ≤ 24 B. The least
   certificate the call accepts is 58 bytes. Version 3 with one extension
   is 74, and parameters of two bytes in both algorithm fields make 78. A
@@ -2274,6 +2276,121 @@ The entries are grouped by area:
   which takes the key's parts from its own encodings of the key. It runs
   each reader over each refusal. INV-83's 10 `inv83-x509-fields-keys-*`
   mutants each fail it there.
+
+#### x509_extension_check
+
+- **Harnesses:** `x509_extension_readers` (fast), `x509_extension_table` (fast), `x509_extension_unknown` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_extension_value_check` and the rest of
+  `x509_extension_check.c` (docs/decisions.md 261) are memory safe and
+  free of UB, with `x509_fields.c`, `x509_fields_values.c`, `x509_der.c`,
+  `buf.c` and `ct.c` real, the content rules stubbed, and the checks of
+  the other four `x509_extension_*.c` files stubbed by
+  `proof/x509_extension_checks_stub.c`, which reads the value and returns
+  any answer:
+  - `x509_extension_readers`: the seven readers the five files share
+    keep the contract that `proof/x509_extension_readers_stub.c` holds
+    their callers to, over a reader of any 12 bytes at any offset and
+    with any error. A call that takes a TLV had a reader with no error
+    and leaves it with none. It moves the reader past two bytes or more,
+    its first byte is the tag, and its content is the last bytes it took.
+    `x509_extension_any` takes a tag number under 31,
+    `x509_extension_oid` an identifier of one byte or more, and
+    `x509_extension_unsigned` one byte or more whose top bit is clear. A
+    refusal moves the reader toward its end. A reader's bytes and length
+    do not change;
+  - `x509_extension_table`: for each of the 21 extnIDs, over any value
+    of up to 12 bytes, the call answers `CH_OK` or `CH_EPROTO`, and
+    `CH_EPROTO` for a value of no byte;
+  - `x509_extension_unknown`: over any extnID of up to 9 bytes and any
+    value of up to 2, the call answers `CH_EINVAL` exactly for a NULL
+    extension and a NULL pointer under a length that is not 0, and
+    `CH_OK` for every extnID that is none of the 21. The harness states
+    the 21 again, so a table that loses one or gains one fails it.
+- **Bound:** values ≤ 12 B. An AuthorityKeyIdentifier of 12 B holds all
+  three fields, and a SubjectDirectoryAttributes of 12 B holds an
+  attribute of one value.
+- **Not proved:** that each extnID selects the check of its type, and
+  which values each check takes.
+- **Tested instead:** `bin/x509_fields_test` holds 160 values to the
+  verdict of their RFC, each through its extnID. INV-88's 51
+  `inv88-extension-*` mutants each fail it there.
+
+#### x509_extension_names
+
+- **Harnesses:** `x509_extension_alternative_names` (fast), `x509_extension_general_name` (fast), `x509_extension_access` (fast), `x509_extension_name_constraints` (fast), `x509_extension_distribution_points` (fast), `x509_extension_reasons` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** the checks of `x509_extension_names.c` are memory safe and
+  free of UB over any value of up to 12 bytes, and each answers 1 or 0:
+  subjectAltName and issuerAltName, one GeneralName of any context tag
+  under each length rule, the two information accesses, nameConstraints,
+  the two lists of CRL distribution points, and one ReasonFlags read
+  alone. Each but the GeneralName refuses a value of no byte. The file is
+  real, and `x509_extension_reasons` includes it to reach the static
+  function.
+  `proof/x509_extension_readers_stub.c` stands for the readers of
+  `x509_extension_check.c`, which [x509_extension_check](#x509_extension_check)
+  proves, `proof/x509_fields_lists_stub.c` for the four readers of
+  `x509_fields.c`, which [x509_fields](#x509_fields) proves, and
+  `proof/x509_extension_or_address_stub.c` for an ORAddress, which
+  [x509_extension_or_address](#x509_extension_or_address) proves. Each
+  stub returns any answer its contract allows.
+- **Bound:** values ≤ 12 B. A list in a value of 12 B holds five items at
+  most, each of two bytes or more. One harness for each check lets cbmc
+  unwind each list to the most items it holds in that check alone.
+- **Not proved:** the rule of a DistributionPoint that a relative name
+  stands beside one directoryName at most, which takes 20 B and reads no
+  byte.
+- **Tested instead:** `bin/x509_fields_test` holds each check to the
+  values of `test/x509_fields_extension_names.h`, and its mutants fail it
+  there.
+
+#### x509_extension_policies
+
+- **Harnesses:** `x509_extension_policies` (fast), `x509_extension_policy_mappings` (fast), `x509_extension_user_notice` (fast), `x509_extension_qualifier` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** the checks of `x509_extension_policies.c` are memory safe
+  and free of UB over any value of up to 12 bytes, and each answers 1 or
+  0 and refuses a value of no byte: certificatePolicies, policyMappings,
+  and one user notice and one policy qualifier read alone. The harnesses
+  include the file to reach the last two. The stubs are those of
+  [x509_extension_names](#x509_extension_names).
+- **Bound:** values ≤ 12 B. A user notice of one number takes 11 B.
+- **Not proved:** a qualifier inside a policy of more than 12 bytes,
+  which is the same calls on a shorter reader.
+- **Tested instead:** `bin/x509_fields_test` holds each check to the
+  values of `test/x509_fields_extension_values.h`.
+
+#### x509_extension_resources
+
+- **Harnesses:** `x509_extension_address_blocks` (fast), `x509_extension_as_identifiers` (fast), `x509_extension_proxy` (fast), `x509_extension_address_choice` (fast), `x509_extension_as_choice` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** the checks of `x509_extension_resources.c` are memory safe
+  and free of UB over any value of up to 12 bytes, and each answers 1 or
+  0 and refuses a value of no byte: RFC 3779's two extensions, RFC
+  3820's proxyCertInfo, and one IPAddressChoice and one
+  ASIdentifierChoice read alone. The harnesses include the file to reach
+  the last two. The stubs are those of
+  [x509_extension_names](#x509_extension_names).
+- **Bound:** values ≤ 12 B. An address range of two addresses takes 10 B
+  in an IPAddressChoice.
+- **Not proved:** RFC 3779's rules of order and overlap, which the call
+  does not judge (docs/decisions.md 261).
+- **Tested instead:** `bin/x509_fields_test` holds each check to the
+  values of `test/x509_fields_extension_values.h`.
+
+#### x509_extension_or_address
+
+- **Harness:** `x509_extension_or_address` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `x509_extension_or_address` is memory safe and free of UB
+  over any content of up to 16 bytes, answers 1 or 0, and refuses a
+  content of no byte, over the readers' stub.
+- **Bound:** contents ≤ 16 B. One extension attribute takes 13 B.
+- **Not proved:** a list at its bound of 256 attributes, which is the
+  same call on what the call before left.
+- **Tested instead:** `bin/x509_fields_test` holds the check to the
+  ORAddress values of `test/x509_fields_extension_names.h`.
 
 #### x509_end_point
 

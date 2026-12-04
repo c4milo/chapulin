@@ -1,0 +1,14 @@
+invariant: INV-88
+file: src/x509_extension_or_address.c
+catches: x509_fields_test
+reason: The check takes a country-name of a type that is neither a
+  NumericString nor a PrintableString (RFC 5280 Appendix A.1).
+
+--- old
+    if (!x509_extension_tag_follows(&s, TAG_NUMERIC_STRING) &&
+        !x509_extension_tag_follows(&s, TAG_PRINTABLE_STRING)) {
+        return 0;
+    }
+
+--- new
+

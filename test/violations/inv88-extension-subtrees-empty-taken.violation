@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a GeneralSubtrees of no subtree, which its SIZE (1..MAX)
+  forbids (RFC 5280 section 4.2.1.10).
+
+--- old
+    if (!x509_extension_open(r, tag, &content) || content.len == 0) {
+--- new
+    if (!x509_extension_open(r, tag, &content)) {

@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes anyPolicy with a qualifier RFC 5280 section 4.2.1.4
+  does not identify, which that section forbids.
+
+--- old
+        read = !any_policy && x509_extension_any(&q, NULL);
+--- new
+        read = any_policy >= 0 && x509_extension_any(&q, NULL);

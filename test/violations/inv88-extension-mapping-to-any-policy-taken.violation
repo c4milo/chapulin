@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes a mapping to anyPolicy, which RFC 5280 section 4.2.1.5
+  forbids.
+
+--- old
+    return !is_any_policy(&issuer_policy) && !is_any_policy(&subject_policy);
+--- new
+    return !is_any_policy(&issuer_policy);

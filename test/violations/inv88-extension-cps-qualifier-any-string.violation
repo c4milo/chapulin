@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes a CPS qualifier that is no IA5String (RFC 5280 section
+  4.2.1.4).
+
+--- old
+        read = x509_extension_any(&q, &tag) && tag == CH_X509_STRING_IA5;
+--- new
+        read = x509_extension_any(&q, &tag);

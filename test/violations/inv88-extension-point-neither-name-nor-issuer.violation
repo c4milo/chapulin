@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a DistributionPoint of neither a distributionPoint nor
+  a cRLIssuer, which RFC 5280 section 4.2.1.13 forbids.
+
+--- old
+    return (named || issued) && !(relative && issuer_names > 1);
+--- new
+    return !(relative && issuer_names > 1);

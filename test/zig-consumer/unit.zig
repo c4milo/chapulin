@@ -994,6 +994,7 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     const extension = (try list.next()).?;
     try expectBytes(u8, &.{ 0x55, 0x1d, 0x11 }, extension.id);
     try expect(!extension.critical);
+    try extension.check();
     try expect((try list.next()) == null);
     var names = try x509.GeneralNames.open(extension.value);
     const dns = (try names.next()).?;
@@ -1025,6 +1026,14 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expect((try purposes.next()) == null);
     var no_purpose = try x509.Objects.open(&.{ 0x30, 0x02, 0x06, 0x00 });
     try expectError(error.Proto, no_purpose.next());
+
+    // The extension check: a keyUsage that sets a bit, one that sets none, an empty
+    // extendedKeyUsage, and an extnID that the call does not know.
+    const key_usage_id = [_]u8{ 0x55, 0x1d, 0x0f };
+    try (x509.Extension{ .id = &key_usage_id, .critical = true, .value = &.{ 0x03, 0x02, 0x07, 0x80 } }).check();
+    try expectError(error.Proto, (x509.Extension{ .id = &key_usage_id, .critical = true, .value = &.{ 0x03, 0x01, 0x00 } }).check());
+    try expectError(error.Proto, (x509.Extension{ .id = &.{ 0x55, 0x1d, 0x25 }, .critical = false, .value = &.{ 0x30, 0x00 } }).check());
+    try (x509.Extension{ .id = &.{ 0x55, 0x1d, 0x63 }, .critical = false, .value = &.{0xff} }).check();
 }
 
 test "X509_FIELDS=on: a key's parts and the two key identifiers are read, and broken bytes are refused" {

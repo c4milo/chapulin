@@ -123,6 +123,7 @@ static void check_extensions(const ch_x509_fields *f, const fields_vector *v) {
             CHECK(extension.critical == want->critical && same(&extension.id, &want->id));
             CHECK(same(&extension.value, &want->value));
         }
+        CHECK(ch_x509_extension_value_check(&extension) == CH_OK);
         if (extension.id.len == sizeof subject_alt_name &&
             memcmp(extension.id.bytes, subject_alt_name, sizeof subject_alt_name) == 0) {
             check_general_names(&extension.value, v);
@@ -180,6 +181,8 @@ static void vectors_hold(void) {
 }
 
 #include "x509_fields_characters.h"
+#include "x509_fields_extension_names.h"
+#include "x509_fields_extension_values.h"
 #include "x509_fields_integers.h"
 #include "x509_fields_keys.h"
 #include "x509_fields_shapes.h"
@@ -194,13 +197,16 @@ int main(void) {
     characters_hold();
     values_hold();
     keys_hold();
+    extension_names_hold();
+    extension_values_hold();
     if (failures != 0) {
         return 1;
     }
     printf("x509_fields: %zu certificates read as a second reader read them, their keys and "
            "key identifiers too, each cut at every byte, the least certificates, every INTEGER "
            "of one byte and of two, every character of Unicode, every KeyUsage of up to two "
-           "bytes of bits, and every refusal x509_fields.h states\n",
-           COUNT(fields_vectors));
+           "bytes of bits, %zu extensions' values held to their RFCs' notation, and every "
+           "refusal x509_fields.h states\n",
+           COUNT(fields_vectors), COUNT(extension_name_cases) + COUNT(extension_value_cases));
     return 0;
 }

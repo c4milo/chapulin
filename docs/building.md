@@ -83,7 +83,9 @@ Other targets:
   `ch_x509_authority_key_identifier_read` read the values of
   basicConstraints, keyUsage, extendedKeyUsage, subjectKeyIdentifier and
   authorityKeyIdentifier. They return no verdict
-  about a certificate. It takes the same objects.
+  about a certificate. `ch_x509_extension_value_check` answers whether
+  an extension's value is in its RFC's notation and keeps RFC 5280's
+  rules on that value (docs/decisions.md 261). It takes the same objects.
   `WIDEMUL` is a device object's
   variable alone. `WIDEMUL=native` defines `CH_NATIVE_WIDEMUL` in the
   object: the builder states that this part's widening multiply runs in

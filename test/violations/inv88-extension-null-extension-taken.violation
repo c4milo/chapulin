@@ -1,0 +1,9 @@
+invariant: INV-88
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check reads a NULL pointer under a length that is not 0.
+
+--- old
+(extension->value.bytes == NULL && extension->value.len != 0)) {
+--- new
+0) {

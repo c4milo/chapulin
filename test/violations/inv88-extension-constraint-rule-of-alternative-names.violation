@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check holds a name constraint's base to the lengths of a
+  subjectAltName's address, so it refuses an address with its mask.
+
+--- old
+        !x509_extension_general_name(&base, X509_IP_RANGE)) {
+--- new
+        !x509_extension_general_name(&base, X509_IP_ADDRESS)) {

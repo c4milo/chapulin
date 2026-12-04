@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_or_address.c
+catches: x509_fields_test
+reason: The check takes an extension-attribute-type of three bytes, past
+  ub-extension-attributes (RFC 5280 Appendix A.1).
+
+--- old
+        return content->len < ATTRIBUTE_TYPE_LEN_MAX;
+--- new
+        return 1;

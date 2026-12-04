@@ -1,0 +1,16 @@
+invariant: INV-88
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check refuses an extension it does not know, which the header says
+  it takes.
+
+--- old
+        }
+    }
+    return 1;
+}
+--- new
+        }
+    }
+    return 0;
+}

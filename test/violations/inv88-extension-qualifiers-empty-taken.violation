@@ -1,0 +1,11 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes an empty list of policyQualifiers, which its SIZE
+  (1..MAX) forbids (RFC 5280 section 4.2.1.4).
+
+--- old
+ ||
+        qualifier_list.len == 0) {
+--- new
+) {

@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_or_address.c
+catches: x509_fields_test
+reason: The check takes a PersonalName with no surname, which RFC 5280 Appendix
+  A.1 requires.
+
+--- old
+    return field_ok(&p, TAG_SURNAME) && optional_field_ok(&p, TAG_GIVEN_NAME) &&
+--- new
+    return optional_field_ok(&p, TAG_SURNAME) && optional_field_ok(&p, TAG_GIVEN_NAME) &&

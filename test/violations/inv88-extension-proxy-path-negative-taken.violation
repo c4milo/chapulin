@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes a negative pCPathLenConstraint, which RFC 3820 section
+  3.8 writes as INTEGER (0..MAX).
+
+--- old
+        !x509_extension_unsigned(&r, TAG_INTEGER, NULL)) {
+--- new
+        !x509_extension_any(&r, NULL)) {

@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes a ProxyPolicy's policy that is no OCTET STRING (RFC
+  3820 section 3.8).
+
+--- old
+           (x509_extension_open(&p, TAG_OCTET_STRING, &text) && x509_extension_end(&p));
+--- new
+           ((void)&text, x509_extension_any(&p, NULL) && x509_extension_end(&p));

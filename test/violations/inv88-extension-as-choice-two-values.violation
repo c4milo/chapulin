@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes an explicit [0] that holds two ASIdentifierChoice
+  values, where it holds one (RFC 3779 section 3.2.3).
+
+--- old
+        return x509_extension_any(&c, NULL) && x509_extension_end(&c);
+--- new
+        return x509_extension_any(&c, NULL);

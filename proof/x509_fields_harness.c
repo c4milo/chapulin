@@ -13,8 +13,10 @@
 //   - each of the four calls that take an item off a list answers 1, 0
 //     or CH_EPROTO over any list of up to LIST_MAX bytes. It answers 0
 //     exactly for a list of no byte. On CH_EPROTO the list is as it was.
-//     On 1 the rest is the end of the list as it was and is shorter, and
-//     the item's ranges lie in the bytes the call took.
+//     On 1 the rest is the end of the list as it was and is two bytes
+//     shorter or more, and the item's ranges lie in the bytes the call
+//     took. proof/x509_fields_lists_stub.c holds its callers to these
+//     rules.
 //
 // x509_fields.c, x509_der.c, buf.c and ct.c are real.
 //
@@ -121,9 +123,9 @@ static void check_step(int got, const ch_x509_range *before, const ch_x509_range
                          "next: the list is as it was");
         return;
     }
-    __CPROVER_assert(rest->len < before->len &&
+    __CPROVER_assert(rest->len + 2 <= before->len &&
                          rest->bytes + rest->len == before->bytes + before->len,
-                     "next: the rest is the list's end, and shorter");
+                     "next: the rest is the list's end, two bytes shorter or more");
     __CPROVER_assert(item->bytes >= before->bytes && item->bytes + item->len <= rest->bytes,
                      "next: the item lies in the bytes the call took");
 }

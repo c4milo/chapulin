@@ -1,0 +1,11 @@
+invariant: INV-88
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes a negative INTEGER where the notation says INTEGER
+  (0..MAX), as in inhibitAnyPolicy (RFC 5280 section 4.2.1.14).
+
+--- old
+        !x509_value_ok(TAG_INTEGER, content.bytes, content.len) ||
+        (content.bytes[0] & INTEGER_SIGN_BIT) != 0) {
+--- new
+        !x509_value_ok(TAG_INTEGER, content.bytes, content.len)) {

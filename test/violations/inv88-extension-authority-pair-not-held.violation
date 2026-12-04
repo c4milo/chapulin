@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes an authorityKeyIdentifier with an issuer and no serial,
+  or a serial and no issuer, which RFC 5280 Appendix A.2 forbids.
+
+--- old
+    if ((identifier.issuer.len == 0) != (identifier.serial.len == 0)) {
+--- new
+    if ((identifier.issuer.len == 0) && (identifier.serial.len != 0)) {

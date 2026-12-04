@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes an AccessDescription of two GeneralNames, where the
+  notation holds one (RFC 5280 section 4.2.2.1).
+
+--- old
+== 1 && rest.len == 0 &&
+--- new
+== 1 &&

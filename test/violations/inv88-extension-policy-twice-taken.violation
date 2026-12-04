@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes a policy named twice, which RFC 5280 section 4.2.1.4
+  forbids.
+
+--- old
+        if (!policy_ok(&list, &id) || policy_seen(&content, count, &id)) {
+--- new
+        if (!policy_ok(&list, &id) || policy_seen(&content, 0, &id)) {

@@ -1,0 +1,11 @@
+invariant: INV-88
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes an IPAddress whose BIT STRING sets an unused bit, which
+  X.690 section 11.2.1 forbids.
+
+--- old
+    return x509_extension_open(r, TAG_BIT_STRING, &bits) &&
+           x509_bit_string_ok(bits.bytes, bits.len);
+--- new
+    return x509_extension_open(r, TAG_BIT_STRING, &bits);

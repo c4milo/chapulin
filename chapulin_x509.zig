@@ -142,6 +142,18 @@ pub const Extension = if (has_fields) struct {
     id: []const u8,
     critical: bool,
     value: []const u8,
+
+    /// ch_x509_extension_value_check: whether the value is one that the extension may hold, by its
+    /// RFC's notation and by the rules that RFC 5280 section 4.2 states on the value alone. An
+    /// extnID that the call does not know passes. error.Proto for any other value.
+    pub fn check(extension: Extension) error{Proto}!void {
+        const fields: c.ch_x509_extension = .{
+            .id = range_of(extension.id),
+            .critical = @intFromBool(extension.critical),
+            .value = range_of(extension.value),
+        };
+        try chapulin.from_code(error{Proto}, c.ch_x509_extension_value_check(&fields));
+    }
 } else @compileError("chapulin.x509.Extension needs X509_FIELDS=on");
 
 /// A certificate's extensions, one a call.

@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes an addressFamily of one byte or of four, outside its
+  SIZE (2..3) (RFC 3779 section 2.2.3).
+
+--- old
+family.len >= ADDRESS_FAMILY_LEN_MIN && family.len <= ADDRESS_FAMILY_LEN_MAX &&
+--- new
+family.len != 0 &&

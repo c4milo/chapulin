@@ -196,6 +196,7 @@ typedef struct {
 #define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_quic_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_quic_nonblocking
 #define ch_x509_character_next ch_x509_character_next_quic_nonblocking
+#define ch_x509_extension_value_check ch_x509_extension_value_check_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -211,6 +212,7 @@ typedef struct {
 #define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_tcp_nonblocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_nonblocking
 #define ch_x509_character_next ch_x509_character_next_tcp_nonblocking
+#define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -226,6 +228,7 @@ typedef struct {
 #define ch_x509_authority_key_identifier_read ch_x509_authority_key_identifier_read_tcp_blocking
 #define ch_x509_integer_read ch_x509_integer_read_tcp_blocking
 #define ch_x509_character_next ch_x509_character_next_tcp_blocking
+#define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -368,6 +371,35 @@ int CH_MUST_USE ch_x509_integer_read(const ch_x509_range *content, uint8_t *out,
 // bytes that are no character of the type: bytes cut short, UTF-8 that
 // is not the shortest form, a surrogate, and a value above 0x10ffff.
 int CH_MUST_USE ch_x509_character_next(uint8_t tag, ch_x509_range *rest, uint32_t *character);
+
+// Whether extension->value is a value that the extension may hold
+// (docs/decisions.md 261). The call holds the value to its type's ASN.1
+// notation in DER: each field's tag, each CHOICE and OPTIONAL field, each
+// SEQUENCE SIZE (1..MAX) OF that holds one item or more, and each INTEGER
+// (0..MAX) that is not negative. It also holds the value to each rule that
+// RFC 5280 section 4.2 states on that value alone:
+//  - a keyUsage sets one bit or more;
+//  - an authorityKeyIdentifier holds both or neither of
+//    authorityCertIssuer and authorityCertSerialNumber;
+//  - a certificatePolicies names each policy once, and anyPolicy takes
+//    the CPS and user notice qualifiers alone;
+//  - a policyMappings maps no policy to or from anyPolicy;
+//  - an iPAddress of a subjectAltName or an issuerAltName holds 4 or 16
+//    bytes, and one of a nameConstraints 8 or 32;
+//  - a DistributionPoint holds a distributionPoint or a cRLIssuer, and
+//    holds no nameRelativeToCRLIssuer beside a cRLIssuer of two
+//    directoryNames or more.
+// The call knows the extensions of RFC 5280 sections 4.2.1 and 4.2.2,
+// RFC 3779's two and RFC 3820's proxyCertInfo, each to its RFC's notation,
+// and nsCertType, 2.16.840.1.113730.1.1, as a BIT STRING. It reads no
+// string's characters and measures no string's length. A value of the
+// type ANY, such as an otherName's, takes the form and the content that
+// X.690 gives its universal type, as each value that the calls above give.
+//
+// Returns CH_OK for such a value, and for an extnID that the call does not
+// know. Returns CH_EINVAL for a NULL pointer. Returns CH_EPROTO for any
+// other value.
+int CH_MUST_USE ch_x509_extension_value_check(const ch_x509_extension *extension);
 
 #endif // CH_X509_FIELDS
 

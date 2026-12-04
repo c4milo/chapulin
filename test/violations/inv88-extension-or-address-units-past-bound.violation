@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_or_address.c
+catches: x509_fields_test
+reason: The check takes five organizational units, past
+  ub-organizational-units (RFC 5280 Appendix A.1).
+
+--- old
+    while (rb_left(&u) > 0 && count < ORGANIZATIONAL_UNITS_MAX) {
+--- new
+    while (rb_left(&u) > 0) {

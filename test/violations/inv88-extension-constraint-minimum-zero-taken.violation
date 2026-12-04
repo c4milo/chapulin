@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a minimum of 0, its DEFAULT, which DER leaves out (X.690
+  section 11.5).
+
+--- old
+(!x509_extension_unsigned(&r, TAG_MINIMUM, &zero) || zero)) {
+--- new
+!x509_extension_unsigned(&r, TAG_MINIMUM, &zero)) {

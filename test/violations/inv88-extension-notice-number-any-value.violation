@@ -1,0 +1,10 @@
+invariant: INV-88
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes a noticeNumber that is no INTEGER (RFC 5280 section
+  4.2.1.4).
+
+--- old
+        if (!x509_extension_any(&numbers, &tag) || tag != TAG_INTEGER) {
+--- new
+        if (!x509_extension_any(&numbers, &tag)) {
