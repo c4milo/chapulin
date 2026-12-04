@@ -159,11 +159,14 @@ static void test_digest_names(void) {
     CHECK(EVP_get_digestbyname("Sha512") == EVP_sha512());
     CHECK(EVP_get_digestbyname("MD5") == EVP_md5());
     CHECK(EVP_get_digestbyname("sha1") == EVP_sha1());
+    CHECK(EVP_get_digestbyname("SHA512-256") == EVP_sha512_256());
+    CHECK(EVP_get_digestbyname("sha512-256") == EVP_sha512_256());
     CHECK(EVP_get_digestbyname("sha25") == NULL);
     CHECK(EVP_get_digestbyname("") == NULL);
     CHECK(EVP_get_digestbyname(NULL) == NULL);
     CHECK(EVP_get_digestbynid(NID_sha384) == EVP_sha384());
     CHECK(EVP_get_digestbynid(NID_sha224) == EVP_sha224());
+    CHECK(EVP_get_digestbynid(NID_sha512_256) == EVP_sha512_256());
 }
 
 static void run_names_tests(void) {

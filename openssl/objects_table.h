@@ -127,6 +127,8 @@ static const uint8_t object_oid_sha224[] = {0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 
 static const uint8_t object_oid_sha256[] = {0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01};
 static const uint8_t object_oid_sha384[] = {0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02};
 static const uint8_t object_oid_sha512[] = {0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03};
+static const uint8_t object_oid_sha512_256[] = {0x60, 0x86, 0x48, 0x01, 0x65,
+                                                0x03, 0x04, 0x02, 0x06};
 static const uint8_t object_oid_rsaEncryption[] = {0x2a, 0x86, 0x48, 0x86, 0xf7,
                                                    0x0d, 0x01, 0x01, 0x01};
 static const uint8_t object_oid_X9_62_id_ecPublicKey[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01};
@@ -290,6 +292,8 @@ static const object_row object_rows[] = {
     {NID_sha256,                                       SN_sha256,                          LN_sha256,                                       object_oid_sha256,                          sizeof object_oid_sha256                                      },
     {NID_sha384,                                       SN_sha384,                          LN_sha384,                                       object_oid_sha384,                          sizeof object_oid_sha384                                      },
     {NID_sha512,                                       SN_sha512,                          LN_sha512,                                       object_oid_sha512,                          sizeof object_oid_sha512                                      },
+    {NID_sha512_256,                                   SN_sha512_256,                      LN_sha512_256,                                   object_oid_sha512_256,
+     sizeof object_oid_sha512_256                                                                                                                                                                                                                     },
     {NID_rsaEncryption,                                LN_rsaEncryption,                   LN_rsaEncryption,                                object_oid_rsaEncryption,
      sizeof object_oid_rsaEncryption                                                                                                                                                                                                                  },
     {NID_X9_62_id_ecPublicKey,                         SN_X9_62_id_ecPublicKey,            SN_X9_62_id_ecPublicKey,

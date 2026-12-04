@@ -75,6 +75,12 @@ static int settings_take(HMAC_CTX *ctx, const void *key, int len, const EVP_MD *
                  "SHA-384 and SHA-512");
         return 0;
     }
+    if (md != NULL && md->algorithm == EVP_DIGEST_SHA512_256) {
+        ERRQ_PUT(ERR_LIB_EVP, ERR_R_UNSUPPORTED,
+                 "chapulin has no HMAC over SHA-512/256: its hashes are SHA-256, SHA-384 and "
+                 "SHA-512");
+        return 0;
+    }
     if (md != NULL) {
         ctx->md = md;
     }

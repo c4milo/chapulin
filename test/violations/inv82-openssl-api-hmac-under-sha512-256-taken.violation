@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/hmac.c
+catches: test/openssl-api-check.sh
+reason: HMAC_Init_ex takes SHA-512/256, which chapulin's HMAC has no
+  number for. The init succeeds, and the final then fails with an error
+  that names the CPU statement and not the hash.
+
+--- old
+    if (md != NULL && md->algorithm == EVP_DIGEST_SHA512_256) {
+--- new
+    if (md != NULL && md->algorithm == 0 && md->algorithm == EVP_DIGEST_SHA512_256) {

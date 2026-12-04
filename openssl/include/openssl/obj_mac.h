@@ -366,6 +366,10 @@
 #define LN_sha512 "sha512"
 #define NID_sha512 674
 
+#define SN_sha512_256 "SHA512-256"
+#define LN_sha512_256 "sha512-256"
+#define NID_sha512_256 1095
+
 #define LN_rsaEncryption "rsaEncryption"
 #define NID_rsaEncryption 6
 

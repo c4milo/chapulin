@@ -26,6 +26,7 @@ static const EVP_MD digest_sha224 = {0, SHA224_LEN};
 static const EVP_MD digest_sha256 = {CH_HASH_ALGORITHM_SHA256, CH_SHA256_LEN};
 static const EVP_MD digest_sha384 = {CH_HASH_ALGORITHM_SHA384, CH_SHA384_LEN};
 static const EVP_MD digest_sha512 = {CH_HASH_ALGORITHM_SHA512, CH_SHA512_LEN};
+static const EVP_MD digest_sha512_256 = {EVP_DIGEST_SHA512_256, CH_SHA512_256_LEN};
 
 // One digest by each of the two names OpenSSL gives it.
 typedef struct {
@@ -36,12 +37,13 @@ typedef struct {
 
 const EVP_MD *EVP_get_digestbyname(const char *name) {
     static const digest_name names[] = {
-        {SN_md5,    LN_md5,    &digest_md5   },
-        {SN_sha1,   LN_sha1,   &digest_sha1  },
-        {SN_sha224, LN_sha224, &digest_sha224},
-        {SN_sha256, LN_sha256, &digest_sha256},
-        {SN_sha384, LN_sha384, &digest_sha384},
-        {SN_sha512, LN_sha512, &digest_sha512},
+        {SN_md5,        LN_md5,        &digest_md5       },
+        {SN_sha1,       LN_sha1,       &digest_sha1      },
+        {SN_sha224,     LN_sha224,     &digest_sha224    },
+        {SN_sha256,     LN_sha256,     &digest_sha256    },
+        {SN_sha384,     LN_sha384,     &digest_sha384    },
+        {SN_sha512,     LN_sha512,     &digest_sha512    },
+        {SN_sha512_256, LN_sha512_256, &digest_sha512_256},
     };
     if (name == NULL) {
         return NULL;
@@ -80,6 +82,10 @@ const EVP_MD *EVP_sha512(void) {
     return &digest_sha512;
 }
 
+const EVP_MD *EVP_sha512_256(void) {
+    return &digest_sha512_256;
+}
+
 int EVP_MD_get_size(const EVP_MD *md) {
     return md->size;
 }
@@ -95,6 +101,7 @@ struct evp_md_ctx_st {
         ch_sha256_state sha256;
         ch_sha384_state sha384;
         ch_sha512_state sha512;
+        ch_sha512_256_state sha512_256;
     } state;
 };
 
@@ -115,8 +122,10 @@ static int state_start(EVP_MD_CTX *ctx) {
         return ch_sha256_init(&ctx->state.sha256, cpu);
     case CH_HASH_ALGORITHM_SHA384:
         return ch_sha384_init(&ctx->state.sha384, cpu);
-    default:
+    case CH_HASH_ALGORITHM_SHA512:
         return ch_sha512_init(&ctx->state.sha512, cpu);
+    default:
+        return ch_sha512_256_init(&ctx->state.sha512_256, cpu);
     }
 }
 
@@ -128,8 +137,11 @@ static void state_add(EVP_MD_CTX *ctx, const uint8_t *bytes, size_t len) {
     case CH_HASH_ALGORITHM_SHA384:
         ch_sha384_update(&ctx->state.sha384, bytes, len);
         break;
-    default:
+    case CH_HASH_ALGORITHM_SHA512:
         ch_sha512_update(&ctx->state.sha512, bytes, len);
+        break;
+    default:
+        ch_sha512_256_update(&ctx->state.sha512_256, bytes, len);
         break;
     }
 }
@@ -143,8 +155,11 @@ static void state_end(EVP_MD_CTX *ctx, uint8_t *out) {
     case CH_HASH_ALGORITHM_SHA384:
         ch_sha384_final(&ctx->state.sha384, out);
         break;
-    default:
+    case CH_HASH_ALGORITHM_SHA512:
         ch_sha512_final(&ctx->state.sha512, out);
+        break;
+    default:
+        ch_sha512_256_final(&ctx->state.sha512_256, out);
         break;
     }
 }
@@ -164,8 +179,8 @@ static const EVP_MD *digest_to_start(const EVP_MD_CTX *ctx, const EVP_MD *type,
     }
     if (md->algorithm == 0) {
         ERRQ_PUT(ERR_LIB_EVP, ERR_R_UNSUPPORTED,
-                 "chapulin has no MD5, SHA-1 or SHA-224: its digests are SHA-256, SHA-384 and "
-                 "SHA-512");
+                 "chapulin has no MD5, SHA-1 or SHA-224: its digests are SHA-256, SHA-384, "
+                 "SHA-512 and SHA-512/256");
         return NULL;
     }
     return md;

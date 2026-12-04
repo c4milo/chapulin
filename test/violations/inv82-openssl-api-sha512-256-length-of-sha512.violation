@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: SHA-512/256's object carries SHA-512's length. EVP_MD_get_size
+  and EVP_DigestFinal_ex then give 64 bytes for a digest of 32, and a
+  program reads 32 bytes that the digest did not write.
+
+--- old
+static const EVP_MD digest_sha512_256 = {EVP_DIGEST_SHA512_256, CH_SHA512_256_LEN};
+--- new
+static const EVP_MD digest_sha512_256 = {EVP_DIGEST_SHA512_256, CH_SHA512_LEN};

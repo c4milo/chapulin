@@ -17,6 +17,8 @@
 #define ABC_SHA512                                                                                 \
     "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3fe" \
     "ebbd454d4423643ce80e2a9ac94fa54ca49f"
+// FIPS 180-4 section 6.7 and its example of SHA-512/256 over "abc".
+#define ABC_SHA512_256 "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
 #define TWO_BLOCKS "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
 #define TWO_BLOCKS_SHA256 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
 #define EMPTY_SHA256 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -84,13 +86,14 @@ static void test_digest_vectors(void) {
     CHECK(digest_is(EVP_sha256(), "abc", 1, ABC_SHA256));
     CHECK(digest_is(EVP_sha384(), "abc", 2, ABC_SHA384));
     CHECK(digest_is(EVP_sha512(), "abc", 3, ABC_SHA512));
+    CHECK(digest_is(EVP_sha512_256(), "abc", 1, ABC_SHA512_256));
     CHECK(digest_is(EVP_sha256(), TWO_BLOCKS, 0, TWO_BLOCKS_SHA256));
     CHECK(digest_is(EVP_sha256(), TWO_BLOCKS, 55, TWO_BLOCKS_SHA256));
     CHECK(digest_is(EVP_sha256(), "", 0, EMPTY_SHA256));
     CHECK(EVP_MD_get_size(EVP_sha256()) == 32 && EVP_MD_get_size(EVP_sha384()) == 48);
     CHECK(EVP_MD_size(EVP_sha512()) == 64 && EVP_MAX_MD_SIZE == 64);
     CHECK(EVP_MD_get_size(EVP_md5()) == 16 && EVP_MD_get_size(EVP_sha1()) == 20);
-    CHECK(EVP_MD_get_size(EVP_sha224()) == 28);
+    CHECK(EVP_MD_get_size(EVP_sha224()) == 28 && EVP_MD_get_size(EVP_sha512_256()) == 32);
 }
 
 // One context runs digest after digest, and each call outside an init
@@ -266,6 +269,26 @@ static void test_hmac_context(void) {
     ERR_clear_error();
 }
 
+// chapulin hashes SHA-512/256 and has no HMAC over it: HMAC_Init_ex
+// refuses it, where OpenSSL computes it, and a digest still runs.
+static void test_hmac_sha512_256_refused(void) {
+    unsigned char out[EVP_MAX_MD_SIZE];
+    HMAC_CTX *hmac = HMAC_CTX_new();
+    REQUIRE(hmac != NULL);
+    ERR_clear_error();
+    CHECK(HMAC_Init_ex(hmac, "Jefe", 4, EVP_sha512_256(), NULL) == 0);
+    CHECK(last_error_is(ERR_R_UNSUPPORTED));
+    CHECK(HMAC_Update(hmac, (const unsigned char *)"abc", 3) == 0);
+    CHECK(HMAC_Final(hmac, out, NULL) == 0);
+    // A context that holds a hash keeps it after the refusal.
+    CHECK(HMAC_Init_ex(hmac, "Jefe", 4, EVP_sha256(), NULL) == 1);
+    CHECK(HMAC_Init_ex(hmac, NULL, 0, EVP_sha512_256(), NULL) == 0);
+    CHECK(HMAC_Init_ex(hmac, NULL, 0, NULL, NULL) == 1);
+    expect_hmac(hmac, JEFE_MESSAGE, JEFE_SHA256);
+    HMAC_CTX_free(hmac);
+    ERR_clear_error();
+}
+
 // A context keeps each update's bytes until the final. A message that
 // outgrows its block again and again gives the HMAC of one update.
 static void test_hmac_long_message(void) {
@@ -323,6 +346,7 @@ static void run_digest_tests(void) {
     test_digest_chapulin_lacks(EVP_sha1());
     test_digest_chapulin_lacks(EVP_sha224());
     test_digest_engine_refused();
+    test_hmac_sha512_256_refused();
     test_hmac_vectors();
     test_hmac_context();
     test_hmac_long_message();

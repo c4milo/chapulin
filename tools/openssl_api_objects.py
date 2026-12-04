@@ -64,7 +64,7 @@ PURPOSES = [
     "id_kp_BrandIndicatorforMessageIdentification", "cmKGA", "anyExtendedKeyUsage",
     "ms_code_ind", "ms_code_com", "ms_ctl_sign", "ms_sgc", "ms_efs", "ms_smartcard_login", "ns_sgc",
 ]
-DIGESTS = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"]
+DIGESTS = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha512_256"]
 KEYS = ["rsaEncryption", "X9_62_id_ecPublicKey"]
 # The groups chapulin runs that OpenSSL gives a NID, which
 # SSL_get_negotiated_group returns (ssl/t1_lib.c's nid_to_group).

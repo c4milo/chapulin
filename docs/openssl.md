@@ -129,7 +129,7 @@ header states its calls' contracts. By group:
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_file`, `BIO_read_filename`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
-| Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
+| Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_sha512_256`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
 | Library | `CRYPTO_set_mem_functions`, `OPENSSL_malloc`, `OPENSSL_free`, `OPENSSL_cleanse`, `CRYPTO_memcmp`, `OPENSSL_init_ssl`, `OpenSSL_version`, `RAND_bytes` |
 
 The last two groups, and the `CRYPTO_` calls of a program's own pointers, are libcrypto's calls
@@ -207,6 +207,7 @@ an error that names the setting.
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
+| An HMAC under `EVP_sha512_256` | Computes it | `HMAC_Init_ex` returns 0 with `ERR_R_UNSUPPORTED`. chapulin's HMAC takes SHA-256, SHA-384 and SHA-512 alone. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
 | The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
@@ -1157,8 +1158,10 @@ keeps a pointer at index 0 of an `SSL` and of an `X509_STORE`. PostgreSQL's conf
 The layer computes nothing itself: each digest and each HMAC is a call of chapulin's `hash.h`,
 under the CPU statement of "The CPU" above.
 
-- **Digests.** `EVP_sha256`, `EVP_sha384` and `EVP_sha512` run chapulin's stream calls. An
-  `EVP_MD_CTX` is one allocation, which `EVP_MD_CTX_free` wipes.
+- **Digests.** `EVP_sha256`, `EVP_sha384`, `EVP_sha512` and `EVP_sha512_256` run chapulin's
+  stream calls. An `EVP_MD_CTX` is one allocation, which `EVP_MD_CTX_free` wipes. curl hashes
+  HTTP's Digest authentication with SHA-512/256 (RFC 7616), and chapulin gives it no other use
+  (decision 278).
 - **The digests chapulin lacks.** `EVP_md5`, `EVP_sha1` and `EVP_sha224` return an object with
   the digest's length, because programs name all three. `EVP_DigestInit_ex` and `HMAC_Init_ex`
   fail for each with `ERR_R_UNSUPPORTED`. OpenSSL fails the same way for a digest that no
@@ -1167,6 +1170,9 @@ under the CPU statement of "The CPU" above.
   `HMAC_CTX` keeps a copy of the key and the bytes of each `HMAC_Update`, and `HMAC_Final`
   makes the one call. Its memory grows with the message. The layer wipes each block before it
   frees it.
+- **No HMAC over SHA-512/256.** chapulin's `ch_hmac` takes no number for it, so
+  `HMAC_Init_ex` fails for `EVP_sha512_256` with `ERR_R_UNSUPPORTED`. The layer gives the hash
+  a number of its own, which the HMAC calls refuse.
 - **Engines.** The layer has none. An `impl` that is not NULL fails the init.
 - **`CRYPTO_memcmp`** is chapulin's `ch_ct_compare`.
 

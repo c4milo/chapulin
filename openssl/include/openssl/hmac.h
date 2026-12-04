@@ -24,7 +24,8 @@ void HMAC_CTX_free(HMAC_CTX *ctx);
 //    context's key with a copy of its len bytes, and a NULL key keeps the
 //    key of the last init. md names the hash, EVP_sha256, EVP_sha384 or
 //    EVP_sha512, and a NULL md keeps the hash of the last init. impl must
-//    be NULL.
+//    be NULL. EVP_sha512_256 fails with ERR_R_UNSUPPORTED, where OpenSSL
+//    computes it: chapulin has no HMAC over SHA-512/256.
 //  - HMAC_Update adds the len bytes at data.
 //  - HMAC_Final writes the HMAC to md, which holds the hash's length or
 //    more, and that length to *len where len is not NULL. A next message

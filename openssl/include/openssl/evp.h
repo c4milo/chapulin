@@ -1,11 +1,11 @@
 // Message digests through OpenSSL's EVP calls, over chapulin's hashes
 // (docs/openssl.md, "Digests and HMAC").
 //
-// The layer has SHA-256, SHA-384 and SHA-512, which are chapulin's. It
-// has no cipher and no signature here: a program that names one fails to
-// compile. EVP_CIPHER_INFO names a cipher, which stays opaque. An
-// EVP_PKEY is a private key that a program loads into a context, and the
-// layer has one call of its own for it.
+// The layer has SHA-256, SHA-384, SHA-512 and SHA-512/256, which are
+// chapulin's. It has no cipher and no signature here: a program that
+// names one fails to compile. EVP_CIPHER_INFO names a cipher, which stays
+// opaque. An EVP_PKEY is a private key that a program loads into a
+// context, and the layer has one call of its own for it.
 #ifndef OPENSSL_EVP_H
 #define OPENSSL_EVP_H
 
@@ -35,13 +35,15 @@ struct evp_cipher_info_st {
 // NULL. chapulin has no MD5, SHA-1 or SHA-224. The layer declares those
 // three because programs name them, and EVP_DigestInit_ex and
 // HMAC_Init_ex fail for each with ERR_R_UNSUPPORTED, as OpenSSL fails a
-// digest that no loaded provider has.
+// digest that no loaded provider has. chapulin has no HMAC over
+// SHA-512/256, so HMAC_Init_ex fails for EVP_sha512_256 the same way.
 const EVP_MD *EVP_md5(void);
 const EVP_MD *EVP_sha1(void);
 const EVP_MD *EVP_sha224(void);
 const EVP_MD *EVP_sha256(void);
 const EVP_MD *EVP_sha384(void);
 const EVP_MD *EVP_sha512(void);
+const EVP_MD *EVP_sha512_256(void);
 
 // The digest with the short or the long name OpenSSL gives it, such as
 // "SHA256" or "sha256", in any letter case, or NULL for a name of no
