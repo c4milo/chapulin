@@ -1,0 +1,14 @@
+invariant: INV-85
+file: src/x509_fields_time.c
+catches: x509_fields_test
+reason: The time reader writes the caller's year before the walk's reader
+  takes the Time, so a Time it refuses leaves the year written.
+  x509_fields.h states that CH_EPROTO writes nothing.
+
+--- old
+    webpki_civil_time fields;
+    if (!webpki_read_anchor_time_fields(&r, &fields) || rb_left(&r) != 0) {
+--- new
+    webpki_civil_time fields;
+    date->year = 0;
+    if (!webpki_read_anchor_time_fields(&r, &fields) || rb_left(&r) != 0) {

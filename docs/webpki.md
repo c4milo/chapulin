@@ -946,6 +946,11 @@ algorithm, a point off its curve and a compressed point.
 rsaEncryption key that the check takes, each as an INTEGER's content
 that `ch_x509_integer_read` reads (docs/decisions.md 276). It refuses
 every other key, and judges no key's size.
+`ch_x509_time_read` gives the six fields of a certificate's notBefore or
+notAfter (docs/decisions.md 279). It reads a Time as the walk reads an
+anchor's own dates, through `webpki_time.c`, so it takes a
+GeneralizedTime of any year and judges no rule that binds a CA's choice
+of encoding.
 
 ## The chain a client sends to a server
 

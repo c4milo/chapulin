@@ -969,6 +969,18 @@ test "X509_FIELDS=on: a certificate's fields, its subject, its extension and its
     try expectBytes(u8, &subject, fields.subject);
     try expectBytes(u8, "260101000000Z", fields.not_before);
     try expectBytes(u8, "270101000000Z", fields.not_after);
+    // A date's six fields; February 29 of a leap year as a GeneralizedTime before 2050, which a
+    // CA must not write and which the reader takes; and a day past its month.
+    const not_after = try x509.Time.read(fields.not_after);
+    try expectEqual(@as(u16, 2027), not_after.year);
+    try expectEqual(@as(u8, 1), not_after.month);
+    try expectEqual(@as(u8, 1), not_after.day);
+    const generalized = try x509.Time.read("20280229123456Z");
+    try expectEqual(@as(u16, 2028), generalized.year);
+    try expectEqual(@as(u8, 2), generalized.month);
+    try expectEqual(@as(u8, 29), generalized.day);
+    try expectEqual(@as(u8, 56), generalized.second);
+    try expectError(error.Proto, x509.Time.read("260230000000Z"));
     try expectBytes(u8, &.{0x2a}, fields.signature_algorithm);
     try expectEqual(@as(usize, 2), fields.issuer.len + fields.signature.len + fields.signature_parameters.len);
 
@@ -1102,7 +1114,7 @@ test "every declaration this object has compiles" {
     if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "CrlScope", "ClientAuthInfo", "Crls" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
-    if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters" });
+    if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time" });
     if (@hasDecl(c, "ch_hkdf_expand")) compile(chapulin.hash, &.{ "Sha256", "Sha384", "Sha512", "Sha512_256", "sha256", "sha384", "sha512", "sha512_256", "sha3_256", "sha3_512", "Shake128", "Shake256", "shake128", "shake256", "Algorithm", "HmacOptions", "hmac", "HkdfExtractOptions", "hkdf_extract", "HkdfExpandOptions", "hkdf_expand", "hkdf_info_len_max" });
     const record = [_][]const u8{ "init", "record_in", "state", "alert_sent", "alert_received", "read", "seal", "writable_len", "side_len", "end", "close", "fail", "group", "psk_selected", "peer_limit", "read_closed", "reply_len" };
     const quic = [_][]const u8{ "init", "crypto_in", "initial_keys", "keys_ready", "peer_transport_params", "seal", "seal_close", "open", "retry_ok", "negotiated_version", "key_update", "key_phase", "drop_previous_keys", "discard", "state", "alert", "error_code", "close", "alpn_selected", "group", "psk_selected" };

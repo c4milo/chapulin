@@ -1,0 +1,12 @@
+invariant: INV-85
+file: src/webpki_time.c
+catches: x509_fields_test
+reason: The time reader takes the walk's rule for a chain's certificate,
+  which refuses a GeneralizedTime before 2050. The reader reads a date for
+  its value, as the walk reads an anchor's own dates (docs/decisions.md
+  263 and 279), and OpenSSL prints such a date.
+
+--- old
+    return read_time_fields(r, 1, fields);
+--- new
+    return read_time_fields(r, 0, fields);

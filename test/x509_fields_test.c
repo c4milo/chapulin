@@ -188,6 +188,7 @@ static void vectors_hold(void) {
 #include "x509_fields_keys.h"
 #include "x509_fields_public_keys.h"
 #include "x509_fields_shapes.h"
+#include "x509_fields_times.h"
 #include "x509_fields_values.h"
 #include "x509_fields_webpki_values.h"
 
@@ -204,6 +205,7 @@ int main(void) {
     extension_names_hold();
     extension_values_hold();
     webpki_values_hold();
+    times_hold();
     if (failures != 0) {
         return 1;
     }
@@ -212,7 +214,7 @@ int main(void) {
            "of one byte and of two, every character of Unicode, every KeyUsage of up to two "
            "bytes of bits, %zu extensions' values held to their RFCs' notation, keys held to "
            "their algorithms' RFCs with secp521r1 %s, each RSA key's modulus and exponent read, "
-           "and every refusal x509_fields.h states\n",
+           "every day of 113 years read as a Time, and every refusal x509_fields.h states\n",
            COUNT(fields_vectors), COUNT(extension_name_cases) + COUNT(extension_value_cases),
            PUBLIC_KEYS_P521);
     return 0;

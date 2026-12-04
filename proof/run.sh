@@ -3859,6 +3859,15 @@ launch fast full x509_public_key_check 3 "ct_memeq.0:11,same.0:10,fill_nondet.0:
 # on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4): 1399 properties, 3 s,
 # 0.09 GB.
 launch fast full x509_rsa_public_key_read 14 "ct_memeq.0:11,same.0:10" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/x509_public_key_check.c proof/x509_public_key_check_stub.c src/x509_der.c src/buf.c src/ct.c src/x509_fields_content.c src/x509_fields_text.c
+# ch_x509_time_read (docs/decisions.md 279), over any 16 bytes of content
+# and a NULL in each pointer: its answers, that a refusal writes nothing,
+# and that the fields it gives are in range and are the content's digits,
+# through the real webpki_time.c. The harness states the Gregorian rule
+# with no division: a first form that unpacked the packed date with six
+# 64-bit divisions ran 10 minutes with no verdict. Measured on 2026-12-04
+# under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, cbmc's own
+# solver): 1480 properties, 1 s, 0.07 GB.
+launch fast full x509_time_read 17 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_time.c src/webpki_time.c src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The five checks of x509_extension_names.c, over the readers' stubs and
 # the stub of an ORAddress: x509_extension_alternative_names 972
 # properties, 161 s, 0.71 GB; x509_extension_general_name 971, 14 s,

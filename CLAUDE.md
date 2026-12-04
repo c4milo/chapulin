@@ -110,6 +110,9 @@ Home: github.com/c4milo.
   x509_public_key_check.c under X509_FIELDS=on holds a certificate's key
   to its algorithm and answers yes or no (docs/decisions.md 266), and
   gives an RSA key's modulus and exponent (docs/decisions.md 276).
+  x509_fields_time.c under X509_FIELDS=on gives the six fields of a
+  certificate's Time through webpki_time.c's reader (docs/decisions.md
+  279).
   x509_pem.[ch] reads the
   DER of the PEM files that an operator holds. x509_ca.[ch],
   x509_pem.[ch], x509_end_point.c and x509_fields.c return no verdict,
@@ -611,7 +614,9 @@ Home: github.com/c4milo.
   `ch_x509_public_key_check`, which answers whether a key is a key of its
   algorithm (docs/decisions.md 266), and `ch_x509_rsa_public_key_read`,
   which gives the modulus and the exponent of an RSA key that the check
-  takes (docs/decisions.md 276). No session calls them, and each
+  takes (docs/decisions.md 276), and `x509_fields_time.c` one more,
+  `ch_x509_time_read`, which gives the six fields of a Time
+  (docs/decisions.md 279). No session calls them, and each
   carries the transport in its symbol name. Thirteen of the readers have their bodies
   under the names of `x509_fields_read.h`, which the library's own files
   call, and `x509_fields_calls.c` defines the `ch_x509_` calls over them.

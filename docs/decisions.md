@@ -23229,3 +23229,54 @@ does nothing more.
       that frame (`test/residue_exempt.txt`).
     - **An algorithm number for HMAC and HKDF.** No caller asks for them. `hkdf.c` selects
       its hash by the digest's length, and 32 bytes names SHA-256 there.
+
+279. **One call gives a Time's six fields.** curl prints each certificate's dates with
+     `X509_get0_notBefore`, `X509_get0_notAfter` and `ASN1_TIME_print`
+     (https://github.com/c4milo/chapulin/issues/225). `ch_x509_fields_read` gives a Time as its
+     characters alone, and the OpenSSL API reads no certificate's bytes itself (entry 253).
+     Camilo ruled on 2026-12-04 that the core gives one more call of `X509_FIELDS=on` for
+     this, which holds a Time to RFC 5280 §4.1.2.5 by `webpki_time.c`'s rules.
+
+    - **The call.** `ch_x509_time_read` takes a Time's content, as
+      `ch_x509_fields.not_before` and `not_after` give it, and writes a `ch_x509_time`: the
+      year, the month, the day, the hour, the minute and the second. A content of 13
+      characters is a UTCTime and one of 15 a GeneralizedTime. The call answers CH_OK,
+      CH_EINVAL for a NULL pointer or for a range of a NULL pointer under a length that is
+      not 0, or CH_EPROTO. Every answer but CH_OK writes nothing, and no session calls it.
+    - **One rule for the call and the walk.** The call gives the content back its tag and
+      length, and reads it with `webpki_read_anchor_time_fields`. That function is
+      `webpki_read_anchor_time` before it packs the fields. So the date rules stay in
+      `webpki_time.c` alone: §4.1.2.5's century rule for a UTCTime, each field in its range,
+      the day inside its month in its year, and 'Z' as the one zone.
+    - **A GeneralizedTime of any year.** §4.1.2.5 makes a CA write a date through 2049 as a
+      UTCTime, and requires an application to process either type. The call reads a date for
+      its value, as the walk reads an anchor's own dates (entry 263). It takes a
+      GeneralizedTime before 2050, and judges no rule that binds a CA's choice of encoding.
+      OpenSSL 3.6.5 and 4.0.3 print such a date too.
+    - **What OpenSSL takes and the call refuses.** OpenSSL takes a UTCTime with an offset
+      such as `+0100` and a GeneralizedTime with a fraction of a second. DER forbids both
+      in a certificate (§4.1.2.5.1 and §4.1.2.5.2), and `ch_x509_fields_read` refuses a
+      content of another length or without its 'Z'. Both libraries agree with the call on
+      each DER Time that the probe gave them: February 29 of 2000 and 2028 taken, of 2030
+      and 2100 refused, and a day, an hour or a second past its range refused.
+    - **Who calls it.** The OpenSSL API's `ASN1_TIME_print` is to print from it, and to fail
+      where it refuses.
+    - **The checks.** `bin/x509_fields_test` reads the dates of the minted certificates
+      against a reading of their digits of its own. It reads every month and day of 113
+      years against the Gregorian rule written with division, each clock field at its bound,
+      every byte in place of each digit and of the 'Z', and every length. It requires a
+      refusal to write nothing. The harness `x509_time_read` proves the answers, and that the
+      fields are in range and are the content's digits, over any 16 bytes, through the real
+      `webpki_time.c` (`docs/verification.md`, x509_time_read). INV-85 holds the rules with
+      four more mutants.
+
+    Rejected:
+
+    - **The layer reads the digits itself.** The OpenSSL API reads no certificate's bytes
+      beyond chapulin's calls (entry 253).
+    - **The fields from the packed date.** `webpki_read_anchor_time` packs the fields as
+      YYYYMMDDHHMMSS, and six divisions would give them back. The harness of that form ran
+      10 minutes with no verdict, and the fields exist before the packing.
+    - **The walk's rule for a GeneralizedTime.** A reader that refused a GeneralizedTime
+      before 2050 would leave an anchor's own dates without a reading, and OpenSSL prints
+      them.

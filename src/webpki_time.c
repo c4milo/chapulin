@@ -4,6 +4,7 @@
 // integer compares. Contract in webpki.h; the rules in docs/webpki.md
 // ("Validity"). Every byte here is public — a certificate's dates, or
 // the caller's own clock — so variable time is fine and deliberate.
+#include "webpki_time.h"
 #include "webpki.h"
 
 #include "buf.h"
@@ -26,14 +27,7 @@
 #define UTC_TIME_LEN 13
 #define GENERALIZED_TIME_LEN 15
 
-typedef struct {
-    uint32_t year;
-    uint32_t month;
-    uint32_t day;
-    uint32_t hour;
-    uint32_t minute;
-    uint32_t second;
-} civil_time;
+typedef webpki_civil_time civil_time;
 
 // Days in each month of a common year, indexed by month number.
 static const uint8_t month_days[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -125,9 +119,9 @@ static int read_body(const uint8_t *c, size_t body_len, int any_year, civil_time
     return fields_in_range(t, is_leap_year(century, low));
 }
 
-// webpki_read_time and webpki_read_anchor_time, with any_year naming
-// which one reads.
-static int read_time(rbuf *r, int any_year, uint64_t *packed) {
+// One Time's fields: webpki_read_time and webpki_read_anchor_time before
+// they pack the fields, with any_year naming which one reads.
+static int read_time_fields(rbuf *r, int any_year, civil_time *t) {
     uint8_t tag = rb_u8(r);
     size_t body_len = 0;
     if (tag == TAG_UTC_TIME) {
@@ -142,11 +136,12 @@ static int read_time(rbuf *r, int any_year, uint64_t *packed) {
         return 0;
     }
     const uint8_t *c = rb_bytes(r, body_len);
-    if (c == NULL) {
-        return 0;
-    }
+    return c != NULL && read_body(c, body_len, any_year, t);
+}
+
+static int read_time(rbuf *r, int any_year, uint64_t *packed) {
     civil_time t;
-    if (!read_body(c, body_len, any_year, &t)) {
+    if (!read_time_fields(r, any_year, &t)) {
         return 0;
     }
     *packed = pack(&t);
@@ -160,6 +155,12 @@ int webpki_read_time(rbuf *r, uint64_t *packed) {
 int webpki_read_anchor_time(rbuf *r, uint64_t *packed) {
     return read_time(r, 1, packed);
 }
+
+#ifdef CH_X509_FIELDS
+int webpki_read_anchor_time_fields(rbuf *r, webpki_civil_time *fields) {
+    return read_time_fields(r, 1, fields);
+}
+#endif
 
 // Days since 1970-01-01 to a proleptic Gregorian date, by Howard
 // Hinnant's civil_from_days. It counts years from March, so February

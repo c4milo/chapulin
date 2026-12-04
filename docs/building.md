@@ -71,7 +71,7 @@ Other targets:
   Each takes the bits of `ch_cfg.cpu` and runs where a session's hash
   runs, so the object holds `sha512_hw.c` without `SUITE=aesgcm` too. It
   takes the same objects, and stands beside `SCRAM=on` in one object.
-  `X509_FIELDS=on` adds seventeen calls (`x509_fields.h`, decision 259), for
+  `X509_FIELDS=on` adds eighteen calls (`x509_fields.h`, decision 259), for
   a caller that reads a certificate `ch_peer_certificate` gave it:
   `ch_x509_fields_read` gives each field as a range of the certificate's
   bytes, `ch_x509_sequence_open` opens a Name or a GeneralNames, four
@@ -89,8 +89,9 @@ Other targets:
   rules on that value (docs/decisions.md 264), and
   `ch_x509_public_key_check` whether a key is a key of its algorithm
   (docs/decisions.md 266). `ch_x509_rsa_public_key_read` gives an RSA
-  key's modulus and exponent (docs/decisions.md 276). It takes the same
-  objects.
+  key's modulus and exponent (docs/decisions.md 276), and
+  `ch_x509_time_read` the six fields of a Time (docs/decisions.md 279).
+  It takes the same objects.
   `WIDEMUL` is a device object's
   variable alone. `WIDEMUL=native` defines `CH_NATIVE_WIDEMUL` in the
   object: the builder states that this part's widening multiply runs in

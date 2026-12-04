@@ -1,0 +1,13 @@
+invariant: INV-85
+file: src/x509_fields_time.c
+catches: x509_fields_test
+reason: The time reader names 15 characters a UTCTime, so the walk's reader
+  refuses every GeneralizedTime by its length, and RFC 5280 section
+  4.1.2.5's second type has no reading.
+
+--- old
+    if (len == GENERALIZED_TIME_LEN) {
+        return TAG_GENERALIZED_TIME;
+--- new
+    if (len == GENERALIZED_TIME_LEN) {
+        return TAG_UTC_TIME;

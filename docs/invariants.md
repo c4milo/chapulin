@@ -338,7 +338,10 @@ last `ROLE=server` stub, as the entry said it would.
   `X509_FIELDS=on` object alone, holds a certificate's key to its
   algorithm and gives a yes or a no to its caller. It also gives the two
   INTEGERs of an RSA key that it takes. No session calls it
-  (docs/decisions.md 266 and 276, INV-92). A raw-pin client compiles
+  (docs/decisions.md 266 and 276, INV-92). `x509_fields_time.c`, in an
+  `X509_FIELDS=on` object alone, gives the six fields of a certificate's
+  Time through `webpki_time.c`'s reader. No session calls it
+  (docs/decisions.md 279, INV-85). A raw-pin client compiles
   none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
@@ -6027,7 +6030,10 @@ last `ROLE=server` stub, as the entry said it would.
   each at most once, in the order of their tags, with an issuer of one
   byte or more and a serial in its shortest form.
   `ch_x509_public_key_read` takes one SubjectPublicKeyInfo that fills
-  its range, with a key whose count of unused bits is 0. Each writes
+  its range, with a key whose count of unused bits is 0.
+  `ch_x509_time_read` takes a UTCTime or a GeneralizedTime whose digits
+  spell a date and a time in range, with 'Z' as the zone, and gives the
+  six fields that the digits spell (docs/decisions.md 279). Each writes
   nothing when it refuses. Each call that gives an OBJECT IDENTIFIER,
   an attribute's value, an algorithm's parameters, a unique identifier
   or a registeredID holds that content to X.690. An OBJECT IDENTIFIER
@@ -6064,6 +6070,10 @@ last `ROLE=server` stub, as the entry said it would.
   holds the content rules in three calls: `x509_object_identifier_ok`,
   `x509_bit_string_ok` and `x509_value_ok`. `x509_value_ok` reads a
   string's characters through `ch_x509_character_next`.
+  `x509_fields_time.c` gives the content back its tag and length and
+  reads it with `webpki_read_anchor_time_fields`, so the date rules stay
+  in `webpki_time.c`. It writes the caller's fields only after that
+  reader took the Time.
 - **Check.** *test + proof.* `bin/x509_fields_test` reads 10
   certificates that OpenSSL minted and compares each field, attribute,
   extension, GeneralName, key and key identifier with what the Python
@@ -6091,15 +6101,20 @@ last `ROLE=server` stub, as the entry said it would.
   16 bytes, and the `x509_content_strings` harness proves the three
   string types over any 8 bytes, each against rules of its own. The
   four harnesses of the readers link a stub of the three calls
-  (docs/verification.md).
+  (docs/verification.md). `test/x509_fields_times.h` holds
+  `ch_x509_time_read` to the minted dates, to every month and day of 113
+  years, to each clock field at its bound and to every byte in each
+  place. The `x509_time_read` harness proves that the fields it gives
+  are in range and are the content's digits, over any 16 bytes.
 - **Violation.** A PR takes bytes after a certificate or after a field,
   a field its version does not have, or an encoding that is not the
   shortest; gives an algorithm the signed bytes do not name; changes
   the caller's fields or list on a refusal; gives an INTEGER another
   sign or another absolute value than its content holds; gives a
   character that the string's bytes do not hold in their one form;
-  takes an extension's value in a form that is not DER's one form; or
-  takes a value whose content X.690 forbids. The 24 files
+  takes an extension's value in a form that is not DER's one form;
+  takes a value whose content X.690 forbids; or gives a Time other
+  fields than its digits spell. The 24 files
   `inv85-x509-fields-content-*` hold the last, such as
   `inv85-x509-fields-content-oid-padding-first-byte-alone`. The 16
   files `inv85-x509-fields-values-*` hold an extension's value, such as
@@ -6133,7 +6148,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-character-unknown-type-read-as-bytes`,
   `inv85-x509-fields-character-refusal-writes-the-character` and
   `inv85-x509-fields-character-cut-string-taken` and
-  `inv85-x509-fields-read-without-the-comparison` each fail
+  `inv85-x509-fields-read-without-the-comparison`,
+  `inv85-x509-fields-time-refusal-writes`,
+  `inv85-x509-fields-time-lengths-swapped`,
+  `inv85-x509-fields-time-second-as-minute` and
+  `inv85-x509-fields-time-walk-year-rule` each fail
   `bin/x509_fields_test`. The last makes `ch_x509_fields_read` read as
   `x509_fields_read_uncompared` does, which compares neither signature
   algorithm field (docs/decisions.md 265).

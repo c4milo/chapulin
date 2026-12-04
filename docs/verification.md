@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-165 of the 214 C sources in `src/` are compiled into a
+166 of the 215 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2375,6 +2375,30 @@ The entries are grouped by area:
   builds, reads the modulus of 2,048 bits and the exponent 65537 of each
   minted RSA key, and requires a refusal to write nothing. The four
   `inv92-rsa-key-read-*` mutants each fail it.
+
+#### x509_time_read
+
+- **Harness:** `x509_time_read` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_time_read` (docs/decisions.md 279) is memory safe
+  and free of UB over any content of up to 16 bytes and a NULL in each
+  pointer, with `webpki_time.c`, `x509_der.c` and `buf.c` real. The call
+  answers `CH_EINVAL` exactly for a NULL pointer and for a range of a
+  NULL pointer under a length that is not 0, and `CH_OK` or `CH_EPROTO`
+  otherwise. On `CH_OK` the content holds 13 or 15 bytes, which are the
+  digits of the six fields and a 'Z': a UTCTime's year by RFC 5280
+  §4.1.2.5's century rule, and a GeneralizedTime's by its four digits.
+  Each field is in its range, and the day inside its month in its year.
+  The harness states the Gregorian rule again with no division. Any
+  other answer writes nothing.
+- **Bound:** content ≤ 16 B, a GeneralizedTime and one byte.
+- **Not proved:** that every Time in range is taken. The harness holds
+  what the call takes to the content's digits, and leaves the other
+  side to the tests.
+- **Tested instead:** `bin/x509_fields_test` reads every month and day
+  of 113 years, each clock field at its bound, every byte in place of
+  each digit and of the 'Z', and every length. INV-85's four
+  `inv85-x509-fields-time-*` mutants each fail it.
 
 #### x509_extension_names
 

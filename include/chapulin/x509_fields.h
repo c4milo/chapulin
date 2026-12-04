@@ -4,8 +4,8 @@
 // X509_FIELDS=on, which defines CH_X509_FIELDS, exports the calls below.
 //
 // No call returns a verdict about a certificate. None checks a
-// signature, a date, a name or a profile: the session did that before
-// ch_peer_certificate gave the certificate. These calls find fields, and
+// signature, a date against a clock, a name or a profile: the session did
+// that before ch_peer_certificate gave the certificate. These calls find fields, and
 // no session calls them.
 //
 // Each call reads DER that the caller holds, and gives ranges inside
@@ -66,7 +66,8 @@ typedef struct {
     // notBefore and notAfter: each Time's content, the 13 characters
     // "YYMMDDHHMMSSZ" of a UTCTime or the 15 characters
     // "YYYYMMDDHHMMSSZ" of a GeneralizedTime. The call checks the length
-    // and the last character alone.
+    // and the last character alone, and ch_x509_time_read reads the
+    // fields.
     ch_x509_range not_before;
     ch_x509_range not_after;
     // subjectPublicKeyInfo, the whole TLV: the bytes an SPKI pin hashes.
@@ -179,6 +180,17 @@ typedef struct {
     ch_x509_range key;
 } ch_x509_public_key;
 
+// The six fields of one Time (RFC 5280 section 4.1.2.5), as
+// ch_x509_time_read writes them.
+typedef struct {
+    uint16_t year;  // 0 to 9999
+    uint8_t month;  // 1 to 12
+    uint8_t day;    // 1 to the month's length in its year
+    uint8_t hour;   // 0 to 23
+    uint8_t minute; // 0 to 59
+    uint8_t second; // 0 to 59
+} ch_x509_time;
+
 #ifdef CH_X509_FIELDS
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
@@ -199,6 +211,7 @@ typedef struct {
 #define ch_x509_extension_value_check ch_x509_extension_value_check_quic_nonblocking
 #define ch_x509_public_key_check ch_x509_public_key_check_quic_nonblocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_quic_nonblocking
+#define ch_x509_time_read ch_x509_time_read_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -217,6 +230,7 @@ typedef struct {
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_nonblocking
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_nonblocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_nonblocking
+#define ch_x509_time_read ch_x509_time_read_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -235,6 +249,7 @@ typedef struct {
 #define ch_x509_extension_value_check ch_x509_extension_value_check_tcp_blocking
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_blocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_blocking
+#define ch_x509_time_read ch_x509_time_read_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -447,6 +462,24 @@ int CH_MUST_USE ch_x509_public_key_check(const ch_x509_public_key *key);
 // CH_OK writes nothing.
 int CH_MUST_USE ch_x509_rsa_public_key_read(const ch_x509_public_key *key, ch_x509_range *modulus,
                                             ch_x509_range *exponent);
+
+// Reads one Time: value is its content, as ch_x509_fields.not_before and
+// not_after give it, and *date becomes its six fields
+// (docs/decisions.md 279). A content of 13 characters is a UTCTime,
+// "YYMMDDHHMMSSZ", and RFC 5280 section 4.1.2.5 reads its year as 1950 to
+// 1999 for 50 to 99 and as 2000 to 2049 for 00 to 49. A content of 15
+// characters is a GeneralizedTime, "YYYYMMDDHHMMSSZ", of any year from
+// 0000 to 9999. The call holds each field to its range, the day to its
+// month's length in its year, and takes 'Z' alone as the zone. It reads a
+// Time as the TRUST=webpki walk reads the dates of an anchor's own
+// certificate (docs/decisions.md 263): it judges no rule of section
+// 4.1.2.5 that binds a CA's choice of encoding, such as a GeneralizedTime
+// before 2050.
+//
+// Returns CH_OK. Returns CH_EINVAL for a NULL pointer, and for a range of
+// a NULL pointer under a length that is not 0. Returns CH_EPROTO, with
+// *date not written, for any other content.
+int CH_MUST_USE ch_x509_time_read(const ch_x509_range *value, ch_x509_time *date);
 
 #endif // CH_X509_FIELDS
 

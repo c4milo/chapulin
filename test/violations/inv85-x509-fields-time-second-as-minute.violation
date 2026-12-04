@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_time.c
+catches: x509_fields_test
+reason: The time reader gives the minute as the second, so a Time reads as
+  another instant than its digits spell.
+
+--- old
+    date->second = (uint8_t)fields.second;
+--- new
+    date->second = (uint8_t)fields.minute;

@@ -1,6 +1,6 @@
 //! The readers of a certificate's fields in the Zig API (docs/decisions.md 259): the fields of one
 //! certificate as slices of the DER the caller passed, and the lists inside them one item a call.
-//! The fourteen C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
+//! The eighteen C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
 //! chapulin.zig declares this file as chapulin.x509. No call returns a verdict about a
 //! certificate. It sits in a file of its own for the reason chapulin_dnssec.zig does. docs/zig.md
 //! is the reference.
@@ -78,6 +78,38 @@ pub const Fields = if (has_fields) struct {
         };
     }
 } else @compileError("chapulin.x509.Fields needs X509_FIELDS=on");
+
+/// The six fields of one Time (RFC 5280 section 4.1.2.5).
+pub const Time = if (has_fields) struct {
+    /// 0 to 9999.
+    year: u16,
+    /// 1 to 12.
+    month: u8,
+    /// 1 to the month's length in its year.
+    day: u8,
+    /// 0 to 23.
+    hour: u8,
+    /// 0 to 59.
+    minute: u8,
+    /// 0 to 59.
+    second: u8,
+
+    /// ch_x509_time_read: the fields of fields.not_before or fields.not_after
+    /// (docs/decisions.md 279). error.Proto for a content that is no UTCTime or GeneralizedTime
+    /// that RFC 5280 section 4.1.2.5 allows.
+    pub fn read(content: []const u8) error{Proto}!Time {
+        var date: c.ch_x509_time = undefined;
+        try chapulin.from_code(error{Proto}, c.ch_x509_time_read(&range_of(content), &date));
+        return .{
+            .year = date.year,
+            .month = date.month,
+            .day = date.day,
+            .hour = date.hour,
+            .minute = date.minute,
+            .second = date.second,
+        };
+    }
+} else @compileError("chapulin.x509.Time needs X509_FIELDS=on");
 
 /// The parts of one subjectPublicKeyInfo (RFC 5280 section 4.1.2.7), each a slice of the caller's
 /// DER.
