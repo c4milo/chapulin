@@ -848,7 +848,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/webpki_decline_cases.h test/webpki_r2_chain.h test/psk_decline_tests.h \
          test/handshake_strict_alpn.h test/handshake_strict_cert_type.h \
          test/handshake_strict_certificate_request.h \
-         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/webpki_loop_client_auth.h test/srv_client_auth_script.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
+         test/webpki_cert_mutants.h test/webpki_cert_key_mutants.h test/webpki_cert_values.h test/webpki_ext_mutants.h test/webpki_ext_client_mutants.h test/webpki_client_chain_tests.h test/webpki_loop_client_auth.h test/srv_client_auth_script.h test/diff_webpki_cert.h test/diff_webpki_cert_pool.h \
          test/webpki_auth_vectors.h test/webpki_auth_pins.h test/webpki_leaf_pins.h test/webpki_chain_path.h \
          test/webpki_chain_verdicts.h test/webpki_chain_anchor.h test/webpki_anchor_variants.h test/diff_webpki_cert_anchor.h \
          test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
@@ -5129,19 +5129,22 @@ bin/webpki_sigalg_test: test/webpki_sigalg_test.c $(WEBPKI_SIGALG_SRC) $(HDRS) $
 # The TRUST=webpki certificate parser and extension walk: one binary over
 # both files, the chain corpus and the boundary mutants. The parser calls
 # webpki_read_sigalg, so the binary links the dispatch's sources too, and
-# it builds with -DCH_TRUST_WEBPKI (RSA_WIDE_DEF) so the captured RSA-4096
-# keys pass the modulus gate.
-WEBPKI_CERT_SRC := src/webpki_cert.c src/webpki_ext.c src/webpki_time.c $(WEBPKI_SIGALG_SRC)
+# it builds with RSA_WIDE_DEF so the captured RSA-4096 keys pass the
+# modulus gate. The parse holds a chain entry's values to the checks of
+# WEBPKI_VALUES_SRCS, which compile only under -DCH_TRUST_WEBPKI, and the
+# test compares its answer with webpki_values.c's (docs/decisions.md 265).
+WEBPKI_CERT_SRC := src/webpki_cert.c src/webpki_ext.c src/webpki_time.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) \
+                   $(WEBPKI_SIGALG_SRC)
 bin/webpki_cert_test: test/webpki_cert_test.c $(WEBPKI_CERT_SRC) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_cert_test.c \
+	  $(WEBPKI_CERT_SRC)
 # The TRUST=webpki chain walk: the corpus and the captures through
 # webpki_verify_chain, plus the lists that test reframes to reach the
 # bounds. It builds with -DCH_TRUST_WEBPKI rather than RSA_WIDE_DEF,
 # because ch_cfg declares the anchors, the hostname and the clock only
 # there, and that define widens the modulus gate the same way.
-WEBPKI_CHAIN_TEST_SRC := src/webpki.c src/webpki_values.c src/webpki_name.c src/peer_chain.c $(WEBPKI_CERT_SRC) \
-                         $(WEBPKI_VALUES_SRCS)
+WEBPKI_CHAIN_TEST_SRC := src/webpki.c src/webpki_name.c src/peer_chain.c $(WEBPKI_CERT_SRC)
 bin/webpki_chain_test: test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC)
@@ -7685,7 +7688,7 @@ san-check:
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_name_test test/webpki_name_test.c $(WEBPKI_NAME_SRC)
 	$(CC) $(SAN_CFLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_spki_test test/webpki_spki_test.c $(WEBPKI_SPKI_SRC)
 	$(CC) $(SAN_CFLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_sigalg_test test/webpki_sigalg_test.c $(WEBPKI_SIGALG_SRC)
-	$(CC) $(SAN_CFLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
+	$(CC) $(SAN_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
 	# The walk, the session it runs inside and the CertificateVerify
 	# binding, over the TRUST=webpki object's own source set, so the
 	# sanitizers read the chain walk and the webpki ch_connect too.
@@ -8063,7 +8066,7 @@ cross-check:
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/webpki_name_test test/webpki_name_test.c $(WEBPKI_NAME_SRC)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RSA_WIDE_DEF) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/webpki_spki_test test/webpki_spki_test.c $(WEBPKI_SPKI_SRC)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RSA_WIDE_DEF) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/webpki_sigalg_test test/webpki_sigalg_test.c $(WEBPKI_SIGALG_SRC)
-	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RSA_WIDE_DEF) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/webpki_cert_test test/webpki_cert_test.c $(WEBPKI_CERT_SRC)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/mlkem_test test/mlkem_test.c $(MLKEM_TEST_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -DCH_MLKEM_1024 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/mlkem_test_1024 test/mlkem_test.c \
 	  $(MLKEM_TEST_SRCS)

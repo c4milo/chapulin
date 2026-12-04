@@ -1,0 +1,13 @@
+invariant: INV-91
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: The parse holds no extension's value to its RFC, so the leaf of leaf_bad_policies and the
+  intermediate of issuer_bad_distribution_points answer WEBPKI_VALUES_HOLD where
+  webpki_values_ok refuses them.
+
+--- old
+    if (out->values == WEBPKI_VALUES_HOLD &&
+        !x509_extension_value_ok(ext.oid, ext.oid_len, ext.value, ext.value_len)) {
+        out->values = WEBPKI_VALUES_REFUSED;
+    }
+--- new

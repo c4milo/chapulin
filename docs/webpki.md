@@ -233,9 +233,9 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
    f. Verify this certificate's signature under the issuer's public key.
    g. Descend.
 7. When an anchor completes the path, hold each certificate the walk read,
-   the leaf first, to the values check, `webpki_values_ok`. Refuse a
-   certificate that fails it with `bad_certificate` (see "The values of a
-   certificate").
+   the leaf first, to the values check. The parse of each entry at step 2
+   or 6c recorded its answer. Refuse a path with a certificate that fails
+   it with `bad_certificate` (see "The values of a certificate").
 
 Each certificate that the walk parses holds two more rules: the leaf, an
 issuer, and an anchor's own certificate. RFC 5280 §4.2 forbids a second
@@ -254,9 +254,10 @@ does not decode, invalid, and never takes it as an issuer
 
 The steps above read the fields that the profile names. They skip a Name,
 the value of an extension that the walk does not read, and a non-critical
-extension, each as one TLV. Step 7 reads those bytes too
-(`docs/decisions.md` 265). `webpki_values_ok` in `webpki_values.c` reads
-one certificate with the readers of `x509_fields_read.h`:
+extension, each as one TLV. The values check holds those bytes to their
+rules too (`docs/decisions.md` 265). `webpki_values_ok` in
+`webpki_values.c` states it over one certificate, which it reads with the
+readers of `x509_fields_read.h`:
 
 - the fields of the Certificate and of its TBSCertificate, in DER;
 - each RelativeDistinguishedName of the issuer's and the subject's Name,
@@ -271,8 +272,22 @@ TBSCertificate's signature field. The parse of each entry compares them
 at step 3 or 6c, and the parse of an anchor's certificate does not
 (`docs/decisions.md` 263).
 
-The check runs once every other step admitted the path, so each earlier
-refusal keeps its own alert. It reads no entry after the path. An anchor
+The walk runs `webpki_values_ok` on an anchor's certificate alone. For an
+entry of the list, the parse at step 2 or 6c gives the same answer, and
+writes it to `webpki_cert.values`:
+
+- `webpki_cert.c` holds the issuer's and the subject's Name to
+  `x509_extension_name`;
+- `webpki_ext.c` holds the value of each Extension to
+  `x509_extension_value_ok` as it reads the Extension.
+
+The fields, the key and the list of extensions need no second read: the
+parse already holds each of them to rules as strict as the check's. The
+parse refuses no certificate for its answer. The walk keeps one flag. A
+refusal in the answer of any entry it read sets the flag, and step 7
+judges it. So the check takes
+effect once every other step admitted the path, and each earlier refusal
+keeps its own alert. It reads no entry after the path. An anchor
 that carries its certificate takes the check last among its issuer checks.
 A certificate that fails it is that anchor's refusal, and the walk tries
 the next anchor that verifies. Pins alone read a leaf only as far as its

@@ -1,9 +1,9 @@
-// Readers of a certificate's fields. Contract in x509_fields.h. This is
-// a certificate file (INV-5): it reads DER through x509_der.c's canonical
-// readers and gives the caller ranges inside the bytes it passed. It
-// returns no verdict about a certificate. A session calls it only through
-// webpki_values.c (docs/decisions.md 265). Outside a TRUST=webpki build it
-// holds nothing, and x509_fields.h's includes keep the unit from being empty.
+// Readers of a certificate's fields. Contract in x509_fields.h. This is a certificate file
+// (INV-5): it reads DER through x509_der.c's canonical readers, gives the caller ranges inside
+// the bytes it passed, and returns no verdict about a certificate. A session calls it only
+// through webpki_values.c and x509_extension_check.h's checks (docs/decisions.md 265). Outside a
+// TRUST=webpki build it holds nothing, and x509_fields.h's includes keep the unit from being
+// empty.
 #include "x509_fields.h"
 
 #ifdef CH_TRUST_WEBPKI

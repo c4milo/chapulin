@@ -44,7 +44,8 @@
 // the bytes it consumed; otherwise san is unchanged. When the extnID is
 // basicConstraints', is_ca is set for the two issuer arms alone and
 // path_len is -1 or a constraint up to 32767, and -1 on a leaf arm;
-// otherwise both are unchanged.
+// otherwise both are unchanged. values moves from WEBPKI_VALUES_HOLD to
+// WEBPKI_VALUES_REFUSED or stays as it was.
 //
 // Bit 16. webpki_read_extensions whole — the [3] wrapper, the SEQUENCE
 // and its length check, the loop and its count cap, the required bits —
@@ -53,7 +54,8 @@
 // seen bits hold the arm's required extensions, is_ca is set for the
 // two issuer arms alone, path_len is -1 on a leaf, and san is NULL or inside
 // the bytes the call consumed, and not NULL on a server's leaf. A value
-// that names no arm reads as a server's leaf. The reader starts at the buffer's start rather than
+// that names no arm reads as a server's leaf, and values moves from WEBPKI_VALUES_HOLD to
+// WEBPKI_VALUES_REFUSED or stays as it was. The reader starts at the buffer's start rather than
 // in any state, because that formula converges at 48 bytes where the any-state one does not (run.sh
 // records both), and 48 bytes hold the leaf's shortest accepted field, 47 bytes; the issuer's
 // is 34.
@@ -64,7 +66,11 @@
 // extnID's bytes, which is the rule the walk refuses a repeat by.
 //
 // CONCRETE: real bodies, the real rbuf (buf.c), the real DER readers
-// (x509_der.c) and ct_memeq (ct.c) on the command line.
+// (x509_der.c) and ct_memeq (ct.c) on the command line. One stub:
+// x509_extension_value_ok, the check of an extension's value
+// (docs/decisions.md 265), asserts that the extnID and the extnValue are
+// readable and answers either verdict. Its own harnesses are the
+// x509_extension lines.
 //
 // The three pieces of bits 1 and 2 read inputs of up to
 // CH_WEBPKI_EXT_TLV_MAX bytes, one more for x509_read_extension, from
@@ -80,6 +86,20 @@
 #include <string.h>
 
 #include "webpki_ext.c"
+
+int x509_extension_value_ok(const uint8_t *id, size_t id_len, const uint8_t *value,
+                            size_t value_len) {
+    __CPROVER_assert(id_len >= 1 && __CPROVER_r_ok(id, id_len), "value stub: extnID readable");
+    __CPROVER_assert(value_len == 0 || __CPROVER_r_ok(value, value_len),
+                     "value stub: extnValue readable");
+    return nondet_u8() & 1;
+}
+
+// 1 when after is before, or before was WEBPKI_VALUES_HOLD and after is
+// WEBPKI_VALUES_REFUSED: the one change the walk makes to values.
+static int values_step(uint8_t before, uint8_t after) {
+    return after == before || (before == WEBPKI_VALUES_HOLD && after == WEBPKI_VALUES_REFUSED);
+}
 
 #ifndef CH_PROOF_PARTS
 #define CH_PROOF_PARTS 39
@@ -232,12 +252,15 @@ static void one_extension(void) {
     uint8_t other[1];
     out.san = (nondet_u8() & 1) ? other : NULL;
     out.san_len = nondet_size_t();
+    out.values = nondet_u8();
     const webpki_cert prior = out;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     extension_id id;
 
     int rc = read_one_extension(&r, arm, &out, &id, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "one extension: CH_OK or CH_EPROTO");
+    __CPROVER_assert(values_step(prior.values, out.values),
+                     "one extension: values moves from HOLD to REFUSED or stays");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
                          "one extension: a refusal names one of the two alerts");
@@ -322,10 +345,14 @@ static void whole_walk(void) {
     int arm = nondet_int();
     int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     webpki_cert out;
+    out.values = nondet_u8();
+    const uint8_t values_before = out.values;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
 
     int rc = webpki_read_extensions(&t, arm, &out, &alert);
     __CPROVER_assert(rc == CH_OK || rc == CH_EPROTO, "walk: CH_OK or CH_EPROTO");
+    __CPROVER_assert(values_step(values_before, out.values),
+                     "walk: values moves from HOLD to REFUSED or stays");
     if (rc != CH_OK) {
         __CPROVER_assert(alert == ALERT_BAD_CERTIFICATE || alert == ALERT_UNSUPPORTED_CERTIFICATE,
                          "walk: a refusal names one of the two alerts");

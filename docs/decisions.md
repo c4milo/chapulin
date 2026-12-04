@@ -22286,13 +22286,26 @@ does nothing more.
       certificate. With the comparison, the check would refuse an anchor that entry 263
       admits.
     - **Where the walk calls it.** At step 7 of docs/webpki.md, when an anchor ends the path,
-      the walk holds each certificate it read, the leaf first, to the check. A refusal ends
+      the walk refuses the path if a certificate it read failed the check. That refusal ends
       the walk with bad_certificate and CH_EPROTO. An anchor's own certificate takes the
       check last among its issuer checks (entry 263). So a refused certificate is that
       anchor's refusal, and the walk tries the next anchor. The entries after the path stay
       unread.
-    - **After the other rules.** The check runs only on a path that every other rule
-      admitted. So each refusal of the walk keeps its alert, and the check adds one refusal
+    - **The answer in the parse.** Camilo asked on 2026-12-04 that the check stop reading
+      again what the parse of each entry read. `webpki_parse_certificate` now writes the
+      answer to `webpki_cert.values`. `webpki_cert.c` holds the two Names to
+      `x509_extension_name`, and `webpki_ext.c` holds each extension's value to
+      `x509_extension_value_ok` as it reads the Extension. The fields, the key and the list
+      need no second read, because the parse holds each to rules as strict as the check's.
+      For each certificate the parse accepts, its answer is `webpki_values_ok`'s. The parse
+      refuses nothing for its answer. The walk keeps one flag, which a refusal in the answer
+      of any entry it read sets, and judges the flag at step 7. So each alert stays as it
+      was, and the first rejected alternative below stays rejected. `webpki_values_ok`
+      checks an anchor's certificate alone, whose parse frames its serial and its
+      signature field and checks no Name. CRL checks and SPKI pins parse each entry of a
+      path again, and so record the answer again, which they do not read.
+    - **After the other rules.** The walk judges the check only on a path that every other
+      rule admitted. So each refusal of the walk keeps its alert, and the check adds one refusal
       for a path that would end at an anchor.
     - **Pins alone.** Pins alone read a leaf only as far as its key (entry 65), and no walk
       runs. The check does not run there, because it would read the fields that entry 65
@@ -22303,22 +22316,32 @@ does nothing more.
       `x509_fields_calls.c` gives the `ch_x509_` calls in an `X509_FIELDS=on` object alone,
       as before.
     - **The cost.** Measured on 2026-12-04 on an Intel Xeon at 2.30 GHz with AVX-512 IFMA,
-      over the four captured chains of `test/webpki_corpus.h` that verify. The object is `make lib
-      TRUST=webpki TRANSPORT=tcp-nonblocking RAND=session SUITE=aesgcm` under gcc 14. The
-      timer is a program that is not committed, the best of 5 runs. The check takes 1.5
-      to 1.6 µs a certificate, whose mean is 1,127 bytes:
-      - the fields 251 ns, the two Names 368 ns, the key 68 ns, the list of extensions
-        248 ns and their values 585 ns;
-      - with every bit this CPU has in `ch_cfg.cpu`, the walk takes 36 µs over the RSA-2048
-        chain of s3.amazonaws.com and 44 µs over that of storage.googleapis.com. The check
-        adds 13.5% and 10.8% to them;
-      - it adds 1.2% to the 395 µs over r2.cloudflarestorage.com and 0.5% to the 1,143 µs
-        over acme-v02.api.letsencrypt.org, whose chains verify an ECDSA P-384 signature;
-      - with `CH_CPU_PROBED` alone, it adds 9.1%, 4.9%, 1.1% and 0.5%.
+      over the 13 certificates of the four captured chains of `test/webpki_corpus.h` that
+      verify, whose mean is 1,128 bytes. The object is `make lib TRUST=webpki
+      TRANSPORT=tcp-nonblocking RAND=session SUITE=aesgcm` under gcc 14, built from three
+      trees: the commit before this entry, this entry's first commit, which read each
+      certificate again, and the parse that records the answer. The timers are programs that
+      are not committed. With `CH_CPU_PROBED` alone in `ch_cfg.cpu`:
+      - `webpki_parse_certificate` takes 676 ns a certificate with no check, the best of 15
+        rounds of 4,000 calls. The parse that records the answer takes 1,602 ns;
+      - the first commit took 2,123 ns: the parse, then `webpki_values_ok`, which read the
+        fields, the key and the list of extensions again;
+      - callgrind counts the instructions of one walk over each chain:
 
-      The fields, the key and the list, 570 ns a certificate, read what the parse of the
-      entry read before. These shares are of the walk alone, and the share of a whole
-      handshake was not measured.
+      | Chain | No check | Read again | Recorded in the parse | Removed |
+      | --- | --- | --- | --- | --- |
+      | s3.amazonaws.com, RSA-2048 | 996,483 | 1,048,911 (+5.3%) | 1,028,987 (+3.3%) | 38% |
+      | storage.googleapis.com, RSA-2048 | 1,933,526 | 1,979,754 (+2.4%) | 1,959,976 (+1.4%) | 43% |
+      | r2.cloudflarestorage.com, ECDSA P-384 | 7,868,457 | 7,916,018 (+0.6%) | 7,897,267 (+0.4%) | 39% |
+      | acme-v02.api.letsencrypt.org, ECDSA P-384 | 20,320,890 | 20,389,322 (+0.3%) | 20,361,909 (+0.2%) | 40% |
+
+      The last column is the share of the check's instructions that the parse removes. With
+      every bit this CPU has, the walk takes 26 µs over s3.amazonaws.com and 34 µs over
+      storage.googleapis.com with no check. The first commit added 13% and 7% to them, and
+      the parse adds 11% and 7%. Each walk time is the best of 15 rounds of 200 walks, and
+      the five runs of each tree spread by 2% to 9%, so the walk times do not show the
+      difference that the parse and callgrind show. These shares are of the walk alone, and
+      the share of a whole handshake was not measured.
     - **The checks.** The corpus adds five chains:
       - a leaf whose certificatePolicies names an OBJECT IDENTIFIER that DER does not write;
       - a leaf whose subject holds a BMPString of 15 bytes;
@@ -22336,17 +22359,24 @@ does nothing more.
       `verifyChain_ok` and `verifyClientChain_ok` prove that each certificate of an
       accepted path passes it. `make diff-webpki` passes the C's answer for each
       certificate of a case to the spec. The harness webpki_values proves the check over
-      stubs of its five readers, and webpki_chain and webpki_client_chain prove that a
-      walk that answers CH_OK called it once for each entry of the path. INV-91 holds the
-      rules with 10 mutants, and INV-85 holds the read without the comparison with 1. Each
-      of the 120 roots of Ubuntu 24.04's `ca-certificates` bundle passes the check.
+      stubs of its five readers. webpki_chain and webpki_client_chain prove that a walk
+      that answers CH_OK parsed no entry whose answer was a refusal. webpki_cert proves
+      that the parse answers HOLD only after it checked both Names, and the webpki_ext
+      lines that the extensions move the answer only from HOLD to REFUSED.
+      `bin/webpki_cert_test` holds the parse's answer to `webpki_values_ok`'s on each of the
+      134 corpus and capture entries, and on each one-byte change of a corpus certificate
+      that the parse accepts: 98,480 changes, 16,018 of them with refused values. INV-91
+      holds the rules with 14 mutants, and INV-85 holds the read without the comparison
+      with 1. Each of the 120 roots of Ubuntu 24.04's `ca-certificates` bundle passes the
+      check.
 
     Rejected:
 
     - **The check as the walk reads each certificate.** The walk would refuse a value
       before it checks the dates and the signature, and a refusal would change its alert
       on paths that fail for another reason. The model would then hold the check in each
-      step.
+      step. The parse computes the answer as it reads, but the walk refuses for it at step
+      7 alone, so neither consequence follows.
     - **The check under pins alone too.** It reads the fields after the key, which entry 65
       leaves unread because pins alone have no anchor, clock or name to judge them against.
     - **The comparison of the two signature fields in the check.** It would refuse an

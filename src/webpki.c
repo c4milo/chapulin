@@ -327,28 +327,16 @@ static void copy_leaf_key(const webpki_spki *leaf_key, webpki_leaf_info *out) {
     memcpy(out->key, leaf_key->key, leaf_key->key_len);
 }
 
-// Step 7 of docs/webpki.md (docs/decisions.md 265): each certificate
-// that the walk read for the path that reached an anchor, the leaf first,
-// holds its values to webpki_values_ok. The entries after them are not
-// read.
-static int path_values_ok(const certificate_list *entries, size_t read, uint8_t *alert) {
-    for (size_t i = 0; i < read; i++) {
-        if (!webpki_values_ok(entries->cert[i], entries->cert_len[i])) {
-            *alert = ALERT_BAD_CERTIFICATE;
-            return CH_EPROTO;
-        }
-    }
-    return CH_OK;
-}
-
 // A path of read entries, the leaf first, that the anchor at index anchor
-// ended: its values hold, and out takes the leaf's key and the path that
-// the pins may name (webpki_pin.h).
-static int accept_path(const certificate_list *entries, size_t read, size_t anchor,
-                       const webpki_cert *leaf, webpki_leaf_info *out, uint8_t *alert) {
-    int rc = path_values_ok(entries, read, alert);
-    if (rc != CH_OK) {
-        return rc;
+// ended. Step 7 of docs/webpki.md (docs/decisions.md 265): values_refused
+// is 1 when the parse of one of those entries wrote WEBPKI_VALUES_REFUSED,
+// and the path then fails. Otherwise out takes the leaf's key and the path
+// that the pins may name (webpki_pin.h).
+static int accept_path(size_t read, size_t anchor, const webpki_cert *leaf, uint8_t values_refused,
+                       webpki_leaf_info *out, uint8_t *alert) {
+    if (values_refused) {
+        *alert = ALERT_BAD_CERTIFICATE;
+        return CH_EPROTO;
     }
     copy_leaf_key(&leaf->spki, out);
     out->path_entries = (uint8_t)read;
@@ -376,6 +364,9 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
         return rc;
     }
     webpki_cert cert = *leaf;
+    // 1 once the parse of an entry the walk read wrote
+    // WEBPKI_VALUES_REFUSED. accept_path judges it at step 7.
+    uint8_t values_refused = (uint8_t)(leaf->values != WEBPKI_VALUES_HOLD);
 
     // read counts the certificates parsed so far; the leaf is the first.
     // CH_WEBPKI_CHAIN_MAX caps them. A step checks the signature of the
@@ -391,7 +382,7 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
         size_t anchor = 0;
         int refused = CH_OK;
         if (anchor_ends_path(rules, &cert, below, now, &anchor, &refused, alert)) {
-            return accept_path(&entries, read, anchor, leaf, out, alert);
+            return accept_path(read, anchor, leaf, values_refused, out, alert);
         }
         if (refused != CH_OK) {
             return refused; // an anchor verified, and its own certificate refused the path
@@ -405,6 +396,7 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
             return rc;
         }
         below += self_issued(&issuer) ? 0U : 1U;
+        values_refused |= (uint8_t)(issuer.values != WEBPKI_VALUES_HOLD);
         cert = issuer;
     }
     *alert = ALERT_UNKNOWN_CA;

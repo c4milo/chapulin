@@ -518,9 +518,11 @@ rules:
       X.690's content rules, and returns a yes or a no to them. The
       x509_extension_*.c files hold an extension's value to its RFC's
       notation for the same caller, and return a yes or a no to it
-      (docs/decisions.md 264). webpki_values.c holds each certificate of
-      a path the TRUST=webpki walk accepts to the rules of those files,
-      and returns a yes or a no (docs/decisions.md 265). The
+      (docs/decisions.md 264). webpki_cert.c and webpki_ext.c record
+      whether each certificate the TRUST=webpki walk parses holds to the
+      rules of those files, and webpki_values.c holds an anchor's
+      certificate to them and returns a yes or a no (docs/decisions.md
+      265). The
       webpki_*.c files
       read it for the TRUST=webpki chain
       verifier docs/webpki.md describes, which only that object packages,

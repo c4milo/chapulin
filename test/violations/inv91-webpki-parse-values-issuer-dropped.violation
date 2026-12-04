@@ -1,0 +1,11 @@
+invariant: INV-91
+file: src/webpki_cert.c
+catches: webpki_cert_test
+reason: The parse reads no attribute value of the issuer's Name, so a one-byte change inside an
+  issuer's string that webpki_values_ok refuses answers WEBPKI_VALUES_HOLD
+  (RFC 5280 section 4.1.2.4).
+
+--- old
+    return x509_extension_name(&issuer) && x509_extension_name(&subject);
+--- new
+    return issuer.len != 0 && x509_extension_name(&subject);

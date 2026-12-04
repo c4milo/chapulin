@@ -1,10 +1,10 @@
 invariant: INV-91
 file: src/webpki.c
 catches: webpki_chain_test
-reason: The walk accepts a path with no values check, so leaf_bad_policies, leaf_bad_name and
-  issuer_bad_distribution_points read as ok.
+reason: The walk accepts a path whatever the parse of its entries answered on their values, so
+  leaf_bad_policies, leaf_bad_name and issuer_bad_distribution_points read as ok.
 
 --- old
-    int rc = path_values_ok(entries, read, alert);
+    if (values_refused) {
 --- new
-    int rc = path_values_ok(entries, 0, alert);
+    if (values_refused > 1) {

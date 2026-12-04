@@ -1,7 +1,9 @@
 // Certificate extensions for the web PKI trust mode (TRUST=webpki): the
 // walk over one certificate's extensions [3] field, which judges the
 // four extensions the profile reads, decodes the two key identifiers,
-// refuses a repeat of any extension, and skips or refuses the rest.
+// refuses a repeat of any extension, and skips or refuses the rest. It
+// also records in webpki_cert.values whether each extension's value holds
+// to x509_extension_value_ok, which the walk judges at step 7.
 // Contract in webpki.h; the profile in docs/webpki.md ("The chain
 // walk", steps 3 and 6c, and "What the mode does not check"). x509.c's
 // parse_extensions is the ca mode's walk over the same grammar. That
@@ -15,6 +17,7 @@
 #include "ct.h"
 #include "handshake_message.h"
 #include "x509_der.h"
+#include "x509_extension_check.h"
 
 // DER tags this file reads.
 #define TAG_BOOLEAN 0x01
@@ -378,6 +381,18 @@ static int read_one_extension(rbuf *list, int arm, webpki_cert *out, extension_i
     if (!x509_read_extension(list, CH_WEBPKI_EXT_TLV_MAX, &ext)) {
         return CH_EPROTO;
     }
+    // The value's own rules (docs/decisions.md 265), before any return
+    // below, so every Extension of an accepted certificate takes them.
+    // The walk refuses a path whose value fails them at step 7, so the
+    // answer refuses nothing here. x509_extension_value_ok exists in a
+    // TRUST=webpki build alone; a test binary of another mode links this
+    // file and never runs the walk.
+#ifdef CH_TRUST_WEBPKI
+    if (out->values == WEBPKI_VALUES_HOLD &&
+        !x509_extension_value_ok(ext.oid, ext.oid_len, ext.value, ext.value_len)) {
+        out->values = WEBPKI_VALUES_REFUSED;
+    }
+#endif
     id->oid = ext.oid;
     id->oid_len = ext.oid_len;
     if (!key_identifier_decodes(&ext)) {

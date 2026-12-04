@@ -1,0 +1,13 @@
+invariant: INV-91
+file: src/webpki_ext.c
+catches: webpki_cert_test
+reason: The parse holds only the values of the four extensions the profile reads, so the leaf of
+  leaf_bad_policies, whose certificatePolicies is unknown to the profile and not critical,
+  answers WEBPKI_VALUES_HOLD where webpki_values_ok refuses it.
+
+--- old
+    if (out->values == WEBPKI_VALUES_HOLD &&
+        !x509_extension_value_ok(ext.oid, ext.oid_len, ext.value, ext.value_len)) {
+--- new
+    if (out->values == WEBPKI_VALUES_HOLD && extension_bit(&ext) != 0 &&
+        !x509_extension_value_ok(ext.oid, ext.oid_len, ext.value, ext.value_len)) {

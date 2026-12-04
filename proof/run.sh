@@ -1847,7 +1847,9 @@ launch fast:4 full webpki_san 17 "fill_nondet.0:1025,webpki_match_san.0:17" -DCH
 # million clauses at a load average of 3 to 5. An assert at the CH_OK
 # tail that n is under CH_WEBPKI_CERT_MAX fails that one assert (1 of
 # 1253, 167 s, 0.70 GB), so a certificate at the cap reaches the tail.
-# The tier's default weight covers that peak.
+# The tier's default weight covers that peak. With the answer the parse
+# records in webpki_cert.values (docs/decisions.md 265), on 2026-12-04 on
+# x86-64 Linux beside two other proofs: 1375 properties, 155 s, 0.20 GB.
 launch fast full webpki_cert 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # webpki_cert_anchor: the same harness over webpki_parse_anchor_certificate,
 # the parse of an anchor's own certificate (docs/decisions.md 263), whose
@@ -1857,6 +1859,7 @@ launch fast full webpki_cert 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c
 # has its own line, and webpki_cert's measurements above stand. Under
 # run.sh (PROVE_ONLY=webpki_cert_anchor PROVE_NO_CACHE=1 /usr/bin/time -v)
 # it took 286 s and 108 MB at a load average of 4 to 6 on x86-64 Linux.
+# With the answer the parse records: 1374 properties, 330 s, 108 MB.
 # The tier's default weight covers that peak.
 launch fast full webpki_cert_anchor 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # webpki_cert_key proves webpki_read_certificate_key, the reader a leaf
@@ -1880,11 +1883,18 @@ launch fast full webpki_cert_anchor 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x50
 # CH_WEBPKI_LEAF_PIN_CERT_MAX fails that one assert (1 of 1319, 112 s,
 # 0.31 GB), so a certificate at the cap reaches the tail. Over a fixed
 # array one past CH_WEBPKI_CERT_MAX it proved 1316 properties in 180 s at
-# 4.2 GB. inv05-webpki-leaf-key-reads-extensions fails it.
+# 4.2 GB. inv05-webpki-leaf-key-reads-extensions fails it. With the
+# answer the parse records, on 2026-12-04 on x86-64 Linux beside two
+# other proofs: 1441 properties, 133 s, 0.27 GB.
 launch fast full webpki_cert_key 17 "ct_memeq.0:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow:4 full webpki_ext 18 "fill_nondet.0:65,read_ext_key_usage.0:23,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:16,repeat_check.0:16,repeat_check.1:16,repeat_check.2:16" src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow:3 full webpki_ext_one 18 "fill_nondet.0:97,read_ext_key_usage.0:33,oid_minimal.0:17,ct_memeq.0:9" -DCH_PROOF_ONE_LEN=96 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0:8,read_ext_key_usage.0:13,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:8" --object-bits 11 -DCH_PROOF_EXT_LEN=48 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# The three webpki_ext lines pass -DCH_TRUST_WEBPKI, which compiles the
+# record of each value's answer in webpki_ext.c (docs/decisions.md 265).
+# Measured on 2026-12-04 on x86-64 Linux beside one other proof:
+# webpki_ext 1448 properties, 1041 s, 1.1 GB; webpki_ext_one 1377, 1015 s,
+# 2.6 GB; webpki_ext_walk 1317, 3223 s, 5.3 GB.
+launch slow:4 full webpki_ext 18 "fill_nondet.0:65,read_ext_key_usage.0:23,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:16,repeat_check.0:16,repeat_check.1:16,repeat_check.2:16" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow:3 full webpki_ext_one 18 "fill_nondet.0:97,read_ext_key_usage.0:33,oid_minimal.0:17,ct_memeq.0:9" -DCH_TRUST_WEBPKI -DCH_PROOF_ONE_LEN=96 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0:8,read_ext_key_usage.0:13,oid_minimal.0:17,ct_memeq.0:17,id_repeats.0:8" -DCH_TRUST_WEBPKI --object-bits 11 -DCH_PROOF_EXT_LEN=48 src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The TRUST=webpki chain walk, over a CertificateEntry list of up to
 # CH_PROOF_LIST_LEN bytes and CH_PROOF_ANCHORS anchors of unconstrained
 # bytes, with the five calls it makes stubbed to the contracts their own
@@ -1932,8 +1942,11 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # highest of those peaks. Re-measured on 2026-12-04, when the walk began
 # to hold each certificate of a path to webpki_values_ok and the tail to
 # assert one call for each entry (docs/decisions.md 265): 1391
-# properties, 113 s, 1.6 GB, beside another proof and make check.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,path_values_ok.0:4" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+# properties, 113 s, 1.6 GB, beside another proof and make check. When
+# the parse began to record the answer and the tail to assert that no
+# entry answered a refusal: 1402 properties, 125 s, 2.5 GB, beside two
+# other proofs.
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
@@ -1947,8 +1960,9 @@ launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,a
 # three lines of webpki_ext proved 1219, 1190 and 1171 properties there,
 # the last in 1799 s. With the values check (docs/decisions.md 265),
 # measured on 2026-12-04 beside another proof and make check:
-# webpki_client_chain 1449 properties, 141 s, 2.6 GB.
-launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,path_values_ok.0:4,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
+# webpki_client_chain 1449 properties, 141 s, 2.6 GB. When the parse
+# began to record the answer: 1460 properties, 127 s, 1.8 GB.
+launch fast:8 full webpki_client_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,sha256_final.0:33" -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_pin: the SPKI pin calls of webpki_pin.c (webpki_pin.h). The raw
 # public key half runs at its real bound, a list one byte past an entry at
 # CH_WEBPKI_SPKI_MAX, so both sides of the entry cap and of the exact fill

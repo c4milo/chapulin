@@ -1,0 +1,10 @@
+invariant: INV-91
+file: src/webpki_cert.c
+catches: webpki_chain_test
+reason: The parse reads no attribute value of the subject's Name, so the walk takes the leaf of
+  leaf_bad_name, whose subject holds a BMPString of 15 bytes.
+
+--- old
+    return x509_extension_name(&issuer) && x509_extension_name(&subject);
+--- new
+    return x509_extension_name(&issuer) && subject.len != 0;
