@@ -13,8 +13,9 @@
 # `extensions` the nine ext_ files alone, with `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
 # with `pem` the two pem_ files alone, with `decode` the six decode_
-# files alone, with `issued` the twenty-three issued_ files alone, and
-# with `info` the six info_ files alone.
+# files alone, with `issued` the twenty-three issued_ files alone, with
+# `info` the six info_ files alone, and with `keys` the fifteen keys_
+# files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -239,6 +240,28 @@
 #                   as no encryption header and refuses
 #     info_label_swap.pem root.pem's bytes under the label X509 CRL, which
 #                   no decoder reads as a list
+#   keys_*          the keys and certificates that
+#                   test/openssl_api_key_tests.h and
+#                   test/openssl_api_key_chain_tests.h read from memory
+#                   (docs/decisions.md 277):
+#     keys_key.der, keys_rsa_key.der key.pem and rsa_key.pem in PKCS #8 DER
+#     keys_sec1_key.pem, keys_sec1_key.der key.pem in SEC 1, as `openssl
+#                   ec` writes it
+#     keys_pkcs1_key.pem, keys_pkcs1_key.der rsa_key.pem in PKCS #1, which
+#                   OpenSSL reads and chapulin does not
+#     keys_params_key.pem a P-256 key as `openssl ecparam -genkey` writes
+#                   it: EC PARAMETERS, then EC PRIVATE KEY, which OpenSSL's
+#                   PEM_read_bio_PrivateKey refuses
+#     keys_p384_key.pem, keys_ed25519_key.pem keys that OpenSSL reads and
+#                   chapulin does not sign with
+#     keys_skipped.pem chain.pem, crl_list.pem and key.pem's public key,
+#                   then key.pem: the blocks a key read skips
+#     keys_chain.der chain.pem's certificate in DER
+#     keys_rsa2047_chain.pem an RSA leaf of 2047 bits under keys_root.pem,
+#                   one bit under OpenSSL's level 2
+#     keys_rsa1024_root.pem an RSA-1024 root, a CA under the level
+#     keys_weak_ca_chain.pem chain.pem, then keys_rsa1024_root.pem
+#     keys_root.pem   a P-256 root of its own
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -255,12 +278,13 @@ make_root() { # $1: file stem, $2: common name
         -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$1.pem"
 }
 
-make_leaf() { # $1: key file, $2: chain file
+make_leaf() { # $1: key file, $2: chain file, $3: the root's file stem, root by default
+    local root=${3:-root}
     "$OPENSSL" req -new -key "$1" -subj "/CN=layer.example.test" -out leaf.csr
     printf '%s\n' "subjectAltName=DNS:layer.example.test,DNS:localhost" \
         "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
         "extendedKeyUsage=serverAuth" > leaf.cnf
-    "$OPENSSL" x509 -req -in leaf.csr -CA root.pem -CAkey root.key -CAcreateserial \
+    "$OPENSSL" x509 -req -in leaf.csr -CA "$root.pem" -CAkey "$root.key" -CAcreateserial \
         -days "$DAYS" -sha256 -extfile leaf.cnf -out "$2"
 }
 
@@ -833,6 +857,39 @@ make_info() {
         crlnumber.old info.cnf
 }
 
+# The keys and certificates a program reads from memory (docs/decisions.md
+# 277). make_keys reads key.pem, rsa_key.pem, chain.pem and crl_list.pem,
+# so the full run calls it after they are written.
+make_keys() {
+    "$OPENSSL" pkey -in key.pem -outform DER -out keys_key.der
+    "$OPENSSL" pkey -in rsa_key.pem -outform DER -out keys_rsa_key.der
+    "$OPENSSL" ec -in key.pem -out keys_sec1_key.pem
+    "$OPENSSL" ec -in key.pem -outform DER -out keys_sec1_key.der
+    "$OPENSSL" rsa -in rsa_key.pem -traditional -out keys_pkcs1_key.pem
+    "$OPENSSL" rsa -in rsa_key.pem -traditional -outform DER -out keys_pkcs1_key.der
+    "$OPENSSL" ecparam -name prime256v1 -genkey -out keys_params_key.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out keys_p384_key.pem
+    "$OPENSSL" genpkey -algorithm ED25519 -out keys_ed25519_key.pem
+    "$OPENSSL" pkey -in key.pem -pubout -out keys_public.pem
+    cat chain.pem crl_list.pem keys_public.pem key.pem > keys_skipped.pem
+    "$OPENSSL" x509 -in chain.pem -outform DER -out keys_chain.der
+    make_root keys_root "OpenSSL API keys root"
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2047 -out keys_rsa2047.key
+    make_leaf keys_rsa2047.key keys_rsa2047_chain.pem keys_root
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:1024 -out keys_rsa1024.key
+    "$OPENSSL" req -x509 -new -key keys_rsa1024.key -sha256 -days "$DAYS" \
+        -subj "/O=chapulin test/CN=OpenSSL API weak root" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" -out keys_rsa1024_root.pem
+    cat chain.pem keys_rsa1024_root.pem > keys_weak_ca_chain.pem
+    rm -f keys_root.key keys_root.srl keys_rsa2047.key keys_rsa1024.key keys_public.pem leaf.csr \
+        leaf.cnf
+}
+
+if [ "${1:-}" = keys ]; then
+    make_keys
+    exit 0
+fi
 if [ "${1:-}" = info ]; then
     make_info
     exit 0
@@ -914,5 +971,6 @@ make_store
 make_decode
 make_issued
 make_info
+make_keys
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

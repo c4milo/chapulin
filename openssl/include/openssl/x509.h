@@ -3,10 +3,11 @@
 // file types of the calls that read a certificate or a key, and the
 // verdicts of x509_vfy.h.
 //
-// An X509 is a copy of a certificate that chapulin's session verified,
-// in DER. The layer has no call that makes one from bytes of a
-// program's, and none that changes one. chapulin's readers find its
-// fields (x509_fields.h): the layer reads no byte of it itself.
+// An X509 is a copy of a certificate in DER: one that chapulin's session
+// verified, or one that a program's text or bytes hold (openssl/pem.h and
+// the two d2i calls below). The layer has no call that changes one.
+// chapulin's readers find its fields (x509_fields.h): the layer reads no
+// byte of it itself.
 #ifndef OPENSSL_X509_H
 #define OPENSSL_X509_H
 
@@ -53,6 +54,30 @@ void X509_free(X509 *a);
 //  - else: the call writes at *out, which holds that many bytes or more,
 //    and moves *out past them.
 int i2d_X509(const X509 *a, unsigned char **out);
+
+// A certificate from DER that a program holds, as an X509 with one
+// reference (docs/openssl.md, "Keys and certificates from memory").
+// chapulin's readers must take the bytes as one certificate, as
+// PEM_read_bio_X509 requires of a block's bytes (openssl/pem.h).
+//  - d2i_X509 reads the len bytes at *in, and moves *in past them.
+//  - d2i_X509_bio reads what bp holds up to its end, 16 MiB at most.
+// Each must hold one certificate and no byte after it: OpenSSL reads the
+// first certificate and leaves the rest, and the layer refuses the
+// bytes. Where the first argument is not NULL, the call frees the X509
+// that it points at and writes the new one there. Each returns NULL with
+// an error queued, and leaves *in, and an X509 that the first argument
+// points at, as they were.
+X509 *d2i_X509(X509 **a, const unsigned char **in, long len);
+X509 *d2i_X509_bio(BIO *bp, X509 **x509);
+
+// A private key from DER that a program holds, as d2i_X509_bio reads a
+// certificate: a PKCS #8 PrivateKeyInfo (RFC 5958) or a SEC 1
+// ECPrivateKey (RFC 5915), of a key that chapulin signs with
+// (openssl/evp.h). OpenSSL also takes PKCS #1's RSAPrivateKey, which the
+// layer refuses: chapulin reads RSA keys in PKCS #8 alone. Where a is not
+// NULL, the call frees the key that it points at and writes the new one
+// there. Returns NULL with an error queued.
+EVP_PKEY *d2i_PrivateKey_bio(BIO *bp, EVP_PKEY **a);
 
 // The digest of the certificate's DER under type, in md, which holds
 // EVP_MD_get_size bytes or more, with that length in *len where len is

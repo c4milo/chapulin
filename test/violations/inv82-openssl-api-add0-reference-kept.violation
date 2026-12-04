@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add0_chain_cert keeps the program's reference that it
+  takes, and the certificate is never freed.
+
+--- old
+        X509_free(x); // the chain holds a copy of its bytes
+--- new
+        (void)x;

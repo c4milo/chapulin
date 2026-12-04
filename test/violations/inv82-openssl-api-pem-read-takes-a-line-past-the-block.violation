@@ -6,7 +6,7 @@ reason: A read takes the line after the block's end line too. The next read of
 
 --- old
         if (rc != 1) {
-            return rc == 2;
+            read = rc == 2;
 --- new
         if (rc != 1) {
-            return rc == 2 && read_piece(text, &p) <= PEM_PIECE_LEN_MAX;
+            read = rc == 2 && read_piece(text, &p) <= PEM_PIECE_LEN_MAX;

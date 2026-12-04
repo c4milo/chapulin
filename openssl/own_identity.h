@@ -14,7 +14,10 @@
 
 #include "chapulin_object.h"
 
-// The lengths of an ML-DSA-87 secret key and public key (srv_cfg.h).
+// The lengths of an ECDSA P-256 private scalar and public point, and of
+// an ML-DSA-87 secret key and public key (srv_cfg.h).
+#define IDENTITY_ECDSA_PRIVATE_LEN 32
+#define IDENTITY_ECDSA_PUBLIC_LEN 64
 #define IDENTITY_MLDSA_SECRET_LEN 4896
 #define IDENTITY_MLDSA_PUBLIC_LEN 2592
 
@@ -33,16 +36,17 @@ typedef struct {
     identity_chain ecdsa_chain;
     identity_chain rsa_chain;
     identity_chain mldsa_chain;
-    uint8_t ecdsa_private[32];
-    uint8_t ecdsa_public[64];
+    uint8_t ecdsa_private[IDENTITY_ECDSA_PRIVATE_LEN];
+    uint8_t ecdsa_public[IDENTITY_ECDSA_PUBLIC_LEN];
     ch_rsa_priv rsa_key;
     uint8_t *mldsa_keys; // the secret key, then the public key
 } own_identity;
 
 // Reads a PEM chain file into the chain that waits for its key, in place
 // of one that waited. Returns 1, or 0 with an error queued: for a file
-// that is no PEM chain, and for a first certificate that x509_from_der
-// refuses (x509_object.h).
+// that is no PEM chain, for a certificate whose key is under OpenSSL's
+// level 2 (key_security.h), and for a first certificate that
+// x509_from_der refuses (x509_object.h).
 int own_identity_load_chain(own_identity *identity, const char *path);
 
 // Reads the PEM key of the chain that waits, as a P-256, an RSA or an
@@ -51,6 +55,32 @@ int own_identity_load_chain(own_identity *identity, const char *path);
 // 0 with an error queued, and every identity as it was, when no chain
 // waits or chapulin refuses the key as each of the three.
 int own_identity_load_key(own_identity *identity, const char *path, uint32_t cpu);
+
+// Takes the PEM key in pem as the key of the chain that waits, as
+// own_identity_load_key takes a file's, which is an EVP_PKEY's text
+// (evp_pkey.h). Returns 1. Returns 0 with an error queued, and every
+// identity as it was: SSL_R_NO_CERTIFICATE_ASSIGNED when no chain waits,
+// and SSL_R_PRIVATE_KEY_MISMATCH when chapulin refuses the key as each of
+// the three, which for a key that chapulin read alone means a key that
+// is not the certificate's.
+int own_identity_take_key(own_identity *identity, const uint8_t *pem, size_t pem_len, uint32_t cpu);
+
+// x as a chain of one that waits for its key, in place of one that
+// waited, with a reference of its own to x. Returns 1, or 0 with an error
+// queued: SSL_R_EE_KEY_TOO_SMALL for a key under OpenSSL's level 2
+// (key_security.h), and ERR_R_MALLOC_FAILURE.
+int own_identity_use_certificate(own_identity *identity, X509 *x);
+
+// Drops every certificate of the chain that waits but its first. Returns
+// 1, or 0 with SSL_R_NO_CERTIFICATE_ASSIGNED queued when no chain waits.
+int own_identity_clear_chain(own_identity *identity);
+
+// Puts a copy of x's DER at the end of the chain that waits. Returns 1,
+// or 0 with an error queued and the chain as it was:
+// SSL_R_NO_CERTIFICATE_ASSIGNED when no chain waits,
+// SSL_R_CA_KEY_TOO_SMALL for a key under OpenSSL's level 2, and
+// ERR_R_UNSUPPORTED for a chain that holds 255 certificates already.
+int own_identity_add_chain_certificate(own_identity *identity, const X509 *x);
 
 // 1 when identity holds a chain with its key.
 int own_identity_is_set(const own_identity *identity);

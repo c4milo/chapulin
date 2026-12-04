@@ -157,6 +157,8 @@ const char *ERR_lib_error_string(unsigned long e) {
         return "SSL routines";
     case ERR_LIB_BIO:
         return "BIO routines";
+    case ERR_LIB_PKCS12:
+        return "PKCS12 routines";
     case ERR_LIB_RAND:
         return "random number generator";
     default:

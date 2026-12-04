@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 340 and 347 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 350 and 357 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -109,6 +109,8 @@ header states its calls' contracts. By group:
 | The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file`, `X509_STORE_add_cert`, `X509_STORE_add_crl` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
+| Keys and certificates from memory | `PEM_read_bio_PrivateKey`, `d2i_PrivateKey_bio`, `EVP_PKEY_free`, `d2i_X509`, `d2i_X509_bio`, `SSL_CTX_use_certificate`, `SSL_CTX_use_PrivateKey`, and the macros `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert`, `SSL_CTX_add1_chain_cert` and `SSL_CTX_set0_chain` |
+| PKCS #12 | `d2i_PKCS12_bio`, `PKCS12_parse`, `PKCS12_free`, each of which refuses |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
 | A program's own pointers | `CRYPTO_get_ex_new_index`, `CRYPTO_free_ex_index`, `CRYPTO_new_ex_data`, `CRYPTO_free_ex_data`, `CRYPTO_set_ex_data`, `CRYPTO_get_ex_data`, the `_set_ex_data` and `_get_ex_data` calls of `SSL`, `SSL_CTX`, `X509_STORE` and `X509_STORE_CTX` with their `_get_ex_new_index` and `_app_data` macros, `SSL_get_ex_data_X509_STORE_CTX_idx` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
@@ -178,6 +180,17 @@ an error that names the setting.
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
 | A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
+| A key from memory before its certificate | Keeps the key until a certificate arrives | `SSL_CTX_use_PrivateKey` returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED`. chapulin checks the key against the certificate as it reads the key ("Keys and certificates from memory" below). |
+| A key from memory that is not the certificate's | Refuses it with `X509_R_KEY_VALUES_MISMATCH` or `X509_R_KEY_TYPE_MISMATCH` | Refuses it with `SSL_R_PRIVATE_KEY_MISMATCH`, and the identity stays as it was |
+| A chain call with no certificate that waits for its key | Changes the chain of the context's current certificate, or of an empty slot | `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert` and `SSL_CTX_add1_chain_cert` return 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED`. A chain goes with its key. |
+| `SSL_CTX_use_certificate` over a chain that waits for its key | Replaces the certificate and keeps the chain of its slot | Starts a new chain of the one certificate |
+| `SSL_CTX_set0_chain` with a stack | Takes the stack as the chain | Returns 0 with `ERR_R_UNSUPPORTED`. A program adds each certificate. |
+| A certificate's key that chapulin's readers do not take, such as a DSA, a secp256k1 or a brainpoolP256r1 key | Passes level 2 where the key gives 112 bits of security or more | Refused with `SSL_R_EE_KEY_TOO_SMALL` for a leaf and `SSL_R_CA_KEY_TOO_SMALL` for a certificate of the chain. The layer has no other level. |
+| `PEM_read_bio_PrivateKey` of a PKCS #1 key, a key under a password, or a key that chapulin does not sign with | Reads it | Refuses it with `ERR_R_UNSUPPORTED`. chapulin reads a PKCS #8 or a SEC 1 key of ECDSA P-256, RSA or ML-DSA-87. |
+| `PEM_read_bio_PrivateKey` past a block that is no certificate, revocation list or public key | Skips the block | Refuses the text with `ERR_R_UNSUPPORTED` |
+| `d2i_PrivateKey_bio` of a PKCS #1 key | Reads it | Refuses it with `ERR_R_UNSUPPORTED` |
+| `d2i_X509` and `d2i_X509_bio` with bytes after the certificate | Read the certificate and leave the rest | Refuse the bytes. Each call reads one certificate whole. |
+| A PKCS #12 file | Reads its key and its certificates, under the password | `d2i_PKCS12_bio` returns NULL with `ERR_R_UNSUPPORTED`. A program loads the same key and certificates from PEM or DER. |
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it for the certificate that the connection holds | Loads it for the chain that the context loaded with no key, before the handshake starts. Without that chain it returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED` ("A client that presents a certificate" below). |
 | An ML-DSA-87 identity on a client | Presents it to a server that asks | `SSL_connect` fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin's client presents an ECDSA P-256 or an RSA-PSS certificate. |
 | `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK`, `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and `X509_V_FLAG_TRUSTED_FIRST` | Makes that flag's checks | Returns 0, and each connection that reads the store then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
@@ -274,11 +287,11 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 134 | 109 |
+| curl 8.23.0, the TLS backend | 243 | 144 | 99 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 93 | 35 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 100 | 28 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
-| Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
+| Redpanda 26.2.2, its own sources | 71 | 21 | 50 |
 
 A compiler reads further than the count. On 2026-12-02 PostgreSQL 18.6 was configured with
 `--with-ssl=openssl`, the layer's headers and the directory of its two archives, and built whole
@@ -977,6 +990,58 @@ sk_X509_INFO_pop_free(entries, X509_INFO_free);
 The checks: `test/openssl_api_info_tests.h` reads 23 texts into entries, adds them to a store,
 and runs a client against roots from memory and a server against lists from memory.
 `test/openssl-api-fixtures.sh info` writes the texts.
+
+## Keys and certificates from memory
+
+curl's `CURLOPT_SSLCERT_BLOB` and `CURLOPT_SSLKEY_BLOB` give a client's certificate and key in
+memory, in PEM or in DER. curl reads each with the calls of this section, and loads them into
+its context (decision 277).
+
+```c
+X509 *leaf = PEM_read_bio_X509_AUX(text, NULL, NULL, NULL);
+SSL_CTX_use_certificate(ctx, leaf);
+SSL_CTX_clear_chain_certs(ctx);
+X509 *ca;
+while ((ca = PEM_read_bio_X509(text, NULL, NULL, NULL)) != NULL)
+    SSL_CTX_add0_chain_cert(ctx, ca);
+EVP_PKEY *key = PEM_read_bio_PrivateKey(key_text, NULL, NULL, NULL);
+SSL_CTX_use_PrivateKey(ctx, key);
+EVP_PKEY_free(key);
+```
+
+- **The key reads.** `PEM_read_bio_PrivateKey` skips each certificate, trusted certificate,
+  revocation list and public key, as OpenSSL does, and reads a `PRIVATE KEY` or an `EC PRIVATE
+  KEY` block. `d2i_PrivateKey_bio` reads the rest of the BIO as a PKCS #8 key, and else as a
+  SEC 1 key. chapulin's key calls read the bytes as an ECDSA P-256, an RSA or an ML-DSA-87
+  key, with no certificate (decision 275). The `EVP_PKEY` holds the key's PEM text, which
+  `EVP_PKEY_free` wipes. A PKCS #1 key, a key under a password and a key of another algorithm
+  are refused. OpenSSL reads each of them.
+- **The certificate reads.** `d2i_X509` and `d2i_X509_bio` read one certificate whole, as a
+  peer's is read ("The peer's certificate" above). A byte after it fails the call.
+- **The identity.** `SSL_CTX_use_certificate` starts a chain of the one certificate, which
+  waits for its key, as a chain file does. `SSL_CTX_add0_chain_cert` and
+  `SSL_CTX_add1_chain_cert` add a certificate at the end of that chain, and
+  `SSL_CTX_clear_chain_certs` keeps its first certificate alone. `add0` takes the program's
+  reference on success, and `add1` leaves it. `SSL_CTX_use_PrivateKey` hands chapulin the key
+  with the chain's first certificate, and chapulin checks that the two are a pair. The chain
+  and the key then make the context's identity of their kind. A chain holds 255 certificates
+  at most.
+- **OpenSSL's level 2.** OpenSSL refuses a certificate whose key gives fewer than 112 bits of
+  security, under its default level. The layer refuses the same keys at
+  `SSL_CTX_use_certificate`, at the chain calls and at `SSL_CTX_use_certificate_chain_file`:
+  an RSA key under 2048 bits, which `ch_x509_rsa_public_key_read` measures (decision 276),
+  and a key that chapulin's readers do not take. The leaf fails with `SSL_R_EE_KEY_TOO_SMALL`
+  and a certificate of the chain with `SSL_R_CA_KEY_TOO_SMALL`. The layer has no call that
+  sets another level.
+- **PKCS #12.** `d2i_PKCS12_bio` reads nothing and returns NULL with `ERR_R_UNSUPPORTED`.
+  `PKCS12_parse` writes NULL to the key and the certificate, as OpenSSL does for a NULL file,
+  and fails. A PKCS #12 file protects its key with a cipher that chapulin does not have.
+
+The checks: `test/openssl_api_key_tests.h` reads keys and certificates in each form, and
+`test/openssl_api_key_chain_tests.h` builds identities from memory. A client verifies a server
+through an intermediate that `SSL_CTX_add0_chain_cert` added, and fails without it.
+`test/openssl-api-fixtures.sh keys` writes the keys and certificates, among them an RSA leaf of
+2047 bits and an RSA root of 1024 bits.
 
 ## Session export
 

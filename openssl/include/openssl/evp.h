@@ -2,9 +2,10 @@
 // (docs/openssl.md, "Digests and HMAC").
 //
 // The layer has SHA-256, SHA-384 and SHA-512, which are chapulin's. It
-// has no cipher, no signature and no key type here: a program that names
-// one fails to compile. EVP_CIPHER_INFO names a cipher, which stays
-// opaque.
+// has no cipher and no signature here: a program that names one fails to
+// compile. EVP_CIPHER_INFO names a cipher, which stays opaque. An
+// EVP_PKEY is a private key that a program loads into a context, and the
+// layer has one call of its own for it.
 #ifndef OPENSSL_EVP_H
 #define OPENSSL_EVP_H
 
@@ -74,6 +75,14 @@ void EVP_MD_CTX_free(EVP_MD_CTX *ctx);
 int EVP_DigestInit_ex(EVP_MD_CTX *ctx, const EVP_MD *type, ENGINE *impl);
 int EVP_DigestUpdate(EVP_MD_CTX *ctx, const void *d, size_t cnt);
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
+
+// A private key that chapulin signs with: ECDSA P-256, RSA of 2048 to
+// 4096 bits, or ML-DSA-87 (pem_files.h). PEM_read_bio_PrivateKey
+// (openssl/pem.h) and d2i_PrivateKey_bio (openssl/x509.h) make one, after
+// chapulin read the key whole, and SSL_CTX_use_PrivateKey
+// (openssl/ssl_ctx.h) takes it. An EVP_PKEY has one owner. EVP_PKEY_free
+// wipes the key and frees it, and takes NULL.
+void EVP_PKEY_free(EVP_PKEY *pkey);
 
 #ifdef __cplusplus
 }

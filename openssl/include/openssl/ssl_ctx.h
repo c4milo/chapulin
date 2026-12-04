@@ -58,6 +58,8 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 #define SSL_CTRL_SET_TMP_DH 3
 #endif
+#define SSL_CTRL_CHAIN 88
+#define SSL_CTRL_CHAIN_CERT 89
 #define SSL_CTRL_SET_GROUPS_LIST 92
 #define SSL_CTRL_SET_CURVES_LIST SSL_CTRL_SET_GROUPS_LIST
 #define SSL_CTRL_SET_SIGALGS_LIST 98
@@ -321,6 +323,42 @@ int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type);
 // 1 when the context holds an identity, whose key SSL_CTX_use_PrivateKey_file
 // checked against its certificate. 0, with an error queued, when it holds none.
 int SSL_CTX_check_private_key(const SSL_CTX *ctx);
+
+// The same identity from objects that a program read from memory
+// (docs/openssl.md, "Keys and certificates from memory"). A chain waits
+// for its key, as a chain that SSL_CTX_use_certificate_chain_file read
+// does.
+//  - SSL_CTX_use_certificate makes x a chain of one that waits, in place
+//    of one that waited. The context holds a reference to x, and
+//    SSL_get_certificate gives x once the key arrived. OpenSSL keeps the
+//    chain that the context held for that kind of key. The layer starts
+//    a new one.
+//  - SSL_CTX_clear_chain_certs drops every certificate of the chain that
+//    waits but its first. SSL_CTRL_CHAIN takes no stack.
+//  - SSL_CTX_add0_chain_cert puts x at the end of the chain that waits,
+//    and frees x on success. SSL_CTX_add1_chain_cert does the same and
+//    leaves the program's reference to x.
+//  - SSL_CTX_use_PrivateKey takes pkey as the key of the chain that
+//    waits, as SSL_CTX_use_PrivateKey_file takes a file's key, and
+//    copies it: the program still frees pkey. OpenSSL takes a key before
+//    its certificate, and the layer refuses it.
+// Each returns 1, or 0 with an error queued: SSL_R_NO_CERTIFICATE_ASSIGNED
+// where no chain waits, and SSL_R_PRIVATE_KEY_MISMATCH for a key that is
+// not the certificate's. A chain holds 255 certificates at most.
+//
+// Each certificate of a chain meets OpenSSL's default security level, 2,
+// as SSL_CTX_use_certificate_chain_file's do too: an RSA key of 2048
+// bits or more, or another key of an algorithm that chapulin's reader
+// takes (x509_fields.h, ch_x509_public_key_check). A key under that
+// returns 0 with SSL_R_EE_KEY_TOO_SMALL for the first certificate, and
+// with SSL_R_CA_KEY_TOO_SMALL for the others. The layer has no other
+// level.
+int SSL_CTX_use_certificate(SSL_CTX *ctx, X509 *x);
+int SSL_CTX_use_PrivateKey(SSL_CTX *ctx, EVP_PKEY *pkey);
+#define SSL_CTX_set0_chain(ctx, sk) SSL_CTX_ctrl(ctx, SSL_CTRL_CHAIN, 0, (char *)(sk))
+#define SSL_CTX_clear_chain_certs(ctx) SSL_CTX_set0_chain(ctx, NULL)
+#define SSL_CTX_add0_chain_cert(ctx, x509) SSL_CTX_ctrl(ctx, SSL_CTRL_CHAIN_CERT, 0, (char *)(x509))
+#define SSL_CTX_add1_chain_cert(ctx, x509) SSL_CTX_ctrl(ctx, SSL_CTRL_CHAIN_CERT, 1, (char *)(x509))
 
 // The callback that gives the password of a key file, and the argument
 // it gets. The layer reads no key under a password, so it keeps both and

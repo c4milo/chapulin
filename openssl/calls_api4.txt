@@ -114,6 +114,7 @@ EVP_DigestUpdate
 EVP_MD_CTX_free
 EVP_MD_CTX_new
 EVP_MD_get_size
+EVP_PKEY_free
 EVP_get_digestbyname
 EVP_md5
 EVP_sha1
@@ -152,8 +153,11 @@ OpenSSL_version_num
 PEM_X509_INFO_read_bio
 PEM_read_DHparams
 PEM_read_bio_DHparams
+PEM_read_bio_PrivateKey
 PEM_read_bio_X509
 PEM_read_bio_X509_AUX
+PKCS12_free
+PKCS12_parse
 RAND_bytes
 RAND_poll
 RAND_priv_bytes
@@ -204,7 +208,9 @@ SSL_CTX_set_session_id_context
 SSL_CTX_set_timeout
 SSL_CTX_set_verify
 SSL_CTX_up_ref
+SSL_CTX_use_PrivateKey
 SSL_CTX_use_PrivateKey_file
+SSL_CTX_use_certificate
 SSL_CTX_use_certificate_chain_file
 SSL_CTX_use_certificate_file
 SSL_SESSION_free
@@ -342,6 +348,10 @@ X509_get_version
 X509_load_crl_file
 X509_up_ref
 X509_verify_cert_error_string
+d2i_PKCS12_bio
+d2i_PrivateKey_bio
 d2i_SSL_SESSION
+d2i_X509
+d2i_X509_bio
 i2d_SSL_SESSION
 i2d_X509

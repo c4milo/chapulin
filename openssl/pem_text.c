@@ -257,13 +257,18 @@ static int body_piece(const pem_text *text, block_text *body, const piece *p, co
 // error queued.
 static int read_body(pem_text *text, const char *label, block_text *body) {
     piece p;
-    for (size_t pieces = 0; pieces < PEM_TEXT_LEN_MAX && read_piece(text, &p) > 0; pieces++) {
+    int read = -1; // no end line yet
+    for (size_t pieces = 0; pieces < PEM_TEXT_LEN_MAX && read < 0 && read_piece(text, &p) > 0;
+         pieces++) {
         int rc = body_piece(text, body, &p, label);
         if (rc != 1) {
-            return rc == 2;
+            read = rc == 2;
         }
     }
-    return text_ended(text, PEM_R_BAD_END_LINE, "the block has no end line");
+    // The piece holds a line of the block's base64, which spells a key's
+    // bytes where the block is a key.
+    OPENSSL_cleanse(&p, sizeof p);
+    return read >= 0 ? read : text_ended(text, PEM_R_BAD_END_LINE, "the block has no end line");
 }
 
 // Decodes a block's data into block->der. Returns 1, or 0 with an error

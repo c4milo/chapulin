@@ -5733,6 +5733,12 @@ last `ROLE=server` stub, as the entry said it would.
   only after `ch_crls_from_pem` takes it. `trust_roots_add_certificate`
   and `trust_roots_add_crl` in `openssl/trust_roots.c` write the object
   as a PEM block and give it to the path a file's block takes.
+  `key_security_level_met` in `openssl/key_security.c` holds the key of
+  each certificate that a context loads as its own to OpenSSL's level 2,
+  through chapulin's `ch_x509_rsa_public_key_read` (docs/decisions.md
+  277). `own_identity_take_key` in `openssl/own_identity.c` gives
+  chapulin a key from memory with the certificate that waits for it, so
+  chapulin checks that the key is the certificate's.
   `take_session` in `openssl/ssl_session_bytes.c` holds each field of an
   imported session to what chapulin keeps. `session_mark_resumed` and
   `session_mark_not_resumable` in `openssl/ssl_session.c` mark a session
@@ -5770,6 +5776,9 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_pem_tests.h` those of PEM text, the file BIO and a
   certificate read from PEM text, `test/openssl_api_info_tests.h` those
   of roots and lists read from memory,
+  `test/openssl_api_key_tests.h` and `test/openssl_api_key_chain_tests.h`
+  those of keys and certificates read from memory and of a context's
+  identity from memory,
   `test/openssl_api_session_tests.h` those of session export and the
   new-session callback,
   `test/openssl_api_groups_tests.h` those of a group list,
@@ -5807,7 +5816,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 269 files
+  program's bytes. Each of the 281 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5848,9 +5857,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-crl-unapplied-list-taken`,
   `inv82-openssl-api-store-add-cert-after-session`,
   `inv82-openssl-api-session-spent-offered-again`,
-  `inv82-openssl-api-session-import-long-identity-taken` and
+  `inv82-openssl-api-session-import-long-identity-taken`,
+  `inv82-openssl-api-rsa-key-2047-bits-taken`,
+  `inv82-openssl-api-chain-certificate-key-unchecked`,
+  `inv82-openssl-api-rsa-key-of-another-certificate`,
+  `inv82-openssl-api-chain-stack-ignored` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 266.
+  `test/openssl-api-check.sh` catches 278.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

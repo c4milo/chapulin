@@ -28,6 +28,7 @@
 #include <openssl/hmac.h>
 #include <openssl/objects.h>
 #include <openssl/pem.h>
+#include <openssl/pkcs12.h>
 #include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -184,6 +185,8 @@ _Static_assert(offsetof(struct layer_X509_info_st, enc_cipher) == offsetof(X509_
                    offsetof(struct layer_X509_info_st, enc_len) == offsetof(X509_INFO, enc_len) &&
                    offsetof(struct layer_X509_info_st, enc_data) == offsetof(X509_INFO, enc_data),
                "the layer's X509_INFO has OpenSSL's last members at OpenSSL's places");
+#undef OPENSSL_PKCS12_H
+#include <layer_openssl/pkcs12.h>
 // The layer's three structs of a GENERAL_NAME read under other names in
 // this pass, and the asserts hold their members to OpenSSL's. The guard
 // the header defines keeps the layer's x509v3.h from reading it again.

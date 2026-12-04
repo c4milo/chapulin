@@ -1,6 +1,6 @@
-// The PEM reads (RFC 7468): DH parameters, certificates and a bundle of
-// certificates and revocation lists, in a BIO or in a file a program
-// opened.
+// The PEM reads (RFC 7468): DH parameters, certificates, a bundle of
+// certificates and revocation lists, and a private key, in a BIO or in a
+// file a program opened.
 //
 // Each read takes text up to the end of the first block whose label it
 // reads, by the line rules of OpenSSL 3's PEM_read_bio_ex. It reads each
@@ -13,8 +13,7 @@
 // new object there. Each returns NULL with an error queued: reason
 // PEM_R_NO_START_LINE for a text that ends before such a block, and
 // another reason for a block the read refuses and an allocation that
-// fails. A key goes through the calls that load it into a context
-// (openssl/ssl_ctx.h), which chapulin's PEM readers serve.
+// fails.
 #ifndef OPENSSL_PEM_H
 #define OPENSSL_PEM_H
 
@@ -37,6 +36,12 @@ extern "C" {
 #define PEM_STRING_X509_TRUSTED "TRUSTED CERTIFICATE"
 #define PEM_STRING_X509_CRL "X509 CRL"
 #define PEM_STRING_DHPARAMS "DH PARAMETERS"
+#define PEM_STRING_PUBLIC "PUBLIC KEY"
+#define PEM_STRING_RSA "RSA PRIVATE KEY"
+#define PEM_STRING_PKCS8 "ENCRYPTED PRIVATE KEY"
+#define PEM_STRING_PKCS8INF "PRIVATE KEY"
+#define PEM_STRING_ECPARAMETERS "EC PARAMETERS"
+#define PEM_STRING_ECPRIVATEKEY "EC PRIVATE KEY"
 
 // A certificate: a block of the label PEM_STRING_X509 or
 // PEM_STRING_X509_OLD, whose bytes are one certificate that chapulin's
@@ -67,6 +72,21 @@ X509 *PEM_read_bio_X509_AUX(BIO *out, X509 **x, pem_password_cb *cb, void *u);
 // that sk held, and leaves them in sk.
 STACK_OF(X509_INFO) *
     PEM_X509_INFO_read_bio(BIO *bp, STACK_OF(X509_INFO) * sk, pem_password_cb *cb, void *u);
+
+// A private key (docs/openssl.md, "Keys and certificates from memory"):
+// a block of the label PEM_STRING_PKCS8INF, a PKCS #8 PrivateKeyInfo
+// (RFC 5958), or of the label PEM_STRING_ECPRIVATEKEY, a SEC 1
+// ECPrivateKey (RFC 5915), whose key chapulin signs with
+// (openssl/evp.h). Before it, the read skips the blocks of a
+// certificate, a trusted certificate, a revocation list and a public key,
+// as OpenSSL skips them in a file that holds a certificate and its key.
+// It refuses the text at a block of any other label, where OpenSSL skips
+// some and refuses others: PEM_STRING_ECPARAMETERS, which OpenSSL
+// refuses too; PEM_STRING_RSA, a PKCS #1 RSAPrivateKey, because chapulin
+// reads RSA keys in PKCS #8 alone; and PEM_STRING_PKCS8, a key under a
+// password. It reads a key of another algorithm, such as P-384 or
+// Ed25519, and refuses it.
+EVP_PKEY *PEM_read_bio_PrivateKey(BIO *out, EVP_PKEY **x, pem_password_cb *cb, void *u);
 
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 // DH parameters: a block of the label PEM_STRING_DHPARAMS, whose bytes

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/key_security.c
+catches: test/openssl-api-check.sh
+reason: An RSA key of any size passes OpenSSL's level 2, so a context
+  presents a leaf or a CA whose key OpenSSL refuses to load.
+
+--- old
+    return rsa_bits_met(&modulus);
+--- new
+    return 1;

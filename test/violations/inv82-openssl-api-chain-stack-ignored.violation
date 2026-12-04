@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_set0_chain returns 1 for a stack it does not read, so a
+  program's chain is replaced by no chain without a word.
+
+--- old
+    if (stack != NULL) {
+--- new
+    if (0) {

@@ -8,6 +8,7 @@
 
 #include "error_queue.h"
 #include "host_system.h"
+#include "key_security.h"
 #include "x509_object.h"
 
 // The most certificates a chain holds: ch_identity's chain_count is one byte.
@@ -51,6 +52,12 @@ int own_identity_load_chain(own_identity *identity, const char *path) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB, "the file is not a PEM chain of certificates");
         chain_free(&chain);
         return 0;
+    }
+    for (uint8_t i = 0; i < chain.count; i++) {
+        if (!key_security_level_met(chain.certificates[i].der, chain.certificates[i].len, i == 0)) {
+            chain_free(&chain);
+            return 0;
+        }
     }
     chain.leaf = x509_from_der(chain.certificates[0].der, chain.certificates[0].len);
     if (chain.leaf == NULL) {
@@ -111,26 +118,50 @@ static int take_mldsa_key(own_identity *identity, uint32_t cpu, const uint8_t *p
     return 1;
 }
 
+// 1 where a chain waits for its key, or 0 with an error queued, whose
+// text says what the program loads first.
+static int chain_waits(const own_identity *identity, const char *detail) {
+    if (identity->waiting.count == 0) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED, detail);
+        return 0;
+    }
+    return 1;
+}
+
+#define KEY_AFTER_CHAIN "load the certificate chain before its key"
+#define CHAIN_AFTER_CERTIFICATE "load the certificate before the certificates of its chain"
+
+static int take_key(own_identity *identity, uint32_t cpu, const uint8_t *pem, size_t pem_len) {
+    return take_ecdsa_key(identity, cpu, pem, pem_len) ||
+           take_rsa_key(identity, cpu, pem, pem_len) || take_mldsa_key(identity, cpu, pem, pem_len);
+}
+
 int own_identity_load_key(own_identity *identity, const char *path, uint32_t cpu) {
     uint8_t *pem = NULL;
     size_t pem_len = 0;
-    if (identity->waiting.count == 0) {
-        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED,
-                 "load the certificate chain before its key");
+    if (!chain_waits(identity, KEY_AFTER_CHAIN) || !host_read_file(path, &pem, &pem_len)) {
         return 0;
     }
-    if (!host_read_file(path, &pem, &pem_len)) {
-        return 0;
-    }
-    int taken = take_ecdsa_key(identity, cpu, pem, pem_len) ||
-                take_rsa_key(identity, cpu, pem, pem_len) ||
-                take_mldsa_key(identity, cpu, pem, pem_len);
+    int taken = take_key(identity, cpu, pem, pem_len);
     OPENSSL_clear_free(pem, pem_len + 1); // the text spells the key
     if (!taken) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB,
                  "not a PEM key chapulin signs with, or not the key of the certificate");
     }
     return taken;
+}
+
+int own_identity_take_key(own_identity *identity, const uint8_t *pem, size_t pem_len,
+                          uint32_t cpu) {
+    if (!chain_waits(identity, KEY_AFTER_CHAIN)) {
+        return 0;
+    }
+    if (!take_key(identity, cpu, pem, pem_len)) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_PRIVATE_KEY_MISMATCH,
+                 "not the key of the certificate that waits for its key");
+        return 0;
+    }
+    return 1;
 }
 
 int own_identity_is_set(const own_identity *identity) {
@@ -205,34 +236,96 @@ size_t own_identity_chain_len_max(const own_identity *identity) {
     return longest;
 }
 
-int own_identity_copy_waiting(own_identity *identity, const own_identity *from) {
-    const identity_chain *chain = &from->waiting;
-    if (chain->count == 0) {
-        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED,
-                 "the context holds no certificate chain that waits for its key: call "
-                 "SSL_CTX_use_certificate_chain_file first");
+// Writes the len bytes at der as copy's next certificate, at *at in its
+// room, and moves *at past them.
+static void chain_put(identity_chain *copy, size_t *at, const uint8_t *der, size_t len) {
+    memcpy(copy->der + *at, der, len);
+    copy->certificates[copy->count].der = copy->der + *at;
+    copy->certificates[copy->count].len = len;
+    copy->count++;
+    *at += len;
+}
+
+// Writes to *copy the certificates of chain, and after them the added_len
+// bytes at added where added is not NULL, in rooms of copy's own. copy's
+// leaf is chain's, with a reference of its own. Returns 1, or 0 with an
+// error queued and nothing to free: ERR_R_UNSUPPORTED past
+// CHAIN_COUNT_MAX certificates, and ERR_R_MALLOC_FAILURE.
+static int chain_copy(identity_chain *copy, const identity_chain *chain, const uint8_t *added,
+                      size_t added_len) {
+    size_t count = (size_t)chain->count + (added != NULL ? 1 : 0);
+    if (count > CHAIN_COUNT_MAX) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED, "a chain holds 255 certificates at most");
         return 0;
     }
-    size_t der_len = chain_len(chain);
-    identity_chain copy = {OPENSSL_malloc(der_len),
-                           OPENSSL_malloc(chain->count * sizeof *copy.certificates), NULL, 0};
-    if (copy.der == NULL || copy.certificates == NULL) {
-        chain_free(&copy);
+    copy->der = OPENSSL_malloc(chain_len(chain) + added_len);
+    copy->certificates = OPENSSL_malloc(count * sizeof *copy->certificates);
+    copy->leaf = NULL;
+    copy->count = 0;
+    if (copy->der == NULL || copy->certificates == NULL) {
+        chain_free(copy);
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE, NULL);
         return 0;
     }
     size_t at = 0;
     for (uint8_t i = 0; i < chain->count; i++) {
-        memcpy(copy.der + at, chain->certificates[i].der, chain->certificates[i].len);
-        copy.certificates[i].der = copy.der + at;
-        copy.certificates[i].len = chain->certificates[i].len;
-        at += chain->certificates[i].len;
+        chain_put(copy, &at, chain->certificates[i].der, chain->certificates[i].len);
+    }
+    if (added != NULL) {
+        chain_put(copy, &at, added, added_len);
     }
     (void)X509_up_ref(chain->leaf);
-    copy.leaf = chain->leaf;
-    copy.count = chain->count;
+    copy->leaf = chain->leaf;
+    return 1;
+}
+
+int own_identity_copy_waiting(own_identity *identity, const own_identity *from) {
+    if (from->waiting.count == 0) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NO_CERTIFICATE_ASSIGNED,
+                 "the context holds no certificate chain that waits for its key: call "
+                 "SSL_CTX_use_certificate_chain_file first");
+        return 0;
+    }
+    identity_chain copy;
+    if (!chain_copy(&copy, &from->waiting, NULL, 0)) {
+        return 0;
+    }
     chain_free(&identity->waiting);
     identity->waiting = copy;
+    return 1;
+}
+
+int own_identity_use_certificate(own_identity *identity, X509 *x) {
+    // A chain of no certificate whose leaf is x, so that the copy holds x
+    // alone.
+    identity_chain alone = {NULL, NULL, x, 0};
+    identity_chain chain;
+    if (!key_security_level_met(x->der, x->der_len, 1) ||
+        !chain_copy(&chain, &alone, x->der, x->der_len)) {
+        return 0;
+    }
+    chain_free(&identity->waiting);
+    identity->waiting = chain;
+    return 1;
+}
+
+int own_identity_clear_chain(own_identity *identity) {
+    if (!chain_waits(identity, CHAIN_AFTER_CERTIFICATE)) {
+        return 0;
+    }
+    identity->waiting.count = 1;
+    return 1;
+}
+
+int own_identity_add_chain_certificate(own_identity *identity, const X509 *x) {
+    identity_chain chain;
+    if (!chain_waits(identity, CHAIN_AFTER_CERTIFICATE) ||
+        !key_security_level_met(x->der, x->der_len, 0) ||
+        !chain_copy(&chain, &identity->waiting, x->der, x->der_len)) {
+        return 0;
+    }
+    chain_free(&identity->waiting);
+    identity->waiting = chain;
     return 1;
 }
 

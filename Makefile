@@ -3256,13 +3256,15 @@ OPENSSL_API_AXES := RAND=session TRUST=webpki TRANSPORT=tcp-nonblocking ROLE=bot
                     EXPORTER=on TX_RECORD=16384 HASH=on SCRAM=on X509_FIELDS=on
 OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c openssl/bio_address.c \
                     openssl/bio_file.c openssl/bio_memory.c openssl/bio_method.c openssl/bio_pair.c \
-                    openssl/bio_print.c openssl/bio_socket.c \
+                    openssl/bio_print.c openssl/bio_rest.c openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/dh_params.c openssl/error_queue.c openssl/group_list.c openssl/error_text.c openssl/evp_digest.c \
-                    openssl/ex_data.c \
-                    openssl/hmac.c openssl/host_system.c openssl/issuer_rules.c openssl/library.c openssl/memory.c \
+                    openssl/evp_pkey.c openssl/ex_data.c \
+                    openssl/hmac.c openssl/host_system.c openssl/issuer_rules.c openssl/key_security.c \
+                    openssl/library.c openssl/memory.c \
                     openssl/objects.c openssl/pem_text.c openssl/pem_write.c openssl/pem_x509.c \
-                    openssl/pem_x509_info.c openssl/stack.c openssl/x509_crl.c \
+                    openssl/pem_x509_info.c openssl/pkcs12.c openssl/stack.c openssl/x509_crl.c \
+                    openssl/x509_d2i.c \
                     openssl/x509_alt_names.c openssl/x509_extensions.c \
                     openssl/x509_extension_text.c openssl/x509_name.c \
                     openssl/x509_issued.c openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
@@ -3292,6 +3294,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_client_certificate_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_crl_tests.h \
                      test/openssl_api_dh_tests.h test/openssl_api_issued_tests.h \
+                     test/openssl_api_key_tests.h test/openssl_api_key_chain_tests.h \
                      test/openssl_api_pem_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \

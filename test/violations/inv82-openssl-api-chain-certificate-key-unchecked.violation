@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add0_chain_cert takes a CA whose key is under OpenSSL's
+  level 2, which OpenSSL refuses with SSL_R_CA_KEY_TOO_SMALL.
+
+--- old
+        !key_security_level_met(x->der, x->der_len, 0) ||
+--- new

@@ -53,6 +53,9 @@ typedef struct x509_lookup_st X509_LOOKUP;
 typedef struct x509_lookup_method_st X509_LOOKUP_METHOD;
 
 typedef struct evp_md_st EVP_MD;
+// A private key that chapulin signs with, which the layer's key reads
+// make and SSL_CTX_use_PrivateKey takes (openssl/evp.h).
+typedef struct evp_pkey_st EVP_PKEY;
 // A cipher. The layer has no cipher: the name stays because an
 // EVP_CIPHER_INFO names it (openssl/evp.h).
 typedef struct evp_cipher_st EVP_CIPHER;

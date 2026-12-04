@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_certificate_chain_file takes a chain whose leaf or
+  CA has a key under OpenSSL's level 2, which OpenSSL refuses to load.
+
+--- old
+        if (!key_security_level_met(chain.certificates[i].der, chain.certificates[i].len, i == 0)) {
+--- new
+        if (0) {

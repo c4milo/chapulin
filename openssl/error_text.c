@@ -6,6 +6,7 @@
 
 #include <openssl/bioerr.h>
 #include <openssl/pemerr.h>
+#include <openssl/pkcs12.h>
 #include <openssl/sslerr.h>
 #include <openssl/x509_vfy.h>
 
@@ -49,6 +50,7 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_BAD_LENGTH,                          "bad length"                         },
     {SSL_R_SSL_SESSION_ID_CONTEXT_TOO_LONG,     "ssl session id context too long"    },
     {SSL_R_UNINITIALIZED,                       "uninitialized"                      },
+    {SSL_R_PRIVATE_KEY_MISMATCH,                "private key mismatch"               },
     {SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC, "decryption failed or bad record mac"},
     {SSL_R_INVALID_CONFIG,                      "invalid config"                     },
     {SSL_R_NOT_SERVER,                          "not server"                         },
@@ -56,6 +58,8 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_RECORD_LAYER_FAILURE,                "record layer failure"               },
     {SSL_R_BAD_VALUE,                           "bad value"                          },
     {SSL_R_VERSION_TOO_LOW,                     "version too low"                    },
+    {SSL_R_CA_KEY_TOO_SMALL,                    "ca key too small"                   },
+    {SSL_R_EE_KEY_TOO_SMALL,                    "ee key too small"                   },
     {SSL_R_LENGTH_TOO_LONG,                     "length too long"                    },
     {SSL_R_SHUTDOWN_WHILE_IN_INIT,              "shutdown while in init"             },
     {SSL_R_SSLV3_ALERT_UNEXPECTED_MESSAGE,      "tls alert unexpected message"       },
@@ -93,6 +97,10 @@ static const numbered_text pem_reasons[] = {
     {PEM_R_NO_START_LINE,     "no start line"    },
 };
 
+static const numbered_text pkcs12_reasons[] = {
+    {PKCS12_R_INVALID_NULL_PKCS12_POINTER, "invalid null pkcs12 pointer"},
+};
+
 static const numbered_text common_reasons[] = {
     {ERR_R_MALLOC_FAILURE,              "malloc failure"                       },
     {ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED, "called a function you should not call"},
@@ -116,6 +124,8 @@ const char *errq_reason_text(int lib, int reason) {
         text = find_text(pem_reasons, sizeof pem_reasons / sizeof pem_reasons[0], reason);
     } else if (lib == ERR_LIB_BIO) {
         text = find_text(bio_reasons, sizeof bio_reasons / sizeof bio_reasons[0], reason);
+    } else if (lib == ERR_LIB_PKCS12) {
+        text = find_text(pkcs12_reasons, sizeof pkcs12_reasons / sizeof pkcs12_reasons[0], reason);
     }
     if (text == NULL) {
         text = find_text(common_reasons, sizeof common_reasons / sizeof common_reasons[0], reason);

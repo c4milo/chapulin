@@ -8,6 +8,7 @@
 
 #include "cpu_statement.h"
 #include "error_queue.h"
+#include "evp_pkey.h"
 #include "host_system.h"
 #include "ssl_settings.h"
 
@@ -96,6 +97,45 @@ static long ctx_take_dh(const void *dh) {
     return 1;
 }
 
+// 1 while the program may still change the identities. A context that
+// made an SSL refuses, with an error queued: the sessions of that SSL
+// point into them.
+static int changeable(const SSL_CTX *ctx) {
+    if (atomic_load(&ctx->in_use)) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
+                 "the context made an SSL: load identities before SSL_new");
+        return 0;
+    }
+    return 1;
+}
+
+// SSL_CTX_clear_chain_certs: SSL_CTRL_CHAIN with no stack.
+static long ctx_set_chain(SSL_CTX *ctx, const void *stack) {
+    if (stack != NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+                 "the layer sets no chain from a stack: add each certificate with "
+                 "SSL_CTX_add0_chain_cert");
+        return 0;
+    }
+    return changeable(ctx) && own_identity_clear_chain(&ctx->identity);
+}
+
+// SSL_CTX_add0_chain_cert, where larg is 0, takes the program's
+// reference to x on success, and SSL_CTX_add1_chain_cert leaves it.
+static long ctx_add_chain_certificate(SSL_CTX *ctx, long larg, X509 *x) {
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    if (!changeable(ctx) || !own_identity_add_chain_certificate(&ctx->identity, x)) {
+        return 0;
+    }
+    if (larg == 0) {
+        X509_free(x); // the chain holds a copy of its bytes
+    }
+    return 1;
+}
+
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
     switch (cmd) {
     case SSL_CTRL_MODE:
@@ -128,6 +168,10 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
         return ctx->session_cache_size;
     case SSL_CTRL_SET_TMP_DH:
         return ctx_take_dh(parg);
+    case SSL_CTRL_CHAIN:
+        return ctx_set_chain(ctx, parg);
+    case SSL_CTRL_CHAIN_CERT:
+        return ctx_add_chain_certificate(ctx, larg, parg);
     case SSL_CTRL_SET_GROUPS_LIST:
         return settings_set_groups(&ctx->groups, parg);
     case SSL_CTRL_SET_SIGALGS_LIST:
@@ -182,18 +226,6 @@ void SSL_CTX_set_post_handshake_auth(SSL_CTX *ctx, int val) {
 void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len) {
     (void)ctx;
     (void)len;
-}
-
-// 1 while the program may still change the identities. A context that
-// made an SSL refuses, with an error queued: the sessions of that SSL
-// point into them.
-static int changeable(const SSL_CTX *ctx) {
-    if (atomic_load(&ctx->in_use)) {
-        ERRQ_PUT(ERR_LIB_SSL, ERR_R_SHOULD_NOT_HAVE_BEEN_CALLED,
-                 "the context made an SSL: load identities before SSL_new");
-        return 0;
-    }
-    return 1;
 }
 
 // The context's store, or NULL with an error queued after
@@ -251,6 +283,31 @@ int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type) {
     int loaded = own_identity_load_key(&ctx->identity, file, cpu_statement_value());
     cpu_timing_leave(entered);
     return loaded;
+}
+
+int SSL_CTX_use_certificate(SSL_CTX *ctx, X509 *x) {
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    return changeable(ctx) && own_identity_use_certificate(&ctx->identity, x);
+}
+
+int SSL_CTX_use_PrivateKey(SSL_CTX *ctx, EVP_PKEY *pkey) {
+    if (pkey == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    if (!changeable(ctx)) {
+        return 0;
+    }
+    // chapulin reads the key again with the certificate, and signs with
+    // it once, under the timing its sessions run under.
+    uint64_t entered = cpu_timing_enter();
+    int taken =
+        own_identity_take_key(&ctx->identity, pkey->pem, pkey->pem_len, cpu_statement_value());
+    cpu_timing_leave(entered);
+    return taken;
 }
 
 int SSL_CTX_check_private_key(const SSL_CTX *ctx) {

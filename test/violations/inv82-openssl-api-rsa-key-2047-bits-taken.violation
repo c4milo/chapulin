@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/key_security.c
+catches: test/openssl-api-check.sh
+reason: An RSA key one bit under 2048 passes OpenSSL's level 2, which
+  refuses it.
+
+--- old
+              negative == 0 && value_bits(value, value_len) >= KEY_SECURITY_RSA_BITS_MIN;
+--- new
+              negative == 0 && value_bits(value, value_len) + 1 >= KEY_SECURITY_RSA_BITS_MIN;

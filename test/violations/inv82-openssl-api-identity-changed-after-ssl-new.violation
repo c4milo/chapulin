@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_certificate changes the identity of a context whose
+  sessions already point into it.
+
+--- old
+    return changeable(ctx) && own_identity_use_certificate(&ctx->identity, x);
+--- new
+    return own_identity_use_certificate(&ctx->identity, x);

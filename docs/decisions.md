@@ -23145,3 +23145,50 @@ does nothing more.
     - **A floor in the core.** `ch_x509_public_key_check` would refuse an RSA key under 2048
       bits. OpenSSL's floor is a setting of its security level, which a program may lower,
       and the core takes no such setting.
+
+277. **The OpenSSL API loads keys and certificates from memory through chapulin's key calls.**
+     curl's `CURLOPT_SSLCERT_BLOB` and `CURLOPT_SSLKEY_BLOB` give a client's certificate and
+     key in memory (https://github.com/c4milo/chapulin/issues/225). curl reads them with
+     `PEM_read_bio_PrivateKey` or `d2i_PrivateKey_bio`, and with `d2i_X509_bio` or
+     `PEM_read_bio_X509`. It loads them with `SSL_CTX_use_certificate`, the chain calls and
+     `SSL_CTX_use_PrivateKey`. The layer of entry 256 loaded an identity from files alone.
+
+    - **An `EVP_PKEY` holds the key's PEM text.** A read finds the block with `pem_text.c`, or
+      writes DER as a block, and chapulin's three key calls read it with a NULL leaf
+      (entry 275). The object keeps the text and the kind of key that the call read, and
+      `EVP_PKEY_free` wipes the text. The layer reads no byte of a key itself (entry 253).
+    - **The key goes with the certificate that waits.** `SSL_CTX_use_PrivateKey` gives
+      chapulin the text again with the first certificate of the chain that waits, as
+      `SSL_CTX_use_PrivateKey_file` does. chapulin then checks that the two are a pair. A key
+      before its certificate returns 0, where OpenSSL keeps it. A key that chapulin refuses
+      leaves the identity as it was.
+    - **A chain from memory is a chain that waits.** `SSL_CTX_use_certificate` starts one of
+      the one certificate. The chain calls change only that chain, and copy each
+      certificate's DER, so `add0` frees the program's reference on success.
+    - **OpenSSL's level 2.** OpenSSL 3.6.5 and 4.0.3 refuse a certificate whose key gives
+      fewer than 112 bits of security, at `SSL_CTX_use_certificate`, at the chain file and
+      at each chain call. `openssl/key_security.c` refuses the same RSA keys through
+      `ch_x509_rsa_public_key_read` (entry 276), with OpenSSL's reasons. It refuses a key
+      that `ch_x509_public_key_check` refuses too, where OpenSSL may count 112 bits or more,
+      as INV-82 allows.
+    - **PKCS #12 is refused.** Camilo ruled on 2026-12-04 that `d2i_PKCS12_bio` reads
+      nothing and fails. `PKCS12_parse` and `PKCS12_free` exist so that curl links, and the
+      parse fails as OpenSSL's fails for a NULL file. A PKCS #12 file protects its key with a
+      cipher that chapulin does not have.
+    - **The checks.** `test/openssl_api_key_tests.h` reads keys and certificates in each
+      form, and `test/openssl_api_key_chain_tests.h` builds identities from memory. A
+      client verifies a server through an intermediate that `SSL_CTX_add0_chain_cert`
+      added, and fails without it. `test/openssl-api-fixtures.sh keys` writes the fixtures,
+      among them an RSA leaf of 2047 bits and an RSA root of 1024 bits. INV-82 holds the
+      checks with twelve more mutants.
+
+    Rejected:
+
+    - **An `EVP_PKEY` that holds the decoded key.** The layer would hold a second copy of
+      each secret, in a form that no call of chapulin takes.
+    - **A key kept until its certificate arrives.** The identity would hold a key that no
+      check has paired with a certificate.
+    - **A chain from a stack, `SSL_CTX_set0_chain`.** The layer has no call that makes a
+      stack of certificates, and a program adds each certificate.
+    - **A PKCS #12 reader in the layer.** The layer parses no file's bytes itself, and the
+      core has no cipher of a PKCS #12 file.

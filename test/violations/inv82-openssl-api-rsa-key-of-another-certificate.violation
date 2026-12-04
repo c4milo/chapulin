@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: chapulin reads an RSA key with no certificate, so
+  SSL_CTX_use_PrivateKey takes a key that is not the certificate's.
+
+--- old
+        key != NULL && ch_rsa_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, key) == CH_OK;
+--- new
+        key != NULL && leaf != NULL && ch_rsa_key_from_pem(cpu, pem, pem_len, NULL, 0, key) == CH_OK;

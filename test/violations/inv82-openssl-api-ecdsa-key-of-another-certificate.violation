@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: chapulin reads a P-256 key with no certificate, so
+  SSL_CTX_use_PrivateKey takes a key that is not the certificate's.
+
+--- old
+    int taken = ch_p256_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, private_key,
+                                     public_key) == CH_OK;
+--- new
+    (void)leaf;
+    int taken = ch_p256_key_from_pem(cpu, pem, pem_len, NULL, 0, private_key, public_key) == CH_OK;

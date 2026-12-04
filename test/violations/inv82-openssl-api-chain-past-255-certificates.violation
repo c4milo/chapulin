@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: A chain takes a 256th certificate, and the count of one byte
+  that ch_identity holds wraps.
+
+--- old
+    if (count > CHAIN_COUNT_MAX) {
+--- new
+    if (0) {

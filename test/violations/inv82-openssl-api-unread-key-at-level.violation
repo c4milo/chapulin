@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/key_security.c
+catches: test/openssl-api-check.sh
+reason: A certificate whose key chapulin's readers do not take passes the
+  level, so the layer judges a key it never read.
+
+--- old
+        ch_x509_public_key_check(&key) != CH_OK) {
+        return 0;
+--- new
+        ch_x509_public_key_check(&key) != CH_OK) {
+        return 1;
