@@ -7162,8 +7162,9 @@ endif
 	./test/handshake_sequence_shards.sh ./bin/handshake_sequence_pq
 
 # Line coverage over the library sources, merged across six host test
-# binaries in an RSA build and an ECDSA build, and thirteen in a
-# TRUST=webpki build. Per-pin object dirs share .gcno
+# binaries in an RSA build and an ECDSA build, fourteen in a
+# TRUST=webpki build, and three under the defines of their own rules.
+# Per-pin object dirs share .gcno
 # files, so each binary run accumulates counts into the same .gcda set
 # and gcovr merges the whole tree into one number. The gate reads that
 # one number only — per-file floors invite gaming and churn.
@@ -7307,17 +7308,42 @@ else
 	  link webpki_session_test $(WEBPKI_TEST_SRCS); \
 	  link webpki_auth_test $(WEBPKI_TEST_SRCS); \
 	  link webpki_encrypted_exts_test $(WEBPKI_TEST_SRCS); \
+	  link handshake_client_auth_test $(WEBPKI_TEST_SRCS); \
 	  link handshake_strict_test $(HANDSHAKE_STRICT_SRCS); \
 	  for b in sha512_test p384_test rsa_pkcs1_test webpki_time_test webpki_name_test \
 	           webpki_spki_test webpki_sigalg_test webpki_cert_test webpki_chain_test \
 	           webpki_session_test webpki_auth_test webpki_encrypted_exts_test \
-	           handshake_strict_test; do \
+	           handshake_client_auth_test handshake_strict_test; do \
 	    if ./$$d/$$b > /dev/null; then \
 	      echo "| $$b | webpki | pass |" >> bin/coverage.md; \
 	    else \
 	      echo "| $$b | webpki | FAIL |" >> bin/coverage.md; exit 1; \
 	    fi; \
 	  done
+	# Three passes, each under the defines of its test's own rule: the files
+	# an operator holds, their RSA keys, and the readers of a certificate's
+	# fields. The webpki pass compiles each source they measure, so they add
+	# runs to its lines. x509_fields_test also links a host object's P-256
+	# and P-384 files, which no pass here runs, so those compile without
+	# coverage and stay out of the total.
+	@set -e; \
+	  pass() { name=$$1; def=$$2; shift 2; d=bin/cov/$$name; mkdir -p $$d/src $$d/test; objs=""; \
+	    for f in "$$@" test/stack_residue.c; do \
+	      case " $(COV_WEBPKI_SRCS) test/stack_residue.c " in \
+	        *" $$f "*) cc="$(COV_CC)";; \
+	        *) cc="$(filter-out --coverage,$(COV_CC))";; \
+	      esac; \
+	      $$cc -Itest -c $$f -o $$d/$${f%.c}.o; objs="$$objs $$d/$${f%.c}.o"; \
+	    done; \
+	    $(COV_CC) -Itest test/$$name.c $$objs -o $$d/$$name; \
+	    if ./$$d/$$name > /dev/null; then \
+	      echo "| $$name | $$def | pass |" >> bin/coverage.md; \
+	    else \
+	      echo "| $$name | $$def | FAIL |" >> bin/coverage.md; exit 1; \
+	    fi; }; \
+	  pass pem_files_test "$(PEM_FILES_TEST_DEFS)" $(PEM_FILES_TEST_SRCS); \
+	  pass pem_files_rsa_test "-DCH_ROLE_SERVER" $(PEM_FILES_RSA_TEST_SRCS); \
+	  pass x509_fields_test "-DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI" $(X509_FIELDS_TEST_SRCS)
 	@echo "" >> bin/coverage.md
 	# ENUM_DEPTH=4 above: line coverage saturates well below the check
 	# tier's depth 5; the deeper run buys sequences, not lines, and
