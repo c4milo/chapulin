@@ -189,11 +189,11 @@ int CH_MUST_USE ch_jws_verify(uint8_t algorithm, const uint8_t *key, size_t key_
 // (draft-irtf-cfrg-det-sigs-with-noise), and RS256 blinds its exponents
 // with them. The signature does not show them: an RS256 signature is the
 // same bytes whatever the noise holds. The call cannot tell weak noise
-// from strong and does not check it. Noise of all zero bytes still gives
-// valid signatures, but ES256's nonce then depends on the key and the
-// message alone, as in RFC 6979, and RS256 runs its exponents with no
-// blinding. EdDSA draws nothing (RFC 8032 section 5.1.6) and reads no
-// noise, so noise may be NULL for it alone.
+// from strong. It checks one case alone: ES256 halts through CH_ASSERT
+// on noise of all zero bytes, which a source that wrote nothing leaves
+// (INV-4). RS256 still signs with such noise, but runs its exponents
+// with no blinding. EdDSA draws nothing (RFC 8032 section 5.1.6) and
+// reads no noise, so noise may be NULL for it alone.
 //
 // cpu describes the CPU, as for ch_p256_key_from_pem (pem_files.h), and
 // the call refuses the same values. It picks the multiply that the
