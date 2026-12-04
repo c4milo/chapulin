@@ -121,6 +121,7 @@ static size_t mock_pop_client_record(mock_io *m, size_t at, rec_dir *reader, uin
 #include "session_hello_tests.h"
 #include "session_post_tests.h"
 #include "session_record_end_tests.h"
+#include "session_split_ticket_tests.h"
 #include "session_ticket_tests.h"
 #include "session_update_run_tests.h"
 #include "session_write_tests.h"

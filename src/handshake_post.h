@@ -134,7 +134,13 @@ static inline int hspost_ticket_age_ok(const ch_cfg *cfg) {
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 // Reads whole post-handshake messages, starting from pt_len plaintext
 // bytes already in cfg.buf and pulling further records when one message
-// is fragmented across them. Returns CH_OK once the run is consumed.
+// is fragmented across them. *quiet is ch_read's count of records that
+// gave no data in this call, the record in cfg.buf left out. Each
+// further record adds one to it, and the one that would take it to
+// CH_QUIET_CAP fails the session with unexpected_message instead, so a
+// stream of records that each finish one message and start the next
+// cannot hold one ch_read without end (include/chapulin/tls.h). Returns
+// CH_OK once the run is consumed.
 // Otherwise it fails the session through tlsi_fail with the alert the
 // failure owes, and returns the error: unexpected_message, which is what
 // a KeyUpdate with bytes after it in its record gets, because RFC 9846
@@ -162,7 +168,7 @@ static inline int hspost_ticket_age_ok(const ch_cfg *cfg) {
 // post-handshake message it accepts is a NewSessionTicket and
 // hspost_take_ticket is the one way in.
 #ifndef CH_TRANSPORT_TCP_NONBLOCKING
-int hspost_read(ch_tls_priv *t, size_t pt_len);
+int hspost_read(ch_tls_priv *t, size_t pt_len, int *quiet);
 #else
 // The bytes of a handshake message's header: its type, then its length in
 // 3 bytes (RFC 9846 §4, rfc9846.txt:1011-1014).

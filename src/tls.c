@@ -222,11 +222,13 @@ static int read_alert(ch_tls_priv *t, size_t pt_len) {
 
 // Reads and dispatches one record: application data lands in the buffer,
 // post-handshake messages are handled, and close_notify closes the read
-// side and returns CH_ECLOSED. A record of application data with one byte
+// side and returns CH_ECLOSED. *quiet is tls_read's count of records that
+// gave no data, which hspost_read raises by each further record a split
+// message pulls in. A record of application data with one byte
 // or more ends the run of KeyUpdates CH_KEY_UPDATE_RUN_MAX bounds
 // (session.h). An empty one ends no run, so the caller receives a byte of
 // data for each CH_KEY_UPDATE_RUN_MAX KeyUpdates (docs/decisions.md 138).
-static int dispatch_one_record(ch_tls_priv *t) {
+static int dispatch_one_record(ch_tls_priv *t, int *quiet) {
     uint8_t outer = 0;
     size_t record_len = 0;
     uint8_t alert = ALERT_DECODE_ERROR;
@@ -255,7 +257,7 @@ static int dispatch_one_record(ch_tls_priv *t) {
         return CH_OK;
     }
     if (inner_type == REC_HANDSHAKE) {
-        return hspost_read(t, pt_len);
+        return hspost_read(t, pt_len, quiet);
     }
     if (inner_type == REC_ALERT) {
         return read_alert(t, pt_len);
@@ -299,7 +301,7 @@ int tls_read(ch_tls_priv *t, uint8_t *p, size_t n) {
             t->pt_off += take;
             return (int)take;
         }
-        int rc = dispatch_one_record(t);
+        int rc = dispatch_one_record(t, &quiet);
         if (rc == CH_ECLOSED) {
             return 0;
         }

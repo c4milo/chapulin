@@ -5342,7 +5342,11 @@ last `ROLE=server` stub, as the entry said it would.
   - One `ch_read` call fails with `CH_EPROTO` and unexpected_message once
     it has read `CH_QUIET_CAP`, 32, records that give no data. A full run
     and the KeyUpdate after it leave room for 15 other such records in
-    one call. With more, the quiet cap ends the call first.
+    one call. With more, the quiet cap ends the call first. Each record a
+    split post-handshake message pulls in counts too: `drain_run`
+    (`handshake_post.c`) adds it to the count `tls_read` keeps, so a run
+    of records that each finish one NewSessionTicket and start the next
+    ends at the cap as well.
 - **Mechanism.** `take_key_update` (`handshake_post.c`) checks
   `ch_tls.key_update_run` against the limit after its other refusals,
   and `handle_key_update` adds one to it, rekeys `rd` and sets
@@ -5409,6 +5413,9 @@ last `ROLE=server` stub, as the entry said it would.
     only data, a close or an error, so no write falls inside a run there.
     `inv55-key-update-run-reset-by-answer` lets this side's KeyUpdate
     end a run, and `bin/tcp_nonblocking_loop_test` catches it.
+    `inv55-post-handshake-run-uncounted` lets `drain_run` read records
+    of a split run without counting them, and
+    test/session_split_ticket_tests.h in `bin/unit` catches it.
 - **Violation.** A PR answers each request inside `ch_read`, lets an
   empty record, a ticket, a user_canceled alert or this side's own
   KeyUpdate end a run, checks the limit before the other refusals, makes
