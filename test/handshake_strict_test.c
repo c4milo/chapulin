@@ -174,6 +174,9 @@ static const uint8_t psk_exact[] = {0x00, 0x29, 0x00, 0x02, 0x00, 0x00};
 static const uint8_t psk_trail[] = {0x00, 0x29, 0x00, 0x03, 0x00, 0x00, 0x00};
 static const uint8_t cookie_exact[] = {0x00, 0x2c, 0x00, 0x04, 0x00, 0x02, 0xaa, 0xbb};
 static const uint8_t cookie_trail[] = {0x00, 0x2c, 0x00, 0x05, 0x00, 0x02, 0xaa, 0xbb, 0x00};
+// RFC 9846 §4.2.2's cookie<1..2^16-1>: one byte is the shortest cookie.
+static const uint8_t cookie_one[] = {0x00, 0x2c, 0x00, 0x03, 0x00, 0x01, 0xaa};
+static const uint8_t cookie_empty[] = {0x00, 0x2c, 0x00, 0x02, 0x00, 0x00};
 
 // Extension blobs for the EncryptedExtensions cases: record_size_limit
 // and supported_groups.
@@ -442,6 +445,8 @@ int main(void) {
     CHECK(server_hello_case2(psk_trail, sizeof psk_trail, 0, 1) == CH_EPROTO);
     CHECK(server_hello_case2(cookie_exact, sizeof cookie_exact, 1, 0) == CH_OK);
     CHECK(server_hello_case2(cookie_trail, sizeof cookie_trail, 1, 0) == CH_EPROTO);
+    CHECK(server_hello_case2(cookie_one, sizeof cookie_one, 1, 0) == CH_OK);
+    CHECK(server_hello_case2(cookie_empty, sizeof cookie_empty, 1, 0) == CH_EPROTO);
     // §4.2.4 lists no pre_shared_key for a HelloRetryRequest: the same
     // body a final ServerHello accepts (the psk_exact pair above) is
     // fatal from a retry, even with a PSK offered.

@@ -391,6 +391,16 @@ static void hspd_sh_draw_shapes(hspd_sh_plan *plan, int hrr) {
 #endif
 }
 
+// The cookie a retry row writes. Half of mut 8's rows write an empty
+// cookie that fills its extension, which §4.2.2's cookie<1..2^16-1>
+// refuses.
+static size_t hspd_cookie_len(size_t mut) {
+    if (mut == 8 && rng_below(2) == 0) {
+        return 0;
+    }
+    return 1 + rng_below(HSP_COOKIE_MAX);
+}
+
 static void diff_hs_server_hello(void) {
     for (int i = 0; i < 600; i++) {
         hspd_sh_plan plan = {0};
@@ -410,7 +420,7 @@ static void diff_hs_server_hello(void) {
         uint8_t share[HSPD_SHARE];
         rng_fill(share, sizeof share);
         uint8_t cookie[HSP_COOKIE_MAX];
-        size_t cookie_len = 1 + rng_below(HSP_COOKIE_MAX);
+        size_t cookie_len = hspd_cookie_len(mut);
         rng_fill(cookie, cookie_len);
 
         uint8_t body[HSPD_BODY_MAX];

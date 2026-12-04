@@ -4476,6 +4476,8 @@ last `ROLE=server` stub, as the entry said it would.
 - **Claim.** The client refuses: a Certificate after a ServerHello
   that selected the PSK, CertificateRequest, psk_ke without DHE, a
   cookieless HRR, a second HRR, dual auth configs, and an even RSA pin.
+  An HRR whose cookie is empty is a decode error, since RFC 9846 §4.2.2
+  bounds the cookie as `cookie<1..2^16-1>`.
   A raw or ca client also refuses, with handshake_failure, a ServerHello
   that does not select the PSK its hello offered. A TRUST=webpki client
   continues that ServerHello as a full handshake, and checks the chain,
@@ -4649,7 +4651,9 @@ last `ROLE=server` stub, as the entry said it would.
 - **Mechanism.** Fail-closed policy, each refusal an explicit branch
   with its alert.
 - **Check.** handshake_strict table cases per refusal; CBMC proves the
-  branches memory-safe. The ticket age rule has boundary rows at each
+  branches memory-safe. `inv14-retry-cookie-empty` requires
+  bin/handshake_strict_test to refuse an empty cookie, beside a
+  one-byte cookie that parses. The ticket age rule has boundary rows at each
   client entry: `bin/unit` for `ch_connect`,
   `bin/tcp_nonblocking_loop_test` for `ch_tcp_init`,
   `bin/webpki_resume_test` and `bin/webpki_resume_tcp_nonblocking` for

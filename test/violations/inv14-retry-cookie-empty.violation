@@ -1,0 +1,13 @@
+invariant: INV-14
+file: src/handshake_parser.c
+catches: handshake_strict_test
+reason: parse_cookie takes an empty cookie, which RFC 9846 section 4.2.2's
+  cookie<1..2^16-1> forbids. A two-group client then takes a retry that
+  names secp256r1 with that cookie, and its second ClientHello carries no
+  cookie at all. test/handshake_strict_test.c holds the boundary pair: a
+  one-byte cookie parses and an empty one is a decode error.
+
+--- old
+    if (info->cookie == NULL || info->cookie_len == 0 || info->cookie_len > HSP_COOKIE_MAX) {
+--- new
+    if (info->cookie == NULL || info->cookie_len > HSP_COOKIE_MAX) {

@@ -165,7 +165,8 @@ static int parse_cookie(rbuf *e, server_hello_info *info, int hrr) {
     }
     info->cookie_len = rb_u16(e);
     info->cookie = rb_bytes(e, info->cookie_len);
-    if (info->cookie == NULL || info->cookie_len > HSP_COOKIE_MAX) {
+    // RFC 9846 §4.2.2: cookie<1..2^16-1>, so an empty cookie is a decode error.
+    if (info->cookie == NULL || info->cookie_len == 0 || info->cookie_len > HSP_COOKIE_MAX) {
         return CH_EPROTO;
     }
     return CH_OK;
