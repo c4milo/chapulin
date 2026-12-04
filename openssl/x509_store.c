@@ -109,6 +109,24 @@ int X509_STORE_set_default_paths(X509_STORE *xs) {
     return store_changeable(xs) && trust_roots_add_defaults(&xs->roots);
 }
 
+// OpenSSL queues ERR_R_X509_LIB for an object that it does not add,
+// NULL among them.
+int X509_STORE_add_cert(X509_STORE *xs, CH_OPENSSL_API_CONST X509 *x) {
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "no certificate");
+        return 0;
+    }
+    return store_changeable(xs) && trust_roots_add_certificate(&xs->roots, x);
+}
+
+int X509_STORE_add_crl(X509_STORE *xs, X509_CRL *x) {
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "no revocation list");
+        return 0;
+    }
+    return store_changeable(xs) && trust_roots_add_crl(&xs->roots, x);
+}
+
 X509_LOOKUP_METHOD *X509_LOOKUP_file(void) {
     return &file_method;
 }

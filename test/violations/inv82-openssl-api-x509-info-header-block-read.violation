@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A bundle's certificate block with header lines is read, where OpenSSL
+  would decrypt it and the layer reads no block under a password.
+
+--- old
+    if (header_len != 0) {
+--- new
+    if (0) {

@@ -113,14 +113,23 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #include <layer_openssl/obj_mac.h>
 #undef OPENSSL_OBJECTS_H
 #include <layer_openssl/objects.h>
+// The layer's EVP_CIPHER_INFO reads under another name in this pass, as
+// its BUF_MEM does, and the asserts hold its members to OpenSSL's.
+#define evp_cipher_info_st layer_evp_cipher_info_st
 #undef OPENSSL_EVP_H
 #include <layer_openssl/evp.h>
+#undef evp_cipher_info_st
+_Static_assert(sizeof(struct layer_evp_cipher_info_st) == sizeof(EVP_CIPHER_INFO) &&
+                   offsetof(struct layer_evp_cipher_info_st, cipher) ==
+                       offsetof(EVP_CIPHER_INFO, cipher) &&
+                   offsetof(struct layer_evp_cipher_info_st, iv) == offsetof(EVP_CIPHER_INFO, iv),
+               "the layer's EVP_CIPHER_INFO has OpenSSL's members at OpenSSL's places");
 #undef OPENSSL_HMAC_H
 #include <layer_openssl/hmac.h>
 #undef OPENSSL_X509_VFY_H
 #include <layer_openssl/x509_vfy.h>
 // SKM_DEFINE_STACK_OF_INTERNAL defines inline functions for each stack
-// type, and the layer's headers define them a second time for the three
+// type, and the layer's headers define them a second time for the four
 // types they declare. Each reads under another name in this pass. The
 // sk_ macros that name them are compared as written, before any
 // expansion.
@@ -140,6 +149,14 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #define ossl_check_X509_NAME_compfunc_type layer_ossl_check_X509_NAME_compfunc_type
 #define ossl_check_X509_NAME_copyfunc_type layer_ossl_check_X509_NAME_copyfunc_type
 #define ossl_check_X509_NAME_freefunc_type layer_ossl_check_X509_NAME_freefunc_type
+#define sk_X509_INFO_freefunc_thunk layer_sk_X509_INFO_freefunc_thunk
+#define sk_X509_INFO_cmpfunc_thunk layer_sk_X509_INFO_cmpfunc_thunk
+#define ossl_check_X509_INFO_type layer_ossl_check_X509_INFO_type
+#define ossl_check_const_X509_INFO_sk_type layer_ossl_check_const_X509_INFO_sk_type
+#define ossl_check_X509_INFO_sk_type layer_ossl_check_X509_INFO_sk_type
+#define ossl_check_X509_INFO_compfunc_type layer_ossl_check_X509_INFO_compfunc_type
+#define ossl_check_X509_INFO_copyfunc_type layer_ossl_check_X509_INFO_copyfunc_type
+#define ossl_check_X509_INFO_freefunc_type layer_ossl_check_X509_INFO_freefunc_type
 #define sk_GENERAL_NAME_freefunc_thunk layer_sk_GENERAL_NAME_freefunc_thunk
 #define sk_GENERAL_NAME_cmpfunc_thunk layer_sk_GENERAL_NAME_cmpfunc_thunk
 #define ossl_check_GENERAL_NAME_type layer_ossl_check_GENERAL_NAME_type
@@ -152,8 +169,21 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #include <layer_openssl/stack.h>
 #undef OPENSSL_SAFESTACK_H
 #include <layer_openssl/safestack.h>
+// The layer's X509_INFO reads under another name in this pass, and the
+// asserts hold its members to OpenSSL's.
+#define X509_info_st layer_X509_info_st
 #undef OPENSSL_X509_H
 #include <layer_openssl/x509.h>
+#undef X509_info_st
+_Static_assert(sizeof(struct layer_X509_info_st) == sizeof(X509_INFO) &&
+                   offsetof(struct layer_X509_info_st, x509) == offsetof(X509_INFO, x509) &&
+                   offsetof(struct layer_X509_info_st, crl) == offsetof(X509_INFO, crl) &&
+                   offsetof(struct layer_X509_info_st, x_pkey) == offsetof(X509_INFO, x_pkey),
+               "the layer's X509_INFO has OpenSSL's first members at OpenSSL's places");
+_Static_assert(offsetof(struct layer_X509_info_st, enc_cipher) == offsetof(X509_INFO, enc_cipher) &&
+                   offsetof(struct layer_X509_info_st, enc_len) == offsetof(X509_INFO, enc_len) &&
+                   offsetof(struct layer_X509_info_st, enc_data) == offsetof(X509_INFO, enc_data),
+               "the layer's X509_INFO has OpenSSL's last members at OpenSSL's places");
 // The layer's three structs of a GENERAL_NAME read under other names in
 // this pass, and the asserts hold their members to OpenSSL's. The guard
 // the header defines keeps the layer's x509v3.h from reading it again.

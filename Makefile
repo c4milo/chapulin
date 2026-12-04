@@ -3248,7 +3248,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/dh_params.c openssl/error_queue.c openssl/group_list.c openssl/error_text.c openssl/evp_digest.c \
                     openssl/ex_data.c \
                     openssl/hmac.c openssl/host_system.c openssl/issuer_rules.c openssl/library.c openssl/memory.c \
-                    openssl/objects.c openssl/pem_text.c openssl/pem_x509.c openssl/stack.c \
+                    openssl/objects.c openssl/pem_text.c openssl/pem_write.c openssl/pem_x509.c \
+                    openssl/pem_x509_info.c openssl/stack.c openssl/x509_crl.c \
                     openssl/x509_alt_names.c openssl/x509_extensions.c \
                     openssl/x509_extension_text.c openssl/x509_name.c \
                     openssl/x509_issued.c openssl/x509_serial.c openssl/x509_signature.c openssl/x509_text.c \
@@ -3280,7 +3281,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_pem_tests.h \
                      test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \
-                     test/openssl_api_groups_tests.h \
+                     test/openssl_api_groups_tests.h test/openssl_api_info_tests.h \
                      test/openssl_api_names_tests.h test/openssl_api_peer_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \

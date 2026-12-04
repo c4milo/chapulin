@@ -39,12 +39,26 @@ typedef struct dh_st DH;
 
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;
+// A certificate revocation list (openssl/x509.h).
+typedef struct X509_crl_st X509_CRL;
+// One entry of what PEM_X509_INFO_read_bio gives, whose struct
+// openssl/x509.h shows. OpenSSL names the type there, with the struct.
+typedef struct X509_info_st X509_INFO;
+// A private key of an X509_INFO. The layer reads no key into one, so the
+// type stays opaque (openssl/x509.h).
+typedef struct private_key_st X509_PKEY;
 typedef struct x509_store_st X509_STORE;
 typedef struct x509_store_ctx_st X509_STORE_CTX;
 typedef struct x509_lookup_st X509_LOOKUP;
 typedef struct x509_lookup_method_st X509_LOOKUP_METHOD;
 
 typedef struct evp_md_st EVP_MD;
+// A cipher. The layer has no cipher: the name stays because an
+// EVP_CIPHER_INFO names it (openssl/evp.h).
+typedef struct evp_cipher_st EVP_CIPHER;
+// A cipher and its IV, whose struct openssl/evp.h shows. OpenSSL names
+// the type there, with the struct.
+typedef struct evp_cipher_info_st EVP_CIPHER_INFO;
 typedef struct evp_md_ctx_st EVP_MD_CTX;
 typedef struct hmac_ctx_st HMAC_CTX;
 // The layer has no engine (OPENSSL_NO_ENGINE). The name stays because

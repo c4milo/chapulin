@@ -3,7 +3,8 @@
 //
 // The layer has SHA-256, SHA-384 and SHA-512, which are chapulin's. It
 // has no cipher, no signature and no key type here: a program that names
-// one fails to compile.
+// one fails to compile. EVP_CIPHER_INFO names a cipher, which stays
+// opaque.
 #ifndef OPENSSL_EVP_H
 #define OPENSSL_EVP_H
 
@@ -18,6 +19,16 @@ extern "C" {
 
 // The most bytes a digest is long: SHA-512's.
 #define EVP_MAX_MD_SIZE 64
+// The most bytes a cipher's IV is long.
+#define EVP_MAX_IV_LENGTH 16
+
+// The cipher and the IV that an encrypted PEM block's header names, as
+// an X509_INFO holds them (openssl/x509.h). The layer reads no block
+// under a password, so each one that it writes is zero.
+struct evp_cipher_info_st {
+    const EVP_CIPHER *cipher;
+    unsigned char iv[EVP_MAX_IV_LENGTH];
+};
 
 // The digests a program names. Each call returns a constant object, never
 // NULL. chapulin has no MD5, SHA-1 or SHA-224. The layer declares those

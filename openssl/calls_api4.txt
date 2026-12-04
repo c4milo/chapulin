@@ -149,6 +149,7 @@ OPENSSL_version_minor
 OPENSSL_version_patch
 OpenSSL_version
 OpenSSL_version_num
+PEM_X509_INFO_read_bio
 PEM_read_DHparams
 PEM_read_bio_DHparams
 PEM_read_bio_X509
@@ -291,8 +292,10 @@ TLS_client_method
 TLS_method
 TLS_server_method
 X509V3_EXT_print
+X509_CRL_free
 X509_EXTENSION_get_critical
 X509_EXTENSION_get_object
+X509_INFO_free
 X509_LOOKUP_file
 X509_NAME_ENTRY_get_data
 X509_NAME_ENTRY_get_object
@@ -308,6 +311,8 @@ X509_STORE_CTX_get_error_depth
 X509_STORE_CTX_get_ex_data
 X509_STORE_CTX_set_error
 X509_STORE_CTX_set_ex_data
+X509_STORE_add_cert
+X509_STORE_add_crl
 X509_STORE_add_lookup
 X509_STORE_free
 X509_STORE_get_ex_data

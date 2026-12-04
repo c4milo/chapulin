@@ -34,6 +34,7 @@ typedef struct {
     int (*next)(void *source); // the next byte, or -1 at the end
     void *source;
     size_t taken; // the bytes this read took
+    int ended;    // 1 once pem_text_next found the text's end before a begin line
 } pem_text;
 
 // A block that a read takes: its label, and its base64 decoded.
@@ -69,5 +70,14 @@ void pem_text_from_file(pem_text *text, FILE *file);
 //  - ERR_R_MALLOC_FAILURE where an allocation fails.
 int pem_text_read(pem_text *text, int (*wanted)(const char *label), const char *expecting,
                   pem_block *block);
+
+// Reads the next block of any label, as OpenSSL's PEM_read_bio does, and
+// writes it to *block and the length of its header's text to
+// *header_len: 0 for a block with no header line. Returns 1. Returns 0,
+// with nothing queued and nothing to free, where the text ends before a
+// begin line: the end that OpenSSL's PEM_X509_INFO_read_bio takes. Returns
+// -1, with an error queued as pem_text_read queues it and nothing to
+// free, for a block that does not read.
+int pem_text_next(pem_text *text, pem_block *block, size_t *header_len);
 
 #endif

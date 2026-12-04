@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_add_crl adds a list to a store that a session started on,
+  whose lists the session points into.
+
+--- old
+    return store_changeable(xs) && trust_roots_add_crl(&xs->roots, x);
+--- new
+    return trust_roots_add_crl(&xs->roots, x);

@@ -13,7 +13,8 @@
 # `extensions` the nine ext_ files alone, with `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
 # with `pem` the two pem_ files alone, with `decode` the six decode_
-# files alone, and with `issued` the twenty-three issued_ files alone.
+# files alone, with `issued` the twenty-three issued_ files alone, and
+# with `info` the six info_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -222,6 +223,22 @@
 #     issued_no_usage_root.pem a P-256 root with no keyUsage
 #     issued_bad_alt_name_root.pem a P-256 root whose subjectAltName does
 #                   not decode, which OpenSSL marks invalid
+#   info_*.pem      the texts of test/openssl_api_info_tests.h, whose
+#                   table names what PEM_X509_INFO_read_bio gives for each:
+#     info_bundle.pem a line of text, root.pem, crl_list.pem, chain.pem,
+#                   dh_params.pem and revocation_list.pem: two entries of a
+#                   certificate and a list each
+#     info_lists.pem crl_list.pem, revocation_list.pem, then crl_root.pem
+#                   under the label X509 CERTIFICATE: two entries
+#     info_unapplied_list.pem a v2 list with a critical extension of the
+#                   type 1.2.3.4.5, which OpenSSL reads and chapulin's
+#                   server does not apply
+#     info_skipped.pem a line of text, dh_params.pem, and a block of another
+#                   label with header lines: no entry
+#     info_header_root.pem root.pem with a header line, which OpenSSL reads
+#                   as no encryption header and refuses
+#     info_label_swap.pem root.pem's bytes under the label X509 CRL, which
+#                   no decoder reads as a list
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -784,6 +801,42 @@ print("-----END CERTIFICATE-----")' > decode_chain.pem
         leaf.csr leaf.cnf
 }
 
+# The texts test/openssl_api_info_tests.h reads. make_info reads root.pem,
+# chain.pem, crl_root.pem, crl_list.pem, revocation_list.pem and
+# dh_params.pem, so the full run calls it after they are written.
+make_info() {
+    { echo "Two certificates and two lists, with DH parameters between them"
+      cat root.pem crl_list.pem chain.pem dh_params.pem revocation_list.pem; } > info_bundle.pem
+    { cat crl_list.pem revocation_list.pem
+      sed 's/ CERTIFICATE-----$/ X509 CERTIFICATE-----/' crl_root.pem; } > info_lists.pem
+    make_root info_root "OpenSSL API info root"
+    : > index.txt
+    echo 1000 > crlnumber
+    printf '%s\n' "[ca]" "default_ca=layer" "[layer]" "database=index.txt" "crlnumber=crlnumber" \
+        "default_md=sha256" "default_crl_days=$DAYS" "crl_extensions=crl_ext" "[crl_ext]" \
+        "1.2.3.4.5=critical,DER:05:00" > info.cnf
+    "$OPENSSL" ca -gencrl -config info.cnf -cert info_root.pem -keyfile info_root.key \
+        -out info_unapplied_list.pem
+    { echo "DH parameters, then a block of another label with header lines"
+      cat dh_params.pem
+      echo "-----BEGIN LAYER NOTE-----"
+      echo "Comment: a header line of a label no read takes"
+      echo
+      sed -n '2,3p' root.pem
+      echo "-----END LAYER NOTE-----"; } > info_skipped.pem
+    { sed -n '1p' root.pem
+      echo "Comment: a header line"
+      echo
+      sed '1d' root.pem; } > info_header_root.pem
+    sed 's/ CERTIFICATE-----$/ X509 CRL-----/' root.pem > info_label_swap.pem
+    rm -f info_root.key info_root.pem index.txt index.txt.attr index.txt.old crlnumber \
+        crlnumber.old info.cnf
+}
+
+if [ "${1:-}" = info ]; then
+    make_info
+    exit 0
+fi
 if [ "${1:-}" = issued ]; then
     make_issued
     exit 0
@@ -860,5 +913,6 @@ make_renewed
 make_store
 make_decode
 make_issued
+make_info
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

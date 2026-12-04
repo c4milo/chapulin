@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_store.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_add_cert reads a NULL certificate, where OpenSSL refuses it.
+
+--- old
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "no certificate");
+        return 0;
+--- new
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "no certificate");

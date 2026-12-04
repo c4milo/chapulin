@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A bundle's PRIVATE KEY block is dropped, so a read that OpenSSL would
+  decrypt under the password callback gives entries with no key.
+
+--- old
+    if (strstr(label, KEY_LABEL_PART) != NULL) {
+--- new
+    if (0) {

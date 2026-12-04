@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A bundle's TRUSTED CERTIFICATE block is dropped, so the read loses its
+  certificate and its trust settings and still succeeds.
+
+--- old
+    if (strcmp(label, PEM_STRING_X509_TRUSTED) == 0) {
+--- new
+    if (0) {

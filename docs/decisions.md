@@ -22763,3 +22763,53 @@ does nothing more.
     - A length of 768 bytes. mips gcc 12.4 writes 892 bytes at `-O2`.
     - Keep the device arm as a reference that wipes nothing. A device object runs that arm, and
       under `SUITE=aesgcm` and `PROFILE=cnsa2` it hashes secrets.
+
+271. **The OpenSSL API reads roots and lists from memory through chapulin's PEM calls.** curl's
+     `CURLOPT_CAINFO_BLOB` gives a bundle of roots in memory. curl reads it with
+     `PEM_X509_INFO_read_bio` and adds each entry with `X509_STORE_add_cert` and
+     `X509_STORE_add_crl` (https://github.com/c4milo/chapulin/issues/225). The layer of entry
+     256 had a store that loads files alone. These calls add no call to the core.
+
+    - **The read.** `openssl/pem_x509_info.c` reads each block with `pem_text.c`, by the line
+      rules of OpenSSL's `PEM_read_bio_ex`. It fills entries as `PEM_X509_INFO_read_bio_ex`
+      of OpenSSL 3.6.5 and 4.0.3 fills them: a field that the entry holds already starts the
+      next entry. A certificate is read with `x509_from_der`, as a peer's is.
+    - **An `X509_CRL` holds a list that chapulin's server applies.** The new type holds the
+      list's DER. It is made only after `ch_crls_from_pem` takes the list. So the layer holds
+      no list that a store would refuse later, and the read refuses the text where OpenSSL
+      reads it.
+    - **The add calls give the store a PEM block.** Each call writes the object's DER as one
+      PEM block, with `ch_base64_encode`, and gives it to the store's file path:
+      `ch_anchors_from_pem` for a root and `ch_crls_from_pem` for a list. A root or a list
+      from memory then meets the rules of one from a file, the test of a self-signed root
+      among them (entry 263).
+    - **The blocks the read refuses.** A block whose label holds `PRIVATE KEY`, which OpenSSL
+      decrypts under the password callback. A `TRUSTED CERTIFICATE` block, whose trust
+      settings the layer cannot keep. A block with header lines. Each fails the read with
+      `ERR_R_UNSUPPORTED`, as INV-82 asks.
+    - **A read that fails keeps the program's stack.** OpenSSL frees the entries that the
+      program's stack held, and leaves them in it. The layer frees and takes out only the
+      entries that it added. A program that reads the stack after a failure reads no freed
+      entry.
+    - **`X509_PKEY` stays opaque.** The layer reads no key into an entry, so an entry's
+      `x_pkey` is NULL. `X509_INFO` keeps OpenSSL's layout, which `test/openssl_api_agreement.c`
+      holds at both lines.
+    - **The checks.** `test/openssl_api_info_tests.h` reads 23 texts. OpenSSL 3.6.5 and 4.0.3
+      read 11 of them to the same entries, and refuse 7, two with another last error. The layer
+      refuses the other 5, which OpenSSL reads, for the causes above.
+      `test/openssl-api-fixtures.sh info` writes six texts, among them a list that OpenSSL
+      reads and chapulin's server does not apply. A client connects under roots from memory,
+      and a server checks a client's chain against lists from memory.
+
+    Rejected:
+
+    - **A store that takes DER.** chapulin's calls take PEM text, and a call of the core that
+      takes DER would be a new call. The PEM block costs one copy of each root, once, when the
+      program loads it.
+    - **Offsets into the program's text.** The store would keep pointers into memory that
+      curl frees after the load.
+    - **A check for a list that the store holds.** OpenSSL adds a list once. The layer adds a
+      second copy. chapulin's server reads each list that applies to a certificate, and the
+      copy lists the same serial numbers, so it changes no verdict.
+    - **OpenSSL's answer on a failure.** A program that kept its stack would free each entry a
+      second time.

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A block that does not read ends a bundle's text as its end would, so
+  the read gives the entries before it and drops the error.
+
+--- old
+    return text->ended ? 0 : -1;
+--- new
+    return 0;

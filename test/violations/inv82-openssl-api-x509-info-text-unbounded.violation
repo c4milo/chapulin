@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_text.c
+catches: test/openssl-api-check.sh
+reason: A bundle's text that fills PEM_TEXT_LEN_MAX reads as one that ended,
+  so the read gives its entries without seeing the text's end.
+
+--- old
+    if (expecting == NULL && text->taken < PEM_TEXT_LEN_MAX) {
+--- new
+    if (expecting == NULL) {

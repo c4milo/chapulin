@@ -99,14 +99,14 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 330 and 337 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 335 and 342 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
 | --- | --- |
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
 | Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
-| The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file` |
+| The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file`, `X509_STORE_add_cert`, `X509_STORE_add_crl` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
@@ -119,6 +119,7 @@ header states its calls' contracts. By group:
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | A certificate from PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX` |
+| Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
 | Issuers | `X509_check_issued` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
@@ -175,7 +176,7 @@ an error that names the setting.
 | An ML-DSA-87 identity on a client | Presents it to a server that asks | `SSL_connect` fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin's client presents an ECDSA P-256 or an RSA-PSS certificate. |
 | `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK`, `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and `X509_V_FLAG_TRUSTED_FIRST` | Makes that flag's checks | Returns 0, and each connection that reads the store then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
 | `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
-| A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. |
+| A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. The same text in memory loads through `PEM_X509_INFO_read_bio` and the two add calls ("Roots from memory" below). |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
 | The message callback, `SSL_CTX_set_msg_callback` | Hears each record's header and each handshake message | Is kept and never called. chapulin hands the layer no record and no message. |
 | The key log callback, `SSL_CTX_set_keylog_callback` | Hears each secret, which curl and libpq write to the file that `SSLKEYLOGFILE` or `sslkeylogfile` names | Is kept and never called, so the file gets no line. chapulin gives its caller no secret outside a `KEYLOG=on` object (decision 44), and the layer's object is not one. The call returns no value, so it cannot fail. |
@@ -206,6 +207,10 @@ an error that names the setting.
 | A PEM block with header lines, such as a key's under a password | Decrypts it with the password callback | Refuses it with `ERR_R_UNSUPPORTED`. The layer reads no block under a password ("PEM text" below). |
 | White space inside a line of base64 | Skips it | Refuses the block with `PEM_R_BAD_BASE64_DECODE`. chapulin's `ch_base64_decode` takes no white space. |
 | `PEM_read_bio_X509_AUX` of a `TRUSTED CERTIFICATE` block | Reads the certificate and its trust settings | Refuses it with `ERR_R_UNSUPPORTED`. The layer keeps no trust settings. |
+| `PEM_X509_INFO_read_bio` of a `TRUSTED CERTIFICATE` block | Reads the certificate and its trust settings into an entry | Refuses the text with `ERR_R_UNSUPPORTED`. The layer keeps no trust settings. |
+| `PEM_X509_INFO_read_bio` of a block whose label holds `PRIVATE KEY` | Reads the key into an entry, and decrypts it under a password | Refuses the text with `ERR_R_UNSUPPORTED`. The layer reads no key from a bundle ("Roots from memory" below). |
+| `PEM_X509_INFO_read_bio` of a revocation list that chapulin's server does not apply | Reads it into an entry | Refuses the text with `ERR_R_ASN1_LIB`. The layer holds no list that a store cannot check a chain against. |
+| A `PEM_X509_INFO_read_bio` into a program's stack that fails | Frees the entries the stack held, and leaves them in it | Frees the entries it added and takes them out. The stack holds what it held. |
 | `PEM_read_bio_DHparams` and `PEM_read_DHparams` | Read a `DH PARAMETERS` or an `X9.42 DH PARAMETERS` block, and decode its numbers | Read a `DH PARAMETERS` block alone and keep nothing of it ("DH parameters" below) |
 | `DH_check` | Tests the parameters | Returns 0: the layer calls no parameters good |
 | `SSL_CTX_set1_groups_list` on a server | Since 3.5, the list's order is the server's preference, and `*`, `-`, `/` and `DEFAULT` mark key shares, removals, tuples and the default list | The list makes the server's set smaller and orders nothing ("Groups" below). The marks are refused. |
@@ -262,9 +267,9 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 125 | 118 |
+| curl 8.23.0, the TLS backend | 243 | 129 | 114 |
 | curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 86 | 42 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 91 | 37 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 19 | 52 |
 
@@ -720,7 +725,8 @@ X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
 - **Loading.** `X509_STORE_load_locations` and `SSL_CTX_load_verify_locations` take a file
   of `X509 CRL` blocks, or a directory of such files, through `ch_crls_from_pem`. A file
   that holds certificates and CRLs in one is refused: chapulin reads a file of one kind of
-  block. Put the roots and the lists in two files. `X509_load_crl_file` reads a file of
+  block. Put the roots and the lists in two files, or read the text into memory and add each
+  entry ("Roots from memory" below). `X509_load_crl_file` reads a file of
   lists through the store's file lookup, as curl reads `CURLOPT_CRLFILE`. A store that a
   session started on takes no more lists, as it takes no more roots ("The store" above).
 - **The scope.** `X509_V_FLAG_CRL_CHECK` checks the client's leaf, and
@@ -891,7 +897,8 @@ takes (decision 261).
 ## PEM text
 
 The PEM reads, of DH parameters and of a certificate, read one block a call from a BIO or from a
-file the program opened (RFC 7468). `openssl/pem_text.c` reads the text by the line rules of
+file the program opened (RFC 7468). `PEM_X509_INFO_read_bio` reads every block of a BIO ("Roots
+from memory" below). `openssl/pem_text.c` reads the text by the line rules of
 OpenSSL 3's `PEM_read_bio_ex`, so the layer takes no text that OpenSSL refuses.
 
 - **The block a read takes.** A read takes text up to the end line of the first block whose
@@ -910,6 +917,56 @@ OpenSSL 3's `PEM_read_bio_ex`, so the layer takes no text that OpenSSL refuses.
   trust settings. chapulin's readers then read the block's bytes as one certificate, as they read
   a peer's ("The peer's certificate" above). Where `x` is not NULL, the call frees `*x` and
   writes the new object there.
+
+## Roots from memory
+
+curl's `CURLOPT_CAINFO_BLOB` gives a bundle of roots in memory, which may hold revocation lists
+too. curl reads it with `PEM_X509_INFO_read_bio`, and adds each entry's certificate and list to
+its store (decision 271).
+
+```c
+BIO *text = BIO_new_mem_buf(bundle, (int)bundle_len);
+STACK_OF(X509_INFO) *entries = PEM_X509_INFO_read_bio(text, NULL, NULL, NULL);
+for (int i = 0; i < sk_X509_INFO_num(entries); i++) {
+    X509_INFO *entry = sk_X509_INFO_value(entries, i);
+    if (entry->x509 != NULL) X509_STORE_add_cert(store, entry->x509);
+    if (entry->crl != NULL) X509_STORE_add_crl(store, entry->crl);
+}
+sk_X509_INFO_pop_free(entries, X509_INFO_free);
+```
+
+- **The read.** `PEM_X509_INFO_read_bio` reads every block to the end of the text, by the
+  rules of "PEM text" above. A `CERTIFICATE` or `X509 CERTIFICATE` block gives an entry's
+  certificate, and an `X509 CRL` block its list. A block of a field that the entry holds
+  already starts the next entry, as in OpenSSL. A block of another label is decoded and
+  dropped. A text with no such block gives a stack with no entry.
+- **The blocks it refuses.** A block whose label holds `PRIVATE KEY`: the layer reads no key
+  from a bundle, and OpenSSL would decrypt it under the password callback. A `TRUSTED
+  CERTIFICATE` block: the layer keeps no trust settings. A block with header lines, as "PEM
+  text" above states. Each refusal fails the whole read, with `ERR_R_UNSUPPORTED`.
+- **What an entry holds.** A certificate is one that chapulin's readers take, as a peer's is
+  ("The peer's certificate" above). A list is one that chapulin's server applies: a complete
+  CRL of one CA, with a nextUpdate and no critical extension ("Certificate revocation lists"
+  above). `ch_crls_from_pem` reads it when the entry is made, so a list that chapulin refuses
+  fails the read with `ERR_R_ASN1_LIB`. OpenSSL reads such a list, and its client applies
+  none of them either.
+- **A read that fails.** The read returns NULL, and frees the entries it added. With a stack
+  of the program's, it takes those entries out, and the stack holds what it held. OpenSSL
+  also frees the entries that the stack held, and leaves them in it. A block with no base64
+  fails the read with `PEM_R_BAD_BASE64_DECODE` queued, where OpenSSL queues no error.
+- **The add calls.** `X509_STORE_add_cert` and `X509_STORE_add_crl` write the entry's DER as a
+  PEM block, and give it to the store as a file's block is given. So a root or a list added
+  from memory is held to the same rules as one loaded from a file ("The store" above). A
+  certificate that the store holds adds no root, and the call returns 1, as in OpenSSL. A list
+  that the store holds adds a second copy, which changes no verdict. A store that a session
+  started on takes no more, and NULL is refused. Each refusal returns 0 with an error queued.
+- **A bundle of roots and lists.** A file that holds both kinds of block is refused by the
+  store's loads. The same text in memory loads through these calls, because each call adds
+  one block.
+
+The checks: `test/openssl_api_info_tests.h` reads 23 texts into entries, adds them to a store,
+and runs a client against roots from memory and a server against lists from memory.
+`test/openssl-api-fixtures.sh info` writes the texts.
 
 ## DH parameters
 

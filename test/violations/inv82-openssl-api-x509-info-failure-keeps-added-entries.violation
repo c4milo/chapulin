@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A read that fails into the program's stack leaves the entries it added
+  there, so the stack holds entries of a text that the read refused.
+
+--- old
+    drop_entries(read.stack, held);
+--- new
+    (void)held;

@@ -5624,6 +5624,9 @@ last `ROLE=server` stub, as the entry said it would.
     `TRUSTED CERTIFICATE` block in `PEM_read_bio_X509_AUX`, whose trust
     settings the layer cannot keep, and a file BIO in a mode that
     writes;
+  - a bundle read from memory that holds a `PRIVATE KEY` block, a
+    `TRUSTED CERTIFICATE` block, or a revocation list that chapulin's
+    server does not apply (docs/decisions.md 271);
   - a verification flag beside `X509_V_FLAG_CRL_CHECK`,
     `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and
     `X509_V_FLAG_TRUSTED_FIRST`, `X509_V_FLAG_CRL_CHECK` on a client,
@@ -5714,7 +5717,12 @@ last `ROLE=server` stub, as the entry said it would.
   `ssl_shutdown.c` read the phase and the shutdown bits before they
   call chapulin. `openssl/pem_text.c` reads PEM text by OpenSSL 3's
   line rules and hands each block's base64 to chapulin's
-  `ch_base64_decode`. `openssl/dh_params.c` hands a block's DER to
+  `ch_base64_decode`. `openssl/pem_x509_info.c` sorts a bundle's blocks
+  by label, and `x509_crl_from_der` in `openssl/x509_crl.c` makes a list
+  only after `ch_crls_from_pem` takes it. `trust_roots_add_certificate`
+  and `trust_roots_add_crl` in `openssl/trust_roots.c` write the object
+  as a PEM block and give it to the path a file's block takes.
+  `openssl/dh_params.c` hands a block's DER to
   chapulin's `ch_x509_sequence_open`, and
   `openssl/include/openssl/macros.h` derives the level from
   `OPENSSL_API_COMPAT`. `openssl/group_list.c` reads a group list,
@@ -5743,7 +5751,8 @@ last `ROLE=server` stub, as the entry said it would.
   texts OpenSSL prints, `test/openssl_api_dh_tests.h` those of DH
   parameters, over blocks that OpenSSL wrote,
   `test/openssl_api_pem_tests.h` those of PEM text, the file BIO and a
-  certificate read from PEM text,
+  certificate read from PEM text, `test/openssl_api_info_tests.h` those
+  of roots and lists read from memory,
   `test/openssl_api_groups_tests.h` those of a group list,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
   `test/openssl_api_extension_tests.h` those of a certificate's
@@ -5779,7 +5788,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 232 files
+  program's bytes. Each of the 246 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5815,9 +5824,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-client-waits-for-roots-again`,
   `inv82-openssl-api-store-lookup-null-taken`,
   `inv82-openssl-api-pem-header-block-taken`,
-  `inv82-openssl-api-store-takes-a-root-that-does-not-decode` and
+  `inv82-openssl-api-store-takes-a-root-that-does-not-decode`,
+  `inv82-openssl-api-x509-info-key-block-read`,
+  `inv82-openssl-api-crl-unapplied-list-taken`,
+  `inv82-openssl-api-store-add-cert-after-session` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 229.
+  `test/openssl-api-check.sh` catches 243.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

@@ -131,7 +131,9 @@ static int text_ended(const pem_text *text, int reason, const char *detail) {
 }
 
 // Reads pieces up to a begin line, and writes its label. Every other
-// line is read and dropped, as OpenSSL drops it.
+// line is read and dropped, as OpenSSL drops it. With expecting NULL, the
+// call of pem_text_next, the end of the text sets text->ended and queues
+// nothing.
 static int find_begin(pem_text *text, char label[PEM_LABEL_LEN_MAX + 1], const char *expecting) {
     piece p;
     for (size_t pieces = 0; pieces < PEM_TEXT_LEN_MAX && read_piece(text, &p) > 0; pieces++) {
@@ -141,6 +143,10 @@ static int find_begin(pem_text *text, char label[PEM_LABEL_LEN_MAX + 1], const c
         if (begin_label(&p, label)) {
             return 1;
         }
+    }
+    if (expecting == NULL && text->taken < PEM_TEXT_LEN_MAX) {
+        text->ended = 1;
+        return 0;
     }
     return text_ended(text, PEM_R_NO_START_LINE, expecting);
 }
@@ -318,4 +324,12 @@ int pem_text_read(pem_text *text, int (*wanted)(const char *label), const char *
         }
     }
     return text_ended(text, PEM_R_NO_START_LINE, expecting);
+}
+
+int pem_text_next(pem_text *text, pem_block *block, size_t *header_len) {
+    text->ended = 0;
+    if (read_block(text, NULL, block, header_len)) {
+        return 1;
+    }
+    return text->ended ? 0 : -1;
 }

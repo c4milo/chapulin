@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A bundle's X509 CERTIFICATE block is dropped, where OpenSSL reads it
+  into an entry.
+
+--- old
+    if (strcmp(label, PEM_STRING_X509) == 0 || strcmp(label, PEM_STRING_X509_OLD) == 0) {
+--- new
+    if (strcmp(label, PEM_STRING_X509) == 0) {

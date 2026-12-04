@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/stack.c
+catches: test/openssl-api-check.sh
+reason: stack_trim keeps the count, so a read that fails into the program's
+  stack leaves freed entries in it.
+
+--- old
+        st->count = count;
+--- new
+        (void)count;

@@ -7,11 +7,14 @@
 #include <sys/stat.h>
 
 #include <openssl/crypto.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 
 #include "error_queue.h"
 #include "host_system.h"
+#include "pem_write.h"
 #include "self_signed.h"
+#include "x509_crl.h"
 #include "x509_object.h"
 
 // The longest path of a file in a directory of roots, in bytes.
@@ -206,6 +209,34 @@ int trust_roots_add_crl_file(trust_roots *roots, const char *path) {
     OPENSSL_free(pem);
     if (!added) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB, "the file is not a PEM file of revocation lists");
+    }
+    return added;
+}
+
+int trust_roots_add_certificate(trust_roots *roots, const X509 *x) {
+    size_t pem_len = 0;
+    uint8_t *pem = pem_write_block(PEM_STRING_X509, x->der, x->der_len, &pem_len);
+    if (pem == NULL) {
+        return 0;
+    }
+    int added = add_pem(roots, pem, pem_len);
+    OPENSSL_free(pem);
+    if (!added) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "chapulin does not take the certificate as a root");
+    }
+    return added;
+}
+
+int trust_roots_add_crl(trust_roots *roots, const X509_CRL *crl) {
+    size_t pem_len = 0;
+    uint8_t *pem = pem_write_block(PEM_STRING_X509_CRL, crl->der, crl->der_len, &pem_len);
+    if (pem == NULL) {
+        return 0;
+    }
+    int added = add_crl_pem(roots, pem, pem_len);
+    OPENSSL_free(pem);
+    if (!added) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_X509_LIB, "chapulin does not take the revocation list");
     }
     return added;
 }

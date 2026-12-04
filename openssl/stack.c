@@ -7,6 +7,7 @@
 #include <openssl/stack.h>
 
 #include "error_queue.h"
+#include "stack_trim.h"
 
 // The items a new stack has room for, which doubles when it is full.
 #define STACK_ROOM_FIRST 4
@@ -104,4 +105,10 @@ void OPENSSL_sk_pop_free(OPENSSL_STACK *st, OPENSSL_sk_freefunc func) {
         }
     }
     OPENSSL_sk_free(st);
+}
+
+void stack_trim(OPENSSL_STACK *st, int count) {
+    if (count >= 0 && count <= st->count) {
+        st->count = count;
+    }
 }

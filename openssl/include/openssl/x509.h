@@ -147,6 +147,41 @@ SKM_DEFINE_STACK_OF_INTERNAL(X509_NAME, X509_NAME, X509_NAME)
 // clang-format on
 void X509_NAME_free(X509_NAME *a);
 
+// A certificate revocation list, which PEM_X509_INFO_read_bio gives
+// (openssl/pem.h) and X509_STORE_add_crl takes (openssl/x509_vfy.h). It
+// holds the DER of one list that chapulin's server applies
+// (docs/decisions.md 262). X509_CRL_free frees one, and takes NULL.
+void X509_CRL_free(X509_CRL *a);
+
+// One entry of what PEM_X509_INFO_read_bio gives: a certificate, a
+// revocation list, or one of each. The layer reads no key, so x_pkey and
+// enc_data stay NULL, enc_len stays 0 and enc_cipher stays zero.
+// X509_INFO_free frees an entry with its certificate, its list and
+// enc_data, and takes NULL. sk_X509_INFO_pop_free frees a stack of
+// entries with each entry.
+struct X509_info_st {
+    X509 *x509;
+    X509_CRL *crl;
+    X509_PKEY *x_pkey;
+    EVP_CIPHER_INFO enc_cipher;
+    int enc_len;
+    char *enc_data;
+};
+void X509_INFO_free(X509_INFO *a);
+// clang-format off
+SKM_DEFINE_STACK_OF_INTERNAL(X509_INFO, X509_INFO, X509_INFO)
+#define sk_X509_INFO_num(sk) OPENSSL_sk_num(ossl_check_const_X509_INFO_sk_type(sk))
+#define sk_X509_INFO_value(sk, idx) ((X509_INFO *)OPENSSL_sk_value(ossl_check_const_X509_INFO_sk_type(sk), (idx)))
+#if CH_OPENSSL_API >= 4
+#define sk_X509_INFO_new_null() ((STACK_OF(X509_INFO) *)OPENSSL_sk_set_thunks(OPENSSL_sk_new_null(), sk_X509_INFO_freefunc_thunk))
+#else
+#define sk_X509_INFO_new_null() ((STACK_OF(X509_INFO) *)OPENSSL_sk_new_null())
+#endif
+#define sk_X509_INFO_push(sk, ptr) OPENSSL_sk_push(ossl_check_X509_INFO_sk_type(sk), ossl_check_X509_INFO_type(ptr))
+#define sk_X509_INFO_free(sk) OPENSSL_sk_free(ossl_check_X509_INFO_sk_type(sk))
+#define sk_X509_INFO_pop_free(sk, freefunc) OPENSSL_sk_pop_free(ossl_check_X509_INFO_sk_type(sk), ossl_check_X509_INFO_freefunc_type(freefunc))
+// clang-format on
+
 // The certificate's signature algorithm.
 //  - X509_get_signature_nid returns its number, or NID_undef for one
 //    the layer has no number for.

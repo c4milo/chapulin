@@ -8,6 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <openssl/types.h>
+
 #include "chapulin_object.h"
 
 // The DER of the certificates of one file, which the anchors point into.
@@ -54,6 +56,14 @@ int trust_roots_add_file(trust_roots *roots, const char *path);
 // an error queued and roots unchanged, when it added none.
 int trust_roots_add_crl_file(trust_roots *roots, const char *path);
 int trust_roots_add_directory(trust_roots *roots, const char *path);
+// Each adds one object that a program holds, as _file adds a file that
+// holds it alone: the layer writes its DER as one PEM block, which
+// chapulin then decodes. Each returns 1. A certificate that roots holds
+// already adds no anchor, and a list adds a second copy, which changes no
+// verdict. Each returns 0, with an error queued and roots unchanged, when
+// chapulin refuses the object or memory runs out.
+int trust_roots_add_certificate(trust_roots *roots, const X509 *x);
+int trust_roots_add_crl(trust_roots *roots, const X509_CRL *crl);
 int trust_roots_add_defaults(trust_roots *roots);
 
 void trust_roots_free(trust_roots *roots);

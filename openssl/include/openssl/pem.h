@@ -1,5 +1,6 @@
-// The PEM reads (RFC 7468): DH parameters and certificates, in a BIO or
-// in a file a program opened.
+// The PEM reads (RFC 7468): DH parameters, certificates and a bundle of
+// certificates and revocation lists, in a BIO or in a file a program
+// opened.
 //
 // Each read takes text up to the end of the first block whose label it
 // reads, by the line rules of OpenSSL 3's PEM_read_bio_ex. It reads each
@@ -34,6 +35,7 @@ extern "C" {
 #define PEM_STRING_X509_OLD "X509 CERTIFICATE"
 #define PEM_STRING_X509 "CERTIFICATE"
 #define PEM_STRING_X509_TRUSTED "TRUSTED CERTIFICATE"
+#define PEM_STRING_X509_CRL "X509 CRL"
 #define PEM_STRING_DHPARAMS "DH PARAMETERS"
 
 // A certificate: a block of the label PEM_STRING_X509 or
@@ -43,6 +45,28 @@ extern "C" {
 // settings.
 X509 *PEM_read_bio_X509(BIO *out, X509 **x, pem_password_cb *cb, void *u);
 X509 *PEM_read_bio_X509_AUX(BIO *out, X509 **x, pem_password_cb *cb, void *u);
+
+// The certificates and the revocation lists of a text, such as a bundle
+// of roots in memory (docs/openssl.md, "Roots from memory"). The read
+// takes every block up to the end of the text, by the rules above, and
+// fills entries as OpenSSL's PEM_X509_INFO_read_bio does:
+//  - A block of the label PEM_STRING_X509 or PEM_STRING_X509_OLD gives
+//    an entry's certificate (openssl/x509.h), and a block of the label
+//    PEM_STRING_X509_CRL its list. A block of a field that the entry
+//    holds already starts the next entry.
+//  - A block of another label is decoded and dropped.
+// The read refuses three kinds of block that OpenSSL takes: a block whose
+// label holds "PRIVATE KEY", because the layer reads no key here; a block
+// of the label PEM_STRING_X509_TRUSTED, because it keeps no trust
+// settings; and a list that chapulin's server does not apply. It appends
+// the entries to sk, or to a new stack where sk is NULL, and returns
+// that stack, which holds no new entry for a text with no such block.
+// It returns NULL with an error queued where a block does not read or
+// the read refuses one. The entries it added are then freed and out of
+// sk, and sk holds what it held. OpenSSL then also frees the entries
+// that sk held, and leaves them in sk.
+STACK_OF(X509_INFO) *
+    PEM_X509_INFO_read_bio(BIO *bp, STACK_OF(X509_INFO) * sk, pem_password_cb *cb, void *u);
 
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 // DH parameters: a block of the label PEM_STRING_DHPARAMS, whose bytes

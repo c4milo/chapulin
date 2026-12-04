@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_crl.c
+catches: test/openssl-api-check.sh
+reason: An X509_CRL holds a list that chapulin's server refuses, so the read
+  gives an entry whose list no store applies.
+
+--- old
+    if (taken <= 0) {
+--- new
+    if (taken < 0) {

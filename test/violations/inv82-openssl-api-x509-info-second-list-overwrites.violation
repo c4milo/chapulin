@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/pem_x509_info.c
+catches: test/openssl-api-check.sh
+reason: A list block writes over the list of the entry, so a bundle of two
+  lists gives one entry, where OpenSSL gives two.
+
+--- old
+    X509_INFO *entry = entry_for(read, read->entry != NULL && read->entry->crl != NULL);
+--- new
+    X509_INFO *entry = entry_for(read, 0);

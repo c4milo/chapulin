@@ -8,6 +8,7 @@
 #ifndef OPENSSL_X509_VFY_H
 #define OPENSSL_X509_VFY_H
 
+#include <openssl/chapulin_line.h>
 #include <openssl/crypto.h>
 #include <openssl/types.h>
 
@@ -93,6 +94,12 @@ void *X509_STORE_CTX_get_ex_data(const X509_STORE_CTX *ctx, int idx);
 //    file, then dir, as SSL_CTX_load_verify_locations does.
 //    X509_STORE_set_default_paths reads what
 //    SSL_CTX_set_default_verify_paths reads.
+//  - X509_STORE_add_cert adds one certificate, and X509_STORE_add_crl one
+//    list, each as X509_STORE_load_file adds it from a file that holds
+//    it alone. Each returns 1 for an object that the store holds already,
+//    as in OpenSSL: a certificate then adds no root, and a list adds a
+//    second copy, which changes no verdict. Each returns 0 with an error
+//    queued for NULL.
 //  - X509_STORE_add_lookup takes X509_LOOKUP_file alone, and gives the
 //    store's file lookup, which lives as long as the store.
 //    X509_load_crl_file reads a file of X509 CRL blocks into the lookup's
@@ -136,6 +143,8 @@ int X509_STORE_load_file(X509_STORE *xs, const char *file);
 int X509_STORE_load_path(X509_STORE *xs, const char *path);
 int X509_STORE_load_locations(X509_STORE *s, const char *file, const char *dir);
 int X509_STORE_set_default_paths(X509_STORE *xs);
+int X509_STORE_add_cert(X509_STORE *xs, CH_OPENSSL_API_CONST X509 *x);
+int X509_STORE_add_crl(X509_STORE *xs, X509_CRL *x);
 X509_LOOKUP *X509_STORE_add_lookup(X509_STORE *xs, X509_LOOKUP_METHOD *m);
 X509_LOOKUP_METHOD *X509_LOOKUP_file(void);
 int X509_load_crl_file(X509_LOOKUP *ctx, const char *file, int type);
