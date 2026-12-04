@@ -8,7 +8,7 @@
 # line carries one sized from a measured peak. The biggest measured fast
 # peak was handshake_parser at 9.9 GB, so its launch line carries
 # fast:10 (its comment records a later 4.6 GB measurement); sha256,
-# now in the slow tier, peaked at 5.7 GB and carries slow:6. Each proof checks
+# now in the slow tier, peaked at 6.5 GB and carries slow:7. Each proof checks
 # memory safety (bounds, pointer validity), UB (signed overflow,
 # undefined shifts, division), and the harness's explicit asserts, over
 # all inputs within the documented bounds; --unwinding-assertions proves
@@ -676,7 +676,16 @@ launch fast full webpki_ticket 66 "fill_nondet.0:254,webpki_ticket_config_hash.1
 # Pro): 970 properties, 14 s, 0.25 GB. inv16-webpki-ticket-final-on-portable
 # fails it.
 launch fast full webpki_ticket_host 66 "fill_nondet.0:254,webpki_ticket_config_hash.1:254,webpki_ticket_config_hash.2:13,webpki_ticket_config_hash.3:5,ct_wipe.0:113" --object-bits 10 -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c
-launch slow:6 full sha256 3 "fill_nondet.0:97,sha256_update.0:66,sha256_update.1:3,sha256_update.2:66,sha256_final.0:65,sha256_final.1:9,sha256_final.2:9,compress.0:17,compress.1:49,compress.2:65"
+# sha256_update and sha256_final call their bodies and then wipe
+# SHA256_BELOW_LEN bytes, 512, through sha256_wipe_frame
+# (docs/decisions.md 268), in chacha20's form: CBMC reads the volatile
+# pointer as the value it was initialized with, and the stub's loop proves
+# that the wipe writes inside sha256_wipe_frame's array. The loops of the
+# two bodies keep the bounds the entries' loops had. Measured on
+# 2026-12-04 (x86-64 Linux, cbmc 6.11.0, kissat, PROVE_NO_CACHE=1
+# /usr/bin/time -v proof/prove-one.sh sha256): 555 properties, 362 s,
+# 6.5 GB, above the 5.7 GB the weight of 6 was sized from, so it is 7.
+launch slow:7 full sha256 3 "fill_nondet.0:97,sha256_update_body.0:66,sha256_update_body.1:3,sha256_update_body.2:66,sha256_final_body.0:65,sha256_final_body.1:9,sha256_final_body.2:9,compress.0:17,compress.1:49,compress.2:65,ct_wipe.0:513" proof/ct_wipe_stub.c
 # SHA-512 splits as ML-KEM does: the framing over a stubbed compression,
 # and the compression alone. One formula carrying both hashes and the
 # real compression returned no verdict in 43 min at a 12.9 GB peak; the

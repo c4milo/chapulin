@@ -22503,3 +22503,93 @@ does nothing more.
       verdict. `X509_check_issued` takes two certificates and no root.
     - **A signature check.** OpenSSL's call verifies none, so a program reads its verdict as
       a match of names, identifiers and key types. The handshake verified the chain already.
+
+268. **sha256_update, sha256_final and sha256_of wipe the stack below their bodies.** A review
+    on 2026-12-04 found that the portable SHA-256 left the message schedule of each block in the
+    dead frame of its compression function. hash.h and scram.h stated it as an exception to
+    their wipes. Camilo asked for the fix the same day.
+
+    - **What it left.** `compress` keeps the schedule in an array of 64 words. The first 16
+      words are the block, and the other 48 are computed from them and give them back. Under
+      HMAC the blocks are the key XOR the pads, or a long key itself, and `hkdf.c` hashes every
+      TLS secret that way. After `hmac_sha256` with a 100-byte key, under gcc 13.3 and clang 18
+      for x86-64 at `-O2` and `-Os`, the stack below its caller held every run of four of the
+      key's last words as schedule words. `bin/hmac_wipe_test` did not find them: it searched
+      for the key's bytes in their own order, and the array holds each word in the host's byte
+      order.
+    - **What changed.** Each entry calls a body that is never inlined, and then calls
+      `sha256_wipe_frame` through a volatile pointer, in `chacha20.c`'s form (decision 229).
+      Its array of `SHA256_BELOW_LEN` bytes, 512, lies where the bodies' frames lay, and the
+      call writes zero over it. `sha256_final`'s body pads through `sha256_update_body`, so a
+      final wipes once, and `sha256_of` calls both bodies and wipes once. The names carry the
+      file's prefix, because `test/hash_runtime_count.c` compiles `sha256.c` and `sha512.c`
+      into one unit.
+    - **Depth.** `bin/sha256_wipe_test` measured the deepest byte each body writes below its
+      caller. `sha256_final_body` writes deepest, since it calls `sha256_update_body`, which
+      calls `compress`. The figures are for `sha256_update_body` and then `sha256_final_body`:
+
+      | Compiler and target | `-O2` | `-Os` |
+      | --- | --- | --- |
+      | gcc 13.3, x86-64 | 384, 464 | 388, 468 |
+      | clang 18, x86-64 | 368, 432 | 368, 432 |
+      | Arm GNU gcc 15.3, Cortex-M3 under QEMU | 360, 400 | 348, 388 |
+      | Bootlin gcc 14.3, rv32 under QEMU | 336, 384 | 320, 384 |
+      | Ubuntu gcc 12.4, mips32r2 under QEMU | 356, 428 | 348, 428 |
+
+      The nightly's cross lane builds the mips binary with UBSan, and there the final body
+      writes 484 bytes. gcc 13.3 for x86-64 with UBSan alone writes 536, past the length. No
+      lane builds that binary: the sanitizer lane adds AddressSanitizer, and
+      `test/stack_residue.c` then skips the search.
+    - **Cost.** On a Xeon at 2.30 GHz under gcc 13.3 at `-O2`, best of 15 runs, with the tree
+      before and after in turn: `hmac_sha256` with a 32-byte key over 48 bytes went from 969 to
+      999 ns to 1,018 to 1,030 ns. A hash of 96 bytes in two updates went from 520 to 525 ns to
+      548 to 558 ns. A hash of 16 KiB moved less than the noise. Each entry pays one wipe of
+      512 bytes.
+    - **Stack.** `bench/sram.sh` ran on Linux, with `bench/stack.py` under clang 23 for arm64
+      Mach-O, on the tree before and after. `ch_read` rose from 1,776 to 1,920 bytes and
+      `ch_write` from 1,504 to 1,648. Each deepest chain now ends in `hmac_sha256`,
+      `sha256_of` and `sha256_wipe_frame`. No other figure moved. That compiler's figures are
+      not Apple clang's, so `docs/performance.md`'s table and `bench/results-sram.csv` keep the
+      figures from before until `bench/sram.sh` runs on the Mac that wrote them.
+    - **Tests.** `bin/sha256_wipe_test`, a device object's build, paints the stack, calls each
+      body with no wipe after it, and requires the lowest byte it wrote within the length. It
+      requires the search to find the schedule that `sha256_update_body` leaves with no wipe.
+      Then it searches the stack below `sha256_update`, `sha256_final`, `sha256_of`, and
+      `hmac_sha256` with a 32-byte and a 100-byte key. In the stack below each, it finds no
+      four words side by side of the schedule of any block the call compressed, and no four
+      words side by side of the state after any such block. A run that holds a zero word is
+      not searched, because a padding block's schedule begins with zero words and the wipe
+      writes zero. `inv17-sha256-update-skips-wipe-below`,
+      `inv17-sha256-final-skips-wipe-below`, `inv17-sha256-of-skips-wipe-below` and
+      `inv17-sha256-wipe-below-too-short` each break one rule, and the binary catches each.
+      check, the sanitizer lane, the cross-check lines, suite-check and m3-check run it.
+    - **The order in `sha256_of`.** `sha256_of` wipes the stack below before it wipes its
+      context. As the last call, gcc and clang make the wipe a tail call, whose array starts
+      where `sha256_of`'s frame starts and so does not reach the deepest of the bodies'
+      frames. `inv17-sha256-of-context-kept` drops the context's wipe, and with it the call
+      after the wipe. `bin/hmac_wipe_test` no longer catches it, since the tail call writes
+      zero over the context, and `bin/sha256_wipe_test` does: it finds a block's schedule
+      below `sha256_of`.
+    - **The proof.** The `sha256` harness links the stub of `ct_wipe` and proves that the wipe
+      writes inside `sha256_wipe_frame`'s array: 555 properties in 362 s at a peak of 6.5 GB on
+      x86-64 Linux, so its weight rose from 6 to 7. lint-stack holds every frame of the file
+      under the length and 512 bytes more.
+    - **Branches.** The two riscv32 gcc entries of lint-wide-multiply rose from 15 to 16: the
+      new branch tests the stack-protector canary that the Bootlin gcc adds to
+      `sha256_wipe_frame`. The mips gcc entry at `-O2` fell from 23 to 19, because `sha256_of`
+      no longer inlines the loops.
+    - **What no wipe clears.** A register holds what the last instruction left in it until
+      another instruction writes it.
+
+    The alternatives refused:
+
+    - Wipe the schedule array by name at the end of `compress`. Decision 229's first fix wiped
+      ChaCha20's state by name, and gcc 15 for arm64 kept a second copy in a slot that no wipe
+      names. A compiler also keeps SHA-256's working variables in slots of its own.
+    - Wipe below each call of `compress`. A hash of 16 KiB would then pay 256 wipes, where an
+      entry pays one.
+    - A length of 768 bytes. It leaves more room for a compiler that writes deeper, and it
+      raises each stack peak that runs through SHA-256 by 256 bytes more. The test fails when a
+      compiler writes past 512, and the length grows then.
+    - Keep the exception in hash.h and scram.h. Then a later read of dead stack, such as a fault
+      dump or another caller's use of memory it never set, can find an HMAC key's block.

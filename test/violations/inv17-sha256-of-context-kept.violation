@@ -1,16 +1,19 @@
 invariant: INV-17
 file: src/sha256.c
-catches: hmac_wipe_test
+catches: sha256_wipe_test
 reason: sha256_of returns without wiping its context. HMAC-SHA-256 hashes a
   key over one block through it, so SHA-256(key), the key HMAC runs under,
-  and the key's last bytes stay in a dead frame. ch_hmac, ch_hkdf_extract
-  and ch_hmac_sha256 promise to wipe each copy of the key.
+  and the key's last bytes stay in a dead frame where the compiler makes
+  no tail call. gcc and clang make the wipe below a tail call once it is
+  the last call. Its array then covers the context, but not the deepest
+  frames of the bodies, and bin/sha256_wipe_test finds a block's schedule
+  there.
 
 --- old
-    sha256_final(&s, out);
+    sha256_wipe_frame_call();
     // The input may be a secret, such as an HMAC key longer than a block
     // (RFC 2104 section 2): the state then holds its digest, which is the
     // key HMAC runs under, and the block holds its last bytes.
     ct_wipe(&s, sizeof s);
 --- new
-    sha256_final(&s, out);
+    sha256_wipe_frame_call();

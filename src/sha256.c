@@ -74,7 +74,39 @@ void sha256_init(sha256 *s) {
     s->fill = 0;
 }
 
-void sha256_update(sha256 *s, const uint8_t *in, size_t n) {
+// The wipe of the stack below the three entries (docs/decisions.md 268). The compression function
+// keeps the message schedule in an array of its frame, and its first 16 words are the block. Each
+// compiler also keeps the working variables in stack slots of its own, which no ct_wipe can name.
+// Under HMAC (RFC 2104 section 2) the blocks are the key XOR the pads, or a long key itself, and
+// the working variables start from the state they give. hkdf.c hashes every TLS secret that way.
+//
+// So each entry calls a body that is never inlined, and then calls sha256_wipe_frame through
+// sha256_wipe_frame_call, in chacha20.c's form (docs/decisions.md 229). The frames of the body
+// and of every call it made lay right under the entry's frame. sha256_wipe_frame's array lies in
+// the same place, and the call writes zero over it. SHA256_BELOW_LEN has to cover the deepest of
+// those frames under every compiler: bin/sha256_wipe_test measures it and requires it inside the
+// length, and lint-stack holds every frame of this file under the length and 512 bytes more. The
+// names carry the file's prefix, because test/hash_runtime_count.c compiles this file and
+// sha512.c into one unit. What no wipe clears: a register, which holds what the last instruction
+// left in it until another writes it.
+#define SHA256_BELOW_LEN 512
+
+// The frame of this function is the array. ct_wipe is compiled apart from it and takes the
+// array's address, so the compiler keeps the array in memory and cannot delete the call.
+static void sha256_wipe_frame(void) {
+    uint8_t below[SHA256_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+// The entries call sha256_wipe_frame through this pointer, which is a volatile object
+// (docs/decisions.md 91). So the compiler cannot tell which function the call runs and cannot
+// compile it into the entry, where the array would join the entry's frame and lie above the
+// frames it is there to wipe.
+static void (*const volatile sha256_wipe_frame_call)(void) = sha256_wipe_frame;
+
+// The body of sha256_update, never inlined, so that its frame and the compression function's lie
+// under the entry's frame.
+static __attribute__((noinline)) void sha256_update_body(sha256 *s, const uint8_t *in, size_t n) {
     s->total_bytes += n;
     if (s->fill > 0) {
         while (n > 0 && s->fill < SHA256_BLOCK) {
@@ -97,13 +129,15 @@ void sha256_update(sha256 *s, const uint8_t *in, size_t n) {
     }
 }
 
-void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
+// The body of sha256_final, never inlined for the reason sha256_update_body is. It pads through
+// sha256_update_body, so the padding wipes nothing until the entry does, once.
+static __attribute__((noinline)) void sha256_final_body(sha256 *s, uint8_t out[SHA256_LEN]) {
     uint64_t bits = s->total_bytes * 8;
     uint8_t pad = 0x80;
-    sha256_update(s, &pad, 1);
+    sha256_update_body(s, &pad, 1);
     uint8_t zero = 0;
     while (s->fill != SHA256_BLOCK - 8) {
-        sha256_update(s, &zero, 1);
+        sha256_update_body(s, &zero, 1);
     }
     uint8_t len[8];
     for (int i = 0; i < 8; i++) {
@@ -111,7 +145,7 @@ void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
     }
     // bits was captured before padding, so routing pad and length through
     // update reuses its block machinery without corrupting the count.
-    sha256_update(s, len, 8);
+    sha256_update_body(s, len, 8);
     for (size_t i = 0; i < 8; i++) {
         out[4 * i] = (uint8_t)(s->h[i] >> 24);
         out[4 * i + 1] = (uint8_t)(s->h[i] >> 16);
@@ -120,11 +154,27 @@ void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
     }
 }
 
+void sha256_update(sha256 *s, const uint8_t *in, size_t n) {
+    sha256_update_body(s, in, n);
+    sha256_wipe_frame_call();
+}
+
+void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
+    sha256_final_body(s, out);
+    sha256_wipe_frame_call();
+}
+
 void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
     sha256 s;
     sha256_init(&s);
-    sha256_update(&s, in, n);
-    sha256_final(&s, out);
+    // Both bodies' frames lie under this one's, so one wipe covers them.
+    // The wipe runs before the context's wipe, so that this frame is still
+    // live and the wipe's array starts under it. As the last call it would
+    // be a tail call, whose array starts where this frame starts and does
+    // not reach the deepest of the bodies' frames.
+    sha256_update_body(&s, in, n);
+    sha256_final_body(&s, out);
+    sha256_wipe_frame_call();
     // The input may be a secret, such as an HMAC key longer than a block
     // (RFC 2104 section 2): the state then holds its digest, which is the
     // key HMAC runs under, and the block holds its last bytes.

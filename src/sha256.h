@@ -18,10 +18,14 @@ typedef struct {
     size_t fill; // bytes pending in block
 } sha256;
 
+// sha256_update, sha256_final and sha256_of each wipe the stack below
+// their own frame before they return, where the compression function kept
+// each block's message schedule (docs/decisions.md 268). The context is
+// the caller's, and none of the three wipes it but sha256_of.
 void sha256_init(sha256 *s);
 void sha256_update(sha256 *s, const uint8_t *in, size_t n);
-// Finalizes into out[32]. s is spent; re-init to reuse. Does not wipe —
-// callers hashing secrets wipe the context themselves.
+// Finalizes into out[32]. s is spent; re-init to reuse. It does not wipe
+// the context: a caller that hashed a secret wipes it.
 void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]);
 
 // One whole message into out[32]. It wipes the context it hashes in, so

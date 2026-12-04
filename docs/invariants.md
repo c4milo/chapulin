@@ -8458,9 +8458,22 @@ last `ROLE=server` stub, as the entry said it would.
   section 2). `bin/hmac_wipe_test` paints the stack, calls it and then
   `hmac_sha256` with a 100-byte key, and finds neither four of
   SHA-256(key)'s state words side by side nor 16 bytes of the key's
-  tail. `inv17-sha256-of-context-kept` drops the wipe, and the binary
-  catches it. The portable compression function's message schedule is
-  not wiped, and hash.h and scram.h state that exception.
+  tail. `inv17-sha256-of-context-kept` drops the wipe. gcc and clang
+  then make the wipe below, which decision 268 adds, a tail call whose
+  array covers the context but not the deepest frames of the bodies, and
+  `bin/sha256_wipe_test` catches the mutant there. `sha256_update`,
+  `sha256_final` and `sha256_of` each call a body that is never inlined
+  and then wipe `SHA256_BELOW_LEN` bytes of the stack below, in
+  `chacha20.c`'s form (decision 268): the
+  compression function's frame holds the message schedule of each block
+  it hashed. `bin/sha256_wipe_test` measures each body's depth against
+  the length and searches the stack below each entry, and below
+  `hmac_sha256` with a key shorter and a key longer than a block, for
+  four schedule words or four state words side by side. It catches
+  `inv17-sha256-update-skips-wipe-below`,
+  `inv17-sha256-final-skips-wipe-below`,
+  `inv17-sha256-of-skips-wipe-below` and
+  `inv17-sha256-wipe-below-too-short`.
   On x86-64 `sha512_hw.c`, that arm compiled once more, wipes
   `SHA512_AVX2_BELOW_LEN` bytes of the stack below each call of
   `sha512_avx2.c`'s kernel, which leaves the last sixteen schedule
