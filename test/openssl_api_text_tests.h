@@ -34,11 +34,13 @@ static SSL *text_server(const char *chain, const char *key, SSL_CTX **ctx) {
     return ssl;
 }
 
-// Whether a memory BIO holds the text wanted and no other byte.
+// Whether a memory BIO holds the text wanted and no other byte. An empty
+// BIO's buffer may have no data pointer, as OpenSSL's has, and memcmp
+// takes no null pointer even for no bytes.
 static int bio_holds(BIO *bio, const char *wanted) {
     BUF_MEM *held = NULL;
     return BIO_get_mem_ptr(bio, &held) == 1 && held->length == strlen(wanted) &&
-           memcmp(held->data, wanted, held->length) == 0;
+           (held->length == 0 || memcmp(held->data, wanted, held->length) == 0);
 }
 
 // The subject of the first certificate of chain reads as wanted: through
