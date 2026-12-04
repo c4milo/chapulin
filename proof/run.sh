@@ -2912,7 +2912,10 @@ launch fast:3 full srv_accept 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,gro
 # 1183 properties, 52 s and 72 s in two runs. With the driver's
 # CertificateVerify call removed, the stub of srv_read_client_finished
 # fails its turn. With srv_accept's group list, the same way on
-# 2026-12-02: 1296 properties, 53 s, 1.43 GB.
+# 2026-12-02: 1296 properties, 53 s, 1.43 GB. With the stubs of
+# hca_slots_empty and hca_config_ok, which ch_srv_accept calls once a
+# TRUST=webpki client can present a certificate, on 2026-12-04 with
+# other proofs beside it: 1318 properties, 136 s, 1.43 GB.
 launch fast:3 full srv_accept_client_auth 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,groups_meet_rules.0:5,alpn_name_repeats.0:9,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/srv.c src/srv_handshake.c src/ct.c src/session.c
 # The ROLE=server tcp-nonblocking driver and the inbound framing under it, with
 # srv_accept's layering: srv_tcp_nonblocking.c and tcp_nonblocking_frame.c
@@ -3107,7 +3110,9 @@ launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -D
 # measured 1718 properties, 65 s, 2.26 GB resident, so its weight is 3.
 # srv_alpn.c is real here, with buf.c for its walk, so srv_select's ALPN
 # verdict is proved over the code that gives it. The harness sets no
-# choose_alpn, and the srv_alpn harness proves the ask.
+# choose_alpn, and the srv_alpn harness proves the ask. With them, on
+# 2026-12-04 on the same host with make check beside it, it measured
+# 2286 properties, 89 s, 2.26 GB resident, so the weight stays 3.
 launch fast:3 full srv_flight 4 "ct_wipe.0:65,ct_memeq.0:118,fill_nondet.0:118" -DCH_ROLE_SERVER src/ct.c proof/ct_wipe_stub.c src/srv_alpn.c src/buf.c
 # srv_out.c, the server's handshake output, under each transport: the
 # record split, the plaintext header, the writer that streams the
