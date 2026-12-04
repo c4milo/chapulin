@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes an IPAddressRange of one address, where the notation
+  holds two (RFC 3779 section 2.2.3).
+
+--- old
+    return address_ok(&g) && address_ok(&g) && x509_extension_end(&g);
+--- new
+    return address_ok(&g) && (x509_extension_end(&g) || (address_ok(&g) && x509_extension_end(&g)));

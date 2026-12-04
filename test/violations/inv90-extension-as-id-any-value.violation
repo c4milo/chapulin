@@ -1,0 +1,9 @@
+invariant: INV-90
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes an ASId that is no INTEGER (RFC 3779 section 3.2.3).
+
+--- old
+    return x509_extension_tag_follows(r, TAG_INTEGER) && x509_extension_any(r, NULL);
+--- new
+    return x509_extension_any(r, NULL);

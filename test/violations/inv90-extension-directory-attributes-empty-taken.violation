@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes a subjectDirectoryAttributes of no Attribute, which its
+  SIZE (1..MAX) forbids (RFC 5280 section 4.2.1.8).
+
+--- old
+    if (!whole(value, TAG_SEQUENCE, &list) || rb_left(&list) == 0) {
+--- new
+    if (!whole(value, TAG_SEQUENCE, &list)) {

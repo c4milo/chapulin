@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes an explicitText of a type that is no DisplayText (RFC
+  5280 section 4.2.1.4).
+
+--- old
+(tag == CH_X509_STRING_IA5 || tag == TAG_VISIBLE_STRING
+--- new
+(1 || tag == TAG_VISIBLE_STRING

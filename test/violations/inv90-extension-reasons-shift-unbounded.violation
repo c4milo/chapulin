@@ -1,0 +1,15 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: proof/prove-one.sh x509_extension_reasons
+reason: reasons_ok shifts the last byte of the reasons by the count of
+  unused bits without checking that count. x509_bit_string_ok refuses a
+  count past 7, but the shift then rests on another file's rule. The
+  proof links the stub of the content rules, which may take a count of 32
+  or more, and fails on the shift.
+
+--- old
+    if (!x509_extension_open(r, TAG_POINT_REASONS, &bits) || bits.len == 0 ||
+        bits.bytes[0] > BIT_STRING_UNUSED_MAX || !x509_bit_string_ok(bits.bytes, bits.len)) {
+--- new
+    if (!x509_extension_open(r, TAG_POINT_REASONS, &bits) || bits.len == 0 ||
+        !x509_bit_string_ok(bits.bytes, bits.len)) {

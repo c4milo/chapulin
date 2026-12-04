@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes a value of ANY whose tag number takes more than one
+  byte, which no reader of x509_fields.h takes either.
+
+--- old
+    if (r->err || (got & TAG_NUMBER_LONG_FORM) == TAG_NUMBER_LONG_FORM || !x509_read_len(r, &len)) {
+--- new
+    if (r->err || !x509_read_len(r, &len)) {

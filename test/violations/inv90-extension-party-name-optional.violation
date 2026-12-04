@@ -1,0 +1,11 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes an ediPartyName with no partyName, which the notation
+  requires (RFC 5280 section 4.2.1.6).
+
+--- old
+    return directory_string_ok(&r, TAG_FIELD_1) && x509_extension_end(&r);
+--- new
+    return (!x509_extension_tag_follows(&r, TAG_FIELD_1) || directory_string_ok(&r, TAG_FIELD_1)) &&
+           x509_extension_end(&r);

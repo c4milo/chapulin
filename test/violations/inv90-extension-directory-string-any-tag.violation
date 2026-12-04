@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a partyName of a type that is no DirectoryString (RFC
+  5280 section 4.2.1.6).
+
+--- old
+x509_extension_end(&s) && directory_string_tag(got);
+--- new
+x509_extension_end(&s) && (directory_string_tag(got) || got != 0);

@@ -324,7 +324,9 @@ last `ROLE=server` stub, as the entry said it would.
   caller passed. Three files go with it. `x509_fields_text.c` gives
   the characters of one of its strings, and `x509_fields_values.c`
   the values of its extensions. `x509_fields_content.c` holds each
-  value they give to X.690's content rules. These files compare no
+  value they give to X.690's content rules, and the five
+  `x509_extension_*.c` files hold an extension's value to its RFC's
+  notation (docs/decisions.md 264, INV-90). These files compare no
   name, read no date's digits and check no signature, and no session
   calls them. A raw-pin client compiles none of them: it hashes
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
@@ -395,7 +397,7 @@ last `ROLE=server` stub, as the entry said it would.
   one of the three right after an underscore, outside
   p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
   x509_end_point.c, x509_fields.c, x509_fields_values.c,
-  x509_fields_content.c, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
+  x509_fields_content.c, the five x509_extension_*.c files, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c and webpki_cert.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
@@ -6306,6 +6308,56 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/webpki_loop_tcp_nonblocking`, and `inv89-quic-client-wrong-level`
   fails `bin/quic_loop_webpki`.
 - See [decisions: Engineering](decisions.md#engineering), entry 257.
+
+### INV-90 — the extension check takes a value only in the notation of its RFC, under RFC 5280's rules on that value
+
+- **Claim.** In an `X509_FIELDS=on` object,
+  `ch_x509_extension_value_check` answers CH_OK for the value of a known
+  extnID only when the value is its type's notation in DER, as RFC 5280,
+  RFC 3779 or RFC 3820 writes it. Each SIZE (1..MAX) holds one item or
+  more, each INTEGER (0..MAX) is not negative, each field comes in the
+  order of its SEQUENCE, and the value fills its bytes. Six rules of RFC
+  5280 §4.2 on one value hold too (docs/decisions.md 264): a keyUsage sets
+  a bit, an authorityKeyIdentifier holds its issuer and its serial or
+  neither, a policy appears once, anyPolicy takes only the two qualifiers
+  of §4.2.1.4 and is never mapped, an iPAddress has the lengths of its
+  extension, and a DistributionPoint holds a name or a cRLIssuer and no
+  relative name beside two directoryNames. An extnID that the call does
+  not know answers CH_OK. A NULL extension, and a NULL pointer under a
+  length that is not 0, answer CH_EINVAL. The call writes nothing, and no
+  session calls it (INV-5).
+- **Mechanism.** `x509_extension_value_ok` finds the extnID in a table of
+  21 and calls its check. The checks read through `rbuf` and through the
+  readers of `x509_fields.h`, whose rules INV-85 states, and each loop
+  ends at its list's end. `x509_extension_check.c` holds the table, the
+  simplest values and the readers the other files share.
+  `x509_extension_names.c` holds each GeneralName, the alternative names,
+  the two access extensions, nameConstraints and the distribution points,
+  and `x509_extension_or_address.c` an ORAddress.
+  `x509_extension_policies.c` holds the policies and the mappings, and
+  `x509_extension_resources.c` RFC 3779's two and proxyCertInfo.
+- **Check.** *test + proof.* `bin/x509_fields_test` holds 160 values
+  built by hand, in `test/x509_fields_extension_names.h` and
+  `test/x509_fields_extension_values.h`, to the verdict of their RFC. It
+  cuts each value that the call takes at every byte and adds a byte after
+  it, and requires CH_OK for each extension of its 10 certificates.
+  Nineteen harnesses prove the call's memory accesses and its results,
+  each file over stubs of the readers below it: `x509_extension_table`
+  for each of the 21 extnIDs, `x509_extension_unknown` for any other
+  extnID of up to 9 bytes, and one or more harnesses for each other file
+  (`docs/verification.md`, x509_extension_check). Each value is up to 12
+  bytes, and an ORAddress up to 16.
+- **Violation.** A PR takes a value of another type, a list of no item,
+  a negative INTEGER where the notation says (0..MAX), fields out of
+  order or bytes after a value, or drops one of the six rules. The 51
+  files `inv90-extension-*` hold each check, such as
+  `inv90-extension-key-usage-no-bit-taken`,
+  `inv90-extension-point-neither-name-nor-issuer` and
+  `inv90-extension-or-address-type-past-bound`. Each fails
+  `bin/x509_fields_test`. Two more remove a length check that a read
+  needs, which the content rules make true: `x509_extension_readers` and
+  `x509_extension_distribution_points` each fail one of them.
+- See [decisions: Engineering](decisions.md#engineering), entry 264.
 
 ## Timing
 

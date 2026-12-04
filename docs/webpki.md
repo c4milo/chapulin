@@ -871,6 +871,21 @@ they find its fields. They hold each field to canonical DER, so they may
 refuse the leaf of a session under pins alone, which read that leaf's key
 and no other field.
 
+One more call answers about one extension's value.
+`ch_x509_extension_value_check` takes an extension as
+`ch_x509_extension_next` gives it, and answers `CH_OK` when the value is
+in the notation of its RFC and keeps the rules RFC 5280 §4.2 states on
+that value (docs/decisions.md 264). It knows 21 extnIDs and takes the
+value of any other:
+
+```c
+while ((got = ch_x509_extension_next(&rest, &extension)) == 1) {
+    if (ch_x509_extension_value_check(&extension) != CH_OK) {
+        /* a value that its extension may not hold */
+    }
+}
+```
+
 ## The chain a client sends to a server
 
 A server that asks its client for a certificate judges the client's

@@ -595,8 +595,11 @@ Home: github.com/c4milo.
   `ch_x509_authority_key_identifier_read`, which read the values of
   basicConstraints, keyUsage, extendedKeyUsage, subjectKeyIdentifier and
   authorityKeyIdentifier. They
-  judge nothing. No session calls them, and each carries the transport in
-  its symbol name.
+  judge nothing. The five `x509_extension_*.c` files hold one more,
+  `ch_x509_extension_value_check`, which answers whether an extension's
+  value is in its RFC's notation and keeps RFC 5280's rules on that value
+  (docs/decisions.md 264). No session calls them, and each carries the
+  transport in its symbol name.
   The Makefile TRANSPORT variable names
   what TLS runs over and who does the I/O: `tcp-blocking` (default),
   `tcp-nonblocking` or `quic-nonblocking` (docs/decisions.md 62). Each

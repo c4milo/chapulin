@@ -1,0 +1,12 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: proof/prove-one.sh x509_extension_readers
+reason: x509_extension_unsigned reads the sign bit of a content of no
+  byte. x509_value_ok refuses such an INTEGER, but the read then rests on
+  another file's rule. The readers' proof links the stub of the content
+  rules, which may take it, and fails on the read past the content.
+
+--- old
+    if (!x509_extension_open(r, tag, &content) || content.len == 0 ||
+--- new
+    if (!x509_extension_open(r, tag, &content) ||

@@ -1,0 +1,19 @@
+invariant: INV-90
+file: src/x509_extension_resources.c
+catches: x509_fields_test
+reason: The check takes rdi before asnum, which DER writes in the order of the
+  SEQUENCE (RFC 3779 section 3.2.3).
+
+--- old
+        !as_choice_ok(&r, TAG_ROUTING_DOMAINS)) {
+        return 0;
+    }
+
+--- new
+        !as_choice_ok(&r, TAG_ROUTING_DOMAINS)) {
+        return 0;
+    }
+    if (x509_extension_tag_follows(&r, TAG_AS_NUMBERS) && !as_choice_ok(&r, TAG_AS_NUMBERS)) {
+        return 0;
+    }
+

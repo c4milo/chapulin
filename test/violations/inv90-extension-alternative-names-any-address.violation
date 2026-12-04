@@ -1,0 +1,9 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check holds a subjectAltName's addresses to no length.
+
+--- old
+x509_extension_general_names(&content, X509_IP_ADDRESS, NULL);
+--- new
+x509_extension_general_names(&content, X509_IP_ANY, NULL);

@@ -514,6 +514,9 @@ rules:
       the same caller, and returns values and no verdict.
       x509_fields_content.c holds each value the two files give to
       X.690's content rules, and returns a yes or a no to them. The
+      x509_extension_*.c files hold an extension's value to its RFC's
+      notation for the same caller, and return a yes or a no to it
+      (docs/decisions.md 264). The
       webpki_*.c files
       read it for the TRUST=webpki chain
       verifier docs/webpki.md describes, which only that object packages,
@@ -526,7 +529,8 @@ rules:
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, x509_fields.c, x509_fields_values.c,
-                x509_fields_content.c,
+                x509_fields_content.c, x509_extension_check.c, x509_extension_names.c,
+                x509_extension_or_address.c, x509_extension_policies.c, x509_extension_resources.c,
                 pem_files.c, webpki.h,
                 webpki_time.c, webpki_name.c, webpki_spki.c, webpki_sigalg.c, webpki_ext.c, webpki_cert.c,
                 webpki_crl.c, webpki_crl_check.c]

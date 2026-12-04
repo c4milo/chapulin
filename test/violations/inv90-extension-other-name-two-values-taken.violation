@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes an otherName whose [0] holds two values, where the
+  notation holds one (RFC 5280 section 4.2.1.6).
+
+--- old
+    return x509_extension_any(&v, NULL) && x509_extension_end(&v);
+--- new
+    return x509_extension_any(&v, NULL);

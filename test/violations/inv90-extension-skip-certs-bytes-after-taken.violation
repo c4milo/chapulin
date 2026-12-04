@@ -1,0 +1,9 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes an inhibitAnyPolicy with bytes after its INTEGER.
+
+--- old
+    return x509_extension_unsigned(&r, TAG_INTEGER, NULL) && x509_extension_end(&r);
+--- new
+    return x509_extension_unsigned(&r, TAG_INTEGER, NULL);

@@ -7,8 +7,14 @@ Two reviews caught that shape in three files at once. This turns the
 rule into a check: a function that builds an rbuf over a slice with
 `rb_init(&r, ...)` must also compare `rb_left(&r)` for equality -- a closing
 `rb_left(&r) == 0` or `!= 0`, or a header equality such as
-`len != rb_left(&r)` -- or carry an entry in ALLOWED or WALKED below saying
-where its exact-fill check lives instead.
+`len != rb_left(&r)` -- or call a function CLOSERS names on that reader, or
+carry an entry in ALLOWED or WALKED below saying where its exact-fill check
+lives instead.
+
+CLOSERS names a function whose body is that equality, so a reader may call it
+in the equality's place. The tool holds each one to that body, so a closer
+that stops comparing stops counting, and every reader that leaned on it is
+reported again.
 
 WALKED is the one exception to that: a reader whose loop runs until the
 reader is empty and whose every failure returns has consumed the container by
@@ -179,6 +185,18 @@ ALLOWED = {
         "field's bytes, which rec_open holds to the header's length "
         "(record.c, body != n - REC_HDR)"
     ),
+    ("x509_extension_names.c", "access_description_ok", "r"): (
+        "after the accessMethod, rest_of hands every byte left in r to "
+        "ch_x509_general_name_next, and the function requires rest.len == 0 "
+        "after one name, so the accessLocation fills the AccessDescription"
+    ),
+    ("x509_extension_policies.c", "policy_seen", "list"): (
+        "it reads back the first count policies of a list that "
+        "x509_extension_policies_ok frames to its end, with "
+        "x509_extension_end(&list), after the last policy. It stops at the "
+        "first policy whose identifier matches on purpose, because the match "
+        "is the whole answer"
+    ),
     ("srv_resume.c", "binder_at", "r"): (
         "it reads back the binders list read_psk_binders (srv_parser_ext.c) "
         "framed to its end, with used != binders_len. It stops at the entry "
@@ -249,6 +267,15 @@ WALKED = {
     ),
 }
 
+# Functions whose body compares what is left of the reader they take for
+# equality, so a call on a reader is that reader's exact-fill check. Keys are
+# the function's name; each value names its file and the equality its body
+# must hold, which main() checks, so the entry holds only while the body
+# does.
+CLOSERS = {
+    "x509_extension_end": ("x509_extension_check.c", r"rb_left\(r\)\s*==\s*0"),
+}
+
 READER = re.compile(r"\brb_init\(&(\w+)\s*,")
 
 
@@ -266,7 +293,27 @@ def checked(body, reader):
     field, not a statement about the container being full.
     """
     call = re.escape(f"rb_left(&{reader})")
-    return re.search(r"%s\s*[=!]=|[=!]=\s*%s" % (call, call), body) is not None
+    if re.search(r"%s\s*[=!]=|[=!]=\s*%s" % (call, call), body) is not None:
+        return True
+    return any(
+        re.search(r"\b%s\(&%s\)" % (re.escape(closer), re.escape(reader)), body) is not None
+        for closer in CLOSERS
+    )
+
+
+def closer_problems():
+    """One line for each closer whose body no longer holds its equality."""
+    out = []
+    for closer, (file_name, equality) in sorted(CLOSERS.items()):
+        path = ROOT / "src" / file_name
+        bodies = [body for name, body, _ in functions(path) if name == closer] if path.exists() else []
+        if len(bodies) != 1 or re.search(equality, bodies[0]) is None:
+            out.append(
+                f"CLOSERS names {closer} in {file_name}, whose body no longer "
+                f"compares what is left of its reader for equality. Restore the "
+                f"comparison or delete the entry."
+            )
+    return out
 
 
 def strip_noise(text):
@@ -353,7 +400,7 @@ def problems_in(path):
 
 
 def main():
-    problems, seen, readers = [], set(), 0
+    problems, seen, readers = closer_problems(), set(), 0
     for path in sorted((ROOT / "src").glob("*.c")):
         found, keys = problems_in(path)
         problems += found

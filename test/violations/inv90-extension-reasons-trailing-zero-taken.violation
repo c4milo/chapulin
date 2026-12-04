@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes ReasonFlags whose last bit is 0, which DER leaves out
+  of a named bit list (RFC 5280 Appendix B).
+
+--- old
+    return bits.len == 1 || ((bits.bytes[bits.len - 1] >> bits.bytes[0]) & 1U) == 1U;
+--- new
+    return 1;

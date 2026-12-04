@@ -3706,7 +3706,8 @@ launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_C
 # proves six calls' memory accesses and x509_fields.h's contracts:
 # every range a call gives lies in the caller's bytes, a refusal writes
 # nothing and leaves a list as it was, and a call that takes an item
-# leaves a shorter list that ends where the list ended. It and the three
+# leaves a list two bytes shorter or more that ends where the list ended,
+# which proof/x509_fields_lists_stub.c holds its callers to. It and the three
 # lines after it link proof/x509_fields_content_stub.c in place of
 # x509_fields_content.c, whose rules x509_content and
 # x509_content_strings prove. Measured on 2026-12-03 with /usr/bin/time
@@ -3758,6 +3759,64 @@ launch fast full x509_values 26 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_
 # properties, 6 s, 0.08 GB. With the stub, as x509_fields was measured:
 # 2042 properties, 7 s, 0.09 GB.
 launch fast full x509_keys 14 "fill_nondet.0:57,memcmp.0:57" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+# ch_x509_extension_value_check (docs/decisions.md 264), in layers. Each
+# file's harnesses link stubs of the layer below, which hold their callers
+# to the contracts that the lower harnesses prove: x509_extension_readers
+# proves the readers that x509_extension_check.c shares with the other
+# files, to proof/x509_extension_readers_stub.c's contract, and
+# x509_fields proves the list readers of x509_fields.c, to
+# proof/x509_fields_lists_stub.c's. The table and the checks of
+# x509_extension_check.c link proof/x509_extension_checks_stub.c in place
+# of the other four files. The whole call over the real files did not
+# leave symbolic execution in 25 minutes: each list in a list unrolled
+# x509_der.c's length loop at each call of each pass. Each value is up to
+# 12 bytes, 16 for an ORAddress. Each harness proves one check, so its
+# unwindset gives a loop the most items the loop holds in that check: the
+# three arms of policies in one harness, with a symbolic arm, took 323 s
+# and 4.6 GB, and each alone took 4 s or less. Measured on 2026-12-03
+# with /usr/bin/time -v under this file's flags, on 4 x86-64 cores (cbmc
+# 6.11.0, kissat 4.0.4), most with other proofs running:
+# x509_extension_readers 2222 properties, 3 s, 0.06 GB;
+# x509_extension_table 1920, 89 s, 0.76 GB; x509_extension_unknown 1935,
+# 8 s, 0.20 GB.
+launch fast full x509_extension_readers 14 "fill_nondet.0:13,ct_memeq.0:13" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+launch fast full x509_extension_table 7 "x509_extension_value_ok.0:22,ct_memeq.0:10,fill_nondet.0:13,main.0:22,key_usage_mask.0:10" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+launch fast full x509_extension_unknown 3 "x509_extension_value_ok.0:22,ct_memeq.0:10,fill_nondet.0:10,is_known.0:22,same_id.0:10" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_check.c proof/x509_extension_checks_stub.c src/x509_fields.c src/x509_fields_values.c src/x509_der.c src/buf.c src/ct.c proof/x509_fields_content_stub.c
+# The five checks of x509_extension_names.c, over the readers' stubs and
+# the stub of an ORAddress: x509_extension_alternative_names 972
+# properties, 161 s, 0.71 GB; x509_extension_general_name 971, 14 s,
+# 0.15 GB; x509_extension_access 972, 13 s, 0.17 GB;
+# x509_extension_name_constraints 972, 201 s, 0.78 GB;
+# x509_extension_distribution_points 973, 502 s, 2.15 GB. The harness
+# x509_extension_reasons includes the file and reads one ReasonFlags
+# alone: 975 properties, 0.4 s, 0.02 GB.
+launch fast full x509_extension_alternative_names 7 "fill_nondet.0:13,directory_name_ok.0:6,x509_extension_attributes.0:6" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_general_name 7 "fill_nondet.0:13" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_access 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_name_constraints 4 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast:3 full x509_extension_distribution_points 5 "fill_nondet.0:13,x509_extension_distribution_points_ok.0:3,directory_name_ok.0:4,x509_extension_attributes.0:4" --object-bits 11 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_names.c proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_reasons 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_or_address_stub.c proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+# x509_extension_policies.c and x509_extension_resources.c, whose
+# harnesses include the file to reach its static functions:
+# x509_extension_policies 840 properties, 60 s, 1.06 GB;
+# x509_extension_policy_mappings 837, 3 s, 0.05 GB;
+# x509_extension_user_notice 837, 4 s, 0.05 GB; x509_extension_qualifier
+# 837, 3 s, 0.08 GB; x509_extension_address_blocks 802, 10 s, 0.25 GB;
+# x509_extension_as_identifiers 801, 40 s, 0.24 GB; x509_extension_proxy
+# 800, 1 s, 0.03 GB; x509_extension_address_choice 801, 7 s, 0.09 GB;
+# x509_extension_as_choice 801, 12 s, 0.13 GB.
+launch fast full x509_extension_policies 3 "fill_nondet.0:13,policy_seen.0:2,policy_ok.0:2,notice_reference_ok.0:2" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_policy_mappings 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_user_notice 4 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_qualifier 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_address_blocks 3 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_as_identifiers 5 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_proxy 2 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_address_choice 5 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+launch fast full x509_extension_as_choice 6 "fill_nondet.0:13" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI proof/x509_extension_readers_stub.c proof/x509_fields_lists_stub.c proof/x509_fields_content_stub.c src/buf.c
+# x509_extension_or_address.c over the readers' stub: 677 properties,
+# 162 s, 0.28 GB.
+launch fast full x509_extension_or_address 5 "fill_nondet.0:17,extension_attributes_ok.0:3" --object-bits 10 -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_extension_or_address.c proof/x509_extension_readers_stub.c src/buf.c
 # hash.c, the hashes, HMAC and HKDF as public calls (docs/decisions.md
 # 246), over stubs of every hash, HMAC and HKDF call below it and any CPU
 # value: each refusal, the path a stream runs on the value its init took,

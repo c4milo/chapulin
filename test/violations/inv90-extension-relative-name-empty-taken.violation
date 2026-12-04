@@ -1,0 +1,12 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a RelativeDistinguishedName of no attribute, which its
+  SIZE (1..MAX) forbids (RFC 5280 section 4.1.2.4).
+
+--- old
+    // AttributeTypeAndValue (RFC 5280 section 4.1.2.4).
+    return got == 0 && count != 0;
+--- new
+    // AttributeTypeAndValue (RFC 5280 section 4.1.2.4).
+    return got == 0;

@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes an iPAddress of a name constraint that is not 8 or 32
+  bytes, which RFC 5280 section 4.2.1.10 forbids.
+
+--- old
+        return len == IPV4_RANGE_LEN || len == IPV6_RANGE_LEN;
+--- new
+        return len != 0;

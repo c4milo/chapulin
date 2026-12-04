@@ -22185,3 +22185,82 @@ does nothing more.
       chains that OpenSSL refuses.
     - **Names alone for a self-signed certificate.** A self-issued certificate that another
       key signed would then end a path.
+
+264. **One call holds an extension's value to its RFC's notation.** OpenSSL decodes each
+     extension it knows when it first reads a certificate. A value that does not decode marks
+     the certificate invalid, and `X509_check_issued` then takes it as no issuer. The OpenSSL
+     API (entry 256) may take no issuer that OpenSSL refuses (INV-82). Camilo ruled on
+     2026-12-03 that the core gives one call of `X509_FIELDS=on` for this. The call holds a
+     value to the ASN.1 module of its RFC, and not to OpenSSL's decoders. In a second ruling
+     that day, he added the rules that RFC 5280 §4.2 states on one value.
+
+    - **The call.** `ch_x509_extension_value_check` takes one `ch_x509_extension`, as
+      `ch_x509_extension_next` gives it. It answers CH_OK, CH_EINVAL for a NULL pointer, or
+      CH_EPROTO, and it writes nothing. The critical flag changes no answer.
+    - **The notation.** The call knows 21 extnIDs: the 15 of RFC 5280 §4.2.1, its 2 of
+      §4.2.2, RFC 3779's 2, RFC 3820's proxyCertInfo and nsCertType. It holds each value to
+      its type in DER: each tag, each CHOICE and OPTIONAL field, each SIZE (1..MAX), each
+      INTEGER (0..MAX) and each bound of RFC 5280 Appendix A.1's ORAddress. DER leaves out
+      a value equal to its DEFAULT (X.690 §11.5), so a GeneralSubtree's minimum of 0 is
+      refused. DER also leaves out the trailing 0 bits of a named bit list
+      (`rfc5280.txt:7465`), so ReasonFlags must end in a 1 bit. An extnID that the call
+      does not know passes.
+    - **nsCertType.** Netscape's certificate type, 2.16.840.1.113730.1.1, has no RFC.
+      OpenSSL decodes it as a BIT STRING, so a value that is no BIT STRING makes OpenSSL
+      refuse the certificate. The call holds it to X.690's BIT STRING rules alone.
+    - **RFC 5280's rules on one value.** The call applies each MUST of RFC 5280 §4.2 that
+      one value's bytes decide:
+      - a keyUsage sets one bit or more (`rfc5280.txt:1730-1731`);
+      - an authorityKeyIdentifier holds both authorityCertIssuer and
+        authorityCertSerialNumber, or neither (`rfc5280.txt:6989-6990`);
+      - a certificatePolicies names each policy once (`rfc5280.txt:1749-1750`), and
+        anyPolicy takes the CPS and user notice qualifiers alone (`rfc5280.txt:1772-1773`);
+      - a policyMappings maps no policy to or from anyPolicy (`rfc5280.txt:1926-1927`);
+      - an iPAddress holds 4 or 16 bytes in a subjectAltName or an issuerAltName
+        (`rfc5280.txt:2006-2007`), and 8 or 32 in a nameConstraints
+        (`rfc5280.txt:2327-2330`);
+      - a DistributionPoint holds a distributionPoint or a cRLIssuer
+        (`rfc5280.txt:2531-2532`), and holds no nameRelativeToCRLIssuer beside a cRLIssuer
+        of two directoryNames or more (`rfc5280.txt:2590-2591`).
+    - **What the call does not judge.** It reads no string's characters and measures no
+      string's length. So it takes an explicitText of more than 200 characters, which a user
+      "SHOULD gracefully handle" (`rfc5280.txt:1832-1835`). It also takes a character that a
+      string's type does not hold. It
+      judges no rule on what a CA issues, such as an empty nameConstraints or an empty
+      policyConstraints, and no rule across two extensions. It does not order the values
+      of a SET OF. It applies RFC 3779's notation alone: the rules of order and overlap
+      need the addresses' arithmetic. A value of the type ANY, such as an otherName's or an
+      attribute's, takes the form and the content that X.690 gives its universal type,
+      through `x509_value_ok` (INV-85). A tag number of 31 or more is refused there, as
+      each reader of `x509_fields.h` refuses it. privateKeyUsagePeriod, whose section RFC 5280
+      removed (`rfc5280.txt:264-267`), is an extnID that the call does not know.
+    - **RFC 3820's two forms.** §3.8 writes pCPathLenConstraint as INTEGER (0..MAX)
+      (`rfc3820.txt:754`), and Appendix A as INTEGER (`rfc3820.txt:1953`). The call takes
+      §3.8's form, so it refuses a negative value.
+    - **Who calls it.** No session calls it yet. The ruling has two callers, each a change of
+      its own. The walk of `TRUST=webpki` is to call it on each extension of each certificate
+      it reads. The OpenSSL API is to call it in `X509_check_issued`, in its test of a
+      self-signed certificate and on the peer's chain.
+    - **The checks.** `test/x509_fields_extension_names.h` and
+      `test/x509_fields_extension_values.h` hold 160 values built by hand to the verdict of
+      their RFC. `bin/x509_fields_test` also cuts each value that the call takes at every byte,
+      adds a byte after it, and holds every extension of its 10 certificates to CH_OK. Nineteen
+      CBMC harnesses prove the call's memory accesses and its results in layers, each file over
+      stubs of the readers below it, over any extnID of up to 9 bytes and any value of up to 12
+      (`docs/verification.md`, x509_extension_check). INV-90 holds the rules with 51 mutants,
+      and with two more that its proofs catch. The call takes each of the 413 extensions of the
+      120 roots of Ubuntu 24.04's `ca-certificates` bundle. Of the tree's 88 test certificates,
+      it refuses 7 extensions, all in 5 fixtures of the OpenSSL API that were written to be
+      malformed.
+
+    Rejected:
+
+    - **The notation alone.** The layer would then check keyUsage's bit itself, and
+      `X509_check_issued` would take a DistributionPoint of reasons alone, which OpenSSL
+      refuses. That is a gap in INV-82.
+    - **The notation and OpenSSL's two rules.** OpenSSL refuses a keyUsage of no bit and a
+      DistributionPoint of reasons alone when it decodes, and no other rule of the six. The
+      call would then follow one implementation where RFC 5280 states the rules.
+    - **Every MUST of RFC 5280 §4.2**, with the syntax of each string and the rules on what
+      a CA issues. A caller could then refuse a certificate that RFC 5280 asks it to
+      handle, such as one with a long explicitText.

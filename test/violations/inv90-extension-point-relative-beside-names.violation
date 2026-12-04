@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_names.c
+catches: x509_fields_test
+reason: The check takes a nameRelativeToCRLIssuer beside a cRLIssuer of two
+  directoryNames, which RFC 5280 section 4.2.1.13 forbids.
+
+--- old
+    return (named || issued) && !(relative && issuer_names > 1);
+--- new
+    return (named || issued);

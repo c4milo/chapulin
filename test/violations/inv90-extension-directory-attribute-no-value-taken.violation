@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes an Attribute of no value, which RFC 5280 Appendix A.1
+  forbids: "at least one value is required".
+
+--- old
+!x509_extension_end(&a) || values.len == 0) {
+--- new
+!x509_extension_end(&a)) {

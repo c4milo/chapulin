@@ -1,0 +1,12 @@
+invariant: INV-90
+file: src/x509_extension_policies.c
+catches: x509_fields_test
+reason: The check takes a certificatePolicies of no policy, which its SIZE
+  (1..MAX) forbids (RFC 5280 section 4.2.1.4).
+
+--- old
+    size_t count = 0;
+    if (ch_x509_sequence_open(value, &content) != CH_OK || content.len == 0) {
+--- new
+    size_t count = 0;
+    if (ch_x509_sequence_open(value, &content) != CH_OK) {

@@ -1,0 +1,10 @@
+invariant: INV-90
+file: src/x509_extension_check.c
+catches: x509_fields_test
+reason: The check takes a keyUsage that sets no bit, which RFC 5280 section
+  4.2.1.3 forbids.
+
+--- old
+== CH_OK && bits != 0;
+--- new
+== CH_OK;
