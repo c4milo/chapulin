@@ -21015,3 +21015,38 @@ does nothing more.
       subtitle says that GitHub's runners no longer offer the CPU.
     - v0.12.0's charts come from run 47232088001's CSVs, the AVX-512 job's and the N2's, with
       `reports` naming that run, so nothing is measured again.
+
+255. **An Ed25519 check refuses an R that encodes the identity.** Decision 169 took libsodium's
+    rule for `ed25519_verify_hram`, and decision 227 added the refusal of a key outside the
+    subgroup of prime order. libsodium also refuses an R of small order, and decision 169's list
+    left that refusal out. A security review on 2026-12-04 found the gap. This entry completes
+    decision 169's rule, and Camilo has not yet ruled on it.
+
+    - **The R.** The tests of A hold [S]B - [h]A in the subgroup of prime order L. Of the 8
+      points of small order, the identity alone is in that subgroup, so it is the one R of small
+      order that can meet the equation. It does so for S = h a under every key [a]B. RFC 8032
+      accepts that signature. Its owner alone holds a, so no other party can forge with it.
+    - **Why refuse it.** A verifier that refuses an R of small order, as libsodium does, gives
+      another verdict on the same signature. A check that serves DNSSEC and JWS for more than one
+      caller should give one verdict. An honest signer draws R = [r]B from a hash, so the
+      refusal costs no honest signature.
+    - **The test.** The check compares R's 32 bytes with `ED25519_IDENTITY` before any point
+      work, and refuses a match. The 7 other points of small order are outside the subgroup, so
+      the comparison of R with the encoding of [S]B - [h]A refuses them already.
+    - **Lean.** `Spec.Ed25519Verify.verifyR` refuses the R 1, the identity's encoding, and
+      `verifyR_spec` states that an accepted R is not 1. `bin/diff_ed25519` takes a hash of 0
+      and an S of 0 for each key, whose point is the identity, and requires the C to refuse it.
+    - **Tests.** `test/gen_ed25519_mixed_order_vectors.py` writes a signature under its honest
+      key with R the identity and S = h a. `bin/dnssec_test` and `bin/jws_test` require
+      CH_EAUTH for it. The mutant `inv14-ed25519-identity-r` drops the test, and
+      `bin/dnssec_test` fails on it.
+    - **Callers.** No signature changes and no result code is new: `ch_dnssec_verify` and
+      `ch_jws_verify` return CH_EAUTH for such a signature, as for any signature that fails.
+
+    The alternatives refused:
+
+    - Keep RFC 8032's verdict. Then two verifiers that each claim libsodium's rule give two
+      verdicts on one signature.
+    - Compare R with all 8 encodings of small order and their copies with the sign bit set. Only
+      the identity can pass the comparison, so the other 15 entries would be code that no input
+      decides.

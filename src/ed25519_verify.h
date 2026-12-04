@@ -19,9 +19,11 @@
 // encoding of A or R whose y is not below p or that names no point, and an
 // A of small order. It also refuses an A outside the subgroup of prime
 // order L, which libsodium takes: every key [a]B is in that subgroup, so
-// only a key made to be outside it is refused (docs/decisions.md 227). R
-// is refused by the comparison itself: the call compares R's bytes with
-// the canonical encoding of [S]B - [h]A.
+// only a key made to be outside it is refused (docs/decisions.md 227). It
+// refuses an R that encodes the identity, as libsodium does: S = h a for a
+// key [a]B meets the equation with that R, which RFC 8032 accepts
+// (docs/decisions.md 255). The comparison judges every other R: the call
+// compares R's bytes with the canonical encoding of [S]B - [h]A.
 int ed25519_verify_hram(const uint8_t key[32], const uint8_t hram[64], const uint8_t sig[64]);
 #endif
 

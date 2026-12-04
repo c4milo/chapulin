@@ -25,10 +25,11 @@
 // each sign bit, the y values 0, 1, p - 1, p, 2^255 - 1 and B's, and
 // random keys, about half of which encode a point. ed25519_verify_hram
 // takes those keys with random hashes and an S of 0, L - 1, L or a random
-// one below L: where the spec names the R the check accepts, the C must
-// accept that R and refuse it with its low bit or its sign bit flipped,
-// and where the spec refuses, the C must refuse each R it is given,
-// the R of the point its loop computes among them. scalar_reduce takes
+// one below L, and with a hash of 0 and an S of 0, whose R is the
+// identity's encoding: where the spec names the R the check accepts, the
+// C must accept that R and refuse it with its low bit or its sign bit
+// flipped, and where the spec refuses, the C must refuse each R it is
+// given, the R of the point its loop computes among them. scalar_reduce takes
 // reduce_mod_l's hashes. scalar_muladd takes each r and k of 0, 1 and
 // L - 1 with each a of 0, 1 and 2^256 - 1, and random r and k below 2^252
 // with random a. Seven of eight random
@@ -213,9 +214,7 @@ static void verdict(int want, const uint8_t key[32], const uint8_t hram[64], con
     }
 }
 
-static void diff_verify(const uint8_t key[32], const uint8_t s[32]) {
-    uint8_t hram[64];
-    rng_fill(hram, sizeof hram);
+static void diff_verify_hash(const uint8_t key[32], const uint8_t hram[64], const uint8_t s[32]) {
     // The key, the hash and S in hex, which both requests take.
     char args[2 * (32 + 64 + 32) + 3];
     size_t at = hex_encode(args, key, 32);
@@ -247,9 +246,19 @@ static void diff_verify(const uint8_t key[32], const uint8_t s[32]) {
     }
 }
 
-// Each key with an S of 0, L - 1, L and a random one below 2^252.
+static void diff_verify(const uint8_t key[32], const uint8_t s[32]) {
+    uint8_t hram[64];
+    rng_fill(hram, sizeof hram);
+    diff_verify_hash(key, hram, s);
+}
+
+// Each key with an S of 0, L - 1, L and a random one below 2^252, and
+// with a hash of 0 and an S of 0, whose point is the identity: the spec
+// refuses that R, so the C must refuse it too.
 static void diff_verifies(const uint8_t key[32]) {
     uint8_t s[32] = {0};
+    static const uint8_t zero_hash[64] = {0};
+    diff_verify_hash(key, zero_hash, s);
     diff_verify(key, s);
     words_to_bytes(s, ED25519_L);
     s[0]--;

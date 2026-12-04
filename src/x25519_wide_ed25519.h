@@ -30,6 +30,8 @@ static const uint64_t ED25519_L[4] = {UINT64_C(0x5812631a5cf5d3ed), UINT64_C(0x1
                                       UINT64_C(0x1000000000000000)};
 static const fe FE_ZERO = {0};
 static const fe FE_ONE = {1};
+// The encoding of the identity, x = 0 and y = 1 (RFC 8032 section 5.1.2).
+static const uint8_t ED25519_IDENTITY[X25519_LEN] = {1};
 
 // o = the canonical words of a, each below 2^51.
 static void reduce(fe o, const fe a) {
@@ -250,6 +252,14 @@ int ed25519_verify_hram(const uint8_t key[32], const uint8_t hram[64], const uin
     uint64_t s[4];
     words_of(s, sig + 32);
     if (at_or_above_l(s)) {
+        return 0;
+    }
+    // An R of small order. The tests of A below hold [S]B - [h]A in the
+    // subgroup of prime order L, so of the 8 points of small order only the
+    // identity can equal it, with S = h a for a key [a]B. RFC 8032 accepts
+    // that R. libsodium refuses it, and so does this call (docs/decisions.md
+    // 255).
+    if (ct_memeq_public(sig, ED25519_IDENTITY, X25519_LEN) != 0) {
         return 0;
     }
     fe ax;

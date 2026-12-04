@@ -2066,22 +2066,23 @@ The entries are grouped by area:
   `verifyR_spec` puts the parts together over it: an R that the model's
   check accepts comes with an S below L, a key that decodes to a point A
   whose image L takes to zero, and a point P whose image is S B - h A and
-  whose encoding is R.
-  `bin/diff_ed25519`, in `make diff`, holds the C to the models in 2,043
-  of its 2,475 comparisons; the other 432 are the signer's
+  whose encoding is R, and R is not 1, the identity's encoding.
+  `bin/diff_ed25519`, in `make diff`, holds the C to the models in 2,201
+  of its 2,633 comparisons; the other 432 are the signer's
   ([x25519_wide_ed25519_sign](#x25519_wide_ed25519_sign)). They are:
   each bit from fixed and random remainders up to L - 1; the
   hashes 0, 2^512 - 1, L - 1, L, L + 1 and random ones; with each sign
   bit, the y values 0, 1, p - 1, p, 2^255 - 1 and B's, and random keys;
   and the whole check over 62 of those keys and an S of 0, L - 1, L and a
-  random one. Seven of eight random points are outside the subgroup of
+  random one, and with a hash of 0 and an S of 0. Seven of eight random points are outside the subgroup of
   prime order, so for each random key of the 62 that encodes a point P
   the check takes the key of 8 P too, which is in it. Where the spec's
   `verifyR` names an R, the C accepts it and refuses it with its low bit
   or its sign bit flipped. Where the spec refuses, the C refuses too, the
   R of the loop's point included: that R meets the equation under a key
   outside the subgroup, so the row fails a C with no test of the key's
-  order.
+  order. With a hash of 0 and an S of 0 that R is the identity's
+  encoding, so the row fails a C that accepts it.
 - **Not proved:** that the C is the model on every input, which
   `bin/diff_ed25519` samples, and `decode_point()` by a harness line of
   its own. Its power chain
@@ -2092,8 +2093,9 @@ The entries are grouped by area:
   `bin/dnssec_test` runs OpenSSL's Ed25519 signatures, a forgery under a
   small-order key, seven signatures that meet the equation under keys
   outside the subgroup of prime order
-  (`test/gen_ed25519_mixed_order_vectors.py`), a key whose y is p and an
-  S above L, and the Zig API's test verifies `std.crypto`'s signatures.
+  (`test/gen_ed25519_mixed_order_vectors.py`), a signature whose R is the
+  identity from the same script, a key whose y is p and an S above L,
+  and the Zig API's test verifies `std.crypto`'s signatures.
 
 #### rsa_mont64_blocks
 

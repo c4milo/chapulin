@@ -178,6 +178,11 @@ static void ed25519_key_orders(void) {
             expect(rc, CH_EAUTH, "an Ed25519 key outside the prime-order subgroup is refused");
         }
     }
+    // R the identity and S = h a meet the equation under row 0's key: only
+    // the refusal of that R stops this signature.
+    const ed25519_mixed_order_vector *z = &ed25519_identity_r_vector;
+    expect(ch_jws_verify(CH_JWS_EDDSA, z->key, 32, (const uint8_t *)z->msg, z->msg_len, z->sig, 64),
+           CH_EAUTH, "an Ed25519 R that encodes the identity is refused");
 }
 
 // An RS256 key field with the exponent bytes given and vector 0's

@@ -146,6 +146,11 @@ static void ed25519_edges(void) {
                    "a key outside the prime-order subgroup is refused");
         }
     }
+    // R the identity and S = h a meet the equation under row 0's key: only
+    // the refusal of that R stops this signature.
+    const ed25519_mixed_order_vector *z = &ed25519_identity_r_vector;
+    expect(ch_dnssec_verify(15, z->key, 32, z->hram, 64, z->sig, 64), CH_EAUTH,
+           "an R that encodes the identity is refused");
     uint8_t p_encoding[32];
     memset(p_encoding, 0xff, sizeof p_encoding);
     p_encoding[0] = 0xed;

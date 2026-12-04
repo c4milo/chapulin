@@ -23,8 +23,8 @@ C, and proves what it computes.
   identity over 253 bits, and the point's y with its x's low bit as bit
   255. `verifyR` is the whole check: the refusals of an S at or above L,
   of a key `decode` refuses, of a key of small order and of a key outside
-  the subgroup of prime order, then `pointR`. It is the R that the C
-  accepts, and nothing for a refusal.
+  the subgroup of prime order, then `pointR`, less the identity's
+  encoding. It is the R that the C accepts, and nothing for a refusal.
 * `outsidePrimeOrder` is the C's test of the key's order
   (docs/decisions.md 227): the same loop with S = 0 and h = L does not
   end at the identity, X = 0 and Y = Z.
@@ -234,8 +234,8 @@ instance (ax ay : ZMod Ed25519Decode.p) : Decidable (outsidePrimeOrder ax ay) :=
 
 /-- The whole check, as `ed25519_verify_hram` runs it: the R it accepts for the key's 32 bytes,
 the 64 bytes of SHA-512(R ‖ A ‖ M) and S, all little-endian, or nothing for a refusal of an S at
-or above L, a key `decode` refuses, a key of small order or a key outside the subgroup of prime
-order. -/
+or above L, a key `decode` refuses, a key of small order, a key outside the subgroup of prime
+order or an R that encodes the identity, 1. -/
 def verifyR (key hram sigS : ℕ) : Option ℕ :=
   if Spec.Ed25519ModL.L ≤ sigS then none
   else
@@ -244,6 +244,7 @@ def verifyR (key hram sigS : ℕ) : Option ℕ :=
     | some (ax, ay) =>
       if smallOrder ax ay then none
       else if outsidePrimeOrder ax ay then none
+      else if pointR key hram sigS = some 1 then none
       else pointR key hram sigS
 
 /-! ## Over edwards25519's field -/
@@ -271,7 +272,8 @@ theorem not_outsidePrimeOrder_iff (A : EdPoint edwards25519) :
 
 /-- What `verifyR` accepts, over edwards25519's field: an S below L, a key `decode` reads as a
 point A whose image L takes to zero, and R the encoding of a point P whose image is S B - h A, h
-the hash reduced modulo L. The C's check is this check by `bin/diff_ed25519`. -/
+the hash reduced modulo L, and not the identity's encoding. The C's check is this check by
+`bin/diff_ed25519`. -/
 theorem verifyR_spec {key hram sigS r : ℕ} (h_hram : hram < 2 ^ 512)
     (h_verify : verifyR key hram sigS = some r) :
     sigS < Spec.Ed25519ModL.L ∧ ∃ A P : EdPoint edwards25519,
@@ -279,7 +281,7 @@ theorem verifyR_spec {key hram sigS r : ℕ} (h_hram : hram < 2 ^ 512)
       (Spec.Ed25519ModL.L : ℤ) • toMont A = 0 ∧
       toMont P = (sigS : ℤ) • toMont base -
         (Spec.Ed25519ModL.reduceModL hram : ℤ) • toMont A ∧
-      r = P.y.val + 2 ^ 255 * (P.x.val % 2) := by
+      r = P.y.val + 2 ^ 255 * (P.x.val % 2) ∧ r ≠ 1 := by
   unfold verifyR at h_verify
   by_cases h_s : Spec.Ed25519ModL.L ≤ sigS
   · rw [if_pos h_s] at h_verify
@@ -299,6 +301,13 @@ theorem verifyR_spec {key hram sigS r : ℕ} (h_hram : hram < 2 ^ 512)
   · rw [if_pos h_outside] at h_verify
     cases h_verify
   rw [if_neg h_outside] at h_verify
+  by_cases h_one : pointR key hram sigS = some 1
+  · rw [if_pos h_one] at h_verify
+    cases h_verify
+  rw [if_neg h_one] at h_verify
+  have h_r : r ≠ 1 := by
+    rintro rfl
+    exact h_one h_verify
   unfold pointR at h_verify
   rw [h_decode] at h_verify
   let A : EdPoint edwards25519 := ⟨ax, ay, Ed25519Decode.decode_onCurve h_decode⟩
@@ -307,7 +316,7 @@ theorem verifyR_spec {key hram sigS r : ℕ} (h_hram : hram < 2 ^ 512)
     rw [Spec.Ed25519ModL.reduceModL_eq h_hram]
     exact (Nat.mod_lt _ (by norm_num [Spec.Ed25519ModL.L])).trans h_L
   obtain ⟨P, h_x, h_y, h_mont⟩ := verify_point (s := sigS) base A (by omega) h_h
-  refine ⟨by omega, A, P, h_decode, (not_outsidePrimeOrder_iff A).mp h_outside, h_mont, ?_⟩
+  refine ⟨by omega, A, P, h_decode, (not_outsidePrimeOrder_iff A).mp h_outside, h_mont, ?_, h_r⟩
   rw [← Option.some_inj.mp h_verify]
   exact congrArg₂ (fun y x => ZMod.val y + 2 ^ 255 * (ZMod.val x % 2)) h_y h_x
 

@@ -1,0 +1,14 @@
+invariant: INV-14
+file: src/x25519_wide_ed25519.h
+catches: dnssec_test
+reason: ed25519_verify_hram accepts an R that encodes the identity. With
+  S = h a, [S]B - [h]A is the identity under every key [a]B, so the
+  signature meets RFC 8032's equation. libsodium refuses that R, and
+  ed25519_verify.h states the refusal. bin/dnssec_test presents the row
+  test/gen_ed25519_mixed_order_vectors.py writes, and fails on this edit.
+
+--- old
+    if (ct_memeq_public(sig, ED25519_IDENTITY, X25519_LEN) != 0) {
+        return 0;
+    }
+--- new
