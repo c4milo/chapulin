@@ -1,0 +1,17 @@
+invariant: INV-17
+file: test/residue_diff.c
+catches: residue_diff_test
+reason: the differential residue check counts each byte of its copy, and
+  not the bytes below its caller's frame alone. The top of the copy lies
+  in the caller's dead frame, where the function that takes the copy
+  writes after the call. On macOS that function's prologue stores two
+  registers there, and a register is no residue of the stack. The
+  caller's frame holds 8 bytes of the secret, so bin/residue_diff_test
+  fails each row on every target.
+
+--- old
+    size_t count = 0;
+    for (size_t i = 0; i < caller_line; i++) {
+--- new
+    size_t count = 0;
+    for (size_t i = 0; i < RESIDUE_DIFF_BYTES; i++) {

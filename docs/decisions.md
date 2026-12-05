@@ -22627,7 +22627,8 @@ does nothing more.
       another reason, and the check leaves it out. A row declares the length of its public
       output, and a byte inside a window of four bytes that occurs in each run's output, in
       either byte order, is left out. A first run with no call copies what the harness writes
-      itself, and a byte that holds that value is not the call's. A row fails
+      itself, and a byte that holds that value is not the call's. The check counts the stack
+      below its caller's frame alone (as amended on 2026-12-05). A row fails
       when its call wrote within 1,024 bytes of the copy's end, since the copy may then miss
       the deepest frame. A first run before the others binds the call's symbols where a loader
       binds them lazily.
@@ -22643,7 +22644,8 @@ does nothing more.
     - **The canaries.** Four rows of `test/residue_diff_test.c` hold the check itself. One keeps
       a copy of its secret, and the check must find it. One wipes its copy, one leaves bytes
       that differ in every run whatever the secret, and one keeps a copy of its public output.
-      The check must find nothing in those three.
+      The check must find nothing in those three. The caller's frame holds a fifth canary (as
+      amended on 2026-12-05).
     - **Marks.** A row whose call leaves residue today names what it leaves, and the check
       reports the count and passes the row. A call may also name it at run time in
       `residue_known`, where only some of its paths leave it. Which bytes a call leaves depends
@@ -22709,6 +22711,56 @@ does nothing more.
       fail under Bootlin gcc 15.3 for arm64 with that flag, under QEMU. No build for x86-64
       can catch that one, since its probes write no byte, and the arm64 job's build is where it
       fails.
+    - **Amended on 2026-12-05.** On macOS, the `sha512_final` row of `bin/residue_diff_host`
+      failed on 8 bytes at the top of the copy, under a `ch_cfg.cpu` value with
+      `CH_CPU_CONSTANT_TIME_SHA512`. The call left none of them on the stack.
+      - Apple clang allocates `residue_snapshot`'s 64 KiB frame with a call of
+        `___chkstk_darwin`. Its first instruction is `stp x10, x11, [sp, #-0x10]`: it stores
+        two registers under the stack pointer, inside the array that the check copies.
+      - `x10` held the last word of the digest, which the loop of `sha512_hw.c`'s
+        `sha512_final` loaded last. The row's digest is a secret output. The 8 bytes were that
+        word, `2f59682bcdfe01f9` for the first secret.
+      - The run with no call cannot set such a byte apart. The harness writes it after the
+        call, with the value that the call left in a register, and a register is a thing
+        this check cannot see.
+
+      So the check counts the stack below its caller's frame alone. `residue_trial` is the
+      caller: it paints and makes the call. Its frame holds an array of 256 bytes of 0x3c.
+      `residue_run` takes the copy after `residue_trial` returns, from the stack pointer it
+      called `residue_trial` with. The top of the copy then lies in `residue_trial`'s dead
+      frame, and so does each byte that `residue_snapshot`'s prologue writes under its stack
+      pointer. The check finds the array's lowest byte in the run with no call, and counts
+      and measures below it. A row fails where the copy does not hold the array. The copy now
+      holds each byte of the call's frames: before, on macOS, `residue_snapshot`'s stack
+      guard lay over the highest 8 bytes of the first frame.
+
+      The Linux and device builds store no register there, so the array holds 8 bytes of the
+      secret above its lowest 64 bytes, as a canary of the check. A check that counts the
+      caller's frame then fails each row on every target.
+
+      The mutations ran under Apple clang 21 on macOS, gcc 15.2, gcc 16 and clang 21 for
+      arm64, gcc 15.2 for x86-64 under QEMU, mips gcc 12.4, Bootlin gcc 14.3 for rv32 and
+      Arm GNU gcc 15.3 for the Cortex-M3.
+      - The count over the whole copy: 177 rows of `bin/residue_diff_host` fail in each of
+        the five host builds, and 53 rows of `bin/residue_diff_test` in each of the eight.
+        CAUGHT. On macOS the `sha512_final` row counts 16 bytes: the canary's 8 and the 8 of
+        `x10`.
+      - The array never written, and the array without its bytes of the secret: each row
+        fails, since the copy holds no array. CAUGHT, on macOS.
+      - A second copy inside `residue_trial`: `residue_canary_kept` finds nothing and fails.
+        CAUGHT, on macOS.
+      - A copy of 8 KiB: the ML-KEM rows fail, as before. CAUGHT, on macOS.
+      - The array found by its 64 bytes of 0x3c alone: NOT CAUGHT. Each build finds the same
+        byte. The bytes of the secret settle a frame whose byte below the array is 0x3c.
+
+      The alternatives refused:
+      - Zero `x10` and `x11` before the copy, in assembly, or build the driver with
+        `-fno-stack-check`. Each names one platform's probe, as
+        `-fno-stack-clash-protection` named one compiler's.
+      - A mark on the `sha512_final` row. The call leaves no residue, and another compiler
+        leaves another secret in `x10` for another row.
+      - A guard array above the copy in `residue_snapshot`'s frame. It hides the highest bytes
+        of the call's first frame where the caller's frame is short.
 
     The alternatives refused:
 

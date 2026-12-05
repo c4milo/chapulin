@@ -8,7 +8,7 @@
 // a hash's message schedule and a ladder's field elements are all bytes
 // that differ.
 //
-// Four things are not residue, and the check sets them apart:
+// Five things are not residue, and the check sets them apart:
 //
 //   - a byte that differs between two runs with the same secret. The runs
 //     enter the call through one function, but the harness's own
@@ -23,6 +23,13 @@
 //     compiler writes into the frame of the copy after the call, as gcc's
 //     -fstack-clash-protection does on arm64. A byte that holds the
 //     harness's own value is not the call's;
+//   - a byte of the caller's own frame. The top of the copy lies in the
+//     dead frame of the function that made the call, and the check counts
+//     the bytes below that frame alone. The function that takes the copy
+//     writes there after the call: its prologue stores what it must, and
+//     on macOS it calls ___chkstk_darwin, which stores two registers under
+//     the stack pointer. A register holds what the call left in it, and
+//     no wipe of the stack clears a register;
 //   - a byte below the copy. The check paints the stack before each run
 //     and fails a row whose call wrote within RESIDUE_DIFF_FLOOR bytes of
 //     the copy's lowest byte, so the copy reaches under the call's deepest
@@ -41,7 +48,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The bytes of dead stack each run copies, below the caller of the call.
+// The bytes of dead stack each run copies: the lowest bytes of the frame
+// of the call's caller, and the stack below it.
 #define RESIDUE_DIFF_BYTES ((size_t)65536)
 // A call that writes within this many bytes of the copy's lowest byte may
 // have written below it, so the row fails.

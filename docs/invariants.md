@@ -8937,7 +8937,10 @@ last `ROLE=server` stub, as the entry said it would.
   picks a path on the CPU it runs on. A row whose call leaves residue
   today names it in a mark and passes, so a mark records a gap in this
   invariant and not a part of it. Four canary rows hold the check: one
-  must find a kept copy of its secret, and three must find nothing.
+  must find a kept copy of its secret, and three must find nothing. The
+  check counts the stack below its caller's frame alone, and that frame
+  holds 8 bytes of the secret: `bin/residue_diff_test` catches
+  `inv17-residue-check-counts-its-caller-frame`.
   `tools/residue-cover.py`, which `make lint-residue-cover` runs, requires
   each function of the headers it reads to have a row, or a line of
   `test/residue_exempt.txt` with a kind and a reason.
