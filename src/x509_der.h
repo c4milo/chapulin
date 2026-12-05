@@ -35,7 +35,39 @@ int x509_read_extension(rbuf *e, size_t tlv_cap, x509_extension *out);
 int x509_read_time(rbuf *r);
 int x509_read_time_epoch(rbuf *r, uint32_t *index, int *ok);
 int x509_read_keyusage(const uint8_t *v, size_t n, uint8_t required);
-int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len);
+
+// The SubjectPublicKeyInfo readers, one for each algorithm, and which of
+// them an object holds. A build has one algorithm, the one its TRUST value
+// names, and x509.c and x509_ca.c call that reader as x509_read_spki. An
+// object with a server role outside PROFILE=cnsa2 also verifies the chain
+// a client sends, under ECDSA P-256 or under RSA-PSS (x509_client.h,
+// docs/decisions.md 257). So it holds those two readers, whatever its own
+// algorithm is. CH_X509_CLIENT_TEST gives an object with no server role
+// the same two readers and that verifier, for the differential driver and
+// the proofs. No library object defines it.
+#if (defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)) || defined(CH_X509_CLIENT_TEST)
+#define X509_CLIENT_ALGORITHMS 1
+#endif
+#if defined(CH_PIN_ECDSA) || defined(X509_CLIENT_ALGORITHMS)
+#define X509_DER_SPKI_ECDSA 1
+int x509_read_spki_ecdsa(rbuf *r, const uint8_t **key, size_t *key_len);
+#endif
+#ifdef CH_PIN_MLDSA
+#define X509_DER_SPKI_MLDSA 1
+int x509_read_spki_mldsa(rbuf *r, const uint8_t **key, size_t *key_len);
+#endif
+#if !(defined(CH_PIN_ECDSA) || defined(CH_PIN_MLDSA)) || defined(X509_CLIENT_ALGORITHMS)
+#define X509_DER_SPKI_RSA 1
+int x509_read_spki_rsa(rbuf *r, const uint8_t **key, size_t *key_len);
+#endif
+#ifdef CH_PIN_ECDSA
+#define x509_read_spki x509_read_spki_ecdsa
+#elif defined(CH_PIN_MLDSA)
+#define x509_read_spki x509_read_spki_mldsa
+#else
+#define x509_read_spki x509_read_spki_rsa
+#endif
+
 // Re-emits the canonical tag+length header for hashing; returns its
 // size (2..4 bytes).
 size_t x509_emit_header(uint8_t tag, size_t len, uint8_t out[4]);

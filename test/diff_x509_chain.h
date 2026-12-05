@@ -73,12 +73,12 @@ static size_t certd_mint_chain(const char *alg, const char *leaf_hex, const char
         (void)snprintf(cmd, sizeof cmd, "x509mintchain rsa %s %s %s %s %s %s %s %s %s %s %s %s",
                        diff_rsa_n2048, diff_rsa_d2048, diff_rsa_n3072, diff_rsa_d3072,
                        certd_salt_hex, certd_serial_hex, certd_name_hex, certd_validity_hex,
-                       certd_name_hex, leaf_hex, certd_exts_hex, int_exts_hex);
+                       certd_name_hex, leaf_hex, certd_kind->exts_hex, int_exts_hex);
     } else {
         (void)snprintf(cmd, sizeof cmd, "x509mintchain p256 %s %s %s %s %s %s %s %s %s %s %s",
                        certd_p256_ca_d_hex, certd_p256_ca_k_hex, certd_p256_int_d_hex,
                        certd_p256_int_k_hex, certd_serial_hex, certd_name_hex, certd_validity_hex,
-                       certd_name_hex, leaf_hex, certd_exts_hex, int_exts_hex);
+                       certd_name_hex, leaf_hex, certd_kind->exts_hex, int_exts_hex);
     }
     query(cmd, list_hex, sizeof list_hex);
     size_t n = strlen(list_hex);
@@ -113,17 +113,17 @@ static void certd_split_chain(const uint8_t *list, size_t list_len, const uint8_
     *inter_len = n2;
 }
 
-// One C-only alert check: in the build's algorithm, the list must
-// fail with exactly this return code and alert against pin slot A.
+// One C-only alert check: where the C side answers for alg, the list
+// must fail with exactly this return code and alert against pin slot A.
 static void certd_alert(const char *alg, const uint8_t *ca_key, size_t ca_len, const uint8_t *list,
                         size_t list_len, int want_rc, uint8_t seed, uint8_t want_alert,
                         const char *why) {
-    if (strcmp(alg, certd_build_alg) != 0) {
+    if (!certd_c_answers(alg)) {
         return;
     }
-    x509_leaf_info info;
+    certd_leaf info;
     uint8_t alert = seed;
-    if (x509_verify_leaf(list, list_len, ca_key, ca_len, NULL, 0, &info, &alert) != want_rc ||
+    if (certd_verify(alg, list, list_len, ca_key, ca_len, &info, &alert) != want_rc ||
         alert != want_alert) {
         die(why);
     }
@@ -131,26 +131,32 @@ static void certd_alert(const char *alg, const uint8_t *ca_key, size_t ca_len, c
 }
 
 // The slot pair, C-only: slot B anchors when slot A holds the wrong
-// key, and a head off both pins fails as unknown_ca.
+// key, and a head off every pin fails as unknown_ca. Pin slot B is
+// x509_verify_leaf's alone: a clients' CA has one key, so a client's
+// chain gets the second check and not the first.
 static void certd_slot_checks(const char *alg, const uint8_t *list, size_t list_len,
                               const uint8_t *wrong_ca, size_t wrong_len, const uint8_t *ca_key,
                               size_t ca_len, const char *why_b, const char *why_unknown) {
-    if (strcmp(alg, certd_build_alg) != 0) {
+    if (!certd_c_answers(alg)) {
         return;
     }
-    x509_leaf_info info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    if (x509_verify_leaf(list, list_len, wrong_ca, wrong_len, ca_key, ca_len, &info, &alert) !=
-            CH_OK ||
-        info.ca_slot != 2) {
-        die(why_b);
+    if (!certd_kind->client) {
+        x509_leaf_info info;
+        if (x509_verify_leaf(list, list_len, wrong_ca, wrong_len, ca_key, ca_len, &info, &alert) !=
+                CH_OK ||
+            info.ca_slot != 2) {
+            die(why_b);
+        }
+        comparisons++;
     }
+    certd_leaf leaf;
     alert = ALERT_BAD_CERTIFICATE;
-    if (x509_verify_leaf(list, list_len, wrong_ca, wrong_len, NULL, 0, &info, &alert) != CH_EAUTH ||
+    if (certd_verify(alg, list, list_len, wrong_ca, wrong_len, &leaf, &alert) != CH_EAUTH ||
         alert != ALERT_UNKNOWN_CA) {
         die(why_unknown);
     }
-    comparisons += 2;
+    comparisons++;
 }
 
 // One algorithm's chain pass: mint the two-entry chain and accept it,
@@ -184,11 +190,9 @@ static void diff_x509_chain(const char *alg, const char *ca_hex, const char *lea
     // intermediate — for RSA, the intermediate's own key among them.
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, leaf_hex);
     certd_row(alg, wrong_ca_hex, wrong_ca, wrong_len, list, list_len, NULL);
-    if (strcmp(alg, certd_build_alg) == 0) {
-        certd_slot_checks(alg, list, list_len, wrong_ca, wrong_len, ca_key, ca_len,
-                          "cert: slot B did not anchor the chain",
-                          "cert: a chain head off both pins must fail as unknown_ca");
-    }
+    certd_slot_checks(alg, list, list_len, wrong_ca, wrong_len, ca_key, ca_len,
+                      "cert: slot B did not anchor the chain",
+                      "cert: a chain head off both pins must fail as unknown_ca");
 
     // Leaf and intermediate swapped: the first entry faces the leaf
     // arm, where keyCertSign keyUsage is off-profile.
@@ -223,7 +227,7 @@ static void diff_x509_chain(const char *alg, const char *ca_hex, const char *lea
     // and the C names the corrupt chain, not an unknown CA. The zero
     // alert seed proves the parser sets this path's alert itself.
     size_t single_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_hex, single);
+        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_kind->exts_hex, single);
     n = certd_append_entry(mut, 0, single + 3, single_len - 5);
     n = certd_append_entry(mut, n, inter, inter_len);
     certd_row(alg, ca_hex, ca_key, ca_len, mut, n, NULL);

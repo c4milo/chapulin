@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/x509.c
+catches: diff
+reason: the RSA copy of the verifier keeps the server's purpose, so an RSA
+  certificate that the clients' CA issued for a server authenticates a
+  client. Spec.X509.parse .client refuses that leaf, and the client rows
+  of the differential object (docs/decisions.md 257).
+
+--- old
+#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA)
+// ExtKeyUsageSyntax holding exactly id-kp-clientAuth (RFC 5280
+--- new
+#if defined(X509_COPY_ECDSA)
+// ExtKeyUsageSyntax holding exactly id-kp-clientAuth (RFC 5280

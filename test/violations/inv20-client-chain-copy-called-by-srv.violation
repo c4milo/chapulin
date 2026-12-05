@@ -1,0 +1,15 @@
+invariant: INV-20
+file: src/srv.c
+catches: test/lint-invariants.sh
+reason: ch_srv_check calls a copy of the verifier itself, so a caller
+  chooses the copy and its second pin slot, which x509_verify_client_leaf
+  alone does. inv-20-client-chain-copies refuses a call of a copy outside
+  x509_client.c (docs/decisions.md 257).
+
+--- old
+int ch_srv_check(const ch_cfg *cfg) {
+    uint8_t live = srv_identity_live(cfg);
+--- new
+int ch_srv_check(const ch_cfg *cfg) {
+    (void)x509_client_chain_rsa(NULL, 0, NULL, 0, NULL, 0, NULL, NULL);
+    uint8_t live = srv_identity_live(cfg);

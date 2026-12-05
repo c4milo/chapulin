@@ -44,7 +44,7 @@ REPORT = ROOT / "bin" / "spec-coverage.md"
 # a percentage in the commit that builds that main here, and until then
 # each is a row a reader sees rather than a name that is absent.
 SRCS = """ct.c ct_wipe.c sha256.c sha512.c sha512_compress.c sha3.c mlkem.c mlkem_poly.c hkdf.c chacha20.c poly1305.c aead.c x25519.c p256.c
-p384.c p384_field.c rsa.c rsa_mont.c rsa_pkcs1.c pem.c x509.c x509_der.c x509_ca.c webpki_time.c webpki_name.c webpki_spki.c webpki_sigalg.c webpki_ext.c webpki_cert.c webpki.c buf.c record.c keysched.c io.c handshake_message.c
+p384.c p384_field.c rsa.c rsa_mont.c rsa_pkcs1.c pem.c x509.c x509_client.c x509_client_ecdsa.c x509_client_rsa.c x509_der.c x509_ca.c webpki_time.c webpki_name.c webpki_spki.c webpki_sigalg.c webpki_ext.c webpki_cert.c webpki.c buf.c record.c keysched.c io.c handshake_message.c
 handshake_parser.c handshake_parser_ee.c handshake_record.c session.c handshake_auth.c handshake_flight.c handshake.c handshake_post.c tls.c tls_write.c
 quic.c quic_config.c quic_initial.c quic_keys.c quic_packet.c quic_retry.c quic_step.c aes.c gcm.c""".split()
 
@@ -55,6 +55,11 @@ quic.c quic_config.c quic_initial.c quic_keys.c quic_packet.c quic_retry.c quic_
 # here keeps its row in the table, reading "not built", rather than
 # dropping the file from the report.
 TRUST_WEBPKI_ONLY = ["webpki.c"]
+
+# A source that compiles another file's text once more and holds no line
+# of its own. gcov reports such an object's lines under the name of the
+# text, so the row of a copy is what its own object ran of that text.
+COPY_OF = {"x509_client_ecdsa.c": "x509.c", "x509_client_rsa.c": "x509.c"}
 
 
 def diff_srcs():
@@ -147,10 +152,12 @@ def build_and_run():
     # rather than -DCH_TRUST_WEBPKI, which cfg.h refuses beside
     # -DCH_TRUST_CA. -DCH_HASH_SHA384 and -DCH_HASH, as bin/diff passes
     # them, so the SHA-384 rows of test/diff_hash384.h and the SHA-512 rows
-    # of test/diff_hash512.h run too.
+    # of test/diff_hash512.h run too. -DCH_X509_CLIENT_TEST, as bin/diff
+    # passes it, so the two copies of x509.c for a client's chain compile
+    # and the driver's last section runs them.
     flags =["--coverage", "-O0", "-g", "-std=c11", "-D_DEFAULT_SOURCE",
              "-DCH_RAND_EXTERN", "-DCH_TRUST_CA", "-DCH_RSA_MODULUS_MAX=512", "-DCH_HASH_SHA384",
-             "-DCH_HASH",
+             "-DCH_HASH", "-DCH_X509_CLIENT_TEST",
              f"-I{ROOT / 'src'}", f"-I{ROOT / 'include' / 'chapulin'}",
              f"-I{ROOT / 'include'}", f"-I{ROOT}"]
     objs = []
@@ -188,7 +195,7 @@ def c_coverage():
                              capture_output=True, text=True).stdout
         # gcov prints the file it is reporting, then its percentage.
         block = re.search(r"File '(?:.*/)?%s'\n *Lines executed:([0-9.]+)%% of (\d+)"
-                          % re.escape(src), out)
+                          % re.escape(COPY_OF.get(src, src)), out)
         rows[src] = (float(block.group(1)), int(block.group(2))) if block else None
     return rows
 

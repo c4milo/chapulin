@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: proof/prove-one.sh x509_client
+reason: x509_verify_client_leaf fills the second pin slot of the P-256
+  copy, so the verifier's text runs its second-slot arm for a client's
+  chain. A clients' CA has one key (docs/decisions.md 257), and the
+  harness's stub of the copy asserts that the slot is empty.
+
+--- old
+                 ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
+--- new
+                 ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, ca_key, ca_key_len,
+                                           out, alert)

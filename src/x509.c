@@ -14,9 +14,37 @@
 #include "sha256.h"
 #include "x509_der.h"
 
-#ifdef CH_PIN_ECDSA
-#include "p256.h"
+// This text compiles under one algorithm and for one kind of leaf. The
+// file under its own name takes the algorithm of the object's TRUST value
+// and reads the chain a server sends. x509_client_ecdsa.c and
+// x509_client_rsa.c compile the text once more each, for the chain a
+// client sends to a server (x509_client.h, docs/decisions.md 257). Such a
+// copy defines X509_COPY_ECDSA or X509_COPY_RSA and X509_COPY_CERT_MAX,
+// and gives the entry, the leaf's type and the key reader its own names,
+// before it includes this file.
+#ifdef X509_COPY_ECDSA
+#define X509_ALGORITHM_ECDSA 1
+#elif defined(X509_COPY_RSA)
+#define X509_ALGORITHM_RSA 1
+#elif defined(CH_PIN_ECDSA)
+#define X509_ALGORITHM_ECDSA 1
 #elif defined(CH_PIN_MLDSA)
+#define X509_ALGORITHM_MLDSA 1
+#else
+#define X509_ALGORITHM_RSA 1
+#endif
+
+// The longest certificate an entry holds: the build's CH_X509_MAX, or the
+// cap of a copy's algorithm.
+#ifdef X509_COPY_CERT_MAX
+#define X509_CERT_MAX X509_COPY_CERT_MAX
+#else
+#define X509_CERT_MAX CH_X509_MAX
+#endif
+
+#ifdef X509_ALGORITHM_ECDSA
+#include "p256.h"
+#elif defined(X509_ALGORITHM_MLDSA)
 #include "mldsa.h"
 #else
 #include "rsa.h"
@@ -30,11 +58,11 @@ static const uint8_t version_v3[] = {0xa0, 0x03, 0x02, 0x01, 0x02};
 // identifiers carry absent or NULL parameters and DER does not pick
 // one, so the profile pins the NULL-params encoding OpenSSL emits
 // and rejects the other.
-#ifdef CH_PIN_ECDSA
+#ifdef X509_ALGORITHM_ECDSA
 // ecdsa-with-SHA256, parameters absent (RFC 5758 §3.2).
 static const uint8_t pinned_sigalg[] = {0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86,
                                         0x48, 0xce, 0x3d, 0x04, 0x03, 0x02};
-#elif defined(CH_PIN_MLDSA)
+#elif defined(X509_ALGORITHM_MLDSA)
 // id-ml-dsa-87, parameters absent (RFC 9881 section 2): pure ML-DSA-87
 // over the TBS bytes, with an empty context.
 static const uint8_t pinned_sigalg[] = {0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
@@ -55,10 +83,18 @@ static const uint8_t pinned_sigalg[] = {
 static const uint8_t oid_key_usage[] = {0x55, 0x1d, 0x0f};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
 static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
+#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA)
+// ExtKeyUsageSyntax holding exactly id-kp-clientAuth (RFC 5280
+// §4.2.1.12): a copy reads the chain a client sends, and only a client
+// certificate authenticates a client, whatever else the CA signs.
+static const uint8_t eku_leaf[] = {0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06,
+                                   0x01, 0x05, 0x05, 0x07, 0x03, 0x02};
+#else
 // ExtKeyUsageSyntax holding exactly id-kp-serverAuth: only server
 // certificates authenticate a server, whatever else the CA signs.
-static const uint8_t eku_server_auth[] = {0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06,
-                                          0x01, 0x05, 0x05, 0x07, 0x03, 0x01};
+static const uint8_t eku_leaf[] = {0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06,
+                                   0x01, 0x05, 0x05, 0x07, 0x03, 0x01};
+#endif
 // BasicConstraints with CA=FALSE: the DEFAULT is absent in DER, so
 // the content is the empty SEQUENCE.
 static const uint8_t bc_not_ca[] = {0x30, 0x00};
@@ -83,8 +119,8 @@ static int check_extension_value(const uint8_t *oid, size_t oid_len, const uint8
     }
     if (bytes_are(oid, oid_len, oid_ext_key_usage, sizeof oid_ext_key_usage)) {
         // Purpose fields belong to end entities: forbidden on the
-        // intermediate, exactly serverAuth on the leaf.
-        int ok = !is_ca && bytes_are(val, vlen, eku_server_auth, sizeof eku_server_auth);
+        // intermediate, exactly the leaf's one purpose on the leaf.
+        int ok = !is_ca && bytes_are(val, vlen, eku_leaf, sizeof eku_leaf);
         return ok ? 2 : -1;
     }
     if (bytes_are(oid, oid_len, oid_basic_constraints, sizeof oid_basic_constraints)) {
@@ -242,7 +278,7 @@ static int parse_tbs(const uint8_t *tbs, size_t tbs_len, int is_ca, const uint8_
 // the TBS bytes with their header. ML-DSA-87 signs those bytes themselves,
 // so the walker keeps a pointer to them in the caller's buffer.
 typedef struct {
-#ifdef CH_PIN_MLDSA
+#ifdef X509_ALGORITHM_MLDSA
     const uint8_t *tbs;
     size_t tbs_len;
 #else
@@ -262,7 +298,7 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, co
     if (!x509_read_header(&r, 0x30, &body_len) || body_len != rb_left(&r)) {
         return CH_EPROTO;
     }
-#ifdef CH_PIN_MLDSA
+#ifdef X509_ALGORITHM_MLDSA
     // A copy of the reader at the TBS header, from which the TBS with its
     // header is read again below.
     rbuf at_tbs = r;
@@ -276,7 +312,7 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, co
     if (tbs == NULL) {
         return CH_EPROTO;
     }
-#ifdef CH_PIN_MLDSA
+#ifdef X509_ALGORITHM_MLDSA
     // The signed bytes are the TBS with its own header: the bytes the
     // reader took since the copy, which holds them all.
     signed_out->tbs_len = left_at_tbs - rb_left(&r);
@@ -299,7 +335,7 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, co
         return CH_EPROTO;
     }
 
-#ifndef CH_PIN_MLDSA
+#ifndef X509_ALGORITHM_MLDSA
     // The signed bytes are the TBS with its own header, re-emitted
     // rather than re-sliced so no pointer walks backwards.
     uint8_t hdr[4];
@@ -319,11 +355,11 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, co
 // deliberate and fine here.
 static int verify_one(const uint8_t *key, size_t key_len, const signed_part *msg,
                       const uint8_t *sig, size_t sig_len) {
-#ifdef CH_PIN_ECDSA
+#ifdef X509_ALGORITHM_ECDSA
     // The pins are validated at ch_connect and the SPKI reader emits
     // exactly 64 bytes; the check makes the contract local anyway.
     return key_len == 64 && p256_ecdsa_verify(key, msg->hash, sig, sig_len);
-#elif defined(CH_PIN_MLDSA)
+#elif defined(X509_ALGORITHM_MLDSA)
     // mldsa87_verify refuses a key or a signature of another length.
     return mldsa87_verify(key, key_len, msg->tbs, msg->tbs_len, NULL, 0, sig, sig_len);
 #else
@@ -335,7 +371,7 @@ static int verify_one(const uint8_t *key, size_t key_len, const signed_part *msg
 // per-entry extensions.
 static int read_entry(rbuf *r, const uint8_t **cert, size_t *cert_len) {
     size_t n = rb_u24(r);
-    if (r->err || n == 0 || n > CH_X509_MAX) {
+    if (r->err || n == 0 || n > X509_CERT_MAX) {
         return 0;
     }
     *cert = rb_bytes(r, n);

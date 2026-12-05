@@ -2254,7 +2254,10 @@ measured is the client's, under `cc -Os -std=c11 -I. -DCH_RAND_EXTERN` at
 
 A server in a `TRUST=webpki` object can ask its client for a certificate
 (`docs/decisions.md` entry 257, the host arm). A server in any other object
-asks for none: the device arm, over the CA modes' verifier, is not built.
+asks for none. The device arm has its verifier and no flight yet:
+`x509_verify_client_leaf` (`x509_client.h`) checks a client's chain under the
+key of the clients' CA, over the CA modes' `x509.c` compiled once more for
+ECDSA P-256 and for RSA-PSS, and no session calls it.
 
 The caller asks with three fields of `ch_srv_cfg`, and can give a room for the
 client's certificates:
@@ -2849,10 +2852,12 @@ lands. None of them exists today.
   certificate arrives and it reaches no verdict about the peer.
   `rfc9846.txt:2675-2676` makes requesting one a MAY. This is safe because the
   application above the session authenticates its users, and unsafe if an
-  integrator believes TLS did it. A server object links no `x509.c`, no
-  `webpki*.c` and no `rsa_pkcs1.c`, which is what keeps INV-5's "exactly one
-  certificate verifier" true. For the two PEM calls it links `pem.c`,
-  `base64.c`, `pem_blocks.c`, `x509_der.c`, `x509_pem.c` and `pem_files.c`.
+  integrator believes TLS did it. A server object links no `webpki*.c` and no
+  `rsa_pkcs1.c`. It links `x509.c`'s text as the two copies that verify a
+  client's chain (`x509_client.h`, `docs/decisions.md` 257), and no session
+  calls them yet, so INV-5's one verifier stays the one text. For the two PEM
+  calls it links `pem.c`, `base64.c`, `pem_blocks.c`, `x509_der.c`,
+  `x509_pem.c` and `pem_files.c`.
   They return no verdict on a certificate, and no session calls them
   (`docs/decisions.md` 131).
 - **Its own chain.** The bytes go out unread. A chain that is malformed,

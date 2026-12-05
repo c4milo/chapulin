@@ -19,6 +19,17 @@
 //     plus framing, with room for a small second entry. The
 //     two-entry walk itself rests on the ECDSA proof: the walker
 //     code is identical outside the SPKI arm.
+// Two more proofs compile this file over a copy of x509.c, the text that
+// reads the chain a client sends to a server (x509_client.h,
+// docs/decisions.md 257):
+//   x509_client_parse_ecdsa: x509_client_ecdsa.c at 256 bytes, in an
+//     object whose own sizes are an RSA build's.
+//   x509_client_parse_rsa: x509_client_rsa.c at 840 bytes, in an object
+//     whose own sizes are an ECDSA build's: CH_X509_KEY_MAX is 64 there,
+//     and the copy writes a modulus of up to 384 bytes.
+// A copy takes its key reader, its verifier and its sizes from its own
+// algorithm. So each proof runs where the object's sizes differ from the
+// copy's, and the key it copies out must fit x509_client_leaf_info.
 // The CH_OK tail stays reachable at each bound's maxima, not
 // vacuously passed. (A draft of this harness once proved its CH_OK
 // asserts against an empty path — caught by asserting 0 there and
@@ -46,9 +57,43 @@
 #include "x509.h"
 #include "x509_der.h"
 
+// The text under proof: its algorithm, its key reader, its entry, the
+// type of its leaf and the room of that leaf's key. A variant file that
+// defines X509PARSE_CLIENT_ECDSA or X509PARSE_CLIENT_RSA proves a copy.
+// Without one the text is x509.c under its own names, with the algorithm
+// of the build.
+#ifdef X509PARSE_CLIENT_ECDSA
+#include "x509_client.h"
+#define X509PARSE_ECDSA 1
+#define X509PARSE_READ_SPKI x509_read_spki_ecdsa
+#define X509PARSE_VERIFY x509_client_chain_ecdsa
+#define X509PARSE_LEAF x509_client_leaf_info
+#define X509PARSE_KEY_MAX X509_CLIENT_KEY_MAX
+#elif defined(X509PARSE_CLIENT_RSA)
+#include "x509_client.h"
+#define X509PARSE_RSA 1
+#define X509PARSE_READ_SPKI x509_read_spki_rsa
+#define X509PARSE_VERIFY x509_client_chain_rsa
+#define X509PARSE_LEAF x509_client_leaf_info
+#define X509PARSE_KEY_MAX X509_CLIENT_KEY_MAX
+#else
+// x509_der.h names the build's one reader x509_read_spki.
+#define X509PARSE_READ_SPKI x509_read_spki
+#define X509PARSE_VERIFY x509_verify_leaf
+#define X509PARSE_LEAF x509_leaf_info
+#define X509PARSE_KEY_MAX CH_X509_KEY_MAX
 #ifdef CH_PIN_ECDSA
-#include "p256.h"
+#define X509PARSE_ECDSA 1
 #elif defined(CH_PIN_MLDSA)
+#define X509PARSE_MLDSA 1
+#else
+#define X509PARSE_RSA 1
+#endif
+#endif
+
+#ifdef X509PARSE_ECDSA
+#include "p256.h"
+#elif defined(X509PARSE_MLDSA)
 #include "mldsa.h"
 #else
 #include "rsa.h"
@@ -145,16 +190,16 @@ int x509_read_keyusage(const uint8_t *v, size_t n, uint8_t required) {
     return nondet_u8() & 1;
 }
 
-// On success the key points into the reader's buffer with the build's
-// admitted length — the exact postcondition x509der_harness proves, and
-// the one x509.c's copy into x509_leaf_info rests on.
-int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
+// On success the key points into the reader's buffer with the admitted
+// length of the text's algorithm — the exact postcondition x509der_harness
+// proves, and the one x509.c's copy into its leaf rests on.
+int X509PARSE_READ_SPKI(rbuf *r, const uint8_t **key, size_t *key_len) {
     __CPROVER_assert(__CPROVER_w_ok(key, sizeof *key), "spki: key out writable");
     __CPROVER_assert(__CPROVER_w_ok(key_len, sizeof *key_len), "spki: key_len out writable");
     if (!havoc_read(r, rb_left(r))) {
         return 0;
     }
-#ifdef CH_PIN_MLDSA
+#ifdef X509PARSE_MLDSA
     // The 2592-byte key cannot sit inside a list the formula can carry:
     // at a 2640-byte bound CBMC passed 8 GB before the solver ran. So the
     // key is a readable object of its own, which keeps the copy into
@@ -166,7 +211,7 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     return 1;
 #else
     size_t klen;
-#ifdef CH_PIN_ECDSA
+#ifdef X509PARSE_ECDSA
     klen = 64;
 #else
     klen = nondet_size_t();
@@ -233,11 +278,11 @@ size_t x509_emit_header(uint8_t tag, size_t len, uint8_t out[4]) {
 // sha256 stubs: assert the contract the real code relies on, havoc the
 // digest; the walker's memory shape never depends on a digest value.
 
-// The build's signature verifier: the walker only routes pointers into
+// The signature verifier of the text's algorithm: the walker only routes pointers into
 // it, so the stub asserts readability and answers nondet — both
 // verdicts drive both pin slots, the intermediate-under-pin step, the
 // leaf-under-intermediate step, and both CH_EAUTH tails.
-#ifdef CH_PIN_ECDSA
+#ifdef X509PARSE_ECDSA
 int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const uint8_t *sig_der,
                       size_t sig_len) {
     __CPROVER_assert(__CPROVER_r_ok(pub, 64), "p256: pub readable");
@@ -245,7 +290,7 @@ int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const u
     __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig_der, sig_len), "p256: sig readable");
     return nondet_u8() & 1;
 }
-#elif defined(CH_PIN_MLDSA)
+#elif defined(X509PARSE_MLDSA)
 // The signed bytes are the TBS span in the caller's buffer, so the stub
 // asserts that span readable: the obligation the walker's at_tbs copy
 // carries.
@@ -279,12 +324,18 @@ uint32_t ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {
     return nondet_u8() & 1;
 }
 
+#ifdef X509PARSE_CLIENT_ECDSA
+#include "x509_client_ecdsa.c"
+#elif defined(X509PARSE_CLIENT_RSA)
+#include "x509_client_rsa.c"
+#else
 #include "x509.c"
+#endif
 
 int main(void) {
 // The proved bound; the header comment argues both numbers.
 #ifndef X509PARSE_BOUND
-#if defined(CH_PIN_ECDSA) || defined(CH_PIN_MLDSA)
+#if defined(X509PARSE_ECDSA) || defined(X509PARSE_MLDSA)
 #define X509PARSE_BOUND 256
 #else
 #define X509PARSE_BOUND 840
@@ -296,13 +347,14 @@ int main(void) {
     __CPROVER_assume(list_len <= sizeof list);
 
     // CA slots in ch_connect's length domain (values unconstrained —
-    // a superset of its validation). Slot B is optional.
-#ifdef CH_PIN_ECDSA
+    // a superset of its validation). Slot B is optional. A copy's one
+    // caller, x509_verify_client_leaf, leaves it empty.
+#ifdef X509PARSE_ECDSA
     uint8_t ca_a[64];
     uint8_t ca_b[64];
     size_t ca_a_len = 64;
     size_t ca_b_len = 64;
-#elif defined(CH_PIN_MLDSA)
+#elif defined(X509PARSE_MLDSA)
     // ch_connect's one length. The verifier stub reads no key byte, so
     // the keys stay zero rather than nondet, which keeps the formula
     // under the 8 GB the run is capped at.
@@ -318,7 +370,7 @@ int main(void) {
     __CPROVER_assume(ca_a_len >= 256 && ca_a_len <= sizeof ca_a && ca_a_len % 8 == 0);
     __CPROVER_assume(ca_b_len >= 256 && ca_b_len <= sizeof ca_b && ca_b_len % 8 == 0);
 #endif
-#ifndef CH_PIN_MLDSA
+#ifndef X509PARSE_MLDSA
     fill_nondet(ca_a, sizeof ca_a);
     fill_nondet(ca_b, sizeof ca_b);
 #endif
@@ -328,15 +380,16 @@ int main(void) {
         ca_b_len = 0;
     }
 
-    x509_leaf_info out;
+    X509PARSE_LEAF out;
     uint8_t alert = ALERT_BAD_CERTIFICATE; // the caller's documented seed
-    int rc = x509_verify_leaf(list, list_len, ca_a, ca_a_len, slot_b, ca_b_len, &out, &alert);
+    int rc = X509PARSE_VERIFY(list, list_len, ca_a, ca_a_len, slot_b, ca_b_len, &out, &alert);
 
     if (rc == CH_OK) {
-        __CPROVER_assert(out.key_len <= CH_X509_KEY_MAX, "success: key fits the copy buffer");
-#ifdef CH_PIN_ECDSA
+        __CPROVER_assert(out.key_len <= X509PARSE_KEY_MAX, "success: key fits the copy buffer");
+        __CPROVER_assert(out.key_len <= sizeof out.key, "success: key fits the leaf's own room");
+#ifdef X509PARSE_ECDSA
         __CPROVER_assert(out.key_len == 64, "success: the one P-256 key size");
-#elif defined(CH_PIN_MLDSA)
+#elif defined(X509PARSE_MLDSA)
         __CPROVER_assert(out.key_len == 2592, "success: the one ML-DSA-87 key size");
 #else
         __CPROVER_assert(out.key_len >= 256 && out.key_len <= 384 && out.key_len % 8 == 0,

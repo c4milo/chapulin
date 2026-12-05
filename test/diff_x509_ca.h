@@ -65,8 +65,8 @@ static void dca_extension_rows(const char *leaf_hex) {
     // so the keyCertSign rule rejects them first and nothing else
     // isolates "an anchor must assert CA:TRUE".
     static const char *const ku_certsign_no_bc_hex = "300e0603551d0f0101ff040403020204";
-    const char *const exts[6] = {certd_int_exts_hex,   certd_int_exts_no_pathlen_hex,
-                                 certd_exts_hex,       certd_exts_no_eku_hex,
+    const char *const exts[6] = {certd_int_exts_hex,    certd_int_exts_no_pathlen_hex,
+                                 certd_kind->exts_hex,  certd_exts_no_eku_hex,
                                  ca_ku_no_certsign_hex, ku_certsign_no_bc_hex};
     for (size_t i = 0; i < 6; i++) {
         static uint8_t entry[CERTD_CERT_MAX + 16];
@@ -120,8 +120,7 @@ static void dca_mutation_rows(const char *leaf_hex) {
             static const uint8_t der_null[] = {0x05, 0x00};
             (void)memcpy(grown, cert + ext_off, ext_len);
             (void)memcpy(grown + ext_len, der_null, sizeof der_null);
-            len = splice(mut, cert, cert_len, ext_off, ext_len, grown,
-                         ext_len + sizeof der_null);
+            len = splice(mut, cert, cert_len, ext_off, ext_len, grown, ext_len + sizeof der_null);
             break;
         }
         case 6: // the outer SEQUENCE declaring less than it holds, every
@@ -142,8 +141,8 @@ static void dca_mutation_rows(const char *leaf_hex) {
             break;
         }
         }
-        dca_row(mut, len, pem_armor_widths[rng_below(sizeof pem_armor_widths /
-                                                     sizeof *pem_armor_widths)],
+        dca_row(mut, len,
+                pem_armor_widths[rng_below(sizeof pem_armor_widths / sizeof *pem_armor_widths)],
                 rng_below(2) != 0 ? "\r\n" : "\n");
     }
 }

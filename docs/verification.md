@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-167 of the 216 C sources in `src/` are compiled into a
+170 of the 219 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -4838,6 +4838,43 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 - **Not proved:** the RSA build's two-entry walk. The RSA bound holds one
   maximum certificate plus framing, so its two-entry walk rests on the
   ECDSA proof and on the walker being identical outside the SPKI arm.
+
+#### x509_client
+
+- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow)
+- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Proves:** the verifier of the chain a client sends to a server that
+  trusts its clients through one CA key (`x509_client.c`,
+  `x509_client_ecdsa.c`, `x509_client_rsa.c`, docs/decisions.md 257).
+  - `x509_client_parse_ecdsa` and `x509_client_parse_rsa` compile
+    [x509parse](#x509parse)'s harness over the two copies of `x509.c`'s
+    walker. Each copy stays safe on any entry list and keeps the
+    walker's result contract. The key that it copies out fits
+    `x509_client_leaf_info`: 64 B in the P-256 copy, and a modulus of
+    256 to 384 B in the RSA copy.
+  - Each copy's proof runs in a build whose own sizes are the other
+    algorithm's. The P-256 copy runs where `CH_X509_KEY_MAX` is 384. The
+    RSA copy runs under `CH_PIN_ECDSA`, where `CH_X509_KEY_MAX` is 64 and
+    `CH_X509_MAX` is 768. So a copy that read the object's sizes fails.
+  - `x509_client` proves `x509_verify_client_leaf` over stubs of both
+    copies. It calls the copy of the caller's algorithm once and the
+    other copy never. It gives that copy the caller's list, CA key, leaf
+    and alert, with the second pin slot empty. It returns the copy's
+    result and leaves the copy's alert. On `CH_OK` the leaf names the
+    caller's algorithm and holds the key that the copy wrote.
+- **Bound:** the P-256 copy: ≤ 256 B, two entries. The RSA copy: ≤ 840 B,
+  one entry. These are [x509parse](#x509parse)'s bounds, and that entry
+  argues them.
+- **Not proved:** a copy's two rules that differ from `x509.c`'s. The
+  leaf's one purpose is a byte compare, which the stub of `ct_memeq`
+  answers either way. The entry cap of 768 B or 1,536 B is above each
+  proof's bound.
+- **Tested instead:** `bin/x509_client_test` and
+  `bin/x509_client_test_ecdsa` hold the copy that an algorithm picks,
+  the leaf's purpose, and each cap at its last length and one byte past
+  it, on chains that OpenSSL issued. `bin/diff` and `bin/diff_ecdsa`
+  hold both copies to `Spec.X509.parse .client` on every row family of
+  the server's chain.
 
 #### x509ca
 

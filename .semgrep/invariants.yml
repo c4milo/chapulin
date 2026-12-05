@@ -520,7 +520,10 @@ rules:
       X.690's content rules, and returns a yes or a no to them. The
       x509_extension_*.c files hold an extension's value to its RFC's
       notation for the same caller, and return a yes or a no to it
-      (docs/decisions.md 264). x509_public_key_check.c holds a
+      (docs/decisions.md 264). x509_client_ecdsa.c and x509_client_rsa.c
+      compile x509.c's text once more each, for the chain a client sends
+      to a server, and x509_client.c calls the copy of the CA key's
+      algorithm (docs/decisions.md 257). x509_public_key_check.c holds a
       certificate's key to its algorithm for the same caller, and
       returns a yes or a no to it (docs/decisions.md 266). It also
       returns the two INTEGERs of an RSA key that it takes, and no
@@ -540,6 +543,7 @@ rules:
       name.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
+                x509_client.c, x509_client_ecdsa.c, x509_client_rsa.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, x509_fields.c, x509_fields_values.c,
                 x509_fields_calls.c, x509_fields_arcs.c,
                 x509_fields_content.c, x509_extension_check.c, x509_extension_names.c,
@@ -557,11 +561,17 @@ rules:
           metavariable: $F
           regex: ^(.*_)?(x509_|asn1_|der_).*
       # The one public entry point is not a second parser; its own
-      # call-site rule is inv-20-cert-entry-point.
+      # call-site rule is inv-20-cert-entry-point. The entry for a
+      # client's chain and the two copies it picks from have their own
+      # rules too, inv-20-client-chain-entry and
+      # inv-20-client-chain-copies.
       - metavariable-pattern:
           metavariable: $F
           patterns:
             - pattern-not: x509_verify_leaf
+            - pattern-not: x509_verify_client_leaf
+            - pattern-not: x509_client_chain_ecdsa
+            - pattern-not: x509_client_chain_rsa
 
   - id: inv-26-aes-public-keys-only
     languages: [c]
@@ -722,6 +732,37 @@ rules:
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, handshake_auth.c, x509.c]
     pattern: x509_verify_leaf(...)
+
+  - id: inv-20-client-chain-entry
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-20: x509_verify_client_leaf verifies the chain a client sent
+      under the key of the clients' CA (docs/decisions.md 257). No
+      library source calls it yet. Its one call site joins this rule's
+      exclude list with its audit, where every failure feeds the alert
+      and wipe discipline. x509_client.c is excluded because it defines
+      the entry, not because it may call it.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c]
+    pattern: x509_verify_client_leaf(...)
+
+  - id: inv-20-client-chain-copies
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-20: x509_client_chain_ecdsa and x509_client_chain_rsa are the
+      two copies of x509.c's entry for the chain a client sent
+      (docs/decisions.md 257). x509_verify_client_leaf in x509_client.c
+      is the one caller of each. It calls the copy of the CA key's
+      algorithm and writes that algorithm beside the leaf's key. A
+      second caller could verify CertificateVerify under the key with
+      the other algorithm.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c]
+    pattern-either:
+      - pattern: x509_client_chain_ecdsa(...)
+      - pattern: x509_client_chain_rsa(...)
 
   - id: inv-20-webpki-leaf-pin-entry
     languages: [c]

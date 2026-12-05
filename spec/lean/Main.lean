@@ -1334,7 +1334,17 @@ def dispatch : List String → Option String
     let a ← Spec.X509.algOf? alg
     let ck ← hexArg? caKey
     let l ← hexArg? list
-    return match Spec.X509.parse a ck l with
+    return match Spec.X509.parse .server a ck l with
+      | some (key, some epoch) => s!"ok {bytesToHex key} {epoch}"
+      | some (key, none) => s!"ok {bytesToHex key} -"
+      | none => "ERR x509 reject"
+  -- The chain a client sends to a server: the same parse, with a leaf
+  -- whose one purpose is id-kp-clientAuth (x509_client.h).
+  | ["x509parse_client", alg, caKey, list] => do
+    let a ← Spec.X509.algOf? alg
+    let ck ← hexArg? caKey
+    let l ← hexArg? list
+    return match Spec.X509.parse .client a ck l with
       | some (key, some epoch) => s!"ok {bytesToHex key} {epoch}"
       | some (key, none) => s!"ok {bytesToHex key} -"
       | none => "ERR x509 reject"

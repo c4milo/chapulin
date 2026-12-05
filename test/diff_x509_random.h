@@ -58,9 +58,14 @@ static unsigned long certd_rand_multiplier(void) {
 // entry by CH_X509_MAX, which cfg.h lets a build override, while the
 // spec hard-codes 768 and 1536. A build that raised the cap accepts
 // certificates the spec rejects, so it sits the randomized rows out
-// rather than reporting that difference as a divergence.
+// rather than reporting that difference as a divergence. A copy of
+// x509.c for a client's chain answers for its own algorithm and bounds
+// an entry by that algorithm's default in every build.
 static int certd_rand_gate(const char *alg, size_t *cap) {
     *cap = strcmp(alg, "rsa") == 0 ? CH_X509_DEFAULT_MAX_RSA : CH_X509_DEFAULT_MAX_ECDSA;
+    if (certd_kind->client) {
+        return 1;
+    }
     if (strcmp(alg, certd_build_alg) != 0) {
         return 0;
     }
@@ -68,9 +73,9 @@ static int certd_rand_gate(const char *alg, size_t *cap) {
 }
 
 // The C parser's own verdict on one list, rendered as the oracle line
-// the spec must reproduce. The return code decides first: x509.c
-// writes key, key_len and ca_slot only on the success path, so those
-// fields are read only under CH_OK. Nothing here predicts an answer
+// the spec must reproduce. The return code decides first: certd_verify
+// writes the leaf only on the success path, so its fields
+// are read only under CH_OK. Nothing here predicts an answer
 // and nothing dies on an accept — for random bytes the C side is the
 // whole expectation, which is what the differential is for.
 static void certd_rand_row(const certd_rand_ctx *ctx, const uint8_t *list, size_t list_len) {
@@ -78,9 +83,9 @@ static void certd_rand_row(const certd_rand_ctx *ctx, const uint8_t *list, size_
     static char cmd[2 * CERTD_LIST_MAX + 1024];
     static char want[2 * 384 + 32];
     static char key_hex[2 * 384 + 1];
-    x509_leaf_info info;
+    certd_leaf info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    int rc = x509_verify_leaf(list, list_len, ctx->ca_key, ctx->ca_len, NULL, 0, &info, &alert);
+    int rc = certd_verify(ctx->alg, list, list_len, ctx->ca_key, ctx->ca_len, &info, &alert);
     if (rc != CH_OK) {
         (void)snprintf(want, sizeof want, "ERR x509 reject");
     } else {
@@ -92,7 +97,7 @@ static void certd_rand_row(const certd_rand_ctx *ctx, const uint8_t *list, size_
         }
     }
     (void)hex_encode(list_hex, list, list_len);
-    (void)snprintf(cmd, sizeof cmd, "x509parse %s %s %s", ctx->alg, ctx->ca_hex, list_hex);
+    certd_command(cmd, sizeof cmd, ctx->alg, ctx->ca_hex, list_hex);
     // A zero-length field would reach the spec as a dropped token and
     // change the op's arity, which answers "ERR unknown op or bad
     // args" and reads as a divergence rather than the harness bug it
@@ -248,7 +253,7 @@ static void certd_rand_pass(const char *alg, const char *ca_hex, const char *lea
     ctx.leaf_hex = leaf_hex;
     ctx.cap = cap;
     size_t list_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_hex, list);
+        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_kind->exts_hex, list);
     size_t cert_len = list_len - 5;
     memcpy(cert, list + 3, cert_len);
     for (unsigned long pass = 0; pass < certd_rand_multiplier(); pass++) {

@@ -38,7 +38,7 @@ static void certd_epoch_rows(const char *alg, const char *ca_hex, const uint8_t 
         (void)snprintf(validity_hex, sizeof validity_hex, "%s%s", rows[i].not_before_hex,
                        certd_not_after_hex);
         size_t n = certd_mint_dated(alg, certd_serial_hex, validity_hex, certd_name_hex, leaf_hex,
-                                    certd_exts_hex, list);
+                                    certd_kind->exts_hex, list);
         certd_epoch_want = rows[i].column;
         certd_row(alg, ca_hex, ca_key, ca_len, list, n, leaf_hex);
         certd_epoch_want = "8400";

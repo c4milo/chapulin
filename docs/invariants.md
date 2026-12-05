@@ -305,7 +305,17 @@ last `ROLE=server` stub, as the entry said it would.
   the build's one algorithm, canonical DER on every decoded field,
   keyUsage and extendedKeyUsage required, no name matching, no
   clock. Any widening of that grammar is the violation, whether it
-  lands inside the verifier or beside it. Four other modules read
+  lands inside the verifier or beside it. An object with a server role
+  outside `PROFILE=cnsa2` compiles the verifier's text twice more, as
+  `x509_client_ecdsa.c` and `x509_client_rsa.c`, for the chain a client
+  sends to a server that trusts its clients through one CA key
+  (docs/decisions.md 257). A copy adds no text. It takes one algorithm
+  of its own, ECDSA P-256 or RSA-PSS, from the CA key to the leaf. It
+  changes two constants: the leaf's one purpose is id-kp-clientAuth, and
+  an entry holds at most the default cap of the copy's algorithm.
+  `x509_client.c` holds `x509_verify_client_leaf`, the one caller of both,
+  which calls the copy of the CA's algorithm with the second pin slot
+  empty. Four other modules read
   certificate DER, and none returns a verdict. One is the reader in
   `x509_ca.c`. The second is `x509_pem.c`, which reads for `pem_files.c`'s
   three calls (docs/decisions.md 131). It reads a provisioned
@@ -412,7 +422,8 @@ last `ROLE=server` stub, as the entry said it would.
 - **Check.** Semgrep-tripwire (`inv-5-profiled-cert-parser`): calls
   to identifiers that begin with `x509_`, `asn1_` or `der_`, or carry
   one of the three right after an underscore, outside
-  p256.c, p384.c, x509.c, x509_der.c, x509_ca.c, x509_pem.c,
+  p256.c, p384.c, x509.c, x509_client.c, x509_client_ecdsa.c,
+  x509_client_rsa.c, x509_der.c, x509_ca.c, x509_pem.c,
   x509_end_point.c, x509_fields.c, x509_fields_values.c, x509_fields_arcs.c,
   x509_fields_content.c, the five x509_extension_*.c files, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c, webpki_cert.c and webpki_values.c. The rule reads a name component
@@ -444,6 +455,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv05-webpki-rsa-1024-modulus` lowers the modulus floor, and
   bin/webpki_chain_test's `sha1_signature` and `rsa_1024_leaf` rows
   object to each.
+  Seven mutants hold what a copy of `x509.c` changes
+  (docs/decisions.md 257). Two give a copy the server's purpose: both
+  copies, and bin/x509_client_test objects, or the RSA copy alone, and
+  the client rows of bin/diff object. One gives a copy the object's
+  entry cap. One makes the P-256 copy read the leaf's key with the RSA
+  reader. One calls the copy of the other algorithm. One leaves the
+  leaf's algorithm unwritten on `CH_OK`. bin/x509_client_test objects to
+  each of the four. One fills the second pin slot, and the `x509_client`
+  harness objects.
   Seven mutants hold the arm of the leaf a client presents and the walk
   over a client's chain. Four change what the arm requires: the server's
   purpose in place of the client's, no extendedKeyUsage, no keyUsage,
@@ -545,7 +565,12 @@ last `ROLE=server` stub, as the entry said it would.
 ### INV-20 — the certificate parser stays contained
 
 - **Claim.** `x509_verify_leaf` is the one entry the handshake
-  reaches, called only from `handshake_auth.c`. A CA-mode build
+  reaches, called only from `handshake_auth.c`. An object with a server
+  role outside `PROFILE=cnsa2` holds a second entry over the same text,
+  `x509_verify_client_leaf`, for the chain a client sends
+  (docs/decisions.md 257). No library source calls it until the server's
+  flight on the device arm has its handler, which is then its one
+  caller. Only `x509_client.c` calls the two copies under it. A CA-mode build
   exports a second entry, `ch_pubkey_from_pem`, which firmware calls
   while provisioning and no library source calls at all. A server
   role and a TRUST=webpki build export the entries `pem_files.h`
@@ -572,6 +597,12 @@ last `ROLE=server` stub, as the entry said it would.
 - **Check.** Semgrep-structural (`inv-20-cert-entry-point`): no
   `x509_verify_leaf` call outside handshake_auth.c, with x509.c
   excluded as the definition site. Semgrep-structural
+  (`inv-20-client-chain-entry`, `inv-20-client-chain-copies`): no
+  `x509_verify_client_leaf` call in a library source, and no
+  `x509_client_chain_ecdsa` or `x509_client_chain_rsa` call outside
+  x509_client.c; `inv20-client-chain-called-by-srv` and
+  `inv20-client-chain-copy-called-by-srv` add one of each to `srv.c`, and
+  `test/lint-invariants.sh` objects. Semgrep-structural
   (`inv-20-webpki-leaf-pin-entry`, `inv-20-webpki-leaf-key-reader`): no
   `webpki_verify_leaf_pin` call outside handshake_auth.c and no
   `webpki_read_certificate_key` call outside webpki_pin.c, each with its

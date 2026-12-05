@@ -21593,6 +21593,41 @@ does nothing more.
       - *The report.* `ch_client_auth_info` gains two fields, `matched` and `pin_index`, and
         keeps `anchor_index`. `matched` says which kind matched: an anchor, the CA key or a
         pin. Each caller of today compiles unchanged, the Zig API among them.
+    - **Built sixth: the device arm's verifier (2026-12-05).** `x509_verify_client_leaf`
+      (`x509_client.h`) checks the chain a client sends under the key of the clients' CA. No
+      session calls it yet: the server's flight on the device arm comes next.
+      - *The text.* `x509_client_ecdsa.c` and `x509_client_rsa.c` are `x509.c` compiled once
+        more, one for each algorithm a clients' CA may have, as `mlkem_poly_native.c` is
+        `mlkem_poly.c`. A copy changes two constants. The leaf's one purpose is
+        id-kp-clientAuth, so a certificate that the CA issued for a server authenticates no
+        client. An entry holds at most the default cap of the copy's algorithm, 768 or 1,536
+        bytes, whatever `CH_X509_MAX` the object's own trust mode has. `x509_der.c` holds the
+        key reader of each algorithm under its own name, and `x509_read_spki` names the
+        build's one. `x509_client.c` calls the copy of the CA's algorithm with the second pin
+        slot empty, and writes the algorithm to the leaf on `CH_OK`.
+      - *The objects.* Every object with a server role outside `PROFILE=cnsa2` holds the
+        three files. A `ROLE=server` host object for x86-64 under gcc 13.3 goes from 570,835
+        to 577,933 bytes of text. The sources of a `ROLE=server` device object under
+        mips-linux-gnu-gcc 12.4 go from 122,568 to 129,044. A ca client's `x509.o`,
+        `x509_der.o` and `x509_ca.o` keep their code and their constants byte for byte: one
+        symbol has a new name.
+      - *The checks.* `Spec.X509.parse` takes a purpose, `.server` or `.client`, and its
+        theorems hold for both. `bin/diff` and `bin/diff_ecdsa` run each row family of the
+        server's chain once more for the client's, 1,730 and 1,737 verdict rows, against the
+        oracle's `x509parse_client`. `bin/x509_client_test` holds the copy an algorithm
+        picks, the leaf's purpose and each cap at its last length and one byte past it, on
+        chains that OpenSSL issued, in an object with each algorithm's sizes. The
+        `x509_client_parse_ecdsa` and `x509_client_parse_rsa` harnesses prove the copies, each
+        where the object's sizes are the other algorithm's, and `x509_client` proves the
+        call that picks one. INV-5 holds the copies with 7 mutants and INV-20 the two entries
+        with 2. Two of the 7 were not caught at first: no rule that compiles a copy named
+        `x509.c` as a prerequisite, so a server binary kept its old code. `HDRS` holds the
+        file now.
+      - *What it beat.* One text with both algorithms' arms, picked at run time, changes the
+        ca client's code and adds a branch at each step that reads a key or a signature. A
+        second file with the client's rules is a second verifier, which INV-5 refuses. The
+        object's `CH_X509_MAX` as each copy's cap gives the P-256 copy 1,536 bytes in a
+        server whose own trust is RSA.
 
     Rejected:
 

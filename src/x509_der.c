@@ -206,17 +206,19 @@ int x509_read_time_epoch(rbuf *r, uint32_t *index, int *ok) {
     return 1;
 }
 
-// subjectPublicKeyInfo for the build's one algorithm. The
+// subjectPublicKeyInfo, one reader for each algorithm. x509_der.h says
+// which of them an object holds: the build's one algorithm, and in an
+// object with a server role the two of a client's chain. The
 // AlgorithmIdentifier is byte-compared against its single canonical
 // encoding; the key comes back as a pointer into the caller's
 // buffer, valid only until that buffer is reused.
-#ifdef CH_PIN_ECDSA
+#ifdef X509_DER_SPKI_ECDSA
 // id-ecPublicKey + prime256v1 (RFC 5480 §2.1.1).
-static const uint8_t spki_algid[] = {0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48,
-                                     0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
-                                     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07};
+static const uint8_t spki_algid_ecdsa[] = {0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48,
+                                           0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
+                                           0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07};
 
-int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
+int x509_read_spki_ecdsa(rbuf *r, const uint8_t **key, size_t *key_len) {
     size_t len = 0;
     if (!x509_read_header(r, 0x30, &len)) {
         return 0;
@@ -227,7 +229,7 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     }
     rbuf s;
     rb_init(&s, body, len);
-    if (!x509_read_exact(&s, spki_algid, sizeof spki_algid)) {
+    if (!x509_read_exact(&s, spki_algid_ecdsa, sizeof spki_algid_ecdsa)) {
         return 0;
     }
     const uint8_t *bits = NULL;
@@ -248,13 +250,15 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     *key_len = 64;
     return 1;
 }
-#elif defined(CH_PIN_MLDSA)
+#endif // X509_DER_SPKI_ECDSA
+
+#ifdef X509_DER_SPKI_MLDSA
 // id-ml-dsa-87 (2.16.840.1.101.3.4.3.19), parameters absent (RFC 9881
 // section 2). The same identifier names the signature algorithm in x509.c.
-static const uint8_t spki_algid[] = {0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
-                                     0x01, 0x65, 0x03, 0x04, 0x03, 0x13};
+static const uint8_t spki_algid_mldsa[] = {0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
+                                           0x01, 0x65, 0x03, 0x04, 0x03, 0x13};
 
-int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
+int x509_read_spki_mldsa(rbuf *r, const uint8_t **key, size_t *key_len) {
     size_t len = 0;
     if (!x509_read_header(r, 0x30, &len)) {
         return 0;
@@ -265,7 +269,7 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     }
     rbuf s;
     rb_init(&s, body, len);
-    if (!x509_read_exact(&s, spki_algid, sizeof spki_algid)) {
+    if (!x509_read_exact(&s, spki_algid_mldsa, sizeof spki_algid_mldsa)) {
         return 0;
     }
     // The key is the BIT STRING's whole content: rho, then t1, 2592
@@ -280,10 +284,12 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     *key_len = bits_len;
     return 1;
 }
-#else
+#endif // X509_DER_SPKI_MLDSA
+
+#ifdef X509_DER_SPKI_RSA
 // rsaEncryption with its mandatory NULL parameters (RFC 3279 §2.3.1).
-static const uint8_t spki_algid[] = {0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86,
-                                     0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00};
+static const uint8_t spki_algid_rsa[] = {0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86,
+                                         0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00};
 // publicExponent: 65537 and nothing else.
 static const uint8_t spki_exponent[] = {0x02, 0x03, 0x01, 0x00, 0x01};
 
@@ -318,7 +324,7 @@ static int read_rsa_modulus(rbuf *k, const uint8_t **value, size_t *value_len) {
     return 1;
 }
 
-int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
+int x509_read_spki_rsa(rbuf *r, const uint8_t **key, size_t *key_len) {
     size_t len = 0;
     if (!x509_read_header(r, 0x30, &len)) {
         return 0;
@@ -329,7 +335,7 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     }
     rbuf s;
     rb_init(&s, body, len);
-    if (!x509_read_exact(&s, spki_algid, sizeof spki_algid)) {
+    if (!x509_read_exact(&s, spki_algid_rsa, sizeof spki_algid_rsa)) {
         return 0;
     }
     const uint8_t *bits = NULL;
@@ -352,7 +358,7 @@ int x509_read_spki(rbuf *r, const uint8_t **key, size_t *key_len) {
     }
     return !k.err && rb_left(&k) == 0;
 }
-#endif
+#endif // X509_DER_SPKI_RSA
 
 // X.690 §8.19: each OID subidentifier is base-128 with minimal
 // octets — a subidentifier may not start with 0x80 — and the last

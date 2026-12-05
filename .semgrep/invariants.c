@@ -56,6 +56,14 @@ int asn1_get_tag(const uint8_t *p, size_t n);
 int der_parse(const uint8_t *sig, size_t n, uint8_t *r, uint8_t *s);
 int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a, size_t ca_a_len,
                      const uint8_t *ca_key_b, size_t ca_b_len, void *out, uint8_t *alert);
+int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
+                            const uint8_t *list, size_t list_len, void *out, uint8_t *alert);
+int x509_client_chain_ecdsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
+                            size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len, void *out,
+                            uint8_t *alert);
+int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
+                          size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len, void *out,
+                          uint8_t *alert);
 int webpki_verify_leaf_pin(const uint8_t *list, size_t list_len, const void *cfg, void *out,
                            uint8_t *alert);
 int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, void *out, uint8_t *alert);
@@ -116,6 +124,12 @@ int use_everything(void) {
     quic_header_protect(buf, 1, 4, 0, buf);
     // ruleid: inv-20-cert-entry-point
     x509_verify_leaf(buf, sizeof buf, buf, sizeof buf, buf, sizeof buf, 0, buf);
+    // ruleid: inv-20-client-chain-entry
+    x509_verify_client_leaf(1, buf, sizeof buf, buf, sizeof buf, 0, buf);
+    // ruleid: inv-20-client-chain-copies
+    x509_client_chain_ecdsa(buf, sizeof buf, buf, sizeof buf, 0, 0, 0, buf);
+    // ruleid: inv-20-client-chain-copies
+    x509_client_chain_rsa(buf, sizeof buf, buf, sizeof buf, 0, 0, 0, buf);
     // ruleid: inv-20-webpki-leaf-pin-entry
     webpki_verify_leaf_pin(buf, sizeof buf, 0, 0, buf);
     // ruleid: inv-20-webpki-leaf-key-reader

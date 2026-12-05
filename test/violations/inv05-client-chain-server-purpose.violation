@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/x509.c
+catches: x509_client_test
+reason: a copy of the verifier holds id-kp-serverAuth as the leaf's one
+  purpose, so a certificate that the clients' CA issued for a server
+  authenticates a client, and a client certificate authenticates none
+  (docs/decisions.md 257). test_leaf and test_leaf_purpose object.
+
+--- old
+static const uint8_t eku_leaf[] = {0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06,
+                                   0x01, 0x05, 0x05, 0x07, 0x03, 0x02};
+--- new
+static const uint8_t eku_leaf[] = {0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06,
+                                   0x01, 0x05, 0x05, 0x07, 0x03, 0x01};

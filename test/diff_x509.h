@@ -8,7 +8,12 @@
 // the same verdict (x509parse) over the same CertificateEntry-list
 // bytes. An accept verdict is "ok <key> <epoch>": the leaf notBefore's
 // epoch number in decimal when it is epoch-shaped, the single
-// character "-" otherwise. This file holds the fixed mint material,
+// character "-" otherwise. The rows run for two kinds of chain. The
+// first is the chain a server sends, which x509.c verifies under the
+// build's one algorithm. The second is the chain a client sends, which
+// the two copies of x509.c verify, one for each algorithm, in a binary
+// that defines CH_X509_CLIENT_TEST (x509_client.h, docs/decisions.md
+// 257). certd_kind names the kind. This file holds the fixed mint material,
 // the mint and verdict-row helpers every row family shares, and the
 // per-algorithm pass that calls them. The families live in siblings:
 // diff_x509_mutate.h carries the mutation classes, diff_x509_epoch.h the
@@ -24,6 +29,7 @@
 #include "cfg.h"
 #include "handshake_message.h"
 #include "x509.h"
+#include "x509_client.h"
 
 #include "x509_mutate.h"
 #define DIFF_HAVE_CERT 1
@@ -40,6 +46,8 @@ static const char *const certd_build_alg = "rsa";
 static const int certd_build_is_ecdsa = 0;
 #endif
 
+#include "diff_x509_kind.h"
+
 // P-256 CA private scalar and signing nonce (the RFC 6979 §A.2.5 test
 // key), and an unrelated scalar whose public point is the leaf key.
 static const char *const certd_p256_ca_d_hex =
@@ -50,9 +58,8 @@ static const char *const certd_p256_leaf_d_hex =
     "1b8e05f5ee0f8b25101f13b6dc3d514cbbbf6bc7e2b1c9f2f6a2e15c7a3d4e51";
 
 // Fixed mint fields: PSS salt, serial value, an opaque Name content
-// used for issuer and subject, one UTCTime plus one GeneralizedTime,
-// and the profile's required extensions (keyUsage digitalSignature
-// critical, EKU serverAuth).
+// used for issuer and subject, and one UTCTime plus one
+// GeneralizedTime.
 static const char *const certd_salt_hex =
     "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
 static const char *const certd_serial_hex = "2a";
@@ -62,22 +69,13 @@ static const char *const certd_validity_hex =
 // certd_validity_hex's notAfter TLV alone (GeneralizedTime
 // 20350101000000Z); the epoch rows pair it with their own notBefore.
 static const char *const certd_not_after_hex = "180f32303335303130313030303030305a";
-static const char *const certd_exts_hex =
-    "300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301";
+// keyUsage(digitalSignature) alone: a leaf with no extendedKeyUsage.
 static const char *const certd_exts_no_eku_hex = "300e0603551d0f0101ff040403020780";
-static const char *const certd_exts_eku_only_hex = "30130603551d25040c300a06082b06010505070301";
-// The required pair plus one extension whose extnID breaks X.690
-// §8.19.2: subidentifier 37 padded to 0x80 0x25, then a final
-// subidentifier left incomplete (0xa5). Each certificate is genuinely
-// CA-signed, so the extnID rule alone rejects it — without the rule
-// the extension would read as unknown non-critical and the leaf would
-// pass.
-static const char *const certd_exts_oid_pad_hex =
-    "300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301"
-    "30140604551d8025040c300a06082b06010505070301";
-static const char *const certd_exts_oid_cut_hex =
-    "300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301"
-    "30130603551da5040c300a06082b06010505070301";
+// keyUsage(digitalSignature) and an extendedKeyUsage that names
+// id-kp-clientAuth and id-kp-serverAuth: a leaf of no one purpose.
+static const char *const certd_exts_both_hex =
+    "300e0603551d0f0101ff040403020780"
+    "301d0603551d250416301406082b0601050507030206082b06010505070301";
 
 // Largest CertificateEntry list a chain row builds: two certificates
 // plus framing, with room for a third-entry mutant.
@@ -119,11 +117,12 @@ static size_t certd_wrap(uint8_t *list, const uint8_t *cert, size_t cert_len) {
 // the spec must reproduce. Every mismatch against what the row
 // promised — an accepted mutant, another key, another epoch — dies
 // here, where the C side is the one under test.
-static void certd_c_verdict(const uint8_t *list, size_t list_len, const uint8_t *ca_key,
-                            size_t ca_len, const char *leaf_hex, char *want, size_t want_cap) {
-    x509_leaf_info info;
+static void certd_c_verdict(const char *alg, const uint8_t *list, size_t list_len,
+                            const uint8_t *ca_key, size_t ca_len, const char *leaf_hex, char *want,
+                            size_t want_cap) {
+    certd_leaf info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    int rc = x509_verify_leaf(list, list_len, ca_key, ca_len, NULL, 0, &info, &alert);
+    int rc = certd_verify(alg, list, list_len, ca_key, ca_len, &info, &alert);
     if (rc != CH_OK) {
         // The C answer is the expectation in its own build, so a row
         // that predicted an accept still holds the spec to this
@@ -149,10 +148,11 @@ static void certd_c_verdict(const uint8_t *list, size_t list_len, const uint8_t 
     (void)snprintf(want, want_cap, "ok %s %s", leaf_hex, epoch_column);
 }
 
-// One verdict row over the same list bytes. When the build's PIN
-// algorithm matches, the C parser's own answer is the expectation and
-// the spec must reproduce it; for the other algorithm the spec still
-// answers, against the row's predicted verdict. leaf_hex names the key
+// One verdict row over the same list bytes. Where the C side answers
+// for alg (certd_c_answers), the C parser's own answer is the
+// expectation and the spec must reproduce it; for the other algorithm
+// of a server's chain the spec still answers, against the row's
+// predicted verdict. leaf_hex names the key
 // an accept must extract; NULL marks a mutant no parser may accept.
 static void certd_row(const char *alg, const char *ca_hex, const uint8_t *ca_key, size_t ca_len,
                       const uint8_t *list, size_t list_len, const char *leaf_hex) {
@@ -160,10 +160,10 @@ static void certd_row(const char *alg, const char *ca_hex, const uint8_t *ca_key
     static char cmd[2 * CERTD_LIST_MAX + 1024];
     static char want[2 * 384 + 16];
     (void)hex_encode(list_hex, list, list_len);
-    (void)snprintf(cmd, sizeof cmd, "x509parse %s %s %s", alg, ca_hex, list_hex);
+    certd_command(cmd, sizeof cmd, alg, ca_hex, list_hex);
     certd_rows++;
-    if (strcmp(alg, certd_build_alg) == 0) {
-        certd_c_verdict(list, list_len, ca_key, ca_len, leaf_hex, want, sizeof want);
+    if (certd_c_answers(alg)) {
+        certd_c_verdict(alg, list, list_len, ca_key, ca_len, leaf_hex, want, sizeof want);
         expect(cmd, want);
         return;
     }
@@ -217,6 +217,23 @@ static size_t certd_mint(const char *alg, const char *serial_hex, const char *su
 #include "diff_x509_random.h"
 #include "diff_x509_signed.h"
 
+// The leaf's one purpose, as two rejects: a leaf that carries the
+// required pair of the other kind of chain, and a leaf whose
+// extendedKeyUsage names both purposes. Each is genuinely CA-signed,
+// so the purpose rule alone rejects it.
+static void certd_purpose_rows(const char *alg, const char *ca_hex, const uint8_t *ca_key,
+                               size_t ca_len, const char *leaf_hex) {
+    static uint8_t list[CERTD_CERT_MAX + 16];
+    const char *const exts[2] = {certd_kind->exts_other_kind_hex, certd_exts_both_hex};
+    for (size_t i = 0; i < 2; i++) {
+        size_t n = certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, exts[i], list);
+        certd_row(alg, ca_hex, ca_key, ca_len, list, n, NULL);
+        certd_alert(alg, ca_key, ca_len, list, n, CH_EPROTO, ALERT_BAD_CERTIFICATE,
+                    ALERT_UNSUPPORTED_CERTIFICATE,
+                    "cert: a leaf of another purpose must fail as unsupported_certificate");
+    }
+}
+
 // One algorithm's pass: mint, accept, mutate, and the wrong-CA and
 // missing-EKU rejects. wrong_ca_hex must be a well-formed key of the
 // same algorithm that did not sign the leaf.
@@ -233,7 +250,7 @@ static void diff_x509_alg(const char *alg, const char *ca_hex, const char *leaf_
         die("cert: malformed CA key constant");
     }
     size_t list_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_hex, list);
+        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_kind->exts_hex, list);
     size_t cert_len = list_len - 5;
     if (list_len < 8 || list[list_len - 2] != 0 || list[list_len - 1] != 0) {
         die("x509mint: malformed list framing");
@@ -243,27 +260,28 @@ static void diff_x509_alg(const char *alg, const char *ca_hex, const char *leaf_
     // signed it.
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, leaf_hex);
     certd_row(alg, wrong_ca_hex, wrong_ca, wrong_len, list, list_len, NULL);
-    if (strcmp(alg, certd_build_alg) == 0) {
-        // C-only slot checks: slot B catches what slot A missed, and a
-        // both-slots miss names the CA in its alert.
-        certd_slot_checks(alg, list, list_len, wrong_ca, wrong_len, ca_key, ca_len,
-                          "cert: slot B did not verify the leaf",
-                          "cert: wrong CA must fail as unknown_ca");
-    }
+    // C-only slot checks: slot B catches what slot A missed, and a
+    // miss on every slot names the CA in its alert.
+    certd_slot_checks(alg, list, list_len, wrong_ca, wrong_len, ca_key, ca_len,
+                      "cert: slot B did not verify the leaf",
+                      "cert: wrong CA must fail as unknown_ca");
     certd_mutants(alg, ca_hex, ca_key, ca_len, cert, cert_len);
     certd_list_mutants(alg, ca_hex, ca_key, ca_len, cert, cert_len);
     certd_boundary_rows(alg, ca_hex, ca_key, ca_len, leaf_hex);
     certd_epoch_rows(alg, ca_hex, ca_key, ca_len, leaf_hex);
-    // A leaf without the EKU extension never authenticates a server.
+    // A leaf without the EKU extension authenticates nobody.
     list_len =
         certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_no_eku_hex, list);
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, NULL);
     certd_alert(alg, ca_key, ca_len, list, list_len, CH_EPROTO, ALERT_BAD_CERTIFICATE,
                 ALERT_UNSUPPORTED_CERTIFICATE,
                 "cert: missing EKU must fail as unsupported_certificate");
+    // A leaf of the other kind's purpose, and a leaf that names both
+    // purposes: the profile takes the one purpose of its chain alone.
+    certd_purpose_rows(alg, ca_hex, ca_key, ca_len, leaf_hex);
     // The converse: a leaf with EKU alone never binds keyUsage.
-    list_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_eku_only_hex, list);
+    list_len = certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex,
+                          certd_kind->exts_eku_only_hex, list);
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, NULL);
     certd_alert(alg, ca_key, ca_len, list, list_len, CH_EPROTO, ALERT_BAD_CERTIFICATE,
                 ALERT_UNSUPPORTED_CERTIFICATE,
@@ -271,11 +289,11 @@ static void diff_x509_alg(const char *alg, const char *ca_hex, const char *leaf_
     // extnID subidentifier minimality (X.690 §8.19.2): a padded
     // subidentifier, then a truncated final one — each genuinely
     // CA-signed so the extnID rule alone rejects.
-    list_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_oid_pad_hex, list);
+    list_len = certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex,
+                          certd_kind->exts_oid_pad_hex, list);
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, NULL);
-    list_len =
-        certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, certd_exts_oid_cut_hex, list);
+    list_len = certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex,
+                          certd_kind->exts_oid_cut_hex, list);
     certd_row(alg, ca_hex, ca_key, ca_len, list, list_len, NULL);
     // The certificate size cap, exact per algorithm.
     certd_cap_rows(alg, ca_hex, ca_key, ca_len, leaf_hex);
@@ -313,10 +331,47 @@ static void diff_x509(void) {
                  certd_rand_rows, certd_rand_multiplier());
 }
 
+// The chain a client sends to a server (x509_client.h): every row
+// family once more, with a leaf whose purpose is id-kp-clientAuth,
+// against the spec's x509parse_client. The two copies of x509.c answer
+// for both algorithms in every build that holds them. main runs this
+// section last, so its draws leave each earlier section's stream as it
+// was.
+static void diff_x509_client(void) {
+#ifdef X509_CLIENT_ALGORITHMS
+    static char ca_pub_hex[256];
+    static char leaf_pub_hex[256];
+    char cmd[128];
+    (void)snprintf(cmd, sizeof cmd, "p256_pub %s", certd_p256_ca_d_hex);
+    query(cmd, ca_pub_hex, sizeof ca_pub_hex);
+    (void)snprintf(cmd, sizeof cmd, "p256_pub %s", certd_p256_leaf_d_hex);
+    query(cmd, leaf_pub_hex, sizeof leaf_pub_hex);
+    if (strlen(ca_pub_hex) != 128 || strlen(leaf_pub_hex) != 128) {
+        die("p256_pub: malformed spec response");
+    }
+    long rows_before = certd_rows;
+    long rand_before = certd_rand_rows;
+    certd_kind = &certd_client_chain;
+    // The same keys in the same places as diff_x509 gives them.
+    diff_x509_alg("rsa", diff_rsa_n2048, diff_rsa_n3072, diff_rsa_n3072);
+    diff_x509_alg("p256", ca_pub_hex, leaf_pub_hex, leaf_pub_hex);
+    diff_x509_chain("rsa", diff_rsa_n2048, diff_rsa_n2048, diff_rsa_n3072);
+    diff_x509_chain("p256", ca_pub_hex, leaf_pub_hex, leaf_pub_hex);
+    certd_rand_pass("rsa", diff_rsa_n2048, diff_rsa_n3072);
+    certd_rand_pass("p256", ca_pub_hex, leaf_pub_hex);
+    certd_kind = &certd_server_chain;
+    (void)printf("diff: x509 client: %ld verdict rows (%ld randomized x%lu), C == spec\n",
+                 certd_rows - rows_before, certd_rand_rows - rand_before, certd_rand_multiplier());
+#endif
+}
+
 #else // !DIFF_HAVE_CERT
 
 static void diff_x509(void) {
     (void)fprintf(stderr, "diff: x509: skipped, cert.h not present\n");
+}
+
+static void diff_x509_client(void) {
 }
 
 #endif

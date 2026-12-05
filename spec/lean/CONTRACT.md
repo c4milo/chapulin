@@ -550,7 +550,7 @@ Spec.WebpkiName.matchSan : ByteArray → List UInt8 → Bool
                         -- the SEQUENCE; one entry that breaks either refuses the
                         -- whole GeneralNames. Line op: `webpki_san <san> <host>` →
                         -- `1`/`0`.
-Spec.X509.parse       : Alg → (caKey list : ByteArray) →
+Spec.X509.parse       : Purpose → Alg → (caKey list : ByteArray) →
                         Option (ByteArray × Option Nat)
                         -- profiled chain acceptance over the RFC 9846 §4.5.1
                         -- CertificateEntry list (empty per-entry extensions):
@@ -566,7 +566,11 @@ Spec.X509.parse       : Alg → (caKey list : ByteArray) →
                         -- §8.19-minimal extnID subidentifiers), the RFC 5280
                         -- v3 profile with its
                         -- arm's extensions — leaf: keyUsage(digitalSignature)
-                        -- + extendedKeyUsage(serverAuth); intermediate:
+                        -- + extendedKeyUsage(the purpose's one identifier:
+                        -- serverAuth under `.server`, the chain a server
+                        -- sends, and clientAuth under `.client`, the chain a
+                        -- client sends to a server, docs/decisions.md 257);
+                        -- intermediate:
                         -- keyUsage(keyCertSign) + basicConstraints(CA=TRUE,
                         -- pathLen 0), extendedKeyUsage forbidden. `some`
                         -- carries the leaf's SPKI key bytes (RSA modulus
@@ -589,7 +593,11 @@ Spec.X509.parse       : Alg → (caKey list : ByteArray) →
                         -- them with the C test signer. Line op:
                         -- `x509parse <alg> <cakey> <list>` →
                         -- `ok <key> <epoch>` (`-` when the notBefore is not
-                        -- epoch-shaped) / `ERR x509 reject`.
+                        -- epoch-shaped) / `ERR x509 reject`, under
+                        -- `.server`. `x509parse_client <alg> <cakey> <list>`
+                        -- gives the same lines under `.client`, which
+                        -- bin/diff and bin/diff_ecdsa hold
+                        -- x509_verify_client_leaf to.
 Spec.X509.mint        : CaKey → (serial issuer validity subject leafKey exts :
                         ByteArray) → Option ByteArray
                         -- canonical CA-signed leaf as a one-entry

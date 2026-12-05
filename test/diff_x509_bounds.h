@@ -22,7 +22,7 @@ static void certd_boundary_rows(const char *alg, const char *ca_hex, const uint8
     };
     size_t n;
     for (size_t i = 0; i < 3; i++) {
-        n = certd_mint(alg, serials[i], certd_name_hex, leaf_hex, certd_exts_hex, list);
+        n = certd_mint(alg, serials[i], certd_name_hex, leaf_hex, certd_kind->exts_hex, list);
         certd_row(alg, ca_hex, ca_key, ca_len, list, n, i == 0 ? leaf_hex : NULL);
     }
     // Extension TLV size bound: one unknown non-critical extension of
@@ -36,8 +36,8 @@ static void certd_boundary_rows(const char *alg, const char *ca_hex, const uint8
         ext[2] = (uint8_t)content;
         ext[10] = (uint8_t)filler;
         memset(ext + 11, 0x5a, filler);
-        size_t w = strlen(certd_exts_hex);
-        memcpy(exts_hex, certd_exts_hex, w);
+        size_t w = strlen(certd_kind->exts_hex);
+        memcpy(exts_hex, certd_kind->exts_hex, w);
         (void)hex_encode(exts_hex + w, ext, total);
         n = certd_mint(alg, certd_serial_hex, certd_name_hex, leaf_hex, exts_hex, list);
         certd_row(alg, ca_hex, ca_key, ca_len, list, n,
@@ -46,8 +46,8 @@ static void certd_boundary_rows(const char *alg, const char *ca_hex, const uint8
     // Extension count bound: the required pair plus unknowns up to
     // CH_X509_EXT_COUNT_MAX in all passes; one more fails.
     for (size_t extra = CH_X509_EXT_COUNT_MAX - 2; extra <= CH_X509_EXT_COUNT_MAX - 1U; extra++) {
-        size_t w = strlen(certd_exts_hex);
-        memcpy(exts_hex, certd_exts_hex, w);
+        size_t w = strlen(certd_kind->exts_hex);
+        memcpy(exts_hex, certd_kind->exts_hex, w);
         for (size_t i = 0; i < extra; i++) {
             uint8_t small[11] = {0x30, 0x09, 0x06, 0x03, 0x55, 0x1d, (uint8_t)(0x40 + i),
                                  0x04, 0x02, 0x30, 0x00};
@@ -80,7 +80,7 @@ static size_t certd_mint_sized(const char *alg, const char *leaf_hex, size_t cer
             memset(subject, 0x5a, filler);
             (void)hex_encode(subject_hex, subject, filler);
             size_t cert_len =
-                certd_mint(alg, serial_hex, subject_hex, leaf_hex, certd_exts_hex, list) - 5;
+                certd_mint(alg, serial_hex, subject_hex, leaf_hex, certd_kind->exts_hex, list) - 5;
             if (cert_len == cert_target) {
                 return cert_len + 5;
             }
@@ -98,12 +98,14 @@ static size_t certd_mint_sized(const char *alg, const char *leaf_hex, size_t cer
 // padded to exactly the cap parses on both sides; one more byte
 // fails. cap is the algorithm's x509.h default (768 for P-256, 1536
 // for RSA) — the spec models the defaults, so a build that overrides
-// CH_X509_MAX skips its own algorithm's pair.
+// CH_X509_MAX skips its own algorithm's pair. A copy of x509.c for a
+// client's chain takes the default of its own algorithm in every
+// build, so no build skips a pair of that kind.
 static void certd_cap_rows(const char *alg, const char *ca_hex, const uint8_t *ca_key,
                            size_t ca_len, const char *leaf_hex) {
     size_t cap = strcmp(alg, "rsa") == 0 ? CH_X509_DEFAULT_MAX_RSA : CH_X509_DEFAULT_MAX_ECDSA;
     static uint8_t list[CERTD_CERT_MAX + 16];
-    if (strcmp(alg, certd_build_alg) == 0 && (size_t)CH_X509_MAX != cap) {
+    if (!certd_kind->client && strcmp(alg, certd_build_alg) == 0 && (size_t)CH_X509_MAX != cap) {
         return;
     }
     for (size_t target = cap; target <= cap + 1; target++) {

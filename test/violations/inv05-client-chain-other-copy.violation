@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: x509_client_test
+reason: x509_verify_client_leaf calls the copy of the other algorithm, so
+  a P-256 CA key goes to the RSA verifier as a modulus and an RSA
+  modulus to the P-256 verifier as a point. No chain of the CA's
+  algorithm verifies (docs/decisions.md 257). test_leaf objects.
+
+--- old
+    int rc = algorithm == X509_CLIENT_ECDSA_P256
+--- new
+    int rc = algorithm != X509_CLIENT_ECDSA_P256

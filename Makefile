@@ -443,7 +443,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
         src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/handshake.c src/handshake_post.c src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/softmul.c src/build.c
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
-        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
+        src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
         include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/keccak_avx2.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
@@ -455,6 +455,13 @@ HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/t
         include/chapulin/srv_cfg.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_groups.h src/srv_parser_ext.h src/srv_alpn.h src/srv_client_auth.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
         include/chapulin/tcp_nonblocking.h src/tcp_nonblocking_frame.h src/tcp_nonblocking_step.h include/chapulin/build.h src/suite.h src/transcript.h include/chapulin/ticket.h \
         include/chapulin/alert.h include/chapulin/alpn_cfg.h include/chapulin/result.h include/chapulin/session_report.h src/widemul.h src/widemul_answer.h src/widemul_p256.h src/widemul_native.h include/chapulin/cpu_cfg.h src/cpu.h src/hash_hw.h include/chapulin/profile_cfg.h
+# x509_client_ecdsa.c and x509_client_rsa.c include x509.c's text
+# (docs/decisions.md 257). An object with a server role compiles the two
+# copies and not x509.c under its own name, so no source list of such an
+# object names the file. It is a prerequisite here, with the headers, of
+# each rule that compiles a copy: without it an edit of x509.c leaves a
+# server binary as it was.
+HDRS += src/x509.c
 
 # The wide P-256 files and the table of multiples of G the base
 # multiplication reads, which a host object holds beside p256_field.c,
@@ -747,13 +754,19 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mld
 # below srv_flight (the flight handlers) below srv_handshake (the state
 # machine) below srv (the public calls).
 #
+# X509_CLIENT_SRCS is the verifier of the chain a client sends
+# (x509_client.h, docs/decisions.md 257): x509.c compiled once more for
+# ECDSA P-256 and for RSA-PSS, and the call that picks one. They compile
+# to nothing under PROFILE=cnsa2, whose server holds neither algorithm.
+X509_CLIENT_SRCS := src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c
+#
 # None of them is a stub any more. docs/server.md, "Stubs first",
 # states the rule they were written under: each file defined every
 # function its header declares from its first commit, so a ROLE=server
 # object linked before any handler was implemented.
 SRV_SRCS := src/srv_ticket.c src/srv_parser.c src/srv_parser_ext.c src/srv_message.c src/srv_cookie.c src/srv_auth.c \
             src/srv_mldsa.c src/srv_out.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c src/srv_flight.c \
-            src/srv_handshake.c src/srv.c
+            src/srv_handshake.c src/srv.c $(X509_CLIENT_SRCS)
 # Which of them were still stubs was read from a marker rather than from
 # a hand-kept list: every stub body held one `// CH_SRV_STUB: ` line and
 # an implemented body held none. SRV_STUB_SRCS read that marker, and two
@@ -831,7 +844,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
           test/mlkem_test.c test/mldsa_test.c test/handshake_strict_test.c test/handshake_sequence_test.c \
-          test/cnsa2_test.c test/cnsa2_quic_test.c test/mldsa_sign.c test/x509_mldsa_test.c \
+          test/cnsa2_test.c test/cnsa2_quic_test.c test/mldsa_sign.c test/x509_mldsa_test.c test/x509_client_test.c \
           test/diff_x509_mldsa_test.c \
           test/x509_strict_test.c $(QUIC_SRCS) $(filter-out $(AES_IMPL),$(AES_IMPL_SRCS)) \
           $(SRV_SRCS) test/srv_auth_test.c test/srv_test.c test/srv_flight_test.c test/tls_server.c \
@@ -903,9 +916,9 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/p256_equiv_field.h test/p256_equiv_residue.h \
          test/p256_equiv_table.h test/p256_verify_equiv_joint.h \
          test/rfc8448_tests.h \
-         test/x509_vectors.h test/x509_mutate.h test/x509_chain_tests.h test/x509_epoch.h \
+         test/x509_vectors.h test/x509_client_vectors.h test/x509_mutate.h test/x509_chain_tests.h test/x509_epoch.h \
          test/x509_exact_fill.h \
-         test/x509_spki.h test/diff_x509.h test/diff_x509_bounds.h test/diff_x509_chain.h \
+         test/x509_spki.h test/diff_x509.h test/diff_x509_kind.h test/diff_x509_bounds.h test/diff_x509_chain.h \
          test/diff_x509_epoch.h test/diff_x509_mutate.h test/diff_x509_random.h \
          test/diff_x509_signed.h test/diff_sha3.h test/diff_sha512.h test/diff_p384.h test/diff_rsa_pkcs1.h \
          test/rsa_pkcs1_vectors.h test/rsa_wide_vectors.h test/rsa_pkcs1_wide_vectors.h \
@@ -4795,9 +4808,11 @@ bin/gcm_avx512_equiv_test: test/gcm_avx512_equiv_test.c $(GCM_AVX512_EQUIV_SRCS)
 # the key schedule and handshake_record.c for the messages it reads, and
 # srv_kex.c adds the key exchange: x25519.c, p256_ecdh.c over the P-256
 # arithmetic SRV_SIGNERS lists, and the ML-KEM-768 and SHA-3 sources
-# every server role carries. No stub is left in the role.
+# every server role carries. x509_client_ecdsa.c and x509_client_rsa.c read
+# a client's chain through x509_der.c and verify it with the two verifiers
+# SRV_SIGNERS lists. No stub is left in the role.
 SRV_BELOW := src/buf.c src/ct.c src/ct_wipe.c src/session.c src/session_report.c src/io.c src/record.c src/aead.c src/chacha20.c src/poly1305.c src/hkdf.c src/sha256.c \
-             src/keysched.c src/x25519.c src/p256_ecdh.c src/handshake_record.c $(KEX_HYBRID_SRCS)
+             src/keysched.c src/x25519.c src/p256_ecdh.c src/handshake_record.c src/x509_der.c $(KEX_HYBRID_SRCS)
 # The two signers srv_auth.c calls, each with the arithmetic it computes
 # over, and the two verifiers its boot-time check calls. Every binary
 # that links srv_auth.c links these, and so does the ROLE=server object
@@ -5053,7 +5068,7 @@ bin/aes_runtime_test: test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_r
 SRV_TCP_NONBLOCKING_SRCS := $(filter-out src/srv_handshake.c,$(SRV_SRCS)) src/srv_tcp_nonblocking.c src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/handshake_post.c $(KEX_HYBRID_SRCS) \
                 src/handshake_message.c src/handshake_record.c src/record.c src/session.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/keysched.c \
                 src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/io.c src/rsa_sign.c src/p256_sign.c src/p256_ecdh.c \
-                src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c
+                src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c src/x509_der.c
 bin/srv_tcp_nonblocking_test: test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCKING_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_TRANSPORT_TCP_NONBLOCKING -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_tcp_nonblocking_test.c \
@@ -5565,6 +5580,20 @@ bin/x509strict_ecdsa: $(X509STRICT_ECDSA_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(X509STRICT_ECDSA_SRCS)
 
+# The chain a client sends to a server (src/x509_client.h, docs/decisions.md
+# 257): the two copies of x509.c and the call that picks one. The second
+# binary has an ECDSA build's CH_X509_MAX and CH_X509_KEY_MAX, which a copy
+# must not read.
+X509_CLIENT_TEST_SRCS := test/x509_client_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/buf.c src/sha256.c src/ct.c src/ct_wipe.c \
+                         src/p256.c src/rsa.c src/rsa_mont.c
+bin/x509_client_test: $(X509_CLIENT_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(X509_CLIENT_TEST_SRCS)
+
+bin/x509_client_test_ecdsa: $(X509_CLIENT_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(X509_CLIENT_TEST_SRCS)
+
 # Sequence differential: every server message sequence to a bounded depth
 # (ENUM_DEPTH overrides; the default sweep is ~466k sequences over both modes) against the
 # Lean state machine's verdict. Links the stack minus the pinned
@@ -6039,13 +6068,21 @@ bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) src/mldsa.
 # test/spec_coverage.py passes the same flag. diff-ecdsa, diff-pq and
 # diff-webpki link DIFF_SRCS too, beside what their arm adds, and
 # test/spec_coverage.py links it through print-diff-srcs.
-DIFF_SRCS := $(SRCS) src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
+# X509_CLIENT_SRCS is the verifier of the chain a client sends
+# (docs/decisions.md 257). A server object holds it, and no arm here has
+# a server role, so bin/diff and bin/diff_ecdsa define
+# CH_X509_CLIENT_TEST: x509_der.h then gives them both key readers and
+# that verifier, and the driver's last section holds the two copies of
+# x509.c to the spec's x509parse_client. In the other arms the three
+# files compile to no code.
+DIFF_X509_CLIENT_DEF := -DCH_X509_CLIENT_TEST
+DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
 .PHONY: print-diff-srcs
 print-diff-srcs:
 	@echo $(DIFF_SRCS)
 bin/diff: test/diff_test.c $(DIFF_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_HASH_SHA384 -DCH_HASH -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/diff_test.c $(DIFF_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_HASH_SHA384 -DCH_HASH -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/diff_test.c $(DIFF_SRCS)
 
 # Build and run one test binary: make run-unit, make run-webpki_time_test.
 # check runs every binary on its roster through a check-run- target of
@@ -6104,6 +6141,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
                   webpki_loop_tcp_nonblocking srv_client_auth_test exporter_test srv_flight_test handshake_strict_test \
                   handshake_strict_pq handshake_strict_webpki webpki_session_test webpki_resume_test \
                   webpki_resume_tcp_nonblocking x509strict x509strict_ecdsa x509strict_mldsa \
+                  x509_client_test x509_client_test_ecdsa \
                   ticket_epoch_tcp_nonblocking ticket_epoch_quic $(patsubst bin/%,%,$(CNSA2_BINS))
 CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx check-lib-extern check-examples check-lib-ca-rsa check-lib-ca-ecdsa \
               check-lib-webpki check-lib-webpki-tcp-nonblocking check-lib-tx-record \
@@ -6856,7 +6894,7 @@ else
 	$(call REQUIRE_MATHLIB,diff-ecdsa)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_ecdsa test/diff_test.c $(DIFF_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_ecdsa test/diff_test.c $(DIFF_SRCS)
 	./bin/diff_ecdsa
 endif
 
@@ -7985,9 +8023,12 @@ san-check:
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/handshake_strict_test test/handshake_strict_test.c $(HANDSHAKE_STRICT_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x509strict_test $(X509STRICT_RSA_SRCS)
 	$(CC) $(SAN_CFLAGS) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x509strict_ecdsa $(X509STRICT_ECDSA_SRCS)
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x509_client_test $(X509_CLIENT_TEST_SRCS)
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x509_client_test_ecdsa \
+	  $(X509_CLIENT_TEST_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/handshake_sequence_test test/handshake_sequence_test.c \
 	  $(HANDSHAKE_SEQUENCE_SRCS)
-	@set -e; for b in unit rsa_test rsa_sign_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test webpki_chain_test webpki_session_test webpki_auth_test webpki_encrypted_exts_test handshake_client_auth_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
+	@set -e; for b in unit rsa_test rsa_sign_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test webpki_chain_test webpki_session_test webpki_auth_test webpki_encrypted_exts_test handshake_client_auth_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa x509_client_test x509_client_test_ecdsa; do \
 	  echo "== $$b (SAN -O$(O))"; ENUM_DEPTH=4 ./bin/san/$$b; done
 	@$(call wycheproof_fetch,san wycheproof); \
 	python3 test/gen_wycheproof.py $(WYCHEPROOF_DIR) bin/wycheproof_vectors.h bin/wycheproof_mlkem1024_vectors.h && \
@@ -8363,6 +8404,10 @@ cross-check:
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/handshake_strict_test test/handshake_strict_test.c $(HANDSHAKE_STRICT_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/x509strict_test $(X509STRICT_RSA_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/x509strict_ecdsa $(X509STRICT_ECDSA_SRCS)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/x509_client_test \
+	  $(X509_CLIENT_TEST_SRCS)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -DCH_ROLE_SERVER -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/cross/x509_client_test_ecdsa $(X509_CLIENT_TEST_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/handshake_sequence_test test/handshake_sequence_test.c \
 	  $(HANDSHAKE_SEQUENCE_SRCS)
 	@if [ -d $(WYCHEPROOF_DIR)/.git ] \
@@ -8376,7 +8421,7 @@ cross-check:
 	  [ -n "$$CI" ] && { echo "wycheproof: clone failed and CI must not skip a gate"; exit 1; }; \
 	  echo "SKIP cross wycheproof: no checkout and no network"; \
 	fi
-	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test residue_diff_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
+	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test residue_diff_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa x509_client_test x509_client_test_ecdsa; do \
 	  echo "== $$b ($(RUNNER))"; ENUM_DEPTH=3 $(RUNNER) ./$$b; done; \
 	if [ -x wycheproof_test ]; then echo "== wycheproof_test ($(RUNNER))"; $(RUNNER) ./wycheproof_test; fi; \
 	if [ -x wycheproof_mlkem1024_test ]; then echo "== wycheproof_mlkem1024_test ($(RUNNER))"; \
@@ -8897,7 +8942,7 @@ else
 	  src/webpki_cfg.c src/peer_chain.c src/handshake_groups.c src/x509_ca.c src/drbg.c test/drbg_test.c test/entropy_recipe.c \
 	  test/webpki_resume_test.c test/webpki_session_test.c test/cnsa2_test.c test/cnsa2_quic_test.c \
 	  test/x509_mldsa_test.c test/diff_x509_mldsa_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
-	  test/mldsa_signer_test.c test/diff_mldsa_test.c \
+	  test/x509_client_test.c test/mldsa_signer_test.c test/diff_mldsa_test.c \
 	  test/p256_adx_model_test.c test/p256_adx_equiv_test.c test/p256_adx_verify_model_test.c \
 	  test/p256_adx_verify_equiv_test.c test/p256_arm64_model_test.c test/p256_arm64_equiv_test.c \
 	  test/p256_arm64_verify_model_test.c test/p256_arm64_verify_equiv_test.c \
@@ -9558,6 +9603,15 @@ endif
 	@$(call TIDY_EACH,$(SRV_SRCS) test/srv_auth_test.c test/srv_test.c \
 	  test/srv_flight_test.c test/tls_server.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I.)
+	# The chain a client sends (docs/decisions.md 257). The role's pass
+	# above reads the two copies of x509.c and the call that picks one.
+	# This pass reads their test, and x509_der.c with the two key readers
+	# that a server object holds. The second pass gives the test the
+	# sizes of an ECDSA build, as bin/x509_client_test_ecdsa has them.
+	@$(call TIDY_EACH,src/x509_der.c test/x509_client_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,src/x509_der.c test/x509_client_test.c $(X509_CLIENT_SRCS), \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The tcp-nonblocking transport's client driver, behind -DCH_TRANSPORT_TCP_NONBLOCKING,
 	# and the build record's arm for that transport.
 	@$(call TIDY_EACH,src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/tcp_nonblocking_step.c src/build.c, \
@@ -9635,6 +9689,12 @@ endif
 	# along, so ks_exporter's SHA-384 arm is read too.
 	@$(call TIDY_EACH,src/hkdf.c src/keysched.c test/hkdf384_test.c test/diff_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_HASH_SHA384 $(EXPORTER_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
+	# The differential's last section, the chain a client sends, compiles
+	# only under bin/diff's and bin/diff_ecdsa's CH_X509_CLIENT_TEST.
+	@$(call TIDY_EACH,test/diff_test.c $(X509_CLIENT_SRCS), \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,test/diff_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The differential residue check (docs/decisions.md 269), under the
 	# defines of its device build and of its host build: its rows of
 	# SHA-384, the exporter, both ML-KEM ranks, the AES-GCM suites, P-521
@@ -10021,7 +10081,7 @@ VIOLATION_JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2);
 # 2026-10-08 it reached its 150-minute limit each night.
 VIOLATION_SHARD ?=
 .PHONY: test-invariants-fast
-test-invariants-fast: bin/unit bin/unit_ca bin/x509strict bin/x509strict_ecdsa bin/rsa_test bin/drbg_test bin/handshake_strict_test bin/handshake_strict_webpki bin/webpki_session_test bin/webpki_resume_test bin/webpki_resume_tcp_nonblocking bin/webpki_auth_test bin/webpki_encrypted_exts_test bin/softmul_test bin/unit_ct_widemul bin/mlkem_test_ct_widemul bin/webpki_spki_test bin/webpki_sigalg_test bin/webpki_cert_test bin/x25519_equiv_test bin/rsa_equiv_test bin/rsa_sign_equiv_test bin/rsa_sign_test_host
+test-invariants-fast: bin/unit bin/unit_ca bin/x509strict bin/x509strict_ecdsa bin/x509_client_test bin/rsa_test bin/drbg_test bin/handshake_strict_test bin/handshake_strict_webpki bin/webpki_session_test bin/webpki_resume_test bin/webpki_resume_tcp_nonblocking bin/webpki_auth_test bin/webpki_encrypted_exts_test bin/softmul_test bin/unit_ct_widemul bin/mlkem_test_ct_widemul bin/webpki_spki_test bin/webpki_sigalg_test bin/webpki_cert_test bin/x25519_equiv_test bin/rsa_equiv_test bin/rsa_sign_equiv_test bin/rsa_sign_test_host
 	+python3 test/violations.py --tier=fast --jobs $(VIOLATION_JOBS) \
 	  $(if $(VIOLATION_SHARD),--shard=$(VIOLATION_SHARD))
 
@@ -10231,6 +10291,9 @@ lint-impact:
 #     x509_pem.c reads a private key's DER through x509_der.c's readers.
 #     They judge its tags and lengths and the constants around the
 #     scalar, and never read the scalar's bytes as values.
+#   x509_client.c, x509_client_ecdsa.c, x509_client_rsa.c: x509.c's text
+#     compiled once more for the chain a client sends, and the call that
+#     picks a copy (docs/decisions.md 257). That chain is public too.
 #   pem_blocks.c: the text around a chain's and a bundle's CERTIFICATE
 #     blocks, every byte of it public. pem.c left this list when it began
 #     to decode key files (docs/decisions.md 131).
@@ -10621,7 +10684,8 @@ WIDEMUL_PUBLIC := src/p256.c src/rsa.c src/rsa_mont.c src/rsa_mont64_exp.c src/d
                   src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/rsa_pkcs1.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c \
                   src/webpki_sigalg.c \
                   src/webpki_ext.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_pin.c src/webpki_cfg.c \
-                  src/peer_chain.c src/webpki_crl.c src/webpki_crl_check.c src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS)
+                  src/peer_chain.c src/webpki_crl.c src/webpki_crl_check.c src/quic_initial.c src/quic_retry.c src/build.c $(MLDSA_SRCS) \
+                  $(X509_CLIENT_SRCS)
 
 # The library sources are $(SRCS), drbg.c, and every .c file git tracks
 # at the repository root. The KEX=pq sources join LIB_SRCS by += rather

@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: x509_client_test
+reason: x509_verify_client_leaf leaves the leaf's algorithm unwritten on
+  CH_OK, so its caller verifies the client's CertificateVerify under an
+  algorithm that the frame held before the call (docs/decisions.md 257).
+  test_leaf objects.
+
+--- old
+    out->algorithm = algorithm;
+    return CH_OK;
+--- new
+    return CH_OK;

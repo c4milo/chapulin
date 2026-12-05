@@ -162,8 +162,8 @@ static size_t certd_mint_exts(uint8_t *out, unsigned family) {
     static uint8_t required[64];
     static const uint8_t key_usage[16] = {0x30, 0x0e, 0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01,
                                           0x01, 0xff, 0x04, 0x04, 0x03, 0x02, 0x07, 0x80};
-    size_t required_len = strlen(certd_exts_hex) / 2;
-    if (!hex_decode(required, certd_exts_hex, required_len)) {
+    size_t required_len = strlen(certd_kind->exts_hex) / 2;
+    if (!hex_decode(required, certd_kind->exts_hex, required_len)) {
         die("cert: malformed extensions constant");
     }
     memcpy(out, required, required_len);
@@ -250,7 +250,7 @@ static void certd_mint_validity_rows(const certd_rand_ctx *ctx) {
         size_t n = certd_mint_validity(validity, (unsigned)(i % CERTD_MINT_FAMILY_COUNT),
                                        i / CERTD_MINT_FAMILY_COUNT);
         (void)hex_encode(validity_hex, validity, n);
-        certd_mint_field_row(ctx, serial_hex, validity_hex, certd_exts_hex);
+        certd_mint_field_row(ctx, serial_hex, validity_hex, certd_kind->exts_hex);
     }
 }
 
@@ -270,7 +270,7 @@ static void certd_mint_serial_rows(const certd_rand_ctx *ctx) {
     for (size_t i = 0; i < CERTD_MINT_SERIAL_ROWS; i++) {
         size_t n = certd_mint_serial(serial, (unsigned)i);
         (void)hex_encode(serial_hex, serial, n);
-        certd_mint_field_row(ctx, serial_hex, certd_validity_hex, certd_exts_hex);
+        certd_mint_field_row(ctx, serial_hex, certd_validity_hex, certd_kind->exts_hex);
     }
 }
 

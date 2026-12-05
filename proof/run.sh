@@ -2073,6 +2073,24 @@ launch fast:3 full x509der_mldsa 452 "fill_nondet.0:2625,ct_memeq.0:68" src/buf.
 launch slow:2 full x509parse_ecdsa 260 "fill_nondet.0:257" src/buf.c proof/ct_wipe_stub.c
 launch slow:2 full x509parse_mldsa 260 "fill_nondet.0:257" src/buf.c proof/ct_wipe_stub.c
 launch slow:2 full x509parse 844 "fill_nondet.0:841" src/buf.c proof/ct_wipe_stub.c
+# The chain a client sends to a server (docs/decisions.md 257). The two
+# copies of x509.c's walker, x509_client_ecdsa.c and x509_client_rsa.c,
+# take x509parse's harness at x509parse's bounds, each in a build whose own
+# CH_X509_KEY_MAX and CH_X509_MAX are the other algorithm's: a copy reads
+# its sizes from its own algorithm, and the key it copies out must fit
+# x509_client_leaf_info. x509_client proves the call that picks a copy,
+# over stubs of both. Measured on 2026-12-05 through proof/prove-one.sh
+# with PROVE_NO_CACHE=1, on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4),
+# both parse proofs at once, with a sample of each process's resident
+# memory once a second: x509_client_parse_ecdsa 969 properties, 263 s,
+# cbmc 0.15 GB and kissat 0.15 GB; x509_client_parse_rsa 969, 337 s, cbmc
+# 0.26 GB and kissat 0.24 GB; x509_client 64 properties, 1 s. A probe of
+# assert(0) at the CH_OK tail fails in each parse proof, so each reaches
+# it. The same day x509parse_ecdsa took 222 s and x509parse 439 s, with
+# 969 properties each.
+launch slow:2 full x509_client_parse_ecdsa 260 "fill_nondet.0:257" -DCH_ROLE_SERVER src/buf.c proof/ct_wipe_stub.c
+launch slow:2 full x509_client_parse_rsa 844 "fill_nondet.0:841" -DCH_ROLE_SERVER -DCH_PIN_ECDSA src/buf.c proof/ct_wipe_stub.c
+launch fast full x509_client 386 "" -DCH_ROLE_SERVER
 # chacha20_block and a device object's chacha20_xor call their bodies and
 # then wipe CHACHA20_BELOW_LEN bytes, 512, through wipe_frame
 # (docs/decisions.md 229). CBMC reads the volatile pointer as the value it

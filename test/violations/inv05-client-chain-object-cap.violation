@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/x509.c
+catches: x509_client_test
+reason: a copy of the verifier takes the object's CH_X509_MAX as its entry
+  cap. In an object with the sizes of an RSA build the P-256 copy then
+  reads an entry of 769 bytes, one byte past the cap of its algorithm
+  (docs/decisions.md 257). test_entry_cap objects.
+
+--- old
+#define X509_CERT_MAX X509_COPY_CERT_MAX
+--- new
+#define X509_CERT_MAX CH_X509_MAX

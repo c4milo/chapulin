@@ -100,7 +100,10 @@ Home: github.com/c4milo.
   files. These are
   the canonical DER reader in x509_der.[ch], and the profile verifier in
   x509.[ch] and the provisioning reader in x509_ca.[ch] under the ca
-  modes. They are also the chain verifier in webpki.[ch] with its pieces
+  modes. They are also x509_client_ecdsa.c and x509_client_rsa.c under a
+  server role outside PROFILE=cnsa2: x509.c compiled once more for each
+  algorithm of a clients' CA, which x509_client.[ch] calls for the chain
+  a client sends (docs/decisions.md 257). They are also the chain verifier in webpki.[ch] with its pieces
   under TRUST=webpki, and x509_pem.[ch] and the CRL reader in
   webpki_crl.[ch] under a server role and TRUST=webpki. They are also
   x509_end_point.c under SCRAM=on, which
@@ -454,6 +457,13 @@ Home: github.com/c4milo.
   form, an EC PARAMETERS block that names prime256v1, and an RSA private
   key in PKCS #8 form; a server role and TRUST=webpki) +
   `x509.[ch]` (profiled certificate verify, the ca modes) +
+  `x509_client.[ch]` with `x509_client_ecdsa.c` and `x509_client_rsa.c`
+  (the same text compiled once more for the chain a client sends to a
+  server, under ECDSA P-256 and under RSA-PSS, with id-kp-clientAuth as
+  the leaf's one purpose and the entry cap of the copy's algorithm, and
+  `x509_verify_client_leaf`, which calls the copy of the clients' CA's
+  algorithm; every server role outside PROFILE=cnsa2, docs/decisions.md
+  257) +
   `webpki.[ch]` with `webpki_cert.c`, `webpki_ext.c`, `webpki_name.c`,
   `webpki_sigalg.c`, `webpki_spki.c`, `webpki_time.c` and
   `webpki_values.c` (chain verify against caller-supplied anchors, which

@@ -142,6 +142,27 @@ def oidBasicConstraints : ByteArray := hexConst "551d13"
 (RFC 5280 §4.2.1.12). -/
 def ekuServerAuth : ByteArray := tlv 0x30 (tlv 0x06 (hexConst "2b06010505070301"))
 
+/-- ExtKeyUsageSyntax holding exactly id-kp-clientAuth
+(RFC 5280 §4.2.1.12). -/
+def ekuClientAuth : ByteArray := tlv 0x30 (tlv 0x06 (hexConst "2b06010505070302"))
+
+/-- The one purpose a leaf's extendedKeyUsage names. x509.c compiles
+for one purpose: under its own name it reads the chain a server sends
+to a client, and x509_client_ecdsa.c and x509_client_rsa.c compile it
+once more each for the chain a client sends to a server
+(x509_client.h, docs/decisions.md 257). -/
+inductive Purpose
+  /-- A server's leaf, which a client verifies: id-kp-serverAuth. -/
+  | server
+  /-- A client's leaf, which a server verifies: id-kp-clientAuth. -/
+  | client
+deriving BEq
+
+/-- The ExtKeyUsageSyntax value that a leaf of the purpose holds. -/
+def Purpose.eku : Purpose → ByteArray
+  | .server => ekuServerAuth
+  | .client => ekuClientAuth
+
 /-- BasicConstraints with CA=FALSE: the DEFAULT is absent in DER, so
 the content is the empty SEQUENCE (RFC 5280 §4.2.1.9, X.690 §11.5). -/
 def bcNotCa : ByteArray := hexConst "3000"
@@ -171,6 +192,13 @@ non-critical. -/
 def profileExtensions : ByteArray :=
   extension oidKeyUsage true kuDigitalSignature ++
     extension oidExtKeyUsage false ekuServerAuth
+
+/-- A client leaf's required extension pair:
+keyUsage(digitalSignature) critical, extendedKeyUsage(clientAuth)
+non-critical. -/
+def clientExtensions : ByteArray :=
+  extension oidKeyUsage true kuDigitalSignature ++
+    extension oidExtKeyUsage false ekuClientAuth
 
 /-- The intermediate profile's required extension pair:
 keyUsage(keyCertSign) critical, basicConstraints(CA=TRUE, pathLen 0)
@@ -235,8 +263,10 @@ FALSE must be absent. Decoded extensions are checked exactly against
 the certificate's arm — `isCa` false for the leaf, true for the
 intermediate — and tracked in `seen` (1 = keyUsage,
 2 = extendedKeyUsage, 4 = basicConstraints); unknown ones pass only
-when non-critical. -/
-def readExtension (isCa : Bool) (b : ByteArray) (off seen : Nat) : Option (Nat × Nat) := do
+when non-critical. `purpose` names the one extendedKeyUsage value a
+leaf may hold. -/
+def readExtension (purpose : Purpose) (isCa : Bool) (b : ByteArray) (off seen : Nat) :
+    Option (Nat × Nat) := do
   let (ext, endOff) ← readTlv b off 0x30
   guard (endOff - off ≤ extTlvMax)
   let (oid, o1) ← readTlv ext 0 0x06
@@ -259,8 +289,8 @@ def readExtension (isCa : Bool) (b : ByteArray) (off seen : Nat) : Option (Nat �
     some (seen ||| 1, endOff)
   else if oid == oidExtKeyUsage then do
     -- Purpose fields belong to end entities: forbidden on the
-    -- intermediate, exactly serverAuth on the leaf.
-    guard (!isCa ∧ val == ekuServerAuth ∧ seen &&& 2 == 0)
+    -- intermediate, exactly the chain's one purpose on the leaf.
+    guard (!isCa ∧ val == purpose.eku ∧ seen &&& 2 == 0)
     some (seen ||| 2, endOff)
   else if oid == oidBasicConstraints then do
     guard (val == (if isCa then bcCaPathlen0 else bcNotCa) ∧ seen &&& 4 == 0)
@@ -272,13 +302,14 @@ def readExtension (isCa : Bool) (b : ByteArray) (off seen : Nat) : Option (Nat �
 
 /-- The extension walk: at most `fuel` extensions consuming `b`
 exactly; returns the seen mask. -/
-def extensionWalk (isCa : Bool) (b : ByteArray) : Nat → Nat → Nat → Option Nat
+def extensionWalk (purpose : Purpose) (isCa : Bool) (b : ByteArray) :
+    Nat → Nat → Nat → Option Nat
   | 0, off, seen => if off == b.size then some seen else none
   | fuel + 1, off, seen =>
     if off == b.size then some seen
     else do
-      let (seen', off') ← readExtension isCa b off seen
-      extensionWalk isCa b fuel off' seen'
+      let (seen', off') ← readExtension purpose isCa b off seen
+      extensionWalk purpose isCa b fuel off' seen'
 
 /-- TBSCertificate body, first byte to last, exact-fill
 (RFC 5280 §4.1). issuer and subject are opaque bounded TLVs — no name
@@ -286,7 +317,8 @@ matching by design — and validity holds exactly two Times. `isCa`
 picks the extension arm. Returns the SPKI key bytes; for the leaf the
 notBefore doubles as the revocation epoch, so its number
 travels out too — the intermediate's digits go unread. -/
-def readTbs (alg : Alg) (isCa : Bool) (tbs : ByteArray) : Option (ByteArray × Option Nat) := do
+def readTbs (alg : Alg) (purpose : Purpose) (isCa : Bool) (tbs : ByteArray) :
+    Option (ByteArray × Option Nat) := do
   let o1 ← matchAt tbs 0 versionV3
   let o2 ← readSerial tbs o1
   let o3 ← matchAt tbs o2 (sigAlg alg)
@@ -305,7 +337,7 @@ def readTbs (alg : Alg) (isCa : Bool) (tbs : ByteArray) : Option (ByteArray × O
   guard (o8 == tbs.size) -- trailing TBS fields are off-profile
   let (exts, eo) ← readTlv wrap 0 0x30
   guard (eo == wrap.size ∧ exts.size ≠ 0) -- Extensions is SIZE (1..MAX)
-  let seen ← extensionWalk isCa exts extCountMax 0 0
+  let seen ← extensionWalk purpose isCa exts extCountMax 0 0
   -- The purpose binding is mandatory: keyUsage + extendedKeyUsage on
   -- the leaf, keyUsage + basicConstraints on the intermediate.
   guard (if isCa then seen &&& 1 == 1 ∧ seen &&& 4 == 4 else seen &&& 1 == 1 ∧ seen &&& 2 == 2)
@@ -349,12 +381,12 @@ algorithm must byte-equal the pinned constant and the signature BIT
 STRING carries 0 unused bits. Returns `readTbs`'s key-and-epoch pair,
 `signedBytes` of the TBS bytes with their own header, and the
 signature — the chain step picks whose key must verify them. -/
-def readCertificate (alg : Alg) (isCa : Bool) (cert : ByteArray) :
+def readCertificate (alg : Alg) (purpose : Purpose) (isCa : Bool) (cert : ByteArray) :
     Option ((ByteArray × Option Nat) × ByteArray × ByteArray) := do
   let (body, o0) ← readTlv cert 0 0x30
   guard (o0 == cert.size)
   let (tbs, tbsEnd) ← readTlv body 0 0x30
-  let keyEpoch ← readTbs alg isCa tbs
+  let keyEpoch ← readTbs alg purpose isCa tbs
   let o1 ← matchAt body tbsEnd (sigAlg alg)
   let (sig, o2) ← readTlv body o1 0x03
   guard (o2 == body.size)
@@ -382,17 +414,20 @@ key and the leaf under the intermediate's SPKI), and nothing after
 them: the root never travels. `some` carries the leaf's SPKI key
 bytes paired with its notBefore's revocation-epoch number —
 `none` in the pair when the notBefore is a valid Time off the
-range; every off-profile or non-canonical input is `none`. -/
-def parse (alg : Alg) (caKey list : ByteArray) : Option (ByteArray × Option Nat) := do
+range; every off-profile or non-canonical input is `none`. `purpose`
+is the chain's: `.server` for the chain a client verifies, `.client`
+for the chain a server verifies. -/
+def parse (purpose : Purpose) (alg : Alg) (caKey list : ByteArray) :
+    Option (ByteArray × Option Nat) := do
   let (leafCert, o1) ← entryAt? alg list 0
-  let (leafKeyEpoch, leafHash, leafSig) ← readCertificate alg false leafCert
+  let (leafKeyEpoch, leafHash, leafSig) ← readCertificate alg purpose false leafCert
   if o1 == list.size then do
     guard (checkSignature alg caKey leafHash leafSig)
     some leafKeyEpoch
   else do
     let (intCert, o2) ← entryAt? alg list o1
     guard (o2 == list.size) -- a third entry is off-profile
-    let ((intKey, _), intHash, intSig) ← readCertificate alg true intCert
+    let ((intKey, _), intHash, intSig) ← readCertificate alg purpose true intCert
     guard (checkSignature alg caKey intHash intSig)
     guard (checkSignature alg intKey leafHash leafSig)
     some leafKeyEpoch
@@ -511,45 +546,72 @@ def selftest (_ : Unit) : Bool :=
      let int := CaKey.p256 intD intK
      (match mint ca serial name validity name leafPub profileExtensions with
       | some l =>
-        parse .p256 caPub l == some (leafPub, some 8400) &&
-          (parse .p256 leafPub l).isNone && -- wrong CA
-          (parse .p256 caPub (l ++ ByteArray.mk #[0])).isNone -- trailing byte
+        parse .server .p256 caPub l == some (leafPub, some 8400) &&
+          (parse .server .p256 leafPub l).isNone && -- wrong CA
+          (parse .server .p256 caPub (l ++ ByteArray.mk #[0])).isNone -- trailing byte
       | none => false) &&
        -- Epoch boundary: the last allowed date extracts; the first
        -- day past the end is shape-valid but carries no epoch.
        (let vLast := tlv 0x17 (ascii "491228000000Z") ++ tlv 0x18 (ascii "20350101000000Z")
         match mint ca serial name vLast name leafPub profileExtensions with
-        | some l => parse .p256 caPub l == some (leafPub, some 16799)
+        | some l => parse .server .p256 caPub l == some (leafPub, some 16799)
         | none => false) &&
        (let vOff := tlv 0x17 (ascii "491229000000Z") ++ tlv 0x18 (ascii "20350101000000Z")
         match mint ca serial name vOff name leafPub profileExtensions with
-        | some l => parse .p256 caPub l == some (leafPub, none)
+        | some l => parse .server .p256 caPub l == some (leafPub, none)
         | none => false) &&
        -- long-form serial length `02 81 01`: signature genuine, DER not
        (match mintCore ca (hexConst "02810101") name validity name leafPub profileExtensions with
-        | some l => (parse .p256 caPub l).isNone
+        | some l => (parse .server .p256 caPub l).isNone
         | none => false) &&
        (match mint ca serial name validity name leafPub keyUsageOnlyExtensions with
-        | some l => (parse .p256 caPub l).isNone
+        | some l => (parse .server .p256 caPub l).isNone
         | none => false) &&
        (match mint ca serial name validity name leafPub ekuOnlyExtensions with
-        | some l => (parse .p256 caPub l).isNone
+        | some l => (parse .server .p256 caPub l).isNone
         | none => false) &&
        (match mint ca serial name validity name leafPub padOidExtensions with
-        | some l => (parse .p256 caPub l).isNone
+        | some l => (parse .server .p256 caPub l).isNone
         | none => false) &&
        -- The chained pair: leaf under the intermediate, intermediate under
        -- the CA; a wrong CA key and a leaf-profile intermediate both fail.
        (match mintChain ca int serial name validity name leafPub profileExtensions
            caExtensions with
         | some l =>
-          parse .p256 caPub l == some (leafPub, some 8400) &&
-            (parse .p256 leafPub l).isNone && -- wrong CA on the chain head
-            (parse .p256 caPub (l ++ ByteArray.mk #[0])).isNone -- trailing byte
+          parse .server .p256 caPub l == some (leafPub, some 8400) &&
+            (parse .server .p256 leafPub l).isNone && -- wrong CA on the chain head
+            (parse .server .p256 caPub (l ++ ByteArray.mk #[0])).isNone -- trailing byte
         | none => false) &&
        (match mintChain ca int serial name validity name leafPub profileExtensions
            profileExtensions with
-        | some l => (parse .p256 caPub l).isNone -- intermediate off its arm
+        | some l => (parse .server .p256 caPub l).isNone -- intermediate off its arm
+        | none => false) &&
+       -- The chain a client sends (x509_client.h). A leaf with the
+       -- client pair passes the client's parse and fails the server's,
+       -- and a leaf with the server pair fails the client's parse.
+       (match mint ca serial name validity name leafPub clientExtensions with
+        | some l =>
+          parse .client .p256 caPub l == some (leafPub, some 8400) &&
+            (parse .server .p256 caPub l).isNone &&
+            (parse .client .p256 leafPub l).isNone -- wrong CA
+        | none => false) &&
+       (match mint ca serial name validity name leafPub profileExtensions with
+        | some l => (parse .client .p256 caPub l).isNone
+        | none => false) &&
+       -- A leaf that names both purposes passes neither parse.
+       (let both := extension oidKeyUsage true kuDigitalSignature ++
+          extension oidExtKeyUsage false (tlv 0x30 (tlv 0x06 (hexConst "2b06010505070302") ++
+            tlv 0x06 (hexConst "2b06010505070301")))
+        match mint ca serial name validity name leafPub both with
+        | some l => (parse .client .p256 caPub l).isNone && (parse .server .p256 caPub l).isNone
+        | none => false) &&
+       -- A client leaf under the intermediate: the intermediate's arm
+       -- is the same for both purposes.
+       (match mintChain ca int serial name validity name leafPub clientExtensions
+           caExtensions with
+        | some l =>
+          parse .client .p256 caPub l == some (leafPub, some 8400) &&
+            (parse .server .p256 caPub l).isNone
         | none => false)
    | _, _ => false) &&
   -- ML-DSA-87 arm: the identifier is the 13 bytes x509.c pins, and the
@@ -570,11 +632,17 @@ def selftest (_ : Unit) : Bool :=
    let d := 0x2bd7f91bebd8d05dbc1421679990ff43b11b8bcc621e7de548405dd63f919a335c6b3fb8b0972ed0f25002d419160fd67102db277f5cc032ffbaa0eb277a4e21f1af2f1c7d4731a42659ce11c97f7ea531224a39773cb07b7a296f49b7a39b722b17d4daa3f3860d7b6cec6f69ea3c49ded0e9b1a08dde2a559b871f887ac337653e73889f8e67b4792ef87e7d53270abcb193e68d576ed631b3756b5f9468c27b006fe67380f3078143774a0567cf1160581bb562768f1e1e1c5371d62ee56d6df2e444f8f516acc5b3330a49d66b6081fc1f1d77ffa212223123208e5a773ece826038c46a425d04787317ff2cb895b4b6710234434263f83f9aa2764c3071
    let salt := hexConst "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
    let leafMod := natToBytesBE (2 ^ 2047 + 987654321) 256
-   match mint (.rsa n d salt) serial name validity name leafMod profileExtensions with
-   | some l =>
-     parse .rsa (natBytesMin n) l == some (leafMod, some 8400) &&
-       (parse .rsa (natBytesMin n) (l.extract 0 (l.size - 1))).isNone -- truncation
-   | none => false)
+   (match mint (.rsa n d salt) serial name validity name leafMod profileExtensions with
+    | some l =>
+      parse .server .rsa (natBytesMin n) l == some (leafMod, some 8400) &&
+        (parse .server .rsa (natBytesMin n) (l.extract 0 (l.size - 1))).isNone && -- truncation
+        (parse .client .rsa (natBytesMin n) l).isNone -- a server's leaf
+    | none => false) &&
+   (match mint (.rsa n d salt) serial name validity name leafMod clientExtensions with
+    | some l =>
+      parse .client .rsa (natBytesMin n) l == some (leafMod, some 8400) &&
+        (parse .server .rsa (natBytesMin n) l).isNone -- a client's leaf
+    | none => false))
 
 
 /-! ## Parse soundness -/
@@ -645,20 +713,21 @@ under the intermediate arm — `isCa` true, so keyCertSign and
 basicConstraints(CA=TRUE) held; the CA key verifies the intermediate
 and the intermediate's own SPKI key verifies the leaf.
 -/
-theorem parse_sound (alg : Alg) (caKey list key : ByteArray) (epoch : Option Nat)
-    (h : parse alg caKey list = some (key, epoch)) :
+theorem parse_sound (purpose : Purpose) (alg : Alg) (caKey list key : ByteArray)
+    (epoch : Option Nat) (h : parse purpose alg caKey list = some (key, epoch)) :
     ∃ leafCert o1 leafHash leafSig,
       entryAt? alg list 0 = some (leafCert, o1) ∧
       leafCert = slice list 3 leafCert.size ∧
       o1 = 3 + leafCert.size + 2 ∧
-      readCertificate alg false leafCert = some ((key, epoch), leafHash, leafSig) ∧
+      readCertificate alg purpose false leafCert = some ((key, epoch), leafHash, leafSig) ∧
       ((o1 = list.size ∧ checkSignature alg caKey leafHash leafSig = true) ∨
         (∃ intCert intKey intEpoch intHash intSig,
           o1 ≠ list.size ∧
           entryAt? alg list o1 = some (intCert, list.size) ∧
           intCert = slice list (o1 + 3) intCert.size ∧
           list.size = o1 + 3 + intCert.size + 2 ∧
-          readCertificate alg true intCert = some ((intKey, intEpoch), intHash, intSig) ∧
+          readCertificate alg purpose true intCert
+            = some ((intKey, intEpoch), intHash, intSig) ∧
           checkSignature alg caKey intHash intSig = true ∧
           checkSignature alg intKey leafHash leafSig = true)) := by
   unfold parse at h
@@ -701,10 +770,10 @@ key came from — tag and length octets included, exactly the bytes RFC
 5280 §4.1.1.3 says the signature covers: their SHA-256 for RSA-PSS and
 ECDSA, and the bytes themselves for ML-DSA-87. The key and epoch are
 `readTbs`'s reading of that same TBSCertificate. -/
-theorem readCertificate_hash (alg : Alg) (isCa : Bool) (cert : ByteArray)
+theorem readCertificate_hash (alg : Alg) (purpose : Purpose) (isCa : Bool) (cert : ByteArray)
     (keyEpoch : ByteArray × Option Nat) (hash sig : ByteArray)
-    (h : readCertificate alg isCa cert = some (keyEpoch, hash, sig)) :
-    ∃ tbs, readTbs alg isCa tbs = some keyEpoch ∧
+    (h : readCertificate alg purpose isCa cert = some (keyEpoch, hash, sig)) :
+    ∃ tbs, readTbs alg purpose isCa tbs = some keyEpoch ∧
       hash = signedBytes alg (tlv 0x30 tbs) := by
   unfold readCertificate at h
   simp only [Option.bind_eq_bind] at h
@@ -737,26 +806,28 @@ The verifying key is one the CA stands behind: either `caKey` itself,
 or an intermediate's SPKI key read from the entry that closes the
 list, whose own TBSCertificate `caKey` signed.
 -/
-theorem parse_key_signed (alg : Alg) (caKey list key : ByteArray) (epoch : Option Nat)
-    (h : parse alg caKey list = some (key, epoch)) :
+theorem parse_key_signed (purpose : Purpose) (alg : Alg) (caKey list key : ByteArray)
+    (epoch : Option Nat) (h : parse purpose alg caKey list = some (key, epoch)) :
     ∃ leafCert leafTbs leafSig signerKey,
       leafCert = slice list 3 leafCert.size ∧
-      readCertificate alg false leafCert
+      readCertificate alg purpose false leafCert
         = some ((key, epoch), signedBytes alg (tlv 0x30 leafTbs), leafSig) ∧
-      readTbs alg false leafTbs = some (key, epoch) ∧
+      readTbs alg purpose false leafTbs = some (key, epoch) ∧
       checkSignature alg signerKey (signedBytes alg (tlv 0x30 leafTbs)) leafSig = true ∧
       (signerKey = caKey ∨
         ∃ intCert intTbs intEpoch intSig,
           entryAt? alg list (3 + leafCert.size + 2) = some (intCert, list.size) ∧
-          readTbs alg true intTbs = some (signerKey, intEpoch) ∧
+          readTbs alg purpose true intTbs = some (signerKey, intEpoch) ∧
           checkSignature alg caKey (signedBytes alg (tlv 0x30 intTbs)) intSig = true) := by
   obtain ⟨leafCert, o1, lh, ls, _, hslice, ho1, hc, hbranch⟩ :=
-    parse_sound alg caKey list key epoch h
+    parse_sound purpose alg caKey list key epoch h
   subst ho1
-  obtain ⟨leafTbs, hlt, rfl⟩ := readCertificate_hash alg false leafCert (key, epoch) lh ls hc
+  obtain ⟨leafTbs, hlt, rfl⟩ :=
+    readCertificate_hash alg purpose false leafCert (key, epoch) lh ls hc
   rcases hbranch with ⟨_, hsig⟩ | ⟨intCert, ik, iep, ih, is, _, hie, _, _, hic, hs1, hs2⟩
   · exact ⟨leafCert, leafTbs, ls, caKey, hslice, hc, hlt, hsig, Or.inl rfl⟩
-  · obtain ⟨intTbs, hit, rfl⟩ := readCertificate_hash alg true intCert (ik, iep) ih is hic
+  · obtain ⟨intTbs, hit, rfl⟩ :=
+      readCertificate_hash alg purpose true intCert (ik, iep) ih is hic
     exact ⟨leafCert, leafTbs, ls, ik, hslice, hc, hlt, hs2,
       Or.inr ⟨intCert, intTbs, iep, is, hie, hit, hs1⟩⟩
 
@@ -783,8 +854,8 @@ theorem readSpki_mldsa_size (b : ByteArray) (off : Nat) (key : ByteArray) (off' 
 
 /-- A key `readTbs` accepts is one `readSpki` read out of the same
 TBSCertificate. -/
-private theorem readTbs_spki (alg : Alg) (isCa : Bool) (tbs key : ByteArray)
-    (epoch : Option Nat) (h : readTbs alg isCa tbs = some (key, epoch)) :
+private theorem readTbs_spki (alg : Alg) (purpose : Purpose) (isCa : Bool) (tbs key : ByteArray)
+    (epoch : Option Nat) (h : readTbs alg purpose isCa tbs = some (key, epoch)) :
     ∃ off off', readSpki alg tbs off = some (key, off') := by
   unfold readTbs at h
   simp only [Option.bind_eq_bind] at h
@@ -820,19 +891,19 @@ ML-DSA.Verify with the empty context. The verifying key is the pinned
 CA key, or an intermediate's SPKI key out of a TBSCertificate the CA
 key verified the same way.
 -/
-theorem parse_mldsa_signed (caKey list key : ByteArray) (epoch : Option Nat)
-    (h : parse .mldsa caKey list = some (key, epoch)) :
+theorem parse_mldsa_signed (purpose : Purpose) (caKey list key : ByteArray)
+    (epoch : Option Nat) (h : parse purpose .mldsa caKey list = some (key, epoch)) :
     key.size = Spec.MlDsa.pkLen ∧
       ∃ leafTbs leafSig signerKey,
-        readTbs .mldsa false leafTbs = some (key, epoch) ∧
+        readTbs .mldsa purpose false leafTbs = some (key, epoch) ∧
         Spec.MlDsa.verify signerKey (tlv 0x30 leafTbs) ByteArray.empty leafSig = true ∧
         (signerKey = caKey ∨
           ∃ intTbs intEpoch intSig,
-            readTbs .mldsa true intTbs = some (signerKey, intEpoch) ∧
+            readTbs .mldsa purpose true intTbs = some (signerKey, intEpoch) ∧
             Spec.MlDsa.verify caKey (tlv 0x30 intTbs) ByteArray.empty intSig = true) := by
   obtain ⟨_, leafTbs, leafSig, signerKey, -, -, h_leaf, h_verified, h_signer⟩ :=
-    parse_key_signed .mldsa caKey list key epoch h
-  obtain ⟨off, off', h_spki⟩ := readTbs_spki .mldsa false leafTbs key epoch h_leaf
+    parse_key_signed purpose .mldsa caKey list key epoch h
+  obtain ⟨off, off', h_spki⟩ := readTbs_spki .mldsa purpose false leafTbs key epoch h_leaf
   refine ⟨readSpki_mldsa_size leafTbs off key off' h_spki,
     leafTbs, leafSig, signerKey, h_leaf, h_verified, ?_⟩
   rcases h_signer with h_ca | ⟨_, intTbs, intEpoch, intSig, -, h_int, h_int_verified⟩

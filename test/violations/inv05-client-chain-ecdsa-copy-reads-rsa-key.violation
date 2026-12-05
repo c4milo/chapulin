@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/x509_client_ecdsa.c
+catches: x509_client_test
+reason: the P-256 copy of the verifier reads the leaf's key with the RSA
+  reader, so the copy holds two algorithms: it takes an RSA key in a
+  certificate that a P-256 key signed, and refuses each P-256 leaf
+  (docs/decisions.md 257). test_leaf objects.
+
+--- old
+#define x509_read_spki x509_read_spki_ecdsa
+--- new
+#define x509_read_spki x509_read_spki_rsa
