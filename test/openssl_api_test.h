@@ -25,6 +25,13 @@ static size_t allocation_largest;
 // for none: openssl_api_test.c's counting_malloc counts it down and
 // fails the allocation that finds 0.
 static long allocations_before_failure = -1;
+// The blocks that the layer freed so far: counting_free counts each. A
+// test reads it around a call that must free none.
+static long blocks_freed;
+// The blocks that the layer holds: counting_malloc and counting_free
+// count each. A test reads it around a call that must keep none, and
+// main requires 0 at the end.
+static size_t blocks_live;
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \

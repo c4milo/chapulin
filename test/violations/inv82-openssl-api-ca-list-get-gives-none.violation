@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_get_client_CA_list returns NULL for a context that holds a list.
+
+--- old
+    return s->client_ca_names;
+--- new
+    return NULL;

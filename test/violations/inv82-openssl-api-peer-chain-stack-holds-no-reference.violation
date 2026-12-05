@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: The stack that SSL_get_peer_cert_chain gives holds no reference to its
+  certificates, so a program that takes one off it with sk_X509_pop and frees it frees
+  the connection's certificate.
+
+--- old
+        (void)X509_up_ref(chain->certificates[i]);
+--- new

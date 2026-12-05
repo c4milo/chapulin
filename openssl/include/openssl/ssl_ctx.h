@@ -58,6 +58,7 @@ int SSL_CTX_is_server(const SSL_CTX *c);
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 #define SSL_CTRL_SET_TMP_DH 3
 #endif
+#define SSL_CTRL_EXTRA_CHAIN_CERT 14
 #define SSL_CTRL_CHAIN 88
 #define SSL_CTRL_CHAIN_CERT 89
 #define SSL_CTRL_SET_GROUPS_LIST 92
@@ -296,8 +297,19 @@ void SSL_CTX_set1_cert_store(SSL_CTX *ctx, X509_STORE *store);
 //    that chapulin does not take as a bundle of certificates.
 //  - SSL_CTX_set_client_CA_list gives name_list to the context, which
 //    frees it with itself, and frees the list it held before.
+//  - SSL_CTX_get_client_CA_list returns the context's own list, which
+//    the caller never frees: a list of no name for a new context, and
+//    NULL after SSL_CTX_set_client_CA_list took NULL.
+//  - SSL_CTX_add_client_CA puts a copy of x's subject behind the last
+//    name, in a new list where the context holds none. It adds a name
+//    that the list holds already, and the subject of a certificate that
+//    is no CA's, as OpenSSL does. The program still frees x. It returns
+//    1, or 0: with no error queued for a NULL x, and with one when an
+//    allocation fails.
 STACK_OF(X509_NAME) * SSL_load_client_CA_file(const char *file);
 void SSL_CTX_set_client_CA_list(SSL_CTX *ctx, STACK_OF(X509_NAME) * name_list);
+STACK_OF(X509_NAME) * SSL_CTX_get_client_CA_list(const SSL_CTX *s);
+int SSL_CTX_add_client_CA(SSL_CTX *ctx, X509 *x);
 
 // A server's identity. Load the chain first, and then its key.
 //  - SSL_CTX_use_certificate_chain_file reads a PEM file of one
@@ -362,6 +374,13 @@ int SSL_CTX_use_PrivateKey(SSL_CTX *ctx, EVP_PKEY *pkey);
 #define SSL_CTX_clear_chain_certs(ctx) SSL_CTX_set0_chain(ctx, NULL)
 #define SSL_CTX_add0_chain_cert(ctx, x509) SSL_CTX_ctrl(ctx, SSL_CTRL_CHAIN_CERT, 0, (char *)(x509))
 #define SSL_CTX_add1_chain_cert(ctx, x509) SSL_CTX_ctrl(ctx, SSL_CTRL_CHAIN_CERT, 1, (char *)(x509))
+// OpenSSL sends an extra chain certificate behind each leaf of the
+// context that has no chain of its own. The layer keeps no such list:
+// the call returns 0 with ERR_R_UNSUPPORTED queued, for a NULL x509 too,
+// and the program keeps x509 (docs/decisions.md 286).
+// SSL_CTX_add0_chain_cert gives a chain its certificates.
+#define SSL_CTX_add_extra_chain_cert(ctx, x509)                                                    \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_EXTRA_CHAIN_CERT, 0, (char *)(x509))
 
 // The callback that gives the password of a key file, and the argument
 // it gets. The layer reads no key under a password, so it keeps both and

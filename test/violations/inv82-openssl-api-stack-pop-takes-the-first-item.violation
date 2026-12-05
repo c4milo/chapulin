@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/stack.c
+catches: test/openssl-api-check.sh
+reason: OPENSSL_sk_pop returns the first item of the stack, where OpenSSL returns the
+  last.
+
+--- old
+    st->count--;
+    return (void *)st->items[st->count];
+--- new
+    st->count--;
+    return (void *)st->items[0];

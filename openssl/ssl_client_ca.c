@@ -1,5 +1,6 @@
 // The names of the CAs a server takes client certificates from:
-// SSL_load_client_CA_file and SSL_CTX_set_client_CA_list. Contracts in
+// SSL_load_client_CA_file, SSL_CTX_set_client_CA_list,
+// SSL_CTX_add_client_CA and SSL_CTX_get_client_CA_list. Contracts in
 // openssl/ssl_ctx.h.
 //
 // OpenSSL sends such a list in its CertificateRequest. chapulin's request
@@ -69,4 +70,29 @@ STACK_OF(X509_NAME) * SSL_load_client_CA_file(const char *file) {
 void SSL_CTX_set_client_CA_list(SSL_CTX *ctx, STACK_OF(X509_NAME) * name_list) {
     sk_X509_NAME_pop_free(ctx->client_ca_names, X509_NAME_free);
     ctx->client_ca_names = name_list;
+}
+
+STACK_OF(X509_NAME) * SSL_CTX_get_client_CA_list(const SSL_CTX *s) {
+    return s->client_ca_names;
+}
+
+int SSL_CTX_add_client_CA(SSL_CTX *ctx, X509 *x) {
+    if (x == NULL) {
+        return 0; // OpenSSL queues nothing for no certificate
+    }
+    // A context whose program gave it a NULL list holds none.
+    if (ctx->client_ca_names == NULL) {
+        ctx->client_ca_names = sk_X509_NAME_new_null();
+    }
+    const ch_x509_range *subject = &x->fields.subject;
+    X509_NAME *name =
+        ctx->client_ca_names != NULL ? x509_name_copy(subject->bytes, subject->len) : NULL;
+    if (name == NULL) {
+        return 0; // the allocation that failed queued its error
+    }
+    if (sk_X509_NAME_push(ctx->client_ca_names, name) == 0) {
+        X509_NAME_free(name);
+        return 0;
+    }
+    return 1;
 }

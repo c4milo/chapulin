@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA adds no name that the list holds already, where OpenSSL
+  adds it again.
+
+--- old
+    const ch_x509_range *subject = &x->fields.subject;
+--- new
+    const ch_x509_range *subject = &x->fields.subject;
+    if (ctx->client_ca_names != NULL &&
+        holds_name(ctx->client_ca_names, subject->bytes, subject->len)) {
+        return 1;
+    }

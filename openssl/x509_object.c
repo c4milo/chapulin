@@ -139,6 +139,10 @@ peer_chain *peer_chain_from_der(const uint8_t *const *ders, const size_t *der_le
             peer_chain_free(chain);
             return NULL;
         }
+        // The stack holds a reference of its own to each certificate, as
+        // OpenSSL's does. So a certificate that a program takes off it
+        // with sk_X509_pop is the program's to free.
+        (void)X509_up_ref(chain->certificates[i]);
     }
     return chain;
 }
@@ -171,6 +175,11 @@ peer_chain *peer_chain_keep(peer_chain *chain) {
 void peer_chain_free(peer_chain *chain) {
     if (chain == NULL || atomic_fetch_sub(&chain->references, 1) > 1) {
         return;
+    }
+    // The references of the stack, for each certificate that it still
+    // holds, and then the chain's own.
+    for (int i = 0; i < OPENSSL_sk_num(chain->stack); i++) {
+        X509_free(OPENSSL_sk_value(chain->stack, i));
     }
     for (size_t i = 0; i < chain->count; i++) {
         X509_free(chain->certificates[i]);

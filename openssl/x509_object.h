@@ -202,7 +202,8 @@ typedef struct {
     atomic_int references;
     size_t count; // 1 or more
     // The same certificates as a stack, for SSL_get_peer_cert_chain. It
-    // holds no reference of its own.
+    // holds a reference of its own to each, so a program may take one
+    // off it and free it (openssl/x509.h, sk_X509_pop).
     OPENSSL_STACK *stack;
     X509 *certificates[];
 } peer_chain;

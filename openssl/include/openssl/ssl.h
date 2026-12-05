@@ -430,8 +430,10 @@ int SSL_check_private_key(const SSL *ctx);
 // chapulin holds a root's name and key, and no certificate of it. So
 // SSL_get0_verified_chain is one entry shorter than OpenSSL's, and
 // SSL_get_peer_cert_chain lacks any certificate the peer sent after
-// the path. Each returns the SSL's own stack, which the caller frees no
-// part of, or NULL where SSL_get0_peer_certificate returns NULL.
+// the path. Each returns the SSL's own stack, which the caller never
+// frees, or NULL where SSL_get0_peer_certificate returns NULL. A
+// certificate that the caller takes off the stack with sk_X509_pop
+// (openssl/x509.h) is the caller's to free, as with OpenSSL.
 STACK_OF(X509) * SSL_get_peer_cert_chain(const SSL *s);
 STACK_OF(X509) * SSL_get0_verified_chain(const SSL *s);
 

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_peer_signature_type_nid gives EVP_PKEY_RSA for an RSA-PSS signature,
+  where OpenSSL gives EVP_PKEY_RSA_PSS.
+
+--- old
+        return NID_rsassaPss;
+--- new
+        return NID_rsaEncryption;

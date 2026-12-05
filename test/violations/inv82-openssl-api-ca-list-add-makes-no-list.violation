@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA fails for a context that holds no list, where OpenSSL
+  makes one.
+
+--- old
+    if (ctx->client_ca_names == NULL) {
+        ctx->client_ca_names = sk_X509_NAME_new_null();
+    }
+--- new

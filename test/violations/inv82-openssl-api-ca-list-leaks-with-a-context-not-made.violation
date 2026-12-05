@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_new leaves its list of CA names allocated when another allocation of
+  the context fails.
+
+--- old
+        sk_X509_NAME_free(client_ca_names);
+--- new

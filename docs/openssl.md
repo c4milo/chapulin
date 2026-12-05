@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 385 and 392 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 389 and 396 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -107,14 +107,14 @@ header states its calls' contracts. By group:
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
 | Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
 | The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file`, `X509_STORE_add_cert`, `X509_STORE_add_crl` |
-| A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
+| A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `SSL_CTX_get_client_CA_list`, `SSL_CTX_add_client_CA`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
-| Keys and certificates from memory | `PEM_read_bio_PrivateKey`, `d2i_PrivateKey_bio`, `EVP_PKEY_free`, `d2i_X509`, `d2i_X509_bio`, `SSL_CTX_use_certificate`, `SSL_CTX_use_PrivateKey`, and the macros `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert`, `SSL_CTX_add1_chain_cert` and `SSL_CTX_set0_chain` |
+| Keys and certificates from memory | `PEM_read_bio_PrivateKey`, `d2i_PrivateKey_bio`, `EVP_PKEY_free`, `d2i_X509`, `d2i_X509_bio`, `SSL_CTX_use_certificate`, `SSL_CTX_use_PrivateKey`, and the macros `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert`, `SSL_CTX_add1_chain_cert` and `SSL_CTX_set0_chain`, and `SSL_CTX_add_extra_chain_cert`, which refuses |
 | PKCS #12 | `d2i_PKCS12_bio`, `PKCS12_parse`, `PKCS12_free`, each of which refuses |
 | Connection | `SSL_new`, `SSL_free`, `SSL_set_fd`, `SSL_set_bio`, `SSL_connect`, `SSL_accept`, `SSL_do_handshake`, `SSL_read`, `SSL_read_ex`, `SSL_peek`, `SSL_write`, `SSL_write_ex`, `SSL_pending`, `SSL_shutdown`, `SSL_get_error` |
 | A program's own pointers | `CRYPTO_get_ex_new_index`, `CRYPTO_free_ex_index`, `CRYPTO_new_ex_data`, `CRYPTO_free_ex_data`, `CRYPTO_set_ex_data`, `CRYPTO_get_ex_data`, the `_set_ex_data` and `_get_ex_data` calls of `SSL`, `SSL_CTX`, `X509_STORE` and `X509_STORE_CTX` with their `_get_ex_new_index` and `_app_data` macros, `SSL_get_ex_data_X509_STORE_CTX_idx` |
 | Names and ALPN | `SSL_set_tlsext_host_name`, `SSL_set1_host`, `SSL_get_servername`, `SSL_CTX_set_alpn_protos`, `SSL_set_alpn_protos`, `SSL_get0_alpn_selected`, `SSL_CTX_set_alpn_select_cb`, `SSL_select_next_proto` |
-| Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
+| Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_get_peer_signature_type_nid`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
 | Resumption | `SSL_get1_session`, `SSL_get_session` with its name `SSL_get0_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free`, `SSL_CTX_sess_set_new_cb`, `SSL_SESSION_get_timeout`, `i2d_SSL_SESSION`, `d2i_SSL_SESSION` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex`, `ASN1_STRING_to_UTF8` |
@@ -127,7 +127,7 @@ header states its calls' contracts. By group:
 | Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
 | Issuers | `X509_check_issued` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
-| A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
+| A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value`, `sk_X509_new_null`, `sk_X509_push`, `sk_X509_pop`, `sk_X509_pop_free`, `sk_X509_free` |
 | A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print`, `X509_get0_extensions`, `sk_X509_EXTENSION_num`, `sk_X509_EXTENSION_value`, `X509_EXTENSION_get_data` |
 | A certificate's signature and key info | `X509_get0_signature`, `X509_ALGOR_get0`, `X509_get_X509_PUBKEY`, `X509_PUBKEY_get0_param`, `i2d_X509_PUBKEY`, `ASN1_STRING_print` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_obj2txt`, `i2t_ASN1_OBJECT`, `i2a_ASN1_OBJECT`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
@@ -160,7 +160,8 @@ an error that names the setting.
 | `SSL_VERIFY_PEER` on a server with no root | Asks, and fails each client that presents a certificate | `SSL_accept` fails before it reads a byte. chapulin's server asks only where it can verify the answer. |
 | A client certificate with no keyUsage or no extendedKeyUsage | Takes it: an absent extension allows every use | Refuses it with unsupported_certificate. chapulin's profile requires keyUsage with digitalSignature and extendedKeyUsage with clientAuth ("Client certificates" below). |
 | `SSL_VERIFY_POST_HANDSHAKE` on a server | Asks when the program calls `SSL_verify_client_post_handshake` | `SSL_accept` fails. chapulin's server asks inside the handshake alone, and the layer has no such call. |
-| `SSL_CTX_set_client_CA_list` | Sends the names in the CertificateRequest | Keeps the list and sends none. chapulin's request names no CA, so a client that holds several certificates cannot choose one by its issuer. |
+| `SSL_CTX_set_client_CA_list` and `SSL_CTX_add_client_CA` | Send the names in the CertificateRequest | Keep the list and send none. chapulin's request names no CA, so a client that holds several certificates cannot choose one by its issuer. |
+| `SSL_CTX_add_extra_chain_cert` | Keeps the certificate in a list of the context, and sends that list after each leaf whose identity has no chain of its own. Returns 1 for a NULL certificate. | Returns 0 with `ERR_R_UNSUPPORTED` queued and keeps nothing, so the program keeps its certificate. `SSL_CTX_add0_chain_cert` adds a certificate to the chain of one identity (decision 286). |
 | A server's tickets under `SSL_VERIFY_PEER` | Resumes a session with the client's certificate in it, and runs no new check | Issues no ticket to a client that presented a certificate, and resumes none under `SSL_VERIFY_FAIL_IF_NO_PEER_CERT`. Each such connection verifies the certificate anew. |
 | A ceiling under TLS 1.3, `SSL_OP_NO_TLSv1_3` | Runs TLS 1.2 | The setter returns 0, or the handshake fails. |
 | `SSL_OP_IGNORE_UNEXPECTED_EOF` | Reads an input that ends with no close_notify as a clean end | The bit is kept and changes nothing. That end stays `SSL_ERROR_SSL` with `SSL_R_UNEXPECTED_EOF_WHILE_READING`. |
@@ -268,12 +269,6 @@ server takes them and keeps nothing ("DH parameters" below). Early data has no s
 OpenSSL either: a client of the layer sends none, and its three calls say so ("Where the layer
 differs from OpenSSL" above).
 
-One call is not written yet, though chapulin's core has what it needs:
-
-- **The scheme of the peer's signature.** `SSL_get_peer_signature_type_nid`, which curl
-  prints beside the group of a connection. The core reports the scheme of the peer's
-  CertificateVerify (decision 282).
-
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
 
@@ -309,7 +304,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 176 | 67 |
+| curl 8.23.0, the TLS backend | 243 | 178 | 65 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
@@ -417,7 +412,7 @@ Measured with a counting allocator on x86-64 Linux, for one connection under the
 
 | Object | Allocations | Bytes |
 | --- | --- | --- |
-| `SSL_CTX_new` | 1 | 3,120 |
+| `SSL_CTX_new` | 3 | 3,344: 3,216 for the context, 104 for its store and 24 for its list of CA names |
 | A root file | 4 | 1,302: the file, its DER and its entries |
 | A chain file of one P-256 certificate | 7 | 6,679: the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,292 for the server's own certificate with its extensions, its two names and its serial number |
 | Its key file | 1 | 242: the file, which the call frees |
@@ -674,6 +669,26 @@ SHA-512.
   `PEM_read_bio_X509` refuses such a certificate too, and a store takes none of a file of roots
   that holds one, as OpenSSL's loader takes none.
 
+## The type of the peer's signature
+
+curl prints the type of key that signed the peer's CertificateVerify, beside the group of the
+connection. `SSL_get_peer_signature_type_nid` writes it once the handshake is complete.
+
+- **Two types.** `EVP_PKEY_EC` for an ECDSA signature under P-256 or P-384, and
+  `EVP_PKEY_RSA_PSS` for an RSA-PSS signature, as OpenSSL 3.6.5 and 4.0.3 give them.
+  chapulin reports the scheme of the signature that it verified (decision 282), and the layer
+  gives OpenSSL's number for that scheme. `OBJ_nid2sn` gives the names that curl prints,
+  `id-ecPublicKey` and `RSASSA-PSS`.
+- **No signature, no type.** The call returns 0, writes nothing and queues no error where
+  the peer signed nothing. That is before the handshake is complete, after one that failed,
+  in a session that a ticket resumed, and on a server whose client presented no certificate.
+  OpenSSL answers the same in each case.
+
+The checks: `test/openssl_api_peer_signature_tests.h` reads the type on a client and on a
+server, for an ECDSA P-256 and an RSA key, and each case of no signature.
+`test/openssl-api.sh` runs `openssl s_client` with an ECDSA P-384 and with an RSA certificate
+against a server of the layer, which prints the type of each client's signature.
+
 ## Client certificates
 
 A server with `SSL_VERIFY_PEER` asks its client for a certificate. chapulin's server makes
@@ -706,9 +721,13 @@ X509 *client = SSL_get1_peer_certificate(ssl);
   verdict of the table in "Verification", and the certificate is NULL. PostgreSQL's callback
   logs that error and reads the certificate only where there is one. For a client that
   presented no certificate the callback is not called.
-- **The list of CA names.** `SSL_load_client_CA_file` gives the subject of each certificate
-  of a bundle, and `SSL_CTX_set_client_CA_list` takes the list. OpenSSL sends those names in
-  its request. chapulin's request names no CA, so the layer keeps the list and sends none.
+- **The list of CA names.** A new context holds a list of no name.
+  `SSL_load_client_CA_file` gives the subject of each certificate of a bundle, and
+  `SSL_CTX_set_client_CA_list` takes the list. `SSL_CTX_add_client_CA` adds a copy of a
+  certificate's subject behind the last name, a name that the list holds already too, and
+  the program keeps its certificate. `SSL_CTX_get_client_CA_list` gives the context's list,
+  which the program does not free. OpenSSL sends those names in its request. chapulin's
+  request names no CA, so the layer keeps the list and sends none.
 - **Tickets.** A server issues no ticket to a client that presented a certificate, and with
   `SSL_VERIFY_FAIL_IF_NO_PEER_CERT` it resumes none. So each connection of such a client
   verifies the certificate anew, an expiry date included. OpenSSL resumes a session with the
@@ -1014,11 +1033,15 @@ the stack lives past its `X509`. libpq and curl match a host name against these 
   extension that the layer cannot decode as one that is absent.
 - **Stacks.** `openssl/safestack.h` and `openssl/stack.h` hold OpenSSL's stack macros for the
   two types the layer hands out, `GENERAL_NAME` and `X509`, with the calls that read, fill and
-  free a stack. The layer has none that sorts or searches one.
+  free a stack. The layer has none that sorts or searches one. `sk_X509_pop` takes the last
+  certificate off a stack, and the program then frees that certificate.
 - **The chain.** `SSL_get_peer_cert_chain` and `SSL_get0_verified_chain` give the certificates
   of the path chapulin verified, the leaf first, as a stack the connection owns. The root is
   not among them: chapulin copies the certificates the peer sent, and checks the root's own
-  certificate in place (docs/webpki.md, "An anchor's own certificate").
+  certificate in place (docs/webpki.md, "An anchor's own certificate"). The stack holds a
+  reference of its own to each certificate. So a program that takes one off it with
+  `sk_X509_pop` frees that one, as with OpenSSL, and the connection keeps its certificate.
+  `test/openssl_api_stack_tests.h` holds both.
 
 The other fields of an `X509` are not written yet ("What the layer leaves out").
 
@@ -1238,10 +1261,18 @@ EVP_PKEY_free(key);
 - **PKCS #12.** `d2i_PKCS12_bio` reads nothing and returns NULL with `ERR_R_UNSUPPORTED`.
   `PKCS12_parse` writes NULL to the key and the certificate, as OpenSSL does for a NULL file,
   and fails. A PKCS #12 file protects its key with a cipher that chapulin does not have.
+- **Extra chain certificates.** `SSL_CTX_add_extra_chain_cert` returns 0 with
+  `ERR_R_UNSUPPORTED` and keeps nothing (decision 286). OpenSSL keeps such a certificate in a
+  list of the context, and sends that list after each leaf whose identity has no chain of its
+  own. chapulin holds each identity with its whole chain, so a program adds a certificate
+  with `SSL_CTX_add0_chain_cert`. curl makes the call for the CA certificates of a PKCS #12
+  file alone, which the layer refuses first.
 
 The checks: `test/openssl_api_key_tests.h` reads keys and certificates in each form, and
 `test/openssl_api_key_chain_tests.h` builds identities from memory. A client verifies a server
 through an intermediate that `SSL_CTX_add0_chain_cert` added, and fails without it.
+`test/openssl_api_ca_list_tests.h` holds the refusal of an extra chain certificate, beside
+the list of CA names.
 `test/openssl-api-fixtures.sh keys` writes the keys and certificates, among them an RSA leaf of
 2047 bits and an RSA root of 1024 bits.
 
@@ -1445,7 +1476,8 @@ What the columns say:
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
   KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
   client certificate against `openssl s_client` with one and without one, and a client of
-  the layer that presents one against `openssl s_server`.
+  the layer that presents one against `openssl s_server`. That server also prints the type
+  of each client's signature, for an ECDSA P-256, an ECDSA P-384 and an RSA client.
 - `check-openssl-api` also links the two archives as a configure script's probes link them,
   and on Linux links `libssl.a` whole into a shared library.
 - `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the

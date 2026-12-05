@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_peer_signature_type_nid writes through a NULL pnid.
+
+--- old
+    if (type == NID_undef || pnid == NULL) {
+--- new
+    if (type == NID_undef) {

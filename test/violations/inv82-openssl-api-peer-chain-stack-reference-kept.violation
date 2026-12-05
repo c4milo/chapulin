@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: A chain never gives back the references that its stack holds, so each
+  certificate of a connection stays allocated.
+
+--- old
+    for (int i = 0; i < OPENSSL_sk_num(chain->stack); i++) {
+        X509_free(OPENSSL_sk_value(chain->stack, i));
+    }
+--- new

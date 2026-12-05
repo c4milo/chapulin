@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_peer_signature_type_nid reads a NULL SSL, where OpenSSL returns 0.
+
+--- old
+    const ch_tls *t = s != NULL ? report_of(s) : NULL;
+--- new
+    const ch_tls *t = report_of(s);

@@ -5784,7 +5784,11 @@ last `ROLE=server` stub, as the entry said it would.
   verify callback, `test/openssl_api_client_auth_tests.h` those of a
   server that asks its client for a certificate,
   `test/openssl_api_client_certificate_tests.h` those of a client that
-  presents one, `test/openssl_api_serial_tests.h` those of a serial number and of a
+  presents one, `test/openssl_api_peer_signature_tests.h` those of the
+  type of the peer's signature, `test/openssl_api_ca_list_tests.h` those
+  of a context's list of CA names and of an extra chain certificate,
+  `test/openssl_api_stack_tests.h` those of a certificate taken off a
+  stack, `test/openssl_api_serial_tests.h` those of a serial number and of a
   connection's own certificate,
   `test/openssl_api_program_tests.h` those of the context's store, the
   info callback and the other calls PostgreSQL makes beside a handshake,
@@ -5836,7 +5840,8 @@ last `ROLE=server` stub, as the entry said it would.
   that presents one to `openssl s_server`, and the serial numbers and
   names that server prints to what the `openssl` binary prints, each
   name in RFC 2253's form and in two forms of one line, and the length,
-  the curve and the RSA numbers of three keys. It also
+  the curve and the RSA numbers of three keys, and the type of an ECDSA
+  P-384 and an RSA client's signature. It also
   holds `openssl verify` to the table of roots of
   `test/openssl_api_store_tests.h`.
   `make san-check` runs
@@ -5847,7 +5852,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 407 files
+  program's bytes. Each of the 433 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5902,9 +5907,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-pem-write-on-one-line`,
   `inv82-openssl-api-certificate-key-holds-no-certificate`,
   `inv82-openssl-api-key-names-prefix-answers`,
-  `inv82-openssl-api-key-numbers-strength-row-moved` and
+  `inv82-openssl-api-key-numbers-strength-row-moved`,
+  `inv82-openssl-api-signature-type-of-no-signature-answered`,
+  `inv82-openssl-api-peer-chain-stack-holds-no-reference`,
+  `inv82-openssl-api-ca-list-add-skips-a-name-it-holds`,
+  `inv82-openssl-api-extra-chain-certificate-taken` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 404.
+  `test/openssl-api-check.sh` catches 429.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
@@ -5914,6 +5923,10 @@ last `ROLE=server` stub, as the entry said it would.
   the alert for a peer certificate that OpenSSL's decoder refuses.
   `test/openssl-api.sh` catches each: Go's client and Go's server
   report the alert that they receive.
+  `inv82-openssl-api-signature-type-p384-has-no-type` drops the type of
+  an ECDSA P-384 signature. chapulin's server signs with no P-384 key,
+  so no test in one process reads that type, and `test/openssl-api.sh`
+  catches it with a P-384 client of `openssl s_client`.
 - See [decisions: Engineering](decisions.md#engineering), entry 256.
 
 ### INV-83 — a server's caller chooses its protocol from the client's ALPN list alone, once in a handshake

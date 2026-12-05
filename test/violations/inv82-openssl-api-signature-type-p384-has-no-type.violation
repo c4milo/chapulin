@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api.sh
+reason: SSL_get_peer_signature_type_nid returns 0 for a peer that signed under
+  ecdsa_secp384r1_sha384, where OpenSSL gives EVP_PKEY_EC.
+
+--- old
+    case CH_SCHEME_ECDSA_SECP384R1_SHA384:
+--- new

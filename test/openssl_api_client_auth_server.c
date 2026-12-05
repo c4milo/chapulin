@@ -22,12 +22,15 @@
 //   client none: verify <n>                the client presented none
 //   refused: <reason>; verify <n>          SSL_accept failed
 //
-// After the line of a client it took, it prints the serial number of
-// that client's certificate, where it presented one, and of its own, each
-// in decimal and in the hexadecimal digits of its absolute value. Then
-// it prints the subject of each in RFC 2253's form, as PostgreSQL's
-// server reads a client's name:
+// After the line of a client it took, it prints the type of key that
+// signed the client's CertificateVerify, by OpenSSL's short name, or none
+// for a client that presented no certificate. Then it prints the serial
+// number of that client's certificate, where it presented one, and of
+// its own, each in decimal and in the hexadecimal digits of its absolute
+// value. Then it prints the subject of each in RFC 2253's form, as
+// PostgreSQL's server reads a client's name:
 //
+//   client signature type <id-ecPublicKey|RSASSA-PSS|none>
 //   client serial <decimal> <hexadecimal>
 //   own serial <decimal> <hexadecimal>
 //   client subject <name>
@@ -62,6 +65,7 @@
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/objects.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -224,6 +228,14 @@ static void print_parts(const X509 *certificate) {
     BIO_free(bio);
 }
 
+// The type of key that signed the client's CertificateVerify, by its
+// short name, or none for a client that signed nothing.
+static void print_signature_type(const SSL *ssl) {
+    int type = NID_undef;
+    const char *name = SSL_get_peer_signature_type_nid(ssl, &type) == 1 ? OBJ_nid2sn(type) : NULL;
+    (void)printf("client signature type %s\n", name != NULL ? name : "none");
+}
+
 // One connection: the handshake, its line, and the greeting.
 static void serve(SSL_CTX *ctx, BIO *client_bio) {
     char name[NAME_LEN_MAX] = "nobody";
@@ -249,6 +261,7 @@ static void serve(SSL_CTX *ctx, BIO *client_bio) {
     } else {
         (void)printf("client none: verify %ld\n", SSL_get_verify_result(ssl));
     }
+    print_signature_type(ssl);
     print_serial("client", peer);
     print_serial("own", SSL_get_certificate(ssl));
     print_subject("client", peer);

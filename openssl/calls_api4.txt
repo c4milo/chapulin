@@ -159,6 +159,7 @@ OPENSSL_init_ssl
 OPENSSL_sk_free
 OPENSSL_sk_new_null
 OPENSSL_sk_num
+OPENSSL_sk_pop
 OPENSSL_sk_pop_free
 OPENSSL_sk_push
 OPENSSL_sk_set_thunks
@@ -189,12 +190,14 @@ SSL_CIPHER_get_name
 SSL_CIPHER_get_protocol_id
 SSL_CIPHER_get_version
 SSL_CIPHER_standard_name
+SSL_CTX_add_client_CA
 SSL_CTX_check_private_key
 SSL_CTX_clear_options
 SSL_CTX_ctrl
 SSL_CTX_free
 SSL_CTX_get0_alpn_protos
 SSL_CTX_get_cert_store
+SSL_CTX_get_client_CA_list
 SSL_CTX_get_ex_data
 SSL_CTX_get_keylog_callback
 SSL_CTX_get_num_tickets
@@ -268,6 +271,7 @@ SSL_get_ex_data_X509_STORE_CTX_idx
 SSL_get_fd
 SSL_get_options
 SSL_get_peer_cert_chain
+SSL_get_peer_signature_type_nid
 SSL_get_privatekey
 SSL_get_rbio
 SSL_get_rfd

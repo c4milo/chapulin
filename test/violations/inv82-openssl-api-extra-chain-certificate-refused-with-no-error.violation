@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_extra_chain_cert returns 0 and queues no error, so a program
+  cannot print why.
+
+--- old
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+             "the layer keeps no extra chain certificates: add each certificate of a chain "
+             "with SSL_CTX_add0_chain_cert before its key");
+--- new

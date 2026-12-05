@@ -23569,3 +23569,64 @@ does nothing more.
       chapulin's walk judges a key by its own rules (entry 266).
     - **The numbers of an RSA private key.** The layer would parse a private key's bytes,
       which chapulin's key calls alone read (entry 277).
+
+286. **The OpenSSL API reports the type of the peer's signature and adds to a context's list
+     of CA names, and it refuses extra chain certificates.** curl prints the type of the
+     peer's signature with `SSL_get_peer_signature_type_nid`. For each CA certificate of a
+     PKCS #12 file it calls `sk_X509_pop`, `SSL_CTX_add_client_CA` and
+     `SSL_CTX_add_extra_chain_cert` (https://github.com/c4milo/chapulin/issues/225). The
+     layer declared none of the four, so curl did not compile against it.
+
+    - **No new call of the core.** `ch_peer_scheme` gives the scheme of the signature that
+      chapulin verified (entry 282). The other calls keep objects of the layer.
+    - **The type is OpenSSL's number for the scheme.** A probe of OpenSSL 3.6.5 and 4.0.3
+      gave `EVP_PKEY_EC` for an ECDSA signature under P-256 and under P-384, and
+      `EVP_PKEY_RSA_PSS` for an RSA-PSS signature under an RSA key. The layer holds those
+      three rows. The call returns 0 and writes nothing where the session is not connected
+      or `ch_peer_scheme` gives 0. OpenSSL returns 0 in the same places: before the
+      handshake, after one that failed, in a resumed session, and on a server whose client
+      presented no certificate.
+    - **A new context holds a list of no name.** OpenSSL's `SSL_CTX_get_client_CA_list`
+      gives an empty list for a new context, and NULL after
+      `SSL_CTX_set_client_CA_list(ctx, NULL)`. `SSL_CTX_add_client_CA` adds a copy of the
+      certificate's subject. It adds a name that the list holds already, and a leaf's
+      subject. It adds on a client's context and after `SSL_new`, and it makes a list where
+      the context holds none. The layer does each the same. Its request still names no CA
+      (entry 256).
+    - **Extra chain certificates are refused.** `SSL_CTX_add_extra_chain_cert` returns 0
+      with `ERR_R_UNSUPPORTED` and keeps nothing. OpenSSL keeps the certificate in a list
+      of the context, and sends that list after each leaf whose identity has no chain of
+      its own. A context of the layer holds each identity with its whole chain, which
+      chapulin's key call reads with the key (entry 277). A program that read 1 would
+      believe that its server sends an intermediate, so the call returns 0 (INV-82). curl
+      then frees its certificate and fails the transfer. curl makes the call in its
+      PKCS #12 path alone, where `d2i_PKCS12_bio` refuses first (entry 277).
+    - **A program frees what it takes off a stack.** `OPENSSL_sk_pop` takes the last item.
+      OpenSSL's stack of a peer's chain holds a reference to each certificate, so a program
+      frees a certificate that it took off with `sk_X509_pop`. The layer's stack held no
+      reference, and such a program would free the connection's certificate. The stack now
+      holds a reference of its own to each certificate.
+    - **The checks.** `test/openssl_api_peer_signature_tests.h`,
+      `test/openssl_api_ca_list_tests.h` and `test/openssl_api_stack_tests.h` hold each
+      answer above in one process, and each allocation that fails. chapulin's server signs
+      with no P-384 key, so no test in one process reads that row. `test/openssl-api.sh`
+      reads it: `openssl s_client` presents an ECDSA P-384 and an RSA certificate to a
+      server of the layer. INV-82 holds the checks with 26 more mutants.
+
+    Rejected:
+
+    - **Extra chain certificates that join each identity's chain.** OpenSSL reads the list
+      when it writes a flight, for each leaf with no chain of its own, an identity that the
+      program loads later among them. The layer would add each certificate to the chains
+      that exist at the call, and to none that comes after it. A server that sends a
+      shorter chain than OpenSSL's, after the call returned 1, breaks INV-82.
+    - **A list of the context that each identity takes when its key arrives.** chapulin
+      checks a chain when the key call reads it, so the context would hold a second rule of
+      a chain beside the identity's. No program of the targets needs it: curl makes the
+      call after a PKCS #12 file alone.
+    - **1 for a NULL certificate, as OpenSSL returns.** The refusal has one answer, so a
+      program that passes NULL reads the same reason.
+    - **The type from the leaf's key.** Entry 282 rejected it: the layer would hold the
+      rule that ties a key to its scheme.
+    - **A stack of the connection that refuses `sk_X509_pop`.** The macro is OpenSSL's text
+      over `OPENSSL_sk_pop`, which cannot tell a connection's stack from a program's.

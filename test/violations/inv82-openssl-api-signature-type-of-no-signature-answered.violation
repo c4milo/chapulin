@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_peer_signature_type_nid returns 1 with NID_undef where the peer signed
+  nothing: before the handshake, in a resumed session, and on a server whose client
+  sent no certificate. OpenSSL returns 0 and writes nothing.
+
+--- old
+    if (type == NID_undef || pnid == NULL) {
+--- new
+    if (pnid == NULL) {

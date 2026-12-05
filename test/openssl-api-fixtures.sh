@@ -17,7 +17,8 @@
 # with `pem` the two pem_ files alone, with `decode` the six decode_
 # files alone, with `issued` the twenty-three issued_ files alone, with
 # `info` the six info_ files alone, with `keys` the fifteen keys_
-# files alone, and with `parts` parts_other_root.pem alone.
+# files alone, with `parts` parts_other_root.pem alone, and with
+# `signature` the three signature_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -282,6 +283,12 @@
 #                   holds a value of the context tag 0 in place of its
 #                   NULL: the parameters test/openssl_api_parts_tests.h
 #                   reads as V_ASN1_OTHER
+#   signature_root.pem a P-256 root of its own
+#   signature_p384_chain.pem a P-384 leaf under signature_root.pem with
+#                   keyUsage digitalSignature and extendedKeyUsage
+#                   clientAuth, which chapulin's server takes: a client
+#                   that holds it signs under ecdsa_secp384r1_sha384
+#   signature_p384_key.pem its key, which chapulin does not sign with
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -934,6 +941,21 @@ make_keys() {
         leaf.cnf
 }
 
+# A client whose CertificateVerify is an ECDSA P-384 signature, which
+# OpenSSL's s_client presents to a server of the layer
+# (test/openssl-api.sh, SSL_get_peer_signature_type_nid).
+make_signature() {
+    make_root signature_root "OpenSSL API signature root"
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out signature_p384_key.pem
+    "$OPENSSL" req -new -key signature_p384_key.pem -subj "/O=chapulin test/CN=p384 client" \
+        -out leaf.csr
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA signature_root.pem -CAkey signature_root.key \
+        -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -out signature_p384_chain.pem
+    rm -f signature_root.key signature_root.srl leaf.csr leaf.cnf
+}
+
 # An algorithm's parameters of a type that is no NULL, OBJECT IDENTIFIER
 # or SEQUENCE. sha256WithRSAEncryption with its NULL stands in the
 # TBSCertificate and after it, and rsaEncryption with its NULL in the key.
@@ -954,6 +976,10 @@ if [ "${1:-}" = keys ]; then
 fi
 if [ "${1:-}" = parts ]; then
     make_parts
+    exit 0
+fi
+if [ "${1:-}" = signature ]; then
+    make_signature
     exit 0
 fi
 if [ "${1:-}" = info ]; then
@@ -1043,5 +1069,6 @@ make_issued
 make_info
 make_keys
 make_parts
+make_signature
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

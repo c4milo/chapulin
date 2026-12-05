@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_peer_signature_type_nid writes the type and returns 0, so curl prints
+  the type of no signature.
+
+--- old
+    *pnid = type;
+    return 1;
+--- new
+    *pnid = type;
+    return 0;

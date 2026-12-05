@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA queues an error for a NULL certificate, where OpenSSL
+  queues none.
+
+--- old
+    if (x == NULL) {
+        return 0; // OpenSSL queues nothing for no certificate
+--- new
+    if (x == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;

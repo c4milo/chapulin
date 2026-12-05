@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA puts the certificate's own name on the list and not a
+  copy, so the list frees a part of the certificate.
+
+--- old
+        ctx->client_ca_names != NULL ? x509_name_copy(subject->bytes, subject->len) : NULL;
+--- new
+        ctx->client_ca_names != NULL ? x->subject : NULL;

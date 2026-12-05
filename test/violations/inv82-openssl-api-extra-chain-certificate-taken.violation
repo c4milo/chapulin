@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_extra_chain_cert returns 1 and keeps no certificate, so a program
+  believes that its server sends an intermediate that it does not send.
+
+--- old
+             "with SSL_CTX_add0_chain_cert before its key");
+    return 0;
+--- new
+             "with SSL_CTX_add0_chain_cert before its key");
+    return 1;

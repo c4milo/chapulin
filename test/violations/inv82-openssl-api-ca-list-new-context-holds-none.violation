@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: A new context holds no list of CA names, where OpenSSL's holds a list of no
+  name.
+
+--- old
+    ctx->client_ca_names = client_ca_names;
+--- new
+    sk_X509_NAME_free(client_ca_names);

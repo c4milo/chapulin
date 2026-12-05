@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_ctrl reads no SSL_CTRL_EXTRA_CHAIN_CERT, so the refusal queues no
+  error.
+
+--- old
+    case SSL_CTRL_EXTRA_CHAIN_CERT:
+        return ctx_refuse_extra_chain();
+--- new
+    case SSL_CTRL_EXTRA_CHAIN_CERT:
+        (void)ctx_refuse_extra_chain;
+        return 0;

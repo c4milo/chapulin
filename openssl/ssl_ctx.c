@@ -35,14 +35,18 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
     }
     SSL_CTX *ctx = OPENSSL_zalloc(sizeof *ctx);
     X509_STORE *store = X509_STORE_new();
-    if (ctx == NULL || store == NULL) {
+    // A new context holds a list of no CA name, as OpenSSL's does.
+    STACK_OF(X509_NAME) *client_ca_names = sk_X509_NAME_new_null();
+    if (ctx == NULL || store == NULL || client_ca_names == NULL) {
         OPENSSL_free(ctx);
         X509_STORE_free(store);
+        sk_X509_NAME_free(client_ca_names);
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
     }
     atomic_init(&ctx->references, 1);
     ctx->store = store;
+    ctx->client_ca_names = client_ca_names;
     ctx->role = meth->role;
     ctx->mode = SSL_MODE_AUTO_RETRY;
     ctx->verify_mode = SSL_VERIFY_NONE;
@@ -136,6 +140,17 @@ static long ctx_add_chain_certificate(SSL_CTX *ctx, long larg, X509 *x) {
     return 1;
 }
 
+// SSL_CTX_add_extra_chain_cert. OpenSSL sends such a certificate behind
+// each leaf of the context that has no chain of its own. The layer keeps
+// each chain with its leaf and no other list, so it refuses, and the
+// program keeps its certificate (docs/decisions.md 286).
+static long ctx_refuse_extra_chain(void) {
+    ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+             "the layer keeps no extra chain certificates: add each certificate of a chain "
+             "with SSL_CTX_add0_chain_cert before its key");
+    return 0;
+}
+
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
     switch (cmd) {
     case SSL_CTRL_MODE:
@@ -172,6 +187,8 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
         return ctx_set_chain(ctx, parg);
     case SSL_CTRL_CHAIN_CERT:
         return ctx_add_chain_certificate(ctx, larg, parg);
+    case SSL_CTRL_EXTRA_CHAIN_CERT:
+        return ctx_refuse_extra_chain();
     case SSL_CTRL_SET_GROUPS_LIST:
         return settings_set_groups(&ctx->groups, parg);
     case SSL_CTRL_SET_SIGALGS_LIST:

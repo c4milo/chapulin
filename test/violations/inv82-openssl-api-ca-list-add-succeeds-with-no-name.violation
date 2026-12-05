@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA returns 1 when the copy of the name fails, with no name
+  added.
+
+--- old
+        return 0; // the allocation that failed queued its error
+--- new
+        return 1;

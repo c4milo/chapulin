@@ -1,8 +1,8 @@
 // What a program reads of a connection: the verdict, the version, the
-// cipher suite, the ALPN protocol, the names, its own certificate and the
-// exporter. Contract in openssl/ssl.h and openssl/tls1.h. Each call but
-// SSL_get_certificate reads chapulin's report of the session
-// (session_report.h).
+// cipher suite, the ALPN protocol, the names, the group, the type of the
+// peer's signature and the exporter. Contract in openssl/ssl.h and
+// openssl/tls1.h. Each call reads chapulin's report of the session
+// (session_report.h), or what the SSL keeps.
 #include "ssl_calls.h"
 
 #include <string.h>
@@ -90,6 +90,31 @@ long report_negotiated_group(const SSL *s) {
     default:
         return TLSEXT_nid_unknown | (long)group;
     }
+}
+
+// The type of key that signs under scheme, a CH_SCHEME_ value
+// (webpki_cfg.h), as OpenSSL 3.6.5 and 4.0.3 number it, or NID_undef for
+// 0 and for a scheme the layer has no row for.
+static int scheme_key_type(uint16_t scheme) {
+    switch (scheme) {
+    case CH_SCHEME_ECDSA_SECP256R1_SHA256:
+    case CH_SCHEME_ECDSA_SECP384R1_SHA384:
+        return NID_X9_62_id_ecPublicKey;
+    case CH_SCHEME_RSA_PSS_RSAE_SHA256:
+        return NID_rsassaPss;
+    default:
+        return NID_undef;
+    }
+}
+
+int SSL_get_peer_signature_type_nid(const SSL *s, int *pnid) {
+    const ch_tls *t = s != NULL ? report_of(s) : NULL;
+    int type = t != NULL ? scheme_key_type(ch_peer_scheme(t)) : NID_undef;
+    if (type == NID_undef || pnid == NULL) {
+        return 0;
+    }
+    *pnid = type;
+    return 1;
 }
 
 int SSL_session_reused(const SSL *s) {

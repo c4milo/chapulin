@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/stack.c
+catches: test/openssl-api-check.sh
+reason: OPENSSL_sk_pop returns the last item and leaves it on the stack, so
+  sk_X509_pop_free frees a certificate that the program took.
+
+--- old
+    st->count--;
+    return (void *)st->items[st->count];
+--- new
+    return (void *)st->items[st->count - 1];

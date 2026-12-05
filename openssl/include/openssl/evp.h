@@ -96,11 +96,14 @@ int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 void EVP_PKEY_free(EVP_PKEY *pkey);
 
 // The types of key that EVP_PKEY_get_id gives. EVP_PKEY_EC is an ECDSA
-// key of any curve. EVP_PKEY_KEYMGMT is an ML-DSA-87 key, as OpenSSL 3.6.5
+// key of any curve. No key of the layer has EVP_PKEY_RSA_PSS, which
+// SSL_get_peer_signature_type_nid gives for an RSA-PSS signature
+// (openssl/tls1.h). EVP_PKEY_KEYMGMT is an ML-DSA-87 key, as OpenSSL 3.6.5
 // and 4.0.3 give it: only a provider holds such a key, and it has no
 // type of its own.
 #define EVP_PKEY_NONE NID_undef
 #define EVP_PKEY_RSA NID_rsaEncryption
+#define EVP_PKEY_RSA_PSS NID_rsassaPss
 #define EVP_PKEY_EC NID_X9_62_id_ecPublicKey
 #define EVP_PKEY_ED25519 NID_ED25519
 #define EVP_PKEY_KEYMGMT -1

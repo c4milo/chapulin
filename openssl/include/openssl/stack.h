@@ -36,6 +36,10 @@ OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thun
 // fails.
 int OPENSSL_sk_push(OPENSSL_STACK *st, const void *data);
 
+// Takes the last item off the stack and returns it. Returns NULL for
+// NULL and for a stack of no item, and queues no error.
+void *OPENSSL_sk_pop(OPENSSL_STACK *st);
+
 // OPENSSL_sk_free frees the stack and none of its items.
 // OPENSSL_sk_pop_free frees each item with func first. Each takes NULL.
 void OPENSSL_sk_free(OPENSSL_STACK *st);

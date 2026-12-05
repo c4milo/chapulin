@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_client_ca.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_add_client_CA leaves the copy of a name allocated when the list cannot
+  grow.
+
+--- old
+    if (sk_X509_NAME_push(ctx->client_ca_names, name) == 0) {
+        X509_NAME_free(name);
+--- new
+    if (sk_X509_NAME_push(ctx->client_ca_names, name) == 0) {

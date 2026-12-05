@@ -10,6 +10,7 @@
 #include "openssl_api_alpn_tests.h"
 #include "openssl_api_alt_names_tests.h"
 #include "openssl_api_basics_tests.h"
+#include "openssl_api_ca_list_tests.h"
 #include "openssl_api_client_auth_tests.h"
 #include "openssl_api_client_certificate_tests.h"
 #include "openssl_api_connect_tests.h"
@@ -30,6 +31,7 @@
 #include "openssl_api_object_text_tests.h"
 #include "openssl_api_parts_tests.h"
 #include "openssl_api_parts_text_tests.h"
+#include "openssl_api_peer_signature_tests.h"
 #include "openssl_api_peer_tests.h"
 #include "openssl_api_pem_tests.h"
 #include "openssl_api_program_tests.h"
@@ -37,14 +39,15 @@
 #include "openssl_api_serial_tests.h"
 #include "openssl_api_session_tests.h"
 #include "openssl_api_settings_tests.h"
+#include "openssl_api_stack_tests.h"
 #include "openssl_api_store_tests.h"
 #include "openssl_api_text_forms_tests.h"
 #include "openssl_api_text_tests.h"
 #include "openssl_api_time_tests.h"
 #include "openssl_api_verify_tests.h"
 
-// Every allocation of the layer goes through the calls a program names.
-static size_t blocks_live;
+// Every allocation of the layer goes through the calls a program names,
+// and openssl_api_test.h's blocks_live counts the blocks that it holds.
 
 static void *counting_malloc(size_t num, const char *file, int line) {
     (void)file;
@@ -73,6 +76,7 @@ static void counting_free(void *addr, const char *file, int line) {
     (void)file;
     (void)line;
     blocks_live--;
+    blocks_freed++;
     free(addr);
 }
 
@@ -92,6 +96,9 @@ int main(int argc, char **argv) {
     run_verify_tests();
     run_client_auth_tests();
     run_client_certificate_tests();
+    run_peer_signature_tests();
+    run_ca_list_tests();
+    run_stack_tests();
     run_crl_tests();
     run_store_tests();
     run_issued_tests();

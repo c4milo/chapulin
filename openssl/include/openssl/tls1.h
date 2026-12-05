@@ -53,6 +53,17 @@ const char *SSL_get_servername(const SSL *s, int type);
 // TLSEXT_NAMETYPE_host_name when SSL_get_servername has a name, else -1.
 int SSL_get_servername_type(const SSL *s);
 
+// The type of key that signed the peer's CertificateVerify, as OpenSSL
+// numbers it (openssl/evp.h): EVP_PKEY_EC for an ECDSA signature of
+// either curve, and EVP_PKEY_RSA_PSS for an RSA-PSS one. Returns 1 and
+// writes *pnid once the handshake is complete and chapulin verified that
+// signature (session_report.h, ch_peer_scheme). Returns 0, writes nothing
+// and queues no error where the peer signed nothing: before the
+// handshake, after one that failed, in a session that a ticket resumed,
+// on a server whose client sent no certificate, and for a NULL s. A NULL
+// pnid returns 0, where OpenSSL's program stops.
+int SSL_get_peer_signature_type_nid(const SSL *s, int *pnid);
+
 // The exporter of RFC 9846 §7.5: writes olen bytes bound to label and
 // context. Returns 1, or 0 with an error queued when the session is not
 // connected or chapulin refuses the call: a label of 0 bytes or more than

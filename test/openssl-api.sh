@@ -23,7 +23,9 @@
 #      server of the layer with SSL_VERIFY_PEER, takes s_client's
 #      certificate and reports its subject. It takes a client with none
 #      unless SSL_VERIFY_FAIL_IF_NO_PEER_CERT is set, and it refuses a
-#      certificate that names no clientAuth purpose.
+#      certificate that names no clientAuth purpose. It reads the type
+#      of key that signed each client's CertificateVerify, ECDSA P-256,
+#      ECDSA P-384 and RSA-PSS, as OpenSSL numbers it.
 #   6. Names and serial numbers. That server prints a certificate's
 #      serial number and its subject in RFC 2253's form, on one line and
 #      as curl prints it, and each must be what the openssl binary
@@ -488,6 +490,10 @@ client_certificates_against_server() {
         fail "API $line: the server read another serial number of its own certificate"
     grep -qxF "client subject $(subject_of client_chain.pem)" "$out.optional" ||
         fail "API $line: the server printed another name than OpenSSL: $(cat "$out.optional")"
+    grep -q "^client signature type id-ecPublicKey$" "$out.optional" ||
+        fail "API $line: the server read no ECDSA signature type: $(cat "$out.optional")"
+    grep -q "^client signature type none$" "$out.optional" ||
+        fail "API $line: the server read a signature type of no client: $(cat "$out.optional")"
     grep -q "^hello test client$" "$out.with" ||
         fail "API $line: s_client with a certificate read no greeting"
     grep -q "^client none: verify 0$" "$out.optional" ||
@@ -516,6 +522,36 @@ client_certificates_against_server() {
     grep -q "^hello test client$" "$out.required-with" ||
         fail "API $line: s_client read no greeting from the server that requires a certificate"
     echo "ok   API $line: with SSL_VERIFY_FAIL_IF_NO_PEER_CERT it refuses a client with none"
+    signature_types_against_server "$line"
+}
+
+# One client of s_client with the chain $3 and the key $4, under the
+# roots $5, against a server of the layer that requires a certificate.
+# The server must take the client of the common name "$2 client" and
+# read the type $6 for its CertificateVerify.
+signature_type_against_server() {
+    local line=$1 out=$DIR/signature-type-$1-$2
+    start_client_auth_server "$line" required 1 "$out" "" "" "$5"
+    s_client_once "$CLIENT_AUTH_PORT" -cert "$FIXTURES/$3" -key "$FIXTURES/$4" > "$out.client"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server failed with the $2 client"
+    grep -q "^client $2 client: verify 0$" "$out" ||
+        fail "API $line: the server did not take s_client's $2 certificate: $(cat "$out")"
+    grep -q "^client signature type $6$" "$out" ||
+        fail "API $line: the server read another signature type than $6 for $2: $(cat "$out")"
+}
+
+# The type of key that signed a client's CertificateVerify, as a server of
+# the layer reads it with SSL_get_peer_signature_type_nid. OpenSSL 3.6.5
+# and 4.0.3 give id-ecPublicKey for an ECDSA signature of either curve,
+# and RSASSA-PSS for an RSA-PSS one. s_client signs under
+# ecdsa_secp384r1_sha384 with the P-384 key, and under rsa_pss_rsae_sha256
+# with the RSA key.
+signature_types_against_server() {
+    signature_type_against_server "$1" p384 signature_p384_chain.pem signature_p384_key.pem \
+        signature_root.pem id-ecPublicKey
+    signature_type_against_server "$1" rsa client_rsa_chain.pem client_rsa_key.pem \
+        client_rsa_root.pem RSASSA-PSS
+    echo "ok   API $1: the server reads the type of an ECDSA P-384 and an RSA-PSS client signature"
 }
 
 # A server of the layer that checks a revocation list against s_client.

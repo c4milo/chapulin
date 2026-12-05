@@ -36,13 +36,29 @@ SKM_DEFINE_STACK_OF_INTERNAL(X509_EXTENSION, X509_EXTENSION, X509_EXTENSION)
 #define sk_X509_EXTENSION_value(sk, idx) ((X509_EXTENSION *)OPENSSL_sk_value(ossl_check_const_X509_EXTENSION_sk_type(sk), (idx)))
 // clang-format on
 
-// A stack of certificates, which SSL_get_peer_cert_chain gives
-// (openssl/ssl.h). The stack belongs to its connection: a program reads
-// it with the two macros below and frees nothing.
+// A stack of certificates. A program makes one with sk_X509_new_null,
+// and SSL_get_peer_cert_chain gives one that belongs to its connection
+// (openssl/ssl.h): a program frees no stack that a connection gave.
+//  - sk_X509_push puts a certificate behind the last. The stack then
+//    holds the program's reference to it.
+//  - sk_X509_pop takes the last certificate off and returns it, or NULL
+//    for a stack of none. The program then frees that certificate, which
+//    holds for a connection's stack too.
+//  - sk_X509_free frees a stack and none of its certificates.
+//    sk_X509_pop_free frees each certificate with freefunc first.
 // clang-format off
 SKM_DEFINE_STACK_OF_INTERNAL(X509, X509, X509)
 #define sk_X509_num(sk) OPENSSL_sk_num(ossl_check_const_X509_sk_type(sk))
 #define sk_X509_value(sk, idx) ((X509 *)OPENSSL_sk_value(ossl_check_const_X509_sk_type(sk), (idx)))
+#if CH_OPENSSL_API >= 4
+#define sk_X509_new_null() ((STACK_OF(X509) *)OPENSSL_sk_set_thunks(OPENSSL_sk_new_null(), sk_X509_freefunc_thunk))
+#else
+#define sk_X509_new_null() ((STACK_OF(X509) *)OPENSSL_sk_new_null())
+#endif
+#define sk_X509_free(sk) OPENSSL_sk_free(ossl_check_X509_sk_type(sk))
+#define sk_X509_push(sk, ptr) OPENSSL_sk_push(ossl_check_X509_sk_type(sk), ossl_check_X509_type(ptr))
+#define sk_X509_pop(sk) ((X509 *)OPENSSL_sk_pop(ossl_check_X509_sk_type(sk)))
+#define sk_X509_pop_free(sk, freefunc) OPENSSL_sk_pop_free(ossl_check_X509_sk_type(sk), ossl_check_X509_freefunc_type(freefunc))
 // clang-format on
 
 #define X509_FILETYPE_PEM 1

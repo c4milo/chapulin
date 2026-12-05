@@ -78,6 +78,14 @@ int OPENSSL_sk_push(OPENSSL_STACK *st, const void *data) {
     return st->count;
 }
 
+void *OPENSSL_sk_pop(OPENSSL_STACK *st) {
+    if (st == NULL || st->count == 0) {
+        return NULL;
+    }
+    st->count--;
+    return (void *)st->items[st->count];
+}
+
 void OPENSSL_sk_free(OPENSSL_STACK *st) {
     if (st == NULL) {
         return;
