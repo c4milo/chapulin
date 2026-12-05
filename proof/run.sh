@@ -3868,6 +3868,17 @@ launch fast full x509_rsa_public_key_read 14 "ct_memeq.0:11,same.0:10" -DCH_CPU_
 # under this file's flags, on 4 x86-64 cores (cbmc 6.11.0, cbmc's own
 # solver): 1480 properties, 1 s, 0.07 GB.
 launch fast full x509_time_read 17 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_time.c src/webpki_time.c src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# ch_x509_object_arcs_read (docs/decisions.md 281), over any 11 bytes of
+# content, any arc_max and a NULL in each pointer: its answers, that a
+# refusal writes nothing, and that it writes as many arcs as it counts and
+# no more. The values arm holds each arc to its subidentifier over any 8
+# bytes. One formula of both claims at 11 bytes took 136 s, so they are
+# two. Measured on 2026-12-05 under this file's flags, on x86-64 Linux
+# (cbmc 6.11.0, cbmc's own solver): 678 properties, 24 s, 0.49 GB, and
+# 708 properties, 12 s. The ECAP claim fails when the shift check reads
+# one bit too few, and the values claim when 80 splits as 1.40.
+launch fast full x509_object_arcs_read 13 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_arcs.c src/x509_fields_content.c src/buf.c
+launch fast full x509_object_arcs_values 10 "" -DCH_CPU_RUNTIME -DCH_X509_FIELDS -DCH_TRUST_WEBPKI src/x509_fields_arcs.c src/x509_fields_content.c src/buf.c
 # The five checks of x509_extension_names.c, over the readers' stubs and
 # the stub of an ORAddress: x509_extension_alternative_names 972
 # properties, 161 s, 0.71 GB; x509_extension_general_name 971, 14 s,

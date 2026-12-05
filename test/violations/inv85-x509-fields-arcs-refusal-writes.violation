@@ -1,0 +1,12 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader writes the caller's count before it counts the
+  arcs, so a subidentifier past 64 bits leaves the count written.
+  x509_fields.h states that CH_ECAP writes nothing.
+
+--- old
+    size_t count = arcs_counted(oid);
+--- new
+    *arc_count = 0;
+    size_t count = arcs_counted(oid);

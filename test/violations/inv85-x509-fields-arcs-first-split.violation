@@ -1,0 +1,10 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader reads a first subidentifier of 80 as 1.40, where
+  X.690 section 8.19.4 reads it as 2.0: Y is below 40 where X is 0 or 1.
+
+--- old
+    if (first >= FIRST_ARC_TWO * FIRST_ARC_STEP) {
+--- new
+    if (first > FIRST_ARC_TWO * FIRST_ARC_STEP) {

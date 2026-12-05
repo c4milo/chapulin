@@ -513,7 +513,9 @@ rules:
       x509_fields_calls.c gives that caller its calls over the bodies in
       x509_fields.c, x509_fields_values.c and x509_fields_text.c.
       x509_fields_values.c reads five of its extensions' values for the
-      same caller, and returns values and no verdict.
+      same caller, and returns values and no verdict. x509_fields_arcs.c
+      reads an OBJECT IDENTIFIER's arcs for the same caller, and returns
+      arcs and no verdict (docs/decisions.md 281).
       x509_fields_content.c holds each value the two files give to
       X.690's content rules, and returns a yes or a no to them. The
       x509_extension_*.c files hold an extension's value to its RFC's
@@ -539,7 +541,7 @@ rules:
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, x509_fields.c, x509_fields_values.c,
-                x509_fields_calls.c,
+                x509_fields_calls.c, x509_fields_arcs.c,
                 x509_fields_content.c, x509_extension_check.c, x509_extension_names.c,
                 x509_extension_or_address.c, x509_extension_policies.c, x509_extension_resources.c,
                 x509_public_key_check.c, pem_files.c, webpki.h,

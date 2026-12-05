@@ -475,6 +475,7 @@
         "src/x509_extension_policies.c",
         "src/x509_extension_resources.c",
         "src/x509_fields.c",
+        "src/x509_fields_arcs.c",
         "src/x509_fields_calls.c",
         "src/x509_fields_content.c",
         "src/x509_fields_content.h",

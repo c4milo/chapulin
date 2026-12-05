@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader does not hold the content to X.690 section
+  8.19.2, so it gives arcs for a subidentifier that starts with 0x80 and
+  for one cut at the content's end.
+
+--- old
+    if (!x509_object_identifier_ok(oid->bytes, oid->len)) {
+--- new
+    if (oid->len == 0) {

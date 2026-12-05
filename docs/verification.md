@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-166 of the 215 C sources in `src/` are compiled into a
+167 of the 216 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -2399,6 +2399,34 @@ The entries are grouped by area:
   of 113 years, each clock field at its bound, every byte in place of
   each digit and of the 'Z', and every length. INV-85's four
   `inv85-x509-fields-time-*` mutants each fail it.
+
+#### x509_object_arcs_read
+
+- **Harnesses:** `x509_object_arcs_read` (fast), `x509_object_arcs_values` (fast)
+- **Build:** `CH_X509_FIELDS`, as [x509_fields](#x509_fields).
+- **Proves:** `ch_x509_object_arcs_read` (docs/decisions.md 281) is
+  memory safe and free of UB over any content of up to 11 bytes, any
+  `arc_max` and a NULL in each pointer, with `x509_fields_content.c` and
+  `buf.c` real. The call answers `CH_EINVAL` exactly for a NULL pointer
+  and for a range of a NULL pointer under a length that is not 0,
+  `CH_EPROTO` exactly for content that X.690 §8.19.2 refuses, and
+  `CH_ECAP` exactly for the rest where `arc_max` is `oid->len` or less or
+  a subidentifier passes 64 bits. The harness tells such a subidentifier
+  by its count of digits and its first digit alone. On `CH_OK` the call
+  writes one arc more than the content has subidentifiers and no more,
+  and the array holds `oid->len + 1` arcs whatever `arc_max` says. Any
+  other answer writes nothing. The values harness includes the first
+  with `ARCS_CHECK_VALUES`, and proves over any 8 bytes that the first
+  two arcs split the first subidentifier as X.690 §8.19.4 states and
+  that each later arc is its subidentifier.
+- **Bound:** content ≤ 11 B, a subidentifier of ten bytes and one byte
+  more; ≤ 8 B for the values. One formula of both claims at 11 bytes
+  took 136 s, past the fast tier's two minutes.
+- **Not proved:** the values of arcs past 56 bits.
+- **Tested instead:** `bin/x509_fields_test` reads the arcs at each edge
+  of a subidentifier's bytes up to 64 bits, the first subidentifier at
+  2^64 - 1, and three subidentifiers past 64 bits. INV-85's six
+  `inv85-x509-fields-arcs-*` mutants each fail it.
 
 #### x509_extension_names
 

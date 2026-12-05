@@ -23319,3 +23319,49 @@ does nothing more.
       one bit alone.
     - **`SSL_get_privatekey` that allocates.** OpenSSL's program does not free the key, so a
       key that the call allocated would leak.
+
+281. **One call gives an OBJECT IDENTIFIER's arcs.** curl prints the name of each extension
+     of each certificate with `i2t_ASN1_OBJECT`, and the algorithms with `i2a_ASN1_OBJECT` and
+     `OBJ_obj2txt` (https://github.com/c4milo/chapulin/issues/225). OpenSSL writes the dotted
+     arcs of an identifier it has no name for, and the OpenSSL API reads no certificate's
+     bytes itself (entry 253). Camilo ruled on 2026-12-05 that the core gives one more call
+     of `X509_FIELDS=on`, which reads an identifier's content into its arcs by X.690 §8.19.
+
+    - **The call.** `ch_x509_object_arcs_read` takes an identifier's content, as the other
+      readers give it, and writes its arcs to an array of the caller's and their count. The
+      first subidentifier is X * 40 + Y (§8.19.4): a value below 40 is under X 0, one below
+      80 under X 1, and any other under X 2. The call compares with 40 and 80, and divides by
+      nothing.
+    - **The room.** A content of n bytes holds n + 1 arcs at most, so the call requires an
+      `arc_max` of `oid->len + 1` or more, as `ch_x509_integer_read` requires a room of the
+      content's length. A caller sizes the array from the content alone, and the call never
+      writes past it.
+    - **64 bits an arc.** X.690 bounds no subidentifier. The call checks each before it
+      shifts in a digit, and answers CH_ECAP for one past 2^64 - 1. OpenSSL 3.6.5 and 4.0.3
+      print 1.2.18446744073709551616, and a UUID's identifier under 2.25 (X.667) passes 64
+      bits too. No certificate that the probe or the minted set holds has such an arc.
+    - **Nothing written on a refusal.** The call holds the content to
+      `x509_object_identifier_ok`, the rule of every other reader. It counts the arcs in one
+      pass, and writes them in a second only after the first took every subidentifier.
+    - **Who calls it.** The OpenSSL API's `OBJ_obj2txt` writes the dotted arcs from it for
+      an identifier that it has no name for, or when its caller asks for numbers.
+    - **The checks.** `bin/x509_fields_test` reads the arcs that X.690, RFC 4055, RFC 5280,
+      RFC 4519, RFC 8410 and RFC 5480 print, every content of one byte and of two against a
+      reading of its own, each edge of a subidentifier's bytes up to 64 bits through an
+      encoder of its own, three subidentifiers past 64 bits, and each minted certificate's
+      algorithms. It requires a refusal to write nothing. The harnesses
+      `x509_object_arcs_read` and `x509_object_arcs_values` prove the answers over any 11
+      bytes and the arcs over any 8 (`docs/verification.md`, x509_object_arcs_read). INV-85
+      holds the rules with six more mutants.
+
+    Rejected:
+
+    - **The layer reads the subidentifiers itself.** Base 128 and the split of the first
+      subidentifier are X.690's rules, and the OpenSSL API reads no certificate's bytes
+      beyond chapulin's calls (entry 253).
+    - **The call writes the dotted text.** The text is OpenSSL's form, and a program of
+      chapulin's own reads the arcs as numbers.
+    - **An arc of 128 bits.** It would take every UUID's identifier, and would make each
+      caller do arithmetic of two words for an arc that no certificate here holds.
+    - **One arc a call.** The first subidentifier gives two arcs, so a reader of one arc a
+      call would keep a state beyond the range that the list readers keep.

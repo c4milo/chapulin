@@ -212,6 +212,7 @@ typedef struct {
 #define ch_x509_public_key_check ch_x509_public_key_check_quic_nonblocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_quic_nonblocking
 #define ch_x509_time_read ch_x509_time_read_quic_nonblocking
+#define ch_x509_object_arcs_read ch_x509_object_arcs_read_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
 #define ch_x509_fields_read ch_x509_fields_read_tcp_nonblocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_nonblocking
@@ -231,6 +232,7 @@ typedef struct {
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_nonblocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_nonblocking
 #define ch_x509_time_read ch_x509_time_read_tcp_nonblocking
+#define ch_x509_object_arcs_read ch_x509_object_arcs_read_tcp_nonblocking
 #else
 #define ch_x509_fields_read ch_x509_fields_read_tcp_blocking
 #define ch_x509_sequence_open ch_x509_sequence_open_tcp_blocking
@@ -250,6 +252,7 @@ typedef struct {
 #define ch_x509_public_key_check ch_x509_public_key_check_tcp_blocking
 #define ch_x509_rsa_public_key_read ch_x509_rsa_public_key_read_tcp_blocking
 #define ch_x509_time_read ch_x509_time_read_tcp_blocking
+#define ch_x509_object_arcs_read ch_x509_object_arcs_read_tcp_blocking
 #endif
 
 // Reads the der_len bytes at der as one Certificate and writes its
@@ -480,6 +483,17 @@ int CH_MUST_USE ch_x509_rsa_public_key_read(const ch_x509_public_key *key, ch_x5
 // a NULL pointer under a length that is not 0. Returns CH_EPROTO, with
 // *date not written, for any other content.
 int CH_MUST_USE ch_x509_time_read(const ch_x509_range *value, ch_x509_time *date);
+
+// Reads the arcs of one OBJECT IDENTIFIER: oid is its content, as the calls above give it, and
+// arcs[0] to arcs[*arc_count - 1] become its arcs (docs/decisions.md 281). The first
+// subidentifier holds two arcs, X * 40 + Y, with X of 0, 1 or 2 and Y below 40 where X is below 2
+// (X.690 section 8.19.4). So content of n bytes holds n + 1 arcs at most, and arc_max must be
+// oid->len + 1 or more. Returns CH_OK. Returns CH_EINVAL for a NULL pointer, and for a range of a
+// NULL pointer under a length that is not 0. Returns CH_EPROTO for content that is no OBJECT
+// IDENTIFIER's content as the rule at the top of this file states. Returns CH_ECAP for a shorter
+// arc_max, and for a subidentifier above 2^64 - 1. A refusal writes nothing.
+int CH_MUST_USE ch_x509_object_arcs_read(const ch_x509_range *oid, uint64_t *arcs, size_t arc_max,
+                                         size_t *arc_count);
 
 #endif // CH_X509_FIELDS
 

@@ -1,0 +1,12 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader takes an arc_max of oid->len, one below the bound
+  x509_fields.h states. A content of n bytes holds n + 1 arcs at most, so
+  the room is too short for an identifier whose subidentifiers are each
+  one byte.
+
+--- old
+    if (arc_max <= oid->len) {
+--- new
+    if (arc_max < oid->len) {

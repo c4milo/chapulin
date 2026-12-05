@@ -123,7 +123,7 @@ const webpki_srcs = [_][]const u8{
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 257).
 const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c" };
-const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c" };
+const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 /// P521_ECDH_SRCS: secp521r1's key exchange, which a host server object
 /// outside PROFILE=cnsa2 holds (docs/decisions.md 261).
@@ -203,8 +203,8 @@ const public_jws = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", 
 const public_jws_signer = [_][]const u8{ "ch_base64url_encode", "ch_base64url_decode", "ch_jws_verify", "ch_jws_sign" };
 // PUBLIC_SCRAM: SCRAM=on's seven calls, each named for the transport.
 const public_scram = [_][]const u8{ "ch_sha256", "ch_hmac_sha256", "ch_pbkdf2_hmac_sha256", "ch_ct_compare", "ch_base64_encode", "ch_base64_decode", "ch_tls_server_end_point" };
-// PUBLIC_X509_FIELDS: X509_FIELDS=on's eighteen calls, each named for the transport.
-const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read", "ch_x509_character_next", "ch_x509_object_next", "ch_x509_basic_constraints_read", "ch_x509_key_usage_read", "ch_x509_public_key_read", "ch_x509_subject_key_identifier_read", "ch_x509_authority_key_identifier_read", "ch_x509_extension_value_check", "ch_x509_public_key_check", "ch_x509_rsa_public_key_read", "ch_x509_time_read" };
+// PUBLIC_X509_FIELDS: X509_FIELDS=on's nineteen calls, each named for the transport.
+const public_x509_fields = [_][]const u8{ "ch_x509_fields_read", "ch_x509_sequence_open", "ch_x509_name_next", "ch_x509_attribute_next", "ch_x509_extension_next", "ch_x509_general_name_next", "ch_x509_integer_read", "ch_x509_character_next", "ch_x509_object_next", "ch_x509_basic_constraints_read", "ch_x509_key_usage_read", "ch_x509_public_key_read", "ch_x509_subject_key_identifier_read", "ch_x509_authority_key_identifier_read", "ch_x509_extension_value_check", "ch_x509_public_key_check", "ch_x509_rsa_public_key_read", "ch_x509_time_read", "ch_x509_object_arcs_read" };
 // PUBLIC_HASH: HASH=on's 28 calls, each named for the transport.
 const public_hash = [_][]const u8{
     "ch_sha256_init",     "ch_sha256_update",     "ch_sha256_final",     "ch_sha256_hash",

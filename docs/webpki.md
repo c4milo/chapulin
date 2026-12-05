@@ -952,6 +952,11 @@ anchor's own dates, through `webpki_time.c`, so it takes a
 GeneralizedTime of any year and judges no rule that binds a CA's choice
 of encoding.
 
+`ch_x509_object_arcs_read` gives the arcs of an OBJECT IDENTIFIER that
+the other readers gave, such as an extension's extnID
+(docs/decisions.md 281). It reads a subidentifier of 64 bits at most,
+and refuses an identifier with a longer one.
+
 ## The chain a client sends to a server
 
 A server that asks its client for a certificate judges the client's

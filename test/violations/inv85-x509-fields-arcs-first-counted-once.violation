@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader counts the first subidentifier as one arc, where
+  X.690 section 8.19.4 puts two arcs in it, so the caller reads one arc
+  fewer than the arc reader wrote.
+
+--- old
+    size_t count = 1; // the first subidentifier holds two arcs
+--- new
+    size_t count = 0;

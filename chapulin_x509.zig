@@ -1,6 +1,6 @@
 //! The readers of a certificate's fields in the Zig API (docs/decisions.md 259): the fields of one
 //! certificate as slices of the DER the caller passed, and the lists inside them one item a call.
-//! The eighteen C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
+//! The nineteen C calls x509_fields.h declares do the work, in an object built with X509_FIELDS=on, and
 //! chapulin.zig declares this file as chapulin.x509. No call returns a verdict about a
 //! certificate. It sits in a file of its own for the reason chapulin_dnssec.zig does. docs/zig.md
 //! is the reference.
@@ -372,6 +372,19 @@ pub const Integer = if (has_fields) struct {
         return .{ .negative = negative != 0, .abs = room[0..len] };
     }
 } else @compileError("chapulin.x509.Integer needs X509_FIELDS=on");
+
+/// The arcs of one OBJECT IDENTIFIER (X.690 section 8.19).
+pub const Arcs = if (has_fields) struct {
+    /// ch_x509_object_arcs_read (docs/decisions.md 281): the arcs of oid, an identifier's
+    /// content as the readers give it, as a slice of room. room holds oid.len + 1 arcs or more.
+    /// error.Proto for content that is no identifier's content. error.Cap for a shorter room,
+    /// and for a subidentifier past 64 bits.
+    pub fn read(oid: []const u8, room: []u64) error{ Proto, Cap }![]u64 {
+        var count: usize = undefined;
+        try chapulin.from_code(error{ Proto, Cap }, c.ch_x509_object_arcs_read(&range_of(oid), room.ptr, room.len, &count));
+        return room[0..count];
+    }
+} else @compileError("chapulin.x509.Arcs needs X509_FIELDS=on");
 
 /// The characters of one string of a certificate, one a call.
 pub const Characters = if (has_fields) struct {

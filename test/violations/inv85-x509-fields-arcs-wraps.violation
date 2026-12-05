@@ -1,0 +1,11 @@
+invariant: INV-85
+file: src/x509_fields_arcs.c
+catches: x509_fields_test
+reason: The arc reader checks one bit too few before it shifts in a
+  digit, so a subidentifier of 2^64 wraps to 0 and the call gives the
+  arcs 0.0, where x509_fields.h states CH_ECAP.
+
+--- old
+        if ((read >> SUBIDENTIFIER_CARRY_SHIFT) != 0) {
+--- new
+        if ((read >> (SUBIDENTIFIER_CARRY_SHIFT + 1)) != 0) {
