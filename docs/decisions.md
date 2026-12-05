@@ -24181,3 +24181,103 @@ does nothing more.
     - **`CH_KEX_PQ` as the C default.** A firmware tree with its own build would get the
       larger session struct and the 1,189-byte floor at its next update. A 512-byte buffer
       then fails `ch_connect` with `CH_EINVAL`.
+
+292. **On x86-64 the Poly1305 entries write zero to a word of their own frame, and the record
+     layer builds its nonce out of line.** On 2026-12-05 `bin/residue_diff_test` and
+     `bin/residue_diff_host` ran under Ubuntu's clang 21.1.8 for x86-64, under QEMU in a
+     container on Camilo's Mac. No lane of CI runs that compiler. Four rows failed. In a device
+     object, `poly1305_update` and `poly1305_final` each left bytes 28 to 31 of the key, 13 to
+     16 bytes below the caller. In a host object, `rec_seal` left one byte of the nonce and
+     `rec_open` two, under each `ch_cfg.cpu` value. The nonce gives the IV back (decision
+     288). Camilo asked on 2026-12-05 to fix them.
+
+    - **The word that aligns a frame.** On x86-64 a call pushes the return address. So an
+      entry that calls its body moves the stack by one word more, to align it. clang makes
+      that move with `pushq %rax`. The entry did not set rax, which holds what the call before
+      left there, and `poly1305_init` ends with the key's last word in eax. An entry's own
+      frame is live while its wipe runs, so no wipe covers it. `wipe_frame_loop` moves the
+      stack by 648 bytes and wipes 640, and the word lies above them.
+    - **The nonce in registers.** clang inlined `nonce_of`, so the nonce's bytes were values
+      of `rec_seal` and of `rec_open`. It left one of them in r15 in `rec_seal`, and three in
+      r14, r15 and rbp in `rec_open`. A callee saves those registers: `aead_seal_cpu` and
+      `aead_open_cpu` push them at entry. Each entry wipes its array of the nonce, and no wipe
+      names the AEAD's frame.
+    - **What changed.**
+      - `poly1305_update`, `poly1305_update_avx2`, `poly1305_update_ifma` and `poly1305_final`
+        each start with `ENTRY_FRAME_WORD`. On x86-64 it is one word that the entry sets to
+        zero through a volatile lvalue. The word takes the place of the pushed value: clang
+        21.1 and clang 23 compile `pushq %rax` and then `movq $0, (%rsp)`. On every other
+        target the macro is empty, and the code of the entries does not change.
+      - `nonce_of` carries noinline. It restores each register that a callee saves before it
+        returns, so `rec_seal` and `rec_open` hold the nonce in their array alone. Its
+        direction is restrict. Without the qualifier gcc 15.2 copies the IV a byte at a time
+        out of line, and reads the sequence number again for each byte.
+      - `test/chacha-builds.sh` compiles both files with the pinned clang. For x86-64 it
+        requires the two entries under their own names and the four of the native copy to
+        write zero to a word of their frame. For x86-64 and arm64 it requires `rec_seal` and
+        `rec_open` to call `nonce_of`.
+    - **Runs.** Both binaries now pass under clang 21.1.8 for x86-64: 58 rows and 202. They
+      pass under gcc 15.2 for x86-64, and under gcc 15.2, gcc 16 and clang 21.1.8 for arm64.
+      `bin/residue_diff_test` passes under Apple clang 21.0 for arm64, mips gcc 12.4, Bootlin
+      gcc 14.3 for rv32 and Arm GNU 15.3 for the Cortex-M3.
+    - **Cost.** Ubuntu's gcc 15.2 for arm64 counted the tree before and after under Valgrind,
+      in the same container. Its counts before are the recorded ones. A ChaCha20-Poly1305
+      record's seal falls by 159 instructions, and its open rises by 1. An AES-GCM record's
+      seal falls by 119, and its open rises by 52: 3.3 to 3.5% at 16 bytes, 1.1 to 1.2% at
+      1 KiB and 0.1% at 16 KiB. A handshake falls by 290.
+      CI's gate counted x86-64 under gcc 15.2. There the word costs one instruction in each
+      call of an entry: a Poly1305 tag rises by 2, and a seal or an open by 5 or 6. A
+      ChaCha20-Poly1305 record rises by 5, an AES-GCM record falls by 2 or 3, and a handshake
+      rises by 70. The device gates for the Cortex-M3, rv32 and mips found no count that
+      moved.
+    - **Stack.** Under clang for x86-64 an entry's frame stays 8 bytes. Under gcc 15.2 for
+      x86-64 it grows from 16 bytes to 32. No frame of `poly1305.c` changes on another
+      target. `bench/sram.sh` ran on the change on Camilo's Mac, and no row of
+      `bench/results-sram.csv` moved.
+    - **Mutations.** The binaries ran under clang 21.1.8 for x86-64.
+      - `ENTRY_FRAME_WORD` dropped from `poly1305_update`: `bin/residue_diff_test` fails on
+        the row, and the script fails. CAUGHT.
+      - The word dropped from `poly1305_final` alone: the script fails. CAUGHT. The binaries
+        pass, because the update before it leaves zero in rax. NOT CAUGHT by the binaries.
+      - The word dropped from `poly1305_update_avx2` or from `poly1305_update_ifma`, the
+        word not volatile, and the macro's condition on arm64: the script fails. CAUGHT, four
+        times.
+      - noinline and restrict both dropped, as main had it: `bin/residue_diff_host` fails on
+        six rows. CAUGHT.
+      - noinline dropped alone: the script fails. CAUGHT. The binaries pass, because clang
+        then builds the nonce in fewer registers. NOT CAUGHT by the binaries.
+      - restrict dropped alone: `make insn-gate-host` fails on arm64, where a
+        ChaCha20-Poly1305 record's open rises by 65 instructions. CAUGHT.
+      - gcc 15.2 for x86-64 and for arm64 leaves no byte under any of them, so the binaries
+        pass there. NOT CAUGHT on those builds.
+      - Seven are violations under `test/violations/`, and the script catches each on every
+        machine.
+    - **What the change does not cover.**
+      - Under clang 21.1.8 for x86-64, eleven more entries of a device object push rax the
+        same way: `chacha20_block`, `chacha20_xor`, `sha256_update`, `sha256_final`,
+        `sha384_final`, `sha512_update`, `sha512_final`, `sha512_256_final`, `sha3_256`,
+        `sha3_512` and `x25519_base`. Their rows found no byte, and they keep their form.
+      - A row finds the word only where rax holds a secret at the call. Zig 0.16's clang with
+        `-fomit-frame-pointer` compiles the same push, and its device binary passed on main's
+        tree. There the row's own code moved another value into rax before the call. Zig
+        keeps a frame pointer by default, and each entry then pushes rbp.
+      - A register that a function leaves at its return is still outside the check (decision
+        269). Any later function can store it.
+
+    The alternatives refused:
+
+    - The wipe's array one word longer, so that it reaches the entry's word. `ct_wipe` writes
+      16 bytes at a time on a 64-bit target, so 8 bytes more cost eight stores of one byte in
+      each wipe. An entry that calls its wipe and then returns also keeps its frame live.
+    - The word on every target. On the Cortex-M3 it adds 8 bytes to each entry's frame and two
+      instructions. gcc pushes r4 there, which the entry saves for its caller. On arm64 it
+      adds one instruction to each call: `poly1305/64` rose from 1,051 to 1,053 under gcc
+      15.2. No check reads the word on those targets.
+    - `-fzero-call-used-regs`, which writes zero to the scratch registers at each return. The
+      pinned clang refuses it for the Cortex-M3 and for mips, and it leaves the registers that
+      a callee saves.
+    - `rec_seal` and `rec_open` in the form that wipes below. Decision 288 measured about 200
+      instructions for a wipe of 640 bytes, and each record would pay one more.
+    - `nonce_of` with restrict alone. clang 21.1.8 then leaves no byte, but nothing holds the
+      next compiler to that.
+    - A mark on the four rows. A mark passes every other leak of its row, on every compiler.

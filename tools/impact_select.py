@@ -868,6 +868,14 @@ def select_lints(out, changed, csources, lib):
                 "poly1305_avx2.c turns AVX2 on for its own functions, and this "
                 "script compiles its native copy for x86-64 with no instruction flag",
                 ["test/chacha-builds.sh"])
+    # record.c builds a record's nonce in nonce_of, which is never inlined,
+    # and the script requires rec_seal and rec_open to call it in a host
+    # object for x86-64 and for arm64 (docs/decisions.md 292).
+    if "src/record.c" in csources:
+        out.add("tests", "test/chacha-builds.sh",
+                "record.c builds a record's nonce out of line, and this script "
+                "requires rec_seal and rec_open to call nonce_of",
+                ["test/chacha-builds.sh"])
     # mlkem.c calls the vector NTT in a host object alone, and
     # test/mlkem-builds.sh compiles it either side of that define and
     # reads which transforms it calls (docs/decisions.md 101), and which

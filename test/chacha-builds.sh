@@ -62,6 +62,12 @@
 #     for arm64 the file must define nothing and nothing call it, and
 #     poly1305.c under its own names, and its native copy under
 #     -DCH_CT_WIDEMUL, must call no IFMA entry on either target;
+#   - for x86-64, each Poly1305 entry that wipes the stack below its own
+#     frame must write zero to the word of that frame, under its own names
+#     and in the native copy, so the frame keeps no register that the
+#     compiler pushes to align it; and rec_seal and rec_open must call
+#     nonce_of, on x86-64 and arm64, so neither reads a byte of the nonce
+#     (docs/decisions.md 292);
 #   - for x86-64, avx512_wipe.c must define avx512_wipe_registers, whose
 #     body zeros each of the 32 vector registers with a VPXORD of the
 #     register with itself and each of k1 to k7 with a KXORW, and for
@@ -126,11 +132,13 @@ done
 
 # A host object's source, asked of the pinned clang for x86-64 and arm64
 # targets whatever the host, as the header checks above are.
-cross_object() { # $1 = target, $2 = source; writes $work/cross.o and $work/cross.s
-    "$clang_rv" -target "$1" -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. \
-        -DCH_CPU_RUNTIME -c "$2" -o "$work/cross.o" || exit 1
-    "$clang_rv" -target "$1" -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. \
-        -DCH_CPU_RUNTIME -S "$2" -o "$work/cross.s" || exit 1
+cross_object() { # $1 = target, $2 = source, $3... = extra flags; writes $work/cross.o and $work/cross.s
+    local target=$1 src=$2
+    shift 2
+    "$clang_rv" -target "$target" -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. \
+        -DCH_CPU_RUNTIME "$@" -c "$src" -o "$work/cross.o" || exit 1
+    "$clang_rv" -target "$target" -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. \
+        -DCH_CPU_RUNTIME "$@" -S "$src" -o "$work/cross.s" || exit 1
 }
 
 # Whether the body of one function in $work/cross.s names a symbol: the
@@ -148,6 +156,24 @@ body_names() { # $1 = function, $2 = symbol
     1) return 1 ;;
     *)
         echo "chacha-builds: src/chacha20.c for a host object defines no $1" >&2
+        exit 1
+        ;;
+    esac
+}
+
+# Whether a line of one function's body in $work/cross.s matches an
+# extended regular expression, by body_names' rule for the body.
+body_matches() { # $1 = function, $2 = expression
+    awk -v f="$1" -v r="$2" '
+        $0 ~ "^" f ":" { inside = 1; seen = 1; next }
+        inside && $0 ~ "^[[:space:]]*\\.size[[:space:]]+" f "," { inside = 0 }
+        inside && $0 ~ r { found = 1 }
+        END { if (!seen) exit 2; exit !found }' "$work/cross.s"
+    case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+    *)
+        echo "chacha-builds: the object for a host object defines no $1" >&2
         exit 1
         ;;
     esac
@@ -362,6 +388,44 @@ if nm "$work/cross.o" | grep -q poly1305_ifma; then
     exit 1
 fi
 
+# The word of each Poly1305 entry's own frame (docs/decisions.md 292). An
+# entry's frame is live while its wipe runs, so no wipe covers it. For
+# x86-64, clang aligns a frame of one word with a push of rax, which the
+# entry did not set and which holds what the call before left. The entry's
+# word takes that place, and each entry must write zero to it. The copy
+# under its own names holds the two entries on the decomposition, and the
+# native copy holds four.
+frame_word='movq[[:space:]]+[$]0, [0-9]*[(]%rsp[)]'
+cross_object "$x86" src/poly1305.c
+for entry in poly1305_update poly1305_final; do
+    if ! body_matches "$entry" "$frame_word"; then
+        echo "chacha-builds: $entry for x86-64 does not write zero to the word of its own frame, so the frame keeps the register clang pushes to align it" >&2
+        exit 1
+    fi
+done
+cross_object "$x86" src/poly1305_native.c
+for entry in poly1305_update_native poly1305_update_avx2_native poly1305_update_ifma_native poly1305_final_native; do
+    if ! body_matches "$entry" "$frame_word"; then
+        echo "chacha-builds: $entry for x86-64 does not write zero to the word of its own frame, so the frame keeps the register clang pushes to align it" >&2
+        exit 1
+    fi
+done
+
+# The record layer's nonce (docs/decisions.md 292). nonce_of runs out of
+# line, so rec_seal and rec_open read no byte of the nonce. Where clang
+# inlined it, the entry kept bytes of the nonce in registers that a callee
+# saves, and the AEAD's entry stored them in its own frame, which no wipe
+# names. record.c reads cfg.h, which needs an entropy pattern.
+for target in "$x86" "$arm64"; do
+    cross_object "$target" src/record.c -DCH_RAND_EXTERN
+    for entry in rec_seal rec_open; do
+        if ! body_names "$entry" nonce_of; then
+            echo "chacha-builds: $entry for a host object on $target does not call nonce_of; inlined, its bytes are the entry's own values, and the compiler can keep them in registers that the AEAD's entry saves in its frame" >&2
+            exit 1
+        fi
+    done
+done
+
 # The wipe of the AVX-512 registers: one VPXORD for each of xmm0 to xmm31,
 # which zeros the whole 512-bit register, and one KXORW for each of k1 to
 # k7, in the one function the file defines for x86-64.
@@ -388,4 +452,4 @@ if nm "$work/cross.o" | grep -q avx512_wipe_registers; then
     exit 1
 fi
 
-echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"
+echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64, each Poly1305 entry writes zero to the word of its own frame on x86-64, rec_seal and rec_open call nonce_of, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"

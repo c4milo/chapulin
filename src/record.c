@@ -122,7 +122,21 @@ void rec_dir_update(uint8_t *secret, rec_dir *d) {
 }
 
 // Per-record nonce: IV XOR the sequence number in the low 8 bytes.
-static void nonce_of(const rec_dir *d, uint8_t nonce[AEAD_NONCE]) {
+//
+// The function is never inlined (docs/decisions.md 292). Inlined, its bytes
+// are values of rec_seal and of rec_open. clang 21.1 for x86-64 then kept
+// three of them in registers that a callee saves, and the AEAD's entry
+// stored those registers in its own frame, which no wipe names. Out of
+// line, the function restores each such register before it returns. So
+// rec_seal and rec_open hold the nonce in their array alone, which they
+// wipe.
+//
+// d is restrict: the nonce is the caller's own array, so a store to it
+// changes nothing that d names. Without the qualifier an out-of-line body
+// copies the IV a byte at a time and reads the sequence number again for
+// each byte, because the compiler cannot tell that.
+static __attribute__((noinline)) void nonce_of(const rec_dir *restrict d,
+                                               uint8_t nonce[AEAD_NONCE]) {
     for (size_t i = 0; i < AEAD_NONCE; i++) {
         nonce[i] = d->iv[i];
     }

@@ -8489,7 +8489,20 @@ last `ROLE=server` stub, as the entry said it would.
   builds for x86-64 it catches `inv17-poly1305-avx2-wipe-below-too-short`,
   `inv17-poly1305-ifma-wipe-below-too-short`,
   `inv17-aead-avx2-wipe-below-too-short` and
-  `inv17-aead-avx512-wipe-below-too-short`. The AVX-512 IFMA Poly1305 computes r^2 to
+  `inv17-aead-avx512-wipe-below-too-short`. An entry's own frame is live
+  while its wipe runs, so no wipe covers it. On x86-64 each Poly1305
+  entry that wipes below writes zero to one word of that frame, so the
+  frame keeps no register that the compiler pushes to align it. `nonce_of`
+  runs out of line, so `rec_seal` and `rec_open` hold the nonce in their
+  array alone (decision 292). `test/chacha-builds.sh` compiles both files
+  with the pinned clang and catches, on every machine,
+  `inv17-poly1305-update-drops-frame-word`,
+  `inv17-poly1305-avx2-drops-frame-word`,
+  `inv17-poly1305-ifma-drops-frame-word`,
+  `inv17-poly1305-final-drops-frame-word`,
+  `inv17-poly1305-frame-word-not-volatile`,
+  `inv17-poly1305-frame-word-on-another-target` and
+  `inv17-record-nonce-of-inline`. The AVX-512 IFMA Poly1305 computes r^2 to
   r^16 into one struct of 1,984 bytes and wipes it the same way, and the
   binary's search reads its digits as well, on the instructions and over
   the lane model. That kernel and the AVX-512 ChaCha20 also hold the key's

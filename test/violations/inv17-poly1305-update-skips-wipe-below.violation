@@ -9,10 +9,6 @@ reason: a host object's poly1305_update returns without the wipe of the stack
   differ.
 
 --- old
-void poly1305_update(poly1305 *p, const uint8_t *in, size_t n) {
     wipe_below(update(p, in, n, KERNEL_NONE));
-}
 --- new
-void poly1305_update(poly1305 *p, const uint8_t *in, size_t n) {
     (void)update(p, in, n, KERNEL_NONE);
-}

@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/record.c
+catches: test/chacha-builds.sh
+reason: nonce_of loses its noinline, so the pinned clang inlines it into
+  rec_seal and rec_open. The nonce's bytes are then the entry's own values.
+  clang 21.1 for x86-64 kept three of them in registers that a callee
+  saves, and the AEAD's entry stored those registers in its own frame,
+  which no wipe names. Every record is still right. The script compiles
+  record.c for x86-64 and arm64 and requires both entries to call nonce_of.
+
+--- old
+static __attribute__((noinline)) void nonce_of(const rec_dir *restrict d,
+--- new
+static void nonce_of(const rec_dir *restrict d,
