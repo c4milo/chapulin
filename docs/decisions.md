@@ -23630,3 +23630,50 @@ does nothing more.
       rule that ties a key to its scheme.
     - **A stack of the connection that refuses `sk_X509_pop`.** The macro is OpenSSL's text
       over `OPENSSL_sk_pop`, which cannot tell a connection's stack from a program's.
+
+287. **The OpenSSL API names the group of a connection.** curl prints the group of each
+     connection. Where OpenSSL is 3.2 or later it calls `SSL_get0_group_name`, so it makes
+     the call at line 4 of the API, and at line 3 it prints `OBJ_nid2sn` of
+     `SSL_get_negotiated_group` (https://github.com/c4milo/chapulin/issues/225). The layer
+     declared no `SSL_get0_group_name`, so curl 8.23.0 did not compile against it at line 4.
+
+    - **No new call of the core.** `ch_group` reports the group of a session, and the layer
+      gives OpenSSL's name for it.
+    - **The names are OpenSSL's.** A probe of OpenSSL 3.6.5 and 4.0.3 gave `x25519`,
+      `secp256r1`, `secp521r1`, `X25519MLKEM768` and `MLKEM1024`: the TLS registry's name
+      of a curve in lower case, and of a group with ML-KEM in upper case. A list that named
+      P-256 `P-256` or `prime256v1` gave `secp256r1` too. The layer holds those five rows,
+      one for each group that chapulin's server runs. Both releases declare the call, so
+      both lines of the layer declare it.
+    - **A connection whose handshake is complete, and no other.** The call returns NULL
+      where the session is not connected, as each report call of the layer does. OpenSSL
+      names the group in four more places: on a server that read the ClientHello, after a
+      handshake that failed later than its key exchange, after a connection that failed,
+      and before the handshake on a client that holds a session.
+      `SSL_get_negotiated_group` differs in the same places.
+      NULL is OpenSSL's answer after a handshake with no shared group, so a program that
+      makes the call reads NULL already. curl prints `[blank]` for it. OpenSSL's program
+      stops for an `SSL` with no session, where the layer returns NULL.
+    - **No error queued.** OpenSSL queues none where it returns NULL, and none for a NULL
+      `SSL`. The layer queues none.
+    - **The checks.** `test/openssl_api_groups_tests.h` holds each answer above for the
+      three groups that the layer's client lists. That client lists neither ML-KEM-1024 nor
+      secp521r1, so `test/openssl-api.sh` holds those two names: `openssl s_client` offers
+      each of the five groups to a server of the layer, which prints the name. OpenSSL
+      3.6.5's `s_client` prints the name of a group with ML-KEM, and the server's name must
+      equal it. An `openssl` older than 3.5 offers no such group. A development machine
+      then skips those two names, and CI, which runs the pinned release, does not. INV-82
+      holds the checks with 8 more mutants.
+
+    Rejected:
+
+    - **The name that `OBJ_nid2sn` gives the group's NID.** That is `X25519` and
+      `prime256v1`, which curl prints at line 3. OpenSSL's call gives another name, and a
+      group with ML-KEM has no NID. So the call would name two groups NULL and three
+      differently from OpenSSL.
+    - **The name after a handshake or a connection that failed, as OpenSSL gives it.** A
+      session of chapulin that failed is dead, and the layer reads no report of one. A name
+      there would differ from `SSL_get_negotiated_group`, which gives `NID_undef`, and
+      would be the one report call that describes a connection that does not exist.
+    - **A row for each group that OpenSSL names.** chapulin runs five groups. A row for a
+      sixth, such as `secp384r1`, would be a name that no session of the layer reports.

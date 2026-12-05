@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name returns NULL for a connection that ran X25519MLKEM768, the
+  group that the layer's client and server prefer.
+
+--- old
+    case CH_GROUP_X25519MLKEM768:
+        return "X25519MLKEM768";
+--- new

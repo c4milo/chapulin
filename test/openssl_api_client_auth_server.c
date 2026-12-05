@@ -22,7 +22,8 @@
 //   client none: verify <n>                the client presented none
 //   refused: <reason>; verify <n>          SSL_accept failed
 //
-// After the line of a client it took, it prints the type of key that
+// After the line of a client it took, it prints the name of the group
+// that the key exchange ran, and the type of key that
 // signed the client's CertificateVerify, by OpenSSL's short name, or none
 // for a client that presented no certificate. Then it prints the serial
 // number of that client's certificate, where it presented one, and of
@@ -30,6 +31,7 @@
 // value. Then it prints the subject of each in RFC 2253's form, as
 // PostgreSQL's server reads a client's name:
 //
+//   group <name>
 //   client signature type <id-ecPublicKey|RSASSA-PSS|none>
 //   client serial <decimal> <hexadecimal>
 //   own serial <decimal> <hexadecimal>
@@ -236,6 +238,12 @@ static void print_signature_type(const SSL *ssl) {
     (void)printf("client signature type %s\n", name != NULL ? name : "none");
 }
 
+// The name of the group that the connection's key exchange ran.
+static void print_group(SSL *ssl) {
+    const char *name = SSL_get0_group_name(ssl);
+    (void)printf("group %s\n", name != NULL ? name : "none");
+}
+
 // One connection: the handshake, its line, and the greeting.
 static void serve(SSL_CTX *ctx, BIO *client_bio) {
     char name[NAME_LEN_MAX] = "nobody";
@@ -261,6 +269,7 @@ static void serve(SSL_CTX *ctx, BIO *client_bio) {
     } else {
         (void)printf("client none: verify %ld\n", SSL_get_verify_result(ssl));
     }
+    print_group(ssl);
     print_signature_type(ssl);
     print_serial("client", peer);
     print_serial("own", SSL_get_certificate(ssl));

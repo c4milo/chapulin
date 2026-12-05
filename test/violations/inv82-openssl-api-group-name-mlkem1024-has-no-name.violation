@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api.sh
+reason: SSL_get0_group_name returns NULL on a server whose client offered ML-KEM-1024,
+  where OpenSSL names the group MLKEM1024.
+
+--- old
+    case CH_GROUP_MLKEM1024:
+        return "MLKEM1024";
+--- new

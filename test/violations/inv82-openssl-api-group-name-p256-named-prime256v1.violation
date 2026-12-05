@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name names P-256 prime256v1, the short name of its NID, where
+  OpenSSL gives the TLS registry's secp256r1.
+
+--- old
+        return "secp256r1";
+--- new
+        return "prime256v1";

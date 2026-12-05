@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name queues an error where it names no group, where OpenSSL
+  queues none, so the next call that a program checks reports a failure that did not
+  happen.
+
+--- old
+    default:
+        return NULL;
+--- new
+    default:
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_INTERNAL_ERROR, NULL);
+        return NULL;

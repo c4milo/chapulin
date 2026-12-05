@@ -25,7 +25,9 @@
 #      unless SSL_VERIFY_FAIL_IF_NO_PEER_CERT is set, and it refuses a
 #      certificate that names no clientAuth purpose. It reads the type
 #      of key that signed each client's CertificateVerify, ECDSA P-256,
-#      ECDSA P-384 and RSA-PSS, as OpenSSL numbers it.
+#      ECDSA P-384 and RSA-PSS, as OpenSSL numbers it. It names the
+#      group of each key exchange, of the 5 that s_client offers it, as
+#      OpenSSL names it.
 #   6. Names and serial numbers. That server prints a certificate's
 #      serial number and its subject in RFC 2253's form, on one line and
 #      as curl prints it, and each must be what the openssl binary
@@ -55,6 +57,8 @@
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
 # missing tool is a skip on a development machine and a failure on CI.
+# So is an openssl binary older than 3.5, which offers no group with
+# ML-KEM: only the 2 group names of part 5 that need one are skipped.
 #
 # The demo programs are OpenSSL's, under the Apache License 2.0. The
 # script reads them from the release and copies none into this tree.
@@ -523,6 +527,7 @@ client_certificates_against_server() {
         fail "API $line: s_client read no greeting from the server that requires a certificate"
     echo "ok   API $line: with SSL_VERIFY_FAIL_IF_NO_PEER_CERT it refuses a client with none"
     signature_types_against_server "$line"
+    group_names_against_server "$line"
 }
 
 # One client of s_client with the chain $3 and the key $4, under the
@@ -552,6 +557,46 @@ signature_types_against_server() {
     signature_type_against_server "$1" rsa client_rsa_chain.pem client_rsa_key.pem \
         client_rsa_root.pem RSASSA-PSS
     echo "ok   API $1: the server reads the type of an ECDSA P-384 and an RSA-PSS client signature"
+}
+
+# One client of s_client that offers the group $2 alone, against a server
+# of the layer, which must give the name $3 with SSL_get0_group_name.
+# OpenSSL 3.6.5's s_client prints the name of a group with ML-KEM, and
+# the type and the size of a curve's key. With $4 it must print the name.
+# A name that it prints must equal the server's.
+group_name_against_server() {
+    local line=$1 out=$DIR/group-name-$1-$2 printed
+    start_client_auth_server "$line" optional 1 "$out"
+    s_client_once "$CLIENT_AUTH_PORT" -groups "$2" > "$out.client"
+    wait "$CLIENT_AUTH_PID" || fail "API $line: the server failed with a client of the group $2"
+    grep -q "^hello nobody$" "$out.client" ||
+        fail "API $line: s_client read no greeting under the group $2: $(tail -3 "$out.client")"
+    grep -q "^group $3$" "$out" ||
+        fail "API $line: the server gave another name than $3 for the group $2: $(cat "$out")"
+    printed=$(sed -n 's/^Negotiated TLS1.3 group: //p' "$out.client" | head -1)
+    [ -n "$printed" ] || [ -z "${4:-}" ] ||
+        fail "API $line: s_client printed no name for the group $2"
+    [ -z "$printed" ] || [ "$printed" = "$3" ] ||
+        fail "API $line: s_client names the group $printed, and the server names it $3"
+}
+
+# The name of each group that a server of the layer runs, as
+# SSL_get0_group_name gives it. The layer's client lists neither
+# ML-KEM-1024 nor secp521r1, so s_client is the client that offers each.
+# An openssl older than 3.5 offers no group with ML-KEM: CI runs the
+# release that tools/toolchain.env pins, and must compare all five.
+group_names_against_server() {
+    group_name_against_server "$1" X25519 x25519
+    group_name_against_server "$1" P-256 secp256r1
+    group_name_against_server "$1" secp521r1 secp521r1
+    if ! "$OPENSSL" list -kem-algorithms 2> /dev/null | grep -q "MLKEM1024"; then
+        [ -z "${CI:-}" ] || fail "CI must not skip: this openssl offers no group with ML-KEM"
+        echo "skip API $1: this openssl offers no group with ML-KEM, so 2 of 5 names are not compared"
+        return 0
+    fi
+    group_name_against_server "$1" X25519MLKEM768 X25519MLKEM768 printed
+    group_name_against_server "$1" MLKEM1024 MLKEM1024 printed
+    echo "ok   API $1: the server names each of its 5 groups, and the 2 with ML-KEM as s_client does"
 }
 
 # A server of the layer that checks a revocation list against s_client.

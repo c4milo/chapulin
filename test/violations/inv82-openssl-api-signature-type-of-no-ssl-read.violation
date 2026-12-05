@@ -4,6 +4,8 @@ catches: test/openssl-api-check.sh
 reason: SSL_get_peer_signature_type_nid reads a NULL SSL, where OpenSSL returns 0.
 
 --- old
+int SSL_get_peer_signature_type_nid(const SSL *s, int *pnid) {
     const ch_tls *t = s != NULL ? report_of(s) : NULL;
 --- new
+int SSL_get_peer_signature_type_nid(const SSL *s, int *pnid) {
     const ch_tls *t = report_of(s);

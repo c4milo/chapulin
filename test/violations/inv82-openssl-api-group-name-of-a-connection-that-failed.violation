@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name names the group of a connection that failed after its
+  handshake, where SSL_get_negotiated_group gives NID_undef: the layer reports a
+  connection that is complete, and no other.
+
+--- old
+const char *SSL_get0_group_name(SSL *s) {
+    const ch_tls *t = s != NULL ? report_of(s) : NULL;
+--- new
+const char *SSL_get0_group_name(SSL *s) {
+    const ch_tls *t = s != NULL ? s->report : NULL;

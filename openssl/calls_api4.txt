@@ -255,6 +255,7 @@ SSL_export_keying_material
 SSL_free
 SSL_get0_alpn_protos
 SSL_get0_alpn_selected
+SSL_get0_group_name
 SSL_get0_peer_certificate
 SSL_get0_peername
 SSL_get0_verified_chain

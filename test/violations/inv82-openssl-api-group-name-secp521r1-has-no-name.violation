@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api.sh
+reason: SSL_get0_group_name returns NULL on a server whose client offered secp521r1
+  alone, where OpenSSL names the group secp521r1.
+
+--- old
+    case CH_GROUP_SECP521R1:
+        return "secp521r1";
+--- new

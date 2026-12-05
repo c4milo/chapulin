@@ -5811,7 +5811,8 @@ last `ROLE=server` stub, as the entry said it would.
   dates, against the texts OpenSSL 3.6.5 and 4.0.3 print,
   `test/openssl_api_session_tests.h` those of session export and the
   new-session callback,
-  `test/openssl_api_groups_tests.h` those of a group list,
+  `test/openssl_api_groups_tests.h` those of a group list and of a
+  group's name,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
   `test/openssl_api_extension_tests.h` those of a certificate's
   extensions, against the texts OpenSSL 3.6.5 writes,
@@ -5852,7 +5853,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 433 files
+  program's bytes. Each of the 441 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5911,9 +5912,10 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-signature-type-of-no-signature-answered`,
   `inv82-openssl-api-peer-chain-stack-holds-no-reference`,
   `inv82-openssl-api-ca-list-add-skips-a-name-it-holds`,
-  `inv82-openssl-api-extra-chain-certificate-taken` and
+  `inv82-openssl-api-extra-chain-certificate-taken`,
+  `inv82-openssl-api-group-name-p256-named-prime256v1` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 429.
+  `test/openssl-api-check.sh` catches 435.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and
@@ -5927,6 +5929,11 @@ last `ROLE=server` stub, as the entry said it would.
   an ECDSA P-384 signature. chapulin's server signs with no P-384 key,
   so no test in one process reads that type, and `test/openssl-api.sh`
   catches it with a P-384 client of `openssl s_client`.
+  `inv82-openssl-api-group-name-mlkem1024-has-no-name` and
+  `inv82-openssl-api-group-name-secp521r1-has-no-name` each drop the
+  name of a group that the layer's client does not list.
+  `test/openssl-api.sh` catches each with an `openssl s_client` that
+  offers the group, the first with an `openssl` of 3.5 or later alone.
 - See [decisions: Engineering](decisions.md#engineering), entry 256.
 
 ### INV-83 — a server's caller chooses its protocol from the client's ALPN list alone, once in a handshake

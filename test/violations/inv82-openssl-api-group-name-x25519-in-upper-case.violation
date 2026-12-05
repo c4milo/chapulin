@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name names X25519 in upper case, where OpenSSL 3.6.5 and 4.0.3
+  give x25519, so curl prints another name than it prints over OpenSSL.
+
+--- old
+        return "x25519";
+--- new
+        return "X25519";

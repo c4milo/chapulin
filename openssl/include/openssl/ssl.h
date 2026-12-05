@@ -309,6 +309,11 @@ uint16_t SSL_CIPHER_get_protocol_id(const SSL_CIPHER *c);
 // group's code point in its low 16 bits for X25519MLKEM768 and
 // MLKEM1024, which have no NID. NID_undef (0) before the key exchange.
 #define SSL_get_negotiated_group(s) SSL_ctrl(s, SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL)
+// The name of that group, as OpenSSL 3.6.5 and 4.0.3 give it: x25519,
+// secp256r1, secp521r1, X25519MLKEM768 or MLKEM1024. Returns NULL, with
+// no error queued, where SSL_get_negotiated_group returns NID_undef, and
+// for a NULL s. OpenSSL's program stops for an SSL before its handshake.
+const char *SSL_get0_group_name(SSL *s);
 
 // Resumption, over chapulin's tickets. A client's SSL_SESSION holds one
 // ticket and the instant it arrived. SSL_get1_session returns the

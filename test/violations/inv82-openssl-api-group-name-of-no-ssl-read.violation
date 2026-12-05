@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/ssl_report.c
+catches: test/openssl-api-check.sh
+reason: SSL_get0_group_name reads a NULL SSL, where OpenSSL returns NULL.
+
+--- old
+const char *SSL_get0_group_name(SSL *s) {
+    const ch_tls *t = s != NULL ? report_of(s) : NULL;
+--- new
+const char *SSL_get0_group_name(SSL *s) {
+    const ch_tls *t = report_of(s);

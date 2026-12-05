@@ -1,6 +1,6 @@
 // What a program reads of a connection: the verdict, the version, the
-// cipher suite, the ALPN protocol, the names, the group, the type of the
-// peer's signature and the exporter. Contract in openssl/ssl.h and
+// cipher suite, the ALPN protocol, the names, the group with its name,
+// the type of the peer's signature and the exporter. Contract in openssl/ssl.h and
 // openssl/tls1.h. Each call reads chapulin's report of the session
 // (session_report.h), or what the SSL keeps.
 #include "ssl_calls.h"
@@ -89,6 +89,27 @@ long report_negotiated_group(const SSL *s) {
         return NID_secp521r1;
     default:
         return TLSEXT_nid_unknown | (long)group;
+    }
+}
+
+// The name that OpenSSL 3.6.5 and 4.0.3 give each group: the TLS
+// registry's name of a curve in lower case, and of a group with ML-KEM in
+// upper case.
+const char *SSL_get0_group_name(SSL *s) {
+    const ch_tls *t = s != NULL ? report_of(s) : NULL;
+    switch (t != NULL ? ch_group(t) : 0) {
+    case CH_GROUP_X25519:
+        return "x25519";
+    case CH_GROUP_SECP256R1:
+        return "secp256r1";
+    case CH_GROUP_SECP521R1:
+        return "secp521r1";
+    case CH_GROUP_X25519MLKEM768:
+        return "X25519MLKEM768";
+    case CH_GROUP_MLKEM1024:
+        return "MLKEM1024";
+    default:
+        return NULL;
     }
 }
 

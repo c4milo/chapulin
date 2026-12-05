@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 389 and 396 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 390 and 397 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -126,7 +126,7 @@ header states its calls' contracts. By group:
 | A certificate from PEM text, and as PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX`, `PEM_write_bio_X509` |
 | Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
 | Issuers | `X509_check_issued` |
-| Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
+| Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names, `SSL_get0_group_name` |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value`, `sk_X509_new_null`, `sk_X509_push`, `sk_X509_pop`, `sk_X509_pop_free`, `sk_X509_free` |
 | A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print`, `X509_get0_extensions`, `sk_X509_EXTENSION_num`, `sk_X509_EXTENSION_value`, `X509_EXTENSION_get_data` |
 | A certificate's signature and key info | `X509_get0_signature`, `X509_ALGOR_get0`, `X509_get_X509_PUBKEY`, `X509_PUBKEY_get0_param`, `i2d_X509_PUBKEY`, `ASN1_STRING_print` |
@@ -157,6 +157,7 @@ an error that names the setting.
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
 | A host name, an ALPN list or a suite list set after the handshake started | Takes it | The setter fails. chapulin holds pointers to the ones the layer checked. |
+| `SSL_get0_group_name` and `SSL_get_negotiated_group` of a connection that is not complete | Name the group once the key exchange ran: on a server that read the ClientHello, after a handshake that failed later, after a connection that failed, and before the handshake on a client that holds a session. `SSL_get0_group_name` stops the program for an `SSL` with no session. | Return NULL and `NID_undef`. The layer reports a connection whose handshake is complete, and no other. |
 | `SSL_VERIFY_PEER` on a server with no root | Asks, and fails each client that presents a certificate | `SSL_accept` fails before it reads a byte. chapulin's server asks only where it can verify the answer. |
 | A client certificate with no keyUsage or no extendedKeyUsage | Takes it: an absent extension allows every use | Refuses it with unsupported_certificate. chapulin's profile requires keyUsage with digitalSignature and extendedKeyUsage with clientAuth ("Client certificates" below). |
 | `SSL_VERIFY_POST_HANDSHAKE` on a server | Asks when the program calls `SSL_verify_client_post_handshake` | `SSL_accept` fails. chapulin's server asks inside the handshake alone, and the layer has no such call. |
@@ -1140,7 +1141,20 @@ takes (decision 261).
 - **The group a handshake ran**, `SSL_get_negotiated_group`, is OpenSSL's number for it on
   both sides: `NID_X25519`, `NID_X9_62_prime256v1` or `NID_secp521r1`. X25519MLKEM768 and
   ML-KEM-1024 have no NID, so each reads as its code point beside `TLSEXT_nid_unknown`, as in
-  OpenSSL. curl prints the group's name with `OBJ_nid2sn`.
+  OpenSSL. curl prints the group's name with `OBJ_nid2sn` at line 3 of the API.
+- **The group's name**, `SSL_get0_group_name`, is the name that OpenSSL 3.6.5 and 4.0.3 give
+  it: `x25519`, `secp256r1`, `secp521r1`, `X25519MLKEM768` or `MLKEM1024`. curl prints it at
+  line 4 of the API. A session that a ticket resumed ran a key exchange too, so it names its
+  group. The call returns NULL, with no error queued, where `SSL_get_negotiated_group`
+  returns `NID_undef`, and for a NULL `SSL` (decision 287).
+
+The checks: `test/openssl_api_groups_tests.h` reads the name on both sides of a connection
+under X25519, X25519MLKEM768 and P-256, in a resumed session, after `SSL_shutdown`, before
+the handshake, after one that failed, and after a connection that failed. The layer's client
+lists neither ML-KEM-1024 nor secp521r1. So `test/openssl-api.sh` runs
+`openssl s_client -groups` with each of the five groups against a server of the layer, which
+prints the name. For the two groups with ML-KEM that name must be the one that `s_client`
+prints.
 
 ## PEM text
 
@@ -1477,7 +1491,8 @@ What the columns say:
   KeyUpdate, and Go's `crypto/tls`. Last, it runs a server of the layer that asks for a
   client certificate against `openssl s_client` with one and without one, and a client of
   the layer that presents one against `openssl s_server`. That server also prints the type
-  of each client's signature, for an ECDSA P-256, an ECDSA P-384 and an RSA client.
+  of each client's signature, for an ECDSA P-256, an ECDSA P-384 and an RSA client, and the
+  name of the group of each key exchange, for the five groups that `s_client` offers it.
 - `check-openssl-api` also links the two archives as a configure script's probes link them,
   and on Linux links `libssl.a` whole into a shared library.
 - `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the
