@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_print writes -129 as 81, with no sign.
+
+--- old
+    if (a->negative != 0) {
+        text[at] = '-';
+        at++;
+    }
+    for (size_t digit = 0; digit < a->len * DIGITS_PER_BYTE; digit++) {
+--- new
+    for (size_t digit = 0; digit < a->len * DIGITS_PER_BYTE; digit++) {

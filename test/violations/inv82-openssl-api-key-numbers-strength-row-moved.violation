@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: An RSA key of 1,963 to 2,047 bits reads as 104 bits of strength, where OpenSSL
+  gives 112 from 1,963 bits.
+
+--- old
+    1383, 1657, 1963, 2301, 2671,  3076,  3514,  3991,  4502,  5054,  5642,  6274,
+--- new
+    1383, 1657, 2048, 2301, 2671,  3076,  3514,  3991,  4502,  5054,  5642,  6274,

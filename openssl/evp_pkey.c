@@ -84,11 +84,18 @@ EVP_PKEY *evp_pkey_from_der(const char *label, const uint8_t *der, size_t der_le
     key->kind = kind;
     key->pem = pem;
     key->pem_len = pem_len;
+    key->certificate = NULL;
     return key;
 }
 
 void EVP_PKEY_free(EVP_PKEY *pkey) {
     if (pkey == NULL) {
+        return;
+    }
+    if (pkey->certificate != NULL) {
+        // The key is a part of its certificate, which frees it with its
+        // last reference: X509_get_pubkey took this one.
+        X509_free(pkey->certificate);
         return;
     }
     OPENSSL_clear_free(pkey->pem, pkey->pem_len);

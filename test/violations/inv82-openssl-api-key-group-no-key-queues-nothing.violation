@@ -1,0 +1,17 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_group_name of no key queues no error, where OpenSSL queues
+  EVP_R_INVALID_KEY.
+
+--- old
+    if (pkey == NULL) {
+        ERRQ_PUT(ERR_LIB_EVP, EVP_R_INVALID_KEY, NULL);
+        return 0;
+    }
+    const kind_names *names = names_of(pkey);
+--- new
+    if (pkey == NULL) {
+        return 0;
+    }
+    const kind_names *names = names_of(pkey);

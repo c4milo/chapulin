@@ -15,6 +15,7 @@
 #include <openssl/x509.h>
 
 #include "chapulin_object.h"
+#include "evp_pkey.h"
 
 #if CH_OPENSSL_API != 3
 // What an ASN1_STRING holds, and the flag of a BIT STRING's, which
@@ -111,6 +112,10 @@ struct x509_st {
     X509_ALGOR signature_algorithm;
     ASN1_BIT_STRING signature;
     X509_PUBKEY public_key;
+    // The same key as an EVP_PKEY, for X509_get0_pubkey and
+    // X509_get_pubkey: its kind, which is EVP_PKEY_KIND_NONE for a key
+    // that chapulin's key check refuses, and this X509.
+    EVP_PKEY key;
     // notBefore and notAfter as OpenSSL holds a Time (openssl/asn1.h),
     // over the X509's own bytes.
     ASN1_TIME not_before;
@@ -147,10 +152,18 @@ void x509_algorithm_fill(X509_ALGOR *algorithm, const ch_x509_range *oid,
                          const ch_x509_range *parameters);
 
 // Writes x->signature_algorithm and x->signature from x's fields
-// (x509_signature.c), and x->public_key from the three parts of x's key,
-// which chapulin's reader gave (x509_public_key.c).
+// (x509_signature.c), and x->public_key and x->key from the three parts
+// of x's key, which chapulin's reader gave (x509_public_key.c).
 void x509_signature_fill(X509 *x);
 void x509_public_key_fill(X509 *x, const ch_x509_public_key *key);
+
+// The modulus of x's RSA key, or its public exponent where exponent is
+// not 0, through chapulin's readers (x509_fields.h): *value its absolute
+// value, most significant byte first, in *value_len bytes of
+// OPENSSL_malloc that the caller frees. Returns 1, or 0 with an error
+// queued when an allocation fails and for a key that chapulin does not
+// read as an RSA key (x509_public_key.c).
+int x509_rsa_number_read(const X509 *x, int exponent, uint8_t **value, size_t *value_len);
 
 // Writes x's two Times, from the fields that chapulin's reader found
 // (x509_time.c).

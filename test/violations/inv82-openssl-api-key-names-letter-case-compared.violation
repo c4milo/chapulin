@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_is_a compares the letter case, so "rsa" names no RSA key. OpenSSL's
+  names have no letter case.
+
+--- old
+        if (strcasecmp(name, names->type_names[i]) == 0) {
+--- new
+        if (strcmp(name, names->type_names[i]) == 0) {

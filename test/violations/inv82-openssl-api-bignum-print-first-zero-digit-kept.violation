@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_print writes the digit 0 before a number whose first byte is under 16,
+  where OpenSSL starts at the first other digit.
+
+--- old
+        if (value != 0 || started) {
+--- new
+        if (value != 0 || started || a->len > 1) {

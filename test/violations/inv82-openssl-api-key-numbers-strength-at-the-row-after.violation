@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: An RSA key reaches a strength one bit after the length where OpenSSL gives it.
+
+--- old
+bits >= rsa_bits_min[row + 1]) {
+--- new
+bits > rsa_bits_min[row + 1]) {

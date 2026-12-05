@@ -22,6 +22,8 @@
 #include "openssl_api_info_tests.h"
 #include "openssl_api_issued_tests.h"
 #include "openssl_api_key_chain_tests.h"
+#include "openssl_api_key_info_tests.h"
+#include "openssl_api_key_numbers_tests.h"
 #include "openssl_api_key_tests.h"
 #include "openssl_api_key_type_tests.h"
 #include "openssl_api_names_tests.h"
@@ -106,6 +108,8 @@ int main(int argc, char **argv) {
     run_key_tests();
     run_key_chain_tests();
     run_key_type_tests();
+    run_key_info_tests();
+    run_key_numbers_tests();
     run_time_tests();
     run_session_tests();
     run_groups_tests();

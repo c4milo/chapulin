@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_default_digest_name writes the whole name into a room that is
+  shorter than it.
+
+--- old
+        size_t kept = len < mdname_sz ? len : mdname_sz - 1;
+--- new
+        size_t kept = len;

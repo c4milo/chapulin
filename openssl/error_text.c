@@ -99,9 +99,12 @@ static const numbered_text pem_reasons[] = {
 };
 
 static const numbered_text evp_reasons[] = {
-    {EVP_R_DIFFERENT_KEY_TYPES,  "different key types" },
-    {EVP_R_EXPECTING_AN_RSA_KEY, "expecting an rsa key"},
-    {EVP_R_DIFFERENT_PARAMETERS, "different parameters"},
+    {EVP_R_DIFFERENT_KEY_TYPES,   "different key types"  },
+    {EVP_R_EXPECTING_AN_RSA_KEY,  "expecting an rsa key" },
+    {EVP_R_DIFFERENT_PARAMETERS,  "different parameters" },
+    {EVP_R_INVALID_KEY,           "invalid key"          },
+    {EVP_R_UNKNOWN_BITS,          "unknown bits"         },
+    {EVP_R_UNKNOWN_SECURITY_BITS, "unknown security bits"},
 };
 
 static const numbered_text pkcs12_reasons[] = {

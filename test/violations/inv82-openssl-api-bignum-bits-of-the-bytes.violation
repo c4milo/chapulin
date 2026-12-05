@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_num_bits counts 8 bits for the first byte of a number, so the exponent
+  65537 has 24 bits and not 17.
+
+--- old
+    for (uint8_t first = value[at]; first != 0; first >>= 1) {
+        bits++;
+    }
+    return bits;
+--- new
+    return bits + BITS_PER_BYTE;

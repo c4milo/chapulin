@@ -1,11 +1,10 @@
 invariant: INV-82
 file: openssl/x509_public_key.c
 catches: test/openssl-api-check.sh
-reason: X509_get_pubkey gives a key that chapulin's key check refuses, such as a point off
-  its curve, which OpenSSL refuses too.
+reason: X509_get_pubkey gives a key that chapulin's key check refuses, such as a point
+  off its curve, which OpenSSL refuses too.
 
 --- old
-    if (ch_x509_public_key_read(&x->fields.public_key_info, &key) == CH_OK &&
-        ch_x509_public_key_check(&key) == CH_OK) {
+    x->key.kind = ch_x509_public_key_check(key) == CH_OK ? key_kind(key) : EVP_PKEY_KIND_NONE;
 --- new
-    if (ch_x509_public_key_read(&x->fields.public_key_info, &key) == CH_OK) {
+    x->key.kind = key_kind(key);

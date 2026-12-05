@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: A P-521 key reads as 528 bits, the bits of its 66 bytes, where OpenSSL gives
+  521.
+
+--- old
+    {EVP_PKEY_KIND_ECDSA_P521, 521,   256},
+--- new
+    {EVP_PKEY_KIND_ECDSA_P521, 528,   256},

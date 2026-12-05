@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_default_digest_name returns 2 for an RSA key, which says that
+  SHA-256 is the one digest of its signatures.
+
+--- old
+    {"RSA", "rsaEncryption", "1.2.840.113549.1.1.1", NULL},
+    NULL, DIGEST_ADVISORY
+--- new
+    {"RSA", "rsaEncryption", "1.2.840.113549.1.1.1", NULL},
+    NULL, DIGEST_MANDATORY

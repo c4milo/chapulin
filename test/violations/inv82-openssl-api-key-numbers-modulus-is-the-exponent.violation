@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: The modulus of an RSA key reads as its exponent, and its exponent as its
+  modulus.
+
+--- old
+    const ch_x509_range *number = exponent != 0 ? &public_exponent : &modulus;
+--- new
+    const ch_x509_range *number = exponent != 0 ? &modulus : &public_exponent;

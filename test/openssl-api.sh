@@ -402,11 +402,49 @@ lines = [line for line in sys.stdin.read().splitlines() if not line.startswith("
 print(base64.b64decode("".join(lines)).hex())'
 }
 
+# The length in bits of the key of a fixture's first certificate.
+key_bits_of() {
+    "$OPENSSL" x509 -noout -text -in "$FIXTURES/$1" |
+        sed -n 's/^ *\(RSA \)\{0,1\}Public-Key: (\([0-9]*\) bit)$/\2/p' | head -n 1
+}
+
+# The modulus of the RSA key of a fixture's first certificate in
+# hexadecimal, or nothing for another key.
+key_modulus_of() {
+    "$OPENSSL" x509 -noout -modulus -in "$FIXTURES/$1" | sed -n 's/^Modulus=\([0-9A-F]*\)$/\1/p'
+}
+
+# The exponent of that key in hexadecimal, as BN_print writes it.
+key_exponent_of() {
+    "$OPENSSL" x509 -noout -text -in "$FIXTURES/$1" |
+        sed -n 's/^ *Exponent: [0-9]* (0x\([0-9a-f]*\))$/\1/p' | head -n 1 | tr a-f A-F
+}
+
+# The lines of a server's output $2 that give its key's length, its curve
+# and its RSA numbers are what the openssl binary prints for fixture $1.
+key_numbers_against_openssl() {
+    local group modulus
+    grep -qxF "own key bits $(key_bits_of "$1")" "$2" || return 1
+    group=$(text_field_of "$1" "ASN1 OID")
+    modulus=$(key_modulus_of "$1")
+    if [ -n "$group" ]; then
+        grep -qxF "own key group $group" "$2" || return 1
+    elif grep -q "^own key group " "$2"; then
+        return 1
+    fi
+    if [ -n "$modulus" ]; then
+        grep -qxF "own key modulus $modulus" "$2" || return 1
+        grep -qxF "own key exponent $(key_exponent_of "$1")" "$2" || return 1
+    elif grep -q "^own key modulus " "$2"; then
+        return 1
+    fi
+}
+
 # A server of the layer prints the parts of its own certificate that
 # curl prints of each certificate: its signature algorithm, its key's
-# algorithm, the SubjectPublicKeyInfo curl pins a key by, and its PEM
-# block, each as OpenSSL gives it. One certificate holds a P-256 key and
-# one an RSA key.
+# algorithm, the SubjectPublicKeyInfo curl pins a key by, the key's
+# length, curve and RSA numbers, and its PEM block, each as OpenSSL gives
+# it. One certificate holds a P-256 key and one an RSA key.
 parts_against_openssl() {
     local line=$1 out stem
     for stem in "" rsa_ names_; do
@@ -419,11 +457,13 @@ parts_against_openssl() {
             fail "API $line: another signature algorithm than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
         grep -qxF "own key $(text_field_of "${stem}chain.pem" "Public Key Algorithm") $(key_info_of "${stem}chain.pem")" "$out" ||
             fail "API $line: another key than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
+        key_numbers_against_openssl "${stem}chain.pem" "$out" ||
+            fail "API $line: other key numbers than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
         sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p' "$out" |
             cmp -s - <("$OPENSSL" x509 -in "$FIXTURES/${stem}chain.pem") ||
             fail "API $line: another PEM block than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
     done
-    echo "ok   API $line: a certificate's algorithms, its key's bytes and its PEM block read as OpenSSL's, for 3"
+    echo "ok   API $line: a certificate's algorithms, its key, its key's numbers and its PEM block read as OpenSSL's, for 3"
 }
 
 # A server of the layer with SSL_VERIFY_PEER against s_client. The

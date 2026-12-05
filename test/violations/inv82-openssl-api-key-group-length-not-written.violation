@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_group_name returns 1 and leaves the length the caller asked for.
+
+--- old
+    if (gname_len != NULL) {
+        *gname_len = len;
+    }
+    return 1;
+--- new
+    (void)gname_len;
+    return 1;

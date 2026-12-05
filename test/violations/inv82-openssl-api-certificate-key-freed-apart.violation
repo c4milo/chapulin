@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_free frees a certificate's key as a block of its own, which is a part
+  of the certificate's block.
+
+--- old
+    if (pkey->certificate != NULL) {
+--- new
+    if (0) {

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_bn_param gives the exponent under "E". OpenSSL compares the
+  letter case of a parameter's name.
+
+--- old
+    int exponent = strcmp(key_name, OSSL_PKEY_PARAM_RSA_E) == 0;
+--- new
+    int exponent = strcasecmp(key_name, OSSL_PKEY_PARAM_RSA_E) == 0;

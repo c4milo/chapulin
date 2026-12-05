@@ -20,6 +20,7 @@
 #include <openssl/bn.h>
 #include <openssl/buffer.h>
 #include <openssl/conf.h>
+#include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/dh.h>
 #include <openssl/ec.h>
@@ -101,6 +102,8 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 #endif
 #undef OPENSSL_BN_H
 #include <layer_openssl/bn.h>
+#undef OPENSSL_CORE_NAMES_H
+#include <layer_openssl/core_names.h>
 #undef OPENSSL_DH_H
 #include <layer_openssl/dh.h>
 #undef OPENSSL_EC_H

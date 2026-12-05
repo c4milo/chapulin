@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_print writes nothing for 0, where OpenSSL writes the digit 0.
+
+--- old
+    if (!started) {
+        text[at] = '0';
+        at++;
+    }
+    return at;
+--- new
+    return at;

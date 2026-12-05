@@ -1,10 +1,14 @@
-// What an EVP_PKEY holds: its kind, and for a private key that chapulin
-// signs with, the PEM text of one block that chapulin read whole. The
-// layer's key reads make such a key, and SSL_CTX_use_PrivateKey hands its
-// text to chapulin again with the certificate (own_identity.h). A key
-// that X509_get_pubkey makes, and the key of an identity that
-// SSL_get_privatekey gives, hold their kind alone. A program sees none of
-// it, and reads the kind through EVP_PKEY_get_id (evp_pkey_type.c).
+// What an EVP_PKEY holds: its kind, and one of three things beside it.
+//  - A private key that chapulin signs with holds the PEM text of one
+//    block that chapulin read whole. The layer's key reads make such a
+//    key, and SSL_CTX_use_PrivateKey hands its text to chapulin again
+//    with the certificate (own_identity.h).
+//  - The public key of a certificate is a part of its X509
+//    (x509_object.h) and names that X509, whose bytes hold the key.
+//  - The key of an identity that SSL_get_privatekey gives holds its kind
+//    alone.
+// A program sees none of it, and reads the kind through EVP_PKEY_get_id
+// (evp_pkey_type.c).
 #ifndef CHAPULIN_OPENSSL_EVP_PKEY_H
 #define CHAPULIN_OPENSSL_EVP_PKEY_H
 
@@ -31,8 +35,11 @@ struct evp_pkey_st {
     evp_pkey_kind kind;
     size_t pem_len;
     // From OPENSSL_malloc. It spells the key, so EVP_PKEY_free wipes it.
-    // NULL for a key that holds its kind alone.
+    // NULL for a key that is no private key.
     uint8_t *pem;
+    // The certificate that a certificate's key is a part of, and NULL
+    // for any other key. EVP_PKEY_free gives one reference to it back.
+    X509 *certificate;
 };
 
 // A key from the der_len bytes at der, written as one block of label,

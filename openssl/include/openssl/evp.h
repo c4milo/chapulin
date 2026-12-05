@@ -87,10 +87,12 @@ int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 // (openssl/ssl_ctx.h) takes it. An EVP_PKEY has one owner. EVP_PKEY_free
 // wipes the key and frees it, and takes NULL.
 //
-// X509_get_pubkey (openssl/x509.h) makes a certificate's public key,
-// which the caller frees the same way, and SSL_get_privatekey
-// (openssl/ssl.h) gives the key of a connection's identity, which the
-// identity owns. Neither holds a key that SSL_CTX_use_PrivateKey takes.
+// X509_get_pubkey and X509_get0_pubkey (openssl/x509.h) give a
+// certificate's public key, which is a part of its certificate. A key
+// from X509_get_pubkey holds one reference to the certificate, which
+// EVP_PKEY_free gives back. SSL_get_privatekey (openssl/ssl.h) gives the
+// key of a connection's identity, which the identity owns. Neither holds
+// a key that SSL_CTX_use_PrivateKey takes.
 void EVP_PKEY_free(EVP_PKEY *pkey);
 
 // The types of key that EVP_PKEY_get_id gives. EVP_PKEY_EC is an ECDSA
@@ -102,6 +104,10 @@ void EVP_PKEY_free(EVP_PKEY *pkey);
 #define EVP_PKEY_EC NID_X9_62_id_ecPublicKey
 #define EVP_PKEY_ED25519 NID_ED25519
 #define EVP_PKEY_KEYMGMT -1
+// The type of a Diffie-Hellman key, which a program compares a type
+// with. No key of the layer has it: chapulin's key check takes no such
+// key (openssl/x509.h, X509_get_pubkey).
+#define EVP_PKEY_DH NID_dhKeyAgreement
 
 // The type of pkey's key, one of the values above, or EVP_PKEY_NONE for a
 // NULL pkey.
@@ -115,6 +121,69 @@ int EVP_PKEY_get_id(const EVP_PKEY *pkey);
 // EVP_R_DIFFERENT_KEY_TYPES queued before it for two types, as OpenSSL
 // does, and with ERR_R_PASSED_NULL_PARAMETER for a NULL key.
 int EVP_PKEY_copy_parameters(EVP_PKEY *to, const EVP_PKEY *from);
+
+// What a program reads of a key beside its type. Each answer but an RSA
+// key's follows from the key's type and curve. The layer reads the
+// modulus of an RSA key through chapulin's readers, for the key of a
+// certificate alone: it keeps no number of a private key and of the key
+// that SSL_get_privatekey gives.
+//
+//  - EVP_PKEY_get_bits gives the key's length in bits as OpenSSL counts
+//    it: an RSA key's modulus, 256, 384 or 521 for an ECDSA key, 256 for
+//    an Ed25519 key and 20,736 for an ML-DSA-87 key. It returns 0 with an
+//    error queued for a NULL pkey, for an RSA key that is not a
+//    certificate's, and when an allocation fails.
+//  - EVP_PKEY_get_security_bits gives the key's strength in bits: 128,
+//    192 and 256 for the three curves, 128 for Ed25519, 256 for
+//    ML-DSA-87, and for an RSA key what OpenSSL 3.6.5 and 4.0.3 give its
+//    modulus, such as 112 for 2,048 bits. A modulus of 17,321 bits or
+//    more reads as 272, where OpenSSL gives more. It returns 0 as
+//    EVP_PKEY_get_bits does.
+//  - EVP_PKEY_get0_type_name gives "RSA", "EC", "ED25519" or "ML-DSA-87",
+//    or NULL for a NULL key, where OpenSSL's program stops.
+//  - EVP_PKEY_is_a answers whether name is a name of the key's type, in
+//    any letter case: the type's name above, its other names in OpenSSL,
+//    such as "rsaEncryption" and "id-ecPublicKey", or its identifier in
+//    numbers. It returns 0 for a NULL pkey or name.
+int EVP_PKEY_get_bits(const EVP_PKEY *pkey);
+#define EVP_PKEY_bits EVP_PKEY_get_bits
+int EVP_PKEY_get_security_bits(const EVP_PKEY *pkey);
+#define EVP_PKEY_security_bits EVP_PKEY_get_security_bits
+const char *EVP_PKEY_get0_type_name(const EVP_PKEY *key);
+int EVP_PKEY_is_a(const EVP_PKEY *pkey, const char *name);
+
+// Writes the name of an ECDSA key's curve, "prime256v1", "secp384r1" or
+// "secp521r1", and a terminator to the name_sz bytes at name, and the
+// name's length to *gname_len where it is not NULL. A NULL name asks for
+// the length alone. Returns 1. Returns 0 with nothing queued for a key
+// of another type, as OpenSSL does, and 0 with an error queued for a
+// NULL pkey and for a room that does not hold the name and its
+// terminator. OpenSSL reads a name_sz of 0 as the length of the text at
+// name, and the layer reads it as no room.
+int EVP_PKEY_get_group_name(const EVP_PKEY *pkey, char *name, size_t name_sz, size_t *gname_len);
+
+// Writes the name of the digest a signature under pkey takes to the
+// mdname_sz bytes at mdname, cut to that room, with a terminator where
+// the room is 1 byte or more. Returns 1 with "SHA256" for an RSA and an
+// ECDSA key, a digest the program may replace, and 2 with "UNDEF" for an
+// Ed25519 and an ML-DSA-87 key, which sign with no digest of the
+// program's. Returns 0 with an error queued for a NULL pkey, where
+// OpenSSL's program stops.
+int EVP_PKEY_get_default_digest_name(EVP_PKEY *pkey, char *mdname, size_t mdname_sz);
+
+// Gives a number of pkey's key under the name key_name (openssl/
+// core_names.h): OSSL_PKEY_PARAM_RSA_N, the modulus, or
+// OSSL_PKEY_PARAM_RSA_E, the public exponent, of the RSA key of a
+// certificate. It writes the number to the BIGNUM at *bn, or makes one
+// there where *bn is NULL, which the caller frees with BN_free or
+// BN_clear_free. Returns 1. Returns 0 with nothing written for a NULL
+// key_name or bn, for a name that the key has no number under, and with
+// an error queued for a NULL pkey and when an allocation fails. OpenSSL
+// also gives the numbers of a private key and of an ECDSA key's point
+// and curve, and the layer gives none of them: it returns 0 with
+// ERR_R_UNSUPPORTED queued for an RSA key that is not a certificate's,
+// and 0 for each other name.
+int EVP_PKEY_get_bn_param(const EVP_PKEY *pkey, const char *key_name, BIGNUM **bn);
 
 #ifndef OPENSSL_NO_DEPRECATED_3_0
 // pkey's RSA key as an RSA (openssl/rsa.h), which the caller frees with

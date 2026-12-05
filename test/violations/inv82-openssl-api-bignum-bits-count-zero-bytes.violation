@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_num_bits counts the bytes of 0 before a number, so 0x0ABC behind two such
+  bytes has 24 bits and not 12.
+
+--- old
+    while (at < len && value[at] == 0) {
+        at++;
+    }
+    if (at == len) {
+--- new
+    if (len == 0) {

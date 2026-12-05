@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_bits of no key queues no error, where OpenSSL queues
+  EVP_R_UNKNOWN_BITS.
+
+--- old
+        ERRQ_PUT(ERR_LIB_EVP, EVP_R_UNKNOWN_BITS, NULL);
+        return 0;
+--- new
+        return 0;

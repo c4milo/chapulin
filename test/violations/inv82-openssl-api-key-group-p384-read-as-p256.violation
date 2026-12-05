@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: A P-384 key names the curve prime256v1.
+
+--- old
+static const kind_names p384_names = {EC_TYPE_NAMES, "secp384r1", DIGEST_ADVISORY};
+--- new
+static const kind_names p384_names = {EC_TYPE_NAMES, "prime256v1", DIGEST_ADVISORY};

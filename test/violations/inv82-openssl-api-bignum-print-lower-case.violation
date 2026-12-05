@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_print writes lower-case digits, where OpenSSL writes upper-case ones.
+
+--- old
+static const char hex_digits[] = "0123456789ABCDEF";
+--- new
+static const char hex_digits[] = "0123456789abcdef";

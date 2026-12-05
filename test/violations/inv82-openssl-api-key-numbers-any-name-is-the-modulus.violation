@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_bn_param gives the modulus under any name, such as "p" and "pub",
+  which curl asks a DSA and a DH key for.
+
+--- old
+    if (!exponent && strcmp(key_name, OSSL_PKEY_PARAM_RSA_N) != 0) {
+        return 0; // a name that an RSA key of the layer has no number under
+    }
+--- new

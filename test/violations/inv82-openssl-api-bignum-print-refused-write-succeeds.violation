@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/bignum.c
+catches: test/openssl-api-check.sh
+reason: BN_print returns 1 where the BIO took no byte.
+
+--- old
+    return written == (int)len;
+--- new
+    (void)written;
+    return 1;

@@ -36,10 +36,15 @@
 // Last it prints the parts of its own certificate that curl prints of
 // each certificate of a chain: the name of its signature algorithm, the
 // name of its key's algorithm with its SubjectPublicKeyInfo in
-// hexadecimal, and its PEM block:
+// hexadecimal, the key's length in bits, its curve where it has one, the
+// two numbers of an RSA key in hexadecimal, and its PEM block:
 //
 //   own signature <name>
 //   own key <name> <hexadecimal>
+//   own key bits <bits>
+//   own key group <name>
+//   own key modulus <hexadecimal>
+//   own key exponent <hexadecimal>
 //   -----BEGIN CERTIFICATE-----
 //   ...
 //
@@ -53,8 +58,10 @@
 #include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/buffer.h>
+#include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
+#include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -160,6 +167,39 @@ static void print_key_info(const X509 *certificate) {
     OPENSSL_free(der);
 }
 
+// Prints one number of the key behind label, as BN_print writes it.
+static void print_key_number(const char *label, const BIGNUM *number) {
+    BUF_MEM *text = NULL;
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (bio != NULL && BN_print(bio, number) == 1 && BIO_get_mem_ptr(bio, &text) == 1) {
+        (void)printf("own key %s %.*s\n", label, (int)text->length, text->data);
+    }
+    BIO_free(bio);
+}
+
+// Prints the length of certificate's key, its curve where it has one,
+// and the modulus and the exponent of an RSA key, as curl reads them.
+static void print_key_numbers(const X509 *certificate) {
+    const EVP_PKEY *key = X509_get0_pubkey(certificate);
+    char group[NAME_LEN_MAX];
+    BIGNUM *modulus = NULL;
+    BIGNUM *exponent = NULL;
+    if (key == NULL) {
+        return;
+    }
+    (void)printf("own key bits %d\n", EVP_PKEY_get_bits(key));
+    if (EVP_PKEY_get_group_name(key, group, sizeof group, NULL) == 1) {
+        (void)printf("own key group %s\n", group);
+    }
+    if (EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_N, &modulus) == 1 &&
+        EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_E, &exponent) == 1) {
+        print_key_number("modulus", modulus);
+        print_key_number("exponent", exponent);
+    }
+    BN_clear_free(modulus);
+    BN_clear_free(exponent);
+}
+
 // Prints the parts of the server's own certificate.
 static void print_parts(const X509 *certificate) {
     const X509_ALGOR *algorithm = NULL;
@@ -177,6 +217,7 @@ static void print_parts(const X509 *certificate) {
         (void)printf("own signature %s\n", name);
     }
     print_key_info(certificate);
+    print_key_numbers(certificate);
     if (PEM_write_bio_X509(bio, certificate) == 1 && BIO_get_mem_ptr(bio, &text) == 1) {
         (void)printf("%.*s", (int)text->length, text->data);
     }

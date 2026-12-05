@@ -5800,14 +5800,20 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_key_tests.h` and `test/openssl_api_key_chain_tests.h`
   those of keys and certificates read from memory and of a context's
   identity from memory, `test/openssl_api_key_type_tests.h` those of a
-  key's type, `test/openssl_api_time_tests.h` those of a certificate's
+  key's type, `test/openssl_api_key_info_tests.h` those of a key's
+  names, `test/openssl_api_key_numbers_tests.h` those of a key's length,
+  its strength and an RSA key's numbers, on certificates the test
+  writes, `test/openssl_api_time_tests.h` those of a certificate's
   dates, against the texts OpenSSL 3.6.5 and 4.0.3 print,
   `test/openssl_api_session_tests.h` those of session export and the
   new-session callback,
   `test/openssl_api_groups_tests.h` those of a group list,
   `test/openssl_api_ex_data_tests.h` those of a program's own pointers,
   `test/openssl_api_extension_tests.h` those of a certificate's
-  extensions, against the texts OpenSSL 3.6.5 writes, and
+  extensions, against the texts OpenSSL 3.6.5 writes,
+  `test/openssl_api_parts_tests.h` and
+  `test/openssl_api_parts_text_tests.h` those of a certificate's
+  signature, its key info and its PEM text, and
   `test/openssl_api_alpn_tests.h` those of a
   server's ALPN callback and of `SSL_select_next_proto`, and
   `test/openssl_api_store_tests.h` those of a store that contexts share,
@@ -5829,7 +5835,8 @@ last `ROLE=server` stub, as the entry said it would.
   `openssl s_client` with one and without one, a client of the layer
   that presents one to `openssl s_server`, and the serial numbers and
   names that server prints to what the `openssl` binary prints, each
-  name in RFC 2253's form and in two forms of one line. It also
+  name in RFC 2253's form and in two forms of one line, and the length,
+  the curve and the RSA numbers of three keys. It also
   holds `openssl verify` to the table of roots of
   `test/openssl_api_store_tests.h`.
   `make san-check` runs
@@ -5840,7 +5847,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 373 files
+  program's bytes. Each of the 407 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5892,9 +5899,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-algorithm-other-read-as-sequence`,
   `inv82-openssl-api-key-info-bytes-are-the-keys`,
   `inv82-openssl-api-extension-stack-for-no-extension`,
-  `inv82-openssl-api-pem-write-on-one-line` and
+  `inv82-openssl-api-pem-write-on-one-line`,
+  `inv82-openssl-api-certificate-key-holds-no-certificate`,
+  `inv82-openssl-api-key-names-prefix-answers`,
+  `inv82-openssl-api-key-numbers-strength-row-moved` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 370.
+  `test/openssl-api-check.sh` catches 404.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

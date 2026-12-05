@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: X509_get_pubkey takes no reference to the certificate, so the key a program
+  holds is freed with the certificate, and EVP_PKEY_free then frees the certificate a
+  second time.
+
+--- old
+        X509_up_ref(pkey->certificate);
+--- new
+        (void)pkey->certificate;

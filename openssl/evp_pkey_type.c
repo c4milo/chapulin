@@ -3,7 +3,8 @@
 // and openssl/rsa.h.
 //
 // An EVP_PKEY holds its kind (evp_pkey.h), and each answer here follows
-// from the kind alone: the layer keeps no number of a key.
+// from the kind alone. evp_pkey_info.c gives a key's names, and
+// evp_pkey_numbers.c its length, its strength and an RSA key's numbers.
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rsa.h>

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_serial.c
+catches: test/openssl-api-check.sh
+reason: A BIGNUM of an INTEGER of 0 with the type of a number below 0 keeps that sign,
+  and prints as -0, where OpenSSL's BIGNUM of 0 has no sign.
+
+--- old
+        (ai->type & V_ASN1_NEG) != 0 && bignum_value_bits(bytes, (size_t)ai->length) != 0;
+--- new
+        (ai->type & V_ASN1_NEG) != 0;

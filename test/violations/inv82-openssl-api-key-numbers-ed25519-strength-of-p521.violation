@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: An Ed25519 key reads as 256 bits of strength, where OpenSSL gives 128.
+
+--- old
+    {EVP_PKEY_KIND_ED25519,    256,   128},
+--- new
+    {EVP_PKEY_KIND_ED25519,    256,   256},

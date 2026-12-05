@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 374 and 381 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 385 and 392 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -121,6 +121,7 @@ header states its calls' contracts. By group:
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | A certificate's dates | `X509_get0_notBefore`, `X509_get0_notAfter`, `ASN1_TIME_print` |
 | A key's type | `X509_get_pubkey`, `SSL_get_privatekey`, `EVP_PKEY_get_id` with its name `EVP_PKEY_id`, `EVP_PKEY_copy_parameters`, `EVP_PKEY_get1_RSA`, `RSA_flags`, `RSA_free` |
+| A key's names and numbers | `X509_get0_pubkey`, `EVP_PKEY_get0_type_name`, `EVP_PKEY_is_a`, `EVP_PKEY_get_group_name`, `EVP_PKEY_get_default_digest_name`, `EVP_PKEY_get_bits` and `EVP_PKEY_get_security_bits` with their names `EVP_PKEY_bits` and `EVP_PKEY_security_bits`, `EVP_PKEY_get_bn_param`, `BN_num_bits`, `BN_num_bytes`, `BN_print`, `BN_clear_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | A certificate from PEM text, and as PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX`, `PEM_write_bio_X509` |
 | Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
@@ -192,9 +193,14 @@ an error that names the setting.
 | `PEM_read_bio_PrivateKey` of a PKCS #1 key, a key under a password, or a key that chapulin does not sign with | Reads it | Refuses it with `ERR_R_UNSUPPORTED`. chapulin reads a PKCS #8 or a SEC 1 key of ECDSA P-256, RSA or ML-DSA-87. |
 | `PEM_read_bio_PrivateKey` past a block that is no certificate, revocation list or public key | Skips the block | Refuses the text with `ERR_R_UNSUPPORTED` |
 | `d2i_PrivateKey_bio` of a PKCS #1 key | Reads it | Refuses it with `ERR_R_UNSUPPORTED` |
-| `SSL_CTX_use_PrivateKey` of a public key | Takes one that matches the certificate, and fails at the first signature | Returns 0 with `ERR_R_UNSUPPORTED`. The keys of `X509_get_pubkey` and `SSL_get_privatekey` hold their type alone ("A key's type" below). |
+| `SSL_CTX_use_PrivateKey` of a public key | Takes one that matches the certificate, and fails at the first signature | Returns 0 with `ERR_R_UNSUPPORTED`. The keys of `X509_get_pubkey` and `SSL_get_privatekey` hold no private number ("A key's type" below). |
 | `SSL_get_privatekey` of a context with keys of two kinds or of three | The key in use | NULL, as `SSL_get_certificate` gives NULL |
 | `X509_get_pubkey` of a key that chapulin's key check refuses, such as a secp256k1, a DSA or an RSASSA-PSS key | Gives the key | Returns NULL with `ERR_R_UNSUPPORTED` |
+| `EVP_PKEY_get_bits`, `EVP_PKEY_get_security_bits` and `EVP_PKEY_get_bn_param` of an RSA private key, and of the RSA key that `SSL_get_privatekey` gives | Give the key's numbers | Return 0 with `ERR_R_UNSUPPORTED`. The key of the identity's certificate gives them ("A key's names and numbers" below). |
+| `EVP_PKEY_get_security_bits` of an RSA key of more than 17,320 bits | 280 bits from 17,321 bits, and more for a longer key | 272 bits, the strength of 16,384 bits, the longest key OpenSSL verifies a signature under |
+| `EVP_PKEY_get_bn_param` of an ECDSA key's `p`, `qx` and `qy` | Gives the number | Returns 0 and queues nothing. The layer gives an RSA key's `n` and `e`. |
+| `EVP_PKEY_get_group_name` with a room of the name's length, or of 0 | Returns 0. Writes the name with no terminator, and reads a room of 0 as one of the name's length. | Returns 0 with `ERR_R_PASSED_INVALID_ARGUMENT` and writes nothing |
+| `EVP_PKEY_get0_type_name`, `EVP_PKEY_get_default_digest_name`, `BN_num_bits` and `BN_print` with a NULL key or number | Stop the program | Return NULL or 0 |
 | `RSA_flags` | `RSA_FLAG_FIPS_METHOD` for a key of the default provider | 0. Neither sets `RSA_METHOD_FLAG_NO_CHECK`, so curl checks its key against its certificate under both. |
 | `ASN1_TIME_print` of a Time with a fraction of a second or an offset from UTC, which a program writes at line 3 | Prints it | Writes `Bad time value` and returns 0. DER forbids both in a certificate (RFC 5280 section 4.1.2.5). |
 | `d2i_X509` and `d2i_X509_bio` with bytes after the certificate | Read the certificate and leave the rest | Refuse the bytes. Each call reads one certificate whole. |
@@ -262,13 +268,11 @@ server takes them and keeps nothing ("DH parameters" below). Early data has no s
 OpenSSL either: a client of the layer sends none, and its three calls say so ("Where the layer
 differs from OpenSSL" above).
 
-One group of calls is not written yet, though chapulin's core has what it needs:
+One call is not written yet, though chapulin's core has what it needs:
 
-- **The numbers of a certificate's key.** An RSA key's modulus and exponent as `BIGNUM`s, and
-  a key's bits and its group's name, which curl prints for `CURLOPT_CERTINFO`. The layer has
-  the certificate, its names, its serial number, its dates, its key's type, its alternative
-  names, its extensions, its signature, its SubjectPublicKeyInfo and its PEM text (below), and
-  the core has readers of its fields (decisions 259 and 276).
+- **The scheme of the peer's signature.** `SSL_get_peer_signature_type_nid`, which curl
+  prints beside the group of a connection. The core reports the scheme of the peer's
+  CertificateVerify (decision 282).
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -305,7 +309,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 166 | 77 |
+| curl 8.23.0, the TLS backend | 243 | 176 | 67 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
@@ -900,6 +904,8 @@ against each other:
 - `SSL_get_privatekey` gives the key of the connection's identity. The identity owns it, so the
   program does not free it. It gives NULL where `SSL_get_certificate` gives NULL (above).
 - `X509_get_pubkey` gives a certificate's key, which the program frees with `EVP_PKEY_free`.
+  `X509_get0_pubkey` gives the same key, which the program does not free ("A key's names and
+  numbers" below).
 - `EVP_PKEY_get_id`, and its name `EVP_PKEY_id`, give the type: `EVP_PKEY_RSA`, `EVP_PKEY_EC`
   for an ECDSA key of any curve, `EVP_PKEY_ED25519`, or `EVP_PKEY_KEYMGMT`, -1, for an
   ML-DSA-87 key. OpenSSL 3.6.5 and 4.0.3 give -1 too.
@@ -911,9 +917,10 @@ against each other:
   flags are 0, where OpenSSL's are `RSA_FLAG_FIPS_METHOD`, so curl checks the key under both.
   `RSA_free` frees the `RSA`.
 
-These keys hold their type alone (decision 280). The layer keeps no number of a key, and a
-program reads none. So `SSL_CTX_use_PrivateKey` refuses them with `ERR_R_UNSUPPORTED`. OpenSSL
-takes a public key that matches the certificate, and then fails at the first signature.
+These keys hold no private number (decisions 280 and 285). A certificate's key is a part of
+its certificate, and the key of `SSL_get_privatekey` holds its type alone. So
+`SSL_CTX_use_PrivateKey` refuses them with `ERR_R_UNSUPPORTED`. OpenSSL takes a public key that
+matches the certificate, and then fails at the first signature.
 
 - **A key that chapulin's check refuses.** `X509_get_pubkey` gives a key that
   `ch_x509_public_key_check` takes (decision 266): RSA, ECDSA on P-256, P-384 or P-521,
@@ -926,6 +933,67 @@ takes a public key that matches the certificate, and then fails at the first sig
 
 The checks: `test/openssl_api_key_type_tests.h` reads the type of each kind of key, compares
 the parameters of keys across types and curves, and reads the key of each kind of identity.
+
+## A key's names and numbers
+
+curl prints the key of each certificate of a chain: the name of its type, its curve, its
+length and its strength in bits, and for `CURLOPT_CERTINFO` an RSA key's modulus and exponent.
+It asks the key of the peer's certificate for the digest of a channel binding. The layer has
+those calls (decision 285).
+
+- **One key for each certificate.** `X509_get0_pubkey` gives the certificate's key, the same
+  one at each call, and the program does not free it. `X509_get_pubkey` gives that key with
+  a reference to the certificate, which `EVP_PKEY_free` gives back. So the key stays after
+  the program's `X509_free`, as in OpenSSL. Neither call allocates.
+- **The names.** `EVP_PKEY_get0_type_name` gives `RSA`, `EC`, `ED25519` or `ML-DSA-87`.
+  `EVP_PKEY_is_a` answers 1 for each name OpenSSL has for the key's type, in any letter
+  case: the name above, the name of its identifier, such as `rsaEncryption`,
+  `id-ecPublicKey` or `id-ml-dsa-87`, and the identifier's arcs. It answers 0 for the name
+  of a curve or of a signature.
+- **The curve.** `EVP_PKEY_get_group_name` writes `prime256v1`, `secp384r1` or `secp521r1`
+  and its length, and returns 0 with nothing queued for a key with no curve. A room must
+  hold the name and its terminator, or the call writes nothing.
+- **The digest.** `EVP_PKEY_get_default_digest_name` returns 1 with `SHA256` for an RSA and
+  an ECDSA key, and 2 with `UNDEF` for an Ed25519 and an ML-DSA-87 key, whose signatures
+  take no digest. It cuts the name to the room, as OpenSSL does.
+- **The length and the strength.** `EVP_PKEY_get_bits` and `EVP_PKEY_get_security_bits`
+  give OpenSSL's two numbers for each key:
+
+  | Key | Bits | Bits of strength |
+  | --- | --- | --- |
+  | ECDSA P-256 | 256 | 128 |
+  | ECDSA P-384 | 384 | 192 |
+  | ECDSA P-521 | 521 | 256 |
+  | Ed25519 | 256 | 128 |
+  | ML-DSA-87 | 20,736 | 256 |
+  | RSA | The bits of its modulus | 80 for 1,024 bits, 112 for 2,048, 128 for 3,072, 152 for 4,096 |
+
+  An RSA key's strength comes from a table of the 34 lengths where OpenSSL 3.6.5 and 4.0.3
+  give 8 bits more, up to 272 bits for 16,384 bits. A longer key reads as 272 bits, where
+  OpenSSL gives 280 from 17,321 bits.
+- **An RSA key's numbers.** `EVP_PKEY_get_bn_param` gives the modulus under `n` and the
+  exponent under `e`, each in a new `BIGNUM` or in the one the caller holds.
+  `openssl/core_names.h` holds the six names curl asks for. Any other name returns 0 with
+  nothing queued, and so does a key that is no RSA key. chapulin's readers give both
+  numbers (decision 276), and the layer reads no byte of the key.
+- **A BIGNUM.** `BN_num_bits` counts the bits of the number, and `BN_num_bytes` its bytes.
+  `BN_print` writes it in upper-case hexadecimal from the first digit that is not 0, with a
+  `-` before a number below 0, in one write. `BN_clear_free` wipes and frees it.
+- **A private key.** The layer keeps a private key's text for chapulin and reads no byte of
+  it. An ECDSA and an ML-DSA-87 private key answer by their type, as a certificate's key
+  does. An RSA private key gives its names, and its three calls of numbers return 0 with
+  `ERR_R_UNSUPPORTED`, where OpenSSL gives the numbers. The same holds for the RSA key that
+  `SSL_get_privatekey` gives, and the key of `SSL_get_certificate` gives the numbers.
+- **No key.** `EVP_PKEY_get_bits` and `EVP_PKEY_get_security_bits` of NULL return 0 with
+  `EVP_R_UNKNOWN_BITS` and `EVP_R_UNKNOWN_SECURITY_BITS`, and `EVP_PKEY_get_group_name` and
+  `EVP_PKEY_get_bn_param` with `EVP_R_INVALID_KEY`, as in OpenSSL.
+
+The checks: `test/openssl_api_key_info_tests.h` reads each answer for eight certificates'
+keys, each name of each type, each room, and a key after its certificate is freed.
+`test/openssl_api_key_numbers_tests.h` writes RSA certificates in memory and reads the
+strength at each of the 34 lengths and at the length before it, and each number in
+hexadecimal. `test/openssl-api.sh` holds three keys' length, curve, modulus and exponent to
+the `openssl` binary.
 
 ## A certificate's alternative names
 

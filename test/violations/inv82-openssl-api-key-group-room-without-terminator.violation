@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_group_name takes a room of the name's length and writes the
+  terminator after it.
+
+--- old
+        if (name_sz <= len) {
+--- new
+        if (name_sz < len) {

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_bn_param writes a new BIGNUM over the caller's pointer, so the
+  caller's BIGNUM is never freed.
+
+--- old
+    BIGNUM *number = *bn != NULL ? *bn : OPENSSL_zalloc(sizeof *number);
+--- new
+    BIGNUM *number = OPENSSL_zalloc(sizeof *number);

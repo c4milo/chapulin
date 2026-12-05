@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_is_a answers 1 to the first characters of a name, so an empty name
+  and "R" name an RSA key. OpenSSL compares whole names.
+
+--- old
+        if (strcasecmp(name, names->type_names[i]) == 0) {
+--- new
+        if (strncasecmp(name, names->type_names[i], strlen(name)) == 0) {

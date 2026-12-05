@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_info.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_is_a knows the first name of a type alone, so curl's question with
+  "id-ml-dsa-87", OBJ_nid2sn's text, gets 0 for an ML-DSA-87 key.
+
+--- old
+    for (size_t i = 0; i < TYPE_NAMES_MAX && names->type_names[i] != NULL; i++) {
+--- new
+    for (size_t i = 0; i < 1; i++) {

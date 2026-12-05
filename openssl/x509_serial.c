@@ -15,17 +15,12 @@
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 
+#include "bignum.h"
 #include "error_queue.h"
 
 // The decimal digits one byte of a number adds, at most: 8 bits are
 // under 2.41 digits.
 #define DIGITS_PER_BYTE 3
-
-struct bignum_st {
-    int negative;   // 1 for a number below zero
-    size_t len;     // 1 or more
-    uint8_t *bytes; // the absolute value, most significant byte first
-};
 
 int x509_serial_read(X509 *x) {
     const ch_x509_range *content = &x->fields.serial;
@@ -73,7 +68,9 @@ BIGNUM *ASN1_INTEGER_to_BN(const ASN1_INTEGER *ai, BIGNUM *bn) {
     OPENSSL_free(number->bytes);
     number->bytes = bytes;
     number->len = (size_t)ai->length;
-    number->negative = (ai->type & V_ASN1_NEG) != 0;
+    // 0 has no sign, as in OpenSSL's BIGNUM.
+    number->negative =
+        (ai->type & V_ASN1_NEG) != 0 && bignum_value_bits(bytes, (size_t)ai->length) != 0;
     return number;
 }
 

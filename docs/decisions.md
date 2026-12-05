@@ -23508,3 +23508,64 @@ does nothing more.
       gain.
     - **A guess of the type from the first byte of the parameters.** The layer parses no
       byte of a certificate (entry 256).
+
+285. **A certificate's key is a part of its certificate, and gives its names and numbers.**
+     curl prints each certificate's key with `X509_get0_pubkey`, `EVP_PKEY_get_bits`,
+     `EVP_PKEY_get_security_bits`, `EVP_PKEY_get_group_name`, `EVP_PKEY_get0_type_name` and
+     `EVP_PKEY_get_bn_param`, and asks `EVP_PKEY_is_a` and
+     `EVP_PKEY_get_default_digest_name` for the digest of a channel binding
+     (https://github.com/c4milo/chapulin/issues/225). A key of entry 280 held its type
+     alone. This entry amends entry 280, which rejected a key that holds its
+     SubjectPublicKeyInfo while no call read it.
+
+    - **No new call of the core.** `ch_x509_rsa_public_key_read` gives an RSA key's modulus
+      and exponent (entry 276), and `ch_x509_integer_read` each one's absolute value. Each
+      other answer follows from the key's kind.
+    - **One key for each certificate.** `X509_get0_pubkey` gives a key that the program does
+      not free, so the key lives in the certificate's `X509`. The read of the certificate
+      names its kind, so threads that share an `X509` need no lock. `X509_get_pubkey` gives
+      the same key and takes one reference to the certificate, which `EVP_PKEY_free` gives
+      back. So a key outlives the program's `X509_free`, as in OpenSSL, and it allocates
+      nothing.
+    - **The numbers come from the certificate at each call.** The key holds no copy of its
+      modulus. `EVP_PKEY_get_bits`, `EVP_PKEY_get_security_bits` and `EVP_PKEY_get_bn_param`
+      ask the core's readers again, which is one allocation and no arithmetic.
+    - **An RSA key's strength is OpenSSL's table.** OpenSSL computes the strength of a
+      modulus with a formula of logarithms in fixed point. A probe of each length from 0 to
+      700,000 bits, on 3.6.5 and 4.0.3, printed the 34 lengths up to 16,384 bits where the
+      strength grows by 8 bits. The layer holds those lengths and computes nothing. A
+      modulus of more than 16,384 bits, which OpenSSL verifies no signature under, reads as
+      272 bits, where OpenSSL gives 280 from 17,321 bits.
+    - **An RSA private key has no numbers.** The layer keeps the text of a private key for
+      chapulin and reads no byte of it (entry 277). `EVP_PKEY_get_bits`,
+      `EVP_PKEY_get_security_bits` and `EVP_PKEY_get_bn_param` return 0 with
+      `ERR_R_UNSUPPORTED` for one, and for the RSA key that `SSL_get_privatekey` gives. The
+      certificate of that identity gives the numbers.
+    - **The numbers under two names.** `EVP_PKEY_get_bn_param` gives an RSA key's `n` and
+      `e`. OpenSSL also gives a curve's `p` and a point's `qx` and `qy`, which no program of
+      the targets reads. curl asks a DSA and a DH key for `p`, `q`, `g` and `pub`, and
+      chapulin's key check takes neither key.
+    - **A curve's name in a room.** `EVP_PKEY_get_group_name` writes the name and its
+      terminator, or nothing. OpenSSL writes the name with no terminator into a room of its
+      length, and reads a room of 0 as one of that length, and returns 0 for both.
+    - **A BIGNUM's text.** `BN_print` writes upper-case hexadecimal from the first digit
+      that is not 0, in one write. `ASN1_INTEGER_to_BN` gives 0 no sign, as OpenSSL's
+      `BIGNUM` has none.
+    - **The checks.** `test/openssl_api_key_info_tests.h` reads the names, the length and
+      the strength of eight certificates' keys, each name of each type, and each room.
+      `test/openssl_api_key_numbers_tests.h` writes RSA certificates in memory, and reads
+      the strength at each of the 34 lengths and at the length before it.
+      `test/openssl-api.sh` holds three keys' length, curve, modulus and exponent to the
+      `openssl` binary. INV-82 holds the checks with 34 more mutants.
+
+    Rejected:
+
+    - **A key that copies its SubjectPublicKeyInfo.** The copy needs an allocation for each
+      certificate that is read, and `X509_get0_pubkey` gives a key that no call frees.
+    - **OpenSSL's formula in the layer.** It is 64-bit fixed-point arithmetic with a cube
+      root and two logarithms. A table of 35 numbers states the same answers, and a test
+      reads each of them.
+    - **A core call that gives a key's strength.** The strength is OpenSSL's statement, and
+      chapulin's walk judges a key by its own rules (entry 266).
+    - **The numbers of an RSA private key.** The layer would parse a private key's bytes,
+      which chapulin's key calls alone read (entry 277).

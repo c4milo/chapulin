@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: X509_get0_pubkey gives a key of no kind for a certificate whose key chapulin's
+  check refuses, where OpenSSL gives none.
+
+--- old
+    if (x->key.kind == EVP_PKEY_KIND_NONE) {
+--- new
+    if (0) {

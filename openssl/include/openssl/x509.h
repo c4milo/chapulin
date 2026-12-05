@@ -105,15 +105,22 @@ ASN1_INTEGER *X509_get_serialNumber(X509 *x);
 const ASN1_TIME *X509_get0_notBefore(const X509 *x);
 const ASN1_TIME *X509_get0_notAfter(const X509 *x);
 
-// The certificate's public key as an EVP_PKEY (openssl/evp.h), which the
-// caller frees with EVP_PKEY_free. chapulin's key check holds the key to
-// its algorithm first (x509_fields.h). The layer takes an RSA key, an
+// The certificate's public key as an EVP_PKEY (openssl/evp.h). The key
+// is a part of its certificate, and both calls give the same one, as
+// OpenSSL's do.
+//  - X509_get0_pubkey gives a key that lives as long as the certificate,
+//    and the caller frees nothing.
+//  - X509_get_pubkey also takes one reference to the certificate, which
+//    the caller gives back with EVP_PKEY_free. So the key outlives the
+//    caller's own X509_free.
+// chapulin's key check holds the key to its algorithm when the
+// certificate is read (x509_fields.h). The layer takes an RSA key, an
 // ECDSA key on P-256, P-384 or P-521, an Ed25519 key and an ML-DSA-87
-// key. Returns NULL for a NULL x. Returns NULL with an error queued for a
-// key that the check refuses, which OpenSSL takes where it decodes the
-// key, such as a DSA or a secp256k1 key, and when an allocation fails.
-// The EVP_PKEY holds the key's type alone, so no private key call takes
-// it.
+// key. Each call returns NULL for a NULL x. Each returns NULL with an
+// error queued for a key that the check refuses, which OpenSSL takes
+// where it decodes the key, such as a DSA or a secp256k1 key. No private
+// key call takes the EVP_PKEY.
+EVP_PKEY *X509_get0_pubkey(const X509 *x);
 EVP_PKEY *X509_get_pubkey(CH_OPENSSL_API_CONST X509 *x);
 
 // The certificate's version, less 1: one of the three values below.

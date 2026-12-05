@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/evp_pkey_numbers.c
+catches: test/openssl-api-check.sh
+reason: The length of an RSA private key, which the layer keeps no number of, is 0
+  with no error queued, so a program reads a key of no bits and no reason.
+
+--- old
+        ERRQ_PUT(ERR_LIB_EVP, ERR_R_UNSUPPORTED,
+                 "the layer keeps no number of an RSA key that is not a certificate's");
+        return 0;
+--- new
+        return 0;
