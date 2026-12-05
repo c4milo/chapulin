@@ -2,8 +2,9 @@ invariant: INV-82
 file: openssl/ssl_config.c
 catches: test/openssl-api-check.sh
 reason: A server with SSL_VERIFY_PEER asks its client for a certificate only
-  when the program also gave a list of CA names. A program that set the
-  mode alone then runs a server that verifies no client.
+  while its context holds a list of CA names. A new context holds a list
+  of no name, so the fault shows after SSL_CTX_set_client_CA_list took
+  NULL: that server verifies no client.
 
 --- old
     if (server_asks(s)) {

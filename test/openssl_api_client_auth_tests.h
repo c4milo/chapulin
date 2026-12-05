@@ -66,7 +66,8 @@ static void expect_no_client_certificate(test_pair *pair, int required) {
 }
 
 // A server with SSL_VERIFY_PEER asks, under each of the modes that hold
-// the bit. SSL_VERIFY_CLIENT_ONCE changes nothing.
+// the bit. SSL_VERIFY_CLIENT_ONCE changes nothing, and neither does a
+// context with no list of CA names.
 static void test_server_asks(int mode) {
     int required = (mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
     test_pair pair = {0};
@@ -80,6 +81,18 @@ static void test_server_asks(int mode) {
     pair.client_ctx = new_client_ctx("root.pem");
     pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
     CHECK(SSL_CTX_load_verify_locations(pair.server_ctx, fixture("client_root.pem"), NULL) == 1);
+    SSL_CTX_set_verify(pair.server_ctx, mode, reading_callback);
+    join_pair(&pair, 0);
+    expect_no_client_certificate(&pair, required);
+    free_pair(&pair);
+    // A context that holds no list of CA names asks too. The list names
+    // CAs to a client, and the mode alone decides the request.
+    memset(&seen, 0, sizeof seen);
+    pair.client_ctx = new_client_ctx("root.pem");
+    pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
+    CHECK(SSL_CTX_load_verify_locations(pair.server_ctx, fixture("client_root.pem"), NULL) == 1);
+    SSL_CTX_set_client_CA_list(pair.server_ctx, NULL);
+    CHECK(SSL_CTX_get_client_CA_list(pair.server_ctx) == NULL);
     SSL_CTX_set_verify(pair.server_ctx, mode, reading_callback);
     join_pair(&pair, 0);
     expect_no_client_certificate(&pair, required);
