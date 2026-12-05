@@ -1116,8 +1116,12 @@ launch fast:3 full p256_sign 100 "ct_wipe.0:289" --object-bits 10 src/buf.c proo
 # 6.11.0, kissat, /usr/bin/time -l): 284 properties, 1.4 s, and 27 MB of
 # cbmc. With each call that answers 1 required to have found the scalar
 # below n and not zero, measured on 2026-10-31 the same way on the M1 Pro
-# at a load average near 37: 286 properties, 5 s, 28 MB.
-launch fast full p256_ecdh 100 "" src/ct.c proof/ct_wipe_stub.c
+# at a load average near 37: 286 properties, 5 s, 28 MB. Each entry
+# wipes P256_ECDH_BELOW_LEN bytes, 1,536, below its own frame after its
+# body (docs/decisions.md 286), and the harness's ct_wipe is
+# proof/ct_wipe_stub.c's loop. Measured with PROVE_ONLY=p256_ecdh
+# PROVE_NO_CACHE=1 on 2026-12-04 the same way: 286 properties, 2 s, 48 MB.
+launch fast full p256_ecdh 100 "ct_wipe.0:1537" src/ct.c proof/ct_wipe_stub.c
 # webpki_spki: webpki_read_spki over any bytes up to CH_WEBPKI_CERT_MAX,
 # with the real DER primitives, rbuf and ct_memeq, at the webpki
 # CH_RSA_MODULUS_MAX of 512. x509_der.c is its own translation unit on

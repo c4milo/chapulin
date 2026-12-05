@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/p256_ecdh.h
+catches: test/lint-stack-webpki.sh
+reason: the wipe below p256_ecdh_keygen_cpu and p256_ecdh_cpu covers 768
+  bytes, less than the frames of the 32-bit field's point arithmetic.
+  lint-stack holds every frame of p256_point.c, p256_field.c and
+  p256_scalar.c under the length less 512 bytes, so the build fails on any
+  machine.
+
+--- old
+#define P256_ECDH_BELOW_LEN 1536
+--- new
+#define P256_ECDH_BELOW_LEN 768

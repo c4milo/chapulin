@@ -177,6 +177,24 @@ STACK_BUDGET_AEAD_AVX512 := $(shell expr $(AEAD_AVX512_BELOW_LEN) - 512)
 # it again for each instruction set level beyond the baseline.
 SHA256_BELOW_LEN := $(shell sed -n 's/^.define SHA256_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/sha256.c)
 STACK_BUDGET_SHA256 := $(shell expr $(SHA256_BELOW_LEN) + 512)
+# X25519 and P-256's key exchange get ceilings of their own the same way.
+# x25519 and x25519_base wipe X25519_BELOW_LEN bytes, 2,432, below the
+# 16-word field's ladder, or X25519_WIDE_BELOW_LEN bytes, 3,072, below the
+# wide field's ladder and its table's scan. p256_ecdh_keygen_cpu and
+# p256_ecdh_cpu wipe P256_ECDH_BELOW_LEN bytes, 1,536, below the 32-bit
+# field's point arithmetic (docs/decisions.md 286). Each length is read
+# from its header. The file of each wipe array is held under its array and
+# 512 bytes more. Each ladder lies in the file of its wipe, so a length cut
+# short there fails bin/x25519_wipe_test or bin/x25519_wipe_test_host.
+# p256_point.c, p256_field.c and p256_scalar.c are held 512 bytes under
+# P-256's length, so a length cut short fails here too.
+X25519_BELOW_LEN := $(shell sed -n 's/^.define X25519_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/x25519.h)
+X25519_WIDE_BELOW_LEN := $(shell sed -n 's/^.define X25519_WIDE_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/x25519_wide.h)
+P256_ECDH_BELOW_LEN := $(shell sed -n 's/^.define P256_ECDH_BELOW_LEN \([0-9][0-9]*\)$$/\1/p' src/p256_ecdh.h)
+STACK_BUDGET_X25519 := $(shell expr $(X25519_BELOW_LEN) + 512)
+STACK_BUDGET_X25519_WIDE := $(shell expr $(X25519_WIDE_BELOW_LEN) + 512)
+STACK_BUDGET_P256_ECDH := $(shell expr $(P256_ECDH_BELOW_LEN) + 512)
+STACK_BUDGET_P256_PATH := $(shell expr $(P256_ECDH_BELOW_LEN) - 512)
 # sha512.c gets a ceiling of its own the same way: in a device object
 # each of its five calls that hash wipes SHA512_BELOW_LEN bytes, 1,024, of
 # the stack below its body, and the array of that wipe is a frame of this
@@ -814,7 +832,7 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
 LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
-          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/poly1305_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c $(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)) test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
+          test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/poly1305_wipe_test.c test/x25519_wipe_test.c test/p256_ecdh_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c $(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)) test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
           test/mlkem_test.c test/mldsa_test.c test/handshake_strict_test.c test/handshake_sequence_test.c \
@@ -3755,6 +3773,37 @@ POLY1305_WIPE_SRCS := test/poly1305_wipe_test.c test/stack_residue.c src/ct.c sr
 bin/poly1305_wipe_test: $(POLY1305_WIPE_SRCS) src/poly1305.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(POLY1305_WIPE_SRCS)
+# The same for x25519.c: x25519 and x25519_base wipe the stack below
+# clamp_and_ladder (docs/decisions.md 286). The binary measures how deep the
+# 16-word field's ladder writes, and requires that inside X25519_BELOW_LEN.
+# A host object's copy under its own names compiles to the same code
+# (test/widemul-builds.sh). Built as a host object, it measures the wide
+# field's ladder and its table's scan against X25519_WIDE_BELOW_LEN. Each
+# lane that runs bin/residue_diff_test runs the device build, and check
+# runs the host build.
+X25519_WIPE_SRCS := test/x25519_wipe_test.c test/stack_residue.c src/ct.c src/ct_wipe.c
+bin/x25519_wipe_test: $(X25519_WIPE_SRCS) src/x25519.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(X25519_WIPE_SRCS)
+X25519_WIPE_HOST_FLAGS = $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I.
+bin/x25519_wipe_test_host: $(X25519_WIPE_SRCS) src/x25519.c src/x25519_wide.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(X25519_WIPE_HOST_FLAGS) -o $@ $(X25519_WIPE_SRCS)
+# The same for p256_ecdh.c: p256_ecdh_keygen_cpu and p256_ecdh_cpu wipe
+# the stack below their bodies (docs/decisions.md 286). The binary measures
+# how deep the bodies write on the 32-bit field, and requires that inside
+# P256_ECDH_BELOW_LEN, as a device object and as a host object builds it.
+# Each lane that runs bin/residue_diff_test runs the device build, and
+# check runs the host build.
+P256_ECDH_WIPE_SRCS := test/p256_ecdh_wipe_test.c test/stack_residue.c src/p256_point.c src/p256_scalar.c \
+                       src/p256_field.c src/ct.c src/ct_wipe.c
+bin/p256_ecdh_wipe_test: $(P256_ECDH_WIPE_SRCS) src/p256_ecdh.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(P256_ECDH_WIPE_SRCS)
+bin/p256_ecdh_wipe_test_host: $(P256_ECDH_WIPE_SRCS) $(P256_WIDE_SRCS) src/p256_ecdh.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(P256_ECDH_WIPE_SRCS) \
+	  $(P256_WIDE_SRCS)
 # The same test as a host object builds it. test/rosetta-check.sh builds
 # it for x86-64 on an Apple silicon Mac. test/aes-runtime-qemu.sh's
 # sha3-stack part builds it with the frame pointer. Both read the lists
@@ -3781,6 +3830,10 @@ print-sha3-host-lists:
 print-march-lists:
 	@echo 'chacha20_wipe_test|$(CFLAGS)|$(CHACHA20_WIPE_SRCS)'
 	@echo 'poly1305_wipe_test|$(CFLAGS)|$(POLY1305_WIPE_SRCS)'
+	@echo 'x25519_wipe_test|$(CFLAGS)|$(X25519_WIPE_SRCS)'
+	@echo 'p256_ecdh_wipe_test|$(CFLAGS)|$(P256_ECDH_WIPE_SRCS)'
+	@echo 'x25519_wipe_test_host|$(HOST_CFLAGS) -DCH_CPU_RUNTIME|$(X25519_WIPE_SRCS)'
+	@echo 'p256_ecdh_wipe_test_host|$(HOST_CFLAGS) -DCH_CPU_RUNTIME|$(P256_ECDH_WIPE_SRCS) $(P256_WIDE_SRCS)'
 	@echo 'sha256_wipe_test|$(CFLAGS)|$(SHA256_WIPE_SRCS)'
 	@echo 'sha3_equiv_test|$(CFLAGS)|$(SHA3_EQUIV_SRCS)'
 	@echo 'residue_diff_test|$(CFLAGS) $(RESIDUE_DIFF_DEF) -Itest|$(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)'
@@ -5785,7 +5838,7 @@ bin/webpki_auth_host: test/webpki_auth_test.c $(WEBPKI_TEST_SRCS) $(WIDEMUL_COUN
 HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_loop_host bin/quic_loop_host \
                                  bin/webpki_session_host bin/webpki_auth_host bin/pem_files_host \
                                  bin/pem_files_rsa_host bin/widemul_runtime_test \
-                                 bin/x25519_equiv_test \
+                                 bin/x25519_equiv_test bin/x25519_wipe_test_host bin/p256_ecdh_wipe_test_host \
                                  bin/x25519_adx_model_test bin/x25519_adx_equiv_test \
                                  bin/p256_equiv_test bin/p256_equiv_test_sum bin/p256_equiv_test_builtin \
                                  bin/p256_verify_equiv_test bin/p384_equiv_test bin/p384_test_host \
@@ -6020,7 +6073,8 @@ CHECK_BUILDS := bin/tlsclient bin/tlsclient_ecdsa bin/tlsclient_ca bin/tlsclient
 # The binaries check runs. The host object's are named only where the
 # host test passed; check-skips says which were left out.
 CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_test sha3_test sha3_equiv_test \
-                  chacha20_wipe_test poly1305_wipe_test hmac_wipe_test sha256_wipe_test residue_diff_test \
+                  chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test hmac_wipe_test \
+                  sha256_wipe_test residue_diff_test \
                   sha512_test \
                   hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test p256_sign_fault_test \
                   rsa_pkcs1_test \
@@ -7884,6 +7938,8 @@ san-check:
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/sha3_equiv_test $(SHA3_EQUIV_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/chacha20_wipe_test $(CHACHA20_WIPE_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/poly1305_wipe_test $(POLY1305_WIPE_SRCS)
+	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x25519_wipe_test $(X25519_WIPE_SRCS)
+	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/p256_ecdh_wipe_test $(P256_ECDH_WIPE_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/sha256_wipe_test $(SHA256_WIPE_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/sha512_test test/sha512_test.c $(SHA512_TEST_SRCS)
 	$(CC) $(SAN_CFLAGS) -DCH_HASH_SHA384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/hkdf384_test test/hkdf384_test.c $(HKDF384_SRCS)
@@ -7919,7 +7975,7 @@ san-check:
 	$(CC) $(SAN_CFLAGS) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/x509strict_ecdsa $(X509STRICT_ECDSA_SRCS)
 	$(CC) $(SAN_CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/san/handshake_sequence_test test/handshake_sequence_test.c \
 	  $(HANDSHAKE_SEQUENCE_SRCS)
-	@set -e; for b in unit rsa_test rsa_sign_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test sha256_wipe_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test webpki_chain_test webpki_session_test webpki_auth_test webpki_encrypted_exts_test handshake_client_auth_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
+	@set -e; for b in unit rsa_test rsa_sign_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test webpki_chain_test webpki_session_test webpki_auth_test webpki_encrypted_exts_test handshake_client_auth_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
 	  echo "== $$b (SAN -O$(O))"; ENUM_DEPTH=4 ./bin/san/$$b; done
 	@$(call wycheproof_fetch,san wycheproof); \
 	python3 test/gen_wycheproof.py $(WYCHEPROOF_DIR) bin/wycheproof_vectors.h bin/wycheproof_mlkem1024_vectors.h && \
@@ -8265,6 +8321,8 @@ cross-check:
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/sha3_equiv_test $(SHA3_EQUIV_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/chacha20_wipe_test $(CHACHA20_WIPE_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/poly1305_wipe_test $(POLY1305_WIPE_SRCS)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/x25519_wipe_test $(X25519_WIPE_SRCS)
+	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/p256_ecdh_wipe_test $(P256_ECDH_WIPE_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) -static -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/cross/sha256_wipe_test $(SHA256_WIPE_SRCS)
 	$(CROSS)gcc $(CFLAGS) $(CROSS_EXTRA) $(RESIDUE_DIFF_DEF) -static -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
 	  -o bin/cross/residue_diff_test $(RESIDUE_DIFF_SRCS) $(RESIDUE_DIFF_LIB)
@@ -8306,7 +8364,7 @@ cross-check:
 	  [ -n "$$CI" ] && { echo "wycheproof: clone failed and CI must not skip a gate"; exit 1; }; \
 	  echo "SKIP cross wycheproof: no checkout and no network"; \
 	fi
-	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test sha256_wipe_test residue_diff_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
+	@set -e; cd bin/cross; for b in unit rsa_test sha3_test sha3_equiv_test chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test sha256_wipe_test residue_diff_test sha512_test hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test rsa_pkcs1_test webpki_time_test webpki_name_test webpki_spki_test webpki_sigalg_test webpki_cert_test mlkem_test mlkem_test_1024 mlkem_test_two_ranks mlkem_test_two_ranks_1024 mldsa_test mldsa_signer_test handshake_strict_test x509strict_test x509strict_ecdsa; do \
 	  echo "== $$b ($(RUNNER))"; ENUM_DEPTH=3 $(RUNNER) ./$$b; done; \
 	if [ -x wycheproof_test ]; then echo "== wycheproof_test ($(RUNNER))"; $(RUNNER) ./wycheproof_test; fi; \
 	if [ -x wycheproof_mlkem1024_test ]; then echo "== wycheproof_mlkem1024_test ($(RUNNER))"; \
@@ -8507,6 +8565,10 @@ lint-stack-run:
 	  case "$$f" in src/aead_avx2.c) budget=$(STACK_BUDGET_AEAD_AVX2) ;; esac; \
 	  case "$$f" in src/aead_avx512.c) budget=$(STACK_BUDGET_AEAD_AVX512) ;; esac; \
 	  case "$$f" in src/sha256.c) budget=$(STACK_BUDGET_SHA256) ;; esac; \
+	  case "$$f" in src/x25519.c) budget=$(STACK_BUDGET_X25519) ;; esac; \
+	  case "$$f" in src/x25519_wide.c) budget=$(STACK_BUDGET_X25519_WIDE) ;; esac; \
+	  case "$$f" in src/p256_ecdh.c) budget=$(STACK_BUDGET_P256_ECDH) ;; esac; \
+	  case "$$f" in src/p256_point.c|src/p256_field.c|src/p256_scalar.c) budget=$(STACK_BUDGET_P256_PATH) ;; esac; \
 	  case "$$f" in src/sha512.c) budget=$(STACK_BUDGET_SHA512) ;; esac; \
 	  case "$$f" in src/sha512_compress.c) budget=$(STACK_BUDGET_SHA512_COMPRESS) ;; esac; \
 	  case "$$f" in src/sha512_avx2.c) budget=$(STACK_BUDGET_SHA512_AVX2); apart="$(call unit_cflags,src/sha512_avx2.c)" ;; esac; \
@@ -8527,7 +8589,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants
@@ -11716,6 +11778,14 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # toolchain adds to a function holding an array, here the 640 bytes of
 # the wipe. It reads the canary and no byte of the array.
 #
+# x25519.c's entries under the riscv32 gcc rose by one when x25519 and
+# x25519_base began to wipe the stack below clamp_and_ladder
+# (docs/decisions.md 286). rv32imac-gcc and rv32ic-gcc rose from 24 to 25
+# under the Bootlin gcc 14.3. The new branch is in wipe_frame: the test of
+# the stack-protector canary beside the 2,432 bytes of the wipe. It reads
+# the canary and no byte of the array. Every other spec held its count:
+# each entry calls the wipe after every ladder, so no entry tests a path.
+#
 # The entries of the two 64-bit specs -- a host object's vector kernels,
 # its RSA on 64-bit words and in vector registers, and the copies of the
 # files above that it compiles for itself (WIDE64_HOST_COPIES) -- are read
@@ -11752,12 +11822,12 @@ BRANCH_CEILING := \
   mips32r2-gcc-O2/src/mlkem_poly.c:39 mips32r2-gcc-O2/src/drbg.c:8 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
-  rv32imac-gcc/src/x25519.c:24 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
+  rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
   rv32imac-gcc/src/mlkem_poly.c:39 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
   rv32imac-gcc/src/aes.c:4 rv32imac-gcc/src/quic_aes_soft.c:12 rv32imac-gcc/src/aes_extern.c:0 \
   rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:33 rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
   rv32ic-gcc/src/sha256.c:16 rv32ic-gcc/src/sha3.c:25 rv32ic-gcc/src/hkdf.c:23 rv32ic-gcc/src/chacha20.c:11 \
-  rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:24 \
+  rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:25 \
   rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:39 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \

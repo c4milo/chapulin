@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/p256_ecdh.h
+catches: p256_ecdh_wipe_test
+reason: the wipe below p256_ecdh_keygen_cpu and p256_ecdh_cpu covers 768
+  bytes, less than the frames of the 32-bit field's point arithmetic, so
+  the deepest of them keep coordinates. bin/p256_ecdh_wipe_test measures
+  how deep the two bodies write below their caller, and requires that
+  inside the length.
+
+--- old
+#define P256_ECDH_BELOW_LEN 1536
+--- new
+#define P256_ECDH_BELOW_LEN 768

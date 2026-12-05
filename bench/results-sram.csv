@@ -14,10 +14,10 @@ receive_buffer_webpki,12338
 static_working_set_webpki_arm64,15410
 static_working_set_webpki_rv32,15290
 stack_connect_rsa,5008
-stack_connect_ecdsa,3120
-stack_connect_psk,2784
+stack_connect_ecdsa,3248
+stack_connect_psk,3248
 stack_connect_ca_rsa,5472
-stack_connect_ca_ecdsa,3264
+stack_connect_ca_ecdsa,3360
 stack_connect_webpki,14288
 stack_connect_webpki_without_mlkem,9792
 stack_connect_webpki_device_without_mlkem,7344
@@ -38,8 +38,8 @@ stack_accept_server_device_without_srv_kex_share,6208
 stack_pubkey_from_pem_ca_rsa,640
 stack_pubkey_from_pem_ca_ecdsa,640
 stack_chain_from_pem,592
-stack_p256_key_from_pem,3776
-stack_p256_key_from_pem_device,1392
+stack_p256_key_from_pem,3808
+stack_p256_key_from_pem_device,2080
 stack_rsa_key_from_pem,20720
 stack_rsa_key_from_pem_device,7600
 stack_anchors_from_pem,560

@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/x25519.c
+catches: residue_diff_test
+reason: x25519_base returns without the wipe of the stack below it, so the
+  dead frames of the 16-word field's ladder on the point 9 keep words of
+  its field elements. Every public key is still right.
+  bin/residue_diff_test runs the call twice with two scalars and finds the
+  bytes of dead stack that differ.
+
+--- old
+    clamp_and_ladder(out, scalar, nine);
+#endif
+    wipe_frame_call();
+--- new
+    clamp_and_ladder(out, scalar, nine);
+#endif

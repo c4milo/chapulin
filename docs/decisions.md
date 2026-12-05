@@ -23659,3 +23659,151 @@ does nothing more.
     - No wipe in a device object, as before. Under gcc 15.2 for x86-64 a device object's
       `poly1305_update` left 25 bytes that depend on the key, and `rec_seal` 30.
     - Decision 269's marks kept. The marks said the key stays in dead stack after each record.
+
+286. **X25519's entries and P-256's key exchange wipe the stack below their own frame.**
+    Decision 269's check marked what X25519's two fields and P-256's 32-bit field left. Their
+    field calls keep words of the field elements in spill slots that their compiler picks, which
+    no `ct_wipe` can name. Take gcc 15.2 for x86-64. There a device object's `x25519` left 211
+    bytes that depend on the scalar, and `x25519_base` 207. `p256_ecdh_keygen_cpu` left 449 and
+    `p256_ecdh_cpu` 507. On the wide field a host object's `x25519` left 514, and `x25519_base`
+    346 after its table's scan. Camilo asked on 2026-12-04 to fix these marks after Poly1305's
+    (decision 285).
+
+    - **What changed.**
+      - `x25519` and `x25519_base` call `clamp_and_ladder`, which is never inlined. Then they
+        wipe the stack below their own frame once, in `chacha20_block`'s form (decision 229).
+        Both objects wipe `X25519_BELOW_LEN` bytes, 2,432, after the 16-word field's ladder. A
+        host object's wide copy wipes `X25519_WIDE_BELOW_LEN`, 3,072, after the wide field's
+        ladder and its table's scan. `x25519_adx.c`'s copy wipes nothing.
+      - `p256_ecdh_keygen_cpu` and `p256_ecdh_cpu` call `keygen_body` and `ecdh_body`, which are
+        never inlined. Then they wipe `P256_ECDH_BELOW_LEN` bytes, 1,536, below their own frame,
+        in both objects. A host object wipes after the wide files too, which wipe below their own
+        calls (decision 94).
+      - lint-stack holds the frames of `x25519.c` under 2,944 bytes, of `x25519_wide.c` under
+        3,584 and of `p256_ecdh.c` under 2,048: each wipe's array and 512 bytes. It holds each
+        frame of `p256_point.c`, `p256_field.c` and `p256_scalar.c` under 1,024, P-256's length
+        less 512.
+      - `bin/x25519_wipe_test` paints the stack, calls the 16-word field's ladder with no wipe
+        after it, and requires the deepest byte it wrote inside the length.
+        `bin/x25519_wipe_test_host` measures the wide field's ladder and scan the same way.
+        `bin/p256_ecdh_wipe_test` and `bin/p256_ecdh_wipe_test_host` measure both bodies on the
+        32-bit field. Each lane that runs `bin/residue_diff_test` runs the device builds: check,
+        suite-check, cross-check, m3-check and san-check. check-march builds all four for each
+        level.
+      - The three marks are gone from `test/residue_diff_rows_kex.c`. No row of `x25519`,
+        `x25519_base`, `p256_ecdh_keygen` or `p256_ecdh` finds a byte of dead stack that depends
+        on the secret. That holds under each `ch_cfg.cpu` value, under Apple clang for arm64,
+        under gcc 15.2 for x86-64 and arm64, and on the Cortex-M3.
+      - The `p256_ecdh` harness unwinds the wipe's loop whole, in 2 s.
+    - **Depth.** The most bytes each body writes below its caller, with the flags `make check`
+      builds the tests with. x86-64 ran under QEMU 10.2 with `-cpu max`, for `x86-64` to
+      `x86-64-v3`. arm64 ran natively for `armv8-a`, and under QEMU with `-cpu max` for
+      `armv9-a`. A cell holds the range over those levels. The test binaries call each body
+      once before the paint. A dynamic executable binds clang's `memcpy` on its first call, and
+      the resolver's frame lies below the body's.
+
+      The 16-word field's ladder, on a peer's point and on the point 9, on both multiplies:
+
+      | Compiler | `-O2` | `-Os` | `-O3` |
+      | --- | --- | --- | --- |
+      | gcc 15.2 and 16.0, x86-64 | 1,608 to 1,800 | 1,568 to 1,704 | 1,880 to 2,344 |
+      | clang 21.1, x86-64 | 1,744 to 1,792 | 1,560 to 1,616 | 1,904 to 2,112 |
+      | Apple clang 21.0, x86-64 under Rosetta | 1,760 | 1,552 to 1,584 | 2,008 to 2,080 |
+      | gcc 15.2 and 16.0, arm64 | 1,624 to 1,688 | 1,576 to 1,656 | 1,896 to 2,120 |
+      | clang 21.1, arm64 | 2,032 to 2,080 | 1,592 to 1,704 | 2,048 to 2,216 |
+      | Apple clang 21.0, arm64 | 1,928 to 1,976 | 1,576 | 1,992 |
+      | Arm GNU 15.3, Cortex-M3 | 1,552 to 1,580 | 1,540 to 1,576 | 2,036 to 2,056 |
+      | gcc 12.4, mips32r2 | 1,640 | 1,612 to 1,632 | 2,248 to 2,384 |
+      | Bootlin gcc 14.3, riscv32 | 1,584 to 1,596 | 1,548 to 1,600 | 1,996 to 2,128 |
+
+      2,432 covers the deepest, 2,384, by 48 bytes. The mips gcc writes that depth at `-O3` on
+      the native multiply. At `-O2`, the level of the cross-check lane, it writes 1,640. The
+      length is as small as the measured depth allows, and `bin/x25519_wipe_test` fails in the
+      lane whose compiler writes deeper.
+
+      The wide field's ladder and its table's scan, in a host object:
+
+      | Compiler | `-O2` | `-Os` | `-O3` |
+      | --- | --- | --- | --- |
+      | gcc 15.2 and 16.0, x86-64 | 2,112 to 2,672 | 2,000 to 2,328 | 2,288 to 2,768 |
+      | clang 21.1, x86-64 | 2,200 to 2,212 | 2,200 to 2,248 | 2,200 to 2,212 |
+      | Apple clang 21.0, x86-64 under Rosetta | 2,272 | 2,280 | 2,288 |
+      | gcc 15.2 and 16.0, arm64 | 1,840 to 1,928 | 1,720 to 1,824 | 1,912 to 2,008 |
+      | clang 21.1, arm64 | 2,596 | 2,372 | 2,596 |
+      | Apple clang 21.0, arm64 | 1,880 | 1,816 | 1,880 |
+
+      3,072 covers the deepest, 2,768, by 304 bytes.
+
+      Both bodies on P-256's 32-bit field, in both objects:
+
+      | Compiler | `-O2` | `-Os` | `-O3` |
+      | --- | --- | --- | --- |
+      | gcc 15.2 and 16.0, x86-64 | 1,144 to 1,344 | 1,168 to 1,280 | 1,200 to 1,368 |
+      | clang 21.1, x86-64 | 1,056 to 1,120 | 1,104 to 1,120 | 1,120 to 1,136 |
+      | Apple clang 21.0, x86-64 under Rosetta | 1,080 to 1,096 | 1,136 to 1,152 | 1,136 to 1,152 |
+      | gcc 15.2 and 16.0, arm64 | 1,064 to 1,192 | 1,088 to 1,184 | 1,192 to 1,320 |
+      | clang 21.1, arm64 | 976 | 1,008 | 1,080 |
+      | Apple clang 21.0, arm64 | 1,000 | 1,024 | 1,056 |
+      | Arm GNU 15.3, Cortex-M3 | 988 | 1,004 | 1,072 |
+      | gcc 12.4, mips32r2 | 1,116 to 1,132 | 1,132 to 1,140 | 1,116 to 1,124 |
+      | Bootlin gcc 14.3, riscv32 | 1,032 to 1,048 | 1,056 to 1,104 | 980 to 1,036 |
+
+      1,536 covers the deepest, 1,368, by 168 bytes. A host object's 32-bit path wrote at most 32
+      bytes deeper than a device object's, so one length serves both.
+
+      QEMU runs no AVX-512 instruction. Under gcc 15.2 for `x86-64-v4`, `-fstack-usage` gives the
+      16-word ladder's frame 64 bytes more than for `x86-64-v3`, and `mul`'s 32 more. It gives
+      P-256's product and sums 64 bytes more, and `keygen_body` 32 more. The wide field's frames
+      are smaller there. check-march runs the four tests at that level where the CPU has it. The
+      Cortex-M3 ran under Arm GNU Toolchain 15.3.Rel2, where the pin is 15.3.Rel1, which CI runs.
+      The mips rows ran under Ubuntu 24.04's gcc and qemu-mips. The riscv32 rows ran under the
+      pinned Bootlin gcc and qemu-riscv32. CI's jobs run both compilers.
+    - **Cost.** Ubuntu's gcc 15.2 for arm64, which the host gates count with, counted the tree
+      before and after under Valgrind. An `x25519` call rises by 545 instructions on the 16-word
+      field, and by 665 on the wide field, 0.2%. An `x25519_base` call rises by 549 or 669, 0.5%
+      at most. Each P-256 entry rises by 388 instructions, 0.3% at most. A handshake rises by
+      2,188 to 2,668 instructions, 0.1% or less. OWED: the x86-64 and device counts from CI's
+      run.
+    - **Stack.** Each wipe's array lies where the body's frames lay, so a call writes as deep as
+      the length and the wipe's own frame record. bench/sram.sh ran on Camilo's Mac before and
+      after this change, and five of its rows moved.
+      - `stack_connect_psk` rose from 2,736 to 3,248 bytes, `stack_connect_ecdsa` from 3,072 to
+        3,248 and `stack_connect_ca_ecdsa` from 3,248 to 3,360. Each now peaks in the wipe below
+        `x25519`. In the PSK build the wipe writes 512 bytes deeper than the ladder's `mul` did.
+      - `stack_p256_key_from_pem` rose from 3,776 to 3,808, by the frame of `keygen_body`.
+      - `stack_p256_key_from_pem_device` rose from 1,392 to 2,080. It now peaks in the wipe below
+        `p256_ecdh_keygen_cpu`.
+
+      No other row moved. The RSA verification, ML-KEM and the server's signers write deeper than
+      these wipes. bench/results-sram.csv held 2,784, 3,120 and 3,264 for the three `ch_connect`
+      rows, and a run on main's tree gave the lower figures above. That run differs from the file
+      in 40 more rows, which this change does not write. OWED: a commit of main's own run.
+    - **Mutations.**
+      - The wipe dropped after `x25519` and after `x25519_base`: `bin/residue_diff_test` fails on
+        every machine. CAUGHT, twice.
+      - A return before the wipe after the wide field's scan: `bin/residue_diff_host` fails on
+        every machine. CAUGHT.
+      - The wipe dropped after `p256_ecdh_keygen_cpu` and after `p256_ecdh_cpu`:
+        `bin/residue_diff_test` fails on every machine. CAUGHT, twice.
+      - `X25519_BELOW_LEN` at 1,024: `bin/x25519_wipe_test` fails. CAUGHT.
+        `X25519_WIDE_BELOW_LEN` at 1,024: `bin/x25519_wipe_test_host` fails. CAUGHT.
+      - `P256_ECDH_BELOW_LEN` at 768: `bin/p256_ecdh_wipe_test` fails, and lint-stack fails on
+        every machine. CAUGHT, twice.
+      - Each is a violation under `test/violations/`.
+    - **What the wipes cannot see.** A register: the ladders and the point arithmetic leave their
+      last values in registers. The check reads the stack one compiler left, so a drop that a
+      compiler's frames do not show passes there.
+
+    The alternatives refused:
+
+    - A wipe in each field call, before it returns. A call's own frame is live until it returns,
+      so its spill slots stay below any wipe it calls. Each product of a ladder would also pay a
+      wipe.
+    - A wipe after `x25519_adx.c`'s field. Decision 269's rows found no byte there under any
+      `ch_cfg.cpu` value, so each shared secret would pay a wipe for no frame that lies there.
+    - A host object's wipe after the 32-bit field alone. The branch would read the answer of
+      `widemul_p256.h` and save one wipe in a key exchange.
+    - One length for X25519's two fields, 3,072 bytes. Each device object's key exchange would
+      write 640 bytes more for no frame that lies there.
+    - Decision 269's marks kept. The marks said words of the scalar's multiples stay in dead stack
+      after each key exchange.

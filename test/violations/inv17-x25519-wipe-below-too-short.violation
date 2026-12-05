@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/x25519.h
+catches: x25519_wipe_test
+reason: the wipe below x25519 and x25519_base after the 16-word field's
+  ladder covers 1,024 bytes, less than the ladder's frames, so the deepest
+  of them keep words of its field elements. bin/x25519_wipe_test measures
+  how deep the ladder writes below its caller, and requires that inside
+  the length.
+
+--- old
+#define X25519_BELOW_LEN 2432
+--- new
+#define X25519_BELOW_LEN 1024

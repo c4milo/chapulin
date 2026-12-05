@@ -31,3 +31,21 @@ One more grew in December 2026:
   with `poly1305_final`, which then wipes 640 bytes of the stack below
   it, `wipe_frame_loop`'s array (docs/decisions.md 285). Before it, the
   deepest chain ran through `chacha20_block`'s wipe.
+
+Three more grew in December 2026, and `bench/stack.py` names one frame
+for all three:
+
+- `ch_connect` under PSK, 2,784 to 3,248 bytes.
+- `ch_connect` under `TRUST=raw-ecdsa`, 3,120 to 3,248 bytes.
+- `ch_connect` under `TRUST=ca-ecdsa`, 3,264 to 3,360 bytes.
+
+Each handshake's shared secret ends with `x25519`, which then wipes
+2,432 bytes of the stack below it, `wipe_frame`'s array
+(docs/decisions.md 286). Before it, the deepest chain of the PSK build
+ran through the ladder's `mul`. The deepest chain of the two ECDSA
+builds ran through the P-256 verification's `mont_mul`. The RSA builds
+did not move: their verification writes deeper than the wipe.
+
+A run on the tree before that change gave 2,736, 3,072 and 3,248 bytes
+for the three rows, as a run on main's tree did. Each was below the
+figure that bench/results-sram.csv held, by 48, 48 and 16 bytes.

@@ -222,14 +222,45 @@ static void ladder(uint8_t out[X25519_LEN], const uint8_t z[X25519_LEN],
 }
 #endif // CH_X25519_WIDE or CH_X25519_ADX
 
+// The wipe of the stack below the entries (docs/decisions.md 286). The
+// ladder wipes its own field elements, but its field calls keep words of
+// them in stack slots of their compiler's choosing, in the frames of mul,
+// carry, cswap and pack. So each entry calls clamp_and_ladder, which is
+// never inlined, and then wipes the stack below its own frame once, where
+// the ladder's frames lay, in chacha20.c's form. The frame of wipe_frame is
+// its array. ct_wipe is compiled apart from it and takes the array's
+// address, so the compiler keeps the array in memory. The entries call it
+// through a volatile pointer, so the compiler cannot compile the wipe into
+// the entry, where the array would lie above the frames it is there to
+// wipe. The 16-word field has one length in both objects, so a host
+// object's copy under its own names compiles to a device object's code, as
+// test/widemul-builds.sh requires. x25519_adx.c's field leaves no word of
+// a secret on the stack, and its copy wipes nothing.
+#ifdef CH_X25519_WIDE
+#define LADDER_BELOW_LEN X25519_WIDE_BELOW_LEN
+#elif !defined(CH_X25519_ADX)
+#define LADDER_BELOW_LEN X25519_BELOW_LEN
+#endif
+
+#ifdef LADDER_BELOW_LEN
+static void wipe_frame(void) {
+    uint8_t below[LADDER_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_call)(void) = wipe_frame;
+#endif
+
 // RFC 7748 section 5: clamp a copy of the scalar, then run the ladder of the
 // field this build compiled. The clamp is here rather than in either ladder,
 // so the two fields cannot clamp differently. In the wide field a null point
 // names the base point, whose multiple x25519_wide.c computes from its table
 // of multiples (docs/decisions.md 148); the 16-word field runs the ladder on
-// the point 9.
-static void clamp_and_ladder(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN],
-                             const uint8_t point[X25519_LEN]) {
+// the point 9. It is never inlined, so its frames lie right under the
+// entry's frame.
+static __attribute__((noinline)) void clamp_and_ladder(uint8_t out[X25519_LEN],
+                                                       const uint8_t scalar[X25519_LEN],
+                                                       const uint8_t point[X25519_LEN]) {
     uint8_t z[X25519_LEN];
     for (int i = 0; i < X25519_LEN; i++) {
         z[i] = scalar[i];
@@ -255,6 +286,9 @@ int x25519(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN],
            const uint8_t point[X25519_LEN]) {
     static const uint8_t zeros[X25519_LEN] = {0};
     clamp_and_ladder(out, scalar, point);
+#ifdef LADDER_BELOW_LEN
+    wipe_frame_call();
+#endif
     return !ct_memeq(out, zeros, X25519_LEN);
 }
 
@@ -266,5 +300,6 @@ void x25519_base(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN]) {
     static const uint8_t nine[X25519_LEN] = {9};
     clamp_and_ladder(out, scalar, nine);
 #endif
+    wipe_frame_call();
 }
 #endif

@@ -1022,7 +1022,10 @@ The entries are grouped by area:
     check refuses too. So no test sees it, and this assertion holds it
     (`inv03-p256-ecdh-scalar-zero`).
 
-  The ladder and the point decode are [p256_point](#p256_point)'s.
+  The wipe of `P256_ECDH_BELOW_LEN` bytes below the two entries that take
+  a secret scalar writes inside `wipe_frame`'s array, over the stub's
+  loop (decision 286). The ladder and the point decode are
+  [p256_point](#p256_point)'s.
 - **Bound:** any 65-byte point, any 32-byte scalar, full-range points,
   scalar bits 0..255.
 
@@ -5806,6 +5809,33 @@ moduli on the edges, every power of two and every power of two less one,
 and random values of every length. What none of this shows: that the C's
 combinations compute the model's sums on every input, which the
 differential and `bin/p256_equiv_test` sample.
+
+### What X25519 and P-256's key exchange leave on the stack
+
+The field calls of X25519's 16-word field and P-256's 32-bit field keep
+words of their elements in stack slots that their compiler picks. So
+`x25519`, `x25519_base`, `p256_ecdh_keygen_cpu` and `p256_ecdh_cpu` each
+call a body that is never inlined, and then wipe the stack below their
+own frame (decision 286). That the wipe covers the body's frames is
+measured, not proved:
+
+- `bin/x25519_wipe_test` paints the stack, calls the 16-word field's
+  ladder with no wipe after it, and requires the deepest byte it wrote
+  inside `X25519_BELOW_LEN`. A host object's copy under its own names
+  compiles to the same code (`test/widemul-builds.sh`).
+- `bin/x25519_wipe_test_host` does the same for the wide field's ladder
+  and its table's scan against `X25519_WIDE_BELOW_LEN`.
+- `bin/p256_ecdh_wipe_test` and `bin/p256_ecdh_wipe_test_host` do the same
+  for both bodies on the 32-bit field against `P256_ECDH_BELOW_LEN`. The
+  wide files wipe below their own calls ([The wide P-256
+  files](#the-wide-p-256-files)).
+- `bin/residue_diff_test` and `bin/residue_diff_host` run each entry twice
+  with two secrets, under each `ch_cfg.cpu` value in a host object, and
+  require no byte of the dead stack below it to differ.
+
+Each lane that runs `bin/residue_diff_test` runs the device builds, and
+check-march builds all four again for each instruction set level. A
+register is out of the wipe's reach.
 
 ### The wide P-256 files
 
