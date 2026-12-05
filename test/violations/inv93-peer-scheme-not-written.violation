@@ -1,0 +1,10 @@
+invariant: INV-93
+file: src/handshake_auth.c
+catches: webpki_auth_test
+reason: The client never writes the server's scheme, so ch_peer_scheme answers 0 after a
+  CertificateVerify that verified.
+
+--- old
+    h->t->peer_scheme = scheme; // the scheme of a signature that verified (ch_peer_scheme)
+--- new
+    (void)scheme;

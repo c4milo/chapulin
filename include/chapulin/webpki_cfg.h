@@ -137,4 +137,11 @@ typedef struct {
 #define CH_CERT_TYPE_X509 0
 #define CH_CERT_TYPE_RAW_PUBLIC_KEY 2
 
+// The SignatureScheme values of RFC 9846 §4.3.3 that a TRUST=webpki session verifies in a
+// CertificateVerify, one for each key family it admits. ch_peer_scheme reports the one the
+// peer signed with (docs/decisions.md 282).
+#define CH_SCHEME_ECDSA_SECP256R1_SHA256 0x0403
+#define CH_SCHEME_ECDSA_SECP384R1_SHA384 0x0503
+#define CH_SCHEME_RSA_PSS_RSAE_SHA256 0x0804
+
 #endif

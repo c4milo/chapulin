@@ -2921,7 +2921,7 @@ PUBLIC_BUILD := ch_build
 PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                 ch_epoch_status ch_epoch_store_failed \
                 $(if $(filter -DCH_TRUST_WEBPKI -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_ROLE_SERVER,$(LIB_DEF)),ch_alpn_selected) \
-                $(if $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),ch_server_cert_type ch_peer_certificate) \
+                $(if $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),ch_server_cert_type ch_peer_certificate ch_peer_scheme) \
                 $(if $(and $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),$(filter -DCH_ROLE_SERVER,$(LIB_DEF))),ch_client_auth) \
                 $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),ch_sni_len) \
                 $(if $(filter -DCH_TRANSPORT_QUIC_NONBLOCKING,$(LIB_DEF)),,ch_read_closed ch_peer_limit)
@@ -2964,7 +2964,7 @@ TRANSPORT_NAMED := ch_build ch_srv_check ch_pubkey_from_pem ch_chain_from_pem ch
                    ch_anchors_from_pem ch_crls_from_pem ch_ticket_obfuscated_age ch_alert_sent ch_alert_received $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) \
                    $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                    ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
-                   ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
+                   ch_peer_scheme ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
 # A symbol name takes no hyphen, so the suffix is the TRANSPORT value
 # with underscores, and the build record's symbol is named for its type,
 # ch_build_info: ch_build_info_tcp_blocking, ch_srv_check_tcp_blocking.
@@ -3003,7 +3003,7 @@ DECLARES_ticket.h := ch_ticket_obfuscated_age
 DECLARES_alert.h := ch_alert_sent ch_alert_received
 DECLARES_session_report.h := ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch ch_epoch_seen \
                              ch_epoch_status ch_epoch_store_failed ch_alpn_selected ch_server_cert_type ch_peer_certificate \
-                             ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
+                             ch_peer_scheme ch_client_auth ch_sni_len ch_read_closed ch_peer_limit
 DECLARES_dnssec.h := ch_dnssec_hash_init ch_dnssec_digest_init ch_dnssec_hash_update ch_dnssec_hash_final \
                      ch_dnssec_verify
 DECLARES_jws.h := ch_base64url_encode ch_base64url_decode ch_jws_verify ch_jws_sign

@@ -410,6 +410,15 @@ pub const CertType = if (has_webpki) enum(u8) {
     _,
 } else @compileError("CertType needs TRUST=webpki");
 
+/// ch_tls.peer_scheme: the SignatureScheme of the peer's CertificateVerify (webpki_cfg.h,
+/// docs/decisions.md 282).
+pub const Scheme = if (has_webpki) enum(u16) {
+    ecdsa_secp256r1_sha256 = c.CH_SCHEME_ECDSA_SECP256R1_SHA256,
+    ecdsa_secp384r1_sha384 = c.CH_SCHEME_ECDSA_SECP384R1_SHA384,
+    rsa_pss_rsae_sha256 = c.CH_SCHEME_RSA_PSS_RSAE_SHA256,
+    _,
+} else @compileError("Scheme needs TRUST=webpki");
+
 /// An alert description (RFC 9846 §6), as ch_alert_sent, ch_alert_received, ch_quic_alert and
 /// ch_fail carry it. The names are the RFC's, which std.crypto.tls.Alert.Description uses too.
 /// Any other byte converts, and C decides whether it takes one.

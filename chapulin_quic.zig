@@ -183,6 +183,8 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         pub const suite = if (has_suite) shared.suite else @compileError("suite needs SUITE=aesgcm or a server role");
         /// ch_tls.server_cert_type.
         pub const server_cert_type = if (@hasDecl(c, "ch_server_cert_type")) shared.server_cert_type else @compileError("server_cert_type needs TRUST=webpki");
+        /// ch_tls.peer_scheme, null while 0.
+        pub const peer_scheme = if (@hasDecl(c, "ch_peer_scheme")) shared.peer_scheme else @compileError("peer_scheme needs TRUST=webpki");
         /// The protocol ALPN selected, null for CH_ALPN_NONE.
         pub const alpn_selected = shared.alpn_selected;
         /// ch_tls.group, null while 0.

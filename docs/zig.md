@@ -168,7 +168,7 @@ for a `@compileError` declaration too.
 | `quic.Client` | `ch_quic_init` |
 | `quic.Server`, `quic.retry_tag`, `quic.token_mint`, `quic.token_check`, `quic.TokenCheck`, `quic.ChooseVersion` | `ch_srv_quic_init` |
 | `quic.Level`, `quic.Direction`, `quic.KeySet`, `quic.level_count` | `ch_quic_initial_keys` |
-| `Trust.web_pki`, `Trust.pins`, `TrustAnchor`, `CertType`, `server_cert_type` | `ch_cfg.anchors` (TRUST=webpki) |
+| `Trust.web_pki`, `Trust.pins`, `TrustAnchor`, `CertType`, `server_cert_type`, `Scheme`, `peer_scheme` | `ch_cfg.anchors` (TRUST=webpki) |
 | `Trust.pinned` | no `ch_cfg.anchors` |
 | `ClientOptions.alpn`, `alpn_selected` | `ch_cfg.alpn_protocols` |
 | `ClientOptions.random` and `ServerOptions.random` other than `void`, and `RandomSource` other than `void` | `ch_cfg.rand_bytes` (RAND=session) |
@@ -675,6 +675,8 @@ while (try name.next()) |set| {
 - `Suite`: `ch_suite`'s, `cipher_suites`' and `srv.cipher_suites`' code points.
 - `State`: `start`, `connected`, `closed`, `failed`.
 - `CertType`: `x509`, `raw_public_key`.
+- `Scheme`: `ecdsa_secp256r1_sha256`, `ecdsa_secp384r1_sha384`,
+  `rsa_pss_rsae_sha256`, the values of `ch_peer_scheme` (decisions.md 282).
 - `ClientAuth`: `none`, `optional`, `required`, the values of
   `srv.client_auth`.
 - `CrlScope`: `none`, `leaf`, `chain`, the values of
@@ -791,7 +793,7 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `export_keying_material(label, context, out)` | `ch_export` | Invalid |
 | `alpn_selected()` | the name `ch_alpn_selected` indexes; null for `CH_ALPN_NONE` | none |
 | `group()`, `suite()` | `ch_group`, `ch_suite`; null while 0 | none |
-| `psk_selected()`, `server_cert_type()`, `peer_limit()`, `read_closed()` | `ch_psk_selected`, `ch_server_cert_type`, `ch_peer_limit`, `ch_read_closed` | none |
+| `psk_selected()`, `server_cert_type()`, `peer_scheme()`, `peer_limit()`, `read_closed()` | `ch_psk_selected`, `ch_server_cert_type`, `ch_peer_scheme`, `ch_peer_limit`, `ch_read_closed` | none |
 | `reply_len()` | the bytes the last `read` wrote into `reply`, which a failed read also sets | none |
 | `peer_certificate(index)`, TRUST=webpki alone | `ch_peer_certificate`: the DER at `index` of the path the session verified, which `peer_chain` holds; null where C answers `CH_EINVAL` | none |
 | `Server.client_auth()`, TRUST=webpki alone | `ch_client_auth`, as a `ClientAuthInfo`; null where C answers `CH_EINVAL`, as for a client that presented no certificate | none |
@@ -1034,7 +1036,7 @@ arrived there, the client's ticket slot and each side's current
 | `key_update()`, `key_phase()`, `drop_previous_keys()`, `discard(level)` | `ch_quic_key_update`, `ch_quic_key_phase`, `ch_quic_drop_previous_keys`, `ch_quic_discard` | Invalid for `key_update` and `discard` |
 | `state()`, `alert()`, `error_code()` | `ch_quic_state`, `ch_quic_alert` as an `AlertDescription`, null when 0, `ch_quic_error_code` | none |
 | `close()` | `ch_quic_close`, then the ticket slot zeroed | none |
-| `alpn_selected()`, `group()`, `suite()`, `psk_selected()`, `server_cert_type()` | as in a tcp-nonblocking session | none |
+| `alpn_selected()`, `group()`, `suite()`, `psk_selected()`, `server_cert_type()`, `peer_scheme()` | as in a tcp-nonblocking session | none |
 | `peer_certificate(index)`, `Server.client_auth()`, TRUST=webpki alone | as in a tcp-nonblocking session | none |
 | `quic.retry_tag(version, pseudo, tag)` | `ch_srv_quic_retry_tag` | Invalid |
 | `quic.token_mint(key, version, address, ids, issued_seconds, out)` | `ch_srv_quic_token_mint`, the token bound to `version`, the original version; returns the token's length | Invalid, Cap |

@@ -23365,3 +23365,39 @@ does nothing more.
       caller do arithmetic of two words for an arc that no certificate here holds.
     - **One arc a call.** The first subidentifier gives two arcs, so a reader of one arc a
       call would keep a state beyond the range that the list readers keep.
+
+282. **A session reports the scheme of its peer's CertificateVerify.** curl prints the
+     scheme that signed the peer's CertificateVerify with `SSL_get_peer_signature_type_nid`
+     (https://github.com/c4milo/chapulin/issues/225). A TRUST=webpki session checks that
+     scheme against the leaf's key and keeps it nowhere. Camilo ruled on 2026-12-05 that the
+     core reports it, beside `ch_suite` and `ch_group`.
+
+    - **The call.** `ch_peer_scheme` reads `ch_tls.peer_scheme`: a `CH_SCHEME_` value of
+      `webpki_cfg.h`, the SignatureScheme of RFC 9846 §4.3.3. A TRUST=webpki client writes
+      it when the server's CertificateVerify verifies, and a server when its client's does
+      (entry 257). It reads 0 before that, and in a session that a PSK authenticated.
+    - **Three values.** The leaf's key names the one scheme the session takes
+      (`leaf_scheme`): ECDSA P-256 with SHA-256, ECDSA P-384 with SHA-384, or RSA-PSS with
+      SHA-256. Every `CH_SCHEME_` value equals the `SIGALG_` value that the handshake
+      compares, and `session_report.c` holds them equal at compile time.
+    - **After the signature.** The field is written after the signature verified, so a
+      session never reports a scheme whose signature failed. It is a field read, as
+      `ch_group` is: a session that fails at the Finished after it keeps the value, and its
+      state says that it failed.
+    - **The size.** The field takes two bytes that the alignment of `now_seconds` left
+      free, so `ch_tls` keeps its size.
+    - **Who calls it.** The OpenSSL API's `SSL_get_peer_signature_type_nid` maps it to
+      OpenSSL's number.
+    - **The checks.** `bin/webpki_session_test` holds the call to its field. The webpki loop
+      reads 0x0403 after a full handshake, and 0 after one that resumed.
+      `bin/srv_client_auth_test` reads the client's scheme after it verified, and 0 where
+      the signature failed. INV-93 holds the writes with six mutants.
+
+    Rejected:
+
+    - **The layer takes the scheme from the leaf's key.** The layer would hold the rule of
+      RFC 9846 §4.3.3 that ties a key to its scheme, and it holds no TLS rule.
+    - **A raw pin's or a CA build's scheme.** Those builds name one algorithm at build time,
+      and no caller of theirs asks.
+    - **An answer only for a connected session.** `ch_group` and `ch_suite` answer before;
+      the caller reads the state for the verdict.

@@ -118,6 +118,13 @@
 // content, with an empty context. TRUST=raw-mldsa and TRUST=ca-mldsa offer it
 // alone (docs/decisions.md 157).
 #define SIGALG_MLDSA87 0x0906
+#ifdef CH_TRUST_WEBPKI
+// ch_peer_scheme reports a CertificateVerify's scheme as a CH_SCHEME_ value
+// (webpki_cfg.h), so each public value is the one the handshake compares.
+_Static_assert(CH_SCHEME_ECDSA_SECP256R1_SHA256 == SIGALG_ECDSA_P256_SHA256, "scheme value");
+_Static_assert(CH_SCHEME_ECDSA_SECP384R1_SHA384 == SIGALG_ECDSA_P384_SHA384, "scheme value");
+_Static_assert(CH_SCHEME_RSA_PSS_RSAE_SHA256 == SIGALG_RSA_PSS_RSAE_SHA256, "scheme value");
+#endif
 
 // The largest ClientHello this build can emit, as three variable terms
 // over a 137-byte remainder. The remainder is everything whose size a

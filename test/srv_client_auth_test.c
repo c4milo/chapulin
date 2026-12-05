@@ -102,6 +102,8 @@ static void test_presented(uint8_t mode) {
     CHECK(der_len == r2_chain[1].len && memcmp(der, r2_chain[1].der, der_len) == 0);
     CHECK(ch_peer_certificate(tls_public(&server), 2, &der, &der_len) == CH_EINVAL);
     CHECK(ch_client_auth(tls_public(&server), NULL) == CH_EINVAL);
+    // The r2 leaf's key is P-256 (docs/decisions.md 282).
+    CHECK(ch_peer_scheme(tls_public(&server)) == CH_SCHEME_ECDSA_SECP256R1_SHA256);
     // The session authenticated a client, so it issued no ticket.
     CHECK(server_wrote_after_flight() == 0);
 }
@@ -121,6 +123,7 @@ static void test_none_presented(void) {
     const uint8_t *der = NULL;
     size_t der_len = 0;
     CHECK(ch_peer_certificate(tls_public(&server), 0, &der, &der_len) == CH_EINVAL);
+    CHECK(ch_peer_scheme(tls_public(&server)) == 0);
     CHECK(server_wrote_after_flight() == 1);
     // The room held the last client's path, and this client presented
     // none: the server's room then holds no certificate.
@@ -157,9 +160,11 @@ static void test_certificate_verify(void) {
     script s = presenting();
     s.flip_signature = 1;
     REFUSED(&s, CH_CLIENT_AUTH_OPTIONAL, CH_EAUTH, ALERT_DECRYPT_ERROR);
+    CHECK(ch_peer_scheme(tls_public(&server)) == 0);
     s = presenting();
     s.scheme = SIGALG_RSA_PSS_RSAE_SHA256;
     REFUSED(&s, CH_CLIENT_AUTH_OPTIONAL, CH_EAUTH, ALERT_ILLEGAL_PARAMETER);
+    CHECK(ch_peer_scheme(tls_public(&server)) == 0);
     s.scheme = SIGALG_RSA_PKCS1_SHA256;
     REFUSED(&s, CH_CLIENT_AUTH_OPTIONAL, CH_EAUTH, ALERT_HANDSHAKE_FAILURE);
     // A Finished where the CertificateVerify belongs: the client showed a
@@ -179,6 +184,7 @@ static void test_certificate_verify(void) {
     s.flip_finished = 1;
     REFUSED(&s, CH_CLIENT_AUTH_OPTIONAL, CH_EAUTH, ALERT_DECRYPT_ERROR);
     CHECK(server.client_certified == 1);
+    CHECK(ch_peer_scheme(tls_public(&server)) == CH_SCHEME_ECDSA_SECP256R1_SHA256);
 }
 
 // The client's Certificate: absent, with a context, and with a chain the

@@ -1115,7 +1115,7 @@ test "every declaration this object has compiles" {
     if (has_client) compile(chapulin, &.{ "ClientOptions", "Ticket", "Trust" });
     if (has_classic_server) compile(chapulin, &.{ "ServerOptions", "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
     if (has_mldsa_server) compile(chapulin, &.{ "ServerOptions", "MlDsa87Identity", "Chain", "MlDsa87Key" });
-    if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Anchors" });
+    if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Scheme", "Anchors" });
     if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{ "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
     if (has_server) compile(chapulin, &.{ "ChooseAlpn", "AlpnOffer" });
     if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "CrlScope", "ClientAuthInfo", "Crls" });
@@ -1150,6 +1150,7 @@ fn compileSession(comptime T: type, comptime names: []const []const u8) void {
     if (@hasDecl(c, "ch_alpn_selected")) compile(T, &.{"alpn_selected"});
     if (has_suite) compile(T, &.{"suite"});
     if (@hasDecl(c, "ch_server_cert_type")) compile(T, &.{"server_cert_type"});
+    if (@hasDecl(c, "ch_peer_scheme")) compile(T, &.{"peer_scheme"});
     if (@hasDecl(c, "ch_export") and @hasDecl(T, "export_keying_material")) compile(T, &.{"export_keying_material"});
     if (@hasDecl(c, "ch_peer_certificate")) compile(T, &.{"peer_certificate"});
 }

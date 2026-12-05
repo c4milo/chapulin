@@ -36,6 +36,7 @@
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_quic_nonblocking
 #define ch_peer_certificate ch_peer_certificate_quic_nonblocking
+#define ch_peer_scheme ch_peer_scheme_quic_nonblocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_quic_nonblocking
@@ -63,6 +64,7 @@
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_tcp_nonblocking
 #define ch_peer_certificate ch_peer_certificate_tcp_nonblocking
+#define ch_peer_scheme ch_peer_scheme_tcp_nonblocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_nonblocking
@@ -90,6 +92,7 @@
 #ifdef CH_TRUST_WEBPKI
 #define ch_server_cert_type ch_server_cert_type_tcp_blocking
 #define ch_peer_certificate ch_peer_certificate_tcp_blocking
+#define ch_peer_scheme ch_peer_scheme_tcp_blocking
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_blocking
@@ -141,6 +144,12 @@ uint8_t ch_alpn_selected(const ch_tls *t);
 // The certificate type the server's EncryptedExtensions selected, CH_CERT_TYPE_X509 or
 // CH_CERT_TYPE_RAW_PUBLIC_KEY (webpki_cfg.h), and CH_CERT_TYPE_X509 when it sent none.
 uint8_t ch_server_cert_type(const ch_tls *t);
+
+// The SignatureScheme of the peer's CertificateVerify, a CH_SCHEME_ value (webpki_cfg.h): the
+// server's in a client's session, and in a server's session the client's, where it asked for a
+// certificate (srv_cfg.h's client_auth). The session writes it once the signature verified, and
+// answers 0 before that and in a session that a PSK authenticated (docs/decisions.md 282).
+uint16_t ch_peer_scheme(const ch_tls *t);
 
 // One certificate of the path this client's session verified (docs/decisions.md 259): index 0
 // is the server's leaf, and each next index the certificate that issued the one before it, as

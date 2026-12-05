@@ -283,7 +283,7 @@ which `tls.h`, `tcp_nonblocking.h` and `quic.h` include:
 - `ch_state`, `ch_group`, `ch_suite`, `ch_psk_selected` and `ch_pin_slot`;
 - `ch_epoch`, `ch_epoch_seen`, `ch_epoch_status` and
   `ch_epoch_store_failed`, the revocation epoch of a CA build;
-- `ch_alpn_selected`, `ch_server_cert_type`, `ch_sni_len`,
+- `ch_alpn_selected`, `ch_server_cert_type`, `ch_peer_scheme`, `ch_sni_len`,
   `ch_read_closed` and `ch_peer_limit`, in the builds that have them.
 
 Read no field of `ch_tls` itself. The struct is public only because you

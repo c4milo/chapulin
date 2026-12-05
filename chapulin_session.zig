@@ -44,6 +44,13 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
             return @enumFromInt(c.ch_server_cert_type(tls_of(self)));
         }
 
+        /// ch_tls.peer_scheme, null while 0: before the peer's CertificateVerify verified,
+        /// and in a session that a PSK authenticated.
+        pub fn peer_scheme(self: *const Self) ?chapulin.Scheme {
+            const code = c.ch_peer_scheme(tls_of(self));
+            return if (code == 0) null else @enumFromInt(code);
+        }
+
         /// The server_name the client sent: sni_buf[0..ch_tls.sni_len], null when 0.
         pub fn sni(self: *const Self) ?[]const u8 {
             const len = c.ch_sni_len(tls_of(self));

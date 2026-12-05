@@ -52,6 +52,10 @@ static void check_peer_chain(void) {
     CHECK(run(&ccfg, &scfg));
     CHECK(client.t.psk_selected == 0);
     check_reported_chain(&scfg.srv.ecdsa_p256, 2);
+    // The r2 leaf's key is P-256, so the server signed under that scheme,
+    // and the server asked for no client certificate (docs/decisions.md 282).
+    CHECK(ch_peer_scheme(ch_tcp_tls(tcp_public(&client))) == CH_SCHEME_ECDSA_SECP256R1_SHA256);
+    CHECK(ch_peer_scheme(ch_tcp_tls(tcp_public(&server))) == 0);
     CHECK(peer_certificate(0, NULL, &der_len) == CH_EINVAL);
     CHECK(peer_certificate(0, &der, NULL) == CH_EINVAL);
 
@@ -61,6 +65,7 @@ static void check_peer_chain(void) {
     CHECK(run(&ccfg, &scfg));
     CHECK(client.t.psk_selected == 1 && chain_room[0] == 2);
     CHECK(peer_certificate(0, &der, &der_len) == CH_EINVAL);
+    CHECK(ch_peer_scheme(ch_tcp_tls(tcp_public(&client))) == 0);
 
     // A session that is not connected reports none: a new one, whose room
     // holds an earlier path, and one that refused the server's name, which
@@ -75,6 +80,7 @@ static void check_peer_chain(void) {
     CHECK(!run(&ccfg, &scfg));
     CHECK(chain_room[0] == 0xaa);
     CHECK(peer_certificate(0, &der, &der_len) == CH_EINVAL);
+    CHECK(ch_peer_scheme(ch_tcp_tls(tcp_public(&client))) == 0);
 
     // A client that gave no room connects and reports none.
     client_config(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test", 0);

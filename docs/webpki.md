@@ -777,6 +777,12 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
   pinned certificate appended to a chain another CA signed does not pass.
 - **What the server chose** is what `ch_server_cert_type` reports:
   `CH_CERT_TYPE_RAW_PUBLIC_KEY` (2) or `CH_CERT_TYPE_X509` (0).
+- **How the server signed** is what `ch_peer_scheme` reports: the scheme
+  of its CertificateVerify, `CH_SCHEME_ECDSA_SECP256R1_SHA256`,
+  `CH_SCHEME_ECDSA_SECP384R1_SHA384` or `CH_SCHEME_RSA_PSS_RSAE_SHA256`,
+  once the signature verified, and 0 in a session that a ticket resumed.
+  A server that asked for a certificate reports its client's scheme the
+  same way (docs/decisions.md 282).
 - **Refusals.** A key no pin names, a chain under pins alone whose
   leaf key no pin names, and one whose pins name only an intermediate or
   a root: `bad_certificate`, `CH_EAUTH`. A leaf under pins alone the key

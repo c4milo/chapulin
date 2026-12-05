@@ -291,6 +291,11 @@ typedef struct {
     // Certificate message carries, a chain or one raw public key. Public,
     // like alpn_selected; the caller may read it once connected.
     uint8_t server_cert_type;
+    // The SignatureScheme of the peer's CertificateVerify, a CH_SCHEME_
+    // value (webpki_cfg.h), written once its signature verified, and 0
+    // before and in a session that a PSK authenticated (docs/decisions.md
+    // 282). It takes two of the bytes that now_seconds's alignment leaves.
+    uint16_t peer_scheme;
 #endif
 #if defined(CH_TRUST_WEBPKI) || defined(CH_ROLE_SERVER)
     // The instant the init call read from cfg.now_seconds, 0 for no clock

@@ -1,0 +1,10 @@
+invariant: INV-93
+file: src/session_report.c
+catches: webpki_session_test
+reason: The call reads the group's field in place of the scheme's, so it reports a value
+  that names no signature.
+
+--- old
+    return tls_priv_const(t)->peer_scheme;
+--- new
+    return tls_priv_const(t)->group;

@@ -293,6 +293,7 @@ fn resumeTicket(taken: *const chapulin.Ticket) !void {
     values.ticket_age_ms = 1000;
     try handshake(serverValues(), values);
     try check(client.psk_selected() and server.psk_selected(), "the ticket did not resume");
+    try check(client.peer_scheme() == null, "a resumed session reports a CertificateVerify's scheme");
     // The next ticket sits in the slot, and close zeroes it.
     _ = try drain(&client, &to_client);
     try check(client.ticket != null, "the resumed session received no ticket");
@@ -483,6 +484,7 @@ pub fn run() !void {
     try check(std.mem.eql(u8, server.sni() orelse "", fixture.hostname()), "the server did not report the hostname");
     try check(client.group() == .x25519mlkem768 and server.group() == .x25519mlkem768, "the group is not X25519MLKEM768");
     try check(!client.psk_selected() and client.server_cert_type() == .x509, "the full handshake reports a PSK or a raw key");
+    try check(client.peer_scheme() == .ecdsa_secp256r1_sha256 and server.peer_scheme() == null, "the server's P-256 signature is not the scheme the client reports");
     try fixture.clientTakesTickets(&fixture.tcpPriv(&client.tcp).t, true);
     const taken = try take_ticket();
     try exchange();

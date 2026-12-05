@@ -57,6 +57,10 @@ uint8_t ch_server_cert_type(const ch_tls *t) {
     return tls_priv_const(t)->server_cert_type;
 }
 
+uint16_t ch_peer_scheme(const ch_tls *t) {
+    return tls_priv_const(t)->peer_scheme;
+}
+
 #endif
 #ifdef CH_ROLE_SERVER
 size_t ch_sni_len(const ch_tls *t) {

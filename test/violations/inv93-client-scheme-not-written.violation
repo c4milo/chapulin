@@ -1,0 +1,10 @@
+invariant: INV-93
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The server never writes its client's scheme, so ch_peer_scheme answers 0 for a
+  client whose CertificateVerify verified.
+
+--- old
+    t->peer_scheme = scheme;
+--- new
+    (void)scheme;

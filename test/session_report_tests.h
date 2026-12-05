@@ -80,7 +80,9 @@ static void test_session_report(void) {
 #endif
 #ifdef CH_TRUST_WEBPKI
     t.server_cert_type = CH_CERT_TYPE_RAW_PUBLIC_KEY;
+    t.peer_scheme = CH_SCHEME_ECDSA_SECP384R1_SHA384;
     CHECK(ch_server_cert_type(tls_public(&t)) == CH_CERT_TYPE_RAW_PUBLIC_KEY);
+    CHECK(ch_peer_scheme(tls_public(&t)) == CH_SCHEME_ECDSA_SECP384R1_SHA384);
     test_peer_certificate_report();
 #endif
 #ifdef CH_ROLE_SERVER

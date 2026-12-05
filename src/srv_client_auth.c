@@ -259,6 +259,7 @@ int srv_read_client_certificate_verify(handshake_state *h) {
     // The client proved it holds the leaf's key. The session reports the
     // client once it is connected, so after the Finished verified too.
     t->client_certified = 1;
+    t->peer_scheme = scheme;
     return CH_OK;
 }
 

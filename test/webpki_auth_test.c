@@ -270,6 +270,9 @@ static void check_vector(const webpki_auth_vector *v) {
         failures++;
         return;
     }
+    // The session keeps the scheme of a signature that verified, and none
+    // for a refusal (ch_peer_scheme, docs/decisions.md 282).
+    CHECK(t.peer_scheme == (rc == CH_OK ? v->scheme : 0));
     if (rc != CH_OK) {
         return;
     }

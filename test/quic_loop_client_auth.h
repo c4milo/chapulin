@@ -269,6 +269,10 @@ static void test_quic_real_client_presents(void) {
     CHECK(client_pushed.len > 0 && client_pushed.bytes[0] == HS_CERTIFICATE);
     CHECK(ch_client_auth(ch_quic_tls(quic_public(&server)), &who) == CH_OK);
     CHECK(who.anchor_index == 0 && from_server.len[CH_LEVEL_APPLICATION] == 0);
+    // Each end signed with an r2 leaf's P-256 key, so each reports that
+    // scheme of the other (docs/decisions.md 282).
+    CHECK(ch_peer_scheme(ch_quic_tls(quic_public(&server))) == CH_SCHEME_ECDSA_SECP256R1_SHA256);
+    CHECK(ch_peer_scheme(ch_quic_tls(quic_public(&client))) == CH_SCHEME_ECDSA_SECP256R1_SHA256);
 
     asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     presenting_client(&ccfg);

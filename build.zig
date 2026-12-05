@@ -192,7 +192,7 @@ const public_report_always = [_][]const u8{
     "ch_state", "ch_group",      "ch_suite",        "ch_psk_selected",       "ch_pin_slot",
     "ch_epoch", "ch_epoch_seen", "ch_epoch_status", "ch_epoch_store_failed",
 };
-const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_peer_certificate", "ch_client_auth", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
+const public_report = public_report_always ++ [_][]const u8{ "ch_alpn_selected", "ch_server_cert_type", "ch_peer_certificate", "ch_peer_scheme", "ch_client_auth", "ch_sni_len", "ch_read_closed", "ch_peer_limit" };
 /// The two calls alert.h declares, which every object exports, whatever
 /// its transport and role.
 const public_alert = [_][]const u8{ "ch_alert_sent", "ch_alert_received" };
@@ -916,7 +916,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     const public_report_names = concat(b, &.{
         &public_report_always,
         if (config.trust == .webpki or quic or config.role != .client) &.{"ch_alpn_selected"} else &.{},
-        if (config.trust == .webpki) &.{ "ch_server_cert_type", "ch_peer_certificate" } else &.{},
+        if (config.trust == .webpki) &.{ "ch_server_cert_type", "ch_peer_certificate", "ch_peer_scheme" } else &.{},
         if (config.trust == .webpki and config.role != .client) &.{"ch_client_auth"} else &.{},
         if (config.role != .client) &.{"ch_sni_len"} else &.{},
         if (quic) &.{} else &.{ "ch_read_closed", "ch_peer_limit" },

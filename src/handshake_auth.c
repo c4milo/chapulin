@@ -248,6 +248,9 @@ static int check_certificate_verify(handshake_state *h, const uint8_t *hash, siz
         h->alert = ALERT_DECRYPT_ERROR;
         return CH_EAUTH;
     }
+#ifdef CH_TRUST_WEBPKI
+    h->t->peer_scheme = scheme; // the scheme of a signature that verified (ch_peer_scheme)
+#endif
     TRANSCRIPT_UPDATE_CPU(h->t->cfg.cpu, &h->t->transcript, raw, raw_len);
     return CH_OK;
 }

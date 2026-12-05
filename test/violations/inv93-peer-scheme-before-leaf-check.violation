@@ -1,0 +1,13 @@
+invariant: INV-93
+file: src/handshake_auth.c
+catches: webpki_auth_test
+reason: The client writes the server's scheme as soon as it parses the CertificateVerify. A
+  session that refused a scheme its leaf cannot produce then reports that scheme.
+
+--- old
+#ifdef CH_TRUST_WEBPKI
+    if (scheme != leaf_scheme(h->leaf.alg)) {
+--- new
+#ifdef CH_TRUST_WEBPKI
+    h->t->peer_scheme = scheme;
+    if (scheme != leaf_scheme(h->leaf.alg)) {

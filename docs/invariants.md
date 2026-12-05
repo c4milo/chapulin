@@ -6593,6 +6593,43 @@ last `ROLE=server` stub, as the entry said it would.
   as the modulus fails it too: the four files `inv92-rsa-key-read-*`.
 - See [decisions: Engineering](decisions.md#engineering), entry 266.
 
+### INV-93 — a session reports the scheme of its peer's CertificateVerify only after the signature verified
+
+- **Claim.** In a `TRUST=webpki` object, `ch_peer_scheme` answers the
+  SignatureScheme of the peer's CertificateVerify, a `CH_SCHEME_` value,
+  only once that signature verified under the leaf's key
+  (docs/decisions.md 282). A client's session reports the server's
+  scheme, and a server's session that asked for a certificate reports its
+  client's. The call answers 0 before that, after a CertificateVerify
+  that the session refused, and in a session that a PSK authenticated.
+- **Mechanism.** `check_certificate_verify` in `handshake_auth.c` and
+  `srv_read_client_certificate_verify` in `srv_client_auth.c` write
+  `peer_scheme` after the scheme matched the leaf's key and the signature
+  verified, and before the transcript takes the message. Each init call
+  writes zero to the whole session, so a session that resumes writes no
+  scheme. `handshake_message.h` holds each `CH_SCHEME_` value equal to
+  the `SIGALG_` value that the handshake compares, at compile time.
+- **Check.** *test.* `bin/webpki_auth_test` runs each vector through
+  `hsa_server_auth`. The session of an accepted row holds its scheme, one
+  row for each of the three, and the session of a refused row holds 0,
+  each row whose scheme its leaf cannot produce among them.
+  `bin/srv_client_auth_test` reads the client's P-256 scheme after a
+  presented chain. It reads 0 for a signature that failed, for a scheme
+  that the leaf cannot produce and for a client that presented none.
+  `bin/webpki_loop_tcp_nonblocking` reads the server's scheme after a
+  full handshake and 0 after one that resumed, and `bin/quic_loop_webpki`
+  reads each end's scheme of the other. `bin/webpki_session_test` holds
+  the call to its field.
+- **Violation.** A PR writes the scheme before the session checked it,
+  never writes it, or reads another field.
+  `inv93-peer-scheme-before-signature`,
+  `inv93-peer-scheme-before-leaf-check` and
+  `inv93-peer-scheme-not-written` fail `bin/webpki_auth_test`.
+  `inv93-client-scheme-before-signature` and
+  `inv93-client-scheme-not-written` fail `bin/srv_client_auth_test`.
+  `inv93-peer-scheme-reads-the-group` fails `bin/webpki_session_test`.
+- See [decisions: Engineering](decisions.md#engineering), entry 282.
+
 ## Timing
 
 ### INV-16 — constant time where secrets flow

@@ -1,0 +1,11 @@
+invariant: INV-93
+file: src/srv_client_auth.c
+catches: srv_client_auth_test
+reason: The server writes its client's scheme before it reads the signature's verdict. A
+  session that refused a forged CertificateVerify then reports a scheme for it.
+
+--- old
+    hsa_hash_client_signed_content(scheme, hash, hash_len, signed_hash);
+--- new
+    hsa_hash_client_signed_content(scheme, hash, hash_len, signed_hash);
+    t->peer_scheme = scheme;
