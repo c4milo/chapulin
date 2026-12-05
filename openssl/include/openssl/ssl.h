@@ -406,6 +406,12 @@ X509 *SSL_get1_peer_certificate(const SSL *s);
 // (docs/openssl.md, "A certificate's serial number and a server's own
 // certificate").
 X509 *SSL_get_certificate(const SSL *ssl);
+// The key of that certificate, as an EVP_PKEY (openssl/evp.h) that the
+// identity owns: the program does not free it. It holds no number of the
+// key, and a program reads its type and compares its parameters with
+// another key's, as curl does. SSL_CTX_use_PrivateKey refuses it. Returns
+// NULL where SSL_get_certificate gives NULL.
+EVP_PKEY *SSL_get_privatekey(const SSL *ssl);
 // A key for one connection, as libpq loads a client's key
 // (docs/openssl.md, "A client that presents a certificate").
 //  - SSL_use_PrivateKey_file gives the connection an identity of its

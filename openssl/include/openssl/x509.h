@@ -89,6 +89,24 @@ int X509_digest(const X509 *data, const EVP_MD *type, unsigned char *md, unsigne
 // It belongs to the X509 and lives as long as it does.
 ASN1_INTEGER *X509_get_serialNumber(X509 *x);
 
+// The certificate's notBefore and notAfter, each a UTCTime or a
+// GeneralizedTime of the certificate's own bytes (openssl/asn1.h,
+// ASN1_TIME_print). Each belongs to the X509 and lives as long as it.
+// Returns NULL for a NULL x.
+const ASN1_TIME *X509_get0_notBefore(const X509 *x);
+const ASN1_TIME *X509_get0_notAfter(const X509 *x);
+
+// The certificate's public key as an EVP_PKEY (openssl/evp.h), which the
+// caller frees with EVP_PKEY_free. chapulin's key check holds the key to
+// its algorithm first (x509_fields.h). The layer takes an RSA key, an
+// ECDSA key on P-256, P-384 or P-521, an Ed25519 key and an ML-DSA-87
+// key. Returns NULL for a NULL x. Returns NULL with an error queued for a
+// key that the check refuses, which OpenSSL takes where it decodes the
+// key, such as a DSA or a secp256k1 key, and when an allocation fails.
+// The EVP_PKEY holds the key's type alone, so no private key call takes
+// it.
+EVP_PKEY *X509_get_pubkey(CH_OPENSSL_API_CONST X509 *x);
+
 // The certificate's version, less 1: one of the three values below.
 #define X509_VERSION_1 0
 #define X509_VERSION_2 1

@@ -50,6 +50,7 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     x->extension_count = count;
     x->extensions = (X509_EXTENSION *)((uint8_t *)x + offset);
     x509_extensions_fill(x);
+    x509_times_fill(x);
     x->subject = x509_name_read(&x->fields.subject);
     x->issuer = x509_name_read(&x->fields.issuer);
     if (x->subject == NULL || x->issuer == NULL || !x509_serial_read(x)) {

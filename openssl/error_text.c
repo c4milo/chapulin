@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #include <openssl/bioerr.h>
+#include <openssl/evperr.h>
 #include <openssl/pemerr.h>
 #include <openssl/pkcs12.h>
 #include <openssl/sslerr.h>
@@ -97,6 +98,12 @@ static const numbered_text pem_reasons[] = {
     {PEM_R_NO_START_LINE,     "no start line"    },
 };
 
+static const numbered_text evp_reasons[] = {
+    {EVP_R_DIFFERENT_KEY_TYPES,  "different key types" },
+    {EVP_R_EXPECTING_AN_RSA_KEY, "expecting an rsa key"},
+    {EVP_R_DIFFERENT_PARAMETERS, "different parameters"},
+};
+
 static const numbered_text pkcs12_reasons[] = {
     {PKCS12_R_INVALID_NULL_PKCS12_POINTER, "invalid null pkcs12 pointer"},
 };
@@ -126,6 +133,8 @@ const char *errq_reason_text(int lib, int reason) {
         text = find_text(bio_reasons, sizeof bio_reasons / sizeof bio_reasons[0], reason);
     } else if (lib == ERR_LIB_PKCS12) {
         text = find_text(pkcs12_reasons, sizeof pkcs12_reasons / sizeof pkcs12_reasons[0], reason);
+    } else if (lib == ERR_LIB_EVP) {
+        text = find_text(evp_reasons, sizeof evp_reasons / sizeof evp_reasons[0], reason);
     }
     if (text == NULL) {
         text = find_text(common_reasons, sizeof common_reasons / sizeof common_reasons[0], reason);

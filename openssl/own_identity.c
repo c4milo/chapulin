@@ -82,6 +82,7 @@ static int take_ecdsa_key(own_identity *identity, uint32_t cpu, const uint8_t *p
     if (taken) {
         memcpy(identity->ecdsa_private, private_key, sizeof private_key);
         memcpy(identity->ecdsa_public, public_key, sizeof public_key);
+        identity->ecdsa_pkey.kind = EVP_PKEY_KIND_ECDSA_P256;
         chain_take(&identity->ecdsa_chain, &identity->waiting);
     }
     OPENSSL_cleanse(private_key, sizeof private_key);
@@ -95,6 +96,7 @@ static int take_rsa_key(own_identity *identity, uint32_t cpu, const uint8_t *pem
         key != NULL && ch_rsa_key_from_pem(cpu, pem, pem_len, leaf->der, leaf->len, key) == CH_OK;
     if (taken) {
         identity->rsa_key = *key;
+        identity->rsa_pkey.kind = EVP_PKEY_KIND_RSA;
         chain_take(&identity->rsa_chain, &identity->waiting);
     }
     OPENSSL_clear_free(key, sizeof *key);
@@ -114,6 +116,7 @@ static int take_mldsa_key(own_identity *identity, uint32_t cpu, const uint8_t *p
     }
     OPENSSL_clear_free(identity->mldsa_keys, keys_len);
     identity->mldsa_keys = keys;
+    identity->mldsa_pkey.kind = EVP_PKEY_KIND_MLDSA87;
     chain_take(&identity->mldsa_chain, &identity->waiting);
     return 1;
 }
@@ -181,6 +184,21 @@ X509 *own_identity_certificate(const own_identity *identity) {
         }
     }
     return kinds == 1 ? leaf : NULL;
+}
+
+EVP_PKEY *own_identity_private_key(own_identity *identity) {
+    const identity_chain *chains[] = {&identity->ecdsa_chain, &identity->rsa_chain,
+                                      &identity->mldsa_chain};
+    EVP_PKEY *keys[] = {&identity->ecdsa_pkey, &identity->rsa_pkey, &identity->mldsa_pkey};
+    EVP_PKEY *key = NULL;
+    int kinds = 0;
+    for (size_t i = 0; i < sizeof chains / sizeof chains[0]; i++) {
+        if (chains[i]->count != 0) {
+            key = keys[i];
+            kinds++;
+        }
+    }
+    return kinds == 1 ? key : NULL;
 }
 
 static void fill_slot(ch_identity *slot, const identity_chain *chain, const void *private_key,

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_pkey_type.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_copy_parameters queues EVP_R_DIFFERENT_KEY_TYPES for two ECDSA keys of two
+  curves, a reason OpenSSL queues for keys of two types alone.
+
+--- old
+    if (!is_ecdsa(to->kind) || !is_ecdsa(from->kind)) {
+--- new
+    if (to->kind != from->kind) {

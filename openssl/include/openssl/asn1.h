@@ -23,6 +23,8 @@ extern "C" {
 #define V_ASN1_PRINTABLESTRING 19
 #define V_ASN1_T61STRING 20
 #define V_ASN1_IA5STRING 22
+#define V_ASN1_UTCTIME 23
+#define V_ASN1_GENERALIZEDTIME 24
 #define V_ASN1_UNIVERSALSTRING 28
 #define V_ASN1_BMPSTRING 30
 
@@ -71,6 +73,18 @@ const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
     (ASN1_STRFLGS_ESC_2253 | ASN1_STRFLGS_ESC_CTRL | ASN1_STRFLGS_ESC_MSB |                        \
      ASN1_STRFLGS_UTF8_CONVERT | ASN1_STRFLGS_DUMP_UNKNOWN | ASN1_STRFLGS_DUMP_DER)
 int ASN1_STRING_print_ex(BIO *out, const ASN1_STRING *str, unsigned long flags);
+
+// A certificate's Time as text, written to a BIO in OpenSSL's form, such
+// as "Jan  1 00:00:00 2026 GMT" (docs/openssl.md, "A certificate's
+// dates"). chapulin's reader gives the six fields (x509_fields.h). tm is
+// a UTCTime of 13 characters or a GeneralizedTime of 15, each ending in
+// 'Z', the forms of a certificate (RFC 5280 section 4.1.2.5). Returns 1.
+// Returns 0, with "Bad time value" written and no error queued, as
+// OpenSSL does: for a NULL tm, for a string of another type or length,
+// and for a date that does not exist, such as February 29 of 2100.
+// OpenSSL also reads a Time with a fraction of a second or an offset from
+// UTC, which DER forbids, and the layer refuses each.
+int ASN1_TIME_print(BIO *bp, const ASN1_TIME *tm);
 
 // An ASN1_INTEGER holds a whole number as OpenSSL holds one: its bytes
 // are the absolute value, most significant byte first and with no

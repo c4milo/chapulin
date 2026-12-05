@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_type.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get_id gives EVP_PKEY_NONE for an ML-DSA-87 key, where OpenSSL gives -1.
+
+--- old
+        return EVP_PKEY_KEYMGMT;
+--- new
+        return EVP_PKEY_NONE;

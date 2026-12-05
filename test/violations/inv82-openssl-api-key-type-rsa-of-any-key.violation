@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_type.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_get1_RSA gives an RSA for an ECDSA key, where OpenSSL refuses it.
+
+--- old
+    if (pkey == NULL || pkey->kind != EVP_PKEY_KIND_RSA) {
+--- new
+    if (pkey == NULL) {

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/evp_pkey_type.c
+catches: test/openssl-api-check.sh
+reason: EVP_PKEY_copy_parameters says that keys of two types share their parameters.
+
+--- old
+    if (to->kind == from->kind) {
+--- new
+    if (is_ecdsa(to->kind) == is_ecdsa(from->kind)) {

@@ -341,7 +341,10 @@ int SSL_CTX_check_private_key(const SSL_CTX *ctx);
 //  - SSL_CTX_use_PrivateKey takes pkey as the key of the chain that
 //    waits, as SSL_CTX_use_PrivateKey_file takes a file's key, and
 //    copies it: the program still frees pkey. OpenSSL takes a key before
-//    its certificate, and the layer refuses it.
+//    its certificate, and the layer refuses it. It also refuses a key
+//    that holds no private key with ERR_R_UNSUPPORTED: X509_get_pubkey's
+//    key, and SSL_get_privatekey's (openssl/ssl.h). OpenSSL takes a public
+//    key that matches the certificate, and fails at the first signature.
 // Each returns 1, or 0 with an error queued: SSL_R_NO_CERTIFICATE_ASSIGNED
 // where no chain waits, and SSL_R_PRIVATE_KEY_MISMATCH for a key that is
 // not the certificate's. A chain holds 255 certificates at most.

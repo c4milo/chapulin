@@ -1,0 +1,16 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_print reads a string of any type as a UTCTime, where OpenSSL writes Bad
+  time value.
+
+--- old
+    return 0;
+}
+
+// Reads the six fields
+--- new
+    return UTC_TIME_LEN;
+}
+
+// Reads the six fields

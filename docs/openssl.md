@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 350 and 357 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 361 and 368 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -119,6 +119,8 @@ header states its calls' contracts. By group:
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
 | A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
+| A certificate's dates | `X509_get0_notBefore`, `X509_get0_notAfter`, `ASN1_TIME_print` |
+| A key's type | `X509_get_pubkey`, `SSL_get_privatekey`, `EVP_PKEY_get_id` with its name `EVP_PKEY_id`, `EVP_PKEY_copy_parameters`, `EVP_PKEY_get1_RSA`, `RSA_flags`, `RSA_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
 | A certificate from PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX` |
 | Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
@@ -189,6 +191,11 @@ an error that names the setting.
 | `PEM_read_bio_PrivateKey` of a PKCS #1 key, a key under a password, or a key that chapulin does not sign with | Reads it | Refuses it with `ERR_R_UNSUPPORTED`. chapulin reads a PKCS #8 or a SEC 1 key of ECDSA P-256, RSA or ML-DSA-87. |
 | `PEM_read_bio_PrivateKey` past a block that is no certificate, revocation list or public key | Skips the block | Refuses the text with `ERR_R_UNSUPPORTED` |
 | `d2i_PrivateKey_bio` of a PKCS #1 key | Reads it | Refuses it with `ERR_R_UNSUPPORTED` |
+| `SSL_CTX_use_PrivateKey` of a public key | Takes one that matches the certificate, and fails at the first signature | Returns 0 with `ERR_R_UNSUPPORTED`. The keys of `X509_get_pubkey` and `SSL_get_privatekey` hold their type alone ("A key's type" below). |
+| `SSL_get_privatekey` of a context with keys of two kinds or of three | The key in use | NULL, as `SSL_get_certificate` gives NULL |
+| `X509_get_pubkey` of a key that chapulin's key check refuses, such as a secp256k1, a DSA or an RSASSA-PSS key | Gives the key | Returns NULL with `ERR_R_UNSUPPORTED` |
+| `RSA_flags` | `RSA_FLAG_FIPS_METHOD` for a key of the default provider | 0. Neither sets `RSA_METHOD_FLAG_NO_CHECK`, so curl checks its key against its certificate under both. |
+| `ASN1_TIME_print` of a Time with a fraction of a second or an offset from UTC, which a program writes at line 3 | Prints it | Writes `Bad time value` and returns 0. DER forbids both in a certificate (RFC 5280 section 4.1.2.5). |
 | `d2i_X509` and `d2i_X509_bio` with bytes after the certificate | Read the certificate and leave the rest | Refuse the bytes. Each call reads one certificate whole. |
 | A PKCS #12 file | Reads its key and its certificates, under the password | `d2i_PKCS12_bio` returns NULL with `ERR_R_UNSUPPORTED`. A program loads the same key and certificates from PEM or DER. |
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it for the certificate that the connection holds | Loads it for the chain that the context loaded with no key, before the handshake starts. Without that chain it returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED` ("A client that presents a certificate" below). |
@@ -248,10 +255,10 @@ differs from OpenSSL" above).
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **A certificate's other fields.** The dates, the key and the extensions beside the
-  subjectAltName. The layer has the certificate, its names, its serial number and its
-  alternative names (below), and the core has readers of its fields (decision 259). curl
-  prints the dates.
+- **A certificate's other fields.** The numbers of its key, its signature and its PEM text,
+  which curl prints for `CURLOPT_CERTINFO`. The layer has the certificate, its names, its
+  serial number, its dates, its key's type, its alternative names and its extensions (below),
+  and the core has readers of its fields (decision 259).
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -288,9 +295,9 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 144 | 99 |
-| curl 8.23.0, hashes and NTLM | 13 | 7 | 6 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 100 | 28 |
+| curl 8.23.0, the TLS backend | 243 | 153 | 90 |
+| curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 21 | 50 |
 
@@ -830,6 +837,66 @@ sign and the bytes (decision 259), so the layer reads no byte of the INTEGER's e
 - **A chain file whose first certificate the readers refuse does not load.**
   `SSL_CTX_use_certificate_chain_file` makes the `X509` when it reads the file, so it fails for
   a first certificate that is not canonical DER (decision 259).
+
+## A certificate's dates
+
+`X509_get0_notBefore` and `X509_get0_notAfter` give a certificate's two dates as `ASN1_TIME`
+strings over the `X509`'s own bytes. Each holds a Time's characters, as OpenSSL holds them: a
+UTCTime of 13 with the type `V_ASN1_UTCTIME`, or a GeneralizedTime of 15 with the type
+`V_ASN1_GENERALIZEDTIME`. `ASN1_STRING_type`, `ASN1_STRING_length` and `ASN1_STRING_get0_data`
+read them.
+
+`ASN1_TIME_print` writes a date as OpenSSL writes it, such as `Dec  1 03:30:27 2026 GMT`. curl
+prints each certificate's dates this way. chapulin's reader `ch_x509_time_read` gives the six
+fields (decision 279), so the layer reads no character of a Time itself.
+
+- **A Time that the reader refuses prints `Bad time value`.** The call writes that text,
+  returns 0 and queues no error, as OpenSSL does. The type names the length, so a UTCTime of 15
+  characters is refused. The reader holds each field to its range, and the day to its month's
+  length in its year.
+- **A fraction of a second, or an offset from UTC.** OpenSSL prints such a Time, and the layer
+  refuses it: DER forbids both in a certificate. No `X509` of the layer holds one. Only a
+  program at line 3, which can write the struct, makes one.
+- **A NULL argument.** Each OpenSSL call stops the program. The layer's two date calls return
+  NULL, and `ASN1_TIME_print` writes `Bad time value`.
+
+The checks: `test/openssl_api_time_tests.h` prints the dates of three fixtures, and at line 3
+the Times that OpenSSL 3.6.5 and 4.0.3 print or refuse.
+
+## A key's type
+
+curl reads the type of its own key and of its certificate's key before it checks the two
+against each other:
+
+- `SSL_get_privatekey` gives the key of the connection's identity. The identity owns it, so the
+  program does not free it. It gives NULL where `SSL_get_certificate` gives NULL (above).
+- `X509_get_pubkey` gives a certificate's key, which the program frees with `EVP_PKEY_free`.
+- `EVP_PKEY_get_id`, and its name `EVP_PKEY_id`, give the type: `EVP_PKEY_RSA`, `EVP_PKEY_EC`
+  for an ECDSA key of any curve, `EVP_PKEY_ED25519`, or `EVP_PKEY_KEYMGMT`, -1, for an
+  ML-DSA-87 key. OpenSSL 3.6.5 and 4.0.3 give -1 too.
+- `EVP_PKEY_copy_parameters` answers whether two keys share their parameters. A key's type and
+  its curve fix them, so the call writes nothing. It queues OpenSSL's reasons for keys of two
+  types, and for two curves.
+- `EVP_PKEY_get1_RSA` gives an RSA key as an `RSA`, and `RSA_flags` gives its method's flags.
+  curl skips its check of an RSA key whose method sets `RSA_METHOD_FLAG_NO_CHECK`. The layer's
+  flags are 0, where OpenSSL's are `RSA_FLAG_FIPS_METHOD`, so curl checks the key under both.
+  `RSA_free` frees the `RSA`.
+
+These keys hold their type alone (decision 280). The layer keeps no number of a key, and a
+program reads none. So `SSL_CTX_use_PrivateKey` refuses them with `ERR_R_UNSUPPORTED`. OpenSSL
+takes a public key that matches the certificate, and then fails at the first signature.
+
+- **A key that chapulin's check refuses.** `X509_get_pubkey` gives a key that
+  `ch_x509_public_key_check` takes (decision 266): RSA, ECDSA on P-256, P-384 or P-521,
+  Ed25519 and ML-DSA-87. It returns NULL with `ERR_R_UNSUPPORTED` for another key, such as
+  secp256k1, DSA or RSASSA-PSS, which OpenSSL gives. No identity holds such a key, since
+  chapulin's key reads take none.
+- **A NULL argument.** OpenSSL's `EVP_PKEY_get_id`, `EVP_PKEY_copy_parameters` and
+  `EVP_PKEY_get1_RSA` stop the program. The layer's give `EVP_PKEY_NONE`, and 0 or NULL with an
+  error queued.
+
+The checks: `test/openssl_api_key_type_tests.h` reads the type of each kind of key, compares
+the parameters of keys across types and curves, and reads the key of each kind of identity.
 
 ## A certificate's alternative names
 

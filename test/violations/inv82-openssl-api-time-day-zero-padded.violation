@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_print writes the day with a 0 in place of OpenSSL's space, so a program
+  that compares the text reads another date.
+
+--- old
+    return BIO_printf(bp, "%s %2d %02d:%02d:%02d %d GMT", months[date.month - 1], date.day,
+--- new
+    return BIO_printf(bp, "%s %02d %02d:%02d:%02d %d GMT", months[date.month - 1], date.day,

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_get_privatekey gives one key of a context that holds keys of two kinds, beside
+  the certificate SSL_get_certificate does not give.
+
+--- old
+    return kinds == 1 ? key : NULL;
+--- new
+    return kinds != 0 ? key : NULL;

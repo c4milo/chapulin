@@ -1,0 +1,8 @@
+invariant: INV-82
+file: openssl/x509_object.c
+catches: test/openssl-api-check.sh
+reason: An X509 holds no Time, so each date of a certificate prints as Bad time value.
+
+--- old
+    x509_times_fill(x);
+--- new

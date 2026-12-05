@@ -23280,3 +23280,42 @@ does nothing more.
     - **The walk's rule for a GeneralizedTime.** A reader that refused a GeneralizedTime
       before 2050 would leave an anchor's own dates without a reading, and OpenSSL prints
       them.
+
+280. **The OpenSSL API gives a key's type and keeps none of its numbers.** curl reads the type
+     of its own key and of its certificate's key with `SSL_get_privatekey`, `X509_get_pubkey`
+     and `EVP_PKEY_id`, and checks an RSA key unless its method's flags say not to
+     (https://github.com/c4milo/chapulin/issues/225). An `EVP_PKEY` of entry 277 held a
+     private key's text alone.
+
+    - **A key that holds its type alone.** `X509_get_pubkey` names the type from the key's
+      algorithm and its curve, once `ch_x509_public_key_check` took the key (entry 266). It
+      compares whole identifiers with named constants, and reads inside no key.
+      `SSL_get_privatekey` gives a key object that the identity holds for each kind. The
+      identity owns it, as OpenSSL's program does not free the key that its call gives.
+    - **The answers follow from the type.** `EVP_PKEY_get_id` gives OpenSSL's value for each
+      type, and -1 for ML-DSA-87, as OpenSSL 3.6.5 and 4.0.3 give it.
+      `EVP_PKEY_copy_parameters` answers whether two keys share their type and curve, with
+      OpenSSL's reasons, and writes nothing. `EVP_PKEY_get1_RSA` gives an `RSA` that holds
+      its flags alone.
+    - **`RSA_flags` gives 0.** OpenSSL gives `RSA_FLAG_FIPS_METHOD` for a key of its default
+      provider. Neither sets `RSA_METHOD_FLAG_NO_CHECK`, so curl calls
+      `SSL_CTX_check_private_key` under both.
+    - **`SSL_CTX_use_PrivateKey` refuses such a key.** OpenSSL takes a public key that
+      matches the certificate, and fails at the first signature. The layer refuses it at the
+      call with `ERR_R_UNSUPPORTED`, as INV-82 allows.
+    - **A key that chapulin's check refuses.** `X509_get_pubkey` returns NULL with
+      `ERR_R_UNSUPPORTED` for a secp256k1, a DSA or an RSASSA-PSS key, which OpenSSL gives. No
+      identity holds such a key, since chapulin's key reads take none.
+    - **The checks.** `test/openssl_api_key_type_tests.h` reads the type of each kind of key,
+      compares the parameters of keys across types and curves, and reads the key of each
+      kind of identity. `test/openssl_api_time_tests.h` prints the fixtures' dates as
+      OpenSSL 3.6.5 and 4.0.3 print them. INV-82 holds the checks with 17 more mutants.
+
+    Rejected:
+
+    - **A key that holds its SubjectPublicKeyInfo.** No call of the layer reads it yet, and
+      each key object would hold a copy of the certificate's key for nothing.
+    - **`RSA_flags` with OpenSSL's value.** The layer states no FIPS method, and curl reads
+      one bit alone.
+    - **`SSL_get_privatekey` that allocates.** OpenSSL's program does not free the key, so a
+      key that the call allocated would leak.

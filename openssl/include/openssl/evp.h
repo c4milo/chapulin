@@ -5,12 +5,14 @@
 // chapulin's. It has no cipher and no signature here: a program that
 // names one fails to compile. EVP_CIPHER_INFO names a cipher, which stays
 // opaque. An EVP_PKEY is a private key that a program loads into a
-// context, and the layer has one call of its own for it.
+// context, or a certificate's public key, and the layer reads its type.
 #ifndef OPENSSL_EVP_H
 #define OPENSSL_EVP_H
 
 #include <stddef.h>
 
+#include <openssl/evperr.h>
+#include <openssl/macros.h>
 #include <openssl/objects.h>
 #include <openssl/types.h>
 
@@ -84,7 +86,42 @@ int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 // chapulin read the key whole, and SSL_CTX_use_PrivateKey
 // (openssl/ssl_ctx.h) takes it. An EVP_PKEY has one owner. EVP_PKEY_free
 // wipes the key and frees it, and takes NULL.
+//
+// X509_get_pubkey (openssl/x509.h) makes a certificate's public key,
+// which the caller frees the same way, and SSL_get_privatekey
+// (openssl/ssl.h) gives the key of a connection's identity, which the
+// identity owns. Neither holds a key that SSL_CTX_use_PrivateKey takes.
 void EVP_PKEY_free(EVP_PKEY *pkey);
+
+// The types of key that EVP_PKEY_get_id gives. EVP_PKEY_EC is an ECDSA
+// key of any curve. EVP_PKEY_KEYMGMT is an ML-DSA-87 key, as OpenSSL 3.6.5
+// and 4.0.3 give it: only a provider holds such a key, and it has no
+// type of its own.
+#define EVP_PKEY_NONE NID_undef
+#define EVP_PKEY_RSA NID_rsaEncryption
+#define EVP_PKEY_EC NID_X9_62_id_ecPublicKey
+#define EVP_PKEY_ED25519 NID_ED25519
+#define EVP_PKEY_KEYMGMT -1
+
+// The type of pkey's key, one of the values above, or EVP_PKEY_NONE for a
+// NULL pkey.
+int EVP_PKEY_get_id(const EVP_PKEY *pkey);
+#define EVP_PKEY_id EVP_PKEY_get_id
+
+// Whether to and from share their parameters. The type and the curve of
+// a key fix its parameters, so the layer writes none to to. Returns 1
+// for two keys of one type, and of one curve where each is an ECDSA key.
+// Returns 0 with EVP_R_DIFFERENT_PARAMETERS queued for two curves, with
+// EVP_R_DIFFERENT_KEY_TYPES queued before it for two types, as OpenSSL
+// does, and with ERR_R_PASSED_NULL_PARAMETER for a NULL key.
+int EVP_PKEY_copy_parameters(EVP_PKEY *to, const EVP_PKEY *from);
+
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+// pkey's RSA key as an RSA (openssl/rsa.h), which the caller frees with
+// RSA_free. Returns NULL with EVP_R_EXPECTING_AN_RSA_KEY queued for a key
+// of another type and for a NULL pkey.
+OSSL_DEPRECATEDIN_3_0 struct rsa_st *EVP_PKEY_get1_RSA(EVP_PKEY *pkey);
+#endif
 
 #ifdef __cplusplus
 }

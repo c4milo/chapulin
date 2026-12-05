@@ -5795,7 +5795,9 @@ last `ROLE=server` stub, as the entry said it would.
   of roots and lists read from memory,
   `test/openssl_api_key_tests.h` and `test/openssl_api_key_chain_tests.h`
   those of keys and certificates read from memory and of a context's
-  identity from memory,
+  identity from memory, `test/openssl_api_key_type_tests.h` those of a
+  key's type, `test/openssl_api_time_tests.h` those of a certificate's
+  dates, against the texts OpenSSL 3.6.5 and 4.0.3 print,
   `test/openssl_api_session_tests.h` those of session export and the
   new-session callback,
   `test/openssl_api_groups_tests.h` those of a group list,
@@ -5833,7 +5835,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 283 files
+  program's bytes. Each of the 300 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5880,7 +5882,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-rsa-key-of-another-certificate`,
   `inv82-openssl-api-chain-stack-ignored` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 280.
+  `test/openssl-api-check.sh` catches 297.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

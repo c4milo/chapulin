@@ -76,6 +76,10 @@ struct x509_st {
     // them, in the X509's own block, after der.
     int extension_count;
     X509_EXTENSION *extensions;
+    // notBefore and notAfter as OpenSSL holds a Time (openssl/asn1.h),
+    // over the X509's own bytes.
+    ASN1_TIME not_before;
+    ASN1_TIME not_after;
     size_t der_len;
     uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
 };
@@ -98,6 +102,10 @@ int x509_extensions_count(const uint8_t *der, size_t der_len);
 // Writes x's extensions to x->extensions, x->extension_count of them,
 // which x509_extensions_count counted from x's bytes.
 void x509_extensions_fill(X509 *x);
+
+// Writes x's two Times, from the fields that chapulin's reader found
+// (x509_time.c).
+void x509_times_fill(X509 *x);
 
 // Reads x's serial number from x's fields into x->serial, whose bytes it
 // allocates (x509_serial.c). Returns 1, or 0 with an error queued, as

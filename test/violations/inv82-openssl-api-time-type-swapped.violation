@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: A certificate's UTCTime reads as a GeneralizedTime, so a program that reads the
+  type reads the date wrong.
+
+--- old
+        strings[i]->type = times[i]->len == UTC_TIME_LEN ? V_ASN1_UTCTIME : V_ASN1_GENERALIZEDTIME;
+--- new
+        strings[i]->type = times[i]->len == UTC_TIME_LEN ? V_ASN1_GENERALIZEDTIME : V_ASN1_UTCTIME;

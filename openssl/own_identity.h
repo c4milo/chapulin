@@ -13,6 +13,7 @@
 #include <openssl/types.h>
 
 #include "chapulin_object.h"
+#include "evp_pkey.h"
 
 // The lengths of an ECDSA P-256 private scalar and public point, and of
 // an ML-DSA-87 secret key and public key (srv_cfg.h).
@@ -40,6 +41,11 @@ typedef struct {
     uint8_t ecdsa_public[IDENTITY_ECDSA_PUBLIC_LEN];
     ch_rsa_priv rsa_key;
     uint8_t *mldsa_keys; // the secret key, then the public key
+    // The key of each kind as SSL_get_privatekey gives it: its kind alone
+    // (evp_pkey.h), set when the identity takes the key.
+    EVP_PKEY ecdsa_pkey;
+    EVP_PKEY rsa_pkey;
+    EVP_PKEY mldsa_pkey;
 } own_identity;
 
 // Reads a PEM chain file into the chain that waits for its key, in place
@@ -89,6 +95,10 @@ int own_identity_is_set(const own_identity *identity);
 // key. NULL when identity holds no such chain, and when it holds chains
 // of two kinds of key or of three.
 X509 *own_identity_certificate(const own_identity *identity);
+
+// The key of that chain, as an EVP_PKEY that holds its kind alone and
+// that identity owns. NULL where own_identity_certificate gives NULL.
+EVP_PKEY *own_identity_private_key(own_identity *identity);
 
 // Copies the chain that waits in from into identity, in place of the
 // chain that waits there, so that identity takes its key next. Returns 1,

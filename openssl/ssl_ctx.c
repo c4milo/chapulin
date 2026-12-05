@@ -298,6 +298,11 @@ int SSL_CTX_use_PrivateKey(SSL_CTX *ctx, EVP_PKEY *pkey) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
         return 0;
     }
+    if (pkey->pem == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+                 "the key holds no private key: chapulin signs with a key that a key read made");
+        return 0;
+    }
     if (!changeable(ctx)) {
         return 0;
     }

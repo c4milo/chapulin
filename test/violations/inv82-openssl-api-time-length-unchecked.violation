@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_print reads a Time up to the length its type names, so a Time with bytes
+  past its Z prints, where OpenSSL writes Bad time value.
+
+--- old
+    if (len == 0 || tm->length != len) {
+--- new
+    if (len == 0) {

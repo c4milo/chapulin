@@ -30,6 +30,7 @@
 #include <openssl/pem.h>
 #include <openssl/pkcs12.h>
 #include <openssl/rand.h>
+#include <openssl/rsa.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
@@ -117,6 +118,8 @@ _Static_assert(offsetof(struct layer_asn1_string_st, length) == offsetof(ASN1_ST
 // The layer's EVP_CIPHER_INFO reads under another name in this pass, as
 // its BUF_MEM does, and the asserts hold its members to OpenSSL's.
 #define evp_cipher_info_st layer_evp_cipher_info_st
+#undef OPENSSL_EVPERR_H
+#include <layer_openssl/evperr.h>
 #undef OPENSSL_EVP_H
 #include <layer_openssl/evp.h>
 #undef evp_cipher_info_st
@@ -125,6 +128,8 @@ _Static_assert(sizeof(struct layer_evp_cipher_info_st) == sizeof(EVP_CIPHER_INFO
                        offsetof(EVP_CIPHER_INFO, cipher) &&
                    offsetof(struct layer_evp_cipher_info_st, iv) == offsetof(EVP_CIPHER_INFO, iv),
                "the layer's EVP_CIPHER_INFO has OpenSSL's members at OpenSSL's places");
+#undef OPENSSL_RSA_H
+#include <layer_openssl/rsa.h>
 #undef OPENSSL_HMAC_H
 #include <layer_openssl/hmac.h>
 #undef OPENSSL_X509_VFY_H

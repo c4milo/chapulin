@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_PrivateKey takes a key that holds no private key, and reports the
+  certificate's mismatch in place of the refusal.
+
+--- old
+    if (pkey->pem == NULL) {
+--- new
+    if (0) {

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/error_text.c
+catches: test/openssl-api-check.sh
+reason: The EVP routines' reasons read as text of no library, so ERR_error_string gives no
+  reason OpenSSL gives.
+
+--- old
+    } else if (lib == ERR_LIB_EVP) {
+--- new
+    } else if (0) {

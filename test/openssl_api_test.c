@@ -23,6 +23,7 @@
 #include "openssl_api_issued_tests.h"
 #include "openssl_api_key_chain_tests.h"
 #include "openssl_api_key_tests.h"
+#include "openssl_api_key_type_tests.h"
 #include "openssl_api_names_tests.h"
 #include "openssl_api_peer_tests.h"
 #include "openssl_api_pem_tests.h"
@@ -33,6 +34,7 @@
 #include "openssl_api_settings_tests.h"
 #include "openssl_api_store_tests.h"
 #include "openssl_api_text_tests.h"
+#include "openssl_api_time_tests.h"
 #include "openssl_api_verify_tests.h"
 
 // Every allocation of the layer goes through the calls a program names.
@@ -95,6 +97,8 @@ int main(int argc, char **argv) {
     run_info_tests();
     run_key_tests();
     run_key_chain_tests();
+    run_key_type_tests();
+    run_time_tests();
     run_session_tests();
     run_groups_tests();
     run_settings_tests();

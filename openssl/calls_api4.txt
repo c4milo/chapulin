@@ -3,6 +3,7 @@ ASN1_STRING_get0_data
 ASN1_STRING_length
 ASN1_STRING_print_ex
 ASN1_STRING_type
+ASN1_TIME_print
 BIO_ADDRINFO_address
 BIO_ADDRINFO_family
 BIO_ADDRINFO_free
@@ -114,7 +115,10 @@ EVP_DigestUpdate
 EVP_MD_CTX_free
 EVP_MD_CTX_new
 EVP_MD_get_size
+EVP_PKEY_copy_parameters
 EVP_PKEY_free
+EVP_PKEY_get1_RSA
+EVP_PKEY_get_id
 EVP_get_digestbyname
 EVP_md5
 EVP_sha1
@@ -163,6 +167,8 @@ RAND_bytes
 RAND_poll
 RAND_priv_bytes
 RAND_status
+RSA_flags
+RSA_free
 SSL_CIPHER_get_bits
 SSL_CIPHER_get_id
 SSL_CIPHER_get_name
@@ -248,6 +254,7 @@ SSL_get_ex_data_X509_STORE_CTX_idx
 SSL_get_fd
 SSL_get_options
 SSL_get_peer_cert_chain
+SSL_get_privatekey
 SSL_get_rbio
 SSL_get_rfd
 SSL_get_servername
@@ -337,10 +344,13 @@ X509_STORE_up_ref
 X509_check_issued
 X509_digest
 X509_free
+X509_get0_notAfter
+X509_get0_notBefore
 X509_get_ext
 X509_get_ext_count
 X509_get_ext_d2i
 X509_get_issuer_name
+X509_get_pubkey
 X509_get_serialNumber
 X509_get_signature_info
 X509_get_signature_nid

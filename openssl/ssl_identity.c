@@ -10,7 +10,7 @@
 #include "cpu_statement.h"
 #include "error_queue.h"
 
-const own_identity *ssl_identity(const SSL *s) {
+own_identity *ssl_identity(const SSL *s) {
     return s->identity != NULL ? s->identity : &s->ctx->identity;
 }
 
@@ -76,4 +76,8 @@ int SSL_check_private_key(const SSL *ctx) {
 
 X509 *SSL_get_certificate(const SSL *ssl) {
     return ssl != NULL ? own_identity_certificate(ssl_identity(ssl)) : NULL;
+}
+
+EVP_PKEY *SSL_get_privatekey(const SSL *ssl) {
+    return ssl != NULL ? own_identity_private_key(ssl_identity(ssl)) : NULL;
 }

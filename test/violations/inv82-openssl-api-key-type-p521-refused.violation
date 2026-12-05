@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: X509_get_pubkey refuses a P-521 key that chapulin's check and OpenSSL take.
+
+--- old
+    return range_is(parameters, curve_p521, sizeof curve_p521) ? EVP_PKEY_KIND_ECDSA_P521
+--- new
+    return range_is(parameters, curve_p384, sizeof curve_p384) ? EVP_PKEY_KIND_ECDSA_P521

@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: A P-384 key reads as a P-256 key, so EVP_PKEY_copy_parameters calls the two curves
+  one.
+
+--- old
+    if (range_is(parameters, curve_p384, sizeof curve_p384)) {
+        return EVP_PKEY_KIND_ECDSA_P384;
+--- new
+    if (range_is(parameters, curve_p384, sizeof curve_p384)) {
+        return EVP_PKEY_KIND_ECDSA_P256;

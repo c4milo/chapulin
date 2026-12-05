@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: X509_get0_notAfter gives the certificate's notBefore.
+
+--- old
+    return x != NULL ? &x->not_after : NULL;
+--- new
+    return x != NULL ? &x->not_before : NULL;

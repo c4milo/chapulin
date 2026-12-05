@@ -25,6 +25,7 @@ typedef struct asn1_string_st ASN1_PRINTABLESTRING;
 typedef struct asn1_string_st ASN1_IA5STRING;
 typedef struct asn1_string_st ASN1_UTF8STRING;
 typedef struct asn1_string_st ASN1_STRING;
+typedef struct asn1_string_st ASN1_TIME;
 typedef struct asn1_object_st ASN1_OBJECT;
 // A value of any ASN.1 type. The layer has no call that reads one: the
 // name stays because a GENERAL_NAME names it (openssl/x509v3.h).
@@ -36,6 +37,9 @@ typedef struct bignum_st BIGNUM;
 // Diffie-Hellman parameters, of which the layer keeps nothing
 // (openssl/dh.h).
 typedef struct dh_st DH;
+// An RSA key that EVP_PKEY_get1_RSA gives, of which the layer holds no
+// number (openssl/rsa.h).
+typedef struct rsa_st RSA;
 
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;
@@ -54,7 +58,8 @@ typedef struct x509_lookup_method_st X509_LOOKUP_METHOD;
 
 typedef struct evp_md_st EVP_MD;
 // A private key that chapulin signs with, which the layer's key reads
-// make and SSL_CTX_use_PrivateKey takes (openssl/evp.h).
+// make and SSL_CTX_use_PrivateKey takes, or a certificate's public key
+// (openssl/evp.h).
 typedef struct evp_pkey_st EVP_PKEY;
 // A cipher. The layer has no cipher: the name stays because an
 // EVP_CIPHER_INFO names it (openssl/evp.h).

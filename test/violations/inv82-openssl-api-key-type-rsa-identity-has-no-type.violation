@@ -1,0 +1,8 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: The key of an RSA identity has no type, so curl skips its RSA check.
+
+--- old
+        identity->rsa_pkey.kind = EVP_PKEY_KIND_RSA;
+--- new

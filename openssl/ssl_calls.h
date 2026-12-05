@@ -67,8 +67,9 @@ int config_start(SSL *s);
 int handshake_run(SSL *s);
 
 // The identity s presents (ssl_identity.c): the one SSL_use_PrivateKey_file
-// made for s, or else its context's.
-const own_identity *ssl_identity(const SSL *s);
+// made for s, or else its context's. SSL_get_privatekey gives a key object
+// inside it, so the identity is not const where s is.
+own_identity *ssl_identity(const SSL *s);
 // Wipes and frees the identity SSL_use_PrivateKey_file made for s, where
 // it made one (ssl_identity.c).
 void ssl_identity_free(SSL *s);
