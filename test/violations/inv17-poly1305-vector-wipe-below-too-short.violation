@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/poly1305.h
+catches: test/lint-stack-webpki.sh
+reason: the wipe below a host object's poly1305_update after poly1305_vector.c's
+  path covers 640 bytes, less than that path's frames, so the deepest of
+  them keep the accumulator and the powers of r. lint-stack holds every
+  frame of poly1305_vector_native.c under the length less 512 bytes, so
+  the build fails on any machine.
+
+--- old
+#define POLY1305_VECTOR_BELOW_LEN 1536
+--- new
+#define POLY1305_VECTOR_BELOW_LEN 640

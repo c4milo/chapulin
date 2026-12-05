@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/poly1305.h
+catches: poly1305_wipe_test
+reason: the wipe below poly1305_update and poly1305_final after the block
+  loop on the 16x16 decomposition covers 128 bytes, less than the frames of
+  the loop and the final, so the deepest of them keep the accumulator and r.
+  bin/poly1305_wipe_test measures how deep the bodies write below their
+  caller, and requires that inside the length.
+
+--- old
+#define POLY1305_BELOW_LEN 640
+--- new
+#define POLY1305_BELOW_LEN 128

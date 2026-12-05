@@ -24,3 +24,10 @@ One more grew in November 2026:
   Poly1305 through `chacha20_block`, which then wipes 512 bytes of the
   stack below it, `wipe_frame`'s array (docs/decisions.md 229). Before
   it, the deepest chain ran through Poly1305's blocks.
+
+One more grew in December 2026:
+
+- `ch_close`, 1,072 to 1,200 bytes. The close_notify record's seal ends
+  with `poly1305_final`, which then wipes 640 bytes of the stack below
+  it, `wipe_frame_loop`'s array (docs/decisions.md 288). Before it, the
+  deepest chain ran through `chacha20_block`'s wipe.

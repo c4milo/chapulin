@@ -23677,3 +23677,154 @@ does nothing more.
       would be the one report call that describes a connection that does not exist.
     - **A row for each group that OpenSSL names.** chapulin runs five groups. A row for a
       sixth, such as `secp384r1`, would be a name that no session of the layer reports.
+
+288. **Poly1305's entries and the one-pass AEAD wipe the stack below their own frame, and the
+    record layer wipes its nonce.** Decision 269's check marked what Poly1305, the
+    ChaCha20-Poly1305 AEAD and the record layer left. Each Poly1305 path keeps the accumulator, r
+    and their products in spill slots that its compiler picks, which no `ct_wipe` can name. Take
+    gcc 15.2 for x86-64 and the `ch_cfg.cpu` value that runs the AVX2 kernel. There a host
+    object's `poly1305_update` left 794 bytes that depend on the key, 2,088 bytes deep.
+    `aead_open` left 1,396 and `rec_open` 1,501. Under the same compiler a device object's
+    `poly1305_update` left 25. On every machine `rec_seal` and `rec_open` left their copy of the
+    nonce, and the public sequence number gives the IV back from it. Camilo asked on 2026-12-04
+    to fix these marks after ChaCha20's (decision 274).
+
+    - **What changed.**
+      - `poly1305_update` and `poly1305_final` call a body that is never inlined. Then they wipe
+        the stack below their own frame by the length of the path the body ran, in
+        `chacha20_block`'s form (decision 229). Both objects wipe `POLY1305_BELOW_LEN` bytes, 640,
+        after the block loop on the decomposition. A host object's native copy wipes
+        `POLY1305_NATIVE_BELOW_LEN`, 512, after the loop on the native multiply, and
+        `POLY1305_VECTOR_BELOW_LEN`, 1,536, after the 128-bit path. It wipes
+        `POLY1305_AVX2_BELOW_LEN`, 2,560, after the AVX2 kernel, and `POLY1305_IFMA_BELOW_LEN`,
+        2,816, after the IFMA kernel. An update that runs no block writes no value of r or of the
+        accumulator, and wipes nothing. The powers of r stay in the context struct, as
+        decisions 83, 110 and 121 keep them.
+      - `aead_avx2.c` and `aead_avx512.c` absorb the bytes after their last group through
+        `poly1305_update_unwiped` and `poly1305_update_avx2_unwiped`, which wipe nothing.
+        `aead.c`'s `seal_one_pass` and `open_one_pass` wipe `AEAD_AVX2_BELOW_LEN` bytes, 2,816, or
+        `AEAD_AVX512_BELOW_LEN`, 5,632, below the pass. So one wipe covers the frames of the pass
+        and of the update it calls.
+      - `rec_seal` and `rec_open` wipe their nonce after the AEAD returns.
+      - lint-stack holds each frame of `poly1305_vector.c`, `poly1305_avx2.c`, `poly1305_ifma.c`,
+        `aead_avx2.c` and `aead_avx512.c` under its length less 512 bytes. It holds `poly1305.c`'s
+        frames under its array and 512 bytes, 1,152, in both objects. It holds the native copy's
+        frames under 3,328, and `aead.c`'s under 6,144.
+      - `bin/poly1305_equiv_test` paints the stack, calls each path of the native copy from a
+        frame of its own with no wipe after it, and requires the deepest byte it wrote inside the
+        path's length (`test/poly1305_equiv_depth.h`). `bin/aead_avx2_equiv_test` and
+        `bin/aead_avx512_equiv_test` do the same for each one pass (`test/aead_equiv_depth.h`).
+        `bin/poly1305_wipe_test` measures the two bodies on the decomposition, the deeper of the
+        two multiplies. `test/widemul-builds.sh` requires a host object's copy under its own
+        names to compile to that code. Each lane that runs `bin/residue_diff_test` runs it:
+        check, suite-check, cross-check, m3-check and san-check. check-march builds all four for
+        each level.
+      - `bin/residue_diff_test` and `bin/residue_diff_host` have new rows: `poly1305_update`
+        alone, `poly1305_final` after 7 bytes, the two-pass AEAD at 1,000 bytes, an open under a
+        forged tag, and in a host object each entry with no `ch_cfg.cpu`. The three marks are
+        gone. No row of Poly1305, the AEAD or the ChaCha20-Poly1305 records finds a byte of dead
+        stack that depends on the key, under each `ch_cfg.cpu` value. The AES-GCM records keep
+        decision 269's mark for `gcm_vaes.c`'s loops: 52 bytes under gcc 15.2 for x86-64, where
+        64 stayed before the wipe of the nonce.
+    - **Depth.** The most bytes each path writes below its caller, at `-O2` and `-O3`, with the
+      flags `make check` builds the tests with. x86-64 ran under QEMU 10.2 with `-cpu max`, for
+      `x86-64` to `x86-64-v3`. arm64 ran natively for `armv8-a`, and under QEMU with `-cpu max`
+      for `armv9-a`. Bootlin's x86-64 and arm64 toolchains, which decision 274 measured with, are
+      not on this machine.
+
+      | Compiler | Native loop | 128-bit | AVX2 | AVX2 one pass |
+      | --- | --- | --- | --- | --- |
+      | gcc 15.2 and 16.0, x86-64 | 136 to 240 | 1,012 to 1,144 | 1,984 to 2,152 | 2,240 to 2,376 |
+      | clang 21.1, x86-64 | 240 | 712 | 1,208 to 1,224 | 1,448 to 1,480 |
+      | Apple clang 21.0, x86-64 under Rosetta | 240 | 744 | 1,224 to 1,240 | 1,448 |
+      | gcc 15.2 and 16.0, `armv8-a` | 136 | 808 to 904 | | |
+      | gcc 15.2 and 16.0, `armv9-a` | 136 to 216 | 792 to 936 | | |
+      | clang 21.1, `armv8-a` and `armv9-a` | 96 | 712 | | |
+      | Apple clang 21.0, arm64 | 88 | 616 | | |
+
+      QEMU runs no AVX-512 instruction, so the IFMA kernel and the AVX-512 one pass have no run
+      here. Under gcc 15.2 and 16.0 for `x86-64-v4`, `-fstack-usage` gives the IFMA kernel a
+      frame of 2,112 bytes. It gives the AVX-512 one pass's entry 2,576 and its deepest callee
+      2,560, under gcc 16.0. The nightly's rsa-ifma-sde job runs both depth tests under SDE.
+      512 covers the native loop by 272 bytes. 1,536 covers the 128-bit path by 392, 2,560 the
+      AVX2 kernel by 408, and 2,816 the AVX2 one pass by 440.
+
+      The two bodies on the decomposition, update and then final, in a device object's build. A
+      host object's copy under its own names compiles to the same code:
+
+      | Compiler | `-O2` | `-Os` | `-O3` |
+      | --- | --- | --- | --- |
+      | gcc 15.2 and 16.0, `armv8-a` | 392, 408 | 136, 168 | 232 to 280, 168 to 248 |
+      | gcc 15.2 and 16.0, `armv9-a` | 376, 520 | | 232 to 264, 360 to 392 |
+      | clang 21.1, arm64 | 344, 328 | 344, 344 | 344, 328 |
+      | gcc 15.2 and 16.0, x86-64 | 256, 304 | 160, 208 | 220 to 272, 224 to 272 |
+      | clang 21.1, x86-64 | 432, 448 | 404, 436 | 432, 448 |
+      | Arm GNU 15.3, Cortex-M3 | 248, 280 | 152, 184 | |
+      | gcc 12.4, mips32r2 | 288, 312 | 108, 124 | 288, 288 |
+      | Bootlin gcc 14.3, riscv32 | 164, 196 | 148, 180 | 164, 164 |
+      | Apple clang 21.0, arm64 | 336, 320 | 336, 352 | 336, 320 |
+      | Apple clang 21.0, x86-64 under Rosetta | 480, 496 | 480, 528 | 480, 496 |
+
+      640 covers the deepest, 528, by 112 bytes. The length is as small as the measured depth
+      allows, and `bin/poly1305_wipe_test` fails in the lane whose compiler writes deeper. The
+      Cortex-M3 ran under Arm GNU Toolchain 15.3.Rel2, where the pin is 15.3.Rel1, which CI runs.
+      The mips row ran under Ubuntu 24.04's gcc and qemu-mips. The riscv32 row ran under the
+      pinned Bootlin gcc and qemu-riscv32. CI's jobs run both compilers.
+    - **Cost.** Ubuntu's gcc 15.2 for arm64, which the host gates count with, counted the tree
+      before and after under Valgrind. Each wipe of 640 bytes is about 200 instructions. A
+      ChaCha20-Poly1305 record of 16 bytes rises 13 to 15%, one of 1 KiB 2.7 to 8.6%, and one of
+      16 KiB 0.8% or less. The record's MAC wipes after each update that runs a block and after
+      the final: four or five times a record. An AES-GCM record rises by 54 or 55 instructions, the
+      wipe of the nonce: 3.8% or less at 16 bytes. A handshake rises by 9,701 to 10,987
+      instructions, 0.5% or less. OWED: the x86-64 and device counts from CI's run.
+    - **Stack.** Each wipe's array lies where the path's frames lay, so a call writes as deep as
+      the length and the wipe's own frame record. On arm64 under Apple clang the 128-bit path
+      writes 616 bytes and its wipe 1,536. bench/sram.sh ran on Camilo's Mac before and after
+      this change. Of the rows it writes, `stack_close` alone moved, from 1,072 to 1,200 bytes.
+      The close_notify record's seal now ends with the wipe below `poly1305_final`.
+    - **Mutations.**
+      - The wipe dropped after `poly1305_update` and after `poly1305_final`: `bin/residue_diff_host`
+        fails on every machine. CAUGHT, twice.
+      - The wipe dropped after the 128-bit path: `bin/residue_diff_host` fails under gcc for
+        x86-64 and arm64. CAUGHT. Apple clang for arm64 leaves no byte there, so its run does not
+        fail. NOT CAUGHT on that build.
+      - The wipe dropped after the AVX2 kernel, and after each AVX2 one pass:
+        `bin/residue_diff_host` fails on x86-64. CAUGHT, three times.
+      - The wipe dropped after the IFMA kernel and after each AVX-512 one pass: the violations run
+        through `test/avx512-run.sh`, which needs AVX-512 IFMA or SDE. Neither is on this machine.
+      - The wipe dropped after a device object's loop: `bin/residue_diff_test` fails under gcc for
+        x86-64 and arm64. CAUGHT. Apple clang's device object leaves no byte there. NOT CAUGHT on
+        that build.
+      - The nonce kept by `rec_seal` and by `rec_open`: `bin/residue_diff_test` fails on every
+        machine. CAUGHT, twice.
+      - `POLY1305_BELOW_LEN` at 128: `bin/poly1305_wipe_test` fails on the depth. CAUGHT.
+        `POLY1305_NATIVE_BELOW_LEN` at 64: `bin/poly1305_equiv_test` fails. CAUGHT.
+      - `POLY1305_VECTOR_BELOW_LEN` at 640: lint-stack fails on every machine. CAUGHT. The AVX2,
+        IFMA and one-pass lengths cut short: lint-stack fails where gcc builds for x86-64.
+        CAUGHT.
+      - Each is a violation under `test/violations/`.
+    - **What the wipes cannot see.** A register: the AVX2 kernels write zero to ymm0 to ymm15
+      (decision 129) and the IFMA kernel calls `avx512_wipe_registers` (decision 121). The block
+      loop and the 128-bit path leave their last values in registers. The check reads the stack
+      one compiler left, so a drop that a compiler's frames do not show passes there, as under
+      Apple clang.
+
+    The alternatives refused:
+
+    - One length for every path of a host object, 2,816 bytes. Each record on the 128-bit path
+      would write 1,280 bytes more for no frame that lies there.
+    - A length of its own for a host object's loop on the decomposition. `test/widemul-builds.sh`
+      requires that copy to compile to a device object's code, and a second length breaks that.
+      The test-only IFMA model, which compiles the loop beside the kernel's model, wrote 672
+      bytes there. The library's copy writes no deeper than a device object's.
+    - A wipe inside each kernel, before it returns. A kernel's own frame is live until it returns,
+      so its spill slots stay below any wipe it calls.
+    - One wipe in `aead.c` for the whole two-pass AEAD, in place of the entries' wipes. A record
+      would pay one wipe where it pays four. But each Poly1305 entry and each dispatcher of
+      `widemul.h` would need a form that wipes nothing. The length would also have to cover
+      `mac`'s frames.
+    - The Poly1305 update's wipe kept inside the one pass. The pass would then wipe twice: below
+      the update for the bytes after its groups, and below the pass.
+    - No wipe in a device object, as before. Under gcc 15.2 for x86-64 a device object's
+      `poly1305_update` left 25 bytes that depend on the key, and `rec_seal` 30.
+    - Decision 269's marks kept. The marks said the key stays in dead stack after each record.

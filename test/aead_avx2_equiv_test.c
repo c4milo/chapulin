@@ -234,6 +234,13 @@ static void run_cases(void) {
 #include "aead_avx2_equiv_residue.h"
 #include "aead_avx2_equiv_sum.h"
 
+#define DEPTH_NAME "aead avx2 equivalence"
+#define DEPTH_SEAL aead_avx2_seal
+#define DEPTH_OPEN aead_avx2_open
+#define DEPTH_BELOW_LEN AEAD_AVX2_BELOW_LEN
+#define DEPTH_MIN AEAD_AVX2_MIN
+#include "aead_equiv_depth.h"
+
 int main(void) {
     // The sum needs no AVX2. Its random cases draw from the generator, so
     // the state the cases below start from is put back.
@@ -257,6 +264,7 @@ int main(void) {
     run_cases();
     run_residue();
     run_avx2_registers();
+    run_depth();
     if (failures != 0) {
         (void)fprintf(stderr, "aead avx2 equivalence: %lu of %lu checks failed\n", failures,
                       compared);

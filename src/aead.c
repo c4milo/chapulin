@@ -101,6 +101,29 @@ static int one_pass_of(uint32_t cpu, size_t n) {
     return ONE_PASS_NONE;
 }
 
+// The wipes of the stack below the one pass (docs/decisions.md 288). Each
+// pass keeps keystream, the accumulator and powers of r in stack slots of
+// its compiler's choosing, in its own frames and in those of the Poly1305
+// update it calls for the bytes after its groups, which wipes nothing. So
+// seal_one_pass and open_one_pass wipe the stack below their own frame
+// after the pass returns, where its frames lay, in chacha20.c's form: the
+// frame of each wipe function is its array, and the call goes through a
+// volatile pointer. mac_start and mac_end call the Poly1305 entries, which
+// wipe below themselves.
+static void wipe_frame_avx2(void) {
+    uint8_t below[AEAD_AVX2_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_avx2_call)(void) = wipe_frame_avx2;
+
+static void wipe_frame_avx512(void) {
+    uint8_t below[AEAD_AVX512_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_avx512_call)(void) = wipe_frame_avx512;
+
 // The one pass's seal and open stay out of line. Inlined, their poly1305
 // and tag gave aead_seal_cpu and aead_open_cpu a frame of 136 bytes under
 // gcc 13 and 168 under clang 23, where gcc gave them 32 and 64 before. Every
@@ -115,8 +138,10 @@ static __attribute__((noinline)) void seal_one_pass(int pass, const uint8_t key[
     mac_start(WIDEMUL_CONSTANT_TIME, &p, key, nonce, aad, aad_len);
     if (pass == ONE_PASS_AVX512) {
         aead_avx512_seal(key, nonce, &p, pt, n, ct);
+        wipe_frame_avx512_call();
     } else {
         aead_avx2_seal(key, nonce, &p, pt, n, ct);
+        wipe_frame_avx2_call();
     }
     mac_end(WIDEMUL_CONSTANT_TIME, &p, aad_len, n, tag);
 }
@@ -133,8 +158,10 @@ static __attribute__((noinline)) int open_one_pass(int pass, const uint8_t key[A
     mac_start(WIDEMUL_CONSTANT_TIME, &p, key, nonce, aad, aad_len);
     if (pass == ONE_PASS_AVX512) {
         aead_avx512_open(key, nonce, &p, ct, n, pt);
+        wipe_frame_avx512_call();
     } else {
         aead_avx2_open(key, nonce, &p, ct, n, pt);
+        wipe_frame_avx2_call();
     }
     mac_end(WIDEMUL_CONSTANT_TIME, &p, aad_len, n, want);
     uint32_t ok = ct_memeq_public(want, tag, AEAD_TAG);

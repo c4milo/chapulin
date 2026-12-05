@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/record.c
+catches: residue_diff_test
+reason: rec_open returns without the wipe of its copy of the nonce, so its dead
+  frame keeps the IV XOR the sequence number, and the sequence number is
+  public. Every record is still right. bin/residue_diff_test runs the call
+  twice with two secrets and finds the bytes of dead stack that differ.
+
+--- old
+    int opened = open_body(d, nonce, rec, inner_len, pt);
+    ct_wipe(nonce, sizeof nonce);
+--- new
+    int opened = open_body(d, nonce, rec, inner_len, pt);

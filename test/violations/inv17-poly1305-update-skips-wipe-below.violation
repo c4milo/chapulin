@@ -1,0 +1,18 @@
+invariant: INV-17
+file: src/poly1305.c
+catches: residue_diff_host
+reason: a host object's poly1305_update returns without the wipe of the stack
+  below it, so the dead frames of the block loop and of poly1305_vector.c
+  keep the accumulator and r: under Apple clang for arm64, 98 bytes that
+  depend on the key. Every tag is still right. bin/residue_diff_host runs
+  the call twice with two keys and finds the bytes of dead stack that
+  differ.
+
+--- old
+void poly1305_update(poly1305 *p, const uint8_t *in, size_t n) {
+    wipe_below(update(p, in, n, KERNEL_NONE));
+}
+--- new
+void poly1305_update(poly1305 *p, const uint8_t *in, size_t n) {
+    (void)update(p, in, n, KERNEL_NONE);
+}

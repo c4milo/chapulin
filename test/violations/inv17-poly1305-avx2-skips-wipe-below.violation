@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/poly1305.c
+catches: residue_diff_host
+reason: poly1305_update_avx2_native returns from the AVX2 kernel without the
+  wipe of the stack below it, so the kernel's dead frames keep the
+  accumulator and the powers of r. Every tag is still right.
+  bin/residue_diff_host runs the call twice with two keys and finds the
+  bytes of dead stack that differ. It needs an x86-64 CPU with AVX2.
+
+--- old
+    if (path == PATH_AVX2) {
+        wipe_frame_avx2_call();
+        return;
+--- new
+    if (path == PATH_AVX2) {
+        return;

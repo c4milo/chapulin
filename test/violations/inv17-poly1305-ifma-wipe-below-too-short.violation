@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/poly1305.h
+catches: test/lint-stack-webpki.sh
+reason: the wipe below poly1305_update_ifma_native after the IFMA kernel covers
+  1,024 bytes, less than the kernel's frames, so the deepest of them keep
+  the accumulator and the powers of r. lint-stack holds every frame of
+  poly1305_ifma_native.c under the length less 512 bytes, so the build of
+  an x86-64 object fails on any machine, whatever its CPU.
+
+--- old
+#define POLY1305_IFMA_BELOW_LEN 2816
+--- new
+#define POLY1305_IFMA_BELOW_LEN 1024

@@ -32,8 +32,10 @@
 // The powers are computed only after the copy, so this file's own frames
 // cannot hold them first.
 //
-// On x86-64 run_avx2_registers also reads ymm0 to ymm15 back as zero
-// after the AVX2 kernel (test/avx2_registers.h).
+// run_residue first calls run_depths (test/poly1305_equiv_depth.h), which
+// measures how deep the path's entries write below their caller. On x86-64
+// run_avx2_registers also reads ymm0 to ymm15 back as zero after the AVX2
+// kernel (test/avx2_registers.h).
 //
 // Included by test/poly1305_equiv_test.c only, which declares the
 // generator, reduced, report, the failure count and the current path this
@@ -157,7 +159,11 @@ static int residue_holds(const uint32_t power[5], size_t stride) {
     return 0;
 }
 
+#include "poly1305_equiv_depth.h"
+
+// The depths first: a search that finds a power returns before its end.
 static void run_residue(void) {
+    run_depths();
     if (RESIDUE_GROUPS * current->group > sizeof residue_data) {
         (void)fprintf(stderr, "poly1305 equivalence: a residue call the test cannot hold\n");
         exit(1);

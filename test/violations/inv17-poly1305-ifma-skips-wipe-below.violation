@@ -1,0 +1,19 @@
+invariant: INV-17
+file: src/poly1305.c
+catches: test/avx512-run.sh bin/residue_diff_host
+builds: bin/residue_diff_host
+reason: poly1305_update_ifma_native returns from the IFMA kernel without the
+  wipe of the stack below it, so the kernel's dead frames keep the
+  accumulator and the powers of r. Every tag is still right.
+  bin/residue_diff_host runs the call twice with two keys and finds the
+  bytes of dead stack that differ. It needs a CPU with AVX-512 IFMA, or
+  Intel SDE through SDE64; without either this reports unguarded rather
+  than caught.
+
+--- old
+    if (path == PATH_IFMA) {
+        wipe_frame_ifma_call();
+        return;
+--- new
+    if (path == PATH_IFMA) {
+        return;

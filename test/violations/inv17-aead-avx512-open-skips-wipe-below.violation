@@ -1,0 +1,17 @@
+invariant: INV-17
+file: src/aead.c
+catches: test/avx512-run.sh bin/residue_diff_host
+builds: bin/residue_diff_host
+reason: aead_open_cpu returns from the AVX-512 one pass without the wipe of the
+  stack below it, so the dead frames of aead_avx512.c and of
+  chacha20_avx512_xor keep the keystream, the accumulator and r. Every byte
+  it writes is still right. bin/residue_diff_host runs the call twice with
+  two keys and finds the bytes of dead stack that differ. It needs a CPU
+  with AVX-512 IFMA, or Intel SDE through SDE64; without either this
+  reports unguarded rather than caught.
+
+--- old
+        aead_avx512_open(key, nonce, &p, ct, n, pt);
+        wipe_frame_avx512_call();
+--- new
+        aead_avx512_open(key, nonce, &p, ct, n, pt);

@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/aead.c
+catches: residue_diff_host
+reason: aead_open_cpu returns from the AVX2 one pass without the wipe of the
+  stack below it, so the dead frames of aead_avx2.c and its Poly1305 update
+  keep the keystream, the accumulator and r. Every byte it writes is still
+  right. bin/residue_diff_host runs the call twice with two keys and finds
+  the bytes of dead stack that differ. It needs an x86-64 CPU with AVX2.
+
+--- old
+        aead_avx2_open(key, nonce, &p, ct, n, pt);
+        wipe_frame_avx2_call();
+--- new
+        aead_avx2_open(key, nonce, &p, ct, n, pt);

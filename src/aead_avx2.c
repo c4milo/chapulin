@@ -6,7 +6,7 @@
 
 // The file is a native copy alone: its Poly1305 steps run on the native
 // multiply, as poly1305_avx2_native.c's do. The renames apply to every
-// declaration the file includes after it, poly1305_update_avx2 among them.
+// declaration the file includes after it, poly1305_update_avx2_unwiped among them.
 #include "widemul_native.h"
 
 #include "ch_assert.h"
@@ -79,15 +79,17 @@ pass_hashing(const uint32_t input[16], uint32_t counter, const uint8_t *in, uint
 }
 
 // The accumulator written back to p, and the n bytes at m, the last bytes
-// of the message, absorbed into p by poly1305_update_avx2: n holds
+// of the message, absorbed into p by poly1305_update_avx2_unwiped: n holds
 // PASS_BYTES or more, so its whole groups run on poly1305_avx2.c's kernel.
-// The accumulator and the key are wiped.
+// The accumulator and the key are wiped. aead.c wipes the stack below the
+// whole pass after it, the kernel's frames among it (docs/decisions.md
+// 288).
 static void hash_rest(poly1305_wide_acc *acc, poly1305_wide_key *key, poly1305 *p, const uint8_t *m,
                       size_t n) {
     poly1305_wide_to_words(p->h, acc);
     ct_wipe(acc, sizeof *acc);
     ct_wipe(key, sizeof *key);
-    poly1305_update_avx2(p, m, n);
+    poly1305_update_avx2_unwiped(p, m, n);
 }
 
 // The block counter of the first block of pass number index: RFC 8439

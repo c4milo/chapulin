@@ -39,8 +39,8 @@
 //     cuts and alignment;
 //   - a 16 KiB record with its content type byte, 16,385 bytes, and 64 KiB.
 //
-// Beside those cases, test/poly1305_equiv_residue.h looks for the powers of
-// r a call of each path computed in the stack it leaves behind.
+// Beside those cases, test/poly1305_equiv_residue.h searches the stack a
+// call of each path leaves for the powers of r, and measures its depth.
 //
 // RFC 8439's vectors are not repeated here. bin/unit runs them on the
 // portable loop and bin/unit_host, with the multiply bit, on this path,

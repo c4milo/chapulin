@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/record.c
+catches: residue_diff_test
+reason: rec_seal returns without the wipe of its copy of the nonce, so its dead
+  frame keeps the IV XOR the sequence number, and the sequence number is
+  public. Every record is still right. bin/residue_diff_test runs the call
+  twice with two secrets and finds the bytes of dead stack that differ.
+
+--- old
+    seal_body(d, nonce, out, inner, n + 1);
+    // The nonce is the IV XOR the sequence number, and the sequence number
+    // is public, so the nonce gives the IV back. Each call wipes its copy
+    // (docs/decisions.md 288).
+    ct_wipe(nonce, sizeof nonce);
+--- new
+    seal_body(d, nonce, out, inner, n + 1);

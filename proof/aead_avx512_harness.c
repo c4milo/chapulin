@@ -18,9 +18,10 @@
 // harness defines POLY1305_IFMA_STUBS_ANY_PRODUCT, so each IFMA
 // multiplication adds any value: no memory access reads a lane, and the
 // poly1305_ifma harnesses prove the operands' bound and the sums of a group
-// on the contracts in proof/poly1305_ifma_stubs.h. poly1305_update_native,
-// which the last blocks after the groups run, is a stub here that reads
-// each byte it is given; the poly1305 harnesses prove its own accesses.
+// on the contracts in proof/poly1305_ifma_stubs.h.
+// poly1305_update_unwiped_native, which the last blocks after the groups
+// run, is a stub here that reads each byte it is given; the poly1305
+// harnesses prove its own accesses.
 #include <stdlib.h>
 
 #ifndef AEAD_AVX512_PROOF_REST
@@ -34,9 +35,10 @@
 
 #include "aead_avx512.c"
 
-// poly1305.c's update, which hash_rest calls under widemul_native.h's name
-// for the bytes after the last group: it reads each of them.
-void poly1305_update_native(poly1305 *p, const uint8_t *in, size_t n) {
+// poly1305.c's update without the stack wipe, which hash_rest calls under
+// widemul_native.h's name for the bytes after the last group: it reads each
+// of them.
+void poly1305_update_unwiped_native(poly1305 *p, const uint8_t *in, size_t n) {
     uint8_t sum = 0;
     for (size_t i = 0; i < n; i++) {
         sum ^= in[i];
