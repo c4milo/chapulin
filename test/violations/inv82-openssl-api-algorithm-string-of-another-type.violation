@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: The string of the parameters has the type of an OCTET STRING, whatever they are.
+
+--- old
+    algorithm->parameters_tlv.type = algorithm->parameters_type;
+--- new
+    algorithm->parameters_tlv.type = V_ASN1_OCTET_STRING;

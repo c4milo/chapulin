@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: i2d_X509_PUBKEY gives the TBSCertificate.
+
+--- old
+    x->public_key.info = x->fields.public_key_info;
+--- new
+    x->public_key.info = x->fields.tbs;

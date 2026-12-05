@@ -1,5 +1,5 @@
-// A certificate's signature algorithm, and the three accessors of an
-// ASN1_STRING. Contracts in openssl/x509.h and openssl/asn1.h.
+// A certificate's signature and its algorithm, and the three accessors
+// of an ASN1_STRING. Contracts in openssl/x509.h and openssl/asn1.h.
 #include "x509_object.h"
 
 int ASN1_STRING_length(const ASN1_STRING *x) {
@@ -12,6 +12,26 @@ int ASN1_STRING_type(const ASN1_STRING *x) {
 
 const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x) {
     return x->data;
+}
+
+void x509_signature_fill(X509 *x) {
+    x509_algorithm_fill(&x->signature_algorithm, &x->fields.signature_algorithm,
+                        &x->fields.signature_parameters);
+    // ch_x509_fields_read gives the BIT STRING's bytes after its count
+    // of unused bits, which it requires to be 0: 65,535 bytes at most.
+    x->signature.length = (int)x->fields.signature.len;
+    x->signature.type = V_ASN1_BIT_STRING;
+    x->signature.data = (unsigned char *)x->fields.signature.bytes;
+    x->signature.flags = ASN1_STRING_FLAG_BITS_LEFT;
+}
+
+void X509_get0_signature(const ASN1_BIT_STRING **psig, const X509_ALGOR **palg, const X509 *x) {
+    if (psig != NULL) {
+        *psig = x != NULL ? &x->signature : NULL;
+    }
+    if (palg != NULL) {
+        *palg = x != NULL ? &x->signature_algorithm : NULL;
+    }
 }
 
 int X509_get_signature_nid(const X509 *x) {

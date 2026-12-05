@@ -135,7 +135,7 @@ _Static_assert(sizeof(struct layer_evp_cipher_info_st) == sizeof(EVP_CIPHER_INFO
 #undef OPENSSL_X509_VFY_H
 #include <layer_openssl/x509_vfy.h>
 // SKM_DEFINE_STACK_OF_INTERNAL defines inline functions for each stack
-// type, and the layer's headers define them a second time for the four
+// type, and the layer's headers define them a second time for the five
 // types they declare. Each reads under another name in this pass. The
 // sk_ macros that name them are compared as written, before any
 // expansion.
@@ -147,6 +147,14 @@ _Static_assert(sizeof(struct layer_evp_cipher_info_st) == sizeof(EVP_CIPHER_INFO
 #define ossl_check_X509_compfunc_type layer_ossl_check_X509_compfunc_type
 #define ossl_check_X509_copyfunc_type layer_ossl_check_X509_copyfunc_type
 #define ossl_check_X509_freefunc_type layer_ossl_check_X509_freefunc_type
+#define sk_X509_EXTENSION_freefunc_thunk layer_sk_X509_EXTENSION_freefunc_thunk
+#define sk_X509_EXTENSION_cmpfunc_thunk layer_sk_X509_EXTENSION_cmpfunc_thunk
+#define ossl_check_X509_EXTENSION_type layer_ossl_check_X509_EXTENSION_type
+#define ossl_check_const_X509_EXTENSION_sk_type layer_ossl_check_const_X509_EXTENSION_sk_type
+#define ossl_check_X509_EXTENSION_sk_type layer_ossl_check_X509_EXTENSION_sk_type
+#define ossl_check_X509_EXTENSION_compfunc_type layer_ossl_check_X509_EXTENSION_compfunc_type
+#define ossl_check_X509_EXTENSION_copyfunc_type layer_ossl_check_X509_EXTENSION_copyfunc_type
+#define ossl_check_X509_EXTENSION_freefunc_type layer_ossl_check_X509_EXTENSION_freefunc_type
 #define sk_X509_NAME_freefunc_thunk layer_sk_X509_NAME_freefunc_thunk
 #define sk_X509_NAME_cmpfunc_thunk layer_sk_X509_NAME_cmpfunc_thunk
 #define ossl_check_X509_NAME_type layer_ossl_check_X509_NAME_type

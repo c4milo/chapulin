@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: PEM_write_bio_X509 returns 1 where the BIO took no byte.
+
+--- old
+    return written == (int)pem_len;
+--- new
+    return written == (int)pem_len || written < 0;

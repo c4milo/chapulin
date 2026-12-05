@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: The string of SEQUENCE parameters is one byte short of their TLV.
+
+--- old
+    algorithm->parameters_tlv.length = (int)parameters->len;
+--- new
+    algorithm->parameters_tlv.length = (int)parameters->len - 1;

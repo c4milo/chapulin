@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: X509_PUBKEY_get0_param returns 1 for a NULL key and writes nothing.
+
+--- old
+    if (pub == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+--- new
+    if (pub == NULL) {
+        return 1;
+    }

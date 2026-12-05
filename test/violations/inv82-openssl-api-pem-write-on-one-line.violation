@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: PEM_write_bio_X509 writes the base64 on one line.
+
+--- old
+    uint8_t *pem = pem_write_lines(PEM_STRING_X509, x->der, x->der_len, &pem_len);
+--- new
+    uint8_t *pem = pem_write_block(PEM_STRING_X509, x->der, x->der_len, &pem_len);

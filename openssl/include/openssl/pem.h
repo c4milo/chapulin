@@ -1,6 +1,6 @@
 // The PEM reads (RFC 7468): DH parameters, certificates, a bundle of
 // certificates and revocation lists, and a private key, in a BIO or in a
-// file a program opened.
+// file a program opened. The layer has one write, of a certificate.
 //
 // Each read takes text up to the end of the first block whose label it
 // reads, by the line rules of OpenSSL 3's PEM_read_bio_ex. It reads each
@@ -50,6 +50,14 @@ extern "C" {
 // settings.
 X509 *PEM_read_bio_X509(BIO *out, X509 **x, pem_password_cb *cb, void *u);
 X509 *PEM_read_bio_X509_AUX(BIO *out, X509 **x, pem_password_cb *cb, void *u);
+
+// A certificate as one block of the label PEM_STRING_X509, written to a
+// BIO: its begin line, its DER in base64 on lines of 64 characters, and
+// its end line. The layer hands the BIO the whole text in one write.
+// Returns 1. Returns 0 with an error queued for a NULL out or x and when
+// the allocation fails. Returns 0 where the BIO does not take the whole
+// text, with the error that the BIO queued: it may then hold a part.
+int PEM_write_bio_X509(BIO *out, const X509 *x);
 
 // The certificates and the revocation lists of a text, such as a bundle
 // of roots in memory (docs/openssl.md, "Roots from memory"). The read

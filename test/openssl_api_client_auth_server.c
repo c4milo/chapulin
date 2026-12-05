@@ -33,6 +33,16 @@
 //   client subject <name>
 //   own subject <name>
 //
+// Last it prints the parts of its own certificate that curl prints of
+// each certificate of a chain: the name of its signature algorithm, the
+// name of its key's algorithm with its SubjectPublicKeyInfo in
+// hexadecimal, and its PEM block:
+//
+//   own signature <name>
+//   own key <name> <hexadecimal>
+//   -----BEGIN CERTIFICATE-----
+//   ...
+//
 // A client it took reads one line from it, "hello <common name>" or
 // "hello nobody".
 #include <stdio.h>
@@ -45,6 +55,7 @@
 #include <openssl/buffer.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
@@ -130,6 +141,48 @@ static void print_subject(const char *whose, const X509 *certificate) {
     print_subject_form(whose, "curl", certificate, FORM_CURL);
 }
 
+// Prints the name of the key's algorithm of certificate and its
+// SubjectPublicKeyInfo, the bytes a program pins a key by.
+static void print_key_info(const X509 *certificate) {
+    const X509_PUBKEY *info = X509_get_X509_PUBKEY(certificate);
+    ASN1_OBJECT *algorithm = NULL;
+    char name[NAME_LEN_MAX];
+    unsigned char *der = NULL;
+    int der_len = i2d_X509_PUBKEY(info, &der);
+    if (der_len > 0 && X509_PUBKEY_get0_param(&algorithm, NULL, NULL, NULL, info) == 1 &&
+        i2t_ASN1_OBJECT(name, sizeof name, algorithm) > 0) {
+        (void)printf("own key %s ", name);
+        for (int i = 0; i < der_len; i++) {
+            (void)printf("%02x", der[i]);
+        }
+        (void)printf("\n");
+    }
+    OPENSSL_free(der);
+}
+
+// Prints the parts of the server's own certificate.
+static void print_parts(const X509 *certificate) {
+    const X509_ALGOR *algorithm = NULL;
+    const ASN1_OBJECT *signature = NULL;
+    char name[NAME_LEN_MAX];
+    BUF_MEM *text = NULL;
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (certificate == NULL || bio == NULL) {
+        BIO_free(bio);
+        return;
+    }
+    X509_get0_signature(NULL, &algorithm, certificate);
+    X509_ALGOR_get0(&signature, NULL, NULL, algorithm);
+    if (i2t_ASN1_OBJECT(name, sizeof name, signature) > 0) {
+        (void)printf("own signature %s\n", name);
+    }
+    print_key_info(certificate);
+    if (PEM_write_bio_X509(bio, certificate) == 1 && BIO_get_mem_ptr(bio, &text) == 1) {
+        (void)printf("%.*s", (int)text->length, text->data);
+    }
+    BIO_free(bio);
+}
+
 // One connection: the handshake, its line, and the greeting.
 static void serve(SSL_CTX *ctx, BIO *client_bio) {
     char name[NAME_LEN_MAX] = "nobody";
@@ -159,6 +212,7 @@ static void serve(SSL_CTX *ctx, BIO *client_bio) {
     print_serial("own", SSL_get_certificate(ssl));
     print_subject("client", peer);
     print_subject("own", SSL_get_certificate(ssl));
+    print_parts(SSL_get_certificate(ssl));
     X509_free(peer);
     int len = snprintf(line, sizeof line, "hello %s\n", name);
     (void)SSL_write(ssl, line, len);

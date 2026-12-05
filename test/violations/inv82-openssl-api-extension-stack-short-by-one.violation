@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: The stack of extensions lacks the last one.
+
+--- old
+    for (int i = 0; i < x->extension_count; i++) {
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[i]) == 0) {
+--- new
+    for (int i = 0; i + 1 < x->extension_count; i++) {
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[i]) == 0) {

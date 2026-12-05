@@ -387,6 +387,45 @@ names_against_openssl() {
     echo "ok   API $line: X509_NAME_print_ex writes 7 subjects as OpenSSL writes them, in 3 forms"
 }
 
+# The first value that `openssl x509 -text` prints behind a label, such
+# as "Signature Algorithm", for a fixture's first certificate.
+text_field_of() {
+    "$OPENSSL" x509 -noout -text -in "$FIXTURES/$1" | sed -n "s/^ *$2: //p" | head -n 1
+}
+
+# The SubjectPublicKeyInfo of a fixture's first certificate in
+# hexadecimal: the bytes of the block `openssl x509 -pubkey` prints.
+key_info_of() {
+    "$OPENSSL" x509 -noout -pubkey -in "$FIXTURES/$1" | python3 -c '
+import base64, sys
+lines = [line for line in sys.stdin.read().splitlines() if not line.startswith("-----")]
+print(base64.b64decode("".join(lines)).hex())'
+}
+
+# A server of the layer prints the parts of its own certificate that
+# curl prints of each certificate: its signature algorithm, its key's
+# algorithm, the SubjectPublicKeyInfo curl pins a key by, and its PEM
+# block, each as OpenSSL gives it. One certificate holds a P-256 key and
+# one an RSA key.
+parts_against_openssl() {
+    local line=$1 out stem
+    for stem in "" rsa_ names_; do
+        out=$DIR/parts-$line-${stem}chain
+        start_client_auth_server "$line" optional 1 "$out" "${stem}chain.pem" "${stem}key.pem"
+        (sleep 1) | "$OPENSSL" s_client -connect "127.0.0.1:$CLIENT_AUTH_PORT" -tls1_3 \
+            > "$out.client" 2>&1 || true
+        wait "$CLIENT_AUTH_PID" || fail "API $line: the server under ${stem}chain.pem failed"
+        grep -qxF "own signature $(text_field_of "${stem}chain.pem" "Signature Algorithm")" "$out" ||
+            fail "API $line: another signature algorithm than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
+        grep -qxF "own key $(text_field_of "${stem}chain.pem" "Public Key Algorithm") $(key_info_of "${stem}chain.pem")" "$out" ||
+            fail "API $line: another key than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
+        sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p' "$out" |
+            cmp -s - <("$OPENSSL" x509 -in "$FIXTURES/${stem}chain.pem") ||
+            fail "API $line: another PEM block than OpenSSL's for ${stem}chain.pem: $(cat "$out")"
+    done
+    echo "ok   API $line: a certificate's algorithms, its key's bytes and its PEM block read as OpenSSL's, for 3"
+}
+
 # A server of the layer with SSL_VERIFY_PEER against s_client. The
 # server's lines say what it verified, what its callback heard and which
 # serial numbers it read, and s_client's say what the client read.
@@ -646,6 +685,7 @@ for line in 3 4; do
     client_certificate_against_openssl "$line"
     revocation_against_server "$line"
     names_against_openssl "$line"
+    parts_against_openssl "$line"
     decode_refused "$line"
 done
 decode_refused_by_openssl

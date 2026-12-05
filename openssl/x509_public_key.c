@@ -1,5 +1,6 @@
-// X509_get_pubkey: a certificate's public key as an EVP_PKEY. Contract in
-// openssl/x509.h.
+// A certificate's public key: as an EVP_PKEY, through X509_get_pubkey,
+// and as its SubjectPublicKeyInfo, an X509_PUBKEY. Contracts in
+// openssl/x509.h and x509_object.h.
 //
 // chapulin's readers find the key and judge it (x509_fields.h): the key
 // check holds it to its algorithm, as OpenSSL's decoder does, and this
@@ -9,6 +10,7 @@
 #include <string.h>
 
 #include <openssl/crypto.h>
+#include <openssl/err.h>
 #include <openssl/x509.h>
 
 #include "error_queue.h"
@@ -77,4 +79,61 @@ EVP_PKEY *X509_get_pubkey(CH_OPENSSL_API_CONST X509 *x) {
     }
     pkey->kind = kind;
     return pkey;
+}
+
+void x509_public_key_fill(X509 *x, const ch_x509_public_key *key) {
+    x509_algorithm_fill(&x->public_key.algorithm, &key->algorithm, &key->parameters);
+    x->public_key.key = key->key;
+    x->public_key.info = x->fields.public_key_info;
+}
+
+CH_OPENSSL_API_CONST X509_PUBKEY *X509_get_X509_PUBKEY(const X509 *x) {
+    return x != NULL ? (CH_OPENSSL_API_CONST X509_PUBKEY *)&x->public_key : NULL;
+}
+
+int X509_PUBKEY_get0_param(ASN1_OBJECT **ppkalg, const unsigned char **pk, int *ppklen,
+                           X509_ALGOR **pa, const X509_PUBKEY *pub) {
+    if (pub == NULL) {
+        ERRQ_PUT(ERR_LIB_X509, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    // OpenSSL gives the identifier and the algorithm of a const key
+    // without that word, and a program changes neither.
+    if (ppkalg != NULL) {
+        *ppkalg = (ASN1_OBJECT *)&pub->algorithm.algorithm;
+    }
+    if (pk != NULL) {
+        *pk = pub->key.bytes;
+    }
+    if (ppklen != NULL) {
+        // A key that chapulin's reader gives holds 65,535 bytes at most.
+        *ppklen = (int)pub->key.len;
+    }
+    if (pa != NULL) {
+        *pa = (X509_ALGOR *)&pub->algorithm;
+    }
+    return 1;
+}
+
+int i2d_X509_PUBKEY(const X509_PUBKEY *a, unsigned char **out) {
+    if (a == NULL) {
+        return 0;
+    }
+    int len = (int)a->info.len;
+    if (out == NULL) {
+        return len;
+    }
+    if (*out == NULL) {
+        // The caller frees the copy, as with OpenSSL, and *out stays at
+        // its first byte.
+        *out = OPENSSL_memdup(a->info.bytes, a->info.len);
+        if (*out == NULL) {
+            ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
+            return -1;
+        }
+        return len;
+    }
+    memcpy(*out, a->info.bytes, a->info.len);
+    *out += a->info.len;
+    return len;
 }

@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: A certificate reads where its stack of extensions lacks an item that no memory held.
+
+--- old
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[i]) == 0) {
+            return 0;
+        }
+--- new
+        (void)OPENSSL_sk_push(x->extension_stack, &x->extensions[i]);

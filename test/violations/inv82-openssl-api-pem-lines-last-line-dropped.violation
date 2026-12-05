@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/pem_write.c
+catches: test/openssl-api-check.sh
+reason: A block lacks the last line of its base64 where that line is not whole.
+
+--- old
+    for (size_t done = 0; done < der_len; done += LINE_DER_LEN) {
+        size_t take = der_len - done < LINE_DER_LEN ? der_len - done : LINE_DER_LEN;
+--- new
+    for (size_t done = 0; done + LINE_DER_LEN <= der_len; done += LINE_DER_LEN) {
+        size_t take = der_len - done < LINE_DER_LEN ? der_len - done : LINE_DER_LEN;

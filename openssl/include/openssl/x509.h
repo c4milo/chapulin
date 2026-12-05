@@ -27,6 +27,15 @@ extern "C" {
 typedef struct X509_name_entry_st X509_NAME_ENTRY;
 typedef struct X509_extension_st X509_EXTENSION;
 
+// A stack of a certificate's extensions, which X509_get0_extensions
+// gives. It belongs to its X509: a program reads it with the two macros
+// below and frees nothing.
+// clang-format off
+SKM_DEFINE_STACK_OF_INTERNAL(X509_EXTENSION, X509_EXTENSION, X509_EXTENSION)
+#define sk_X509_EXTENSION_num(sk) OPENSSL_sk_num(ossl_check_const_X509_EXTENSION_sk_type(sk))
+#define sk_X509_EXTENSION_value(sk, idx) ((X509_EXTENSION *)OPENSSL_sk_value(ossl_check_const_X509_EXTENSION_sk_type(sk), (idx)))
+// clang-format on
+
 // A stack of certificates, which SSL_get_peer_cert_chain gives
 // (openssl/ssl.h). The stack belongs to its connection: a program reads
 // it with the two macros below and frees nothing.
@@ -289,15 +298,74 @@ void *X509_get_ext_d2i(const X509 *x, int nid, int *crit, int *idx);
 //    OBJ_obj2nid gives: NID_undef for one the layer has no row for.
 //  - X509_EXTENSION_get_critical gives 1 for a critical one, and 0
 //    otherwise.
+//  - X509_EXTENSION_get_data gives its value: an OCTET STRING's content,
+//    the DER of the extension's own type. It gives NULL for NULL.
+//    OpenSSL 4 takes the extension and gives the string as const.
+//  - X509_get0_extensions gives the same extensions as a stack, whose
+//    item at loc is the one X509_get_ext gives. It gives NULL for a
+//    certificate with no extension, as OpenSSL does, and for a NULL x.
 int X509_get_ext_count(const X509 *x);
 CH_OPENSSL_API_CONST X509_EXTENSION *X509_get_ext(const X509 *x, int loc);
 CH_OPENSSL_API_CONST ASN1_OBJECT *
 X509_EXTENSION_get_object(CH_OPENSSL_API_CONST X509_EXTENSION *ex);
 int X509_EXTENSION_get_critical(const X509_EXTENSION *ex);
+CH_OPENSSL_API_CONST ASN1_OCTET_STRING *
+X509_EXTENSION_get_data(CH_OPENSSL_API_CONST X509_EXTENSION *ne);
+const STACK_OF(X509_EXTENSION) * X509_get0_extensions(const X509 *x);
 
 int X509_get_signature_nid(const X509 *x);
 int X509_get_signature_info(CH_OPENSSL_API_CONST X509 *x, int *mdnid, int *pknid, int *secbits,
                             uint32_t *flags);
+
+// An AlgorithmIdentifier of a certificate (RFC 5280 section 4.1.1.2): an
+// X509_ALGOR, which belongs to its X509 and lives as long as it.
+// OpenSSL shows the struct, and the layer does not: a program reads one
+// with X509_ALGOR_get0, which writes each part whose pointer is not
+// NULL.
+//  - *paobj becomes the algorithm's identifier.
+//  - *pptype becomes the type of its parameters, and *ppval their value:
+//      V_ASN1_UNDEF     no parameters: *ppval is not written
+//      V_ASN1_NULL      a NULL: *ppval becomes NULL
+//      V_ASN1_OBJECT    an OBJECT IDENTIFIER, such as a key's curve:
+//                       *ppval becomes its ASN1_OBJECT
+//      V_ASN1_SEQUENCE  a SEQUENCE, such as RSASSA-PSS's: *ppval becomes
+//                       an ASN1_STRING of that type, whose bytes are the
+//                       value with its tag and its length
+//      V_ASN1_OTHER     any other value: *ppval becomes such an
+//                       ASN1_STRING of that type
+//    *ppval is written only where pptype is not NULL, as in OpenSSL.
+//    For a NULL algor, *paobj becomes NULL and *pptype V_ASN1_UNDEF.
+// chapulin's readers name the first four kinds (x509_fields.h). OpenSSL
+// gives a value of another universal type, such as an OCTET STRING,
+// under that type's number with its content alone. The layer gives it
+// as V_ASN1_OTHER, as both give a value of another class.
+void X509_ALGOR_get0(const ASN1_OBJECT **paobj, int *pptype, const void **ppval,
+                     const X509_ALGOR *algor);
+
+// The certificate's signature, each where its pointer is not NULL:
+// *psig becomes signatureValue, a BIT STRING whose bytes are the
+// signature, and *palg signatureAlgorithm. Both belong to the X509. For
+// a NULL x each becomes NULL.
+void X509_get0_signature(const ASN1_BIT_STRING **psig, const X509_ALGOR **palg, const X509 *x);
+
+// The certificate's SubjectPublicKeyInfo (RFC 5280 section 4.1.2.7): an
+// X509_PUBKEY, which belongs to its X509 and lives as long as it.
+//  - X509_get_X509_PUBKEY gives it, or NULL for a NULL x. OpenSSL 4
+//    gives it as const.
+//  - X509_PUBKEY_get0_param writes each part whose pointer is not NULL:
+//    *ppkalg the identifier of the key's algorithm, *pk and *ppklen the
+//    bytes of subjectPublicKey after its count of unused bits, and *pa
+//    the algorithm with its parameters. It returns 1, or 0 with an error
+//    queued and nothing written for a NULL pub. The call judges no key:
+//    X509_get_pubkey does.
+//  - i2d_X509_PUBKEY gives the SubjectPublicKeyInfo in DER, the bytes a
+//    program pins a key by, as i2d_X509 gives a certificate's. It
+//    returns their length, 0 for a NULL a, or a negative value with an
+//    error queued.
+CH_OPENSSL_API_CONST X509_PUBKEY *X509_get_X509_PUBKEY(const X509 *x);
+int X509_PUBKEY_get0_param(ASN1_OBJECT **ppkalg, const unsigned char **pk, int *ppklen,
+                           X509_ALGOR **pa, const X509_PUBKEY *pub);
+int i2d_X509_PUBKEY(const X509_PUBKEY *a, unsigned char **out);
 
 #ifdef __cplusplus
 }

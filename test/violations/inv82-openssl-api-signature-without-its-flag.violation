@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_signature.c
+catches: test/openssl-api-check.sh
+reason: The signature string states no count of unused bits.
+
+--- old
+    x->signature.flags = ASN1_STRING_FLAG_BITS_LEFT;
+--- new
+    x->signature.flags = 0;

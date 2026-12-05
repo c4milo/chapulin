@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print writes the first 80 bytes of a string and no more.
+
+--- old
+    for (int at = 0; at < v->length; at += PRINT_CHUNK_LEN) {
+        int len = v->length - at < PRINT_CHUNK_LEN ? v->length - at : PRINT_CHUNK_LEN;
+--- new
+    for (int at = 0; at < v->length && at < PRINT_CHUNK_LEN; at += PRINT_CHUNK_LEN) {
+        int len = v->length - at < PRINT_CHUNK_LEN ? v->length - at : PRINT_CHUNK_LEN;

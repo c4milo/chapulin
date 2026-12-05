@@ -23452,3 +23452,59 @@ does nothing more.
     - **Each flag of `X509_NAME_print_ex`.** No program of the targets asks for the form of
       many lines or for long names, and each form must be OpenSSL's byte for byte.
     - **An arc of more than 64 bits.** Entry 281 refused it for the core's reader.
+
+284. **The OpenSSL API gives a certificate's signature, its key info, its extensions as a
+     stack and its PEM text.** curl describes each certificate of a chain with
+     `X509_get0_signature`, `X509_ALGOR_get0`, `X509_get_X509_PUBKEY`,
+     `X509_PUBKEY_get0_param`, `X509_get0_extensions`, `X509_EXTENSION_get_data`,
+     `ASN1_STRING_print` and `PEM_write_bio_X509`, and pins a key by the hash of what
+     `i2d_X509_PUBKEY` gives (https://github.com/c4milo/chapulin/issues/225). The layer
+     had none of the nine.
+
+    - **No new call of the core.** `ch_x509_fields_read` and `ch_x509_public_key_read`
+      give each part as a range of the certificate's bytes (entry 259). The read of a
+      certificate keeps them in its `X509`, so each call returns a pointer and allocates
+      nothing.
+    - **The type of an algorithm's parameters.** The core gives the parameters as a whole
+      TLV. The layer reads no tag: it compares the TLV with a NULL's two bytes, asks
+      `ch_x509_object_next` whether it is one OBJECT IDENTIFIER, and `ch_x509_sequence_open`
+      whether it is one SEQUENCE. Those are the types of RFC 5280's algorithms. Any other
+      value reads as `V_ASN1_OTHER` with its whole TLV, which is what OpenSSL gives a value
+      of another class. OpenSSL gives another universal type under its own number.
+    - **`X509_ALGOR` stays opaque.** OpenSSL shows its two members, the second an
+      `ASN1_TYPE`, which the layer has no call for. A program that reads the members fails
+      to compile, and one that calls `X509_ALGOR_get0` reads what OpenSSL gives.
+    - **The stack of extensions is made with the certificate.** Several threads may hold one
+      `X509`, so a stack made at the first call would need a lock. The read makes it in
+      two allocations, and in one more each time its room of 4 items doubles. A certificate
+      with no extension has no stack, as in OpenSSL.
+    - **The PEM text is one write.** `pem_write_lines` encodes 48 bytes a line with the
+      core's `ch_base64_encode`, so each line holds 64 characters. OpenSSL writes the text
+      in pieces, and a BIO that takes a part of it holds another part under the layer.
+    - **`ASN1_STRING_print` reads no character.** It writes bytes, with a `.` for each byte
+      that is no printable ASCII, a line feed or a carriage return. Probes of 3.6.5 and
+      4.0.3 gave the rule for each of the 256 values.
+    - **A string's flags.** At line 3 a program reads `flags`. A BIT STRING's hold
+      `ASN1_STRING_FLAG_BITS_LEFT`, since the core takes a count of unused bits of 0 alone.
+      OpenSSL also sets 0x80 in a string that lies inside its object, a mark of its own
+      allocator, and the layer sets it in none.
+    - **The checks.** `test/openssl_api_parts_tests.h` reads the two algorithms, the
+      signature and the key info of ten certificates: ECDSA, RSA, RSASSA-PSS, Ed25519 and
+      ML-DSA-87 signatures, and P-256, P-384, secp256k1, RSA, Ed25519 and ML-DSA-87 keys.
+      `parts_other_root.pem` holds parameters of an OCTET STRING and of the context class.
+      `test/openssl_api_parts_text_tests.h` holds six PEM texts to the files OpenSSL wrote,
+      and each byte's printed form. `test/openssl-api.sh` holds three certificates' parts
+      to the `openssl` binary. INV-82 holds the checks with 52 more mutants.
+
+    Rejected:
+
+    - **A core call that gives the tag of an algorithm's parameters.** The three types
+      above cover each algorithm chapulin verifies or OpenSSL names, and two calls the core
+      has already answer for them.
+    - **A stack inside the certificate's own block.** `stack.c` alone knows a stack's
+      struct, and a second writer of it would need that struct in a header.
+    - **`pem_write_block` on lines of 64 characters.** The core's readers take its one
+      line, three callers hold it, and a change there would move their mutants for no
+      gain.
+    - **A guess of the type from the first byte of the parameters.** The layer parses no
+      byte of a certificate (entry 256).

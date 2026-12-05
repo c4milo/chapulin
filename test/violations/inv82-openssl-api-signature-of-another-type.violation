@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_signature.c
+catches: test/openssl-api-check.sh
+reason: The signature string has the type of an OCTET STRING.
+
+--- old
+    x->signature.type = V_ASN1_BIT_STRING;
+--- new
+    x->signature.type = V_ASN1_OCTET_STRING;

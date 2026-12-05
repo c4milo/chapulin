@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: X509_PUBKEY_get0_param gives the key with the byte before it, the count of unused bits.
+
+--- old
+        *pk = pub->key.bytes;
+--- new
+        *pk = pub->key.bytes - 1;

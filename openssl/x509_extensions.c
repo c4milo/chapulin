@@ -5,9 +5,11 @@
 // chapulin's reader gives each extension's identifier, its critical flag
 // and its value as ranges of the certificate's bytes (x509_fields.h,
 // ch_x509_extension_next). An X509 holds the list in its own block,
-// which x509_from_der sizes, so the calls here allocate nothing.
+// which x509_from_der sizes, and the same extensions as a stack, which
+// x509_extensions_fill makes, so the calls here allocate nothing.
 #include "x509_object.h"
 
+#include <openssl/asn1.h>
 #include <openssl/err.h>
 #include <openssl/objects.h>
 
@@ -30,7 +32,22 @@ int x509_extensions_count(const uint8_t *der, size_t der_len) {
     return got == 0 ? count : -1;
 }
 
-void x509_extensions_fill(X509 *x) {
+// Makes x->extension_stack of x's extensions, one or more. Returns 1,
+// or 0 with an error queued when an allocation fails.
+static int extension_stack_fill(X509 *x) {
+    x->extension_stack = OPENSSL_sk_new_null();
+    if (x->extension_stack == NULL) {
+        return 0;
+    }
+    for (int i = 0; i < x->extension_count; i++) {
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[i]) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int x509_extensions_fill(X509 *x) {
     ch_x509_range rest = x->fields.extensions;
     ch_x509_extension extension;
     for (int i = 0; i < x->extension_count; i++) {
@@ -44,7 +61,15 @@ void x509_extensions_fill(X509 *x) {
         e->object.nid = object_nid(extension.id.bytes, extension.id.len);
         e->critical = extension.critical;
         e->value = extension.value;
+        // A value that chapulin's reader gives holds 65,535 bytes at
+        // most.
+        e->data.length = (int)extension.value.len;
+        e->data.type = V_ASN1_OCTET_STRING;
+        e->data.data = (unsigned char *)extension.value.bytes;
+        e->data.flags = 0;
     }
+    // OpenSSL holds no stack for a certificate with no extension.
+    return x->extension_count == 0 || extension_stack_fill(x);
 }
 
 int X509_get_ext_count(const X509 *x) {
@@ -65,4 +90,13 @@ X509_EXTENSION_get_object(CH_OPENSSL_API_CONST X509_EXTENSION *ex) {
 
 int X509_EXTENSION_get_critical(const X509_EXTENSION *ex) {
     return ex != NULL && ex->critical != 0;
+}
+
+CH_OPENSSL_API_CONST ASN1_OCTET_STRING *
+X509_EXTENSION_get_data(CH_OPENSSL_API_CONST X509_EXTENSION *ne) {
+    return ne != NULL ? &ne->data : NULL;
+}
+
+const STACK_OF(X509_EXTENSION) * X509_get0_extensions(const X509 *x) {
+    return x != NULL ? (const STACK_OF(X509_EXTENSION) *)x->extension_stack : NULL;
 }

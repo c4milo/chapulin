@@ -15,10 +15,19 @@ extern "C" {
 
 // The type of an ASN1_STRING: the number of its ASN.1 tag. An INTEGER
 // below zero has V_ASN1_NEG_INTEGER, the tag's number with V_ASN1_NEG.
+// V_ASN1_UNDEF and V_ASN1_OTHER are types of an algorithm's parameters
+// alone, with V_ASN1_NULL, V_ASN1_OBJECT and V_ASN1_SEQUENCE
+// (X509_ALGOR_get0, openssl/x509.h).
+#define V_ASN1_OTHER -3
+#define V_ASN1_UNDEF -1
 #define V_ASN1_NEG 0x100
 #define V_ASN1_NEG_INTEGER (2 | V_ASN1_NEG)
 #define V_ASN1_INTEGER 2
+#define V_ASN1_BIT_STRING 3
 #define V_ASN1_OCTET_STRING 4
+#define V_ASN1_NULL 5
+#define V_ASN1_OBJECT 6
+#define V_ASN1_SEQUENCE 16
 #define V_ASN1_UTF8STRING 12
 #define V_ASN1_PRINTABLESTRING 19
 #define V_ASN1_T61STRING 20
@@ -34,8 +43,13 @@ extern "C" {
 // of 0. A program reads them through the three calls below.
 //
 // OpenSSL 3 shows the struct, and OpenSSL 4 hides it. So the layer shows
-// it at line 3 alone, where flags is 0.
+// it at line 3 alone. There flags is 0, but in a BIT STRING, where it is
+// ASN1_STRING_FLAG_BITS_LEFT: the low three bits of flags count the
+// unused bits of the last byte, and chapulin's readers take a count of 0
+// alone (x509_fields.h). OpenSSL also sets a flag of its own, 0x80, in a
+// string that lies inside its object, and the layer sets it in none.
 #if CH_OPENSSL_API == 3
+#define ASN1_STRING_FLAG_BITS_LEFT 0x08
 struct asn1_string_st {
     int length;
     int type;
@@ -77,6 +91,14 @@ const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
     (ASN1_STRFLGS_ESC_2253 | ASN1_STRFLGS_ESC_CTRL | ASN1_STRFLGS_ESC_MSB |                        \
      ASN1_STRFLGS_UTF8_CONVERT | ASN1_STRFLGS_DUMP_UNKNOWN | ASN1_STRFLGS_DUMP_DER)
 int ASN1_STRING_print_ex(BIO *out, const ASN1_STRING *str, unsigned long flags);
+
+// A string's bytes, written to a BIO as they are, with a '.' in place of
+// each byte below a space, but a line feed and a carriage return, and of
+// each byte above '~'. The call converts no character, so a UTF8String
+// reads as a '.' for each byte of a character above '~'. Returns 1.
+// Returns 0 for a NULL v, and where the BIO does not take the text,
+// which may then hold a part of it, as with OpenSSL.
+int ASN1_STRING_print(BIO *bp, const ASN1_STRING *v);
 
 // A string's characters in UTF-8, in memory the call allocates: *out
 // becomes the text and a terminator, which the caller frees with

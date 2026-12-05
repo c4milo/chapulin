@@ -1,0 +1,17 @@
+invariant: INV-82
+file: openssl/pem_write.c
+catches: test/openssl-api-check.sh
+reason: A block's base64 has no line break between two lines.
+
+--- old
+        at += written;
+        text[at] = '\n';
+        at++;
+    }
+--- new
+        at += written;
+        if (done + LINE_DER_LEN >= der_len) {
+            text[at] = '\n';
+            at++;
+        }
+    }

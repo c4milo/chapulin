@@ -1,0 +1,18 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: X509_ALGOR_get0 writes *ppval where pptype is NULL.
+
+--- old
+    if (pptype == NULL) {
+        return;
+    }
+    *pptype = algor != NULL ? algor->parameters_type : V_ASN1_UNDEF;
+--- new
+    if (pptype == NULL) {
+        if (ppval != NULL) {
+            *ppval = parameters_value(algor);
+        }
+        return;
+    }
+    *pptype = algor != NULL ? algor->parameters_type : V_ASN1_UNDEF;

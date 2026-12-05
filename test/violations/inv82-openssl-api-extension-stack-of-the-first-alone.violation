@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: Each item of the stack is the first extension.
+
+--- old
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[i]) == 0) {
+--- new
+        if (OPENSSL_sk_push(x->extension_stack, &x->extensions[0]) == 0) {

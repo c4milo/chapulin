@@ -1,6 +1,7 @@
 ASN1_INTEGER_to_BN
 ASN1_STRING_get0_data
 ASN1_STRING_length
+ASN1_STRING_print
 ASN1_STRING_print_ex
 ASN1_STRING_to_UTF8
 ASN1_STRING_type
@@ -163,6 +164,7 @@ PEM_read_bio_DHparams
 PEM_read_bio_PrivateKey
 PEM_read_bio_X509
 PEM_read_bio_X509_AUX
+PEM_write_bio_X509
 PKCS12_free
 PKCS12_parse
 RAND_bytes
@@ -311,8 +313,10 @@ TLS_client_method
 TLS_method
 TLS_server_method
 X509V3_EXT_print
+X509_ALGOR_get0
 X509_CRL_free
 X509_EXTENSION_get_critical
+X509_EXTENSION_get_data
 X509_EXTENSION_get_object
 X509_INFO_free
 X509_LOOKUP_file
@@ -324,6 +328,7 @@ X509_NAME_get_entry
 X509_NAME_get_index_by_NID
 X509_NAME_get_text_by_NID
 X509_NAME_print_ex
+X509_PUBKEY_get0_param
 X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
 X509_STORE_CTX_get_error_depth
@@ -346,8 +351,11 @@ X509_STORE_up_ref
 X509_check_issued
 X509_digest
 X509_free
+X509_get0_extensions
 X509_get0_notAfter
 X509_get0_notBefore
+X509_get0_signature
+X509_get_X509_PUBKEY
 X509_get_ext
 X509_get_ext_count
 X509_get_ext_d2i
@@ -369,4 +377,5 @@ d2i_X509_bio
 i2a_ASN1_OBJECT
 i2d_SSL_SESSION
 i2d_X509
+i2d_X509_PUBKEY
 i2t_ASN1_OBJECT

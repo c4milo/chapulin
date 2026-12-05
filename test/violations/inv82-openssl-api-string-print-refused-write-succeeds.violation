@@ -1,0 +1,17 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print returns 1 where the BIO took no byte.
+
+--- old
+        if (BIO_write(bp, chunk, len) != len) {
+            return 0;
+        }
+    }
+    return 1;
+}
+--- new
+        (void)BIO_write(bp, chunk, len);
+    }
+    return 1;
+}

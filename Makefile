@@ -3276,7 +3276,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/pem_x509.c \
                     openssl/pem_x509_info.c openssl/pkcs12.c openssl/stack.c openssl/x509_crl.c \
                     openssl/x509_d2i.c \
-                    openssl/x509_alt_names.c openssl/x509_extensions.c \
+                    openssl/x509_algorithm.c openssl/x509_alt_names.c openssl/x509_extensions.c \
                     openssl/x509_extension_text.c openssl/x509_name.c \
                     openssl/x509_issued.c openssl/x509_public_key.c openssl/x509_serial.c \
                     openssl/x509_signature.c openssl/x509_text.c openssl/x509_time.c \
@@ -3319,7 +3319,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
                      test/openssl_api_settings_tests.h test/openssl_api_store_tests.h \
                      test/openssl_api_text_tests.h test/openssl_api_text_forms_tests.h \
-                     test/openssl_api_object_text_tests.h test/openssl_api_verify_tests.h
+                     test/openssl_api_object_text_tests.h test/openssl_api_verify_tests.h \
+                     test/openssl_api_parts_tests.h test/openssl_api_parts_text_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
 OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a

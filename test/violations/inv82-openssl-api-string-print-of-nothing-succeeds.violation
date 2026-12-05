@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print returns 1 for a NULL string.
+
+--- old
+    if (v == NULL) {
+        return 0;
+    }
+    char chunk[PRINT_CHUNK_LEN];
+--- new
+    if (v == NULL) {
+        return 1;
+    }
+    char chunk[PRINT_CHUNK_LEN];

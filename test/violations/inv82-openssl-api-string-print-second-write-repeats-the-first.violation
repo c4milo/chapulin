@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print writes the first 80 bytes again in each write.
+
+--- old
+            chunk[i] = printed_byte(v->data[at + i]);
+--- new
+            chunk[i] = printed_byte(v->data[i]);

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: X509_ALGOR_get0 writes *ppval for an algorithm with no parameters.
+
+--- old
+    if (ppval != NULL && *pptype != V_ASN1_UNDEF) {
+--- new
+    if (ppval != NULL) {

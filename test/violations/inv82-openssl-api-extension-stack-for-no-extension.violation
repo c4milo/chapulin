@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: A certificate with no extension has an empty stack, where OpenSSL has none.
+
+--- old
+    return x->extension_count == 0 || extension_stack_fill(x);
+--- new
+    return extension_stack_fill(x);

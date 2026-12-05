@@ -49,11 +49,13 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len) {
     }
     x->extension_count = count;
     x->extensions = (X509_EXTENSION *)((uint8_t *)x + offset);
-    x509_extensions_fill(x);
     x509_times_fill(x);
+    x509_signature_fill(x);
+    x509_public_key_fill(x, &key);
     x->subject = x509_name_read(&x->fields.subject);
     x->issuer = x509_name_read(&x->fields.issuer);
-    if (x->subject == NULL || x->issuer == NULL || !x509_serial_read(x)) {
+    if (x->subject == NULL || x->issuer == NULL || !x509_serial_read(x) ||
+        !x509_extensions_fill(x)) {
         X509_free(x);
         return NULL;
     }
@@ -71,6 +73,7 @@ void X509_free(X509 *a) {
     X509_NAME_free(a->subject);
     X509_NAME_free(a->issuer);
     OPENSSL_free(a->serial.data);
+    OPENSSL_sk_free(a->extension_stack);
     OPENSSL_free(a);
 }
 

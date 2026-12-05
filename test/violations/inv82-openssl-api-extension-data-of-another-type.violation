@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: An extension's value has the type of a BIT STRING.
+
+--- old
+        e->data.type = V_ASN1_OCTET_STRING;
+--- new
+        e->data.type = V_ASN1_BIT_STRING;

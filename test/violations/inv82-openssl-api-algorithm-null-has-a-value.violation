@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: X509_ALGOR_get0 gives a string for NULL parameters.
+
+--- old
+    case V_ASN1_NULL:
+        return NULL;
+--- new
+    case V_ASN1_NULL:
+        return &algor->parameters_tlv;

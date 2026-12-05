@@ -20,6 +20,7 @@ typedef struct buf_mem_st BUF_MEM;
 // One struct holds every kind of ASN.1 string, as in OpenSSL
 // (openssl/asn1.h), so each of these names the same type.
 typedef struct asn1_string_st ASN1_INTEGER;
+typedef struct asn1_string_st ASN1_BIT_STRING;
 typedef struct asn1_string_st ASN1_OCTET_STRING;
 typedef struct asn1_string_st ASN1_PRINTABLESTRING;
 typedef struct asn1_string_st ASN1_IA5STRING;
@@ -40,6 +41,12 @@ typedef struct dh_st DH;
 // An RSA key that EVP_PKEY_get1_RSA gives, of which the layer holds no
 // number (openssl/rsa.h).
 typedef struct rsa_st RSA;
+
+// An AlgorithmIdentifier of a certificate, and its SubjectPublicKeyInfo
+// (openssl/x509.h). OpenSSL shows the first one's struct, and the layer
+// shows neither.
+typedef struct X509_algor_st X509_ALGOR;
+typedef struct X509_pubkey_st X509_PUBKEY;
 
 typedef struct x509_st X509;
 typedef struct X509_name_st X509_NAME;

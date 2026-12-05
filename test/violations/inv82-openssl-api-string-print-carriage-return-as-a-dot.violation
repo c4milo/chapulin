@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: ASN1_STRING_print writes a carriage return as a dot.
+
+--- old
+    int kept = (byte >= ' ' && byte <= '~') || byte == '\n' || byte == '\r';
+--- new
+    int kept = (byte >= ' ' && byte <= '~') || byte == '\n';

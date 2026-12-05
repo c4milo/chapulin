@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: i2d_X509_PUBKEY returns -1 for a NULL key, where OpenSSL returns 0.
+
+--- old
+    if (a == NULL) {
+        return 0;
+    }
+    int len = (int)a->info.len;
+--- new
+    if (a == NULL) {
+        return -1;
+    }
+    int len = (int)a->info.len;

@@ -16,8 +16,8 @@
 # renewed_ files alone, with `store` the thirteen store_ files alone,
 # with `pem` the two pem_ files alone, with `decode` the six decode_
 # files alone, with `issued` the twenty-three issued_ files alone, with
-# `info` the six info_ files alone, and with `keys` the fifteen keys_
-# files alone.
+# `info` the six info_ files alone, with `keys` the fifteen keys_
+# files alone, and with `parts` parts_other_root.pem alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -276,6 +276,12 @@
 #     keys_rsa1024_root.pem an RSA-1024 root, a CA under the level
 #     keys_weak_ca_chain.pem chain.pem, then keys_rsa1024_root.pem
 #     keys_root.pem   a P-256 root of its own
+#   parts_other_root.pem an RSA-2048 root that signs itself, whose two
+#                   signature algorithms hold an OCTET STRING of no byte
+#                   in place of their NULL, and whose key's algorithm
+#                   holds a value of the context tag 0 in place of its
+#                   NULL: the parameters test/openssl_api_parts_tests.h
+#                   reads as V_ASN1_OTHER
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -928,8 +934,26 @@ make_keys() {
         leaf.cnf
 }
 
+# An algorithm's parameters of a type that is no NULL, OBJECT IDENTIFIER
+# or SEQUENCE. sha256WithRSAEncryption with its NULL stands in the
+# TBSCertificate and after it, and rsaEncryption with its NULL in the key.
+make_parts() {
+    "$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out parts.key
+    make_issued_root parts_plain_root.pem parts.key "/O=chapulin test/CN=OpenSSL API parts root" \
+        keyCertSign -sha256
+    make_issued_edited parts_plain_root.pem parts_signature_root.pem \
+        06092a864886f70d01010b0500 06092a864886f70d01010b0400 2
+    make_issued_edited parts_signature_root.pem parts_other_root.pem \
+        06092a864886f70d0101010500 06092a864886f70d0101018000 1
+    rm -f parts.key parts_plain_root.pem parts_signature_root.pem
+}
+
 if [ "${1:-}" = keys ]; then
     make_keys
+    exit 0
+fi
+if [ "${1:-}" = parts ]; then
+    make_parts
     exit 0
 fi
 if [ "${1:-}" = info ]; then
@@ -1018,5 +1042,6 @@ make_decode
 make_issued
 make_info
 make_keys
+make_parts
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

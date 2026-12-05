@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/x509_signature.c
+catches: test/openssl-api-check.sh
+reason: X509_get0_signature leaves *psig as it was for a NULL certificate.
+
+--- old
+    if (psig != NULL) {
+        *psig = x != NULL ? &x->signature : NULL;
+    }
+--- new
+    if (psig != NULL && x != NULL) {
+        *psig = &x->signature;
+    }

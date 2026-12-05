@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: A SEQUENCE of parameters has the type V_ASN1_OTHER.
+
+--- old
+    return ch_x509_sequence_open(parameters, &content) == CH_OK ? V_ASN1_SEQUENCE : V_ASN1_OTHER;
+--- new
+    return ch_x509_sequence_open(parameters, &content) == CH_OK ? V_ASN1_OTHER : V_ASN1_OTHER;

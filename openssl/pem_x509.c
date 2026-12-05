@@ -1,8 +1,10 @@
-// The PEM reads of a certificate. Contracts in openssl/pem.h.
+// The PEM reads of a certificate, and its write. Contracts in
+// openssl/pem.h.
 //
 // pem_text.c reads the block by OpenSSL's rules. chapulin's readers then
 // read its bytes as one certificate (x509_object.h, x509_from_der), as
-// they read a peer's.
+// they read a peer's. The write gives an X509's bytes as a block
+// (pem_write.h).
 #include <string.h>
 
 #include <openssl/crypto.h>
@@ -11,6 +13,7 @@
 
 #include "error_queue.h"
 #include "pem_text.h"
+#include "pem_write.h"
 #include "x509_object.h"
 
 // The labels PEM_read_bio_X509 takes. OpenSSL's check_pem takes the
@@ -68,4 +71,22 @@ X509 *PEM_read_bio_X509_AUX(BIO *out, X509 **x, pem_password_cb *cb, void *u) {
     (void)u;
     return read_certificate(out, trusted_certificate_label, "Expecting: " PEM_STRING_X509_TRUSTED,
                             x);
+}
+
+int PEM_write_bio_X509(BIO *out, const X509 *x) {
+    if (out == NULL || x == NULL) {
+        ERRQ_PUT(ERR_LIB_PEM, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    size_t pem_len = 0;
+    uint8_t *pem = pem_write_lines(PEM_STRING_X509, x->der, x->der_len, &pem_len);
+    if (pem == NULL) {
+        return 0;
+    }
+    // A certificate that chapulin's readers take holds 65,535 bytes of
+    // content at most (x509_fields.h), so its text's length is an int's.
+    int written = BIO_write(out, pem, (int)pem_len);
+    OPENSSL_free(pem);
+    // A BIO that takes no write queued its own error.
+    return written == (int)pem_len;
 }

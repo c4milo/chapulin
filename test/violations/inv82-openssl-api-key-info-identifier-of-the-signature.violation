@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_public_key.c
+catches: test/openssl-api-check.sh
+reason: The key's algorithm reads as the certificate's signature algorithm.
+
+--- old
+    x509_algorithm_fill(&x->public_key.algorithm, &key->algorithm, &key->parameters);
+--- new
+    x509_algorithm_fill(&x->public_key.algorithm, &x->fields.signature_algorithm,
+                        &key->parameters);

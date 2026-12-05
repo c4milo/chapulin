@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/pem_x509.c
+catches: test/openssl-api-check.sh
+reason: PEM_write_bio_X509 returns 1 for a NULL certificate and writes nothing.
+
+--- old
+    if (out == NULL || x == NULL) {
+        ERRQ_PUT(ERR_LIB_PEM, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+--- new
+    if (out == NULL || x == NULL) {
+        return 1;
+    }

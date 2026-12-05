@@ -1,13 +1,14 @@
-// A name and a string as text: X509_NAME_print_ex, ASN1_STRING_print_ex
-// and ASN1_STRING_to_UTF8. Contracts in openssl/x509.h and
-// openssl/asn1.h.
+// A name and a string as text: X509_NAME_print_ex, ASN1_STRING_print_ex,
+// ASN1_STRING_to_UTF8 and ASN1_STRING_print. Contracts in openssl/x509.h
+// and openssl/asn1.h.
 //
 // chapulin's reader gives each character of a string (x509_fields.h,
 // ch_x509_character_next). This file writes each one in UTF-8 and
 // escapes it as RFC 2253 asks, which is what OpenSSL writes under
 // ASN1_STRFLGS_RFC2253, or puts the value between double quotes, as
 // OpenSSL does under ASN1_STRFLGS_ESC_QUOTE. It reads no byte of a
-// certificate.
+// certificate. ASN1_STRING_print alone takes no character from the
+// reader: it writes a string's bytes, whatever they encode.
 #include "x509_object.h"
 
 #include <limits.h>
@@ -31,6 +32,8 @@
 
 // The longest UTF-8 form of one character, in bytes (RFC 3629).
 #define UTF8_LEN_MAX 4
+// The bytes ASN1_STRING_print hands a BIO in one write, as OpenSSL does.
+#define PRINT_CHUNK_LEN 80
 // The room for the arcs of an attribute type the layer has no name for:
 // OpenSSL writes 79 characters of them at most.
 #define TYPE_ARCS_ROOM 80
@@ -326,4 +329,27 @@ int ASN1_STRING_to_UTF8(unsigned char **out, const ASN1_STRING *in) {
     text[len] = '\0';
     *out = text;
     return len;
+}
+
+// What ASN1_STRING_print writes for one byte of a string.
+static char printed_byte(uint8_t byte) {
+    int kept = (byte >= ' ' && byte <= '~') || byte == '\n' || byte == '\r';
+    return kept ? (char)byte : '.';
+}
+
+int ASN1_STRING_print(BIO *bp, const ASN1_STRING *v) {
+    if (v == NULL) {
+        return 0;
+    }
+    char chunk[PRINT_CHUNK_LEN];
+    for (int at = 0; at < v->length; at += PRINT_CHUNK_LEN) {
+        int len = v->length - at < PRINT_CHUNK_LEN ? v->length - at : PRINT_CHUNK_LEN;
+        for (int i = 0; i < len; i++) {
+            chunk[i] = printed_byte(v->data[at + i]);
+        }
+        if (BIO_write(bp, chunk, len) != len) {
+            return 0;
+        }
+    }
+    return 1;
 }

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: An extension's value reads as its identifier's bytes.
+
+--- old
+        e->data.data = (unsigned char *)extension.value.bytes;
+--- new
+        e->data.data = (unsigned char *)extension.id.bytes;

@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: X509_ALGOR_get0 leaves *paobj as it was for a NULL algorithm.
+
+--- old
+    if (paobj != NULL) {
+        *paobj = algor != NULL ? &algor->algorithm : NULL;
+    }
+--- new
+    if (paobj != NULL && algor != NULL) {
+        *paobj = &algor->algorithm;
+    }

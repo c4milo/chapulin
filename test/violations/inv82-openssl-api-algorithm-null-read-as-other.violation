@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_algorithm.c
+catches: test/openssl-api-check.sh
+reason: NULL parameters have the type V_ASN1_OTHER, and a value.
+
+--- old
+    if (parameters->len == sizeof null_tlv &&
+        memcmp(parameters->bytes, null_tlv, sizeof null_tlv) == 0) {
+--- new
+    if (parameters->len == sizeof null_tlv + 1 &&
+        memcmp(parameters->bytes, null_tlv, sizeof null_tlv) == 0) {

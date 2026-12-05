@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/pem_write.c
+catches: test/openssl-api-check.sh
+reason: A block's lines hold 60 characters, where OpenSSL writes 64.
+
+--- old
+#define LINE_DER_LEN 48
+--- new
+#define LINE_DER_LEN 45

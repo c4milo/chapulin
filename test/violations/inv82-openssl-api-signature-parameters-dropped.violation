@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_signature.c
+catches: test/openssl-api-check.sh
+reason: The signature algorithm reads with the parameters of none.
+
+--- old
+    x509_algorithm_fill(&x->signature_algorithm, &x->fields.signature_algorithm,
+                        &x->fields.signature_parameters);
+--- new
+    ch_x509_range none = {x->fields.signature_algorithm.bytes, 0};
+    x509_algorithm_fill(&x->signature_algorithm, &x->fields.signature_algorithm, &none);

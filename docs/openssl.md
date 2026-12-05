@@ -99,7 +99,7 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 361 and 368 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 374 and 381 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
@@ -122,12 +122,13 @@ header states its calls' contracts. By group:
 | A certificate's dates | `X509_get0_notBefore`, `X509_get0_notAfter`, `ASN1_TIME_print` |
 | A key's type | `X509_get_pubkey`, `SSL_get_privatekey`, `EVP_PKEY_get_id` with its name `EVP_PKEY_id`, `EVP_PKEY_copy_parameters`, `EVP_PKEY_get1_RSA`, `RSA_flags`, `RSA_free` |
 | DH parameters | `PEM_read_bio_DHparams`, `PEM_read_DHparams`, `SSL_CTX_set_tmp_dh`, `DH_check`, `DH_free` |
-| A certificate from PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX` |
+| A certificate from PEM text, and as PEM text | `PEM_read_bio_X509`, `PEM_read_bio_X509_AUX`, `PEM_write_bio_X509` |
 | Roots from memory | `PEM_X509_INFO_read_bio`, `sk_X509_INFO_num`, `sk_X509_INFO_value`, `sk_X509_INFO_pop_free`, `X509_INFO_free`, `X509_CRL_free` |
 | Issuers | `X509_check_issued` |
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
-| A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print` |
+| A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print`, `X509_get0_extensions`, `sk_X509_EXTENSION_num`, `sk_X509_EXTENSION_value`, `X509_EXTENSION_get_data` |
+| A certificate's signature and key info | `X509_get0_signature`, `X509_ALGOR_get0`, `X509_get_X509_PUBKEY`, `X509_PUBKEY_get0_param`, `i2d_X509_PUBKEY`, `ASN1_STRING_print` |
 | Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_obj2txt`, `i2t_ASN1_OBJECT`, `i2a_ASN1_OBJECT`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_file`, `BIO_read_filename`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
@@ -224,6 +225,10 @@ an error that names the setting.
 | `OBJ_obj2txt`, `i2t_ASN1_OBJECT` and `i2a_ASN1_OBJECT` of an identifier with an arc above 2^64 - 1 | Write the arc | Return -1. chapulin's reader gives arcs of 64 bits (decision 281). |
 | `i2a_ASN1_OBJECT` of an identifier of more than 586 bytes, which `OBJ_obj2txt` gives no text for | Writes `<INVALID>` and the identifier's bytes | Returns -1 and writes nothing |
 | `ASN1_STRING_to_UTF8` of a UTCTime or a GeneralizedTime | Converts it | Returns -1. The strings are the eight types chapulin's reader reads. |
+| `X509_ALGOR` | Shows the struct's two members | Shows no struct. A program reads an algorithm with `X509_ALGOR_get0`. |
+| `X509_ALGOR_get0` of parameters of a universal type other than NULL, OBJECT IDENTIFIER and SEQUENCE, such as an OCTET STRING | Gives the type's number and the value's content | Gives `V_ASN1_OTHER` and the value with its tag and its length, as both give a value of another class. chapulin's readers name those three types (decision 284). |
+| The `flags` of an `ASN1_STRING` that lies inside its object, which a program of line 3 can read | Holds OpenSSL's own flag 0x80 | Holds no such flag. A BIT STRING's flags hold `ASN1_STRING_FLAG_BITS_LEFT` under both. |
+| `PEM_write_bio_X509` to a BIO that takes a part of the text | Writes the text in pieces, up to the write that fails | Hands the BIO the whole text in one write |
 | A value of a name that is no string, or whose bytes are no characters of its type | Writes the first in hexadecimal, and reads no certificate with the second | Returns -1 and writes nothing. chapulin's reader takes UTF-8 in its shortest form alone. |
 | An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin copies the certificates the peer sent, and the root is not among them. |
@@ -259,10 +264,11 @@ differs from OpenSSL" above).
 
 One group of calls is not written yet, though chapulin's core has what it needs:
 
-- **A certificate's other fields.** The numbers of its key, its signature and its PEM text,
-  which curl prints for `CURLOPT_CERTINFO`. The layer has the certificate, its names, its
-  serial number, its dates, its key's type, its alternative names and its extensions (below),
-  and the core has readers of its fields (decision 259).
+- **The numbers of a certificate's key.** An RSA key's modulus and exponent as `BIGNUM`s, and
+  a key's bits and its group's name, which curl prints for `CURLOPT_CERTINFO`. The layer has
+  the certificate, its names, its serial number, its dates, its key's type, its alternative
+  names, its extensions, its signature, its SubjectPublicKeyInfo and its PEM text (below), and
+  the core has readers of its fields (decisions 259 and 276).
 
 Three groups of calls need a call that chapulin's core does not have yet. Each is a decision
 of its own, and a program that needs one of them cannot move to the layer today.
@@ -299,7 +305,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 157 | 86 |
+| curl 8.23.0, the TLS backend | 243 | 166 | 77 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
@@ -953,7 +959,8 @@ The other fields of an `X509` are not written yet ("What the layer leaves out").
 PostgreSQL's `sslinfo` extension lists a client certificate's extensions with
 `X509_get_ext_count` and `X509_get_ext`, and writes each value with `X509V3_EXT_print`. The
 layer holds these calls by Camilo's ruling of 2026-12-02. Each certificate holds its extensions
-in its own block, so no call allocates.
+in its own block, so no call allocates. curl reads the same list as a stack, which the read of
+a certificate makes ("A certificate's signature and key info" below).
 
 - **The list** is the certificate's, in its order: each extension's identifier, whose number
   `OBJ_obj2nid` gives, and its critical flag. chapulin's reader takes the list whole or not at
@@ -978,6 +985,42 @@ in its own block, so no call allocates.
 - **`OBJ_txt2nid`** takes a short or a long name with its case, or an identifier's numbers,
   separated by dots or spaces, as OpenSSL reads them. Its answer is a number of the layer's
   table, which holds the purposes of extendedKeyUsage too.
+
+## A certificate's signature and key info
+
+curl describes each certificate of a server's chain for `CURLOPT_CERTINFO`, and pins a server's
+key by the hash of its SubjectPublicKeyInfo. The layer has the calls of both (decision 284).
+Each part belongs to its `X509` and lives as long as it. chapulin's readers found each one when
+the certificate was read (decision 259), so no call here reads a byte of the certificate, and
+none allocates but `i2d_X509_PUBKEY` for a NULL room and `PEM_write_bio_X509` for its text.
+
+- **The signature.** `X509_get0_signature` gives signatureValue as a BIT STRING, whose bytes
+  are the signature, and signatureAlgorithm as an `X509_ALGOR`.
+- **An algorithm.** `X509_ALGOR_get0` gives an algorithm's identifier, the type of its
+  parameters and their value. The layer names five types. `V_ASN1_UNDEF` is no parameters, as
+  an ECDSA or an Ed25519 signature has. `V_ASN1_NULL` is RSA's. `V_ASN1_OBJECT` is an OBJECT
+  IDENTIFIER, such as a key's curve, as an `ASN1_OBJECT`. `V_ASN1_SEQUENCE` is a SEQUENCE,
+  such as RSASSA-PSS's, as a string of the value with its tag and its length.
+  `V_ASN1_OTHER` is any other value, as such a string too. The layer compares the parameters
+  with a NULL's two bytes, and asks chapulin's readers whether they are one OBJECT IDENTIFIER
+  or one SEQUENCE. OpenSSL shows the struct of an `X509_ALGOR`, and the layer does not.
+- **The key info.** `X509_get_X509_PUBKEY` gives the SubjectPublicKeyInfo.
+  `X509_PUBKEY_get0_param` gives its algorithm and the bytes of its key, and judges no key:
+  `X509_get_pubkey` does ("A key's type" above). `i2d_X509_PUBKEY` gives its DER, the bytes
+  curl hashes for `CURLOPT_PINNEDPUBLICKEY`, as `i2d_X509` gives a certificate's.
+- **The extensions as a stack.** `X509_get0_extensions` gives the certificate's extensions as
+  a stack whose items are the ones `X509_get_ext` gives, and NULL for a certificate with none,
+  as OpenSSL does. The read of a certificate makes the stack, so a certificate that several
+  threads hold needs no lock for it. `X509_EXTENSION_get_data` gives an extension's value, the
+  content of its OCTET STRING.
+- **A string's bytes.** `ASN1_STRING_print` writes a string's bytes with a `.` in place of each
+  byte below a space, but a line feed and a carriage return, and of each byte above `~`. curl
+  prints an extension's value with it where `X509V3_EXT_print` has no text for the extension.
+- **The PEM block.** `PEM_write_bio_X509` writes the certificate as OpenSSL writes it: its
+  DER in base64 on lines of 64 characters, between the two lines of the label `CERTIFICATE`.
+- **No certificate, algorithm or key.** OpenSSL's program stops at a NULL one. The layer's
+  calls give NULL, `V_ASN1_UNDEF` or 0, and `X509_PUBKEY_get0_param` and `PEM_write_bio_X509`
+  queue an error.
 
 ## Groups
 

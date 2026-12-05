@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: An extension's value lacks its last byte.
+
+--- old
+        e->data.length = (int)extension.value.len;
+--- new
+        e->data.length = (int)extension.value.len - 1;

@@ -17,8 +17,9 @@
 #include "chapulin_object.h"
 
 #if CH_OPENSSL_API != 3
-// What an ASN1_STRING holds, which openssl/asn1.h shows a program at
-// line 3 alone.
+// What an ASN1_STRING holds, and the flag of a BIT STRING's, which
+// openssl/asn1.h shows a program at line 3 alone.
+#define ASN1_STRING_FLAG_BITS_LEFT 0x08
 struct asn1_string_st {
     int length;
     int type;
@@ -55,11 +56,37 @@ struct X509_name_st {
 };
 
 // One extension of a certificate: its identifier, its critical flag, and
-// the content of its value's OCTET STRING. The bytes lie in its X509's.
+// the content of its value's OCTET STRING, as a range and as the string
+// X509_EXTENSION_get_data gives. The bytes lie in its X509's.
 struct X509_extension_st {
     ASN1_OBJECT object;
     int critical;
     ch_x509_range value;
+    ASN1_OCTET_STRING data;
+};
+
+// An AlgorithmIdentifier of a certificate, as X509_ALGOR_get0 gives it
+// (openssl/x509.h): its identifier, and the type of its parameters with
+// their value. The bytes lie in its X509's.
+struct X509_algor_st {
+    ASN1_OBJECT algorithm;
+    // V_ASN1_UNDEF, V_ASN1_NULL, V_ASN1_OBJECT, V_ASN1_SEQUENCE or
+    // V_ASN1_OTHER.
+    int parameters_type;
+    // The parameters of type V_ASN1_OBJECT: the identifier they hold.
+    ASN1_OBJECT parameters_object;
+    // The parameters of type V_ASN1_SEQUENCE or V_ASN1_OTHER: their
+    // whole TLV.
+    ASN1_STRING parameters_tlv;
+};
+
+// A certificate's SubjectPublicKeyInfo: its algorithm, the bytes of its
+// BIT STRING after the count of unused bits, and its whole TLV, which
+// i2d_X509_PUBKEY gives. The bytes lie in its X509's.
+struct X509_pubkey_st {
+    X509_ALGOR algorithm;
+    ch_x509_range key;
+    ch_x509_range info;
 };
 
 struct x509_st {
@@ -76,6 +103,14 @@ struct x509_st {
     // them, in the X509's own block, after der.
     int extension_count;
     X509_EXTENSION *extensions;
+    // The same extensions as a stack, for X509_get0_extensions: NULL for
+    // a certificate that has none. X509_free frees it.
+    OPENSSL_STACK *extension_stack;
+    // signatureAlgorithm and signatureValue, for X509_get0_signature,
+    // and subjectPublicKeyInfo, for X509_get_X509_PUBKEY.
+    X509_ALGOR signature_algorithm;
+    ASN1_BIT_STRING signature;
+    X509_PUBKEY public_key;
     // notBefore and notAfter as OpenSSL holds a Time (openssl/asn1.h),
     // over the X509's own bytes.
     ASN1_TIME not_before;
@@ -100,8 +135,22 @@ X509 *x509_from_der(const uint8_t *der, size_t der_len);
 int x509_extensions_count(const uint8_t *der, size_t der_len);
 
 // Writes x's extensions to x->extensions, x->extension_count of them,
-// which x509_extensions_count counted from x's bytes.
-void x509_extensions_fill(X509 *x);
+// which x509_extensions_count counted from x's bytes, and makes
+// x->extension_stack of them where x has one or more. Returns 1, or 0
+// with an error queued when an allocation fails.
+int x509_extensions_fill(X509 *x);
+
+// Writes the AlgorithmIdentifier whose identifier's content is oid and
+// whose parameters' whole TLV is parameters, with a len of 0 for none:
+// ranges of an X509's bytes (x509_algorithm.c).
+void x509_algorithm_fill(X509_ALGOR *algorithm, const ch_x509_range *oid,
+                         const ch_x509_range *parameters);
+
+// Writes x->signature_algorithm and x->signature from x's fields
+// (x509_signature.c), and x->public_key from the three parts of x's key,
+// which chapulin's reader gave (x509_public_key.c).
+void x509_signature_fill(X509 *x);
+void x509_public_key_fill(X509 *x, const ch_x509_public_key *key);
 
 // Writes x's two Times, from the fields that chapulin's reader found
 // (x509_time.c).
