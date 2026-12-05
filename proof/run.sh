@@ -2332,7 +2332,13 @@ launch slow:2 full ghash 130 "fill_nondet.0:257,hash_data.1:17" src/ct.c proof/c
 #   gcm_avx512_wipe_quic    62 properties, 2 s, 39 MB
 launch fast full gcm_avx512_wipe 2 "ct_wipe.0:2561" -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_GCM_AVX512_MODEL --unsigned-overflow-check
 launch fast full gcm_avx512_wipe_quic 2 "ct_wipe.0:2561" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME -DCH_GCM_AVX512_MODEL --unsigned-overflow-check
-launch fast full poly1305 85 "blocks.0:8" src/ct.c proof/ct_wipe_stub.c
+# poly1305.c as a device object compiles it: poly1305_update and poly1305_final wipe
+# POLY1305_BELOW_LEN bytes, 640, below their own frame after the block loop
+# (docs/decisions.md 285), and the harness's ct_wipe is proof/ct_wipe_stub.c's loop. Measured
+# with PROVE_ONLY=poly1305 PROVE_NO_CACHE=1 on 2026-12-04 (cbmc 6.11.0, kissat 4.0.4, an M1 Pro),
+# the largest resident size /usr/bin/time -l gave: 495 properties, 99 s, 1.38 GB. Before the
+# wipe the line took 81 s and 0.79 GB.
+launch fast full poly1305 85 "blocks.0:8,ct_wipe.0:641" src/ct.c proof/ct_wipe_stub.c
 # The ROLE=server authentication flight: the two slot predicates over
 # every SignatureScheme code point, the CertificateVerify signed content
 # of RFC 9846 section 4.5.2 at every transcript length the contract
@@ -4129,11 +4135,11 @@ launch fast full poly1305_ifma_blocks 513 "poly1305_ifma_blocks.1:2,ct_wipe.0:19
 # line). So each line takes a weight of 6, a cap of 10 GB, under which the
 # third proved in 116 s with cbmc's address space at 7.6 GB and kissat's at
 # 6.3 GB (docs/decisions.md 228).
-launch fast:6 full aead_avx512 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
-launch fast:6 full aead_avx512_row 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
-launch fast:6 full aead_avx512_last 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
-launch fast:6 full aead_avx512_halves 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
-launch fast:6 full aead_avx512_row_halves 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
+launch fast:6 full aead_avx512 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_unwiped_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
+launch fast:6 full aead_avx512_row 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_unwiped_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
+launch fast:6 full aead_avx512_last 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_unwiped_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
+launch fast:6 full aead_avx512_halves 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_unwiped_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
+launch fast:6 full aead_avx512_row_halves 17 "fill_nondet.0:2349,ct_wipe.0:1945,aead_avx512_seal.1:2,aead_avx512_open.1:2,whole_passes.0:2,hash_rest.1:5,poly1305_update_unwiped_native.0:45,xor_partial.0:45" --object-bits 12 proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_AEAD_AVX512_MODEL -DCH_CHACHA20_AVX512_MODEL -DCH_POLY1305_IFMA_MODEL -Itest
 # rsa_avx2.c, RSA's public operation on AVX2, which an x86-64 host object
 # runs for a session whose ch_cfg.cpu holds CH_CPU_AVX2 and not
 # CH_CPU_AVX512_IFMA (docs/decisions.md 122). As for rsa_ifma.c, the lines

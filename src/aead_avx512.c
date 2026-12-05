@@ -13,7 +13,7 @@
 
 // The file is a native copy alone: its Poly1305 groups run on the native
 // multiply, as poly1305_ifma_native.c's do. The renames apply to every
-// declaration the file includes after it, poly1305_update among them.
+// declaration the file includes after it, poly1305_update_unwiped among them.
 #include "widemul_native.h"
 
 // These come before the attribute push below, so their declarations carry
@@ -279,10 +279,11 @@ static void lanes_start(lanes h[3], const poly1305 *p) {
 // The left bytes at m, the last of the message, absorbed: every whole group,
 // the last under the multipliers it is owed, as poly1305_ifma_blocks ends;
 // then the lanes' total written back to p, and the blocks and bytes after
-// the groups through poly1305_update, the native copy's. left is
+// the groups through poly1305_update_unwiped, the native copy's. left is
 // POLY1305_IFMA_GROUP or more. The powers of r are wiped. The vector
-// registers still hold the lanes, and poly1305_update's vector path may
-// write powers of r to them, so each entry wipes them after this call.
+// registers still hold the lanes, and the update's vector path may write
+// powers of r to them, so each entry wipes them after this call. aead.c
+// wipes the stack below the whole pass after it (docs/decisions.md 285).
 static void hash_rest(poly1305 *p, lanes h[3], powers *of_r, const uint8_t *m, size_t left) {
     CH_ASSERT(left >= POLY1305_IFMA_GROUP);
     size_t groups = left / POLY1305_IFMA_GROUP;
@@ -298,7 +299,7 @@ static void hash_rest(poly1305 *p, lanes h[3], powers *of_r, const uint8_t *m, s
     total[2] = lanes_total(h[2]);
     words_of_totals(p->h, total);
     ct_wipe(of_r, sizeof *of_r);
-    poly1305_update(p, m, left - groups * POLY1305_IFMA_GROUP);
+    poly1305_update_unwiped(p, m, left - groups * POLY1305_IFMA_GROUP);
 }
 
 // The block counter of the first block of pass number index: RFC 8439

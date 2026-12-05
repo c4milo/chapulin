@@ -117,7 +117,7 @@ The image's C library and the caller's own functions set those frames.
 | peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 14416 |
 | peak stack, `ch_connect` (`KEX=pq`) | 12720 |
 | peak stack, `ch_read` (worst case: KeyUpdate rekey) | 1888 |
-| peak stack, `ch_write` / `ch_close` | 1616 / 1072 |
+| peak stack, `ch_write` / `ch_close` | 1616 / 1200 |
 | peak stack, `ch_srv_accept` (`ROLE=server`) | 112864 |
 | peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 113024 |
 | peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`) | 14576 |

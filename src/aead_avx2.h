@@ -42,12 +42,23 @@
 // over it.
 #define AEAD_AVX2_MIN ((size_t)1024)
 
+// The bytes of stack that aead.c wipes below its own frame after either
+// entry returns (docs/decisions.md 285). The pass keeps keystream, the
+// accumulator and powers of r in stack slots of its compiler's choosing,
+// in its own frames and in those of the Poly1305 update it calls for the
+// bytes after its groups. The length covers the deepest frames the entries
+// wrote under every compiler measured, at -O2 and -O3:
+// bin/aead_avx2_equiv_test measures each entry and requires it inside the
+// length.
+#define AEAD_AVX2_BELOW_LEN 2816
+
 // ct = pt XOR the keystream of key and nonce from block counter 1, and the
 // n bytes of ct absorbed into p, as poly1305_update_avx2_native absorbs
 // them. p holds the Poly1305 key, the associated data and its padding, so
 // p->fill is 0. pt == ct is allowed, as is ct below pt (ct <= pt), under
 // chacha20_xor's contract. n is AEAD_AVX2_MIN or more. Before it returns
-// it wipes the powers of r and writes zero to ymm0 to ymm15.
+// it wipes the powers of r and writes zero to ymm0 to ymm15. The caller
+// wipes AEAD_AVX2_BELOW_LEN bytes of stack below its own frame after it.
 //
 // Requires: a CPU with AVX2.
 void aead_avx2_seal(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHACHA20_NONCE],

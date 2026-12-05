@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/poly1305.c
+catches: residue_diff_host
+reason: a host object's poly1305_final returns without the wipe of the stack
+  below it, so the dead frame of its body keeps the accumulator and the
+  words of the tag before the key half is added. Every tag is still right.
+  bin/residue_diff_host runs the call twice with two keys and finds the
+  bytes of dead stack that differ.
+
+--- old
+    final(p, tag);
+    wipe_below(PATH_LOOP);
+--- new
+    final(p, tag);

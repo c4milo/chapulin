@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/aead_avx2.h
+catches: test/lint-stack-webpki.sh
+reason: the wipe below aead_seal_cpu and aead_open_cpu after the AVX2 one pass
+  covers 1,024 bytes, less than the frames of aead_avx2.c, so the deepest
+  of them keep the keystream, the accumulator and r. lint-stack holds every
+  frame of aead_avx2.c under the length less 512 bytes, so the build of an
+  x86-64 object fails on any machine, whatever its CPU.
+
+--- old
+#define AEAD_AVX2_BELOW_LEN 2816
+--- new
+#define AEAD_AVX2_BELOW_LEN 1024

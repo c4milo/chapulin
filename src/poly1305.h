@@ -23,12 +23,36 @@ void poly1305_update(poly1305 *p, const uint8_t *in, size_t n);
 // Writes the tag and wipes the context.
 void poly1305_final(poly1305 *p, uint8_t tag[POLY1305_TAG]);
 
+// The bytes of stack that the update and final entries wipe below their own frame after the
+// block loop on the 16x16 decomposition (docs/decisions.md 285): a device object's, and a host
+// object's copy under its own names, which compiles to the same code (test/widemul-builds.sh).
+// An update that runs no block writes no value of r or of the accumulator, and wipes nothing.
+// bin/poly1305_wipe_test measures how deep the loop and the final write under each compiler,
+// and requires that inside the length.
+#define POLY1305_BELOW_LEN 640
+
 #ifdef CH_CPU_RUNTIME
 // The native copies of the entries above that are built on the widening multiply,
 // which a host object holds beside them (poly1305_native.c, widemul_native.h) and
 // widemul.h's dispatchers call for WIDEMUL_CONSTANT_TIME.
 void poly1305_update_native(poly1305 *p, const uint8_t *in, size_t n);
 void poly1305_final_native(poly1305 *p, uint8_t tag[POLY1305_TAG]);
+
+// poly1305_update_native without the wipe of the stack below it, for aead_avx512.c's one pass
+// alone. aead.c's caller of that pass wipes the stack below the whole pass after it, so no
+// byte of it is wiped twice (docs/decisions.md 285).
+void poly1305_update_unwiped_native(poly1305 *p, const uint8_t *in, size_t n);
+
+// The bytes of stack that the native copy's update and final entries wipe below their own frame
+// after the path they ran (docs/decisions.md 285): POLY1305_NATIVE_BELOW_LEN after the block
+// loop, POLY1305_VECTOR_BELOW_LEN after poly1305_vector.c, and POLY1305_AVX2_BELOW_LEN and
+// POLY1305_IFMA_BELOW_LEN after the two x86-64 kernels. Each length covers the deepest frames
+// its path wrote under every compiler measured, at -O2 and -O3: bin/poly1305_equiv_test
+// measures each path and requires it inside its length.
+#define POLY1305_NATIVE_BELOW_LEN 512
+#define POLY1305_VECTOR_BELOW_LEN 1536
+#define POLY1305_AVX2_BELOW_LEN 2560
+#define POLY1305_IFMA_BELOW_LEN 2816
 #endif
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
@@ -39,6 +63,12 @@ void poly1305_final_native(poly1305 *p, uint8_t tag[POLY1305_TAG]);
 //
 // Requires: a CPU with AVX2.
 void poly1305_update_avx2_native(poly1305 *p, const uint8_t *in, size_t n);
+
+// poly1305_update_avx2_native without the wipe of the stack below it, for aead_avx2.c's one
+// pass alone, for the reason poly1305_update_unwiped_native gives.
+//
+// Requires: a CPU with AVX2.
+void poly1305_update_avx2_unwiped_native(poly1305 *p, const uint8_t *in, size_t n);
 
 // poly1305_update_native, with the whole groups of sixteen blocks of an update that holds
 // POLY1305_IFMA_MIN bytes or more of whole blocks on poly1305_ifma.c's kernel (poly1305_native.c,

@@ -64,7 +64,7 @@ The other 49 sources are in no such harness:
 | `avx512_wipe.c` | It is one block of inline assembly, which CBMC does not read, and holds no C a harness could drive. It has a body on x86-64 alone. | On a CPU with AVX-512F, `bin/avx512_wipe_test` sets every bit of zmm0 to zmm31 and k1 to k7, calls it, and requires each register to read back as zero; the nightly's `rsa-ifma-sde` job runs the binary under Intel SDE. |
 | `poly1305_vector.c` | It runs Poly1305's block loop on NEON or SSE2 intrinsics. | `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop, `bin/diff_poly1305_vector` holds it to the Lean model whose bounds `Spec/Poly1305Vector.lean` proves, and RFC 8439's vectors and the Wycheproof suite run on it ([The vector Poly1305](#the-vector-poly1305)). |
 | `poly1305_avx2.c` | It runs Poly1305's block loop on AVX2 intrinsics, and has a body in an x86-64 host object's native copy alone. | On a CPU with AVX2, `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop and reads ymm0 to ymm15 back as zero after a call, and the Wycheproof suite's four longest messages run on it ([The AVX2 Poly1305](#the-avx2-poly1305)). |
-| `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
+| `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, measures the depth of each against `AEAD_AVX2_BELOW_LEN` (decision 285), and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
 | `mlkem_vector.c` | It runs ML-KEM's NTT and base multiplication on NEON or SSE2 intrinsics. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64 and AVX2 intrinsics for x86-64, and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each ([The four-way Keccak](#the-four-way-keccak)). |
@@ -469,7 +469,9 @@ The entries are grouped by area:
 
 - **Harness:** `poly1305` (fast)
 - **Proves:** safe for any three-chunk split; 64-bit products stay in
-  range.
+  range. The wipe of `POLY1305_BELOW_LEN` bytes below each entry
+  writes inside `wipe_frame_loop`'s array, over the stub's loop
+  (decision 285).
 - **Bound:** messages ≤ 80 B: five blocks, crossing the buffered-block
   path in every alignment.
 - **Not proved:** the five-call shape `aead.c` uses. The aead harnesses
@@ -547,8 +549,9 @@ The entries are grouped by area:
   harnesses define `AEAD_AVX512_CHUNKS_AFTER_HALF_ROUNDS` to 1 for clang's
   (decision 238).
   Each IFMA multiplication adds any value (`proof/poly1305_ifma_stubs.h`),
-  `ct_wipe` is the stub's loop, and `poly1305_update_native`, which the
-  bytes after the last group run, is a stub that reads each byte.
+  `ct_wipe` is the stub's loop, and `poly1305_update_unwiped_native`,
+  which the bytes after the last group run, is a stub that reads each
+  byte.
 - **Proves:** `aead_avx512_seal` and `aead_avx512_open` whole read inside
   their input and the context, and write inside their output, the
   context, their frames and the struct of powers they wipe, with the
@@ -6759,6 +6762,15 @@ path rests on these, each in `make check` on a host target:
   search also looks for r^5 to r^8, which a NEON call of 2,048 bytes or
   more computes, and for one word every 32 bytes, the AVX2 kernel's
   layout.
+- The same binary paints the stack, calls each path's update and final
+  from a frame of their own with no wipe after them, and requires the
+  deepest byte they wrote inside the length that the entry wipes
+  (test/poly1305_equiv_depth.h, decision 285). It measures the block loop
+  on the native multiply, the 128-bit path, and on a CPU that runs them
+  the AVX2 and IFMA kernels. `bin/poly1305_wipe_test` measures the bodies
+  on the decomposition the same way, in each lane that runs
+  `bin/residue_diff_test`. A host object's copy under its own names
+  compiles to that code (`test/widemul-builds.sh`).
 - `bin/diff_poly1305_vector` runs the entry on the host's own
   instructions against `spec/lean/Spec/Poly1305Vector.lean`'s `entry`, a
   model of the C, and compares the accumulator's five words: one to 40
@@ -7084,6 +7096,11 @@ array of a row pass's input rows, and under gcc 13 and clang 23 in a copy
 of the key that `chacha20_avx512_xor` saved in its own frame. Decision 228
 removed both. The model run
 searches no stack, for the reason the IFMA Poly1305's model run gives.
+On such a CPU the binary also paints the stack, calls each entry from a
+frame of its own with no wipe after it, and requires the deepest byte it
+wrote inside `AEAD_AVX512_BELOW_LEN`, the bytes `aead.c` wipes below the
+pass (test/aead_equiv_depth.h, decision 285). `bin/aead_avx2_equiv_test`
+does the same for the AVX2 one pass against `AEAD_AVX2_BELOW_LEN`.
 `bin/x86_kernels_test` counts the entries' calls at 2,085 bytes under
 each of its `ch_cfg.cpu` values, and `test/chacha-builds.sh` requires the
 seal to call `avx512_wipe_registers` and the open `chacha20_avx512_xor`,

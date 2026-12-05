@@ -48,6 +48,15 @@
 // exists on every host, for the tests that compare the two.
 #define AEAD_AVX512_MIN ((size_t)2048)
 
+// The bytes of stack that aead.c wipes below its own frame after either
+// entry returns (docs/decisions.md 285), for the reason AEAD_AVX2_BELOW_LEN
+// gives. The open also calls chacha20_avx512.c's kernel, whose frames lie
+// under its own. QEMU runs no AVX-512 instruction, so the length comes from
+// the frames each compiler reports with -fstack-usage, and
+// bin/aead_avx512_equiv_test measures the entries on a CPU with AVX-512 IFMA
+// or under Intel SDE.
+#define AEAD_AVX512_BELOW_LEN 5632
+
 #ifdef CH_AEAD_AVX512
 
 // ct = pt XOR the keystream of key and nonce from block counter 1, and the
@@ -56,7 +65,8 @@
 // p->fill is 0. pt == ct is allowed, as is ct below pt (ct <= pt), under
 // chacha20_xor's contract. n is AEAD_AVX512_MIN or more. Before it returns
 // it wipes the powers of r and its input words, and calls
-// avx512_wipe_registers.
+// avx512_wipe_registers. The caller wipes AEAD_AVX512_BELOW_LEN bytes of
+// stack below its own frame after it.
 //
 // Requires: a CPU with AVX-512F and AVX-512 IFMA whose operating system
 // saves the 512-bit and mask registers.

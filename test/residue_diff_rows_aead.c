@@ -31,34 +31,22 @@
 #define RESIDUE_WIDEMUL WIDEMUL_BUILD_ANSWER
 #endif
 
-// What each call may still leave (docs/decisions.md 269). Every path of a
-// host object leaves some, so each mark holds for the whole row. ChaCha20
-// wipes the stack below its entries, a device object's (docs/decisions.md
-// 229) and a host object's on each path (docs/decisions.md 274), and
-// leaves none.
-#define CHACHA20_KNOWN NULL
-#ifdef CH_CPU_RUNTIME
-#define POLY1305_KNOWN                                                                             \
-    "the accumulator and its products by r and by r's powers in the frames of poly1305.c's "       \
-    "block loop, of poly1305_vector.c, poly1305_avx2.c and poly1305_ifma.c"
-#define AEAD_KNOWN                                                                                 \
-    "ChaCha20's keystream and key rows and Poly1305's accumulator and powers of r, in the "        \
-    "frames of the kernels and of aead_avx2.c's and aead_avx512.c's one pass"
-#define RECORD_KNOWN                                                                               \
-    "the nonce, the IV XOR the sequence number, in rec_seal's and rec_open's frames, and what "    \
-    "the AEAD below them leaves"
-#else
-#define POLY1305_KNOWN                                                                             \
-    "the accumulator and its products by r in the frames of poly1305.c's block loop and its "      \
-    "multiplies"
-#define AEAD_KNOWN POLY1305_KNOWN
-#define RECORD_KNOWN                                                                               \
-    "the nonce, the IV XOR the sequence number, in rec_seal's and rec_open's frames, and what "    \
-    "Poly1305 leaves"
-#endif
+// What each call may still leave (docs/decisions.md 269). ChaCha20 wipes
+// the stack below its entries, a device object's (docs/decisions.md 229)
+// and a host object's on each path (docs/decisions.md 274). Poly1305's
+// entries in both objects wipe the stack below themselves after each
+// path, and aead.c wipes below the one pass (docs/decisions.md 285).
+// rec_seal and rec_open wipe their copy of the nonce. So no row of those
+// calls holds a mark, and GCM_KNOWN marks the AES-GCM records alone.
 
 // Past AEAD_AVX512_MIN, and not a multiple of a block or of a vector pass.
 #define MESSAGE_LEN ((size_t)2100)
+// Below AEAD_AVX2_MIN and past POLY1305_AVX2_MIN and POLY1305_IFMA_MIN, 512:
+// the two-pass AEAD, whose MAC runs a kernel where the session's
+// ch_cfg.cpu picks one.
+#define SHORT_LEN ((size_t)1000)
+// Under a block: an update that runs no block, so that the final runs one.
+#define PARTIAL_LEN ((size_t)7)
 #define AAD_LEN ((size_t)13)
 #define RECORD_CAP ((size_t)(REC_HDR + MESSAGE_LEN + 1 + AEAD_TAG))
 
@@ -98,29 +86,105 @@ static void row_chacha20_block(void) {
     chacha20_block(residue_secret, nonce, 0, residue_secret_output);
 }
 
+// An update of n bytes under the session's ch_cfg.cpu, which picks its
+// path in a host object.
+static void poly1305_update_of(size_t n) {
+#ifdef CH_CPU_RUNTIME
+    widemul_poly1305_update_cpu(residue_cpu, RESIDUE_WIDEMUL, &mac, message, n);
+#else
+    widemul_poly1305_update(RESIDUE_WIDEMUL, &mac, message, n);
+#endif
+}
+
 static void row_poly1305(void) {
     message_fill();
     poly1305_init(&mac, residue_secret);
-#ifdef CH_CPU_RUNTIME
-    widemul_poly1305_update_cpu(residue_cpu, RESIDUE_WIDEMUL, &mac, message, MESSAGE_LEN);
-#else
-    widemul_poly1305_update(RESIDUE_WIDEMUL, &mac, message, MESSAGE_LEN);
-#endif
+    poly1305_update_of(MESSAGE_LEN);
     widemul_poly1305_final(RESIDUE_WIDEMUL, &mac, residue_output);
 }
 
-static void row_aead_seal(void) {
+// The update alone: its own wipe, with no final after it.
+static void row_poly1305_update(void) {
     message_fill();
-    AEAD_SEAL_CPU(residue_cpu, residue_secret, nonce, message, AAD_LEN, message, MESSAGE_LEN,
-                  residue_output, residue_output + MESSAGE_LEN);
+    poly1305_init(&mac, residue_secret);
+    poly1305_update_of(MESSAGE_LEN);
+}
+
+// The final alone: the update before it runs no block, so it wipes nothing.
+static void row_poly1305_final(void) {
+    message_fill();
+    poly1305_init(&mac, residue_secret);
+    poly1305_update_of(PARTIAL_LEN);
+    widemul_poly1305_final(RESIDUE_WIDEMUL, &mac, residue_output);
+}
+
+#ifdef CH_CPU_RUNTIME
+// The update for a caller that holds no ch_cfg.cpu: the native copy's
+// update with no kernel, or the decomposed copy's, under the answer
+// residue_cpu gives.
+static void row_poly1305_no_cpu(void) {
+    message_fill();
+    poly1305_init(&mac, residue_secret);
+    widemul_poly1305_update(RESIDUE_WIDEMUL, &mac, message, MESSAGE_LEN);
+    widemul_poly1305_final(RESIDUE_WIDEMUL, &mac, residue_output);
+}
+#endif
+
+static void aead_seal_of(size_t n) {
+    message_fill();
+    AEAD_SEAL_CPU(residue_cpu, residue_secret, nonce, message, AAD_LEN, message, n, residue_output,
+                  residue_output + n);
+}
+
+static void aead_open_of(size_t n) {
+    aead_seal_of(n);
+    int opened = AEAD_OPEN_CPU(residue_cpu, residue_secret, nonce, message, AAD_LEN, residue_output,
+                               n, residue_output + n, residue_secret_output);
+    residue_secret_output[n] = (uint8_t)opened;
+}
+
+static void row_aead_seal(void) {
+    aead_seal_of(MESSAGE_LEN);
 }
 
 static void row_aead_open(void) {
-    row_aead_seal();
+    aead_open_of(MESSAGE_LEN);
+}
+
+static void row_aead_seal_short(void) {
+    aead_seal_of(SHORT_LEN);
+}
+
+static void row_aead_open_short(void) {
+    aead_open_of(SHORT_LEN);
+}
+
+// An open that refuses the tag: the two-pass open returns before it
+// decrypts, so ChaCha20's wipe does not run after the MAC.
+static void row_aead_open_forged(void) {
+    aead_seal_of(MESSAGE_LEN);
+    residue_output[MESSAGE_LEN] ^= 1;
     int opened = AEAD_OPEN_CPU(residue_cpu, residue_secret, nonce, message, AAD_LEN, residue_output,
                                MESSAGE_LEN, residue_output + MESSAGE_LEN, residue_secret_output);
     residue_secret_output[MESSAGE_LEN] = (uint8_t)opened;
 }
+
+#ifdef CH_CPU_RUNTIME
+// aead_seal and aead_open for a caller that holds no ch_cfg.cpu, as
+// srv_ticket.c is: the 128-bit keystream and the MAC with no kernel.
+static void row_aead_seal_no_cpu(void) {
+    message_fill();
+    aead_seal(RESIDUE_WIDEMUL, residue_secret, nonce, message, AAD_LEN, message, MESSAGE_LEN,
+              residue_output, residue_output + MESSAGE_LEN);
+}
+
+static void row_aead_open_no_cpu(void) {
+    row_aead_seal_no_cpu();
+    int opened = aead_open(RESIDUE_WIDEMUL, residue_secret, nonce, message, AAD_LEN, residue_output,
+                           MESSAGE_LEN, residue_output + MESSAGE_LEN, residue_secret_output);
+    residue_secret_output[MESSAGE_LEN] = (uint8_t)opened;
+}
+#endif
 
 // The record rows key a direction from a traffic secret, as a session
 // does, under the suite named.
@@ -192,9 +256,7 @@ static void row_rec_open_chacha(void) {
 }
 
 #ifdef CH_SUITE_AES_GCM
-#define GCM_KNOWN                                                                                  \
-    "the nonce, the IV XOR the sequence number, in rec_seal's and rec_open's frames, and GHASH's " \
-    "and the counter's lanes in the frames of gcm_vaes.c's loops"
+#define GCM_KNOWN "GHASH's and the counter's lanes in the frames of gcm_vaes.c's loops"
 
 static void row_rec_seal_aes128(void) {
     record_seal(SUITE_AES_128_GCM_SHA256);
@@ -217,18 +279,33 @@ static void row_rec_open_aes256(void) {
 #define RECORD_LEN (REC_HDR + MESSAGE_LEN + 1 + AEAD_TAG)
 
 const residue_row residue_rows_aead[] = {
-    ROW("chacha20_xor", "2,100 bytes", row_chacha20_xor, 0, CHACHA20_KNOWN),
+    ROW("chacha20_xor", "2,100 bytes", row_chacha20_xor, 0, NULL),
 #ifdef CH_CPU_RUNTIME
     ROW("chacha20_xor", "2,100 bytes, no ch_cfg.cpu", row_chacha20_xor_no_cpu, 0, NULL),
 #endif
     ROW("chacha20_block", "one block", row_chacha20_block, 0, NULL),
-    ROW("poly1305_update", "2,100 bytes, then the tag", row_poly1305, POLY1305_TAG, POLY1305_KNOWN),
-    ROW("aead_seal", "2,100 bytes", row_aead_seal, MESSAGE_LEN + AEAD_TAG, AEAD_KNOWN),
-    ROW("aead_open", "2,100 bytes it sealed", row_aead_open, MESSAGE_LEN + AEAD_TAG, AEAD_KNOWN),
+    ROW("poly1305_update", "2,100 bytes, then the tag", row_poly1305, POLY1305_TAG, NULL),
+    ROW("poly1305_update", "2,100 bytes", row_poly1305_update, 0, NULL),
+    ROW("poly1305_final", "7 bytes, then the tag", row_poly1305_final, POLY1305_TAG, NULL),
+#ifdef CH_CPU_RUNTIME
+    ROW("poly1305_update", "2,100 bytes, no ch_cfg.cpu", row_poly1305_no_cpu, POLY1305_TAG, NULL),
+#endif
+    ROW("aead_seal", "2,100 bytes", row_aead_seal, MESSAGE_LEN + AEAD_TAG, NULL),
+    ROW("aead_open", "2,100 bytes it sealed", row_aead_open, MESSAGE_LEN + AEAD_TAG, NULL),
+    ROW("aead_seal", "1,000 bytes", row_aead_seal_short, SHORT_LEN + AEAD_TAG, NULL),
+    ROW("aead_open", "1,000 bytes it sealed", row_aead_open_short, SHORT_LEN + AEAD_TAG, NULL),
+    ROW("aead_open", "2,100 bytes, a forged tag", row_aead_open_forged, MESSAGE_LEN + AEAD_TAG,
+        NULL),
+#ifdef CH_CPU_RUNTIME
+    ROW("aead_seal", "2,100 bytes, no ch_cfg.cpu", row_aead_seal_no_cpu, MESSAGE_LEN + AEAD_TAG,
+        NULL),
+    ROW("aead_open", "2,100 bytes, no ch_cfg.cpu", row_aead_open_no_cpu, MESSAGE_LEN + AEAD_TAG,
+        NULL),
+#endif
     ROW("rec_dir_init", "TLS_CHACHA20_POLY1305_SHA256", row_rec_dir_init, 0, NULL),
     ROW("rec_dir_update", "a KeyUpdate", row_rec_dir_update, 0, NULL),
-    ROW("rec_seal", "TLS_CHACHA20_POLY1305_SHA256", row_rec_seal_chacha, RECORD_LEN, RECORD_KNOWN),
-    ROW("rec_open", "TLS_CHACHA20_POLY1305_SHA256", row_rec_open_chacha, RECORD_LEN, RECORD_KNOWN),
+    ROW("rec_seal", "TLS_CHACHA20_POLY1305_SHA256", row_rec_seal_chacha, RECORD_LEN, NULL),
+    ROW("rec_open", "TLS_CHACHA20_POLY1305_SHA256", row_rec_open_chacha, RECORD_LEN, NULL),
 #ifdef CH_SUITE_AES_GCM
     ROW("rec_seal", "TLS_AES_128_GCM_SHA256", row_rec_seal_aes128, RECORD_LEN, GCM_KNOWN),
     ROW("rec_open", "TLS_AES_128_GCM_SHA256", row_rec_open_aes128, RECORD_LEN, GCM_KNOWN),

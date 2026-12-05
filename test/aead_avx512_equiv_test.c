@@ -319,6 +319,13 @@ static void run_cases(void) {
 
 #if defined(CH_AEAD_AVX512) && defined(__x86_64__)
 #include "aead_avx512_equiv_residue.h"
+
+#define DEPTH_NAME "aead avx512 equivalence"
+#define DEPTH_SEAL aead_avx512_seal
+#define DEPTH_OPEN aead_avx512_open
+#define DEPTH_BELOW_LEN AEAD_AVX512_BELOW_LEN
+#define DEPTH_MIN AEAD_AVX512_MIN
+#include "aead_equiv_depth.h"
 #endif
 
 int main(void) {
@@ -346,6 +353,7 @@ int main(void) {
     rng_state = UINT64_C(0x9e3779b97f4a7c15);
     run_cases();
     run_residue();
+    run_depth();
     if (failures != 0) {
         (void)fprintf(stderr, "aead avx512 equivalence: %lu of %lu checks failed\n", failures,
                       compared);

@@ -23,10 +23,11 @@ shake256_init public it clears a state and reads no input
 shake128_init_public public ML-KEM's and ML-DSA-87's samplers absorb the public seed rho with it (INV-71)
 hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it
 
-# Poly1305 and the AEAD: the poly1305_update row runs each with the key.
+# Poly1305 and the AEAD: the poly1305_update and aead rows run each with the key.
 poly1305_init inside the poly1305_update row loads the one-time key with it
-poly1305_final inside the poly1305_update row writes the tag with it
 poly1305_update_ifma inside the poly1305_update row runs it under a ch_cfg.cpu value with CH_CPU_AVX512_IFMA
+poly1305_update_unwiped inside the aead_seal and aead_open rows of 2,100 bytes run it under a ch_cfg.cpu value with CH_CPU_AVX512_IFMA
+poly1305_update_avx2_unwiped inside the aead_seal and aead_open rows of 2,100 bytes run it under a ch_cfg.cpu value with CH_CPU_AVX2 and not CH_CPU_AVX512_IFMA
 
 # AES and AES-GCM. A traffic key's body is private to five sources (INV-26),
 # so the rec_seal and rec_open rows of the AES-GCM suites run these.

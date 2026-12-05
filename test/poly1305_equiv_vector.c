@@ -27,6 +27,36 @@
 #include "poly1305_native.c"
 #include "poly1305_vector_native.c"
 
+// The bodies the native copy's entries call before their wipe, which
+// test/poly1305_equiv_depth.h calls with no wipe after them, to measure
+// how deep each path writes (docs/decisions.md 285).
+void poly1305_body_update_native(poly1305 *p, const uint8_t *in, size_t n);
+void poly1305_body_final_native(poly1305 *p, uint8_t tag[POLY1305_TAG]);
+
+void poly1305_body_update_native(poly1305 *p, const uint8_t *in, size_t n) {
+    (void)update(p, in, n, KERNEL_NONE);
+}
+
+void poly1305_body_final_native(poly1305 *p, uint8_t tag[POLY1305_TAG]) {
+    final(p, tag);
+}
+
+#ifdef CH_POLY1305_AVX2
+void poly1305_body_update_avx2_native(poly1305 *p, const uint8_t *in, size_t n);
+
+void poly1305_body_update_avx2_native(poly1305 *p, const uint8_t *in, size_t n) {
+    (void)update(p, in, n, KERNEL_AVX2);
+}
+#endif
+
+#ifdef CH_POLY1305_IFMA
+void poly1305_body_update_ifma_native(poly1305 *p, const uint8_t *in, size_t n);
+
+void poly1305_body_update_ifma_native(poly1305 *p, const uint8_t *in, size_t n) {
+    (void)update(p, in, n, KERNEL_IFMA);
+}
+#endif
+
 #ifndef CH_POLY1305_VECTOR
 #error "bin/poly1305_equiv_test needs the vector Poly1305 in a host object's native copy"
 #endif

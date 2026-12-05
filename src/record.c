@@ -166,6 +166,10 @@ int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *out
     uint8_t nonce[AEAD_NONCE];
     nonce_of(d, nonce);
     seal_body(d, nonce, out, inner, n + 1);
+    // The nonce is the IV XOR the sequence number, and the sequence number
+    // is public, so the nonce gives the IV back. Each call wipes its copy
+    // (docs/decisions.md 285).
+    ct_wipe(nonce, sizeof nonce);
     d->seq++;
     *out_len = REC_HDR + body;
     return 0;
@@ -191,7 +195,9 @@ int rec_open(rec_dir *d, const uint8_t *rec, size_t n, uint8_t *pt, size_t cap, 
     }
     uint8_t nonce[AEAD_NONCE];
     nonce_of(d, nonce);
-    if (!open_body(d, nonce, rec, inner_len, pt)) {
+    int opened = open_body(d, nonce, rec, inner_len, pt);
+    ct_wipe(nonce, sizeof nonce);
+    if (!opened) {
         return -1;
     }
     d->seq++;

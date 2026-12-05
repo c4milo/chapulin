@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/poly1305.c
+catches: residue_diff_test
+reason: poly1305_update and poly1305_final return from the block loop
+  without the wipe of the stack below them, so the loop's dead frames keep
+  the accumulator and r: under gcc 15 for x86-64, 18 to 26 bytes that
+  depend on the key in a device object. Every tag is still right.
+  bin/residue_diff_test runs each call twice with two keys and finds the
+  bytes of dead stack that differ. Apple clang for arm64 leaves none.
+
+--- old
+    if (path == PATH_LOOP) {
+        wipe_frame_loop_call();
+    }
+--- new
+    (void)path;
