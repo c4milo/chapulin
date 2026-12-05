@@ -21585,6 +21585,14 @@ does nothing more.
       - *A pinned client key.* The server hashes the SubjectPublicKeyInfo of the client's leaf
         certificate and compares the hash with each pin. The client sends an X.509
         Certificate, as a `TRUST=webpki` client does.
+    - **A CA key beside pins, and the report (ruled on 2026-12-05).** Camilo settled two
+      more questions of the device arm's interface before its code.
+      - *A CA key and pins together.* A server whose configuration names both takes a client
+        that passes either one: its chain verifies under the CA key, or a pin names its
+        leaf's key. A pin then admits one client that the CA did not certify.
+      - *The report.* `ch_client_auth_info` gains two fields, `matched` and `pin_index`, and
+        keeps `anchor_index`. `matched` says which kind matched: an anchor, the CA key or a
+        pin. Each caller of today compiles unchanged, the Zig API among them.
 
     Rejected:
 
@@ -21604,6 +21612,14 @@ does nothing more.
       from its CA's algorithm, but each device object grows and holds two algorithms.
     - **RFC 7250 raw keys for a client.** They add an extension to negotiate and its code to
       each device object, and a pin of the leaf's key needs neither.
+    - **A CA key and pins that must both pass.** That is the rule of `ch_cfg.spki_pins`
+      beside anchors on a `TRUST=webpki` client. Pins would then narrow the CA's clients,
+      and a server could admit no client that its CA did not certify.
+    - **One kind for each configuration.** Every init call would refuse a CA key beside pins.
+      A server could then not add one pinned client to the clients of its CA.
+    - **One index beside `matched`.** `anchor_index` would become `index`, and `matched`
+      would say what it indexes. The struct is smaller, but each caller of `anchor_index`
+      changes, the Zig API among them.
 258. **A server's caller can choose the session's protocol from the client's ALPN list.** A
      server names its protocols in `ch_cfg.alpn_protocols` before the handshake, and takes
      the first of its names that the client lists. A program written against OpenSSL cannot
