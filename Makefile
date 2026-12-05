@@ -6806,20 +6806,21 @@ impact-run:
 	done < bin/impact.sh; \
 	echo "impact-run: every selected gate passed"
 
-# What CI runs. .github/workflows/check.yml gives each of four targets a
-# job of its own, so the four run at once on four runners, and each job
-# runs one target, so the workflow holds no list of steps:
+# What CI runs. .github/workflows/check.yml gives each of five targets a
+# job of its own, so the five run at once on runners of their own, and
+# each job runs one target, so the workflow holds no list of steps:
 #
 #   job      target      events
 #   check    check       every one
 #   slow     ci-slow     every one but a pull request
+#   spec     ci-spec     every one but a pull request
 #   mutants  ci-mutants  every one but a pull request
 #   prove    ci-prove    every one but a pull request
 #
 # A pull request gets the one-minute check so review stays fast. A merge to
 # main and the nightly get the slow half too, because that is where a
 # regression must not survive. The workflow holds that rule, in the `if`
-# of the three jobs.
+# of the four jobs.
 #
 # A job starts from a checkout with no bin/ and installs only the tools
 # its target reads, so each ci- target builds every binary its steps run
@@ -6827,41 +6828,38 @@ impact-run:
 # read a tool the job does not install, so the job's install steps change
 # in the same commit.
 #
-# ci and check-slow run the four one after another in one invocation,
+# ci and check-slow run the five one after another in one invocation,
 # which is how a development machine runs them.
 .PHONY: ci
 ci:
 	$(MAKE) check-slow
 
-# check, then the slow half: the three ci- targets, one after another.
-.PHONY: check-slow ci-slow ci-mutants ci-prove
+# check, then the slow half: the four ci- targets, one after another.
+.PHONY: check-slow ci-slow ci-spec ci-mutants ci-prove
 check-slow: check
 	$(MAKE) ci-slow
+	$(MAKE) ci-spec
 	$(MAKE) ci-mutants
 	$(MAKE) ci-prove
 
-# The slow job's target: every step of the slow half but the mutants and
-# the proofs.
+# The slow job's target: every step of the slow half but the spec's, the
+# mutants and the proofs.
 #
 # The prerequisites are what the steps run and do not build. test/e2e.sh
 # runs no make, so its binaries are here: CHECK_BUILDS, the two
 # provisioning tools, the two SUITE=aesgcm servers and the AES=extern
 # webpki client. Its four examples link the packaged object, and RAND has
 # no default, so the recipe builds them through the recursion
-# check-examples uses. bin/handshake_sequence_pq is built and not run: it
-# walks the same message ordering as its classic sibling; what pq changes
-# is share sizes and secret derivation, which handshake_strict_pq, the
-# differential and the e2e pq tests cover, and the nightly runs it.
+# check-examples uses.
 #
-# check-skips is a prerequisite because diff, test/e2e.sh and the Zig
-# roster each leave out the host object's rows under a compiler that
-# fails the host test, and on CI that is a failure, here as in check.
+# check-skips is a prerequisite because test/e2e.sh and the Zig roster
+# each leave out the host object's rows under a compiler that fails the
+# host test, and on CI that is a failure, here as in check.
 #
 # ct-widemul-check costs about 7 s, measured, nearly all of it three
 # compiles that would come out of check's one-minute budget, so it sits
-# here. handshake-sequence builds the spec's oracle before it runs the
-# enumeration, which compares nothing where the oracle is absent.
-ci-slow: check-skips $(CHECK_BUILDS) bin/handshake_sequence_pq bin/pemkey bin/pemkey_ecdsa \
+# here.
+ci-slow: check-skips $(CHECK_BUILDS) bin/pemkey bin/pemkey_ecdsa \
          $(if $(HOST_TARGET),bin/tlsserver_aes bin/tlsserver_cnsa2) bin/tlsserver_aes_extern \
          bin/tlsclient_webpki_aes_extern
 	$(MAKE) ct-widemul-check
@@ -6875,6 +6873,23 @@ ci-slow: check-skips $(CHECK_BUILDS) bin/handshake_sequence_pq bin/pemkey bin/pe
 	$(MAKE) examples-check RAND=extern TRUST=raw-rsa TRANSPORT=tcp-blocking
 	+./test/e2e.sh
 	+./test/openssl-api.sh
+
+# The spec job's target: the spec differential and the sequence
+# enumeration, each against the oracle that lake builds. ci-slow ran
+# them until the slow job took 44 of its 45 minutes on 10879812. Of
+# those, the Lean build, diff and handshake-sequence took 29.2 minutes,
+# and the other steps took 13.1.
+#
+# bin/handshake_sequence_pq is built and not run: it walks the same
+# message ordering as its classic sibling; what pq changes is share sizes
+# and secret derivation, which handshake_strict_pq, the differential and
+# the e2e pq tests cover, and the nightly runs it.
+#
+# check-skips is a prerequisite because diff leaves out the host object's
+# rows under a compiler that fails the host test. handshake-sequence
+# builds the spec's oracle before it runs the enumeration, which compares
+# nothing where the oracle is absent.
+ci-spec: check-skips bin/handshake_sequence_pq
 	$(MAKE) diff
 	$(MAKE) handshake-sequence
 

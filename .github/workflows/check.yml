@@ -4,7 +4,7 @@ on:
   push:
     branches: [main] # branch pushes get checked via their PR run
   pull_request:
-  # The slow half is the slow, mutants and prove jobs. They run on merges
+  # The slow half is the slow, spec, mutants and prove jobs. They run on merges
   # to main, here and on a manual run. A pull request gets the one-minute
   # check and the platform jobs only, so review stays fast; main and the
   # nightly get everything.
@@ -483,11 +483,11 @@ jobs:
       - run: make cross-check CROSS="$HOME/rv32tc/bin/riscv32-linux-" RUNNER=qemu-riscv32
 
   # `make check` and nothing after it: every lint, each library build
-  # and each test binary's run. Of the four jobs from here down it is the
+  # and each test binary's run. Of the five jobs from here down it is the
   # one a pull request gets, and its id is a required status check
   # (.github/required-status-checks.txt).
   #
-  # The slow, mutants and prove jobs below run check-slow's other steps
+  # The slow, spec, mutants and prove jobs below run check-slow's other steps
   # beside this one, each on a runner of its own, on every event but a
   # pull request. One job used to run the four parts in a row. On run
   # 37167172750 that took 48 minutes with no proof to redo: 4 of
@@ -756,15 +756,17 @@ jobs:
   # `make ci-slow`: the unit, ML-KEM, P-256 and Wycheproof vectors over the
   # decomposed multiply, build.zig over every lib-check build's
   # configuration, the crypto on an emulated Cortex-M3, e2e against real
-  # servers, the spec differential and the sequence enumeration. Those
-  # steps took 8 minutes of run 37167172750's check job, where check had
-  # built the binaries e2e runs. Here the target builds them first, and
-  # it took 8.7 minutes of run 37178050965.
+  # servers and test/openssl-api.sh. With the spec differential and the
+  # sequence enumeration, those steps took 8 minutes of run 37167172750's
+  # check job, where check had built the binaries e2e runs. Here the
+  # target builds them first, and it took 8.7 minutes of run 37178050965.
+  # The two spec steps run in the spec job below: with them, this job
+  # took 44 of its 45 minutes on 10879812.
   #
   # The job installs every tool a step of ci-slow reads and no other. On
   # CI a step fails where its tool is missing, and skips only on a
-  # development machine: the Makefile's REQUIRE_ON_CI holds that for lake
-  # and for the Wycheproof fetch, and test/qemu-m3.sh, test/e2e.sh and
+  # development machine: the Makefile's REQUIRE_ON_CI holds that for the
+  # Wycheproof fetch, and test/qemu-m3.sh, test/e2e.sh and
   # test/zig-build-check.sh hold it for what they read.
   slow:
     if: github.event_name != 'pull_request'
@@ -823,27 +825,6 @@ jobs:
           version: ${{ env.OPENSSL_VERSION }}
           sha256: ${{ env.OPENSSL_SHA256 }}
 
-      - name: Cache Lean toolchain and spec build
-        # make diff and make handshake-sequence compare the C against the
-        # spec's oracle, which lake builds. The key is the check job's.
-        # That job's step of the same name states why Mathlib's compiled
-        # files stay out of this cache and a later step downloads them.
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.elan
-            spec/lean/.lake/build
-          key: lean-${{ runner.os }}-${{ hashFiles('spec/lean/lean-toolchain', 'spec/lean/lakefile.toml', 'spec/lean/lake-manifest.json', 'spec/lean/*.lean', 'spec/lean/Spec/*.lean') }}
-          restore-keys: lean-${{ runner.os }}-
-
-      - name: Install elan
-        uses: ./.github/actions/install-elan
-        with:
-          sha256: ${{ env.ELAN_INIT_SHA256 }}
-
-      - name: Download Mathlib's compiled files
-        uses: ./.github/actions/fetch-mathlib
-
       - name: Check tool versions match the pins
         # lint-toolchain's version check is check's, and ci-slow's steps
         # run without it. The runner image carries a Go and an OpenSSL of
@@ -867,6 +848,46 @@ jobs:
       # target's binaries side by side, and its steps then run one after
       # another.
       - run: make -j"$(nproc)" ci-slow
+
+  # `make ci-spec`: the spec differential and the sequence enumeration,
+  # each against the oracle that lake builds. The slow job ran them until
+  # it took 44 of its 45 minutes on 10879812. Of those, the Lean build and
+  # these two steps took 29.2 minutes. This job installs elan and
+  # Mathlib's compiled files and no other tool. The Makefile's
+  # REQUIRE_ON_CI makes a step fail where lake is missing.
+  spec:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/load-pins
+
+      - name: Cache Lean toolchain and spec build
+        # make diff and make handshake-sequence compare the C against the
+        # spec's oracle, which lake builds. The key is the check job's.
+        # That job's step of the same name states why Mathlib's compiled
+        # files stay out of this cache and a later step downloads them.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.elan
+            spec/lean/.lake/build
+          key: lean-${{ runner.os }}-${{ hashFiles('spec/lean/lean-toolchain', 'spec/lean/lakefile.toml', 'spec/lean/lake-manifest.json', 'spec/lean/*.lean', 'spec/lean/Spec/*.lean') }}
+          restore-keys: lean-${{ runner.os }}-
+
+      - name: Install elan
+        uses: ./.github/actions/install-elan
+        with:
+          sha256: ${{ env.ELAN_INIT_SHA256 }}
+
+      - name: Download Mathlib's compiled files
+        uses: ./.github/actions/fetch-mathlib
+
+      # One target: the Makefile holds the list of steps. -j builds the
+      # target's binaries side by side, and its steps then run one after
+      # another.
+      - run: make -j"$(nproc)" ci-spec
 
   # `make ci-mutants`, the fast tier of test/violations/: each violation
   # breaks one rule in a copy of the tree, and its catch target must

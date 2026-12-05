@@ -2,7 +2,7 @@
 # Runs a sequence enumeration, bin/handshake_sequence_test or
 # bin/handshake_sequence_pq, as one shard per core, and prints one line
 # with the total. The handshake-sequence and handshake-sequence-pq targets
-# run it, and ci-slow runs the first of them:
+# run it, and ci-spec runs the first of them:
 #
 #   ./test/handshake_sequence_shards.sh ./bin/handshake_sequence_test
 #
