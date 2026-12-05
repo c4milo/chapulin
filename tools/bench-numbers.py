@@ -145,15 +145,22 @@ MEMORY = [
 # prose kept 576 and 496 until commit 1bc84ce0, because no check read it.
 STACK_PROSE = [
     ("The whole chain peaks at {} bytes", [["stack_connect_pq"]]),
-    ("Its `ch_connect` peaks at {} bytes, through ML-KEM's decapsulation",
+    ("Its `ch_connect` peaks at {} bytes in the host object this host builds, through "
+     "`rsa_sign64.c`'s RSA-PSS signer",
      [["stack_connect_webpki"]]),
-    ("(`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,"
-     "mlkem_keygen_dk_rank_hw`) "
-     "the deepest chain is the chain walk into an RSA verify on 64-bit words, at {} bytes",
-     [["stack_connect_webpki_without_mlkem"]]),
+    ("(`STACK_PRUNE=hca_write_certificate_verify`) the deepest chain is ML-KEM's decapsulation, "
+     "at {} bytes",
+     [["stack_connect_webpki_without_hca_write_certificate_verify"]]),
+    ("(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,"
+     "mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw`) "
+     "it is the chain walk into an RSA verify on 64-bit words, at {} bytes",
+     [["stack_connect_webpki_without_hca_write_certificate_verify_mlkem"]]),
     ("(`STACK_MAKE='TRUST=webpki HOST_TARGET=' STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) "
-     "its deepest chain is the chain walk into an RSA-4096 verify on 32-bit words, at {} bytes",
+     "its deepest chain is `rsa_sign.c`'s ladder, at {} bytes",
      [["stack_connect_webpki_device_without_mlkem"]]),
+    ("(`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,hca_write_certificate_verify`) "
+     "it is the chain walk into an RSA-4096 verify on 32-bit words, at {} bytes",
+     [["stack_connect_webpki_device_without_mlkem_hca_write_certificate_verify"]]),
     ("`ch_srv_accept` peaks at {} bytes in the host object this host builds",
      [["stack_accept_server"]]),
     ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify`) the deepest chain is `rsa_sign64.c`'s RSA-PSS "

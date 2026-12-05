@@ -211,7 +211,7 @@ peak() { # $1 = report name, $2 = entry point -> its peak stack in bytes
 echo "-- default build (TRUST=raw-rsa); ch_connect peak = pinned RSA verify --"
 stack_report default
 cat "$TMP/default.stack"
-echo "-- TRUST=raw-ecdsa build; ch_connect peak = pinned P-256 verify --"
+echo "-- TRUST=raw-ecdsa build; ch_connect peak = the wipe below x25519 --"
 stack_report ecdsa STACK_MAKE=TRUST=raw-ecdsa
 head -1 "$TMP/ecdsa.stack"
 echo "-- PSK-mode ch_connect (server_auth pruned: PSK never enters it) --"
@@ -225,7 +225,11 @@ cat "$TMP/ca_rsa.stack"
 echo "-- TRUST=ca-ecdsa --"
 stack_report ca_ecdsa STACK_MAKE=TRUST=ca-ecdsa
 cat "$TMP/ca_ecdsa.stack"
-echo "-- TRUST=webpki; ch_connect peak includes ML-KEM's K-PKE frames, above the chain walk --"
+# A TRUST=webpki client that presents a chain signs its CertificateVerify
+# (docs/decisions.md 257), and in a host object the RSA-PSS signer on
+# 64-bit words is its deepest chain. Each row after the first prunes one
+# more chain to show the next one, as the server rows do.
+echo "-- TRUST=webpki; ch_connect peak = the RSA-PSS signer of a client that presents a chain --"
 stack_report webpki STACK_MAKE=TRUST=webpki
 head -1 "$TMP/webpki.stack"
 grep '^ch_anchors_from_pem' "$TMP/webpki.stack"
@@ -234,14 +238,22 @@ grep '^ch_anchors_from_pem' "$TMP/webpki.stack"
 # functions of the deepest chain, so the walk gives the next deepest one.
 # HOST_TARGET= clears the Makefile's host test, so make packages the
 # device object, which holds no copies over the SHA-3 instructions.
-echo "-- TRUST=webpki without ML-KEM; ch_connect peak = chain walk into an RSA verify on 64-bit words --"
-stack_report webpki_without_mlkem STACK_MAKE=TRUST=webpki \
-    STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw
-head -1 "$TMP/webpki_without_mlkem.stack"
-echo "-- TRUST=webpki device object without ML-KEM; peak = chain walk into an RSA-4096 verify --"
+echo "-- TRUST=webpki without hca_write_certificate_verify; ch_connect peak includes ML-KEM's K-PKE frames --"
+stack_report webpki_without_hca_write_certificate_verify STACK_MAKE=TRUST=webpki \
+    STACK_PRUNE=hca_write_certificate_verify
+head -1 "$TMP/webpki_without_hca_write_certificate_verify.stack"
+echo "-- the same without ML-KEM; ch_connect peak = chain walk into an RSA verify on 64-bit words --"
+stack_report webpki_without_hca_write_certificate_verify_mlkem STACK_MAKE=TRUST=webpki \
+    STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw
+head -1 "$TMP/webpki_without_hca_write_certificate_verify_mlkem.stack"
+echo "-- TRUST=webpki device object without ML-KEM; peak = src/rsa_sign.c's ladder --"
 stack_report webpki_device_without_mlkem "STACK_MAKE=TRUST=webpki HOST_TARGET=" \
     STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank
 head -1 "$TMP/webpki_device_without_mlkem.stack"
+echo "-- the same without hca_write_certificate_verify; peak = chain walk into an RSA-4096 verify --"
+stack_report webpki_device_without_mlkem_hca_write_certificate_verify "STACK_MAKE=TRUST=webpki HOST_TARGET=" \
+    STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,hca_write_certificate_verify
+head -1 "$TMP/webpki_device_without_mlkem_hca_write_certificate_verify.stack"
 echo "-- KEX=pq; ch_connect peak includes ML-KEM's K-PKE frames --"
 stack_report pq STACK_MAKE=KEX=pq
 head -1 "$TMP/pq.stack"
@@ -348,8 +360,13 @@ TMPOUT="$TMP/results-sram.csv"
     row stack_connect_ca_rsa "$(peak ca_rsa ch_connect)"
     row stack_connect_ca_ecdsa "$(peak ca_ecdsa ch_connect)"
     row stack_connect_webpki "$(peak webpki ch_connect)"
-    row stack_connect_webpki_without_mlkem "$(peak webpki_without_mlkem ch_connect)"
+    row stack_connect_webpki_without_hca_write_certificate_verify \
+        "$(peak webpki_without_hca_write_certificate_verify ch_connect)"
+    row stack_connect_webpki_without_hca_write_certificate_verify_mlkem \
+        "$(peak webpki_without_hca_write_certificate_verify_mlkem ch_connect)"
     row stack_connect_webpki_device_without_mlkem "$(peak webpki_device_without_mlkem ch_connect)"
+    row stack_connect_webpki_device_without_mlkem_hca_write_certificate_verify \
+        "$(peak webpki_device_without_mlkem_hca_write_certificate_verify ch_connect)"
     row stack_read "$(peak default ch_read)"
     row stack_connect_pq "$(peak pq ch_connect)"
     row stack_write "$(peak default ch_write)"

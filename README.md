@@ -25,7 +25,7 @@ protects you from the bad guys.
 | Server authentication | Pre-shared key; a pinned public key or a pinned CA, under RSA-PSS, ECDSA P-256, or ML-DSA-87 with `PROFILE=cnsa2`; or web PKI: a certificate chain, SPKI pins, or both |
 | PEM files | Decodes certificate chains, P-256, RSA and ML-DSA-87 keys, CA bundles and CA certificates from bytes your program reads |
 | OpenSSL programs | A layer outside the library gives a program OpenSSL 3's and 4's libssl calls on arm64 and x86-64 ([`docs/openssl.md`](docs/openssl.md)). The layer allocates, and the library does not. |
-| Memory, default build | 3120 B static working set on a 32-bit device, receive buffer included; 5008 B peak stack, measured on arm64; 31.4 kB of flash |
+| Memory, default build | 3120 B static working set on a 32-bit device, receive buffer included; 4960 B peak stack, measured on arm64; 31.4 kB of flash |
 | Dependencies | C11 and libc. No `malloc` anywhere. |
 | License | Apache-2.0 |
 

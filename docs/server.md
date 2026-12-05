@@ -1479,7 +1479,7 @@ at `rsa_mont.c:185`:
 A 3072-bit private exponent needs roughly 3,072 squarings plus multiplies, in a
 ladder whose operand selection is branchless and whose table reads, if it uses
 a window, are constant-time scans. The Memory table of
-[`docs/performance.md`](performance.md) records a 5,008-byte peak stack for
+[`docs/performance.md`](performance.md) records a 4,960-byte peak stack for
 `ch_connect` with an RSA-3072 *verify*.
 
 `rsa_sign.[ch]` is written, and this paragraph is what it changed about the
@@ -1525,9 +1525,9 @@ frame holds a copy of 2a (`docs/decisions.md` 106), and `rsa_mont64_blocks_squar
 blocks of four words that clang for arm64 runs (118). Under Apple clang 21 at -O2 on arm64 they are
 1,152, 4,368, 3,408, 912 and 896, so 10,736, at the bound of RSA-3072, and 1,408, 5,776, 4,496,
 1,168 and 1,152, so 14,000, at the bound of RSA-4096. That chain is the deepest of a host server
-object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 20,320 bytes
-through it with the ML-DSA-87 CertificateVerify pruned, and at 112,864 bytes through the ML-DSA-87
-signer, where the encapsulation's chain takes 10,672 (`docs/performance.md`, "What the larger builds
+object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 20,416 bytes
+through it with the ML-DSA-87 CertificateVerify pruned, and at 112,960 bytes through the ML-DSA-87
+signer, where the encapsulation's chain takes 10,784 (`docs/performance.md`, "What the larger builds
 pay for").
 
 Two of those three peaks are above `STACK_BUDGET`, which is 2,560 bytes for a
@@ -3290,7 +3290,7 @@ none of it, because the signer's frames do not fit a device's stack.
 - **Keys.** `ch_mldsa_key_from_pem` writes the slot's keys, and
   `ch_srv_check` signs and verifies once at boot with each set slot.
 - **Memory.** The signer sets `ch_srv_accept`'s peak whether or not the
-  slot is set: 112,864 bytes in the arm64 host object, against 12,752
+  slot is set: 112,960 bytes in the arm64 host object, against 12,752
   before the slot, measured by `bench/sram.sh`
   ([performance.md](performance.md)). Since decision 191 the signer's
   frame holds A and the NTTs of the key, 100,048 bytes, so a thread that
@@ -3326,8 +3326,8 @@ under the profile.
   ChaCha20-Poly1305 ticket is refused on its first byte.
 - **CPU.** Every init call and `ch_srv_check` refuse a `ch_cfg.cpu`
   without `CH_CPU_CONSTANT_TIME_AES`.
-- **Memory.** A `ch_tls` of 3,680 bytes, a receive floor of 2,179 bytes (2,698 over QUIC), and a
-  `ch_srv_accept` peak of 112,160 bytes through the signer, measured by `bench/sram.sh`
+- **Memory.** A `ch_tls` of 3,704 bytes, a receive floor of 2,179 bytes (2,698 over QUIC), and a
+  `ch_srv_accept` peak of 112,192 bytes through the signer, measured by `bench/sram.sh`
   ([performance.md](performance.md)).
 
 ## What is still open

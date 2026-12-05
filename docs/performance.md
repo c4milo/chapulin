@@ -38,7 +38,7 @@ The session struct is measured twice, once native on arm64 and once for
 rv32ic. The byte-count constants do not move, only the pointer fields,
 so a 32-bit device needs 80 bytes less than the host figure in either device
 build. `TRUST=webpki` adds pointer-sized fields to `ch_cfg`, pointers
-and `size_t` lengths, so that build needs 120 bytes less than the host figure on rv32.
+and `size_t` lengths, so that build needs 176 bytes less than the host figure on rv32.
 
 | what | arm64 | rv32 |
 |---|---|---|
@@ -47,24 +47,24 @@ and `size_t` lengths, so that build needs 120 bytes less than the host figure on
 | **total static working set** | **3200** | **3120** |
 | `ch_tls` under `KEX=pq` (includes 1806 B TX staging) | 2336 | 2256 |
 | **total static working set, `KEX=pq`** (2048 buffer) | **4384** | **4304** |
-| `ch_tls` under `TRUST=webpki` (includes 2401 B TX staging) | 3072 | 2952 |
-| **total static working set, `TRUST=webpki`** (12338 buffer, its floor) | **15410** | **15290** |
-| `ch_tls` under `ROLE=server` (includes 1669 B TX staging) | 2448 | 2272 |
-| **total static working set, `ROLE=server`** (2048 buffer) | **4496** | **4320** |
-| `ch_tls` under `ROLE=server SUITE=aesgcm` | 3776 | — |
-| **total static working set, `ROLE=server SUITE=aesgcm`** (2048 buffer) | **5824** | — |
-| `ch_tls` under `TRUST=webpki SUITE=aesgcm` | 4368 | — |
-| **total static working set, `TRUST=webpki SUITE=aesgcm`** (12338 buffer, its floor) | **16706** | — |
-| `ch_tls` under `TRUST=webpki`, host object | 3072 | — |
-| **total static working set, `TRUST=webpki`, host object** (12338 buffer, its floor) | **15410** | — |
-| `ch_tls` under `ROLE=server`, host object | 2496 | — |
-| **total static working set, `ROLE=server`, host object** (2048 buffer) | **4544** | — |
+| `ch_tls` under `TRUST=webpki` (includes 2401 B TX staging) | 3184 | 3008 |
+| **total static working set, `TRUST=webpki`** (12338 buffer, its floor) | **15522** | **15346** |
+| `ch_tls` under `ROLE=server` (includes 1669 B TX staging) | 2472 | 2288 |
+| **total static working set, `ROLE=server`** (2048 buffer) | **4520** | **4336** |
+| `ch_tls` under `ROLE=server SUITE=aesgcm` | 3800 | — |
+| **total static working set, `ROLE=server SUITE=aesgcm`** (2048 buffer) | **5848** | — |
+| `ch_tls` under `TRUST=webpki SUITE=aesgcm` | 4480 | — |
+| **total static working set, `TRUST=webpki SUITE=aesgcm`** (12338 buffer, its floor) | **16818** | — |
+| `ch_tls` under `TRUST=webpki`, host object | 3184 | — |
+| **total static working set, `TRUST=webpki`, host object** (12338 buffer, its floor) | **15522** | — |
+| `ch_tls` under `ROLE=server`, host object | 2520 | — |
+| **total static working set, `ROLE=server`, host object** (2048 buffer) | **4568** | — |
 | `ch_tls` under `PROFILE=cnsa2 TRUST=raw-mldsa` | 2992 | — |
 | **total static working set, `PROFILE=cnsa2 TRUST=raw-mldsa`** (7843 buffer, its floor) | **10835** | — |
 | `ch_tls` under `PROFILE=cnsa2 TRUST=ca-mldsa` | 2992 | — |
 | **total static working set, `PROFILE=cnsa2 TRUST=ca-mldsa`** (15656 buffer, its floor) | **18648** | — |
-| `ch_tls` under `PROFILE=cnsa2 ROLE=server` (host object) | 3680 | — |
-| **total static working set, `PROFILE=cnsa2 ROLE=server`** (2179 buffer, its floor) | **5859** | — |
+| `ch_tls` under `PROFILE=cnsa2 ROLE=server` (host object) | 3704 | — |
+| **total static working set, `PROFILE=cnsa2 ROLE=server`** (2179 buffer, its floor) | **5883** | — |
 
 ### Peak stack
 
@@ -109,20 +109,20 @@ The image's C library and the caller's own functions set those frames.
 
 | call | arm64 |
 |---|---|
-| peak stack, `ch_connect` (RSA-3072 verify) | 5008 |
+| peak stack, `ch_connect` (RSA-3072 verify) | 4960 |
 | peak stack, `ch_connect` (`TRUST=raw-ecdsa`) | 3248 |
 | peak stack, `ch_connect` (PSK) | 3248 |
-| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 5472 / 3360 |
-| peak stack, `ch_connect` (`TRUST=webpki`) | 14288 |
-| peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 14416 |
-| peak stack, `ch_connect` (`KEX=pq`) | 12720 |
-| peak stack, `ch_read` (worst case: KeyUpdate rekey) | 1888 |
-| peak stack, `ch_write` / `ch_close` | 1616 / 1200 |
-| peak stack, `ch_srv_accept` (`ROLE=server`) | 112864 |
-| peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 113024 |
-| peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`) | 14576 |
-| peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=ca-mldsa`) | 17216 |
-| peak stack, `ch_srv_accept` (`PROFILE=cnsa2 ROLE=server`) | 112160 |
+| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 5456 / 3360 |
+| peak stack, `ch_connect` (`TRUST=webpki`) | 27200 |
+| peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 27360 |
+| peak stack, `ch_connect` (`KEX=pq`) | 12688 |
+| peak stack, `ch_read` (worst case: KeyUpdate rekey) | 2240 |
+| peak stack, `ch_write` / `ch_close` | 1968 / 1200 |
+| peak stack, `ch_srv_accept` (`ROLE=server`) | 112960 |
+| peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 113136 |
+| peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`) | 14528 |
+| peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=ca-mldsa`) | 17152 |
+| peak stack, `ch_srv_accept` (`PROFILE=cnsa2 ROLE=server`) | 112192 |
 
 How these peaks grew, row by row, with the frame `bench/stack.py` named each time, is in
 [`bench/notes-sram.md`](../bench/notes-sram.md).
@@ -137,7 +137,7 @@ How these peaks grew, row by row, with the frame `bench/stack.py` named each tim
   four polynomials: 3,664 bytes in that one frame, against a 2,560-byte
   budget for every other build (INV-19 carries the per-build numbers,
   and [`docs/decisions.md`](decisions.md) 177 the code that holds one
-  polynomial of each other vector). The whole chain peaks at 12,720
+  polynomial of each other vector). The whole chain peaks at 12,688
   bytes, through `mlkem_decaps_rank` into K-PKE encrypt, the matrix
   sampler and SHAKE128, whose entry then wipes 1,024 bytes of the stack
   below it ([`docs/decisions.md`](decisions.md) 219). So the hybrid
@@ -153,27 +153,37 @@ P-256 scalar and point a retry to secp256r1 draws
 larger TX staging array for the `server_name` and ALPN extensions and
 for both key shares, the 1,216-byte hybrid one and a 32-byte x25519 one
 ([`docs/decisions.md`](decisions.md) 51), and for the third group it
-lists, secp256r1 (63). Its `ch_connect` peaks at 14,288 bytes, through
-ML-KEM's decapsulation. With ML-KEM and its copies over the SHA-3
-instructions pruned from the call graph
-(`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw`)
-the deepest chain is the chain walk into an RSA verify on 64-bit words, at 9,792 bytes:
+lists, secp256r1 (63). Its `ch_connect` peaks at 27,200 bytes in the
+host object this host builds, through `rsa_sign64.c`'s RSA-PSS signer. A
+client that presents a chain signs its CertificateVerify with that signer
+([`docs/decisions.md`](decisions.md) 257). The peak counts whether or not
+a deployment sets the RSA slot. With the client's CertificateVerify
+pruned from the call graph (`STACK_PRUNE=hca_write_certificate_verify`)
+the deepest chain is ML-KEM's decapsulation, at 14,256 bytes. With ML-KEM
+and its copies over the SHA-3 instructions pruned as well
+(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw`)
+it is the chain walk into an RSA verify on 64-bit words, at 9,968 bytes:
 this host builds the host object, whose RSA verifier squares on
 `rsa_mont64_blocks.c`'s rows of four words ([`docs/decisions.md`](decisions.md)
 209). On the tree of 90415b30 the deepest was the walk into a P-384
-verify, at 8,304 bytes. A device object
-holds no copies over the SHA-3 instructions, and with ML-KEM pruned
+verify, at 8,304 bytes.
+
+A device object holds neither the 64-bit signer nor the copies over the
+SHA-3 instructions. With ML-KEM pruned
 (`STACK_MAKE='TRUST=webpki HOST_TARGET='
-STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) its deepest chain is the chain
-walk into an RSA-4096 verify on 32-bit words, at 7,344 bytes. RSA-4096
-is the widest modulus a public root carries.
+STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) its deepest chain is
+`rsa_sign.c`'s ladder, at 8,368 bytes. With the CertificateVerify pruned
+too
+(`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,hca_write_certificate_verify`)
+it is the chain walk into an RSA-4096 verify on 32-bit words, at 7,504
+bytes. RSA-4096 is the widest modulus a public root carries.
 
 **`ROLE=server`.** A server build pays them as well, because every
 server holds the hybrid ([`docs/decisions.md`](decisions.md) 54) and
 ML-KEM-1024 (179). Its ServerHello is built in the clear in the same
 staging array, and the ML-KEM-1024 one carries a 1,568-byte share, so
 the array holds 1,664 bytes of message behind the record header.
-`ch_srv_accept` peaks at 112,864 bytes in the host object this host
+`ch_srv_accept` peaks at 112,960 bytes in the host object this host
 builds, through the ML-DSA-87 signer, which every host server holds
 beside its ECDSA and RSA identities (180) and which the
 `PROFILE=cnsa2` server also runs. The signer's frame holds A and the
@@ -181,7 +191,7 @@ NTTs of the key for the whole signature, 100,048 bytes (191). The peak
 counts whether or not a deployment sets the `mldsa87` slot. With the ML-DSA-87 CertificateVerify,
 whose own frame stages the 4,627-byte signature, pruned from the call
 graph (`STACK_PRUNE=srv_mldsa_send_certificate_verify`) the deepest chain is
-`rsa_sign64.c`'s RSA-PSS signer, at 20,320 bytes, which holds a modulus
+`rsa_sign64.c`'s RSA-PSS signer, at 20,416 bytes, which holds a modulus
 record for each prime, the signature it checks and a table of sixteen
 powers ([`docs/decisions.md`](decisions.md) 95) and the two blinded
 exponents (187). The deepest frame on that
@@ -191,16 +201,16 @@ of 2a (106) and calls `rsa_mont64_blocks.c`'s square, which multiplies in
 blocks of four words under clang for arm64 (118). With the RSA signer
 pruned too (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the
 encapsulation to the client's key into K-PKE encrypt and Keccak, at
-10,672 bytes. With the encapsulation pruned as well
+10,784 bytes. With the encapsulation pruned as well
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share`) it is
-`rsa_sign.c`'s ladder, at 6,240 bytes, which a session without the
+`rsa_sign.c`'s ladder, at 6,336 bytes, which a session without the
 multiply bit runs and whose blinded exponent takes two arrays of 99 words
 (186). The ECDSA signer on the wide P-256 field lies under it: after each
 wide operation, `p256_wide_wipe_below` writes zero over the stack below
 it, in a frame of 3,120 bytes. A device object holds neither the 64-bit signer nor the
-wide field: its `ch_srv_accept` peaks at 9,712 bytes, through the
+wide field: its `ch_srv_accept` peaks at 9,728 bytes, through the
 encapsulation (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`).
-There the signer's deepest chain is `rsa_sign.c`'s ladder, at 6,208
+There the signer's deepest chain is `rsa_sign.c`'s ladder, at 6,224
 bytes (`STACK_PRUNE=srv_kex_share`).
 
 **`SUITE=aesgcm`.** `bench/sram.sh` measures a `SUITE=aesgcm` build as the
@@ -235,12 +245,12 @@ The session struct is the same in both, because the blocking driver
 holds the handshake state on its stack. The receive floor holds one
 certificate of `CH_X509_MAX`, 7,808 bytes, in the raw mode and two in
 the CA mode, and the static working set adds that floor. Each
-`ch_connect` peaks through ML-KEM-1024's decapsulation, at 14,576 bytes
-in the raw mode and 17,216 in the CA mode. The CA mode's handshake
+`ch_connect` peaks through ML-KEM-1024's decapsulation, at 14,528 bytes
+in the raw mode and 17,152 in the CA mode. The CA mode's handshake
 state holds the leaf's 2,592-byte key, which is most of the difference.
 With ML-KEM's two calls pruned
 (`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) the deepest chain
-is the ML-DSA-87 verify, at 14,144 bytes in the raw mode and 16,832 in
+is the ML-DSA-87 verify, at 14,096 bytes in the raw mode and 16,784 in
 the CA mode, less than 0.5 kB under the peak. A device that runs either mode gives
 `ch_connect` the larger peak. The profile's 133-byte retry cookie
 (`HSP_COOKIE_MAX`, [`docs/decisions.md`](decisions.md) 162) adds 8
@@ -249,16 +259,16 @@ bytes to each struct with the alignment after it.
 **`PROFILE=cnsa2 ROLE=server`.** The profile's server is a host object
 alone ([`docs/decisions.md`](decisions.md) 162), so its rows have no rv32
 column. `bench/sram.sh` measures:
-- a session struct of 3,680 bytes, whose TX array holds the 1,664-byte
+- a session struct of 3,704 bytes, whose TX array holds the 1,664-byte
   ServerHello with the ML-KEM-1024 ciphertext;
 - a receive floor of 2,179 bytes, the 2,174-byte largest ClientHello of
   the profile's client behind its record header, and 2,698 bytes over
   QUIC;
-- a `ch_srv_accept` peak of 112,160 bytes, through the ML-DSA-87 signer's
+- a `ch_srv_accept` peak of 112,192 bytes, through the ML-DSA-87 signer's
   rejection loop under the CertificateVerify, whose frame holds A and the
   NTTs of the key (decision 191). With the signer pruned
   (`STACK_PRUNE=mldsa87_sign_cpu`) the peak is ML-KEM-1024's encapsulation,
-  at 10,688 bytes.
+  at 10,720 bytes.
 
 The send side needs no floor of its own. The 7.5 kB Certificate and the
 4,627-byte CertificateVerify each stream through `srv_frag`, 512 bytes a
