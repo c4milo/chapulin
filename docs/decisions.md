@@ -23607,7 +23607,14 @@ does nothing more.
       16 KiB 0.8% or less. The record's MAC wipes after each update that runs a block and after
       the final: four or five times a record. An AES-GCM record rises by 54 or 55 instructions, the
       wipe of the nonce: 3.8% or less at 16 bytes. A handshake rises by 9,701 to 10,987
-      instructions, 0.5% or less. OWED: the x86-64 and device counts from CI's run.
+      instructions, 0.54% at most. CI's arm64 job printed the same counts.
+    - **Cost in CI.** CI's jobs counted each row again, and `bench/results-insn-*.csv` holds
+      their counts. Under gcc 15.2 for x86-64, a ChaCha20-Poly1305 record of 16 bytes rises 11 to
+      15%, and one of 1 KiB 1.5 to 5.5%. One of 16 KiB rises 0.51% at most, and an AES-GCM
+      record by 53 or 55 instructions. A handshake rises by 7,442 to 8,488 instructions there,
+      0.22% at most. `aead_seal_1kib` rises by 2,071 instructions on the Cortex-M3, 2,731 on
+      mips32r2 and 3,343 on rv32imac: 3.0 to 3.3%. Its stack high water rises 128 bytes on
+      mips32r2 and on rv32imac.
     - **Stack.** Each wipe's array lies where the path's frames lay, so a call writes as deep as
       the length and the wipe's own frame record. On arm64 under Apple clang the 128-bit path
       writes 616 bytes and its wipe 1,536. bench/sram.sh ran on Camilo's Mac before and after
@@ -23761,9 +23768,19 @@ does nothing more.
     - **Cost.** Ubuntu's gcc 15.2 for arm64, which the host gates count with, counted the tree
       before and after under Valgrind. An `x25519` call rises by 545 instructions on the 16-word
       field, and by 665 on the wide field, 0.2%. An `x25519_base` call rises by 549 or 669, 0.5%
-      at most. Each P-256 entry rises by 388 instructions, 0.3% at most. A handshake rises by
-      2,188 to 2,668 instructions, 0.1% or less. OWED: the x86-64 and device counts from CI's
-      run.
+      at most. A P-256 entry rises by 387 or 388 instructions, 0.34% at most. A handshake rises
+      by 2,188 to 2,668 instructions, 0.15% at most. CI's arm64 job printed the same counts.
+    - **Cost in CI.** CI's jobs counted each row again, and `bench/results-insn-*.csv` holds
+      their counts. Under gcc 15.2 for x86-64, an `x25519` call rises by 488 instructions on the
+      16-word field and by 610 on the wide field. The ADX ladder has no wipe, and its call rises
+      by 2. An `x25519_base` call rises by 490 or 612, a P-256 entry by 331 or 333, and a
+      handshake by 1,228 to 2,444. Each is 0.4% at most.
+    - **Cost on the devices.** `x25519_scalarmult` rises by 1,853 instructions on the
+      Cortex-M3, 917 on mips32r2 and 2,224 on rv32imac. `handshake_crypto` rises by 3,708, 4,928
+      and 6,140. Each is 0.01% at most. The stack high water of `x25519_scalarmult` rises from
+      1,632 to 2,516 bytes on mips32r2, and from 1,668 to 2,512 on rv32imac. The wipe's array is
+      deeper there than the ladder's frames. The high water of `handshake_crypto` holds, at
+      4,856 and 4,840 bytes.
     - **Stack.** Each wipe's array lies where the body's frames lay, so a call writes as deep as
       the length and the wipe's own frame record. bench/sram.sh ran on Camilo's Mac before and
       after this change, and five of its rows moved.

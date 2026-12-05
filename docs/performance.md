@@ -440,7 +440,7 @@ its commit, and a change that lowers one records it too.
 
 | work | mips32r2 insns | ms (500 MHz, 1 IPC) | Cortex-M3 insns | rv32imac insns |
 |---|---|---|---|---|
-| AEAD seal, per 1 KB record | 83 k | 0.17 | 68 k | 108 k |
+| AEAD seal, per 1 KB record | 85 k | 0.17 | 70 k | 111 k |
 | SHA-256, per 1 KB | 68 k | 0.14 | 58 k | 91 k |
 | x25519 scalar multiply | 35.0 M | 70 | 24.4 M | 38.2 M |
 | RSA-3072 PSS verify (default) | 11.7 M | 23 | 8.4 M | 13.3 M |
@@ -456,11 +456,11 @@ The multiply decomposition that keeps secrets off a variable-time
 `umull` sets the first and third rows in every instruction column.
 Measured against the same benchmark with the native multiply instead:
 
-- on mips32r2, AEAD seal costs 72% more, x25519 22% more, and the
+- on mips32r2, AEAD seal costs 68% more, x25519 22% more, and the
   pinned handshake 18% more, or 25 ms at 500 MHz;
-- on the Cortex-M3, AEAD seal costs 92% more, x25519 103% more, and the
+- on the Cortex-M3, AEAD seal costs 87% more, x25519 103% more, and the
   pinned handshake 75% more;
-- on rv32imac, AEAD seal costs 65% more, x25519 76% more, and the
+- on rv32imac, AEAD seal costs 62% more, x25519 76% more, and the
   pinned handshake 57% more.
 
 SHA-256 and both signature verifies are unchanged, because SHA-256 does
