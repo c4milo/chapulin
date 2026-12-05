@@ -136,6 +136,15 @@ static void test_digest_context(void) {
     ERR_clear_error();
 }
 
+// chapulin has no MD5, and the layer says so with OpenSSL's own macro
+// (openssl/configuration.h, docs/decisions.md 290). A program that tests
+// the macro, as curl does, then takes MD5 from its own code. EVP_md5
+// stays declared for a program that names it under no test of the macro,
+// and the test below holds its refusal.
+#ifndef OPENSSL_NO_MD5
+#error "the layer has no MD5, so its headers define OPENSSL_NO_MD5"
+#endif
+
 // chapulin has no MD5, SHA-1 or SHA-224. Each has a name and a length,
 // and no digest and no HMAC runs under it.
 static void test_digest_chapulin_lacks(const EVP_MD *md) {

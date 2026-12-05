@@ -265,7 +265,10 @@ an error that names the setting.
 A call the layer has no part of is not declared, so a program that makes it fails to compile.
 `openssl/configuration.h` defines OpenSSL's `OPENSSL_NO_` macro for each family that is left
 out whole: TLS 1.2 and older, DTLS, QUIC through this API, compression, engines, SRP, PSK
-callbacks, DSA, OCSP stapling, CT, ECH and kernel TLS. DH parameters have no such macro: a
+callbacks, DSA, OCSP stapling, CT, ECH and kernel TLS. It defines `OPENSSL_NO_MD5` too:
+chapulin has no MD5, and a program that tests the macro, as curl does, takes MD5 from its
+own code. `EVP_md5` is the one call of such a family that stays declared ("Digests and HMAC"
+below). DH parameters have no such macro: a
 server takes them and keeps nothing ("DH parameters" below). Early data has no such macro in
 OpenSSL either: a client of the layer sends none, and its three calls say so ("Where the layer
 differs from OpenSSL" above).
@@ -384,10 +387,10 @@ run yet.
   give ("Groups" below). Then it prints the certificate's subject, dates, issuer and key,
   and `SSL certificate verified via OpenSSL.`
 - **curl's suite**, `runtests.pl -a -n -j8`, ran at each line, with stunnel 5.72 on OpenSSL
-  3.0.13 as the suite's TLS server. Of the 1,680 tests that ran, 1,621 passed at each line,
-  and the same 59 failed. The same curl with the same options on OpenSSL 3.0.13 passed
+  3.0.13 as the suite's TLS server. Of the 1,680 tests that ran, 1,624 passed at each line,
+  and the same 56 failed. The same curl with the same options on OpenSSL 3.0.13 passed
   1,676. Its 4 failures, tests of curl's own documents and sources, fail over the layer too.
-  So 55 tests fail over the layer alone. No failure is a name that the layer lacks. Each
+  So 52 tests fail over the layer alone. No failure is a name that the layer lacks. Each
   has one of these causes:
   - **A connection that no check can refuse**, 50 tests. 46 run curl with `-k`,
     `--insecure` or `--proxy-insecure`, and 4 test programs set `CURLOPT_SSL_VERIFYPEER`
@@ -397,10 +400,11 @@ run yet.
     262), and curl ends with error 35 where the test expects 60.
   - **A ceiling of TLS 1.2**, test 2090. The layer refuses `--tls-max 1.2`. The test also
     reads the lines of `SSLKEYLOGFILE`, and the layer writes none.
-  - **MD5**, tests 1601, 1612 and 2824: curl's unit tests of MD5 and of HMAC-MD5, and
-    Digest authentication to a proxy. curl takes MD5 from `EVP_md5` where
-    `OPENSSL_NO_MD5` is not defined. The layer declares `EVP_md5`, which PostgreSQL names
-    with no guard, and refuses a digest under it ("Digests and HMAC" below).
+
+  Three more tests failed in a first run, before the layer defined `OPENSSL_NO_MD5`:
+  curl's unit tests of MD5 and of HMAC-MD5, and Digest authentication to a proxy (1601,
+  1612 and 2824). curl took MD5 from `EVP_md5`, which refuses. It now runs its own MD5
+  ("Digests and HMAC" below), and the three pass.
 - **Among the tests that pass** are the suite's tests of what the layer does for curl:
   - a server verified under a CA bundle from a file (310) and from memory (678), and by
     the first and by the last of its alternative names (3000, 3001);
@@ -438,7 +442,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
   AES-CBC, and SHA-1 for DNSSEC alone. The layer has the digests and the HMAC that PostgreSQL
   names ("Digests and HMAC" below). PostgreSQL's MD5 passwords and its `md5()` function then
-  fail as they do under OpenSSL's FIPS provider.
+  fail as they do under OpenSSL's FIPS provider. curl tests `OPENSSL_NO_MD5`, which the layer
+  defines, and runs its own MD5.
 
 The order of work follows the table: PostgreSQL's server, then libpq, then curl, then Redpanda.
 PostgreSQL's server needs the fewest names and no certificate of a peer.
@@ -1463,6 +1468,11 @@ under the CPU statement of "The CPU" above.
   the digest's length, because programs name all three. `EVP_DigestInit_ex` and `HMAC_Init_ex`
   fail for each with `ERR_R_UNSUPPORTED`. OpenSSL fails the same way for a digest that no
   loaded provider has, so a program that runs under the FIPS provider handles it.
+- **`OPENSSL_NO_MD5`.** `openssl/configuration.h` defines it, as an OpenSSL that is built
+  with no MD5 does (Camilo's ruling of 2026-12-05, decision 290). curl tests the macro and
+  then runs its own MD5, so its Digest authentication with MD5 works. OpenSSL declares no
+  `EVP_md5` under the macro. The layer declares it all the same, because PostgreSQL names
+  it under no test of the macro, and it refuses as above.
 - **HMAC.** chapulin computes an HMAC in one call over a whole key and a whole message. So an
   `HMAC_CTX` keeps a copy of the key and the bytes of each `HMAC_Update`, and `HMAC_Final`
   makes the one call. Its memory grows with the message. The layer wipes each block before it

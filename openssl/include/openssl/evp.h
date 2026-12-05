@@ -39,6 +39,9 @@ struct evp_cipher_info_st {
 // HMAC_Init_ex fail for each with ERR_R_UNSUPPORTED, as OpenSSL fails a
 // digest that no loaded provider has. chapulin has no HMAC over
 // SHA-512/256, so HMAC_Init_ex fails for EVP_sha512_256 the same way.
+// configuration.h defines OPENSSL_NO_MD5, under which OpenSSL declares no
+// EVP_md5. The layer declares it all the same, for a program that names
+// it under no test of the macro (docs/decisions.md 290).
 const EVP_MD *EVP_md5(void);
 const EVP_MD *EVP_sha1(void);
 const EVP_MD *EVP_sha224(void);

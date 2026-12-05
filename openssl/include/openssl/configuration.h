@@ -2,7 +2,12 @@
 // macro for each family of calls that chapulin has no part of
 // (docs/decisions.md 256). OpenSSL defines the same macro in a build
 // that leaves the family out, so a program that already tests one builds
-// here unchanged. The headers declare no call of these families.
+// here unchanged. The headers declare no call of these families, but one.
+//
+// MD5 is the one: chapulin has none, and OPENSSL_NO_MD5 says so. A
+// program that tests the macro, as curl does, then takes MD5 from its own
+// code. evp.h still declares EVP_md5, which PostgreSQL names under no
+// test of the macro, and a digest under it fails (docs/decisions.md 290).
 //
 // TLS 1.3 is the one protocol version. No older version, no DTLS and no
 // QUIC through this API. No compression, no renegotiation, no engine, no
@@ -38,6 +43,7 @@
 #define OPENSSL_NO_SRP 1
 #define OPENSSL_NO_PSK 1
 #define OPENSSL_NO_DSA 1
+#define OPENSSL_NO_MD5 1
 #define OPENSSL_NO_OCSP 1
 #define OPENSSL_NO_CT 1
 #define OPENSSL_NO_SRTP 1

@@ -23993,3 +23993,35 @@ does nothing more.
       write 640 bytes more for no frame that lies there.
     - Decision 269's marks kept. The marks said words of the scalar's multiples stay in dead stack
       after each key exchange.
+
+290. **The OpenSSL API defines `OPENSSL_NO_MD5`, and still declares `EVP_md5`.** chapulin
+     has no MD5. The layer declared `EVP_md5`, which refuses a digest, and defined no macro
+     for it, so curl 8.23.0 took MD5 from that call. Its Digest authentication with MD5
+     failed, and 3 tests of its suite with it: 1601, 1612 and 2824
+     (https://github.com/c4milo/chapulin/issues/225). Camilo ruled on 2026-12-05 that the
+     layer defines the macro.
+
+    - **The macro.** `openssl/configuration.h` defines `OPENSSL_NO_MD5`, as an OpenSSL that
+      is built with no MD5 does. curl's `lib/md5.c` includes `<openssl/opensslconf.h>` and
+      tests the macro, and then compiles its own MD5.
+    - **One call stays declared.** OpenSSL declares no `EVP_md5` under the macro.
+      PostgreSQL 18.6 names `EVP_md5` under no test of the macro, so it would not compile
+      against a layer that left the call out. The layer keeps the declaration, and
+      `EVP_DigestInit_ex` and `HMAC_Init_ex` still fail under it with `ERR_R_UNSUPPORTED`.
+      `configuration.h` said that the headers declare no call of a family whose macro it
+      defines. `EVP_md5` is now the one exception, and the header says so.
+    - **Nothing checks less.** The macro runs no code of the layer. A program that tests it
+      computes MD5 itself, and a program that does not reads the refusal as before.
+    - **The checks.** `test/openssl_api_digest_tests.h` does not compile without the macro,
+      and holds the refusal of `EVP_md5`. curl's suite ran again at both lines of the API
+      ("The programs it is built toward" in docs/openssl.md). INV-82 holds the macro with
+      1 more mutant.
+
+    Rejected:
+
+    - **No macro, as before.** One rule covers `configuration.h`, and curl's Digest
+      authentication with MD5 fails with an error, as PostgreSQL's MD5 passwords do.
+    - **The macro, and no `EVP_md5`.** That is OpenSSL's own form, and PostgreSQL then does
+      not compile against the layer.
+    - **MD5 in chapulin's core.** No TLS 1.3 handshake runs it. curl holds an MD5 of its
+      own, so the core gains no broken hash for it.

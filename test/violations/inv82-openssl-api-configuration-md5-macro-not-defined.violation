@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/include/openssl/configuration.h
+catches: test/openssl-api-check.sh
+reason: The layer's headers define no OPENSSL_NO_MD5, so a program that tests the
+  macro, as curl does, compiles its calls of EVP_md5, which refuse, in place of its
+  own MD5.
+
+--- old
+#define OPENSSL_NO_MD5 1
+--- new
