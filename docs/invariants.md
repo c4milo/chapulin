@@ -8724,9 +8724,11 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/residue_diff_test`, `bin/residue_diff_host`,
   `bin/sha2_equiv_test`, `bin/chacha20_equiv_test`,
   `bin/poly1305_wipe_test`, `bin/poly1305_equiv_test`,
-  `bin/aead_avx2_equiv_test` and `bin/aead_avx512_equiv_test` again for
+  `bin/aead_avx2_equiv_test`, `bin/aead_avx512_equiv_test`,
+  `bin/x25519_wipe_test`, `bin/x25519_wipe_test_host`,
+  `bin/p256_ecdh_wipe_test` and `bin/p256_ecdh_wipe_test_host` again for
   x86-64-v3 and x86-64-v4, and for arm64 with SHA-3 and with SVE2, and
-  runs each where the CPU has the level (decisions 272, 274 and 288).
+  runs each where the CPU has the level (decisions 272, 274, 288 and 289).
   A device object's `sha512.c` does the same for its five calls that
   hash, with `SHA512_BELOW_LEN` bytes, 1,024, and its `sha512_of` and
   `sha384_of` wipe their context (decision 270). `bin/residue_diff_test`
@@ -8893,6 +8895,37 @@ last `ROLE=server` stub, as the entry said it would.
   the open's register wipe, and the binary catches it on such a CPU or
   under SDE. The length is for an optimized object, as the others above
   are.
+  `x25519` and `x25519_base` call `clamp_and_ladder`, which is never
+  inlined, and then wipe the stack below their own frame once (decision
+  289). The field calls of the ladder keep words of its field elements in
+  stack slots that their compiler picks, which no `ct_wipe` can name. Both
+  objects wipe `X25519_BELOW_LEN` bytes, 2,432, after the 16-word field's
+  ladder, so a host object's copy under its own names compiles to a device
+  object's code. A host object's wide copy wipes `X25519_WIDE_BELOW_LEN`,
+  3,072, after the wide field's ladder and its table's scan.
+  `x25519_adx.c`'s field leaves no word on the stack, and its copy wipes
+  nothing. `p256_ecdh_keygen_cpu` and `p256_ecdh_cpu` call a body that is
+  never inlined, and then wipe `P256_ECDH_BELOW_LEN` bytes, 1,536, below
+  their own frame, after the 32-bit field's point arithmetic or the wide
+  files, which wipe below their own calls. `bin/x25519_wipe_test`,
+  `bin/x25519_wipe_test_host`, `bin/p256_ecdh_wipe_test` and
+  `bin/p256_ecdh_wipe_test_host` paint the stack, call each body with no
+  wipe after it, and require the deepest byte it wrote inside the length.
+  The device builds run in each lane that runs `bin/residue_diff_test`.
+  lint-stack holds `x25519.c`, `x25519_wide.c` and `p256_ecdh.c` under
+  their array and 512 bytes, and each frame of `p256_point.c`,
+  `p256_field.c` and `p256_scalar.c` under P-256's length less 512 bytes.
+  `bin/residue_diff_test` catches `inv17-x25519-skips-wipe-below`,
+  `inv17-x25519-base-skips-wipe-below`,
+  `inv17-p256-ecdh-keygen-skips-wipe-below` and
+  `inv17-p256-ecdh-skips-wipe-below`, and `bin/residue_diff_host` catches
+  `inv17-x25519-wide-base-skips-wipe-below`. `bin/x25519_wipe_test`
+  catches `inv17-x25519-wipe-below-too-short`,
+  `bin/x25519_wipe_test_host` catches
+  `inv17-x25519-wide-wipe-below-too-short`, and
+  `bin/p256_ecdh_wipe_test` catches `inv17-p256-ecdh-wipe-below-too-short`.
+  `test/lint-stack-webpki.sh` catches
+  `inv17-p256-ecdh-path-wipe-below-too-short` on every machine.
   `bin/residue_diff_test`, a device object's build, and
   `bin/residue_diff_host`, a host object's, run each call of a row twice,
   with two secrets and the same public inputs, and fail on a byte of the

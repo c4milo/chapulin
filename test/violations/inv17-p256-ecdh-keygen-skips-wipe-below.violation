@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/p256_ecdh.c
+catches: residue_diff_test
+reason: p256_ecdh_keygen_cpu returns without the wipe of the stack below it,
+  so the dead frames of the 32-bit field's point additions, products and
+  selects keep coordinates of the multiples of the private scalar. Every
+  key pair is still right. bin/residue_diff_test runs the call twice with
+  two draws and finds the bytes of dead stack that differ.
+
+--- old
+    int rc = keygen_body(cpu, widemul, draw, priv, pub);
+    wipe_frame_call();
+--- new
+    int rc = keygen_body(cpu, widemul, draw, priv, pub);

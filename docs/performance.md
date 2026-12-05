@@ -110,9 +110,9 @@ The image's C library and the caller's own functions set those frames.
 | call | arm64 |
 |---|---|
 | peak stack, `ch_connect` (RSA-3072 verify) | 5008 |
-| peak stack, `ch_connect` (`TRUST=raw-ecdsa`) | 3120 |
-| peak stack, `ch_connect` (PSK) | 2784 |
-| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 5472 / 3264 |
+| peak stack, `ch_connect` (`TRUST=raw-ecdsa`) | 3248 |
+| peak stack, `ch_connect` (PSK) | 3248 |
+| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 5472 / 3360 |
 | peak stack, `ch_connect` (`TRUST=webpki`) | 14288 |
 | peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 14416 |
 | peak stack, `ch_connect` (`KEX=pq`) | 12720 |
@@ -347,7 +347,7 @@ bytes of DER and 192 anchors, 6,144 bytes of entries. The QUIC Interop
 Runner's chain of nine certificates is 9,661 bytes of DER.
 
 On arm64 `bench/stack.py` measures 592 bytes of stack for the chain
-call, 3,776 for the key call and 560 for the bundle call. It reports
+call, 3,808 for the key call and 560 for the bundle call. It reports
 them for `ROLE=server TRUST=none`, `TRUST=webpki` and `ROLE=both
 TRUST=webpki`, the host objects this host builds. The chain call's peak
 is the read of each certificate's outer fields.
@@ -357,11 +357,17 @@ The key call's deepest chain ends in a stack wipe. Under
 P-256 field. After each wide operation, `p256_wide_wipe_below` writes
 zero over an array of 3,072 bytes (`P256_WIDE_BELOW_LEN`) in a frame of
 3,120. A device object holds no wide field, and its key call peaks at
-1,392 bytes (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`). So a
-host program gives the key call 3,776 bytes of stack. Both grew 16 bytes
+2,080 bytes (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`). So a
+host program gives the key call 3,808 bytes of stack. Both grew 16 bytes
 on 2026-10-31: the key call reads its blocks through `pem_blocks`, and
 the EC PARAMETERS room now sits in the call's own frame
 (docs/decisions.md 170).
+
+Both grew again on 2026-12-04 (docs/decisions.md 289). The host figure
+grew 32 bytes: `p256_ecdh_keygen_cpu` now calls `keygen_body`, one more
+frame above the wide field's wipe. The device figure grew 688 bytes. Its
+deepest chain now ends in the wipe below `p256_ecdh_keygen_cpu`, which
+writes zero over an array of 1,536 bytes (`P256_ECDH_BELOW_LEN`).
 
 The RSA key call (decision 184) decodes into a room of
 `CH_PEM_RSA_KEY_DER_MAX` bytes in its own frame, and then signs once.

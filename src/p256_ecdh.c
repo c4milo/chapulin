@@ -43,8 +43,32 @@ static uint32_t scalar_in_range_mask(const p256_scalar *k) {
     return p256_scalar_reduced_mask(k) & ~p256_scalar_zero_mask(k);
 }
 
-int p256_ecdh_keygen_cpu(uint32_t cpu, uint8_t widemul, const uint8_t draw[P256_SCALAR_LEN],
-                         uint8_t priv[P256_SCALAR_LEN], uint8_t pub[P256_POINT_LEN]) {
+// The wipe of the stack below the two entries that take a secret scalar
+// (docs/decisions.md 289). Each entry wipes its scalar and its product,
+// but the 32-bit field's point additions, products and selects keep
+// coordinates in stack slots of their compiler's choosing. So each entry
+// calls a body that is never inlined, and then wipes the stack below its
+// own frame once, where the body's frames lay, in chacha20.c's form. The
+// frame of wipe_frame is its array. ct_wipe is compiled apart from it and
+// takes the array's address, so the compiler keeps the array in memory.
+// The entries call it through a volatile pointer, so the compiler cannot
+// compile the wipe into the entry, where the array would lie above the
+// frames it is there to wipe. A host object wipes after the wide files
+// too, which wipe below their own calls: the branch it saves would read
+// the answer and buy one wipe in a key exchange.
+static void wipe_frame(void) {
+    uint8_t below[P256_ECDH_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+static void (*const volatile wipe_frame_call)(void) = wipe_frame;
+
+// p256_ecdh_keygen_cpu's work, never inlined, so that its frames lie right
+// under the entry's frame.
+static __attribute__((noinline)) int keygen_body(uint32_t cpu, uint8_t widemul,
+                                                 const uint8_t draw[P256_SCALAR_LEN],
+                                                 uint8_t priv[P256_SCALAR_LEN],
+                                                 uint8_t pub[P256_POINT_LEN]) {
     p256_scalar k;
     p256_point product;
 
@@ -80,13 +104,23 @@ int p256_ecdh_keygen_cpu(uint32_t cpu, uint8_t widemul, const uint8_t draw[P256_
     return (int)(ok & 1U);
 }
 
+int p256_ecdh_keygen_cpu(uint32_t cpu, uint8_t widemul, const uint8_t draw[P256_SCALAR_LEN],
+                         uint8_t priv[P256_SCALAR_LEN], uint8_t pub[P256_POINT_LEN]) {
+    int rc = keygen_body(cpu, widemul, draw, priv, pub);
+    wipe_frame_call();
+    return rc;
+}
+
 int p256_ecdh_point_valid_cpu(uint32_t cpu, uint8_t widemul, const uint8_t point[P256_POINT_LEN]) {
     p256_point peer;
     return (int)(widemul_p256_point_from_bytes(cpu, widemul, &peer, point) & 1U);
 }
 
-int p256_ecdh_cpu(uint32_t cpu, uint8_t widemul, const uint8_t priv[P256_SCALAR_LEN],
-                  const uint8_t point[P256_POINT_LEN], uint8_t out[P256_SECRET_LEN]) {
+// p256_ecdh_cpu's work, never inlined for the reason keygen_body is.
+static __attribute__((noinline)) int ecdh_body(uint32_t cpu, uint8_t widemul,
+                                               const uint8_t priv[P256_SCALAR_LEN],
+                                               const uint8_t point[P256_POINT_LEN],
+                                               uint8_t out[P256_SECRET_LEN]) {
     p256_scalar k;
     p256_point peer;
     p256_point product;
@@ -115,6 +149,13 @@ int p256_ecdh_cpu(uint32_t cpu, uint8_t widemul, const uint8_t priv[P256_SCALAR_
     ct_wipe(&k, sizeof k);
     ct_wipe(&product, sizeof product);
     return (int)(ok & 1U);
+}
+
+int p256_ecdh_cpu(uint32_t cpu, uint8_t widemul, const uint8_t priv[P256_SCALAR_LEN],
+                  const uint8_t point[P256_POINT_LEN], uint8_t out[P256_SECRET_LEN]) {
+    int rc = ecdh_body(cpu, widemul, priv, point, out);
+    wipe_frame_call();
+    return rc;
 }
 
 // The three entries with no description of the CPU, which run under the

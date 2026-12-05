@@ -104,4 +104,11 @@ int p256_ecdh_point_valid_cpu(uint32_t cpu, uint8_t widemul, const uint8_t point
 int p256_ecdh_cpu(uint32_t cpu, uint8_t widemul, const uint8_t priv[P256_SCALAR_LEN],
                   const uint8_t point[P256_POINT_LEN], uint8_t out[P256_SECRET_LEN]);
 
+// The bytes of stack that p256_ecdh_keygen_cpu and p256_ecdh_cpu wipe below their own frame
+// after their work (docs/decisions.md 289), in both objects. The length covers the deepest frames
+// that the 32-bit field's point arithmetic wrote under each compiler measured. The wide files
+// wipe below their own calls (p256_wide_wipe.h). bin/p256_ecdh_wipe_test and
+// bin/p256_ecdh_wipe_test_host measure the depth, and require it inside the length.
+#define P256_ECDH_BELOW_LEN 1536
+
 #endif

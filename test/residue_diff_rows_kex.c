@@ -20,26 +20,17 @@
 #include "x25519.h"
 
 #ifdef CH_CPU_RUNTIME
-#include "cpu_cfg.h"
 #include "p521_ecdh.h"
 #define RESIDUE_WIDEMUL widemul_of_cpu(residue_cpu)
 #else
 #define RESIDUE_WIDEMUL WIDEMUL_BUILD_ANSWER
 #endif
 
-// What each call may still leave (docs/decisions.md 269). x25519.c's
-// field and P-256's 32-bit field leave field elements on every target;
-// x25519_adx.c and the wide P-256 files leave none, so a host build marks
-// a row only for the values that run the first two.
-#define X25519_KNOWN                                                                               \
-    "field elements of the ladder in the frames of x25519.c's field calls: mul, carry, cswap and " \
-    "pack"
-#define X25519_WIDE_KNOWN                                                                          \
-    "field elements of the ladder in the frames of x25519.c's field calls, or of "                 \
-    "x25519_wide.c's column carries and pack"
-#define P256_KNOWN                                                                                 \
-    "coordinates in the frames of p256_point.c's additions and of p256_field.c's products and "    \
-    "selects"
+// What each call may still leave (docs/decisions.md 269). x25519 and
+// x25519_base wipe the stack below the ladder of the 16-word field and of
+// the wide field, and p256_ecdh_keygen_cpu and p256_ecdh_cpu below their
+// point arithmetic (docs/decisions.md 289). x25519_adx.c and the wide
+// P-256 files leave nothing. So no row of those calls holds a mark.
 #define P521_KNOWN                                                                                 \
     "coordinates in the frames of p521_point.c's additions and of the multiplication by the "      \
     "base point"
@@ -54,40 +45,11 @@
 #define MLKEM_COMPRESS_KNOWN                                                                       \
     "coefficients of the ciphertext that Compress writes before ByteEncode packs them"
 #ifdef CH_CPU_RUNTIME
-#define X25519_BASE_KNOWN X25519_WIDE_KNOWN
 #define MLKEM_KNOWN                                                                                \
     MLKEM_COMPRESS_KNOWN ", and products of the compression, from ct_widemul's pieces under the "  \
                          "decomposed multiply and from mlkem_avx2.c's lanes at rank 3"
 #else
-#define X25519_BASE_KNOWN X25519_KNOWN
 #define MLKEM_KNOWN MLKEM_COMPRESS_KNOWN
-#endif
-
-#ifdef CH_CPU_RUNTIME
-// The paths of widemul.h's dispatchers that leave field elements: every
-// one but x25519_adx.c's for a shared secret, and P-256's 32-bit field.
-static void x25519_mark(void) {
-#ifdef __x86_64__
-    if (widemul_native(RESIDUE_WIDEMUL) && (residue_cpu & CH_CPU_BMI2_ADX) != 0) {
-        return;
-    }
-#endif
-    residue_known = X25519_WIDE_KNOWN;
-}
-
-static void p256_mark(void) {
-    if (!widemul_native(RESIDUE_WIDEMUL)) {
-        residue_known = P256_KNOWN;
-    }
-}
-#else
-static void x25519_mark(void) {
-    residue_known = X25519_KNOWN;
-}
-
-static void p256_mark(void) {
-    residue_known = P256_KNOWN;
-}
 #endif
 
 // The bytes of dk_pke for each rank: 256 fields of 12 bits (FIPS 203
@@ -111,7 +73,6 @@ static uint8_t mlkem_ct[MLKEM_CT_LEN_MAX];
 static uint8_t mlkem_ss[MLKEM_SS_LEN];
 
 static void row_x25519(void) {
-    x25519_mark();
 #ifdef CH_CPU_RUNTIME
     widemul_x25519_base(RESIDUE_WIDEMUL, peer_point, peer_scalar);
     (void)widemul_x25519_cpu(residue_cpu, RESIDUE_WIDEMUL, residue_secret_output, residue_secret,
@@ -127,14 +88,12 @@ static void row_x25519_base(void) {
 }
 
 static void row_p256_ecdh_keygen(void) {
-    p256_mark();
     int rc = p256_ecdh_keygen_cpu(residue_cpu, RESIDUE_WIDEMUL, residue_secret,
                                   residue_secret_output, residue_output);
     residue_secret_output[P256_SCALAR_LEN] = (uint8_t)rc;
 }
 
 static void row_p256_ecdh(void) {
-    p256_mark();
     (void)p256_ecdh_keygen_cpu(residue_cpu, RESIDUE_WIDEMUL, peer_scalar, peer_private, peer_point);
     int rc = p256_ecdh_cpu(residue_cpu, RESIDUE_WIDEMUL, residue_secret, peer_point,
                            residue_secret_output);
@@ -231,7 +190,7 @@ static void row_mlkem1024_decaps(void) {
 
 const residue_row residue_rows_kex[] = {
     ROW("x25519", "a shared secret", row_x25519, 0, NULL),
-    ROW("x25519_base", "a public key", row_x25519_base, X25519_LEN, X25519_BASE_KNOWN),
+    ROW("x25519_base", "a public key", row_x25519_base, X25519_LEN, NULL),
     ROW("p256_ecdh_keygen", "a key pair", row_p256_ecdh_keygen, P256_POINT_LEN, NULL),
     ROW("p256_ecdh", "a shared secret", row_p256_ecdh, 0, NULL),
 #ifdef CH_CPU_RUNTIME

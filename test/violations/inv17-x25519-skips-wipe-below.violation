@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/x25519.c
+catches: residue_diff_test
+reason: x25519 returns without the wipe of the stack below it, so the dead
+  frames of the 16-word field's mul, carry, cswap and pack keep words of
+  the ladder's field elements. Every shared secret is still right.
+  bin/residue_diff_test runs the call twice with two scalars and finds the
+  bytes of dead stack that differ.
+
+--- old
+    clamp_and_ladder(out, scalar, point);
+#ifdef LADDER_BELOW_LEN
+    wipe_frame_call();
+#endif
+--- new
+    clamp_and_ladder(out, scalar, point);

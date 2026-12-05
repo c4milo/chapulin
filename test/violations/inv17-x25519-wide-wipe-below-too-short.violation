@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/x25519_wide.h
+catches: x25519_wipe_test_host
+reason: the wipe below a host object's x25519_wide and x25519_wide_base
+  covers 1,024 bytes, less than the frames of the wide field's ladder and
+  of its table's scan, so the deepest of them keep words of their field
+  elements. bin/x25519_wipe_test_host measures how deep both write below
+  their caller, and requires that inside the length.
+
+--- old
+#define X25519_WIDE_BELOW_LEN 3072
+--- new
+#define X25519_WIDE_BELOW_LEN 1024

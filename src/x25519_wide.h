@@ -33,6 +33,11 @@ void x25519_wide_ladder(uint8_t out[X25519_LEN], const uint8_t clamped[X25519_LE
 // base point in x25519_wide_table.h (x25519_wide_edwards.h, docs/decisions.md 148).
 // x25519_wide_base calls it, and x25519_wide does not.
 void x25519_wide_base_mul(uint8_t out[X25519_LEN], const uint8_t clamped[X25519_LEN]);
+
+// The bytes of stack that x25519_wide and x25519_wide_base wipe below their own frame after the
+// ladder or the table's scan (docs/decisions.md 289). bin/x25519_wipe_test_host measures how deep
+// both write under each compiler, and requires that inside the length.
+#define X25519_WIDE_BELOW_LEN 3072
 #endif
 
 #endif

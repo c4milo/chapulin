@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/x25519.c
+catches: residue_diff_host
+reason: a host object's x25519_wide_base returns after the wide field's scan
+  of its table without the wipe of the stack below it, so the scan's dead
+  frames keep words of the point it builds. Every public key is still
+  right. bin/residue_diff_host runs the call twice with two scalars under
+  each ch_cfg.cpu value and finds the bytes of dead stack that differ.
+
+--- old
+    clamp_and_ladder(out, scalar, NULL);
+#else
+--- new
+    clamp_and_ladder(out, scalar, NULL);
+    return;
+#else
