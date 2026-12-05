@@ -4846,10 +4846,12 @@ bin/tlsserver_client_auth: test/tls_server.c $(TLSSERVER_CLIENT_AUTH_SRCS) $(HDR
 # compiler that fails the host test builds none of it, and e2e says so.
 # A host server signs ML-DSA-87 as well (docs/decisions.md 180), so the
 # binary holds the signer, its verifier and the PEM files that read its key.
-TLSSERVER_AES_SRCS = $(call host_srcs,$(SRV_SRCS) $(SRV_BELOW) $(SRV_SIGNERS) src/tls.c src/tls_entry.c src/tls_write.c \
-                       src/handshake_post.c src/aes.c $(AES_HW_SRCS) src/gcm.c src/sha512.c src/sha512_compress.c \
-                       $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $(PEM_READER_SRCS) \
-                       $(PEM_FILES_SRCS))
+# SRV_BELOW and PEM_READER_SRCS both name src/x509_der.c, and $(sort) keeps
+# one of each name.
+TLSSERVER_AES_SRCS = $(call host_srcs,$(sort $(SRV_SRCS) $(SRV_BELOW) $(SRV_SIGNERS) src/tls.c src/tls_entry.c \
+                       src/tls_write.c src/handshake_post.c src/aes.c $(AES_HW_SRCS) src/gcm.c src/sha512.c \
+                       src/sha512_compress.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $(PEM_READER_SRCS) \
+                       $(PEM_FILES_SRCS)))
 bin/tlsserver_aes: test/tls_server.c $(TLSSERVER_AES_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_SIGN_MLDSA $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/tls_server.c \
