@@ -5,6 +5,6 @@ reason: A first space and a first '#' are written with no backslash. RFC 2253
   reads a first '#' as the start of a value in hexadecimal.
 
 --- old
-    return (first && (byte == ' ' || byte == '#')) || (last && byte == ' ');
+    return (first && !last && (byte == ' ' || byte == '#')) || (last && byte == ' ');
 --- new
     return last && byte == ' ';

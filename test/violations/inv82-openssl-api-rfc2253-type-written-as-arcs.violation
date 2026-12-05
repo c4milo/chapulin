@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: RFC 2253's form writes a type the layer has no name for as its arcs and the value as text, where OpenSSL writes the value in hexadecimal.
+
+--- old
+    static const name_form rfc2253 = {1, ",", "+", "=", 0};
+--- new
+    static const name_form rfc2253 = {1, ",", "+", "=", 1};

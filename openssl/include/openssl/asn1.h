@@ -62,10 +62,14 @@ const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
 // string of a type the reader does not read, and for bytes that are no
 // characters of the string's type, such as UTF-8 in a form too long.
 // OpenSSL writes a string of an unknown type as its bytes in
-// hexadecimal, and the layer refuses it.
+// hexadecimal, and the layer refuses it. A value of one character is
+// its last character and not its first, as in OpenSSL: a lone '#' takes
+// no backslash. ASN1_STRFLGS_ESC_QUOTE is a flag of X509_NAME_print_ex
+// alone (openssl/x509.h).
 #define ASN1_STRFLGS_ESC_2253 1
 #define ASN1_STRFLGS_ESC_CTRL 2
 #define ASN1_STRFLGS_ESC_MSB 4
+#define ASN1_STRFLGS_ESC_QUOTE 8
 #define ASN1_STRFLGS_UTF8_CONVERT 0x10
 #define ASN1_STRFLGS_DUMP_UNKNOWN 0x100
 #define ASN1_STRFLGS_DUMP_DER 0x200
@@ -73,6 +77,30 @@ const unsigned char *ASN1_STRING_get0_data(const ASN1_STRING *x);
     (ASN1_STRFLGS_ESC_2253 | ASN1_STRFLGS_ESC_CTRL | ASN1_STRFLGS_ESC_MSB |                        \
      ASN1_STRFLGS_UTF8_CONVERT | ASN1_STRFLGS_DUMP_UNKNOWN | ASN1_STRFLGS_DUMP_DER)
 int ASN1_STRING_print_ex(BIO *out, const ASN1_STRING *str, unsigned long flags);
+
+// A string's characters in UTF-8, in memory the call allocates: *out
+// becomes the text and a terminator, which the caller frees with
+// OPENSSL_free. chapulin's reader gives each character (x509_fields.h),
+// so the strings are the eight types it reads: UTF8String, BMPString,
+// UniversalString, NumericString, PrintableString, IA5String,
+// VisibleString and T61String, whose bytes are ISO 8859-1's. Returns
+// the bytes of text without the terminator, 0 for an empty string.
+// Returns -1 with an error queued and *out as it was: for a NULL in or
+// out, for a string of another type, for bytes that are no characters
+// of the string's type, and when the allocation fails. Neither OpenSSL
+// nor the reader checks a type's alphabet. OpenSSL also converts a
+// UTCTime and a GeneralizedTime, and the layer refuses a time.
+int ASN1_STRING_to_UTF8(unsigned char **out, const ASN1_STRING *in);
+
+// An object identifier as text (OBJ_obj2txt, openssl/objects.h).
+//  - i2t_ASN1_OBJECT is OBJ_obj2txt with no_name 0: the long name of an
+//    identifier the layer has a number for, and the arcs of another.
+//  - i2a_ASN1_OBJECT writes that text to a BIO, whole, and returns its
+//    bytes. For a NULL a it writes "NULL" and returns 4. Returns -1 with
+//    an error queued and nothing written where OBJ_obj2txt returns -1,
+//    where OpenSSL writes "<INVALID>" and the identifier's bytes.
+int i2a_ASN1_OBJECT(BIO *bp, const ASN1_OBJECT *a);
+int i2t_ASN1_OBJECT(char *buf, int buf_len, const ASN1_OBJECT *a);
 
 // A certificate's Time as text, written to a BIO in OpenSSL's form, such
 // as "Jan  1 00:00:00 2026 GMT" (docs/openssl.md, "A certificate's

@@ -9,7 +9,9 @@
 # `serials` the
 # five serial_ files alone, with `refused` revocation_list.pem and the key
 # under a password, with `crls` the six crl_ files alone, with `text` the
-# six text_ files alone, with `dh` the four dh_ files alone, with
+# ten text_ files alone, with `text_forms` the four of them that
+# test/openssl_api_text_forms_tests.h reads, under the text_key.pem that
+# is there, with `dh` the four dh_ files alone, with
 # `extensions` the nine ext_ files alone, with `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
 # with `pem` the two pem_ files alone, with `decode` the six decode_
@@ -76,7 +78,7 @@
 #                   two labels, which the layer refuses
 #   password_key.pem key.pem under the password "layer": the layer reads
 #                   no key under a password
-#   text_key.pem    the key of the five text_ certificates
+#   text_key.pem    the key of the nine text_ certificates
 #   text_chain.pem  a certificate that signed itself, whose subject has
 #                   each character RFC 2253 escapes, a control character,
 #                   characters of two and of three bytes of UTF-8, and
@@ -89,6 +91,18 @@
 #                   changed to a UTF8String's, so its subject holds bytes
 #                   that are no UTF-8. OpenSSL and the layer read no such
 #                   certificate
+#   text_edge_chain.pem the same key with the values whose first and
+#                   last characters decide an escape: a lone '#', a lone
+#                   space, two '#', a '"', and a '#' before a last space
+#   text_arcs_chain.pem the same key with two attribute types that the
+#                   layer has no name for and writes as arcs: one with
+#                   the arc 2^64 - 1, and one whose arcs take 79
+#                   characters
+#   text_arcs_long_chain.pem the same key with a type whose arcs take 80
+#                   characters, one more than OpenSSL writes in a name
+#   text_arcs_wide_chain.pem the same key with a type that has the arc
+#                   2^64, a type of 586 bytes, the most OpenSSL writes as
+#                   text, and a type of 587 bytes
 #   dh_params.pem   the DH parameters of RFC 7919's group ffdhe2048, as
 #                   `openssl genpkey -genparam` writes them
 #   dh_crlf_params.pem the same block with a carriage return before each
@@ -633,6 +647,34 @@ print("-----BEGIN CERTIFICATE-----")
 print("\n".join(textwrap.wrap(text, 64)))
 print("-----END CERTIFICATE-----")' > text_bad_chain.pem
     rm -f text.cnf
+    make_text_forms
+}
+
+# The arcs "1.2" and then count times ".$2": an identifier of count + 1
+# bytes where the arc is below 128, and of 3 + count * (1 + digits)
+# characters.
+repeated_arcs() { # $1: count, $2: the arc
+    local arcs=1.2 i
+    for ((i = 0; i < $1; i++)); do
+        arcs+=.$2
+    done
+    printf '%s' "$arcs"
+}
+
+# The certificates test/openssl_api_text_forms_tests.h reads, under the
+# key of the other text_ certificates.
+make_text_forms() {
+    make_text_leaf utf8only text_edge_chain.pem '0.OU = "#"' '1.OU = " "' '2.OU = "##"' \
+        '3.OU = "a\\"b"' 'CN = "# "'
+    # 1.2 and 19 arcs of 999 are 3 + 19 * 4 = 79 characters, and one arc
+    # of 9999 in place of one of 999 makes them 80.
+    make_text_leaf utf8only text_arcs_chain.pem '0.1.2.18446744073709551615 = max' \
+        "1.$(repeated_arcs 19 999) = fits" 'CN = x'
+    make_text_leaf utf8only text_arcs_long_chain.pem "0.$(repeated_arcs 18 999).9999 = long" \
+        'CN = x'
+    make_text_leaf utf8only text_arcs_wide_chain.pem '0.1.2.18446744073709551616 = wide' \
+        "1.$(repeated_arcs 585 1) = most" "2.$(repeated_arcs 586 1) = more" 'CN = x'
+    rm -f text.cnf
 }
 
 # A leaf that chapulin's walk verifies and OpenSSL's decoder refuses: its
@@ -936,6 +978,10 @@ if [ "${1:-}" = crls ]; then
 fi
 if [ "${1:-}" = text ]; then
     make_text
+    exit 0
+fi
+if [ "${1:-}" = text_forms ]; then
+    make_text_forms
     exit 0
 fi
 if [ "${1:-}" = dh ]; then

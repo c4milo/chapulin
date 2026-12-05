@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: i2a_ASN1_OBJECT writes nothing for no identifier, where OpenSSL writes NULL.
+
+--- old
+        return BIO_write(bp, "NULL", 4);
+--- new
+        return 0;

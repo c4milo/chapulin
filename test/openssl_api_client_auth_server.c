@@ -95,21 +95,39 @@ static void print_serial(const char *whose, X509 *certificate) {
     BN_free(number);
 }
 
-// Prints the subject of certificate, which may be NULL, behind whose,
-// through a memory BIO.
-static void print_subject(const char *whose, const X509 *certificate) {
+// The flags curl prints a subject with: one line, "; " between two
+// RelativeDistinguishedNames, no space around '=', and each byte above
+// 0x7f as it is.
+#define FORM_CURL                                                                                  \
+    (XN_FLAG_SEP_SPLUS_SPC | (XN_FLAG_ONELINE & ~ASN1_STRFLGS_ESC_MSB & ~XN_FLAG_SPC_EQ))
+
+// Prints the subject of certificate behind whose and form, under flags,
+// through a memory BIO: a '?' for a name that the layer does not print.
+static void print_subject_form(const char *whose, const char *form, const X509 *certificate,
+                               unsigned long flags) {
     BUF_MEM *text = NULL;
-    BIO *bio = certificate != NULL ? BIO_new(BIO_s_mem()) : NULL;
+    BIO *bio = BIO_new(BIO_s_mem());
     if (bio == NULL) {
         return;
     }
-    if (X509_NAME_print_ex(bio, X509_get_subject_name(certificate), 0, XN_FLAG_RFC2253) >= 0 &&
+    if (X509_NAME_print_ex(bio, X509_get_subject_name(certificate), 0, flags) >= 0 &&
         BIO_get_mem_ptr(bio, &text) == 1) {
-        (void)printf("%s subject %.*s\n", whose, (int)text->length, text->data);
+        (void)printf("%s %s %.*s\n", whose, form, (int)text->length, text->data);
     } else {
-        (void)printf("%s subject ?\n", whose);
+        (void)printf("%s %s ?\n", whose, form);
     }
     BIO_free(bio);
+}
+
+// Prints the subject of certificate, which may be NULL, behind whose: in
+// RFC 2253's form, on one line, and as curl prints it.
+static void print_subject(const char *whose, const X509 *certificate) {
+    if (certificate == NULL) {
+        return;
+    }
+    print_subject_form(whose, "subject", certificate, XN_FLAG_RFC2253);
+    print_subject_form(whose, "oneline", certificate, XN_FLAG_ONELINE);
+    print_subject_form(whose, "curl", certificate, FORM_CURL);
 }
 
 // One connection: the handshake, its line, and the greeting.

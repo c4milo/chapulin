@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A value of one '#' is written with a backslash, which OpenSSL does not write.
+
+--- old
+    return (first && !last && (byte == ' ' || byte == '#')) || (last && byte == ' ');
+--- new
+    return (first && (byte == ' ' || byte == '#')) || (last && byte == ' ');

@@ -2,6 +2,7 @@ ASN1_INTEGER_to_BN
 ASN1_STRING_get0_data
 ASN1_STRING_length
 ASN1_STRING_print_ex
+ASN1_STRING_to_UTF8
 ASN1_STRING_type
 ASN1_TIME_print
 BIO_ADDRINFO_address
@@ -137,6 +138,7 @@ OBJ_find_sigid_algs
 OBJ_nid2ln
 OBJ_nid2sn
 OBJ_obj2nid
+OBJ_obj2txt
 OBJ_txt2nid
 OPENSSL_cleanse
 OPENSSL_cleanup
@@ -357,5 +359,7 @@ d2i_PrivateKey_bio
 d2i_SSL_SESSION
 d2i_X509
 d2i_X509_bio
+i2a_ASN1_OBJECT
 i2d_SSL_SESSION
 i2d_X509
+i2t_ASN1_OBJECT

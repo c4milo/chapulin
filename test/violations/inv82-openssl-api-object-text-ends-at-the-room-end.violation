@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: OBJ_obj2txt writes the terminator at the room's last byte and not after the text.
+
+--- old
+        text->room[text->len < text->room_len ? text->len : text->room_len - 1] = '\0';
+--- new
+        text->room[text->room_len - 1] = '\0';

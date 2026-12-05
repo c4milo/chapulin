@@ -127,6 +127,13 @@ X509_NAME *x509_name_copy(const uint8_t *tlv, size_t tlv_len);
 // at oid, or NID_undef for one the layer has no row for (objects.c).
 int object_nid(const uint8_t *oid, size_t oid_len);
 
+// Writes the arcs of object as text to room, with a terminator: each arc
+// in decimal and a '.' between two (object_text.c). Returns the
+// characters without the terminator. Returns 0, with no error queued,
+// where the text and its terminator pass room_len bytes, and where
+// OBJ_obj2txt returns -1.
+int object_arcs_text(const ASN1_OBJECT *object, char *room, size_t room_len);
+
 // The certificates of one verified path, the leaf first. A connection
 // and each session made from it hold a reference.
 typedef struct {

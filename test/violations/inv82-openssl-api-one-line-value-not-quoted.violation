@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A value with a comma is written on one line with no double quotes and no backslash.
+
+--- old
+            w->quoted = 1;
+            text_put(w, plain + 1, 1);
+--- new
+            text_put(w, plain + 1, 1);

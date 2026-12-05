@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: OBJ_obj2txt writes an identifier of 587 bytes, which OpenSSL refuses.
+
+--- old
+#define OBJECT_OID_LEN_MAX 586
+--- new
+#define OBJECT_OID_LEN_MAX 587

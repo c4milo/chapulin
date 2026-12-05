@@ -23401,3 +23401,54 @@ does nothing more.
       and no caller of theirs asks.
     - **An answer only for a connected session.** `ch_group` and `ch_suite` answer before;
       the caller reads the state for the verdict.
+
+283. **The OpenSSL API writes a name on one line, a string in UTF-8 and an identifier as
+     text.** curl prints each certificate's subject and issuer with `X509_NAME_print_ex`
+     under `XN_FLAG_ONELINE` and three changes of it. It reads a common name that is no
+     UTF8String with `ASN1_STRING_to_UTF8`, and prints algorithms and extension names with
+     `OBJ_obj2txt`, `i2t_ASN1_OBJECT` and `i2a_ASN1_OBJECT`
+     (https://github.com/c4milo/chapulin/issues/225). The layer wrote RFC 2253's form alone.
+
+    - **Three flags may change, and no other.** The layer takes `XN_FLAG_ONELINE` with
+      either separator of one line, with or without `XN_FLAG_SPC_EQ`, and with or without
+      `ASN1_STRFLGS_ESC_MSB`: eight sets, which OpenSSL's code reads as three choices. Each
+      other set returns -1, as before.
+    - **The quotes are OpenSSL's.** Probes of 3.6.5 and 4.0.3 gave the rule of
+      `ASN1_STRFLGS_ESC_QUOTE`. A value stands between double quotes where it holds one of
+      `, + < > ;`, begins with a space or a `#`, or ends with a space, and those characters
+      then take no backslash. A `"` and a backslash keep theirs. The layer finds whether a
+      value asks for quotes in a pass that writes nothing.
+    - **One character is the last character.** OpenSSL reads the one character of a value
+      as its last and not as its first, so a lone `#` takes no backslash and no quotes. The
+      layer wrote a backslash before it under RFC 2253's form, and now writes what OpenSSL
+      writes.
+    - **A type with no name.** On one line OpenSSL writes the type's arcs and the value as
+      text, and the layer writes the arcs that `ch_x509_object_arcs_read` gives (entry
+      281). OpenSSL cuts the arcs at 79 characters, and the layer refuses such a name. RFC
+      2253's form still refuses each type with no name: OpenSSL writes its value there as
+      DER in hexadecimal, and the layer holds a value's content and no header.
+    - **An identifier as text.** `OBJ_obj2txt` returns the length of the whole text and
+      writes `buf_len - 1` characters at most, as OpenSSL does. It refuses an identifier of
+      more than 586 bytes, which is OpenSSL's limit, and one with an arc above 2^64 - 1,
+      which OpenSSL writes. `i2a_ASN1_OBJECT` writes nothing for such an identifier, where
+      OpenSSL writes `<INVALID>` and its bytes.
+    - **A string in UTF-8.** `ASN1_STRING_to_UTF8` counts the UTF-8 of the characters that
+      `ch_x509_character_next` gives, allocates once, and writes them. The strings are the
+      reader's eight types, so the call refuses a UTCTime and a GeneralizedTime, which
+      OpenSSL converts.
+    - **The checks.** `test/openssl_api_text_forms_tests.h` reads eight fixtures' subjects
+      on one line, each change of the flags alone, the edges of a value, and a string of
+      each type in UTF-8. `test/openssl_api_object_text_tests.h` reads identifiers in rooms
+      of each length that decides what is written, at 586 and 587 bytes, and at 2^64 - 1 and
+      2^64. `test/openssl-api.sh` holds seven subjects to the `openssl` binary in RFC 2253's
+      form and in both forms of one line. INV-82 holds the checks with 21 more mutants.
+
+    Rejected:
+
+    - **A type's arcs cut at 79 characters.** The cut text names another identifier, and a
+      program that compares names as text would read one type as another.
+    - **A value in hexadecimal for RFC 2253's form.** The layer would write a DER header,
+      and PostgreSQL's server maps a client to a role by that text.
+    - **Each flag of `X509_NAME_print_ex`.** No program of the targets asks for the form of
+      many lines or for long names, and each form must be OpenSSL's byte for byte.
+    - **An arc of more than 64 bits.** Entry 281 refused it for the core's reader.

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: X509_NAME_print_ex takes XN_FLAG_ONELINE's flags with no separator or with a separator of another form.
+
+--- old
+            (unsigned long)(XN_FLAG_ONELINE & ~NAME_FLAGS_FREE) ||
+        (separator != XN_FLAG_SEP_CPLUS_SPC && separator != XN_FLAG_SEP_SPLUS_SPC)) {
+--- new
+        (unsigned long)(XN_FLAG_ONELINE & ~NAME_FLAGS_FREE)) {

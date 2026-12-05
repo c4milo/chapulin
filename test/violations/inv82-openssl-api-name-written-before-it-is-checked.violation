@@ -6,6 +6,6 @@ reason: The name is written as it is checked, so a name that does not print
   name as a whole one.
 
 --- old
-    if (!text_put_name(&count, nm, spaces)) {
+    if (!text_put_name(&count, nm, spaces, &form)) {
 --- new
-    if (!text_put_name(&text, nm, spaces)) {
+    if (!text_put_name(&text, nm, spaces, &form)) {

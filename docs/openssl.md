@@ -117,7 +117,7 @@ header states its calls' contracts. By group:
 | Report | `SSL_get_version`, `SSL_get_current_cipher`, the `SSL_CIPHER_` getters, `SSL_session_reused`, `SSL_export_keying_material`, `SSL_CTX_set_info_callback`, `SSL_state_string_long`, `SSL_get_current_compression` |
 | Resumption | `SSL_get1_session`, `SSL_get_session` with its name `SSL_get0_session`, `SSL_set_session`, `SSL_SESSION_up_ref`, `SSL_SESSION_free`, `SSL_CTX_sess_set_new_cb`, `SSL_SESSION_get_timeout`, `i2d_SSL_SESSION`, `d2i_SSL_SESSION` |
 | The peer's certificate | `SSL_get0_peer_certificate`, `SSL_get1_peer_certificate`, `SSL_get_peer_certificate`, `X509_up_ref`, `X509_free`, `i2d_X509`, `X509_digest` |
-| A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex` |
+| A certificate's names | `X509_get_subject_name`, `X509_get_issuer_name`, `X509_NAME_entry_count`, `X509_NAME_get_index_by_NID`, `X509_NAME_get_entry`, `X509_NAME_get_text_by_NID`, `X509_NAME_ENTRY_get_object`, `X509_NAME_ENTRY_get_data`, `ASN1_STRING_length`, `ASN1_STRING_type`, `ASN1_STRING_get0_data`, `X509_get_version`, `X509_NAME_print_ex`, `ASN1_STRING_print_ex`, `ASN1_STRING_to_UTF8` |
 | A certificate's serial number | `X509_get_serialNumber`, `ASN1_INTEGER_to_BN`, `BN_bn2dec`, `BN_free` |
 | A certificate's dates | `X509_get0_notBefore`, `X509_get0_notAfter`, `ASN1_TIME_print` |
 | A key's type | `X509_get_pubkey`, `SSL_get_privatekey`, `EVP_PKEY_get_id` with its name `EVP_PKEY_id`, `EVP_PKEY_copy_parameters`, `EVP_PKEY_get1_RSA`, `RSA_flags`, `RSA_free` |
@@ -128,7 +128,7 @@ header states its calls' contracts. By group:
 | Groups | `SSL_CTX_set1_groups_list`, `SSL_set1_groups_list`, and their `_curves_list` names |
 | A certificate's alternative names and its chain | `X509_get_ext_d2i`, `sk_GENERAL_NAME_num`, `sk_GENERAL_NAME_value`, `sk_GENERAL_NAME_pop_free`, `GENERAL_NAME_free`, `GENERAL_NAMES_free`, `SSL_get_peer_cert_chain`, `SSL_get0_verified_chain`, `sk_X509_num`, `sk_X509_value` |
 | A certificate's extensions | `X509_get_ext_count`, `X509_get_ext`, `X509_EXTENSION_get_object`, `X509_EXTENSION_get_critical`, `X509V3_EXT_print` |
-| Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
+| Object identifiers and signatures | `OBJ_nid2sn`, `OBJ_nid2ln`, `OBJ_obj2nid`, `OBJ_txt2nid`, `OBJ_obj2txt`, `i2t_ASN1_OBJECT`, `i2a_ASN1_OBJECT`, `OBJ_find_sigid_algs`, `X509_get_signature_nid`, `X509_get_signature_info`, `EVP_get_digestbyname`, `EVP_get_digestbynid` |
 | BIO | `BIO_new`, `BIO_free`, `BIO_read`, `BIO_write`, `BIO_printf`, `BIO_ctrl`, the retry macros, `BIO_s_socket`, `BIO_s_file`, `BIO_read_filename`, `BIO_s_mem`, `BIO_get_mem_ptr`, `BIO_new_bio_pair`, `BIO_new_accept`, `BIO_meth_new`, `BIO_lookup_ex`, `BIO_socket`, `BIO_connect` |
 | Errors | `ERR_get_error`, `ERR_peek_error`, `ERR_error_string_n`, `ERR_print_errors_fp`, `ERR_clear_error` |
 | Digests and HMAC | `EVP_sha256`, `EVP_sha384`, `EVP_sha512`, `EVP_sha512_256`, `EVP_MD_CTX_new`, `EVP_DigestInit_ex`, `EVP_DigestUpdate`, `EVP_DigestFinal_ex`, `HMAC_CTX_new`, `HMAC_Init_ex`, `HMAC_Update`, `HMAC_Final` |
@@ -218,8 +218,12 @@ an error that names the setting.
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
 | The type of a string of a name | The ASN.1 type, with a type of its own for a tag it does not know | The tag byte the certificate has, which is OpenSSL's type for each string type |
-| `X509_NAME_print_ex` and `ASN1_STRING_print_ex` | Print under each set of flags | Print RFC 2253's form alone: `XN_FLAG_RFC2253` for a name, and `ASN1_STRFLGS_RFC2253` with or without `ASN1_STRFLGS_ESC_MSB` for a string. Other flags return -1. |
-| A name with an attribute type that has no name | Writes the type as its numbers and the value in hexadecimal | Returns -1 and writes nothing. The layer names the 25 attribute types of `openssl/obj_mac.h`. |
+| `X509_NAME_print_ex` and `ASN1_STRING_print_ex` | Print under each set of flags | Print a name under `XN_FLAG_RFC2253`, and under `XN_FLAG_ONELINE` with either separator of one line, with or without `XN_FLAG_SPC_EQ` and `ASN1_STRFLGS_ESC_MSB`. Print a string under `ASN1_STRFLGS_RFC2253` with or without `ASN1_STRFLGS_ESC_MSB`. Other flags return -1. |
+| A name with an attribute type that has no name, under `XN_FLAG_RFC2253` | Writes the type as its arcs and the value in hexadecimal | Returns -1 and writes nothing. The layer names the 25 attribute types of `openssl/obj_mac.h`. |
+| The same name on one line | Writes the first 79 characters of the type's arcs, and the value as text | Writes the arcs whole and the value as text. Returns -1 and writes nothing for arcs of 80 characters or more, and for a type that `OBJ_obj2txt` gives no text for. |
+| `OBJ_obj2txt`, `i2t_ASN1_OBJECT` and `i2a_ASN1_OBJECT` of an identifier with an arc above 2^64 - 1 | Write the arc | Return -1. chapulin's reader gives arcs of 64 bits (decision 281). |
+| `i2a_ASN1_OBJECT` of an identifier of more than 586 bytes, which `OBJ_obj2txt` gives no text for | Writes `<INVALID>` and the identifier's bytes | Returns -1 and writes nothing |
+| `ASN1_STRING_to_UTF8` of a UTCTime or a GeneralizedTime | Converts it | Returns -1. The strings are the eight types chapulin's reader reads. |
 | A value of a name that is no string, or whose bytes are no characters of its type | Writes the first in hexadecimal, and reads no certificate with the second | Returns -1 and writes nothing. chapulin's reader takes UTF-8 in its shortest form alone. |
 | An otherName or an ediPartyName among a certificate's alternative names | Gives its value | Gives the entry with its kind and a NULL value. chapulin has no reader of those two. |
 | `SSL_get0_verified_chain` | Ends with the root | Ends with the certificate the root signed. chapulin copies the certificates the peer sent, and the root is not among them. |
@@ -295,7 +299,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 153 | 90 |
+| curl 8.23.0, the TLS backend | 243 | 157 | 86 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
@@ -807,11 +811,30 @@ and the layer copies the places they give. It reads no byte of a certificate its
   `XN_FLAG_RFC2253`: the last RelativeDistinguishedName first, a `,` between two of them, a
   `+` between two attributes of one, and each value with RFC 2253's escapes. PostgreSQL's
   server maps a client to a role by that text, so it must be OpenSSL's byte for byte, and
-  `test/openssl-api.sh` holds four subjects to what the `openssl` binary prints. chapulin's
+  `test/openssl-api.sh` holds seven subjects to what the `openssl` binary prints. chapulin's
   reader `ch_x509_character_next` gives each character of a value (decision 259): a
   UTF8String, a BMPString, a UniversalString, or one of five types of one byte a character.
   The layer writes the character in UTF-8 and decodes no byte itself.
-  `ASN1_STRING_print_ex` writes one value the same way.
+  `ASN1_STRING_print_ex` writes one value the same way. A value of one character is its
+  last character and not its first, as in OpenSSL, so a lone `#` takes no backslash.
+- **A name on one line.** Under `XN_FLAG_ONELINE` the same call writes the certificate's
+  order, with `, ` between two RelativeDistinguishedNames, ` + ` between two attributes of
+  one and ` = ` between a type and its value (decision 283). curl prints a subject and an
+  issuer with three changes, and the layer takes each alone or together:
+  `XN_FLAG_SEP_SPLUS_SPC` writes `; ` between two names, no `XN_FLAG_SPC_EQ` writes `=`, and
+  no `ASN1_STRFLGS_ESC_MSB` writes a byte above 0x7f as it is. A value that holds one of
+  `, + < > ;`, or begins with a space or a `#`, or ends with a space, stands between double
+  quotes, and those characters then take no backslash. A type the layer has no number for
+  is written as its arcs, such as `1.2.3.4.5`. The script holds the same seven subjects to
+  the `openssl` binary in both forms of one line.
+- **A string in UTF-8.** `ASN1_STRING_to_UTF8` gives a value's characters in UTF-8, in
+  memory that the caller frees with `OPENSSL_free`. curl calls it for a common name that is
+  no UTF8String. The strings are the eight types that chapulin's reader reads.
+- **An identifier as text.** `OBJ_obj2txt` writes the long name of an identifier the layer
+  has a number for, such as `commonName`, and the arcs of any other, or of each when the
+  caller asks for numbers. `i2t_ASN1_OBJECT` is the same call, and `i2a_ASN1_OBJECT` writes
+  the text to a BIO. chapulin's reader `ch_x509_object_arcs_read` gives the arcs (decision
+  281), and the layer writes each in decimal.
 
 ## A certificate's serial number and a server's own certificate
 

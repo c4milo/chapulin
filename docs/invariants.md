@@ -5789,7 +5789,10 @@ last `ROLE=server` stub, as the entry said it would.
   `test/openssl_api_program_tests.h` those of the context's store, the
   info callback and the other calls PostgreSQL makes beside a handshake,
   `test/openssl_api_text_tests.h` those of a name as text, against the
-  texts OpenSSL prints, `test/openssl_api_dh_tests.h` those of DH
+  texts OpenSSL prints, `test/openssl_api_text_forms_tests.h` those of a
+  name on one line and of a string in UTF-8,
+  `test/openssl_api_object_text_tests.h` those of an identifier as text,
+  `test/openssl_api_dh_tests.h` those of DH
   parameters, over blocks that OpenSSL wrote,
   `test/openssl_api_pem_tests.h` those of PEM text, the file BIO and a
   certificate read from PEM text, `test/openssl_api_info_tests.h` those
@@ -5825,7 +5828,8 @@ last `ROLE=server` stub, as the entry said it would.
   peers, a server of the layer that asks for a certificate to
   `openssl s_client` with one and without one, a client of the layer
   that presents one to `openssl s_server`, and the serial numbers and
-  names that server prints to what the `openssl` binary prints. It also
+  names that server prints to what the `openssl` binary prints, each
+  name in RFC 2253's form and in two forms of one line. It also
   holds `openssl verify` to the table of roots of
   `test/openssl_api_store_tests.h`.
   `make san-check` runs
@@ -5836,7 +5840,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 300 files
+  program's bytes. Each of the 321 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -5881,9 +5885,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-rsa-key-2047-bits-taken`,
   `inv82-openssl-api-chain-certificate-key-unchecked`,
   `inv82-openssl-api-rsa-key-of-another-certificate`,
-  `inv82-openssl-api-chain-stack-ignored` and
+  `inv82-openssl-api-chain-stack-ignored`,
+  `inv82-openssl-api-one-line-other-flags-taken`,
+  `inv82-openssl-api-type-arcs-of-80-characters-written`,
+  `inv82-openssl-api-object-of-587-bytes-written` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 297.
+  `test/openssl-api-check.sh` catches 318.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

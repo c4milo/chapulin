@@ -25,8 +25,9 @@
 #      unless SSL_VERIFY_FAIL_IF_NO_PEER_CERT is set, and it refuses a
 #      certificate that names no clientAuth purpose.
 #   6. Names and serial numbers. That server prints a certificate's
-#      serial number and its subject in RFC 2253's form, and each must be
-#      what the openssl binary prints for the same certificate.
+#      serial number and its subject in RFC 2253's form, on one line and
+#      as curl prints it, and each must be what the openssl binary
+#      prints for the same certificate.
 #   7. Revocation lists. That server, with a list loaded and
 #      X509_V_FLAG_CRL_CHECK set, refuses s_client's certificate that the
 #      list names with certificate_revoked, and takes one it does not
@@ -341,33 +342,49 @@ serial_of() {
     python3 -c 'import sys; print(int(sys.argv[1], 16), sys.argv[1])' "$hex"
 }
 
-# The subject of a fixture's first certificate as OpenSSL prints it in
-# RFC 2253's form.
+# The subject of a fixture's first certificate as OpenSSL prints it under
+# a value of -nameopt: RFC 2253's form when none is given.
 subject_of() {
-    "$OPENSSL" x509 -noout -subject -nameopt RFC2253 -in "$FIXTURES/$1" | sed 's/^subject=//'
+    "$OPENSSL" x509 -noout -subject -nameopt "${2:-RFC2253}" -in "$FIXTURES/$1" |
+        sed 's/^subject=//'
 }
+
+# The values of -nameopt that give XN_FLAG_ONELINE and the flags curl
+# prints a name with.
+NAMEOPT_ONELINE=oneline
+NAMEOPT_CURL=oneline,-esc_msb,-space_eq,sep_semi_plus_space
 
 # A server of the layer prints its own certificate's subject as OpenSSL
 # prints it, for each fixture whose subject holds characters that RFC
-# 2253 escapes or strings of another type than UTF-8.
+# 2253 escapes or strings of another type than UTF-8: in RFC 2253's
+# form, on one line, and as curl prints it. The last two fixtures hold a
+# type that the layer has no name for, which it writes as arcs on one
+# line and refuses in RFC 2253's form.
 names_against_openssl() {
-    local line=$1 out stem
-    for stem in text text_bmp text_t61 names; do
+    local line=$1 out stem key
+    for stem in text text_bmp text_t61 text_edge names text_unknown text_arcs; do
         out=$DIR/names-$line-$stem
-        if [ "$stem" = names ]; then
-            start_client_auth_server "$line" optional 1 "$out" names_chain.pem names_key.pem
-        else
-            start_client_auth_server "$line" optional 1 "$out" "${stem}_chain.pem" text_key.pem
-        fi
-        # s_client verifies no chain here: three of the certificates sign
+        key=text_key.pem
+        [ "$stem" = names ] && key=names_key.pem
+        start_client_auth_server "$line" optional 1 "$out" "${stem}_chain.pem" "$key"
+        # s_client verifies no chain here: six of the certificates sign
         # themselves, and the run reads what the server prints of its own.
         (sleep 1) | "$OPENSSL" s_client -connect "127.0.0.1:$CLIENT_AUTH_PORT" -tls1_3 \
             > "$out.client" 2>&1 || true
         wait "$CLIENT_AUTH_PID" || fail "API $line: the server under ${stem}_chain.pem failed"
-        grep -qxF "own subject $(subject_of "${stem}_chain.pem")" "$out" ||
-            fail "API $line: the layer printed another name than OpenSSL for ${stem}_chain.pem: $(cat "$out")"
+        if [ "$stem" = text_unknown ] || [ "$stem" = text_arcs ]; then
+            grep -qxF "own subject ?" "$out" ||
+                fail "API $line: the layer printed ${stem}_chain.pem in RFC 2253's form: $(cat "$out")"
+        else
+            grep -qxF "own subject $(subject_of "${stem}_chain.pem")" "$out" ||
+                fail "API $line: the layer printed another name than OpenSSL for ${stem}_chain.pem: $(cat "$out")"
+        fi
+        grep -qxF "own oneline $(subject_of "${stem}_chain.pem" "$NAMEOPT_ONELINE")" "$out" ||
+            fail "API $line: the layer printed another line than OpenSSL for ${stem}_chain.pem: $(cat "$out")"
+        grep -qxF "own curl $(subject_of "${stem}_chain.pem" "$NAMEOPT_CURL")" "$out" ||
+            fail "API $line: the layer printed another line than curl's for ${stem}_chain.pem: $(cat "$out")"
     done
-    echo "ok   API $line: X509_NAME_print_ex writes 4 subjects as OpenSSL writes them"
+    echo "ok   API $line: X509_NAME_print_ex writes 7 subjects as OpenSSL writes them, in 3 forms"
 }
 
 # A server of the layer with SSL_VERIFY_PEER against s_client. The

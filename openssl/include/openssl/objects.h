@@ -27,6 +27,20 @@ int OBJ_obj2nid(const ASN1_OBJECT *o);
 // "2.5.29.17". Gives NID_undef for any other text and for NULL.
 int OBJ_txt2nid(const char *s);
 
+// An object identifier as text, in buf: at most buf_len - 1 characters
+// and a terminator. With no_name 0 the text is the long name of an
+// identifier the layer has a number for, such as "commonName". For any
+// other identifier, and with no_name 1, it is the arcs in decimal with
+// a '.' between two, such as "2.5.4.3", which chapulin's reader gives
+// (x509_fields.h, ch_x509_object_arcs_read). Returns the bytes of the
+// whole text, which may be more than buf holds, and writes nothing to a
+// NULL buf or under a buf_len of 0 or less. Returns 0, with buf empty,
+// for a NULL a. Returns -1 with an error queued and buf empty: for an
+// identifier of more than 586 bytes, as OpenSSL does, for content that
+// is no identifier's, and for an arc above 2^64 - 1, which OpenSSL
+// writes.
+int OBJ_obj2txt(char *buf, int buf_len, const ASN1_OBJECT *a, int no_name);
+
 // The digest and the key type of the signature algorithm with number
 // signid, in *pdig_nid and *ppkey_nid where each is not NULL. The digest
 // is NID_undef for an algorithm that names none by its number alone:

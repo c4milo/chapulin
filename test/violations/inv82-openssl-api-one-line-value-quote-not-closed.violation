@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A value on one line that asks for double quotes gets the first one alone.
+
+--- old
+    (void)text_put_string(w, str);
+    if (probe.quoted) {
+        text_put(w, "\"", 1);
+    }
+    return 1;
+--- new
+    (void)text_put_string(w, str);
+    return 1;

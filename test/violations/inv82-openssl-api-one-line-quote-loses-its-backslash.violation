@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A double quote inside a value on one line is written with no backslash.
+
+--- old
+        if (w->quote && byte != '"' && byte != '\\') {
+--- new
+        if (w->quote && byte != '\\') {

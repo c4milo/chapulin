@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A name on one line without XN_FLAG_SPC_EQ is written with spaces around '='.
+
+--- old
+    form->equals = (flags & XN_FLAG_SPC_EQ) != 0 ? " = " : "=";
+--- new
+    form->equals = " = ";

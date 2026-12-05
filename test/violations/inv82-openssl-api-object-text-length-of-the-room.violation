@@ -1,0 +1,19 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: OBJ_obj2txt returns the characters that the room took and not the length of the whole text.
+
+--- old
+    for (int i = 0; text->room != NULL && i < piece_len; i++) {
+        if (text->len + i < text->room_len - 1) {
+            text->room[text->len + i] = piece[i];
+        }
+    }
+--- new
+    for (int i = 0; text->room != NULL && i < piece_len; i++) {
+        if (text->len + i < text->room_len - 1) {
+            text->room[text->len + i] = piece[i];
+        } else {
+            piece_len = i;
+        }
+    }

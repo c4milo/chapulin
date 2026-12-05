@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A string whose type is a UTF8String's number and 256 is read as a UTF8String.
+
+--- old
+    return str->type >= 0 && str->type <= UINT8_MAX && str->length >= 0;
+--- new
+    return str->length >= 0;

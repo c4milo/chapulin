@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A name on one line refuses a type's arcs of 79 characters, which OpenSSL writes whole.
+
+--- old
+#define TYPE_ARCS_ROOM 80
+--- new
+#define TYPE_ARCS_ROOM 79

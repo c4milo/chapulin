@@ -3272,7 +3272,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/evp_pkey.c openssl/evp_pkey_type.c openssl/ex_data.c \
                     openssl/hmac.c openssl/host_system.c openssl/issuer_rules.c openssl/key_security.c \
                     openssl/library.c openssl/memory.c \
-                    openssl/objects.c openssl/pem_text.c openssl/pem_write.c openssl/pem_x509.c \
+                    openssl/object_text.c openssl/objects.c openssl/pem_text.c openssl/pem_write.c \
+                    openssl/pem_x509.c \
                     openssl/pem_x509_info.c openssl/pkcs12.c openssl/stack.c openssl/x509_crl.c \
                     openssl/x509_d2i.c \
                     openssl/x509_alt_names.c openssl/x509_extensions.c \
@@ -3317,7 +3318,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
                      test/openssl_api_settings_tests.h test/openssl_api_store_tests.h \
-                     test/openssl_api_text_tests.h test/openssl_api_verify_tests.h
+                     test/openssl_api_text_tests.h test/openssl_api_text_forms_tests.h \
+                     test/openssl_api_object_text_tests.h test/openssl_api_verify_tests.h
 OPENSSL_API_DIR := bin/obj/$(LIB_VARIANT)/openssl-api-$(OPENSSL_API)
 OPENSSL_API_OBJS := $(OPENSSL_API_SRCS:openssl/%.c=$(OPENSSL_API_DIR)/%.o)
 OPENSSL_API_LIB := $(OPENSSL_API_DIR)/libssl.a

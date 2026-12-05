@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A name under XN_FLAG_SEP_SPLUS_SPC is written with ', ' between two names.
+
+--- old
+    form->between_rdns = separator == XN_FLAG_SEP_CPLUS_SPC ? ", " : "; ";
+--- new
+    form->between_rdns = ", ";

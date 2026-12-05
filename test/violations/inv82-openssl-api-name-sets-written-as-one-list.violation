@@ -5,6 +5,6 @@ reason: Two attributes of one RelativeDistinguishedName are written with a
   comma between them, so a name of one set reads as a name of two.
 
 --- old
-            text_put(w, entry->set == name->entries[i + 1].set ? "+" : ",", 1);
+            text_put_text(w, entry->set == before->set ? form->between_set : form->between_rdns);
 --- new
-            text_put(w, ",", 1);
+            text_put_text(w, form->between_rdns);

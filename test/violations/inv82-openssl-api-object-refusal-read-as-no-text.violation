@@ -1,0 +1,15 @@
+invariant: INV-82
+file: openssl/object_text.c
+catches: test/openssl-api-check.sh
+reason: OBJ_obj2txt returns 0 for an identifier with an arc of 2^64, as for no identifier.
+
+--- old
+    if (!object_text_put_object(&text, a, no_name)) {
+        return refused();
+    }
+    object_text_end(&text);
+--- new
+    if (!object_text_put_object(&text, a, no_name)) {
+        return 0;
+    }
+    object_text_end(&text);

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_text.c
+catches: test/openssl-api-check.sh
+reason: A name on one line is written with its last RelativeDistinguishedName first.
+
+--- old
+    form->last_first = 0;
+--- new
+    form->last_first = 1;

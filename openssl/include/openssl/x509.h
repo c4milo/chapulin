@@ -150,23 +150,50 @@ OSSL_DEPRECATEDIN_4_0 int X509_NAME_get_text_by_NID(const X509_NAME *name, int n
 CH_OPENSSL_API_CONST ASN1_OBJECT *X509_NAME_ENTRY_get_object(const X509_NAME_ENTRY *ne);
 CH_OPENSSL_API_CONST ASN1_STRING *X509_NAME_ENTRY_get_data(const X509_NAME_ENTRY *ne);
 
-// A name as text, written to a BIO in RFC 2253's form: the last
-// RelativeDistinguishedName first, a ',' between two of them and a '+'
-// between two attributes of one, and each attribute as its type's short
-// name, '=' and its value as ASN1_STRING_print_ex writes it under
-// ASN1_STRFLGS_RFC2253 (openssl/asn1.h). The text begins with indent
-// spaces. The layer takes XN_FLAG_RFC2253 alone as flags. Returns the
-// bytes of text. Returns -1 with an error queued and nothing written:
-// for other flags, where ASN1_STRING_print_ex returns -1 for a value,
-// and for an attribute type the layer has no name for, which OpenSSL
-// writes as its numbers.
+// A name as text, written to a BIO. The text begins with indent spaces.
+// The layer takes two forms of flags.
+//
+// XN_FLAG_RFC2253 is RFC 2253's form: the last RelativeDistinguishedName
+// first, a ',' between two of them and a '+' between two attributes of
+// one, and each attribute as its type's short name, '=' and its value
+// as ASN1_STRING_print_ex writes it under ASN1_STRFLGS_RFC2253
+// (openssl/asn1.h).
+//
+// XN_FLAG_ONELINE is one line in the certificate's order: ", " between
+// two RelativeDistinguishedNames, " + " between two attributes of one,
+// and " = " between a type and its value. Three changes of it are taken
+// too, alone or together: XN_FLAG_SEP_SPLUS_SPC in place of
+// XN_FLAG_SEP_CPLUS_SPC writes "; " between two names, no
+// XN_FLAG_SPC_EQ writes "=", and no ASN1_STRFLGS_ESC_MSB writes a byte
+// above 0x7f as it is. A value is written as under ASN1_STRFLGS_RFC2253
+// with ASN1_STRFLGS_ESC_QUOTE: a value that holds one of , + < > ; or
+// begins with a space or a '#', or ends with a space, stands between
+// double quotes, and those characters then take no backslash. '"' and
+// '\' keep theirs. A type the layer has no name for is written as its
+// arcs, such as "1.2.3.4.5", where they take 79 characters at most and
+// chapulin's reader gives them (OBJ_obj2txt, openssl/objects.h).
+//
+// Returns the bytes of text. Returns -1 with an error queued and nothing
+// written: for other flags, where ASN1_STRING_print_ex returns -1 for a
+// value, and for an attribute type that the form does not write. Under
+// XN_FLAG_RFC2253 that is each type the layer has no name for, which
+// OpenSSL writes as its arcs and its value's bytes in hexadecimal. In
+// the forms of one line it is a type whose arcs take 80 characters or
+// more, which OpenSSL cuts at 79.
+#define XN_FLAG_SEP_MASK (0xf << 16)
 #define XN_FLAG_SEP_COMMA_PLUS (1 << 16)
+#define XN_FLAG_SEP_CPLUS_SPC (2 << 16)
+#define XN_FLAG_SEP_SPLUS_SPC (3 << 16)
 #define XN_FLAG_DN_REV (1 << 20)
 #define XN_FLAG_FN_SN 0
+#define XN_FLAG_SPC_EQ (1 << 23)
 #define XN_FLAG_DUMP_UNKNOWN_FIELDS (1 << 24)
 #define XN_FLAG_RFC2253                                                                            \
     (ASN1_STRFLGS_RFC2253 | XN_FLAG_SEP_COMMA_PLUS | XN_FLAG_DN_REV | XN_FLAG_FN_SN |              \
      XN_FLAG_DUMP_UNKNOWN_FIELDS)
+#define XN_FLAG_ONELINE                                                                            \
+    (ASN1_STRFLGS_RFC2253 | ASN1_STRFLGS_ESC_QUOTE | XN_FLAG_SEP_CPLUS_SPC | XN_FLAG_SPC_EQ |      \
+     XN_FLAG_FN_SN)
 int X509_NAME_print_ex(BIO *out, const X509_NAME *nm, int indent, unsigned long flags);
 
 // A stack of names, which SSL_load_client_CA_file gives (openssl/ssl.h).
