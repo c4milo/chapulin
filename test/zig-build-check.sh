@@ -172,7 +172,7 @@ roster=(
     "quic-webpki-both|RAND=extern TRUST=webpki TRANSPORT=quic-nonblocking ROLE=both KEYLOG=on EXPORTER=off|"
     "server|RAND=extern ROLE=server TRUST=none|"
     "server-tcp-nonblocking|RAND=extern ROLE=server TRUST=none TRANSPORT=tcp-nonblocking|"
-    "raw-ecdsa-pq|RAND=extern TRUST=raw-ecdsa KEX=pq|"
+    "raw-ecdsa-x25519|RAND=extern TRUST=raw-ecdsa KEX=x25519|"
     "cnsa2|RAND=extern PROFILE=cnsa2 AES=extern|CH_AES_EXTERN_CONSTANT_TIME"
     "cnsa2-ca|RAND=extern PROFILE=cnsa2 AES=extern TRUST=ca-ecdsa|CH_AES_EXTERN_CONSTANT_TIME"
     "cnsa2-tcp-nonblocking|RAND=extern PROFILE=cnsa2 AES=extern TRANSPORT=tcp-nonblocking|CH_AES_EXTERN_CONSTANT_TIME"

@@ -42,11 +42,11 @@ and `size_t` lengths, so that build needs 176 bytes less than the host figure on
 
 | what | arm64 | rv32 |
 |---|---|---|
-| `ch_tls` session struct (includes 622 B TX staging) | 1152 | 1072 |
+| `ch_tls` under `KEX=x25519` (includes 622 B TX staging) | 1152 | 1072 |
 | receive buffer you provide (2048 shown; floor `CH_MIN_RXBUF`) | 2048 | 2048 |
-| **total static working set** | **3200** | **3120** |
-| `ch_tls` under `KEX=pq` (includes 1806 B TX staging) | 2336 | 2256 |
-| **total static working set, `KEX=pq`** (2048 buffer) | **4384** | **4304** |
+| **total static working set, `KEX=x25519`** | **3200** | **3120** |
+| `ch_tls` under `KEX=pq`, the default (includes 1806 B TX staging) | 2336 | 2256 |
+| **total static working set, `KEX=pq`, the default** (2048 buffer) | **4384** | **4304** |
 | `ch_tls` under `TRUST=webpki` (includes 2401 B TX staging) | 3184 | 3008 |
 | **total static working set, `TRUST=webpki`** (12338 buffer, its floor) | **15522** | **15346** |
 | `ch_tls` under `ROLE=server` (includes 1669 B TX staging) | 2472 | 2288 |
@@ -90,7 +90,7 @@ follows a tail call at a function's first instruction and a call through
 a volatile function pointer, keeps two static functions of one name
 apart, names the calls below that no object defines, and compiles what
 make packages. The RSA verify holds the deepest frames, so
-it sets the `ch_connect` peak in the default build; it runs once per
+it sets the `ch_connect` peak in the `KEX=x25519` build; it runs once per
 ticket lifetime, and every byte unwinds before `ch_connect` returns.
 
 A peak leaves out the frames of the calls below, and the script's report
@@ -107,9 +107,12 @@ names them for each build:
 
 The image's C library and the caller's own functions set those frames.
 
+The `ch_connect` rows of the RSA, ECDSA, PSK and ca builds measure
+`KEX=x25519`. The `KEX=pq` row measures the default build.
+
 | call | arm64 |
 |---|---|
-| peak stack, `ch_connect` (RSA-3072 verify) | 4960 |
+| peak stack, `ch_connect` (`KEX=x25519`, RSA-3072 verify) | 4960 |
 | peak stack, `ch_connect` (`TRUST=raw-ecdsa`) | 3248 |
 | peak stack, `ch_connect` (PSK) | 3248 |
 | peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 5456 / 3360 |
@@ -144,7 +147,8 @@ How these peaks grew, row by row, with the frame `bench/stack.py` named each tim
   build needs more than twice the stack of the classic one rather than
   the single frame's 3,664.
 
-A device that cannot spare it builds the classic key exchange.
+A device that cannot spare it builds `KEX=x25519`, which was the default
+until [`docs/decisions.md`](decisions.md) 291.
 
 **`TRUST=webpki`.** A `TRUST=webpki` build carries the hybrid in every
 build, so it pays both costs too, and its handshake state also holds the
@@ -455,7 +459,7 @@ its commit, and a change that lowers one records it too.
 | x25519 scalar multiply | 35.0 M | 70 | 24.4 M | 38.2 M |
 | RSA-3072 PSS verify (default) | 11.7 M | 23 | 8.4 M | 13.3 M |
 | P-256 verify (`TRUST=raw-ecdsa`) | 46.0 M | 92 | 26.7 M | 42.6 M |
-| full pinned handshake crypto (default) | 82.4 M | 165 | 57.8 M | 90.6 M |
+| full pinned handshake crypto (`KEX=x25519`) | 82.4 M | 165 | 57.8 M | 90.6 M |
 | ML-KEM-768 keygen (`KEX=pq`) | 1.2 M | 2 | 1.0 M | 1.2 M |
 | ML-KEM-768 decapsulate (`KEX=pq`) | 1.6 M | 3 | 1.3 M | 1.6 M |
 | full hybrid handshake crypto (`KEX=pq`) | 86.6 M | 173 | 61.3 M | 94.7 M |
@@ -478,14 +482,15 @@ not multiply and the verifies read only public bytes.
 
 ### Flash
 
-Flash is 31.4 kB for the default build (`.text` + `.rodata`, `-Os`),
+Flash is 47.3 kB for the default build, `KEX=pq`, and 34.3 kB under
+`KEX=x25519` (`.text` + `.rodata`, `-Os`). The second figure is the
+`total` row of [`bench/results-device.csv`](../bench/results-device.csv),
 of which the multiply decomposition is 2.2 kB, nearly all of it
-poly1305's unrolled block: the `total (CH_NATIVE_WIDEMUL)` row of
-[`bench/results-device.csv`](../bench/results-device.csv) sizes the same
-modules over the native multiply.
+poly1305's unrolled block: the `total (CH_NATIVE_WIDEMUL)` row sizes the
+same modules over the native multiply.
 
-The `TRUST=raw-ecdsa` build trades 2.3 kB of RSA for 5.8 kB of P-256
-and totals 34.9 kB. Its verify costs 3.9 times the default's on
+The `TRUST=raw-ecdsa KEX=x25519` build trades 2.3 kB of RSA for 5.8 kB
+of P-256 and totals 37.8 kB. Its verify costs 3.9 times the default's on
 mips32r2, so the 64-byte pin costs both flash and handshake time.
 
 ### The hybrid key exchange

@@ -192,11 +192,13 @@ both ends are ours. `SUITE=aesgcm` adds the two AES-GCM suites to a
 Every competitor's RAM claim hides the 16,384+ B max record buffer.
 Published minima for a working TLS 1.3 PSK client: wolfSSL ~6.2 kB heap
 (buffers extra), mbedTLS ~9–15 kB (buffers extra), SharkSSL 13 kB
-total-system (cert-based). chapulin's default build uses 3,120 B of
-static working set on a 32-bit device with a 2,048 B receive buffer,
+total-system (cert-based). chapulin's `KEX=x25519` build uses 3,120 B
+of static working set on a 32-bit device with a 2,048 B receive buffer,
 and no heap. That is the 1,072 B `ch_tls` session struct and the
 buffer, measured by `bench/sram.sh` for rv32
-([performance.md](performance.md)). The buffer must hold each whole
+([performance.md](performance.md)). The default build, which runs the
+X25519MLKEM768 hybrid, uses 4,304 B. The buffer must hold each whole
 handshake message the server sends, and `CH_MIN_RXBUF` sets its floor,
-512 B in that build. The client sends `record_size_limit` sized to that
-buffer, so a peer that honors it sends no larger record.
+512 B in the `KEX=x25519` build and 1,189 B in the default build. The
+client sends `record_size_limit` sized to that buffer, so a peer that
+honors it sends no larger record.

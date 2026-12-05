@@ -24041,3 +24041,56 @@ does nothing more.
       not compile against the layer.
     - **MD5 in chapulin's core.** No TLS 1.3 handshake runs it. curl holds an MD5 of its
       own, so the core gains no broken hash for it.
+
+291. **`KEX=pq` is the default key exchange of a raw or ca client.** NSA's advisory of 2
+     December 2026, "Immediate Actions to Push Toward Post-Quantum", tells owners to turn on
+     post-quantum cryptography. It also tells them to remove the defaults that are not
+     post-quantum. chapulin's default build ran x25519 alone, so a recorded session stays
+     open to a later quantum computer. Camilo ruled on 2026-12-05 that `make` takes `KEX=pq`
+     when the command line names no `KEX` value.
+
+    - **The rule.** The Makefile sets `KEX ?= pq`, and `build.zig`'s `kexPq` reads a missing
+      `kex` option as `pq`. A raw or ca client of the general profile then builds with
+      `-DCH_KEX_PQ` and packages `sha3.c`, `mlkem.c` and `mlkem_poly.c`. A device that
+      cannot spare the RAM asks for `KEX=x25519` by name.
+    - **Nothing else changes.** A webpki client and a server role still refuse a `KEX`
+      value that the command line names. The test is `$(origin KEX)`, which reads `file`
+      for the default. `PROFILE=cnsa2` keeps ML-KEM-1024. The Makefile adds `-DCH_KEX_PQ`
+      on `KEX_VARIANT`, which is `pq` for a raw or ca client alone.
+    - **The C define stays opt-in.** A firmware tree that compiles the sources with its own
+      build keeps x25519 until it defines `CH_KEX_PQ`. `cfg.h` does not change.
+    - **A program that links the default object needs the define.** `CH_KEX_PQ` changes
+      the layout of `ch_tls` and the value of `CH_MIN_RXBUF`. A program that includes
+      `bin/chapulin.h` gets it. A program that passes its own defines adds `-DCH_KEX_PQ`,
+      or builds `KEX=x25519`. Otherwise `ch_build_matches` returns 0 (docs/porting.md).
+    - **The pairing stays fail closed.** Entry 12 still holds: a default client offers
+      X25519MLKEM768 alone. It fails the handshake against a server that has no ML-KEM.
+      `KEX=x25519` builds the client for such a server.
+    - **The costs.** `bench/sram.sh` measured them on arm64. The static working set grows
+      from 3,200 to 4,384 bytes with a 2,048-byte buffer. The peak stack of `ch_connect`
+      grows from 4,960 to 12,688 bytes. `bench/device-ram.sh` measured 34.3 kB of flash
+      under `KEX=x25519` and 47.3 kB under `KEX=pq`, for mips32r2 at `-Os`. The handshake
+      runs 5% more instructions. `CH_MIN_RXBUF` rises from 512 to 1,189 bytes in a raw
+      build, because the ServerHello carries the hybrid's 1,120-byte key share.
+    - **The figures keep their meaning.** `bench/sram.sh` and `bench/device-ram.sh` now name
+      `KEX=x25519` for the classic rows, so no recorded figure changes its build.
+      `bench/device-ram.sh` adds a `total (KEX=pq)` row. The README's At a glance table
+      states both builds, and `make lint-bench-numbers` checks both rows.
+    - **The device model ran again.** `bench/device-ram.sh` stopped after the sources
+      moved to `src/` (entry 185). It now reads `src/` and the library's include paths. Its
+      last run was on 2026-10-24. The classic flash grew from 31.4 kB to 34.3 kB since then.
+    - **The examples.** `bin/example_psk` and `bin/example_pinned` link the default
+      object, so they now run the hybrid. `bin/example_ca` builds with `-DCH_KEX_PQ` too.
+
+    Rejected:
+
+    - **No default, as `RAND` has none.** A build that names no group would stop. Each
+      consumer's build line would change, for a choice that has one safe answer.
+    - **The hybrid and x25519 in one hello.** Entry 12 rejected it. A client that meets a
+      server with no ML-KEM completes a classic session, and its recording stays open.
+    - **`PROFILE=cnsa2` as the default.** It needs `AES=extern` with a statement of
+      constant time, and 10,835 bytes or more of static RAM. Most devices cannot supply
+      that.
+    - **`CH_KEX_PQ` as the C default.** A firmware tree with its own build would get the
+      larger session struct and the 1,189-byte floor at its next update. A 512-byte buffer
+      then fails `ch_connect` with `CH_EINVAL`.

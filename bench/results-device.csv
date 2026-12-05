@@ -1,34 +1,38 @@
-# Homebrew clang version 23.1.4 (LLVM_MAJOR=23, tools/toolchain.env); device -target mips-none-elf -mcpu=mips32r2 -Os; host arm64-apple-darwin25.6.0 -Os
+# Homebrew clang version 23.1.6 (LLVM_MAJOR=23, tools/toolchain.env); device -target mips-none-elf -mcpu=mips32r2 -Os; host arm64-apple-darwin25.6.0 -Os
 module,mips_text_B,mips_rodata_B,mips_flash_B,mips_max_frame_B,mips_max_frame_fn,host_flash_B,host_max_frame_B
 ct,64,0,64,0,ct_memeq,52,0
 ct_wipe,140,0,140,0,ct_wipe,108,0
-sha256,1388,256,1644,288,compress,1660,336
-hkdf,1356,258,1614,280,hmac_sha256,1534,320
-chacha20,1108,0,1108,160,chacha20_xor,1004,208
-poly1305,4544,41,4585,344,blocks,2437,336
-aead,708,16,724,216,mac,792,240
-x25519,3060,192,3252,1280,clamp_and_ladder,2556,1328
+sha256,1536,260,1796,792,sha256_wipe_frame,1836,816
+hkdf,1356,269,1625,280,hmac_sha256,1545,320
+chacha20,1236,4,1240,536,wipe_frame,1156,560
+poly1305,4672,49,4721,664,wipe_frame_loop,2621,688
+aead,704,16,720,200,mac,792,224
+x25519,3124,200,3324,2456,wipe_frame,2688,2480
 rsa,884,8,892,1000,rsa_pss_verify,732,1040
 rsa_mont,1436,0,1436,2360,rsa_vp1,1308,2384
 buf,1252,0,1252,32,wb_mark,1044,48
-record,1156,19,1175,88,rec_open,1195,112
+record,1184,19,1203,88,rec_open,1239,112
 keysched,828,177,1005,96,ks_handshake,993,128
-io,452,0,452,48,io_read_record,392,80
+io,556,0,556,56,io_read_record,460,80
 handshake_message,884,0,884,64,hs_build_client_hello,824,112
-handshake_parser,1200,32,1232,88,hsp_parse_server_hello,1084,144
+handshake_parser,1916,32,1948,88,hsp_parse_server_hello,1640,144
 handshake_parser_ee,416,0,416,88,hsp_parse_encrypted_exts,308,128
-handshake_record,1468,36,1504,184,hsr_restart_transcript,1304,208
-session,376,0,376,64,tlsi_send_alert,348,48
-handshake_auth,736,34,770,216,hsa_hash_signed_content,674,240
-handshake_flight,2040,201,2241,208,hsf_build_client_hello,2129,208
-handshake,968,0,968,576,ch_handshake,888,640
-handshake_post,1884,27,1911,200,hspost_read,1659,272
-tls,1760,31,1791,96,ch_read,1411,96
-tls_write,632,37,669,80,ch_write,473,96
+handshake_record,1572,40,1612,184,hsr_restart_transcript,1428,208
+session,480,0,480,64,tlsi_send_alert,444,48
+handshake_auth,1060,100,1160,216,hsa_hash_signed_content,1000,240
+handshake_flight,1872,183,2055,208,hsf_build_client_hello,1923,208
+handshake_flight_last,312,50,362,72,hsf_write_finished,402,96
+handshake,976,0,976,544,ch_handshake,916,592
+handshake_post,1924,27,1951,192,hspost_read,1667,272
+tls,1744,35,1779,112,tls_read,1391,112
+tls_entry,252,0,252,24,ch_alert_received_tcp_blocking,36,0
+session_report,128,0,128,0,ch_peer_limit_tcp_blocking,88,0
+tls_write,1024,67,1091,96,tls_write_parts,819,144
 # softmul: no function compiled for mips32r2 or the host, so -fstack-usage wrote no .su and its frame is 0
 softmul,0,0,0,0,,0,0
 # build: no function compiled for mips32r2 or the host, so -fstack-usage wrote no .su and its frame is 0
 build,0,52,52,0,,52,0
-total,30740,1417,32157,2360,rsa_vp1,26961,2384
-total (CH_NATIVE_WIDEMUL),28452,1417,29869,2360,rsa_vp1,25537,2384
+total,33532,1588,35120,2456,wipe_frame,29512,2480
+total (CH_NATIVE_WIDEMUL),31244,1588,32832,2456,wipe_frame,28088,2480
+total (KEX=pq),46272,2113,48385,3648,mlk_pke_encrypt,38277,3664
 p256 (TRUST=raw-ecdsa),5624,264,5888,752,p256_ecdsa_verify,4832,800

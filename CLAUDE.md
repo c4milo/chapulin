@@ -42,8 +42,9 @@ Home: github.com/c4milo.
   precisely because it selects nothing in those two builds, and a
   separate axis let a build ask for a verifier it would not get. The key exchange of a
   raw or ca client is one group per build, chosen by the Makefile KEX
-  variable: x25519 (default) or the X25519MLKEM768 hybrid (KEX=pq,
-  -DCH_KEX_PQ, `mlkem.[ch]`) — never both in one raw or ca ClientHello,
+  variable: the X25519MLKEM768 hybrid (KEX=pq, the default, -DCH_KEX_PQ,
+  `mlkem.[ch]`, docs/decisions.md 291) or x25519 (KEX=x25519) — never
+  both in one raw or ca ClientHello,
   so a pq device and a classic-only server fail closed against each
   other. KEX chooses nothing else: TRUST=webpki offers three groups in
   every build (below), a server role outside PROFILE=cnsa2 holds those

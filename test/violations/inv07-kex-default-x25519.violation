@@ -1,0 +1,13 @@
+invariant: INV-7
+file: Makefile
+catches: test/lint-trust-separation.sh
+reason: the Makefile's default key exchange goes back to x25519, so a raw
+  or ca client built with no KEX value offers x25519 alone, and a recorded
+  session stays open to a later quantum computer (docs/decisions.md 291).
+  The first TRUST=raw-rsa row names no KEX, and it requires the ML-KEM
+  sources and -DCH_KEX_PQ, so the lint objects.
+
+--- old
+KEX ?= pq
+--- new
+KEX ?= x25519

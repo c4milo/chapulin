@@ -37,8 +37,8 @@ const Widemul = enum { decomposed, native };
 const Setting = enum { on, off };
 
 /// The build variables, with the Makefile's defaults. rand and kex have no
-/// default: the Makefile gives RAND none, and it tells a KEX value the
-/// command line set from its default.
+/// default here: the Makefile gives RAND none, and it tells a KEX value the
+/// command line set from its default, which is pq (`kexPq`).
 const Config = struct {
     profile: Profile,
     transport: Transport,
@@ -689,6 +689,13 @@ fn signsMldsaBeside(config: Config, host: bool) bool {
     return host and config.role != .client and config.profile != .cnsa2;
 }
 
+/// A raw or ca client of the general profile that runs the
+/// X25519MLKEM768 hybrid: KEX=pq, the Makefile's default, or no KEX value
+/// at all (docs/decisions.md 291). The profile fixes its own group.
+fn kexPq(config: Config) bool {
+    return config.profile != .cnsa2 and deviceClient(config) and (config.kex orelse .pq) == .pq;
+}
+
 /// A raw or ca client: the one build whose key exchange KEX chooses, and
 /// the one product that builds the portable object on a host target.
 fn deviceClient(config: Config) bool {
@@ -740,14 +747,14 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         without(b, suite_add, concat(b, &.{ trust.add, transport.add, role.add })),
     });
 
-    if (config.kex == .pq) defs = concat(b, &.{ defs, &.{"-DCH_KEX_PQ"} });
+    if (kexPq(config)) defs = concat(b, &.{ defs, &.{"-DCH_KEX_PQ"} });
     // The profile's one group, ML-KEM-1024. Its object holds no X25519
     // field, which it never runs (docs/decisions.md 151).
     if (config.profile == .cnsa2) {
         defs = concat(b, &.{ defs, &.{ "-DCH_PROFILE_CNSA2", "-DCH_MLKEM_1024" } });
         lib_srcs = concat(b, &.{ without(b, lib_srcs, &.{"x25519.c"}), &kex_hybrid_srcs });
     }
-    if (config.profile != .cnsa2 and (config.kex == .pq or config.trust == .webpki or config.role != .client)) lib_srcs = concat(b, &.{ lib_srcs, &kex_hybrid_srcs });
+    if (config.profile != .cnsa2 and (kexPq(config) or config.trust == .webpki or config.role != .client)) lib_srcs = concat(b, &.{ lib_srcs, &kex_hybrid_srcs });
     // CPU_RUNTIME_DEF: the host object, which each session's ch_cfg.cpu
     // describes the CPU to.
     if (host) defs = concat(b, &.{ defs, &.{"-DCH_CPU_RUNTIME"} });

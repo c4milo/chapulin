@@ -117,8 +117,10 @@ Other targets:
   `cfg.buf_len` still sets the records it receives. A QUIC object seals no TLS record, so
   `TRANSPORT=quic-nonblocking` refuses it (decision 71).
   `RAND` is the one build variable with no default: `extern`, `drbg` or
-  `session`. Compose with
-  `TRUST=raw-ecdsa`, `TRUST=ca-rsa` or `TRUST=webpki`, and `KEX=pq`;
+  `session`. `KEX` defaults to `pq`, the X25519MLKEM768 hybrid, in a raw
+  or ca client, and `KEX=x25519` builds the classic group for a device
+  that cannot spare the hybrid's RAM (decision 291). Compose with
+  `TRUST=raw-ecdsa`, `TRUST=ca-rsa` or `TRUST=webpki`, and `KEX=x25519`;
   the `TRUST=webpki` object carries every verifier, which is why that
   value names no algorithm. No variable chooses the X25519 field: every
   object holds the 16-word one, a host object, below, also holds

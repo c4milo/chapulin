@@ -151,8 +151,10 @@ static uint8_t g_pin_b[PIN_LEN];
 // message is reassembled whole inside this same buffer.
 // record_size_limit bounds records, and a handshake message spans as
 // many records as it needs. A PSK handshake sends no certificate at all,
-// and the flights it does send fit in the CH_MIN_RXBUF floor of 512
-// bytes, so in PSK mode the floor is the only rule.
+// and the flights it does send fit in the CH_MIN_RXBUF floor, so in PSK
+// mode the floor is the only rule. The floor is 1,189 bytes in the
+// default build, whose ServerHello carries the hybrid's key share, and
+// 512 under KEX=x25519.
 //
 // ch_connect checks buf_len against CH_MIN_RXBUF and stops there. It
 // cannot check the second rule, because a pinned build never parses the
@@ -181,10 +183,12 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     abort();
 }
 
-// The random source (rand.h). The handshake draws from it twice: the
-// ephemeral x25519 private key and the ClientHello random. In pinned
-// mode the ephemeral key carries all the confidentiality, so a guessable
-// stream lets a passive attacker decrypt everything.
+// The random source (rand.h). The handshake draws from it three times:
+// the ephemeral x25519 private key, the 64-byte seed of the ML-KEM key
+// pair and the ClientHello random. A KEX=x25519 build draws the first and
+// the last alone. In pinned mode the ephemeral keys carry all the
+// confidentiality, so a guessable stream lets a passive attacker decrypt
+// everything.
 //
 // SWAP THIS. The version below reads the host OS entropy source. A part
 // with a hardware RNG wires the hook to that peripheral. A part without

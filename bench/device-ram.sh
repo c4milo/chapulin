@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Models chapulin's flash and stack cost on a mips32r2 device instead of
-# deriving them from a hosted build: cross-compiles the default build's
-# library sources (no tests) at -Os, reads flash from each object's
-# .text+.rodata sections, and takes worst-case frames from -fstack-usage.
-# The same sources build for the host arch at -Os alongside, so the two
-# columns compare like for like. Objects are sized, never linked, so a
-# declaration-only libc shim stands in for string.h. The default build's
-# modules compile once more with -DCH_NATIVE_WIDEMUL, and their sum is
-# the `total (CH_NATIVE_WIDEMUL)` row: its distance from `total` is the
-# flash the multiply decomposition takes, the figure docs/performance.md
-# states.
+# deriving them from a hosted build: cross-compiles the KEX=x25519
+# build's library sources (no tests) at -Os, reads flash from each
+# object's .text+.rodata sections, and takes worst-case frames from
+# -fstack-usage. The same sources build for the host arch at -Os
+# alongside, so the two columns compare like for like. Objects are sized,
+# never linked, so a declaration-only libc shim stands in for string.h.
+# Those modules compile once more with -DCH_NATIVE_WIDEMUL, and their sum
+# is the `total (CH_NATIVE_WIDEMUL)` row: its distance from `total` is
+# the flash the multiply decomposition takes, the figure
+# docs/performance.md states. The default build's modules, KEX=pq,
+# compile once more for the `total (KEX=pq)` row.
 # Writes bench/results-device.csv. Fails without the pinned clang.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -60,7 +61,8 @@ HOST_TRIPLE=$("$CLANG" -dumpmachine)
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-mkdir "$TMP/shim" "$TMP/dev" "$TMP/host" "$TMP/dev-native" "$TMP/host-native"
+mkdir "$TMP/shim" "$TMP/dev" "$TMP/host" "$TMP/dev-native" "$TMP/host-native" \
+    "$TMP/dev-pq" "$TMP/host-pq"
 
 cat > "$TMP/shim/string.h" <<'EOF'
 #pragma once
@@ -72,20 +74,26 @@ int memcmp(const void *, const void *, size_t);
 size_t strlen(const char *);
 EOF
 
-# The sources the Makefile links into the default (TRUST=raw-rsa) bin/chapulin.o;
-# p256 is measured too so the TRUST=raw-ecdsa column stays known, but the totals
-# below count the default build only.
+# The sources the Makefile links into the TRUST=raw-rsa KEX=x25519
+# bin/chapulin.o; p256 is measured too so the TRUST=raw-ecdsa column stays
+# known, but the totals below count that build only.
 # The module list comes from the Makefile, so it cannot drift from what
-# the build packages. LIB_SRCS for the default profile (TRUST=raw-rsa,
-# TRUST=pinned, KEX=x25519); RAND=extern keeps the generator out, since
-# the caller supplies entropy.
-SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern \
-      | tr ' ' '\n' | sed 's/\.c$//' | tr '\n' ' ')
+# the build packages. LIB_SRCS for TRUST=raw-rsa KEX=x25519, which names
+# KEX because the default is KEX=pq (docs/decisions.md 291); RAND=extern
+# keeps the generator out, since the caller supplies entropy.
+SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern KEX=x25519 \
+      | tr ' ' '\n' | sed 's|^src/||; s/\.c$//' | tr '\n' ' ')
 EXTRA_SRCS="p256"
+# The sources of the default build, KEX=pq, which add the hybrid's
+# modules. They compile once more with -DCH_KEX_PQ, because that define
+# changes the hello and the session in the modules both builds share, for
+# the `total (KEX=pq)` row alone.
+PQ_SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern KEX=pq \
+      | tr ' ' '\n' | sed 's|^src/||; s/\.c$//' | tr '\n' ' ')
 
 # An empty list would size nothing and still print a totals row, which
 # reads as a real measurement. Fail instead.
-[ -n "$SRCS" ] || {
+[ -n "$SRCS" ] && [ -n "$PQ_SRCS" ] || {
     echo "device model: make print-lib-srcs returned no sources" >&2
     exit 1
 }
@@ -100,8 +108,11 @@ EXTRA_SRCS="p256"
 # (clang has since 10, gcc since 8); a compiler that did not would
 # reject it as unknown and stop the first compile.
 PREFIX_MAP="-fmacro-prefix-map=$ROOT/="
-DEV="$CLANG $TRIPLE -Os -ffreestanding -nostdlibinc -fstack-usage $PREFIX_MAP -DCH_RAND_EXTERN -I$ROOT -I$TMP/shim -c"
-HOSTCC="$CLANG -Os -fstack-usage $PREFIX_MAP -DCH_RAND_EXTERN -I$ROOT -c"
+# The include paths are the library's own (docs/decisions.md 185), and
+# each module is named by its file under src/ without the directory.
+INCLUDES="-I$ROOT/src -I$ROOT/include/chapulin -I$ROOT/include"
+DEV="$CLANG $TRIPLE -Os -ffreestanding -nostdlibinc -fstack-usage $PREFIX_MAP -DCH_RAND_EXTERN $INCLUDES -I$TMP/shim -c"
+HOSTCC="$CLANG -Os -fstack-usage $PREFIX_MAP -DCH_RAND_EXTERN $INCLUDES -c"
 
 sections() { # $1 = section pattern  $2 = object: summed bytes
     "$SIZE" -A "$2" | awk -v pat="$1" '$1 ~ pat { sum += $2 } END { print sum + 0 }'
@@ -139,18 +150,25 @@ check_su() { # $1 = object  $2 = its text section pattern
 }
 
 for src in $SRCS $EXTRA_SRCS; do
-    (cd "$TMP/dev" && $DEV "$ROOT/$src.c" -o "$src.o")
-    (cd "$TMP/host" && $HOSTCC "$ROOT/$src.c" -o "$src.o")
+    (cd "$TMP/dev" && $DEV "$ROOT/src/$src.c" -o "$src.o")
+    (cd "$TMP/host" && $HOSTCC "$ROOT/src/$src.c" -o "$src.o")
     check_su "$TMP/dev/$src.o" '^\.text'
     check_su "$TMP/host/$src.o" '^__text'
 done
-# The default build's modules once more over the native multiply, for
+# The KEX=x25519 build's modules once more over the native multiply, for
 # the `total (CH_NATIVE_WIDEMUL)` row alone.
 for src in $SRCS; do
-    (cd "$TMP/dev-native" && $DEV -DCH_NATIVE_WIDEMUL "$ROOT/$src.c" -o "$src.o")
-    (cd "$TMP/host-native" && $HOSTCC -DCH_NATIVE_WIDEMUL "$ROOT/$src.c" -o "$src.o")
+    (cd "$TMP/dev-native" && $DEV -DCH_NATIVE_WIDEMUL "$ROOT/src/$src.c" -o "$src.o")
+    (cd "$TMP/host-native" && $HOSTCC -DCH_NATIVE_WIDEMUL "$ROOT/src/$src.c" -o "$src.o")
     check_su "$TMP/dev-native/$src.o" '^\.text'
     check_su "$TMP/host-native/$src.o" '^__text'
+done
+# The default build's modules, for the `total (KEX=pq)` row alone.
+for src in $PQ_SRCS; do
+    (cd "$TMP/dev-pq" && $DEV -DCH_KEX_PQ "$ROOT/src/$src.c" -o "$src.o")
+    (cd "$TMP/host-pq" && $HOSTCC -DCH_KEX_PQ "$ROOT/src/$src.c" -o "$src.o")
+    check_su "$TMP/dev-pq/$src.o" '^\.text'
+    check_su "$TMP/host-pq/$src.o" '^__text'
 done
 
 # The rows collect under $TMP and move over the committed file only
@@ -195,7 +213,7 @@ emit_row() {
     echo "$2,$TEXT,$RO,$((TEXT + RO)),$FRAME,$FN,$HOSTF,$HFRAME" >> "$OUT"
 }
 
-# Sums the modules $4 names, the default build's when it names none,
+# Sums the modules $4 names, the KEX=x25519 build's when it names none,
 # from the objects under $TMP/$1 (device) and $TMP/$2 (host) and appends
 # them as the row labelled $3.
 emit_total() {
@@ -225,6 +243,9 @@ emit_total dev host total
 # renders the flash the decomposition takes as the difference between
 # the two total rows' mips_flash_B.
 emit_total dev-native host-native "total (CH_NATIVE_WIDEMUL)"
+# The default build, KEX=pq: its own module list, compiled with
+# -DCH_KEX_PQ. The README's At a glance row states this flash figure.
+emit_total dev-pq host-pq "total (KEX=pq)" "$PQ_SRCS"
 
 # Out-of-build modules, sized but outside the totals: what a TRUST=raw-ecdsa
 # build swaps in for rsa + rsa_mont.

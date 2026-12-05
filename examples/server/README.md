@@ -29,7 +29,7 @@ one of everything:
 | --- | --- |
 | `supported_versions` | TLS 1.3 (0x0304) |
 | `cipher_suites` | TLS_CHACHA20_POLY1305_SHA256 (0x1303) |
-| `supported_groups` | x25519 (0x001d), or X25519MLKEM768 (0x11ec) in a `KEX=pq` build |
+| `supported_groups` | X25519MLKEM768 (0x11ec), or x25519 (0x001d) in a `KEX=x25519` build |
 | `key_share` | one share of that group |
 | `psk_key_exchange_modes` | psk_dhe_ke |
 | `signature_algorithms` | rsa_pss_rsae_sha256 (0x0804), or ecdsa_secp256r1_sha256 (0x0403) in a `TRUST=raw-ecdsa` or `TRUST=ca-ecdsa` build. Pinned-key and CA modes only |
@@ -124,7 +124,7 @@ involved.
 ```sh
 PSK=0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20
 openssl s_server -accept 4433 \
-  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups x25519 \
+  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519MLKEM768 \
   -psk "$PSK" -psk_identity device-42 -nocert \
   -max_send_frag 1024 -rev -quiet
 ```
@@ -139,12 +139,11 @@ openssl s_server -accept 4433 \
   nothing to check it against.
 - `-rev` reverses each line back, which is what the e2e suite tests
   with. A real server runs its own application instead.
-- `-groups x25519` and `-max_send_frag` do not appear in
+- `-groups X25519MLKEM768` and `-max_send_frag` do not appear in
   `test/e2e.sh`. They restrict the server to the profile and cap the
-  record size. Add them. A `KEX=pq` client needs
-  `-groups X25519MLKEM768` instead, which OpenSSL 3.5 and later
-  support; the same substitution applies to every `s_server` command
-  below.
+  record size. Add them. OpenSSL 3.5 and later support the hybrid. A
+  `KEX=x25519` client needs `-groups x25519` instead, and the same
+  substitution applies to every `s_server` command below.
 
 In your own OpenSSL program, a TLS 1.3 external PSK goes through
 `SSL_CTX_set_psk_find_session_callback`. The older
@@ -226,7 +225,7 @@ signature this build cannot verify.
 
 ```sh
 openssl s_server -accept 4433 \
-  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups x25519 \
+  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519MLKEM768 \
   -cert server.crt -key server.key \
   -max_send_frag 1024 -rev -quiet
 ```
@@ -245,7 +244,7 @@ if err != nil {
 ln, err := tls.Listen("tcp", "127.0.0.1:4433", &tls.Config{
     Certificates:     []tls.Certificate{cert},
     MinVersion:       tls.VersionTLS13,
-    CurvePreferences: []tls.CurveID{tls.X25519},
+    CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
     ClientAuth:       tls.NoClientCert,
 })
 ```
@@ -259,10 +258,10 @@ client and a `TRUST=raw-ecdsa` client.
   configurable. None is needed: the client offers one suite, so Go
   selects it.
 - `CurvePreferences` defaults to a list that starts with post-quantum
-  hybrids. A default client lists only x25519 in `supported_groups`, so
-  Go selects x25519 either way. Setting the field states the choice. A
-  `KEX=pq` client lists only X25519MLKEM768, so serving that build
-  means `tls.X25519MLKEM768` here.
+  hybrids. A default client lists only X25519MLKEM768 in
+  `supported_groups`, so Go selects it either way. Setting the field
+  states the choice. A `KEX=x25519` client lists only x25519, so serving
+  that build means `tls.X25519` here.
 - `MinVersion` is not optional. Go's default minimum is TLS 1.2, which
   this client never speaks but other traffic to the same port might.
 
@@ -335,7 +334,7 @@ send one certificate.
 
 ```sh
 openssl s_server -accept 4433 \
-  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups x25519 \
+  -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519MLKEM768 \
   -cert leaf.pem -key leaf.key -cert_chain int.pem \
   -max_send_frag 1024 -rev -quiet
 ```

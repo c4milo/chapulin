@@ -4,9 +4,9 @@
  *
  * PSK mode is the smallest way to use chapulin. The device and the
  * server already share secret bytes and a name for them, so this client
- * parses no certificate and checks no signature. The x25519 exchange
- * still runs (psk_dhe_ke), so someone who steals the PSK tomorrow
- * cannot decrypt the traffic they recorded today.
+ * parses no certificate and checks no signature. The key exchange still
+ * runs (psk_dhe_ke), X25519MLKEM768 in the default build, so someone who
+ * steals the PSK tomorrow cannot decrypt the traffic they recorded today.
  *
  * This file is built, not run: the test suite covers live handshakes.
  * To try it by hand, start a server on port 4433 and run it:
@@ -60,10 +60,12 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 }
 
 // SWAP: this host asks the operating system. chapulin draws randomness at
-// exactly two points, both inside the handshake: the ephemeral x25519
-// private key and the ClientHello random. The ephemeral key is what keeps
-// today's traffic safe from tomorrow's stolen PSK, so predictable bytes
-// here give a passive attacker every session it recorded.
+// exactly three points, all inside the handshake: the ephemeral x25519
+// private key, the 64-byte seed of the ML-KEM key pair and the
+// ClientHello random. A KEX=x25519 build draws the first and the last
+// alone. The ephemeral keys are what keep today's traffic safe from
+// tomorrow's stolen PSK, so predictable bytes here give a passive
+// attacker every session it recorded.
 //
 // A part with a hardware RNG wires this call to it. A part without one
 // links drbg.c, calls ch_drbg_seed once at boot, and builds that seed
@@ -168,11 +170,12 @@ static const char g_request[] = "hola sapo\n";
 //   - chapulin advertises this size, less record overhead, as our
 //     record_size_limit (RFC 8449). A peer record whose plaintext would
 //     not fit is then a protocol error, not a resize.
-//   - CH_MIN_RXBUF is the floor ch_connect accepts. It is 512 bytes,
-//     which holds this profile's handshake flights, and a CA-mode
-//     build raises it to hold a certificate chain. Sizing from the
-//     constant keeps this array correct in either build; PSK mode
-//     itself receives no certificate.
+//   - CH_MIN_RXBUF is the floor ch_connect accepts. It holds this
+//     profile's handshake flights: 1,189 bytes in the default build,
+//     whose ServerHello carries the hybrid's key share, and 512 under
+//     KEX=x25519. A CA-mode build raises it to hold a certificate
+//     chain. Sizing from the constant keeps this array correct in
+//     either build; PSK mode itself receives no certificate.
 //   - chapulin reassembles a NewSessionTicket in this buffer, so a
 //     ticket larger than the buffer fails the session. chapulin drops
 //     identities above CH_TICKET_ID_MAX (320 bytes) instead of storing
@@ -189,10 +192,10 @@ static uint8_t g_rxbuf[CH_MIN_RXBUF + 512];
 // its age.
 //
 // A resumed handshake here costs what a provisioned one costs, because
-// both run x25519. It does rotate the key: each reconnect uses a key
-// derived from the last session, so the provisioned PSK protects fewer
-// connections. A pinned-key or CA-mode build saves more, since a
-// resumed handshake verifies no signature.
+// both run the same key exchange. It does rotate the key: each reconnect
+// uses a key derived from the last session, so the provisioned PSK
+// protects fewer connections. A pinned-key or CA-mode build saves more,
+// since a resumed handshake verifies no signature.
 //
 // Storing tickets is optional. Leave cfg.on_ticket NULL and every
 // reconnect uses the provisioned PSK.

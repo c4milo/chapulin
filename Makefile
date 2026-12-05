@@ -22,13 +22,8 @@ STACK_BUDGET := 2560
 ifeq ($(TRUST),webpki)
 STACK_BUDGET := 4096
 endif
-# A KEX=pq raw or ca client builds its hello around ML-KEM's 2,400-byte
-# decapsulation key, which hsf_build_client_hello holds while it writes
-# the encapsulation key into the share: measured 2,640 bytes (clang 23
-# -O2, arm64). 3 kB covers it and still catches a new buffer.
-ifeq ($(KEX),pq)
-STACK_BUDGET := 3072
-endif
+# A KEX=pq raw or ca client takes a ceiling of its own, which the KEX
+# block below sets, because KEX takes its default there.
 # A PROFILE=cnsa2 client builds its hello around ML-KEM-1024's 3,168-byte
 # decapsulation key, and decapsulates beside the same key: measured 3,520
 # bytes in hsf_build_client_hello and 3,264 in hsf_derive_handshake_secrets
@@ -1449,10 +1444,13 @@ LIB_DEF := $(strip $(PIN_DEF) $(TRUST_DEF) $(TRANSPORT_DEF) $(AES_DEF) $(SUITE_D
 LIB_KEPT := $(filter-out $(PIN_FILTER) $(TRUST_FILTER) $(TRANSPORT_FILTER) $(ROLE_FILTER),$(SRCS))
 LIB_SRCS := $(LIB_KEPT) $(TRUST_ADD) $(TRANSPORT_ADD) $(filter-out $(LIB_KEPT) $(TRUST_ADD),$(ROLE_ADD)) \
             $(filter-out $(TRUST_ADD) $(TRANSPORT_ADD) $(ROLE_ADD),$(SUITE_ADD)) $(AES_ADD)
-# Key exchange: KEX=x25519 (default) or KEX=pq (-DCH_KEX_PQ), the
-# X25519MLKEM768 hybrid. KEX chooses the one group of a raw or ca device
+# Key exchange: KEX=pq (default, -DCH_KEX_PQ), the X25519MLKEM768
+# hybrid, or KEX=x25519. KEX chooses the one group of a raw or ca device
 # client and nothing else. The ML-KEM and SHA-3 modules join the packaged
-# object under KEX=pq and in every TRUST=webpki object.
+# object under KEX=pq and in every TRUST=webpki object. The default is
+# the hybrid because a recorded x25519 session stays open to a later
+# quantum computer, and a device that cannot spare the hybrid's RAM asks
+# for KEX=x25519 by name (docs/decisions.md 291).
 #
 # Every other build's key exchange is fixed, so a KEX value on its build
 # line asks for something it will not get, and it is refused, as
@@ -1467,9 +1465,9 @@ LIB_SRCS := $(LIB_KEPT) $(TRUST_ADD) $(TRANSPORT_ADD) $(filter-out $(LIB_KEPT) $
 # $(origin KEX), which tells the default below from a value the command
 # line or the environment set, because the default is the one KEX those
 # builds can build under.
-KEX ?= x25519
+KEX ?= pq
 ifeq ($(filter x25519 pq,$(KEX)),)
-$(error KEX=$(KEX) is not a key exchange; use KEX=x25519 or KEX=pq)
+$(error KEX=$(KEX) is not a key exchange; use KEX=pq or KEX=x25519)
 endif
 KEX_HYBRID_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c
 ifeq ($(PROFILE),cnsa2)
@@ -1489,10 +1487,17 @@ endif
 # and a server role because it holds both.
 KEX_VARIANT := both
 endif
-ifeq ($(KEX),pq)
+# KEX_VARIANT, not KEX, because KEX takes its default in every build and
+# chooses the group of a raw or ca client alone.
+ifeq ($(KEX_VARIANT),pq)
 LIB_DEF += -DCH_KEX_PQ
+# A KEX=pq raw or ca client builds its hello around ML-KEM's 2,400-byte
+# decapsulation key, which hsf_build_client_hello holds while it writes
+# the encapsulation key into the share: measured 2,640 bytes (clang 23
+# -O2, arm64). 3 kB covers it and still catches a new buffer.
+STACK_BUDGET := 3072
 endif
-ifneq ($(filter pq-% %-webpki,$(KEX)-$(TRUST))$(filter server both,$(ROLE)),)
+ifneq ($(filter pq-% %-webpki,$(KEX_VARIANT)-$(TRUST))$(filter server both,$(ROLE)),)
 # The profile's line above added them already.
 ifneq ($(PROFILE),cnsa2)
 LIB_SRCS += $(KEX_HYBRID_SRCS)
@@ -1811,7 +1816,7 @@ SVE2_UNIT_CPU := $(if $(X86_KERNEL_PROBE),,0x1005)
 # The exporter of RFC 9846 section 7.5, off by default. EXPORTER=on adds
 # ch_export to the public API and 32 bytes to ch_tls, so a device build
 # that exports nothing pays neither: docs/performance.md's SRAM numbers
-# are the default build's and this axis leaves them alone.
+# leave the exporter off, and this axis leaves them alone.
 #
 # It raises HKDF_LABEL_MAX with it, because the exporter's label is the
 # caller's and RFC 9266's is 24 bytes against the 12 TLS 1.3 itself
@@ -2492,7 +2497,9 @@ print-aes-runtime-qemu-srcs:
 # ML-KEM sources whatever KEX says and never defines CH_KEX_PQ, and the
 # last KEX rows require the Makefile to refuse either KEX value for a
 # build whose key exchange KEX does not choose: a webpki client, ROLE=both
-# and ROLE=server (docs/decisions.md 53).
+# and ROLE=server (docs/decisions.md 53). The first TRUST=raw-rsa row
+# names no KEX, so it holds the default, KEX=pq: the ML-KEM sources and
+# CH_KEX_PQ (docs/decisions.md 291).
 # The recursions pass --no-print-directory: GNU make 4 turns on -w for
 # a sub-make, and `make ci` runs this lint from one, so its captured
 # output would otherwise start with an "Entering directory" line and
@@ -2720,7 +2727,7 @@ lint-trust-separation-run:
 	[ -n "$$webpki_files" ] || { echo "lint-trust-separation: git tracks no webpki*.c file in src/, so the webpki rows would check nothing"; rc=1; }; \
 	webpki_only="src/sha512.c src/sha512_compress_blocks.c src/p384.c src/p384_field.c src/p384_wide_field.c src/p384_wide_point.c src/p384_wide_verify.c src/rsa_pkcs1.c src/handshake_groups.c src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c $$webpki_files"; \
 	pem_readers="$(PEM_READER_SRCS)"; pem_files="$(PEM_FILES_SRCS)"; \
-	check "TRUST=raw-rsa" "src/rsa.c src/rsa_mont.c" "src/p256.c src/x509.c src/x509_ca.c $(MLDSA_SRCS) $$pem_readers $$pem_files $$webpki_only" "" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_PIN_MLDSA"; \
+	check "TRUST=raw-rsa" "src/rsa.c src/rsa_mont.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "src/p256.c src/x509.c src/x509_ca.c $(MLDSA_SRCS) $$pem_readers $$pem_files $$webpki_only" "-DCH_KEX_PQ" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_PIN_MLDSA"; \
 	check "TRUST=raw-ecdsa" "src/p256.c" "src/rsa.c src/rsa_mont.c src/x509.c src/x509_ca.c $$pem_readers $$pem_files $$webpki_only" "-DCH_PIN_ECDSA" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI"; \
 	check "TRUST=ca-rsa" "src/x509.c src/x509_ca.c src/rsa.c src/rsa_mont.c $$pem_readers" "src/p256.c $$pem_files $$webpki_only" "-DCH_TRUST_CA" "-DCH_TRUST_WEBPKI -DCH_PIN_ECDSA"; \
 	check "TRUST=ca-ecdsa" "src/x509.c src/x509_ca.c src/p256.c $$pem_readers" "src/rsa.c src/rsa_mont.c $$pem_files $$webpki_only" "-DCH_TRUST_CA -DCH_PIN_ECDSA" "-DCH_TRUST_WEBPKI"; \
@@ -6101,7 +6108,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
 CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx check-lib-extern check-examples check-lib-ca-rsa check-lib-ca-ecdsa \
               check-lib-webpki check-lib-webpki-tcp-nonblocking check-lib-tx-record \
               check-lib-quic check-lib-quic-webpki-both check-lib-server check-lib-server-tcp-nonblocking \
-              check-lib-raw-ecdsa-pq check-lib-cnsa2 check-lib-cnsa2-ca check-lib-cnsa2-tcp-nonblocking \
+              check-lib-raw-ecdsa-x25519 check-lib-cnsa2 check-lib-cnsa2-ca check-lib-cnsa2-tcp-nonblocking \
               check-lib-cnsa2-quic check-lib-cnsa2-mldsa check-lib-cnsa2-ca-mldsa \
               check-lib-cnsa2-ca-mldsa-quic check-cnsa2-server check-srv-mldsa check-lib-cnsa2-server \
               check-lib-cnsa2-server-tcp-nonblocking \
@@ -6411,12 +6418,13 @@ check-lib-server:
 check-lib-server-tcp-nonblocking:
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern ROLE=server TRUST=none TRANSPORT=tcp-nonblocking \
 	  > bin/check/$@.log 2>&1; $(CHECK_REPORT)
-# The hybrid device client, with the P-256 pin: the one build that links
-# ML-KEM into a raw-mode object and the one that packages
-# TRUST=raw-ecdsa. KEX=pq sets its CH_TX_STAGE and CH_MIN_RXBUF, and
+# The classic device client, with the P-256 pin: the one build that
+# packages KEX=x25519, because every other raw or ca build takes the
+# default, KEX=pq (docs/decisions.md 291), and the one that packages
+# TRUST=raw-ecdsa. KEX sets its CH_TX_STAGE and CH_MIN_RXBUF, and
 # lib-check reads both from its build record.
-check-lib-raw-ecdsa-pq:
-	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRUST=raw-ecdsa KEX=pq > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+check-lib-raw-ecdsa-x25519:
+	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRUST=raw-ecdsa KEX=x25519 > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 # PROFILE=cnsa2 on each transport and on a CA trust mode, each on
 # AES=extern with the statement ct.h asks for (docs/decisions.md 151).
 CNSA2_LIB := RAND=extern PROFILE=cnsa2 AES=extern CFLAGS='$(CFLAGS) -DCH_AES_EXTERN_CONSTANT_TIME'
@@ -9939,10 +9947,12 @@ bin/example_pinned: $(EXAMPLE_PINNED)
 	@cp $(EXAMPLE_PINNED) $@
 
 # The CA example needs the CA-trust library, so it links its own copy of
-# the sources rather than the packaged raw-pin object.
-bin/example_ca: examples/ca_client.c $(SRCS) $(HDRS)
+# the sources rather than the packaged raw-pin object. It takes the
+# default key exchange, the hybrid, as `make lib TRUST=ca-rsa` does
+# (docs/decisions.md 291).
+bin/example_ca: examples/ca_client.c $(SRCS) $(KEX_HYBRID_SRCS) $(HDRS)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ examples/ca_client.c $(SRCS)
+	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ examples/ca_client.c $(SRCS) $(KEX_HYBRID_SRCS)
 
 # The web PKI example needs the TRUST=webpki library, so it links its own
 # copy of the sources that object packages, under that object's defines:

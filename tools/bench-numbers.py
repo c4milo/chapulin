@@ -47,11 +47,15 @@ OPS = {
     "x25519_scalarmult": "x25519 scalar multiply",
     "rsa_pss_verify_3072": "RSA-3072 PSS verify (default)",
     "p256_ecdsa_verify": "P-256 verify (`TRUST=raw-ecdsa`)",
-    "handshake_crypto": "full pinned handshake crypto (default)",
+    "handshake_crypto": "full pinned handshake crypto (`KEX=x25519`)",
     "mlkem_keygen": "ML-KEM-768 keygen (`KEX=pq`)",
     "mlkem_decaps": "ML-KEM-768 decapsulate (`KEX=pq`)",
     "handshake_crypto_pq": "full hybrid handshake crypto (`KEX=pq`)",
 }
+
+# The device model's row for the default build, KEX=pq, whose modules
+# compile with -DCH_KEX_PQ (bench/device-ram.sh, docs/decisions.md 291).
+PQ_TOTAL = "total (KEX=pq)"
 
 # The three instruction CSVs in the speed table's column order. Each carries
 # an insns column over the multiply decomposition firmware ships and a
@@ -78,21 +82,21 @@ RESTATED = re.compile(r"the pinned handshake's crypto costs (\d+%) more on mips3
 # "5504 / 3696", lists both. A label that opens with ** is a bold row, and
 # the table bolds its cells too.
 MEMORY = [
-    ("`ch_tls` session struct (includes 622 B TX staging)",
+    ("`ch_tls` under `KEX=x25519` (includes 622 B TX staging)",
      [["session_struct_arm64"], ["session_struct_rv32"]]),
     ("receive buffer you provide (2048 shown; floor `CH_MIN_RXBUF`)",
      [["receive_buffer"], ["receive_buffer"]]),
-    ("**total static working set**",
+    ("**total static working set, `KEX=x25519`**",
      [["static_working_set_arm64"], ["static_working_set_rv32"]]),
-    ("`ch_tls` under `KEX=pq` (includes 1806 B TX staging)",
+    ("`ch_tls` under `KEX=pq`, the default (includes 1806 B TX staging)",
      [["session_struct_pq_arm64"], ["session_struct_pq_rv32"]]),
-    ("**total static working set, `KEX=pq`** (2048 buffer)",
+    ("**total static working set, `KEX=pq`, the default** (2048 buffer)",
      [["static_working_set_pq_arm64"], ["static_working_set_pq_rv32"]]),
     ("`ch_tls` under `TRUST=webpki` (includes 2401 B TX staging)",
      [["session_struct_webpki_arm64"], ["session_struct_webpki_rv32"]]),
     ("**total static working set, `TRUST=webpki`** (12338 buffer, its floor)",
      [["static_working_set_webpki_arm64"], ["static_working_set_webpki_rv32"]]),
-    ("peak stack, `ch_connect` (RSA-3072 verify)", [["stack_connect_rsa"]]),
+    ("peak stack, `ch_connect` (`KEX=x25519`, RSA-3072 verify)", [["stack_connect_rsa"]]),
     ("peak stack, `ch_connect` (`TRUST=raw-ecdsa`)", [["stack_connect_ecdsa"]]),
     ("peak stack, `ch_connect` (PSK)", [["stack_connect_psk"]]),
     ("peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`)",
@@ -389,7 +393,7 @@ def check_memory_prose(readme, sram):
     """The two Memory sentences that state what rv32 saves."""
     rc = 0
     # "needs N bytes less than the host figure in either device build":
-    # one N for the default and KEX=pq builds, so their differences must
+    # one N for the KEX=x25519 and KEX=pq builds, so their differences must
     # agree before the prose can. TRUST=webpki carries four more
     # pointer-sized fields and gets its own sentence and its own N.
     less = sram["session_struct_arm64"] - sram["session_struct_rv32"]
@@ -400,7 +404,7 @@ def check_memory_prose(readme, sram):
     m_webpki = re.search(r"so that build needs ([0-9]+)\s+bytes less than the host figure\s+on\s+rv32",
                          readme)
     if less != less_pq:
-        print("lint-bench-numbers: rv32 saves %d bytes in the default build but %d under "
+        print("lint-bench-numbers: rv32 saves %d bytes under KEX=x25519 but %d under "
               "KEX=pq; docs/performance.md states one figure for both" % (less, less_pq))
         rc = 1
     elif not m or not m_webpki:
@@ -444,20 +448,23 @@ def check_stack_prose(readme, sram):
 
 
 def check_flash(readme):
-    """The totals row of the device model, as kB in the prose."""
+    """The two totals rows of the device model, as kB in the prose: the
+    default build, KEX=pq, and the KEX=x25519 build."""
     rc = 0
     flash = read_csv("bench/results-device.csv", "mips_flash_B")
-    if "total" not in flash:
-        print("lint-bench-numbers: bench/results-device.csv has no total row")
+    if "total" not in flash or PQ_TOTAL not in flash:
+        print("lint-bench-numbers: bench/results-device.csv lacks the total or the %r row"
+              % PQ_TOTAL)
         return 1
-    want_kb = "%.1f kB" % (flash["total"] / 1024)
-    m = re.search(r"Flash is ([0-9.]+ kB) for the default build", readme)
+    want = ("%.1f kB" % (flash[PQ_TOTAL] / 1024), "%.1f kB" % (flash["total"] / 1024))
+    m = re.search(r"Flash is ([0-9.]+ kB) for the default build, `KEX=pq`, and ([0-9.]+ kB) "
+                  r"under\s+`KEX=x25519`", readme)
     if not m:
-        print("lint-bench-numbers: docs/performance.md does not state the default flash figure")
+        print("lint-bench-numbers: docs/performance.md does not state the two flash figures")
         rc = 1
-    elif m.group(1) != want_kb:
-        print("lint-bench-numbers: docs/performance.md says flash is %s, the device model says %s"
-              % (m.group(1), want_kb))
+    elif m.groups() != want:
+        print("lint-bench-numbers: docs/performance.md says flash is %s and %s, the device model "
+              "says %s and %s" % (m.groups() + want))
         rc = 1
     return rc
 
@@ -535,24 +542,30 @@ def check_decision_x25519():
 
 
 def check_glance(readme):
-    """The README's At a glance row for the default build: its 32-bit static
-    working set, its peak stack and its flash, the same figures
-    docs/performance.md states in full."""
+    """The README's two At a glance memory rows, for the default build,
+    KEX=pq, and for the KEX=x25519 build: each one's 32-bit static working
+    set, its peak stack and its flash, the same figures docs/performance.md
+    states in full (docs/decisions.md 291)."""
     sram = read_csv("bench/results-sram.csv", "bytes")
     flash = read_csv("bench/results-device.csv", "mips_flash_B")
-    want = (str(sram["static_working_set_rv32"]), str(sram["stack_connect_rsa"]),
-            "%.1f kB" % (flash["total"] / 1024))
-    m = re.search(r"\| Memory, default build \| (\d+) B static working set on a 32-bit "
-                  r"device, receive buffer included; (\d+) B peak stack, measured on arm64; "
-                  r"([0-9.]+ kB) of flash \|", readme)
-    if not m:
-        print("lint-bench-numbers: README has no At a glance memory row")
-        return 1
-    if m.groups() != want:
-        print("lint-bench-numbers: README's At a glance row says %s B, %s B and %s; "
-              "bench/ renders as %s B, %s B and %s" % (m.groups() + want))
-        return 1
-    return 0
+    rows = [
+        ("default build", ("static_working_set_pq_rv32", "stack_connect_pq", PQ_TOTAL)),
+        ("`KEX=x25519` build", ("static_working_set_rv32", "stack_connect_rsa", "total")),
+    ]
+    rc = 0
+    for label, (static, stack, total) in rows:
+        want = (str(sram[static]), str(sram[stack]), "%.1f kB" % (flash[total] / 1024))
+        m = re.search(r"\| Memory, %s \| (\d+) B static working set on a 32-bit "
+                      r"device, receive buffer included; (\d+) B peak stack, measured on arm64; "
+                      r"([0-9.]+ kB) of flash \|" % re.escape(label), readme)
+        if not m:
+            print("lint-bench-numbers: README has no At a glance memory row for the %s" % label)
+            rc = 1
+        elif m.groups() != want:
+            print("lint-bench-numbers: README's At a glance row for the %s says %s B, %s B and %s; "
+                  "bench/ renders as %s B, %s B and %s" % ((label,) + m.groups() + want))
+            rc = 1
+    return rc
 
 
 def main():
@@ -576,7 +589,7 @@ def main():
     if rc == 0:
         print("lint-bench-numbers: docs/performance.md's figures, its record tables, its charts "
               "and its server handshake tables, docs/performance-openssl.md's table beside "
-              "OpenSSL, the README's At a glance row and docs/decisions.md's x25519 cost match "
+              "OpenSSL, the README's At a glance rows and docs/decisions.md's x25519 cost match "
               "bench/")
     return rc
 

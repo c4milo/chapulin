@@ -208,22 +208,24 @@ peak() { # $1 = report name, $2 = entry point -> its peak stack in bytes
     awk -v entry="$2" '$1 == entry { print $2 }' "$TMP/$1.stack"
 }
 
-echo "-- default build (TRUST=raw-rsa); ch_connect peak = pinned RSA verify --"
-stack_report default
+# The classic reports name KEX=x25519, because KEX=pq is the default
+# (docs/decisions.md 291) and these rows measure the x25519 client.
+echo "-- KEX=x25519 build (TRUST=raw-rsa); ch_connect peak = pinned RSA verify --"
+stack_report default STACK_MAKE=KEX=x25519
 cat "$TMP/default.stack"
-echo "-- TRUST=raw-ecdsa build; ch_connect peak = the wipe below x25519 --"
-stack_report ecdsa STACK_MAKE=TRUST=raw-ecdsa
+echo "-- TRUST=raw-ecdsa KEX=x25519 build; ch_connect peak = the wipe below x25519 --"
+stack_report ecdsa "STACK_MAKE=TRUST=raw-ecdsa KEX=x25519"
 head -1 "$TMP/ecdsa.stack"
-echo "-- PSK-mode ch_connect (server_auth pruned: PSK never enters it) --"
-stack_report psk STACK_PRUNE=hsa_server_auth
+echo "-- PSK-mode ch_connect, KEX=x25519 (server_auth pruned: PSK never enters it) --"
+stack_report psk STACK_MAKE=KEX=x25519 STACK_PRUNE=hsa_server_auth
 head -1 "$TMP/psk.stack"
 # The two ca reports print whole, for ch_pubkey_from_pem, which only a ca
 # build exports.
-echo "-- TRUST=ca-rsa; ch_connect peak = chain verify + leaf frame --"
-stack_report ca_rsa STACK_MAKE=TRUST=ca-rsa
+echo "-- TRUST=ca-rsa KEX=x25519; ch_connect peak = chain verify + leaf frame --"
+stack_report ca_rsa "STACK_MAKE=TRUST=ca-rsa KEX=x25519"
 cat "$TMP/ca_rsa.stack"
-echo "-- TRUST=ca-ecdsa --"
-stack_report ca_ecdsa STACK_MAKE=TRUST=ca-ecdsa
+echo "-- TRUST=ca-ecdsa KEX=x25519 --"
+stack_report ca_ecdsa "STACK_MAKE=TRUST=ca-ecdsa KEX=x25519"
 cat "$TMP/ca_ecdsa.stack"
 # A TRUST=webpki client that presents a chain signs its CertificateVerify
 # (docs/decisions.md 257), and in a host object the RSA-PSS signer on
@@ -254,7 +256,7 @@ echo "-- the same without hca_write_certificate_verify; peak = chain walk into a
 stack_report webpki_device_without_mlkem_hca_write_certificate_verify "STACK_MAKE=TRUST=webpki HOST_TARGET=" \
     STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,hca_write_certificate_verify
 head -1 "$TMP/webpki_device_without_mlkem_hca_write_certificate_verify.stack"
-echo "-- KEX=pq; ch_connect peak includes ML-KEM's K-PKE frames --"
+echo "-- KEX=pq, the default; ch_connect peak includes ML-KEM's K-PKE frames --"
 stack_report pq STACK_MAKE=KEX=pq
 head -1 "$TMP/pq.stack"
 # A host server signs ML-DSA-87 beside its other two identities

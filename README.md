@@ -21,16 +21,17 @@ protects you from the bad guys.
 | Roles | Client, server (`ROLE=server`), or both in one object (`ROLE=both`) |
 | Transports | TCP through blocking callbacks; TCP where your code moves the records; QUIC's TLS layer, QUIC versions 1 and 2 ([RFC 9001](https://www.rfc-editor.org/rfc/rfc9001), [RFC 9369](https://www.rfc-editor.org/rfc/rfc9369)) |
 | Cipher suites | `TLS_CHACHA20_POLY1305_SHA256`; `TLS_AES_128_GCM_SHA256` and `TLS_AES_256_GCM_SHA384` with `SUITE=aesgcm` |
-| Key exchange | x25519, the X25519MLKEM768 post-quantum hybrid, secp256r1, and ML-KEM-1024. A device build offers one group: x25519, X25519MLKEM768 under `KEX=pq`, or ML-KEM-1024 under `PROFILE=cnsa2`. A web PKI client offers the first three. A server holds all four and picks ML-KEM-1024 first. A host server also holds secp521r1, and picks it last. |
+| Key exchange | x25519, the X25519MLKEM768 post-quantum hybrid, secp256r1, and ML-KEM-1024. A device build offers one group: X25519MLKEM768 by default, x25519 under `KEX=x25519`, or ML-KEM-1024 under `PROFILE=cnsa2`. A web PKI client offers the first three. A server holds all four and picks ML-KEM-1024 first. A host server also holds secp521r1, and picks it last. |
 | Server authentication | Pre-shared key; a pinned public key or a pinned CA, under RSA-PSS, ECDSA P-256, or ML-DSA-87 with `PROFILE=cnsa2`; or web PKI: a certificate chain, SPKI pins, or both |
 | PEM files | Decodes certificate chains, P-256, RSA and ML-DSA-87 keys, CA bundles and CA certificates from bytes your program reads |
 | OpenSSL programs | A layer outside the library gives a program OpenSSL 3's and 4's libssl calls on arm64 and x86-64 ([`docs/openssl.md`](docs/openssl.md)). The layer allocates, and the library does not. |
-| Memory, default build | 3120 B static working set on a 32-bit device, receive buffer included; 4960 B peak stack, measured on arm64; 31.4 kB of flash |
+| Memory, default build | 4304 B static working set on a 32-bit device, receive buffer included; 12688 B peak stack, measured on arm64; 47.3 kB of flash |
+| Memory, `KEX=x25519` build | 3120 B static working set on a 32-bit device, receive buffer included; 4960 B peak stack, measured on arm64; 34.3 kB of flash |
 | Dependencies | C11 and libc. No `malloc` anywhere. |
 | License | Apache-2.0 |
 
 [`docs/performance.md`](docs/performance.md) has the figures for every
-build, and `make lint-bench-numbers` checks the memory row against them.
+build, and `make lint-bench-numbers` checks the two memory rows against them.
 
 ## Who it is for
 
@@ -195,7 +196,7 @@ first value listed is the default.
 | `TRUST` | `raw-rsa`, `raw-ecdsa`, `ca-rsa`, `ca-ecdsa`, `raw-mldsa`, `ca-mldsa`, `webpki`, `none` | How a client checks the server; the two `mldsa` values build under `PROFILE=cnsa2` alone, and `none` is for a server role |
 | `ROLE` | `client`, `server`, `both` | Which side of the handshake the object runs |
 | `TRANSPORT` | `tcp-blocking`, `tcp-nonblocking`, `quic-nonblocking` | What TLS runs over, and whether chapulin or your code does the I/O |
-| `KEX` | `x25519`, `pq` | The key exchange of a raw or ca client |
+| `KEX` | `pq`, `x25519` | The key exchange of a raw or ca client: the X25519MLKEM768 hybrid, or x25519 for a device that cannot spare the hybrid's RAM |
 | `SUITE` | `chacha`, `aesgcm` | Adds the AES-GCM suites to a web PKI client or a server |
 | `PROFILE` | `general`, `cnsa2` | `cnsa2` makes a raw or ca client on CNSA 2.0's algorithms alone: ML-KEM-1024, `TLS_AES_256_GCM_SHA384`, and an external PSK or, under `TRUST=raw-mldsa` and `TRUST=ca-mldsa`, an ML-DSA-87 server key, on `AES=extern` ([`docs/building.md`](docs/building.md)) |
 | `AES` | `soft`, `extern` | A device object's AES, when its build uses AES: the table, for QUIC's public keys alone, or the `ch_aes_block` your image defines |
@@ -237,6 +238,74 @@ The raw and ca modes are for devices: they read no clock and no names.
 Web PKI is for hosts. [`docs/trust-modes.md`](docs/trust-modes.md) states
 each mode in full, with resumption, and the ca modes' revocation without
 a clock.
+
+## Post-quantum recommendations
+
+> [!IMPORTANT]
+> On 2 December 2026, NSA advised an immediate move to post-quantum
+> cryptography (PQC). Its
+> [press release](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
+> links to the advisory
+> [Immediate Actions to Push Toward Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF).
+> The advisory tells you to turn on PQC and to remove the defaults that
+> are not PQC.
+
+chapulin's default build runs the X25519MLKEM768 hybrid of
+[RFC 10024](https://www.rfc-editor.org/rfc/rfc10024), so a quantum
+computer cannot decrypt a recorded session. But the default build still
+pins an RSA key, and a quantum computer can forge an RSA signature.
+Choose one of these builds:
+
+| Your system | Build | What it runs |
+| --- | --- | --- |
+| A client in a national security system (NSS) | `PROFILE=cnsa2` with `TRUST=ca-mldsa` or `TRUST=raw-mldsa` | CNSA 2.0 alone: ML-KEM-1024, ML-DSA-87 and `TLS_AES_256_GCM_SHA384` |
+| A server in an NSS | `PROFILE=cnsa2 ROLE=server TRUST=none` | The same three algorithms, in a host object |
+| A device client outside an NSS | The default build. Do not set `KEX=x25519`. | The X25519MLKEM768 hybrid. The server signature stays RSA or ECDSA. |
+| A host client outside an NSS | `TRUST=webpki`, with `ch_cfg.require_pq` set | The hybrid alone, with no x25519 and no secp256r1. The chain signatures stay RSA and ECDSA. |
+| A server outside an NSS | `ROLE=server` or `ROLE=both` | ML-KEM-1024 first, then the hybrid. In a host object, set `ch_srv_cfg.mldsa87` to sign with ML-DSA-87 for a client that offers it. |
+
+Then follow these rules:
+
+- **Do not authenticate by an external PSK alone under
+  `PROFILE=cnsa2`.** The advisory cites
+  [draft-becker-cnsa2-tls-profile](https://datatracker.ietf.org/doc/draft-becker-cnsa2-tls-profile/),
+  the CNSA 2.0 profile for TLS 1.3. Section 9 of its version 06 adds an
+  external PSK to a certificate, and never puts it in place of one. So
+  set the ML-DSA-87 pin in `ch_cfg.server_pubkey`, and set `ch_cfg.psk`
+  to `NULL`. A `PROFILE=cnsa2` object under an RSA or ECDSA trust value
+  takes a PSK alone, so it does not meet the draft. The draft allows
+  resumption under psk_dhe_ke with ML-KEM-1024, so you can keep tickets.
+- **Give a new device enough RAM for CNSA 2.0.** The advisory asks for
+  the memory and the capacity for later algorithm updates. chapulin
+  fixes its algorithms when you build it, so a new algorithm needs a new
+  build and a firmware update. On arm64, the two ML-DSA-87 builds need
+  more than twice the static working set of the default build, and a
+  larger peak stack. Compare the rows in
+  [`docs/performance.md`](docs/performance.md) before you choose the RAM
+  of a device.
+- **Supply an AES-256 peripheral for a CNSA 2.0 device.**
+  `PROFILE=cnsa2` takes `AES=extern`, so your image defines
+  `ch_aes_block`. Define `CH_AES_EXTERN_CONSTANT_TIME` only when the
+  vendor states that the peripheral runs in constant time.
+  [`docs/building.md`](docs/building.md) gives the build commands.
+- **Use CNSA 2.0, because chapulin has no CNSA 1.0 build.** The advisory
+  names CNSA 1.0 as an interim choice for a system that cannot move to
+  CNSA 2.0. A CNSA 1.0 key exchange uses P-384 or a modulus of 3072 bits
+  or more, and chapulin has neither. Its ECDSA trust values use P-256,
+  which CNSA 1.0 does not list. If you pin an RSA key, pin a 3072-bit
+  key: the RSA trust values also take RSA-2048, which CNSA 1.0 does not
+  allow.
+- **Record the algorithms of each session.** The advisory asks for a
+  list of the algorithms that each system runs. `ch_build` records the
+  build axes of your object. `ch_group` and `ch_suite` report the group
+  and the cipher suite of a session.
+- **Verify firmware outside chapulin.** chapulin does not verify
+  firmware images. For firmware signatures, CNSA 2.0 names LMS and XMSS
+  (NIST SP 800-208), and ML-DSA-87. Put that check in your boot ROM or
+  your bootloader.
+- **Check the validation requirement.** chapulin has no FIPS 140-3
+  validation. The press release asks NSS acquisitions to prefer
+  validated products.
 
 ## PEM files
 

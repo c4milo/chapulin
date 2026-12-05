@@ -139,10 +139,12 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 
 // Replace on a device: wire this to the part's hardware generator, or
 // to the seeded generator in drbg.[ch] when the part has none. Each
-// handshake draws two values here, the ephemeral x25519 private key and
-// the ClientHello random, so a guessable stream costs the session its
-// confidentiality. The hook must not fail: block or fault rather than
-// return weak bytes. docs/entropy.md covers seeding.
+// handshake draws three values here: the ephemeral x25519 private key,
+// the 64-byte seed of the ML-KEM key pair and the ClientHello random. A
+// KEX=x25519 build draws the first and the last alone. A guessable
+// stream costs the session its confidentiality. The hook must not fail:
+// block or fault rather than return weak bytes. docs/entropy.md covers
+// seeding.
 #ifdef __APPLE__
 void ch_rand_bytes(uint8_t *p, size_t n) {
     arc4random_buf(p, n);
@@ -438,12 +440,13 @@ int main(int argc, char **argv) {
     // and the message header, beside the header, inner content type
     // and AEAD tag of the record that completes the message. That is
     // 3112 bytes in the RSA build and
-    // 1576 under TRUST=ca-ecdsa, against 512 in a raw-pin build, where the
-    // integrator sizes up for the server's certificate by hand. Sizing
-    // from the constant means changing PIN or TRUST resizes the buffer,
-    // and a buffer below the floor fails at setup with CH_EINVAL rather
-    // than mid-handshake with CH_ECAP. A larger buffer is fine and
-    // raises the record size limit the client advertises.
+    // 1576 under TRUST=ca-ecdsa, against 1,189 in a raw-pin build, or 512
+    // under KEX=x25519, where the integrator sizes up for the server's
+    // certificate by hand. Sizing from the constant means changing PIN or
+    // TRUST resizes the buffer, and a buffer below the floor fails at
+    // setup with CH_EINVAL rather than mid-handshake with CH_ECAP. A
+    // larger buffer is fine and raises the record size limit the client
+    // advertises.
     static uint8_t rxbuf[CH_MIN_RXBUF];
 
     ch_cfg cfg = {0};

@@ -215,7 +215,7 @@ flag checks at run time what the build promises, because that build
 offers the hybrid alone. A `TRUST=webpki` build lists x25519 too, with a
 key share, and the flag drops both from its hello, so that hello is the
 one-group hello and a server without the hybrid cannot move it. A
-classic build cannot satisfy the flag, so `ch_connect` returns
+`KEX=x25519` build cannot satisfy the flag, so `ch_connect` returns
 `CH_EINVAL` before it sends a byte. A `PROFILE=cnsa2` build offers
 ML-KEM-1024 alone, so every handshake it runs satisfies the flag.
 

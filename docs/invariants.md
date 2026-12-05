@@ -1046,7 +1046,10 @@ last `ROLE=server` stub, as the entry said it would.
   P-256 alone. The server's scheme order is `srv_select_sigalg`'s, which
   `bin/srv_mldsa_identity_test` and `test/e2e.sh` drive row by row;
   `inv07-srv-ecdsa-before-mldsa87` asks about ECDSA first, and the test
-  fails.
+  fails. The one group of a raw or ca client is X25519MLKEM768 when the
+  command line names no `KEX` (docs/decisions.md 291).
+  `lint-trust-separation`'s first `TRUST=raw-rsa` row requires the ML-KEM
+  sources and `-DCH_KEX_PQ`, and fails on `inv07-kex-default-x25519`.
 - **Violation.** A PR accepts a second cipher suite value in
   ServerHello and downgrade surface exists again, takes back a suite
   the caller's `ch_cfg.cipher_suites` left out of the hello, lets a
