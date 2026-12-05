@@ -285,14 +285,17 @@ of its own, and a program that needs one of them cannot move to the layer today.
 
 Also not declared: the `SSL_CONF_` calls, the SSL filter BIO and the connect BIO
 (`BIO_f_ssl`, `BIO_new_ssl_connect`), and the session callbacks of a cache,
-`SSL_CTX_sess_set_get_cb` and `SSL_CTX_sess_set_remove_cb`.
+`SSL_CTX_sess_set_get_cb` and `SSL_CTX_sess_set_remove_cb`. Nor is the callback that
+verifies a chain in OpenSSL's place, `SSL_CTX_set_cert_verify_callback`, with
+`SSL_set_retry_verify`, which pauses a handshake for it: chapulin verifies each chain
+itself.
 
 ## The programs it is built toward
 
 Camilo ruled on 2026-12-01 that the layer's targets are OpenSSL's own demo programs, and then
-PostgreSQL, curl and Redpanda. The demo programs build with no edit and run today, and so does
-PostgreSQL 18.6. curl and Redpanda do not build against the layer yet. This section states how far
-each one is.
+PostgreSQL, curl and Redpanda. The demo programs build with no edit and run today, and so do
+PostgreSQL 18.6 and curl 8.23.0. Redpanda does not build against the layer yet. This section
+states how far each one is.
 
 `test/openssl-api-programs.sh` fetches each program at the commit `tools/toolchain.env` pins. It
 counts the OpenSSL functions that the program's sources name, and how many of them the layer
@@ -360,6 +363,54 @@ with no edit. No script of this tree repeats that run yet.
     (decision 262). A ceiling of TLS 1.2. A host name that is an IP address, which chapulin
     does not match (docs/webpki.md).
 
+On 2026-12-05 curl 8.23.0 was configured with cmake and `-DCURL_USE_OPENSSL=ON`. Its
+`OPENSSL_ROOT_DIR` held the layer's headers and its two archives, and its C flags held
+`-DCH_OPENSSL_API=3`, and then `=4` in a second build. curl built whole at both lines with
+no edit of its sources. The builds had no HTTP/2, HTTP/3, compression, IDN, PSL, LDAP, SSH
+or GSS-API, each of which names a library of its own. No script of this tree repeats the
+run yet.
+
+- **The build.** libcurl, the curl tool and curl's test programs compile and link with no
+  warning, and no file reads a header of another OpenSSL. `curl -V` prints `OpenSSL/3.0.0`
+  at line 3 and `OpenSSL/4.0.0` at line 4. So each name of the table that the layer lacks
+  stands in code that these builds leave out.
+- **One edit, in curl's test tree.** `tests/libtest/lib758.c` names
+  `SSL_CTX_set_cert_verify_callback` and `SSL_set_retry_verify`, which the layer does not
+  declare ("What the layer leaves out" above). Its guard was changed to leave the program
+  out under the layer, so test 758 checks nothing there.
+- **A connection.** At line 3 curl prints `SSL connection using TLSv1.3 /
+  TLS_AES_256_GCM_SHA384 / X25519 / id-ecPublicKey`, the line that it prints over OpenSSL
+  3.0.13. At line 4 it prints the group as `x25519`, the name that OpenSSL 3.6.5 and 4.0.3
+  give ("Groups" below). Then it prints the certificate's subject, dates, issuer and key,
+  and `SSL certificate verified via OpenSSL.`
+- **curl's suite**, `runtests.pl -a -n -j8`, ran at each line, with stunnel 5.72 on OpenSSL
+  3.0.13 as the suite's TLS server. Of the 1,680 tests that ran, 1,621 passed at each line,
+  and the same 59 failed. The same curl with the same options on OpenSSL 3.0.13 passed
+  1,676. Its 4 failures, tests of curl's own documents and sources, fail over the layer too.
+  So 55 tests fail over the layer alone. No failure is a name that the layer lacks. Each
+  has one of these causes:
+  - **A connection that no check can refuse**, 50 tests. 46 run curl with `-k`,
+    `--insecure` or `--proxy-insecure`, and 4 test programs set `CURLOPT_SSL_VERIFYPEER`
+    to 0. None loads a root. chapulin verifies all the same (decision 256), so each
+    connection fails before it sends a byte.
+  - **A revocation list on a client**, test 313. The layer refuses `--crlfile` (decision
+    262), and curl ends with error 35 where the test expects 60.
+  - **A ceiling of TLS 1.2**, test 2090. The layer refuses `--tls-max 1.2`. The test also
+    reads the lines of `SSLKEYLOGFILE`, and the layer writes none.
+  - **MD5**, tests 1601, 1612 and 2824: curl's unit tests of MD5 and of HMAC-MD5, and
+    Digest authentication to a proxy. curl takes MD5 from `EVP_md5` where
+    `OPENSSL_NO_MD5` is not defined. The layer declares `EVP_md5`, which PostgreSQL names
+    with no guard, and refuses a digest under it ("Digests and HMAC" below).
+- **Among the tests that pass** are the suite's tests of what the layer does for curl:
+  - a server verified under a CA bundle from a file (310) and from memory (678), and by
+    the first and by the last of its alternative names (3000, 3001);
+  - a public key pinned in DER, in PEM and by its SHA-256, each with the right pin and
+    with a wrong one (2034, 2035, 2037, 2038, 2041, 2042);
+  - a client's certificate from files (2088) and from memory (2095);
+  - a session cache that connections share (3207);
+  - five tests that expect a failure, each of which ends with the error that it expects
+    (305, 311, 312, 404, 2118).
+
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
 
@@ -399,8 +450,8 @@ reports the client's ALPN list and takes its caller's choice. The core gets mutu
 that does not verify. The ALPN choice is built (decision 258), and so are the chain's DER and
 the field readers (decision 259). Mutual TLS has its server half, in a `TRUST=webpki` object
 (decision 257), and the layer's server calls over it, with a check of the client's chain
-against revocation lists (decision 262). Its client half is built in the core, and the
-layer's client calls over it are not.
+against revocation lists (decision 262). Its client half is built in the core, and so are
+the layer's client calls over it ("A client that presents a certificate" below).
 
 ## Memory
 
