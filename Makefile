@@ -10002,9 +10002,10 @@ examples-check: bin/example_psk bin/example_pinned bin/example_ca bin/example_we
 VIOLATION_JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2); echo $$(( n > 1 ? n / 2 : 1 )))
 # VIOLATION_SHARD=K/N runs the Kth of N parts of the fast tier or of the
 # not-proof-backed class (test/violations.py --shard), and empty runs all
-# of it. CI's mutants job runs the tier as two jobs, 1/2 and 2/2: as one
+# of it. CI's mutants job runs the tier as four jobs, 1/4 to 4/4: as one
 # job it checked 529 violations in 53 minutes on run 38334786704 and
-# reached its 60-minute limit on run 38338501302. The nightly's
+# reached its 60-minute limit on run 38338501302, and as three jobs it
+# reached that limit again on de4ce730. The nightly's
 # test-invariants job runs the class as four jobs, 1/4 to 4/4: as one job
 # it took 119 minutes of run 37605840873 for 818 violations, and from
 # 2026-10-08 it reached its 150-minute limit each night.
