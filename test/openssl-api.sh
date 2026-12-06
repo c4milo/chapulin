@@ -101,6 +101,7 @@ cleanup() {
     for pid in $PIDS; do
         kill "$pid" 2> /dev/null || true
     done
+    unlock_sslecho
     case "$DIR" in
     /*/*) [ -d "$DIR" ] && find "$DIR" -depth -delete ;;
     esac
@@ -157,6 +158,39 @@ wait_for_port() {
         sleep 0.1
     done
     fail "nothing listens on port $1"
+}
+
+# sslecho's server listens on port 4433 alone. Two runs of this script at
+# once, as the workers of test/violations.py start them, each start one
+# there, and s_client can reach the server of the other run. So a run
+# holds this lock while its sslecho server runs. mkdir makes the
+# directory or fails, in one step. A run takes a lock whose holder ended.
+SSLECHO_LOCK=${TMPDIR:-/tmp}/chapulin-openssl-api-sslecho.lock
+SSLECHO_LOCKED=""
+lock_sslecho() {
+    local holder
+    for _ in $(seq 600); do
+        if mkdir "$SSLECHO_LOCK" 2> /dev/null; then
+            echo $$ > "$SSLECHO_LOCK/pid"
+            SSLECHO_LOCKED=1
+            return
+        fi
+        holder=$(cat "$SSLECHO_LOCK/pid" 2> /dev/null || true)
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2> /dev/null; then
+            rm -f "$SSLECHO_LOCK/pid"
+            rmdir "$SSLECHO_LOCK" 2> /dev/null || true
+            continue
+        fi
+        sleep 0.5
+    done
+    fail "another run held $SSLECHO_LOCK for 5 minutes"
+}
+
+unlock_sslecho() {
+    [ -n "$SSLECHO_LOCKED" ] || return 0
+    rm -f "$SSLECHO_LOCK/pid"
+    rmdir "$SSLECHO_LOCK" 2> /dev/null || true
+    SSLECHO_LOCKED=""
 }
 
 build_line() {
@@ -277,11 +311,13 @@ server_demos_against_openssl() {
     wait_for_port "$port"
     openssl_against_server "$line" tls-server-block "$port"
     # sslecho's server listens on port 4433 alone, and echoes each line.
+    lock_sslecho
     (cd "$work" && exec "$DIR/api$line/sslecho-main" s) > "$work/sslecho.log" 2>&1 &
     PIDS="$PIDS $!"
     openssl_against_server "$line" sslecho 4433
     kill $! 2> /dev/null || true
     wait $! 2> /dev/null || true
+    unlock_sslecho
 }
 
 # The client demo of one line against the server demo of the other.
@@ -685,6 +721,7 @@ client_certificate_against_openssl() {
 
 ip_address_refused() {
     local line=$1 work=$DIR/work$1 out=$DIR/refused$1
+    lock_sslecho
     (cd "$work" && exec "$DIR/api$line/sslecho-main" s) > "$work/sslecho2.log" 2>&1 &
     PIDS="$PIDS $!"
     for _ in $(seq 50); do
@@ -698,6 +735,7 @@ ip_address_refused() {
     grep -q "invalid config" "$out.out" || fail "API $line sslecho's refusal names no setting"
     kill $! 2> /dev/null || true
     wait $! 2> /dev/null || true
+    unlock_sslecho
     echo "ok   API $line: sslecho's client, which names an IP address, is refused"
 }
 
