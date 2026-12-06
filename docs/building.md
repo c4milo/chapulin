@@ -490,7 +490,9 @@ Other targets:
   lines, with the axes set, and `make check` runs it where the compiler
   builds a host object. `test/openssl-api.sh` holds the layer to
   OpenSSL's own headers, demo programs and peers, and `make check-slow`
-  runs it.
+  runs it. `test/openssl-api-curl.sh` builds curl against the layer at
+  both lines and runs curl's own test suite, and the nightly runs it. It
+  needs cmake, ninja, perl and stunnel.
 - `make hooks`, once after clone, enables the commit-msg hook.
 
 ## One binary for many CPUs

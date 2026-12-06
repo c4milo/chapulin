@@ -1,0 +1,106 @@
+# The tests of curl's suite that test/openssl-api-curl.sh holds to a
+# verdict, at both lines of the OpenSSL API (docs/openssl.md, "The
+# programs it is built toward"). Each line names a test and a word. Every
+# other test that runs must pass.
+#
+#   pass        The test must run and pass. These are the suite's tests of
+#               what the layer does for curl.
+#   insecure    The test must fail. Its command runs curl with -k,
+#               --insecure or --proxy-insecure, and loads no root. chapulin
+#               verifies all the same (docs/decisions.md 256), so the
+#               connection fails before it sends a byte.
+#   verifypeer  The test must fail. Its program sets
+#               CURLOPT_SSL_VERIFYPEER to 0 and loads no root, with the
+#               result of insecure.
+#   crlfile     The test must fail. Its command gives curl --crlfile, and
+#               the layer refuses a revocation list on a client
+#               (docs/decisions.md 262).
+#   tls-max     The test must fail. Its command gives curl --tls-max 1.2,
+#               which the layer refuses. It also reads SSLKEYLOGFILE's
+#               lines, and the layer writes none.
+#
+# The script requires the word of each failing test to be in the test's
+# own file: the option in its command, or the call in its program.
+
+# A server verified under a CA bundle from a file and from memory, and by
+# the first and by the last of its alternative names.
+310 pass
+678 pass
+3000 pass
+3001 pass
+# A public key pinned in DER, in PEM and by its SHA-256, each with the
+# right pin and with a wrong one.
+2034 pass
+2035 pass
+2037 pass
+2038 pass
+2041 pass
+2042 pass
+# A client's certificate from files and from memory.
+2088 pass
+2095 pass
+# A session cache that connections share.
+3207 pass
+# Tests that expect a failure, each of which ends with the error that it
+# expects.
+305 pass
+311 pass
+312 pass
+404 pass
+2118 pass
+
+300 insecure
+301 insecure
+303 insecure
+304 insecure
+306 insecure
+309 insecure
+325 insecure
+364 insecure
+400 insecure
+401 insecure
+403 insecure
+405 insecure
+406 insecure
+407 insecure
+408 insecure
+410 insecure
+414 insecure
+417 insecure
+474 insecure
+987 insecure
+988 insecure
+989 insecure
+1112 insecure
+1272 insecure
+1470 insecure
+1561 insecure
+1562 insecure
+1586 insecure
+1630 insecure
+1631 insecure
+1632 insecure
+1640 insecure
+1790 insecure
+1849 insecure
+2009 insecure
+2010 insecure
+2011 insecure
+2048 insecure
+2089 insecure
+2885 insecure
+3106 insecure
+3305 insecure
+3401 insecure
+3611 insecure
+5029 insecure
+5030 insecure
+
+560 verifypeer
+1587 verifypeer
+3102 verifypeer
+3208 verifypeer
+
+313 crlfile
+
+2090 tls-max

@@ -370,8 +370,8 @@ On 2026-12-05 curl 8.23.0 was configured with cmake and `-DCURL_USE_OPENSSL=ON`.
 `OPENSSL_ROOT_DIR` held the layer's headers and its two archives, and its C flags held
 `-DCH_OPENSSL_API=3`, and then `=4` in a second build. curl built whole at both lines with
 no edit of its sources. The builds had no HTTP/2, HTTP/3, compression, IDN, PSL, LDAP, SSH
-or GSS-API, each of which names a library of its own. No script of this tree repeats the
-run yet.
+or GSS-API, each of which names a library of its own. `test/openssl-api-curl.sh` repeats the
+run at both lines, and the nightly runs it.
 
 - **The build.** libcurl, the curl tool and curl's test programs compile and link with no
   warning, and no file reads a header of another OpenSSL. `curl -V` prints `OpenSSL/3.0.0`
@@ -414,6 +414,29 @@ run yet.
   - a session cache that connections share (3207);
   - five tests that expect a failure, each of which ends with the error that it expects
     (305, 311, 312, 404, 2118).
+
+The script repeats that run at both lines. It fetches curl at the commit that
+`tools/toolchain.env` pins, makes the one edit of `lib758.c`, and builds over a prefix of the
+layer's headers and archives:
+
+- **The build.** curl's own `CURL_WERROR` makes each warning an error. A compiler hides the
+  warnings of a system header. So under gcc, the nightly's compiler, the build reads the
+  layer's headers as plain headers, and a warning in one fails it too. Under clang it reads
+  them as system headers, as a program reads OpenSSL's. curl turns on clang's
+  `-Wcast-function-type-strict`, which refuses the casts of the layer's stack macros, and
+  those of OpenSSL's `safestack.h` too. Each header of OpenSSL that curl names and the layer
+  lacks is a stub that stops a compile. The script reads the headers that ninja recorded, and
+  requires each OpenSSL header to be one of the prefix's.
+- **The version.** `curl -V` must name `OpenSSL/3.0.0` or `OpenSSL/4.0.0`.
+- **The suite.** It leaves out the tests of curl's own documents, which need man pages that
+  the build does not make, so the 4 failures under OpenSSL 3.0.13 do not run. Of the 1,669
+  tests that ran on 2026-12-06, 1,617 passed at each line and the same 52 failed.
+  `test/openssl_api_curl_tests.txt` names the 18 tests above that must pass and the 52 that
+  must fail, each with its cause. The script reads each cause back in the test's own file:
+  `-k`, `--insecure` or `--proxy-insecure` in its command, `CURLOPT_SSL_VERIFYPEER` set to 0
+  in its program, `--crlfile`, or `--tls-max 1.2`. Every other test that runs must pass. A
+  test outside the list that fails runs once more alone, and fails the script if it fails
+  again. A test of the list that passes fails the script too, so the list cannot go stale.
 
 A name the layer lacks is the smaller part of the work. Each program also asks for something
 that chapulin's core does not do, and no call of the layer can supply it:
