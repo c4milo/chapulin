@@ -127,6 +127,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     rec_dir_init(&wr, secret);
     rec_dir_init(&u.rd, secret);
     seal_stream(&wr, data, size);
-    (void)hspost_read(&u, 0);
+    // ch_read's count of records that delivered no application data,
+    // which starts at 0 for each ch_read (tls.c).
+    int quiet = 0;
+    (void)hspost_read(&u, 0, &quiet);
     return 0;
 }
