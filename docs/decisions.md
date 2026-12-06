@@ -21746,6 +21746,23 @@ does nothing more.
         `CLIENT_SRCS`, as they compile both verifiers, so one binary links under either
         `TRUST` value.
       - *Not built yet.* ML-DSA-87 under `PROFILE=cnsa2`.
+    - **Pins under `PROFILE=cnsa2` (ruled on 2026-12-06).** Camilo settled how a server of
+      the profile pins its client's key, before its code.
+      - *A pin is the whole key.* A pin of the profile is the client's ML-DSA-87 public key,
+        2,592 bytes, which the server compares with the key of the client's leaf, byte for
+        byte. A raw-mldsa client pins its server's key the same way. CNSA 2.0 names SHA-384
+        and SHA-512, and the profile's retry cookie moved from HMAC-SHA-256 to HMAC-SHA-384
+        for that reason. A pin of the key's SHA-256 would make the profile's object decide
+        with a hash that the profile refuses elsewhere.
+      - *The report.* `ch_client_auth_info` keeps `matched`, `pin_index` and `anchor_index`
+        under the profile, and holds no SHA-256 of the key.
+      - *Outside the profile.* A pin stays the SHA-256 of the SubjectPublicKeyInfo. The
+        rejection of pins of raw key bytes below holds there.
+      - *What it beat.* A pin of the SubjectPublicKeyInfo's SHA-384 changes the pin's length
+        and the report's hash with the profile, so one field has two forms. A pin of its
+        SHA-256, as every other server holds, keeps one form, and the profile's object then
+        decides with SHA-256. The CA key alone keeps no pin,
+        and a server then admits no client that its CA did not certify.
 
     Rejected:
 
@@ -21756,7 +21773,8 @@ does nothing more.
       resumes without a new check. The first needs a rule for a pin that a server no longer
       holds, and the second a ticket of several kilobytes with a second format.
     - **Pins of raw key bytes.** An RSA or an ML-DSA-87 pin is then hundreds or thousands
-      of bytes of configuration, and `TRUST=webpki`'s pins have another form.
+      of bytes of configuration, and `TRUST=webpki`'s pins have another form. The ruling of
+      2026-12-06 above makes a pin of `PROFILE=cnsa2` the whole key, in that profile alone.
     - **A build axis that leaves client authentication out.** It keeps today's objects
       byte for byte. Camilo ruled that every object of a role carries its half.
     - **A `TRUST` value on a server that names its clients' CA algorithm.** The objects are
