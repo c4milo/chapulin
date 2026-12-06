@@ -104,8 +104,8 @@ Home: github.com/c4milo.
   server role outside PROFILE=cnsa2, and x509_client_mldsa.c under the
   profile's server: x509.c compiled once more for each
   algorithm of a clients' CA, which x509_client.[ch] calls for the chain
-  a client sends, and outside the profile x509_client.c's two readers of
-  a client's leaf, which read its key for a pin (docs/decisions.md 257). They are also the chain verifier in webpki.[ch] with its pieces
+  a client sends, and x509_client.c's two readers of a client's leaf,
+  which read its key for a pin (docs/decisions.md 257). They are also the chain verifier in webpki.[ch] with its pieces
   under TRUST=webpki, and x509_pem.[ch] and the CRL reader in
   webpki_crl.[ch] under a server role and TRUST=webpki. They are also
   x509_end_point.c under SCRAM=on, which
@@ -469,8 +469,7 @@ Home: github.com/c4milo.
   `x509_verify_client_leaf`, which calls the copy of the clients' CA's
   algorithm, and `x509_client_read_leaf` and `x509_client_read_key`,
   which frame a client's list and read its leaf's key for a pin and
-  verify nothing, outside the profile alone; every server role,
-  docs/decisions.md 257) +
+  verify nothing; every server role, docs/decisions.md 257) +
   `webpki.[ch]` with `webpki_cert.c`, `webpki_ext.c`, `webpki_name.c`,
   `webpki_sigalg.c`, `webpki_spki.c`, `webpki_time.c` and
   `webpki_values.c` (chain verify against caller-supplied anchors, which
@@ -1288,14 +1287,16 @@ Home: github.com/c4milo.
   in constant time over the truncated ClientHello before it accepts one
   of its own tickets (docs/server.md, "Resumption"), and no reply
   extension that the ClientHello did not carry, the HelloRetryRequest's
-  cookie aside (RFC 9846 §4.3, INV-63). A server outside PROFILE=cnsa2
-  asks its client for a certificate when `ch_srv_cfg.client_auth` says
-  so, by one of two arms (docs/server.md, "Client certificates").
-  `srv_client_auth.[ch]` send the CertificateRequest and read the
-  client's Certificate and its CertificateVerify. On the device arm, in
-  every such object, `srv_client_auth_device.[ch]` take a client whose
-  chain `x509_client.[ch]` verifies under the key of the clients' CA, or
-  whose leaf key a pin names. On the host arm, in a TRUST=webpki object
+  cookie aside (RFC 9846 §4.3, INV-63). A server asks its client for a
+  certificate when `ch_srv_cfg.client_auth` says so, by one of two arms
+  (docs/server.md, "Client certificates"). `srv_client_auth.[ch]` send
+  the CertificateRequest and read the client's Certificate and its
+  CertificateVerify. On the device arm, in every server object,
+  `srv_client_auth_device.[ch]` take a client whose chain
+  `x509_client.[ch]` verifies under the key of the clients' CA, or whose
+  leaf key a pin names. The server of PROFILE=cnsa2 holds that arm in
+  `srv_client_auth_mldsa.c`, under ML-DSA-87 alone, where a pin is the
+  client's whole key. On the host arm, in a TRUST=webpki object
   alone, `webpki.c`'s client walk verifies the chain against anchors. A
   server names one arm. It sends no request in a resumed handshake,
   issues no ticket to a client it certified, and opens no ticket where

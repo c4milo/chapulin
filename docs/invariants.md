@@ -317,12 +317,14 @@ last `ROLE=server` stub, as the entry said it would.
   an entry holds at most the default cap of the copy's algorithm.
   `x509_client.c` holds `x509_verify_client_leaf`, the one caller of each,
   which calls the copy of the CA's algorithm with the second pin slot
-  empty. Outside the profile it also holds two readers for a server that
-  pins its clients' keys. `x509_client_read_leaf` frames each entry of a client's list and
-  reads the leaf as far as its key, and `x509_client_read_key` reads that
-  key as a P-256 point or an RSA modulus through `x509_der.c`'s two key
-  readers. Neither returns a verdict on a certificate: the pin that
-  `srv_client_auth_device.c` compares decides (INV-86). Four other
+  empty. It also holds two readers for a server that pins its clients'
+  keys. `x509_client_read_leaf` frames each entry of a client's list and
+  reads the leaf as far as its key. `x509_client_read_key` reads that key
+  as a P-256 point or an RSA modulus through `x509_der.c`'s two key
+  readers, or under the profile as an ML-DSA-87 key through its third.
+  Neither returns a verdict on a certificate: the pin that
+  `srv_client_auth_device.c` compares decides, or under the profile the
+  pin that `srv_client_auth_mldsa.c` compares (INV-86). Four other
   modules read
   certificate DER, and none returns a verdict. One is the reader in
   `x509_ca.c`. The second is `x509_pem.c`, which reads for `pem_files.c`'s
@@ -610,7 +612,8 @@ last `ROLE=server` stub, as the entry said it would.
   `x509_verify_client_leaf`, for the chain a client sends
   (docs/decisions.md 257). In the server of `PROFILE=cnsa2` it calls the
   ML-DSA-87 copy alone. `srv_client_auth_device.c`, the handler of the
-  device arm, is its one caller. That file is also the one caller of
+  device arm, is its one caller, and `srv_client_auth_mldsa.c` under the
+  profile. Those files are also the one caller of
   `x509_client_read_leaf` and `x509_client_read_key`, the readers of a
   leaf whose key a pin may name. Only `x509_client.c` calls the two
   copies under the verifier. A CA-mode build
@@ -645,11 +648,11 @@ last `ROLE=server` stub, as the entry said it would.
   excluded as the definition site. Semgrep-structural
   (`inv-20-client-chain-entry`, `inv-20-client-chain-copies`,
   `inv-20-client-leaf-readers`): no `x509_verify_client_leaf` call
-  outside srv_client_auth_device.c, no `x509_client_chain_ecdsa`,
-  `x509_client_chain_rsa` or `x509_client_chain_mldsa` call outside
-  x509_client.c, and no
-  `x509_client_read_leaf` or `x509_client_read_key` call outside
-  srv_client_auth_device.c, each with its definition site excluded;
+  outside srv_client_auth_device.c and srv_client_auth_mldsa.c, no
+  `x509_client_chain_ecdsa`, `x509_client_chain_rsa` or
+  `x509_client_chain_mldsa` call outside x509_client.c, and no
+  `x509_client_read_leaf` or `x509_client_read_key` call outside those
+  two files, each with its definition site excluded;
   `inv20-client-chain-called-by-srv`,
   `inv20-client-chain-copy-called-by-srv` and
   `inv20-client-leaf-reader-called-by-srv` add one of each to `srv.c`, and
@@ -6313,10 +6316,12 @@ last `ROLE=server` stub, as the entry said it would.
   holds, a server that requires a certificate reaches connected only
   after the client's chain verified against
   `ch_srv_cfg.client_anchors` at the session's instant. On the device
-  arm, which every server object outside `PROFILE=cnsa2` holds, it
-  reaches connected only after a pin of `ch_srv_cfg.client_pins` named
-  the key of the client's leaf, or the client's chain verified under
-  `ch_srv_cfg.client_ca_key`. On both arms the client's
+  arm, which every server object holds, it reaches connected only after
+  a pin of `ch_srv_cfg.client_pins` named the key of the client's leaf,
+  or the client's chain verified under `ch_srv_cfg.client_ca_key`.
+  Outside `PROFILE=cnsa2` a pin is the SHA-256 of the leaf's
+  SubjectPublicKeyInfo, and under it the leaf's whole ML-DSA-87 key.
+  On both arms the client's
   CertificateVerify verified under the leaf's key. A server
   that asks and does not require also connects a client that answered
   with an empty list. `ch_client_auth` reports a client only for a
@@ -6332,7 +6337,8 @@ last `ROLE=server` stub, as the entry said it would.
   either arm and no room.
 - **Mechanism.** `srv_client_auth.c` holds the handlers and the order
   of the flight, and the host arm. `srv_client_auth_device.c` holds the
-  device arm. `srv_client_auth_asks` is the one test of whether a
+  device arm, and `srv_client_auth_mldsa.c` holds it in the server of
+  `PROFILE=cnsa2`. `srv_client_auth_asks` is the one test of whether a
   handshake asks, and `on_host_arm` the one test of the arm: the
   anchors name it. `srv_read_client_certificate` requires an empty
   certificate_request_context, hands a list to `verify_client_chain`,
@@ -6342,7 +6348,9 @@ last `ROLE=server` stub, as the entry said it would.
   through `x509_client_read_leaf` and returns a refusal of the reader
   before it compares a pin. It compares every pin with the hash of the
   leaf's SubjectPublicKeyInfo, and reads a pinned key through
-  `x509_client_read_key`. Where no pin names the key and a CA key is
+  `x509_client_read_key`. Under the profile it reads the leaf's key
+  through `x509_client_read_key` first, and compares every pin with that
+  whole key. Where no pin names the key and a CA key is
   set, it calls `x509_verify_client_leaf`. With pins alone it refuses
   the leaf. `no_client_certificate` ends the
   handshake with certificate_required under `CH_CLIENT_AUTH_REQUIRED`,
@@ -6391,7 +6399,13 @@ last `ROLE=server` stub, as the entry said it would.
   and hold the rule that a server names one arm. The `srv_client_auth`
   harness proves the handlers over any message and any verdict of the
   calls they make, and `srv_client_auth_device` the device arm's calls
-  the same way. `bin/diff_x509_client` holds the device arm's verdict on
+  the same way. Under the profile, `bin/srv_client_mldsa_test` holds each
+  call of the arm on chains and signatures that the test-only signer
+  makes, `bin/diff_srv_client_mldsa` holds its verdict on a list to
+  `Spec/X509Client.lean`'s `verifyMldsa`, and `test/e2e.sh` runs
+  `s_client` with ML-DSA-87 certificates against `bin/tlsserver_cnsa2`.
+  The `srv_client_auth_mldsa` harness proves that arm's calls over stubs.
+  `bin/diff_x509_client` holds the device arm's verdict on
   a list, and what it reports, to `Spec/X509Client.lean`'s `verify`. The
   `srv_accept_client_auth`,
   `srv_tcp_nonblocking_client_auth` and `srv_quic_client_auth`
@@ -6439,6 +6453,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv86-device-pin-keeps-the-chain` and `inv86-server-names-both-arms`
   fail `bin/webpki_loop_tcp_nonblocking`.
   `inv86-device-ca-key-asked-before-pins` fails `bin/diff_x509_client`.
+  Under the profile, `inv86-mldsa-pin-compared-short`,
+  `inv86-mldsa-unpinned-key-taken` and `inv86-mldsa-short-buffer-taken`
+  fail `bin/srv_client_mldsa_test`, and
+  `inv86-mldsa-ca-key-asked-before-pins` fails
+  `bin/diff_srv_client_mldsa`.
 - See [decisions: Engineering](decisions.md#engineering), entry 257.
 
 ### INV-87 — a client that a server asks for a certificate answers with one Certificate, which its Finished covers

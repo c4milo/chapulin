@@ -34,6 +34,15 @@
 // terminating NUL, which is the separator byte section 4.5.2 puts after it.
 static const char srv_mldsa_context[] = "TLS 1.3, server CertificateVerify";
 
+#ifdef CH_PROFILE_CNSA2
+// The context string of a client's CertificateVerify, which a server of
+// the profile checks (docs/decisions.md 257). The two strings have one
+// length, so one content buffer holds either.
+static const char client_mldsa_context[] = "TLS 1.3, client CertificateVerify";
+_Static_assert(sizeof client_mldsa_context == sizeof srv_mldsa_context,
+               "the two context strings have one length");
+#endif
+
 // The longest signed content, over a SHA-384 transcript hash: 146 bytes.
 // A SHA-256 suite's content is 130 bytes.
 #define SRV_MLDSA_CONTENT_MAX (SRV_MLDSA_PAD_LEN + sizeof srv_mldsa_context + SHA384_LEN)
@@ -63,10 +72,12 @@ int srv_mldsa_usable(const ch_cfg *cfg) {
     return !identity_provisioned(id) || (key_lengths_match(id) && srv_certificate_fits(id));
 }
 
-// Writes RFC 9846 §4.5.2's content over a transcript hash of hash_len
-// bytes, SHA256_LEN or SHA384_LEN, into content through the writer, and
-// returns its length, or 0 for any other hash_len.
-static size_t signed_content(const uint8_t *transcript_hash, size_t hash_len,
+// Writes RFC 9846 §4.5.2's content under context, one of the two context
+// strings above, over a transcript hash of hash_len bytes, SHA256_LEN or
+// SHA384_LEN, into content through the writer, and returns its length, or
+// 0 for any other hash_len.
+static size_t signed_content(const char context[sizeof srv_mldsa_context],
+                             const uint8_t *transcript_hash, size_t hash_len,
                              uint8_t content[SRV_MLDSA_CONTENT_MAX]) {
     if (hash_len != SHA256_LEN && hash_len != SHA384_LEN) {
         return 0;
@@ -76,7 +87,7 @@ static size_t signed_content(const uint8_t *transcript_hash, size_t hash_len,
     for (size_t i = 0; i < SRV_MLDSA_PAD_LEN; i++) {
         wb_u8(&w, 0x20);
     }
-    wb_bytes(&w, (const uint8_t *)srv_mldsa_context, sizeof srv_mldsa_context);
+    wb_bytes(&w, (const uint8_t *)context, sizeof srv_mldsa_context);
     // One copy of a constant length for each hash, so the copy's length
     // is never a value the caller passed.
     if (hash_len == SHA384_LEN) {
@@ -102,14 +113,15 @@ static int sign_with(const ch_cfg *cfg, const ch_identity *id, const uint8_t *co
 #endif
 }
 
-static int verify_with(const ch_cfg *cfg, const ch_identity *id, const uint8_t *content, size_t n,
-                       const uint8_t sig[MLDSA87_SIG_LEN]) {
+// The verifier refuses a key of another length than MLDSA87_PK_LEN and a
+// signature of another length than MLDSA87_SIG_LEN (mldsa.h).
+static int verify_with(const ch_cfg *cfg, const uint8_t *pub, size_t pub_len,
+                       const uint8_t *content, size_t n, const uint8_t *sig, size_t sig_len) {
 #ifdef CH_CPU_RUNTIME
-    return mldsa87_verify_cpu(cfg->cpu, id->pub, id->pub_len, content, n, NULL, 0, sig,
-                              MLDSA87_SIG_LEN);
+    return mldsa87_verify_cpu(cfg->cpu, pub, pub_len, content, n, NULL, 0, sig, sig_len);
 #else
     (void)cfg;
-    return mldsa87_verify(id->pub, id->pub_len, content, n, NULL, 0, sig, MLDSA87_SIG_LEN);
+    return mldsa87_verify(pub, pub_len, content, n, NULL, 0, sig, sig_len);
 #endif
 }
 
@@ -121,7 +133,7 @@ static int verify_with(const ch_cfg *cfg, const ch_identity *id, const uint8_t *
 static int sign_content(const ch_cfg *cfg, const ch_identity *id, const uint8_t *transcript_hash,
                         size_t hash_len, uint8_t sig[MLDSA87_SIG_LEN]) {
     uint8_t content[SRV_MLDSA_CONTENT_MAX];
-    size_t n = signed_content(transcript_hash, hash_len, content);
+    size_t n = signed_content(srv_mldsa_context, transcript_hash, hash_len, content);
     uint8_t rnd[MLDSA87_RND_LEN];
     rand_draw(cfg, rnd, sizeof rnd);
     int signed_ok = n != 0 && sign_with(cfg, id, content, n, rnd, sig);
@@ -182,14 +194,28 @@ int srv_mldsa_check(const ch_cfg *cfg) {
         return CH_EINVAL;
     }
     uint8_t content[SRV_MLDSA_CONTENT_MAX];
-    size_t n = signed_content(transcript, sizeof transcript, content);
-    if (n == 0 || !verify_with(cfg, id, content, n, sig)) {
+    size_t n = signed_content(srv_mldsa_context, transcript, sizeof transcript, content);
+    if (n == 0 || !verify_with(cfg, id->pub, id->pub_len, content, n, sig, sizeof sig)) {
         return CH_EINVAL;
     }
     return CH_OK;
 }
 
 #ifdef CH_PROFILE_CNSA2
+
+int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN],
+                            const uint8_t *transcript_hash, size_t hash_len, const uint8_t *sig,
+                            size_t sig_len) {
+    uint8_t content[SRV_MLDSA_CONTENT_MAX];
+    size_t n = signed_content(client_mldsa_context, transcript_hash, hash_len, content);
+    // RFC 9846 §4.5.2: the client signs the content under its own context
+    // string. ML-DSA-87 signs it whole, with an empty context.
+    int verified = n != 0 && verify_with(cfg, key, MLDSA87_PK_LEN, content, n, sig, sig_len);
+    // The transcript hash inside the content is derived from secrets, as
+    // sign_content's is.
+    ct_wipe(content, sizeof content);
+    return verified;
+}
 
 // The profile's definitions of srv_auth.h's calls, over its one slot.
 

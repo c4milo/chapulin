@@ -1121,7 +1121,7 @@ test "every declaration this object has compiles" {
     if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{"EcdsaP256Identity"});
     if (@hasField(c.ch_cfg, "client_rsa_pss")) compile(chapulin, &.{ "RsaPssIdentity", "RsaKey" });
     if (has_server) compile(chapulin, &.{ "ChooseAlpn", "AlpnOffer" });
-    if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "ClientCaKey", "ClientMatch", "ClientAuthInfo" });
+    if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "ClientCaKey", "ClientPin", "ClientMatch", "ClientAuthInfo" });
     if (has_server and @hasField(c.ch_srv_cfg, "client_anchors")) compile(chapulin, &.{ "CrlScope", "Crls" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });

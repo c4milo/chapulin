@@ -747,14 +747,16 @@ rules:
     message: >-
       INV-20: x509_verify_client_leaf verifies the chain a client sent
       under the key of the clients' CA (docs/decisions.md 257). It has
-      one audited call site, in srv_client_auth_device.c, where every
-      failure feeds the alert and wipe discipline of the server's
-      handler and CertificateVerify follows under the key it returns. A
-      new call site needs its own audit. x509_client.c is excluded
-      because it defines the entry, not because it may call it.
+      one audited call site in each form of the device arm,
+      srv_client_auth_device.c and, under PROFILE=cnsa2,
+      srv_client_auth_mldsa.c, where every failure feeds the alert and
+      wipe discipline of the server's handler and CertificateVerify
+      follows under the key it returns. A new call site needs its own
+      audit. x509_client.c is excluded because it defines the entry, not
+      because it may call it.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c,
-                srv_client_auth_device.c]
+                srv_client_auth_device.c, srv_client_auth_mldsa.c]
     pattern: x509_verify_client_leaf(...)
 
   - id: inv-20-client-leaf-readers
@@ -764,14 +766,16 @@ rules:
       INV-20: x509_client_read_leaf frames the list a client sent and
       reads its leaf as far as its key, and x509_client_read_key reads
       that key (docs/decisions.md 257). Neither verifies anything. Their
-      one audited call site is srv_client_auth_device.c, which compares
-      the hash of the leaf's key with the server's pins and takes the
-      key only when a pin names it. A second caller could take a key
-      that no pin and no CA key vouches for. x509_client.c is excluded
-      because it defines both, not because it may call them.
+      audited call sites are the two forms of the device arm.
+      srv_client_auth_device.c compares the hash of the leaf's key with
+      the server's pins, and srv_client_auth_mldsa.c compares the key
+      itself under PROFILE=cnsa2. Each keeps the key for the
+      CertificateVerify only when a pin names it. A second caller could
+      take a key that no pin and no CA key vouches for. x509_client.c is
+      excluded because it defines both, not because it may call them.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c,
-                srv_client_auth_device.c]
+                srv_client_auth_device.c, srv_client_auth_mldsa.c]
     pattern-either:
       - pattern: x509_client_read_leaf(...)
       - pattern: x509_client_read_key(...)

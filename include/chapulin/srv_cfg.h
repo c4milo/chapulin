@@ -199,7 +199,6 @@ typedef struct {
     // is as valuable as ticket_key until the tickets it sealed expire.
     const uint8_t *ticket_key_previous;
 
-#ifndef CH_PROFILE_CNSA2
     // Whether this server asks its client for a certificate, and what it
     // does with a client that has none: one of the CH_CLIENT_AUTH_ values
     // above (docs/decisions.md 257, docs/server.md, "Client certificates").
@@ -209,7 +208,9 @@ typedef struct {
     // are the device arm, which every server object holds: the key of the
     // clients' CA, pins of client keys, or both. The check reads no clock
     // and no name. A TRUST=webpki object also holds the host arm,
-    // client_anchors further down, and a server names one arm.
+    // client_anchors further down, and a server names one arm. Under
+    // PROFILE=cnsa2 the CA key and each pin are ML-DSA-87 keys, the one
+    // signature of the profile.
     //
     // ch_client_auth reports the client a connected session authenticated
     // (session_report.h). A session that authenticated a client issues no
@@ -222,6 +223,7 @@ typedef struct {
     // these fields.
     uint8_t client_auth;
 
+#ifndef CH_PROFILE_CNSA2
     // The key of the clients' CA, and its algorithm, one of the
     // CH_CLIENT_CA_ values above. The key has the form
     // ch_cfg.server_pubkey has under a CA trust mode of that algorithm
@@ -261,6 +263,43 @@ typedef struct {
     //
     // Every init call returns CH_EINVAL for pins with a count of 0 and
     // for a count with no pins.
+    const uint8_t *client_pins;
+    size_t client_pin_count;
+#else
+    // The ML-DSA-87 key of the clients' CA: the 2,592 bytes of its public
+    // key, the form ch_cfg.server_pubkey has under TRUST=ca-mldsa
+    // (docs/ca.md). The profile has one algorithm, so it names none.
+    //
+    // The client's chain is its leaf alone, or its leaf and the one
+    // intermediate that signed it. Each certificate keeps the profile of
+    // TRUST=ca-mldsa (docs/ca.md), with one difference: the leaf's
+    // extendedKeyUsage is id-kp-clientAuth alone. An entry holds at most
+    // CH_X509_DEFAULT_MAX_MLDSA bytes (profile_cfg.h). The check reads no
+    // clock, so it takes an expired certificate.
+    //
+    // Every init call returns CH_EINVAL for a key of another length, for a
+    // length beside no key, and for a ch_cfg.buf_len that cannot hold the
+    // longest Certificate message the key admits: two entries at the cap
+    // (docs/server.md, "Client certificates", states the number).
+    const uint8_t *client_ca_key;
+    size_t client_ca_key_len;
+
+    // Pins of client keys: client_pin_count ML-DSA-87 public keys of 2,592
+    // bytes each, back to back. A pin is the whole key, and not a hash of
+    // it (docs/decisions.md 257, the ruling of 2026-12-06). The client
+    // sends an X.509 certificate that holds the key. The server reads that
+    // certificate as far as its key, compares the key with each pin byte
+    // for byte, and checks nothing else of it: no signature, date, name or
+    // extension. The count has no cap of this tree: each handshake that
+    // presents a certificate compares every pin. ch_cfg.buf_len bounds the
+    // client's Certificate message, whose length no rule of a pin bounds.
+    //
+    // A server that names a CA key and pins takes a client that passes
+    // either one: a pin is its leaf's key, or its chain verifies under the
+    // CA key. The pins are compared first.
+    //
+    // Every init call returns CH_EINVAL for pins with a count of 0 and for
+    // a count with no pins.
     const uint8_t *client_pins;
     size_t client_pin_count;
 #endif

@@ -25,6 +25,11 @@ functions:
   SubjectPublicKeyInfo passes the client, whatever follows the leaf.
   Otherwise the chain passes under the CA key by `Spec.X509.parse` with
   the client's purpose, or the client is refused.
+
+A server of PROFILE=cnsa2 has a verdict of its own, `verifyMldsa`: its
+CA key is an ML-DSA-87 key, and a pin is the client's whole ML-DSA-87
+key, which the server compares with the key of the leaf (the ruling of
+2026-12-06 in docs/decisions.md 257). That verdict reads no SHA-256.
 -/
 
 namespace Spec.X509Client
@@ -237,6 +242,110 @@ def selftest (_ : Unit) : Bool :=
   | _, _ => false
 
 /-!
+## Under PROFILE=cnsa2
+-/
+
+/-- The key of a client's leaf in the profile: an ML-DSA-87 key read
+whole by `Spec.X509.readSpki`, and nothing after it. -/
+def readKeyMldsa (spki : ByteArray) : Option ByteArray :=
+  readKeyOf .mldsa spki
+
+/-- What a server of the profile trusts of its clients: pins, each a
+whole ML-DSA-87 key, and the ML-DSA-87 key of the clients' CA. -/
+structure TrustMldsa where
+  /-- The pins, in the order the server lists them. -/
+  pins : List ByteArray
+  /-- The CA key, when the server names one. -/
+  caKey : Option ByteArray
+
+/-- The answer of a server of the profile for a client's list. -/
+inductive VerdictMldsa where
+  /-- The pin at `index` is the leaf's key. -/
+  | pin (index : Nat) (key : ByteArray)
+  /-- The chain of `entries` entries verified under the CA key. -/
+  | caKey (key : ByteArray) (entries : Nat)
+  /-- Neither. -/
+  | refused (refusal : Refusal)
+
+/-- The pin that is the key of a leaf's SubjectPublicKeyInfo, and that
+key. A leaf whose key `readKeyMldsa` does not read has no pin. -/
+def pinnedKey (pins : List ByteArray) (spki : ByteArray) : Option (Nat × ByteArray) :=
+  match readKeyMldsa spki with
+  | none => none
+  | some key => (pinIndex pins key).map fun index => (index, key)
+
+/-- The verdict of a server of the profile (docs/decisions.md 257). The
+list frames whole and its leaf reads as far as its key, or the reader's
+refusal is the answer. A pin is asked first: the first pin that is the
+leaf's ML-DSA-87 key passes the leaf. With no such pin the chain passes
+under the CA key, by `Spec.X509.parse` with the client's purpose and
+ML-DSA-87, and with no CA key the client is refused. A leaf with another
+key has no pin, so it is `unpinned` or the chain's refusal. -/
+def verifyMldsa (trust : TrustMldsa) (list : ByteArray) : VerdictMldsa :=
+  match readLeaf list with
+  | .error refusal => .refused refusal
+  | .ok leaf =>
+    match pinnedKey trust.pins leaf.spki with
+    | some (index, key) => .pin index key
+    | none =>
+      match trust.caKey with
+      | none => .refused .unpinned
+      | some caKey =>
+        match parse .client .mldsa caKey list with
+        | none => .refused .chain
+        | some (key, _) =>
+          if leaf.entries > chainEntriesMax then .refused .internalError
+          else .caKey key leaf.entries
+
+/-- A leaf of the profile's form around `key`, signed by no one: its
+signature is 4,627 zero bytes. The pin arm reads no signature, and the
+chain under a CA key refuses it. -/
+def mldsaLeaf (key : ByteArray) : Option ByteArray := do
+  let spki ← mintSpki .mldsa key
+  let name := (hexToBytes? "310c300a06035504030c03636861").getD ByteArray.empty
+  let validity := tlv 0x17 (ascii "250101000000Z") ++ tlv 0x18 (ascii "20350101000000Z")
+  let tbs := tlv 0x30 (versionV3 ++ tlv 0x02 (ByteArray.mk #[0x2a]) ++ sigAlg .mldsa ++
+    tlv 0x30 name ++ tlv 0x30 validity ++ tlv 0x30 name ++ spki ++
+    tlv 0xa3 (tlv 0x30 clientExtensions))
+  let cert := tlv 0x30 (tbs ++ sigAlg .mldsa ++
+    tlv 0x03 (ByteArray.mk #[0] ++ ByteArray.mk (Array.replicate 4627 0)))
+  some (entry cert)
+
+/-- The profile's verdict on a leaf of an ML-DSA-87 key: a pin that is
+the key passes it at the pin's own index, ahead of a CA key, and with a
+second entry of any bytes after the leaf. A pin that is the SHA-256 of
+its SubjectPublicKeyInfo, the form a pin has outside the profile, names
+nothing. With no pin the chain under a CA key refuses the unsigned leaf,
+and pins alone refuse it as `unpinned`. A P-256 leaf has no pin. -/
+def selftestMldsa (_ : Unit) : Bool :=
+  let key := ByteArray.mk (Array.replicate Spec.MlDsa.pkLen 0x11)
+  let other := ByteArray.mk (Array.replicate Spec.MlDsa.pkLen 0x22)
+  match mldsaLeaf key with
+  | none => false
+  | some list =>
+    match readLeaf list with
+    | .error _ => false
+    | .ok leaf =>
+      let two := list ++ entry other
+      readKeyMldsa leaf.spki == some key &&
+        (readKeyMldsa (leaf.spki ++ ByteArray.mk #[0])).isNone &&
+        (match verifyMldsa ⟨[other, key], none⟩ list with
+         | .pin 1 k => k == key
+         | _ => false) &&
+        (match verifyMldsa ⟨[key, key], some key⟩ two with
+         | .pin 0 k => k == key
+         | _ => false) &&
+        (match verifyMldsa ⟨[Spec.Sha256.sha256 leaf.spki], none⟩ list with
+         | .refused .unpinned => true
+         | _ => false) &&
+        (match verifyMldsa ⟨[other], some key⟩ list with
+         | .refused .chain => true
+         | _ => false) &&
+        (match verifyMldsa ⟨[], some other⟩ ByteArray.empty with
+         | .refused .badCertificate => true
+         | _ => false)
+
+/-!
 ## Proofs
 -/
 
@@ -307,5 +416,74 @@ theorem verify_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest 
           simp only [Verdict.caKey.injEq] at h
           obtain ⟨rfl, rfl, rfl, rfl⟩ := h
           exact ⟨ca_key, epoch, h_trust, h_parse, Nat.le_of_not_lt h_entries, h_pin⟩
+
+/-- A key `pinnedKey` gives is the one `readKeyMldsa` reads, at the index
+of the first pin that is that key. -/
+theorem pinnedKey_some (pins : List ByteArray) (spki : ByteArray) (index : Nat) (key : ByteArray)
+    (h : pinnedKey pins spki = some (index, key)) :
+    readKeyMldsa spki = some key ∧ pinIndex pins key = some index := by
+  unfold pinnedKey at h
+  split at h
+  · simp at h
+  · rename_i read_key h_key
+    cases h_pin : pinIndex pins read_key with
+    | none => simp [h_pin] at h
+    | some found =>
+      simp only [h_pin, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨h_key, h_pin⟩
+
+/-- Soundness of a pin in the profile: the list frames whole, its leaf
+reads as far as its SubjectPublicKeyInfo, that SubjectPublicKeyInfo holds
+an ML-DSA-87 key and nothing after it, and the pin at the index is that
+key. No hash takes part. -/
+theorem verifyMldsa_pin (trust : TrustMldsa) (list : ByteArray) (index : Nat) (key : ByteArray)
+    (h : verifyMldsa trust list = .pin index key) :
+    ∃ leaf, readLeaf list = .ok leaf ∧ readKeyMldsa leaf.spki = some key ∧
+      pinIndex trust.pins key = some index := by
+  unfold verifyMldsa at h
+  split at h
+  · simp at h
+  rename_i leaf h_leaf
+  split at h
+  · rename_i pin_index pin_key h_pin
+    simp only [VerdictMldsa.pin.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨leaf, h_leaf, pinnedKey_some trust.pins leaf.spki _ _ h_pin⟩
+  · split at h
+    · simp at h
+    · split at h
+      · simp at h
+      · split at h <;> simp at h
+
+/-- Soundness of the CA key in the profile: with no pin on the leaf's
+key, an accepted list is one `Spec.X509.parse` accepts with the client's
+purpose and ML-DSA-87 under the CA key the server names, and the returned
+key is the leaf's. -/
+theorem verifyMldsa_caKey (trust : TrustMldsa) (list : ByteArray) (key : ByteArray)
+    (entries : Nat) (h : verifyMldsa trust list = .caKey key entries) :
+    ∃ leaf caKey epoch, readLeaf list = .ok leaf ∧ trust.caKey = some caKey ∧
+      parse .client .mldsa caKey list = some (key, epoch) ∧ entries ≤ chainEntriesMax ∧
+      pinnedKey trust.pins leaf.spki = none := by
+  unfold verifyMldsa at h
+  split at h
+  · simp at h
+  rename_i leaf h_leaf
+  split at h
+  · simp at h
+  · rename_i h_pin
+    split at h
+    · simp at h
+    · rename_i ca_key h_trust
+      split at h
+      · simp at h
+      · rename_i leaf_key epoch h_parse
+        split at h
+        · simp at h
+        · rename_i h_entries
+          simp only [VerdictMldsa.caKey.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨leaf, ca_key, epoch, h_leaf, h_trust, h_parse, Nat.le_of_not_lt h_entries,
+            h_pin⟩
 
 end Spec.X509Client

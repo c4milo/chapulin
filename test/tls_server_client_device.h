@@ -1,31 +1,38 @@
 // The device arm of a server that asks its clients for a certificate
 // (docs/decisions.md 257), for test/tls_server.c, which includes this
-// header after its hex reader. Every server object outside
-// PROFILE=cnsa2 holds the arm. Two environment variables name how the
-// server trusts a client, beside CHSRV_CLIENT_AUTH, which is "optional"
-// or "required":
+// header after its hex reader. Every server object holds the arm. Two
+// environment variables name how the server trusts a client, beside
+// CHSRV_CLIENT_AUTH, which is "optional" or "required":
 //
 //   CHSRV_CLIENT_PINS    the pins of client keys as hex, back to back:
-//                        each the SHA-256 of a DER SubjectPublicKeyInfo
+//                        each the SHA-256 of a DER SubjectPublicKeyInfo,
+//                        or under PROFILE=cnsa2 a whole ML-DSA-87 key
 //   CHSRV_CLIENT_CA_KEY  the key of the clients' CA as hex: the 64 bytes X
-//                        then Y of a P-256 point, or an RSA modulus
+//                        then Y of a P-256 point or an RSA modulus, or
+//                        under PROFILE=cnsa2 an ML-DSA-87 key
 //
-// The CA key's algorithm is the one its length names. The file also
-// prints the line test/e2e.sh reads a client from, on either arm.
+// Outside the profile the CA key's algorithm is the one its length names.
+// The file also prints the line test/e2e.sh reads a client from, on
+// either arm.
 #ifndef TLS_SERVER_CLIENT_DEVICE_H
 #define TLS_SERVER_CLIENT_DEVICE_H
 
-#ifndef CH_PROFILE_CNSA2
-
 #include "session_report.h"
 
-// The most pins this server holds, the longest CA key it takes, an RSA
-// modulus of 3,072 bits, and the length of a P-256 point.
+// The most pins this server holds, the length of a pin, the longest CA key
+// it takes, and the length of a P-256 point. Under the profile a pin and
+// the CA key are each a whole ML-DSA-87 key (srv_cfg.h).
 #define DEVICE_PINS_MAX 4
+#ifdef CH_PROFILE_CNSA2
+#define DEVICE_PIN_LEN 2592
+#define DEVICE_CA_KEY_MAX 2592
+#else
+#define DEVICE_PIN_LEN CH_SPKI_PIN_LEN
 #define DEVICE_CA_KEY_MAX 384
 #define DEVICE_P256_KEY_LEN 64
+#endif
 
-static uint8_t device_pins[DEVICE_PINS_MAX * CH_SPKI_PIN_LEN];
+static uint8_t device_pins[DEVICE_PINS_MAX * DEVICE_PIN_LEN];
 static size_t device_pin_count;
 static uint8_t device_ca_key[DEVICE_CA_KEY_MAX];
 static size_t device_ca_key_len;
@@ -54,10 +61,10 @@ static int load_device_client_auth(void) {
     }
     size_t pins_len = 0;
     if (pins != NULL && (unhex_at_most(pins, device_pins, sizeof device_pins, &pins_len) != 0 ||
-                         pins_len % CH_SPKI_PIN_LEN != 0)) {
+                         pins_len % DEVICE_PIN_LEN != 0)) {
         return -1;
     }
-    device_pin_count = pins_len / CH_SPKI_PIN_LEN;
+    device_pin_count = pins_len / DEVICE_PIN_LEN;
     if (ca_key != NULL &&
         unhex_at_most(ca_key, device_ca_key, sizeof device_ca_key, &device_ca_key_len) != 0) {
         return -1;
@@ -79,14 +86,17 @@ static void set_device_client_auth(ch_cfg *cfg) {
     if (device_ca_key_len != 0) {
         cfg->srv.client_ca_key = device_ca_key;
         cfg->srv.client_ca_key_len = device_ca_key_len;
+#ifndef CH_PROFILE_CNSA2
         cfg->srv.client_ca_algorithm = device_ca_key_len == DEVICE_P256_KEY_LEN
                                            ? CH_CLIENT_CA_ECDSA_P256
                                            : CH_CLIENT_CA_RSA_PSS;
+#endif
     }
 }
 
-// The line test/e2e.sh reads the client from: what matched, then the
-// SHA-256 of the client's SubjectPublicKeyInfo.
+// The line test/e2e.sh reads the client from: what matched, then outside
+// the profile the SHA-256 of the client's SubjectPublicKeyInfo. A server
+// of the profile reports no hash, since its pin is the whole key.
 static void print_client(const ch_tls_priv *t) {
     ch_client_auth_info who;
     if (ch_client_auth(tls_public_const(t), &who) != CH_OK) {
@@ -94,31 +104,19 @@ static void print_client(const ch_tls_priv *t) {
         return;
     }
     if (who.matched == CH_CLIENT_MATCHED_PIN) {
-        (void)printf("client: pin %zu key ", who.pin_index);
+        (void)printf("client: pin %zu", who.pin_index);
     } else if (who.matched == CH_CLIENT_MATCHED_CA_KEY) {
-        (void)printf("client: CA key ");
+        (void)printf("client: CA");
     } else {
-        (void)printf("client: anchor %zu key ", who.anchor_index);
+        (void)printf("client: anchor %zu", who.anchor_index);
     }
+#ifndef CH_PROFILE_CNSA2
+    (void)printf(" key ");
     for (size_t i = 0; i < sizeof who.spki_sha256; i++) {
         (void)printf("%02x", who.spki_sha256[i]);
     }
+#endif
     (void)printf("\n");
 }
 
-#else // CH_PROFILE_CNSA2: the profile's server asks for no certificate yet
-
-static int load_device_client_auth(void) {
-    return 0;
-}
-
-static void set_device_client_auth(ch_cfg *cfg) {
-    (void)cfg;
-}
-
-static void print_client(const ch_tls_priv *t) {
-    (void)t;
-}
-
-#endif // CH_PROFILE_CNSA2
 #endif

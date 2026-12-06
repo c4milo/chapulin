@@ -3,7 +3,8 @@
 // The verdict on a chain is x509.c's, compiled for a client's chain
 // (x509_client.h), the verdict on a signature is p256.c's or rsa.c's, and
 // this file holds the rules of the configuration, the pins, and the order
-// of the two ways a client passes.
+// of the two ways a client passes. A server of PROFILE=cnsa2 takes the
+// calls from srv_client_auth_mldsa.c instead.
 #include "srv_client_auth_device.h"
 
 #if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)

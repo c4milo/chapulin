@@ -1,6 +1,6 @@
 // The chain a client sends to a server (x509_client.h): the one caller of
 // the copies of x509.c, which picks the copy of the CA's algorithm, and
-// outside PROFILE=cnsa2 the two readers of a leaf whose key a pin may name.
+// the two readers of a leaf whose key a pin may name.
 #include "x509_client.h"
 
 #if defined(X509_CLIENT_ALGORITHMS) || defined(X509_CLIENT_MLDSA)
@@ -11,7 +11,9 @@
 #include "ch_assert.h"
 #include "handshake_message.h"
 #include "result.h"
+#ifdef X509_CLIENT_ALGORITHMS
 #include "sha256.h"
+#endif
 #include "x509_der.h"
 #include "x509_pem.h"
 
@@ -56,10 +58,6 @@ int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_
     out->algorithm = algorithm;
     return CH_OK;
 }
-
-#endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA
-
-#ifdef X509_CLIENT_ALGORITHMS
 
 // One CertificateEntry of a client's list (RFC 9846 §4.5.1): a
 // certificate of 1 byte or more behind its 3-byte length, then the
@@ -117,26 +115,50 @@ int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf
         *alert = ALERT_BAD_CERTIFICATE;
         return CH_EPROTO;
     }
+#ifdef X509_CLIENT_ALGORITHMS
+    // The value a pin holds outside the profile. A pin of the profile is
+    // the key itself (x509_client.h).
     sha256_of(out->spki, out->spki_len, out->spki_sha256);
+#endif
     out->entries = entries;
     return CH_OK;
 }
+
+#ifdef X509_CLIENT_MLDSA
+// The profile's one key: an ML-DSA-87 key, which the reader returns at
+// MLDSA87_PK_LEN bytes, and nothing after it. Returns 1 or 0.
+static int read_any_key(const uint8_t *spki, size_t spki_len, const uint8_t **key, size_t *key_len,
+                        uint8_t *algorithm) {
+    rbuf r;
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_MLDSA87;
+    return x509_read_spki_mldsa(&r, key, key_len) && !r.err && rb_left(&r) == 0;
+}
+#else
+// A P-256 key, then an RSA key, and nothing after either. Returns 1 or 0.
+static int read_any_key(const uint8_t *spki, size_t spki_len, const uint8_t **key, size_t *key_len,
+                        uint8_t *algorithm) {
+    rbuf r;
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_ECDSA_P256;
+    if (x509_read_spki_ecdsa(&r, key, key_len) && !r.err && rb_left(&r) == 0) {
+        return 1;
+    }
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_RSA_PSS;
+    return x509_read_spki_rsa(&r, key, key_len) && !r.err && rb_left(&r) == 0;
+}
+#endif
 
 int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out) {
     CH_ASSERT(spki != NULL && out != NULL);
     const uint8_t *key = NULL;
     size_t key_len = 0;
-    uint8_t algorithm = X509_CLIENT_ECDSA_P256;
+    uint8_t algorithm = 0;
     // Each reader takes the whole SubjectPublicKeyInfo, and nothing
     // follows the key it returns.
-    rbuf r;
-    rb_init(&r, spki, spki_len);
-    if (!x509_read_spki_ecdsa(&r, &key, &key_len) || r.err || rb_left(&r) != 0) {
-        algorithm = X509_CLIENT_RSA_PSS;
-        rb_init(&r, spki, spki_len);
-        if (!x509_read_spki_rsa(&r, &key, &key_len) || r.err || rb_left(&r) != 0) {
-            return 0;
-        }
+    if (!read_any_key(spki, spki_len, &key, &key_len, &algorithm)) {
+        return 0;
     }
     memset(out, 0, sizeof *out);
     memcpy(out->key, key, key_len);
@@ -145,4 +167,4 @@ int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_
     return 1;
 }
 
-#endif // X509_CLIENT_ALGORITHMS
+#endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA

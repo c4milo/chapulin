@@ -14,6 +14,9 @@ const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
+// A PROFILE=cnsa2 server names the key of its clients' CA and each pin as a whole ML-DSA-87 key,
+// and names no algorithm (srv_cfg.h, the ruling of 2026-12-06).
+const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
 const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
 const has_rsa_identity = has_classic_server or has_client_rsa;
 const RsaKey = chapulin.RsaKey;
@@ -59,16 +62,23 @@ pub const ClientAuth = if (has_client_auth) enum(u8) {
     optional = c.CH_CLIENT_AUTH_OPTIONAL,
     /// Asks, and ends the handshake with certificate_required for a client with none.
     required = c.CH_CLIENT_AUTH_REQUIRED,
-} else @compileError("ClientAuth needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("ClientAuth needs ROLE=server or ROLE=both");
 
-/// The key of the clients' CA, by its algorithm: srv.client_ca_key, client_ca_key_len and
-/// client_ca_algorithm (srv_cfg.h).
-pub const ClientCaKey = if (has_client_auth) union(enum) {
+/// The key of the clients' CA, by its algorithm: srv.client_ca_key, client_ca_key_len and,
+/// outside PROFILE=cnsa2, client_ca_algorithm (srv_cfg.h).
+pub const ClientCaKey = if (has_client_mldsa) union(enum) {
+    /// The CA's ML-DSA-87 public key, the one algorithm of PROFILE=cnsa2.
+    mldsa87: *const [2592]u8,
+} else if (has_client_auth) union(enum) {
     /// The CA's P-256 point X||Y: CH_CLIENT_CA_ECDSA_P256.
     ecdsa_p256: *const [64]u8,
     /// The CA's RSA modulus, big-endian, 256 to 384 bytes: CH_CLIENT_CA_RSA_PSS.
     rsa_pss: []const u8,
-} else @compileError("ClientCaKey needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("ClientCaKey needs ROLE=server or ROLE=both");
+
+/// A pin of a client's key: the SHA-256 of its SubjectPublicKeyInfo, or under PROFILE=cnsa2 the
+/// whole ML-DSA-87 key (srv_cfg.h). A slice of them is srv.client_pins as it is.
+pub const ClientPin = if (has_client_mldsa) [2592]u8 else if (has_client_auth) SpkiPin else @compileError("ClientPin needs ROLE=server or ROLE=both");
 
 /// Which certificates of a client's path a server checks against its CRLs (srv_cfg.h).
 pub const CrlScope = if (has_client_anchors) enum(u8) {
@@ -88,15 +98,16 @@ pub const ClientMatch = if (has_client_auth) enum(u8) {
     ca_key = c.CH_CLIENT_MATCHED_CA_KEY,
     /// A pin of client_pins.
     pin = c.CH_CLIENT_MATCHED_PIN,
-} else @compileError("ClientMatch needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("ClientMatch needs ROLE=server or ROLE=both");
 
 /// What ch_client_auth reports of a client that authenticated with a certificate: what it
 /// matched, the index in client_anchors of the anchor its chain reached or in client_pins of the
 /// pin that names its key, each 0 where matched names another kind, and the SHA-256 of its
-/// certificate's SubjectPublicKeyInfo (session_report.h).
+/// certificate's SubjectPublicKeyInfo, void under PROFILE=cnsa2, whose pin is the whole key
+/// (session_report.h).
 pub const ClientAuthInfo = if (has_client_auth) struct {
     matched: ClientMatch,
     anchor_index: usize,
     pin_index: usize,
-    spki_sha256: SpkiPin,
-} else @compileError("ClientAuthInfo needs ROLE=server or ROLE=both outside PROFILE=cnsa2");
+    spki_sha256: if (has_client_mldsa) void else SpkiPin,
+} else @compileError("ClientAuthInfo needs ROLE=server or ROLE=both");

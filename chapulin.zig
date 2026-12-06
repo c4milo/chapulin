@@ -51,8 +51,8 @@ const has_cpu = @hasField(c.ch_cfg, "cpu");
 const has_clock = @hasField(c.ch_cfg, "clock_io");
 // A client presents a chain of its own when a server asks, from the slots srv_cfg_types.h
 // names. A TRUST=webpki server names anchors for its clients (docs/decisions.md 257 and 262),
-// and a session copies the certificates it verified (docs/decisions.md 259). Every server
-// outside PROFILE=cnsa2 asks under a CA key or pins.
+// and a session copies the certificates it verified (docs/decisions.md 259). Every server asks
+// under a CA key or pins.
 const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
@@ -263,6 +263,7 @@ pub const RsaPssIdentity = identity.RsaPssIdentity;
 pub const MlDsa87Identity = identity.MlDsa87Identity;
 pub const ClientAuth = identity.ClientAuth;
 pub const ClientCaKey = identity.ClientCaKey;
+pub const ClientPin = identity.ClientPin;
 pub const CrlScope = identity.CrlScope;
 pub const ClientMatch = identity.ClientMatch;
 pub const ClientAuthInfo = identity.ClientAuthInfo;
@@ -313,14 +314,13 @@ const ServerValues = struct {
     random: if (has_rand_session) ?std.Random else void = if (has_rand_session) null else {},
     /// What the caller states about its CPU, in a host object alone, as ClientOptions.cpu is.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
-    /// Whether this server asks its client for a certificate, outside PROFILE=cnsa2:
-    /// srv.client_auth. A server that asks names a CA key, pins or both, or under TRUST=webpki
-    /// anchors in their place (srv_cfg.h).
+    /// Whether this server asks its client for a certificate: srv.client_auth. A server that asks
+    /// names a CA key, pins or both, or under TRUST=webpki anchors in their place (srv_cfg.h).
     client_auth: if (has_client_auth) ClientAuth else void = if (has_client_auth) .none else {},
     /// The key of the clients' CA: srv.client_ca_key, client_ca_key_len, client_ca_algorithm.
     client_ca_key: if (has_client_auth) ?ClientCaKey else void = if (has_client_auth) null else {},
-    /// Pins of client keys, back to back: srv.client_pins, client_pin_count.
-    client_pins: if (has_client_auth) []const SpkiPin else void = if (has_client_auth) &.{} else {},
+    /// Pins of client keys, back to back, as ClientPin says: srv.client_pins, client_pin_count.
+    client_pins: if (has_client_auth) []const ClientPin else void = if (has_client_auth) &.{} else {},
     /// The roots a client's chain may end at, under TRUST=webpki alone, at most
     /// Limits.anchors_max: srv.client_anchors, client_anchor_count.
     client_anchors: if (has_client_anchors) []const TrustAnchor else void = if (has_client_anchors) &.{} else {},

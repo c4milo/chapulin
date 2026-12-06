@@ -762,10 +762,13 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mld
 X509_CLIENT_SRCS := src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c src/x509_client_mldsa.c
 # SRV_CLIENT_AUTH_ARM_SRCS is a server's authentication of its client
 # (srv_client_auth.h): the order of the flight with the host arm, and the
-# device arm, which calls X509_CLIENT_SRCS. x509_client.c reads a leaf
-# through x509_der.c and x509_pem.c, which a library object takes from
-# PEM_READER_SRCS and PEM_FILES_SRCS and a test's list names itself.
-SRV_CLIENT_AUTH_ARM_SRCS := src/srv_client_auth.c src/srv_client_auth_device.c
+# device arm, which calls X509_CLIENT_SRCS. srv_client_auth_device.c is
+# the device arm outside PROFILE=cnsa2, and srv_client_auth_mldsa.c its
+# ML-DSA-87 form under it; each compiles to nothing in the other.
+# x509_client.c reads a leaf through x509_der.c and x509_pem.c, which a
+# library object takes from PEM_READER_SRCS and PEM_FILES_SRCS and a
+# test's list names itself.
+SRV_CLIENT_AUTH_ARM_SRCS := src/srv_client_auth.c src/srv_client_auth_device.c src/srv_client_auth_mldsa.c
 #
 # None of them is a stub any more. docs/server.md, "Stubs first",
 # states the rule they were written under: each file defined every
@@ -2800,7 +2803,7 @@ lint-trust-separation-run:
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=webpki AES=extern" "the profile is a raw or ca client's" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=yes" "the profile's server is a host object, which takes no AES value" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=" "the profile's server is a host object alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
-	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
+	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/srv_client_auth.c src/srv_client_auth_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
 	cnsa2_srv_ban="src/rsa.c src/rsa_mont.c src/rsa_sign.c src/p256.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/x25519.c src/x25519_wide.c src/x25519_adx.c src/quic_aes_soft.c src/aes_extern.c src/x509.c src/x509_ca.c"; \
 	cnsa2_srv_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_ROLE_SERVER -DCH_SIGN_MLDSA -DCH_CPU_RUNTIME"; \
 	check "PROFILE=cnsa2 ROLE=server TRUST=none HOST_TARGET=yes" "$$cnsa2_srv_want src/srv_handshake.c" "$$cnsa2_srv_ban" \
@@ -3013,8 +3016,7 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
                 ch_epoch_status ch_epoch_store_failed \
                 $(if $(filter -DCH_TRUST_WEBPKI -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_ROLE_SERVER,$(LIB_DEF)),ch_alpn_selected) \
                 $(if $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),ch_server_cert_type ch_peer_certificate ch_peer_scheme) \
-                $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),$(if $(filter -DCH_PROFILE_CNSA2,$(LIB_DEF)),,ch_client_auth)) \
-                $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),ch_sni_len) \
+                $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),ch_client_auth ch_sni_len) \
                 $(if $(filter -DCH_TRANSPORT_QUIC_NONBLOCKING,$(LIB_DEF)),,ch_read_closed ch_peer_limit)
 # The PEM calls (pem_files.h). Every object with a server role exports
 # the chain and the key calls, and every TRUST=webpki object the CA
@@ -4924,6 +4926,33 @@ bin/cnsa2_server_test: test/cnsa2_server_test.c $(wildcard src/*.c src/*.h inclu
 	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/cnsa2_server_test.c <the object's sources>"; \
 	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/cnsa2_server_test.c $$srcs
 
+# The profile server's device arm under ML-DSA-87 (test/srv_client_mldsa_test.c,
+# docs/decisions.md 257), over the same sources and defines, with the
+# test-only signer, which signs the certificates the test builds at run time
+# and the client's CertificateVerify. The profile refuses ROLE=both, so the
+# test calls the arm itself, and test/e2e.sh runs the flight.
+bin/srv_client_mldsa_test: test/srv_client_mldsa_test.c test/mldsa_sign.c test/mldsa_sign.h test/mldsa_cert.h \
+                           $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
+	@mkdir -p bin
+	@lines=$$($(MAKE) --no-print-directory -s print-lib-lists $(CNSA2_SERVER_LIB) \
+	  TRANSPORT=tcp-blocking | tail -2); \
+	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
+	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_client_mldsa_test.c test/mldsa_sign.c <the object's sources>"; \
+	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_client_mldsa_test.c test/mldsa_sign.c $$srcs
+
+# The device arm of a server of PROFILE=cnsa2 (docs/decisions.md 257):
+# srv_client_device_verify_chain against the spec's verifyMldsa, over the
+# sources and the defines of the profile's server object, as
+# bin/srv_client_mldsa_test builds, with the test-only signer.
+bin/diff_srv_client_mldsa: test/diff_srv_client_mldsa_test.c test/mldsa_sign.c test/mldsa_sign.h test/mldsa_cert.h \
+                           $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
+	@mkdir -p bin
+	@lines=$$($(MAKE) --no-print-directory -s print-lib-lists $(CNSA2_SERVER_LIB) \
+	  TRANSPORT=tcp-blocking | tail -2); \
+	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
+	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_test.c test/mldsa_sign.c <the object's sources>"; \
+	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_test.c test/mldsa_sign.c $$srcs
+
 # The ML-DSA-87 identity of a host server outside the profile
 # (test/srv_mldsa_identity_test.c, docs/decisions.md 180), over the sources
 # the host ROLE=server object packages under its defines, read from this
@@ -5653,8 +5682,8 @@ bin/x509_client_test_ecdsa: $(X509_CLIENT_TEST_SRCS) $(HDRS) $(TESTH)
 # certificates test/x509_client_mldsa_test.c builds and signs at run time
 # with the test-only signer. CH_X509_CLIENT_TEST gives the object the
 # verifier a server of the profile holds.
-X509_CLIENT_MLDSA_TEST_SRCS := test/x509_client_mldsa_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/buf.c src/sha256.c src/ct.c \
-                               src/ct_wipe.c src/mldsa.c src/mldsa_poly.c src/sha3.c test/mldsa_sign.c
+X509_CLIENT_MLDSA_TEST_SRCS := test/x509_client_mldsa_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/x509_pem.c src/buf.c \
+                               src/sha256.c src/ct.c src/ct_wipe.c src/mldsa.c src/mldsa_poly.c src/sha3.c test/mldsa_sign.c
 bin/x509_client_test_mldsa: $(X509_CLIENT_MLDSA_TEST_SRCS) $(HDRS) $(TESTH) test/mldsa_cert.h test/mldsa_sign.h
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 $(AES_EXTERN_SUITE_DEF) -DCH_X509_CLIENT_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
@@ -6562,11 +6591,12 @@ check-lib-cnsa2-ca-mldsa-quic:
 # The PROFILE=cnsa2 server on each transport (docs/decisions.md 162). It
 # is a host object alone, so a compiler that fails the host test builds
 # none, and the rows say so.
-check-cnsa2-server: $(if $(HOST_TARGET),bin/cnsa2_server_test)
+check-cnsa2-server: $(if $(HOST_TARGET),bin/cnsa2_server_test bin/srv_client_mldsa_test)
 ifeq ($(HOST_TARGET),)
-	@echo "SKIP bin/cnsa2_server_test: $(CC) fails the host test"
+	@echo "SKIP bin/cnsa2_server_test bin/srv_client_mldsa_test: $(CC) fails the host test"
 else
 	@./bin/cnsa2_server_test
+	@./bin/srv_client_mldsa_test
 endif
 check-srv-mldsa: $(if $(HOST_TARGET),bin/srv_mldsa_identity_test)
 ifeq ($(HOST_TARGET),)
@@ -7071,6 +7101,8 @@ ifneq ($(HOST_TARGET),)
 	./bin/diff_x25519_wide
 	$(MAKE) bin/diff_p256_wide
 	./bin/diff_p256_wide
+	$(MAKE) bin/diff_srv_client_mldsa
+	./bin/diff_srv_client_mldsa
 	$(MAKE) bin/diff_p521
 	./bin/diff_p521
 	$(MAKE) bin/diff_rsa_sign64
@@ -10457,7 +10489,8 @@ lint-impact:
 #     certificate from the wire or the room's own lengths.
 #   srv_parser.c, srv_parser_ext.c, srv_message.c, srv_cookie.c,
 #     srv_ticket.c, srv_auth.c, srv_resume.c, srv_kex.c, srv_alpn.c,
-#     srv_client_auth.c, srv_client_auth_device.c, srv_flight.c,
+#     srv_client_auth.c, srv_client_auth_device.c,
+#     srv_client_auth_mldsa.c, srv_flight.c,
 #     srv_handshake.c, srv.c: the ROLE=server protocol files. They are
 #     parsers and builders, and the transcript hash, the verify_data, the
 #     cookie MAC, the ticket's PSK, the binder and the key exchange's
@@ -10501,7 +10534,7 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
                    src/aes.c:0 src/quic_aes_soft.c:0 src/aes_extern.c:0 src/gcm.c:0 \
                    src/srv_parser.c:0 src/srv_parser_ext.c:0 src/srv_message.c:0 src/srv_cookie.c:0 \
                    src/srv_ticket.c:0 src/srv_resume.c:0 src/srv_kex.c:0 src/srv_alpn.c:0 src/srv_client_auth.c:0 \
-                   src/srv_client_auth_device.c:0 \
+                   src/srv_client_auth_device.c:0 src/srv_client_auth_mldsa.c:0 \
                    src/srv_auth.c:0 src/srv_mldsa.c:0 src/srv_out.c:0 src/srv_flight.c:0 src/srv_handshake.c:0 src/srv.c:0 src/rsa_sign.c:0 \
                    src/p256_scalar.c:0 src/p256_point.c:0 src/p256_sign.c:0 src/p256_ecdh.c:0 src/webpki_ticket.c:0 \
                    src/sha512.c:0 src/sha512_compress.c:0 src/handshake_groups.c:0 src/handshake_client_auth.c:0 \

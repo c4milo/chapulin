@@ -23,6 +23,7 @@ const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
+const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
 const has_rsa_identity = has_classic_server or has_client_rsa;
@@ -176,14 +177,11 @@ fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid
 }
 
 /// A server's request for its client's certificate: the key of the clients' CA and the pins of
-/// every server outside PROFILE=cnsa2, and under TRUST=webpki the anchors, copied into
-/// lists.anchors, which a server session leaves unused, and the CRLs, copied into lists.crls.
+/// every server, and under TRUST=webpki the anchors, copied into lists.anchors, which a server
+/// session leaves unused, and the CRLs, copied into lists.crls.
 fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
     cfg.srv.client_auth = @intFromEnum(options.client_auth);
-    if (options.client_ca_key) |ca_key| switch (ca_key) {
-        .ecdsa_p256 => |point| set_client_ca_key(cfg, point, c.CH_CLIENT_CA_ECDSA_P256),
-        .rsa_pss => |modulus| set_client_ca_key(cfg, modulus, c.CH_CLIENT_CA_RSA_PSS),
-    };
+    if (options.client_ca_key) |ca_key| set_client_ca_key(cfg, ca_key);
     cfg.srv.client_pins = if (options.client_pins.len == 0) null else @ptrCast(options.client_pins.ptr);
     cfg.srv.client_pin_count = options.client_pins.len;
     if (!has_client_anchors) return;
@@ -194,10 +192,17 @@ fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, compt
     cfg.srv.client_crl_scope = @intFromEnum(options.client_crl_scope);
 }
 
-fn set_client_ca_key(cfg: *c.ch_cfg, key: []const u8, algorithm: u8) void {
+/// The key of the clients' CA, and outside PROFILE=cnsa2 the algorithm its variant names.
+fn set_client_ca_key(cfg: *c.ch_cfg, ca_key: chapulin.ClientCaKey) void {
+    const key: []const u8, const algorithm: u8 = if (has_client_mldsa) switch (ca_key) {
+        .mldsa87 => |public_key| .{ public_key, 0 },
+    } else switch (ca_key) {
+        .ecdsa_p256 => |point| .{ point, c.CH_CLIENT_CA_ECDSA_P256 },
+        .rsa_pss => |modulus| .{ modulus, c.CH_CLIENT_CA_RSA_PSS },
+    };
     cfg.srv.client_ca_key = key.ptr;
     cfg.srv.client_ca_key_len = key.len;
-    cfg.srv.client_ca_algorithm = algorithm;
+    if (!has_client_mldsa) cfg.srv.client_ca_algorithm = algorithm;
 }
 
 fn set_peer_chain(cfg: *c.ch_cfg, room: []u8) void {

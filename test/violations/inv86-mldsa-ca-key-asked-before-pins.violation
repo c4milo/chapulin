@@ -1,0 +1,19 @@
+invariant: INV-86
+file: src/srv_client_auth_mldsa.c
+catches: diff_srv_client_mldsa
+reason: A server of PROFILE=cnsa2 asks the CA key before the pins. A client
+  whose key a pin names, and whose chain the CA also signed, is then reported
+  under the CA key, with a path of its chain's entries. Spec.X509Client's
+  verifyMldsa compares the pins first, and bin/diff_srv_client_mldsa's rows
+  find the two reports apart.
+
+--- old
+    size_t pin_index = 0;
+    if (leaf_pinned(h, &leaf, &pin_index)) {
+--- new
+    size_t pin_index = 0;
+    if (srv->client_ca_key != NULL &&
+        take_ca_chain(h, list, list_len, &leaf, path_entries) == CH_OK) {
+        return CH_OK;
+    }
+    if (leaf_pinned(h, &leaf, &pin_index)) {

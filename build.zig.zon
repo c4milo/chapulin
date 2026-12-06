@@ -381,6 +381,7 @@
         "src/srv_client_auth.h",
         "src/srv_client_auth_device.c",
         "src/srv_client_auth_device.h",
+        "src/srv_client_auth_mldsa.c",
         "src/srv_auth.h",
         "include/chapulin/srv_cfg.h",
         "include/chapulin/srv_cfg_types.h",

@@ -183,6 +183,7 @@ def selftestAll (_ : Unit) : String :=
     ("x509", Spec.X509.selftest),
     ("x509ca", Spec.X509Ca.selftest),
     ("x509_client", Spec.X509Client.selftest),
+    ("x509_client_mldsa", Spec.X509Client.selftestMldsa),
     ("webpki_time", Spec.WebpkiTime.selftest),
     ("webpki_name", Spec.WebpkiName.selftest),
     ("webpki_spki", Spec.WebpkiSpki.selftest),
@@ -1378,6 +1379,21 @@ def dispatch : List String → Option String
       | .pin index alg key digest => s!"pin {index} {algName alg} {emit key} {emit digest}"
       | .caKey alg key entries digest =>
         s!"ca {algName alg} {emit key} {entries} {emit digest}"
+      | .refused refusal => s!"refused {refusal.name}"
+  -- The same three for a server of PROFILE=cnsa2, whose pins are whole
+  -- ML-DSA-87 keys and whose CA key is an ML-DSA-87 key, "-" for none.
+  | ["x509client_key_mldsa", spki] => do
+    let b ← hexArg? spki
+    return match Spec.X509Client.readKeyMldsa b with
+      | some key => s!"ok mldsa {emit key}"
+      | none => "ERR x509client_key_mldsa reject"
+  | ["x509client_verify_mldsa", pins, caKey, list] => do
+    let pinList ← pinsArg? pins
+    let ca ← if caKey == "-" then some none else (hexArg? caKey).map some
+    let l ← hexArg? list
+    return match Spec.X509Client.verifyMldsa ⟨pinList, ca⟩ l with
+      | .pin index key => s!"pin {index} {emit key}"
+      | .caKey key entries => s!"ca {emit key} {entries}"
       | .refused refusal => s!"refused {refusal.name}"
   -- The TRUST=webpki readers take the whole TLV, as the C driver
   -- projects its stream reader onto the whole input. Every refusal is

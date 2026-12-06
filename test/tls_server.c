@@ -78,7 +78,8 @@ static int io_recv(void *io, uint8_t *p, size_t n) {
     return r <= 0 ? -1 : (int)r;
 }
 
-#ifndef CH_PROFILE_CNSA2 // the profile reads its key from a PEM file
+// The hex reader: every server reads its clients' keys with it, and a
+// server outside the profile reads its own key pair with it too.
 static int nibble(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
@@ -104,7 +105,6 @@ static int unhex_exact(const char *hex, uint8_t *out, size_t n) {
     }
     return 0;
 }
-#endif
 
 #ifdef CH_PROFILE_CNSA2
 // An ML-DSA-87 certificate is about 7.5 kB, and its key pair 4,896 and
@@ -311,6 +311,29 @@ static void echo_reversed(ch_tls_priv *t) {
     ch_close(tls_public(t));
 }
 
+// A refused connection's last reads: at most DRAIN_READS_MAX, each of at
+// most DRAIN_SECONDS.
+#define DRAIN_READS_MAX 64
+#define DRAIN_SECONDS 2
+
+// Closes a connection whose handshake failed. The session sent its alert,
+// but the client may have sent data after its Finished that this server
+// never read. A close with unread bytes sends a reset, and the reset can
+// discard the alert before the client reads it. So the server ends its
+// side first and reads until the client closes.
+static void close_after_refusal(int fd) {
+    struct timeval wait = {.tv_sec = DRAIN_SECONDS, .tv_usec = 0};
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    (void)shutdown(fd, SHUT_WR);
+    uint8_t scrap[512];
+    for (int i = 0; i < DRAIN_READS_MAX; i++) {
+        if (read(fd, scrap, sizeof scrap) <= 0) {
+            break;
+        }
+    }
+    (void)close(fd);
+}
+
 static int listen_any(void) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in addr;
@@ -444,10 +467,11 @@ int main(int argc, char **argv) {
             print_client(&t);
             (void)fflush(stdout);
             echo_reversed(&t);
+            (void)close(fd);
         } else {
             (void)printf("handshake failed: %d\n", rc);
             (void)fflush(stdout);
+            close_after_refusal(fd);
         }
-        (void)close(fd);
     }
 }

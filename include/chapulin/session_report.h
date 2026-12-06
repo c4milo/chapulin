@@ -40,9 +40,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_quic_nonblocking
-#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_quic_nonblocking
-#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_quic_nonblocking
@@ -68,9 +66,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_nonblocking
-#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_tcp_nonblocking
-#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_tcp_nonblocking
@@ -96,9 +92,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_blocking
-#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_tcp_blocking
-#endif
 #endif
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
 #define ch_read_closed ch_read_closed_tcp_blocking
@@ -175,7 +169,6 @@ int CH_MUST_USE ch_peer_certificate(const ch_tls *t, size_t index, const uint8_t
 // when the client sent none or the name did not fit sni_cap (srv_cfg.h).
 size_t ch_sni_len(const ch_tls *t);
 
-#ifndef CH_PROFILE_CNSA2
 // What a client's certificate matched in the server's configuration (ch_client_auth_info.matched,
 // docs/decisions.md 257): an anchor of cfg.srv.client_anchors, which a TRUST=webpki object alone
 // holds, the key of the clients' CA, cfg.srv.client_ca_key, or a pin of cfg.srv.client_pins.
@@ -190,10 +183,14 @@ size_t ch_sni_len(const ch_tls *t);
 // cfg.srv.client_pins of the pin that names the client's key, and 0 where matched names no pin.
 // spki_sha256 is the SHA-256 of the DER SubjectPublicKeyInfo of the client's certificate, the
 // value an SPKI pin holds (srv_cfg.h), so one key has one value across the certificates a CA
-// issues for it.
+// issues for it. A PROFILE=cnsa2 server holds no spki_sha256: its pin is the client's whole
+// ML-DSA-87 key, and the profile decides with no SHA-256 (docs/decisions.md 257, the ruling of
+// 2026-12-06). anchor_index is 0 there, as the profile holds no anchor.
 typedef struct {
     size_t anchor_index;
+#ifndef CH_PROFILE_CNSA2
     uint8_t spki_sha256[CH_SPKI_PIN_LEN];
+#endif
     size_t pin_index;
     uint8_t matched;
 } ch_client_auth_info;
@@ -207,7 +204,6 @@ typedef struct {
 // client's certificates where cfg.peer_chain gave a room.
 // Defined in srv_client_auth.c, which does more than read one field.
 int CH_MUST_USE ch_client_auth(const ch_tls *t, ch_client_auth_info *out);
-#endif
 #endif
 
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING

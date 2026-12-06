@@ -347,7 +347,6 @@ size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update) {
     return w.err ? 0 : w.len;
 }
 
-#ifndef CH_PROFILE_CNSA2
 size_t srv_build_certificate_request(uint8_t *out, size_t cap, const uint16_t *schemes,
                                      size_t scheme_count) {
     if (scheme_count == 0 || scheme_count > SRV_CERTIFICATE_REQUEST_SCHEMES_MAX) {
@@ -375,6 +374,5 @@ size_t srv_build_certificate_request(uint8_t *out, size_t cap, const uint16_t *s
     wb_patch24(&w, msg);
     return w.err ? 0 : w.len;
 }
-#endif
 
 #endif // CH_ROLE_SERVER

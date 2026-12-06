@@ -1874,6 +1874,78 @@ if "$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n' | grep -q
             exit 1
         }
         CNSA2_MLDSA_TESTS="$CNSA2_MLDSA_TESTS + cnsa2 server x6"
+        # --- The profile's server asks its client for an ML-DSA-87
+        # certificate (docs/decisions.md 257): a pin is the client's whole
+        # key, and the CA key is the root's. s_client presents the leaf
+        # that a pin names, a leaf of another key under the intermediate,
+        # a leaf for the server purpose, and none. The server's line names
+        # what matched, with no hash. A client that the server certified
+        # gets no ticket.
+        printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+            "extendedKeyUsage=clientAuth" > "$DIR/mdclient.cnf"
+        for k in mdclient mdclient2 mdclientweb; do
+            "$OPENSSL" genpkey -algorithm ML-DSA-87 -out "$DIR/$k.key" 2>/dev/null
+        done
+        "$OPENSSL" req -new -key "$DIR/mdclient.key" -subj /CN=device-07 2>/dev/null |
+        "$OPENSSL" x509 -req -CA "$DIR/mdroot.pem" -CAkey "$DIR/mdroot.key" -days 14 \
+            -extfile "$DIR/mdclient.cnf" -out "$DIR/mdclient.pem" 2>/dev/null
+        "$OPENSSL" req -new -key "$DIR/mdclient2.key" -subj /CN=device-08 2>/dev/null |
+        "$OPENSSL" x509 -req -CA "$DIR/mdint.pem" -CAkey "$DIR/mdint.key" -days 14 \
+            -extfile "$DIR/mdclient.cnf" -out "$DIR/mdclient2.pem" 2>/dev/null
+        "$OPENSSL" req -new -key "$DIR/mdclientweb.key" -subj /CN=device-09 2>/dev/null |
+        "$OPENSSL" x509 -req -CA "$DIR/mdroot.pem" -CAkey "$DIR/mdroot.key" -days 14 \
+            -extfile "$DIR/leaf.cnf" -out "$DIR/mdclientweb.pem" 2>/dev/null
+        MDCLIENTPUB=$(mldsa_pub "$DIR/mdclient.key")
+        MD_CLIENT=(-groups MLKEM1024 -sigalgs mldsa87 -ciphersuites TLS_AES_256_GCM_SHA384)
+        # Runs s_client with an ML-DSA-87 certificate and requires the
+        # reply and the server's line. Args: label, the server's line, then
+        # the s_client arguments.
+        md_client_line() {
+            local label=$1 line=$2
+            shift 2
+            printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+                "${MD_CLIENT[@]}" "$@" > "$DIR/$label.log" 2>&1 || {
+                echo "FAIL $label: s_client exited nonzero"
+                cat "$DIR/$label.log" "$SRV_LOG"
+                exit 1
+            }
+            if ! grep -q '^aloh$' "$DIR/$label.log" ||
+                [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: $line" ]; then
+                echo "FAIL $label: want the reply and the server's line 'client: $line'"
+                cat "$DIR/$label.log" "$SRV_LOG"
+                exit 1
+            fi
+            echo "ok   $label"
+        }
+        CHSRV_BIN=./bin/tlsserver_cnsa2 CHSRV_CLIENT_PINS="$MDOTHERPUB$MDCLIENTPUB" \
+            CHSRV_CLIENT_CA_KEY="$MDROOTPUB" CHSRV_CLIENT_AUTH=required \
+            start_chserver "$DIR/mdraw.der" "$DIR/mdraw.key"
+        md_client_line cnsa2-chsrv-client-pin "pin 1" \
+            -cert "$DIR/mdclient.pem" -key "$DIR/mdclient.key" -sess_out "$DIR/sess_mdclient.pem"
+        if [ -s "$DIR/sess_mdclient.pem" ]; then
+            echo "FAIL cnsa2-chsrv-client-pin: a certified client got a ticket"
+            exit 1
+        fi
+        md_client_line cnsa2-chsrv-client-ca "CA" \
+            -cert "$DIR/mdclient2.pem" -key "$DIR/mdclient2.key" -cert_chain "$DIR/mdint.pem"
+        client_cert_refused cnsa2-chsrv-client-server-purpose "unsupported certificate" \
+            "${MD_CLIENT[@]}" -cert "$DIR/mdclientweb.pem" -key "$DIR/mdclientweb.key"
+        client_cert_refused cnsa2-chsrv-client-required "certificate required" "${MD_CLIENT[@]}"
+        echo "ok   cnsa2-chsrv-client-refused"
+        # Pins alone, and the server does not require a certificate: a key
+        # that no pin names is refused, whatever its issuer, and a client
+        # with no certificate connects and gets a ticket.
+        CHSRV_BIN=./bin/tlsserver_cnsa2 CHSRV_CLIENT_PINS="$MDOTHERPUB" CHSRV_CLIENT_AUTH=optional \
+            start_chserver "$DIR/mdraw.der" "$DIR/mdraw.key"
+        client_cert_refused cnsa2-chsrv-client-unpinned "bad certificate" \
+            "${MD_CLIENT[@]}" -cert "$DIR/mdclient.pem" -key "$DIR/mdclient.key"
+        md_client_line cnsa2-chsrv-client-none "none" -sess_out "$DIR/sess_mdnone.pem"
+        if [ ! -s "$DIR/sess_mdnone.pem" ]; then
+            echo "FAIL cnsa2-chsrv-client-none: a client with no certificate got no ticket"
+            exit 1
+        fi
+        echo "ok   cnsa2-chsrv-client-unpinned"
+        CNSA2_MLDSA_TESTS="$CNSA2_MLDSA_TESTS + cnsa2 client certificates x7"
     else
         skip "cnsa2 server tests: bin/tlsserver_cnsa2 is not built ($CC fails the host test)"
     fi

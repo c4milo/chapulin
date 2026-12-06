@@ -6,6 +6,6 @@ reason: The key reader takes a P-256 SubjectPublicKeyInfo with bytes after the
   canonical DER alone.
 
 --- old
-    if (!x509_read_spki_ecdsa(&r, &key, &key_len) || r.err || rb_left(&r) != 0) {
+    if (x509_read_spki_ecdsa(&r, key, key_len) && !r.err && rb_left(&r) == 0) {
 --- new
-    if (!x509_read_spki_ecdsa(&r, &key, &key_len) || r.err) {
+    if (x509_read_spki_ecdsa(&r, key, key_len) && !r.err) {

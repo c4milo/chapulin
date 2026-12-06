@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-172 of the 221 C sources in `src/` are compiled into a
+173 of the 222 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3904,6 +3904,49 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `Spec.X509.parse` accepts the list under the CA key with the client's
   purpose and no pin names the leaf.
 
+#### srv_client_auth_mldsa
+
+- **Harness:** `srv_client_auth_mldsa` (fast)
+- **Build:** the server of `PROFILE=cnsa2`.
+- **Proves:** the device arm of that server (`srv_client_auth_mldsa.c`,
+  docs/decisions.md 257, INV-86) is memory safe and free of UB over any
+  configuration, any pins and any verdict of the calls it makes. Also:
+  - `srv_client_device_unset` answers 1 exactly for a configuration
+    with no CA key, no key length, no pin and no pin count;
+  - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
+    or both. A CA key is 2,592 B beside a buffer that holds two entries
+    at `CH_X509_DEFAULT_MAX_MLDSA`: 15,656 B in a TCP object and 15,634 B
+    in a QUIC one. Pins have a count of 1 or more;
+  - `srv_client_device_schemes` writes mldsa87 alone;
+  - `srv_client_device_verify_chain` answers `CH_OK` two ways and no
+    other. `x509_client_read_key` took the leaf's key and a pin is that
+    whole key: the session then reports that pin, the first that is the
+    key, and one entry. Or no pin is the key and `x509_verify_client_leaf`
+    took the list under the configuration's CA key: the session then
+    reports the CA key and 1 or 2 entries. A list that the reader refuses
+    is compared with no pin and is given to no verifier. Every error
+    leaves what the session reports;
+  - `srv_client_device_verify_signature` answers `CH_OK` only for a
+    body that is one scheme and a signature that fills the rest, whose
+    scheme is mldsa87, and whose signature `srv_mldsa_verify_client` took
+    under the leaf's key over the session's transcript hash. It writes
+    `*scheme` on `CH_OK` alone.
+- **Bound:** 2 pins of 2,592 B, a list ≤ 16 B, a body ≤ 12 B. `buf.c`
+  and `ct.c` are real, so the compare of a pin is the code's own, over
+  all 2,592 B.
+- **Not proved:** that a chain or a signature is valid.
+  `x509_client_read_leaf`, `x509_client_read_key`,
+  `x509_verify_client_leaf` and `srv_mldsa_verify_client` are contract
+  stubs. [x509_client_read](#x509_client_read) and
+  [x509_client](#x509_client) prove what the first three state.
+  `bin/srv_client_mldsa_test` runs each call on certificates and
+  signatures that the test-only signer makes, and
+  `bin/diff_srv_client_mldsa` holds `srv_client_device_verify_chain`,
+  over the real readers and the real verifier, to
+  `Spec/X509Client.lean`'s `verifyMldsa`
+  ([What `make diff` runs](#what-make-diff-runs)). Its theorems
+  `verifyMldsa_pin` and `verifyMldsa_caKey` state the two ways to pass.
+
 #### srv_parser_frozen
 
 - **Harness:** `srv_parser_frozen` (slow)
@@ -4965,8 +5008,10 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### x509_client_read
 
-- **Harnesses:** `x509_client_read_leaf` (fast), `x509_client_read_key` (fast)
-- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Harnesses:** `x509_client_read_leaf` (fast), `x509_client_read_key` (fast), `x509_client_read_leaf_mldsa` (fast), `x509_client_read_key_mldsa` (fast)
+- **Build:** a server role. The two harnesses without `_mldsa` prove the
+  readers outside `PROFILE=cnsa2`, and the two with it under that
+  profile's server.
 - **Proves:** the two readers of a leaf whose key a pin may name
   (`x509_client.c`, docs/decisions.md 257, INV-5) are memory safe and
   free of UB, and keep `x509_client.h`'s contracts.
@@ -4975,21 +5020,26 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     `x509_pem_read_subject_key` took. Its count of entries is the count
     of a walk on indices that the harness writes apart from the code. It
     gives that reader the first entry's certificate once, and no
-    certificate of a list that it could not frame. Its hash is
-    `sha256_of`'s, over the SubjectPublicKeyInfo that the reader gave,
-    which is inside the leaf. Every refusal is `CH_EPROTO`, with the
+    certificate of a list that it could not frame. The
+    SubjectPublicKeyInfo is the one that reader gave, inside the leaf.
+    Outside the profile the reader's hash is `sha256_of`'s, over that
+    SubjectPublicKeyInfo. Under the profile it hashes nothing, since a pin
+    there is the whole key. Every refusal is `CH_EPROTO`, with the
     framing rule's alert or with bad_certificate for a leaf that does not
     read.
   - `x509_client_read_key` answers 1 exactly when one of
-    `x509_der.h`'s two key readers took the whole input. It calls the
-    P-256 reader first, and the RSA reader only when the P-256 one did
-    not take the input. The key, its length and its algorithm are that
-    reader's, and every other byte of the leaf is 0.
-- **Bound:** a list ≤ 20 B, which holds three entries. A
-  SubjectPublicKeyInfo ≤ 448 B and a key of 64 B or of 256 to 384 B.
+    `x509_der.h`'s key readers took the whole input. Outside the profile
+    it calls the P-256 reader first, and the RSA reader only when the
+    P-256 one did not take the input. Under the profile it calls the
+    ML-DSA-87 reader alone, once. The key, its length and its algorithm
+    are that reader's, and every other byte of the leaf is 0.
+- **Bound:** a list ≤ 20 B, which holds three entries. Outside the
+  profile a SubjectPublicKeyInfo ≤ 448 B and a key of 64 B or of 256 to
+  384 B. Under it a SubjectPublicKeyInfo ≤ 2,624 B and a key of 2,592 B.
 - **Not proved:** that a leaf's key is the key of its certificate's
   subject: the readers verify nothing. `x509_pem_read_subject_key`,
-  `sha256_of`, `x509_read_spki_ecdsa` and `x509_read_spki_rsa` are
+  `sha256_of`, `x509_read_spki_ecdsa`, `x509_read_spki_rsa` and
+  `x509_read_spki_mldsa` are
   contract stubs. [x509_pem](#x509_pem) and [x509der](#x509der) prove
   what they state. A stub of a key reader gives its key as an object of
   exactly the key's length, so a read of one byte past the key fails.
@@ -4998,7 +5048,10 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   each fail it. `bin/diff_x509_client` holds both to
   `Spec/X509Client.lean`'s `readLeaf` and `readKey`, which read the leaf
   and the key through the spec's own readers and not through a stub
-  ([What `make diff` runs](#what-make-diff-runs)).
+  ([What `make diff` runs](#what-make-diff-runs)). Under the profile,
+  `bin/srv_client_mldsa_test` and `bin/diff_srv_client_mldsa` hold both
+  readers on chains that the test-only signer makes, the second to the
+  spec's `readKeyMldsa`.
 
 #### x509ca
 
@@ -10310,6 +10363,22 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
     because the verifier under the CA key chooses among several alerts
     and `Spec.X509.parse` gives none. The run fails when a verdict or a
     refusal of the spec's has no row.
+11. The rows of the device arm in the server of `PROFILE=cnsa2`, 241
+    comparisons from the fixed seed (decision 257).
+    `bin/diff_srv_client_mldsa` holds `srv_client_device_verify_chain`,
+    over the real readers and the real verifier, to
+    `Spec/X509Client.lean`'s `verifyMldsa` through the oracle's
+    `x509client_verify_mldsa`. A pin passes 41 rows, the CA key 14, and
+    185 are refused. The test-only signer makes each certificate with
+    fresh keys a run. A row is one of eight shapes: a client's leaf
+    alone, a leaf under an intermediate, a server's leaf, a key one byte
+    short and one byte long, ML-DSA-65's identifier, a second entry that
+    is no certificate, and three entries. One row in four changes a bit
+    of the list. A row draws up to three pins and the root, the
+    intermediate, a stranger or no CA key. An accepted row compares
+    which of the two matched, the pin's index or the count of entries,
+    and the key. A refused row holds the C's code and alert to the
+    refusal's name. `inv86-mldsa-ca-key-asked-before-pins` fails it.
 
 `make diff-ecdsa`, `make diff-pq` and `make diff-webpki` rebuild the
 same driver under `TRUST=raw-ecdsa`, `KEX=pq` and `TRUST=webpki`, whose

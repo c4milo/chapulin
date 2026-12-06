@@ -39,7 +39,7 @@
 #ifdef CH_TRUST_WEBPKI
 #include "webpki.h"
 #endif
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#ifdef CH_ROLE_SERVER
 #include "x509_client.h" // the leaf of a client's chain, which a server keeps
 #endif
 
@@ -212,12 +212,13 @@ typedef struct {
     // copies out and CertificateVerify's scheme must match.
     webpki_leaf_info leaf;
 #endif
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#ifdef CH_ROLE_SERVER
     // The key of a client's leaf, which a server keeps from the client's
     // Certificate to its CertificateVerify under the device arm
     // (srv_client_auth_device.h, docs/decisions.md 257): the key of a
     // chain that verified under the clients' CA key, or the key a pin
-    // names. Public: the client sent it.
+    // names. Public: the client sent it. Under PROFILE=cnsa2 it holds an
+    // ML-DSA-87 key, 2,592 bytes (x509_client.h's X509_CLIENT_KEY_MAX).
     x509_client_leaf_info client_leaf;
 #endif
 } handshake_state;

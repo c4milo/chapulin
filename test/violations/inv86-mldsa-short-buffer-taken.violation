@@ -1,0 +1,13 @@
+invariant: INV-86
+file: src/srv_client_auth_mldsa.c
+catches: srv_client_mldsa_test
+reason: A server of PROFILE=cnsa2 takes a CA key beside a buffer one byte
+  short of the longest Certificate message the key admits. A client's
+  chain of two entries at CH_X509_DEFAULT_MAX_MLDSA then ends the
+  handshake for want of room, after init said the configuration holds.
+  bin/srv_client_mldsa_test sets the buffer at its bound and one byte under.
+
+--- old
+    return srv->client_ca_key_len == MLDSA87_PK_LEN && cfg->buf_len >= client_chain_room();
+--- new
+    return srv->client_ca_key_len == MLDSA87_PK_LEN && cfg->buf_len + 1 >= client_chain_room();

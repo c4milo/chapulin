@@ -243,23 +243,23 @@ typedef struct {
     uint8_t server;
 #endif
     size_t sni_len;
-#ifndef CH_PROFILE_CNSA2
     // What a server learned of a client that presented a certificate
     // (docs/decisions.md 257). client_certified is 1 once the client's
     // certificate and its CertificateVerify verified, and 0 in every other
     // session. client_matched is then the CH_CLIENT_MATCHED_ value of what
     // the certificate matched, client_match_index the index of that anchor
     // or that pin in its array, 0 for the CA key, and client_spki_hash the
-    // SHA-256 of the leaf's SubjectPublicKeyInfo. All four are public: the
-    // client sent its certificates in the handshake. ch_client_auth
-    // reports them for a connected session (session_report.h). The index
-    // follows sni_len and the two flags come last, so the four add no
-    // padding before them.
+    // SHA-256 of the leaf's SubjectPublicKeyInfo, which a PROFILE=cnsa2
+    // server does not hold. All are public: the client sent its
+    // certificates in the handshake. ch_client_auth reports them for a
+    // connected session (session_report.h). The index follows sni_len and
+    // the two flags come last, so the fields add no padding before them.
     size_t client_match_index;
+#ifndef CH_PROFILE_CNSA2
     uint8_t client_spki_hash[CH_SPKI_PIN_LEN];
+#endif
     uint8_t client_matched;
     uint8_t client_certified;
-#endif
 #endif
 #if defined(CH_TRUST_WEBPKI) || defined(CH_TRANSPORT_QUIC_NONBLOCKING) || defined(CH_ROLE_SERVER)
     // Which protocol the server selected through ALPN (RFC 7301 §3.2):

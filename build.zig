@@ -106,13 +106,15 @@ const quic_srcs_after_aes = [_][]const u8{
     "quic_config.c", "quic_fail.c", "quic_step.c",   "quic.c",         "quic_entry.c",
 };
 // The four x509_client files are the verifier of the chain a client sends
-// (x509_client.h), which srv_client_auth_device.c calls.
+// (x509_client.h), which srv_client_auth_device.c calls, and
+// srv_client_auth_mldsa.c under PROFILE=cnsa2.
 const srv_srcs = [_][]const u8{
-    "srv_ticket.c",        "srv_parser.c",      "srv_parser_ext.c",    "srv_message.c",
-    "srv_cookie.c",        "srv_auth.c",        "srv_mldsa.c",         "srv_out.c",
-    "srv_resume.c",        "srv_kex.c",         "srv_alpn.c",          "srv_client_auth.c",
-    "srv_flight.c",        "srv_handshake.c",   "srv.c",               "x509_client.c",
-    "x509_client_ecdsa.c", "x509_client_rsa.c", "x509_client_mldsa.c", "srv_client_auth_device.c",
+    "srv_ticket.c",            "srv_parser.c",      "srv_parser_ext.c",    "srv_message.c",
+    "srv_cookie.c",            "srv_auth.c",        "srv_mldsa.c",         "srv_out.c",
+    "srv_resume.c",            "srv_kex.c",         "srv_alpn.c",          "srv_client_auth.c",
+    "srv_flight.c",            "srv_handshake.c",   "srv.c",               "x509_client.c",
+    "x509_client_ecdsa.c",     "x509_client_rsa.c", "x509_client_mldsa.c", "srv_client_auth_device.c",
+    "srv_client_auth_mldsa.c",
 };
 const client_replaced = [_][]const u8{
     "handshake.c",        "handshake_auth.c",        "handshake_client_auth.c",
@@ -933,8 +935,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         &public_report_always,
         if (config.trust == .webpki or quic or config.role != .client) &.{"ch_alpn_selected"} else &.{},
         if (config.trust == .webpki) &.{ "ch_server_cert_type", "ch_peer_certificate", "ch_peer_scheme" } else &.{},
-        if (config.role != .client and config.profile != .cnsa2) &.{"ch_client_auth"} else &.{},
-        if (config.role != .client) &.{"ch_sni_len"} else &.{},
+        if (config.role != .client) &.{ "ch_client_auth", "ch_sni_len" } else &.{},
         if (quic) &.{} else &.{ "ch_read_closed", "ch_peer_limit" },
     });
     const names = concat(b, &.{ role.public, public_rand, public_ca, public_pem, public_export, &.{"ch_build"}, public_dnssec_names, public_jws_names, public_scram_names, public_hash_names, public_x509_fields_names, public_report_names });

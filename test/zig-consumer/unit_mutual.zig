@@ -20,6 +20,8 @@ const has_one_slot = has_client_ecdsa != has_client_rsa;
 const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
+// A PROFILE=cnsa2 server names whole ML-DSA-87 keys and no algorithm (srv_cfg.h).
+const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
 
 /// The C arrays the ch_cfg builder fills at the default Limits.
 var lists: chapulin.testing.Lists(.{}) = undefined;
@@ -124,7 +126,7 @@ test "RsaKey.init in a device object: the modulus and the private exponent, d ri
 }
 
 test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' CA and the pins of client keys" {
-    if (!has_client_auth) return error.SkipZigTest;
+    if (!has_client_auth or has_client_mldsa) return error.SkipZigTest;
     const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
     const two_pins = [_]chapulin.SpkiPin{ @splat(0xa1), @splat(0xa2) };
     var values: chapulin.ServerOptions = .{
@@ -164,6 +166,42 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     try expectEqual(@as(u8, c.CH_CLIENT_CA_NONE), got.srv.client_ca_algorithm);
     try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_ANCHOR), @intFromEnum(chapulin.ClientMatch.anchor));
     try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_CA_KEY), @intFromEnum(chapulin.ClientMatch.ca_key));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
+}
+
+test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pin are whole ML-DSA-87 keys" {
+    if (!has_client_mldsa) return error.SkipZigTest;
+    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const ca_key = [_]u8{0x46} ** 2592;
+    const two_pins = [_]chapulin.ClientPin{ @splat(0xa1), @splat(0xa2) };
+    var values: chapulin.ServerOptions = .{
+        .cookie_key = &cookie_key,
+        .client_auth = .optional,
+        .client_ca_key = .{ .mldsa87 = &ca_key },
+        .client_pins = &two_pins,
+    };
+    var got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.srv.cookie_key = &cookie_key;
+    want.srv.client_auth = c.CH_CLIENT_AUTH_OPTIONAL;
+    want.srv.client_ca_key = &ca_key;
+    want.srv.client_ca_key_len = 2592;
+    want.srv.client_pins = @ptrCast(&two_pins);
+    want.srv.client_pin_count = 2;
+    if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
+    try expectFields(c.ch_cfg, want, got);
+    // A pin is the whole key, and the pins sit back to back, as srv.client_pins reads them.
+    try expectEqual(@as(u8, 0xa2), got.srv.client_pins[2592]);
+    // No key and no pin leave the four fields clear.
+    values.client_ca_key = null;
+    values.client_pins = &.{};
+    got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    try expectEqual(@as([*c]const u8, null), got.srv.client_ca_key);
+    try expectEqual(@as(usize, 0), got.srv.client_ca_key_len);
+    try expectEqual(@as([*c]const u8, null), got.srv.client_pins);
+    try expectEqual(@as(usize, 0), got.srv.client_pin_count);
+    // The report holds no hash: the profile's pin is the key itself.
+    try expectEqual(void, @FieldType(chapulin.ClientAuthInfo, "spki_sha256"));
     try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
 }
 

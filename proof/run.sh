@@ -2123,9 +2123,20 @@ launch fast full x509_client_mldsa 2594 ""
 # 6.11.0, kissat 4.0.4): x509_client_read_leaf 738 properties, 4 s;
 # x509_client_read_key 632 properties, 3 s. A probe of assert(0) before
 # each return and at the end of each part fails in both, 3 of 3 and 2 of
-# 2, so each formula reaches every end.
+# 2, so each formula reaches every end. Measured again on 2026-12-06,
+# after both readers took the profile's arm: 750 properties, 5 s, and
+# 662 properties, 3 s.
 launch fast full x509_client_read_leaf 6 "fill_nondet.0:33,prove_read_leaf.0:33" -DCH_ROLE_SERVER src/buf.c
 launch fast full x509_client_read_key 6 "" -DCH_ROLE_SERVER src/buf.c
+# The same two readers in a server of PROFILE=cnsa2, under its defines: the
+# leaf reader hashes nothing, and the key reader takes an ML-DSA-87 key
+# alone, from a SubjectPublicKeyInfo of up to 2,624 bytes. Measured on
+# 2026-12-06 the same way, with the peak resident memory of the largest
+# child process: x509_client_read_leaf_mldsa 603 properties, 2 s, 0.05 GB;
+# x509_client_read_key_mldsa 643 properties, 9 s, 0.21 GB. The same probe
+# fails 3 of 3 and 2 of 2.
+launch fast full x509_client_read_leaf_mldsa 6 "fill_nondet.0:33" -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c
+launch fast full x509_client_read_key_mldsa 6 "" -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c
 # chacha20_block and a device object's chacha20_xor call their bodies and
 # then wipe CHACHA20_BELOW_LEN bytes, 512, through wipe_frame
 # (docs/decisions.md 229). CBMC reads the volatile pointer as the value it
@@ -2687,6 +2698,18 @@ launch fast full srv_alpn 14 "fill_nondet.0:34,ct_memeq.0:13" src/buf.c src/ct.c
 launch fast full srv_client_auth 49 "" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c
 launch fast full srv_client_auth_no_webpki 49 "" -DCH_ROLE_SERVER src/buf.c
 launch fast full srv_client_auth_device 34 "fill_nondet.0:385,pin_names.0:4,first_pin.1:4" -DCH_ROLE_SERVER src/buf.c src/ct.c proof/ct_wipe_stub.c
+# srv_client_auth_mldsa proves the profile's own file of that arm,
+# srv_client_auth_mldsa.c, under the defines of the PROFILE=cnsa2 server:
+# the same rules over a CA key and pins that are whole ML-DSA-87 keys of
+# 2,592 bytes, which ct_memeq compares whole, and the one scheme, mldsa87.
+# first_pin's inner loop is loop 0 and its outer loop 1. The key reader's
+# stub keeps first_pin of the key it wrote, because the verifier's stub
+# writes the leaf again. Measured on 2026-12-06 through proof/prove-one.sh
+# with PROVE_NO_CACHE=1, on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4):
+# 926 properties, 187 s, and 0.91 GB at the peak resident memory of the
+# largest child process. A probe of assert(0) before each return and at
+# the end of each part fails 14 of 14 times.
+launch fast full srv_client_auth_mldsa 34 "ct_memeq.0:2593,pin_names.0:3,first_pin.0:2593,first_pin.1:3" -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The certificate revocation lists a server checks its client's chain
 # against (docs/decisions.md 262, INV-88). webpki_crl proves the reader over
 # any bytes of up to 96 and any answer of its DER primitives, which are the

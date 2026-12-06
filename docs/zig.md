@@ -157,7 +157,8 @@ for a `@compileError` declaration too.
 | Declaration | Present when the object has |
 |---|---|
 | `ClientOptions` | a client role: its transport's client entry point, `ch_connect`, `ch_tcp_init` or `ch_quic_init` |
-| `ServerOptions`, `EcdsaP256Identity`, `RsaPssIdentity` | a server role (`ch_cfg.srv`) outside PROFILE=cnsa2. A client's slot also brings its identity: both in a TRUST=webpki object, and in a raw or ca client the one of its `TRUST` value's algorithm (`srv_cfg_types.h`) |
+| `ServerOptions`, `ClientCaKey`, `ClientPin`, `ClientAuthInfo` | a server role (`ch_cfg.srv`) |
+| `EcdsaP256Identity`, `RsaPssIdentity` | a server role outside PROFILE=cnsa2. A client's slot also brings its identity: both in a TRUST=webpki object, and in a raw or ca client the one of its `TRUST` value's algorithm (`srv_cfg_types.h`) |
 | `MlDsa87Identity` | a host server role or the PROFILE=cnsa2 server (`srv.mldsa87`, docs/decisions.md 162 and 180) |
 | `Chain`, `EcdsaP256Key`, `RsaKey` | a server role (`ch_chain_from_pem`, `ch_p256_key_from_pem`, `ch_rsa_key_from_pem`) outside PROFILE=cnsa2. `RsaKey` also where the client's RSA-PSS slot is, TRUST=raw-rsa and TRUST=ca-rsa among them |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem`, which the same objects as `MlDsa87Identity` export |
@@ -373,9 +374,9 @@ over.
 | `require_server_name` | `srv.require_server_name` |
 | `cipher_suites`, empty for the default order | `srv.cipher_suites`, `srv.cipher_suite_count` |
 | `groups`, empty for every group the build holds | `srv.groups`, `srv.group_count`: the set the server selects from, in its own order (decisions.md 260) |
-| `client_auth`, `.none` by default, outside PROFILE=cnsa2 | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 257) |
-| `client_ca_key`, null by default, outside PROFILE=cnsa2 | `srv.client_ca_key`, `srv.client_ca_key_len`, `srv.client_ca_algorithm`: the key of the clients' CA, a `ClientCaKey`, whose arm names the algorithm |
-| `client_pins`, empty by default, outside PROFILE=cnsa2 | `srv.client_pins`, `srv.client_pin_count`: the pins of client keys, each a `SpkiPin` |
+| `client_auth`, `.none` by default | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 257) |
+| `client_ca_key`, null by default | `srv.client_ca_key`, `srv.client_ca_key_len`, and outside PROFILE=cnsa2 `srv.client_ca_algorithm`: the key of the clients' CA, a `ClientCaKey`, whose arm names the algorithm |
+| `client_pins`, empty by default | `srv.client_pins`, `srv.client_pin_count`: the pins of client keys, each a `ClientPin` |
 | `client_anchors`, empty by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, each a `TrustAnchor` |
 | `client_crls`, empty by default, TRUST=webpki alone | `srv.client_crls`, `srv.client_crl_count`: the DER of each CRL, which `Crls.from_pem` gives (docs/decisions.md 262) |
 | `client_crl_scope`, `.none` by default, TRUST=webpki alone | `srv.client_crl_scope`, a `CrlScope`: the certificates of a client's chain that the CRLs judge |
@@ -692,13 +693,19 @@ while (try name.next()) |set| {
   `srv.client_crl_scope`.
 - `ClientCaKey`: the key of the clients' CA, `ecdsa_p256` with the point
   X||Y as `*const [64]u8`, or `rsa_pss` with the modulus as a slice.
+  Under PROFILE=cnsa2 its one arm is `mldsa87`, the whole key as
+  `*const [2592]u8`.
+- `ClientPin`: a pin of a client's key. Outside PROFILE=cnsa2 it is a
+  `SpkiPin`. Under the profile it is the whole ML-DSA-87 key,
+  `[2592]u8` (the ruling of 2026-12-06 in docs/decisions.md 257).
 - `ClientMatch`: `anchor`, `ca_key`, `pin`, the values of
   `ch_client_auth_info.matched`.
 - `ClientAuthInfo`: what `client_auth()` reports, `ch_client_auth_info`:
   `matched`, a `ClientMatch`, `anchor_index`, the client anchor that the
   client's chain reached, `pin_index`, the pin that names the client's
   key, and `spki_sha256`, the SHA-256 of its leaf's SubjectPublicKeyInfo.
-  An index is 0 where `matched` names another kind.
+  An index is 0 where `matched` names another kind. Under PROFILE=cnsa2
+  `spki_sha256` is `void`: the C struct holds no hash there.
 - `ChooseAlpn`: `*const fn (context: ?*anyopaque, offer: AlpnOffer)
   error{NoApplicationProtocol}!?[]const u8`, a server's choice of
   protocol. It returns a name of the offer, or null for no protocol.
@@ -811,7 +818,7 @@ handshake a deadline of its own. colibri sizes each buffer at 20,480 bytes.
 | `psk_selected()`, `server_cert_type()`, `peer_scheme()`, `peer_limit()`, `read_closed()` | `ch_psk_selected`, `ch_server_cert_type`, `ch_peer_scheme`, `ch_peer_limit`, `ch_read_closed` | none |
 | `reply_len()` | the bytes the last `read` wrote into `reply`, which a failed read also sets | none |
 | `peer_certificate(index)`, TRUST=webpki alone | `ch_peer_certificate`: the DER at `index` of the path the session verified, which `peer_chain` holds; null where C answers `CH_EINVAL` | none |
-| `Server.client_auth()`, outside PROFILE=cnsa2 | `ch_client_auth`, as a `ClientAuthInfo`; null where C answers `CH_EINVAL`, as for a client that presented no certificate | none |
+| `Server.client_auth()` | `ch_client_auth`, as a `ClientAuthInfo`; null where C answers `CH_EINVAL`, as for a client that presented no certificate | none |
 
 A session in an object without SUITE=aesgcm runs ChaCha20 alone, and
 `ch_suite` answers ChaCha20 for it, before the handshake too. A SUITE=aesgcm
@@ -1052,7 +1059,7 @@ arrived there, the client's ticket slot and each side's current
 | `state()`, `alert()`, `error_code()` | `ch_quic_state`, `ch_quic_alert` as an `AlertDescription`, null when 0, `ch_quic_error_code` | none |
 | `close()` | `ch_quic_close`, then the ticket slot zeroed | none |
 | `alpn_selected()`, `group()`, `suite()`, `psk_selected()`, `server_cert_type()`, `peer_scheme()` | as in a tcp-nonblocking session | none |
-| `peer_certificate(index)`, TRUST=webpki alone, and `Server.client_auth()`, outside PROFILE=cnsa2 | as in a tcp-nonblocking session | none |
+| `peer_certificate(index)`, TRUST=webpki alone, and `Server.client_auth()` | as in a tcp-nonblocking session | none |
 | `quic.retry_tag(version, pseudo, tag)` | `ch_srv_quic_retry_tag` | Invalid |
 | `quic.token_mint(key, version, address, ids, issued_seconds, out)` | `ch_srv_quic_token_mint`, the token bound to `version`, the original version; returns the token's length | Invalid, Cap |
 | `quic.token_check(key, version, token, address, now_seconds, lifetime_seconds)` | `ch_srv_quic_token_check` under `version`; a token minted under another version is `.invalid` | Invalid |

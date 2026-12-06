@@ -21,10 +21,12 @@
 // alone or the leaf and the one intermediate that signed it, canonical
 // DER on every decoded field, no name and no clock.
 //
-// A server outside the profile may also pin its clients' keys. A pin is
-// the SHA-256 of a SubjectPublicKeyInfo, so the two readers at the end
-// give such a server the SubjectPublicKeyInfo of a client's leaf, its hash
-// and its key. They verify nothing.
+// A server may also pin its clients' keys. Outside the profile a pin is
+// the SHA-256 of a SubjectPublicKeyInfo, and under it the whole ML-DSA-87
+// key (docs/decisions.md 257, the ruling of 2026-12-06). So the two
+// readers at the end give a server the SubjectPublicKeyInfo of a client's
+// leaf and its key, and outside the profile the SHA-256 of the
+// SubjectPublicKeyInfo. They verify nothing.
 #ifndef CH_X509_CLIENT_H
 #define CH_X509_CLIENT_H
 
@@ -103,18 +105,18 @@ int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_
                             const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
                             uint8_t *alert);
 
-#endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA
-
-#ifdef X509_CLIENT_ALGORITHMS
-
 // What x509_client_read_leaf gives of a client's list: the leaf's
-// SubjectPublicKeyInfo, a whole TLV inside the list, its SHA-256, which
-// is the value a pin holds, and how many entries the list frames.
+// SubjectPublicKeyInfo, a whole TLV inside the list, and how many entries
+// the list frames. Outside the profile it gives the SHA-256 of the
+// SubjectPublicKeyInfo too, which is the value a pin holds. A pin of the
+// profile is the key itself, so a reader of the profile hashes nothing.
 typedef struct {
     const uint8_t *spki;
     size_t spki_len;
     size_t entries;
+#ifdef X509_CLIENT_ALGORITHMS
     uint8_t spki_sha256[SHA256_LEN];
+#endif
 } x509_client_leaf_read;
 
 // Reads the CertificateEntry list of a client's Certificate message as
@@ -135,13 +137,14 @@ typedef struct {
 int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf_read *out,
                           uint8_t *alert);
 
-// Reads the key of spki, a whole SubjectPublicKeyInfo TLV, as one of the
-// two keys a client signs with: a P-256 point, or an RSA modulus of 256
-// to X509_CLIENT_KEY_MAX bytes with the exponent 65537, as x509_der.h's
-// two readers take them. Returns 1 with out->key, out->key_len and
+// Reads the key of spki, a whole SubjectPublicKeyInfo TLV, as a key a
+// client signs with, as x509_der.h's readers take one. Outside the profile
+// it is a P-256 point, or an RSA modulus of 256 to X509_CLIENT_KEY_MAX
+// bytes with the exponent 65537. Under the profile it is an ML-DSA-87 key
+// of MLDSA87_PK_LEN bytes. Returns 1 with out->key, out->key_len and
 // out->algorithm written, and the other fields 0. Returns 0 for any other
 // key, and then out holds nothing the caller may read.
 int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out);
 
-#endif // X509_CLIENT_ALGORITHMS
+#endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA
 #endif

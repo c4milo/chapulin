@@ -848,8 +848,8 @@ the evidence and the cost the bound removes.
   CertificateRequest by default. `rfc9846.txt:2675-2676` makes the request a
   MAY. A server that asks for none has no WAIT_CERT and no WAIT_CV state of
   Appendix A.2 (`rfc9846.txt:5535-5540`). Decision 257 changed the first plan,
-  which left client certificates out for good: a server outside
-  `PROFILE=cnsa2` asks when `ch_srv_cfg.client_auth` says so
+  which left client certificates out for good: a server asks when
+  `ch_srv_cfg.client_auth` says so
   ([Client certificates](#client-certificates)). It still sends no `oid_filters`
   and no `certificate_authorities` extension.
 - **`signature_algorithms_cert`, and the record's second round claimed more
@@ -2253,12 +2253,13 @@ measured is the client's, under `cc -Os -std=c11 -I. -DCH_RAND_EXTERN` at
 ### Client certificates
 
 A server can ask its client for a certificate (`docs/decisions.md` entry 257).
-A `PROFILE=cnsa2` server asks for none yet. A server that asks names how it
-trusts a client, by one of two arms:
+A server that asks names how it trusts a client, by one of two arms:
 
 - **The device arm**, in every server object: the key of the clients' CA, pins
   of client keys, or both. The check reads no clock and no name, as the device
-  modes do. So it takes a certificate that has expired.
+  modes do. So it takes a certificate that has expired. A `PROFILE=cnsa2`
+  server holds this arm under ML-DSA-87 alone
+  ([The device arm under PROFILE=cnsa2](#the-device-arm-under-profilecnsa2)).
 - **The host arm**, in a `TRUST=webpki` object alone: anchors, which `webpki.c`
   verifies the client's chain against at the session's instant.
 
@@ -2370,6 +2371,44 @@ A refusal ends the handshake with one of these results:
 In a `TRUST=webpki` object `cfg.peer_chain` takes the client's certificates on
 this arm too: the leaf alone under a pin, and the chain under the CA key. The
 arm reads no clock, so a server on it needs none.
+
+#### The device arm under PROFILE=cnsa2
+
+A `PROFILE=cnsa2` server holds the device arm with one algorithm, ML-DSA-87
+(`srv_client_auth_mldsa.c`). It names no algorithm, and a pin is a whole key:
+
+```c
+cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED; // or CH_CLIENT_AUTH_OPTIONAL
+cfg.srv.client_ca_key = clients_ca_key;        // 2,592 bytes, an ML-DSA-87 key
+cfg.srv.client_ca_key_len = sizeof clients_ca_key;
+cfg.srv.client_pins = client_pins;             // 2,592 bytes each, back to back
+cfg.srv.client_pin_count = client_pin_count;
+```
+
+- **The key of the clients' CA.** It has the form that `ch_cfg.server_pubkey`
+  has under `TRUST=ca-mldsa` ([ca.md](ca.md)). The chain keeps that mode's
+  profile, and the leaf's extendedKeyUsage is id-kp-clientAuth alone. An entry
+  holds at most `CH_X509_DEFAULT_MAX_MLDSA`, 7,808 bytes.
+- **Pins of client keys.** A pin is the client's whole ML-DSA-87 public key,
+  and not a hash of it (the ruling of 2026-12-06 in decision 257). CNSA 2.0
+  names SHA-384 and SHA-512, so the profile does not decide with SHA-256. The
+  server reads the leaf as far as its key, and compares the key with each pin
+  byte for byte. A leaf whose key is not 2,592 bytes of ML-DSA-87 has no pin.
+- **Both.** The server compares the pins first, as on the other device arm.
+
+Beside a CA key, every init call requires the room for two entries at the cap:
+15,656 bytes in a TCP object and 15,634 bytes in a QUIC object. Every init call
+returns `CH_EINVAL` for a CA key that is not 2,592 bytes, for a length beside
+no key, and for pins with a count of 0 or a count with no pins.
+
+The CertificateRequest lists `mldsa87` alone. The server verifies the
+CertificateVerify with `mldsa87_verify`, over RFC 9846 §4.5.2's whole content
+with the client's context string and an empty ML-DSA context, as a raw-mldsa
+client verifies the server's. The refusals are those of the table above, with
+one difference: no pinned key gets `unsupported_certificate`, because a key of
+another algorithm or length matches no pin and gets `bad_certificate`.
+`ch_client_auth` reports `matched` and `pin_index`, and
+`ch_client_auth_info` holds no `spki_sha256`.
 
 #### The host arm
 

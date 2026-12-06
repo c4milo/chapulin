@@ -148,20 +148,22 @@ typedef struct {
 // CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
 // certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
 // certificate_required (RFC 9846 §6.2). Either refuses a client whose
-// chain or CertificateVerify does not verify. A PROFILE=cnsa2 server asks
-// for none yet, and holds no field of this kind.
+// chain or CertificateVerify does not verify.
 #define CH_CLIENT_AUTH_NONE 0
 #define CH_CLIENT_AUTH_OPTIONAL 1
 #define CH_CLIENT_AUTH_REQUIRED 2
 
+#ifndef CH_PROFILE_CNSA2
 // The algorithm of the key of the clients' CA (ch_srv_cfg.client_ca_key):
 // ECDSA P-256 or RSA-PSS. It is the algorithm of each certificate of a
 // client's chain and of the client's own key, as a CA trust mode has one
 // algorithm from the CA key to the leaf (docs/ca.md). CH_CLIENT_CA_NONE,
-// which is 0, is the value beside no CA key.
+// which is 0, is the value beside no CA key. A PROFILE=cnsa2 server's CA
+// key is ML-DSA-87, the profile's one algorithm, so it names none.
 #define CH_CLIENT_CA_NONE 0
 #define CH_CLIENT_CA_ECDSA_P256 1
 #define CH_CLIENT_CA_RSA_PSS 2
+#endif
 
 #ifdef CH_TRUST_WEBPKI
 // Which certificates of a client's path a server checks against its CRLs

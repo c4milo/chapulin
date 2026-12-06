@@ -77,7 +77,8 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
         pub fn client_auth(self: *const Self) ?chapulin.ClientAuthInfo {
             var info: c.ch_client_auth_info = undefined;
             chapulin.from_code(error{Invalid}, c.ch_client_auth(tls_of(self), &info)) catch return null;
-            return .{ .matched = @enumFromInt(info.matched), .anchor_index = info.anchor_index, .pin_index = info.pin_index, .spki_sha256 = info.spki_sha256 };
+            const spki_sha256 = if (@hasField(c.ch_client_auth_info, "spki_sha256")) info.spki_sha256 else {};
+            return .{ .matched = @enumFromInt(info.matched), .anchor_index = info.anchor_index, .pin_index = info.pin_index, .spki_sha256 = spki_sha256 };
         }
 
         /// srv.choose_alpn, installed only when the options carry a chooser. It calls the

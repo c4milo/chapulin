@@ -1,0 +1,12 @@
+invariant: INV-86
+file: src/srv_client_auth_mldsa.c
+catches: srv_client_mldsa_test
+reason: A server of PROFILE=cnsa2 compares a pin with the first 32 bytes of
+  the client's key, the length of the SHA-256 pin outside the profile. A
+  key that shares those bytes with a pin then passes as that pin's client.
+  bin/srv_client_mldsa_test presents such a key and requires bad_certificate.
+
+--- old
+        if (ct_memeq_public(key, pin, MLDSA87_PK_LEN) != 0 && !named) {
+--- new
+        if (ct_memeq_public(key, pin, 32) != 0 && !named) {

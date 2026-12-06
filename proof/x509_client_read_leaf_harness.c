@@ -9,8 +9,10 @@
 //     walk on indices that this file writes apart from the code;
 //   - it hands the reader of outer fields the first entry's certificate,
 //     once, and no certificate of a list it could not frame;
-//   - the hash it returns is sha256_of's, over the SubjectPublicKeyInfo
-//     that the reader of outer fields gave, which is inside the leaf;
+//   - the SubjectPublicKeyInfo is the one the reader of outer fields
+//     gave, which is inside the leaf. Outside PROFILE=cnsa2 the hash it
+//     returns is sha256_of's, over that SubjectPublicKeyInfo. Under the
+//     profile it hashes nothing, since a pin there is the whole key;
 //   - every refusal is CH_EPROTO: with the framing rule's alert for a
 //     list that the rule refuses, and with ALERT_BAD_CERTIFICATE for a
 //     leaf that does not read.
@@ -163,11 +165,15 @@ static void prove_read_leaf(void) {
     __CPROVER_assert(out.spki >= list + 3 && out.spki_len <= leaf_len &&
                          out.spki + out.spki_len <= list + 3 + leaf_len,
                      "leaf: the SubjectPublicKeyInfo is inside the leaf");
+#ifdef CH_PROFILE_CNSA2
+    __CPROVER_assert(hash_calls == 0, "leaf: the profile hashes nothing");
+#else
     __CPROVER_assert(hash_calls == 1 && hashed == out.spki && hashed_len == out.spki_len,
                      "leaf: one hash, over the SubjectPublicKeyInfo");
     for (size_t i = 0; i < SHA256_LEN; i++) {
         __CPROVER_assert(out.spki_sha256[i] == digest[i], "leaf: the hash is sha256_of's");
     }
+#endif
 }
 
 int main(void) {

@@ -1,0 +1,16 @@
+invariant: INV-86
+file: src/srv_client_auth_mldsa.c
+catches: srv_client_mldsa_test
+reason: A server of PROFILE=cnsa2 that names pins alone takes a leaf whose
+  key no pin is. Any client with an ML-DSA-87 certificate then
+  authenticates.
+
+--- old
+    // Pins alone, and no pin is this client's key.
+    h->alert = ALERT_BAD_CERTIFICATE;
+    return CH_EAUTH;
+--- new
+    // Pins alone, and no pin is this client's key.
+    keep_report(h->t, CH_CLIENT_MATCHED_PIN, 0);
+    *path_entries = 1;
+    return CH_OK;

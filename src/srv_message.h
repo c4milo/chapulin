@@ -426,7 +426,6 @@ size_t srv_build_new_session_ticket(uint8_t *out, size_t cap, uint32_t lifetime,
 // short or request_update is neither value.
 size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update);
 
-#ifndef CH_PROFILE_CNSA2
 // The CertificateRequest a server sends to ask its client for a
 // certificate (RFC 9846 §4.4.2, docs/decisions.md 257): a 4-byte
 // handshake header, the empty certificate_request_context behind its
@@ -448,7 +447,6 @@ size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update);
 #define SRV_CERTIFICATE_REQUEST_MAX SRV_CERTIFICATE_REQUEST_LEN(SRV_CERTIFICATE_REQUEST_SCHEMES_MAX)
 size_t srv_build_certificate_request(uint8_t *out, size_t cap, const uint16_t *schemes,
                                      size_t scheme_count);
-#endif
 
 #endif // CH_ROLE_SERVER
 #endif

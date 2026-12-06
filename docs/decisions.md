@@ -21789,6 +21789,41 @@ does nothing more.
         client holds it, reads the leaf as a server's, so a client certificate authenticates
         no client. A third key reader for the profile's server is a second reader of one
         format, which INV-5 refuses.
+    - **Built tenth: the device arm in the server of `PROFILE=cnsa2` (2026-12-06).** The
+      profile's server asks its client for a certificate as every other server does. By the
+      ruling of 2026-12-06, a CA key and each pin are whole ML-DSA-87 keys.
+      - *The text.* `srv_client_auth_mldsa.c` holds the arm in place of
+        `srv_client_auth_device.c`, under the five calls of `srv_client_auth_device.h`. It reads
+        the leaf's key before it compares the pins, because a pin is the key, and it hashes
+        nothing. A CA key is 2,592 bytes beside a buffer of 15,656 bytes in a TCP object and
+        15,634 bytes in a QUIC one. The request lists mldsa87 alone. `srv_mldsa_verify_client`
+        checks the CertificateVerify content whole, under the client's context string. The two
+        readers of `x509_client.c` now run in the profile too, and the leaf's reader hashes
+        nothing there. Under the profile `ch_client_auth_info` holds no `spki_sha256`, and the
+        Zig API takes `ClientCaKey.mldsa87` and a `ClientPin` of 2,592 bytes. The ticket rules
+        do not change.
+      - *The objects.* The `PROFILE=cnsa2 ROLE=server` host object for x86-64 under gcc 13.3
+        goes from 287,630 to 293,185 bytes of text. A `ROLE=server` host object outside the
+        profile keeps its 583,929 bytes.
+      - *The checks.* `bin/srv_client_mldsa_test` holds each call: the rule of a configuration
+        at its bounds, a pin of a leaf alone and of a chain, the first of two equal pins, the CA
+        key over one and two entries, each refusal with its alert, the signature with its
+        framing, and the report. `bin/diff_srv_client_mldsa` holds the verdict on a list to
+        `Spec.X509Client.verifyMldsa`, in 241 rows a seed over eight shapes of list.
+        `test/e2e.sh` runs OpenSSL 3.6.5's `s_client` with ML-DSA-87 certificates in seven
+        cases. The `srv_client_auth_mldsa` harness proves the arm over stubs, and
+        `x509_client_read_leaf_mldsa` and `x509_client_read_key_mldsa` prove the two readers
+        under the profile. Of the mutants of the arm and its readers, 18 failed the unit
+        test, 4 the differential and 5 the proofs, and none passed. INV-86 holds 4 of them as
+        violations, and all 4 were caught.
+      - *What the end-to-end run found.* The test server closed a refused connection while
+        the client's first record was unread. The kernel then sent a reset, and in one run of
+        15 `s_client` lost the alert. `test/tls_server.c` now ends its own side and reads until
+        the client closes.
+      - *What it beat.* An arm of the profile inside `srv_client_auth_device.c`. That file
+        compares a pin with a hash before it reads a key, and the profile does the reverse, so
+        each of its functions would hold two bodies. A pin of the SHA-256 under the profile,
+        which the ruling of 2026-12-06 refused.
 
     Rejected:
 

@@ -1,17 +1,20 @@
 // Proves: x509_client_read_key (x509_client.c), which gives a server the
 // key of a client's leaf that a pin names (docs/decisions.md 257), is
 // memory-safe and UB-free over any SubjectPublicKeyInfo of up to
-// CH_PROOF_SPKI_LEN bytes and any answer of x509_der.h's two key readers,
-// and holds x509_client.h's contract:
-//   - it returns 1 exactly when a reader took the whole input, the P-256
-//     reader first, and calls the RSA reader only when the P-256 one did
-//     not;
+// CH_PROOF_SPKI_LEN bytes and any answer of x509_der.h's key readers, and
+// holds x509_client.h's contract:
+//   - outside PROFILE=cnsa2 it returns 1 exactly when a reader took the
+//     whole input, the P-256 reader first, and calls the RSA reader only
+//     when the P-256 one did not;
+//   - under the profile it calls the ML-DSA-87 reader alone, once, and
+//     returns 1 exactly when that reader took the whole input;
 //   - the key, its length and its algorithm are that reader's, and every
 //     other byte of the leaf is 0.
 //
-// The two readers are stubs with the contract x509der and x509der_ecdsa
-// prove: a key of one of the algorithm's lengths inside the bytes it
-// read. buf.c is real. x509_client_read_leaf proves the first reader.
+// The readers are stubs with the contract x509der, x509der_ecdsa and
+// x509der_mldsa prove: a key of one of the algorithm's lengths inside the
+// bytes it read. buf.c is real. x509_client_read_leaf proves the first
+// reader.
 #include "harness.h"
 
 #include <stdlib.h>
@@ -21,6 +24,9 @@
 #include "handshake_message.h"
 #include "result.h"
 #include "sha256.h"
+#ifdef CH_PROFILE_CNSA2
+#include "mldsa.h"
+#endif
 #include "x509_client.h"
 #include "x509_der.h"
 #include "x509_pem.h"
@@ -28,8 +34,12 @@
 int nondet_int(void);
 
 // x509der's bound for a SubjectPublicKeyInfo: a 3,072-bit RSA one is 422
-// bytes.
+// bytes, and an ML-DSA-87 one 2,614.
+#ifdef CH_PROFILE_CNSA2
+#define CH_PROOF_SPKI_LEN 2624
+#else
 #define CH_PROOF_SPKI_LEN 448
+#endif
 
 // What one of x509_der.h's two key readers did: whether it took the whole
 // input, and the key it gave.
@@ -41,6 +51,7 @@ typedef struct {
 } spki_record;
 static spki_record ecdsa_record;
 static spki_record rsa_record;
+static spki_record mldsa_record;
 
 // A key reader's contract as x509der proves it: 1 with a key of one of
 // the algorithm's lengths, or 0 with outputs the caller may not read. It
@@ -75,6 +86,11 @@ static int spki_stub(rbuf *r, const uint8_t **key, size_t *key_len, size_t want_
     return 1;
 }
 
+#ifdef CH_PROFILE_CNSA2
+int x509_read_spki_mldsa(rbuf *r, const uint8_t **key, size_t *key_len) {
+    return spki_stub(r, key, key_len, MLDSA87_PK_LEN, &mldsa_record);
+}
+#else
 int x509_read_spki_ecdsa(rbuf *r, const uint8_t **key, size_t *key_len) {
     return spki_stub(r, key, key_len, 64, &ecdsa_record);
 }
@@ -84,11 +100,33 @@ int x509_read_spki_rsa(rbuf *r, const uint8_t **key, size_t *key_len) {
     __CPROVER_assume(want_len >= 256 && want_len <= 384 && want_len % 8 == 0);
     return spki_stub(r, key, key_len, want_len, &rsa_record);
 }
+#endif
 
 #include "x509_client.c"
 
+#ifdef CH_PROFILE_CNSA2
+// The profile's one reader: the record of the reader that took the input,
+// or NULL, and that reader's algorithm.
+static const spki_record *reader_taken(int rc, uint8_t *algorithm) {
+    __CPROVER_assert(mldsa_record.calls == 1, "key: the ML-DSA-87 reader runs once");
+    __CPROVER_assert(rc == mldsa_record.whole, "key: 1 exactly when that reader took the input");
+    *algorithm = X509_CLIENT_MLDSA87;
+    return mldsa_record.whole ? &mldsa_record : NULL;
+}
+#else
+static const spki_record *reader_taken(int rc, uint8_t *algorithm) {
+    __CPROVER_assert(ecdsa_record.calls == 1, "key: the P-256 reader runs once");
+    __CPROVER_assert(rsa_record.calls == (ecdsa_record.whole ? 0U : 1U),
+                     "key: the RSA reader runs only when the P-256 one did not take the input");
+    int took = ecdsa_record.whole || rsa_record.whole;
+    __CPROVER_assert(rc == took, "key: 1 exactly when a reader took the whole input");
+    *algorithm = ecdsa_record.whole ? X509_CLIENT_ECDSA_P256 : X509_CLIENT_RSA_PSS;
+    return !took ? NULL : ecdsa_record.whole ? &ecdsa_record : &rsa_record;
+}
+#endif
+
 static void prove_read_key(void) {
-    // No byte of the input is read here: the two readers are stubs.
+    // No byte of the input is read here: the readers are stubs.
     static uint8_t spki[CH_PROOF_SPKI_LEN];
     size_t n = nondet_size_t();
     __CPROVER_assume(n <= sizeof spki);
@@ -97,19 +135,14 @@ static void prove_read_key(void) {
     int rc = x509_client_read_key(spki, n, &out);
 
     __CPROVER_assert(rc == 0 || rc == 1, "key: 0 or 1");
-    __CPROVER_assert(ecdsa_record.calls == 1, "key: the P-256 reader runs once");
-    __CPROVER_assert(rsa_record.calls == (ecdsa_record.whole ? 0U : 1U),
-                     "key: the RSA reader runs only when the P-256 one did not take the input");
-    int took = ecdsa_record.whole || rsa_record.whole;
-    __CPROVER_assert(rc == took, "key: 1 exactly when a reader took the whole input");
+    uint8_t algorithm = 0;
+    const spki_record *taken = reader_taken(rc, &algorithm);
     if (!rc) {
         return;
     }
-    const uint8_t *key = ecdsa_record.whole ? ecdsa_record.key : rsa_record.key;
-    size_t key_len = ecdsa_record.whole ? ecdsa_record.key_len : rsa_record.key_len;
-    __CPROVER_assert(out.algorithm ==
-                         (ecdsa_record.whole ? X509_CLIENT_ECDSA_P256 : X509_CLIENT_RSA_PSS),
-                     "key: the algorithm of the reader that took it");
+    const uint8_t *key = taken->key;
+    size_t key_len = taken->key_len;
+    __CPROVER_assert(out.algorithm == algorithm, "key: the algorithm of the reader that took it");
     __CPROVER_assert(out.key_len == key_len, "key: that reader's length");
     __CPROVER_assert(out.ca_slot == 0 && out.epoch == 0 && out.epoch_ok == 0,
                      "key: the fields no client's chain has are 0");

@@ -15,12 +15,14 @@
 // order, and each handler reads one message, so a message out of turn is
 // refused by the handler whose turn it is.
 //
-// Every object with a server role outside PROFILE=cnsa2 holds this file.
-// A server checks its client on one of the two arms of decision 257:
+// Every object with a server role holds this file. A server checks its
+// client on one of the two arms of decision 257:
 //
 //   - The device arm, in every such object: the key of the clients' CA,
 //     pins of client keys, or both (srv_client_auth_device.h). Its verdict
-//     on a chain is x509.c's, compiled for a client's chain.
+//     on a chain is x509.c's, compiled for a client's chain. Under
+//     PROFILE=cnsa2 the key and each pin are ML-DSA-87 keys
+//     (srv_client_auth_mldsa.c).
 //   - The host arm, in a TRUST=webpki object alone: the clients' anchors,
 //     at the session's clock. Its verdict on a chain is webpki.c's.
 //
@@ -32,7 +34,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#ifdef CH_ROLE_SERVER
 #define CH_SRV_CLIENT_AUTH 1
 
 #include "handshake_record.h"
@@ -129,5 +131,5 @@ int srv_read_client_certificate(handshake_state *h, int *presented);
 // was.
 int srv_read_client_certificate_verify(handshake_state *h);
 
-#endif // CH_ROLE_SERVER && !CH_PROFILE_CNSA2
+#endif // CH_ROLE_SERVER
 #endif

@@ -8,6 +8,6 @@ reason: The key reader names an RSA key as ECDSA P-256. The server then
   find the two answers apart.
 
 --- old
-        algorithm = X509_CLIENT_RSA_PSS;
+    *algorithm = X509_CLIENT_RSA_PSS;
 --- new
-        algorithm = X509_CLIENT_ECDSA_P256;
+    *algorithm = X509_CLIENT_ECDSA_P256;

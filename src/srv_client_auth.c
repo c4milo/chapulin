@@ -419,7 +419,9 @@ int ch_client_auth(const ch_tls *t, ch_client_auth_info *out) {
     out->anchor_index = p->client_matched == CH_CLIENT_MATCHED_ANCHOR ? p->client_match_index : 0;
     out->pin_index = p->client_matched == CH_CLIENT_MATCHED_PIN ? p->client_match_index : 0;
     out->matched = p->client_matched;
+#ifndef CH_PROFILE_CNSA2
     memcpy(out->spki_sha256, p->client_spki_hash, sizeof out->spki_sha256);
+#endif
     return CH_OK;
 }
 

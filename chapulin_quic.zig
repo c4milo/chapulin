@@ -194,7 +194,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// ch_peer_certificate: a certificate of the path the session verified.
         pub const peer_certificate = if (@hasDecl(c, "ch_peer_certificate")) shared.peer_certificate else @compileError("peer_certificate needs TRUST=webpki");
         /// ch_client_auth: the client a server session authenticated.
-        pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a server outside PROFILE=cnsa2");
+        pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a server");
 
         fn init_client(self: *Self, options: *const chapulin.ClientOptions, transport_params: []const u8, peer_params: []u8) InitError!void {
             self.prepare(options.context, peer_params);
