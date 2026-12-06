@@ -28,12 +28,12 @@
 // Which objects define the calls decides which builds declare them
 // (INV-36). Every object with a server role, ROLE=server and ROLE=both,
 // defines the chain call and its key calls (below). Every TRUST=webpki object, client
-// or ROLE=both, defines the bundle call. colibri's ROLE=both TRUST=webpki
-// host object has all five. Every call names the object's transport in its
-// symbol, as ch_srv_check does (docs/decisions.md 61), because one image
-// links one object of each transport. Under the define of the objects
-// that define it, the name of each call maps to its symbol, as its
-// declaration does.
+// or ROLE=both, defines the bundle call. A PROFILE=cnsa2 client of
+// TRUST=raw-mldsa or TRUST=ca-mldsa defines the ML-DSA-87 key call alone.
+// colibri's ROLE=both TRUST=webpki host object has all five. Every call names the object's
+// transport in its symbol, as ch_srv_check does (docs/decisions.md 61), because one image links one
+// object of each transport. Under the define of the objects that define it, the name of each call
+// maps to its symbol, as its declaration does.
 //
 // docs/decisions.md 131 states why these calls exist and where each
 // file's grammar ends.
@@ -267,10 +267,12 @@ int CH_MUST_USE ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem
                                     const uint8_t *leaf, size_t leaf_len, ch_rsa_priv *key);
 #endif
 
-#if defined(CH_ROLE_SERVER) && defined(CH_SIGN_MLDSA)
+#ifdef CH_SIGN_MLDSA
 // The ML-DSA-87 key call. CH_SIGN_MLDSA marks an object that signs
 // ML-DSA-87: the PROFILE=cnsa2 server role and every host server role,
-// which export this call (docs/decisions.md 159, 162 and 180). Its frame
+// and the profile's TRUST=raw-mldsa and TRUST=ca-mldsa clients, whose slot
+// client_mldsa87 takes the key (srv_cfg_types.h). Each exports this call
+// (docs/decisions.md 159, 162, 180 and 257). Its frame
 // holds the 4,962-byte DER, so pem_files.c takes its own measured stack
 // ceiling (Makefile STACK_BUDGET_PEM_FILES_MLDSA). It runs once while the
 // program provisions, and no session calls it.

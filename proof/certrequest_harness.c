@@ -3,8 +3,9 @@
 // UB-free on any input up to 64 bytes, and names one of its three alerts,
 // decode_error, illegal_parameter or missing_extension, on every refusal.
 // A request it accepts carries an empty context and signature_algorithms,
-// and reports no bit beside the two offered schemes. A refusal leaves
-// *offered as it was.
+// and reports no bit beside the schemes this client signs with: two, and
+// mldsa87 too in the certrequest_mldsa variant, PROFILE=cnsa2's raw-mldsa
+// client. A refusal leaves *offered as it was.
 // Built with handshake_parser.c and buf.c on the CBMC command line, the
 // full dependency closure (see run.sh). It is a harness of its own rather
 // than a third parser in certparse's formula, which then holds more
@@ -19,6 +20,12 @@
 #include "handshake_message.h"
 #include "handshake_parser.h"
 
+#ifdef HSP_OFFERED_MLDSA87
+#define OFFERED_ALL (HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS | HSP_OFFERED_MLDSA87)
+#else
+#define OFFERED_ALL (HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS)
+#endif
+
 int main(void) {
     uint8_t msg[64];
     fill_nondet(msg, sizeof msg);
@@ -31,8 +38,8 @@ int main(void) {
     if (hsp_parse_certificate_request(msg, n, &offered, &alert) == CH_OK) {
         __CPROVER_assert(n >= 3 && msg[0] == 0, "an accepted request has an empty context");
         __CPROVER_assert(alert == 0, "an acceptance writes no alert");
-        __CPROVER_assert((offered & ~(HSP_OFFERED_ECDSA_P256 | HSP_OFFERED_RSA_PSS)) == 0,
-                         "an acceptance reports the two schemes alone");
+        __CPROVER_assert((offered & ~OFFERED_ALL) == 0,
+                         "an acceptance reports this client's schemes alone");
     } else {
         __CPROVER_assert(offered == before, "a refusal leaves offered as it was");
         __CPROVER_assert(alert == ALERT_DECODE_ERROR || alert == ALERT_ILLEGAL_PARAMETER ||

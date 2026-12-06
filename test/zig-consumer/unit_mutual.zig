@@ -18,6 +18,8 @@ const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_both_slots = has_client_ecdsa and has_client_rsa;
 const has_one_slot = has_client_ecdsa != has_client_rsa;
 const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
+/// PROFILE=cnsa2's raw-mldsa and ca-mldsa clients hold the ML-DSA-87 slot alone.
+const has_client_mldsa87 = @hasField(c.ch_cfg, "client_mldsa87");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 // A PROFILE=cnsa2 server names whole ML-DSA-87 keys and no algorithm (srv_cfg.h).
@@ -102,6 +104,30 @@ test "the Client values' ch_cfg in a raw or ca client: the one identity of its T
     // A chain past Limits.chain_max is refused, as under TRUST=webpki.
     const long = [_][]const u8{"x"} ** 9;
     if (has_client_ecdsa) values.ecdsa_p256.?.chain = &long else values.rsa_pss.?.chain = &long;
+    try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
+}
+
+test "the Client values' ch_cfg in PROFILE=cnsa2's raw-mldsa or ca-mldsa client: the ML-DSA-87 identity" {
+    if (!has_client or !has_client_mldsa87) return error.SkipZigTest;
+    const secret_key = [_]u8{0x46} ** 4896;
+    const public_key = [_]u8{0x47} ** 2592;
+    var values: chapulin.ClientOptions = .{ .trust = .{ .pinned = .{ .server_pubkey = &public_key } } };
+    try expect(!chapulin.testing.client_presents(&values));
+    values.mldsa87 = .{ .chain = &chain, .public_key = &public_key, .private_key = &secret_key };
+    try expect(chapulin.testing.client_presents(&values));
+    const got = try chapulin.testing.client_cfg(&values, .{}, &lists);
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.server_pubkey = &public_key;
+    want.server_pubkey_len = public_key.len;
+    want.client_mldsa87 = .{ .chain = &lists.mldsa_chain, .chain_count = 2, .priv = &secret_key, .priv_len = 4896, .@"pub" = &public_key, .pub_len = 2592 };
+    try expectFields(c.ch_cfg, want, got);
+    for (chain, lists.mldsa_chain[0..2]) |der, entry| {
+        try expectEqual(@as([*c]const u8, der.ptr), entry.der);
+        try expectEqual(der.len, entry.len);
+    }
+    // A chain past Limits.chain_max is refused, as in the other clients.
+    const long = [_][]const u8{"x"} ** 9;
+    values.mldsa87.?.chain = &long;
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
 }
 

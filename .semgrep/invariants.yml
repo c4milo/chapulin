@@ -398,7 +398,7 @@ rules:
     languages: [c]
     severity: ERROR
     message: >-
-      INV-4: randomness is consumed at fifteen audited sites, all in eight
+      INV-4: randomness is consumed at sixteen audited sites, all in eight
       files: handshake_flight.c, handshake_groups.c,
       handshake_client_auth.c, srv_flight.c, srv_kex.c, srv_resume.c,
       srv_auth.c and srv_mldsa.c. This rule refuses a rand_draw call in any
@@ -416,17 +416,18 @@ rules:
     languages: [c]
     severity: ERROR
     message: >-
-      INV-4: the fifteen rand_draw calls in the eight files
-      inv-4-randomness-files admits sit in thirteen functions of eleven
+      INV-4: the sixteen rand_draw calls in the eight files
+      inv-4-randomness-files admits sit in fourteen functions of eleven
       names. hsf_begin (handshake_flight.c) holds three: the key-share
       scalar, the ClientHello random and the ML-KEM seed. Each of the
-      other twelve holds one: draw_p256_key (handshake_groups.c),
+      other thirteen holds one: draw_p256_key (handshake_groups.c),
       srv_send_server_hello (srv_flight.c), srv_kex_begin, encapsulate,
       p256_share and p521_share (srv_kex.c), srv_send_new_session_ticket
       (srv_resume.c), sign_rsa_pss and sign_ecdsa (srv_auth.c, and the
       client's in handshake_client_auth.c), and sign_content
-      (srv_mldsa.c), the ML-DSA-87 hedge of the PROFILE=cnsa2 server. A
-      call in any other function, a second call in one of the twelve or a
+      (srv_mldsa.c, and the client's in handshake_client_auth.c), the
+      ML-DSA-87 hedge of PROFILE=cnsa2. A call in any other function, a
+      second call in one of the thirteen or a
       fourth in hsf_begin is a new site. It needs its own seeding audit — amend
       docs/invariants.md in the same PR.
     paths:

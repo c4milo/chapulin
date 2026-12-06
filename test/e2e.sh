@@ -1945,7 +1945,53 @@ if "$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n' | grep -q
             exit 1
         fi
         echo "ok   cnsa2-chsrv-client-unpinned"
-        CNSA2_MLDSA_TESTS="$CNSA2_MLDSA_TESTS + cnsa2 client certificates x7"
+        # This tree's raw-mldsa and ca-mldsa clients present mdclient, whose
+        # key file ch_mldsa_key_from_pem reads (docs/decisions.md 257). This
+        # tree's server matches it by its pin and by its CA, and OpenSSL's
+        # server verifies it under mdroot. A key file that is not the
+        # leaf's key stops the client before it connects.
+        "$OPENSSL" x509 -in "$DIR/mdclient.pem" -outform DER -out "$DIR/mdclient.der" 2>/dev/null
+        MD_DEVICE=(env DEVICE_CLIENT_CERT="$DIR/mdclient.der" DEVICE_CLIENT_KEY="$DIR/mdclient.key")
+        # Runs the raw-mldsa client with mdclient against this tree's
+        # server and requires the server's line. Args: label, the line.
+        md_device_line() {
+            MSG='firma del cliente'
+            expect "$1" "etneilc led amrif" "$DIR/err_$1" \
+                "${MD_DEVICE[@]}" ./bin/tlsclient_cnsa2_mldsa 127.0.0.1 "$SRV_PORT" "pin:$MDRAWPUB" -
+            [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" = "client: $2" ] || {
+                echo "FAIL e2e $1: want the server's line 'client: $2'"
+                cat "$SRV_LOG"
+                exit 1
+            }
+            echo "ok   $1"
+        }
+        CHSRV_BIN=./bin/tlsserver_cnsa2 CHSRV_CLIENT_PINS="$MDOTHERPUB$MDCLIENTPUB" \
+            CHSRV_CLIENT_AUTH=required start_chserver "$DIR/mdraw.der" "$DIR/mdraw.key"
+        md_device_line cnsa2-mldsa-client-pin "pin 1"
+        CHSRV_BIN=./bin/tlsserver_cnsa2 CHSRV_CLIENT_CA_KEY="$MDROOTPUB" CHSRV_CLIENT_AUTH=required \
+            start_chserver "$DIR/mdraw.der" "$DIR/mdraw.key"
+        md_device_line cnsa2-mldsa-client-ca "CA"
+        start_server "${MLDSA_SRV[@]}" -cert "$DIR/mdleaf.pem" -key "$DIR/mdleaf.key" \
+            -cert_chain "$DIR/mdint.pem" -Verify 1 -verify_return_error -CAfile "$DIR/mdroot.pem"
+        MSG='firma del cliente'
+        expect cnsa2-ca-mldsa-client "etneilc led amrif" "$DIR/err_mdclient_ossl" \
+            "${MD_DEVICE[@]}" ./bin/tlsclient_cnsa2_ca_mldsa 127.0.0.1 "$SRV_PORT" "ca:$MDROOTPUB" -
+        grep -q "CN *= *device-07" "$DIR/server$SRV_N.log" || {
+            echo "FAIL e2e cnsa2-ca-mldsa-client: s_server did not read the client's leaf"
+            cat "$DIR/server$SRV_N.log"
+            exit 1
+        }
+        echo "ok   cnsa2-ca-mldsa-client"
+        if env DEVICE_CLIENT_CERT="$DIR/mdclient.der" DEVICE_CLIENT_KEY="$DIR/mdclient2.key" \
+            ./bin/tlsclient_cnsa2_mldsa 127.0.0.1 "$SRV_PORT" "pin:$MDRAWPUB" - \
+            < /dev/null > /dev/null 2> "$DIR/err_mdclient_wrong" ||
+            ! grep -q "^device: could not read the client's leaf or key$" "$DIR/err_mdclient_wrong"; then
+            echo "FAIL e2e cnsa2-mldsa-client-wrong-key: want a client that refuses another key"
+            cat "$DIR/err_mdclient_wrong"
+            exit 1
+        fi
+        echo "ok   cnsa2-mldsa-client-wrong-key"
+        CNSA2_MLDSA_TESTS="$CNSA2_MLDSA_TESTS + cnsa2 client certificates x7 + cnsa2 device clients x4"
     else
         skip "cnsa2 server tests: bin/tlsserver_cnsa2 is not built ($CC fails the host test)"
     fi

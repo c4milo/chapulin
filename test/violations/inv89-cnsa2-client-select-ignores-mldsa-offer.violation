@@ -1,0 +1,12 @@
+invariant: INV-89
+file: src/handshake_client_auth.c
+catches: cnsa2_test_mldsa
+reason: A raw-mldsa client signs with its ML-DSA-87 slot whether or not the
+  request lists mldsa87. RFC 9846 section 4.4.2 limits the client to a
+  scheme the request lists, so a server that asked for other schemes reads
+  a signature it did not ask for, where it wants an empty Certificate.
+
+--- old
+    if ((offered & HSP_OFFERED_MLDSA87) != 0 && slot_present(cfg, SIGALG_MLDSA87)) {
+--- new
+    if (slot_present(cfg, SIGALG_MLDSA87)) {

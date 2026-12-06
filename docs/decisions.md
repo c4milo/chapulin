@@ -21745,7 +21745,8 @@ does nothing more.
         a compile error into a refusal at run time. The test binaries link both signers,
         `CLIENT_SRCS`, as they compile both verifiers, so one binary links under either
         `TRUST` value.
-      - *Not built yet.* ML-DSA-87 under `PROFILE=cnsa2`.
+      - *Not built yet.* ML-DSA-87 under `PROFILE=cnsa2`, which the tenth and eleventh entries
+        below build.
     - **Pins under `PROFILE=cnsa2` (ruled on 2026-12-06).** Camilo settled how a server of
       the profile pins its client's key, before its code.
       - *A pin is the whole key.* A pin of the profile is the client's ML-DSA-87 public key,
@@ -21824,6 +21825,49 @@ does nothing more.
         compares a pin with a hash before it reads a key, and the profile does the reverse, so
         each of its functions would hold two bodies. A pin of the SHA-256 under the profile,
         which the ruling of 2026-12-06 refused.
+    - **Built eleventh: the client half in raw-mldsa and ca-mldsa (2026-12-06).** A raw-mldsa
+      or ca-mldsa client of `PROFILE=cnsa2` presents an ML-DSA-87 certificate of its own. With
+      the tenth entry, the profile now runs mutual TLS end to end.
+      - *The slot.* `client_mldsa87`, which `CH_CLIENT_SLOT_MLDSA87` names wherever
+        `CH_PIN_MLDSA` builds a client. Its keys are 4,896 and 2,592 bytes. The slot rule
+        checks their lengths and no more: `mldsa87_sign` judges the key at the flight, as the
+        profile's server judges its own, since a test at init costs a device one signature.
+        The parser reports mldsa87 in a request as `HSP_OFFERED_MLDSA87`, and `hca_select`
+        takes it after the two classic schemes, which the profile's object holds no slot of.
+      - *The signer.* The slot signs RFC 9846 §4.5.2's content whole, with an empty context,
+        as the profile's server signs its own. `hsa_client_signed_content` writes the
+        content, and `sign_content` draws `rnd` for each signature and wipes it, the
+        client's seventh draw site (INV-4). `mldsa87_sign` verifies the signature under the
+        slot's public key before it returns it. `hsf_present` stages the 4,635-byte
+        CertificateVerify in a frame under `STACK_BUDGET_HSF_MLDSA`, 5,120 bytes.
+      - *The key file.* By Camilo's ruling of 2026-12-06, both objects export
+        `ch_mldsa_key_from_pem`, so a device reads its key's PKCS #8 file and holds it to the
+        leaf. They export no `ch_chain_from_pem`: the leaf stays DER, as every other device
+        object keeps it. The Zig API's `ClientValues.mldsa87` takes an `MlDsa87Identity`.
+      - *The objects.* The text of a tcp-blocking client under mips-linux-gnu-gcc 12.4 at
+        `-Os`, freestanding, goes from 55,812 to 78,808 bytes under raw-mldsa and from
+        65,168 to 83,340 under ca-mldsa. The signer and the PEM call take most of it.
+        `ch_cfg` grows by one `ch_identity`, 48 bytes on a 64-bit target and 24 on mips.
+      - *The checks.* `bin/cnsa2_test_mldsa`, `bin/cnsa2_test_ca_mldsa` and
+        `bin/cnsa2_tcp_nonblocking_mldsa` run the client against a mock server that asks for a
+        certificate and verifies the client's CertificateVerify with `mldsa87_verify`. They hold
+        the slot rule at each length's bound, a request that lists mldsa87 alone and after two
+        other schemes, an empty Certificate for a request of other schemes and for an empty
+        slot, a secret key the signer refuses, the room of 4,635 bytes, one byte less, which the
+        writer refuses with each byte zero, and the signed content. `test/e2e.sh` runs both
+        clients with a key file of OpenSSL 3.6.5's: against this tree's server under a pin and
+        under the CA key, against OpenSSL's `s_server -Verify`, and with a key file of another
+        key. The hca_mldsa, hca_chain_mldsa and certrequest_mldsa harnesses prove the calls in a
+        raw-mldsa client. hca_mldsa links a contract of `ct_wipe`, because the loop over a
+        refused room of unknown length did not fit 12 GB, and proves the wipes of rnd, of the
+        content and of a refused room. `test/zig-consumer/unit_mutual.zig` holds the Zig API's
+        slot in both clients. Mutants: 15 of the C code fail the three binaries, 5 of the wipes
+        and the room fail hca_mldsa, and 2 of the Zig API fail its unit tests: all
+        CAUGHT. INV-89 holds 2 of them as violation builds.
+      - *What it beat.* A key test at init, which costs each init call a signature on a
+        device. HashML-DSA over the transcript's SHA-384, which is another scheme than the
+        one the profile's server signs and verifies. `ch_chain_from_pem` beside the key
+        call, which Camilo did not rule in.
 
     Rejected:
 

@@ -409,6 +409,9 @@ typedef struct {
 #ifdef CH_CLIENT_SLOT_RSA_PSS
     ch_identity client_rsa_pss;
 #endif
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    ch_identity client_mldsa87;
+#endif
 #if defined(CH_CLIENT_PRESENTS) && defined(CH_TRANSPORT_TCP_NONBLOCKING)
     int (*on_record_out)(void *io, const uint8_t *p, size_t n);
 #endif
@@ -420,18 +423,16 @@ typedef struct {
     size_t cipher_suite_count;
 #endif
 
-// The same two fields serve all three builds; ch_connect, ch_quic_init or ch_srv_accept
-// checks them, and ch_quic_init and ch_srv_quic_init refuse an offer of none
-// (rfc9001.txt:1891-1895).
+// The same two fields serve all three builds; ch_connect, ch_quic_init or ch_srv_accept checks
+// them, and ch_quic_init and ch_srv_quic_init refuse an offer of none (rfc9001.txt:1891-1895).
 #if defined(CH_TRUST_WEBPKI) || defined(CH_TRANSPORT_QUIC_NONBLOCKING) || defined(CH_ROLE_SERVER)
-    // Application protocols to offer through ALPN (RFC 7301), in the order the caller
-    // prefers them: alpn_count entries, 0 to CH_ALPN_MAX. Offering none — alpn_protocols
-    // NULL and alpn_count 0 — is legal and sends no extension. Every offered entry needs a
-    // non-NULL name of 1 to CH_ALPN_NAME_MAX bytes, and no two entries may carry the same
-    // name; ch_connect returns CH_EINVAL otherwise. The server picks one, and
-    // ch_alpn_selected answers its index in this array, or CH_ALPN_NONE when no protocol was
-    // selected. This is the second place the mode offers more than one of something, after
-    // the signature schemes (docs/decisions.md 37).
+    // Application protocols to offer through ALPN (RFC 7301), in the order the caller prefers them:
+    // alpn_count entries, 0 to CH_ALPN_MAX. Offering none — alpn_protocols NULL and alpn_count 0 —
+    // is legal and sends no extension. Every offered entry needs a non-NULL name of 1 to
+    // CH_ALPN_NAME_MAX bytes, and no two entries may carry the same name; ch_connect returns
+    // CH_EINVAL otherwise. The server picks one, and ch_alpn_selected answers its index in this
+    // array, or CH_ALPN_NONE when no protocol was selected. This is the second place the mode
+    // offers more than one of something, after the signature schemes (docs/decisions.md 37).
     const ch_alpn_protocol *alpn_protocols;
     size_t alpn_count;
 #endif
@@ -448,14 +449,13 @@ typedef struct {
     // a Retry is checked against this one alone.
     uint32_t quic_original_version;
 
-    // The caller's own encoded QUIC transport parameters, the body of the
-    // quic_transport_parameters extension. The ClientHello copies these bytes unread into
-    // extension 0x39 (RFC 9001 §8.2, rfc9001.txt:1922-1924); chapulin reads none of them,
-    // because their content belongs to the QUIC version in use. The caller owns the bytes,
-    // and ch_quic_init is the only call that reads them. Required: §8.2 makes an endpoint
-    // that sends no extension a protocol violation (rfc9001.txt:1929-1936), so
-    // ch_quic_init returns CH_EINVAL, and sends nothing, for a NULL pointer, a zero length
-    // or a length above CH_TRANSPORT_PARAMS_MAX.
+    // The caller's own encoded QUIC transport parameters, the body of the quic_transport_parameters
+    // extension. The ClientHello copies these bytes unread into extension 0x39 (RFC 9001 §8.2,
+    // rfc9001.txt:1922-1924); chapulin reads none of them, because their content belongs to the
+    // QUIC version in use. The caller owns the bytes, and ch_quic_init is the only call that reads
+    // them. Required: §8.2 makes an endpoint that sends no extension a protocol violation
+    // (rfc9001.txt:1929-1936), so ch_quic_init returns CH_EINVAL, and sends nothing, for a NULL
+    // pointer, a zero length or a length above CH_TRANSPORT_PARAMS_MAX.
     const uint8_t *transport_params;
     size_t transport_params_len;
 

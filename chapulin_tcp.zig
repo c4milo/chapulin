@@ -25,7 +25,7 @@ const has_server = @hasDecl(c, "ch_srv_tcp_init");
 const has_tcp = @hasDecl(c, "ch_tcp_whole_len");
 // A client with a certificate slot presents a chain when a server asks, and
 // writes its last flight through cfg.on_record_out (srv_cfg_types.h).
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss");
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss") or @hasField(c.ch_cfg, "client_mldsa87");
 
 /// A client whose lists hold the anchors and ALPN names limits allows
 /// (chapulin.Limits; pass .{} for the defaults). Do not move it after init:

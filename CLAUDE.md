@@ -93,6 +93,9 @@ Home: github.com/c4milo.
   hello offers `mldsa87` (0x0906) alone, and `mldsa87_verify` checks the
   CertificateVerify content whole, with an empty context. Those objects
   carry neither `rsa.[ch]` nor `p256.[ch]`, and the external PSK stays.
+  They hold `ch_cfg.client_mldsa87`, an ML-DSA-87 certificate of their
+  own, which they sign as the profile's server signs its own, and export
+  `ch_mldsa_key_from_pem` (docs/decisions.md 257).
   Spec.X509 models the ML-DSA-87 arm, verifying the TBS DER itself with
   Spec.MlDsa.verify, and `bin/diff_x509_mldsa` holds `x509.c` and
   `hsa_signed_content` to it on certificates the test-only signer makes
@@ -262,10 +265,11 @@ Home: github.com/c4milo.
   `STACK_BUDGET_MLDSA_SIGN` in a device object, and a host object
   computes A and the NTTs of s1, s2 and t0 once for each signature in a
   frame under `STACK_BUDGET_MLDSA_SIGN_HOST`, wiping the key's NTTs on
-  every path, docs/decisions.md 191; every host server object and the
-  PROFILE=cnsa2 server role package them, and `CH_MLDSA_SIGN_TEST`
-  declares their two test entries, docs/decisions.md 159;
-  `srv_mldsa.[ch]` is the ML-DSA-87 identity of both, which a host
+  every path, docs/decisions.md 191; every host server object, the
+  PROFILE=cnsa2 server role and its raw-mldsa and ca-mldsa clients
+  package them, and `CH_MLDSA_SIGN_TEST` declares their two test
+  entries, docs/decisions.md 159 and 257;
+  `srv_mldsa.[ch]` is the ML-DSA-87 identity of both servers, which a host
   server signs with first when the client offers mldsa87
   (docs/decisions.md 180), its CertificateVerify, which it writes through `srv_frag`
   from a frame under `STACK_BUDGET_SRV_MLDSA`, and its boot check, and
@@ -499,7 +503,7 @@ Home: github.com/c4milo.
   webpki build's chain walk and hostname check) +
   `handshake_client_auth.[ch]` (a client's own certificate: the rule
   of its slots, two under TRUST=webpki and the one of its TRUST value's
-  algorithm in a raw or ca client outside PROFILE=cnsa2, the scheme a
+  algorithm in a raw or ca client, the scheme a
   request selects, and the CertificateVerify it signs;
   `handshake_flight_last.c` writes the client's last flight with it,
   docs/decisions.md 257) ←
@@ -552,7 +556,8 @@ Home: github.com/c4milo.
   `ch_anchors_from_pem`, and one with a server role `ch_crls_from_pem`
   too, which decodes a file of X509 CRL blocks to what
   `ch_srv_cfg.client_crls` takes (docs/decisions.md 262). Under `CH_SIGN_MLDSA`, which every host server
-  object and the PROFILE=cnsa2 server object set, `ch_mldsa_key_from_pem` reads a PKCS #8 seed or
+  object, the PROFILE=cnsa2 server object and its raw-mldsa and ca-mldsa clients set,
+  `ch_mldsa_key_from_pem` reads a PKCS #8 seed or
   both form and expands the seed once. Its frame holds the 4,962-byte DER
   under `STACK_BUDGET_PEM_FILES_MLDSA`. A program calls
   them while it reads its files, and no session calls them. None does

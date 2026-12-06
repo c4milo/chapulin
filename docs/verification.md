@@ -3496,7 +3496,7 @@ The entries are grouped by area:
 
 #### Handshake message parsers
 
-- **Harnesses:** `handshake_parser` (fast), `handshake_parser_suite` (fast), `eeparse` (fast), `certparse` (fast), `certrequest` (fast), `eeparse_webpki` (fast), `eeparse_alpn` (fast), `certparse_webpki` (fast)
+- **Harnesses:** `handshake_parser` (fast), `handshake_parser_suite` (fast), `eeparse` (fast), `certparse` (fast), `certrequest` (fast), `certrequest_mldsa` (fast), `eeparse_webpki` (fast), `eeparse_alpn` (fast), `certparse_webpki` (fast)
 - **Proves:**
   - the ServerHello, EncryptedExtensions, Certificate and
     CertificateVerify parsers stay safe on hostile bytes, and the
@@ -3505,7 +3505,9 @@ The entries are grouped by area:
   - `certrequest` proves the CertificateRequest parser safe on any body
     of up to 64 bytes, which holds 16 extensions, that it names decode_error, illegal_parameter or
     missing_extension on every refusal, and that a request it accepts
-    has an empty context;
+    has an empty context. Its report names only the schemes this
+    client's object signs with: in `certrequest_mldsa`, a
+    `PROFILE=cnsa2` raw-mldsa client, that is mldsa87 alone;
   - the `_webpki` harnesses prove the `TRUST=webpki` arms, the empty
     server_name acknowledgement and the three CertificateVerify schemes,
     and `certparse_webpki` also proves that an accepted scheme is one of
@@ -3624,16 +3626,17 @@ The entries are grouped by area:
 
 #### handshake_client_auth
 
-- **Harnesses:** `hca` (fast), `hca_chain` (fast), `hca_head` (slow), `hca_rsa` (fast), `hca_ecdsa` (fast), `hca_chain_rsa` (fast), `hca_chain_ecdsa` (fast)
+- **Harnesses:** `hca` (fast), `hca_chain` (fast), `hca_head` (slow), `hca_rsa` (fast), `hca_ecdsa` (fast), `hca_chain_rsa` (fast), `hca_chain_ecdsa` (fast), `hca_mldsa` (fast), `hca_chain_mldsa` (fast)
 - **Proves:** the calls of `handshake_client_auth.c`, a client's own
   certificate (`docs/decisions.md` 257), read and write only inside their
   own buffers and commit no undefined behavior, over each identity slot
   the object holds, unconstrained, and either value of `on_record_out`.
   A `TRUST=webpki` object holds both slots. A raw or ca client holds the
   slot of its TRUST value's algorithm alone (`srv_cfg_types.h`), and the
-  four harnesses of a raw client build `hca` and `hca_chain` under the
-  defines of `TRUST=raw-rsa` and `TRUST=raw-ecdsa`. A ca client holds the same slot
-  as the raw client of its algorithm, so they cover it too. `hca_head`
+  six harnesses of a raw client build `hca` and `hca_chain` under the
+  defines of `TRUST=raw-rsa`, `TRUST=raw-ecdsa` and `PROFILE=cnsa2
+  TRUST=raw-mldsa`. A ca client holds the same slot as the raw client of
+  its algorithm, so they cover it too. `hca_head`
   reads no field a slot sets, so its proof covers every object.
   - `hca_chain` runs `hca_config_ok` over a chain of up to 255
     certificates, each of unconstrained length, so the sums in
@@ -3660,7 +3663,19 @@ The entries are grouped by area:
 
   The signers, the ECDSA key test, the hash of the signed content and
   `ch_rand_bytes` are contract stubs, as in [srv_auth](#srv_auth). The
-  RSA key test is inline in `rsa_sign.h` and runs as written.
+  RSA key test is inline in `rsa_sign.h` and runs as written. In
+  `hca_mldsa` the stubs are `mldsa87_sign`, which requires the slot's
+  two lengths, an empty context and a room of 4,627 bytes, and may
+  refuse, and `hsa_client_signed_content`, which writes up to
+  `HSA_SIGNED_CONTENT_MAX` bytes. A refusal there leaves `*out_len` 0 and
+  internal_error too. `hca_mldsa` also links a contract of `ct_wipe` in
+  place of `proof/ct_wipe_stub.c`: the bytes are writable, and the call
+  leaves them unknown. A refused room is up to 4,635 bytes, and the loop
+  over a room of unknown length did not fit 12 GB. So that proof does not
+  show the zeros of a refused room, which `bin/cnsa2_test_mldsa` checks.
+  The contract records the length of each wipe, and `hca_mldsa` proves
+  the writer's wipes: rnd's 32 bytes before the draw and after the
+  signature, the content's room, and the whole room of a refusal.
 - **Bound:** the full domain at `TRANSPORT=tcp-nonblocking`. The QUIC
   arm reads `on_crypto_out` in the same way, and the blocking arm reads
   no field.
@@ -3669,6 +3684,9 @@ The entries are grouped by area:
   the flight.
   `handshake_flight_last.c` writes the flight, and
   `bin/handshake_client_auth_test` and the loop tests hold it (INV-89).
+  Under `PROFILE=cnsa2`, `bin/cnsa2_test_mldsa`, `bin/cnsa2_test_ca_mldsa`
+  and `bin/cnsa2_tcp_nonblocking_mldsa` verify the ML-DSA-87 signature
+  and the content it covers.
 
 ### Server
 

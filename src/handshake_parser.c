@@ -307,7 +307,7 @@ static int certificate_request_forbids(uint16_t ext) {
 // entries are two bytes each, filling the extension exactly (§4.3,
 // rfc9846.txt:1560-1564). A body of another shape is decode_error.
 // Returns 1 for a list of that shape, with *offered holding a bit for
-// each of the two schemes this client signs with that the list names.
+// each scheme this client signs with that the list names.
 static int read_signature_algorithms(const uint8_t *ext_data, size_t ext_len, uint8_t *offered) {
     rbuf e;
     rb_init(&e, ext_data, ext_len);
@@ -323,6 +323,11 @@ static int read_signature_algorithms(const uint8_t *ext_data, size_t ext_len, ui
         } else if (scheme == SIGALG_RSA_PSS_RSAE_SHA256) {
             found |= HSP_OFFERED_RSA_PSS;
         }
+#ifdef CH_CLIENT_SLOT_MLDSA87
+        if (scheme == SIGALG_MLDSA87) {
+            found |= HSP_OFFERED_MLDSA87;
+        }
+#endif
     }
     *offered = found;
     return !e.err;

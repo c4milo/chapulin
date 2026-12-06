@@ -18,13 +18,16 @@
 #include "pem_blocks.h"
 #include "x509_pem.h"
 
-#ifdef CH_PEM_IDENTITY_CALLS
+#if defined(CH_PEM_IDENTITY_CALLS) || defined(CH_SIGN_MLDSA)
 #include "cpu.h"
+#endif
+
+#ifdef CH_PEM_IDENTITY_CALLS
 #include "p256_ecdh.h"
 #include "widemul.h"
 #endif
 
-#if defined(CH_ROLE_SERVER) && defined(CH_SIGN_MLDSA)
+#ifdef CH_SIGN_MLDSA
 #include "mldsa_signer.h"
 #endif
 
@@ -43,6 +46,9 @@ static int is_certificate(const uint8_t *cert, size_t cert_len) {
     return x509_pem_read_subject_key(cert, cert_len, &name, &name_len, &spki, &spki_len);
 }
 
+#endif
+
+#if defined(CH_PEM_IDENTITY_CALLS) || defined(CH_SIGN_MLDSA)
 // A key file's blocks, under pem_blocks.h's text rule: one block of first,
 // with its DER in first_der, then, when second_der is not NULL, one block
 // of second, with its DER in second_der, and no block after them. A BEGIN
@@ -66,6 +72,9 @@ static int read_blocks(const uint8_t *pem, size_t pem_len, uint8_t first, wbuf *
     return pem_blocks_next(&blocks, first, first_der, &block, &block_len) == PEM_BLOCKS_END;
 }
 
+#endif
+
+#ifdef CH_PEM_IDENTITY_CALLS
 int ch_chain_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t der_len,
                       ch_cert *chain, size_t chain_max, uint8_t *chain_count) {
     CH_ASSERT(chain_count != NULL);
@@ -340,7 +349,7 @@ int ch_rsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t pem_len, const 
 }
 #endif
 
-#if defined(CH_ROLE_SERVER) && defined(CH_SIGN_MLDSA)
+#ifdef CH_SIGN_MLDSA
 _Static_assert(MLDSA87_SK_LEN == 4896 && MLDSA87_PK_LEN == 2592, "pem_files.h's ML-DSA-87 rooms");
 
 // The expansion of seed. A host object runs it under cpu, as a session

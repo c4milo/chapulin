@@ -288,6 +288,15 @@ STACK_MLDSA_AVX2 = $(and $(HOST_TARGET),$(filter -DCH_CPU_RUNTIME,$(LIB_DEF)))
 # pem_files.c keeps the build's budget in every other server.
 STACK_BUDGET_SRV_MLDSA := 6144
 STACK_BUDGET_PEM_FILES_MLDSA := 5632
+# The profile's TRUST=raw-mldsa and TRUST=ca-mldsa clients present an
+# ML-DSA-87 certificate (docs/decisions.md 257). hsf_present in
+# handshake_flight_last.c stages the whole CertificateVerify, 4,635 bytes
+# with the 4,627-byte signature, before the driver's writer takes it:
+# 4,784 bytes with gcc 13.3 -O2 on x86-64, and 4,808 with clang 18 -O2 on
+# x86-64 and on arm64, on each transport. 5 kB keeps a margin of about
+# 6%. The ceiling applies to those clients alone, and pem_files.c takes
+# the key file call's ceiling above in them too.
+STACK_BUDGET_HSF_MLDSA := 5120
 
 # cfg.h makes the entropy pattern a declared build choice with no
 # default, so every translation unit that sees cfg.h must say which
@@ -921,7 +930,8 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/session_cfg_tests.h test/gcm_tests.h test/quic_initial_tests.h test/quic_packet_tests.h test/p256_tests.h test/p256_field_vectors.h test/p256_sign_vectors.h test/p256_ecdh_vectors.h test/p521_vectors.h test/wycheproof_p256.h test/wycheproof_aes_gcm.h test/diff_driver.h test/diff_p256_wide_inverse.h test/diff_p256_wide_half.h test/diff_p256_wide_mixed.h test/diff_aes.h test/diff_gcm.h test/diff_hash.h test/diff_hash384.h test/diff_hash512.h \
          test/diff_handshake_parser.h test/diff_encrypted_exts.h test/diff_handshake_certificate.h test/diff_p256.h test/diff_pem.h test/diff_record.h test/diff_rsa.h \
          test/diff_x25519.h test/handshake_sequence_server.h test/rfc8439_tests.h test/rfc8448_vectors.h \
-         test/cnsa2_mock.h test/cnsa2_cases.h test/cnsa2_mldsa_cases.h test/cnsa2_mldsa_fixture.h \
+         test/cnsa2_mock.h test/cnsa2_mock_client.h test/cnsa2_cases.h test/cnsa2_mldsa_cases.h \
+         test/cnsa2_mldsa_client_cases.h test/cnsa2_mldsa_fixture.h \
          test/mldsa_sign.h test/mldsa_cert.h \
          test/chacha20_equiv_residue.h test/chacha20_equiv_residue_avx2.h test/poly1305_equiv_residue.h test/poly1305_equiv_depth.h test/aead_equiv_depth.h test/chacha20_equiv_depth.h test/poly1305_ifma_model.h test/poly1305_ifma_model_lanes.h test/chacha20_avx512_model_lanes.h test/aead_avx512_equiv_residue.h \
          test/p256_equiv_field.h test/p256_equiv_residue.h \
@@ -1137,20 +1147,24 @@ else ifeq ($(TRUST),raw-mldsa)
 # The ML-DSA-87 pair (docs/decisions.md 157): CNSA 2.0's signature, so
 # PROFILE=cnsa2's alone. The verifier joins the object, and RSA and P-256
 # leave it. ML-DSA's SHAKE256 is sha3.c, which the profile's ML-KEM-1024
-# brings.
-TRUST_DEF :=
+# brings. The client also presents its own ML-DSA-87 certificate
+# (docs/decisions.md 257): the signer's five files join, with the PEM
+# files under ch_mldsa_key_from_pem, and CH_SIGN_MLDSA, the define of the
+# object that signs ML-DSA-87 (pem_files.h). x509_pem.c reads its DER
+# through x509_der.c, so the PEM readers stay.
+TRUST_DEF := -DCH_SIGN_MLDSA
 PIN_DEF := -DCH_PIN_MLDSA
 PUBLIC_CA :=
-TRUST_FILTER := $(PEM_READER_SRCS) src/x509.c src/x509_ca.c $(WEBPKI_SRCS)
+TRUST_FILTER := src/x509.c src/x509_ca.c $(WEBPKI_SRCS)
 PIN_FILTER := src/rsa.c src/rsa_mont.c src/p256.c
-TRUST_ADD := $(MLDSA_SRCS)
+TRUST_ADD := $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $(PEM_FILES_SRCS)
 else ifeq ($(TRUST),ca-mldsa)
-TRUST_DEF := -DCH_TRUST_CA
+TRUST_DEF := -DCH_TRUST_CA -DCH_SIGN_MLDSA
 PIN_DEF := -DCH_PIN_MLDSA
 PUBLIC_CA := ch_pubkey_from_pem
 TRUST_FILTER := $(WEBPKI_SRCS)
 PIN_FILTER := src/rsa.c src/rsa_mont.c src/p256.c
-TRUST_ADD := $(MLDSA_SRCS)
+TRUST_ADD := $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $(PEM_FILES_SRCS)
 else ifeq ($(TRUST),none)
 # The server's value. A server proves its own identity and judges no
 # peer certificate, so it reads no certificate parser and names no
@@ -2711,9 +2725,13 @@ print-aes-runtime-qemu-srcs:
 #
 # The TRUST and ROLE rows also hold the PEM files. They hold
 # PEM_READER_SRCS to the ca modes, TRUST=webpki and every server role.
-# They hold PEM_FILES_SRCS to TRUST=webpki and every server role alone. So
-# a raw client packages no PEM text reader, and a ca client packages no
-# PEM call beyond ch_pubkey_from_pem (docs/decisions.md 131).
+# They hold PEM_FILES_SRCS to TRUST=webpki, every server role and the
+# profile's ML-DSA-87 clients alone. So a raw client of another algorithm
+# packages no PEM text reader, and a ca client of another algorithm
+# packages no PEM call beyond ch_pubkey_from_pem (docs/decisions.md 131).
+# An ML-DSA-87 client holds ch_mldsa_key_from_pem for the key of the
+# certificate it presents, and the signer's files, and the profile's PSK
+# client holds neither (docs/decisions.md 257).
 #
 # The RAND rows hold each entropy pattern to its one define, and drbg.c,
 # the reference generator, to the RAND=drbg object alone: a RAND=session
@@ -2783,19 +2801,19 @@ lint-trust-separation-run:
 	check "TRUST=raw-rsa KEX=pq" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "" "-DCH_KEX_PQ" ""; \
 	cnsa2_want="src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/aes_extern.c src/gcm.c src/sha512.c src/sha512_compress.c"; \
 	cnsa2_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN"; \
-	check "PROFILE=cnsa2 TRUST=raw-rsa AES=extern" "$$cnsa2_want src/rsa.c" "src/x25519.c src/quic_aes_soft.c $(MLDSA_SRCS)" "$$cnsa2_def" "-DCH_KEX_PQ -DCH_PIN_MLDSA"; \
+	check "PROFILE=cnsa2 TRUST=raw-rsa AES=extern" "$$cnsa2_want src/rsa.c" "src/x25519.c src/quic_aes_soft.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_files" "$$cnsa2_def" "-DCH_KEX_PQ -DCH_PIN_MLDSA -DCH_SIGN_MLDSA"; \
 	check "PROFILE=cnsa2 TRUST=ca-ecdsa AES=extern" "$$cnsa2_want src/x509.c src/p256.c" "src/x25519.c src/quic_aes_soft.c" \
 	  "$$cnsa2_def -DCH_TRUST_CA" "-DCH_KEX_PQ"; \
 	check "PROFILE=cnsa2 TRUST=raw-rsa AES=extern TRANSPORT=quic-nonblocking" "$$cnsa2_want src/quic.c src/quic_entry.c src/session_report.c" \
 	  "src/x25519.c src/quic_aes_soft.c" "$$cnsa2_def -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_KEX_PQ"; \
-	check "PROFILE=cnsa2 TRUST=raw-mldsa AES=extern" "$$cnsa2_want $(MLDSA_SRCS)" \
-	  "src/rsa.c src/rsa_mont.c src/p256.c src/x509.c src/x509_ca.c $$pem_readers $$pem_files src/x25519.c src/quic_aes_soft.c src/mldsa_vector.c" \
-	  "$$cnsa2_def -DCH_PIN_MLDSA" "-DCH_TRUST_CA -DCH_PIN_ECDSA -DCH_KEX_PQ"; \
-	check "PROFILE=cnsa2 TRUST=ca-mldsa AES=extern" "$$cnsa2_want $(MLDSA_SRCS) src/x509.c src/x509_ca.c $$pem_readers" \
-	  "src/rsa.c src/rsa_mont.c src/p256.c $$pem_files src/x25519.c src/quic_aes_soft.c" "$$cnsa2_def -DCH_TRUST_CA -DCH_PIN_MLDSA" \
+	check "PROFILE=cnsa2 TRUST=raw-mldsa AES=extern" "$$cnsa2_want $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_readers $$pem_files" \
+	  "src/rsa.c src/rsa_mont.c src/p256.c src/x509.c src/x509_ca.c src/x25519.c src/quic_aes_soft.c src/mldsa_vector.c $$sign_rsa $$sign_ecdsa" \
+	  "$$cnsa2_def -DCH_PIN_MLDSA -DCH_SIGN_MLDSA" "-DCH_TRUST_CA -DCH_PIN_ECDSA -DCH_KEX_PQ"; \
+	check "PROFILE=cnsa2 TRUST=ca-mldsa AES=extern" "$$cnsa2_want $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/x509.c src/x509_ca.c $$pem_readers $$pem_files" \
+	  "src/rsa.c src/rsa_mont.c src/p256.c src/x25519.c src/quic_aes_soft.c $$sign_rsa $$sign_ecdsa" "$$cnsa2_def -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_SIGN_MLDSA" \
 	  "-DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_KEX_PQ"; \
-	check "PROFILE=cnsa2 TRUST=ca-mldsa AES=extern TRANSPORT=quic-nonblocking" "$$cnsa2_want $(MLDSA_SRCS) src/quic.c src/quic_entry.c src/session_report.c src/x509.c" \
-	  "src/rsa.c src/p256.c src/x25519.c src/quic_aes_soft.c" "$$cnsa2_def -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_TRANSPORT_QUIC_NONBLOCKING" \
+	check "PROFILE=cnsa2 TRUST=ca-mldsa AES=extern TRANSPORT=quic-nonblocking" "$$cnsa2_want $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_files src/quic.c src/quic_entry.c src/session_report.c src/x509.c" \
+	  "src/rsa.c src/p256.c src/x25519.c src/quic_aes_soft.c" "$$cnsa2_def -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_SIGN_MLDSA -DCH_TRANSPORT_QUIC_NONBLOCKING" \
 	  "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
 	n=$$((n + 1)); refused_build "TRUST=raw-mldsa" "an ML-DSA-87 pin builds under PROFILE=cnsa2 alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "TRUST=ca-mldsa AES=extern" "an ML-DSA-87 pin builds under PROFILE=cnsa2 alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
@@ -3030,11 +3048,12 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
 # the ML-DSA-87 key call in place of the P-256 and RSA ones
 # (docs/decisions.md 162 and 184). Every other server exports the P-256
 # and RSA key calls, and every other host server the ML-DSA-87 one too
-# (docs/decisions.md 180).
+# (docs/decisions.md 180). The profile's TRUST=raw-mldsa and TRUST=ca-mldsa
+# clients export the ML-DSA-87 key call alone: it decodes the key of the
+# certificate they present (docs/decisions.md 257).
 PUBLIC_PEM := $(if $(or $(filter -DCH_ROLE_SERVER,$(ROLE_DEF)),$(filter webpki,$(TRUST))),ch_chain_from_pem \
                 $(if $(filter cnsa2,$(PROFILE)),,ch_p256_key_from_pem ch_rsa_key_from_pem)) \
-              $(if $(filter -DCH_ROLE_SERVER,$(ROLE_DEF)), \
-                $(if $(filter -DCH_SIGN_MLDSA,$(ROLE_DEF) $(LIB_DEF)),ch_mldsa_key_from_pem)) \
+              $(if $(filter -DCH_SIGN_MLDSA,$(ROLE_DEF) $(LIB_DEF)),ch_mldsa_key_from_pem) \
               $(if $(filter webpki,$(TRUST)),ch_anchors_from_pem) \
               $(if $(and $(filter webpki,$(TRUST)),$(filter -DCH_ROLE_SERVER,$(ROLE_DEF))),ch_crls_from_pem)
 # The lists above name each export as its header declares it. Nine of
@@ -6096,17 +6115,20 @@ bin/tlsclient_webpki_aes_extern: test/tls_client.c $(WEBPKI_TEST_SRCS) src/aes.c
 # hold it, and call none of it.
 CNSA2_DEF := -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 $(AES_EXTERN_SUITE_DEF)
 CNSA2_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c src/sha512.c src/sha512_compress.c $(AES_EXTERN_SRCS)
-CNSA2_DEPS := $(CNSA2_SRCS) src/quic_aes_soft.c test/cnsa2_mock.h test/cnsa2_cases.h
+CNSA2_DEPS := $(CNSA2_SRCS) src/quic_aes_soft.c test/cnsa2_mock.h test/cnsa2_mock_client.h test/cnsa2_cases.h
 CNSA2_BINS := bin/cnsa2_test bin/cnsa2_test_ca bin/cnsa2_tcp_nonblocking bin/cnsa2_quic_test \
               bin/cnsa2_test_mldsa bin/cnsa2_test_ca_mldsa bin/cnsa2_tcp_nonblocking_mldsa \
               bin/cnsa2_quic_test_ca_mldsa
 # The two ML-DSA-87 trust modes (docs/decisions.md 157). The mock signs
 # its CertificateVerify and the CA tests sign their chains with the
 # test-only signer, test/mldsa_sign.c, which bin/wycheproof_mldsa_sign_test
-# holds to Wycheproof's seeded signing suite.
-CNSA2_MLDSA_SRCS := $(CNSA2_SRCS) src/mldsa.c src/mldsa_poly.c test/mldsa_sign.c
+# holds to Wycheproof's seeded signing suite. The client signs its own
+# CertificateVerify with the library's signer, MLDSA_SIGN_SRCS
+# (docs/decisions.md 257).
+CNSA2_MLDSA_SRCS := $(CNSA2_SRCS) src/mldsa.c src/mldsa_poly.c test/mldsa_sign.c $(MLDSA_SIGN_SRCS)
 CNSA2_MLDSA_DEPS := $(CNSA2_DEPS) src/mldsa.c src/mldsa_poly.c test/mldsa_sign.c test/mldsa_sign.h \
-                    test/mldsa_cert.h test/cnsa2_mldsa_cases.h test/cnsa2_mldsa_fixture.h
+                    test/mldsa_cert.h test/cnsa2_mldsa_cases.h test/cnsa2_mldsa_client_cases.h \
+                    test/cnsa2_mldsa_fixture.h $(MLDSA_SIGN_SRCS)
 bin/cnsa2_test_mldsa: test/cnsa2_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_PIN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/cnsa2_test.c $(SRCS) $(CNSA2_MLDSA_SRCS)
@@ -6147,15 +6169,18 @@ bin/tlsclient_cnsa2_tcp_nonblocking: test/tcp_nonblocking_client.c $(TCP_NONBLOC
 	  $(filter-out src/x25519.c,$(TCP_NONBLOCKING_SRCS)) $(CNSA2_SRCS)
 # The two ML-DSA-87 clients e2e runs against OpenSSL 3.5's ML-DSA-87
 # server, each pinning the whole 2592-byte key: the server's own, or its
-# CA's.
-bin/tlsclient_cnsa2_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) src/mldsa.c src/mldsa_poly.c $(HDRS) $(TESTH)
+# CA's. Each also presents a client certificate, whose key file it reads
+# with ch_mldsa_key_from_pem, as the library object of its TRUST value
+# exports it (CH_SIGN_MLDSA, PEM_FILES_SRCS).
+TLSCLIENT_MLDSA_SRCS := src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) $(PEM_FILES_SRCS)
+bin/tlsclient_cnsa2_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) $(TLSCLIENT_MLDSA_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_PIN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c $(filter-out src/x25519.c,$(SRCS)) \
-	  $(CNSA2_SRCS) src/mldsa.c src/mldsa_poly.c
-bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) src/mldsa.c src/mldsa_poly.c $(HDRS) $(TESTH)
+	$(CC) $(CFLAGS) -DCH_PIN_MLDSA -DCH_SIGN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c \
+	  $(filter-out src/x25519.c,$(SRCS)) $(CNSA2_SRCS) $(TLSCLIENT_MLDSA_SRCS)
+bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) $(TLSCLIENT_MLDSA_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_PIN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c \
-	  $(filter-out src/x25519.c,$(SRCS)) $(CNSA2_SRCS) src/mldsa.c src/mldsa_poly.c
+	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_SIGN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ \
+	  test/tls_client.c $(filter-out src/x25519.c,$(SRCS)) $(CNSA2_SRCS) $(TLSCLIENT_MLDSA_SRCS)
 
 # Every differential arm builds with RSA_WIDE_DEF, CH_RSA_MODULUS_MAX at
 # 512: test/diff_rsa.h and test/diff_rsa_pkcs1.h sample a 4096-bit
@@ -8773,6 +8798,8 @@ lint-stack-run:
 	  case "$$f-$(filter -DCH_CPU_RUNTIME,$(LIB_DEF))" in src/mldsa_signer.c-) budget=$(STACK_BUDGET_MLDSA_SIGN) ;; \
 	    src/mldsa_signer.c--DCH_CPU_RUNTIME) budget=$(STACK_BUDGET_MLDSA_SIGN_HOST) ;; esac; \
 	  case "$$f" in src/srv_mldsa.c) budget=$(STACK_BUDGET_SRV_MLDSA) ;; esac; \
+	  case "$$f-$(filter -DCH_PIN_MLDSA,$(LIB_DEF))" in src/handshake_flight_last.c--DCH_PIN_MLDSA) \
+	    budget=$(STACK_BUDGET_HSF_MLDSA) ;; esac; \
 	  case "$$f-$(filter -DCH_SIGN_MLDSA,$(LIB_DEF))" in src/pem_files.c--DCH_SIGN_MLDSA) \
 	    budget=$(STACK_BUDGET_PEM_FILES_MLDSA) ;; esac; \
 	  $(CC) $(STACK_CFLAGS) $(LIB_DEF) $$apart -Wframe-larger-than=$$budget -Isrc -Iinclude/chapulin -Iinclude -I. -c $$f -o $$objs/$$f.o || rc=1; \
@@ -8782,7 +8809,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the profile client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants

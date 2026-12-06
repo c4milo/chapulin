@@ -143,7 +143,9 @@ const webpki_kex_srcs = [_][]const u8{"handshake_groups.c"} ++ p256_ecdh_srcs;
 const quic_replaced = [_][]const u8{ "io.c", "record.c", "session.c", "handshake.c", "tls.c", "tls_entry.c", "tls_write.c" };
 const kex_hybrid_srcs = [_][]const u8{ "sha3.c", "mlkem.c", "mlkem_poly.c" };
 /// MLDSA_SRCS: ML-DSA-87's verifier, which TRUST=raw-mldsa and
-/// TRUST=ca-mldsa add (docs/decisions.md 157).
+/// TRUST=ca-mldsa add (docs/decisions.md 157), with the signer below and
+/// the PEM files, for the certificate the client presents
+/// (docs/decisions.md 257).
 const mldsa_srcs = [_][]const u8{ "mldsa.c", "mldsa_poly.c" };
 /// MLDSA_SIGN_SRCS: ML-DSA-87's signer, which the PROFILE=cnsa2 server adds
 /// (docs/decisions.md 159 and 162).
@@ -694,6 +696,13 @@ fn cnsa2Server(config: Config) bool {
     return config.profile == .cnsa2 and config.role == .server;
 }
 
+/// The profile's TRUST=raw-mldsa and TRUST=ca-mldsa clients, which present
+/// an ML-DSA-87 certificate and decode its key with ch_mldsa_key_from_pem
+/// (docs/decisions.md 257).
+fn clientSignsMldsa(config: Config) bool {
+    return config.role == .client and (config.trust == .@"raw-mldsa" or config.trust == .@"ca-mldsa");
+}
+
 /// A host server outside the profile, which signs ML-DSA-87 beside ECDSA
 /// P-256 and RSA-PSS (docs/decisions.md 180).
 fn signsMldsaBeside(config: Config, host: bool) bool {
@@ -919,7 +928,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
         // A TRUST=webpki client decodes the identity it presents with the server's three calls
         // (docs/decisions.md 257).
         if (cnsa2Server(config)) &public_pem_server_cnsa2 else if (config.role != .client or config.trust == .webpki) &public_pem_server else &.{},
-        if (signsMldsaBeside(config, host)) &.{"ch_mldsa_key_from_pem"} else &.{},
+        if (signsMldsaBeside(config, host) or clientSignsMldsa(config)) &.{"ch_mldsa_key_from_pem"} else &.{},
         if (config.trust == .webpki) &public_pem_webpki else &.{},
         if (config.trust == .webpki and config.role != .client) &public_pem_webpki_server else &.{},
     });
@@ -1018,8 +1027,16 @@ fn trustAxis(b: *std.Build, trust: Trust) Axis {
         .none => .{ .filter = &(certificate_srcs ++ webpki_srcs) },
         .@"ca-rsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &client_sign_rsa_srcs },
         .@"ca-ecdsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &client_sign_ecdsa_srcs },
-        .@"raw-mldsa" => .{ .filter = &(certificate_srcs ++ webpki_srcs), .add = &mldsa_srcs },
-        .@"ca-mldsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &mldsa_srcs },
+        .@"raw-mldsa" => .{
+            .defs = &.{"-DCH_SIGN_MLDSA"},
+            .filter = &([_][]const u8{ "x509.c", "x509_ca.c" } ++ webpki_srcs),
+            .add = &(mldsa_srcs ++ mldsa_sign_srcs ++ pem_files_srcs),
+        },
+        .@"ca-mldsa" => .{
+            .defs = &.{ "-DCH_TRUST_CA", "-DCH_SIGN_MLDSA" },
+            .filter = &webpki_srcs,
+            .add = &(mldsa_srcs ++ mldsa_sign_srcs ++ pem_files_srcs),
+        },
         .webpki => .{
             .defs = &.{"-DCH_TRUST_WEBPKI"},
             .filter = &.{ "x509.c", "x509_ca.c" },

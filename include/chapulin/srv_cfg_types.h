@@ -9,25 +9,29 @@
 #define CH_SRV_CFG_TYPES_H
 
 // The slots of a client's own certificate that the object holds (cfg.h's
-// client_ecdsa_p256 and client_rsa_pss, docs/decisions.md 257). A
-// TRUST=webpki object holds both. A raw or ca client outside PROFILE=cnsa2
+// client_ecdsa_p256, client_rsa_pss and client_mldsa87, docs/decisions.md
+// 257). A TRUST=webpki object holds the first two. A raw or ca client
 // holds the slot of its TRUST value's algorithm: ECDSA P-256 under
-// raw-ecdsa and ca-ecdsa, and RSA-PSS under raw-rsa and ca-rsa. A
-// ROLE=server object holds no client, so it holds neither slot.
-// CH_CLIENT_PRESENTS marks an object that holds one slot or two.
+// raw-ecdsa and ca-ecdsa, RSA-PSS under raw-rsa and ca-rsa, and ML-DSA-87
+// under raw-mldsa and ca-mldsa, which PROFILE=cnsa2 alone builds. A client
+// of the profile under another TRUST value holds no slot, because CNSA 2.0
+// admits no ECDSA or RSA key. A ROLE=server object holds no client, so it
+// holds no slot. CH_CLIENT_PRESENTS marks an object that holds a slot.
 //
 // Every client init call holds the fields to these rules:
-//  - client_ecdsa_p256 and client_rsa_pss: this client's own certificate,
-//    for a server that sends a CertificateRequest (RFC 9846 §4.4.2). Each
-//    is a ch_identity below, a chain and its key as a server holds its
-//    own, under srv_cfg.h's rules for the slot of the same scheme: 1 to
-//    255 certificates, each non-empty, the leaf first, and the key lengths
-//    of the scheme. In a device object an RSA key is rsa_key.h's
-//    ch_rsa_priv, which holds no CRT integers. A slot whose chain_count is
-//    0 and whose pointers are NULL is not provisioned. The client presents
-//    the slot whose scheme the request lists, ECDSA P-256 first, and an
-//    empty Certificate where the request lists no scheme of a slot it
-//    holds (RFC 9846 §4.5.1).
+//  - client_ecdsa_p256, client_rsa_pss and client_mldsa87: this client's
+//    own certificate, for a server that sends a CertificateRequest (RFC
+//    9846 §4.4.2). Each is a ch_identity below, a chain and its key as a
+//    server holds its own, under srv_cfg.h's rules for the slot of the same
+//    scheme: 1 to 255 certificates, each non-empty, the leaf first, and the
+//    key lengths of the scheme. In a device object an RSA key is
+//    rsa_key.h's ch_rsa_priv, which holds no CRT integers. An ML-DSA-87
+//    key is the 4,896-byte secret key and the 2,592-byte public key that
+//    ch_mldsa_key_from_pem writes (pem_files.h). A slot whose chain_count
+//    is 0 and whose pointers are NULL is not provisioned. The client
+//    presents the slot whose scheme the request lists, ECDSA P-256 first,
+//    and an empty Certificate where the request lists no scheme of a slot
+//    it holds (RFC 9846 §4.5.1).
 //  - on_record_out, in a tcp-nonblocking object, and on_crypto_out, in a
 //    QUIC object: where a client that presents a chain writes its last
 //    flight, which may not fit the session's buffer. A tcp-nonblocking
@@ -42,14 +46,20 @@
 #ifdef CH_TRUST_WEBPKI
 #define CH_CLIENT_SLOT_ECDSA_P256 1
 #define CH_CLIENT_SLOT_RSA_PSS 1
-#elif (!defined(CH_ROLE_SERVER) || defined(CH_ROLE_BOTH)) && !defined(CH_PROFILE_CNSA2)
-#ifdef CH_PIN_ECDSA
+#elif !defined(CH_ROLE_SERVER) || defined(CH_ROLE_BOTH)
+#ifdef CH_PIN_MLDSA
+#define CH_CLIENT_SLOT_MLDSA87 1
+#elif defined(CH_PROFILE_CNSA2)
+// The profile's client under an RSA or ECDSA TRUST value authenticates by
+// its external PSK alone, so it holds no slot.
+#elif defined(CH_PIN_ECDSA)
 #define CH_CLIENT_SLOT_ECDSA_P256 1
-#elif !defined(CH_PIN_MLDSA)
+#else
 #define CH_CLIENT_SLOT_RSA_PSS 1
 #endif
 #endif
-#if defined(CH_CLIENT_SLOT_ECDSA_P256) || defined(CH_CLIENT_SLOT_RSA_PSS)
+#if defined(CH_CLIENT_SLOT_ECDSA_P256) || defined(CH_CLIENT_SLOT_RSA_PSS) ||                       \
+    defined(CH_CLIENT_SLOT_MLDSA87)
 #define CH_CLIENT_PRESENTS 1
 #endif
 

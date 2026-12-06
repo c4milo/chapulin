@@ -591,6 +591,10 @@ launch fast full certparse 260 "" src/handshake_parser.c src/buf.c
 # schemes. Measured through proof/prove-one.sh with PROVE_NO_CACHE=1 on
 # 2026-12-02, on 4 x86-64 cores.
 launch fast full certrequest 70 "find_signature_algorithms.0:18,read_signature_algorithms.0:29" src/handshake_parser.c src/buf.c
+# The same parser in PROFILE=cnsa2's raw-mldsa client, whose list walk
+# also reports mldsa87. Measured the same way on 2026-12-06: 598
+# properties, 68 s, 0.32 GB.
+launch fast full certrequest_mldsa 70 "find_signature_algorithms.0:18,read_signature_algorithms.0:29" src/handshake_parser.c src/buf.c -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN -DCH_AES_EXTERN_CONSTANT_TIME
 # The eeparse lines compile handshake_parser_ee.c, which holds the
 # EncryptedExtensions parser alone; the certparse, certverify and
 # handshake_parser lines compile handshake_parser.c, which holds the
@@ -2488,13 +2492,23 @@ launch slow:2 full hca_head 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBP
 # (hca_rsa, hca_ecdsa), and the slot and sink rule (hca_chain_rsa,
 # hca_chain_ecdsa). hca_head's sum reads no field a scheme sets, so its
 # proof covers these objects too. Measured on x86-64 Linux with the pinned
-# CBMC and kissat on 2026-12-06, four at once: hca_rsa 661 properties, 36 s,
-# 1.07 GB; hca_ecdsa 622, 19 s, 0.15 GB; hca_chain_rsa 659, 40 s, 0.64 GB;
-# hca_chain_ecdsa 620, 37 s, 0.62 GB.
+# CBMC and kissat on 2026-12-06, one at a time: hca_rsa 649 properties,
+# 28 s, 1.12 GB; hca_ecdsa 598, 13 s, 0.16 GB; hca_chain_rsa 647, 37 s,
+# 0.68 GB; hca_chain_ecdsa 596, 27 s, 0.66 GB.
 launch fast full hca_rsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
 launch fast full hca_ecdsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
 launch fast full hca_chain_rsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
 launch fast full hca_chain_ecdsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
+# The same calls in PROFILE=cnsa2's raw-mldsa client, which holds the
+# ML-DSA-87 slot alone, with the signer and the signed content stubbed
+# (hca_mldsa), and the slot and sink rule (hca_chain_mldsa). The global
+# unwind covers a chain of 255 certificates. hca_mldsa links its own
+# contract of ct_wipe, since the loop over a refused room of up to 4,635
+# bytes did not fit 12 GB. Measured on x86-64 Linux with the pinned CBMC
+# and kissat on 2026-12-06, one at a time: hca_mldsa 542 properties, 7 s,
+# 0.35 GB; hca_chain_mldsa 543, 8 s, 0.37 GB.
+launch fast full hca_mldsa 257 "" src/ct.c -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN -DCH_AES_EXTERN_CONSTANT_TIME
+launch fast full hca_chain_mldsa 257 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN -DCH_AES_EXTERN_CONSTANT_TIME
 # The PROFILE=cnsa2 server's authentication, srv_mldsa.c (docs/decisions.md
 # 162), over one unconstrained mldsa87 slot, every scheme and every
 # selection hash length, with the signer, the verifier, the transcript

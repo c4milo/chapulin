@@ -17,7 +17,7 @@ const has_client = @hasDecl(c, "ch_quic_init");
 const has_server = @hasDecl(c, "ch_srv_quic_init");
 // A client with a certificate slot presents a chain when a server asks, and
 // writes its last flight through cfg.on_crypto_out (srv_cfg_types.h).
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss");
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss") or @hasField(c.ch_cfg, "client_mldsa87");
 
 /// The encryption levels (quic_cfg.h).
 pub const Level = if (has_quic) enum(u8) {

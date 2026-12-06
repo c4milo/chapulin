@@ -212,17 +212,23 @@ int hsp_parse_encrypted_exts(const uint8_t *body, size_t n, uint16_t *peer_limit
 int hsp_parse_certificate(const uint8_t *body, size_t n, const uint8_t **list, size_t *list_len,
                           uint8_t *alert);
 
-// The two schemes a client signs a CertificateVerify with, as bits of
-// what a CertificateRequest offers (hsp_parse_certificate_request):
-// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256 (RFC 9846 §4.3.3).
+// The schemes a client signs a CertificateVerify with, as bits of what a
+// CertificateRequest offers (hsp_parse_certificate_request):
+// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256 (RFC 9846 §4.3.3), and
+// mldsa87 (draft-ietf-tls-mldsa) in a client that holds an ML-DSA-87
+// slot, which PROFILE=cnsa2 alone builds (srv_cfg_types.h). Every other
+// client reads no mldsa87 entry, so its bits stay the first two.
 #define HSP_OFFERED_ECDSA_P256 0x01
 #define HSP_OFFERED_RSA_PSS 0x02
+#ifdef CH_CLIENT_SLOT_MLDSA87
+#define HSP_OFFERED_MLDSA87 0x04
+#endif
 
 // CertificateRequest body (RFC 9846 §4.4.2), which a server sends after
 // EncryptedExtensions to ask this client for a certificate. The parser
-// checks the message and keeps one thing: on CH_OK *offered holds
-// HSP_OFFERED_ECDSA_P256 and HSP_OFFERED_RSA_PSS for each of the two
-// schemes its signature_algorithms names, and no other bit. The client
+// checks the message and keeps one thing: on CH_OK *offered holds the
+// HSP_OFFERED_ bit of each scheme above that its signature_algorithms
+// names, and no other bit. The client
 // presents the identity of a scheme the request offers, or the empty
 // Certificate of §4.5.1 (handshake_auth.h). It writes *offered on CH_OK
 // alone, and *alert on every refusal, and returns CH_EPROTO:

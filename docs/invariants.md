@@ -131,8 +131,8 @@ last `ROLE=server` stub, as the entry said it would.
   (`rand_draw.h`), which calls the one source the build's entropy
   pattern names: `ch_rand_bytes` under `RAND=extern` and `RAND=drbg`,
   and under `RAND=session` the `rand_bytes` of the session's own
-  `ch_cfg`, handed that session's `rand_io`. It draws at exactly fifteen
-  sites in eight files. A client draws at six of them:
+  `ch_cfg`, handed that session's `rand_io`. It draws at exactly sixteen
+  sites in eight files. A client draws at seven of them:
   - `hsf_begin` in `handshake_flight.c` draws the x25519 key-share
     scalar and the ClientHello random, and in the `KEX=pq` and
     `TRUST=webpki` builds the ML-KEM (d, z) seed: three calls.
@@ -148,6 +148,14 @@ last `ROLE=server` stub, as the entry said it would.
     `hsf_present` through `hca_write_certificate_verify` (decisions.md
     257). Each hands its bytes to the signer that the server's calls,
     and wipes them.
+  - `sign_content` in `handshake_client_auth.c` draws the 32-byte `rnd`
+    hedge of the ML-DSA-87 signature of a `PROFILE=cnsa2` raw-mldsa or
+    ca-mldsa client, for the same reasons the server's `sign_content`
+    draws it, below. The client signs only when a CertificateRequest
+    names mldsa87 and its slot is provisioned, once per such handshake,
+    from `hsf_present` through `hca_write_certificate_verify`
+    (decisions.md 257). It hands the bytes to `mldsa87_sign` and wipes
+    them.
 
   A server draws at the other nine:
   - `srv_kex_begin` in `srv_kex.c` draws the x25519 key-share scalar,
@@ -6568,7 +6576,9 @@ last `ROLE=server` stub, as the entry said it would.
   provisioned slot that its object holds, ecdsa_secp256r1_sha256 before
   rsa_pss_rsae_sha256 (RFC 9846 §4.4.2). A `TRUST=webpki` client holds
   both slots, and a raw or ca client the one of its `TRUST` value's
-  algorithm (`srv_cfg_types.h`). It sends that slot's chain as
+  algorithm (`srv_cfg_types.h`): under `PROFILE=cnsa2` that is the
+  mldsa87 slot, which signs the content whole with an empty context. It
+  sends that slot's chain as
   given, the leaf first, then a CertificateVerify signed with the slot's
   key over the transcript through that Certificate, with the client's
   context string (§4.5.2), then a Finished over both (§4.5.3). Where no
@@ -6609,7 +6619,17 @@ last `ROLE=server` stub, as the entry said it would.
   harnesses prove the slot rule's sums, the head's length field, the
   choice of scheme,
   and the CertificateVerify in every room, and hca_rsa, hca_ecdsa,
-  hca_chain_rsa and hca_chain_ecdsa prove the same in a raw client.
+  hca_chain_rsa, hca_chain_ecdsa, hca_mldsa and hca_chain_mldsa prove the
+  same in a raw client. `bin/cnsa2_test_mldsa`, `bin/cnsa2_test_ca_mldsa`
+  and `bin/cnsa2_tcp_nonblocking_mldsa` hold the mldsa87 slot to a mock
+  server that asks for it: the slot rule at each length's bound, the
+  leaf and an ML-DSA-87 signature that verifies under the client's key,
+  an empty Certificate for a request of other schemes and for an empty
+  slot, a key the signer refuses, and the room of 4,635 bytes, with a
+  room one byte shorter refused and each of its bytes zero. hca_mldsa
+  also proves the wipes of rnd, of the content and of a refused room.
+  `test/zig-consumer/unit_mutual.zig` holds the Zig API's mldsa87 slot
+  in both clients.
   `bin/tcp_nonblocking_loop_test`, a raw-rsa client, and
   `bin/quic_loop_test`, a raw-ecdsa one, present their leaf to this
   tree's server under a pin and under the CA key, answer a request for
@@ -6618,7 +6638,10 @@ last `ROLE=server` stub, as the entry said it would.
   blocking client with a P-256 and an RSA client certificate against
   OpenSSL's `s_server -Verify`, and one under a root `s_server` lacks,
   which it refuses with unknown_ca. It runs the raw-ecdsa and raw-rsa
-  clients the same way, `device-client-p256` and `device-client-rsa`.
+  clients the same way, `device-client-p256` and `device-client-rsa`,
+  and the raw-mldsa and ca-mldsa clients against this tree's
+  `PROFILE=cnsa2` server, under a pin and under the CA key, and against
+  OpenSSL 3.5's.
 - **Violation.** A PR signs with a slot the request did not offer, leaves a
   message of the flight out of the transcript, signs with the server's
   context string, takes a chain whose length passes its field or wraps

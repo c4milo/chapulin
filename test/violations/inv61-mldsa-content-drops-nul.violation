@@ -8,6 +8,6 @@ reason: the ML-DSA-87 signed content loses the NUL byte after the context
   hsa_hash_signed_content's digest.
 
 --- old
-    wb_bytes(&w, (const uint8_t *)ctx, sizeof ctx); // sizeof keeps the NUL
+    wb_bytes(&w, (const uint8_t *)ctx, CONTEXT_LEN); // the length keeps the NUL
 --- new
-    wb_bytes(&w, (const uint8_t *)ctx, sizeof ctx - 1);
+    wb_bytes(&w, (const uint8_t *)ctx, CONTEXT_LEN - 1);

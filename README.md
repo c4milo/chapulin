@@ -319,7 +319,7 @@ signature, a date or a name, and no session calls one.
 | `ch_chain_from_pem` | `ROLE=server`, `ROLE=both` | A certificate chain | The chain of a server identity |
 | `ch_p256_key_from_pem` | `ROLE=server`, `ROLE=both`, outside `PROFILE=cnsa2` | A P-256 key, PKCS #8 or SEC 1 | The scalar and the point of an ECDSA identity |
 | `ch_rsa_key_from_pem` | `ROLE=server`, `ROLE=both`, outside `PROFILE=cnsa2` | An RSA key, PKCS #8 | The `ch_rsa_priv` of an RSA-PSS identity |
-| `ch_mldsa_key_from_pem` | `ROLE=server` and `ROLE=both` host objects, and `PROFILE=cnsa2 ROLE=server` | An ML-DSA-87 key, PKCS #8 seed or both form | The secret and public keys of an ML-DSA-87 identity |
+| `ch_mldsa_key_from_pem` | `ROLE=server` and `ROLE=both` host objects, `PROFILE=cnsa2 ROLE=server`, and `PROFILE=cnsa2` `TRUST=raw-mldsa` and `TRUST=ca-mldsa` | An ML-DSA-87 key, PKCS #8 seed or both form | The secret and public keys of an ML-DSA-87 identity |
 | `ch_anchors_from_pem` | `TRUST=webpki` | A CA bundle | The roots that `ch_cfg.anchors` takes |
 | `ch_crls_from_pem` | A server role and `TRUST=webpki` | A file of certificate revocation lists | The CRLs that `ch_srv_cfg.client_crls` takes |
 | `ch_pubkey_from_pem` | `TRUST=ca-rsa`, `TRUST=ca-ecdsa`, `TRUST=ca-mldsa` | One CA certificate | The key that `ch_cfg.server_pubkey` takes |
@@ -441,14 +441,15 @@ platform, start with [`docs/porting.md`](docs/porting.md).
   building, or any fallback to an older protocol. It reads no system root
   store. A server checks its client's chain against the CRLs its caller
   gives it, and a client reads no CRL.
-- A server outside `PROFILE=cnsa2` can ask its client for a certificate
-  and verify it: under the key of the clients' CA or pins of client keys
-  in every object, and under anchors in a `TRUST=webpki` object
+- A server can ask its client for a certificate and verify it: under
+  the key of the clients' CA or pins of client keys in every object, and
+  under anchors in a `TRUST=webpki` object
   ([`docs/server.md`](docs/server.md), "Client certificates"). A
   `TRUST=webpki` client can present one
-  ([`docs/webpki.md`](docs/webpki.md), "A client's own certificate"). A
-  raw or ca client presents none yet, and a `PROFILE=cnsa2` server asks
-  for none.
+  ([`docs/webpki.md`](docs/webpki.md), "A client's own certificate"), and
+  a raw or ca client can present one of its `TRUST` value's algorithm
+  ([`docs/usage.md`](docs/usage.md), "Presenting the device's own
+  certificate").
 - The device modes, raw and ca, do not trust public CAs. The web PKI
   mode does, against roots you supply. `ch_anchors_from_pem` decodes
   them from a CA bundle.

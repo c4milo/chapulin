@@ -36,18 +36,56 @@
 // wrapper build a TRUST=webpki client, which holds both slots. The
 // wrappers hca_rsa and hca_ecdsa build a raw client, which holds the slot
 // of its TRUST value's algorithm alone (srv_cfg_types.h), and
-// hca_chain_rsa and hca_chain_ecdsa prove hca_config_ok there.
+// hca_chain_rsa and hca_chain_ecdsa prove hca_config_ok there. hca_mldsa
+// and hca_chain_mldsa build PROFILE=cnsa2's raw-mldsa client, which holds
+// the ML-DSA-87 slot alone. There a key pointer names the secret key's
+// object, the public key's, a short one or NULL, and the public key's
+// length is any value up to the secret key's object, so that
+// key_lengths_match sees every length.
 //
 // The signers, the ECDSA key test, the hash of the signed content and the
 // random source are contract stubs, for the reason srv_auth_harness.c
 // gives: each has its own harness, and each stub asserts what the real
 // call reads and writes. The RSA key test, rsa_pss_sign_key_ok, is inline
-// in rsa_sign.h, so it runs here as written. What this does not reach:
-// any claim that a signature is correct.
+// in rsa_sign.h, so it runs here as written. Under ML-DSA-87 the signer
+// and the signed content are stubs too: mldsa_signer_harness.c proves the
+// signer, and bin/cnsa2_test_mldsa holds the content to its bytes. That
+// stub writes no signature, because nothing here reads one. What this
+// does not reach: any claim that a signature is correct.
 #define CH_PROOF_STUB_SHA256
 #include "harness.h"
 
 #include "handshake_client_auth.c"
+
+#ifdef CH_CLIENT_SLOT_MLDSA87
+int mldsa87_sign(uint8_t sig[MLDSA87_SIG_LEN], const uint8_t *sk, size_t sk_len, const uint8_t *pk,
+                 size_t pk_len, const uint8_t *msg, size_t msg_len, const uint8_t *ctx,
+                 size_t ctx_len, const uint8_t rnd[MLDSA87_RND_LEN]) {
+    __CPROVER_assert(sk_len == MLDSA87_SK_LEN && __CPROVER_r_ok(sk, sk_len),
+                     "mldsa87_sign: secret key readable at its length");
+    __CPROVER_assert(pk_len == MLDSA87_PK_LEN && __CPROVER_r_ok(pk, pk_len),
+                     "mldsa87_sign: public key readable at its length");
+    __CPROVER_assert(__CPROVER_r_ok(msg, msg_len), "mldsa87_sign: content readable");
+    __CPROVER_assert(ctx == NULL && ctx_len == 0, "mldsa87_sign: the context is empty");
+    __CPROVER_assert(__CPROVER_r_ok(rnd, MLDSA87_RND_LEN), "mldsa87_sign: rnd readable");
+    __CPROVER_assert(__CPROVER_w_ok(sig, MLDSA87_SIG_LEN), "mldsa87_sign: signature writable");
+    return nondet_u8() ? 1 : 0;
+}
+
+// handshake_auth.c's content of RFC 9846 §4.5.2, whole: at most
+// HSA_SIGNED_CONTENT_MAX bytes, and at least the 64 spaces, the context
+// string and a hash.
+size_t hsa_client_signed_content(const uint8_t *hash, size_t hash_len,
+                                 uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
+    __CPROVER_assert(hash_len <= HKDF_HASH_MAX && __CPROVER_r_ok(hash, hash_len),
+                     "hsa_client_signed_content: hash readable");
+    __CPROVER_assert(__CPROVER_w_ok(out, HSA_SIGNED_CONTENT_MAX),
+                     "hsa_client_signed_content: writable");
+    size_t n = nondet_size_t();
+    __CPROVER_assume(n > 64 && n <= HSA_SIGNED_CONTENT_MAX);
+    return n;
+}
+#else
 
 int p256_sign_hedged(uint8_t widemul, const uint8_t priv[P256_PRIV_LEN], const uint8_t msg_hash[32],
                      const uint8_t noise[P256_NOISE_LEN], uint8_t *sig, size_t cap,
@@ -102,7 +140,9 @@ void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t
     fill_nondet(out, SHA256_LEN);
 }
 
-// rand.h's hook, which both signers' draws reach through rand_draw.
+#endif
+
+// rand.h's hook, which every signer's draws reach through rand_draw.
 void ch_rand_bytes(uint8_t *p, size_t n) {
     __CPROVER_assert(__CPROVER_w_ok(p, n), "ch_rand_bytes: output writable");
     fill_nondet(p, n);
@@ -118,14 +158,21 @@ static int sink(void *io, const uint8_t *p, size_t n) {
 
 static ch_cert certs[255];
 static uint8_t cert_bytes[1];
+static uint8_t short_key[8];
+#ifdef CH_CLIENT_SLOT_MLDSA87
+static uint8_t mldsa_sk[MLDSA87_SK_LEN];
+static uint8_t mldsa_pk[MLDSA87_PK_LEN];
+#else
 static uint8_t ecdsa_priv[P256_PRIV_LEN];
 static uint8_t ecdsa_pub[HCA_P256_PUB_LEN];
 static ch_rsa_priv rsa_priv;
 static uint8_t rsa_modulus[CH_RSA_MODULUS_MAX];
-static uint8_t short_key[8];
+#endif
 
 // Fresh key bytes, and under HCA_CHAIN fresh certificates, each stored
 // through its own type. Outside HCA_CHAIN no call reads a certificate.
+// No call reads an ML-DSA-87 key's bytes, since its signer is a stub, so
+// those objects keep their zeros.
 static void havoc_objects(void) {
 #ifdef HCA_CHAIN
     for (size_t i = 0; i < sizeof certs / sizeof certs[0]; i++) {
@@ -133,22 +180,33 @@ static void havoc_objects(void) {
         certs[i].len = nondet_size_t();
     }
 #endif
+#ifndef CH_CLIENT_SLOT_MLDSA87
     fill_nondet(ecdsa_priv, sizeof ecdsa_priv);
     fill_nondet(ecdsa_pub, sizeof ecdsa_pub);
     fill_nondet(rsa_priv.n, sizeof rsa_priv.n);
     rsa_priv.n_len = nondet_size_t();
     fill_nondet(rsa_modulus, sizeof rsa_modulus);
+#endif
 }
 
 // The private key a slot names, with a length the object holds.
 static const void *nondet_priv(size_t *len) {
     switch (nondet_u8() & 3) {
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    case 0:
+        *len = sizeof mldsa_sk;
+        return mldsa_sk;
+    case 1:
+        *len = sizeof mldsa_pk;
+        return mldsa_pk;
+#else
     case 0:
         *len = sizeof ecdsa_priv;
         return ecdsa_priv;
     case 1:
         *len = sizeof rsa_priv;
         return &rsa_priv;
+#endif
     case 2:
         *len = sizeof short_key;
         return short_key;
@@ -162,6 +220,15 @@ static const void *nondet_priv(size_t *len) {
 // any value up to its object.
 static const uint8_t *nondet_pub(size_t *len) {
     switch (nondet_u8() & 3) {
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    case 0:
+        *len = sizeof mldsa_pk;
+        return mldsa_pk;
+    case 1:
+        *len = nondet_size_t();
+        __CPROVER_assume(*len <= sizeof mldsa_sk);
+        return mldsa_sk;
+#else
     case 0:
         *len = sizeof ecdsa_pub;
         return ecdsa_pub;
@@ -169,6 +236,7 @@ static const uint8_t *nondet_pub(size_t *len) {
         *len = nondet_size_t();
         __CPROVER_assume(*len <= sizeof rsa_modulus);
         return rsa_modulus;
+#endif
     case 2:
         *len = sizeof short_key;
         return short_key;
@@ -192,6 +260,9 @@ static void make_cfg(ch_cfg *cfg) {
 #endif
 #ifdef CH_CLIENT_SLOT_RSA_PSS
     make_identity(&cfg->client_rsa_pss);
+#endif
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    make_identity(&cfg->client_mldsa87);
 #endif
     cfg->on_record_out = nondet_u8() ? sink : NULL;
 }
@@ -225,15 +296,21 @@ static void check_select(const ch_cfg *cfg) {
     uint16_t chosen = hca_select(cfg, offered);
     int ecdsa = 0;
     int rsa = 0;
+    int mldsa = 0;
 #ifdef CH_CLIENT_SLOT_ECDSA_P256
     ecdsa = (offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256);
 #endif
 #ifdef CH_CLIENT_SLOT_RSA_PSS
     rsa = (offered & HSP_OFFERED_RSA_PSS) != 0 && slot_provisioned(&cfg->client_rsa_pss);
 #endif
-    __CPROVER_assert(
-        chosen == (ecdsa ? SIGALG_ECDSA_P256_SHA256 : (rsa ? SIGALG_RSA_PSS_RSAE_SHA256 : 0)),
-        "hca_select names an offered, provisioned slot the object holds, ECDSA first");
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    mldsa = (offered & HSP_OFFERED_MLDSA87) != 0 && slot_provisioned(&cfg->client_mldsa87);
+#endif
+    uint16_t want = mldsa ? SIGALG_MLDSA87 : 0;
+    want = rsa ? SIGALG_RSA_PSS_RSAE_SHA256 : want;
+    want = ecdsa ? SIGALG_ECDSA_P256_SHA256 : want;
+    __CPROVER_assert(chosen == want,
+                     "hca_select names an offered, provisioned slot the object holds, ECDSA first");
 }
 
 // The CertificateVerify of the slot of sigalg, in any room.
@@ -247,6 +324,10 @@ static void check_verify(const ch_cfg *cfg, uint16_t sigalg) {
     size_t out_len = nondet_size_t();
     uint8_t alert = nondet_u8();
     int rc = hca_write_certificate_verify(cfg, sigalg, hash, hash_len, out, cap, &out_len, &alert);
+#ifdef HCA_CHECK_WIPES
+    // proof/hca_mldsa_harness.c holds the writer's wipes to their lengths.
+    HCA_CHECK_WIPES(rc, cap);
+#endif
     if (rc != CH_OK) {
         __CPROVER_assert(out_len == 0 && alert == ALERT_INTERNAL_ERROR,
                          "a refusal leaves no length and internal_error");

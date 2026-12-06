@@ -21,6 +21,7 @@ const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
 // A raw or ca client holds the slot of its TRUST value's algorithm alone (srv_cfg_types.h).
 const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
+const has_client_mldsa87 = @hasField(c.ch_cfg, "client_mldsa87");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
@@ -40,7 +41,7 @@ pub fn Lists(comptime limits: chapulin.Limits) type {
         alpn: if (has_alpn) [c.CH_ALPN_MAX]c.ch_alpn_protocol else void,
         ecdsa_chain: if (has_ecdsa_identity) [limits.chain_max]c.ch_cert else void,
         rsa_chain: if (has_rsa_identity) [limits.chain_max]c.ch_cert else void,
-        mldsa_chain: if (has_mldsa_server) [limits.chain_max]c.ch_cert else void,
+        mldsa_chain: if (has_mldsa_server or has_client_mldsa87) [limits.chain_max]c.ch_cert else void,
         crls: if (has_client_anchors) [limits.crls_max]c.ch_crl else void,
     };
 }
@@ -95,6 +96,9 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
     if (has_client_rsa) {
         if (options.rsa_pss) |id| cfg.client_rsa_pss = try rsa_identity_of(id, &lists.rsa_chain);
     }
+    if (has_client_mldsa87) {
+        if (options.mldsa87) |id| cfg.client_mldsa87 = try mldsa_identity_of(id, &lists.mldsa_chain);
+    }
     if (has_peer_chain) set_peer_chain(&cfg, options.peer_chain);
     return cfg;
 }
@@ -104,6 +108,7 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
 pub fn client_presents(options: *const chapulin.ClientOptions) bool {
     if (has_client_ecdsa and options.ecdsa_p256 != null) return true;
     if (has_client_rsa and options.rsa_pss != null) return true;
+    if (has_client_mldsa87 and options.mldsa87 != null) return true;
     return false;
 }
 
@@ -114,14 +119,7 @@ pub fn client_presents(options: *const chapulin.ClientOptions) bool {
 pub fn server_cfg(options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!c.ch_cfg {
     var cfg = std.mem.zeroes(c.ch_cfg);
     if (has_mldsa_server) {
-        if (options.mldsa87) |id| cfg.srv.mldsa87 = .{
-            .chain = try fill([]const u8, c.ch_cert, &lists.mldsa_chain, id.chain, cert_of),
-            .chain_count = @intCast(id.chain.len),
-            .priv = id.private_key,
-            .priv_len = id.private_key.len,
-            .@"pub" = id.public_key,
-            .pub_len = id.public_key.len,
-        };
+        if (options.mldsa87) |id| cfg.srv.mldsa87 = try mldsa_identity_of(id, &lists.mldsa_chain);
     }
     if (has_classic_server) try set_classic_identities(&cfg, options, &lists.ecdsa_chain, &lists.rsa_chain);
     cfg.srv.cookie_key = options.cookie_key;
@@ -172,6 +170,18 @@ fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid
         .priv = id.private_key.c_key(),
         .priv_len = @sizeOf(c.ch_rsa_priv),
         .@"pub" = id.public_key.ptr,
+        .pub_len = id.public_key.len,
+    };
+}
+
+/// The ch_identity of an ML-DSA-87 identity, a server's or a client's, as ecdsa_identity_of.
+fn mldsa_identity_of(id: chapulin.MlDsa87Identity, room: []c.ch_cert) error{Invalid}!c.ch_identity {
+    return .{
+        .chain = try fill([]const u8, c.ch_cert, room, id.chain, cert_of),
+        .chain_count = @intCast(id.chain.len),
+        .priv = id.private_key,
+        .priv_len = id.private_key.len,
+        .@"pub" = id.public_key,
         .pub_len = id.public_key.len,
     };
 }

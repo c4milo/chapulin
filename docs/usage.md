@@ -332,9 +332,12 @@ certificate, of its `TRUST` value's algorithm (docs/decisions.md 257):
   which holds the modulus and the private exponent, each big-endian at
   the modulus's length, and the modulus again as `pub`, 256 to 384
   bytes.
+- `cfg.client_mldsa87`, under `PROFILE=cnsa2` raw-mldsa and ca-mldsa:
+  the 4,896-byte secret key and the 2,592-byte public key of ML-DSA-87
+  (FIPS 204).
 
-A device object holds no PEM call. So keep the leaf as DER and the key
-as bytes:
+A device object outside `PROFILE=cnsa2` holds no PEM call. So keep the
+leaf as DER and the key as bytes:
 
 ```c
 static const ch_cert chain[1] = {{leaf_der, sizeof leaf_der}};
@@ -350,8 +353,15 @@ empty Certificate when it does not (RFC 9846 §4.5.1). So a server whose
 clients' CA key has the other algorithm ends the handshake with
 certificate_required. A tcp-nonblocking client hands its flight to
 `cfg.on_record_out`, and a QUIC client to `cfg.on_crypto_out`. The slot
-requires that call (`srv_cfg_types.h`). A `PROFILE=cnsa2` client holds
-no slot yet.
+requires that call (`srv_cfg_types.h`).
+
+A raw-mldsa or ca-mldsa client of `PROFILE=cnsa2` exports
+`ch_mldsa_key_from_pem`, which reads the key's PKCS #8 file and holds it
+to the leaf's key. A secret key that the signer refuses passes init: the
+signer judges the key at the flight, and the handshake then fails with
+`CH_EAUTH` and internal_error. Each signature costs the device one
+ML-DSA-87 signing, with `rnd` drawn for it, and one verification under
+`pub` before it is sent.
 
 ## Resuming a ticket
 

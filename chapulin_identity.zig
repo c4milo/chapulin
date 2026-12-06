@@ -12,6 +12,7 @@ const has_classic_server = has_server and @hasField(c.ch_srv_cfg, "ecdsa_p256");
 // A raw or ca client holds the slot of its TRUST value's algorithm alone (srv_cfg_types.h).
 const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
+const has_client_mldsa87 = @hasField(c.ch_cfg, "client_mldsa87");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 // A PROFILE=cnsa2 server names the key of its clients' CA and each pin as a whole ML-DSA-87 key,
@@ -44,15 +45,16 @@ pub const RsaPssIdentity = if (has_rsa_identity) struct {
 } else @compileError("RsaPssIdentity needs TRUST=webpki, TRUST=raw-rsa or TRUST=ca-rsa, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An mldsa87 identity: srv.mldsa87, a PROFILE=cnsa2 server's one and a third beside the other
-/// two in every host server (docs/decisions.md 180). MlDsa87Key.init_from_pem writes both keys.
-pub const MlDsa87Identity = if (has_mldsa_server) struct {
+/// two in every host server (docs/decisions.md 180), or a profile's raw-mldsa or ca-mldsa
+/// client's client_mldsa87. MlDsa87Key.init_from_pem writes both keys.
+pub const MlDsa87Identity = if (has_mldsa_server or has_client_mldsa87) struct {
     /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
     chain: []const []const u8,
     /// The ML-DSA-87 public key: pub, pub_len.
     public_key: *const [2592]u8,
     /// The expanded ML-DSA-87 secret key: priv, priv_len.
     private_key: *const [4896]u8,
-} else @compileError("MlDsa87Identity needs a host server object, or PROFILE=cnsa2 ROLE=server");
+} else @compileError("MlDsa87Identity needs a host server object, or PROFILE=cnsa2 with ROLE=server, TRUST=raw-mldsa or TRUST=ca-mldsa");
 
 /// What a server does about its client's certificate (srv_cfg.h).
 pub const ClientAuth = if (has_client_auth) enum(u8) {

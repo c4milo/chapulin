@@ -15,12 +15,13 @@ const has_webpki = @hasField(c.ch_cfg, "anchors");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 // The identity calls each server role's object and each TRUST=webpki object
 // exports: the chain call, the P-256 and RSA key calls outside
-// PROFILE=cnsa2, and the ML-DSA-87 one in a host server object or a
-// PROFILE=cnsa2 server (docs/decisions.md 162, 180, 184 and 257).
+// PROFILE=cnsa2, and the ML-DSA-87 one in a host server object, a
+// PROFILE=cnsa2 server and the profile's raw-mldsa and ca-mldsa clients
+// (docs/decisions.md 162, 180, 184 and 257).
 const has_chain = @hasDecl(c, "ch_chain_from_pem");
 const has_p256_key = @hasDecl(c, "ch_p256_key_from_pem");
 const has_rsa_key = @hasDecl(c, "ch_rsa_key_from_pem");
-const has_mldsa_key = has_server and @hasDecl(c, "ch_mldsa_key_from_pem");
+const has_mldsa_key = @hasDecl(c, "ch_mldsa_key_from_pem");
 // A TRUST=webpki server's CRL call (docs/decisions.md 262).
 const has_crls = @hasDecl(c, "ch_crls_from_pem");
 // A raw-rsa or ca-rsa client signs with an RSA key that no PEM call of its
@@ -150,18 +151,19 @@ pub const MlDsa87Key = if (has_mldsa_key) struct {
 
     /// ch_mldsa_key_from_pem: one PRIVATE KEY block, a PKCS #8 OneAsymmetricKey of
     /// id-ml-dsa-87 in the seed form or the both form. leaf, the end-entity certificate's DER,
-    /// carries the public key. cpu is the value a session's ServerOptions.cpu takes, where null is
-    /// refused. error.Invalid for a cpu, a file or a leaf that pem_files.h refuses, and both
-    /// fields are then zero.
-    pub fn init_from_pem(self: *@This(), cpu: ?chapulin.Cpu, pem: []const u8, leaf: []const u8) error{Invalid}!void {
-        return chapulin.from_code(error{Invalid}, c.ch_mldsa_key_from_pem(chapulin.cpu_bits(cpu), pem.ptr, pem.len, leaf.ptr, leaf.len, &self.private_key, &self.public_key));
+    /// carries the public key. cpu is the value a session's cpu option takes, in a host object
+    /// alone, where null is refused. error.Invalid for a cpu, a file or a leaf that pem_files.h
+    /// refuses, and both fields are then zero.
+    pub fn init_from_pem(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: []const u8) error{Invalid}!void {
+        const bits: u32 = if (has_cpu) chapulin.cpu_bits(cpu) else 0;
+        return chapulin.from_code(error{Invalid}, c.ch_mldsa_key_from_pem(bits, pem.ptr, pem.len, leaf.ptr, leaf.len, &self.private_key, &self.public_key));
     }
 
     /// Writes zero over the secret key, through a write the compiler keeps.
     pub fn wipe(self: *@This()) void {
         std.crypto.secureZero(u8, &self.private_key);
     }
-} else @compileError("MlDsa87Key needs a host server object, or PROFILE=cnsa2 ROLE=server");
+} else @compileError("MlDsa87Key needs a host server object, or PROFILE=cnsa2 with ROLE=server, TRUST=raw-mldsa or TRUST=ca-mldsa");
 
 /// A client's trust anchors, decoded from a CA bundle by ch_anchors_from_pem into the caller's
 /// rooms. anchors is the start of the caller's room that the call filled. Each anchor points into

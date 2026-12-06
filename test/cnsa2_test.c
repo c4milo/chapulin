@@ -8,6 +8,8 @@
 // profile's defines, once for each of TRUST=raw-rsa and TRUST=ca-rsa, and
 // once for each of TRUST=raw-mldsa and TRUST=ca-mldsa, where the mock also
 // authenticates by an ML-DSA-87 signature (test/cnsa2_mldsa_cases.h).
+// There it also asks the client for a certificate, which the client signs
+// with its ML-DSA-87 slot (test/cnsa2_mldsa_client_cases.h).
 // test/cnsa2_quic_test.c runs the same mock over QUIC, and test/e2e.sh
 // runs the profile against OpenSSL.
 #include <stdio.h>
@@ -55,6 +57,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 #include "hello_exts.h"
 
 #include "cnsa2_mock.h"
+#include "cnsa2_mock_client.h"
 
 // The queue holds a whole server flight. An ML-DSA-87 flight carries up to
 // three certificates of CH_X509_MAX bytes, one more than the profile
@@ -67,6 +70,17 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 #define MOCK_QUEUE_MAX (MOCK_FLIGHT_MAX + 4096)
 // The most plaintext one record of the mock's flight carries.
 #define MOCK_RECORD_PT 4096
+// The client's last flight, which the mock reassembles: a Certificate of
+// one ML-DSA-87 leaf, its CertificateVerify and the Finished, or the
+// Finished alone.
+#ifdef CH_PIN_MLDSA
+#define MOCK_CLIENT_FLIGHT_MAX (CH_X509_MAX + 16 + 8 + 5000 + 4 + SHA384_LEN)
+#else
+#define MOCK_CLIENT_FLIGHT_MAX (4 + SHA384_LEN)
+#endif
+// The most plaintext one record of the client's carries: CH_TX_PT, which
+// a device object never raises, and the inner type byte.
+#define MOCK_CLIENT_RECORD_PT 1024
 
 // The mock transport. send captures the ClientHello and opens every
 // record after it; recv answers the hello with the ServerHello in the
@@ -85,6 +99,8 @@ typedef struct {
     uint8_t queue[MOCK_QUEUE_MAX];
     size_t queue_len;
     size_t queue_off;
+    uint8_t client_flight[MOCK_CLIENT_FLIGHT_MAX];
+    size_t client_flight_len;
     rec_dir wr;
     rec_dir rd;
     int keys;
@@ -140,20 +156,51 @@ static void render_flight(mock_server *s) {
     REC_DIR_INIT_SUITE(&s->wr, s->m.s_ap, SUITE_AES_256_GCM_SHA384);
 }
 
+// Appends the n handshake bytes at pt to the client's last flight, and
+// takes each whole message. The client Finished gets a NewSessionTicket,
+// and the records after it open under the client's application secret.
+static void take_handshake(mock_server *s, const uint8_t *pt, size_t n) {
+    const size_t room = sizeof s->client_flight;
+    CHECK(s->client_flight_len <= room && n <= room - s->client_flight_len);
+    if (s->client_flight_len > room || n > room - s->client_flight_len) {
+        return;
+    }
+    memcpy(s->client_flight + s->client_flight_len, pt, n);
+    s->client_flight_len += n;
+    rbuf r;
+    rb_init(&r, s->client_flight, s->client_flight_len);
+    size_t off = 0;
+    while (rb_left(&r) >= 4) {
+        // The type byte and the 3-byte length of the next message.
+        rbuf head = r;
+        (void)rb_u8(&head);
+        size_t len = 4 + (size_t)rb_u24(&head);
+        if (len > rb_left(&r)) {
+            break;
+        }
+        const uint8_t *msg = rb_bytes(&r, len);
+        off += len;
+        if (mock_client_message(&s->m, msg, len)) {
+            REC_DIR_INIT_SUITE(&s->rd, s->m.c_ap, SUITE_AES_256_GCM_SHA384);
+            uint8_t ticket[64];
+            size_t ticket_len = mock_ticket(ticket, sizeof ticket);
+            push_sealed(s, REC_HANDSHAKE, ticket, ticket_len);
+        }
+    }
+    memmove(s->client_flight, s->client_flight + off, s->client_flight_len - off);
+    s->client_flight_len -= off;
+}
+
 // Opens one record the client sent after its hello.
 static void take_record(mock_server *s, const uint8_t *p, size_t n) {
-    uint8_t pt[256];
+    uint8_t pt[MOCK_CLIENT_RECORD_PT];
     size_t pt_len = 0;
     uint8_t type = 0;
     if (!s->keys || p[0] == REC_CCS || rec_open(&s->rd, p, n, pt, sizeof pt, &pt_len, &type) != 0) {
         return;
     }
     if (type == REC_HANDSHAKE && !s->m.client_finished_ok) {
-        mock_client_finished(&s->m, pt, pt_len);
-        REC_DIR_INIT_SUITE(&s->rd, s->m.c_ap, SUITE_AES_256_GCM_SHA384);
-        uint8_t ticket[64];
-        size_t ticket_len = mock_ticket(ticket, sizeof ticket);
-        push_sealed(s, REC_HANDSHAKE, ticket, ticket_len);
+        take_handshake(s, pt, pt_len);
     } else if (type == REC_APPDATA && pt_len <= sizeof s->echo) {
         memcpy(s->echo, pt, pt_len);
         s->echo_len = pt_len;
@@ -289,6 +336,7 @@ static int test_connect(ch_tls_priv **t, const ch_cfg *cfg) {
 #include "cnsa2_cases.h"
 #ifdef CH_PIN_MLDSA
 #include "cnsa2_mldsa_cases.h"
+#include "cnsa2_mldsa_client_cases.h"
 #endif
 
 int main(void) {
@@ -299,6 +347,7 @@ int main(void) {
     test_cnsa2_server_hello_refusals();
 #ifdef CH_PIN_MLDSA
     test_cnsa2_mldsa();
+    test_cnsa2_mldsa_client();
 #endif
     if (failures > 0) {
         (void)fprintf(stderr, "%d failure(s)\n", failures);

@@ -6,6 +6,9 @@
 // and issues one ticket. Under CH_PIN_MLDSA a hello with no PSK gets the
 // Certificate the test names and a CertificateVerify that the test-only
 // ML-DSA-87 signer signs (test/mldsa_sign.h, docs/decisions.md 157).
+// There the flight also carries a CertificateRequest when the test names
+// its schemes, and test/cnsa2_mock_client.h reads the client's answer
+// (docs/decisions.md 257).
 // Include it after CHECK, buf.h, keysched.h, mlkem.h, transcript.h and
 // test/hello_exts.h. Not a standalone translation unit.
 #ifndef CH_CNSA2_MOCK_H
@@ -49,6 +52,12 @@ typedef struct {
     uint16_t cv_scheme;           // when not 0, the scheme the CertificateVerify names
     int cv_flip;                  // when not 0, the signature's byte 0 is flipped
     int cv_delta;                 // bytes the signature's length moves by
+    const uint16_t *cr_schemes;   // the schemes a CertificateRequest lists, when cr_count > 0
+    size_t cr_count;              //
+    const uint8_t *client_pk;     // the key the client's CertificateVerify verifies under
+    size_t client_entries;        // the entries of the client's Certificate
+    uint16_t client_cv_scheme;    // the scheme the client's CertificateVerify names, or 0
+    int client_cv_ok;             // that signature verified under client_pk
 #endif
     ch_transcript transcript;
     uint8_t handshake_secret[SHA384_LEN];
@@ -166,6 +175,27 @@ static size_t mock_server_hello(cnsa2_mock *m, uint8_t *out, size_t cap) {
 }
 
 #ifdef CH_PIN_MLDSA
+// Writes a CertificateRequest after the w->len bytes already in w, and
+// adds it to the transcript. Its one extension is signature_algorithms,
+// which lists the cr_count schemes at cr_schemes (RFC 9846 §4.3.2).
+static void mock_certificate_request(cnsa2_mock *m, wbuf *w) {
+    size_t at = w->len;
+    wb_u8(w, HS_CERTIFICATE_REQUEST);
+    size_t body = wb_mark(w, 3);
+    wb_u8(w, 0); // empty certificate_request_context
+    size_t exts = wb_mark(w, 2);
+    wb_u16(w, EXT_SIGNATURE_ALGORITHMS);
+    wb_u16(w, (uint16_t)(2 + 2 * m->cr_count));
+    wb_u16(w, (uint16_t)(2 * m->cr_count));
+    for (size_t i = 0; i < m->cr_count; i++) {
+        wb_u16(w, m->cr_schemes[i]);
+    }
+    wb_patch16(w, exts);
+    wb_patch24(w, body);
+    CHECK(!w->err);
+    transcript_update(&m->transcript, w->p + at, w->len - at);
+}
+
 // Writes the Certificate and the CertificateVerify after the w->len bytes
 // already in w, and adds both to the transcript. The signature covers RFC
 // 9846 §4.5.2's content: 64 spaces, the context string with its NUL, and
@@ -207,7 +237,8 @@ static void mock_certificate(cnsa2_mock *m, wbuf *w) {
 // Writes EncryptedExtensions, whose extension block is the exts_len bytes
 // at exts, then the server Finished, into out. Returns their length, and
 // derives the application traffic secrets. A pinned handshake puts the
-// Certificate and the CertificateVerify between the two.
+// Certificate and the CertificateVerify between the two, after a
+// CertificateRequest when the test names its schemes.
 static size_t mock_server_flight(cnsa2_mock *m, const uint8_t *exts, size_t exts_len, uint8_t *out,
                                  size_t cap) {
     wbuf w;
@@ -219,6 +250,9 @@ static size_t mock_server_flight(cnsa2_mock *m, const uint8_t *exts, size_t exts
     CHECK(!w.err);
     transcript_update(&m->transcript, out, w.len);
 #ifdef CH_PIN_MLDSA
+    if (m->pinned && m->cr_count > 0) {
+        mock_certificate_request(m, &w);
+    }
     if (m->pinned) {
         mock_certificate(m, &w);
     }

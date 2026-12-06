@@ -1,9 +1,7 @@
-// Server authentication for handshake.c: the Certificate and
-// CertificateVerify flight, the pinned-key, pinned-CA and web PKI
-// checks, and the monotonic revocation epoch, with the CertificateRequest
-// a server may send before them and the empty Certificate this client
-// answers it with. See handshake_auth.h for the entry points the state
-// machine calls.
+// Server authentication for handshake.c: the Certificate and CertificateVerify flight, the
+// pinned-key, pinned-CA and web PKI checks, and the monotonic revocation epoch, with the
+// CertificateRequest a server may send before them and the empty Certificate this client answers it
+// with. See handshake_auth.h for the entry points the state machine calls.
 #include "handshake_auth.h"
 
 #include <string.h>
@@ -91,19 +89,31 @@ void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_l
 }
 
 #ifdef CH_PIN_MLDSA
-size_t hsa_signed_content(const uint8_t *hash, size_t hash_len,
-                          uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
-    static const char ctx[] = "TLS 1.3, server CertificateVerify";
+// The signed content under ctx, one of the two context strings, whole.
+static size_t signed_content(const char *ctx, const uint8_t *hash, size_t hash_len,
+                             uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
     wbuf w;
     wb_init(&w, out, HSA_SIGNED_CONTENT_MAX);
     for (int i = 0; i < 64; i++) {
         wb_u8(&w, ' ');
     }
-    wb_bytes(&w, (const uint8_t *)ctx, sizeof ctx); // sizeof keeps the NUL
+    wb_bytes(&w, (const uint8_t *)ctx, CONTEXT_LEN); // the length keeps the NUL
     wb_bytes(&w, hash, hash_len);
     CH_ASSERT(!w.err);
     return w.len;
 }
+
+size_t hsa_signed_content(const uint8_t *hash, size_t hash_len,
+                          uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
+    return signed_content(server_context, hash, hash_len, out);
+}
+
+#ifdef CH_CLIENT_SLOT_MLDSA87
+size_t hsa_client_signed_content(const uint8_t *hash, size_t hash_len,
+                                 uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
+    return signed_content(client_context, hash, hash_len, out);
+}
+#endif
 #endif
 
 #ifdef CH_TRUST_WEBPKI
@@ -139,7 +149,7 @@ static int verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
 }
 #endif
 
-#ifdef CH_CLIENT_PRESENTS
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_CLIENT_SLOT_MLDSA87)
 // The digest a client signs, and a server checks, in a client's
 // CertificateVerify (handshake_auth.h).
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
@@ -261,16 +271,13 @@ static int check_certificate_verify(handshake_state *h, const uint8_t *hash, siz
 // CH_PIN_ECDSA, ML-DSA-87 under CH_PIN_MLDSA) over the running transcript checks out against either
 // provisioned pin slot (slot B holds the staged next key, docs/rotation.md).
 #ifdef CH_TRUST_CA
-// The monotonic revocation rule (docs/ca.md), a no-op until the
-// caller configures the epoch callbacks. A CA-signed certificate is
-// public, so anyone can replay a leaf harvested from a real server.
-// Rejecting on the chain verdict alone is safe: it only fails the
-// handshake closed. Raising the stored epoch is not, because that
-// outlives the session, so hsa_epoch_commit raises it once the peer has
-// proved it holds the leaf key. Below the stored epoch means revoked.
-// A date that is not a valid epoch date, or is more than
-// CH_EPOCH_BOUND steps ahead, means a bad issuance or a poisoning
-// attempt.
+// The monotonic revocation rule (docs/ca.md), a no-op until the caller configures the epoch
+// callbacks. A CA-signed certificate is public, so anyone can replay a leaf harvested from a real
+// server. Rejecting on the chain verdict alone is safe: it only fails the handshake closed. Raising
+// the stored epoch is not, because that outlives the session, so hsa_epoch_commit raises it once
+// the peer has proved it holds the leaf key. Below the stored epoch means revoked. A date that is
+// not a valid epoch date, or is more than CH_EPOCH_BOUND steps ahead, means a bad issuance or a
+// poisoning attempt.
 static int epoch_check(handshake_state *h) {
     ch_tls_priv *t = h->t;
     if (t->cfg.epoch_load == NULL) {
@@ -294,13 +301,11 @@ static int epoch_check(handshake_state *h) {
     return CH_OK;
 }
 
-// Raises the stored epoch. Runs only after CertificateVerify proved
-// the peer holds the leaf key and Finished covered the transcript,
-// so the recorded epoch came from a real server, not from a copied
-// certificate. A PSK handshake never fills h->leaf, and the zeroed
-// epoch_ok stops it here. Persisting is best effort: a failed store
-// keeps the session and reports through epoch_store_failed, because
-// the connection is authenticated either way.
+// Raises the stored epoch. Runs only after CertificateVerify proved the peer holds the leaf key and
+// Finished covered the transcript, so the recorded epoch came from a real server, not from a copied
+// certificate. A PSK handshake never fills h->leaf, and the zeroed epoch_ok stops it here.
+// Persisting is best effort: a failed store keeps the session and reports through
+// epoch_store_failed, because the connection is authenticated either way.
 void hsa_epoch_commit(handshake_state *h) {
     ch_tls_priv *t = h->t;
     // run() calls this once, after expect_finished returned CH_OK. An

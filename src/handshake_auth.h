@@ -107,7 +107,7 @@ size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CER
 // digest and cannot fail.
 void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out);
 
-#ifdef CH_CLIENT_PRESENTS
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_CLIENT_SLOT_MLDSA87)
 // hsa_hash_client_signed_content is hsa_hash_signed_content with the
 // context string of RFC 9846 §4.5.2's other direction, "TLS 1.3, client
 // CertificateVerify", under the same requirements. A client that presents
@@ -152,6 +152,15 @@ int hsa_verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
 // HKDF_HASH_MAX. Cannot fail.
 size_t hsa_signed_content(const uint8_t *hash, size_t hash_len,
                           uint8_t out[HSA_SIGNED_CONTENT_MAX]);
+
+#ifdef CH_CLIENT_SLOT_MLDSA87
+// hsa_signed_content with the context string of RFC 9846 §4.5.2's other
+// direction, "TLS 1.3, client CertificateVerify", under the same
+// requirements: the content a client of the profile signs with its
+// ML-DSA-87 slot (handshake_client_auth.c, docs/decisions.md 257).
+size_t hsa_client_signed_content(const uint8_t *hash, size_t hash_len,
+                                 uint8_t out[HSA_SIGNED_CONTENT_MAX]);
+#endif
 #endif
 
 // Raises the stored revocation epoch to the leaf's, once the peer has

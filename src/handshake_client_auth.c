@@ -13,8 +13,12 @@
 #include "handshake_auth.h"
 #include "handshake_parser.h"
 #include "rand_draw.h"
+#ifdef CH_CLIENT_SLOT_MLDSA87
+#include "mldsa_signer.h"
+#else
 #include "rsa_sign.h"
 #include "widemul.h"
+#endif
 
 // The 64-byte uncompressed point X||Y an ECDSA P-256 slot's pub holds
 // (srv_cfg_types.h).
@@ -75,6 +79,11 @@ static const ch_identity *slot_of(const ch_cfg *cfg, uint16_t sigalg) {
         return &cfg->client_rsa_pss;
     }
 #endif
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    if (sigalg == SIGALG_MLDSA87) {
+        return &cfg->client_mldsa87;
+    }
+#endif
     return NULL;
 }
 
@@ -91,15 +100,55 @@ static int slot_present(const ch_cfg *cfg, uint16_t sigalg) {
 }
 
 // True when the slot's two lengths are its scheme's: what makes the
-// pointers safe to pass to the signer, which reads P256_PRIV_LEN bytes or
-// one ch_rsa_priv whatever the slot claims. An RSA-PSS signature is
-// pub_len bytes, so HCA_SIG_MAX bounds the modulus.
+// pointers safe to pass to the signer, which reads P256_PRIV_LEN bytes, one
+// ch_rsa_priv, or MLDSA87_SK_LEN and MLDSA87_PK_LEN bytes whatever the slot
+// claims. An RSA-PSS signature is pub_len bytes, so HCA_SIG_MAX bounds the
+// modulus.
 static int key_lengths_match(const ch_identity *id, uint16_t sigalg) {
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
     if (sigalg == SIGALG_ECDSA_P256_SHA256) {
         return id->priv_len == P256_PRIV_LEN && id->pub_len == HCA_P256_PUB_LEN;
     }
-    return id->priv_len == sizeof(ch_rsa_priv) && id->pub_len >= HCA_RSA_MODULUS_MIN &&
-           id->pub_len <= HCA_SIG_MAX && id->pub_len % HCA_RSA_MODULUS_STEP == 0;
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    if (sigalg == SIGALG_RSA_PSS_RSAE_SHA256) {
+        return id->priv_len == sizeof(ch_rsa_priv) && id->pub_len >= HCA_RSA_MODULUS_MIN &&
+               id->pub_len <= HCA_SIG_MAX && id->pub_len % HCA_RSA_MODULUS_STEP == 0;
+    }
+#endif
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    if (sigalg == SIGALG_MLDSA87) {
+        return id->priv_len == MLDSA87_SK_LEN && id->pub_len == MLDSA87_PK_LEN;
+    }
+#endif
+    (void)id;
+    return 0;
+}
+
+// Whether the slot's private key is one its scheme's signer takes: the
+// ECDSA and RSA-PSS keys by their signer's key test, which the sessions of
+// this configuration run (widemul.h), as a server's slot is tested
+// (srv_auth.c). An ML-DSA-87 key is mldsa87_sign's to judge at the flight,
+// as a server's mldsa87 slot is (srv_mldsa.h): a test here signs, which on
+// a device costs each init call one signature.
+static int key_usable(const ch_cfg *cfg, const ch_identity *id, uint16_t sigalg) {
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
+    if (sigalg == SIGALG_ECDSA_P256_SHA256) {
+        return p256_sign_key_ok(id->priv);
+    }
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    if (sigalg == SIGALG_RSA_PSS_RSAE_SHA256) {
+        return widemul_rsa_pss_sign_key_ok(widemul_answer(cfg), id->priv);
+    }
+#endif
+    (void)cfg;
+    (void)id;
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    return sigalg == SIGALG_MLDSA87;
+#else
+    return 0;
+#endif
 }
 
 // Whether one slot follows the rule: empty, or provisioned with lengths,
@@ -109,22 +158,8 @@ static int slot_ok(const ch_cfg *cfg, const ch_identity *id, uint16_t sigalg) {
         return 1;
     }
     size_t total = 0;
-    if (!slot_provisioned(id) || !key_lengths_match(id, sigalg) || !chain_total(id, &total)) {
-        return 0;
-    }
-#ifdef CH_CLIENT_SLOT_ECDSA_P256
-    if (sigalg == SIGALG_ECDSA_P256_SHA256) {
-        return p256_sign_key_ok(id->priv);
-    }
-#endif
-#ifdef CH_CLIENT_SLOT_RSA_PSS
-    // The key test of the signer this configuration's sessions run
-    // (widemul.h), as a server's slot is tested (srv_auth.c).
-    return widemul_rsa_pss_sign_key_ok(widemul_answer(cfg), id->priv);
-#else
-    (void)cfg;
-    return 0;
-#endif
+    return slot_provisioned(id) && key_lengths_match(id, sigalg) && chain_total(id, &total) &&
+           key_usable(cfg, id, sigalg);
 }
 
 // Whether the sink of a non-blocking client's last flight is set: 1 for
@@ -160,7 +195,7 @@ static int held_slot_ok(const ch_cfg *cfg, uint16_t sigalg) {
 
 int hca_config_ok(const ch_cfg *cfg) {
     if (!held_slot_ok(cfg, SIGALG_ECDSA_P256_SHA256) ||
-        !held_slot_ok(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {
+        !held_slot_ok(cfg, SIGALG_RSA_PSS_RSAE_SHA256) || !held_slot_ok(cfg, SIGALG_MLDSA87)) {
         return 0;
     }
     // A provisioned slot needs the sink its flight goes through, and an
@@ -170,7 +205,8 @@ int hca_config_ok(const ch_cfg *cfg) {
 
 int hca_slots_empty(const ch_cfg *cfg) {
     return slot_absent_or_empty(cfg, SIGALG_ECDSA_P256_SHA256) &&
-           slot_absent_or_empty(cfg, SIGALG_RSA_PSS_RSAE_SHA256);
+           slot_absent_or_empty(cfg, SIGALG_RSA_PSS_RSAE_SHA256) &&
+           slot_absent_or_empty(cfg, SIGALG_MLDSA87);
 }
 
 uint16_t hca_select(const ch_cfg *cfg, uint8_t offered) {
@@ -182,11 +218,17 @@ uint16_t hca_select(const ch_cfg *cfg, uint8_t offered) {
     if ((offered & HSP_OFFERED_RSA_PSS) != 0 && slot_present(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {
         return SIGALG_RSA_PSS_RSAE_SHA256;
     }
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    if ((offered & HSP_OFFERED_MLDSA87) != 0 && slot_present(cfg, SIGALG_MLDSA87)) {
+        return SIGALG_MLDSA87;
+    }
+#endif
     return 0;
 }
 
 const ch_identity *hca_identity(const ch_cfg *cfg, uint16_t sigalg) {
-    CH_ASSERT(sigalg == SIGALG_ECDSA_P256_SHA256 || sigalg == SIGALG_RSA_PSS_RSAE_SHA256);
+    CH_ASSERT(sigalg == SIGALG_ECDSA_P256_SHA256 || sigalg == SIGALG_RSA_PSS_RSAE_SHA256 ||
+              sigalg == SIGALG_MLDSA87);
     const ch_identity *id = slot_of(cfg, sigalg);
     CH_ASSERT(id != NULL);
     return id;
@@ -251,6 +293,7 @@ static int sign_ecdsa(const ch_cfg *cfg, const ch_identity *id, const uint8_t di
 }
 #endif
 
+#ifndef CH_CLIENT_SLOT_MLDSA87
 // Signs digest with the slot of sigalg, the one signer the object holds
 // for it.
 static int sign_digest(const ch_cfg *cfg, uint16_t sigalg, const ch_identity *id,
@@ -268,12 +311,66 @@ static int sign_digest(const ch_cfg *cfg, uint16_t sigalg, const ch_identity *id
 #endif
     return 0;
 }
+#endif
 
 // The longest signature the slot writes: the modulus's length for RSA-PSS,
-// and P256_SIG_MAX for a DER ECDSA signature, whose length its values pick.
+// P256_SIG_MAX for a DER ECDSA signature, whose length its values pick,
+// and MLDSA87_SIG_LEN for ML-DSA-87.
 static size_t signature_bound(const ch_identity *id, uint16_t sigalg) {
+#ifdef CH_CLIENT_SLOT_MLDSA87
+    (void)id;
+    (void)sigalg;
+    return MLDSA87_SIG_LEN;
+#else
     return sigalg == SIGALG_ECDSA_P256_SHA256 ? P256_SIG_MAX : id->pub_len;
+#endif
 }
+
+#ifdef CH_CLIENT_SLOT_MLDSA87
+// Signs content whole with the ML-DSA-87 slot, with an empty context and
+// rnd drawn for this signature alone, as the profile's server signs its
+// own (srv_mldsa.c's sign_content). mldsa87_sign verifies the signature
+// under the slot's public key before it returns it, and gives none when
+// that check fails. rnd is the hedge, so it is wiped.
+static int sign_content(const ch_cfg *cfg, const ch_identity *id, const uint8_t *content, size_t n,
+                        uint8_t sig[MLDSA87_SIG_LEN]) {
+    uint8_t rnd[MLDSA87_RND_LEN];
+    rand_draw(cfg, rnd, sizeof rnd);
+    int signed_ok =
+        mldsa87_sign(sig, id->priv, id->priv_len, id->pub, id->pub_len, content, n, NULL, 0, rnd);
+    ct_wipe(rnd, sizeof rnd);
+    return signed_ok;
+}
+
+// Signs RFC 9846 §4.5.2's content of the client's direction. The content
+// holds the transcript hash, which is derived from secrets, so it is
+// wiped.
+static int sign_transcript(const ch_cfg *cfg, uint16_t sigalg, const ch_identity *id,
+                           const uint8_t *transcript_hash, size_t hash_len, uint8_t *sig,
+                           size_t cap, size_t *sig_len) {
+    CH_ASSERT(sigalg == SIGALG_MLDSA87 && cap >= MLDSA87_SIG_LEN);
+    uint8_t content[HSA_SIGNED_CONTENT_MAX];
+    size_t n = hsa_client_signed_content(transcript_hash, hash_len, content);
+    int signed_ok = sign_content(cfg, id, content, n, sig);
+    ct_wipe(content, sizeof content);
+    *sig_len = signed_ok ? MLDSA87_SIG_LEN : 0;
+    return signed_ok;
+}
+#else
+// Signs the SHA-256 of RFC 9846 §4.5.2's content: both schemes name
+// SHA-256, so the digest is SHA256_LEN bytes (RFC 9846 §4.3.3).
+static int sign_transcript(const ch_cfg *cfg, uint16_t sigalg, const ch_identity *id,
+                           const uint8_t *transcript_hash, size_t hash_len, uint8_t *sig,
+                           size_t cap, size_t *sig_len) {
+    uint8_t digest[SHA256_LEN];
+    hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
+    int signed_ok = sign_digest(cfg, sigalg, id, digest, sig, cap, sig_len);
+    // The digest is over a content that holds the transcript hash, which
+    // is derived from secrets.
+    ct_wipe(digest, sizeof digest);
+    return signed_ok;
+}
+#endif
 
 // A refusal: the alert RFC 9846 §6.2 names for a local fault, and nothing
 // usable left in out.
@@ -293,15 +390,9 @@ int hca_write_certificate_verify(const ch_cfg *cfg, uint16_t sigalg, const uint8
     if (cap < head || cap - head < signature_bound(id, sigalg)) {
         return refuse(out, cap, out_len, alert, CH_ECAP);
     }
-    uint8_t digest[SHA256_LEN];
-    // Both schemes name SHA-256, so the content's digest is SHA256_LEN
-    // bytes (RFC 9846 §4.3.3).
-    hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
     size_t sig_len = 0;
-    int signed_ok = sign_digest(cfg, sigalg, id, digest, out + head, cap - head, &sig_len);
-    // The digest is over a content that holds the transcript hash, which
-    // is derived from secrets.
-    ct_wipe(digest, sizeof digest);
+    int signed_ok = sign_transcript(cfg, sigalg, id, transcript_hash, hash_len, out + head,
+                                    cap - head, &sig_len);
     if (!signed_ok) {
         return refuse(out, cap, out_len, alert, CH_EAUTH);
     }
