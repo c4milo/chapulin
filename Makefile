@@ -7175,11 +7175,12 @@ bin/diff_mldsa: test/diff_mldsa_test.c $(DIFF_MLDSA_SRCS) $(HDRS) $(TESTH)
 # verifyContent (docs/decisions.md 157), under the defines of a
 # PROFILE=cnsa2 TRUST=ca-mldsa object. The test-only signer makes each
 # certificate. CH_X509_CLIENT_TEST adds the copy for the chain a client
-# sends, against parse .client .mldsa (docs/decisions.md 257).
-bin/diff_x509_mldsa: test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(X509_CLIENT_SRCS) $(HDRS) $(TESTH)
+# sends, against parse .client .mldsa (docs/decisions.md 257), and
+# x509_pem.c, which reads a client's leaf as far as its key for a pin.
+bin/diff_x509_mldsa: test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(X509_CLIENT_SRCS) src/x509_pem.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_X509_CLIENT_TEST $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
-	  -o $@ test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_SRCS) $(X509_CLIENT_SRCS)
+	  -o $@ test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_SRCS) $(X509_CLIENT_SRCS) src/x509_pem.c
 
 # The wide field's arm: the x25519 rows against spec/lean/Spec/X25519.lean
 # with x25519_wide.c's entries answering, built as a host object builds
