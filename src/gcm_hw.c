@@ -405,6 +405,7 @@ seal_passes(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK]
 void gcm_seal_passes_hw(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK],
                         uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8_t *powers,
                         const uint8_t *in, size_t passes, uint8_t *out) {
+    ENTRY_FRAME_WORD();
     seal_passes(round_keys, rounds, counter, in, passes, out, acc, subkey, powers);
     gcm_hw_wipe_below();
 }
@@ -453,6 +454,7 @@ open_passes(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK]
 void gcm_open_passes_hw(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK],
                         uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8_t *powers,
                         const uint8_t *in, size_t passes, uint8_t *out) {
+    ENTRY_FRAME_WORD();
     open_passes(round_keys, rounds, counter, in, passes, out, acc, subkey, powers);
     gcm_hw_wipe_below();
 }

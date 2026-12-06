@@ -172,6 +172,7 @@ static __attribute__((noinline)) void block_body(const uint8_t key[CHACHA20_KEY]
 
 void chacha20_block(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHACHA20_NONCE],
                     uint32_t counter, uint8_t out[CHACHA20_BLOCK]) {
+    ENTRY_FRAME_WORD();
     block_body(key, nonce, counter, out);
     wipe_frame_call();
 }
@@ -203,6 +204,7 @@ static __attribute__((noinline)) void xor_body(const uint8_t key[CHACHA20_KEY],
 
 void chacha20_xor(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHACHA20_NONCE],
                   uint32_t counter, const uint8_t *in, uint8_t *out, size_t n) {
+    ENTRY_FRAME_WORD();
 #ifdef CH_CPU_RUNTIME
     // A host object: the same keystream, several blocks at a time in
     // 128-bit vectors (chacha20_vector.h), which every CPU a host object
@@ -220,6 +222,7 @@ void chacha20_xor(const uint8_t key[CHACHA20_KEY], const uint8_t nonce[CHACHA20_
 void chacha20_xor_cpu(uint32_t cpu, const uint8_t key[CHACHA20_KEY],
                       const uint8_t nonce[CHACHA20_NONCE], uint32_t counter, const uint8_t *in,
                       uint8_t *out, size_t n) {
+    ENTRY_FRAME_WORD();
 #ifdef __x86_64__
     // Sixteen blocks a pass in 512-bit vectors where the session's caller
     // says the CPU has AVX-512 (chacha20_avx512.h).

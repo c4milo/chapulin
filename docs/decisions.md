@@ -24453,7 +24453,8 @@ does nothing more.
       - Under clang 21.1.8 for x86-64, eleven more entries of a device object push rax the
         same way: `chacha20_block`, `chacha20_xor`, `sha256_update`, `sha256_final`,
         `sha384_final`, `sha512_update`, `sha512_final`, `sha512_256_final`, `sha3_256`,
-        `sha3_512` and `x25519_base`. Their rows found no byte, and they keep their form.
+        `sha3_512` and `x25519_base`. Their rows found no byte. Decision 293 gives them the
+        word.
       - A row finds the word only where rax holds a secret at the call. Zig 0.16's clang with
         `-fomit-frame-pointer` compiles the same push, and its device binary passed on main's
         tree. There the row's own code moved another value into rax before the call. Zig
@@ -24478,3 +24479,86 @@ does nothing more.
     - `nonce_of` with restrict alone. clang 21.1.8 then leaves no byte, but nothing holds the
       next compiler to that.
     - A mark on the four rows. A mark passes every other leak of its row, on every compiler.
+
+293. **On x86-64 each entry that calls its body and then the wipe below writes zero to a word
+     of its own frame.** Decision 292 gave the word to the Poly1305 entries. It named eleven
+     more entries of a device object that push rax the same way under clang 21.1.8 for
+     x86-64, and left them. Their rows pass because rax holds no secret at those calls today.
+     A row cannot hold the next caller to that. Camilo chose on 2026-12-05 to give them the
+     word.
+
+    - **What changed.**
+      - `ENTRY_FRAME_WORD` moved from `poly1305.c` to the end of `ct.h`, with its reason.
+        `proof/run.sh` keys each harness on its preprocessed source, which holds the line of
+        each declaration. In the middle of `ct.h` the macro moved those lines. Preprocessed
+        for x86-64, 303 of the 381 fast harnesses then changed, and CI's `prove` job reached
+        its limit of 120 minutes. At the end of the file 18 change, and each one reads an
+        entry that holds the word.
+      - Sixteen entries start with it. Eleven are those that decision 292 named:
+        `chacha20_block`, `chacha20_xor`, `sha256_update`, `sha256_final`, `sha384_final`,
+        `sha512_update`, `sha512_final`, `sha512_256_final`, `sha3_256`, `sha3_512` and
+        `x25519_base`. A host object holds five more of the same form: `chacha20_xor_cpu`,
+        `gcm_seal_passes_hw`, `gcm_open_passes_hw`, `gcm_seal_passes_vaes` and
+        `gcm_open_passes_vaes`. `x25519_wide.c` compiles `x25519.c` again, so
+        `x25519_wide_base` holds the word too.
+      - The SHA-512 entries hold the word in the arm of `sha512.c` that a device object
+        compiles. The arm of a host object has another form, and did not change.
+      - `sha3_256` and `sha3_512` hold the word only where a wipe follows the body. In an
+        x86-64 host object each is a jump to its body and has no frame. There clang wrote the
+        zero to the red zone, which is not a word of the entry's frame.
+      - `test/chacha-builds.sh` compiles each source with the pinned clang for x86-64. It
+        compiles a host object, and a device object where the two differ. It requires each
+        entry by name to write zero to a word of its frame. `tools/impact_select.py` selects
+        the script for each source that holds one of the entries.
+    - **Runs.** Under Ubuntu's clang 21.1.8 for x86-64 both binaries pass: 58 rows and 202.
+      Each entry compiles `pushq %rax` and then `movq $0, (%rsp)`, as it does under the
+      pinned clang 23. Both binaries pass under gcc 15.2 for x86-64, and under gcc 15.2, gcc
+      16 and clang 21.1.8 for arm64. For the Cortex-M3, Arm GNU 15.3 compiles `chacha20.c`,
+      `sha256.c`, `sha512.c`, `sha3.c` and `x25519.c` to the same code as before, at `-O2` and
+      at `-Os`.
+    - **Cost.** CI's gate counted x86-64 under gcc 15.2. There the word costs one instruction
+      in each call of an entry. A ChaCha20 stream, an AES-GCM seal or open and `x25519_base`
+      rise by 1. A ChaCha20-Poly1305 seal, open or record rises by 1 or 2. An HMAC-SHA-256
+      and `hkdf_expand_label` rise by 6. The DRBG rises by 17 at 1 KiB and by 257 at 16 KiB,
+      and a P-256 signature by 78. An RSA-PSS signature or verification rises by 25 to 49,
+      and a handshake by 397 to 427, at most 0.013%. No count moved on arm64. The device
+      gates for the Cortex-M3, rv32 and mips found no count that moved.
+    - **Stack.** Under clang for x86-64 an entry's frame stays 8 bytes. Under gcc 15.2 for
+      x86-64 it grows from 16 bytes to 32, and from 48 bytes to 64 in the four GCM passes.
+      `bench/sram.sh` ran on the change on Camilo's Mac, and no row of
+      `bench/results-sram.csv` moved.
+    - **Mutations.**
+      - The word dropped from one of the sixteen entries: the script fails. CAUGHT, sixteen
+        times.
+      - The word not volatile, and the macro's condition on arm64: the script fails. CAUGHT,
+        twice. The two violations of decision 292 now edit `ct.h`, under new names.
+      - The word dropped from all sixteen, as main had it: both binaries pass under clang
+        21.1.8 for x86-64. NOT CAUGHT by the binaries.
+      - Sixteen are new violations under `test/violations/`, and the script catches each on
+        every machine.
+    - **What the change does not cover.**
+      - clang moves the stack by 8 bytes with a push of rax in any function, and no option
+        of the compiler stops that. Under clang 21.1.8 for x86-64, 9 more library functions
+        of the device binary push rax and write no zero to it: `aead_seal`,
+        `hkdf_derive_secret`, `ks_early`, `ks_res_psk`, `mlkem_keygen_derand`,
+        `mlkem_keygen_derand_rank`, `rec_dir_init`, and `update` and `final` of `poly1305.c`.
+        The last two lie below an entry, and its wipe covers them.
+      - The host binary holds 30 such functions. They are `hkdf_derive_secret`, `ks_early`,
+        `ks_res_psk`, `mlkem_keygen_derand` and `mlkem_keygen_derand_rank` with a second copy
+        of each, and `final` of `poly1305.c`. They are also `sha512_final`, `sha384_final`
+        and `sha512_256_final` of the host arm with their copies in `sha512_hw.c`, a
+        `finalize` of SHA-512, `hash_finish` of `gcm.c`, `aes_traffic_key_load`,
+        `keccak_avx2_shake128_start`, `ch_ct_compare` and eight P-256 functions that convert or
+        test a point.
+      - None of those is an entry of the form above with a frame of one word. Most are
+        callers of an entry, and the wipe below an entry does not reach its caller. No row of
+        either binary finds a byte in them. The script does not name them.
+      - The limits of decision 292 stay: a row finds the word only where rax holds a secret at
+        the call, and a register that a function leaves at its return is outside the check.
+
+    The alternatives refused:
+
+    - The eleven entries as decision 292 left them. Their rows pass on today's callers, and
+      no check holds a later caller.
+    - The word in `sha3_256` and `sha3_512` with no condition. In an x86-64 host object each
+      has no frame, so the store costs one instruction and covers no word.

@@ -157,11 +157,13 @@ static __attribute__((noinline)) void sha256_final_body(sha256 *s, uint8_t out[S
 }
 
 void sha256_update(sha256 *s, const uint8_t *in, size_t n) {
+    ENTRY_FRAME_WORD();
     sha256_update_body(s, in, n);
     sha256_wipe_frame_call();
 }
 
 void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
+    ENTRY_FRAME_WORD();
     sha256_final_body(s, out);
     sha256_wipe_frame_call();
 }

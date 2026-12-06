@@ -8637,9 +8637,29 @@ last `ROLE=server` stub, as the entry said it would.
   `inv17-poly1305-avx2-drops-frame-word`,
   `inv17-poly1305-ifma-drops-frame-word`,
   `inv17-poly1305-final-drops-frame-word`,
-  `inv17-poly1305-frame-word-not-volatile`,
-  `inv17-poly1305-frame-word-on-another-target` and
-  `inv17-record-nonce-of-inline`. The AVX-512 IFMA Poly1305 computes r^2 to
+  `inv17-entry-frame-word-not-volatile`,
+  `inv17-entry-frame-word-on-another-target` and
+  `inv17-record-nonce-of-inline`. Each other entry that calls its body and
+  then the wipe below holds the same word (decision 293): the entries of
+  `chacha20.c`, `sha256.c`, `sha512.c`, `sha3.c`, `x25519.c`, `gcm_hw.c` and
+  `gcm_vaes.c`. The script requires the store of each one by name, and
+  catches
+  `inv17-chacha20-block-drops-frame-word`,
+  `inv17-chacha20-xor-drops-frame-word`,
+  `inv17-chacha20-xor-cpu-drops-frame-word`,
+  `inv17-sha256-update-drops-frame-word`,
+  `inv17-sha256-final-drops-frame-word`,
+  `inv17-sha512-update-drops-frame-word`,
+  `inv17-sha512-final-drops-frame-word`,
+  `inv17-sha384-final-drops-frame-word`,
+  `inv17-sha512-256-final-drops-frame-word`,
+  `inv17-sha3-256-drops-frame-word`,
+  `inv17-sha3-512-drops-frame-word`,
+  `inv17-x25519-base-drops-frame-word`,
+  `inv17-gcm-hw-seal-drops-frame-word`,
+  `inv17-gcm-hw-open-drops-frame-word`,
+  `inv17-gcm-vaes-seal-drops-frame-word` and
+  `inv17-gcm-vaes-open-drops-frame-word`. The AVX-512 IFMA Poly1305 computes r^2 to
   r^16 into one struct of 1,984 bytes and wipes it the same way, and the
   binary's search reads its digits as well, on the instructions and over
   the lane model. That kernel and the AVX-512 ChaCha20 also hold the key's

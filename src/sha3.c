@@ -3,10 +3,9 @@
 #include "ct.h"
 #include "keccak_round_constants.h"
 
-// Keccak is constant time by construction: fixed rotations, XORs, and
-// AND-NOT, with no secret-dependent branches or memory indices. Keep it
-// that way. Lengths and positions are public; only the lane contents
-// carry secrets.
+// Keccak is constant time by construction: fixed rotations, XORs, and AND-NOT, with no
+// secret-dependent branches or memory indices. Keep it that way. Lengths and positions are public;
+// only the lane contents carry secrets.
 
 // sha3_hw.c compiles this file once more for an arm64 host object that
 // clang compiles, under second names and with Keccak-f[1600] on the SHA-3
@@ -240,8 +239,9 @@ static void keccak_f1600(uint64_t a[25]) {
 #define SHA3_BELOW_LEN 1024
 
 // The attribute of a body of an entry: never inlined, so that its frame lies under the entry's
-// frame.
+// frame. sha3_256 and sha3_512 then hold the word of their own frame (ct.h).
 #define SHA3_BODY_ATTRIBUTE noinline
+#define SHA3_ENTRY_FRAME_WORD() ENTRY_FRAME_WORD()
 
 // The frame of this function is the array. ct_wipe is compiled apart from it and takes the
 // array's address, so the compiler keeps the array in memory and cannot delete the call.
@@ -269,6 +269,7 @@ static inline __attribute__((always_inline)) void wipe_below_after(int permuted)
 
 // Where no wipe follows, a body takes no attribute: __attribute__(()) holds an empty list.
 #define SHA3_BODY_ATTRIBUTE
+#define SHA3_ENTRY_FRAME_WORD() ((void)0)
 
 static inline void wipe_below_after(int permuted) {
     (void)permuted;
@@ -276,10 +277,9 @@ static inline void wipe_below_after(int permuted) {
 
 #endif // SHA3_WIPES_BELOW
 
-// Bytes map to lanes little-endian (FIPS 202 §3.1.2): byte i of a block
-// is byte i % 8 of lane i / 8, counted from the lane's low end. Every
-// function below names a lane's bytes one by one, so the host's
-// endianness never enters.
+// Bytes map to lanes little-endian (FIPS 202 §3.1.2): byte i of a block is byte i % 8 of
+// lane i / 8, counted from the lane's low end. Every function below names a lane's bytes one by
+// one, so the host's endianness never enters.
 static void xor_byte(uint64_t lane[25], size_t at, uint8_t byte) {
     lane[at / 8] ^= (uint64_t)byte << (8 * (at % 8));
 }
@@ -420,10 +420,9 @@ static __attribute__((SHA3_BODY_ATTRIBUTE)) void squeeze(uint64_t lane[25], size
 #define SHA3_DOMAIN 0x06
 #define SHAKE_DOMAIN 0x1f
 
-// Close the message: XOR the domain byte at the write position and the
-// final pad bit into the block's last byte (FIPS 202 §B.2). When one
-// byte remains the two XOR into the same byte, which is the standard's
-// single-byte case.
+// Close the message: XOR the domain byte at the write position and the final pad bit into the
+// block's last byte (FIPS 202 §B.2). When one byte remains the two XOR into the same byte, which is
+// the standard's single-byte case.
 static __attribute__((SHA3_BODY_ATTRIBUTE)) void pad_finish(uint64_t lane[25], size_t rate,
                                                             size_t *pos, uint8_t domain) {
     xor_byte(lane, *pos, domain);
@@ -439,18 +438,19 @@ keccak(size_t rate, uint8_t domain, const uint8_t *in, size_t n, uint8_t *out, s
     absorb(lane, rate, &pos, in, n);
     pad_finish(lane, rate, &pos, domain);
     squeeze(lane, rate, &pos, out, out_len);
-    // The state absorbed the whole message, and the caller cannot reach
-    // this frame; hkdf.c wipes its internal sha256 context for the same
-    // reason.
+    // The state absorbed the whole message, and the caller cannot reach this frame; hkdf.c wipes
+    // its internal sha256 context for the same reason.
     ct_wipe(lane, sizeof lane);
 }
 
 void sha3_256(const uint8_t *in, size_t n, uint8_t out[SHA3_256_LEN]) {
+    SHA3_ENTRY_FRAME_WORD();
     keccak(SHA3_256_RATE, SHA3_DOMAIN, in, n, out, SHA3_256_LEN);
     wipe_below_after(1);
 }
 
 void sha3_512(const uint8_t *in, size_t n, uint8_t out[SHA3_512_LEN]) {
+    SHA3_ENTRY_FRAME_WORD();
     keccak(SHA3_512_RATE, SHA3_DOMAIN, in, n, out, SHA3_512_LEN);
     wipe_below_after(1);
 }

@@ -429,6 +429,7 @@ static __attribute__((noinline)) void seal_steps(const uint8_t *round_keys, size
 void gcm_seal_passes_vaes(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK],
                           uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8_t *powers,
                           const uint8_t *in, size_t passes, uint8_t *out) {
+    ENTRY_FRAME_WORD();
     seal_steps(round_keys, rounds, counter, in, passes, out, acc, subkey, powers);
     gcm_hw_wipe_below();
 }
@@ -474,6 +475,7 @@ static __attribute__((noinline)) void open_steps(const uint8_t *round_keys, size
 void gcm_open_passes_vaes(const uint8_t *round_keys, size_t rounds, uint8_t counter[AES_BLOCK],
                           uint8_t acc[AES_BLOCK], const uint8_t *subkey, const uint8_t *powers,
                           const uint8_t *in, size_t passes, uint8_t *out) {
+    ENTRY_FRAME_WORD();
     open_steps(round_keys, rounds, counter, in, passes, out, acc, subkey, powers);
     gcm_hw_wipe_below();
 }

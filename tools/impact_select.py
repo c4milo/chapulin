@@ -515,6 +515,14 @@ HASH_BUILDS_SOURCES = {"src/sha256.c", "src/sha512.c", "src/sha512_compress.c", 
                        "src/sha3_hw.c", "src/mlkem_hw.c", "src/mlkem_poly_hw.c"}
 
 
+# The sources, beside chacha20.c and poly1305.c, whose entries
+# test/chacha-builds.sh holds to the word of their own frame
+# (docs/decisions.md 293). ct.h, which defines the word, is a library
+# header and selects every gate.
+FRAME_WORD_SOURCES = {"src/sha256.c", "src/sha512.c", "src/sha3.c", "src/x25519.c", "src/x25519_wide.c",
+                      "src/gcm_hw.c", "src/gcm_vaes.c"}
+
+
 def select_aes_runtime_qemu(out, changed):
     """test/docker-aes-runtime-qemu.sh: a source the lane compiles can
     break it, and so can the two scripts."""
@@ -875,6 +883,14 @@ def select_lints(out, changed, csources, lib):
         out.add("tests", "test/chacha-builds.sh",
                 "record.c builds a record's nonce out of line, and this script "
                 "requires rec_seal and rec_open to call nonce_of",
+                ["test/chacha-builds.sh"])
+    # An entry that calls its body and then the wipe below writes zero to
+    # the word of its own frame on x86-64, and the script requires that of
+    # each such entry by name (docs/decisions.md 293).
+    for path in sorted(FRAME_WORD_SOURCES & set(csources)):
+        out.add("tests", "test/chacha-builds.sh",
+                f"{path} holds an entry that wipes the stack below, and this script "
+                f"requires the entry to write zero to the word of its own frame",
                 ["test/chacha-builds.sh"])
     # mlkem.c calls the vector NTT in a host object alone, and
     # test/mlkem-builds.sh compiles it either side of that define and

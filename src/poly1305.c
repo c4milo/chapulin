@@ -269,24 +269,9 @@ static void wipe_below(int path) {
     }
 }
 
-// The word of an entry's own frame (docs/decisions.md 292). An entry's
-// frame is live while its wipe runs, so no wipe covers it. On x86-64 a
-// call pushes the return address, so an entry that calls its body moves
-// the stack by one word more to align it. clang makes that move with a
-// push of rax, which the entry did not set. rax holds what the call before
-// left there, and poly1305_init leaves the last word of the key. So on
-// x86-64 each entry holds one word, which takes that place in its frame,
-// and writes zero to it. The store goes through a volatile lvalue, so the
-// compiler cannot delete it. No code reads the word, and the attribute
-// says so to the compiler. No other target of this tree pays for the word:
-// there the entries' frames hold the return address and registers that
-// the entry saves for its caller.
-#ifdef __x86_64__
-#define ENTRY_FRAME_WORD() __attribute__((unused)) volatile uintptr_t frame_word = 0
-#else
-#define ENTRY_FRAME_WORD() ((void)0)
-#endif
-
+// Each entry starts with ENTRY_FRAME_WORD (ct.h): on x86-64 it writes zero
+// to the word of its own frame, where clang pushes rax, and rax can hold
+// the last word of the key (docs/decisions.md 292).
 void poly1305_update(poly1305 *p, const uint8_t *in, size_t n) {
     ENTRY_FRAME_WORD();
     wipe_below(update(p, in, n, KERNEL_NONE));

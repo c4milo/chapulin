@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/sha512.c
+catches: test/chacha-builds.sh
+reason: A device object's sha384_final holds no word of its own, so its frame
+  is one word that clang for x86-64 fills with a push of rax. rax holds what
+  the call before left. No wipe covers the entry's own frame. Every digest is
+  still right. The script compiles a device object's sha512.c for x86-64 and
+  requires sha384_final to write zero to the word.
+
+--- old
+void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
+    ENTRY_FRAME_WORD();
+--- new
+void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {

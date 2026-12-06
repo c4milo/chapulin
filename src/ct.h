@@ -405,4 +405,26 @@ static inline int64_t ct_widemul_s(int32_t a, int32_t b) {
 #endif
 }
 
+// ENTRY_FRAME_WORD() is the first statement of an entry that calls its body
+// and then the wipe of the stack below (docs/decisions.md 292 and 293). An
+// entry's frame is live while its wipe runs, so no wipe covers it. On
+// x86-64 a call pushes the return address, so such an entry moves the stack
+// by one word more to align it. clang makes that move with a push of rax,
+// which the entry did not set. rax holds what the call before left there:
+// poly1305_init leaves the last word of the key. So on x86-64 the entry
+// holds one word, which takes that place in its frame, and writes zero to
+// it. The store goes through a volatile lvalue, so the compiler cannot
+// delete it. No code reads the word, and the attribute says so to the
+// compiler. No other target of this tree pays for the word: there an
+// entry's frame holds the return address and registers that the entry
+// saves for its caller. test/chacha-builds.sh names each entry that holds
+// the word. The macro stands at the end of this file, so it moves no line of
+// a declaration above it. proof/run.sh keys each harness on its preprocessed
+// source, which holds those lines.
+#ifdef __x86_64__
+#define ENTRY_FRAME_WORD() __attribute__((unused)) volatile uintptr_t frame_word = 0
+#else
+#define ENTRY_FRAME_WORD() ((void)0)
+#endif
+
 #endif

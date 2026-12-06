@@ -1,11 +1,11 @@
 invariant: INV-17
-file: src/poly1305.c
+file: src/ct.h
 catches: test/chacha-builds.sh
 reason: the word of an entry's frame loses its volatile qualifier, so the
   compiler deletes the store of zero, and the frame is again one word that
-  clang for x86-64 fills with a push of rax. Every tag is still right. The
-  script compiles poly1305.c for x86-64 and requires each entry to write
-  zero to the word.
+  clang for x86-64 fills with a push of rax. Every tag and every digest is
+  still right. The script compiles each source for x86-64 and requires each
+  entry to write zero to the word.
 
 --- old
 #define ENTRY_FRAME_WORD() __attribute__((unused)) volatile uintptr_t frame_word = 0

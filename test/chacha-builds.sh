@@ -68,6 +68,11 @@
 #     compiler pushes to align it; and rec_seal and rec_open must call
 #     nonce_of, on x86-64 and arm64, so neither reads a byte of the nonce
 #     (docs/decisions.md 292);
+#   - for x86-64, each other entry that calls its body and then the wipe
+#     below must write zero to the same word: the entries of chacha20.c,
+#     sha256.c, sha512.c, sha3.c, x25519.c and its wide copy, gcm_hw.c and
+#     gcm_vaes.c, in a device object and in a host object
+#     (docs/decisions.md 293);
 #   - for x86-64, avx512_wipe.c must define avx512_wipe_registers, whose
 #     body zeros each of the 32 vector registers with a VPXORD of the
 #     register with itself and each of k1 to k7 with a KXORW, and for
@@ -396,20 +401,53 @@ fi
 # under its own names holds the two entries on the decomposition, and the
 # native copy holds four.
 frame_word='movq[[:space:]]+[$]0, [0-9]*[(]%rsp[)]'
+require_frame_word() { # $1 = the object, $2... = entries of $work/cross.s
+    local object=$1 entry
+    shift
+    for entry in "$@"; do
+        if ! body_matches "$entry" "$frame_word"; then
+            echo "chacha-builds: $entry in $object for x86-64 does not write zero to the word of its own frame, so the frame keeps the register clang pushes to align it" >&2
+            exit 1
+        fi
+    done
+}
 cross_object "$x86" src/poly1305.c
-for entry in poly1305_update poly1305_final; do
-    if ! body_matches "$entry" "$frame_word"; then
-        echo "chacha-builds: $entry for x86-64 does not write zero to the word of its own frame, so the frame keeps the register clang pushes to align it" >&2
-        exit 1
-    fi
-done
+require_frame_word "a host object's poly1305.c" poly1305_update poly1305_final
 cross_object "$x86" src/poly1305_native.c
-for entry in poly1305_update_native poly1305_update_avx2_native poly1305_update_ifma_native poly1305_final_native; do
-    if ! body_matches "$entry" "$frame_word"; then
-        echo "chacha-builds: $entry for x86-64 does not write zero to the word of its own frame, so the frame keeps the register clang pushes to align it" >&2
-        exit 1
-    fi
-done
+require_frame_word "poly1305.c's native copy" poly1305_update_native poly1305_update_avx2_native poly1305_update_ifma_native \
+    poly1305_final_native
+
+# The same word in each other entry that calls its body and then the wipe
+# below (docs/decisions.md 293). clang for x86-64 aligns each of their
+# frames with the same push. A device object and a host object compile the
+# same entry of chacha20.c, sha256.c and x25519.c, so the script reads
+# both. sha512.c and sha3.c hold these entries in a device object alone. A
+# host object alone holds chacha20_xor_cpu, x25519.c's wide copy and the
+# AES-GCM passes, whose files read cfg.h and so need an entropy pattern.
+# -UCH_CPU_RUNTIME takes cross_object's define away, which leaves a device
+# object's source.
+cross_object "$x86" src/chacha20.c
+require_frame_word "a host object's chacha20.c" chacha20_block chacha20_xor chacha20_xor_cpu
+cross_object "$x86" src/chacha20.c -UCH_CPU_RUNTIME
+require_frame_word "a device object's chacha20.c" chacha20_block chacha20_xor
+cross_object "$x86" src/sha256.c
+require_frame_word "a host object's sha256.c" sha256_update sha256_final
+cross_object "$x86" src/sha256.c -UCH_CPU_RUNTIME
+require_frame_word "a device object's sha256.c" sha256_update sha256_final
+cross_object "$x86" src/sha512.c -UCH_CPU_RUNTIME
+require_frame_word "a device object's sha512.c" sha512_update sha512_final sha384_final sha512_256_final
+cross_object "$x86" src/sha3.c -UCH_CPU_RUNTIME
+require_frame_word "a device object's sha3.c" sha3_256 sha3_512
+cross_object "$x86" src/x25519.c
+require_frame_word "a host object's x25519.c" x25519_base
+cross_object "$x86" src/x25519.c -UCH_CPU_RUNTIME
+require_frame_word "a device object's x25519.c" x25519_base
+cross_object "$x86" src/x25519_wide.c
+require_frame_word "x25519.c's wide copy" x25519_wide_base
+cross_object "$x86" src/gcm_hw.c -DCH_SUITE_AES_GCM -DCH_RAND_EXTERN
+require_frame_word "a host object's gcm_hw.c" gcm_seal_passes_hw gcm_open_passes_hw
+cross_object "$x86" src/gcm_vaes.c -DCH_SUITE_AES_GCM -DCH_RAND_EXTERN
+require_frame_word "a host object's gcm_vaes.c" gcm_seal_passes_vaes gcm_open_passes_vaes
 
 # The record layer's nonce (docs/decisions.md 292). nonce_of runs out of
 # line, so rec_seal and rec_open read no byte of the nonce. Where clang
@@ -452,4 +490,4 @@ if nm "$work/cross.o" | grep -q avx512_wipe_registers; then
     exit 1
 fi
 
-echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64, each Poly1305 entry writes zero to the word of its own frame on x86-64, rec_seal and rec_open call nonce_of, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"
+echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64, each entry that calls its body and then the wipe below writes zero to the word of its own frame on x86-64, rec_seal and rec_open call nonce_of, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"

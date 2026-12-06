@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/sha256.c
+catches: test/chacha-builds.sh
+reason: sha256_final holds no word of its own, so its frame is one word that
+  clang for x86-64 fills with a push of rax. rax holds what the call before
+  left. No wipe covers the entry's own frame. Every digest is still right. The
+  script compiles sha256.c for x86-64 and requires sha256_final to write zero
+  to the word.
+
+--- old
+void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
+    ENTRY_FRAME_WORD();
+--- new
+void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {

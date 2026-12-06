@@ -324,21 +324,25 @@ static __attribute__((noinline)) void sha512_final_body(sha512 *s, uint8_t *out,
 }
 
 void sha512_update(sha512 *s, const uint8_t *in, size_t n) {
+    ENTRY_FRAME_WORD();
     sha512_update_body(s, in, n);
     sha512_wipe_frame_call();
 }
 
 void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
+    ENTRY_FRAME_WORD();
     sha512_final_body(s, out, 8);
     sha512_wipe_frame_call();
 }
 
 void sha384_final(sha512 *s, uint8_t out[SHA384_LEN]) {
+    ENTRY_FRAME_WORD();
     sha512_final_body(s, out, 6);
     sha512_wipe_frame_call();
 }
 
 void sha512_256_final(sha512 *s, uint8_t out[SHA512_256_LEN]) {
+    ENTRY_FRAME_WORD();
     sha512_final_body(s, out, 4);
     sha512_wipe_frame_call();
 }

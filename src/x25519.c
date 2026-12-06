@@ -294,6 +294,7 @@ int x25519(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN],
 
 #ifndef CH_X25519_ADX
 void x25519_base(uint8_t out[X25519_LEN], const uint8_t scalar[X25519_LEN]) {
+    ENTRY_FRAME_WORD();
 #ifdef CH_X25519_WIDE
     clamp_and_ladder(out, scalar, NULL);
 #else
