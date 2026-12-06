@@ -1,0 +1,124 @@
+# The cases of PostgreSQL's SSL suite, src/test/ssl, that
+# test/openssl-api-postgres.sh holds to a verdict, at both lines of the
+# OpenSSL API (docs/openssl.md, "The programs it is built toward"). A case
+# is a call of connect_ok or connect_fails, or another test, by its name.
+# Each line names a file of the suite by its number, a word and a case.
+# Every case that the list does not name must pass.
+#
+#   verify      The case must fail: psql prints "SSL error: certificate
+#               verify failed". Each of the suite's server certificates is
+#               a v1 certificate, or a v3 certificate with no keyUsage and
+#               no extendedKeyUsage. chapulin's client takes a server's
+#               leaf only with id-kp-serverAuth (docs/webpki.md), and the
+#               script reads each server certificate of the suite for it.
+#   no-root     The case must fail with the message of verify. It gives
+#               libpq no root, and chapulin verifies all the same
+#               (docs/decisions.md 256).
+#   client-crl  The case must fail: psql prints "SSL error: unsupported".
+#               It gives libpq a directory of revocation lists, and the
+#               layer refuses a revocation list on a client
+#               (docs/decisions.md 262).
+#   tls-max     The case must fail: psql prints "could not set maximum SSL
+#               protocol version". The layer refuses a ceiling of TLS 1.2.
+#   key         The case must fail: psql prints "could not load private
+#               key file". The key is DER or under a password, and the
+#               layer reads a PEM key with no password.
+#   no-ca       The case must fail: psql prints "SSL error: unexpected eof
+#               while reading". The server's ssl_ca_file holds no CA
+#               certificate, so the layer's SSL_accept refuses before it
+#               reads a byte, and the server sends no alert.
+#   stop        The file must stop after this case, with no plan. The
+#               case's connection fails, and the next call that the file
+#               makes over it raises an error.
+
+# psql refuses the suite's server certificate.
+001 verify connect with correct server CA cert file sslmode=require
+001 verify connect with correct server CA cert file sslmode=verify-ca
+001 verify connect with correct server CA cert file sslmode=verify-full
+001 verify cert root file that contains two certificates, order 1
+001 verify cert root file that contains two certificates, order 2
+001 verify connect with sslcertmode=disable
+001 verify connect with sslcertmode=allow
+001 verify sslcrl option with invalid file name
+001 verify CRL with a non-revoked cert
+001 verify directory CRL with a non-revoked cert
+001 verify mismatch between host name and server certificate sslmode=require
+001 verify mismatch between host name and server certificate sslmode=verify-ca
+001 verify mismatch between host name and server certificate sslmode=verify-full
+001 verify IP address in the Common Name
+001 verify mismatch between host name and server certificate IP address
+001 verify IP address in a dNSName
+001 verify host name matching with X.509 Subject Alternative Names 1
+001 verify host name matching with X.509 Subject Alternative Names 2
+001 verify host name matching with X.509 Subject Alternative Names wildcard
+001 verify host name not matching with X.509 Subject Alternative Names
+001 verify host name not matching with X.509 Subject Alternative Names wildcard
+001 verify host name matching with a single X.509 Subject Alternative Name
+001 verify host name not matching with a single X.509 Subject Alternative Name
+001 verify host name not matching with a single X.509 Subject Alternative Name wildcard
+001 verify host matching an IPv4 address (Subject Alternative Name 1)
+001 verify host matching an IPv4 address in alternate form (Subject Alternative Name 1)
+001 verify host not matching an IPv4 address (Subject Alternative Name 1)
+001 verify host matching an IPv6 address (Subject Alternative Name 2)
+001 verify host matching an IPv6 address in alternate form (Subject Alternative Name 2)
+001 verify host matching an IPv6 address in mixed form (Subject Alternative Name 2)
+001 verify host not matching an IPv6 address (Subject Alternative Name 2)
+001 verify IPv6 host with CIDR mask does not match
+001 verify certificate with both a CN and SANs 1
+001 verify certificate with both a CN and SANs 2
+001 verify certificate with both a CN and SANs ignores CN
+001 verify certificate with both a CN and IP SANs matches CN
+001 verify certificate with both a CN and IP SANs matches SAN 1
+001 verify certificate with both a CN and IP SANs matches SAN 2
+001 verify certificate with both an IP CN and IP SANs 1
+001 verify certificate with both an IP CN and IP SANs 2
+001 verify certificate with both an IP CN and IP SANs ignores CN
+001 verify certificate with both an IP CN and DNS SANs matches CN
+001 verify certificate with both an IP CN and DNS SANs matches SAN 1
+001 verify certificate with both an IP CN and DNS SANs matches SAN 2
+001 verify server certificate without CN or SANs sslmode=verify-ca
+001 verify server certificate without CN or SANs sslmode=verify-full
+001 verify connects without client-side CRL
+001 verify pg_stat_ssl view without client certificate
+001 verify certificate authorization fails without client cert
+001 verify certificate authorization succeeds with correct client cert in PEM format
+001 verify certificate authorization succeeds with correct client cert and sslcertmode=allow
+001 verify certificate authorization fails with correct client cert and sslcertmode=disable
+001 verify certificate authorization succeeds with DN mapping
+001 verify certificate authorization succeeds with DN regex mapping
+001 verify certificate authorization succeeds with CN mapping
+001 verify pg_stat_ssl with client certificate
+001 verify certificate authorization fails with client cert belonging to another user
+001 verify certificate authorization fails with revoked client cert
+001 verify auth_option clientcert=verify-full succeeds with matching username and Common Name
+001 verify auth_option clientcert=verify-full fails with mismatching username and Common Name
+001 verify auth_option clientcert=verify-ca succeeds with mismatching username and Common Name
+001 verify intermediate client certificate is provided by client
+001 verify intermediate client certificate is missing
+001 verify logged client certificate Subjects are truncated if they're too long
+001 verify certificate authorization fails with revoked client cert with server-side CRL directory
+001 verify certificate authorization fails with revoked UTF-8 client cert with server-side CRL directory
+002 verify Basic SCRAM authentication with SSL
+002 verify SCRAM with SSL and channel_binding=disable
+002 verify SCRAM with SSL and channel_binding=require
+002 verify Cert authentication and channel_binding=require
+002 verify SCRAM with clientcert=verify-full
+002 verify SCRAM with SSL, channel_binding=disable, and require_auth=scram-sha-256
+002 verify SCRAM with SSL, channel_binding=require, and require_auth=scram-sha-256
+003 verify certificate authorization succeeds with correct client cert in PEM format
+
+001 no-root connect without server root cert sslmode=require
+
+001 client-crl directory CRL belonging to a different CA
+001 client-crl does not connect with client-side CRL directory
+
+001 tls-max connection success with correct range of TLS protocol versions
+
+001 key certificate authorization succeeds with correct client cert in DER format
+001 key certificate authorization succeeds with correct client cert in encrypted PEM format
+001 key certificate authorization succeeds with correct client cert in encrypted DER format
+001 key certificate authorization fails with correct client cert and wrong password in encrypted PEM format
+
+001 no-ca intermediate client certificate is untrusted
+
+003 stop certificate authorization succeeds with correct client cert in PEM format

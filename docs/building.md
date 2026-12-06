@@ -492,7 +492,11 @@ Other targets:
   OpenSSL's own headers, demo programs and peers, and `make check-slow`
   runs it. `test/openssl-api-curl.sh` builds curl against the layer at
   both lines and runs curl's own test suite, and the nightly runs it. It
-  needs cmake, ninja, perl and stunnel.
+  needs cmake, ninja, perl and stunnel. `test/openssl-api-postgres.sh`
+  builds PostgreSQL against the layer at both lines, runs its server and
+  psql over it, and runs its SSL suite, and the nightly runs it too. It
+  needs flex, bison, perl with IPC::Run and openssl, and a user other
+  than root, since initdb refuses root.
 - `make hooks`, once after clone, enables the commit-msg hook.
 
 ## One binary for many CPUs

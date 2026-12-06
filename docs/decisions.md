@@ -24649,6 +24649,8 @@ does nothing more.
         layer: the second record was no longer in the BIO. Four mutants of the layer's read
         fail it: a read of the whole room, an `SSL_new` that takes no `read_ahead`, no read
         of the header first, and a read of one byte past the record.
+      - `test/openssl-api-postgres.sh` runs PostgreSQL's server, psql and SSL suite over the
+        layer at both lines, and the nightly runs it.
 
     Rejected:
 

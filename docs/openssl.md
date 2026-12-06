@@ -319,52 +319,66 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 
 A compiler reads further than the count. On 2026-12-02 PostgreSQL 18.6 was configured with
 `--with-ssl=openssl`, the layer's headers and the directory of its two archives, and built whole
-with no edit. No script of this tree repeats that run yet.
+with no edit. `test/openssl-api-postgres.sh` repeats the run at both lines, and the nightly runs
+it. Its first runs found a hang: the layer read records ahead, and psql waited for a reply that
+the layer held. The layer now reads one record at a time ("Input and output" below, decision
+294).
 
 - **`configure`** finds `CRYPTO_new_ex_data` in `libcrypto` and `SSL_new` in `libssl`, and
-  then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info` and `SSL_CTX_set_num_tickets`.
-  It did not find `SSL_CTX_set_cert_cb` or `SSL_CTX_set_keylog_callback`, and PostgreSQL
-  built without them. The nine names that libpq lacked then stood under an `#ifdef` that this
-  build left out: those two, the engine calls with the `SSL_use_PrivateKey` of their key, and
-  an assertion's `SSL_get_read_ahead`. The layer has declared `SSL_CTX_set_keylog_callback`
-  since, for curl, and keeps the callback without a call. libpq's `sslkeylogfile` then writes
-  no line, and libpq prints no warning.
-- **The server and psql** run over the layer. psql with `sslmode=verify-full` and the layer's
-  test root connects to the server under the P-256 test identity, over TLS 1.3 with
-  TLS_AES_256_GCM_SHA384, and its queries answer. A wrong host name fails, and so does
-  `sslmode=require`, which loads no root. OpenSSL 3.6.5's `s_client -starttls postgres`
-  verifies the same server, and gets X25519 under PostgreSQL's default `ssl_groups`.
-- **PostgreSQL's SSL suite**, `src/test/ssl`, runs to its end. On 2026-12-03 it ran against
-  the layer with a client's certificate calls (decision 256), with one edit:
-  `001_ssltests.pl`'s block of keys under a password loaded the same certificate's key with
-  no password, because chapulin reads no key under a password. No script of this tree
-  repeats the run yet.
+  then `SSL_CTX_set_ciphersuites`, `X509_get_signature_info`, `SSL_CTX_set_num_tickets` and
+  `SSL_CTX_set_keylog_callback`. It does not find `SSL_CTX_set_cert_cb`, and PostgreSQL builds
+  without it. The names that libpq lacks stand under an `#ifdef` that this build leaves out:
+  `SSL_CTX_set_cert_cb`, the engine calls with the `SSL_use_PrivateKey` of their key, and an
+  assertion's `SSL_get_read_ahead`. The layer keeps the keylog callback without a call, so
+  libpq's `sslkeylogfile` writes no line, and libpq prints no warning. The script requires
+  configure to find these names, the build to pass with `-Werror`, no file to read a header of
+  another OpenSSL, and no program to load a shared OpenSSL.
+- **The server and psql** run over the layer, under the layer's P-256 test identity, with
+  `cert` authentication and a map of each client's common name. psql with
+  `sslmode=verify-full` and the layer's test root connects over TLS 1.3 with
+  TLS_AES_256_GCM_SHA384, with an ECDSA P-256 and with an RSA client certificate.
+  `pg_stat_ssl` gives each client's name and serial number, and `sslinfo` gives them too.
+  `sslinfo`'s `ssl_extension_info()` fails at the certificate's subjectKeyIdentifier ("A
+  certificate's extensions" below). psql fails with a wrong host name, with a wrong root, and
+  under `sslmode=require` with no root, which chapulin verifies all the same. With no client
+  certificate it reads "connection requires a valid client certificate". With the key of
+  another certificate it reads "could not load private key file". With a certificate that the
+  server refuses, it reads the server's alert. The script repeats each of these. On
+  2026-12-02 OpenSSL 3.6.5's `s_client -starttls postgres` verified the same server, and got
+  X25519 under PostgreSQL's default `ssl_groups`. The script does not repeat that.
+- **PostgreSQL's SSL suite**, `src/test/ssl`, runs with two edits of its tree.
+  `001_ssltests.pl`'s block of keys under a password loads the same certificate's key with no
+  password, because chapulin reads no key under a password. And each of the suite's 20 keys
+  in PKCS #1 form is written again as PKCS #8, the form that chapulin reads (decision 184).
+  On 2026-12-06 the script ran it at both lines, with the same results.
 
   | File | Tests | Pass |
   | --- | --- | --- |
-  | `001_ssltests.pl` | 240 | 93 |
+  | `001_ssltests.pl` | 240 | 96 |
   | `002_scram.pl` | 22 | 8 |
   | `003_sslinfo.pl` | 5 | 3 |
 
-  The server starts under each of the suite's keys and loads its revocation lists
-  ("Certificate revocation lists" below). No failure is a name that the layer lacks. Each
-  has one of these causes:
-  - **The suite's server certificates.** They are v1 certificates, or v3 certificates with no
-    keyUsage and no extendedKeyUsage. chapulin's client takes a server's leaf only with
-    digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads "certificate
-    verify failed" for each of them.
-  - **A client's certificate.** libpq presents one now, but each case of `cert`
-    authentication fails first at the suite's server certificate, for the cause above. A
-    run with the layer's own fixtures shows the path. The server ran `cert` authentication
-    with a map of each client's common name. psql connected with an ECDSA P-256 and with an
-    RSA certificate, and `pg_stat_ssl` gave each client's name and serial number. psql with
-    no certificate read "connection requires a valid client certificate", and psql with a
-    key of another certificate read "could not load private key file". No script of this
-    tree repeats that run.
-  - **A refusal that a decision states.** `sslmode=require` with no root, which chapulin
-    verifies all the same (decision 256). libpq's `sslcrl`, a revocation list on a client
-    (decision 262). A ceiling of TLS 1.2. A host name that is an IP address, which chapulin
-    does not match (docs/webpki.md).
+  `003_sslinfo.pl` stops after its fifth test: its first connection fails, and the next query
+  that it makes over the connection raises an error. `test/openssl_api_postgres_tests.txt`
+  names each case that fails, with its cause, and the script reads each cause back in the
+  case's message. Every other case must pass. The server starts under each of the suite's keys
+  and loads its revocation lists ("Certificate revocation lists" below). No failure is a name
+  that the layer lacks. Each has one of these causes:
+  - **The suite's server certificates**, 74 cases. They are v1 certificates, or v3
+    certificates with no keyUsage and no extendedKeyUsage. chapulin's client takes a server's
+    leaf only with digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads
+    "certificate verify failed" for each of them. Each case of `cert` authentication fails
+    there first, and some cases also name the server by an IP address, which chapulin does
+    not match (docs/webpki.md). The script reads each of the suite's server certificates and
+    requires it to lack id-kp-serverAuth.
+  - **A refusal that a decision states**, 4 cases. `sslmode=require` with no root, which
+    chapulin verifies all the same (decision 256). libpq's `sslcrldir`, a directory of
+    revocation lists on a client (decision 262), in 2 cases. A ceiling of TLS 1.2.
+  - **A key file that the layer does not read**, 4 cases: a DER key, which
+    `SSL_use_PrivateKey_file` reads in PEM alone, and keys under a password.
+  - **A server with no root of its clients**, 1 case. The server's `ssl_ca_file` holds a leaf
+    and no CA certificate, so the layer's `SSL_accept` refuses before it reads a byte, and
+    psql reads "unexpected eof while reading". OpenSSL's server sends an alert there.
 
 On 2026-12-05 curl 8.23.0 was configured with cmake and `-DCURL_USE_OPENSSL=ON`. Its
 `OPENSSL_ROOT_DIR` held the layer's headers and its two archives, and its C flags held
@@ -1585,6 +1599,9 @@ What the columns say:
   the layer that presents one against `openssl s_server`. That server also prints the type
   of each client's signature, for an ECDSA P-256, an ECDSA P-384 and an RSA client, and the
   name of the group of each key exchange, for the five groups that `s_client` offers it.
+- The nightly runs `test/openssl-api-postgres.sh` and `test/openssl-api-curl.sh`. Each builds
+  its program against the layer at both lines and runs the program's own TLS suite ("The
+  programs it is built toward" above).
 - `check-openssl-api` also links the two archives as a configure script's probes link them,
   and on Linux links `libssl.a` whole into a shared library.
 - `check-openssl-api` also compiles `test/openssl_api_deprecated.c` five ways, for the
