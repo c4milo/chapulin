@@ -1211,15 +1211,17 @@ launch slow:4 full io 24 ""
 # 0.09 GB. With an assert of 0 at the CH_OK tail, that assert fails, so
 # the tail is reached.
 launch fast full io_send 17 ""
-# record_whole_len: where a TRANSPORT=tcp-nonblocking caller's record ends,
-# ch_tcp_whole_len over every n up to 2^20 and every byte, in a heap
-# object CBMC allocates exactly n bytes long, so a read on either side of
-# p[0..n) fails. buf.c is real. The call has no loop, so the global unwind
-# bounds nothing. Measured under this script's flags (arm64 macOS, cbmc
-# 6.11.0, kissat, /usr/bin/time -l): 481 properties, 0.3 s, 22 MB, and 499
-# properties, 0.3 s, 22 MB once tcp_nonblocking_fail sealed the alert
-# record of a failure, code the harness includes and never calls
-# (docs/decisions.md 76).
+# record_whole_len: how long a TRANSPORT=tcp-nonblocking caller's record
+# is and where it ends, ch_tcp_record_len and ch_tcp_whole_len over every
+# n up to 2^20 and every byte, in a heap object CBMC allocates exactly n
+# bytes long, so a read on either side of p[0..n) fails. buf.c is real.
+# Neither call has a loop, so the global unwind bounds nothing. Measured
+# under this script's flags (arm64 macOS, cbmc 6.11.0, kissat,
+# /usr/bin/time -l): 481 properties, 0.3 s, 22 MB, and 499 properties,
+# 0.3 s, 22 MB once tcp_nonblocking_fail sealed the alert record of a
+# failure, code the harness includes and never calls (docs/decisions.md
+# 76). With ch_tcp_record_len (docs/decisions.md 294), on 2026-12-06 on
+# x86-64 Linux under /usr/bin/time -v: 579 properties, 0.3 s, 20 MB.
 launch fast full record_whole_len 2 "" -DCH_TRANSPORT_TCP_NONBLOCKING src/buf.c
 # write_parts: ch_write_parts over three parts of up to nine bytes in all,
 # at record limits of 1 to 4, with wb_bytes as a byte loop: the

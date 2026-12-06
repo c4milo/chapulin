@@ -193,7 +193,9 @@ int SSL_is_init_finished(const SSL *s);
 // buf once. SSL_peek leaves the bytes for the next read. SSL_pending is
 // the plaintext of the open record that no call has returned yet, and
 // SSL_has_pending is 1 while the layer holds that or any byte it read
-// from the BIO.
+// from the BIO. Unless the context's read-ahead is set, the layer reads
+// one record at a time, so a record that it has not opened stays in the
+// BIO (openssl/ssl_ctx.h).
 //
 // An input that ends with no close_notify is an error, SSL_ERROR_SSL
 // with SSL_R_UNEXPECTED_EOF_WHILE_READING: somebody may have cut the

@@ -218,7 +218,7 @@ an error that names the setting.
 | `SSL_CTX_set1_sigalgs_list` and `SSL_set1_sigalgs_list` | Set the signature schemes a side offers and takes | Return 0 with `ERR_R_UNSUPPORTED`. chapulin's schemes are fixed. |
 | Early data | A client sends it under a ticket that allows it | None is sent. `SSL_SESSION_get_max_early_data` returns 0, `SSL_write_early_data` returns 0 with `ERR_R_UNSUPPORTED`, and `SSL_get_early_data_status` gives `SSL_EARLY_DATA_NOT_SENT`. |
 | `SSL_CTX_set_post_handshake_auth` | The client offers a certificate after the handshake, when the server asks | The client offers nothing. chapulin's client sends no post_handshake_auth extension, so a server asks inside the handshake alone. |
-| `SSL_CTX_set_read_ahead` and `SSL_CTX_set_default_read_buffer_len` | Read records ahead into a buffer of that length | The layer keeps the read-ahead value and nothing of the length. Each connection reads into a room of 17 KiB. |
+| `SSL_CTX_set_read_ahead` and `SSL_CTX_set_default_read_buffer_len` | Read records ahead into a buffer of that length | A new `SSL` takes the read-ahead value, and reads ahead into a room of 17 KiB when it is set ("Input and output" below). The layer keeps nothing of the length. |
 | `CRYPTO_get_ex_new_index` | Registers an index of any class, and copies an object's pointers through `dup_func` | Registers 31 indexes a class, for the classes of the layer's objects alone. Another class returns -1. The layer copies no object, so it calls no `dup_func` ("A program's own pointers" below). |
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
@@ -535,6 +535,14 @@ A read copies the plaintext once: chapulin opens each record where the layer rea
 `SSL_read` copies the bytes to the program's buffer. A write copies once too: `SSL_write` copies
 the program's bytes into the layer's buffer, behind room for a record header, and chapulin seals
 them there.
+
+A connection reads one record at a time, as OpenSSL does by default. It reads the record's
+5-byte header from the BIO, asks chapulin's `ch_tcp_record_len` for the record's length, and
+reads the rest of the record (decision 294). So a record that the layer has not opened stays in
+the BIO. libpq and curl rely on that: when `SSL_pending` is 0, they wait for the socket, and the
+socket shows each record that the program has not read. With `SSL_CTX_set_read_ahead` set
+before `SSL_new`, the connection reads what the BIO gives, as far as its room of 17 KiB, and
+`SSL_has_pending` tells a program what it holds.
 
 ## The CPU
 

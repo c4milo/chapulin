@@ -66,6 +66,40 @@ static void test_peek_and_pending(void) {
     free_pair(&pair);
 }
 
+// Two records wait in the BIO, behind the server's tickets. Unless
+// read-ahead is set, the client reads one record at a time, as OpenSSL
+// does. So once the first record's plaintext is out, SSL_pending is 0 and
+// the second record is still in the BIO, where a program that polls its
+// socket sees it (docs/decisions.md 294). With read-ahead set, the client
+// holds the second record itself, and SSL_has_pending says so.
+// The wire length of a record of 3 bytes of data: the 5-byte header, the
+// data, the inner content type and the 16-byte tag (RFC 9846 §5.2).
+#define THREE_BYTE_RECORD_LEN (5 + 3 + 1 + 16)
+
+static void test_one_record_at_a_time(long read_ahead) {
+    test_pair pair = {0};
+    unsigned char out[8];
+    pair.client_ctx = new_client_ctx("root.pem");
+    pair.server_ctx = new_server_ctx("chain.pem", "key.pem");
+    CHECK(SSL_CTX_set_read_ahead(pair.client_ctx, read_ahead) == 0);
+    CHECK(SSL_CTX_get_read_ahead(pair.client_ctx) == read_ahead);
+    join_pair(&pair, 0);
+    connect_pair(&pair);
+    CHECK(SSL_write(pair.server, "one", 3) == 3);
+    CHECK(SSL_write(pair.server, "two", 3) == 3);
+    CHECK(SSL_read(pair.client, out, sizeof out) == 3 && memcmp(out, "one", 3) == 0);
+    CHECK(SSL_pending(pair.client) == 0);
+    BIO *in = SSL_get_rbio(pair.client);
+    if (read_ahead == 0) {
+        CHECK(BIO_pending(in) == THREE_BYTE_RECORD_LEN && SSL_has_pending(pair.client) == 0);
+    } else {
+        CHECK(BIO_pending(in) == 0 && SSL_has_pending(pair.client) == 1);
+    }
+    CHECK(SSL_read(pair.client, out, sizeof out) == 3 && memcmp(out, "two", 3) == 0);
+    CHECK(BIO_pending(in) == 0 && SSL_has_pending(pair.client) == 0);
+    free_pair(&pair);
+}
+
 static void test_alpn_and_names(void) {
     static const unsigned char client_list[] = {8,   'h', 't', 't', 'p', '/',
                                                 '1', '.', '1', 2,   'h', '2'};
@@ -300,6 +334,8 @@ static void run_connect_tests(void) {
     test_connect("chain.pem", "key.pem");
     test_connect("rsa_chain.pem", "rsa_key.pem");
     test_peek_and_pending();
+    test_one_record_at_a_time(0);
+    test_one_record_at_a_time(1);
     test_alpn_and_names();
     test_exporter();
     test_shutdown();

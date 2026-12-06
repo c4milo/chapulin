@@ -4,8 +4,9 @@
 // that keeps its records, and
 // it holds no protocol rule beyond what one record is allowed to be and
 // which key protects the alert a failure owes. It also holds
-// ch_tcp_whole_len, the public call that tells a caller of either role
-// where one inbound record ends (tcp_nonblocking.h).
+// ch_tcp_record_len and ch_tcp_whole_len, the public calls that tell a
+// caller of either role how long one inbound record is and where it ends
+// (tcp_nonblocking.h).
 #include "tcp_nonblocking_frame.h"
 #include "tcp_nonblocking_session.h"
 
@@ -24,9 +25,9 @@
 #define RECORD_BODY_MAX (0x4000 + 256)
 
 // tcp_nonblocking.h states the contract. The reader refuses a header p
-// does not yet hold whole, and the length it reads is compared with the
-// bytes after the header, so no sum here can wrap.
-size_t ch_tcp_whole_len(const uint8_t *p, size_t n) {
+// does not yet hold whole, and a length field holds at most 0xffff, so
+// the sum cannot wrap.
+size_t ch_tcp_record_len(const uint8_t *p, size_t n) {
     rbuf r;
     rb_init(&r, p, n);
     rb_skip(&r, 3); // the content type and legacy_record_version
@@ -37,7 +38,14 @@ size_t ch_tcp_whole_len(const uint8_t *p, size_t n) {
     if (body_len > RECORD_BODY_MAX) {
         return REC_HDR;
     }
-    return rb_left(&r) < body_len ? 0 : REC_HDR + body_len;
+    return REC_HDR + body_len;
+}
+
+// tcp_nonblocking.h states the contract: the record is whole once p holds
+// as many bytes as ch_tcp_record_len names. An answer of 0 is 0 here too.
+size_t ch_tcp_whole_len(const uint8_t *p, size_t n) {
+    size_t record_len = ch_tcp_record_len(p, n);
+    return record_len <= n ? record_len : 0;
 }
 
 int tcp_nonblocking_refuse_init(ch_tcp_priv *r) {

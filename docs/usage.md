@@ -459,6 +459,11 @@ docs/decisions.md 247 and 248):
   `ch_srv_tcp_in` with it. A header whose length field is above
   2^14 + 256, which no peer may send, answers 5, the header alone, and
   the call that reads it refuses it.
+- `ch_tcp_record_len(p, n)` is the length of that record from its header
+  alone, or 0 while `p` holds fewer than 5 bytes. Read 5 bytes, ask it,
+  and then read the rest of the record, so the next record stays in the
+  socket. A program that polls its socket while it holds no plaintext
+  then sees each record that it has not read (docs/decisions.md 294).
 - `ch_seal_in_place(&tls, buf, cap, n, side, side_cap, &result)` seals
   `n` bytes of plaintext that you wrote at `buf + REC_HDR`, 5 bytes in, a
   buffer of `cap` bytes. It cuts them into records of the smaller of the

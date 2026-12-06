@@ -215,6 +215,21 @@ void ch_tcp_close(ch_tcp *r);
 // sends records of at most cfg.buf_len bytes.
 size_t ch_tcp_whole_len(const uint8_t *p, size_t n);
 
+// The length of the TLS record whose 5-byte header starts p, the header
+// included, once p holds that header, or 0 while n is under REC_HDR. It
+// reads the header's length field, p[3] and p[4], and no byte at or past
+// p[n]. A caller that reads its socket one record at a time, and so leaves
+// the next record in the socket, reads REC_HDR bytes, asks this call, and
+// then reads the rest of the record (docs/decisions.md 294).
+//
+// A header whose length field is above 2^14 + 256 answers REC_HDR, as
+// ch_tcp_whole_len does, so the caller reads no body that the peer must
+// not send (RFC 9846 §5.2, rfc9846.txt:3595-3596). So every answer is 0
+// or a length from REC_HDR to REC_HDR + 2^14 + 256, 16,645 bytes, and
+// ch_tcp_whole_len(p, n) is this answer when it is n or less, and 0
+// otherwise. It reads no session, so either role asks it.
+size_t ch_tcp_record_len(const uint8_t *p, size_t n);
+
 // What one ch_read_in_place did, in bytes of the caller's p. consumed:
 // the bytes at the front of p the call took, one record, which the caller
 // drops. pt_off and pt_len: where the plaintext of an application data

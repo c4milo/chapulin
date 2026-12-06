@@ -46,6 +46,30 @@ int transport_flush(SSL *s) {
     return TRANSPORT_DONE;
 }
 
+// The bytes the next read of the BIO may take, of room. OpenSSL reads one
+// record at a time unless read-ahead is set, so a record that it has not
+// opened stays in the BIO. libpq and curl rely on that: when SSL_pending
+// is 0, they wait for the socket. So with read_ahead clear the read takes
+// the rest of the record's header, or the rest of the record that
+// ch_tcp_record_len names, and no more (docs/decisions.md 294). The input
+// starts at a record's first byte here, since the calls that read it take
+// whole records and transport_fill moved what is left to the front.
+static size_t fill_len(const SSL *s, size_t room) {
+    if (s->read_ahead != 0) {
+        return room;
+    }
+    size_t record_len = ch_tcp_record_len(s->input, s->input_len);
+    size_t wanted = record_len == 0 ? REC_HDR : record_len;
+    // An input that holds the record whole gets no call here, since its
+    // reader takes the record or refuses it. If one came, the read takes
+    // the room, as with read-ahead set.
+    if (wanted <= s->input_len) {
+        return room;
+    }
+    size_t missing = wanted - s->input_len;
+    return missing < room ? missing : room;
+}
+
 int transport_fill(SSL *s) {
     if (s->input_off != 0) {
         memmove(s->input, s->input + s->input_off, s->input_len - s->input_off);
@@ -62,7 +86,7 @@ int transport_fill(SSL *s) {
         return TRANSPORT_FAILED;
     }
     errno = 0;
-    int n = BIO_read(s->rbio, s->input + s->input_len, (int)room);
+    int n = BIO_read(s->rbio, s->input + s->input_len, (int)fill_len(s, room));
     if (n <= 0) {
         return not_moved(s, s->rbio, n, 1);
     }

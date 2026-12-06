@@ -127,7 +127,8 @@ struct ssl_ctx_st {
     SSL_CTX_keylog_cb_func keylog_callback;
     // SSL_CTX_sess_set_new_cb's callback, or NULL (ssl_session.c).
     int (*new_session_callback)(SSL *ssl, SSL_SESSION *session);
-    // SSL_CTX_set_read_ahead's value, which no call reads (openssl/ssl_ctx.h).
+    // SSL_CTX_set_read_ahead's value, which SSL_new copies to each SSL
+    // (openssl/ssl_ctx.h).
     long read_ahead;
     // SSL_CTX_set_default_passwd_cb's callback and its argument, which
     // the context keeps and no call reads (openssl/ssl_ctx.h).
@@ -196,6 +197,7 @@ struct ssl_st {
     int want;               // SSL_NOTHING, SSL_READING or SSL_WRITING
     int last_error;         // the SSL_ERROR_ value of the last call that returned 0 or less
     int roots_waited;       // 1 once a client waited one call for roots (store, above)
+    long read_ahead;        // the context's at SSL_new: 0 reads one record at a time
 
     // Resumption (ssl_session.c). offered is the session the program set
     // for this connection. ticket is the newest one this connection

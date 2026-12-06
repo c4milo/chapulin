@@ -1340,7 +1340,8 @@ last `ROLE=server` stub, as the entry said it would.
   INV-55); `ch_tcp_whole_len`
   answers where the record at the front of the caller's bytes ends, and
   `REC_HDR` for a length field above 2^14 + 256, which no peer may send;
-  and
+  `ch_tcp_record_len` answers that record's length from its header alone,
+  with the same `REC_HDR` (docs/decisions.md 294); and
   `CH_ALERT_RECORD_LEN` and `CH_KEY_UPDATE_RECORD_LEN` are the wire
   lengths of one sealed alert record and one sealed KeyUpdate record, 24
   and 27 bytes.
@@ -1386,8 +1387,9 @@ last `ROLE=server` stub, as the entry said it would.
     which counts no KeyUpdate record, because `ch_seal_in_place` writes it
     into `side`, and stops at `REC_AES_GCM_RECORDS_MAX - 1` records under
     AES-GCM.
-    `ch_tcp_whole_len` (`tcp_nonblocking_frame.c`) reads the length
-    field through the `rbuf` reader. `tls_write.c` asserts the two record
+    `ch_tcp_record_len` (`tcp_nonblocking_frame.c`) reads the length
+    field through the `rbuf` reader, and `ch_tcp_whole_len` answers from
+    it. `tls_write.c` asserts the two record
     lengths are 24 and 27.
   - The receive limit: each role advertises its buffer's room after the
     record header and the tag, capped at 2^14 + 1, in `handshake.c`,
@@ -1449,8 +1451,8 @@ last `ROLE=server` stub, as the entry said it would.
     and `srv-parser-record-size-limit-floor` require it to fail.
   - CBMC: `srv_accept` proves that the server's `peer_limit` never
     exceeds `CH_TX_PT` after the client's limit is stored.
-  - CBMC: `record_whole_len` proves `ch_tcp_whole_len`'s whole
-    contract for every `n` up to 2^20, and `writable_len` runs the value
+  - CBMC: `record_whole_len` proves the whole contracts of
+    `ch_tcp_record_len` and `ch_tcp_whole_len` for every `n` up to 2^20, and `writable_len` runs the value
     `ch_writable_len` returns through the real `ch_write` for every
     `cap` up to 1,630 bytes and every `peer_limit` from 63, with an
     answer owed and with none. `writable_len_suite` does the same in the
@@ -1458,8 +1460,8 @@ last `ROLE=server` stub, as the entry said it would.
     session's own limit, a KeyUpdate record and one byte, over each
     suite, every write sequence number below the ceiling and an answer
     owed and none, the KeyUpdate record included.
-    `inv38-whole-len-one-byte-short` and
-    `inv38-writable-len-overhead-short` require each to fail.
+    `inv38-whole-len-one-byte-short`, `inv38-record-len-reads-past-n`
+    and `inv38-writable-len-overhead-short` require each to fail.
   - Lean theorem: `spec/lean/Spec/TlsWrite.lean` models
     `ch_writable_len`, `records_fill` and `fill_across_key_update` with
     one `let` per C local, and proves that no sum or product they
@@ -1479,8 +1481,10 @@ last `ROLE=server` stub, as the entry said it would.
     while an answer is owed, and `bin/unit` fails;
     `bin/tcp_nonblocking_loop_test` holds `ch_tcp_whole_len` to
     a record one byte short, a whole one, the largest the RFC allows and
-    the first length past it. `inv38-writable-len-ignores-peer-limit` and
-    `inv38-whole-len-oversize-waits` require them to fail.
+    the first length past it, and `ch_tcp_record_len` to the same records
+    from the header alone. `inv38-writable-len-ignores-peer-limit`,
+    `inv38-whole-len-oversize-waits` and `inv38-record-len-waits-for-body`
+    require them to fail.
   - `bin/unit` sends six splits of one message through `ch_write_parts`
     at a limit of 63 and requires the wire bytes of `ch_write` over the
     whole message. `inv38-write-parts-record-over-limit` fills a record

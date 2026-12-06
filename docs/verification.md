@@ -92,9 +92,9 @@ The other 49 sources are in no such harness:
 
 `aes_extern.c` is proved, but only up to the `ch_aes_block` the caller
 writes, which has no body here to prove ([aes_extern](#aes_extern)).
-`tcp_nonblocking_frame.c` is in two harnesses: `ch_tcp_whole_len` in
-[record_whole_len](#record_whole_len), and the rest of the file in
-[srv_tcp_nonblocking](#srv_tcp_nonblocking).
+`tcp_nonblocking_frame.c` is in two harnesses: `ch_tcp_record_len` and
+`ch_tcp_whole_len` in [record_whole_len](#record_whole_len), and the
+rest of the file in [srv_tcp_nonblocking](#srv_tcp_nonblocking).
 `tls_write.c` holds `ch_write`, `ch_write_parts`, `ch_writable_len` and
 their helpers alone, and [writable_len](#writable_len) drives the calls in each build
 the file compiles differently in. `tls_write_rules.h` holds the rules it shares
@@ -3140,14 +3140,16 @@ The entries are grouped by area:
 
 - **Harness:** `record_whole_len` (fast)
 - **Build:** `TRANSPORT=tcp-nonblocking`.
-- **Proves:** `ch_tcp_whole_len` reads no byte outside `p[0..n)`, in
-  a heap object exactly `n` bytes long, and answers exactly what
-  `tcp_nonblocking.h` states for every byte `p` holds: 0 while the
-  header or the body it names is not whole, `REC_HDR` for a length field
-  above 2^14 + 256, and the whole record's length otherwise. So every
-  answer is 0 or a length from `REC_HDR` to `n`. `buf.c` is real.
-- **Bound:** `n` ≤ 2^20 B. The longest record the call frames is 16,645
-  B, and the call has no loop.
+- **Proves:** `ch_tcp_record_len` and `ch_tcp_whole_len` read no byte
+  outside `p[0..n)`, in a heap object exactly `n` bytes long, and answer
+  exactly what `tcp_nonblocking.h` states for every byte `p` holds.
+  `ch_tcp_record_len` answers 0 while the header is not whole, `REC_HDR`
+  for a length field above 2^14 + 256, and the record's length otherwise.
+  `ch_tcp_whole_len` answers the same, and 0 while the body that the
+  header names is not whole. So every answer of `ch_tcp_whole_len` is 0 or
+  a length from `REC_HDR` to `n`. `buf.c` is real.
+- **Bound:** `n` ≤ 2^20 B. The longest record the calls frame is 16,645
+  B, and neither call has a loop.
 - **Not proved here:** the rest of `tcp_nonblocking_frame.c`, which
   [srv_tcp_nonblocking](#srv_tcp_nonblocking) proves.
 
@@ -4344,10 +4346,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 - **Not proved:** the fifteen handlers, `rec_open`, `rec_seal`,
   `hsr_feed`, `hsr_peek_message`, `hsr_refuse_alert`, `srv_out_alert`
   and `ct_wipe` are contract stubs. `ct_wipe` writes its zeros with one
-  `memset`, and [ct](#ct) proves the body. `ch_tcp_whole_len` is in
-  [record_whole_len](#record_whole_len). `bin/srv_tcp_nonblocking_test`,
-  `bin/tcp_nonblocking_loop_test` and the `.violation` mutants test the
-  rest.
+  `memset`, and [ct](#ct) proves the body. `ch_tcp_record_len` and
+  `ch_tcp_whole_len` are in [record_whole_len](#record_whole_len).
+  `bin/srv_tcp_nonblocking_test`, `bin/tcp_nonblocking_loop_test` and the
+  `.violation` mutants test the rest.
 
 #### srv_tcp_nonblocking_client_auth
 

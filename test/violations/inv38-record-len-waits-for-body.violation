@@ -1,0 +1,14 @@
+invariant: INV-38
+file: src/tcp_nonblocking_frame.c
+catches: tcp_nonblocking_loop_test
+reason: ch_tcp_record_len answers 0 until the whole record is held, as
+  ch_tcp_whole_len does, so a caller that reads one record at a time
+  learns no length from the header and cannot tell how many bytes to read
+  next. The rows that ask it of the header alone object.
+
+--- old
+    return REC_HDR + body_len;
+}
+--- new
+    return rb_left(&r) < body_len ? 0 : REC_HDR + body_len;
+}

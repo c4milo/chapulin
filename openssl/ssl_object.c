@@ -52,6 +52,7 @@ SSL *SSL_new(SSL_CTX *ctx) {
     s->role = ctx->role;
     s->options = ctx->options;
     s->mode = ctx->mode;
+    s->read_ahead = ctx->read_ahead;
     s->verify_mode = ctx->verify_mode;
     s->verify_callback = ctx->verify_callback;
     s->min_version = ctx->min_version;

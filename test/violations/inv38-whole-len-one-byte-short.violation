@@ -8,6 +8,6 @@ reason: ch_tcp_whole_len calls a record whole one byte before its body
   n, and to be the one tcp_nonblocking.h states.
 
 --- old
-    return rb_left(&r) < body_len ? 0 : REC_HDR + body_len;
+    return record_len <= n ? record_len : 0;
 --- new
-    return rb_left(&r) + 1 < body_len ? 0 : REC_HDR + body_len;
+    return record_len <= n + 1 ? record_len : 0;

@@ -189,11 +189,12 @@ uint64_t SSL_CTX_get_options(const SSL_CTX *ctx);
 #define SSL_CTX_clear_mode(ctx, op) SSL_CTX_ctrl((ctx), SSL_CTRL_CLEAR_MODE, (op), NULL)
 #define SSL_CTX_get_mode(ctx) SSL_CTX_ctrl((ctx), SSL_CTRL_MODE, 0, NULL)
 
-// How a connection reads its input. OpenSSL reads records ahead into a
-// buffer of the length set, which a new SSL takes. The layer reads what
-// the BIO gives into a room of its own length, 17 KiB, for every value.
-// So it keeps read_ahead, which SSL_CTX_get_read_ahead gives back, and
-// keeps nothing of the length.
+// How a connection reads its input. A new SSL takes the context's
+// read_ahead. With it clear, the default, the connection reads one record
+// at a time, as OpenSSL does, so a record it has not opened stays in the
+// BIO. With it set, the connection reads what the BIO gives into a room
+// of its own length, 17 KiB. OpenSSL reads ahead into a buffer of the
+// length set, and the layer keeps nothing of the length.
 #define SSL_CTX_get_read_ahead(ctx) SSL_CTX_ctrl(ctx, SSL_CTRL_GET_READ_AHEAD, 0, NULL)
 #define SSL_CTX_set_read_ahead(ctx, m) SSL_CTX_ctrl(ctx, SSL_CTRL_SET_READ_AHEAD, m, NULL)
 void SSL_CTX_set_default_read_buffer_len(SSL_CTX *ctx, size_t len);

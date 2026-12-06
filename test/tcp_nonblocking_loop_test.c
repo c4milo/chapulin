@@ -361,6 +361,7 @@ int main(void) {
     // Where a record ends, over headers built here and records the
     // server seals, which no client reads after it.
     test_record_whole_len(&server);
+    test_record_len(&server);
 
     // Each end's own alert when its handshake fails, on both sides of its
     // write key, a wrong pin among the failures (INV-13).
@@ -430,7 +431,8 @@ int main(void) {
             "tcp_nonblocking_loop: a whole handshake over group 0x%04x in %d rounds,"
             " 0 socket calls; both ends export one secret and log the same four;"
             " ch_read_in_place waits, wipes a failed record and touches no handshake buffer;"
-            " ch_tcp_whole_len frames each record;"
+            " ch_tcp_whole_len frames each record, and ch_tcp_record_len names its"
+            " length from the header;"
             " a wrong pin refused; a ticket resumes with no certificate, and a"
             " stale one is refused; a close_notify closes one direction and ch_read"
             " sends nothing; the server takes secp256r1 only when x25519 is not"

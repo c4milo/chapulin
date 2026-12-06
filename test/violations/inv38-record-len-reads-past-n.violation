@@ -1,0 +1,12 @@
+invariant: INV-38
+file: src/tcp_nonblocking_frame.c
+catches: proof/prove-one.sh record_whole_len
+reason: ch_tcp_record_len frames one byte more than the caller holds, so
+  with 4 bytes it reads p[4], past the caller's data. The record_whole_len
+  harness gives the call a heap object of exactly n bytes, and the read
+  past its end fails.
+
+--- old
+    rb_init(&r, p, n);
+--- new
+    rb_init(&r, p, n + 1);

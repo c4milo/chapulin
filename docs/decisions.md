@@ -24606,3 +24606,57 @@ does nothing more.
       no check holds a later caller.
     - The word in `sha3_256` and `sha3_512` with no condition. In an x86-64 host object each
       has no frame, so the store costs one instruction and covers no word.
+
+294. **The OpenSSL API reads one record at a time, through a call of the core that gives a
+     record's length from its header.** The layer read as much as the BIO gave, as far as its
+     input of 17 KiB. So one read could take a second whole record out of a socket.
+     `SSL_pending` counts the plaintext of the open record alone, and it read 0 while the
+     second record waited in the layer. libpq waits for its socket when `SSL_pending` is 0,
+     and so does curl's `ossl_data_pending`. The first runs of PostgreSQL's SSL suite over the
+     layer hung there, at both lines of the API. psql waited in
+     `poll` for a reply that the layer held, and both kernel queues were empty. OpenSSL reads
+     one record at a time unless read-ahead is set, and PostgreSQL asserts that it is not
+     set. To read one record at a time, the layer must know a record's length from its
+     header. Camilo ruled on 2026-12-06 that the core gives it
+     (https://github.com/c4milo/chapulin/issues/225).
+
+    - **The call.** `ch_tcp_record_len(p, n)`, beside `ch_tcp_whole_len` in
+      `tcp_nonblocking.h`, is the length of the record whose header `p` holds, or 0 while
+      `n` is under `REC_HDR`. A length field above 2^14 + 256 answers `REC_HDR`, as
+      `ch_tcp_whole_len` does. `ch_tcp_whole_len` now answers from it. Every object of the
+      tcp-nonblocking transport exports it, in either role.
+    - **The layer.** `transport_fill` reads the rest of the header, asks the call, and then
+      reads the rest of the record. So a record that the layer has not opened stays in the
+      BIO. `SSL_new` takes the context's `read_ahead`, which no call read before. With it
+      set, the layer reads as far as its room, as before, and `SSL_has_pending` says what it
+      holds.
+    - **The cost.** A record costs the layer a second `BIO_read`. `bench/openssl_api.c` ran
+      over the layer before and after the change, in 12 turns of alternate order, on a
+      shared virtual machine of 4 cores of an Intel Xeon at 2.10 GHz under gcc. Under
+      TLS_AES_256_GCM_SHA384 a write and a read of one record took a median 42 to 78 ns
+      more: 366 ns before and 408 ns after at 100 bytes, and 4,370 ns and 4,447 ns at 16,384
+      bytes. The change was slower in 11 of the 12 turns at 100 bytes. Under
+      TLS_CHACHA20_POLY1305_SHA256, and in the handshake, the change was within the noise of
+      the machine. A program that wants the old reads sets read-ahead.
+    - **The checks.**
+      - The `record_whole_len` harness proves the contracts of both calls, 579 properties.
+        `bin/tcp_nonblocking_loop_test` holds the new call to the frame rows from the header
+        alone.
+      - INV-38 has 2 more mutants, `inv38-record-len-waits-for-body` and
+        `inv38-record-len-reads-past-n`, and each is caught. The two mutants of
+        `ch_tcp_whole_len` follow the code, and each is still caught.
+      - `test_one_record_at_a_time` in `test/openssl_api_connect_tests.h` failed on the old
+        layer: the second record was no longer in the BIO. Four mutants of the layer's read
+        fail it: a read of the whole room, an `SSL_new` that takes no `read_ahead`, no read
+        of the header first, and a read of one byte past the record.
+
+    Rejected:
+
+    - **The layer reads the length field itself.** The layer parses no byte that a peer sent
+      (decision 256).
+    - **The layer opens each whole record that it holds**, once a read takes the last byte
+      of the record before it. That needs no call of the core. But a close_notify or a bad
+      record that the layer holds then waits where no `poll` sees it, and a peer that keeps
+      its socket open hangs the program.
+    - **`ch_tcp_whole_len` answers the length once the header is whole.** Its callers read 0
+      as a record that is not whole yet, so the change breaks them.
