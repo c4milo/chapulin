@@ -334,7 +334,8 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   configure to find these names, the build to pass with `-Werror`, no file to read a header of
   another OpenSSL, and no program to load a shared OpenSSL.
 - **The server and psql** run over the layer, under the layer's P-256 test identity, with
-  `cert` authentication and a map of each client's common name. psql with
+  `cert` authentication and a map of each client's common name. The server's `ssl_groups` is
+  `X25519MLKEM768`, so each connection runs the hybrid key exchange. psql with
   `sslmode=verify-full` and the layer's test root connects over TLS 1.3 with
   TLS_AES_256_GCM_SHA384, with an ECDSA P-256 and with an RSA client certificate.
   `pg_stat_ssl` gives each client's name and serial number, and `sslinfo` gives them too.
@@ -343,7 +344,9 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   under `sslmode=require` with no root, which chapulin verifies all the same. With no client
   certificate it reads "connection requires a valid client certificate". With the key of
   another certificate it reads "could not load private key file". With a certificate that the
-  server refuses, it reads the server's alert. The script repeats each of these. On
+  server refuses, it reads the server's alert. A server whose `ssl_groups` is `MLKEM1024`
+  refuses psql, because the layer's client does not offer ML-KEM-1024 ("Groups" below). So a
+  server that read no list fails the script. The script repeats each of these. On
   2026-12-02 OpenSSL 3.6.5's `s_client -starttls postgres` verified the same server, and got
   X25519 under PostgreSQL's default `ssl_groups`. The script does not repeat that.
 - **PostgreSQL's SSL suite**, `src/test/ssl`, runs with two edits of its tree.

@@ -18,12 +18,13 @@
 #      build may read a header of another OpenSSL, and no program may link
 #      a shared libssl or libcrypto.
 #   2. Starts the server under the layer's P-256 test identity, with
-#      `cert` authentication. psql connects over TLS 1.3 with an ECDSA
-#      P-256 and with an RSA client certificate, and pg_stat_ssl names
-#      each client and its serial number. psql fails with a wrong host
-#      name, with a wrong root, with no root under sslmode=require, with
-#      no client certificate, with the key of another certificate, and
-#      with a certificate the server refuses, each with its message.
+#      `cert` authentication and X25519MLKEM768 as its one group. psql
+#      connects over TLS 1.3 with an ECDSA P-256 and with an RSA client
+#      certificate, and pg_stat_ssl names each client and its serial
+#      number. psql fails with a wrong host name, with a wrong root, with
+#      no root under sslmode=require, with no client certificate, with the
+#      key of another certificate, with a certificate the server refuses,
+#      and with a server of ML-KEM-1024 alone, each with its message.
 #   3. Runs the suite, src/test/ssl. test/openssl_api_postgres_tests.txt
 #      names each case that must fail, with its cause, and the script reads
 #      each cause back in the case's message. Every other case must pass.
@@ -258,7 +259,8 @@ free_port() {
 # Starts a server of the line's install under the layer's P-256 test
 # identity. It asks each client for a certificate under the two clients'
 # roots, and `cert` authentication maps each client's common name to the
-# user postgres.
+# user postgres. It holds X25519MLKEM768 alone, so each connection that
+# psql makes runs the hybrid key exchange (docs/openssl.md, "Groups").
 start_server() { # $1 = line
     local data=$WORK/data$1
     SERVER_BIN=$WORK/install$1/bin
@@ -273,7 +275,7 @@ start_server() { # $1 = line
     cat "$FIXTURES/client_root.pem" "$FIXTURES/client_rsa_root.pem" > "$data/clients.pem"
     printf '%s\n' "listen_addresses = '127.0.0.1'" "port = $PORT" \
         "unix_socket_directories = '$WORK'" "ssl = on" "ssl_ca_file = 'clients.pem'" \
-        >> "$data/postgresql.conf"
+        "ssl_groups = 'X25519MLKEM768'" >> "$data/postgresql.conf"
     printf '%s\n' 'local all all trust' 'hostssl all all 127.0.0.1/32 cert map=names' \
         > "$data/pg_hba.conf"
     printf '%s\n' 'names "test client" postgres' 'names "rsa client" postgres' \
@@ -293,10 +295,10 @@ stop_server() {
 }
 
 # Runs psql with the connection string of one case and a query of the
-# connection's own row of pg_stat_ssl.
+# connection's own row of pg_stat_ssl and of the server's groups.
 connect() { # $1 = the case's own parameters, $2 = the query, by default the row
     "$SERVER_BIN/psql" "hostaddr=127.0.0.1 port=$PORT user=postgres dbname=postgres $1" -Atc \
-        "${2:-select version, cipher, client_dn, client_serial from pg_stat_ssl where pid = pg_backend_pid()}" 2>&1
+        "${2:-select version, cipher, current_setting('ssl_groups'), client_dn, client_serial from pg_stat_ssl where pid = pg_backend_pid()}" 2>&1
 }
 
 # The decimal serial number of a fixture's certificate.
@@ -308,7 +310,7 @@ serial_of() { # $1 = fixture
 expect_connects() { # $1 = case, $2 = parameters, $3 = client's DN, $4 = its chain
     local got expected
     got=$(connect "$2") || fail "psql cannot connect with $1: $got"
-    expected="TLSv1.3|TLS_AES_256_GCM_SHA384|$3|$(serial_of "$4")"
+    expected="TLSv1.3|TLS_AES_256_GCM_SHA384|X25519MLKEM768|$3|$(serial_of "$4")"
     [ "$got" = "$expected" ] || fail "pg_stat_ssl with $1 gives '$got', not '$expected'"
 }
 
@@ -321,6 +323,18 @@ expect_refused() { # $1 = case, $2 = parameters, $3 = the message psql must prin
     *"$3"*) ;;
     *) fail "psql with $1 prints '$got', not '$3'" ;;
     esac
+}
+
+# Starts the server again with ML-KEM-1024 alone, which the layer's client
+# does not offer, and requires psql to fail. A server that read no list
+# would select X25519MLKEM768 or X25519, and psql would connect.
+expect_group_refused() { # $1 = line, $2 = parameters
+    echo "ssl_groups = 'MLKEM1024'" >> "$SERVER_DATA/postgresql.conf"
+    "$SERVER_BIN/pg_ctl" -D "$SERVER_DATA" -l "$WORK/server$1.log" -w restart > /dev/null || {
+        tail -20 "$WORK/server$1.log" >&2
+        fail "the server does not start with ML-KEM-1024 alone at API $1"
+    }
+    expect_refused "a server of ML-KEM-1024 alone" "$2" "SSL error: tls alert handshake failure"
 }
 
 # sslinfo's calls over the connection of the ECDSA client: the layer
@@ -379,11 +393,12 @@ fixtures_line() { # $1 = line
     expect_refused "a certificate the server refuses" \
         "$named sslcert=$FIXTURES/chain.pem sslkey=$keys/key.pem" \
         "SSL error: tls alert unsupported certificate"
+    expect_group_refused "$1" "$named $client"
     stop_server
     grep -qF 'Client certificate verification failed at depth 0: certificate rejected.' \
         "$WORK/server$1.log" || fail "the server's log at API $1 holds no verdict on the refused client"
-    echo "ok   API $1: psql connects with an ECDSA and an RSA client certificate, sslinfo reads the" \
-        "first, and 6 cases fail"
+    echo "ok   API $1: psql connects over X25519MLKEM768 with an ECDSA and an RSA client" \
+        "certificate, sslinfo reads the first, and 7 cases fail"
 }
 
 # The cases of one file of the list with a word, or the cases that fail
