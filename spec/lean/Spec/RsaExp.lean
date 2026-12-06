@@ -1,4 +1,6 @@
-import Mathlib
+import Mathlib.Data.Nat.Log
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic
 
 /-!
 # The DNSSEC public operation's schedule

@@ -833,7 +833,14 @@ Shared helpers live in `Spec/Bytes.lean` (hex, BE/LE Nat coding, xor).
 `Spec/Weierstrass.lean` is the curve arithmetic `Spec/P256.lean` and
 `Spec/P384.lean` share: each instantiates it at its own constants and
 keeps its own selftest, so the shared module has none and no line op.
-It is the one module that imports Mathlib directly.
+
+A module imports the Mathlib modules it uses, and no module imports
+`Mathlib` whole. `diffspec` links the object file of every module that
+the spec imports. CI compiles those object files from C on each run,
+because Mathlib's cache holds none. When two modules imported `Mathlib`,
+that step compiled all 8,312 Mathlib modules and took 13 minutes of the
+spec job.
+
 Build with `lake build` inside `spec/`. The build depends on Mathlib:
 `lakefile.toml` pins it to the tag `v4.33.0`, the release that targets
 the toolchain `lean-toolchain` pins, and `lake-manifest.json` records

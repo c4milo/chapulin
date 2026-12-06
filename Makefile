@@ -8522,8 +8522,9 @@ else
 	$(call REQUIRE_MATHLIB,lint-spec)
 	# The Spec library, and Main.lean elaborated against it, so a warning
 	# in either fails. A plain `lake build` builds the diffspec executable,
-	# its default target, and links it against Mathlib's native code, which
-	# lake compiles first: 8,700 C files and 20 to 34 minutes on a runner.
+	# its default target, and links it against the native code of each
+	# Mathlib module the spec imports, which lake compiles first from C
+	# (spec/lean/CONTRACT.md).
 	# lint-spec reads no executable, so it builds none. The targets that
 	# run the differential build it themselves. The status comes from the
 	# commands, not from a pipe into tee, so a failed build fails here.
