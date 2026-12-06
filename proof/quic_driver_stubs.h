@@ -32,6 +32,10 @@
 //                             what handshake_post.h states. It writes
 //                             its answer to trust_answer, so the harness
 //                             can assert that a refusal holds.
+//   hca_config_ok             1 or 0, over a readable configuration,
+//                             which is what handshake_client_auth.h
+//                             states. It writes its answer to
+//                             slots_answer, as the trust check does.
 //   the two §6.6 questions    quic_packet.c's own arithmetic, repeated
 //                             so the limit paths are inside the formula.
 //
@@ -43,8 +47,8 @@
 // WHAT THIS NO LONGER PROVES: that those calls meet their contracts.
 // handshake_psk and handshake_pin prove the two flight handlers,
 // quic_initial, quic_packet and quic_retry prove the packet calls,
-// quic_keys proves the key update, and handshake_post proves the trust
-// check.
+// quic_keys proves the key update, handshake_post proves the trust
+// check, and hca_chain and its raw copies prove the slots' rule.
 #ifndef CH_PROOF_QUIC_DRIVER_STUBS_H
 #define CH_PROOF_QUIC_DRIVER_STUBS_H
 
@@ -65,6 +69,23 @@ int hspost_trust_holds(const ch_cfg *cfg, const ch_ticket *ticket) {
     __CPROVER_assert(cfg->psk != ticket->psk, "trust: the PSK fields are the caller's");
     trust_answer = nondet_u8() & 1;
     return trust_answer;
+}
+#endif
+
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_TRUST_WEBPKI)
+// The last answer of the stub below, and SLOTS_UNASKED before the first
+// call: the harness's own record, as trust_answer is.
+#define SLOTS_UNASKED 2
+static int slots_answer = SLOTS_UNASKED;
+
+// The rule of a raw or ca client's identity slots and the sink of its last
+// flight, which ch_quic_init applies (quic_config.c). handshake_client_auth.h
+// says it reads the configuration alone and answers 1 or 0; hca_chain and
+// its raw copies prove the rule itself.
+int hca_config_ok(const ch_cfg *cfg) {
+    __CPROVER_assert(__CPROVER_r_ok(cfg, sizeof *cfg), "slots: configuration readable");
+    slots_answer = nondet_u8() & 1;
+    return slots_answer;
 }
 #endif
 

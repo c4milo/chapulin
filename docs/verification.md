@@ -3326,7 +3326,16 @@ The entries are grouped by area:
 - **Harnesses:** `handshake_psk` (slow), `handshake_pin` (slow), `handshake_ca` (no launch line)
 - **Proves:** the driver stays safe on any record stream: HelloRetryRequest
   restart, the state machine, and the flight's own arithmetic, in PSK
-  and pinned-key mode. Record reading and message reassembly are stubbed
+  and pinned-key mode. A raw or ca client holds a slot of its own
+  (`docs/decisions.md` entry 257), and here `hca_select` answers 0 for
+  every request, as for one that names no scheme of the slot. So the
+  driver sends the empty Certificate, and
+  [hsf_present](#hsf_present) proves the flight of a client that
+  presents a chain. With that flight in this formula, symbolic
+  execution did not end in an hour. The other `handshake_client_auth.c`
+  calls are contract stubs (`proof/handshake_hca_stubs.h`), which the
+  harnesses of [handshake_client_auth](#handshake_client_auth) prove.
+  Record reading and message reassembly are stubbed
   to the contract [handshake_record](#handshake_record) proves, and the
   check before a key change, `hsr_check_record_end`, to the contract
   `handshake_record.h` states, so the driver meets both of its answers.
@@ -3335,6 +3344,42 @@ The entries are grouped by area:
 - **Bound:** 96 B receive buffer.
 - **Not proved:** the ca-mode driver. It has a harness but no launch
   line; [epoch](#epoch) proves that arm's own arithmetic.
+
+#### hsf_present
+
+- **Harnesses:** `hsf_present` (fast), `hsf_present_quic` (fast)
+- **Proves:** the last flight of a client that presents a chain,
+  `handshake_flight_last.c` (`docs/decisions.md` entry 257):
+  - `hsf_present_records` cuts the flight into records of the lesser of
+    `HSF_RECORD_PT` and the peer's limit. Every record but the last is
+    full, the last one holds the end of the Finished, and only that one
+    goes to the driver marked last. The records carry the whole flight
+    in as few records as the limit allows, and each fits `t->tx`;
+  - `hsf_present`, in `hsf_present_quic`, hands the QUIC driver's writer
+    the Certificate's head, its entry's prefix, the certificate, the
+    entry's suffix and the CertificateVerify, in that order (RFC 9846
+    §4.5.1 and §4.5.2);
+  - the transcript takes each message once, in order. The
+    CertificateVerify signs the transcript through the Certificate, and
+    the Finished covers the CertificateVerify (RFC 9846 §4.4.4);
+  - a failure returns the driver's code and alert, or a local code with
+    internal_error. No record follows a failure, and a failed flight
+    hands out no Finished;
+  - each record's plaintext is wiped after its seal, and the Finished
+    and the records' state are wiped on every return.
+- **Bound:** a peer limit of 63 to 65,535, the floor
+  [eeparse](#handshake-message-parsers) proves (RFC 8449 §4). A certificate of 1
+  to 520 bytes, so the flight passes `HSF_RECORD_PT` and spans up to ten
+  records. A CertificateVerify of 1 to 16 bytes.
+- **Not proved:** the `handshake_client_auth.c` calls, the key schedule,
+  `hsr_transcript_hash` and `rec_seal` are contract stubs, which
+  [handshake_client_auth](#handshake_client_auth), [keysched](#keysched-keysched384),
+  [handshake_record](#handshake_record) and [record](#record) prove.
+  `memcpy` and `ct_wipe` are contract stubs too: each asserts its
+  ranges and writes nothing, since CBMC writes each one as a byte update
+  of the whole `hsf_records`, whose function pointers then lose their
+  values. No property reads a byte they write.
+  `bin/handshake_client_auth_test` and the loop tests hold the bytes.
 
 #### handshake_record
 
@@ -3471,6 +3516,11 @@ The entries are grouped by area:
     decode_error and illegal_parameter, the second for an ALPN name or a
     server certificate type outside the offer. The parser writes no
     other alert;
+  - `eeparse` and `eeparse_webpki` also prove the record limit
+    contract: the parser keeps the caller's `peer_limit`, or lowers it
+    to the peer's record_size_limit less the inner type byte, which RFC
+    8449 §4 floors at 64. So a driver that cuts records by the limit
+    reads 63 or more;
   - `eeparse_webpki` also proves that an accepted server certificate
     type is the caller's seed or one the offer holds;
   - `eeparse_alpn` proves the ALPN arm where it lives, over one
@@ -4370,7 +4420,12 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   - a step number that no step wrote, a step after the handshake, and a
     second HelloRetryRequest fail the session;
   - a step that succeeds consumes its message, and the Finished step
-    stages the client Finished and wipes the handshake state (INV-17);
+    stages the record that ends the client's last flight and wipes the
+    handshake state (INV-17). That record holds the Finished, after the
+    empty Certificate a request that selects no slot gets, or it ends a
+    presenting flight whose other records went to `on_record_out`. A
+    record `on_record_out` refuses fails the session with
+    internal_error;
   - `ch_tcp_in` never reports more bytes than it was handed, refuses
     input while a record is staged, and leaves a failed session dead,
     with no secret and at most its alert record staged (INV-13,
@@ -4385,7 +4440,8 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   [quic_driver](#quic_driver) divide the QUIC driver.
 - **Bound:** a receive buffer of 8 B and caller bytes of at most 13 B.
 - **Not proved:** the handlers of `handshake_flight.h` and
-  `handshake_auth.h`, `rec_open`, `rec_seal`, `rec_dir_init`, the
+  `handshake_auth.h`, `hsf_presented_scheme` and `hsf_present_records`
+  (`proof/tcp_nonblocking_present_stubs.h`), `rec_open`, `rec_seal`, `rec_dir_init`, the
   `handshake_record.h` calls, `tlsi_config_ok`, `tlsi_epoch_init` and
   `hspost_trust_holds` are contract stubs, and `ct_wipe` writes its
   zeros with one `memset`. `bin/tcp_nonblocking_loop_test` and the
@@ -4755,6 +4811,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     lifetime and 7 days, and it comes from the original version. The
     session then offers the ticket's PSK and identity and no pin
     (`docs/decisions.md` entries 79 and 142);
+  - `ch_quic_init` accepts a configuration only when the rule of the
+    client's own slots, `hca_config_ok`, answered 1 (`docs/decisions.md`
+    entry 257);
   - a packet call refuses a version its level does not admit, and an
     open refused so counts no failure and changes no bit or state;
   - `ch_quic_open` opens no 1-RTT packet before the handshake completes
@@ -4773,8 +4832,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   The QUIC arm of `handshake_record.c` and all of `quic_config.c` in a
   raw build are compiled in, and [quic_config_webpki](#quic_config_webpki)
   proves its `TRUST=webpki` arm. `hsq_advance`, the two flight handlers
-  `ch_quic_init` calls, the trust check of a presented ticket and the
-  packet calls are contract stubs (`proof/quic_driver_stubs.h`). [quic_step](#quic_step) proves the step
+  `ch_quic_init` calls, the trust check of a presented ticket, the rule
+  of the client's own slots and the packet calls are contract stubs
+  (`proof/quic_driver_stubs.h`). [quic_step](#quic_step) proves the step
   table against the same `hsq_advance` contract, so the two read as a
   pair.
 - **Bound:** 12 B receive buffer, 32 B staged message. `ch_quic_init`
@@ -4797,10 +4857,14 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   - stages nothing on an error;
   - at the Finished step, stages the client Finished at the Handshake
     level, moves to 1-RTT, reports that level in both directions, and
-    writes the back pointer again after the wipe.
+    writes the back pointer again after the wipe. The Finished follows
+    the empty Certificate a request that selects no slot gets. A
+    presenting flight hands its Certificate and CertificateVerify to
+    `on_crypto_out` first, and a refusal there fails the session with
+    internal_error.
 
-  Every flight handler and the three `quic_keys.c` derivations are
-  contract stubs. `quic_step_ca` is the same harness under a ca mode,
+  Every flight handler, `hsf_presented_scheme` and `hsf_present` among
+  them, and the three `quic_keys.c` derivations are contract stubs. `quic_step_ca` is the same harness under a ca mode,
   where `hsa_epoch_commit` runs and the wipe bound is that build's
   larger `handshake_state`.
 - **Bound:** 12 B receive buffer.

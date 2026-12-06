@@ -428,6 +428,9 @@ int main(void) {
         if (cfg.ticket != NULL) {
             assert_ticket_accepted();
         }
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_TRUST_WEBPKI)
+        __CPROVER_assert(slots_answer == 1, "an accepted config passed the client slots' rule");
+#endif
     }
 
     // The entries over arbitrary saved state, each operand havocked

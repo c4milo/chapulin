@@ -517,8 +517,29 @@ launch slow:5 noovf x25519_sqr 65 ""
 # no x25519 draw (docs/decisions.md 151). Measured the same way on
 # 2026-10-25 at a load average near 35: psk 1867 properties in 561 s at
 # 2.43 GB, pin 1869 in 137 s at 1.28 GB.
+# A raw client then held a slot of its own (docs/decisions.md 257). With
+# its presenting flight in this formula, symbolic execution ran past 15
+# minutes without an end. So hca_select answers 0 here, and hsf_present
+# below proves that flight. Measured the same way on 2026-12-06, on 4
+# x86-64 cores with hsf_present's proofs beside it: psk 2377 properties in
+# 236 s at 3.25 GB, pin 2379 in 84 s at 2.39 GB.
 launch slow full handshake_psk 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 launch slow full handshake_pin 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# hsf_present: the last flight of a client that presents a chain, which
+# the handshake harnesses leave out (docs/decisions.md 257). The TCP line
+# proves hsf_present_records' records and the QUIC line hsf_present's
+# writer, each over handshake_flight_last.c and the stubs the harness
+# names. The fill bound is the stubs' certificate, 520 bytes, plus one: a
+# flight longer than HSF_RECORD_PT, so a limit above it shows the clamp.
+# The global unwind of 11 bounds records_put, which takes at most ten
+# records at the least limit, 63. memcpy and ct_wipe are contract stubs
+# in the harness: with the shipped copy or the wipe loop, symbolic
+# execution followed o->send into records_put and did not end. Measured
+# through proof/prove-one.sh with PROVE_NO_CACHE=1 on 2026-12-06, on 4
+# x86-64 cores, cbmc 6.11.0 and kissat: hsf_present 556 properties in
+# 141 s at 0.26 GB, hsf_present_quic 374 in 1 s at 0.03 GB.
+launch fast full hsf_present 11 "fill_nondet.0:521" src/handshake_flight_last.c
+launch fast full hsf_present_quic 5 "fill_nondet.0:521" -DCH_TRANSPORT_QUIC_NONBLOCKING src/handshake_flight_last.c
 # ML-KEM's chained-product functions, one formula each; the inverse
 # NTT is two half formulas, because the whole transform returns no
 # verdict in 900 s (the mlkem comment below states the split and the

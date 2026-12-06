@@ -61,6 +61,12 @@ int main(void) {
 #else
     (void)hsp_parse_encrypted_exts(msg, n, &peer_limit, &alert);
 #endif
+    // The limit contract: the parser keeps the caller's limit, or lowers it
+    // to the peer's record_size_limit less the inner type byte, which RFC
+    // 8449 §4 floors at 64. A driver that cuts records by the limit reads
+    // it as 1 or more (handshake_flight.h).
+    __CPROVER_assert(peer_limit == CH_TX_PT || (peer_limit >= 63 && peer_limit < CH_TX_PT),
+                     "the parser keeps the limit or lowers it to 63 or more");
     // The alert contract handshake_parser.h states: the parser keeps the
     // caller's seed or writes unsupported_extension. The TRUST=webpki
     // arm may also write decode_error, the alert for a server_name or a

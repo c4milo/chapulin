@@ -28,6 +28,10 @@
 // proof/srv_tcp_nonblocking_harness.c. tlsi_config_ok and
 // tlsi_epoch_init are stubs to tls.c's contract. ct_wipe writes its zeros
 // with one memset, for the reason that harness gives; ct proves the body.
+// hsf_presented_scheme and hsf_present_records, the last flight of a client
+// that presents a chain (docs/decisions.md 257), are stubs to
+// handshake_flight.h's contract, and on_record_out takes or refuses each
+// record before the last.
 //
 // Bounds. CH_PROOF_RXBUF is 8, two smallest messages. CH_PROOF_INBUF is
 // 13: one record of a 5-byte header and two 4-byte messages, or two
@@ -164,6 +168,8 @@ size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]) {
     return (h->certificate_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN;
 }
 
+#include "tcp_nonblocking_present_stubs.h"
+
 // The real call takes a CertificateRequest once and returns, or the
 // Certificate. A call that sets certificate_requested took the request.
 int hsa_server_auth(handshake_state *h) {
@@ -213,15 +219,18 @@ int tcp_nonblocking_advance(ch_tcp_priv *s) {
 
 #include "tcp_nonblocking_record_stubs.h"
 
-// Two seals reach here: the client Finished into t.tx, and a failure's
-// alert into the caller's record, both under the write key.
+// Two seals reach here: the client Finished into t.tx, after the empty
+// Certificate a request asked for, and a failure's alert into the caller's
+// record, both under the write key.
 int rec_seal(rec_dir *d, uint8_t type, const uint8_t *pt, size_t n, uint8_t *dst, size_t cap,
              size_t *out_len) {
+    size_t flight_len =
+        (r.hs.certificate_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN;
     __CPROVER_assert(d == &r.t.wr, "seal: under the write key");
     __CPROVER_assert(
-        (type == REC_HANDSHAKE && n == 4 + SHA256_LEN && dst == r.t.tx && cap == sizeof r.t.tx) ||
+        (type == REC_HANDSHAKE && n == flight_len && dst == r.t.tx && cap == sizeof r.t.tx) ||
             (type == REC_ALERT && n == 2 && r.t.keys != 0),
-        "seal: the client Finished, or an alert before the wipe");
+        "seal: the client's last flight, or an alert before the wipe");
     __CPROVER_assert(__CPROVER_r_ok(pt, n) && __CPROVER_w_ok(dst, cap) && out_len != NULL,
                      "seal: buffers valid");
     if (nondet_u8() & 1) {
@@ -304,6 +313,12 @@ static void havoc_state(void) {
     r.step = nondet_u8();
     r.hs.alert = nondet_u8();
     r.hs.encrypted = nondet_int();
+    // Whether an earlier step took a CertificateRequest: 0 or 1, the two
+    // values hsa_server_auth writes.
+    r.hs.certificate_requested = nondet_u8() & 1;
+#ifdef CH_CLIENT_PRESENTS
+    r.t.cfg.on_record_out = record_out;
+#endif
     r.t.keys = nondet_u8();
     uint8_t state = nondet_u8();
     __CPROVER_assume(state <= CH_ST_FAILED);
@@ -379,17 +394,27 @@ static void prove_advance(void) {
                 "the Certificate step moves on, or waits once after a request");
         }
         if (was_step == TCP_NONBLOCKING_STEP_AWAIT_FINISHED) {
+            size_t staged_len =
+                REC_OVERHEAD + (was_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 + SHA256_LEN;
+#ifdef CH_CLIENT_PRESENTS
+            if (presented_scheme != 0) {
+                staged_len = presented_last_len;
+            }
+#endif
             __CPROVER_assert(r.step == TCP_NONBLOCKING_STEP_COMPLETE && r.hs.t == &r.t,
                              "the Finished step ends the handshake");
-            __CPROVER_assert(r.tx_len == REC_OVERHEAD +
-                                             (was_requested ? HSA_EMPTY_CERTIFICATE_LEN : 0) + 4 +
-                                             SHA256_LEN &&
-                                 r.tx_off == 0,
-                             "with the client Finished staged, after the empty Certificate a "
-                             "request asked for");
+            __CPROVER_assert(r.tx_len == staged_len && r.tx_off == 0,
+                             "with the record that ends the client Finished staged, after the "
+                             "empty Certificate a request that selects no slot asked for");
             __CPROVER_assert(r.hs.server_finished_ok == 0, "and the handshake state wiped");
         }
     }
+#ifdef CH_CLIENT_PRESENTS
+    if (record_out_refused) {
+        __CPROVER_assert(rc == CH_EIO && r.hs.alert == ALERT_INTERNAL_ERROR,
+                         "a record on_record_out refuses fails with internal_error");
+    }
+#endif
 }
 
 static void prove_in(void) {
