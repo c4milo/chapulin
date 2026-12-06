@@ -27,6 +27,10 @@
 //   x509_client_parse_rsa: x509_client_rsa.c at 840 bytes, in an object
 //     whose own sizes are an ECDSA build's: CH_X509_KEY_MAX is 64 there,
 //     and the copy writes a modulus of up to 384 bytes.
+//   x509_client_parse_mldsa: x509_client_mldsa.c at 256 bytes, the copy a
+//     server of PROFILE=cnsa2 holds, in an object of the profile with no
+//     pin, whose own sizes are an RSA build's: CH_X509_KEY_MAX is 384
+//     there, and the copy writes a key of 2592 bytes.
 // A copy takes its key reader, its verifier and its sizes from its own
 // algorithm. So each proof runs where the object's sizes differ from the
 // copy's, and the key it copies out must fit x509_client_leaf_info.
@@ -59,7 +63,8 @@
 
 // The text under proof: its algorithm, its key reader, its entry, the
 // type of its leaf and the room of that leaf's key. A variant file that
-// defines X509PARSE_CLIENT_ECDSA or X509PARSE_CLIENT_RSA proves a copy.
+// defines X509PARSE_CLIENT_ECDSA, X509PARSE_CLIENT_RSA or
+// X509PARSE_CLIENT_MLDSA proves a copy.
 // Without one the text is x509.c under its own names, with the algorithm
 // of the build.
 #ifdef X509PARSE_CLIENT_ECDSA
@@ -74,6 +79,13 @@
 #define X509PARSE_RSA 1
 #define X509PARSE_READ_SPKI x509_read_spki_rsa
 #define X509PARSE_VERIFY x509_client_chain_rsa
+#define X509PARSE_LEAF x509_client_leaf_info
+#define X509PARSE_KEY_MAX X509_CLIENT_KEY_MAX
+#elif defined(X509PARSE_CLIENT_MLDSA)
+#include "x509_client.h"
+#define X509PARSE_MLDSA 1
+#define X509PARSE_READ_SPKI x509_read_spki_mldsa
+#define X509PARSE_VERIFY x509_client_chain_mldsa
 #define X509PARSE_LEAF x509_client_leaf_info
 #define X509PARSE_KEY_MAX X509_CLIENT_KEY_MAX
 #else
@@ -328,6 +340,8 @@ uint32_t ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {
 #include "x509_client_ecdsa.c"
 #elif defined(X509PARSE_CLIENT_RSA)
 #include "x509_client_rsa.c"
+#elif defined(X509PARSE_CLIENT_MLDSA)
+#include "x509_client_mldsa.c"
 #else
 #include "x509.c"
 #endif

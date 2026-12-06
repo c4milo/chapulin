@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-171 of the 220 C sources in `src/` are compiled into a
+172 of the 221 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -4916,11 +4916,13 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### x509_client
 
-- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow)
-- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow), `x509_client_mldsa` (fast), `x509_client_parse_mldsa` (slow)
+- **Build:** a server role. The last two harnesses build under
+  `PROFILE=cnsa2`, and the first three outside it.
 - **Proves:** the verifier of the chain a client sends to a server that
   trusts its clients through one CA key (`x509_client.c`,
-  `x509_client_ecdsa.c`, `x509_client_rsa.c`, docs/decisions.md 257).
+  `x509_client_ecdsa.c`, `x509_client_rsa.c`, `x509_client_mldsa.c`,
+  docs/decisions.md 257).
   - `x509_client_parse_ecdsa` and `x509_client_parse_rsa` compile
     [x509parse](#x509parse)'s harness over the two copies of `x509.c`'s
     walker. Each copy stays safe on any entry list and keeps the
@@ -4937,19 +4939,29 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     and alert, with the second pin slot empty. It returns the copy's
     result and leaves the copy's alert. On `CH_OK` the leaf names the
     caller's algorithm and holds the key that the copy wrote.
+  - `x509_client_parse_mldsa` compiles the same harness over
+    `x509_client_mldsa.c`, the copy that the server of `PROFILE=cnsa2`
+    holds, with `x509parse_mldsa`'s stubs. The object names no pin, so
+    its own `CH_X509_KEY_MAX` is 384 and its `CH_X509_MAX` is 1,536. The
+    copy writes a key of 2,592 B, which fits `x509_client_leaf_info`.
+    `x509_client_mldsa` proves the call in that object over a stub of the
+    one copy, with the same five claims as `x509_client`.
 - **Bound:** the P-256 copy: ≤ 256 B, two entries. The RSA copy: ≤ 840 B,
-  one entry. These are [x509parse](#x509parse)'s bounds, and that entry
-  argues them.
+  one entry. The ML-DSA-87 copy: ≤ 256 B, two entries, with the key in an
+  object of its own, as in `x509parse_mldsa`. These are
+  [x509parse](#x509parse)'s bounds, and that entry argues them.
 - **Not proved:** a copy's two rules that differ from `x509.c`'s. The
   leaf's one purpose is a byte compare, which the stub of `ct_memeq`
-  answers either way. The entry cap of 768 B or 1,536 B is above each
-  proof's bound.
+  answers either way. The entry cap of 768 B, 1,536 B or 7,808 B is
+  above each proof's bound.
 - **Tested instead:** `bin/x509_client_test` and
   `bin/x509_client_test_ecdsa` hold the copy that an algorithm picks,
   the leaf's purpose, and each cap at its last length and one byte past
   it, on chains that OpenSSL issued. `bin/diff` and `bin/diff_ecdsa`
   hold both copies to `Spec.X509.parse .client` on every row family of
-  the server's chain.
+  the server's chain. `bin/x509_client_test_mldsa` holds the ML-DSA-87
+  copy the same way, on chains that the test-only signer signs, and
+  `bin/diff_x509_mldsa` holds it to `Spec.X509.parse .client .mldsa`.
 
 #### x509_client_read
 

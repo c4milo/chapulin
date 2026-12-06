@@ -1,9 +1,9 @@
 // The chain a client sends to a server (x509_client.h): the one caller of
-// the two copies of x509.c, which picks the copy of the CA's algorithm,
-// and the two readers of a leaf whose key a pin may name.
+// the copies of x509.c, which picks the copy of the CA's algorithm, and
+// outside PROFILE=cnsa2 the two readers of a leaf whose key a pin may name.
 #include "x509_client.h"
 
-#ifdef X509_CLIENT_ALGORITHMS
+#if defined(X509_CLIENT_ALGORITHMS) || defined(X509_CLIENT_MLDSA)
 
 #include <string.h>
 
@@ -15,27 +15,51 @@
 #include "x509_der.h"
 #include "x509_pem.h"
 
+#ifdef X509_CLIENT_MLDSA
+#include "mldsa.h"
+
+// x509_read_spki_mldsa returns a key of exactly MLDSA87_PK_LEN bytes, so
+// the one key the profile's copy returns fills the leaf's room.
+_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's room holds an ML-DSA-87 key");
+#else
 // A P-256 key is 64 bytes, and x509_read_spki_rsa returns a modulus of at
 // most 384 bytes, so each key the readers return fits the leaf's room.
 _Static_assert(X509_CLIENT_KEY_MAX >= 384, "the leaf's room holds an RSA-3072 modulus");
+#endif
+
+// The copy of the CA's algorithm. A clients' CA has one key, so the second
+// pin slot of x509.c's text stays empty.
+static int chain_of(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
+                    const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
+                    uint8_t *alert) {
+#ifdef X509_CLIENT_MLDSA
+    // The profile's configuration check admits ML-DSA-87 alone.
+    CH_ASSERT(algorithm == X509_CLIENT_MLDSA87);
+    return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+#else
+    // The configuration check admits these two values and no other.
+    CH_ASSERT(algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS);
+    return algorithm == X509_CLIENT_ECDSA_P256
+               ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
+               : x509_client_chain_rsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+#endif
+}
 
 int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
                             const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
                             uint8_t *alert) {
-    // The configuration check admits these two values and no other.
-    CH_ASSERT(algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS);
     CH_ASSERT(ca_key != NULL && out != NULL && alert != NULL);
-    // A clients' CA has one key, so the second pin slot of x509.c's text
-    // stays empty.
-    int rc = algorithm == X509_CLIENT_ECDSA_P256
-                 ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
-                 : x509_client_chain_rsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+    int rc = chain_of(algorithm, ca_key, ca_key_len, list, list_len, out, alert);
     if (rc != CH_OK) {
         return rc;
     }
     out->algorithm = algorithm;
     return CH_OK;
 }
+
+#endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA
+
+#ifdef X509_CLIENT_ALGORITHMS
 
 // One CertificateEntry of a client's list (RFC 9846 §4.5.1): a
 // certificate of 1 byte or more behind its 3-byte length, then the

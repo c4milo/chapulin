@@ -21763,6 +21763,32 @@ does nothing more.
         SHA-256, as every other server holds, keeps one form, and the profile's object then
         decides with SHA-256. The CA key alone keeps no pin,
         and a server then admits no client that its CA did not certify.
+    - **Built ninth: the ML-DSA-87 copy of the device arm's verifier (2026-12-06).** A server
+      of `PROFILE=cnsa2` holds `x509_verify_client_leaf` over a third copy of `x509.c`,
+      `x509_client_mldsa.c`. No session calls it yet: the profile's server flight comes next.
+      - *The text.* The copy takes `x509.c`'s ML-DSA-87 arms, which a ca-mldsa client runs on
+        its server's chain, and changes the two constants every copy changes. The leaf's one
+        purpose is id-kp-clientAuth. An entry holds at most `CH_X509_DEFAULT_MAX_MLDSA`, 7,808
+        bytes, which `Spec.X509`'s `certMax .mldsa` states and which `profile_cfg.h` now
+        defines in every object of the profile. The profile's server holds this copy alone:
+        the P-256 and RSA copies compile to nothing there, as it holds neither verifier. The
+        two readers of a pinned leaf stay outside the profile, because a pin of the profile
+        is the whole key, by the ruling above.
+      - *The objects.* The `PROFILE=cnsa2 ROLE=server` host object for x86-64 under gcc 13.3
+        goes from 283,908 to 287,630 bytes of text. A `ROLE=server` host object outside the
+        profile keeps its 583,929 bytes. No client object compiles the copy.
+      - *The checks.* `bin/x509_client_test_mldsa` holds the copy's leaf alone and under an
+        intermediate, a server's leaf, a stranger's CA key, a CA key one byte short, and the
+        cap at its last length and one byte past it, on chains the test-only signer signs.
+        `bin/diff_x509_mldsa` runs 11 rows of a client's chain against the oracle's
+        `x509parse_client mldsa`, and 2 of a client's leaf through the server's walk. The
+        `x509_client_parse_mldsa` harness proves the copy in an object of the profile with no
+        pin, whose own `CH_X509_KEY_MAX` is 384, and `x509_client_mldsa` proves the call over
+        a stub of the copy. INV-5 holds the copy with 3 new mutants, and all 3 were caught.
+      - *What it beat.* `x509.c` under its own name in the profile's server, as a ca-mldsa
+        client holds it, reads the leaf as a server's, so a client certificate authenticates
+        no client. A third key reader for the profile's server is a second reader of one
+        format, which INV-5 refuses.
 
     Rejected:
 

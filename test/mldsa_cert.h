@@ -1,7 +1,7 @@
 // X.509 v3 certificates of docs/ca.md's profile for ML-DSA-87 keys, signed
 // by the test-only signer (test/mldsa_sign.h): a leaf with keyUsage
-// digitalSignature, extendedKeyUsage serverAuth and basicConstraints
-// CA:FALSE, or an intermediate with basicConstraints CA:TRUE, pathlen 0
+// digitalSignature, extendedKeyUsage serverAuth or clientAuth and
+// basicConstraints CA:FALSE, or an intermediate with basicConstraints CA:TRUE, pathlen 0
 // and keyUsage keyCertSign and cRLSign, the extensions OpenSSL 3.5 writes
 // for docs/ca.md's recipe. The ML-DSA-87 tests build their chains here at
 // run time, so a mutant of a field is signed again and a field the
@@ -22,6 +22,7 @@ static const uint8_t mldsa_cert_algid[] = {0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0
 // A zeroed shape is a certificate of the profile.
 typedef struct {
     int is_ca;               // the intermediate's extensions in place of the leaf's
+    int client_auth;         // the leaf's one purpose is clientAuth in place of serverAuth
     const uint8_t *sigalg;   // the AlgorithmIdentifier in both places, NULL for id-ml-dsa-87
     size_t sigalg_len;       //
     const uint8_t *spki_alg; // the SPKI's AlgorithmIdentifier, NULL for id-ml-dsa-87
@@ -76,8 +77,12 @@ static size_t mldsa_cert_name(uint8_t *out, const char *name, size_t pad) {
     return mldsa_der_tlv(out, 0x30, rdn, rdn_len);
 }
 
-// The extensions [3] wrapper for a leaf or an intermediate.
-static size_t mldsa_cert_extensions(uint8_t *out, int is_ca) {
+// The extensions [3] wrapper for a leaf or an intermediate. A leaf's one
+// purpose is clientAuth when client_auth is set, and serverAuth otherwise.
+static size_t mldsa_cert_extensions(uint8_t *out, int is_ca, int client_auth) {
+    // The last byte of the purpose's OID in leaf: 1 for serverAuth and 2
+    // for clientAuth (RFC 5280 section 4.2.1.12).
+    enum { leaf_purpose_at = 36 };
     static const uint8_t leaf[] = {// keyUsage, critical, digitalSignature
                                    0x30, 0x0e, 0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01, 0xff, 0x04,
                                    0x04, 0x03, 0x02, 0x07, 0x80,
@@ -93,9 +98,12 @@ static size_t mldsa_cert_extensions(uint8_t *out, int is_ca) {
                                  // keyUsage, critical, keyCertSign and cRLSign
                                  0x30, 0x0e, 0x06, 0x03, 0x55, 0x1d, 0x0f, 0x01, 0x01, 0xff, 0x04,
                                  0x04, 0x03, 0x02, 0x01, 0x06};
+    uint8_t leaf_purpose[sizeof leaf];
+    memcpy(leaf_purpose, leaf, sizeof leaf);
+    leaf_purpose[leaf_purpose_at] = client_auth ? 0x02 : 0x01;
     uint8_t ext_list[64];
     size_t ext_list_len = is_ca ? mldsa_der_tlv(ext_list, 0x30, ca, sizeof ca)
-                                : mldsa_der_tlv(ext_list, 0x30, leaf, sizeof leaf);
+                                : mldsa_der_tlv(ext_list, 0x30, leaf_purpose, sizeof leaf);
     return mldsa_der_tlv(out, 0xa3, ext_list, ext_list_len);
 }
 
@@ -139,7 +147,7 @@ static size_t mldsa_cert_build(uint8_t *out, const uint8_t subject_pk[MLDSA87_PK
     n += sizeof validity;
     n += mldsa_cert_name(tbs + n, subject, shape->name_pad);
     n += mldsa_cert_spki(tbs + n, subject_pk, shape);
-    n += mldsa_cert_extensions(tbs + n, shape->is_ca);
+    n += mldsa_cert_extensions(tbs + n, shape->is_ca, shape->client_auth);
     static uint8_t body[8192];
     size_t body_len = mldsa_der_tlv(body, 0x30, tbs, n);
     static uint8_t sig[MLDSA87_SIG_LEN + 16];

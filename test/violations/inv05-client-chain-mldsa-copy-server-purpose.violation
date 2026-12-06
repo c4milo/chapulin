@@ -1,0 +1,15 @@
+invariant: INV-5
+file: src/x509.c
+catches: x509_client_test_mldsa
+reason: the ML-DSA-87 copy of the verifier keeps the server's purpose, so
+  a certificate that the clients' CA issued for a server authenticates a
+  client of a server of PROFILE=cnsa2, and a client certificate
+  authenticates none (docs/decisions.md 257). test_leaf and
+  test_leaf_purpose object, and so does bin/diff_x509_mldsa.
+
+--- old
+#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA) || defined(X509_COPY_MLDSA)
+#define X509_COPY_CLIENT 1
+--- new
+#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA)
+#define X509_COPY_CLIENT 1

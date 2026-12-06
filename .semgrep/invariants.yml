@@ -522,10 +522,10 @@ rules:
       X.690's content rules, and returns a yes or a no to them. The
       x509_extension_*.c files hold an extension's value to its RFC's
       notation for the same caller, and return a yes or a no to it
-      (docs/decisions.md 264). x509_client_ecdsa.c and x509_client_rsa.c
-      compile x509.c's text once more each, for the chain a client sends
-      to a server, and x509_client.c calls the copy of the CA key's
-      algorithm (docs/decisions.md 257). x509_client.c also frames a
+      (docs/decisions.md 264). x509_client_ecdsa.c, x509_client_rsa.c and
+      x509_client_mldsa.c compile x509.c's text once more each, for the
+      chain a client sends to a server, and x509_client.c calls the copy
+      of the CA key's algorithm (docs/decisions.md 257). x509_client.c also frames a
       client's list and reads its leaf as far as its key, and returns
       bytes and no verdict. x509_public_key_check.c holds a
       certificate's key to its algorithm for the same caller, and
@@ -547,7 +547,7 @@ rules:
       name.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, p256.c, p384.c, x509.c,
-                x509_client.c, x509_client_ecdsa.c, x509_client_rsa.c,
+                x509_client.c, x509_client_ecdsa.c, x509_client_rsa.c, x509_client_mldsa.c,
                 x509_der.c, x509_ca.c, x509_pem.c, x509_end_point.c, x509_fields.c, x509_fields_values.c,
                 x509_fields_calls.c, x509_fields_arcs.c,
                 x509_fields_content.c, x509_extension_check.c, x509_extension_names.c,
@@ -577,6 +577,7 @@ rules:
             - pattern-not: x509_verify_client_leaf
             - pattern-not: x509_client_chain_ecdsa
             - pattern-not: x509_client_chain_rsa
+            - pattern-not: x509_client_chain_mldsa
             - pattern-not: x509_client_read_leaf
             - pattern-not: x509_client_read_key
 
@@ -779,18 +780,19 @@ rules:
     languages: [c]
     severity: ERROR
     message: >-
-      INV-20: x509_client_chain_ecdsa and x509_client_chain_rsa are the
-      two copies of x509.c's entry for the chain a client sent
-      (docs/decisions.md 257). x509_verify_client_leaf in x509_client.c
-      is the one caller of each. It calls the copy of the CA key's
-      algorithm and writes that algorithm beside the leaf's key. A
-      second caller could verify CertificateVerify under the key with
-      the other algorithm.
+      INV-20: x509_client_chain_ecdsa, x509_client_chain_rsa and
+      x509_client_chain_mldsa are the copies of x509.c's entry for the
+      chain a client sent (docs/decisions.md 257). x509_verify_client_leaf
+      in x509_client.c is the one caller of each. It calls the copy of the
+      CA key's algorithm and writes that algorithm beside the leaf's key.
+      A second caller could verify CertificateVerify under the key with
+      another algorithm.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c]
     pattern-either:
       - pattern: x509_client_chain_ecdsa(...)
       - pattern: x509_client_chain_rsa(...)
+      - pattern: x509_client_chain_mldsa(...)
 
   - id: inv-20-webpki-leaf-pin-entry
     languages: [c]

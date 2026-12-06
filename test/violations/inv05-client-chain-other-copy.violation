@@ -7,6 +7,6 @@ reason: x509_verify_client_leaf calls the copy of the other algorithm, so
   algorithm verifies (docs/decisions.md 257). test_leaf objects.
 
 --- old
-    int rc = algorithm == X509_CLIENT_ECDSA_P256
+    return algorithm == X509_CLIENT_ECDSA_P256
 --- new
-    int rc = algorithm != X509_CLIENT_ECDSA_P256
+    return algorithm != X509_CLIENT_ECDSA_P256

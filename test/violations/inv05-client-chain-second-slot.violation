@@ -7,7 +7,7 @@ reason: x509_verify_client_leaf fills the second pin slot of the P-256
   harness's stub of the copy asserts that the slot is empty.
 
 --- old
-                 ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
+               ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
 --- new
-                 ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, ca_key, ca_key_len,
-                                           out, alert)
+               ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, ca_key, ca_key_len,
+                                         out, alert)

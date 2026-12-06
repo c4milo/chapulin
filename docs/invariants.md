@@ -309,14 +309,16 @@ last `ROLE=server` stub, as the entry said it would.
   outside `PROFILE=cnsa2` compiles the verifier's text twice more, as
   `x509_client_ecdsa.c` and `x509_client_rsa.c`, for the chain a client
   sends to a server that trusts its clients through one CA key
-  (docs/decisions.md 257). A copy adds no text. It takes one algorithm
-  of its own, ECDSA P-256 or RSA-PSS, from the CA key to the leaf. It
+  (docs/decisions.md 257). The server of `PROFILE=cnsa2` compiles it once
+  more, as `x509_client_mldsa.c`. A copy adds no text. It takes one
+  algorithm of its own, ECDSA P-256, RSA-PSS or ML-DSA-87, from the CA
+  key to the leaf. It
   changes two constants: the leaf's one purpose is id-kp-clientAuth, and
   an entry holds at most the default cap of the copy's algorithm.
-  `x509_client.c` holds `x509_verify_client_leaf`, the one caller of both,
+  `x509_client.c` holds `x509_verify_client_leaf`, the one caller of each,
   which calls the copy of the CA's algorithm with the second pin slot
-  empty. It also holds two readers for a server that pins its clients'
-  keys. `x509_client_read_leaf` frames each entry of a client's list and
+  empty. Outside the profile it also holds two readers for a server that
+  pins its clients' keys. `x509_client_read_leaf` frames each entry of a client's list and
   reads the leaf as far as its key, and `x509_client_read_key` reads that
   key as a P-256 point or an RSA modulus through `x509_der.c`'s two key
   readers. Neither returns a verdict on a certificate: the pin that
@@ -433,7 +435,7 @@ last `ROLE=server` stub, as the entry said it would.
   to identifiers that begin with `x509_`, `asn1_` or `der_`, or carry
   one of the three right after an underscore, outside
   p256.c, p384.c, x509.c, x509_client.c, x509_client_ecdsa.c,
-  x509_client_rsa.c, x509_der.c, x509_ca.c, x509_pem.c,
+  x509_client_rsa.c, x509_client_mldsa.c, x509_der.c, x509_ca.c, x509_pem.c,
   x509_end_point.c, x509_fields.c, x509_fields_values.c, x509_fields_arcs.c,
   x509_fields_content.c, the five x509_extension_*.c files, pem_files.c, webpki.h, webpki_time.c, webpki_name.c, webpki_spki.c,
   webpki_sigalg.c, webpki_ext.c, webpki_cert.c and webpki_values.c. The rule reads a name component
@@ -476,7 +478,11 @@ last `ROLE=server` stub, as the entry said it would.
   reader. One calls the copy of the other algorithm. One leaves the
   leaf's algorithm unwritten on `CH_OK`. bin/x509_client_test objects to
   each of the four. One fills the second pin slot, and the `x509_client`
-  harness objects.
+  harness objects. Two more hold the ML-DSA-87 copy, which the server of
+  `PROFILE=cnsa2` holds. One gives it the server's purpose, and one raises
+  its entry cap by a byte. bin/x509_client_test_mldsa objects to each. A
+  third fills its second pin slot, and the `x509_client_mldsa` harness
+  objects.
   Twenty-six mutants hold the two readers of a pinned client's leaf
   (docs/decisions.md 257). Nine change how `x509_client_read_leaf` frames
   a list: it takes an empty certificate, an entry with extensions or a
@@ -600,9 +606,10 @@ last `ROLE=server` stub, as the entry said it would.
 
 - **Claim.** `x509_verify_leaf` is the one entry the handshake
   reaches, called only from `handshake_auth.c`. An object with a server
-  role outside `PROFILE=cnsa2` holds a second entry over the same text,
+  role holds a second entry over the same text,
   `x509_verify_client_leaf`, for the chain a client sends
-  (docs/decisions.md 257). `srv_client_auth_device.c`, the handler of the
+  (docs/decisions.md 257). In the server of `PROFILE=cnsa2` it calls the
+  ML-DSA-87 copy alone. `srv_client_auth_device.c`, the handler of the
   device arm, is its one caller. That file is also the one caller of
   `x509_client_read_leaf` and `x509_client_read_key`, the readers of a
   leaf whose key a pin may name. Only `x509_client.c` calls the two
@@ -638,8 +645,9 @@ last `ROLE=server` stub, as the entry said it would.
   excluded as the definition site. Semgrep-structural
   (`inv-20-client-chain-entry`, `inv-20-client-chain-copies`,
   `inv-20-client-leaf-readers`): no `x509_verify_client_leaf` call
-  outside srv_client_auth_device.c, no `x509_client_chain_ecdsa` or
-  `x509_client_chain_rsa` call outside x509_client.c, and no
+  outside srv_client_auth_device.c, no `x509_client_chain_ecdsa`,
+  `x509_client_chain_rsa` or `x509_client_chain_mldsa` call outside
+  x509_client.c, and no
   `x509_client_read_leaf` or `x509_client_read_key` call outside
   srv_client_auth_device.c, each with its definition site excluded;
   `inv20-client-chain-called-by-srv`,

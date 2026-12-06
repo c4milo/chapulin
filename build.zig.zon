@@ -471,6 +471,7 @@
         "src/x509_client.c",
         "src/x509_client.h",
         "src/x509_client_ecdsa.c",
+        "src/x509_client_mldsa.c",
         "src/x509_client_rsa.c",
         "src/x509_der.c",
         "src/x509_der.h",

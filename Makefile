@@ -455,9 +455,9 @@ HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/t
         include/chapulin/srv_cfg.h include/chapulin/srv_cfg_types.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_groups.h src/srv_parser_ext.h src/srv_alpn.h src/srv_client_auth.h src/srv_client_auth_device.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
         include/chapulin/tcp_nonblocking.h src/tcp_nonblocking_frame.h src/tcp_nonblocking_step.h include/chapulin/build.h src/suite.h src/transcript.h include/chapulin/ticket.h \
         include/chapulin/alert.h include/chapulin/alpn_cfg.h include/chapulin/result.h include/chapulin/session_report.h src/widemul.h src/widemul_answer.h src/widemul_p256.h src/widemul_native.h include/chapulin/cpu_cfg.h src/cpu.h src/hash_hw.h include/chapulin/profile_cfg.h
-# x509_client_ecdsa.c and x509_client_rsa.c include x509.c's text
-# (docs/decisions.md 257). An object with a server role compiles the two
-# copies and not x509.c under its own name, so no source list of such an
+# x509_client_ecdsa.c, x509_client_rsa.c and x509_client_mldsa.c include
+# x509.c's text (docs/decisions.md 257). An object with a server role
+# compiles the copies and not x509.c under its own name, so no source list of such an
 # object names the file. It is a prerequisite here, with the headers, of
 # each rule that compiles a copy: without it an edit of x509.c leaves a
 # server binary as it was.
@@ -756,9 +756,10 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mld
 #
 # X509_CLIENT_SRCS is the verifier of the chain a client sends
 # (x509_client.h, docs/decisions.md 257): x509.c compiled once more for
-# ECDSA P-256 and for RSA-PSS, and the call that picks one. They compile
-# to nothing under PROFILE=cnsa2, whose server holds neither algorithm.
-X509_CLIENT_SRCS := src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c
+# ECDSA P-256, for RSA-PSS and for ML-DSA-87, and the call that picks one.
+# Outside PROFILE=cnsa2 the ML-DSA-87 copy compiles to nothing, and under
+# it the other two do, since the profile's server holds ML-DSA-87 alone.
+X509_CLIENT_SRCS := src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c src/x509_client_mldsa.c
 # SRV_CLIENT_AUTH_ARM_SRCS is a server's authentication of its client
 # (srv_client_auth.h): the order of the flight with the host arm, and the
 # device arm, which calls X509_CLIENT_SRCS. x509_client.c reads a leaf
@@ -852,7 +853,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
           test/mlkem_test.c test/mldsa_test.c test/handshake_strict_test.c test/handshake_sequence_test.c \
           test/cnsa2_test.c test/cnsa2_quic_test.c test/mldsa_sign.c test/x509_mldsa_test.c test/x509_client_test.c \
-          test/diff_x509_mldsa_test.c \
+          test/diff_x509_mldsa_test.c test/x509_client_mldsa_test.c \
           test/x509_strict_test.c $(QUIC_SRCS) $(filter-out $(AES_IMPL),$(AES_IMPL_SRCS)) \
           $(SRV_SRCS) test/srv_auth_test.c test/srv_test.c test/srv_flight_test.c test/tls_server.c \
           src/srv_quic.c src/quic_token.c src/srv_tcp_nonblocking.c test/srv_tcp_nonblocking_test.c test/tcp_nonblocking_loop_test.c test/tcp_blocking_loop_test.c test/webpki_loop_test.c test/exporter_test.c src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/tcp_nonblocking_step.c \
@@ -2799,7 +2800,7 @@ lint-trust-separation-run:
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=webpki AES=extern" "the profile is a raw or ca client's" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=yes" "the profile's server is a host object, which takes no AES value" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=" "the profile's server is a host object alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
-	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
+	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
 	cnsa2_srv_ban="src/rsa.c src/rsa_mont.c src/rsa_sign.c src/p256.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/x25519.c src/x25519_wide.c src/x25519_adx.c src/quic_aes_soft.c src/aes_extern.c src/x509.c src/x509_ca.c"; \
 	cnsa2_srv_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_ROLE_SERVER -DCH_SIGN_MLDSA -DCH_CPU_RUNTIME"; \
 	check "PROFILE=cnsa2 ROLE=server TRUST=none HOST_TARGET=yes" "$$cnsa2_srv_want src/srv_handshake.c" "$$cnsa2_srv_ban" \
@@ -5648,6 +5649,17 @@ bin/x509_client_test_ecdsa: $(X509_CLIENT_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(X509_CLIENT_TEST_SRCS)
 
+# The profile's copy (docs/decisions.md 257): x509_client_mldsa.c, whose
+# certificates test/x509_client_mldsa_test.c builds and signs at run time
+# with the test-only signer. CH_X509_CLIENT_TEST gives the object the
+# verifier a server of the profile holds.
+X509_CLIENT_MLDSA_TEST_SRCS := test/x509_client_mldsa_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/buf.c src/sha256.c src/ct.c \
+                               src/ct_wipe.c src/mldsa.c src/mldsa_poly.c src/sha3.c test/mldsa_sign.c
+bin/x509_client_test_mldsa: $(X509_CLIENT_MLDSA_TEST_SRCS) $(HDRS) $(TESTH) test/mldsa_cert.h test/mldsa_sign.h
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 $(AES_EXTERN_SUITE_DEF) -DCH_X509_CLIENT_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	  -o $@ $(X509_CLIENT_MLDSA_TEST_SRCS)
+
 # Sequence differential: every server message sequence to a bounded depth
 # (ENUM_DEPTH overrides; the default sweep is ~466k sequences over both modes) against the
 # Lean state machine's verdict. Links the stack minus the pinned
@@ -6200,7 +6212,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
                   webpki_loop_tcp_nonblocking srv_client_auth_test srv_client_device_test exporter_test srv_flight_test handshake_strict_test \
                   handshake_strict_pq handshake_strict_webpki webpki_session_test webpki_resume_test \
                   webpki_resume_tcp_nonblocking x509strict x509strict_ecdsa x509strict_mldsa \
-                  x509_client_test x509_client_test_ecdsa \
+                  x509_client_test x509_client_test_ecdsa x509_client_test_mldsa \
                   ticket_epoch_tcp_nonblocking ticket_epoch_quic $(patsubst bin/%,%,$(CNSA2_BINS))
 CHECK_LIBRARY_BUILDS := check-lib-drbg check-lib-session check-lib-session-cxx check-lib-extern check-examples check-lib-ca-rsa check-lib-ca-ecdsa \
               check-lib-webpki check-lib-webpki-tcp-nonblocking check-lib-tx-record \
@@ -7130,11 +7142,12 @@ bin/diff_mldsa: test/diff_mldsa_test.c $(DIFF_MLDSA_SRCS) $(HDRS) $(TESTH)
 # content, against Spec.X509's parse .mldsa and Spec.HandshakeParser's
 # verifyContent (docs/decisions.md 157), under the defines of a
 # PROFILE=cnsa2 TRUST=ca-mldsa object. The test-only signer makes each
-# certificate.
-bin/diff_x509_mldsa: test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(HDRS) $(TESTH)
+# certificate. CH_X509_CLIENT_TEST adds the copy for the chain a client
+# sends, against parse .client .mldsa (docs/decisions.md 257).
+bin/diff_x509_mldsa: test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_DEPS) $(X509_CLIENT_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_PIN_MLDSA $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_x509_mldsa_test.c \
-	  $(SRCS) $(CNSA2_MLDSA_SRCS)
+	$(CC) $(CFLAGS) -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_X509_CLIENT_TEST $(CNSA2_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+	  -o $@ test/diff_x509_mldsa_test.c $(SRCS) $(CNSA2_MLDSA_SRCS) $(X509_CLIENT_SRCS)
 
 # The wide field's arm: the x25519 rows against spec/lean/Spec/X25519.lean
 # with x25519_wide.c's entries answering, built as a host object builds
@@ -9034,7 +9047,7 @@ else
 	  src/webpki_cfg.c src/peer_chain.c src/handshake_groups.c src/x509_ca.c src/drbg.c test/drbg_test.c test/entropy_recipe.c \
 	  test/webpki_resume_test.c test/webpki_session_test.c test/cnsa2_test.c test/cnsa2_quic_test.c \
 	  test/x509_mldsa_test.c test/diff_x509_mldsa_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
-	  test/x509_client_test.c test/mldsa_signer_test.c test/diff_mldsa_test.c \
+	  test/x509_client_test.c test/x509_client_mldsa_test.c test/mldsa_signer_test.c test/diff_mldsa_test.c \
 	  test/p256_adx_model_test.c test/p256_adx_equiv_test.c test/p256_adx_verify_model_test.c \
 	  test/p256_adx_verify_equiv_test.c test/p256_arm64_model_test.c test/p256_arm64_equiv_test.c \
 	  test/p256_arm64_verify_model_test.c test/p256_arm64_verify_equiv_test.c \
@@ -9551,12 +9564,21 @@ endif
 	@$(call TIDY_EACH,src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/handshake_message.c src/handshake_parser.c src/x509.c src/x509_der.c \
 	  test/cnsa2_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_PIN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
-	@$(call TIDY_EACH,src/handshake_auth.c src/x509_ca.c test/cnsa2_test.c test/x509_mldsa_test.c \
-	  test/diff_x509_mldsa_test.c, \
+	@$(call TIDY_EACH,src/handshake_auth.c src/x509_ca.c test/cnsa2_test.c test/x509_mldsa_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_TRUST_CA -DCH_PIN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	# bin/diff_x509_mldsa's main, with the copy for the chain a client
+	# sends, which CH_X509_CLIENT_TEST gives it (docs/decisions.md 257).
+	@$(call TIDY_EACH,test/diff_x509_mldsa_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_X509_CLIENT_TEST -Isrc -Iinclude/chapulin \
+	  -Iinclude -I. -Itest)
 	@$(call TIDY_EACH,src/quic_config.c test/cnsa2_quic_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_CA $(CNSA2_DEF) \
 	  -DCH_PIN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	# The chain a client sends to a server of the profile (docs/decisions.md
+	# 257): the ML-DSA-87 copy of x509.c, the call that picks it, the key
+	# reader it calls, and its test, under CH_X509_CLIENT_TEST.
+	@$(call TIDY_EACH,src/x509_client.c src/x509_client_mldsa.c src/x509_der.c test/x509_client_mldsa_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_X509_CLIENT_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# ML-DSA-87 signing (docs/decisions.md 159): the signer with the test
 	# entries CH_MLDSA_SIGN_TEST declares, and the test main that calls
 	# them, and the key file's readers under CH_SIGN_MLDSA, the define of
@@ -9998,7 +10020,11 @@ CNSA2_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake
 MLDSA_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/x509.c src/x509_der.c src/x509_ca.c src/quic_config.c test/cnsa2_test.c \
   test/cnsa2_quic_test.c test/x509_mldsa_test.c test/diff_x509_mldsa_test.c
 CPPCHECK_C = $(filter-out $(WIDEMUL_NATIVE_COPY_C) test/cnsa2_test.c test/cnsa2_quic_test.c \
-  test/x509_mldsa_test.c test/diff_x509_mldsa_test.c,$(LINT_C))
+  test/x509_mldsa_test.c test/diff_x509_mldsa_test.c test/x509_client_mldsa_test.c,$(LINT_C))
+# The chain a client sends to a server of the profile (docs/decisions.md
+# 257), under CH_X509_CLIENT_TEST, which gives an object of the profile
+# with no server role the verifier the profile's server holds.
+X509_CLIENT_MLDSA_CPPCHECK_C := src/x509_client.c src/x509_client_mldsa.c test/x509_client_mldsa_test.c
 .PHONY: lint-cppcheck-run
 lint-cppcheck-run:
 	@$(call CPPCHECK_SPLIT,$(CPPCHECK_FLAGS),$(CPPCHECK_C))
@@ -10008,6 +10034,8 @@ lint-cppcheck-run:
 	  --suppress=knownConditionTrueFalse:src/handshake_flight.c,$(CNSA2_CPPCHECK_C))
 	@$(call CPPCHECK_SPLIT,$(filter-out -UCH_MLKEM_1024 -UCH_PROFILE_CNSA2 -UCH_PIN_MLDSA,$(CPPCHECK_FLAGS)) \
 	  $(CNSA2_DEF) -DCH_PIN_MLDSA -Itest,$(MLDSA_CPPCHECK_C))
+	@$(call CPPCHECK_SPLIT,$(filter-out -UCH_MLKEM_1024 -UCH_PROFILE_CNSA2,$(CPPCHECK_FLAGS)) \
+	  $(CNSA2_DEF) -DCH_X509_CLIENT_TEST -Itest,$(X509_CLIENT_MLDSA_CPPCHECK_C))
 	# The OpenSSL API's sources and its test (docs/openssl.md). The
 	# object's header gives the layer -DCH_CPU_RUNTIME, and cpu_cfg.h
 	# stops unless the target is a host's, so each run names the macros
@@ -10184,7 +10212,7 @@ VIOLATION_JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2);
 # 2026-10-08 it reached its 150-minute limit each night.
 VIOLATION_SHARD ?=
 .PHONY: test-invariants-fast
-test-invariants-fast: bin/unit bin/unit_ca bin/x509strict bin/x509strict_ecdsa bin/x509_client_test bin/rsa_test bin/drbg_test bin/handshake_strict_test bin/handshake_strict_webpki bin/webpki_session_test bin/webpki_resume_test bin/webpki_resume_tcp_nonblocking bin/webpki_auth_test bin/webpki_encrypted_exts_test bin/softmul_test bin/unit_ct_widemul bin/mlkem_test_ct_widemul bin/webpki_spki_test bin/webpki_sigalg_test bin/webpki_cert_test bin/x25519_equiv_test bin/rsa_equiv_test bin/rsa_sign_equiv_test bin/rsa_sign_test_host
+test-invariants-fast: bin/unit bin/unit_ca bin/x509strict bin/x509strict_ecdsa bin/x509_client_test bin/x509_client_test_mldsa bin/rsa_test bin/drbg_test bin/handshake_strict_test bin/handshake_strict_webpki bin/webpki_session_test bin/webpki_resume_test bin/webpki_resume_tcp_nonblocking bin/webpki_auth_test bin/webpki_encrypted_exts_test bin/softmul_test bin/unit_ct_widemul bin/mlkem_test_ct_widemul bin/webpki_spki_test bin/webpki_sigalg_test bin/webpki_cert_test bin/x25519_equiv_test bin/rsa_equiv_test bin/rsa_sign_equiv_test bin/rsa_sign_test_host
 	+python3 test/violations.py --tier=fast --jobs $(VIOLATION_JOBS) \
 	  $(if $(VIOLATION_SHARD),--shard=$(VIOLATION_SHARD))
 

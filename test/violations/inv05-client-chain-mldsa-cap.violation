@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/x509_client_mldsa.c
+catches: x509_client_test_mldsa
+reason: the ML-DSA-87 copy of the verifier reads an entry one byte past
+  CH_X509_DEFAULT_MAX_MLDSA, the cap of its algorithm, which
+  spec/lean/Spec/X509.lean's certMax .mldsa states (docs/decisions.md
+  257). test_entry_cap objects.
+
+--- old
+#define X509_COPY_CERT_MAX CH_X509_DEFAULT_MAX_MLDSA
+--- new
+#define X509_COPY_CERT_MAX (CH_X509_DEFAULT_MAX_MLDSA + 1)

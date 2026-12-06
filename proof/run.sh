@@ -2091,6 +2091,19 @@ launch slow:2 full x509parse 844 "fill_nondet.0:841" src/buf.c proof/ct_wipe_stu
 launch slow:2 full x509_client_parse_ecdsa 260 "fill_nondet.0:257" -DCH_ROLE_SERVER src/buf.c proof/ct_wipe_stub.c
 launch slow:2 full x509_client_parse_rsa 844 "fill_nondet.0:841" -DCH_ROLE_SERVER -DCH_PIN_ECDSA src/buf.c proof/ct_wipe_stub.c
 launch fast full x509_client 386 "" -DCH_ROLE_SERVER
+# The copy and the call in a server of PROFILE=cnsa2 (x509_client_mldsa.c,
+# docs/decisions.md 257). x509_client_parse_mldsa takes x509parse_mldsa's
+# bound, in an object of the profile with no pin, whose own CH_X509_KEY_MAX
+# is an RSA build's 384 bytes. x509_client_mldsa proves the call over a
+# stub of the copy, whose key is 2592 bytes. Measured on 2026-12-06
+# through proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores
+# (cbmc 6.11.0, kissat 4.0.4), both at once, with a sample of each
+# process's resident memory once a second: x509_client_parse_mldsa 976
+# properties, 278 s, cbmc 0.14 GB and kissat 0.15 GB; x509_client_mldsa 63
+# properties, 4 s, cbmc 0.57 GB. A probe of assert(0) at the CH_OK tail
+# fails in each, so each reaches it.
+launch slow:2 full x509_client_parse_mldsa 260 "fill_nondet.0:257" src/buf.c proof/ct_wipe_stub.c
+launch fast full x509_client_mldsa 2594 ""
 # The two readers of a leaf whose key a pin may name (x509_client.h,
 # docs/decisions.md 257), each over contract stubs of the calls it makes,
 # with buf.c real (INV-5). x509_client_read_leaf: any list of up to 20

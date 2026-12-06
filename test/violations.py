@@ -331,6 +331,7 @@ def run_steps(name, root, env, say):
 # test-invariants-proof-backed job, where each is a CBMC proof of
 # minutes, twice, and lint_fast_targets refuses one typed in here.
 FAST_TARGETS = {"unit", "unit_ca", "x509strict", "x509strict_ecdsa", "x509_client_test",
+                "x509_client_test_mldsa",
                 "rsa_test", "drbg_test", "handshake_strict_test", "handshake_strict_webpki",
                 "webpki_name_test", "webpki_session_test", "webpki_chain_test",
                 "webpki_resume_test", "webpki_resume_tcp_nonblocking",

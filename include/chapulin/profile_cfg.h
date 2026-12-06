@@ -55,14 +55,20 @@
 #ifdef CH_PIN_ECDSA
 #error "one pinned algorithm per build: drop CH_PIN_ECDSA or CH_PIN_MLDSA"
 #endif
-// The largest certificate the build admits: an ML-DSA-87 leaf holds a 2592-byte key and a
-// 4627-byte signature. OpenSSL 3.5 issues one of 7512 bytes under docs/ca.md's profile, and
-// the cap leaves about 300 bytes for longer names, as the RSA and P-256 caps do. cfg.h reads
-// CH_X509_MAX after this header, and spec/lean/Spec/X509.lean's certMax .mldsa is this number.
-#define CH_X509_DEFAULT_MAX_MLDSA 7808
+// The largest certificate the build admits. cfg.h reads CH_X509_MAX after this header.
 #ifndef CH_X509_MAX
 #define CH_X509_MAX CH_X509_DEFAULT_MAX_MLDSA
 #endif
+#endif
+
+// The largest ML-DSA-87 certificate the profile admits: a leaf holds a 2592-byte key and a
+// 4627-byte signature. OpenSSL 3.5 issues one of 7512 bytes under docs/ca.md's profile, and
+// the cap leaves about 300 bytes for longer names, as the RSA and P-256 caps do. A raw-mldsa
+// or ca-mldsa client caps its server's certificates at it, and a server of the profile its
+// client's (x509_client.h, docs/decisions.md 257). spec/lean/Spec/X509.lean's certMax .mldsa
+// is this number.
+#ifdef CH_PROFILE_CNSA2
+#define CH_X509_DEFAULT_MAX_MLDSA 7808
 #endif
 
 // The pin length the build's one algorithm fixes: 64 raw P-256 bytes under CH_PIN_ECDSA, and

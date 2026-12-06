@@ -1,0 +1,14 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: proof/prove-one.sh x509_client_mldsa
+reason: x509_verify_client_leaf fills the second pin slot of the ML-DSA-87
+  copy in a server of PROFILE=cnsa2, so the verifier's text runs its
+  second-slot arm for a client's chain. A clients' CA has one key
+  (docs/decisions.md 257), and the harness's stub of the copy asserts
+  that the slot is empty.
+
+--- old
+    return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+--- new
+    return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, ca_key, ca_key_len, out,
+                                   alert);

@@ -16,16 +16,22 @@
 
 // This text compiles under one algorithm and for one kind of leaf. The
 // file under its own name takes the algorithm of the object's TRUST value
-// and reads the chain a server sends. x509_client_ecdsa.c and
-// x509_client_rsa.c compile the text once more each, for the chain a
-// client sends to a server (x509_client.h, docs/decisions.md 257). Such a
-// copy defines X509_COPY_ECDSA or X509_COPY_RSA and X509_COPY_CERT_MAX,
-// and gives the entry, the leaf's type and the key reader its own names,
-// before it includes this file.
+// and reads the chain a server sends. x509_client_ecdsa.c,
+// x509_client_rsa.c and x509_client_mldsa.c compile the text once more
+// each, for the chain a client sends to a server (x509_client.h,
+// docs/decisions.md 257). Such a copy defines X509_COPY_ECDSA,
+// X509_COPY_RSA or X509_COPY_MLDSA and X509_COPY_CERT_MAX, and gives the
+// entry, the leaf's type and the key reader its own names, before it
+// includes this file.
+#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA) || defined(X509_COPY_MLDSA)
+#define X509_COPY_CLIENT 1
+#endif
 #ifdef X509_COPY_ECDSA
 #define X509_ALGORITHM_ECDSA 1
 #elif defined(X509_COPY_RSA)
 #define X509_ALGORITHM_RSA 1
+#elif defined(X509_COPY_MLDSA)
+#define X509_ALGORITHM_MLDSA 1
 #elif defined(CH_PIN_ECDSA)
 #define X509_ALGORITHM_ECDSA 1
 #elif defined(CH_PIN_MLDSA)
@@ -83,7 +89,7 @@ static const uint8_t pinned_sigalg[] = {
 static const uint8_t oid_key_usage[] = {0x55, 0x1d, 0x0f};
 static const uint8_t oid_ext_key_usage[] = {0x55, 0x1d, 0x25};
 static const uint8_t oid_basic_constraints[] = {0x55, 0x1d, 0x13};
-#if defined(X509_COPY_ECDSA) || defined(X509_COPY_RSA)
+#ifdef X509_COPY_CLIENT
 // ExtKeyUsageSyntax holding exactly id-kp-clientAuth (RFC 5280
 // §4.2.1.12): a copy reads the chain a client sends, and only a client
 // certificate authenticates a client, whatever else the CA signs.

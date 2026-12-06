@@ -19,6 +19,14 @@
 //   third entry, and an intermediate with the leaf's extensions;
 // - random byte flips anywhere in a flat list and in a chain.
 //
+// The same rows run once more through x509_verify_client_leaf, the copy
+// that a server of the profile holds for the chain a client sends
+// (x509_client.h, docs/decisions.md 257), against the spec's
+// `parse .client .mldsa`: a leaf whose one purpose is clientAuth, which the
+// server's walk refuses, and a server's leaf, which the copy refuses. The
+// build defines CH_X509_CLIENT_TEST, which gives the copy to an object of
+// the profile with no server role.
+//
 // The domain is the one both sides agree on: lists of the build's one
 // algorithm with certificates up to CH_X509_MAX, 7808 bytes, the spec's
 // `certMax .mldsa`. A last row holds hsa_signed_content, the bytes
@@ -37,10 +45,11 @@
 #include "mldsa_cert.h"
 #include "test_random.h" // ch_rand_bytes, which the linked handshake sources import
 #include "x509.h"
+#include "x509_client.h"
 
-#if !defined(CH_PIN_MLDSA) || !defined(CH_TRUST_CA)
+#if !defined(CH_PIN_MLDSA) || !defined(CH_TRUST_CA) || !defined(X509_CLIENT_MLDSA)
 #error                                                                                             \
-    "test/diff_x509_mldsa_test.c checks the ML-DSA-87 CA walk: build it with -DCH_PIN_MLDSA -DCH_TRUST_CA"
+    "test/diff_x509_mldsa_test.c checks the ML-DSA-87 CA walks: build it with -DCH_PIN_MLDSA -DCH_TRUST_CA -DCH_X509_CLIENT_TEST"
 #endif
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
@@ -70,29 +79,55 @@ static void list_put(const uint8_t *cert, size_t n) {
     list_len += w.len;
 }
 
-// One row: x509_verify_leaf's verdict on the list under ca_key, spelled
-// as the spec spells its own, and the spec's verdict on the same bytes.
+// Spells a walk's verdict as the spec spells its own: the leaf key and the
+// epoch, or the refusal.
+static void spell_verdict(int rc, const uint8_t *key, size_t key_len, int epoch_ok,
+                          uint32_t epoch) {
+    if (rc != CH_OK) {
+        (void)snprintf(c_verdict, sizeof c_verdict, "ERR x509 reject");
+        return;
+    }
+    size_t at = (size_t)snprintf(c_verdict, sizeof c_verdict, "ok ");
+    at += hex_encode(c_verdict + at, key, key_len);
+    if (epoch_ok) {
+        (void)snprintf(c_verdict + at, sizeof c_verdict - at, " %u", (unsigned)epoch);
+    } else {
+        (void)snprintf(c_verdict + at, sizeof c_verdict - at, " -");
+    }
+}
+
+// Sends the command over the CA key and the list, and holds the spec's
+// reply to c_verdict.
+static void ask_spec(const char *command, const uint8_t ca_key[MLDSA87_PK_LEN]) {
+    size_t at = (size_t)snprintf(request, sizeof request, "%s mldsa ", command);
+    at += hex_encode(request + at, ca_key, MLDSA87_PK_LEN);
+    request[at++] = ' ';
+    (void)hex_encode(request + at, list, list_len);
+    expect(request, c_verdict);
+}
+
+// One row: x509_verify_leaf's verdict on the list under ca_key, and the
+// spec's verdict on the same bytes.
 static void row(const uint8_t ca_key[MLDSA87_PK_LEN]) {
     x509_leaf_info info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0, sizeof info);
     int rc = x509_verify_leaf(list, list_len, ca_key, MLDSA87_PK_LEN, NULL, 0, &info, &alert);
-    if (rc == CH_OK) {
-        size_t at = (size_t)snprintf(c_verdict, sizeof c_verdict, "ok ");
-        at += hex_encode(c_verdict + at, info.key, info.key_len);
-        if (info.epoch_ok) {
-            (void)snprintf(c_verdict + at, sizeof c_verdict - at, " %u", (unsigned)info.epoch);
-        } else {
-            (void)snprintf(c_verdict + at, sizeof c_verdict - at, " -");
-        }
-    } else {
-        (void)snprintf(c_verdict, sizeof c_verdict, "ERR x509 reject");
-    }
-    size_t at = (size_t)snprintf(request, sizeof request, "x509parse mldsa ");
-    at += hex_encode(request + at, ca_key, MLDSA87_PK_LEN);
-    request[at++] = ' ';
-    (void)hex_encode(request + at, list, list_len);
-    expect(request, c_verdict);
+    spell_verdict(rc, info.key, info.key_len, info.epoch_ok, info.epoch);
+    ask_spec("x509parse", ca_key);
+}
+
+// One row of the chain a client sends: x509_verify_client_leaf's verdict
+// on the list under ca_key, and the spec's `parse .client` on the same
+// bytes.
+static void client_row(const uint8_t ca_key[MLDSA87_PK_LEN]) {
+    x509_client_leaf_info info;
+    uint8_t alert = ALERT_BAD_CERTIFICATE;
+    memset(&info, 0, sizeof info);
+    int rc = x509_verify_client_leaf(X509_CLIENT_MLDSA87, ca_key, MLDSA87_PK_LEN, list, list_len,
+                                     &info, &alert);
+    spell_verdict(rc, info.key, info.key_len, info.epoch_ok, info.epoch);
+    ask_spec("x509parse_client", ca_key);
 }
 
 // The server's leaf under issuer, named for it, in shape.
@@ -114,10 +149,12 @@ static void flat_row(const mldsa_cert_shape *shape) {
 }
 
 // The leaf under the intermediate, then the intermediate under the root
-// with int_shape, and the third entry when with_third is set.
-static void chain_list(const mldsa_cert_shape *int_shape, int with_third) {
+// with int_shape, and the third entry when with_third is set. The leaf's
+// one purpose is clientAuth when client_auth is set.
+static void chain_list(const mldsa_cert_shape *int_shape, int with_third, int client_auth) {
     static uint8_t cert[CH_X509_MAX + 64];
     mldsa_cert_shape leaf_shape = {0};
+    leaf_shape.client_auth = client_auth;
     leaf_shape.name_pad = rng_below(40);
     list_len = 0;
     list_put(cert, leaf_cert(cert, &inter, "fleet-intermediate", &leaf_shape));
@@ -133,6 +170,24 @@ static void chain_list(const mldsa_cert_shape *int_shape, int with_third) {
     }
 }
 
+// A list of one leaf of size bytes under the root, whose one purpose is
+// clientAuth when client_auth is set.
+static void sized_list(size_t size, int client_auth) {
+    static uint8_t cert[CH_X509_MAX + 64];
+    mldsa_cert_shape shape = {0};
+    shape.client_auth = client_auth;
+    size_t n = 0;
+    for (int step = 0; step < 8 && n != size; step++) {
+        n = leaf_cert(cert, &root, "fleet-root", &shape);
+        shape.name_pad = (size_t)((long)shape.name_pad + (long)size - (long)n);
+    }
+    if (n != size) {
+        die("no name length reached the certificate size");
+    }
+    list_len = 0;
+    list_put(cert, n);
+}
+
 static void diff_accept_and_pins(void) {
     mldsa_cert_shape shape = {0};
     shape.name_pad = rng_below(40);
@@ -140,14 +195,14 @@ static void diff_accept_and_pins(void) {
     row(stranger.pk);
     mldsa_cert_shape int_shape = {0};
     int_shape.is_ca = 1;
-    chain_list(&int_shape, 0);
+    chain_list(&int_shape, 0, 0);
     row(root.pk);
     row(stranger.pk);
-    chain_list(&int_shape, 1);
+    chain_list(&int_shape, 1, 0);
     row(root.pk);
     // The intermediate under the leaf's extension arm.
     int_shape.is_ca = 0;
-    chain_list(&int_shape, 0);
+    chain_list(&int_shape, 0, 0);
     row(root.pk);
 }
 
@@ -179,18 +234,7 @@ static void diff_shapes(void) {
     }
     // A certificate at CH_X509_MAX, then one byte over it.
     for (size_t size = CH_X509_MAX; size <= CH_X509_MAX + 1; size++) {
-        static uint8_t cert[CH_X509_MAX + 64];
-        mldsa_cert_shape shape = {0};
-        size_t n = 0;
-        for (int step = 0; step < 8 && n != size; step++) {
-            n = leaf_cert(cert, &root, "fleet-root", &shape);
-            shape.name_pad = (size_t)((long)shape.name_pad + (long)size - (long)n);
-        }
-        if (n != size) {
-            die("no name length reached the certificate size");
-        }
-        list_len = 0;
-        list_put(cert, n);
+        sized_list(size, 0);
         row(root.pk);
     }
 }
@@ -202,7 +246,7 @@ static void diff_flips(void) {
     for (int chain = 0; chain < 2; chain++) {
         for (int i = 0; i < 4; i++) {
             if (chain) {
-                chain_list(&int_shape, 0);
+                chain_list(&int_shape, 0, 0);
             } else {
                 mldsa_cert_shape shape = {0};
                 static uint8_t cert[CH_X509_MAX + 64];
@@ -212,6 +256,35 @@ static void diff_flips(void) {
             list[rng_below(list_len)] ^= (uint8_t)(1U << rng_below(8));
             row(root.pk);
         }
+    }
+}
+
+// The chain a client sends, through the copy and the spec's
+// `parse .client`: a client's leaf alone and under the intermediate, each
+// under the root and a stranger, and each through the server's walk too;
+// a server's leaf, which the copy refuses; the copy's cap and one byte
+// over it; and random flips of a client's list.
+static void diff_client(void) {
+    sized_list(CH_X509_MAX - rng_below(40), 1);
+    client_row(root.pk);
+    client_row(stranger.pk);
+    row(root.pk);
+    sized_list(CH_X509_MAX - rng_below(40), 0);
+    client_row(root.pk);
+    mldsa_cert_shape int_shape = {0};
+    int_shape.is_ca = 1;
+    chain_list(&int_shape, 0, 1);
+    client_row(root.pk);
+    client_row(stranger.pk);
+    row(root.pk);
+    for (size_t size = CH_X509_DEFAULT_MAX_MLDSA; size <= CH_X509_DEFAULT_MAX_MLDSA + 1; size++) {
+        sized_list(size, 1);
+        client_row(root.pk);
+    }
+    for (int i = 0; i < 4; i++) {
+        chain_list(&int_shape, 0, 1);
+        list[rng_below(list_len)] ^= (uint8_t)(1U << rng_below(8));
+        client_row(root.pk);
     }
 }
 
@@ -248,6 +321,7 @@ int main(int argc, char **argv) {
     diff_accept_and_pins();
     diff_shapes();
     diff_flips();
+    diff_client();
     diff_signed_content();
     if (fclose(to_spec) != 0 || fclose(from_spec) != 0) {
         die("closing spec pipes failed");
