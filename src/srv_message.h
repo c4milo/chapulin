@@ -426,25 +426,28 @@ size_t srv_build_new_session_ticket(uint8_t *out, size_t cap, uint32_t lifetime,
 // short or request_update is neither value.
 size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update);
 
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
 // The CertificateRequest a server sends to ask its client for a
-// certificate (RFC 9846 §4.4.2, docs/decisions.md 257), which is
-// SRV_CERTIFICATE_REQUEST_LEN bytes: a 4-byte handshake header, the empty
-// certificate_request_context behind its length byte (1), the extensions
-// length (2), and signature_algorithms, which §4.4.2 requires: its type
-// and length (4), its list length (2) and five code points (10).
+// certificate (RFC 9846 §4.4.2, docs/decisions.md 257): a 4-byte
+// handshake header, the empty certificate_request_context behind its
+// length byte (1), the extensions length (2), and signature_algorithms,
+// which §4.4.2 requires: its type and length (4), its list length (2) and
+// 2 bytes for each of scheme_count code points, in the caller's order.
 //
 // The context is empty because the request is part of the handshake. The
-// schemes are the ones a TRUST=webpki client offers a server, in its
-// order: the three that may sign a CertificateVerify, then the two PKCS#1
-// v1.5 schemes, which §4.2.3 admits for certificate signatures alone. The
-// request carries no certificate_authorities: a client with one
-// certificate needs none, and the list would hold each anchor's name.
+// caller names the schemes its check of the client's certificate takes
+// (srv_client_auth.c). The request carries no certificate_authorities: a
+// client with one certificate needs none.
 //
-// Requires cap bytes at out. Returns SRV_CERTIFICATE_REQUEST_LEN, or 0
-// when cap is short.
-#define SRV_CERTIFICATE_REQUEST_LEN (4 + 1 + 2 + 4 + 2 + 10)
-size_t srv_build_certificate_request(uint8_t *out, size_t cap);
+// Requires cap bytes at out and scheme_count code points at schemes, 1
+// to SRV_CERTIFICATE_REQUEST_SCHEMES_MAX. Returns the message's length,
+// SRV_CERTIFICATE_REQUEST_LEN(scheme_count), or 0 when cap is short or
+// the count is outside that range.
+#define SRV_CERTIFICATE_REQUEST_SCHEMES_MAX 5
+#define SRV_CERTIFICATE_REQUEST_LEN(scheme_count) (4 + 1 + 2 + 4 + 2 + 2 * (scheme_count))
+#define SRV_CERTIFICATE_REQUEST_MAX SRV_CERTIFICATE_REQUEST_LEN(SRV_CERTIFICATE_REQUEST_SCHEMES_MAX)
+size_t srv_build_certificate_request(uint8_t *out, size_t cap, const uint16_t *schemes,
+                                     size_t scheme_count);
 #endif
 
 #endif // CH_ROLE_SERVER

@@ -627,6 +627,40 @@ Spec.X509.mintChain   : (ca int : CaKey) → (serial issuer validity subject
                         -- <subject> <leafkey> <leafexts> <intexts>` and
                         -- `x509mintchain p256 <ca_d> <ca_k> <int_d> <int_k>
                         -- <serial> ...same fields` → `<list>` / `FAIL`.
+Spec.X509Client.readLeaf : ByteArray → Except Refusal Leaf
+                        -- x509_client_read_leaf: the CertificateEntry list of a
+                        -- client's Certificate (RFC 9846 §4.5.1) framed whole,
+                        -- one entry or more with no cap on their count, each a
+                        -- certificate of 1 byte or more with no extensions,
+                        -- and the first entry read as far as its key by
+                        -- Spec.PemFiles.readSubjectKey. Gives the leaf's
+                        -- SubjectPublicKeyInfo, its SHA-256 and the count of
+                        -- entries, and verifies nothing. Line op:
+                        -- `x509client_leaf <list>` → `ok <spki> <sha256>
+                        -- <entries>` / `ERR x509client_leaf bad_certificate` /
+                        -- `ERR x509client_leaf unsupported_extension`.
+Spec.X509Client.readKey : ByteArray → Option (Alg × ByteArray)
+                        -- x509_client_read_key: a SubjectPublicKeyInfo that
+                        -- Spec.X509.readSpki reads whole as a P-256 key, or
+                        -- else as an RSA key of the profile. Line op:
+                        -- `x509client_key <spki>` → `ok <p256|rsa> <key>` /
+                        -- `ERR x509client_key reject`.
+Spec.X509Client.verify : Trust → (list : ByteArray) → Verdict
+                        -- srv_client_device_verify_chain, the device arm of a
+                        -- server's client authentication (docs/decisions.md
+                        -- 257). readLeaf's refusal comes first. Then the first
+                        -- pin that is the SHA-256 of the leaf's
+                        -- SubjectPublicKeyInfo passes the leaf, whose key
+                        -- readKey reads, whatever follows the leaf. With no
+                        -- such pin the list passes under the CA key by
+                        -- Spec.X509.parse .client, and with no CA key it is
+                        -- refused. Line op: `x509client_verify <pins>
+                        -- <alg|-> <cakey|-> <list>` → `pin <index> <alg> <key>
+                        -- <sha256>` / `ca <alg> <key> <entries> <sha256>` /
+                        -- `refused <name>`. A refusal is an answer and no
+                        -- ERR: bin/diff_x509_client takes its name from the
+                        -- spec and holds the C's code and alert to it, since
+                        -- parse gives no alert for `chain`.
 Spec.WebpkiSpki.readSpki? : ByteArray → Option (KeyAlg × ByteArray)
                         -- TRUST=webpki SubjectPublicKeyInfo (RFC 5280 §4.1.2.7): the
                         -- AlgorithmIdentifier decoded and judged — rsaEncryption with
@@ -1665,6 +1699,20 @@ Spec.WebpkiPin.verifyLeafPin_ok
                              -- readLeafEntries? frames it, and one of the pins is the
                              -- SHA-256 of the SubjectPublicKeyInfo certificateKey? reads
                              -- out of its first entry, whose key is the one returned
+Spec.X509Client.readLeaf_sha256
+                             the hash the reader gives is the SHA-256 of the
+                             -- SubjectPublicKeyInfo it gives
+Spec.X509Client.verify_pin   a list that a pin passes frames whole, its leaf reads
+                             -- as far as its SubjectPublicKeyInfo, the pin at the
+                             -- reported index is the first that is the SHA-256 of
+                             -- those bytes, and the returned key is the one readKey
+                             -- reads from them
+Spec.X509Client.verify_caKey a list that the CA key passes is one that
+                             -- Spec.X509.parse accepts with the client's purpose
+                             -- under the CA key the server names, with the leaf's
+                             -- key, of at most chainEntriesMax entries, and no pin
+                             -- is the SHA-256 of its leaf's key. So
+                             -- Spec.X509.parse_key_signed holds of it
 Spec.Record.nonce_inj        distinct sequence numbers below 2^64 give distinct record
                              -- nonces (RFC 9846 §5.3): within one traffic key the
                              -- nonce never repeats
@@ -1826,6 +1874,7 @@ means the module's selftest plus the differential oracle carry it;
 | Webpki | 3 | soundness of the walk: an accepted chain has a verified signature path to an anchor, stated as an inductive `HasPath` and proved for every walk that reaches one, of the length and ending at the anchor index the verdict reports, and that index names the first anchor that verifies; the leaf the accepted key comes from parsed under the leaf arm, was valid at the clock and matched `cfg.hostname` through a dNSName of its own subjectAltName. The entry framing and which refusal each failure names stay executable oracle only: the 53 corpus chains, the 5 captures and their clock, hostname, anchor, entry and byte mutations in the differential |
 | WebpkiPin | 2 | soundness of the raw public key rule: an accepted list is one CertificateEntry of 1 to `spkiMax` bytes and nothing after it, whose bytes `readSpki?` reads whole as the returned key and whose SHA-256 is one of the pins; and soundness of the leaf rule under pins alone: an accepted chain frames as `readLeafEntries?` frames it and a pin names the key its first entry carries. Which refusal each failure names, what the key reader admits, and path pinning, stay executable oracle only: the corpus and capture chains under a pin on the leaf, the second entry and nothing, reframed and with single bytes changed, the r2 leaf rebuilt on both sides of `leafPinCertificateMax`, the corpus keys framed as raw entries with their reframings, byte changes and random lists, and the chain rows under a pin on each entry, each anchor and nothing, in the differential |
 | X25519 | 2 | RFC 7748 §5 clamping: every decoded scalar is a multiple of the cofactor 8, and has bit 254 set with bit 255 clear. The first keeps `k * P` in the prime-order subgroup, the second fixes the ladder's iteration count. The ladder arithmetic itself stays vector-checked |
+| X509Client | 3 | soundness of the device arm's verdict on a client's list: a list a pin passes frames whole and the pin is the SHA-256 of the SubjectPublicKeyInfo its leaf carries, whose key is the one returned; a list the CA key passes is one `Spec.X509.parse` accepts with the client's purpose under that key, so `parse_key_signed` holds of it, and no pin names its leaf. The framing of the entries and the two key readers are vector-checked |
 | X509Der | 19 | DER canonicality: a length, a TLV, and an INTEGER are accepted only in the one encoding X.690 §10.1 and §8.3.2 admit, so the reader is DER-strict rather than BER-lenient; plus the encode/decode round trips and the §8.19.2 subidentifier rule |
 | X509 | 6 | parse soundness: an accepted list reports a key only after a signature over the complete DER of the TBSCertificate that carried it verified under the pinned key, or under an intermediate the pinned key itself signed; the entry is a byte range of the list and no third entry can follow. Under ML-DSA-87 the verified message is that DER itself, not its hash, checked by Spec.MlDsa.verify under the empty context, and the reported key is exactly 2592 bytes. Acceptance policy beyond that is executable oracle only: mint/parse round trips for the single leaf and the chained pair (self-checked signatures; OpenSSL material is exercised by the C strictness suite) and the differential |
 | Epoch | 8 | the ordering and bound rule over the epoch value: commit monotonicity, the per-certificate bound, the run-level `stored + bound * accepted` ceiling, replay idempotence, and range preservation. Model only — no differential covers this module (below) |

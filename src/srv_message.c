@@ -347,8 +347,12 @@ size_t srv_build_key_update(uint8_t *out, size_t cap, uint8_t request_update) {
     return w.err ? 0 : w.len;
 }
 
-#ifdef CH_TRUST_WEBPKI
-size_t srv_build_certificate_request(uint8_t *out, size_t cap) {
+#ifndef CH_PROFILE_CNSA2
+size_t srv_build_certificate_request(uint8_t *out, size_t cap, const uint16_t *schemes,
+                                     size_t scheme_count) {
+    if (scheme_count == 0 || scheme_count > SRV_CERTIFICATE_REQUEST_SCHEMES_MAX) {
+        return 0;
+    }
     wbuf w;
     wb_init(&w, out, cap);
 
@@ -362,11 +366,9 @@ size_t srv_build_certificate_request(uint8_t *out, size_t cap) {
     wb_u16(&w, EXT_SIGNATURE_ALGORITHMS);
     size_t ext = wb_mark(&w, 2);
     size_t list = wb_mark(&w, 2);
-    wb_u16(&w, SIGALG_RSA_PSS_RSAE_SHA256);
-    wb_u16(&w, SIGALG_ECDSA_P256_SHA256);
-    wb_u16(&w, SIGALG_ECDSA_P384_SHA384);
-    wb_u16(&w, SIGALG_RSA_PKCS1_SHA256);
-    wb_u16(&w, SIGALG_RSA_PKCS1_SHA384);
+    for (size_t i = 0; i < scheme_count; i++) {
+        wb_u16(&w, schemes[i]);
+    }
     wb_patch16(&w, list);
     wb_patch16(&w, ext);
     wb_patch16(&w, exts);

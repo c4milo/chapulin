@@ -1,0 +1,10 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: The device arm takes a listed scheme that the leaf's key cannot produce
+  (RFC 9846 §4.5.2), where it owes illegal_parameter.
+
+--- old
+    if (named != leaf_scheme(leaf->algorithm)) {
+--- new
+    if (named != leaf_scheme(leaf->algorithm) && named == 0) {

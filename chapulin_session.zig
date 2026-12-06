@@ -70,14 +70,14 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
             return der[0..der_len];
         }
 
-        /// ch_client_auth: the anchor and the key of the client a connected server session
-        /// authenticated with a certificate. null where C answers CH_EINVAL: a session not
+        /// ch_client_auth: what the certificate matched and the key of the client a connected
+        /// server session authenticated with one. null where C answers CH_EINVAL: a session not
         /// connected, or a client that presented no certificate because the server asked for
         /// none, the client had none, or a ticket resumed the session (session_report.h).
         pub fn client_auth(self: *const Self) ?chapulin.ClientAuthInfo {
             var info: c.ch_client_auth_info = undefined;
             chapulin.from_code(error{Invalid}, c.ch_client_auth(tls_of(self), &info)) catch return null;
-            return .{ .anchor_index = info.anchor_index, .spki_sha256 = info.spki_sha256 };
+            return .{ .matched = @enumFromInt(info.matched), .anchor_index = info.anchor_index, .pin_index = info.pin_index, .spki_sha256 = info.spki_sha256 };
         }
 
         /// srv.choose_alpn, installed only when the options carry a chooser. It calls the

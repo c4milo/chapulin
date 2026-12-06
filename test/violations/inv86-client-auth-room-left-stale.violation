@@ -6,9 +6,11 @@ reason: A client that sent no certificate leaves the room as it was. The room
   ch_peer_certificate reports for this one.
 
 --- old
+#ifdef CH_TRUST_WEBPKI
     if (cfg->peer_chain != NULL) {
         peer_chain_keep_none(cfg->peer_chain, cfg->peer_chain_cap);
     }
+#endif
     return CH_OK;
 --- new
     return CH_OK;

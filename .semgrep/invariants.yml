@@ -503,9 +503,11 @@ rules:
       exactly one ECDSA-Sig-Value. x509_ca.c reads the same DER for
       provisioning and returns no verdict. x509_pem.c reads the subject
       and the key of a provisioned certificate, and a P-256 private key.
-      It returns no verdict either. Its one caller is pem_files.c, and no
+      It returns no verdict either. pem_files.c calls it, and no
       library source calls the calls of pem_files.c (docs/decisions.md
-      131). x509_end_point.c reads a certificate's signatureAlgorithm for
+      131). x509_client.c calls its certificate reader too, for the leaf
+      a client sent to a server that names pins (docs/decisions.md 257).
+      x509_end_point.c reads a certificate's signatureAlgorithm for
       the tls-server-end-point value of a SCRAM=on object, and returns a
       hash and no verdict (docs/decisions.md 222). x509_fields.c reads a
       certificate's fields for the caller of an X509_FIELDS=on object,
@@ -523,7 +525,9 @@ rules:
       (docs/decisions.md 264). x509_client_ecdsa.c and x509_client_rsa.c
       compile x509.c's text once more each, for the chain a client sends
       to a server, and x509_client.c calls the copy of the CA key's
-      algorithm (docs/decisions.md 257). x509_public_key_check.c holds a
+      algorithm (docs/decisions.md 257). x509_client.c also frames a
+      client's list and reads its leaf as far as its key, and returns
+      bytes and no verdict. x509_public_key_check.c holds a
       certificate's key to its algorithm for the same caller, and
       returns a yes or a no to it (docs/decisions.md 266). It also
       returns the two INTEGERs of an RSA key that it takes, and no
@@ -562,9 +566,10 @@ rules:
           regex: ^(.*_)?(x509_|asn1_|der_).*
       # The one public entry point is not a second parser; its own
       # call-site rule is inv-20-cert-entry-point. The entry for a
-      # client's chain and the two copies it picks from have their own
-      # rules too, inv-20-client-chain-entry and
-      # inv-20-client-chain-copies.
+      # client's chain, the two copies it picks from and the two readers
+      # of a client's leaf have their own rules too,
+      # inv-20-client-chain-entry, inv-20-client-chain-copies and
+      # inv-20-client-leaf-readers.
       - metavariable-pattern:
           metavariable: $F
           patterns:
@@ -572,6 +577,8 @@ rules:
             - pattern-not: x509_verify_client_leaf
             - pattern-not: x509_client_chain_ecdsa
             - pattern-not: x509_client_chain_rsa
+            - pattern-not: x509_client_read_leaf
+            - pattern-not: x509_client_read_key
 
   - id: inv-26-aes-public-keys-only
     languages: [c]
@@ -738,14 +745,35 @@ rules:
     severity: ERROR
     message: >-
       INV-20: x509_verify_client_leaf verifies the chain a client sent
-      under the key of the clients' CA (docs/decisions.md 257). No
-      library source calls it yet. Its one call site joins this rule's
-      exclude list with its audit, where every failure feeds the alert
-      and wipe discipline. x509_client.c is excluded because it defines
-      the entry, not because it may call it.
+      under the key of the clients' CA (docs/decisions.md 257). It has
+      one audited call site, in srv_client_auth_device.c, where every
+      failure feeds the alert and wipe discipline of the server's
+      handler and CertificateVerify follows under the key it returns. A
+      new call site needs its own audit. x509_client.c is excluded
+      because it defines the entry, not because it may call it.
     paths:
-      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c]
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c,
+                srv_client_auth_device.c]
     pattern: x509_verify_client_leaf(...)
+
+  - id: inv-20-client-leaf-readers
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-20: x509_client_read_leaf frames the list a client sent and
+      reads its leaf as far as its key, and x509_client_read_key reads
+      that key (docs/decisions.md 257). Neither verifies anything. Their
+      one audited call site is srv_client_auth_device.c, which compares
+      the hash of the leaf's key with the server's pins and takes the
+      key only when a pin names it. A second caller could take a key
+      that no pin and no CA key vouches for. x509_client.c is excluded
+      because it defines both, not because it may call them.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl, x509_client.c,
+                srv_client_auth_device.c]
+    pattern-either:
+      - pattern: x509_client_read_leaf(...)
+      - pattern: x509_client_read_key(...)
 
   - id: inv-20-client-chain-copies
     languages: [c]
@@ -813,8 +841,11 @@ rules:
       are provisioning calls. A program calls them
       while it reads its operator's files, and no library source calls
       them. A call from
-      inside the library would put x509_pem.c's readers on a path peer
-      input can reach, which is the fact INV-5's containment rests on.
+      inside the library would put x509_pem.c's key readers and
+      pem_blocks.c on a path peer input can reach, which is the fact
+      INV-5's containment rests on. One reader of x509_pem.c takes peer
+      input by design: x509_client.c calls x509_pem_read_subject_key on
+      the leaf a client sent (docs/decisions.md 257).
       pem_files.c is excluded because it defines the calls, not because
       it may call them.
     paths:

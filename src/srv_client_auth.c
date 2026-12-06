@@ -1,8 +1,9 @@
 // A server's authentication of its client with a certificate
-// (docs/decisions.md 257). srv_client_auth.h states the contract. The
-// chain's verdict is webpki.c's, the signature's is handshake_auth.c's
-// verifiers', and this file holds the order: the request, the client's
-// Certificate, its CertificateVerify.
+// (docs/decisions.md 257). srv_client_auth.h states the contract. This
+// file holds the order: the request, the client's Certificate, its
+// CertificateVerify. It holds the host arm too, whose verdict on a chain
+// is webpki.c's and on a signature handshake_auth.c's verifiers'. The
+// device arm is srv_client_auth_device.c's.
 #include "srv_client_auth.h"
 
 #ifdef CH_SRV_CLIENT_AUTH
@@ -11,16 +12,19 @@
 
 #include "buf.h"
 #include "cpu.h"
-#include "handshake_auth.h"
 #include "handshake_message.h"
-#include "handshake_parser.h"
-#include "peer_chain.h"
 #include "session_convert.h"
 #include "session_report.h"
-#include "sha512.h"
+#include "srv_client_auth_device.h"
 #include "srv_message.h"
 #include "srv_out.h"
 #include "transcript.h"
+
+#ifdef CH_TRUST_WEBPKI
+#include "handshake_auth.h"
+#include "handshake_parser.h"
+#include "peer_chain.h"
+#include "sha512.h"
 #include "webpki.h"
 #include "webpki_crl.h"
 
@@ -65,27 +69,80 @@ static int client_crls_ok(const ch_srv_cfg *srv) {
            webpki_crls_ok(srv->client_crls, srv->client_crl_count);
 }
 
+// Whether srv sets no field of the host arm: no anchor and no CRL.
+static int host_arm_unset(const ch_srv_cfg *srv) {
+    return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
+           srv->client_crls == NULL && srv->client_crl_count == 0 &&
+           srv->client_crl_scope == CH_CRL_SCOPE_NONE;
+}
+
+// Whether srv's host arm holds what a server that asks needs: its
+// anchors, and its CRLs or none.
+static int host_arm_ok(const ch_srv_cfg *srv) {
+    return client_anchors_ok(srv) && client_crls_ok(srv);
+}
+
+// Whether cfg gives no room for the client's chain.
+static int client_room_unset(const ch_cfg *cfg) {
+    return cfg->peer_chain == NULL && cfg->peer_chain_cap == 0;
+}
+
+// Whether the session's server checks its client on the host arm.
+// srv_client_auth_config_ok admits anchors beside no field of the device
+// arm, so the anchors name the arm.
+static int on_host_arm(const ch_srv_cfg *srv) {
+    return srv->client_anchors != NULL;
+}
+#endif // CH_TRUST_WEBPKI
+
 int srv_client_auth_config_ok(const ch_cfg *cfg) {
     const ch_srv_cfg *srv = &cfg->srv;
     if (srv->client_auth == CH_CLIENT_AUTH_NONE) {
-        // A server that asks for no certificate judges none: an anchor, a
-        // CRL or a room beside it is a field the caller set by mistake.
-        return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
-               srv->client_crls == NULL && srv->client_crl_count == 0 &&
-               srv->client_crl_scope == CH_CRL_SCOPE_NONE && cfg->peer_chain == NULL &&
-               cfg->peer_chain_cap == 0;
+        // A server that asks for no certificate judges none: a field of
+        // either arm or a room beside it is one the caller set by mistake.
+#ifdef CH_TRUST_WEBPKI
+        if (!host_arm_unset(srv) || !client_room_unset(cfg)) {
+            return 0;
+        }
+#endif
+        return srv_client_device_unset(srv);
     }
     if (srv->client_auth != CH_CLIENT_AUTH_OPTIONAL &&
         srv->client_auth != CH_CLIENT_AUTH_REQUIRED) {
         return 0;
     }
-    return client_anchors_ok(srv) && client_crls_ok(srv) && client_room_ok(cfg);
+#ifdef CH_TRUST_WEBPKI
+    if (!client_room_ok(cfg)) {
+        return 0;
+    }
+    // A server that asks names one arm. With no field of the device arm
+    // it is the host arm's rule that decides.
+    if (srv_client_device_unset(srv)) {
+        return host_arm_ok(srv);
+    }
+    if (!host_arm_unset(srv)) {
+        return 0;
+    }
+#endif
+    // An object without TRUST=webpki holds the device arm alone. The
+    // arm's rule refuses a server that names neither a CA key nor a pin.
+    return srv_client_device_config_ok(cfg);
 }
 
 int srv_client_auth_clock_ok(const ch_cfg *cfg, uint64_t now_seconds) {
-    // The walk judges each certificate's dates at the session's instant,
-    // so a server with no clock, or one whose clock answers 0, cannot ask.
-    return cfg->srv.client_auth == CH_CLIENT_AUTH_NONE || now_seconds != 0;
+#ifdef CH_TRUST_WEBPKI
+    // The walk of the host arm judges each certificate's dates at the
+    // session's instant, so a server on that arm with no clock, or one
+    // whose clock answers 0, cannot ask. The device arm reads no clock.
+    return cfg->srv.client_auth == CH_CLIENT_AUTH_NONE || !on_host_arm(&cfg->srv) ||
+           now_seconds != 0;
+#else
+    // The device arm reads no clock, and an object without TRUST=webpki
+    // holds no other arm.
+    (void)cfg;
+    (void)now_seconds;
+    return 1;
+#endif
 }
 
 int srv_client_auth_asks(const handshake_state *h, const selection *sel) {
@@ -94,13 +151,42 @@ int srv_client_auth_asks(const handshake_state *h, const selection *sel) {
     return h->t->cfg.srv.client_auth != CH_CLIENT_AUTH_NONE && !sel->psk_selected;
 }
 
+#ifdef CH_TRUST_WEBPKI
+// The schemes of the host arm's request, the ones a TRUST=webpki client
+// offers a server, in its order: the three that may sign a
+// CertificateVerify, then the two PKCS#1 v1.5 schemes, which RFC 9846
+// §4.2.3 admits for certificate signatures alone.
+static const uint16_t host_schemes[SRV_CERTIFICATE_REQUEST_SCHEMES_MAX] = {
+    SIGALG_RSA_PSS_RSAE_SHA256, SIGALG_ECDSA_P256_SHA256, SIGALG_ECDSA_P384_SHA384,
+    SIGALG_RSA_PKCS1_SHA256,    SIGALG_RSA_PKCS1_SHA384,
+};
+#endif
+
+_Static_assert(SRV_CLIENT_DEVICE_SCHEMES_MAX <= SRV_CERTIFICATE_REQUEST_SCHEMES_MAX,
+               "the device arm's schemes fit the request");
+
+// The schemes of this server's CertificateRequest, by its arm. Returns
+// their count.
+static size_t request_schemes(const ch_srv_cfg *srv,
+                              uint16_t schemes[SRV_CERTIFICATE_REQUEST_SCHEMES_MAX]) {
+#ifdef CH_TRUST_WEBPKI
+    if (on_host_arm(srv)) {
+        memcpy(schemes, host_schemes, sizeof host_schemes);
+        return SRV_CERTIFICATE_REQUEST_SCHEMES_MAX;
+    }
+#endif
+    return srv_client_device_schemes(srv, schemes);
+}
+
 int srv_send_certificate_request(handshake_state *h, const selection *sel) {
     ch_tls_priv *t = h->t;
     if (!srv_client_auth_asks(h, sel)) {
         return CH_OK;
     }
-    uint8_t msg[SRV_CERTIFICATE_REQUEST_LEN];
-    size_t n = srv_build_certificate_request(msg, sizeof msg);
+    uint16_t schemes[SRV_CERTIFICATE_REQUEST_SCHEMES_MAX];
+    size_t scheme_count = request_schemes(&t->cfg.srv, schemes);
+    uint8_t msg[SRV_CERTIFICATE_REQUEST_MAX];
+    size_t n = srv_build_certificate_request(msg, sizeof msg, schemes, scheme_count);
     if (n == 0) {
         h->alert = ALERT_INTERNAL_ERROR;
         return CH_ECAP;
@@ -132,10 +218,28 @@ static int read_certificate_body(const uint8_t *body, size_t n, const uint8_t **
     return CH_OK;
 }
 
-// The chain a client presented: the walk's verdict under the server's
-// anchors and clock, then the copy to the caller's room. On CH_OK h->leaf
-// holds the leaf's key and the session holds what it reports.
-static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t list_len) {
+#ifdef CH_TRUST_WEBPKI
+// The copy of the path a check accepted to the caller's room, where the
+// caller gave one. path_entries is the count of entries the check read.
+static int keep_client_chain(handshake_state *h, const uint8_t *list, size_t list_len,
+                             uint8_t path_entries) {
+    const ch_cfg *cfg = &h->t->cfg;
+    if (cfg->peer_chain == NULL) {
+        return CH_OK;
+    }
+    int rc = peer_chain_keep(list, list_len, path_entries, cfg->peer_chain, cfg->peer_chain_cap);
+    if (rc != CH_OK) {
+        // srv_client_auth_config_ok's rule for the room rules this out.
+        h->alert = ALERT_INTERNAL_ERROR;
+    }
+    return rc;
+}
+
+// The chain a client presented to a server on the host arm: the walk's
+// verdict under the server's anchors and clock, then the copy to the
+// caller's room. On CH_OK h->leaf holds the leaf's key and the session
+// holds what it reports.
+static int verify_host_chain(handshake_state *h, const uint8_t *list, size_t list_len) {
     ch_tls_priv *t = h->t;
     const ch_cfg *cfg = &t->cfg;
     const webpki_client_trust trust = {cfg->srv.client_anchors, cfg->srv.client_anchor_count,
@@ -153,16 +257,28 @@ static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t l
     if (rc != CH_OK) {
         return rc;
     }
-    t->client_anchor_index = h->leaf.anchor_index;
-    if (cfg->peer_chain == NULL) {
-        return CH_OK;
+    t->client_matched = CH_CLIENT_MATCHED_ANCHOR;
+    t->client_match_index = h->leaf.anchor_index;
+    return keep_client_chain(h, list, list_len, h->leaf.path_entries);
+}
+#endif // CH_TRUST_WEBPKI
+
+// The chain a client presented, by the server's arm. On CH_OK the
+// handshake state holds the leaf's key and the session holds what it
+// reports.
+static int verify_client_chain(handshake_state *h, const uint8_t *list, size_t list_len) {
+#ifdef CH_TRUST_WEBPKI
+    if (on_host_arm(&h->t->cfg.srv)) {
+        return verify_host_chain(h, list, list_len);
     }
-    rc =
-        peer_chain_keep(list, list_len, h->leaf.path_entries, cfg->peer_chain, cfg->peer_chain_cap);
-    if (rc != CH_OK) {
-        // srv_client_auth_config_ok's rule for the room rules this out.
-        h->alert = ALERT_INTERNAL_ERROR;
+#endif
+    uint8_t path_entries = 0;
+    int rc = srv_client_device_verify_chain(h, list, list_len, &path_entries);
+#ifdef CH_TRUST_WEBPKI
+    if (rc == CH_OK) {
+        rc = keep_client_chain(h, list, list_len, path_entries);
     }
+#endif
     return rc;
 }
 
@@ -176,9 +292,11 @@ static int no_client_certificate(handshake_state *h) {
         h->alert = ALERT_CERTIFICATE_REQUIRED;
         return CH_EAUTH;
     }
+#ifdef CH_TRUST_WEBPKI
     if (cfg->peer_chain != NULL) {
         peer_chain_keep_none(cfg->peer_chain, cfg->peer_chain_cap);
     }
+#endif
     return CH_OK;
 }
 
@@ -215,6 +333,44 @@ int srv_read_client_certificate(handshake_state *h, int *presented) {
     return CH_OK;
 }
 
+#ifdef CH_TRUST_WEBPKI
+// The body of a CertificateVerify from a client of the host arm, under
+// the key the walk kept in h->leaf. On CH_OK *scheme is the message's.
+static int verify_host_signature(handshake_state *h, const uint8_t *body, size_t body_len,
+                                 const uint8_t *hash, size_t hash_len, uint16_t *scheme) {
+    const uint8_t *sig = NULL;
+    size_t sig_len = 0;
+    h->alert = ALERT_DECODE_ERROR;
+    int rc = hsp_parse_certificate_verify(body, body_len, scheme, &sig, &sig_len, &h->alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+    if (*scheme != hsa_leaf_scheme(h->leaf.alg)) {
+        // The client named a scheme its own leaf key cannot produce.
+        h->alert = ALERT_ILLEGAL_PARAMETER;
+        return CH_EAUTH;
+    }
+    uint8_t signed_hash[SHA384_LEN];
+    hsa_hash_client_signed_content(*scheme, hash, hash_len, signed_hash);
+    if (!hsa_verify_leaf_signature(CH_CFG_CPU(h->t->cfg), &h->leaf, signed_hash, sig, sig_len)) {
+        h->alert = ALERT_DECRYPT_ERROR;
+        return CH_EAUTH;
+    }
+    return CH_OK;
+}
+#endif
+
+// The body of a client's CertificateVerify, by the server's arm.
+static int verify_client_signature(handshake_state *h, const uint8_t *body, size_t body_len,
+                                   const uint8_t *hash, size_t hash_len, uint16_t *scheme) {
+#ifdef CH_TRUST_WEBPKI
+    if (on_host_arm(&h->t->cfg.srv)) {
+        return verify_host_signature(h, body, body_len, hash, hash_len, scheme);
+    }
+#endif
+    return srv_client_device_verify_signature(h, body, body_len, hash, hash_len, scheme);
+}
+
 int srv_read_client_certificate_verify(handshake_state *h) {
     ch_tls_priv *t = h->t;
     size_t hash_len = t->hash_len;
@@ -237,29 +393,17 @@ int srv_read_client_certificate_verify(handshake_state *h) {
         return CH_EPROTO;
     }
     uint16_t scheme = 0;
-    const uint8_t *sig = NULL;
-    size_t sig_len = 0;
-    h->alert = ALERT_DECODE_ERROR;
-    rc = hsp_parse_certificate_verify(raw + 4, raw_len - 4, &scheme, &sig, &sig_len, &h->alert);
+    rc = verify_client_signature(h, raw + 4, raw_len - 4, hash, hash_len, &scheme);
     if (rc != CH_OK) {
         return rc;
-    }
-    if (scheme != hsa_leaf_scheme(h->leaf.alg)) {
-        // The client named a scheme its own leaf key cannot produce.
-        h->alert = ALERT_ILLEGAL_PARAMETER;
-        return CH_EAUTH;
-    }
-    uint8_t signed_hash[SHA384_LEN];
-    hsa_hash_client_signed_content(scheme, hash, hash_len, signed_hash);
-    if (!hsa_verify_leaf_signature(CH_CFG_CPU(t->cfg), &h->leaf, signed_hash, sig, sig_len)) {
-        h->alert = ALERT_DECRYPT_ERROR;
-        return CH_EAUTH;
     }
     TRANSCRIPT_UPDATE_SELECTED_CPU(t->cfg.cpu, &t->transcript, hash_len, raw, raw_len);
     // The client proved it holds the leaf's key. The session reports the
     // client once it is connected, so after the Finished verified too.
     t->client_certified = 1;
+#ifdef CH_TRUST_WEBPKI
     t->peer_scheme = scheme;
+#endif
     return CH_OK;
 }
 
@@ -270,7 +414,11 @@ int ch_client_auth(const ch_tls *t, ch_client_auth_info *out) {
     if (out == NULL || p->state != CH_ST_CONNECTED || !p->client_certified) {
         return CH_EINVAL;
     }
-    out->anchor_index = p->client_anchor_index;
+    // client_match_index is the index of what matched: an anchor's or a
+    // pin's. The other index, and both for a CA key, are 0.
+    out->anchor_index = p->client_matched == CH_CLIENT_MATCHED_ANCHOR ? p->client_match_index : 0;
+    out->pin_index = p->client_matched == CH_CLIENT_MATCHED_PIN ? p->client_match_index : 0;
+    out->matched = p->client_matched;
     memcpy(out->spki_sha256, p->client_spki_hash, sizeof out->spki_sha256);
     return CH_OK;
 }

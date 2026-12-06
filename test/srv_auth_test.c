@@ -172,7 +172,7 @@ static void provision_rsa(ch_cfg *cfg) {
 // The identity predicates over a configuration the caller filled in,
 // and the refusals a slot with the wrong key lengths gets. A slot whose
 // pointers are set but whose priv_len is not the size of the type the
-// scheme's signer reads never reaches a signer: srv_cfg.h states that
+// scheme's signer reads never reaches a signer: srv_cfg_types.h states that
 // size and srv_auth.c tests it.
 static void test_identity(void) {
     static const uint8_t key[SHA256_LEN] = {0};

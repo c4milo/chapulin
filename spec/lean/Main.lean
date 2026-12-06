@@ -182,6 +182,7 @@ def selftestAll (_ : Unit) : String :=
     ("pem_files", Spec.PemFiles.selftest),
     ("x509", Spec.X509.selftest),
     ("x509ca", Spec.X509Ca.selftest),
+    ("x509_client", Spec.X509Client.selftest),
     ("webpki_time", Spec.WebpkiTime.selftest),
     ("webpki_name", Spec.WebpkiName.selftest),
     ("webpki_spki", Spec.WebpkiSpki.selftest),
@@ -1348,6 +1349,36 @@ def dispatch : List String → Option String
       | some (key, some epoch) => s!"ok {bytesToHex key} {epoch}"
       | some (key, none) => s!"ok {bytesToHex key} -"
       | none => "ERR x509 reject"
+  -- The list a client sends to a server that names pins or a CA key
+  -- (x509_client.h, srv_client_auth_device.h): the reader of its leaf,
+  -- the reader of a pinned leaf's key, and the verdict. A CA key of "-"
+  -- is a server that names pins alone. A refused list is an answer of
+  -- the verdict, which the driver holds the C's code and alert to, so its
+  -- reply is no ERR.
+  | ["x509client_leaf", list] => do
+    let l ← hexArg? list
+    return match Spec.X509Client.readLeaf l with
+      | .ok leaf => s!"ok {emit leaf.spki} {emit leaf.spkiSha256} {leaf.entries}"
+      | .error refusal => s!"ERR x509client_leaf {refusal.name}"
+  | ["x509client_key", spki] => do
+    let b ← hexArg? spki
+    return match Spec.X509Client.readKey b with
+      | some (.p256, key) => s!"ok p256 {emit key}"
+      | some (_, key) => s!"ok rsa {emit key}"
+      | none => "ERR x509client_key reject"
+  | ["x509client_verify", pins, caAlg, caKey, list] => do
+    let pinList ← pinsArg? pins
+    let ca ← if caAlg == "-" then some none else do
+      let a ← Spec.X509.algOf? caAlg
+      let k ← hexArg? caKey
+      some (some (a, k))
+    let l ← hexArg? list
+    let algName := fun (alg : Spec.X509.Alg) => if alg == .p256 then "p256" else "rsa"
+    return match Spec.X509Client.verify ⟨pinList, ca⟩ l with
+      | .pin index alg key digest => s!"pin {index} {algName alg} {emit key} {emit digest}"
+      | .caKey alg key entries digest =>
+        s!"ca {algName alg} {emit key} {entries} {emit digest}"
+      | .refused refusal => s!"refused {refusal.name}"
   -- The TRUST=webpki readers take the whole TLV, as the C driver
   -- projects its stream reader onto the whole input. Every refusal is
   -- one string, as rec_open's are.

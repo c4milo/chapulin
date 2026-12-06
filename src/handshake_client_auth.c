@@ -18,7 +18,7 @@
 #include "widemul.h"
 
 // The 64-byte uncompressed point X||Y an ECDSA P-256 slot's pub holds
-// (srv_cfg.h).
+// (srv_cfg_types.h).
 #define HCA_P256_PUB_LEN 64
 
 // The smallest RSA modulus a slot holds, 2,048 bits, and the step of its

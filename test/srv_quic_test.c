@@ -358,6 +358,9 @@ static void test_client_hello_ends_level(const ch_cfg *cfg, const uint8_t *hello
 // The ALPN rules of RFC 9001 §8.1, which read seen, CHECK and alpn above.
 #include "srv_quic_alpn_tests.h"
 
+// A client's certificate on the device arm, which reads seen and CHECK.
+#include "srv_quic_client_device_tests.h"
+
 int main(void) {
     // The client's side of the wire: one hello, built the way a QUIC
     // client builds one, carrying the transport parameters RFC 9001
@@ -447,6 +450,7 @@ int main(void) {
     test_server_choose_version(&cfg, hello, hello_len);
     test_retry_in_version_2();
     test_alpn_is_required(&cfg);
+    test_client_device_arm(&cfg, hello, hello_len);
 
     if (failures == 0) {
         (void)printf("srv_quic: a ClientHello in, %zu fragments out (%zu initial, %zu handshake)\n",

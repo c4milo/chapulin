@@ -848,8 +848,8 @@ the evidence and the cost the bound removes.
   CertificateRequest by default. `rfc9846.txt:2675-2676` makes the request a
   MAY. A server that asks for none has no WAIT_CERT and no WAIT_CV state of
   Appendix A.2 (`rfc9846.txt:5535-5540`). Decision 257 changed the first plan,
-  which left client certificates out for good: a server in a `TRUST=webpki`
-  object asks when `ch_srv_cfg.client_auth` says so
+  which left client certificates out for good: a server outside
+  `PROFILE=cnsa2` asks when `ch_srv_cfg.client_auth` says so
   ([Client certificates](#client-certificates)). It still sends no `oid_filters`
   and no `certificate_authorities` extension.
 - **`signature_algorithms_cert`, and the record's second round claimed more
@@ -2159,8 +2159,8 @@ typedef struct {
 } ch_identity;
 
 `priv` is `void` because the two signers read different types: 32 big-endian
-bytes for `p256_sign`, one `ch_rsa_priv` for `rsa_pss_sign`. `srv_cfg.h` states
-both, and `srv_auth.c` tests `priv_len` against the size of the type the
+bytes for `p256_sign`, one `ch_rsa_priv` for `rsa_pss_sign`. `srv_cfg_types.h`
+states both, and `srv_auth.c` tests `priv_len` against the size of the type the
 selected scheme's signer reads before it passes the pointer on, so no line
 outside a signer reads a private key. The RSA signature is exactly as long as
 the modulus, so `pub_len` is also the length `srv_sign_certificate_verify`
@@ -2252,15 +2252,129 @@ measured is the client's, under `cc -Os -std=c11 -I. -DCH_RAND_EXTERN` at
 
 ### Client certificates
 
-A server in a `TRUST=webpki` object can ask its client for a certificate
-(`docs/decisions.md` entry 257, the host arm). A server in any other object
-asks for none. The device arm has its verifier and no flight yet:
-`x509_verify_client_leaf` (`x509_client.h`) checks a client's chain under the
-key of the clients' CA, over the CA modes' `x509.c` compiled once more for
-ECDSA P-256 and for RSA-PSS, and no session calls it.
+A server can ask its client for a certificate (`docs/decisions.md` entry 257).
+A `PROFILE=cnsa2` server asks for none yet. A server that asks names how it
+trusts a client, by one of two arms:
 
-The caller asks with three fields of `ch_srv_cfg`, and can give a room for the
-client's certificates:
+- **The device arm**, in every server object: the key of the clients' CA, pins
+  of client keys, or both. The check reads no clock and no name, as the device
+  modes do. So it takes a certificate that has expired.
+- **The host arm**, in a `TRUST=webpki` object alone: anchors, which `webpki.c`
+  verifies the client's chain against at the session's instant.
+
+A server names one arm. `ch_srv_cfg.client_auth` says whether it asks:
+
+- `CH_CLIENT_AUTH_NONE`, the value 0, asks for nothing. It is what a caller
+  that sets no field gets.
+- `CH_CLIENT_AUTH_OPTIONAL` asks. A client that answers with no certificate
+  still connects, and `ch_client_auth` returns `CH_EINVAL` for its session.
+- `CH_CLIENT_AUTH_REQUIRED` asks, and a client that answers with no
+  certificate gets `certificate_required`.
+
+Every init call returns `CH_EINVAL` for these configurations, on either arm:
+
+- A `client_auth` value other than the three above.
+- A server that asks and names no arm: no CA key, no pin and no anchor.
+- A server that asks for nothing and sets a field of either arm, a room, a CRL
+  or a scope.
+- In a `TRUST=webpki` object, anchors beside a CA key or beside pins.
+
+#### The device arm
+
+The caller names a CA key, pins, or both:
+
+```c
+cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED;       // or CH_CLIENT_AUTH_OPTIONAL
+cfg.srv.client_ca_key = clients_ca_key;               // 64 bytes X then Y, or an RSA modulus
+cfg.srv.client_ca_key_len = sizeof clients_ca_key;
+cfg.srv.client_ca_algorithm = CH_CLIENT_CA_ECDSA_P256; // or CH_CLIENT_CA_RSA_PSS
+cfg.srv.client_pins = client_pins;                    // CH_SPKI_PIN_LEN bytes each, back to back
+cfg.srv.client_pin_count = client_pin_count;
+```
+
+- **The key of the clients' CA.** It has the form that `ch_cfg.server_pubkey`
+  has under a CA trust mode of its algorithm ([ca.md](ca.md)): a P-256 point,
+  or an RSA modulus of 256 to 384 bytes. The client's chain is its leaf alone,
+  or its leaf and the one intermediate that signed it. Each certificate keeps
+  the profile of a CA trust mode, with two differences. The leaf's
+  extendedKeyUsage is id-kp-clientAuth alone, so a certificate that the CA
+  issued for a server authenticates no client. An entry holds at most 768
+  bytes under a P-256 key and 1,536 bytes under an RSA key, whatever
+  `CH_X509_MAX` the object has. The client's key has the CA key's algorithm.
+- **Pins of client keys.** A pin is the SHA-256 of the DER
+  SubjectPublicKeyInfo of one client's key, as `ch_cfg.spki_pins` are
+  ([webpki.md](webpki.md)). The client sends an X.509 certificate that holds
+  the key. The server reads that certificate as far as its key, hashes the
+  key's SubjectPublicKeyInfo, and compares the hash with each pin. It checks
+  nothing else of the certificate: no signature, date, name or extension. The
+  key is ECDSA P-256, or RSA of 2,048 to 3,072 bits. This tree sets no cap on
+  the count of pins, and each handshake that presents a certificate compares
+  every pin.
+- **Both.** The server takes a client that passes either one. It compares the
+  pins first. A pin then admits one client that the CA did not certify.
+
+`cfg.buf` holds the client's whole Certificate message, as it holds every
+handshake message. Beside a CA key, every init call requires the room for the
+longest message that the key admits: two entries at the algorithm's cap.
+
+| The CA key | A TCP object | A QUIC object |
+| --- | --- | --- |
+| ECDSA P-256 | 1,576 bytes | 1,554 bytes |
+| RSA-PSS | 3,112 bytes | 3,090 bytes |
+
+Pins set no such bound, because no rule of a pin bounds the certificate. A
+client whose Certificate message does not fit `cfg.buf` fails the handshake.
+
+Every init call also returns `CH_EINVAL` for these:
+
+- A CA key whose algorithm is neither value, or whose length is not its
+  algorithm's: 64 bytes, or 256 to 384 bytes, a multiple of 8, with an odd
+  last byte.
+- A key length or an algorithm beside no key.
+- Pins with a count of 0, or a count with no pins.
+
+The server's CertificateRequest has an empty context and one extension,
+`signature_algorithms`. Beside pins it lists `ecdsa_secp256r1_sha256` and then
+`rsa_pss_rsae_sha256`, because a pin names a key of either algorithm. Beside a
+CA key alone it lists the scheme of the key's algorithm alone.
+
+The server then checks two messages of the client.
+
+1. **The Certificate.** The server frames each CertificateEntry, and compares
+   the pins with the hash of the leaf's key. Where no pin names the key and
+   the server holds a CA key, `x509.c`'s text verifies the chain under that
+   key (`x509_client.h`).
+2. **The CertificateVerify.** The server verifies the signature under the
+   leaf's key, over the transcript and the client's context string (RFC 9846
+   §4.5.2).
+
+A refusal ends the handshake with one of these results:
+
+| What the client sent | Result | Alert |
+| --- | --- | --- |
+| No certificate, to a server that requires one | `CH_EAUTH` | `certificate_required` |
+| A certificate_request_context that is not empty | `CH_EPROTO` | `illegal_parameter` |
+| An entry with extensions | `CH_EPROTO` | `unsupported_extension` |
+| A list that frames no entry, or a leaf that does not read as far as its key | `CH_EPROTO` | `bad_certificate` |
+| Under pins alone, a leaf whose key no pin names | `CH_EAUTH` | `bad_certificate` |
+| A pinned key that is neither P-256 nor RSA of 2,048 to 3,072 bits | `CH_EPROTO` | `unsupported_certificate` |
+| Under a CA key, a chain that the key did not sign | `CH_EAUTH` | `unknown_ca` |
+| Under a CA key, a leaf whose one purpose is not id-kp-clientAuth, a chain of the other algorithm, or three entries | `CH_EPROTO` | `unsupported_certificate` |
+| Under a CA key, an entry longer than the algorithm's cap | `CH_EPROTO` | `bad_certificate` |
+| A CertificateVerify that is not a scheme and one signature | `CH_EPROTO` | `decode_error` |
+| A scheme that the request did not list | `CH_EAUTH` | `handshake_failure` |
+| A listed scheme that the leaf's key cannot produce | `CH_EAUTH` | `illegal_parameter` |
+| A signature that does not verify | `CH_EAUTH` | `decrypt_error` |
+| A Finished where the Certificate or the CertificateVerify belongs | `CH_EPROTO` | `unexpected_message` |
+
+In a `TRUST=webpki` object `cfg.peer_chain` takes the client's certificates on
+this arm too: the leaf alone under a pin, and the chain under the CA key. The
+arm reads no clock, so a server on it needs none.
+
+#### The host arm
+
+A server in a `TRUST=webpki` object can name anchors instead, and can give a
+room for the client's certificates:
 
 ```c
 cfg.srv.client_auth = CH_CLIENT_AUTH_REQUIRED; // or CH_CLIENT_AUTH_OPTIONAL
@@ -2270,33 +2384,22 @@ cfg.peer_chain = chain_room;                   // optional
 cfg.peer_chain_cap = sizeof chain_room;        // cfg.buf_len bytes or more
 ```
 
-- `CH_CLIENT_AUTH_NONE`, the value 0, asks for nothing. It is what a caller
-  that sets no field gets.
-- `CH_CLIENT_AUTH_OPTIONAL` asks. A client that answers with no certificate
-  still connects, and `ch_client_auth` returns `CH_EINVAL` for its session.
-- `CH_CLIENT_AUTH_REQUIRED` asks, and a client that answers with no
-  certificate gets `certificate_required`.
-
 `cfg.srv.client_anchors` judge the server's clients alone. `cfg.anchors` judge
 the server that the object's own client connects to, and the server reads none
 of them.
 
-Every init call returns `CH_EINVAL` for these configurations:
+Every init call also returns `CH_EINVAL` for these configurations:
 
-- A server that asks with no anchor, or with an anchor whose name or key is
-  empty, or whose certificate pointer and length disagree about whether a
-  certificate is set.
-- A server that asks with no clock, or with a clock that answers 0. The check
-  reads each certificate's dates.
+- An anchor whose name or key is empty, or whose certificate pointer and
+  length disagree about whether a certificate is set.
+- A server on this arm with no clock, or with a clock that answers 0. The
+  check reads each certificate's dates.
 - A room shorter than `cfg.buf_len`, or a length with no room.
-- A server that asks for nothing and sets an anchor, a room, a CRL or a
-  scope.
-- A `client_auth` value other than the three above.
-- CRLs with no scope, a scope with no CRL, or a CRL that the reader refuses
-  ("Revocation lists" below).
+- CRLs with no scope, a scope with no CRL, CRLs beside no anchor, or a CRL
+  that the reader refuses ("Revocation lists" below).
 
 The server sends its CertificateRequest after the EncryptedExtensions, with an
-empty context and one extension, `signature_algorithms`. That list names
+empty context and one extension, `signature_algorithms`. On this arm the list names
 `rsa_pss_rsae_sha256`, `ecdsa_secp256r1_sha256` and `ecdsa_secp384r1_sha384`,
 the schemes a client's key can sign a CertificateVerify with, and
 `rsa_pkcs1_sha256` and `rsa_pkcs1_sha384`, which a CA signs certificates with.
@@ -2356,20 +2459,29 @@ critical extension or a critical entry extension, a delta CRL and an indirect
 CRL among them, and a CRL with no nextUpdate. `ch_crls_from_pem` decodes a file
 of `X509 CRL` blocks and refuses one block that the reader refuses.
 
-A connected session reports its client:
+#### The report
+
+A connected session reports its client, on either arm:
 
 ```c
 ch_client_auth_info who;
 if (ch_client_auth(tls, &who) == CH_OK) {
+    // who.matched: CH_CLIENT_MATCHED_ANCHOR, CH_CLIENT_MATCHED_CA_KEY or CH_CLIENT_MATCHED_PIN
     // who.anchor_index: the entry of cfg.srv.client_anchors the chain ended at
+    // who.pin_index: the entry of cfg.srv.client_pins that names the client's key
     // who.spki_sha256: the SHA-256 of the client's SubjectPublicKeyInfo
 }
 ```
 
+`matched` says which kind of value took the client. `anchor_index` is 0 unless
+an anchor matched, and `pin_index` is 0 unless a pin matched. Where several
+pins hold one value, the report names the first.
+
 `ch_client_auth` returns `CH_EINVAL` before the session is connected, and for
-a session whose client showed no certificate. `ch_peer_certificate` gives the
-DER of each certificate of the client's path when the caller gave a room
-(`session_report.h`), and the `X509_FIELDS=on` readers give its fields.
+a session whose client showed no certificate. In a `TRUST=webpki` object
+`ch_peer_certificate` gives the DER of each certificate of the client's path
+when the caller gave a room (`session_report.h`), and the `X509_FIELDS=on`
+readers give its fields.
 
 Resumption has three rules, and INV-86 holds them.
 
@@ -2383,9 +2495,9 @@ Resumption has three rules, and INV-86 holds them.
   server under `CH_CLIENT_AUTH_OPTIONAL` still resumes a ticket of a session
   whose client showed no certificate.
 
-Two parts of decision 257 are not built. A server in an object without
-`TRUST=webpki` cannot ask, and no server asks after the handshake (RFC 9846
-§4.6.2). A `TRUST=webpki` client presents a chain
+Three parts of decision 257 are not built. A `PROFILE=cnsa2` server cannot
+ask, a raw or ca client presents no certificate, and no server asks after the
+handshake (RFC 9846 §4.6.2). A `TRUST=webpki` client presents a chain
 ([webpki.md](webpki.md), "A client's own certificate").
 
 ## The state machine

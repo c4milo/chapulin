@@ -16,9 +16,9 @@ const c = chapulin.c;
 const check = fixture.check;
 const eql = std.mem.eql;
 
-/// Whether the object's server asks for a client's certificate: a
+/// Whether the object's client presents a certificate to its server: a
 /// TRUST=webpki ROLE=both object.
-pub const runs = @hasField(c.ch_srv_cfg, "client_auth");
+pub const runs = @hasField(c.ch_srv_cfg, "client_anchors");
 
 const receive_len = 20_480;
 var client_handshake: [receive_len]u8 = undefined;
@@ -97,13 +97,37 @@ fn presented() !void {
     try check(record.client.state() == .connected and record.server.state() == .connected, "a client that presents did not connect");
     try check(record.client.output_len() > 0, "the client's flight did not go through record_in_flight's output");
     const who = record.server.client_auth() orelse return check(false, "the server reports no client");
-    try check(who.anchor_index == 0 and eql(u8, &who.spki_sha256, &fixture.leafSpkiSha256()), "the server reports another anchor or key");
+    try check(who.matched == .anchor and who.anchor_index == 0 and who.pin_index == 0, "the server reports another anchor");
+    try check(eql(u8, &who.spki_sha256, &fixture.leafSpkiSha256()), "the server reports another key");
     const chain = fixture.r2Identity().chain;
     for (chain, 0..) |der, index| {
         try check(eql(u8, record.server.peer_certificate(index) orelse "", der), "the server's copy of the client's path differs");
         try check(eql(u8, record.client.peer_certificate(index) orelse "", der), "the client's copy of the server's path differs");
     }
     try check(record.server.peer_certificate(chain.len) == null and record.client.peer_certificate(chain.len) == null, "an index past the path answered a certificate");
+    closeBoth();
+}
+
+/// A server that names pins of client keys and no anchor: the second pin
+/// names the key of the client's r2 leaf, which the server reports with
+/// the pin's index, and its room holds the leaf alone (srv_cfg.h).
+fn presentedUnderPin() !void {
+    const pins = [_]chapulin.SpkiPin{ @splat(0x77), fixture.leafSpkiSha256() };
+    var server_values = askingServer(.required);
+    server_values.client_anchors = &.{};
+    server_values.client_pins = &pins;
+    try handshake(server_values, presentingClient());
+    try check(record.client.state() == .connected and record.server.state() == .connected, "a client that a pin names did not connect");
+    const who = record.server.client_auth() orelse return check(false, "the server reports no client");
+    try check(who.matched == .pin and who.pin_index == 1 and who.anchor_index == 0, "the server reports another pin");
+    try check(eql(u8, &who.spki_sha256, &pins[1]), "the server reports another key");
+    try check(eql(u8, record.server.peer_certificate(0) orelse "", fixture.r2Identity().chain[0]), "the server's copy of the client's leaf differs");
+    try check(record.server.peer_certificate(1) == null, "a pin vouched for more than the leaf");
+    closeBoth();
+    // No pin names the client's key.
+    server_values.client_pins = pins[0..1];
+    handshake(server_values, presentingClient()) catch {};
+    try check(record.server.state() == .failed and record.server.alert_sent() == .bad_certificate and record.server.client_auth() == null, "a server took a client that no pin names");
     closeBoth();
 }
 
@@ -198,6 +222,7 @@ fn chosenProtocol() !void {
 pub fn run() !void {
     if (!runs) return;
     try presented();
+    try presentedUnderPin();
     try refusedWithout();
     try flightRules();
     try chosenProtocol();

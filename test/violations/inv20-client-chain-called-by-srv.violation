@@ -4,7 +4,7 @@ catches: test/lint-invariants.sh
 reason: ch_srv_check verifies a chain itself, so a second library source
   calls the verifier of a client's chain, outside the handler that sends
   the alert and wipes the session. inv-20-client-chain-entry refuses a
-  call of x509_verify_client_leaf in a library source
+  call of x509_verify_client_leaf outside srv_client_auth_device.c
   (docs/decisions.md 257).
 
 --- old

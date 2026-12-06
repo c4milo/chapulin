@@ -315,7 +315,13 @@ last `ROLE=server` stub, as the entry said it would.
   an entry holds at most the default cap of the copy's algorithm.
   `x509_client.c` holds `x509_verify_client_leaf`, the one caller of both,
   which calls the copy of the CA's algorithm with the second pin slot
-  empty. Four other modules read
+  empty. It also holds two readers for a server that pins its clients'
+  keys. `x509_client_read_leaf` frames each entry of a client's list and
+  reads the leaf as far as its key, and `x509_client_read_key` reads that
+  key as a P-256 point or an RSA modulus through `x509_der.c`'s two key
+  readers. Neither returns a verdict on a certificate: the pin that
+  `srv_client_auth_device.c` compares decides (INV-86). Four other
+  modules read
   certificate DER, and none returns a verdict. One is the reader in
   `x509_ca.c`. The second is `x509_pem.c`, which reads for `pem_files.c`'s
   three calls (docs/decisions.md 131). It reads a provisioned
@@ -323,7 +329,10 @@ last `ROLE=server` stub, as the entry said it would.
   P-256 private key's DER and the DER of an EC PARAMETERS block too. Each
   returns bytes, never a decision, and leaves the certificate's
   signature, dates and names unread. No path that peer input takes
-  reaches either. The third is `x509_end_point.c`, in a `CH_SCRAM` build
+  reaches `x509_ca.c`. One reader of `x509_pem.c` is on such a path:
+  `x509_client_read_leaf` calls `x509_pem_read_subject_key` on the leaf
+  that a client sent. The `x509_pem` harness proves that reader over any
+  bytes. The third is `x509_end_point.c`, in a `CH_SCRAM` build
   alone (docs/decisions.md 222). It reads a certificate's
   signatureAlgorithm, finds the hash it names, and returns the hash of
   the certificate's bytes, the tls-server-end-point value of RFC 5929.
@@ -411,9 +420,10 @@ last `ROLE=server` stub, as the entry said it would.
   prime256v1's OBJECT IDENTIFIER as an EC PARAMETERS block holds it). The
   readers' containment is a fact about includes. No library source
   includes `x509_ca.h` or `pem_files.h` but the file that defines their
-  calls. Only `x509_pem.c` and `pem_files.c` include `x509_pem.h`, and
-  only the PEM files and `x509_ca.c` include `pem.h`. So no session
-  reaches them. The `TRUST=webpki` chain
+  calls. Only `x509_pem.c`, `pem_files.c` and `x509_client.c` include
+  `x509_pem.h`, and `x509_client.c` calls its certificate reader alone.
+  Only the PEM files and `x509_ca.c` include `pem.h`. So no session
+  reaches the provisioning readers. The `TRUST=webpki` chain
   verifier reads the same DER through the same primitives in its
   `webpki_*.c` files ([webpki.md](webpki.md)), and only that mode's
   object will package them. The only other DER readers (the `der_parse`
@@ -429,7 +439,10 @@ last `ROLE=server` stub, as the entry said it would.
   webpki_sigalg.c, webpki_ext.c, webpki_cert.c and webpki_values.c. The rule reads a name component
   rather than a substring, because `quic_header_protect` ends "header"
   in the letters the DER prefix spells and is no parser;
-  .semgrep/invariants.c holds that case as an `ok:` line.
+  .semgrep/invariants.c holds that case as an `ok:` line. The rule
+  passes over a call of `x509_client_read_leaf` or `x509_client_read_key`
+  by name, and `inv-20-client-leaf-readers` holds the one file that calls
+  them (INV-20).
   Semgrep-structural
   (`inv-20-provisioning-entry`, `inv-20-pem-files-entry`) holds the
   containment half. Grammar
@@ -464,6 +477,27 @@ last `ROLE=server` stub, as the entry said it would.
   leaf's algorithm unwritten on `CH_OK`. bin/x509_client_test objects to
   each of the four. One fills the second pin slot, and the `x509_client`
   harness objects.
+  Twenty-six mutants hold the two readers of a pinned client's leaf
+  (docs/decisions.md 257). Nine change how `x509_client_read_leaf` frames
+  a list: it takes an empty certificate, an entry with extensions or a
+  cut extensions length, it leaves the entries after the leaf unframed
+  or uncounted, it ignores a refusal of the first entry or of a later
+  one, or it changes the alert of a refusal. Seven change what it reads
+  of the leaf: it ignores the certificate reader's verdict, it changes
+  that refusal's code or alert, it hashes the certificate, the subject or
+  a cut SubjectPublicKeyInfo, or it reports one entry for every list.
+  Ten change `x509_client_read_key`: it takes bytes after a key of
+  either algorithm, it never reads an RSA key, it takes a key that
+  neither reader took, it writes a fixed or a swapped algorithm, a fixed
+  length or half a key, or it leaves the caller's room uncleared.
+  bin/x509_client_test objects to each, on certificates that OpenSSL
+  issued. `inv05-client-leaf-entry-extensions-taken`,
+  `inv05-client-leaf-later-entries-unframed`,
+  `inv05-client-leaf-hash-of-the-certificate` and
+  `inv05-client-key-trailing-bytes` are four of them.
+  bin/diff_x509_client holds both readers to
+  `Spec/X509Client.lean`'s `readLeaf` and `readKey`, and
+  `inv05-client-key-rsa-read-as-p256` fails it.
   Seven mutants hold the arm of the leaf a client presents and the walk
   over a client's chain. Four change what the arm requires: the server's
   purpose in place of the client's, no extendedKeyUsage, no keyUsage,
@@ -568,9 +602,11 @@ last `ROLE=server` stub, as the entry said it would.
   reaches, called only from `handshake_auth.c`. An object with a server
   role outside `PROFILE=cnsa2` holds a second entry over the same text,
   `x509_verify_client_leaf`, for the chain a client sends
-  (docs/decisions.md 257). No library source calls it until the server's
-  flight on the device arm has its handler, which is then its one
-  caller. Only `x509_client.c` calls the two copies under it. A CA-mode build
+  (docs/decisions.md 257). `srv_client_auth_device.c`, the handler of the
+  device arm, is its one caller. That file is also the one caller of
+  `x509_client_read_leaf` and `x509_client_read_key`, the readers of a
+  leaf whose key a pin may name. Only `x509_client.c` calls the two
+  copies under the verifier. A CA-mode build
   exports a second entry, `ch_pubkey_from_pem`, which firmware calls
   while provisioning and no library source calls at all. A server
   role and a TRUST=webpki build export the entries `pem_files.h`
@@ -590,18 +626,25 @@ last `ROLE=server` stub, as the entry said it would.
   provisioning reader sits above them in `x509_ca.c` as a side
   branch: nothing in the library includes its header, so a session
   cannot reach it however the firmware uses it. `pem_files.c` sits
-  beside it the same way, over `x509_pem.c`. `x509_read_time` checks the Time shape and ignores the
+  beside it the same way, over `x509_pem.c`. One reader of `x509_pem.c`
+  has a second caller: `x509_client_read_leaf` calls
+  `x509_pem_read_subject_key` on a client's leaf (INV-5).
+  `x509_read_time` checks the Time shape and ignores the
   digits. `x509_read_time_epoch` does read them, but only as a
   counter to compare against stored state (INV-21); nothing
   compares a certificate to now, so no code path wants a clock.
 - **Check.** Semgrep-structural (`inv-20-cert-entry-point`): no
   `x509_verify_leaf` call outside handshake_auth.c, with x509.c
   excluded as the definition site. Semgrep-structural
-  (`inv-20-client-chain-entry`, `inv-20-client-chain-copies`): no
-  `x509_verify_client_leaf` call in a library source, and no
-  `x509_client_chain_ecdsa` or `x509_client_chain_rsa` call outside
-  x509_client.c; `inv20-client-chain-called-by-srv` and
-  `inv20-client-chain-copy-called-by-srv` add one of each to `srv.c`, and
+  (`inv-20-client-chain-entry`, `inv-20-client-chain-copies`,
+  `inv-20-client-leaf-readers`): no `x509_verify_client_leaf` call
+  outside srv_client_auth_device.c, no `x509_client_chain_ecdsa` or
+  `x509_client_chain_rsa` call outside x509_client.c, and no
+  `x509_client_read_leaf` or `x509_client_read_key` call outside
+  srv_client_auth_device.c, each with its definition site excluded;
+  `inv20-client-chain-called-by-srv`,
+  `inv20-client-chain-copy-called-by-srv` and
+  `inv20-client-leaf-reader-called-by-srv` add one of each to `srv.c`, and
   `test/lint-invariants.sh` objects. Semgrep-structural
   (`inv-20-webpki-leaf-pin-entry`, `inv-20-webpki-leaf-key-reader`): no
   `webpki_verify_leaf_pin` call outside handshake_auth.c and no
@@ -3866,7 +3909,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv36-zig-build-adds-define`, `inv36-zig-build-keeps-internal-global`,
   `inv36-zig-module-drops-define` and `inv36-zig-module-misses-header`
   edit `build.zig`, `inv36-public-header-names-hidden-length` names a
-  length in `srv_cfg.h` that no public header defines, and
+  length in `srv_cfg_types.h` that no public header defines, and
   `inv36-localize-elf-keeps-weak-global` and
   `inv36-localize-macho-keeps-external-bit` edit the localizer. The
   comparison builds only values both builds accept, so
@@ -4801,7 +4844,7 @@ last `ROLE=server` stub, as the entry said it would.
   boot check `ch_srv_check`, refuses with `CH_EINVAL` and sends nothing a
   configuration with a provisioned identity its flight could not sign
   with or send (`srv_identities_usable`, srv_auth.h): key lengths other
-  than srv_cfg.h's or an RSA `pub_len` above `SRV_SIG_MAX`, a private
+  than srv_cfg_types.h's or an RSA `pub_len` above `SRV_SIG_MAX`, a private
   key its signer refuses (`p256_sign_key_ok`, `rsa_pss_sign_key_ok`),
   or a chain a Certificate message cannot carry (`srv_certificate_fits`,
   srv_message.h): an empty certificate, one with no bytes pointer, or
@@ -6257,29 +6300,50 @@ last `ROLE=server` stub, as the entry said it would.
 ### INV-86 — a server that asks for a client certificate connects no client it did not check, and reports one only after it proved its key
 
 - **Claim.** A server asks its client for a certificate only where its
-  configuration says so (docs/decisions.md 257). A server that requires
-  one reaches connected only after the client's chain verified against
-  `ch_srv_cfg.client_anchors` at the session's instant, and the
-  client's CertificateVerify verified under the leaf's key. A server
+  configuration says so (docs/decisions.md 257). A server that asks
+  names one arm. On the host arm, which a `TRUST=webpki` object alone
+  holds, a server that requires a certificate reaches connected only
+  after the client's chain verified against
+  `ch_srv_cfg.client_anchors` at the session's instant. On the device
+  arm, which every server object outside `PROFILE=cnsa2` holds, it
+  reaches connected only after a pin of `ch_srv_cfg.client_pins` named
+  the key of the client's leaf, or the client's chain verified under
+  `ch_srv_cfg.client_ca_key`. On both arms the client's
+  CertificateVerify verified under the leaf's key. A server
   that asks and does not require also connects a client that answered
   with an empty list. `ch_client_auth` reports a client only for a
-  connected session whose client passed both checks. A resumed
+  connected session whose client passed both checks, and says what
+  matched: an anchor, the CA key or a pin. A resumed
   handshake carries no certificate. So a server that requires one opens
   no ticket, a session that certified its client issues none, and a
   handshake that a ticket's PSK authenticates sends no request. A
-  server that asks has an anchor and a clock, and a server that asks
-  for nothing sets no anchor and no room.
-- **Mechanism.** `srv_client_auth.c` holds the handlers.
-  `srv_client_auth_asks` is the one test of whether a handshake asks.
-  `srv_read_client_certificate` requires an empty
-  certificate_request_context, hands a list to
-  `webpki_verify_client_chain`, and answers `*presented` 1 only after
-  that walk returned `CH_OK`. `no_client_certificate` ends the
+  server on the host arm has an anchor and a clock. A server on the
+  device arm has a CA key of its algorithm's length, pins, or both, and
+  beside a CA key a buffer that holds the longest Certificate message
+  the key admits. A server that asks for nothing sets no field of
+  either arm and no room.
+- **Mechanism.** `srv_client_auth.c` holds the handlers and the order
+  of the flight, and the host arm. `srv_client_auth_device.c` holds the
+  device arm. `srv_client_auth_asks` is the one test of whether a
+  handshake asks, and `on_host_arm` the one test of the arm: the
+  anchors name it. `srv_read_client_certificate` requires an empty
+  certificate_request_context, hands a list to `verify_client_chain`,
+  and answers `*presented` 1 only after that call returned `CH_OK`. On
+  the host arm the call is `webpki_verify_client_chain`. On the device
+  arm it is `srv_client_device_verify_chain`. That call frames the list
+  through `x509_client_read_leaf` and returns a refusal of the reader
+  before it compares a pin. It compares every pin with the hash of the
+  leaf's SubjectPublicKeyInfo, and reads a pinned key through
+  `x509_client_read_key`. Where no pin names the key and a CA key is
+  set, it calls `x509_verify_client_leaf`. With pins alone it refuses
+  the leaf. `no_client_certificate` ends the
   handshake with certificate_required under `CH_CLIENT_AUTH_REQUIRED`,
   and otherwise empties the caller's room.
-  `srv_read_client_certificate_verify` holds the scheme to the leaf's
-  key, verifies over `hsa_hash_client_signed_content`, which uses the
-  client's context string, and only then sets `client_certified`.
+  `srv_read_client_certificate_verify` calls `verify_host_signature` or
+  `srv_client_device_verify_signature`. Each holds the scheme to the
+  leaf's key and verifies over the client's context string, and the
+  device arm also refuses a scheme that its request did not list. Only
+  then does the handler set `client_certified`.
   `ch_client_auth` reads the session's state before that field. Each
   driver reads the Certificate first, then the CertificateVerify when a
   certificate came, then the Finished: `client_authentication` in
@@ -6287,8 +6351,10 @@ last `ROLE=server` stub, as the entry said it would.
   `srv_quic.c` through two steps of their tables. `tickets_on` in
   `srv_resume.c` answers 0 under `CH_CLIENT_AUTH_REQUIRED`, and
   `srv_send_new_session_ticket` sends none when `client_certified` is
-  set. `srv_client_auth_config_ok` and `srv_client_auth_clock_ok` hold
-  the configuration at every init call.
+  set. `srv_client_auth_config_ok` holds the configuration at every
+  init call. It calls `srv_client_device_config_ok` for a server that
+  sets a field of the device arm, and refuses anchors beside one.
+  `srv_client_auth_clock_ok` requires a clock on the host arm alone.
 - **Check.** *test + proof.* `bin/srv_client_auth_test` runs
   `ch_srv_accept` against a scripted client that presents the r2 corpus
   chain: the accepted handshake and its report under both modes, each
@@ -6298,15 +6364,35 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/webpki_loop_tcp_nonblocking` runs this tree's client against a
   server that asks (`test/webpki_loop_client_auth.h`). `test/e2e.sh`
   runs OpenSSL's `s_client` with P-256 and RSA client certificates
-  against `bin/tlsserver_client_auth`. The `srv_client_auth` harness
-  proves the handlers over any message and any verdict of the calls
-  they make. The `srv_accept_client_auth`,
+  against `bin/tlsserver_client_auth`. It runs the same client against
+  `bin/tlsserver` on the device arm: under pins, under a CA key of each
+  algorithm and under both, with the server's report of each client and
+  the alert of each refusal. `bin/srv_client_device_test` runs
+  `ch_srv_accept` on the device arm, in an object with no
+  `TRUST=webpki`, against a scripted client with the chains of
+  `test/x509_client_vectors.h`, which OpenSSL issued: a client under a
+  CA key of each algorithm, under pins and under both, the report of
+  each, each refusal with its alert, the ticket rules, and each
+  configuration that init refuses, with the buffer at its bound and one
+  byte under it. `bin/srv_quic_test` runs the QUIC driver of a
+  server-only object the same way
+  (`test/srv_quic_client_device_tests.h`). `bin/webpki_loop_tcp_nonblocking`
+  and `bin/quic_loop_webpki` run this tree's client against a server on
+  the device arm in a `TRUST=webpki` object
+  (`test/webpki_loop_client_device.h`, `test/quic_loop_client_device.h`),
+  and hold the rule that a server names one arm. The `srv_client_auth`
+  harness proves the handlers over any message and any verdict of the
+  calls they make, and `srv_client_auth_device` the device arm's calls
+  the same way. `bin/diff_x509_client` holds the device arm's verdict on
+  a list, and what it reports, to `Spec/X509Client.lean`'s `verify`. The
+  `srv_accept_client_auth`,
   `srv_tcp_nonblocking_client_auth` and `srv_quic_client_auth`
   harnesses prove each driver's order over stubs that count whose turn
   it is. The `srv_resume_client_auth` harness proves the two ticket
   rules, and `certverify_client`, `srv_message_certificate_request` and
   `peer_chain_keep_none` prove the calls the handlers make into other
-  files (docs/verification.md). INV-5 holds the walk's own rules.
+  files (docs/verification.md). INV-5 holds the walk's own rules, the
+  verifier's and the two readers'.
 - **Violation.** A PR takes a client that a requiring server did not
   check, takes a chain or a signature that did not verify, reports a
   client early, resumes past the check, or lets a driver read a
@@ -6333,9 +6419,18 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/webpki_loop_tcp_nonblocking`.
   `inv86-quic-skips-the-client-certificate` and
   `inv86-quic-skips-the-certificate-verify` fail `bin/quic_loop_webpki`.
-  `inv86-tcp-nonblocking-skips-the-certificate-verify` has no test, because
-  no non-blocking client of this tree presents a certificate yet, and the
+  `inv86-tcp-nonblocking-skips-the-certificate-verify` names a proof: the
   `srv_tcp_nonblocking_client_auth` harness fails on it.
+  On the device arm, `inv86-device-unpinned-key-taken`,
+  `inv86-device-chain-refusal-ignored`,
+  `inv86-device-list-refusal-ignored`,
+  `inv86-device-signature-unchecked`, `inv86-device-scheme-unmatched`,
+  `inv86-device-scheme-unlisted`, `inv86-device-short-buffer-taken`,
+  `inv86-device-reports-a-pin-for-a-chain` and
+  `inv86-device-context-unchecked` fail `bin/srv_client_device_test`.
+  `inv86-device-pin-keeps-the-chain` and `inv86-server-names-both-arms`
+  fail `bin/webpki_loop_tcp_nonblocking`.
+  `inv86-device-ca-key-asked-before-pins` fails `bin/diff_x509_client`.
 - See [decisions: Engineering](decisions.md#engineering), entry 257.
 
 ### INV-87 — a client that a server asks for a certificate answers with one Certificate, which its Finished covers

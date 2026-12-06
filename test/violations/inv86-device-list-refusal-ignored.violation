@@ -1,0 +1,16 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: The reader refuses the client's list and the handler goes on to the pins
+  and the CA key, with a leaf the reader did not write.
+
+--- old
+    int rc = x509_client_read_leaf(list, list_len, &leaf, &h->alert);
+    if (rc != CH_OK) {
+        return rc;
+    }
+--- new
+    int rc = x509_client_read_leaf(list, list_len, &leaf, &h->alert);
+    if (rc == CH_EINVAL) {
+        return rc;
+    }

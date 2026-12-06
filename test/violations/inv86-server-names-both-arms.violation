@@ -1,0 +1,16 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: webpki_loop_tcp_nonblocking
+reason: A server names anchors beside a CA key or pins, and init takes it. The
+  anchors name the arm, so the session never reads the CA key and the pins
+  that its caller set.
+
+--- old
+    if (!host_arm_unset(srv)) {
+        return 0;
+    }
+#endif
+    // An object without TRUST=webpki holds the device arm alone. The
+--- new
+#endif
+    // An object without TRUST=webpki holds the device arm alone. The

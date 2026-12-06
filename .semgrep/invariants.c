@@ -130,6 +130,10 @@ int use_everything(void) {
     x509_client_chain_ecdsa(buf, sizeof buf, buf, sizeof buf, 0, 0, 0, buf);
     // ruleid: inv-20-client-chain-copies
     x509_client_chain_rsa(buf, sizeof buf, buf, sizeof buf, 0, 0, 0, buf);
+    // ruleid: inv-20-client-leaf-readers
+    x509_client_read_leaf(buf, sizeof buf, 0, buf);
+    // ruleid: inv-20-client-leaf-readers
+    x509_client_read_key(buf, sizeof buf, 0);
     // ruleid: inv-20-webpki-leaf-pin-entry
     webpki_verify_leaf_pin(buf, sizeof buf, 0, 0, buf);
     // ruleid: inv-20-webpki-leaf-key-reader

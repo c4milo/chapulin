@@ -2091,6 +2091,28 @@ launch slow:2 full x509parse 844 "fill_nondet.0:841" src/buf.c proof/ct_wipe_stu
 launch slow:2 full x509_client_parse_ecdsa 260 "fill_nondet.0:257" -DCH_ROLE_SERVER src/buf.c proof/ct_wipe_stub.c
 launch slow:2 full x509_client_parse_rsa 844 "fill_nondet.0:841" -DCH_ROLE_SERVER -DCH_PIN_ECDSA src/buf.c proof/ct_wipe_stub.c
 launch fast full x509_client 386 "" -DCH_ROLE_SERVER
+# The two readers of a leaf whose key a pin may name (x509_client.h,
+# docs/decisions.md 257), each over contract stubs of the calls it makes,
+# with buf.c real (INV-5). x509_client_read_leaf: any list of up to 20
+# bytes, which holds three entries, and any answer of
+# x509_pem_read_subject_key. It holds the walk of the list to a walk on
+# indices that the harness writes apart from the code. x509_client_read_key:
+# any SubjectPublicKeyInfo of up to 448 bytes and any answer of
+# x509_der.h's two key readers. One formula held both at first: a copy of
+# up to 384 bytes from any offset of a 448-byte array made 19.3 million
+# clauses, and kissat passed the memory cap. The key reader's stub now
+# gives the key as an object of exactly the key's length, apart from the
+# input (docs/proofs.md), which made 0.58 million clauses and fails a
+# read of one byte past the key. The global bound is 6 because the leaf
+# reader's loop holds locals whose address is taken, and a bound of 449
+# on it ran CBMC out of addressed objects. Measured on 2026-12-05 through
+# proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores (cbmc
+# 6.11.0, kissat 4.0.4): x509_client_read_leaf 738 properties, 4 s;
+# x509_client_read_key 632 properties, 3 s. A probe of assert(0) before
+# each return and at the end of each part fails in both, 3 of 3 and 2 of
+# 2, so each formula reaches every end.
+launch fast full x509_client_read_leaf 6 "fill_nondet.0:33,prove_read_leaf.0:33" -DCH_ROLE_SERVER src/buf.c
+launch fast full x509_client_read_key 6 "" -DCH_ROLE_SERVER src/buf.c
 # chacha20_block and a device object's chacha20_xor call their bodies and
 # then wipe CHACHA20_BELOW_LEN bytes, 512, through wipe_frame
 # (docs/decisions.md 229). CBMC reads the volatile pointer as the value it
@@ -2517,11 +2539,13 @@ launch fast full srv_resume_client_auth 120 "fill_nondet.0:122,find_ticket.0:24,
 launch fast full srv_message 130 "fill_nondet.0:118" src/buf.c -DCH_ROLE_SERVER
 # srv_build_certificate_request, the message of a server that asks its
 # client for a certificate (docs/decisions.md 257), which exists in a
-# build with a server role beside TRUST=webpki: over any capacity it
-# writes its 23 bytes or nothing, with an empty context.
-# Measured on 2026-12-01 through proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores
-# (cbmc 6.11.0, kissat): 484 properties, under 1 s.
-launch fast full srv_message_certificate_request 130 "" src/buf.c -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI
+# build with a server role outside PROFILE=cnsa2: over any capacity, any
+# schemes and any count of them, it writes the length of 1 to 5 schemes or
+# nothing, with an empty context and the caller's schemes in their order.
+# Measured on 2026-12-05 through proof/prove-one.sh with PROVE_NO_CACHE=1,
+# on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4), beside a build: 505
+# properties, 28 s.
+launch fast full srv_message_certificate_request 130 "" src/buf.c -DCH_ROLE_SERVER
 launch fast full srv_cookie 130 "fill_nondet.0:119" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER
 # The same harness for the PROFILE=cnsa2 cookie: HMAC-SHA-384, a 48-byte MAC
 # and a 133-byte cookie, with SHA-384 the contract stub beside SHA-256's.
@@ -2613,16 +2637,31 @@ launch fast full srv_alpn 14 "fill_nondet.0:34,ct_memeq.0:13" src/buf.c src/ct.c
 # (docs/decisions.md 257): srv_client_auth.c over any message of up to 24
 # bytes, any configuration and any verdict of the calls it makes, which are
 # contract stubs, with buf.c real. It proves the rule of a configuration
-# that asks, that a list is walked before it is taken, that an empty list
+# that asks and names one arm, that the request holds its arm's schemes,
+# that a list is checked by its arm before it is taken, that an empty list
 # passes only where no certificate is required, that the session records
 # a client only after its signature verified, and that each message
-# enters the transcript once, on CH_OK alone (INV-86).
-# Measured on 2026-12-01 through proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores
-# (cbmc 6.11.0, kissat): 1269 properties, 3 s. With an assert(0) after the last assertion of
-# each of its six parts, those six fail and nothing else does, so each part
-# reaches its end. With the certificate_required test turned off, or the
-# signature's verdict not read, the formula fails.
+# enters the transcript once, on CH_OK alone (INV-86). srv_client_auth
+# compiles the file for a TRUST=webpki object, which holds both arms, and
+# srv_client_auth_no_webpki for an object that holds the device arm alone.
+# srv_client_auth_device proves that arm's own file,
+# srv_client_auth_device.c, over any pins, any CA key and any verdict of
+# the readers and verifiers it calls, with buf.c and ct.c real: the rule
+# of its configuration, exactly, and the two ways a client passes.
+# first_pin's inner loop is loop 0 and its outer loop 1, since CBMC
+# numbers a loop by its back edge. Measured on 2026-12-05 through
+# proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores (cbmc
+# 6.11.0, kissat 4.0.4): srv_client_auth 1896 properties, 12 s;
+# srv_client_auth_no_webpki 1029 properties, 2 s; srv_client_auth_device
+# 1310 properties, 5 s. A probe of assert(0) before each return and at
+# the end of each part fails 18 of 18 times in srv_client_auth and in
+# srv_client_auth_device. In srv_client_auth_no_webpki 12 of 18 fail: the
+# 6 others sit in the three parts of the host arm, which that build does
+# not compile, in the branch of prove_config that clears the device arm,
+# and in the host arm's tail of prove_certificate_verify.
 launch fast full srv_client_auth 49 "" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c
+launch fast full srv_client_auth_no_webpki 49 "" -DCH_ROLE_SERVER src/buf.c
+launch fast full srv_client_auth_device 34 "fill_nondet.0:385,pin_names.0:4,first_pin.1:4" -DCH_ROLE_SERVER src/buf.c src/ct.c proof/ct_wipe_stub.c
 # The certificate revocation lists a server checks its client's chain
 # against (docs/decisions.md 262, INV-88). webpki_crl proves the reader over
 # any bytes of up to 96 and any answer of its DER primitives, which are the
@@ -2948,8 +2987,15 @@ launch fast full quic_step_ca 5 "fill_nondet.0:45,ct_wipe.0:849" -DCH_TRANSPORT_
 # runs only under one that meets srv_cfg.h's rules (docs/decisions.md
 # 260), through proof/prove-one.sh with PROVE_NO_CACHE=1 on 2026-12-02, on
 # 4 x86-64 cores (cbmc 6.11.0, kissat): 1202 properties, 107 s, 1.43 GB.
+# With the key of a client's leaf in the handshake state, which the device
+# arm keeps from the Certificate to the CertificateVerify
+# (docs/decisions.md 257), ct_wipe.0 goes from 521 to 929: the state is
+# 928 bytes. Through proof/prove-one.sh with PROVE_NO_CACHE=1 on
+# 2026-12-05, on 4 x86-64 cores (cbmc 6.11.0, kissat 4.0.4), beside a
+# second proof: 1315 properties, 60 s. At 521 the wipe's unwinding
+# assertion failed.
 # The weight is 3 because the peaks above pass the fast tier's 2 GB default.
-launch fast:3 full srv_accept 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,groups_meet_rules.0:5,alpn_name_repeats.0:9,ct_wipe.0:521,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER src/srv.c src/srv_handshake.c src/ct.c proof/ct_wipe_stub.c src/session.c
+launch fast:3 full srv_accept 100 "alpn_ok.0:9,groups_ok.0:5,fill_groups.0:6,groups_meet_rules.0:5,alpn_name_repeats.0:9,ct_wipe.0:929,ct_memeq.0:33,fill_names.0:257,fill_nondet.0:33" -DCH_ROLE_SERVER src/srv.c src/srv_handshake.c src/ct.c proof/ct_wipe_stub.c src/session.c
 # The same driver in the object whose server asks its client for a
 # certificate (docs/decisions.md 257): a server role beside TRUST=webpki,
 # which compiles the request in the flight and the reading of the client's
@@ -3006,12 +3052,18 @@ launch fast:2 full srv_tcp_nonblocking_client_auth 4 "fill_nondet.0:33,no_secret
 # server's handshake state ran past it. Measured on 2026-10-31 in the
 # pinned amd64 container: 1557 properties, 55 s to 61 s, 0.66 GB
 # resident.
-launch fast:2 full srv_quic 5 "fill_nondet.0:257,drive.0:5,zero_bytes.0:133" -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_PROOF_RXBUF=12 src/handshake_record.c src/ct.c
+# Every server outside PROFILE=cnsa2 then took the two steps that read a
+# client's Certificate and CertificateVerify, for the device arm
+# (docs/decisions.md 257), so drive's loop runs twice more here too: at a
+# bound of 5 its unwinding assertion failed, and 7 holds it. Measured on
+# 2026-12-05 on x86-64 Linux: 1747 properties, 102 s.
+launch fast:2 full srv_quic 5 "fill_nondet.0:257,drive.0:7,zero_bytes.0:133" -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_PROOF_RXBUF=12 src/handshake_record.c src/ct.c
 # The QUIC driver in the object whose server asks its client for a
-# certificate, as srv_tcp_nonblocking_client_auth is to
-# srv_tcp_nonblocking. Its table has two more steps that take a message,
-# so drive's loop runs twice more: at a bound of 5 its unwinding assertion
-# failed, and 7 holds it.
+# certificate under anchors, as srv_tcp_nonblocking_client_auth is to
+# srv_tcp_nonblocking. Its table had two more steps that take a message
+# before the device arm gave them to every server, so drive's loop ran
+# twice more: at a bound of 5 its unwinding assertion failed, and 7 holds
+# it.
 # Measured on 2026-12-01 through proof/prove-one.sh with PROVE_NO_CACHE=1, on 4 x86-64 cores
 # (cbmc 6.11.0, kissat): 1729 properties, 88 s. Each of the two step mutants fails the
 # Finished stub's turn and both step assertions. The line above

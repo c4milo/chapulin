@@ -243,18 +243,21 @@ typedef struct {
     uint8_t server;
 #endif
     size_t sni_len;
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
     // What a server learned of a client that presented a certificate
-    // (docs/decisions.md 257). client_certified is 1 once the client's chain
-    // and its CertificateVerify verified, and 0 in every other session. The
-    // other two are then the index in cfg.srv.client_anchors of the anchor
-    // the chain reached, and the SHA-256 of the leaf's SubjectPublicKeyInfo.
-    // All three are public: the client sent its certificates in the
-    // handshake. ch_client_auth reports them for a connected session
-    // (session_report.h). The index follows sni_len and the flag comes
-    // last, so the three add no padding.
-    size_t client_anchor_index;
+    // (docs/decisions.md 257). client_certified is 1 once the client's
+    // certificate and its CertificateVerify verified, and 0 in every other
+    // session. client_matched is then the CH_CLIENT_MATCHED_ value of what
+    // the certificate matched, client_match_index the index of that anchor
+    // or that pin in its array, 0 for the CA key, and client_spki_hash the
+    // SHA-256 of the leaf's SubjectPublicKeyInfo. All four are public: the
+    // client sent its certificates in the handshake. ch_client_auth
+    // reports them for a connected session (session_report.h). The index
+    // follows sni_len and the two flags come last, so the four add no
+    // padding before them.
+    size_t client_match_index;
     uint8_t client_spki_hash[CH_SPKI_PIN_LEN];
+    uint8_t client_matched;
     uint8_t client_certified;
 #endif
 #endif

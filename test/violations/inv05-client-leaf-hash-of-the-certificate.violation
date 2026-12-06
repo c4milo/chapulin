@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: x509_client_test
+reason: The reader hashes the leaf certificate in place of its
+  SubjectPublicKeyInfo. A pin then names one certificate and no longer one
+  key, and no pin a tool made matches.
+
+--- old
+    sha256_of(out->spki, out->spki_len, out->spki_sha256);
+--- new
+    sha256_of(leaf, leaf_len, out->spki_sha256);

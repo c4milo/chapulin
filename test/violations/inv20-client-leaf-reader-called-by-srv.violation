@@ -1,0 +1,16 @@
+invariant: INV-20
+file: src/srv.c
+catches: test/lint-invariants.sh
+reason: ch_srv_check reads a client's leaf itself, so a second library source
+  calls a reader of peer certificate bytes, outside the handler that sends
+  the alert and wipes the session. inv-20-client-leaf-readers refuses a
+  call of x509_client_read_leaf outside srv_client_auth_device.c
+  (docs/decisions.md 257).
+
+--- old
+int ch_srv_check(const ch_cfg *cfg) {
+    uint8_t live = srv_identity_live(cfg);
+--- new
+int ch_srv_check(const ch_cfg *cfg) {
+    (void)x509_client_read_leaf(NULL, 0, NULL, NULL);
+    uint8_t live = srv_identity_live(cfg);

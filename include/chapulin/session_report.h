@@ -40,7 +40,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_quic_nonblocking
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_quic_nonblocking
 #endif
 #endif
@@ -68,7 +68,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_nonblocking
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_tcp_nonblocking
 #endif
 #endif
@@ -96,7 +96,7 @@
 #endif
 #ifdef CH_ROLE_SERVER
 #define ch_sni_len ch_sni_len_tcp_blocking
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
 #define ch_client_auth ch_client_auth_tcp_blocking
 #endif
 #endif
@@ -175,23 +175,36 @@ int CH_MUST_USE ch_peer_certificate(const ch_tls *t, size_t index, const uint8_t
 // when the client sent none or the name did not fit sni_cap (srv_cfg.h).
 size_t ch_sni_len(const ch_tls *t);
 
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
+// What a client's certificate matched in the server's configuration (ch_client_auth_info.matched,
+// docs/decisions.md 257): an anchor of cfg.srv.client_anchors, which a TRUST=webpki object alone
+// holds, the key of the clients' CA, cfg.srv.client_ca_key, or a pin of cfg.srv.client_pins.
+#define CH_CLIENT_MATCHED_ANCHOR 1
+#define CH_CLIENT_MATCHED_CA_KEY 2
+#define CH_CLIENT_MATCHED_PIN 3
+
 // What a server learned of a client that authenticated with a certificate
-// (srv_cfg.h's client_auth, docs/decisions.md 257). anchor_index is the index in
-// cfg.srv.client_anchors of the anchor the client's chain reached. spki_sha256 is the SHA-256 of
-// the DER SubjectPublicKeyInfo of the client's certificate, the value an SPKI pin holds
-// (webpki_cfg.h), so one key has one value across the certificates a CA issues for it.
+// (srv_cfg.h's client_auth, docs/decisions.md 257). matched is one of the CH_CLIENT_MATCHED_
+// values above. anchor_index is the index in cfg.srv.client_anchors of the anchor the client's
+// chain reached, and 0 where matched names no anchor. pin_index is the index in
+// cfg.srv.client_pins of the pin that names the client's key, and 0 where matched names no pin.
+// spki_sha256 is the SHA-256 of the DER SubjectPublicKeyInfo of the client's certificate, the
+// value an SPKI pin holds (srv_cfg.h), so one key has one value across the certificates a CA
+// issues for it.
 typedef struct {
     size_t anchor_index;
     uint8_t spki_sha256[CH_SPKI_PIN_LEN];
+    size_t pin_index;
+    uint8_t matched;
 } ch_client_auth_info;
 
 // Reports the client of a connected server session. Returns CH_OK with *out written for a session
-// whose client presented a chain that verified, and whose CertificateVerify and Finished
-// verified. Returns CH_EINVAL, with nothing written, for a NULL out, for a session that is not
-// connected, and for one whose client presented no certificate: the server asked for none, the
-// client answered with none, or a ticket resumed the session. A client's session never answers
-// CH_OK. ch_peer_certificate reads the client's certificates where cfg.peer_chain gave a room.
+// whose client presented a certificate that the server's configuration took, and whose
+// CertificateVerify and Finished verified. Returns CH_EINVAL, with nothing written, for a NULL
+// out, for a session that is not connected, and for one whose client presented no certificate:
+// the server asked for none, the client answered with none, or a ticket resumed the session. A
+// client's session never answers CH_OK. In a TRUST=webpki object ch_peer_certificate reads the
+// client's certificates where cfg.peer_chain gave a room.
 // Defined in srv_client_auth.c, which does more than read one field.
 int CH_MUST_USE ch_client_auth(const ch_tls *t, ch_client_auth_info *out);
 #endif

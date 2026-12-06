@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: x509_client_test
+reason: The key reader takes a P-256 SubjectPublicKeyInfo with bytes after the
+  key, so two encodings give one key and the reader no longer takes
+  canonical DER alone.
+
+--- old
+    if (!x509_read_spki_ecdsa(&r, &key, &key_len) || r.err || rb_left(&r) != 0) {
+--- new
+    if (!x509_read_spki_ecdsa(&r, &key, &key_len) || r.err) {

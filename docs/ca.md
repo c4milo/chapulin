@@ -553,6 +553,13 @@ authenticates a server, so client or device certificates issued for
 mTLS do not become controller identities. Keep the hierarchies
 separate anyway; do not rely on the EKU check alone.
 
+A server can check its clients' certificates under a CA key of the same
+form (`ch_srv_cfg.client_ca_key`, [server.md](server.md), "Client
+certificates"). A client's leaf keeps this profile with one difference:
+its extendedKeyUsage is exactly clientAuth. So a certificate of this
+hierarchy authenticates no client, and a client's certificate no
+server. That check reads no revocation epoch.
+
 ## CA software examples
 
 The device's contract is the profile, not a vendor. Any issuer whose

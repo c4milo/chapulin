@@ -39,6 +39,9 @@
 #ifdef CH_TRUST_WEBPKI
 #include "webpki.h"
 #endif
+#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+#include "x509_client.h" // the leaf of a client's chain, which a server keeps
+#endif
 
 // Everything the handshake needs beyond the session, wiped wholesale
 // when the handshake ends either way. Under TRANSPORT=tcp-blocking it sits on
@@ -208,6 +211,14 @@ typedef struct {
     // The verified leaf's key and its family, which webpki_verify_chain
     // copies out and CertificateVerify's scheme must match.
     webpki_leaf_info leaf;
+#endif
+#if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
+    // The key of a client's leaf, which a server keeps from the client's
+    // Certificate to its CertificateVerify under the device arm
+    // (srv_client_auth_device.h, docs/decisions.md 257): the key of a
+    // chain that verified under the clients' CA key, or the key a pin
+    // names. Public: the client sent it.
+    x509_client_leaf_info client_leaf;
 #endif
 } handshake_state;
 

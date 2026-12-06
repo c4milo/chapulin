@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: diff_x509_client
+reason: The key reader names an RSA key as ECDSA P-256. The server then
+  checks the client's CertificateVerify under a P-256 key that is the first
+  bytes of an RSA modulus. Spec.X509Client's readKey names the algorithm
+  that read the SubjectPublicKeyInfo, and bin/diff_x509_client's key rows
+  find the two answers apart.
+
+--- old
+        algorithm = X509_CLIENT_RSA_PSS;
+--- new
+        algorithm = X509_CLIENT_ECDSA_P256;

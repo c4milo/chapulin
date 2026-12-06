@@ -187,7 +187,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// ch_peer_certificate: a certificate of the path the session verified.
         pub const peer_certificate = if (@hasDecl(c, "ch_peer_certificate")) shared.peer_certificate else @compileError("peer_certificate needs TRUST=webpki");
         /// ch_client_auth: the client a server session authenticated.
-        pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a TRUST=webpki server");
+        pub const client_auth = if (side == .server and @hasDecl(c, "ch_client_auth")) shared.client_auth else @compileError("client_auth needs a server outside PROFILE=cnsa2");
         /// Reserved. No C call starts a tcp-nonblocking KeyUpdate: seal
         /// writes one into side, as the answer the peer's request owes or
         /// when an AES-GCM write key cannot seal every record of a write.

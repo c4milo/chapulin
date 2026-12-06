@@ -1,0 +1,10 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: The device arm takes a scheme that its CertificateRequest did not list
+  (RFC 9846 §4.5.2), where it owes handshake_failure.
+
+--- old
+        listed |= schemes[i] == scheme;
+--- new
+        listed |= schemes[i] == scheme || count != 0;

@@ -301,10 +301,14 @@ static void test_quic_client_sink_rule(void) {
     CHECK(ch_srv_quic_init(quic_public(&server), &cfg) == CH_EINVAL);
 }
 
+// The device arm of the same question, against the same client.
+#include "quic_loop_client_device.h"
+
 static void test_quic_client_auth(void) {
     ch_cfg scfg;
     ch_cfg ccfg;
     ch_client_auth_info who;
+    test_quic_client_device();
 
     // The real client has no certificate and answers the request with an
     // empty Certificate before its Finished. A server that requires one

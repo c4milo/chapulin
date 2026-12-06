@@ -5,7 +5,7 @@ reason: The server writes its client's scheme before it reads the signature's ve
   session that refused a forged CertificateVerify then reports a scheme for it.
 
 --- old
-    hsa_hash_client_signed_content(scheme, hash, hash_len, signed_hash);
+    hsa_hash_client_signed_content(*scheme, hash, hash_len, signed_hash);
 --- new
-    hsa_hash_client_signed_content(scheme, hash, hash_len, signed_hash);
-    t->peer_scheme = scheme;
+    hsa_hash_client_signed_content(*scheme, hash, hash_len, signed_hash);
+    h->t->peer_scheme = *scheme;

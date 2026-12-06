@@ -1,0 +1,143 @@
+// The types and the constants of ch_srv_cfg's members (srv_cfg.h): the
+// identity an endpoint proves itself with, the length of a pin of a key,
+// what a server does about its client's certificate, and the lengths of
+// a server's two keys. srv_cfg.h includes this header.
+//
+// It is a file of its own for one measured reason: srv_cfg.h stood at the
+// 500-line cap that CLAUDE.md sets and make lint-size holds.
+#ifndef CH_SRV_CFG_TYPES_H
+#define CH_SRV_CFG_TYPES_H
+
+#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)
+
+#include <stddef.h>
+#include <stdint.h>
+
+// The length of one SPKI pin, the SHA-256 of a DER SubjectPublicKeyInfo
+// (RFC 7858 §4.2). A TRUST=webpki client pins its server's keys with such
+// values (ch_cfg.spki_pins, webpki_cfg.h), a server pins its clients' keys
+// with them (ch_srv_cfg.client_pins, srv_cfg.h), and ch_client_auth reports
+// one (session_report.h). So one tool makes each kind of pin.
+#define CH_SPKI_PIN_LEN 32
+
+// A server proves itself with the identities below, and a TRUST=webpki
+// client proves itself with the same type when a server asks it for a
+// certificate (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h,
+// docs/decisions.md 257). So the two types are declared for both.
+
+// One certificate, as the DER bytes the caller holds in flash. A session
+// writes them out unread: no session of a ROLE=server object reads a
+// certificate. A malformed one is the client's to report (docs/server.md,
+// "What the mode does not check, and why that is safe").
+// ch_chain_from_pem reads each certificate's outer fields, and
+// ch_p256_key_from_pem reads the end-entity certificate's key. Each does
+// so once, while the firmware provisions, and no session calls either
+// (pem_files.h).
+typedef struct {
+    const uint8_t *der;
+    size_t len;
+} ch_cert;
+
+// One signing identity: a certificate chain and the key pair that
+// proves it. A server provisions one per signature scheme it offers,
+// and RFC 9846 §9.1 names two for CertificateVerify —
+// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256
+// (rfc9846.txt:4545-4547) — so a deployment that provisions one makes
+// this server decline the other, and a client that offers only the
+// declined scheme gets handshake_failure.
+//
+// The chain lists the end-entity certificate first (RFC 9846 §4.5.1,
+// rfc9846.txt:2850-2851) and is never empty (rfc9846.txt:2876). A slot
+// whose chain_count is 0 is not provisioned, the server never selects
+// the scheme it signs, and ch_srv_check refuses a configuration with no
+// identity at all.
+//
+// priv points at the private key and pub at the matching public key.
+// Each signing module states the type it reads, and priv is void
+// because the two types differ; priv_len is sizeof that type, which is
+// what srv_auth.c tests before it hands the pointer on.
+//
+// ecdsa_p256: priv points at 32 big-endian bytes, the private scalar
+// p256_sign reads, and pub at the 64-byte uncompressed point X||Y that
+// p256_ecdsa_verify reads (p256.h). So priv_len is 32 and pub_len is 64.
+//
+// rsa_pss: priv points at one ch_rsa_priv (rsa_key.h), which holds the
+// modulus, the private exponent and their length, and in a host object
+// the five integers of the Chinese remainder theorem after them, so
+// priv_len is sizeof(ch_rsa_priv). pub points at the modulus alone,
+// big-endian, and pub_len is its length, the n_len rsa_pss_verify
+// admits: 256 to CH_RSA_MODULUS_MAX and a multiple of 8. An RSA-PSS
+// signature is exactly pub_len bytes, which is the length
+// srv_sign_certificate_verify tests the caller's buffer against.
+//
+// These calls read the bytes behind the two pointers and no other line
+// does: p256_sign_hedged and rsa_pss_sign read priv, and so do their key
+// tests, p256_sign_key_ok and rsa_pss_sign_key_ok, when a server checks
+// its configuration. In a host object p256_sign_hedged_cpu signs in
+// p256_sign_hedged's place, and rsa_sign64_pss and rsa_sign64_key_ok
+// read priv in place of the RSA calls for a session that states its
+// multiply (rsa_sign64.h). ch_srv_check's boot-time self-test reads pub
+// through the matching verifier. srv_auth.c reads the two lengths and
+// passes the pointers on. A slot whose lengths, key or chain the flight
+// could not use makes every server init call return CH_EINVAL (srv.h).
+typedef struct {
+    const ch_cert *chain;
+    uint8_t chain_count;
+    const void *priv;
+    size_t priv_len;
+    const uint8_t *pub;
+    size_t pub_len;
+} ch_identity;
+
+#endif
+
+#ifdef CH_ROLE_SERVER
+
+// What a server does about its client's certificate (ch_srv_cfg.client_auth,
+// docs/decisions.md 257). CH_CLIENT_AUTH_NONE sends no CertificateRequest.
+// The other two send one in each handshake that no ticket resumes.
+// CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
+// certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
+// certificate_required (RFC 9846 §6.2). Either refuses a client whose
+// chain or CertificateVerify does not verify. A PROFILE=cnsa2 server asks
+// for none yet, and holds no field of this kind.
+#define CH_CLIENT_AUTH_NONE 0
+#define CH_CLIENT_AUTH_OPTIONAL 1
+#define CH_CLIENT_AUTH_REQUIRED 2
+
+// The algorithm of the key of the clients' CA (ch_srv_cfg.client_ca_key):
+// ECDSA P-256 or RSA-PSS. It is the algorithm of each certificate of a
+// client's chain and of the client's own key, as a CA trust mode has one
+// algorithm from the CA key to the leaf (docs/ca.md). CH_CLIENT_CA_NONE,
+// which is 0, is the value beside no CA key.
+#define CH_CLIENT_CA_NONE 0
+#define CH_CLIENT_CA_ECDSA_P256 1
+#define CH_CLIENT_CA_RSA_PSS 2
+
+#ifdef CH_TRUST_WEBPKI
+// Which certificates of a client's path a server checks against its CRLs
+// (ch_srv_cfg.client_crl_scope, docs/decisions.md 262): the leaf alone, or
+// each certificate below the anchor. CH_CRL_SCOPE_NONE, which is 0, keeps
+// a server that checks none.
+#define CH_CRL_SCOPE_NONE 0
+#define CH_CRL_SCOPE_LEAF 1
+#define CH_CRL_SCOPE_CHAIN 2
+
+// One certificate revocation list, the DER CertificateList of RFC 5280
+// §5.1 as the program read it: len bytes at der. ch_crls_from_pem decodes
+// the X509 CRL blocks of a PEM file into an array of them (pem_files.h).
+typedef struct {
+    const uint8_t *der;
+    size_t len;
+} ch_crl;
+#endif
+
+// The lengths of the two keys ch_srv_cfg points at, cookie_key and
+// ticket_key. They are defined here, in the header the caller includes,
+// because the caller sizes its key storage by them. srv_cookie.h and
+// srv_ticket.h check each against the primitive that takes the key.
+#define CH_SRV_COOKIE_KEY_LEN 32
+#define CH_SRV_TICKET_KEY_LEN 32
+
+#endif // CH_ROLE_SERVER
+#endif

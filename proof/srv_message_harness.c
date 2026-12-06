@@ -265,26 +265,45 @@ static void prove_signed_messages(void) {
 
 #ifdef CH_PROOF_CERTIFICATE_REQUEST
 // srv_build_certificate_request, the message of a server that asks its
-// client for a certificate (docs/decisions.md 257), over any capacity.
-// The launch line srv_message_certificate_request runs this part alone,
-// in the one build that holds the builder: a server role beside
-// TRUST=webpki.
+// client for a certificate (docs/decisions.md 257), over any capacity,
+// any schemes and any count of them. The launch line
+// srv_message_certificate_request runs this part alone, in a build that
+// holds the builder: a server role outside PROFILE=cnsa2.
 static void prove_certificate_request(void) {
     static uint8_t out[OUT_MAX];
     size_t cap = nondet_size_t();
     __CPROVER_assume(cap <= sizeof out);
-    size_t n = srv_build_certificate_request(out, cap);
-    __CPROVER_assert(n == (cap >= SRV_CERTIFICATE_REQUEST_LEN ? SRV_CERTIFICATE_REQUEST_LEN : 0),
-                     "the request is its one length, or nothing in a buffer that is shorter");
+    // One code point more than the builder takes, so the count alone
+    // refuses the sixth.
+    uint16_t schemes[SRV_CERTIFICATE_REQUEST_SCHEMES_MAX + 1];
+    for (size_t i = 0; i < SRV_CERTIFICATE_REQUEST_SCHEMES_MAX + 1; i++) {
+        schemes[i] = nondet_u16();
+    }
+    size_t count = nondet_size_t();
+    __CPROVER_assume(count <= SRV_CERTIFICATE_REQUEST_SCHEMES_MAX + 1);
+    size_t n = srv_build_certificate_request(out, cap, schemes, count);
+    size_t want = SRV_CERTIFICATE_REQUEST_LEN(count);
+    int admitted = count >= 1 && count <= SRV_CERTIFICATE_REQUEST_SCHEMES_MAX && cap >= want;
+    __CPROVER_assert(n == (admitted ? want : 0),
+                     "the request is its one length for 1 to 5 schemes, or nothing for another "
+                     "count or in a buffer that is shorter");
     if (n != 0) {
         // RFC 9846 section 4.3.2: a handshake's request has an empty
-        // context, and the lengths its three fields state are their own.
+        // context, and the lengths its fields state are their own.
         __CPROVER_assert(out[0] == HS_CERTIFICATE_REQUEST && out[4] == 0,
                          "the request carries an empty context");
         __CPROVER_assert(((size_t)out[1] << 16 | (size_t)out[2] << 8 | out[3]) == n - 4,
                          "the request's length is its body's");
         __CPROVER_assert(((size_t)out[5] << 8 | out[6]) == n - 7,
                          "the extensions fill the rest of the body");
+        __CPROVER_assert(((size_t)out[7] << 8 | out[8]) == EXT_SIGNATURE_ALGORITHMS &&
+                             ((size_t)out[9] << 8 | out[10]) == n - 11 &&
+                             ((size_t)out[11] << 8 | out[12]) == 2 * count,
+                         "its one extension is signature_algorithms, whose list fills it");
+        for (size_t i = 0; i < count; i++) {
+            __CPROVER_assert(((size_t)out[13 + 2 * i] << 8 | out[14 + 2 * i]) == schemes[i],
+                             "each scheme, in the caller's order");
+        }
     }
 }
 

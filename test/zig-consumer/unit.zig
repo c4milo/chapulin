@@ -1118,7 +1118,8 @@ test "every declaration this object has compiles" {
     if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Scheme", "Anchors" });
     if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{ "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
     if (has_server) compile(chapulin, &.{ "ChooseAlpn", "AlpnOffer" });
-    if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "CrlScope", "ClientAuthInfo", "Crls" });
+    if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "ClientCaKey", "ClientMatch", "ClientAuthInfo" });
+    if (has_server and @hasField(c.ch_srv_cfg, "client_anchors")) compile(chapulin, &.{ "CrlScope", "Crls" });
     if (@hasDecl(c, "ch_keylog")) compile(chapulin, &.{"hook_context"});
     if (@hasDecl(c, "ch_dnssec_verify")) compile(chapulin.dnssec, &.{ "Algorithm", "DigestType", "Hash", "verify" });
     if (@hasDecl(c, "ch_x509_fields_read")) compile(chapulin.x509, &.{ "Fields", "PublicKey", "Name", "Attributes", "Attribute", "Extensions", "Extension", "GeneralNames", "GeneralName", "GeneralNameTag", "Objects", "BasicConstraints", "KeyUsage", "SubjectKeyIdentifier", "AuthorityKeyIdentifier", "Integer", "Characters", "Time", "Arcs" });
@@ -1135,7 +1136,7 @@ test "every declaration this object has compiles" {
         compileSession(chapulin.quic.Server(c.CH_MIN_RXBUF, .{}), &(quic ++ .{"sni"}));
         compile(chapulin.quic, &.{ "retry_tag", "token_mint", "token_check", "ChooseVersion", "RetryConnectionIds" });
     }
-    // A TRUST=webpki client's flight calls, and a TRUST=webpki server's report of its client.
+    // A TRUST=webpki client's flight calls, and a server's report of its client.
     const presents = @hasField(c.ch_cfg, "client_ecdsa_p256");
     if (presents and @hasDecl(c, "ch_tcp_init")) compile(chapulin.tcp.Client(.{}), &.{ "record_in_flight", "output_len" });
     if (presents and @hasDecl(c, "ch_quic_init")) compile(chapulin.quic.Client(c.CH_MIN_RXBUF, .{}), &.{"crypto_in_flight"});

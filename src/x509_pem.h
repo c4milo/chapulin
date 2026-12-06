@@ -10,9 +10,15 @@
 //
 // These are certificate files under INV-5, beside x509_ca.c. They read
 // DER through x509_der.c's canonical readers, and they return no verdict
-// on a certificate. No path that peer input takes calls them. pem_files.c
-// is their one caller, and no library source calls pem_files.c's calls
-// (.semgrep/invariants.yml).
+// on a certificate. pem_files.c calls each of them, and no library source
+// calls pem_files.c's calls (.semgrep/invariants.yml).
+//
+// One of them takes peer input: x509_pem_read_subject_key. A server that
+// names pins for its clients reads the leaf a client sent as far as its
+// key, through x509_client.c's x509_client_read_leaf, its second caller
+// (docs/decisions.md 257). It returns the key's bytes there too, and the
+// server takes the key only when a pin holds its hash. No path that peer
+// input takes calls a key reader of this file.
 //
 // A block that decodes is not authenticated (pem.h).
 #ifndef CH_X509_PEM_H

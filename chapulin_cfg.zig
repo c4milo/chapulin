@@ -20,6 +20,7 @@ const has_cpu = @hasField(c.ch_cfg, "cpu");
 const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
 const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 const has_classic_identity = has_classic_server or has_client_identity;
 
@@ -36,7 +37,7 @@ pub fn Lists(comptime limits: chapulin.Limits) type {
         ecdsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
         rsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
         mldsa_chain: if (has_mldsa_server) [limits.chain_max]c.ch_cert else void,
-        crls: if (has_client_auth) [limits.crls_max]c.ch_crl else void,
+        crls: if (has_client_anchors) [limits.crls_max]c.ch_crl else void,
     };
 }
 
@@ -168,15 +169,29 @@ fn rsa_identity_of(id: chapulin.RsaPssIdentity, room: []c.ch_cert) error{Invalid
     };
 }
 
-/// A TRUST=webpki server's request for its client's certificate, with the anchors copied into
-/// lists.anchors, which a server session leaves unused, and the CRLs into lists.crls.
+/// A server's request for its client's certificate: the key of the clients' CA and the pins of
+/// every server outside PROFILE=cnsa2, and under TRUST=webpki the anchors, copied into
+/// lists.anchors, which a server session leaves unused, and the CRLs, copied into lists.crls.
 fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
     cfg.srv.client_auth = @intFromEnum(options.client_auth);
+    if (options.client_ca_key) |ca_key| switch (ca_key) {
+        .ecdsa_p256 => |point| set_client_ca_key(cfg, point, c.CH_CLIENT_CA_ECDSA_P256),
+        .rsa_pss => |modulus| set_client_ca_key(cfg, modulus, c.CH_CLIENT_CA_RSA_PSS),
+    };
+    cfg.srv.client_pins = if (options.client_pins.len == 0) null else @ptrCast(options.client_pins.ptr);
+    cfg.srv.client_pin_count = options.client_pins.len;
+    if (!has_client_anchors) return;
     cfg.srv.client_anchors = try fill(chapulin.TrustAnchor, c.ch_trust_anchor, &lists.anchors, options.client_anchors, trust_anchor_of);
     cfg.srv.client_anchor_count = options.client_anchors.len;
     cfg.srv.client_crls = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
     cfg.srv.client_crl_count = options.client_crls.len;
     cfg.srv.client_crl_scope = @intFromEnum(options.client_crl_scope);
+}
+
+fn set_client_ca_key(cfg: *c.ch_cfg, key: []const u8, algorithm: u8) void {
+    cfg.srv.client_ca_key = key.ptr;
+    cfg.srv.client_ca_key_len = key.len;
+    cfg.srv.client_ca_algorithm = algorithm;
 }
 
 fn set_peer_chain(cfg: *c.ch_cfg, room: []u8) void {

@@ -1,0 +1,27 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: diff_x509_client
+reason: The server asks the CA key before the pins. A client whose key a
+  pin names, and whose chain the CA also signed, is then reported under
+  the CA key, with a path of its chain's entries. Spec.X509Client's verify
+  compares the pins first, and bin/diff_x509_client's verdict rows find the
+  two reports apart.
+
+--- old
+    if (pin_names(srv, leaf.spki_sha256, &pin_index)) {
+        return take_pinned_leaf(h, &leaf, pin_index, path_entries);
+    }
+    if (srv->client_ca_key != NULL) {
+        return take_ca_chain(h, list, list_len, &leaf, path_entries);
+    }
+--- new
+    if (srv->client_ca_key != NULL &&
+        take_ca_chain(h, list, list_len, &leaf, path_entries) == CH_OK) {
+        return CH_OK;
+    }
+    if (pin_names(srv, leaf.spki_sha256, &pin_index)) {
+        return take_pinned_leaf(h, &leaf, pin_index, path_entries);
+    }
+    if (srv->client_ca_key != NULL) {
+        return CH_EAUTH;
+    }

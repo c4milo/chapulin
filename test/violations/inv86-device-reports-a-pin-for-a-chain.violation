@@ -1,0 +1,10 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: The server reports a pin for a client whose chain verified under the CA
+  key. A caller that reads pin_index then takes pin 0's client for this one.
+
+--- old
+    keep_report(h->t, leaf, CH_CLIENT_MATCHED_CA_KEY, 0);
+--- new
+    keep_report(h->t, leaf, CH_CLIENT_MATCHED_PIN, 0);

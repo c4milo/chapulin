@@ -51,6 +51,13 @@
 // NUL is the single separator byte section 4.5.2 puts after the string.
 static const char srv_cv_context[] = "TLS 1.3, server CertificateVerify";
 
+// The context string of a client's CertificateVerify, the other direction
+// of section 4.5.2, which a server reads where it asked its client for a
+// certificate (docs/decisions.md 257). The two strings have one length.
+static const char client_cv_context[] = "TLS 1.3, client CertificateVerify";
+_Static_assert(sizeof client_cv_context == sizeof srv_cv_context,
+               "the two context strings size one staging array");
+
 // The largest signed content this build assembles, in bytes: the
 // padding, the context string with its separator, and the longest
 // transcript hash any cipher suite names (SRV_COOKIE_HASH_MAX).
@@ -126,22 +133,17 @@ const ch_identity *srv_identity_for(const ch_cfg *cfg, uint16_t sigalg) {
     return id;
 }
 
-void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *transcript_hash,
-                             size_t hash_len, uint8_t out[SHA256_LEN]) {
-    // The SignatureScheme names the hash run over the content, and the
-    // cipher suite names the transcript hash that goes inside it. Both
-    // schemes this build signs with name SHA-256, so one arm covers
-    // both; a scheme naming another hash needs its own arm here and a
-    // wider out. This assert catches a caller that reached here with a
-    // scheme srv_identity_for never returns an identity for, which is a
-    // selection bug and not peer input.
-    CH_ASSERT(sigalg == SIGALG_ECDSA_P256_SHA256 || sigalg == SIGALG_RSA_PSS_RSAE_SHA256);
+// The SHA-256 of the signed content of RFC 9846 section 4.5.2 under one of
+// the two context strings above: 64 bytes of 0x20, the string, its
+// separator, and the transcript hash.
+static void hash_signed_content(uint32_t cpu, const char *context, const uint8_t *transcript_hash,
+                                size_t hash_len, uint8_t out[SHA256_LEN]) {
     CH_ASSERT(hash_len >= SHA256_LEN && hash_len <= SRV_COOKIE_HASH_MAX);
 
     uint8_t content[SRV_SIGNED_CONTENT_MAX];
     memset(content, 0x20, SRV_SIGNED_PAD_LEN);
     // sizeof keeps the NUL, which is the separator byte.
-    memcpy(content + SRV_SIGNED_PAD_LEN, srv_cv_context, sizeof srv_cv_context);
+    memcpy(content + SRV_SIGNED_PAD_LEN, context, sizeof srv_cv_context);
     memcpy(content + SRV_SIGNED_PAD_LEN + sizeof srv_cv_context, transcript_hash, hash_len);
 
     // The hash runs on the path cpu picks: sha256.h's entries in a host
@@ -162,6 +164,24 @@ void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *trans
     // hash, which is derived from secrets.
     ct_wipe(content, sizeof content);
     ct_wipe(&s, sizeof s);
+}
+
+void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *transcript_hash,
+                             size_t hash_len, uint8_t out[SHA256_LEN]) {
+    // The SignatureScheme names the hash run over the content, and the
+    // cipher suite names the transcript hash that goes inside it. Both
+    // schemes this build signs with name SHA-256, so one arm covers
+    // both; a scheme naming another hash needs its own arm here and a
+    // wider out. This assert catches a caller that reached here with a
+    // scheme srv_identity_for never returns an identity for, which is a
+    // selection bug and not peer input.
+    CH_ASSERT(sigalg == SIGALG_ECDSA_P256_SHA256 || sigalg == SIGALG_RSA_PSS_RSAE_SHA256);
+    hash_signed_content(cpu, srv_cv_context, transcript_hash, hash_len, out);
+}
+
+void srv_hash_client_signed_content(uint32_t cpu, const uint8_t *transcript_hash, size_t hash_len,
+                                    uint8_t out[SHA256_LEN]) {
+    hash_signed_content(cpu, client_cv_context, transcript_hash, hash_len, out);
 }
 
 // Whether this file's signers sign the scheme: ECDSA P-256 and RSA-PSS,

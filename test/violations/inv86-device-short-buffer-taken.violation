@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: A server names a CA key beside a buffer that cannot hold the longest
+  Certificate message the key admits. A client whose chain the CA issued
+  then fails the handshake on the buffer.
+
+--- old
+    return ca_key_len_ok(srv) && cfg->buf_len >= client_chain_room(srv->client_ca_algorithm);
+--- new
+    return ca_key_len_ok(srv) && cfg->buf_len + 1 >= client_chain_room(srv->client_ca_algorithm);

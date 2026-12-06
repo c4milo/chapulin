@@ -50,81 +50,8 @@
 // A QUIC server compiles this header, srv_flight.c's QUIC arm and
 // srv_quic.c's driver (docs/quic_server.md).
 
-#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)
-
-#include <stddef.h>
-#include <stdint.h>
-
-// A server proves itself with the identities below, and a TRUST=webpki
-// client proves itself with the same type when a server asks it for a
-// certificate (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h,
-// docs/decisions.md 257). So the two types are declared for both.
-
-// One certificate, as the DER bytes the caller holds in flash. A session
-// writes them out unread: no session of a ROLE=server object reads a
-// certificate. A malformed one is the client's to report (docs/server.md,
-// "What the mode does not check, and why that is safe").
-// ch_chain_from_pem reads each certificate's outer fields, and
-// ch_p256_key_from_pem reads the end-entity certificate's key. Each does
-// so once, while the firmware provisions, and no session calls either
-// (pem_files.h).
-typedef struct {
-    const uint8_t *der;
-    size_t len;
-} ch_cert;
-
-// One signing identity: a certificate chain and the key pair that
-// proves it. A server provisions one per signature scheme it offers,
-// and RFC 9846 §9.1 names two for CertificateVerify —
-// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256
-// (rfc9846.txt:4545-4547) — so a deployment that provisions one makes
-// this server decline the other, and a client that offers only the
-// declined scheme gets handshake_failure.
-//
-// The chain lists the end-entity certificate first (RFC 9846 §4.5.1,
-// rfc9846.txt:2850-2851) and is never empty (rfc9846.txt:2876). A slot
-// whose chain_count is 0 is not provisioned, the server never selects
-// the scheme it signs, and ch_srv_check refuses a configuration with no
-// identity at all.
-//
-// priv points at the private key and pub at the matching public key.
-// Each signing module states the type it reads, and priv is void
-// because the two types differ; priv_len is sizeof that type, which is
-// what srv_auth.c tests before it hands the pointer on.
-//
-// ecdsa_p256: priv points at 32 big-endian bytes, the private scalar
-// p256_sign reads, and pub at the 64-byte uncompressed point X||Y that
-// p256_ecdsa_verify reads (p256.h). So priv_len is 32 and pub_len is 64.
-//
-// rsa_pss: priv points at one ch_rsa_priv (rsa_key.h), which holds the
-// modulus, the private exponent and their length, and in a host object
-// the five integers of the Chinese remainder theorem after them, so
-// priv_len is sizeof(ch_rsa_priv). pub points at the modulus alone,
-// big-endian, and pub_len is its length, the n_len rsa_pss_verify
-// admits: 256 to CH_RSA_MODULUS_MAX and a multiple of 8. An RSA-PSS
-// signature is exactly pub_len bytes, which is the length
-// srv_sign_certificate_verify tests the caller's buffer against.
-//
-// These calls read the bytes behind the two pointers and no other line
-// does: p256_sign_hedged and rsa_pss_sign read priv, and so do their key
-// tests, p256_sign_key_ok and rsa_pss_sign_key_ok, when a server checks
-// its configuration. In a host object p256_sign_hedged_cpu signs in
-// p256_sign_hedged's place, and rsa_sign64_pss and rsa_sign64_key_ok
-// read priv in place of the RSA calls for a session that states its
-// multiply (rsa_sign64.h). ch_srv_check's boot-time self-test reads pub
-// through the matching verifier. srv_auth.c reads the two lengths and
-// passes the pointers on. A slot whose lengths, key or chain the flight
-// could not use makes every server init call return CH_EINVAL (srv.h).
-typedef struct {
-    const ch_cert *chain;
-    uint8_t chain_count;
-    const void *priv;
-    size_t priv_len;
-    const uint8_t *pub;
-    size_t pub_len;
-} ch_identity;
-
-#endif
+// The types and the constants of the members below.
+#include "srv_cfg_types.h"
 
 #ifdef CH_ROLE_SERVER
 
@@ -132,42 +59,6 @@ typedef struct {
 #ifdef CH_TRUST_WEBPKI
 #include "webpki_cfg.h" // ch_trust_anchor, which judges a client's chain
 #endif
-
-// What a server does about its client's certificate (ch_srv_cfg.client_auth,
-// docs/decisions.md 257). CH_CLIENT_AUTH_NONE sends no CertificateRequest.
-// The other two send one in each handshake that no ticket resumes.
-// CH_CLIENT_AUTH_OPTIONAL then takes a client that answers with no
-// certificate, and CH_CLIENT_AUTH_REQUIRED ends that handshake with
-// certificate_required (RFC 9846 §6.2). Either refuses a client whose
-// chain or CertificateVerify does not verify.
-#define CH_CLIENT_AUTH_NONE 0
-#define CH_CLIENT_AUTH_OPTIONAL 1
-#define CH_CLIENT_AUTH_REQUIRED 2
-
-#ifdef CH_TRUST_WEBPKI
-// Which certificates of a client's path a server checks against its CRLs
-// (ch_srv_cfg.client_crl_scope, docs/decisions.md 262): the leaf alone, or
-// each certificate below the anchor. CH_CRL_SCOPE_NONE, which is 0, keeps
-// a server that checks none.
-#define CH_CRL_SCOPE_NONE 0
-#define CH_CRL_SCOPE_LEAF 1
-#define CH_CRL_SCOPE_CHAIN 2
-
-// One certificate revocation list, the DER CertificateList of RFC 5280
-// §5.1 as the program read it: len bytes at der. ch_crls_from_pem decodes
-// the X509 CRL blocks of a PEM file into an array of them (pem_files.h).
-typedef struct {
-    const uint8_t *der;
-    size_t len;
-} ch_crl;
-#endif
-
-// The lengths of the two keys ch_srv_cfg points at, cookie_key and
-// ticket_key. They are defined here, in the header the caller includes,
-// because the caller sizes its key storage by them. srv_cookie.h and
-// srv_ticket.h check each against the primitive that takes the key.
-#define CH_SRV_COOKIE_KEY_LEN 32
-#define CH_SRV_TICKET_KEY_LEN 32
 
 // mldsa87 is the ML-DSA-87 identity of an object that signs ML-DSA-87
 // (CH_SIGN_MLDSA): the one identity of a PROFILE=cnsa2 server
@@ -308,36 +199,92 @@ typedef struct {
     // is as valuable as ticket_key until the tickets it sealed expire.
     const uint8_t *ticket_key_previous;
 
-#ifdef CH_TRUST_WEBPKI
+#ifndef CH_PROFILE_CNSA2
     // Whether this server asks its client for a certificate, and what it
     // does with a client that has none: one of the CH_CLIENT_AUTH_ values
     // above (docs/decisions.md 257, docs/server.md, "Client certificates").
     // CH_CLIENT_AUTH_NONE, which is 0, keeps the server that asks nothing.
     //
-    // A server that asks verifies the client's chain against
-    // client_anchors, client_anchor_count of them, at the session's clock,
-    // ch_cfg.now_seconds. The rules are the ones a TRUST=webpki client
-    // holds a server's chain to, with two differences: the leaf needs the
-    // extendedKeyUsage purpose id-kp-clientAuth, and no hostname is
-    // matched (docs/webpki.md, "The chain a client sends to a server").
-    // These anchors judge clients alone. ch_cfg.anchors judge the server
-    // that a client session connects to, and a server session reads none
-    // of them.
+    // A server that asks names how it trusts a client. The fields below
+    // are the device arm, which every server object holds: the key of the
+    // clients' CA, pins of client keys, or both. The check reads no clock
+    // and no name. A TRUST=webpki object also holds the host arm,
+    // client_anchors further down, and a server names one arm.
     //
     // ch_client_auth reports the client a connected session authenticated
-    // (session_report.h). ch_cfg.peer_chain, where the caller gives one,
-    // receives the certificates of the client's path, and
-    // ch_peer_certificate reads them. A session that authenticated a
-    // client issues no resumption ticket, and a server that requires a
-    // certificate selects none, so each such connection runs the whole
-    // check.
+    // (session_report.h). A session that authenticated a client issues no
+    // resumption ticket, and a server that requires a certificate selects
+    // none, so each such connection runs the whole check.
     //
     // Every init call returns CH_EINVAL for a value that is none of the
-    // three; for anchors, an anchor count or a peer_chain room beside
-    // CH_CLIENT_AUTH_NONE; and, for a server that asks, for no anchor, an
-    // anchor with an empty name or key, or a clock that is absent or
-    // answers 0. ch_srv_check reads none of these fields.
+    // three, for a field of either arm beside CH_CLIENT_AUTH_NONE, and for
+    // a server that asks and names no arm. ch_srv_check reads none of
+    // these fields.
     uint8_t client_auth;
+
+    // The key of the clients' CA, and its algorithm, one of the
+    // CH_CLIENT_CA_ values above. The key has the form
+    // ch_cfg.server_pubkey has under a CA trust mode of that algorithm
+    // (docs/ca.md): the 64 bytes X then Y of a P-256 point, or an RSA
+    // modulus of 256 to 384 bytes, a multiple of 8 and odd.
+    //
+    // The client's chain is its leaf alone, or its leaf and the one
+    // intermediate that signed it. Each certificate keeps the profile of
+    // a CA trust mode (docs/ca.md), with one difference: the leaf's
+    // extendedKeyUsage is id-kp-clientAuth alone. An entry holds at most
+    // CH_X509_DEFAULT_MAX_ECDSA or CH_X509_DEFAULT_MAX_RSA bytes (cfg.h).
+    // The check reads no clock, so it takes an expired certificate.
+    //
+    // Every init call returns CH_EINVAL for a key whose length or
+    // algorithm is none of the above, for a length or an algorithm beside
+    // no key, and for a ch_cfg.buf_len that cannot hold the longest
+    // Certificate message the key admits: two entries at the algorithm's
+    // cap (docs/server.md, "Client certificates", states the number).
+    const uint8_t *client_ca_key;
+    size_t client_ca_key_len;
+    uint8_t client_ca_algorithm;
+
+    // Pins of client keys: client_pin_count values of CH_SPKI_PIN_LEN
+    // bytes each, back to back, each the SHA-256 of the DER
+    // SubjectPublicKeyInfo of one client's key, as ch_cfg.spki_pins are
+    // (webpki_cfg.h). The client sends an X.509 certificate that holds
+    // the key. The server reads that certificate as far as its key and
+    // checks nothing else of it: no signature, date, name or extension.
+    // The key is ECDSA P-256 or RSA of 2,048 to 3,072 bits. The count has
+    // no cap of this tree: each handshake that presents a certificate
+    // compares every pin. ch_cfg.buf_len bounds the client's Certificate
+    // message, whose length no rule of a pin bounds.
+    //
+    // A server that names a CA key and pins takes a client that passes
+    // either one: a pin names its leaf's key, or its chain verifies under
+    // the CA key. The pins are compared first.
+    //
+    // Every init call returns CH_EINVAL for pins with a count of 0 and
+    // for a count with no pins.
+    const uint8_t *client_pins;
+    size_t client_pin_count;
+#endif
+
+#ifdef CH_TRUST_WEBPKI
+    // The host arm of a server that asks (client_auth, above): the
+    // anchors of this server's clients. A server that names them verifies
+    // the client's chain against client_anchors, client_anchor_count of
+    // them, at the session's clock, ch_cfg.now_seconds. The rules are the
+    // ones a TRUST=webpki client holds a server's chain to, with two
+    // differences: the leaf needs the extendedKeyUsage purpose
+    // id-kp-clientAuth, and no hostname is matched (docs/webpki.md, "The
+    // chain a client sends to a server"). These anchors judge clients
+    // alone. ch_cfg.anchors judge the server that a client session
+    // connects to, and a server session reads none of them.
+    //
+    // ch_cfg.peer_chain, where the caller gives one, receives the
+    // certificates of the client's path under either arm, and
+    // ch_peer_certificate reads them.
+    //
+    // Every init call returns CH_EINVAL for anchors, an anchor count or a
+    // peer_chain room beside CH_CLIENT_AUTH_NONE; for anchors beside a CA
+    // key or pins; and, for a server that names anchors, for an anchor
+    // with an empty name or key, or a clock that is absent or answers 0.
     const ch_trust_anchor *client_anchors;
     size_t client_anchor_count;
 
@@ -354,7 +301,7 @@ typedef struct {
     // arrives.
     //
     // Every init call returns CH_EINVAL for CRLs or a scope beside
-    // CH_CLIENT_AUTH_NONE, CRLs with no scope, a scope with no CRL, a
+    // CH_CLIENT_AUTH_NONE or beside no anchor, CRLs with no scope, a scope with no CRL, a
     // scope that is none of the three, and a CRL that is NULL or that the
     // reader refuses: one that is not RFC 5280's DER, carries a critical
     // extension or no nextUpdate, or passes 65,535 bytes after its outer

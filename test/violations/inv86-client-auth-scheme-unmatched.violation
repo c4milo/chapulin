@@ -6,6 +6,6 @@ reason: The scheme a CertificateVerify names is not held to the leaf's key. A
   content as that scheme says and verifies it as the key says.
 
 --- old
-    if (scheme != hsa_leaf_scheme(h->leaf.alg)) {
+    if (*scheme != hsa_leaf_scheme(h->leaf.alg)) {
 --- new
-    if (scheme == 0) {
+    if (*scheme == 0) {

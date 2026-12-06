@@ -1,0 +1,17 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: The verifier refuses the client's chain under the CA key and the handler
+  goes on. A client that another CA certified, or one with a server's leaf,
+  is then taken on its signature alone.
+
+--- old
+    if (rc != CH_OK) {
+        return rc;
+    }
+    if (leaf->entries > CLIENT_CHAIN_ENTRIES_MAX) {
+--- new
+    if (rc == CH_EINVAL) {
+        return rc;
+    }
+    if (leaf->entries > CLIENT_CHAIN_ENTRIES_MAX) {

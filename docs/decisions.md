@@ -21628,6 +21628,79 @@ does nothing more.
         second file with the client's rules is a second verifier, which INV-5 refuses. The
         object's `CH_X509_MAX` as each copy's cap gives the P-256 copy 1,536 bytes in a
         server whose own trust is RSA.
+    - **Built seventh: the server's flight on the device arm (2026-12-05).** A server in
+      every object outside `PROFILE=cnsa2` asks its client for a certificate under the key
+      of the clients' CA, under pins, or under both. `srv_client_auth_device.[ch]` hold the
+      arm, and `srv_client_auth.c` calls it where the configuration names it.
+      - *The configuration.* `ch_srv_cfg` gains `client_ca_key`, `client_ca_key_len`,
+        `client_ca_algorithm`, `client_pins` and `client_pin_count`. It names one CA key,
+        and this tree sets no cap on the count of pins. Beside a CA key, every init call
+        requires `cfg.buf_len` to hold two entries at the algorithm's cap: 1,576 bytes
+        under P-256 and 3,112 under RSA in a TCP object, and 1,554 and 3,090 in a QUIC
+        object. Pins set no bound, because no rule of a pin bounds the certificate. In a
+        `TRUST=webpki` object a server names one arm, and init refuses anchors beside a
+        CA key or beside pins. `srv_cfg.h` passed 500 lines with the new fields, so the
+        types and the constants of its members are `srv_cfg_types.h`'s now.
+      - *The request.* Beside pins the CertificateRequest lists `ecdsa_secp256r1_sha256`
+        and then `rsa_pss_rsae_sha256`, because a pin names a key of either algorithm.
+        Beside a CA key alone it lists the scheme of the key's algorithm alone.
+      - *The verdict.* `x509_client_read_leaf` frames each CertificateEntry of the list
+        and reads the leaf as far as its key, through `x509_pem_read_subject_key`. Its
+        refusal ends the handshake before the server compares a pin or runs the CA
+        verifier. The server then compares each pin with the SHA-256 of the leaf's
+        SubjectPublicKeyInfo. A pin that holds the hash takes the client, and the server
+        checks nothing else of the certificate. `x509_client_read_key` reads the pinned
+        key, and a key that is neither P-256 nor RSA of 2,048 to 3,072 bits gets
+        unsupported_certificate. Where no pin holds the hash and the server names a CA
+        key, `x509_verify_client_leaf` verifies the chain.
+      - *The signature.* The server refuses a scheme that its request did not list, and
+        one that the leaf's key cannot produce. It then verifies the CertificateVerify
+        under the leaf's key.
+      - *The report.* `ch_client_auth_info` has one layout in every object. Under a pin,
+        `matched` is `CH_CLIENT_MATCHED_PIN`, `pin_index` is the first pin that holds the
+        hash, and `path_entries` is 1. Under the CA key, `matched` is
+        `CH_CLIENT_MATCHED_CA_KEY` and `path_entries` counts the chain. On the host arm,
+        `matched` is `CH_CLIENT_MATCHED_ANCHOR` beside `anchor_index`. The Zig API's
+        `client_auth()` gives the same fields. In a `TRUST=webpki` object the device arm
+        also writes `cfg.peer_chain` and the scheme of decision 282.
+      - *What the arm leaves out.* It reads no clock and no name, so it takes a
+        certificate that has expired, as a ca client does. It reads no CRL. The ticket
+        rules are the host arm's.
+      - *The objects.* The handshake state holds the client's key, so it grows by 408
+        bytes: from 520 to 928 in a server object and from 1,192 to 1,600 in a
+        `TRUST=webpki` one, on a 64-bit target. A server's session grows from 2,472 to
+        2,560 bytes there, and from 2,288 to 2,344 on rv32. A `ROLE=server` host object
+        for x86-64 under gcc 13.3 goes from 577,933 to 583,865 bytes of text. The sources
+        of a `ROLE=server` device object under mips-linux-gnu-gcc 12.4 go from 129,044 to
+        135,008. `bench/stack.py` reads Mach-O objects, so the peaks of
+        docs/performance.md wait for a run of `bench/sram.sh` on macOS.
+      - *The checks.* `Spec.X509Client` models the reader, the key reader and the
+        verdict. Its three theorems say what a pin's verdict and the CA key's verdict
+        each prove of the list. `bin/diff_x509_client`, an object with a server role,
+        holds the three C calls and the report to it over 5,433 comparisons, which reach
+        both verdicts and each class of refusal. `bin/srv_client_device_test`, its host
+        twin and `bin/srv_quic_test` run a scripted client against each driver, and the
+        loop tests run this tree's client against a server on the arm in a `TRUST=webpki`
+        object. `test/e2e.sh` runs OpenSSL's `s_client` against `bin/tlsserver` on the
+        arm: under pins, under a CA key of each algorithm and under both, and against the
+        arm in `bin/tlsserver_client_auth`. A request beside a CA key names that key's
+        scheme alone, so `s_client` sends no certificate for a key of the other family.
+        Six harnesses prove the readers, the handlers of both arms, the device arm's
+        calls and the request. All 126 mutants were caught: 75 of the handlers and the
+        configuration, 26 of the two readers, 18 against the differential and 7 against
+        `test/e2e.sh`. Two of the 75 were not caught at first, and each has its test now.
+        INV-86, INV-5, INV-20, INV-84 and INV-93 hold the rules with 18 new mutants and
+        10 changed ones.
+      - *What it beat.* The CA key before the pins costs a pinned client one chain
+        verification that fails, and reports a client that passes both under the CA
+        key. A pinned certificate read under the CA profile makes a pin a second CA
+        rule, where `ch_cfg.spki_pins` check a key alone. Both arms at once in a
+        `TRUST=webpki` object give one client two verdicts, one with a clock and one
+        without. A report layout for each object makes a caller compile against its
+        object's fields. A buffer bound under pins needs a cap that no rule of a pin
+        states.
+      - *Not built yet.* The client half in a raw or ca client, and ML-DSA-87 under
+        `PROFILE=cnsa2`.
 
     Rejected:
 

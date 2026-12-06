@@ -6,6 +6,8 @@ reason: A server whose clock answers 0 asks for a certificate under the
   instant the caller's clock did not give.
 
 --- old
-    return cfg->srv.client_auth == CH_CLIENT_AUTH_NONE || now_seconds != 0;
+    return cfg->srv.client_auth == CH_CLIENT_AUTH_NONE || !on_host_arm(&cfg->srv) ||
+           now_seconds != 0;
 --- new
-    return cfg->srv.client_auth != CH_CLIENT_AUTH_REQUIRED || now_seconds != 0;
+    return cfg->srv.client_auth != CH_CLIENT_AUTH_REQUIRED || !on_host_arm(&cfg->srv) ||
+           now_seconds != 0;

@@ -6,6 +6,8 @@
 //   - the leaf's one purpose, id-kp-clientAuth;
 //   - the entry cap of the copy's algorithm, at its last length and one
 //     byte past it.
+// test/x509_client_read_tests.h holds the two readers of a leaf whose key
+// a pin may name.
 //
 // `make check` builds it twice. bin/x509_client_test has the sizes of an
 // RSA build. bin/x509_client_test_ecdsa defines CH_PIN_ECDSA, so its
@@ -95,8 +97,9 @@ static const vectors rsa = VECTORS(X509_CLIENT_RSA_PSS, rsa, CH_X509_DEFAULT_MAX
 
 // The CertificateEntry list of a case: each entry is a u24 length, the
 // certificate, and an empty extensions vector (RFC 9846 §4.4.2). It holds
-// two entries of one byte more than the longer cap.
-static uint8_t list[2 * (CH_X509_DEFAULT_MAX_RSA + 1 + 5)];
+// three entries of one byte more than the longer cap: a reader's cases
+// frame one entry more than the verifier takes.
+static uint8_t list[3 * (CH_X509_DEFAULT_MAX_RSA + 1 + 5)];
 static size_t list_len;
 
 static void list_add(const uint8_t *cert, size_t n) {
@@ -207,6 +210,8 @@ static void test_other_algorithm(void) {
     CHECK(alert == ALERT_BAD_CERTIFICATE);
 }
 
+#include "x509_client_read_tests.h"
+
 static void test_algorithm(const vectors *v) {
     test_leaf(v);
     test_chain(v);
@@ -219,6 +224,8 @@ int main(void) {
     test_algorithm(&ecdsa);
     test_algorithm(&rsa);
     test_other_algorithm();
+    test_readers(&ecdsa, clientv_leaf_p256_pin);
+    test_readers(&rsa, clientv_leaf_rsa_pin);
     if (failures != 0) {
         (void)fprintf(stderr, "x509_client_test: %d checks failed\n", failures);
         return 1;

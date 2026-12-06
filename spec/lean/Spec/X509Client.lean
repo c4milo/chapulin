@@ -1,0 +1,311 @@
+import Spec.Bytes
+import Spec.Sha256
+import Spec.PemFiles
+import Spec.X509
+
+/-!
+# The chain a client sends, under a CA key or pins
+
+Written from RFC 9846 §4.5.1 (the CertificateEntry list and the
+extensions an entry may hold), RFC 5280 §4.1 (a Certificate read as far
+as its key) and docs/decisions.md 257 (the device arm of a server's
+client authentication, where a pin is the SHA-256 of a DER
+SubjectPublicKeyInfo), and never from the C sources.
+
+A server names the key of its clients' CA, pins, or both. Three
+functions:
+
+* `readLeaf`: every entry of the list framed, and the first entry, the
+  leaf, read as far as its SubjectPublicKeyInfo by
+  `Spec.PemFiles.readSubjectKey`, with no judgement of its fields;
+* `readKey`: a SubjectPublicKeyInfo read whole as a P-256 key or as an
+  RSA key by `Spec.X509.readSpki`, which is the key a pinned leaf
+  signs its CertificateVerify with;
+* `verify`: the verdict. A pin that holds the SHA-256 of the leaf's
+  SubjectPublicKeyInfo passes the client, whatever follows the leaf.
+  Otherwise the chain passes under the CA key by `Spec.X509.parse` with
+  the client's purpose, or the client is refused.
+-/
+
+namespace Spec.X509Client
+
+open Spec.Bytes Spec.X509
+
+/-- Why a list is refused. The first four are the alert of the refusal;
+`chain` is every refusal of `Spec.X509.parse`, which gives no alert. -/
+inductive Refusal where
+  /-- The framing of an entry, or a leaf `readSubjectKey` refuses. -/
+  | badCertificate
+  /-- An entry with extensions: the CertificateRequest offered none that
+  an entry may hold (RFC 9846 §4.5.1). -/
+  | unsupportedExtension
+  /-- A pin names the leaf's key, and the key is neither a P-256 key nor
+  an RSA key of the profile. -/
+  | unsupportedCertificate
+  /-- Pins alone, and no pin names the leaf's key. -/
+  | unpinned
+  /-- The chain does not verify under the CA key. -/
+  | chain
+  /-- A chain of more entries than `chainEntriesMax` that verified, which
+  `Spec.X509.parse` never gives. -/
+  | internalError
+deriving BEq
+
+/-- The name the differential compares. -/
+def Refusal.name : Refusal → String
+  | .badCertificate => "bad_certificate"
+  | .unsupportedExtension => "unsupported_extension"
+  | .unsupportedCertificate => "unsupported_certificate"
+  | .unpinned => "unpinned"
+  | .chain => "chain"
+  | .internalError => "internal_error"
+
+/-- One CertificateEntry at `off` (RFC 9846 §4.5.1): a certificate of one
+byte or more behind its 3-byte length, then the 2-byte length of its
+extensions, which is zero. Returns the certificate and the offset past
+the entry. A cut entry is `badCertificate`, and so is an empty
+certificate; an entry with extensions is `unsupportedExtension`. -/
+def entryAt (list : ByteArray) (off : Nat) : Except Refusal (ByteArray × Nat) :=
+  if list.size < off + 3 then .error .badCertificate
+  else
+    let len := 65536 * list[off]!.toNat + 256 * list[off + 1]!.toNat + list[off + 2]!.toNat
+    if len == 0 || list.size < off + 3 + len + 2 then .error .badCertificate
+    else if list[off + 3 + len]! != 0 || list[off + 3 + len + 1]! != 0 then
+      .error .unsupportedExtension
+    else .ok (slice list (off + 3) len, off + 3 + len + 2)
+
+/-- The entries from `off` to the end of the list, after `acc`. An entry
+takes six bytes or more, so `fuel` of one more than the list's bytes
+reads every entry the list can hold. -/
+def entriesFrom : Nat → ByteArray → Nat → List ByteArray → Except Refusal (List ByteArray)
+  | 0, _, _, _ => .error .badCertificate
+  | fuel + 1, list, off, acc =>
+    match entryAt list off with
+    | .error refusal => .error refusal
+    | .ok (cert, next) =>
+      if next == list.size then .ok (acc ++ [cert])
+      else entriesFrom fuel list next (acc ++ [cert])
+
+/-- Every entry of the list, one or more, with no cap on their count. -/
+def readEntries (list : ByteArray) : Except Refusal (List ByteArray) :=
+  entriesFrom (list.size + 1) list 0 []
+
+/-- What `readLeaf` gives of a list. -/
+structure Leaf where
+  /-- The leaf's SubjectPublicKeyInfo, its whole TLV. -/
+  spki : ByteArray
+  /-- The SHA-256 of `spki`, which a pin holds. -/
+  spkiSha256 : ByteArray
+  /-- The count of entries in the list. -/
+  entries : Nat
+
+/-- The list framed whole, and its first entry read as far as its key.
+The refusal of the first entry that does not frame comes before the
+leaf's. -/
+def readLeaf (list : ByteArray) : Except Refusal Leaf :=
+  match readEntries list with
+  | .error refusal => .error refusal
+  | .ok [] => .error .badCertificate
+  | .ok (leaf :: rest) =>
+    match Spec.PemFiles.readSubjectKey leaf with
+    | none => .error .badCertificate
+    | some (_, spki) => .ok ⟨spki, Spec.Sha256.sha256 spki, rest.length + 1⟩
+
+/-- A SubjectPublicKeyInfo that `Spec.X509.readSpki` reads whole under
+`alg`: the key's bytes. -/
+def readKeyOf (alg : Alg) (spki : ByteArray) : Option ByteArray :=
+  match readSpki alg spki 0 with
+  | some (key, next) => if next == spki.size then some key else none
+  | none => none
+
+/-- The key of a pinned leaf: a P-256 key first, then an RSA key of the
+profile, and nothing after either. -/
+def readKey (spki : ByteArray) : Option (Alg × ByteArray) :=
+  match readKeyOf .p256 spki with
+  | some key => some (.p256, key)
+  | none => (readKeyOf .rsa spki).map fun key => (.rsa, key)
+
+/-- What a server trusts of its clients: pins, each the SHA-256 of a
+SubjectPublicKeyInfo, and the key of the clients' CA with its algorithm.
+A server names one of the two or both. -/
+structure Trust where
+  /-- The pins, in the order the server lists them. -/
+  pins : List ByteArray
+  /-- The CA key and its algorithm, when the server names one. -/
+  caKey : Option (Alg × ByteArray)
+
+/-- The most entries a chain under the CA key holds: the leaf and one
+intermediate. -/
+def chainEntriesMax : Nat := 2
+
+/-- The answer for a client's list. -/
+inductive Verdict where
+  /-- The pin at `index` names the leaf's key. -/
+  | pin (index : Nat) (alg : Alg) (key : ByteArray) (spkiSha256 : ByteArray)
+  /-- The chain of `entries` entries verified under the CA key. -/
+  | caKey (alg : Alg) (key : ByteArray) (entries : Nat) (spkiSha256 : ByteArray)
+  /-- Neither. -/
+  | refused (refusal : Refusal)
+
+/-- The index of the first pin that is `digest`. -/
+def pinIndex (pins : List ByteArray) (digest : ByteArray) : Option Nat :=
+  pins.findIdx? (· == digest)
+
+/-- The verdict (docs/decisions.md 257). The list frames whole and its
+leaf reads as far as its key, or the reader's refusal is the answer. A
+pin is asked first: the first pin that holds the SHA-256 of the leaf's
+SubjectPublicKeyInfo passes the leaf, whose key `readKey` must read. With
+no such pin the chain passes under the CA key, by `Spec.X509.parse` with
+the client's purpose, and with no CA key the client is refused. -/
+def verify (trust : Trust) (list : ByteArray) : Verdict :=
+  match readLeaf list with
+  | .error refusal => .refused refusal
+  | .ok leaf =>
+    match pinIndex trust.pins leaf.spkiSha256 with
+    | some index =>
+      match readKey leaf.spki with
+      | some (alg, key) => .pin index alg key leaf.spkiSha256
+      | none => .refused .unsupportedCertificate
+    | none =>
+      match trust.caKey with
+      | none => .refused .unpinned
+      | some (alg, caKey) =>
+        match parse .client alg caKey list with
+        | none => .refused .chain
+        | some (key, _) =>
+          if leaf.entries > chainEntriesMax then .refused .internalError
+          else .caKey alg key leaf.entries leaf.spkiSha256
+
+/-- One CertificateEntry around `cert`, with no extensions. -/
+def entry (cert : ByteArray) : ByteArray :=
+  natToBytesBE cert.size 3 ++ cert ++ ByteArray.mk #[0, 0]
+
+/-- A leaf minted under a P-256 CA with the client's purpose: the
+reader gives its SubjectPublicKeyInfo and counts its entries, and
+`readKey` reads the leaf's key from it. A pin on that key passes the
+leaf at the pin's own index, under a wrong CA key too and with a second
+entry of any bytes after the leaf. With no such pin the chain passes
+under the CA key alone. Pins alone that do not name the key refuse it,
+as `unpinned`. An entry with extensions, a cut list and an empty list
+are the reader's refusals, ahead of a pin. -/
+def selftest (_ : Unit) : Bool :=
+  let serial := ByteArray.mk #[0x2a]
+  let name := (hexToBytes? "310c300a06035504030c03636861").getD ByteArray.empty
+  let validity := tlv 0x17 (ascii "250101000000Z") ++ tlv 0x18 (ascii "20350101000000Z")
+  let caD := 0xc9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721
+  let caK := 0xa6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60
+  let leafD := 0x1b8e05f5ee0f8b25101f13b6dc3d514cbbbf6bc7e2b1c9f2f6a2e15c7a3d4e51
+  let other := ByteArray.mk (Array.replicate 32 0x5a)
+  match Spec.P256.pubKey? caD, Spec.P256.pubKey? leafD with
+  | some caPub, some leafPub =>
+    match mint (.p256 caD caK) serial name validity name leafPub clientExtensions with
+    | none => false
+    | some list =>
+      match readLeaf list with
+      | .error _ => false
+      | .ok leaf =>
+        let pin := leaf.spkiSha256
+        let two := list ++ entry other
+        let extended := list.extract 0 (list.size - 1) ++ ByteArray.mk #[1, 0]
+        leaf.entries == 1 && leaf.spki.size == 91 &&
+          (readKey leaf.spki).map (·.2) == some leafPub &&
+          (readKey (leaf.spki ++ ByteArray.mk #[0])).isNone &&
+          (match verify ⟨[other, pin], none⟩ list with
+           | .pin 1 .p256 key digest => key == leafPub && digest == pin
+           | _ => false) &&
+          (match verify ⟨[pin, pin], some (.p256, leafPub)⟩ two with
+           | .pin 0 .p256 key _ => key == leafPub
+           | _ => false) &&
+          (match verify ⟨[other], some (.p256, caPub)⟩ list with
+           | .caKey .p256 key 1 digest => key == leafPub && digest == pin
+           | _ => false) &&
+          (match verify ⟨[other], some (.p256, caPub)⟩ two with
+           | .refused .chain => true
+           | _ => false) &&
+          (match verify ⟨[other], none⟩ list with
+           | .refused .unpinned => true
+           | _ => false) &&
+          (match verify ⟨[pin], some (.p256, caPub)⟩ extended with
+           | .refused .unsupportedExtension => true
+           | _ => false) &&
+          (match verify ⟨[pin], none⟩ (list.extract 0 (list.size - 1)) with
+           | .refused .badCertificate => true
+           | _ => false) &&
+          (match verify ⟨[pin], none⟩ ByteArray.empty with
+           | .refused .badCertificate => true
+           | _ => false)
+  | _, _ => false
+
+/-!
+## Proofs
+-/
+
+/-- The digest the reader gives is the SHA-256 of the
+SubjectPublicKeyInfo it gives. -/
+theorem readLeaf_sha256 (list : ByteArray) (leaf : Leaf) (h : readLeaf list = .ok leaf) :
+    leaf.spkiSha256 = Spec.Sha256.sha256 leaf.spki := by
+  unfold readLeaf at h
+  split at h
+  · simp at h
+  · simp at h
+  · split at h
+    · simp at h
+    · simp only [Except.ok.injEq] at h
+      subst h
+      rfl
+
+/-- Soundness of a pin: the list frames whole, its leaf reads as far as
+its SubjectPublicKeyInfo, a pin of the server is the SHA-256 of those
+bytes, and the returned key is the one `readKey` reads from them. -/
+theorem verify_pin (trust : Trust) (list : ByteArray) (index : Nat) (alg : Alg)
+    (key digest : ByteArray) (h : verify trust list = .pin index alg key digest) :
+    ∃ leaf, readLeaf list = .ok leaf ∧ digest = Spec.Sha256.sha256 leaf.spki ∧
+      pinIndex trust.pins digest = some index ∧ readKey leaf.spki = some (alg, key) := by
+  unfold verify at h
+  split at h
+  · simp at h
+  rename_i leaf h_leaf
+  split at h
+  · rename_i pin_index h_pin
+    split at h
+    · rename_i read_alg read_key h_key
+      simp only [Verdict.pin.injEq] at h
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+      exact ⟨leaf, h_leaf, readLeaf_sha256 list leaf h_leaf, h_pin, h_key⟩
+    · simp at h
+  · split at h
+    · simp at h
+    · split at h
+      · simp at h
+      · split at h <;> simp at h
+
+/-- Soundness of the CA key: with no pin on the leaf's key, an accepted
+list is one `Spec.X509.parse` accepts with the client's purpose under
+the CA key the server names, and the returned key is the leaf's. So
+`Spec.X509.parse_key_signed` holds of it. -/
+theorem verify_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest : ByteArray)
+    (entries : Nat) (h : verify trust list = .caKey alg key entries digest) :
+    ∃ caKey epoch, trust.caKey = some (alg, caKey) ∧
+      parse .client alg caKey list = some (key, epoch) ∧ entries ≤ chainEntriesMax ∧
+      pinIndex trust.pins digest = none := by
+  unfold verify at h
+  split at h
+  · simp at h
+  rename_i leaf h_leaf
+  split at h
+  · split at h <;> simp at h
+  · rename_i h_pin
+    split at h
+    · simp at h
+    · rename_i trust_alg ca_key h_trust
+      split at h
+      · simp at h
+      · rename_i leaf_key epoch h_parse
+        split at h
+        · simp at h
+        · rename_i h_entries
+          simp only [Verdict.caKey.injEq] at h
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+          exact ⟨ca_key, epoch, h_trust, h_parse, Nat.le_of_not_lt h_entries, h_pin⟩
+
+end Spec.X509Client

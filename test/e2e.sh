@@ -390,9 +390,11 @@ mint_client client-web client-ca serverAuth -algorithm EC -pkeyopt ec_paramgen_c
 mint_client client-other client-other-ca clientAuth -algorithm EC -pkeyopt ec_paramgen_curve:P-256
 
 # Runs s_client with a client certificate against the server at SRV_PORT
-# and requires the reply and the server's line for that client's key.
+# and requires the reply and the server's line for that client's key. Args:
+# label, the client's file stem, then what the server must report that the
+# key matched: "anchor 0" when it is not given.
 client_cert_line() {
-    local label=$1 name=$2
+    local label=$1 name=$2 matched=${3:-anchor 0}
     printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
         -cert "$DIR/$name.pem" -key "$DIR/$name.key" > "$DIR/$label.log" 2>&1 || {
         echo "FAIL $label: s_client exited nonzero"
@@ -403,8 +405,8 @@ client_cert_line() {
     want=$("$OPENSSL" pkey -in "$DIR/$name.key" -pubout -outform DER 2>/dev/null |
         "$OPENSSL" dgst -sha256 -r | cut -d' ' -f1)
     if ! grep -q '^aloh$' "$DIR/$label.log" ||
-        [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: anchor 0 key $want" ]; then
-        echo "FAIL $label: want the reply and the server's report of key $want"
+        [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: $matched key $want" ]; then
+        echo "FAIL $label: want the reply and the server's report of $matched and key $want"
         cat "$DIR/$label.log" "$SRV_LOG"
         exit 1
     fi
@@ -449,6 +451,118 @@ if ! grep -q '^aloh$' "$DIR/client-auth-optional-none.log" ||
     exit 1
 fi
 echo "ok   client-auth-optional"
+
+# --- The same request on the device arm (docs/decisions.md 257):
+# bin/tlsserver, a ROLE=server object with no TRUST=webpki, trusts a client
+# by a pin of its key or by the key of the clients' CA, and reads no clock.
+# A pin is the SHA-256 of the key's DER SubjectPublicKeyInfo, so it takes a
+# key of either family, under any issuer. The CA key takes the chain of
+# docs/ca.md's profile with the client purpose, in the CA's own algorithm.
+# The server reports what matched, and a pin is compared before the CA
+# key. ---
+# The pin of a client's key. Args: the client's file stem.
+client_pin() {
+    "$OPENSSL" pkey -in "$DIR/$1.key" -pubout -outform DER 2>/dev/null |
+        "$OPENSSL" dgst -sha256 -r | cut -d' ' -f1
+}
+PIN_P256=$(client_pin client-p256)
+PIN_RSA=$(client_pin client-rsa)
+PIN_OTHER=$(client_pin client-other)
+CLIENT_CA_PUB=$(p256_pub "$DIR/client-ca.key")
+[ ${#PIN_P256} -eq 64 ] && [ ${#PIN_RSA} -eq 64 ] && [ ${#PIN_OTHER} -eq 64 ] &&
+    [ ${#CLIENT_CA_PUB} -eq 128 ] || {
+    echo "FAIL e2e client-device: could not extract a pin or the CA's public key"
+    exit 1
+}
+
+# Pins alone: a P-256 key and an RSA key, which signs with RSA-PSS. A key
+# that no pin names is refused, whatever its issuer.
+CHSRV_CLIENT_PINS="$PIN_P256$PIN_RSA" CHSRV_CLIENT_AUTH=required \
+    start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-device-pin-p256 client-p256 "pin 0"
+client_cert_line client-device-pin-rsa client-rsa "pin 1"
+client_cert_refused client-device-pin-unnamed "bad certificate" \
+    -cert "$DIR/client-web.pem" -key "$DIR/client-web.key"
+client_cert_refused client-device-pin-required "certificate required"
+echo "ok   client-device-pins"
+
+# The CA key alone: the root signs the P-256 client. The server refuses a
+# certificate for the server purpose and one under another root. Its
+# request names the CA's signature scheme alone, so s_client sends no
+# certificate for an RSA key, and the server requires one.
+CHSRV_CLIENT_CA_KEY="$CLIENT_CA_PUB" CHSRV_CLIENT_AUTH=required \
+    start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-device-ca-p256 client-p256 "CA"
+client_cert_refused client-device-ca-server-purpose "unsupported certificate" \
+    -cert "$DIR/client-web.pem" -key "$DIR/client-web.key"
+client_cert_refused client-device-ca-unknown "unknown ca" \
+    -cert "$DIR/client-other.pem" -key "$DIR/client-other.key"
+client_cert_refused client-device-ca-rsa-leaf "certificate required" \
+    -cert "$DIR/client-rsa.pem" -key "$DIR/client-rsa.key"
+client_cert_refused client-device-ca-required "certificate required"
+echo "ok   client-device-ca-ecdsa"
+
+# Both, and the server does not require a certificate. The pin names a
+# client under another root, the CA key takes its own client, and a client
+# with no certificate connects and gets a ticket. A client that the server
+# certified gets none.
+CHSRV_CLIENT_PINS="$PIN_OTHER" CHSRV_CLIENT_CA_KEY="$CLIENT_CA_PUB" CHSRV_CLIENT_AUTH=optional \
+    start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-device-both-pin client-other "pin 0"
+client_cert_line client-device-both-ca client-p256 "CA"
+printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+    -cert "$DIR/client-p256.pem" -key "$DIR/client-p256.key" \
+    -sess_out "$DIR/client-device-certified-sess.pem" > "$DIR/client-device-certified.log" 2>&1
+if ! grep -q '^aloh$' "$DIR/client-device-certified.log" ||
+    [ -s "$DIR/client-device-certified-sess.pem" ]; then
+    echo "FAIL client-device-certified: want a reply and no ticket for a certified client"
+    cat "$DIR/client-device-certified.log" "$SRV_LOG"
+    exit 1
+fi
+printf 'hola\n' | "$OPENSSL" s_client -connect "127.0.0.1:$SRV_PORT" -tls1_3 -ign_eof \
+    -sess_out "$DIR/client-device-sess.pem" > "$DIR/client-device-none.log" 2>&1
+if ! grep -q '^aloh$' "$DIR/client-device-none.log" ||
+    [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" != "client: none" ] ||
+    [ ! -s "$DIR/client-device-sess.pem" ]; then
+    echo "FAIL client-device-none: want a session with no client and a ticket"
+    cat "$DIR/client-device-none.log" "$SRV_LOG"
+    exit 1
+fi
+echo "ok   client-device-both"
+
+# An RSA-PSS hierarchy: the root's modulus is the CA key, and it signs an
+# RSA client with RSA-PSS, as docs/ca.md's profile asks.
+CLIENT_PSS=(-sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32)
+"$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+    -out "$DIR/client-rsa-ca.key" 2>/dev/null
+"$OPENSSL" req -new -x509 -key "$DIR/client-rsa-ca.key" -subj /CN=client-rsa-ca -days 30 \
+    "${CLIENT_PSS[@]}" -out "$DIR/client-rsa-ca.pem" 2>/dev/null
+"$OPENSSL" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+    -out "$DIR/client-pss.key" 2>/dev/null
+"$OPENSSL" req -new -key "$DIR/client-pss.key" -subj /CN=client-pss 2>/dev/null |
+    "$OPENSSL" x509 -req -CA "$DIR/client-rsa-ca.pem" -CAkey "$DIR/client-rsa-ca.key" -days 30 \
+        "${CLIENT_PSS[@]}" -extfile "$DIR/client-p256.cnf" -out "$DIR/client-pss.pem" 2>/dev/null
+CLIENT_CA_MOD=$(rsa_modulus "$DIR/client-rsa-ca.key")
+[ ${#CLIENT_CA_MOD} -eq 512 ] || {
+    echo "FAIL e2e client-device: could not extract the RSA root's modulus"
+    exit 1
+}
+CHSRV_CLIENT_CA_KEY="$CLIENT_CA_MOD" CHSRV_CLIENT_AUTH=required \
+    start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-device-ca-rsa client-pss "CA"
+client_cert_refused client-device-ca-rsa-p256-leaf "certificate required" \
+    -cert "$DIR/client-p256.pem" -key "$DIR/client-p256.key"
+echo "ok   client-device-ca-rsa"
+
+# A ROLE=both TRUST=webpki object holds the arm too: with pins and no
+# roots, bin/tlsserver_client_auth checks its client with no clock.
+CHSRV_BIN=./bin/tlsserver_client_auth CHSRV_CLIENT_PINS="$PIN_RSA$PIN_P256" \
+    CHSRV_CLIENT_AUTH=required start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+client_cert_line client-device-host-pin-p256 client-p256 "pin 1"
+client_cert_line client-device-host-pin-rsa client-rsa "pin 0"
+client_cert_refused client-device-host-pin-unnamed "bad certificate" \
+    -cert "$DIR/client-other.pem" -key "$DIR/client-other.key"
+echo "ok   client-device-host-object"
 
 # --- The same server against rustls, test/rustlsclient: a full handshake,
 # then one that resumes its ticket. rustls refuses an extension response

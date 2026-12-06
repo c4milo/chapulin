@@ -441,12 +441,14 @@ platform, start with [`docs/porting.md`](docs/porting.md).
   building, or any fallback to an older protocol. It reads no system root
   store. A server checks its client's chain against the CRLs its caller
   gives it, and a client reads no CRL.
-- Client certificates are built in `TRUST=webpki` objects alone. A server
-  there can ask its client for one and verify it
-  ([`docs/server.md`](docs/server.md), "Client certificates"), and a
-  client there can present one ([`docs/webpki.md`](docs/webpki.md), "A
-  client's own certificate"). A server in any other object asks for
-  none, and a client in one presents none.
+- A server outside `PROFILE=cnsa2` can ask its client for a certificate
+  and verify it: under the key of the clients' CA or pins of client keys
+  in every object, and under anchors in a `TRUST=webpki` object
+  ([`docs/server.md`](docs/server.md), "Client certificates"). A
+  `TRUST=webpki` client can present one
+  ([`docs/webpki.md`](docs/webpki.md), "A client's own certificate"). A
+  raw or ca client presents none yet, and a `PROFILE=cnsa2` server asks
+  for none.
 - The device modes, raw and ca, do not trust public CAs. The web PKI
   mode does, against roots you supply. `ch_anchors_from_pem` decodes
   them from a CA bundle.

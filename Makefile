@@ -452,7 +452,7 @@ HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/t
         src/p256_arm64.h src/p256_arm64_names.h src/p256_arm64_asm.h src/p256_arm64_field_inline.h \
         src/p384_wide_field.h src/p384_wide_point.h src/p384_wide_verify.h \
         src/handshake_flight.h src/handshake_groups.h src/handshake_client_auth.h include/chapulin/quic.h include/chapulin/quic_cfg.h src/quic_session.h src/quic_version.h src/quic_config.h src/quic_initial.h src/quic_keys.h src/quic_packet.h src/quic_retry.h src/quic_step.h src/quic_fail.h include/chapulin/quic_token.h src/aes.h src/aes_block.h src/aes_public_key.h src/aes_traffic_key.h src/aes_schedule.h src/gcm.h src/gcm_ghash.h src/ghash_hw.h src/ghash_vector.h src/gcm_hw.h src/gcm_arm64.h src/gcm_arm64_passes.h src/gcm_vaes.h src/gcm_avx512.h src/gcm_avx512_kernel.h src/gcm_avx512_ghash.h \
-        include/chapulin/srv_cfg.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_groups.h src/srv_parser_ext.h src/srv_alpn.h src/srv_client_auth.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
+        include/chapulin/srv_cfg.h include/chapulin/srv_cfg_types.h include/chapulin/srv.h src/srv_parser.h src/srv_parser_groups.h src/srv_parser_ext.h src/srv_alpn.h src/srv_client_auth.h src/srv_client_auth_device.h src/srv_message.h src/srv_cookie.h src/srv_ticket.h src/srv_auth.h src/srv_mldsa.h src/srv_out.h src/srv_flight.h src/srv_resume.h src/srv_handshake.h include/chapulin/srv_quic.h include/chapulin/srv_tcp_nonblocking.h src/srv_kex.h include/chapulin/keylog.h \
         include/chapulin/tcp_nonblocking.h src/tcp_nonblocking_frame.h src/tcp_nonblocking_step.h include/chapulin/build.h src/suite.h src/transcript.h include/chapulin/ticket.h \
         include/chapulin/alert.h include/chapulin/alpn_cfg.h include/chapulin/result.h include/chapulin/session_report.h src/widemul.h src/widemul_answer.h src/widemul_p256.h src/widemul_native.h include/chapulin/cpu_cfg.h src/cpu.h src/hash_hw.h include/chapulin/profile_cfg.h
 # x509_client_ecdsa.c and x509_client_rsa.c include x509.c's text
@@ -759,13 +759,19 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mld
 # ECDSA P-256 and for RSA-PSS, and the call that picks one. They compile
 # to nothing under PROFILE=cnsa2, whose server holds neither algorithm.
 X509_CLIENT_SRCS := src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c
+# SRV_CLIENT_AUTH_ARM_SRCS is a server's authentication of its client
+# (srv_client_auth.h): the order of the flight with the host arm, and the
+# device arm, which calls X509_CLIENT_SRCS. x509_client.c reads a leaf
+# through x509_der.c and x509_pem.c, which a library object takes from
+# PEM_READER_SRCS and PEM_FILES_SRCS and a test's list names itself.
+SRV_CLIENT_AUTH_ARM_SRCS := src/srv_client_auth.c src/srv_client_auth_device.c
 #
 # None of them is a stub any more. docs/server.md, "Stubs first",
 # states the rule they were written under: each file defined every
 # function its header declares from its first commit, so a ROLE=server
 # object linked before any handler was implemented.
 SRV_SRCS := src/srv_ticket.c src/srv_parser.c src/srv_parser_ext.c src/srv_message.c src/srv_cookie.c src/srv_auth.c \
-            src/srv_mldsa.c src/srv_out.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c src/srv_flight.c \
+            src/srv_mldsa.c src/srv_out.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c $(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_flight.c \
             src/srv_handshake.c src/srv.c $(X509_CLIENT_SRCS)
 # Which of them were still stubs was read from a marker rather than from
 # a hand-kept list: every stub body held one `// CH_SRV_STUB: ` line and
@@ -916,7 +922,10 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/p256_equiv_field.h test/p256_equiv_residue.h \
          test/p256_equiv_table.h test/p256_verify_equiv_joint.h \
          test/rfc8448_tests.h \
-         test/x509_vectors.h test/x509_client_vectors.h test/x509_mutate.h test/x509_chain_tests.h test/x509_epoch.h \
+         test/x509_vectors.h test/x509_client_vectors.h test/x509_client_read_tests.h test/srv_client_device_script.h \
+         test/srv_client_device_refusal_tests.h test/srv_client_device_config_tests.h test/webpki_loop_client_device.h \
+         test/diff_x509_client_verdict.h test/tls_server_client_device.h \
+         test/quic_loop_client_device.h test/srv_quic_client_device_tests.h test/x509_mutate.h test/x509_chain_tests.h test/x509_epoch.h \
          test/x509_exact_fill.h \
          test/x509_spki.h test/diff_x509.h test/diff_x509_kind.h test/diff_x509_bounds.h test/diff_x509_chain.h \
          test/diff_x509_epoch.h test/diff_x509_mutate.h test/diff_x509_random.h \
@@ -2985,7 +2994,7 @@ PUBLIC_REPORT = ch_state ch_group ch_suite ch_psk_selected ch_pin_slot ch_epoch 
                 ch_epoch_status ch_epoch_store_failed \
                 $(if $(filter -DCH_TRUST_WEBPKI -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_ROLE_SERVER,$(LIB_DEF)),ch_alpn_selected) \
                 $(if $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),ch_server_cert_type ch_peer_certificate ch_peer_scheme) \
-                $(if $(and $(filter -DCH_TRUST_WEBPKI,$(LIB_DEF)),$(filter -DCH_ROLE_SERVER,$(LIB_DEF))),ch_client_auth) \
+                $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),$(if $(filter -DCH_PROFILE_CNSA2,$(LIB_DEF)),,ch_client_auth)) \
                 $(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)),ch_sni_len) \
                 $(if $(filter -DCH_TRANSPORT_QUIC_NONBLOCKING,$(LIB_DEF)),,ch_read_closed ch_peer_limit)
 # The PEM calls (pem_files.h). Every object with a server role exports
@@ -3100,7 +3109,7 @@ LIB_HEADER_ORDER := include/chapulin/tls.h include/chapulin/tcp_nonblocking.h in
 # they compile with no -Isrc under the object's header, which defines the
 # layout the storage types need (LIB_HEADER below), and lib-check compiles
 # a consumer against a copy of this set alone (docs/decisions.md 185).
-API_HEADERS := $(LIB_HEADER_ORDER) include/chapulin/alpn_cfg.h include/chapulin/cfg.h include/chapulin/cpu_cfg.h include/chapulin/profile_cfg.h include/chapulin/srv_cfg.h include/chapulin/result.h \
+API_HEADERS := $(LIB_HEADER_ORDER) include/chapulin/alpn_cfg.h include/chapulin/cfg.h include/chapulin/cpu_cfg.h include/chapulin/profile_cfg.h include/chapulin/srv_cfg.h include/chapulin/srv_cfg_types.h include/chapulin/result.h \
                include/chapulin/session_storage.h include/chapulin/public_sizes.h include/chapulin/rsa_key.h include/chapulin/webpki_cfg.h include/chapulin/quic_cfg.h
 LIB_DECLARED = $(PUBLIC_ROLE) $(PUBLIC_RAND) $(PUBLIC_CA) $(PUBLIC_PEM) $(PUBLIC_EXPORT) \
                $(PUBLIC_BUILD) $(PUBLIC_DNSSEC) $(PUBLIC_JWS) $(PUBLIC_SCRAM) $(PUBLIC_HASH) $(PUBLIC_X509_FIELDS) $(PUBLIC_REPORT) \
@@ -3980,7 +3989,8 @@ bin/quic_test: test/quic_vectors.c src/aes.c $(AES_IMPL) src/gcm.c src/quic_keys
 # The flight handlers and what they call in the role, without the parser,
 # which both flight binaries replace with test/srv_flight_tests.h's own.
 SRV_FLIGHT_SRCS := src/srv_flight.c src/session_report.c src/srv_out.c src/srv_message.c src/srv_cookie.c src/srv_auth.c src/srv_ticket.c \
-                   src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c
+                   src/srv_resume.c src/srv_kex.c src/srv_alpn.c $(SRV_CLIENT_AUTH_ARM_SRCS) $(X509_CLIENT_SRCS) \
+                   src/x509_der.c src/x509_pem.c
 SRV_FLIGHT_AES_SRCS = $(call host_srcs,$(SRV_FLIGHT_SRCS) $(SRV_FLIGHT_DEPS) $(SRV_SIGNERS) src/gcm.c src/aes.c \
                         $(AES_HW_SRCS) src/sha512.c src/sha512_compress.c)
 bin/srv_flight_test_aes: test/srv_flight_test.c $(SRV_FLIGHT_AES_SRCS) $(HDRS) $(TESTH)
@@ -4812,7 +4822,7 @@ bin/gcm_avx512_equiv_test: test/gcm_avx512_equiv_test.c $(GCM_AVX512_EQUIV_SRCS)
 # a client's chain through x509_der.c and verify it with the two verifiers
 # SRV_SIGNERS lists. No stub is left in the role.
 SRV_BELOW := src/buf.c src/ct.c src/ct_wipe.c src/session.c src/session_report.c src/io.c src/record.c src/aead.c src/chacha20.c src/poly1305.c src/hkdf.c src/sha256.c \
-             src/keysched.c src/x25519.c src/p256_ecdh.c src/handshake_record.c src/x509_der.c $(KEX_HYBRID_SRCS)
+             src/keysched.c src/x25519.c src/p256_ecdh.c src/handshake_record.c src/x509_der.c src/x509_pem.c $(KEX_HYBRID_SRCS)
 # The two signers srv_auth.c calls, each with the arithmetic it computes
 # over, and the two verifiers its boot-time check calls. Every binary
 # that links srv_auth.c links these, and so does the ROLE=server object
@@ -4917,13 +4927,13 @@ SRV_DEPS := src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/aead.c 
 # It links both sides of the connection on purpose, which no packaged
 # object does, so the builder and the parser check each other.
 SRV_QUIC_SRCS := src/srv_quic.c src/srv_flight.c src/srv_out.c src/srv_message.c src/srv_cookie.c src/srv_auth.c \
-                 src/srv_ticket.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c src/srv_client_auth.c src/p256_ecdh.c $(KEX_HYBRID_SRCS) \
+                 src/srv_ticket.c src/srv_resume.c src/srv_kex.c src/srv_alpn.c $(SRV_CLIENT_AUTH_ARM_SRCS) src/p256_ecdh.c $(KEX_HYBRID_SRCS) \
                  src/srv_parser.c src/srv_parser_ext.c src/srv.c src/handshake_message.c src/handshake_record.c \
                  src/quic_fail.c src/quic.c src/quic_entry.c src/session_report.c src/quic_keys.c src/quic_packet.c src/quic_initial.c src/quic_retry.c \
                  src/aes.c src/quic_aes_soft.c src/gcm.c src/quic_config.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c \
                  src/hkdf.c src/keysched.c src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/rsa_sign.c \
                  src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c \
-                 src/quic_token.c
+                 src/quic_token.c $(X509_CLIENT_SRCS) src/x509_der.c src/x509_pem.c
 bin/srv_quic_test: test/srv_quic_test.c $(SRV_QUIC_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_quic_test.c \
@@ -5070,7 +5080,7 @@ bin/aes_runtime_test: test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_r
 SRV_TCP_NONBLOCKING_SRCS := $(filter-out src/srv_handshake.c,$(SRV_SRCS)) src/srv_tcp_nonblocking.c src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/handshake_post.c $(KEX_HYBRID_SRCS) \
                 src/handshake_message.c src/handshake_record.c src/record.c src/session.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/keysched.c \
                 src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/io.c src/rsa_sign.c src/p256_sign.c src/p256_ecdh.c \
-                src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c src/x509_der.c
+                src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c src/x509_der.c src/x509_pem.c
 bin/srv_tcp_nonblocking_test: test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCKING_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_TRANSPORT_TCP_NONBLOCKING -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_tcp_nonblocking_test.c \
@@ -5087,7 +5097,7 @@ bin/srv_tcp_nonblocking_test: test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCK
 # reaches.
 TCP_NONBLOCKING_LOOP_SRCS := $(filter-out src/handshake.c,$(SRCS)) src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/tcp_nonblocking_step.c \
                  $(filter-out src/srv_handshake.c,$(SRV_SRCS)) src/srv_tcp_nonblocking.c $(KEX_HYBRID_SRCS) \
-                 src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS)
+                 src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS) src/x509_pem.c
 bin/tcp_nonblocking_loop_test: test/tcp_nonblocking_loop_test.c $(TCP_NONBLOCKING_LOOP_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING $(EXPORTER_DEF) -DCH_KEYLOG \
@@ -5123,7 +5133,7 @@ bin/tcp_nonblocking_loop_session: test/tcp_nonblocking_loop_test.c $(TCP_NONBLOC
 # the other transport. The list is $(SRCS) and the server's sources, the
 # way that test's list is.
 TCP_BLOCKING_LOOP_SRCS := $(SRCS) $(SRV_SRCS) $(KEX_HYBRID_SRCS) src/rsa_sign.c src/p256_sign.c \
-                          $(P256_ECDH_SRCS)
+                          $(P256_ECDH_SRCS) src/x509_pem.c
 bin/tcp_blocking_loop_test: test/tcp_blocking_loop_test.c $(TCP_BLOCKING_LOOP_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tcp_blocking_loop_test.c \
@@ -5181,6 +5191,28 @@ bin/srv_client_auth_test: test/srv_client_auth_test.c test/srv_client_auth_scrip
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI \
 	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
+# A server that asks its client for a certificate on the device arm
+# (docs/decisions.md 257), over the ROLE=both TRANSPORT=tcp-blocking
+# object's sources with a pinned server key: ch_srv_accept against a
+# client test/srv_client_device_script.h scripts, which presents
+# test/x509_client_vectors.h's certificates and signs with their leaves'
+# keys, read through pem_files.c's key calls.
+SRV_CLIENT_DEVICE_SRCS := $(sort $(TCP_BLOCKING_LOOP_SRCS) $(PEM_FILES_SRCS))
+bin/srv_client_device_test: test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_SRCS)
+# The same main as a ROLE=both SUITE=aesgcm host object, as
+# bin/tcp_blocking_loop_aes is: the device arm's verifiers run a host
+# object's P-256 and RSA files under the session's ch_cfg.cpu. Its raw
+# client offers ChaCha20 alone, so bin/webpki_loop_aes is what runs the
+# arm over a SHA-384 transcript.
+SRV_CLIENT_DEVICE_HOST_SRCS = $(call host_srcs,$(SRV_CLIENT_DEVICE_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c src/sha512.c \
+                                src/sha512_compress.c)
+bin/srv_client_device_host: test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_HOST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ \
+	  test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_HOST_SRCS)
 # The CRLs a server checks its client's chain against (docs/decisions.md
 # 262): the reader over test/webpki_crl_vectors.h's rows, and the check of
 # the r2 chain's path under each scope.
@@ -5586,7 +5618,7 @@ bin/x509strict_ecdsa: $(X509STRICT_ECDSA_SRCS) $(HDRS) $(TESTH)
 # 257): the two copies of x509.c and the call that picks one. The second
 # binary has an ECDSA build's CH_X509_MAX and CH_X509_KEY_MAX, which a copy
 # must not read.
-X509_CLIENT_TEST_SRCS := test/x509_client_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/buf.c src/sha256.c src/ct.c src/ct_wipe.c \
+X509_CLIENT_TEST_SRCS := test/x509_client_test.c $(X509_CLIENT_SRCS) src/x509_der.c src/x509_pem.c src/buf.c src/sha256.c src/ct.c src/ct_wipe.c \
                          src/p256.c src/rsa.c src/rsa_mont.c
 bin/x509_client_test: $(X509_CLIENT_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5913,7 +5945,8 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/rsa_ifma_sign_residue_test bin/rsa_ifma_sign_residue_test_384 \
                                  bin/quic_test_hw bin/aes_equiv_test bin/ghash_equiv_test bin/gcm_avx512_equiv_test \
                                  bin/aes_runtime_test bin/aes_suite_test bin/record_in_place_test bin/quic_suite_test bin/srv_flight_test_aes \
-                                 bin/webpki_session_aes bin/webpki_loop_aes bin/quic_loop_aes bin/tcp_blocking_loop_aes)
+                                 bin/webpki_session_aes bin/webpki_loop_aes bin/quic_loop_aes bin/tcp_blocking_loop_aes \
+                                 bin/srv_client_device_host)
 # The vector binaries, which check runs once for each value of
 # HOST_VECTOR_CPU through a check-run- target of their own.
 HOST_VECTOR_BINS := $(if $(HOST_TARGET),$(foreach t,$(HOST_VECTOR_TESTS),bin/$(t)_host))
@@ -6076,9 +6109,12 @@ bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) src/mldsa.
 # CH_X509_CLIENT_TEST: x509_der.h then gives them both key readers and
 # that verifier, and the driver's last section holds the two copies of
 # x509.c to the spec's x509parse_client. In the other arms the three
-# files compile to no code.
+# files compile to no code. x509_client.c reads a leaf as far as its key
+# through src/x509_pem.c, whose certificate reader compiles in every
+# object. bin/diff_x509_client, an object with a server role, holds its
+# two readers to the spec's x509client_leaf and x509client_key.
 DIFF_X509_CLIENT_DEF := -DCH_X509_CLIENT_TEST
-DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
+DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/x509_pem.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
 .PHONY: print-diff-srcs
 print-diff-srcs:
 	@echo $(DIFF_SRCS)
@@ -6140,7 +6176,7 @@ CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_
                   tcp_nonblocking_loop_test tcp_nonblocking_loop_pq tcp_blocking_loop_test \
                   quic_loop_test quic_loop_webpki tcp_blocking_loop_session tcp_nonblocking_loop_session \
                   quic_loop_session \
-                  webpki_loop_tcp_nonblocking srv_client_auth_test exporter_test srv_flight_test handshake_strict_test \
+                  webpki_loop_tcp_nonblocking srv_client_auth_test srv_client_device_test exporter_test srv_flight_test handshake_strict_test \
                   handshake_strict_pq handshake_strict_webpki webpki_session_test webpki_resume_test \
                   webpki_resume_tcp_nonblocking x509strict x509strict_ecdsa x509strict_mldsa \
                   x509_client_test x509_client_test_ecdsa \
@@ -6987,6 +7023,8 @@ endif
 	./bin/diff_quic_extern
 	$(MAKE) bin/diff_pem_files
 	./bin/diff_pem_files
+	$(MAKE) bin/diff_x509_client
+	./bin/diff_x509_client
 	$(MAKE) bin/diff_mlkem1024
 	./bin/diff_mlkem1024
 	$(MAKE) bin/diff_mlkem_two_ranks
@@ -7120,6 +7158,16 @@ bin/diff_pem_files: test/diff_pem_files_test.c $(DIFF_PEM_FILES_SRCS) $(HDRS) $(
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(PEM_FILES_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_pem_files_test.c \
 	  $(DIFF_PEM_FILES_SRCS)
+# The device arm of a server's client authentication (docs/decisions.md
+# 257): x509_client.c's two readers of a client's leaf and
+# srv_client_auth_device.c's verdict under pins and a CA key, against
+# spec/lean/Spec/X509Client.lean. It has its own main, because the
+# verdict exists only in an object with a server role, and bin/diff
+# compiles none. It builds as bin/srv_client_device_test does.
+bin/diff_x509_client: test/diff_x509_client_test.c $(SRV_CLIENT_DEVICE_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/diff_x509_client_test.c $(SRV_CLIENT_DEVICE_SRCS)
 # The RSA signers' arm: RSASSA-PSS signatures by spec/lean/Spec/Rsa.lean
 # against the two signers a host object holds, the 64-bit one and the
 # ladder, built as a host object builds them (docs/decisions.md 95). Its
@@ -8225,6 +8273,9 @@ san-tcp-nonblocking:
 	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. \
 	  -o bin/san/srv_client_auth_test test/srv_client_auth_test.c $(SRV_CLIENT_AUTH_SRCS)
 	@echo "== srv_client_auth_test (SAN -O$(O))"; ./bin/san/srv_client_auth_test
+	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -o bin/san/srv_client_device_test test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_SRCS)
+	@echo "== srv_client_device_test (SAN -O$(O))"; ./bin/san/srv_client_device_test
 	$(CC) $(SAN_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. \
 	  -o bin/san/webpki_crl_test test/webpki_crl_test.c $(SRV_CLIENT_AUTH_SRCS)
 	@echo "== webpki_crl_test (SAN -O$(O))"; ./bin/san/webpki_crl_test
@@ -9663,18 +9714,27 @@ endif
 	@$(call TIDY_EACH,test/webpki_loop_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# A server that asks its client for a certificate (docs/decisions.md
-	# 257): srv_client_auth.c compiles only in an object with a server role
-	# and TRUST=webpki, and so do the arms of the files beside it, and the
-	# check of its CRLs (docs/decisions.md 262). The three passes are the
-	# three transports' drivers.
-	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c \
+	# 257). The role's pass above reads both arm files as an object with
+	# no TRUST=webpki holds them. The host arm of srv_client_auth.c
+	# compiles only in an object with a server role and TRUST=webpki, and
+	# so do the arms of the files beside it, the device arm's copy of the
+	# client's path, and the check of the CRLs (docs/decisions.md 262).
+	# The three passes are the three transports' drivers.
+	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c \
 	  src/peer_chain.c src/webpki.c src/webpki_crl.c src/webpki_crl_check.c src/pem_files.c test/srv_client_auth_test.c \
 	  test/webpki_crl_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
-	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_tcp_nonblocking.c, \
+	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_tcp_nonblocking.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
-	@$(call TIDY_EACH,src/srv_client_auth.c src/srv_quic.c, \
+	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_quic.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
+	# The device arm's flight test, under the ROLE=both TRUST=raw-rsa
+	# defines of its object, and the two arms' sources as a QUIC server
+	# object with no TRUST=webpki compiles them.
+	@$(call TIDY_EACH,test/srv_client_device_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS), \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The AES-GCM key-usage ceiling (docs/decisions.md 78): tls_write.c's
 	# KeyUpdate step and record.c's refusal compile only under
 	# -DCH_SUITE_AES_GCM, and so do the tcp-blocking loop that writes
@@ -10344,7 +10404,8 @@ lint-impact:
 #     certificate from the wire or the room's own lengths.
 #   srv_parser.c, srv_parser_ext.c, srv_message.c, srv_cookie.c,
 #     srv_ticket.c, srv_auth.c, srv_resume.c, srv_kex.c, srv_alpn.c,
-#     srv_client_auth.c, srv_flight.c, srv_handshake.c, srv.c: the ROLE=server protocol files. They are
+#     srv_client_auth.c, srv_client_auth_device.c, srv_flight.c,
+#     srv_handshake.c, srv.c: the ROLE=server protocol files. They are
 #     parsers and builders, and the transcript hash, the verify_data, the
 #     cookie MAC, the ticket's PSK, the binder and the key exchange's
 #     shared secrets pass through them, so they take a ceiling here.
@@ -10387,6 +10448,7 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
                    src/aes.c:0 src/quic_aes_soft.c:0 src/aes_extern.c:0 src/gcm.c:0 \
                    src/srv_parser.c:0 src/srv_parser_ext.c:0 src/srv_message.c:0 src/srv_cookie.c:0 \
                    src/srv_ticket.c:0 src/srv_resume.c:0 src/srv_kex.c:0 src/srv_alpn.c:0 src/srv_client_auth.c:0 \
+                   src/srv_client_auth_device.c:0 \
                    src/srv_auth.c:0 src/srv_mldsa.c:0 src/srv_out.c:0 src/srv_flight.c:0 src/srv_handshake.c:0 src/srv.c:0 src/rsa_sign.c:0 \
                    src/p256_scalar.c:0 src/p256_point.c:0 src/p256_sign.c:0 src/p256_ecdh.c:0 src/webpki_ticket.c:0 \
                    src/sha512.c:0 src/sha512_compress.c:0 src/handshake_groups.c:0 src/handshake_client_auth.c:0 \
@@ -10652,6 +10714,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/srv_resume.c:-DCH_ROLE_SERVER src/srv_out.c:-DCH_ROLE_SERVER \
                    src/srv_kex.c:-DCH_ROLE_SERVER src/srv_alpn.c:-DCH_ROLE_SERVER src/srv_flight.c:-DCH_ROLE_SERVER \
                    src/srv_client_auth.c:-DCH_ROLE_SERVER$(COMMA)-DCH_ROLE_BOTH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
+                   src/srv_client_auth_device.c:-DCH_ROLE_SERVER \
                    src/srv_handshake.c:-DCH_ROLE_SERVER \
                    src/srv.c:-DCH_ROLE_SERVER src/webpki_ticket.c:-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/hkdf.c:-DCH_HASH_SHA384 src/keysched.c:-DCH_HASH_SHA384 \

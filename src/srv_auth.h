@@ -91,7 +91,7 @@
 uint8_t srv_identity_live(const ch_cfg *cfg);
 
 // Whether the flight can use every identity srv_identity_live reports.
-// For each one: its key lengths are the ones srv_cfg.h states, with an
+// For each one: its key lengths are the ones srv_cfg_types.h states, with an
 // mldsa87 slot's checked by srv_mldsa_usable (srv_mldsa.h), with an
 // RSA pub_len of at most SRV_SIG_MAX, because the flight signs into that
 // many bytes; the scheme's signer takes its private key
@@ -182,6 +182,15 @@ const ch_identity *srv_identity_for(const ch_cfg *cfg, uint16_t sigalg);
 void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *transcript_hash,
                              size_t hash_len, uint8_t out[SHA256_LEN]);
 
+// srv_hash_signed_content with the context string of section 4.5.2's
+// other direction, "TLS 1.3, client CertificateVerify", under the same
+// requirements but the scheme. Both schemes a client of the device arm
+// signs with name SHA-256 (srv_client_auth_device.h, docs/decisions.md
+// 257). transcript_hash is the transcript hash as it stands after the
+// client's Certificate message.
+void srv_hash_client_signed_content(uint32_t cpu, const uint8_t *transcript_hash, size_t hash_len,
+                                    uint8_t out[SHA256_LEN]);
+
 // Signs the CertificateVerify content for one connection: it builds
 // the digest with srv_hash_signed_content and hands it to the signer
 // the selected scheme names. mldsa87 signs through
@@ -190,7 +199,7 @@ void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *trans
 //
 // The two signers are p256_sign.c for SIGALG_ECDSA_P256_SHA256 and
 // rsa_sign.c for SIGALG_RSA_PSS_RSAE_SHA256, in whose place a host
-// session that states its multiply runs rsa_sign64.c, and srv_cfg.h
+// session that states its multiply runs rsa_sign64.c, and srv_cfg_types.h
 // states the type each one reads through ch_identity.priv. This call
 // tests priv_len against the size of that type and passes the pointer
 // on, so it reads no byte of a private key itself. Each signature takes
@@ -222,7 +231,7 @@ void srv_hash_signed_content(uint32_t cpu, uint16_t sigalg, const uint8_t *trans
 // *sig_len.
 //
 // Returns CH_EAUTH and writes neither output when the identity is not
-// provisioned or its key lengths are not the ones srv_cfg.h states, and
+// provisioned or its key lengths are not the ones srv_cfg_types.h states, and
 // CH_ECAP and writes neither when cap is below the signature the
 // identity produces. That length is exact for the RSA identity, whose
 // signature is as long as the modulus in ch_identity.pub_len, and is
@@ -286,7 +295,7 @@ int srv_sign_certificate_verify(const ch_cfg *cfg, uint16_t sigalg, const uint8_
 //
 // Returns CH_OK when the signature verified. Returns CH_EINVAL when
 // the slot is not provisioned, when its key lengths are not the ones
-// srv_cfg.h states, when the signer refused, or when the verifier
+// srv_cfg_types.h states, when the signer refused, or when the verifier
 // rejected what the signer produced.
 int srv_identity_check(const ch_cfg *cfg, uint16_t sigalg);
 

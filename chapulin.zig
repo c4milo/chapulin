@@ -49,11 +49,13 @@ const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 // TRUST=webpki or a server role: the session reads the caller's clock (cfg.h).
 const has_clock = @hasField(c.ch_cfg, "clock_io");
-// TRUST=webpki: a client presents a chain of its own when a server asks, and
-// a server asks its client for one (docs/decisions.md 257 and 262), and a
-// session copies the certificates it verified (docs/decisions.md 259).
+// TRUST=webpki: a client presents a chain of its own when a server asks, a
+// server names anchors for its clients (docs/decisions.md 257 and 262), and a
+// session copies the certificates it verified (docs/decisions.md 259). Every
+// server outside PROFILE=cnsa2 asks under a CA key or pins.
 const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 
 /// One error per ch_err code a call returns, named as chapulin.hpp's Status names it. Each call's
@@ -258,7 +260,9 @@ pub const EcdsaP256Identity = identity.EcdsaP256Identity;
 pub const RsaPssIdentity = identity.RsaPssIdentity;
 pub const MlDsa87Identity = identity.MlDsa87Identity;
 pub const ClientAuth = identity.ClientAuth;
+pub const ClientCaKey = identity.ClientCaKey;
 pub const CrlScope = identity.CrlScope;
+pub const ClientMatch = identity.ClientMatch;
 pub const ClientAuthInfo = identity.ClientAuthInfo;
 const identity = @import("chapulin_identity.zig");
 
@@ -307,17 +311,22 @@ const ServerValues = struct {
     random: if (has_rand_session) ?std.Random else void = if (has_rand_session) null else {},
     /// What the caller states about its CPU, in a host object alone, as ClientOptions.cpu is.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
-    /// Whether this server asks its client for a certificate, under TRUST=webpki alone:
-    /// srv.client_auth.
+    /// Whether this server asks its client for a certificate, outside PROFILE=cnsa2:
+    /// srv.client_auth. A server that asks names a CA key, pins or both, or under TRUST=webpki
+    /// anchors in their place (srv_cfg.h).
     client_auth: if (has_client_auth) ClientAuth else void = if (has_client_auth) .none else {},
-    /// The roots a client's chain may end at, at most Limits.anchors_max: srv.client_anchors,
-    /// client_anchor_count.
-    client_anchors: if (has_client_auth) []const TrustAnchor else void = if (has_client_auth) &.{} else {},
+    /// The key of the clients' CA: srv.client_ca_key, client_ca_key_len, client_ca_algorithm.
+    client_ca_key: if (has_client_auth) ?ClientCaKey else void = if (has_client_auth) null else {},
+    /// Pins of client keys, back to back: srv.client_pins, client_pin_count.
+    client_pins: if (has_client_auth) []const SpkiPin else void = if (has_client_auth) &.{} else {},
+    /// The roots a client's chain may end at, under TRUST=webpki alone, at most
+    /// Limits.anchors_max: srv.client_anchors, client_anchor_count.
+    client_anchors: if (has_client_anchors) []const TrustAnchor else void = if (has_client_anchors) &.{} else {},
     /// The DER CRLs a client's path is checked against, at most Limits.crls_max:
     /// srv.client_crls, client_crl_count. Crls.from_pem decodes a PEM file of them.
-    client_crls: if (has_client_auth) []const []const u8 else void = if (has_client_auth) &.{} else {},
+    client_crls: if (has_client_anchors) []const []const u8 else void = if (has_client_anchors) &.{} else {},
     /// Which certificates of the client's path the CRLs judge: srv.client_crl_scope.
-    client_crl_scope: if (has_client_auth) CrlScope else void = if (has_client_auth) .none else {},
+    client_crl_scope: if (has_client_anchors) CrlScope else void = if (has_client_anchors) .none else {},
     /// Where the session copies the certificates of the client's path, under TRUST=webpki
     /// alone, as ClientOptions.peer_chain is.
     peer_chain: if (has_peer_chain) []u8 else void = if (has_peer_chain) &.{} else {},
@@ -336,7 +345,7 @@ const ServerValues = struct {
         const limits: Limits = .{ .chain_max = 255, .anchors_max = 0, .crls_max = 0 };
         var lists: cfg_of.Lists(limits) = undefined;
         var checked = options.*;
-        if (has_client_auth) {
+        if (has_client_anchors) {
             checked.client_anchors = &.{};
             checked.client_crls = &.{};
         }

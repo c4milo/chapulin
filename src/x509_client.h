@@ -18,12 +18,18 @@
 // The rules it keeps: one algorithm from the CA key to the leaf, the leaf
 // alone or the leaf and the one intermediate that signed it, canonical
 // DER on every decoded field, no name and no clock.
+//
+// A server may also pin its clients' keys. A pin is the SHA-256 of a
+// SubjectPublicKeyInfo, so the two readers at the end give a server the
+// SubjectPublicKeyInfo of a client's leaf, its hash and its key. They
+// verify nothing.
 #ifndef CH_X509_CLIENT_H
 #define CH_X509_CLIENT_H
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include "public_sizes.h"
 #include "x509.h"
 
 // x509_der.h defines X509_CLIENT_ALGORITHMS for the objects above.
@@ -80,6 +86,42 @@ int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *c
 int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
                             const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
                             uint8_t *alert);
+
+// What x509_client_read_leaf gives of a client's list: the leaf's
+// SubjectPublicKeyInfo, a whole TLV inside the list, its SHA-256, which
+// is the value a pin holds, and how many entries the list frames.
+typedef struct {
+    const uint8_t *spki;
+    size_t spki_len;
+    size_t entries;
+    uint8_t spki_sha256[SHA256_LEN];
+} x509_client_leaf_read;
+
+// Reads the CertificateEntry list of a client's Certificate message as
+// far as the key of its leaf, and verifies nothing: no signature, date,
+// name or extension of a certificate.
+//
+// It frames each entry: a certificate of 1 byte or more behind its 3-byte
+// length, then per-entry extensions, which must be empty (RFC 9846
+// §4.5.1). It reads the first certificate, the leaf, through
+// x509_pem_read_subject_key (x509_pem.h): its outer fields as far as its
+// subjectPublicKeyInfo, each length in canonical DER.
+//
+// Returns CH_OK with *out written. Returns CH_EPROTO, with *out holding
+// nothing the caller may read: with ALERT_BAD_CERTIFICATE for a list that
+// frames no entry, for an entry whose bytes the list does not hold, and
+// for a leaf that does not read as far as its key, and with
+// ALERT_UNSUPPORTED_EXTENSION for an entry with extensions.
+int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf_read *out,
+                          uint8_t *alert);
+
+// Reads the key of spki, a whole SubjectPublicKeyInfo TLV, as one of the
+// two keys a client signs with: a P-256 point, or an RSA modulus of 256
+// to X509_CLIENT_KEY_MAX bytes with the exponent 65537, as x509_der.h's
+// two readers take them. Returns 1 with out->key, out->key_len and
+// out->algorithm written, and the other fields 0. Returns 0 for any other
+// key, and then out holds nothing the caller may read.
+int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out);
 
 #endif // X509_CLIENT_ALGORITHMS
 #endif

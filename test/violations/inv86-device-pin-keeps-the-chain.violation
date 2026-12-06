@@ -1,0 +1,13 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: webpki_loop_tcp_nonblocking
+reason: A pin vouches for the leaf alone, and the server keeps every entry of the
+  list as the client's path. ch_peer_certificate then reports certificates
+  that no check read.
+
+--- old
+    // The pin vouches for the leaf alone, whatever follows it in the list.
+    *path_entries = 1;
+--- new
+    // The pin vouches for the leaf alone, whatever follows it in the list.
+    *path_entries = (uint8_t)leaf->entries;

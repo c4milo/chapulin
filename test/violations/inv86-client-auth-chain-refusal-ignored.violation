@@ -9,9 +9,9 @@ reason: The walk refuses the client's chain and the handler goes on. A client
     if (rc != CH_OK) {
         return rc;
     }
-    t->client_anchor_index = h->leaf.anchor_index;
+    t->client_matched = CH_CLIENT_MATCHED_ANCHOR;
 --- new
     if (rc == CH_EINVAL) {
         return rc;
     }
-    t->client_anchor_index = h->leaf.anchor_index;
+    t->client_matched = CH_CLIENT_MATCHED_ANCHOR;

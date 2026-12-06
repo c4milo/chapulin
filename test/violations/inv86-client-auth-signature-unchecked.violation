@@ -5,9 +5,9 @@ reason: The CertificateVerify's signature is computed and its verdict is not
   read. A client that holds a certificate and not its key is certified.
 
 --- old
-    if (!hsa_verify_leaf_signature(CH_CFG_CPU(t->cfg), &h->leaf, signed_hash, sig, sig_len)) {
+    if (!hsa_verify_leaf_signature(CH_CFG_CPU(h->t->cfg), &h->leaf, signed_hash, sig, sig_len)) {
         h->alert = ALERT_DECRYPT_ERROR;
 --- new
-    if (!hsa_verify_leaf_signature(CH_CFG_CPU(t->cfg), &h->leaf, signed_hash, sig, sig_len) &&
+    if (!hsa_verify_leaf_signature(CH_CFG_CPU(h->t->cfg), &h->leaf, signed_hash, sig, sig_len) &&
         sig_len == 0) {
         h->alert = ALERT_DECRYPT_ERROR;

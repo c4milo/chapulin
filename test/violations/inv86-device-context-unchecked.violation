@@ -1,0 +1,13 @@
+invariant: INV-86
+file: src/srv_client_auth.c
+catches: srv_client_device_test
+reason: A server on the device arm takes a Certificate whose
+  certificate_request_context is not empty (RFC 9846 §4.5.1).
+  inv86-client-auth-context-unchecked holds the same line on the host arm.
+
+--- old
+    if (rb_u8(&r) != 0) {
+        // RFC 9846 §4.5.1: the context echoes the request's, which was empty.
+--- new
+    if (rb_u8(&r) != 0 && r.err) {
+        // RFC 9846 §4.5.1: the context echoes the request's, which was empty.

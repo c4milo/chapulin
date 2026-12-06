@@ -15,7 +15,7 @@ const eql = std.mem.eql;
 
 /// Whether the object's server asks for a client's certificate: a
 /// TRUST=webpki ROLE=both object.
-pub const runs = @hasField(c.ch_srv_cfg, "client_auth");
+pub const runs = @hasField(c.ch_srv_cfg, "client_anchors");
 
 const receive_len = 20_480;
 var client: quic.Client(receive_len, .{}) = undefined;
@@ -93,7 +93,7 @@ fn presented() !void {
     try server.crypto_in(.handshake, sent(&client_out, .handshake), &server_out);
     try check(server.state() == .connected, "the server did not take the client's certificate");
     const who = server.client_auth() orelse return check(false, "the server reports no client");
-    try check(who.anchor_index == 0 and eql(u8, &who.spki_sha256, &fixture.leafSpkiSha256()), "the server reports another anchor or key");
+    try check(who.matched == .anchor and who.anchor_index == 0 and who.pin_index == 0 and eql(u8, &who.spki_sha256, &fixture.leafSpkiSha256()), "the server reports another anchor or key");
     const chain = fixture.r2Identity().chain;
     for (chain, 0..) |der, index| {
         try check(eql(u8, server.peer_certificate(index) orelse "", der) and eql(u8, client.peer_certificate(index) orelse "", der), "a side's copy of the other's path differs");

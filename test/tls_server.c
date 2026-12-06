@@ -30,7 +30,10 @@
 // client's chain must reach, and CHSRV_CLIENT_AUTH is "optional" or
 // "required". It then prints one more line per connection: the SHA-256 of
 // the client's SubjectPublicKeyInfo and the index of the anchor, or that
-// the client presented no certificate. The ticket key and the cookie
+// the client presented no certificate. Every server object outside the
+// profile also asks on the device arm, when CHSRV_CLIENT_PINS or
+// CHSRV_CLIENT_CA_KEY is set beside the mode
+// (test/tls_server_client_device.h). The ticket key and the cookie
 // key are drawn fresh at start, so tickets live as long as this process, and the clock is time(),
 // which is what ch_cfg.now_seconds asks for.
 #include <arpa/inet.h>
@@ -52,9 +55,6 @@
 #include "test_random.h"
 #if defined(CH_SIGN_MLDSA) || defined(CH_TRUST_WEBPKI)
 #include "pem_files.h"
-#endif
-#ifdef CH_TRUST_WEBPKI
-#include "session_report.h"
 #endif
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
@@ -246,29 +246,31 @@ static void set_client_auth(ch_cfg *cfg) {
     cfg->peer_chain = client_room;
     cfg->peer_chain_cap = sizeof client_room;
 }
-
-// The line test/e2e.sh reads the client from.
-static void print_client(const ch_tls_priv *t) {
-    ch_client_auth_info who;
-    if (ch_client_auth(tls_public_const(t), &who) != CH_OK) {
-        (void)printf("client: none\n");
-        return;
-    }
-    (void)printf("client: anchor %zu key ", who.anchor_index);
-    for (size_t i = 0; i < sizeof who.spki_sha256; i++) {
-        (void)printf("%02x", who.spki_sha256[i]);
-    }
-    (void)printf("\n");
-}
 #else
 static void set_client_auth(ch_cfg *cfg) {
     (void)cfg;
 }
-
-static void print_client(const ch_tls_priv *t) {
-    (void)t;
-}
 #endif
+
+#include "tls_server_client_device.h"
+
+// Loads how the server trusts a client, on either arm. Returns 0, or -1
+// after it names the variables that it cannot load.
+static int load_client_trust(void) {
+#ifdef CH_TRUST_WEBPKI
+    if (load_client_auth() != 0) {
+        (void)fprintf(stderr, "tlsserver: CHSRV_CLIENT_CA and CHSRV_CLIENT_AUTH name no client "
+                              "roots and mode this server can load\n");
+        return -1;
+    }
+#endif
+    if (load_device_client_auth() != 0) {
+        (void)fprintf(stderr, "tlsserver: CHSRV_CLIENT_PINS or CHSRV_CLIENT_CA_KEY is not hex "
+                              "that this server can load\n");
+        return -1;
+    }
+    return 0;
+}
 
 // The one identity the configuration proves itself with: ECDSA P-256, or
 // ML-DSA-87 under PROFILE=cnsa2. A host server adds its optional
@@ -374,13 +376,9 @@ int main(int argc, char **argv) {
                               "<mldsa.pem>], or under PROFILE=cnsa2 <cert.der> <key.pem>\n");
         return 2;
     }
-#ifdef CH_TRUST_WEBPKI
-    if (load_client_auth() != 0) {
-        (void)fprintf(stderr, "tlsserver: CHSRV_CLIENT_CA and CHSRV_CLIENT_AUTH name no client "
-                              "roots and mode this server can load\n");
+    if (load_client_trust() != 0) {
         return 2;
     }
-#endif
     if (load_groups() != 0) {
         (void)fprintf(stderr, "tlsserver: CHSRV_GROUPS is not hex code points between commas\n");
         return 2;
@@ -429,6 +427,7 @@ int main(int argc, char **argv) {
         cfg.srv.ticket_key = ticket_key;
         cfg.now_seconds = wall_clock;
         set_client_auth(&cfg);
+        set_device_client_auth(&cfg);
         set_groups(&cfg);
 #ifdef CH_CPU_RUNTIME
         // bin/tlsserver_aes, a host object, runs on a CPU with the AES

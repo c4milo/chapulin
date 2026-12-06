@@ -50,6 +50,7 @@ import Spec.X509Der
 import Spec.X509
 import Spec.X509Ca
 import Spec.PemFiles
+import Spec.X509Client
 import Spec.WebpkiTime
 import Spec.WebpkiName
 import Spec.WebpkiSpki

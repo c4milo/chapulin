@@ -64,17 +64,29 @@ static int failures = 0;
 
 #include "srv_client_auth_script.h"
 
-// The CertificateRequest this server sends, byte for byte: an empty
-// context and signature_algorithms over the five schemes.
+// The CertificateRequest this server sends on the host arm, byte for
+// byte: an empty context and signature_algorithms over the five schemes.
+// The builder writes the caller's schemes in the caller's order, from 1
+// to SRV_CERTIFICATE_REQUEST_SCHEMES_MAX of them.
 static void test_request_bytes(void) {
-    static const uint8_t want[SRV_CERTIFICATE_REQUEST_LEN] = {
+    static const uint8_t want[SRV_CERTIFICATE_REQUEST_MAX] = {
         0x0d, 0x00, 0x00, 0x13, 0x00, 0x00, 0x10, 0x00, 0x0d, 0x00, 0x0c, 0x00,
         0x0a, 0x08, 0x04, 0x04, 0x03, 0x05, 0x03, 0x04, 0x01, 0x05, 0x01};
-    uint8_t got[SRV_CERTIFICATE_REQUEST_LEN + 1];
-    CHECK(srv_build_certificate_request(got, sizeof got) == sizeof want);
+    static const uint16_t five[6] = {0x0804, 0x0403, 0x0503, 0x0401, 0x0501, 0x0806};
+    static const uint8_t want_one[SRV_CERTIFICATE_REQUEST_LEN(1)] = {
+        0x0d, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x08, 0x00, 0x0d, 0x00, 0x04, 0x00, 0x02, 0x08, 0x04};
+    // Room for six schemes, so the count alone refuses the sixth.
+    uint8_t got[SRV_CERTIFICATE_REQUEST_LEN(6)];
+    CHECK(srv_build_certificate_request(got, sizeof got, five, 5) == sizeof want);
     CHECK(memcmp(got, want, sizeof want) == 0);
-    CHECK(srv_build_certificate_request(got, sizeof want) == sizeof want);
-    CHECK(srv_build_certificate_request(got, sizeof want - 1) == 0);
+    CHECK(srv_build_certificate_request(got, sizeof want, five, 5) == sizeof want);
+    CHECK(srv_build_certificate_request(got, sizeof want - 1, five, 5) == 0);
+    CHECK(srv_build_certificate_request(got, sizeof got, five, 1) == sizeof want_one);
+    CHECK(memcmp(got, want_one, sizeof want_one) == 0);
+    CHECK(srv_build_certificate_request(got, sizeof want_one - 1, five, 1) == 0);
+    // No scheme, and one more than the request holds.
+    CHECK(srv_build_certificate_request(got, sizeof got, five, 0) == 0);
+    CHECK(srv_build_certificate_request(got, sizeof got, five, 6) == 0);
     // The server sent those bytes, and none where it asks for nothing.
     script s = presenting();
     CHECK(run_case(&s, CH_CLIENT_AUTH_OPTIONAL) == CH_OK);
@@ -91,6 +103,8 @@ static void test_presented(uint8_t mode) {
     memset(&who, 0xa5, sizeof who);
     CHECK(ch_client_auth(tls_public(&server), &who) == CH_OK);
     CHECK(who.anchor_index == 1);
+    // An anchor matched, so the report names no pin (session_report.h).
+    CHECK(who.matched == CH_CLIENT_MATCHED_ANCHOR && who.pin_index == 0);
     uint8_t want[SHA256_LEN];
     r2_leaf_key_hash(want);
     CHECK(memcmp(who.spki_sha256, want, sizeof want) == 0);

@@ -168,10 +168,14 @@ static void check_client_sink_rule(void) {
     CHECK(ch_srv_tcp_init(tcp_public(&server), &cfg) == CH_EINVAL);
 }
 
+// The device arm of the same question, against the same client.
+#include "webpki_loop_client_device.h"
+
 static void check_client_auth(void) {
     check_client_auth_tickets();
     check_client_presents();
     check_client_sink_rule();
+    check_client_device();
 }
 
 #endif

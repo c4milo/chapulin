@@ -13,6 +13,7 @@ const has_client = @hasDecl(c, "ch_connect") or @hasDecl(c, "ch_tcp_init") or @h
 const has_server = @hasField(c.ch_cfg, "srv");
 const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
+const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 
 /// The C arrays the ch_cfg builder fills at the default Limits.
 var lists: chapulin.testing.Lists(.{}) = undefined;
@@ -70,8 +71,52 @@ test "the Client values' ch_cfg under TRUST=webpki: both of the client's identit
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
 }
 
-test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's room" {
+test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' CA and the pins of client keys" {
     if (!has_client_auth) return error.SkipZigTest;
+    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const two_pins = [_]chapulin.SpkiPin{ @splat(0xa1), @splat(0xa2) };
+    var values: chapulin.ServerOptions = .{
+        .cookie_key = &cookie_key,
+        .client_auth = .required,
+        .client_ca_key = .{ .ecdsa_p256 = &point },
+        .client_pins = &two_pins,
+    };
+    var got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.srv.cookie_key = &cookie_key;
+    want.srv.client_auth = c.CH_CLIENT_AUTH_REQUIRED;
+    want.srv.client_ca_key = &point;
+    want.srv.client_ca_key_len = 64;
+    want.srv.client_ca_algorithm = c.CH_CLIENT_CA_ECDSA_P256;
+    want.srv.client_pins = @ptrCast(&two_pins);
+    want.srv.client_pin_count = 2;
+    if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
+    try expectFields(c.ch_cfg, want, got);
+    // The pins sit back to back, as srv.client_pins reads them.
+    try expectEqual(@as(u8, 0xa2), got.srv.client_pins[c.CH_SPKI_PIN_LEN]);
+    // An RSA modulus names the other algorithm and its own length, and no pin is no pointer.
+    values.client_ca_key = .{ .rsa_pss = &modulus };
+    values.client_pins = &.{};
+    got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    want.srv.client_ca_key = &modulus;
+    want.srv.client_ca_key_len = modulus.len;
+    want.srv.client_ca_algorithm = c.CH_CLIENT_CA_RSA_PSS;
+    want.srv.client_pins = null;
+    want.srv.client_pin_count = 0;
+    try expectFields(c.ch_cfg, want, got);
+    // No key leaves the three fields of the key clear.
+    values.client_ca_key = null;
+    got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    try expectEqual(@as([*c]const u8, null), got.srv.client_ca_key);
+    try expectEqual(@as(usize, 0), got.srv.client_ca_key_len);
+    try expectEqual(@as(u8, c.CH_CLIENT_CA_NONE), got.srv.client_ca_algorithm);
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_ANCHOR), @intFromEnum(chapulin.ClientMatch.anchor));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_CA_KEY), @intFromEnum(chapulin.ClientMatch.ca_key));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
+}
+
+test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's room" {
+    if (!has_client_anchors) return error.SkipZigTest;
     const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = "name one", .spki = "key one" }, .{ .name = "name two", .spki = "key two" } };
     const crls = [_][]const u8{ "first crl", "second crl" };

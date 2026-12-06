@@ -31,7 +31,7 @@
 #include "sha256.h"
 
 // The cookie key: CH_SRV_COOKIE_KEY_LEN bytes of HMAC-SHA-256 key the
-// caller owns and holds in ch_cfg's srv.cookie_key. srv_cfg.h defines
+// caller owns and holds in ch_cfg's srv.cookie_key. srv_cfg_types.h defines
 // the length, because the caller sizes the key by it, and it is one
 // SHA-256 output. One key per deployment, so a second ClientHello that
 // lands on a different session, or on a different device behind a load

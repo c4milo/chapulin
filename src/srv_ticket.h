@@ -75,7 +75,7 @@
 
 // The ticket key: CH_SRV_TICKET_KEY_LEN bytes of ChaCha20-Poly1305 key, or
 // of AES-256-GCM key under PROFILE=cnsa2, the
-// caller owns and holds in ch_cfg's srv.ticket_key. srv_cfg.h defines the
+// caller owns and holds in ch_cfg's srv.ticket_key. srv_cfg_types.h defines the
 // length, because the caller sizes the key by it, and it is one AEAD key
 // (aead.h). One key per deployment, so a ticket
 // one server issued opens on another server that holds the same key, the

@@ -1,0 +1,13 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_device_test
+reason: A server that names pins alone takes a leaf whose key no pin names. Any
+  client with a certificate then authenticates.
+
+--- old
+    // Pins alone, and no pin names this client's key.
+    h->alert = ALERT_BAD_CERTIFICATE;
+    return CH_EAUTH;
+--- new
+    // Pins alone, and no pin names this client's key.
+    return take_pinned_leaf(h, &leaf, 0, path_entries);

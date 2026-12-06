@@ -225,6 +225,13 @@ WALKED = {
         "none past the leaf, which is why no count bounds the loop "
         "(docs/decisions.md 65)"
     ),
+    ("x509_client.c", "x509_client_read_leaf", "r"): (
+        "the loop runs while rb_left(&r) > 0 and every framing failure "
+        "returns, so a success means the entries filled the list. It frames "
+        "entry 0 before the loop and every later entry inside it, as "
+        "webpki_read_leaf_entry does, and keeps none past the leaf "
+        "(docs/decisions.md 257)"
+    ),
     ("webpki_crl.c", "webpki_crl_lists", "list"): (
         "the loop runs while rb_left(&list) > 0 and every framing failure "
         "returns 0. It has no length of its own to compare: webpki_crl_read "

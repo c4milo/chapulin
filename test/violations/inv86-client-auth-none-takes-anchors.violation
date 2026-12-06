@@ -5,7 +5,9 @@ reason: A server that asks for no certificate takes client anchors. The caller
   set them to hold its clients to them, and no client is asked.
 
 --- old
-        return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
-               srv->client_crls == NULL && srv->client_crl_count == 0 &&
+    return srv->client_anchors == NULL && srv->client_anchor_count == 0 &&
+           srv->client_crls == NULL && srv->client_crl_count == 0 &&
+           srv->client_crl_scope == CH_CRL_SCOPE_NONE;
 --- new
-        return srv->client_crls == NULL && srv->client_crl_count == 0 &&
+    return srv->client_crls == NULL && srv->client_crl_count == 0 &&
+           srv->client_crl_scope == CH_CRL_SCOPE_NONE;

@@ -16,7 +16,7 @@
 #include "evp_pkey.h"
 
 // The lengths of an ECDSA P-256 private scalar and public point, and of
-// an ML-DSA-87 secret key and public key (srv_cfg.h).
+// an ML-DSA-87 secret key and public key (srv_cfg.h, srv_cfg_types.h).
 #define IDENTITY_ECDSA_PRIVATE_LEN 32
 #define IDENTITY_ECDSA_PUBLIC_LEN 64
 #define IDENTITY_MLDSA_SECRET_LEN 4896

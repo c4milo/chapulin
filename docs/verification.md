@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-170 of the 219 C sources in `src/` are compiled into a
+171 of the 220 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -3789,34 +3789,45 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 
 #### srv_client_auth
 
-- **Harness:** `srv_client_auth` (fast)
-- **Build:** a server role beside `TRUST=webpki`.
+- **Harnesses:** `srv_client_auth` (fast), `srv_client_auth_no_webpki` (fast)
+- **Build:** `srv_client_auth`: a server role beside `TRUST=webpki`,
+  which holds both arms of decision 257. `srv_client_auth_no_webpki`: a
+  server role with no trust mode, which holds the device arm alone.
 - **Proves:** the handlers of a server that asks its client for a
   certificate (`srv_client_auth.c`, docs/decisions.md 257, INV-86) are
   memory safe and free of UB over any message, any configuration and
   any verdict of the calls they make. Also:
   - `srv_client_auth_config_ok` takes a server that asks for nothing
-    only with no anchor, no room, no CRL and no scope, and a server that
-    asks only under one of the two modes, with an anchor, and with no
-    room or one of `cfg.buf_len` bytes or more. It takes CRLs only beside
-    a scope, and a scope only beside CRLs that `webpki_crls_ok` takes
-    (docs/decisions.md 262);
-  - `srv_send_certificate_request` sends and hashes nothing in a
-    handshake that does not ask, and in one that asks it hashes the
-    request once, whole, before it sends it once;
+    only with no field of either arm and no room. It takes a server that
+    asks only under one of the two modes, with no room or one of
+    `cfg.buf_len` bytes or more, and with one arm. The host arm is an
+    anchor and no field of the device arm, with CRLs only beside a scope,
+    and a scope only beside CRLs that `webpki_crls_ok` takes
+    (docs/decisions.md 262). The device arm is a configuration that
+    `srv_client_device_config_ok` took, with no anchor and no CRL;
+  - `srv_send_certificate_request` builds, sends and hashes nothing in a
+    handshake that does not ask. In one that asks it builds the request
+    with the five schemes of the host arm or with the schemes that
+    `srv_client_device_schemes` gave, hashes it once, whole, and then
+    sends it once;
   - `srv_read_client_certificate` answers `*presented` 1 only after the
-    walk accepted the list, and under a scope only after
-    `webpki_check_client_crls` passed the path that the walk accepted. It
-    answers 0 only for an empty list where no certificate is required. It adds the message to the transcript once
-    on `CH_OK` and never on an error, and an error leaves `*presented`
-    and records no client;
-  - the walk's path goes to the room the caller gave, and a client with
-    no certificate leaves that room with no certificate;
-  - `srv_read_client_certificate_verify` answers `CH_OK` only for the
-    scheme of the leaf's key and a signature that verified, and only
-    then records the client and adds the message to the transcript;
+    check of the server's arm accepted the list: the walk, and under a
+    scope `webpki_check_client_crls` on the path that the walk accepted,
+    or `srv_client_device_verify_chain`. It answers 0 only for an empty
+    list where no certificate is required. It adds the message to the
+    transcript once on `CH_OK` and never on an error, and an error
+    leaves `*presented` and records no client;
+  - the entries that the check read go to the room the caller gave, and
+    a client with no certificate leaves that room with no certificate;
+  - `srv_read_client_certificate_verify` answers `CH_OK` only after the
+    verifier of the server's arm took the body: the scheme of the leaf's
+    key and a signature that verified, or
+    `srv_client_device_verify_signature`. Only then it records the
+    client and the scheme and adds the message to the transcript;
   - `ch_client_auth` answers `CH_OK` for a connected session that
-    recorded a client and for no other, and a refusal writes nothing.
+    recorded a client and for no other, and a refusal writes nothing. It
+    reports what matched, the hash of the leaf's key, and the index of
+    the anchor or of the pin that matched, with 0 for the other index.
 - **Bound:** messages ≤ 24 B, 2 anchors, 2 CRLs and the SHA-256
   transcript.
 - **Not proved:** that a chain or a signature is valid. `hsr_next_msg`,
@@ -3824,12 +3835,67 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `webpki_check_client_crls`,
   `peer_chain_keep`, `peer_chain_keep_none`,
   `hsp_parse_certificate_verify`, the three `handshake_auth.h` calls,
+  the five `srv_client_auth_device.h` calls,
   `srv_build_certificate_request`, `srv_out_sealed` and the transcript's
   `sha256_update` are contract stubs. [webpki_client_chain](#webpki_client_chain),
   [peer_chain](#peer_chain), [certverify_webpki](#certverify_webpki)
-  [srv_message](#srv_message), [webpki_crl](#webpki_crl) and
-  [webpki_crl_check](#webpki_crl_check) prove what the stubs state.
-  `bin/srv_client_auth_test` and `test/e2e.sh` run whole handshakes.
+  [srv_message](#srv_message), [webpki_crl](#webpki_crl),
+  [webpki_crl_check](#webpki_crl_check) and
+  [srv_client_auth_device](#srv_client_auth_device) prove what the stubs
+  state. `bin/srv_client_auth_test`, `bin/srv_client_device_test` and
+  `test/e2e.sh` run whole handshakes.
+
+#### srv_client_auth_device
+
+- **Harness:** `srv_client_auth_device` (fast)
+- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Proves:** the device arm of a server that asks its client for a
+  certificate (`srv_client_auth_device.c`, docs/decisions.md 257,
+  INV-86) is memory safe and free of UB over any configuration, any
+  pins and any verdict of the calls it makes. Also:
+  - `srv_client_device_unset` answers 1 exactly for a configuration
+    with no CA key, no key length, no algorithm, no pin and no pin
+    count;
+  - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
+    or both. A CA key is 64 B under ECDSA P-256, or 256 to 384 B in
+    whole words of 8 B with an odd last byte under RSA-PSS, beside a
+    buffer that holds two entries at the algorithm's cap. Pins have a
+    count of 1 or more. The rule reads the key's last byte only for a
+    length it admits;
+  - `srv_client_device_schemes` writes both schemes where the server
+    holds a pin, and the scheme of the CA key's algorithm otherwise;
+  - `srv_client_device_verify_chain` answers `CH_OK` two ways and no
+    other. A pin holds the hash that `x509_client_read_leaf` gave and
+    `x509_client_read_key` took the leaf's key: the session then
+    reports that pin, the first that holds the hash, and one entry. Or
+    no pin holds the hash and `x509_verify_client_leaf` took the list
+    under the configuration's CA key and algorithm: the session then
+    reports the CA key and 1 or 2 entries. A list that the reader
+    refuses is compared with no pin and is given to no verifier. Every
+    error leaves what the session reports;
+  - `srv_client_device_verify_signature` answers `CH_OK` only for a
+    body that is one scheme and a signature that fills the rest, whose
+    scheme the request listed and the leaf's key produces, and whose
+    signature the verifier of the leaf's algorithm took over the digest
+    of the signed content. It calls that verifier once and the other
+    never, and it writes `*scheme` on `CH_OK` alone.
+- **Bound:** 3 pins, a list ≤ 16 B, a body ≤ 12 B. `buf.c` and `ct.c`
+  are real, so the compare of a pin is the code's own.
+- **Not proved:** that a chain or a signature is valid.
+  `x509_client_read_leaf`, `x509_client_read_key`,
+  `x509_verify_client_leaf`, `p256_ecdsa_verify`, `rsa_pss_verify` and
+  `srv_hash_client_signed_content` are contract stubs.
+  [x509_client_read](#x509_client_read) and [x509_client](#x509_client)
+  prove what the first three state. `bin/srv_client_device_test` runs
+  whole handshakes under a CA key of each algorithm, under pins and
+  under both. `bin/diff_x509_client` holds
+  `srv_client_device_verify_chain`, over the real readers and the real
+  verifier, to `Spec/X509Client.lean`'s `verify`
+  ([What `make diff` runs](#what-make-diff-runs)). Its theorems
+  `verify_pin` and `verify_caKey` state the two ways to pass: the pin is
+  the SHA-256 of the SubjectPublicKeyInfo the leaf carries, or
+  `Spec.X509.parse` accepts the list under the CA key with the client's
+  purpose and no pin names the leaf.
 
 #### srv_parser_frozen
 
@@ -3893,16 +3959,18 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 #### srv_message_certificate_request
 
 - **Harness:** `srv_message_certificate_request` (fast)
-- **Build:** a server role beside `TRUST=webpki`.
+- **Build:** a server role outside `PROFILE=cnsa2`.
 - **Proves:** `srv_build_certificate_request` (`srv_message.c`,
-  docs/decisions.md 257) writes its 23 bytes inside a buffer that holds
-  them and nothing in a shorter one. The message has an empty
-  certificate_request_context (RFC 9846 §4.4.2), and its two length
-  fields state the lengths of what follows them.
-- **Bound:** capacity ≤ 256 B.
-- **Not proved:** the bytes of the `signature_algorithms` extension.
-  `bin/srv_client_auth_test` compares the whole message with its 23
-  bytes.
+  docs/decisions.md 257) writes the message of 1 to 5 schemes inside a
+  buffer that holds it, and nothing for another count or in a shorter
+  buffer. The message has an empty certificate_request_context (RFC 9846
+  §4.4.2), and each of its length fields states the length of what
+  follows it. Its one extension is `signature_algorithms`, which holds
+  the caller's schemes in the caller's order.
+- **Bound:** capacity ≤ 256 B, 0 to 6 schemes.
+- **Not proved:** nothing of the builder. `bin/srv_client_auth_test`
+  compares the host arm's whole message with its 23 bytes, and
+  `bin/srv_client_device_test` the device arm's.
 
 #### srv_auth
 
@@ -4875,6 +4943,43 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   it, on chains that OpenSSL issued. `bin/diff` and `bin/diff_ecdsa`
   hold both copies to `Spec.X509.parse .client` on every row family of
   the server's chain.
+
+#### x509_client_read
+
+- **Harnesses:** `x509_client_read_leaf` (fast), `x509_client_read_key` (fast)
+- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Proves:** the two readers of a leaf whose key a pin may name
+  (`x509_client.c`, docs/decisions.md 257, INV-5) are memory safe and
+  free of UB, and keep `x509_client.h`'s contracts.
+  - `x509_client_read_leaf` answers `CH_OK` exactly for a list that RFC
+    9846 §4.5.1 frames whole and whose first certificate
+    `x509_pem_read_subject_key` took. Its count of entries is the count
+    of a walk on indices that the harness writes apart from the code. It
+    gives that reader the first entry's certificate once, and no
+    certificate of a list that it could not frame. Its hash is
+    `sha256_of`'s, over the SubjectPublicKeyInfo that the reader gave,
+    which is inside the leaf. Every refusal is `CH_EPROTO`, with the
+    framing rule's alert or with bad_certificate for a leaf that does not
+    read.
+  - `x509_client_read_key` answers 1 exactly when one of
+    `x509_der.h`'s two key readers took the whole input. It calls the
+    P-256 reader first, and the RSA reader only when the P-256 one did
+    not take the input. The key, its length and its algorithm are that
+    reader's, and every other byte of the leaf is 0.
+- **Bound:** a list ≤ 20 B, which holds three entries. A
+  SubjectPublicKeyInfo ≤ 448 B and a key of 64 B or of 256 to 384 B.
+- **Not proved:** that a leaf's key is the key of its certificate's
+  subject: the readers verify nothing. `x509_pem_read_subject_key`,
+  `sha256_of`, `x509_read_spki_ecdsa` and `x509_read_spki_rsa` are
+  contract stubs. [x509_pem](#x509_pem) and [x509der](#x509der) prove
+  what they state. A stub of a key reader gives its key as an object of
+  exactly the key's length, so a read of one byte past the key fails.
+- **Tested instead:** `bin/x509_client_test` holds both readers on
+  certificates that OpenSSL issued, and 26 mutants of the two readers
+  each fail it. `bin/diff_x509_client` holds both to
+  `Spec/X509Client.lean`'s `readLeaf` and `readKey`, which read the leaf
+  and the key through the spec's own readers and not through a stub
+  ([What `make diff` runs](#what-make-diff-runs)).
 
 #### x509ca
 
@@ -10167,6 +10272,25 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
    one byte over; and eight random byte flips. Two more rows hold
    `hsa_signed_content` to `verifyContent` at both transcript hash
    lengths (decision 157). `inv61-mldsa-signed-span-short` fails it.
+10. The rows of a server's client authentication under a CA key or
+    pins, 5,433 comparisons from the fixed seed (decision 257).
+    `bin/diff_x509_client` holds three calls to `Spec/X509Client.lean`:
+    `x509_client_read_leaf` to `readLeaf` in 2,116 rows,
+    `x509_client_read_key` to `readKey` in 1,216, and
+    `srv_client_device_verify_chain` to `verify` in 2,100, of which a
+    pin passes 931 and the CA key 92. A row frames one to three of the
+    16 certificates of `test/x509_client_vectors.h` as a list. Half of
+    the rows then break the list: a bit changed, the list cut, bytes
+    after it, an entry with extensions, or an entry with no certificate.
+    A verdict row draws up to three pins and one of four CA keys or
+    none, and 600 of them change one bit of a leaf's
+    SubjectPublicKeyInfo and pin the result. An accepted row compares
+    which of the two matched, the pin's index or the count of entries,
+    the key, and the hash the session reports. A refused row takes the
+    refusal's name from the spec and holds the C's code and alert to it,
+    because the verifier under the CA key chooses among several alerts
+    and `Spec.X509.parse` gives none. The run fails when a verdict or a
+    refusal of the spec's has no row.
 
 `make diff-ecdsa`, `make diff-pq` and `make diff-webpki` rebuild the
 same driver under `TRUST=raw-ecdsa`, `KEX=pq` and `TRUST=webpki`, whose
