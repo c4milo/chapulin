@@ -2438,6 +2438,18 @@ launch fast full srv_auth_mldsa 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_ROLE_S
 launch fast:3 full hca 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
 launch fast full hca_chain 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
 launch slow:2 full hca_head 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRUST_WEBPKI -DCH_TRANSPORT_TCP_NONBLOCKING
+# The same calls in a raw client, which holds the slot of its TRUST value's
+# algorithm alone (srv_cfg_types.h): the scheme and the CertificateVerify
+# (hca_rsa, hca_ecdsa), and the slot and sink rule (hca_chain_rsa,
+# hca_chain_ecdsa). hca_head's sum reads no field a scheme sets, so its
+# proof covers these objects too. Measured on x86-64 Linux with the pinned
+# CBMC and kissat on 2026-12-06, four at once: hca_rsa 661 properties, 36 s,
+# 1.07 GB; hca_ecdsa 622, 19 s, 0.15 GB; hca_chain_rsa 659, 40 s, 0.64 GB;
+# hca_chain_ecdsa 620, 37 s, 0.62 GB.
+launch fast full hca_rsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
+launch fast full hca_ecdsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
+launch fast full hca_chain_rsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
+launch fast full hca_chain_ecdsa 521 "" src/ct.c proof/ct_wipe_stub.c -DCH_TRANSPORT_TCP_NONBLOCKING
 # The PROFILE=cnsa2 server's authentication, srv_mldsa.c (docs/decisions.md
 # 162), over one unconstrained mldsa87 slot, every scheme and every
 # selection hash length, with the signer, the verifier, the transcript

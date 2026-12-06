@@ -352,7 +352,7 @@ size_t hsf_complete(handshake_state *h, uint8_t out[HSF_LAST_FLIGHT_MAX]);
 void hsf_derive_application(handshake_state *h);
 size_t hsf_write_finished(handshake_state *h, uint8_t out[HSF_FINISHED_MAX]);
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // How a driver takes the Certificate and CertificateVerify of a client that
 // presents a chain, which no fixed buffer holds (docs/decisions.md 257).
 // put takes n more bytes of the flight, in order, under the handshake write

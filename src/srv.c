@@ -98,10 +98,10 @@ static int client_fields_unset(const ch_cfg *cfg) {
         return 0;
     }
 #endif
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
     // This object's client's own certificate and the sink of its last
-    // flight (webpki_cfg.h): a server proves itself with ch_srv_cfg's
-    // identities and writes through ch_srv_cfg's sinks instead.
+    // flight (cfg.h): a server proves itself with ch_srv_cfg's identities
+    // and writes through ch_srv_cfg's sinks instead.
     if (!hca_slots_empty(cfg) || !hca_config_ok(cfg)) {
         return 0;
     }

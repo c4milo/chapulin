@@ -76,7 +76,7 @@ static int send_client_finished(handshake_state *h, const uint8_t *msg, size_t n
     return send_staged(h, out_len);
 }
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // Sends one record of a presenting flight, each as send_client_finished
 // sends the flight of a client that presents nothing.
 static int send_flight_record(void *ctx, size_t sealed_len, int last) {
@@ -90,7 +90,7 @@ static int send_flight_record(void *ctx, size_t sealed_len, int last) {
 // (handshake_flight.h), or the Finished alone, after an empty Certificate
 // where a request selects no slot.
 static int send_last_flight(handshake_state *h) {
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
     uint16_t sigalg = hsf_presented_scheme(h);
     if (sigalg != 0) {
         return hsf_present_records(h, sigalg, send_flight_record, h);

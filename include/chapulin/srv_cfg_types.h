@@ -8,10 +8,59 @@
 #ifndef CH_SRV_CFG_TYPES_H
 #define CH_SRV_CFG_TYPES_H
 
-#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI)
+// The slots of a client's own certificate that the object holds (cfg.h's
+// client_ecdsa_p256 and client_rsa_pss, docs/decisions.md 257). A
+// TRUST=webpki object holds both. A raw or ca client outside PROFILE=cnsa2
+// holds the slot of its TRUST value's algorithm: ECDSA P-256 under
+// raw-ecdsa and ca-ecdsa, and RSA-PSS under raw-rsa and ca-rsa. A
+// ROLE=server object holds no client, so it holds neither slot.
+// CH_CLIENT_PRESENTS marks an object that holds one slot or two.
+//
+// Every client init call holds the fields to these rules:
+//  - client_ecdsa_p256 and client_rsa_pss: this client's own certificate,
+//    for a server that sends a CertificateRequest (RFC 9846 §4.4.2). Each
+//    is a ch_identity below, a chain and its key as a server holds its
+//    own, under srv_cfg.h's rules for the slot of the same scheme: 1 to
+//    255 certificates, each non-empty, the leaf first, and the key lengths
+//    of the scheme. In a device object an RSA key is rsa_key.h's
+//    ch_rsa_priv, which holds no CRT integers. A slot whose chain_count is
+//    0 and whose pointers are NULL is not provisioned. The client presents
+//    the slot whose scheme the request lists, ECDSA P-256 first, and an
+//    empty Certificate where the request lists no scheme of a slot it
+//    holds (RFC 9846 §4.5.1).
+//  - on_record_out, in a tcp-nonblocking object, and on_crypto_out, in a
+//    QUIC object: where a client that presents a chain writes its last
+//    flight, which may not fit the session's buffer. A tcp-nonblocking
+//    client hands one sealed record a call, as a server does through
+//    ch_srv_cfg.on_record_out, and a QUIC client its CRYPTO bytes at the
+//    Handshake level, as ch_srv_cfg.on_crypto_out takes a server's. The
+//    caller sends them in the order they come, before the bytes the next
+//    ch_tcp_out or ch_quic_crypto_out hands out. Each returns 0 for bytes
+//    it took and anything else to fail the handshake with CH_EIO and
+//    internal_error. Required beside a provisioned slot, and NULL beside
+//    none.
+#ifdef CH_TRUST_WEBPKI
+#define CH_CLIENT_SLOT_ECDSA_P256 1
+#define CH_CLIENT_SLOT_RSA_PSS 1
+#elif (!defined(CH_ROLE_SERVER) || defined(CH_ROLE_BOTH)) && !defined(CH_PROFILE_CNSA2)
+#ifdef CH_PIN_ECDSA
+#define CH_CLIENT_SLOT_ECDSA_P256 1
+#elif !defined(CH_PIN_MLDSA)
+#define CH_CLIENT_SLOT_RSA_PSS 1
+#endif
+#endif
+#if defined(CH_CLIENT_SLOT_ECDSA_P256) || defined(CH_CLIENT_SLOT_RSA_PSS)
+#define CH_CLIENT_PRESENTS 1
+#endif
+
+#if defined(CH_ROLE_SERVER) || defined(CH_TRUST_WEBPKI) || defined(CH_CLIENT_PRESENTS)
 
 #include <stddef.h>
 #include <stdint.h>
+
+// The RSA private key an rsa_pss slot points at, and CH_RSA_MODULUS_MAX,
+// which bounds its modulus (ch_identity below).
+#include "rsa_key.h"
 
 // The length of one SPKI pin, the SHA-256 of a DER SubjectPublicKeyInfo
 // (RFC 7858 §4.2). A TRUST=webpki client pins its server's keys with such
@@ -20,10 +69,10 @@
 // one (session_report.h). So one tool makes each kind of pin.
 #define CH_SPKI_PIN_LEN 32
 
-// A server proves itself with the identities below, and a TRUST=webpki
-// client proves itself with the same type when a server asks it for a
-// certificate (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h,
-// docs/decisions.md 257). So the two types are declared for both.
+// A server proves itself with the identities below, and a client proves
+// itself with the same type when a server asks it for a certificate
+// (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h, docs/decisions.md
+// 257). So the two types are declared for both.
 
 // One certificate, as the DER bytes the caller holds in flash. A session
 // writes them out unread: no session of a ROLE=server object reads a

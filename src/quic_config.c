@@ -4,6 +4,7 @@
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
 
+#include "handshake_client_auth.h"
 #include "handshake_post.h"
 #include "quic_version.h"
 #include "rand_draw.h"
@@ -217,6 +218,14 @@ int quic_config_ok(ch_tls_priv *t) {
         cfg->buf_len < CH_MIN_RXBUF) {
         return CH_EINVAL;
     }
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_TRUST_WEBPKI)
+    // A raw or ca client's own certificate and the sink of its last
+    // flight (cfg.h). webpki_cfg_ok holds a TRUST=webpki client to the
+    // same rule.
+    if (!hca_config_ok(cfg)) {
+        return CH_EINVAL;
+    }
+#endif
 #ifdef CH_RAND_SESSION
     // ch_quic_init draws the key share right after this returns (rand.h).
     if (!rand_source_ok(cfg)) {

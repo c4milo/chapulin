@@ -150,7 +150,7 @@ static void check_client_presents(void) {
     to_server.refuse = 0;
 }
 
-// The sink rule (webpki_cfg.h): a provisioned slot needs the sink, the
+// The sink rule (srv_cfg_types.h): a provisioned slot needs the sink, the
 // sink needs a provisioned slot, and a server takes neither.
 static void check_client_sink_rule(void) {
     ch_cfg cfg;

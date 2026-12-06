@@ -363,7 +363,13 @@ static size_t handshake_messages(void) {
     return count;
 }
 
+// The rows whose client presents a certificate of its own run this
+// harness.
+#if defined(CH_PIN_ECDSA) || defined(CH_TRUST_WEBPKI)
+#include "quic_loop_presenting.h"
+#endif
 #ifdef CH_PIN_ECDSA
+#include "quic_loop_client_raw.h"
 #include "quic_loop_close.h"
 #include "quic_loop_previous.h"
 #include "quic_loop_raw.h"
@@ -417,6 +423,8 @@ int main(int argc, char **argv) {
     test_raw_resumption();
     test_close_after_failure();
     test_quic_version_2();
+    test_quic_raw_client_presents();
+    test_quic_raw_slot_rules();
 #endif
 #ifdef CH_TRUST_WEBPKI
     test_quic_hello_boundary();
@@ -444,7 +452,8 @@ int main(int argc, char **argv) {
 #endif
     if (failures == 0) {
         (void)printf("quic_loop: a QUIC client resumed a ticket from this tree's server with no"
-                     " certificate, and the 1-RTT keys agree\n");
+                     " certificate, and the 1-RTT keys agree; a client presents its leaf where"
+                     " its build holds a slot\n");
     }
     return failures != 0;
 }

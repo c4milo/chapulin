@@ -1,0 +1,13 @@
+invariant: INV-89
+file: src/handshake_client_auth.c
+catches: tcp_nonblocking_loop_test
+reason: A raw-rsa client signs with its RSA-PSS slot whether or not the
+  request lists rsa_pss_rsae_sha256. RFC 9846 section 4.4.2 limits the client
+  to a scheme the request lists, so a server whose clients' CA key is ECDSA
+  P-256 reads a signature it did not ask for, where it wants an empty
+  Certificate and certificate_required.
+
+--- old
+    if ((offered & HSP_OFFERED_RSA_PSS) != 0 && slot_present(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {
+--- new
+    if (slot_present(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {

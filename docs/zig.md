@@ -157,9 +157,9 @@ for a `@compileError` declaration too.
 | Declaration | Present when the object has |
 |---|---|
 | `ClientOptions` | a client role: its transport's client entry point, `ch_connect`, `ch_tcp_init` or `ch_quic_init` |
-| `ServerOptions`, `EcdsaP256Identity`, `RsaPssIdentity` | a server role (`ch_cfg.srv`) outside PROFILE=cnsa2 |
+| `ServerOptions`, `EcdsaP256Identity`, `RsaPssIdentity` | a server role (`ch_cfg.srv`) outside PROFILE=cnsa2. A client's slot also brings its identity: both in a TRUST=webpki object, and in a raw or ca client the one of its `TRUST` value's algorithm (`srv_cfg_types.h`) |
 | `MlDsa87Identity` | a host server role or the PROFILE=cnsa2 server (`srv.mldsa87`, docs/decisions.md 162 and 180) |
-| `Chain`, `EcdsaP256Key`, `RsaKey` | a server role (`ch_chain_from_pem`, `ch_p256_key_from_pem`, `ch_rsa_key_from_pem`) outside PROFILE=cnsa2 |
+| `Chain`, `EcdsaP256Key`, `RsaKey` | a server role (`ch_chain_from_pem`, `ch_p256_key_from_pem`, `ch_rsa_key_from_pem`) outside PROFILE=cnsa2. `RsaKey` also where the client's RSA-PSS slot is, TRUST=raw-rsa and TRUST=ca-rsa among them |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem`, which the same objects as `MlDsa87Identity` export |
 | `Anchors` | `ch_anchors_from_pem` (TRUST=webpki) |
 | `tcp.Client` | `ch_tcp_init` |
@@ -273,7 +273,7 @@ The client's trust, whose variants are the object's trust mode's:
 | `cipher_suites`, empty for the build's order, SUITE=aesgcm TRUST=webpki alone | `cipher_suites`, `cipher_suite_count` |
 | `random`, null by default, `RAND=session` alone | `rand_bytes` and `rand_io`, through the session's own copy |
 | `cpu`, null by default, a host object alone | `cpu`: `CH_CPU_PROBED`, and the bit of each field of the `Cpu` value that is true, or 0 for null, which `init` refuses. `constant_time_multiply` is the caller's statement about the widening multiply on its CPU and in its thread's mode, and runs the native multiply, and X25519 on the 51-bit-word field |
-| `ecdsa_p256`, `rsa_pss`, null by default, TRUST=webpki alone | `client_ecdsa_p256`, `client_rsa_pss`: this client's own identities, each an `EcdsaP256Identity` or an `RsaPssIdentity` as a server's is (docs/decisions.md 257). With either, a session's `init` sets `on_record_out` or `on_crypto_out` to the API's sink |
+| `ecdsa_p256`, `rsa_pss`, null by default: both under TRUST=webpki, and in a raw or ca client the one of its `TRUST` value's algorithm, `void` for the other | `client_ecdsa_p256`, `client_rsa_pss`: this client's own identities, each an `EcdsaP256Identity` or an `RsaPssIdentity` as a server's is (docs/decisions.md 257). With either, a session's `init` sets `on_record_out` or `on_crypto_out` to the API's sink |
 | `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`: the room for the certificates of the path the session verified, empty for none (docs/decisions.md 259) |
 | `context`, null by default | none in `ch_cfg`: a session's `init` stores it in the session's `hook`, which `cfg.io` points at, and `hook_context` returns it in `ch_keylog` |
 
@@ -399,7 +399,11 @@ identity takes the same values.
 `RsaPssIdentity` takes the chain, the modulus and a `*const RsaKey`. In a
 host object the key holds its five CRT integers after its modulus and
 private exponent (`rsa_sign.h`), and a session that states its multiply
-signs with them. A session's `init`
+signs with them. A device object holds no PEM call, so there `RsaKey.init`
+writes the key from the modulus and the private exponent, each
+big-endian, and answers `error.Invalid` for a modulus longer than the
+key's room or an exponent longer than the modulus, with every byte of
+the key zero. A session's `init`
 answers `error.Invalid` for a chain longer than its `Limits.chain_max`.
 `check()`, which takes the options by `*const` pointer, holds its chains at 255, the most `chain_count`'s `u8` holds,
 and runs

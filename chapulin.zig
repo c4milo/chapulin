@@ -49,11 +49,12 @@ const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 // TRUST=webpki or a server role: the session reads the caller's clock (cfg.h).
 const has_clock = @hasField(c.ch_cfg, "clock_io");
-// TRUST=webpki: a client presents a chain of its own when a server asks, a
-// server names anchors for its clients (docs/decisions.md 257 and 262), and a
-// session copies the certificates it verified (docs/decisions.md 259). Every
-// server outside PROFILE=cnsa2 asks under a CA key or pins.
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+// A client presents a chain of its own when a server asks, from the slots srv_cfg_types.h
+// names. A TRUST=webpki server names anchors for its clients (docs/decisions.md 257 and 262),
+// and a session copies the certificates it verified (docs/decisions.md 259). Every server
+// outside PROFILE=cnsa2 asks under a CA key or pins.
+const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
@@ -209,12 +210,13 @@ const ClientValues = struct {
     /// init refuses with error.Invalid. void in every other build.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
     /// This client's ECDSA P-256 identity, for a server that asks for a certificate, under
-    /// TRUST=webpki alone: client_ecdsa_p256. null leaves the slot unprovisioned. A session whose
-    /// values carry either slot writes its last flight through record_in_flight or
-    /// crypto_in_flight (docs/decisions.md 257).
-    ecdsa_p256: if (has_client_identity) ?EcdsaP256Identity else void = if (has_client_identity) null else {},
-    /// This client's RSA-PSS identity, under TRUST=webpki alone: client_rsa_pss.
-    rsa_pss: if (has_client_identity) ?RsaPssIdentity else void = if (has_client_identity) null else {},
+    /// TRUST=webpki, TRUST=raw-ecdsa and TRUST=ca-ecdsa: client_ecdsa_p256. null leaves the slot
+    /// unprovisioned. A session whose values carry a slot writes its last flight through
+    /// record_in_flight or crypto_in_flight (docs/decisions.md 257).
+    ecdsa_p256: if (has_client_ecdsa) ?EcdsaP256Identity else void = if (has_client_ecdsa) null else {},
+    /// This client's RSA-PSS identity, under TRUST=webpki, TRUST=raw-rsa and TRUST=ca-rsa:
+    /// client_rsa_pss.
+    rsa_pss: if (has_client_rsa) ?RsaPssIdentity else void = if (has_client_rsa) null else {},
     /// Where the session copies the certificates of the path it verified, under TRUST=webpki
     /// alone: peer_chain, peer_chain_cap. Empty copies nothing. peer_certificate reads them.
     peer_chain: if (has_peer_chain) []u8 else void = if (has_peer_chain) &.{} else {},
@@ -254,8 +256,8 @@ pub const hash = @import("chapulin_hash.zig");
 /// (chapulin_x509.zig).
 pub const x509 = @import("chapulin_x509.zig");
 
-/// The identities a server and a TRUST=webpki client present, and what a server does about its
-/// client's certificate (chapulin_identity.zig).
+/// The identities a server and a client present, and what a server does about its client's
+/// certificate (chapulin_identity.zig).
 pub const EcdsaP256Identity = identity.EcdsaP256Identity;
 pub const RsaPssIdentity = identity.RsaPssIdentity;
 pub const MlDsa87Identity = identity.MlDsa87Identity;

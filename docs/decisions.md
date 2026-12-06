@@ -21701,6 +21701,51 @@ does nothing more.
         states.
       - *Not built yet.* The client half in a raw or ca client, and ML-DSA-87 under
         `PROFILE=cnsa2`.
+    - **Built eighth: the client half in a raw or ca client (2026-12-06).** A raw or ca
+      client outside `PROFILE=cnsa2` presents its own certificate when a server asks for
+      one, as Builds asks of every client object.
+      - *The slot.* The client holds one slot, of its `TRUST` value's algorithm:
+        `client_ecdsa_p256` under raw-ecdsa and ca-ecdsa, and `client_rsa_pss` under raw-rsa
+        and ca-rsa. `srv_cfg_types.h` names the slots each object holds, with
+        `CH_CLIENT_SLOT_ECDSA_P256`, `CH_CLIENT_SLOT_RSA_PSS` and `CH_CLIENT_PRESENTS`. It
+        also states their rules, which moved there from `webpki_cfg.h`. The slot of the
+        other algorithm is no field of `ch_cfg`, so a caller that sets it fails to compile.
+        `on_record_out` and `on_crypto_out` sit beside the slot. `tlsi_config_ok` and
+        `quic_config_ok` call `hca_config_ok`, and the two non-blocking drivers stage the
+        flight as they do for a `TRUST=webpki` client.
+      - *The signer.* The ECDSA slot signs with `p256_sign_hedged`, and the RSA-PSS slot
+        with `rsa_sign.c`'s blinded ladder. A device object's RSA key is a `ch_rsa_priv` of
+        the modulus and the private exponent, with no CRT integers. A device object holds
+        no PEM call, so the Zig API's `RsaKey.init` writes that key from the two integers.
+      - *The objects.* A raw-rsa or ca-rsa object now holds `rsa_sign.c`. A raw-ecdsa or
+        ca-ecdsa object holds `p256_sign.c` and the four files of P-256's key exchange,
+        on which the signer computes k·G. The text of a tcp-blocking client under
+        mips-linux-gnu-gcc 12.4 at `-Os`, freestanding, goes from 49,164 to 56,064 bytes
+        under raw-rsa, 51,228 to 66,160 under raw-ecdsa, 59,064 to 65,884 under ca-rsa and
+        61,000 to 75,820 under ca-ecdsa. `ch_cfg` grows by one `ch_identity`, 48 bytes on a
+        64-bit target and 24 on mips, and by the sink's pointer in a non-blocking object.
+        `bench/sram.sh` printed its session rows on Linux before its stack step stopped:
+        the raw-rsa session grows from 1,152 to 1,200 bytes on a 64-bit target and from
+        1,072 to 1,096 on rv32, and the `KEX=pq` one from 2,336 to 2,384 and from 2,256
+        to 2,280. The table of docs/performance.md waits for a run on macOS, as the
+        seventh entry's peaks do.
+      - *The checks.* `bin/tcp_nonblocking_loop_test`, a raw-rsa client, and
+        `bin/quic_loop_test`, a raw-ecdsa one, present their leaf to this tree's server on
+        the device arm, under a pin and under the CA key. Each answers a request for the
+        other algorithm alone with an empty Certificate, and each init refuses a slot that
+        breaks the rule. `test/e2e.sh` runs `bin/tlsclient_ecdsa` and `bin/tlsclient` with a
+        DER leaf and a key in hex against OpenSSL's `s_server -Verify`, and the first also
+        against `bin/tlsserver` under a pin. The hca_rsa, hca_ecdsa, hca_chain_rsa and
+        hca_chain_ecdsa harnesses prove the calls in a raw client. The Zig API's tests run
+        the one slot and `RsaKey.init`. All 10 mutants were caught: 8 of the init
+        checks, the choice of scheme, the slot rule and the drivers, and 2 of the Zig API.
+        INV-89 holds the rules with 4 new mutants.
+      - *What it beat.* Both slots in every client, with init refusing the slot whose
+        signer the object lacks, cost each device `ch_cfg` a second `ch_identity` and turn
+        a compile error into a refusal at run time. The test binaries link both signers,
+        `CLIENT_SRCS`, as they compile both verifiers, so one binary links under either
+        `TRUST` value.
+      - *Not built yet.* ML-DSA-87 under `PROFILE=cnsa2`.
 
     Rejected:
 

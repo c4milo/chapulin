@@ -107,12 +107,13 @@ size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CER
 // digest and cannot fail.
 void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out);
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // hsa_hash_client_signed_content is hsa_hash_signed_content with the
 // context string of RFC 9846 §4.5.2's other direction, "TLS 1.3, client
 // CertificateVerify", under the same requirements. A client that presents
-// a chain signs this digest (handshake_client_auth.c), and a server that
-// asked for it checks it (srv_client_auth.c, docs/decisions.md 257).
+// a chain signs this digest (handshake_client_auth.c), and a TRUST=webpki
+// server that asked for it checks it (srv_client_auth.c,
+// docs/decisions.md 257).
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
                                     uint8_t *out);
 #endif

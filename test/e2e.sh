@@ -554,6 +554,52 @@ client_cert_refused client-device-ca-rsa-p256-leaf "certificate required" \
     -cert "$DIR/client-p256.pem" -key "$DIR/client-p256.key"
 echo "ok   client-device-ca-rsa"
 
+# --- The device client's own certificate (docs/decisions.md 257). A raw
+# client presents a leaf of its TRUST value's algorithm, its DER and its
+# key as bytes, as a firmware image holds them (test/tls_client_device.h).
+# bin/tlsclient_ecdsa presents client-p256 here, and bin/tlsclient
+# presents client-rsa below, which signs with RSA-PSS. ---
+# A key's field as lowercase hex, with no leading zero byte. Args: the
+# openssl key command, the key file, the field's label and the next label.
+key_field() {
+    "$OPENSSL" "$1" -in "$2" -text -noout 2>/dev/null |
+        awk -v from="$3:" -v to="$4:" '$1 == from {f = 1; next} $1 == to {f = 0}
+            f {gsub(/[ :]/, ""); printf "%s", $0}' | sed 's/^\(00\)*//'
+}
+"$OPENSSL" x509 -in "$DIR/client-p256.pem" -outform DER -out "$DIR/client-p256.der" 2>/dev/null
+"$OPENSSL" x509 -in "$DIR/client-rsa.pem" -outform DER -out "$DIR/client-rsa.der" 2>/dev/null
+DEVICE_P256_PRIV=$(printf '%064s' "$(key_field ec "$DIR/client-p256.key" priv pub)" | tr ' ' 0)
+DEVICE_P256_KEY="$DEVICE_P256_PRIV:$(p256_pub "$DIR/client-p256.key")"
+DEVICE_RSA_KEY="$(rsa_modulus "$DIR/client-rsa.key"):$(key_field rsa "$DIR/client-rsa.key" \
+    privateExponent prime1)"
+[ ${#DEVICE_P256_KEY} -eq 193 ] && [ ${#DEVICE_RSA_KEY} -gt 513 ] || {
+    echo "FAIL e2e device-client: could not extract a client's key"
+    exit 1
+}
+# OpenSSL's server requires a certificate under client-ca and verifies it.
+start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/cert.pem" \
+    -key "$DIR/key.pem" -Verify 1 -verify_return_error -CAfile "$DIR/client-ca.pem" -rev
+MSG='con certificado'
+expect device-client-p256 "odacifitrec noc" "$DIR/err_device_p256" \
+    env DEVICE_CLIENT_CERT="$DIR/client-p256.der" DEVICE_CLIENT_KEY="$DEVICE_P256_KEY" \
+    ./bin/tlsclient_ecdsa 127.0.0.1 "$SRV_PORT" "pin:$PUB" -
+grep -q "CN *= *client-p256" "$DIR/server$SRV_N.log" || {
+    echo "FAIL e2e device-client-p256: s_server did not read the client's leaf"
+    cat "$DIR/server$SRV_N.log"
+    exit 1
+}
+# This tree's server on the device arm, which reports the pin it matched.
+CHSRV_CLIENT_PINS="$PIN_P256" CHSRV_CLIENT_AUTH=required start_chserver "$DIR/cert.der" "$PRIV" "$PUB"
+expect device-client-p256-chsrv "odacifitrec noc" "$DIR/err_device_p256_chsrv" \
+    env DEVICE_CLIENT_CERT="$DIR/client-p256.der" DEVICE_CLIENT_KEY="$DEVICE_P256_KEY" \
+    ./bin/tlsclient_ecdsa 127.0.0.1 "$SRV_PORT" "pin:$PUB" -
+[ "$(grep '^client: ' "$SRV_LOG" | tail -1)" = "client: pin 0 key $PIN_P256" ] || {
+    echo "FAIL e2e device-client-p256-chsrv: want the server's report of pin 0"
+    cat "$SRV_LOG"
+    exit 1
+}
+echo "ok   device-client-p256"
+
 # A ROLE=both TRUST=webpki object holds the arm too: with pins and no
 # roots, bin/tlsserver_client_auth checks its client with no clock.
 CHSRV_BIN=./bin/tlsserver_client_auth CHSRV_CLIENT_PINS="$PIN_RSA$PIN_P256" \
@@ -760,6 +806,21 @@ expect_fail pin-rsa-require-pq -6 "$DIR/err5b" \
     env REQUIRE_PQ=1 ./bin/tlsclient 127.0.0.1 "$PORT4" "pin:$MOD" -
 MSG='otra ronda'
 expect pin-rsa-resume "adnor arto" "$DIR/err5" ./bin/tlsclient 127.0.0.1 "$PORT4" "pin:$MOD" "@$DIR/ticket4"
+
+# The raw-rsa client presents client-rsa, its RSA-PSS leaf, to an RSA
+# server that requires a certificate under client-ca.
+start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -cert "$DIR/rsacert.pem" \
+    -key "$DIR/rsakey.pem" -Verify 1 -verify_return_error -CAfile "$DIR/client-ca.pem" -rev
+MSG='con certificado'
+expect device-client-rsa "odacifitrec noc" "$DIR/err_device_rsa" \
+    env DEVICE_CLIENT_CERT="$DIR/client-rsa.der" DEVICE_CLIENT_KEY="$DEVICE_RSA_KEY" \
+    ./bin/tlsclient 127.0.0.1 "$SRV_PORT" "pin:$MOD" -
+grep -q "CN *= *client-rsa" "$DIR/server$SRV_N.log" || {
+    echo "FAIL e2e device-client-rsa: s_server did not read the client's leaf"
+    cat "$DIR/server$SRV_N.log"
+    exit 1
+}
+echo "ok   device-client-rsa"
 
 # --- Rotation (docs/rotation.md): stage a second RSA key as slot B, then
 # restart the server on it. Against the old server both pins match slot A;

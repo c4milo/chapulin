@@ -11,7 +11,13 @@ const expectError = std.testing.expectError;
 
 const has_client = @hasDecl(c, "ch_connect") or @hasDecl(c, "ch_tcp_init") or @hasDecl(c, "ch_quic_init");
 const has_server = @hasField(c.ch_cfg, "srv");
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
+/// A TRUST=webpki client holds both slots, and a raw or ca client the one of its TRUST value's
+/// algorithm (srv_cfg_types.h).
+const has_both_slots = has_client_ecdsa and has_client_rsa;
+const has_one_slot = has_client_ecdsa != has_client_rsa;
+const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 
@@ -40,7 +46,7 @@ const modulus = [_]u8{0x43} ** 256;
 const pins = [_]chapulin.SpkiPin{@splat(0xa1)};
 
 test "the Client values' ch_cfg under TRUST=webpki: both of the client's identities and the peer chain's room" {
-    if (!has_client or !has_client_identity) return error.SkipZigTest;
+    if (!has_client or !has_both_slots) return error.SkipZigTest;
     const rsa_key = std.mem.zeroes(chapulin.RsaKey);
     var room: [64]u8 = undefined;
     var values: chapulin.ClientOptions = .{ .trust = .{ .pins = .{ .pins = &pins } } };
@@ -69,6 +75,51 @@ test "the Client values' ch_cfg under TRUST=webpki: both of the client's identit
     values.rsa_pss = null;
     values.ecdsa_p256.?.chain = &long;
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
+}
+
+test "the Client values' ch_cfg in a raw or ca client: the one identity of its TRUST value's algorithm" {
+    if (!has_client or !has_one_slot) return error.SkipZigTest;
+    const rsa_key = std.mem.zeroes(chapulin.RsaKey);
+    var values: chapulin.ClientOptions = .{ .trust = .{ .pinned = .{ .server_pubkey = &point } } };
+    try expect(!chapulin.testing.client_presents(&values));
+    var want = std.mem.zeroes(c.ch_cfg);
+    want.server_pubkey = &point;
+    want.server_pubkey_len = point.len;
+    if (has_client_ecdsa) {
+        values.ecdsa_p256 = .{ .chain = &chain, .public_key = &point, .private_key = &scalar };
+        want.client_ecdsa_p256 = .{ .chain = &lists.ecdsa_chain, .chain_count = 2, .priv = &scalar, .priv_len = 32, .@"pub" = &point, .pub_len = 64 };
+    } else {
+        values.rsa_pss = .{ .chain = &chain, .public_key = &modulus, .private_key = &rsa_key };
+        want.client_rsa_pss = .{ .chain = &lists.rsa_chain, .chain_count = 2, .priv = rsa_key.c_key(), .priv_len = @sizeOf(c.ch_rsa_priv), .@"pub" = &modulus, .pub_len = 256 };
+    }
+    try expect(chapulin.testing.client_presents(&values));
+    const got = try chapulin.testing.client_cfg(&values, .{}, &lists);
+    if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
+    try expectFields(c.ch_cfg, want, got);
+    // A chain past Limits.chain_max is refused, as under TRUST=webpki.
+    const long = [_][]const u8{"x"} ** 9;
+    if (has_client_ecdsa) values.ecdsa_p256.?.chain = &long else values.rsa_pss.?.chain = &long;
+    try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
+}
+
+test "RsaKey.init in a device object: the modulus and the private exponent, d right-aligned to n" {
+    if (!has_device_rsa_key) return error.SkipZigTest;
+    const d = [_]u8{0x44} ** 255;
+    var key: chapulin.RsaKey = .{};
+    try key.init(&modulus, &d);
+    try expect(std.mem.eql(u8, key.public_key(), &modulus));
+    try expectEqual(@as(u8, 0), key.c_key().d[0]);
+    try expect(std.mem.eql(u8, key.c_key().d[1..256], &d));
+    try expect(std.mem.allEqual(u8, key.c_key().d[256..], 0));
+    // The room's whole length is taken, one byte past it is not, and a d longer than n is not.
+    const room = [_]u8{0x45} ** c.CH_RSA_MODULUS_MAX;
+    try key.init(&room, &d);
+    try expectEqual(room.len, key.public_key().len);
+    try expectError(error.Invalid, key.init(&(room ++ [_]u8{0x45}), &d));
+    try expect(std.mem.allEqual(u8, &key.bytes, 0));
+    try expectError(error.Invalid, key.init(modulus[0..254], &d));
+    try expect(std.mem.allEqual(u8, &key.bytes, 0));
+    key.wipe();
 }
 
 test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' CA and the pins of client keys" {

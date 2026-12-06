@@ -3574,11 +3574,17 @@ The entries are grouped by area:
 
 #### handshake_client_auth
 
-- **Harnesses:** `hca` (fast), `hca_chain` (fast), `hca_head` (slow)
-- **Proves:** the calls of `handshake_client_auth.c`, a `TRUST=webpki`
-  client's own certificate (`docs/decisions.md` 257), read and write only
-  inside their own buffers and commit no undefined behavior, over two
-  unconstrained identity slots and either value of `on_record_out`.
+- **Harnesses:** `hca` (fast), `hca_chain` (fast), `hca_head` (slow), `hca_rsa` (fast), `hca_ecdsa` (fast), `hca_chain_rsa` (fast), `hca_chain_ecdsa` (fast)
+- **Proves:** the calls of `handshake_client_auth.c`, a client's own
+  certificate (`docs/decisions.md` 257), read and write only inside their
+  own buffers and commit no undefined behavior, over each identity slot
+  the object holds, unconstrained, and either value of `on_record_out`.
+  A `TRUST=webpki` object holds both slots. A raw or ca client holds the
+  slot of its TRUST value's algorithm alone (`srv_cfg_types.h`), and the
+  four harnesses of a raw client build `hca` and `hca_chain` under the
+  defines of `TRUST=raw-rsa` and `TRUST=raw-ecdsa`. A ca client holds the same slot
+  as the raw client of its algorithm, so they cover it too. `hca_head`
+  reads no field a slot sets, so its proof covers every object.
   - `hca_chain` runs `hca_config_ok` over a chain of up to 255
     certificates, each of unconstrained length, so the sums in
     `chain_total` cannot wrap.
@@ -3593,7 +3599,8 @@ The entries are grouped by area:
     and `bin/handshake_client_auth_test` holds the two calls to one
     answer at the boundary.
   - `hca` proves that `hca_select` names a scheme only when the request
-    offered it and its slot is provisioned, the ECDSA slot first. It
+    offered it and its slot is provisioned and held, the ECDSA slot
+    first. It
     then runs `hca_write_certificate_verify` in every room up to
     `HCA_CERTIFICATE_VERIFY_MAX`. A message it writes fits the room and
     states the scheme and the signature's length, and a refusal leaves

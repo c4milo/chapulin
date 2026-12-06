@@ -15,9 +15,9 @@ const has_quic = @hasDecl(c, "ch_quic_initial_keys");
 // defines it.
 const has_client = @hasDecl(c, "ch_quic_init");
 const has_server = @hasDecl(c, "ch_srv_quic_init");
-// A TRUST=webpki client presents a chain when a server asks, and writes its
-// last flight through cfg.on_crypto_out (webpki_cfg.h).
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+// A client with a certificate slot presents a chain when a server asks, and
+// writes its last flight through cfg.on_crypto_out (srv_cfg_types.h).
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss");
 
 /// The encryption levels (quic_cfg.h).
 pub const Level = if (has_quic) enum(u8) {
@@ -168,7 +168,7 @@ fn Session(comptime side: Side, comptime receive_len: usize, comptime limits: ch
         /// outgoing through cfg.on_crypto_out, at the Handshake level, and
         /// crypto_out returns what follows them (webpki_cfg.h). error.Io when
         /// outgoing could not take them; the session is dead then.
-        pub const crypto_in_flight = if (side == .client and has_client_identity) crypto_in_flight_client else @compileError("crypto_in_flight needs a TRUST=webpki client");
+        pub const crypto_in_flight = if (side == .client and has_client_identity) crypto_in_flight_client else @compileError("crypto_in_flight needs a client with a certificate slot");
         /// ch_quic_crypto_out: the message the client owes at level,
         /// whole, or 0 bytes. A client calls it at each level after crypto_in.
         pub const crypto_out = if (side == .client) crypto_out_client else @compileError("a server writes its CRYPTO bytes from crypto_in");

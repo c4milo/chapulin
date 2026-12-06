@@ -1,0 +1,13 @@
+invariant: INV-89
+file: src/quic_step.c
+catches: quic_loop_test
+reason: A QUIC client answers every CertificateRequest with an empty
+  Certificate, as a client with no slot does, so a raw-ecdsa client whose
+  slot the request names never presents its leaf. test_quic_raw_client_presents
+  requires a Certificate on on_crypto_out and the server's report of the pin
+  and of the CA key.
+
+--- old
+    uint16_t sigalg = hsf_presented_scheme(&q->hs);
+--- new
+    uint16_t sigalg = 0;

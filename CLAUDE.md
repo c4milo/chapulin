@@ -496,10 +496,12 @@ Home: github.com/c4milo.
   `handshake_auth.[ch]` (server authentication: the Certificate and
   CertificateVerify flight, the CA build's revocation epoch, and the
   webpki build's chain walk and hostname check) +
-  `handshake_client_auth.[ch]` (a TRUST=webpki client's own
-  certificate: the rule of its two slots, the scheme a request
-  selects, and the CertificateVerify it signs; `handshake_flight_last.c`
-  writes the client's last flight with it, docs/decisions.md 257) ←
+  `handshake_client_auth.[ch]` (a client's own certificate: the rule
+  of its slots, two under TRUST=webpki and the one of its TRUST value's
+  algorithm in a raw or ca client outside PROFILE=cnsa2, the scheme a
+  request selects, and the CertificateVerify it signs;
+  `handshake_flight_last.c` writes the client's last flight with it,
+  docs/decisions.md 257) ←
   `handshake.[ch]` (client state machine) ←
   `handshake_post.[ch]` (NewSessionTicket and KeyUpdate, the messages
   that arrive after the handshake) with `ticket.h` (the resumption
@@ -1273,7 +1275,7 @@ Home: github.com/c4milo.
   `record_size_limit` still lowers it, and a QUIC build refuses it.
 - RFC MUSTs we keep even though this is minimal, per role. A client:
   an empty Certificate before its Finished in answer to a
-  CertificateRequest, because it presents no certificate yet (RFC 9846
+  CertificateRequest that names no scheme of a slot it holds (RFC 9846
   §4.5.1, docs/decisions.md 257),
   HelloRetryRequest handling, KeyUpdate receipt, NewSessionTicket
   parse-and-expose (resumption is just another PSK here), a ticket older

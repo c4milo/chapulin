@@ -7,6 +7,6 @@ reason: The client signs with its ECDSA slot whether or not the request's
   for RSA-PSS alone reads a signature it did not offer.
 
 --- old
-    if ((offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256)) {
+    if ((offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_present(cfg, SIGALG_ECDSA_P256_SHA256)) {
 --- new
-    if (slot_provisioned(&cfg->client_ecdsa_p256)) {
+    if (slot_present(cfg, SIGALG_ECDSA_P256_SHA256)) {

@@ -6,6 +6,7 @@
 
 #include "ct.h"
 #include "handshake.h"
+#include "handshake_client_auth.h"
 #include "handshake_message.h"
 #include "handshake_post.h"
 #include "handshake_record.h"
@@ -158,6 +159,13 @@ int tlsi_config_ok(const ch_cfg *cfg) {
     if ((pin_ok && (cfg->server_pubkey[cfg->server_pubkey_len - 1] & 1) == 0) ||
         (cfg->server_pubkey2 != NULL &&
          (cfg->server_pubkey2[cfg->server_pubkey2_len - 1] & 1) == 0)) {
+        return 0;
+    }
+#endif
+#ifdef CH_CLIENT_PRESENTS
+    // This client's own certificate and the sink of its last flight, under
+    // srv_cfg_types.h's rules for a slot (docs/decisions.md 257).
+    if (!hca_config_ok(cfg)) {
         return 0;
     }
 #endif

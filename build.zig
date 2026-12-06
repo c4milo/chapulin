@@ -84,16 +84,17 @@ const Axis = struct { defs: Names = &.{}, filter: Names = &.{}, add: Names = &.{
 
 // SRCS in the Makefile, in its order.
 const srcs = [_][]const u8{
-    "ct.c",                "ct_wipe.c",          "sha256.c",              "hkdf.c",
-    "chacha20.c",          "poly1305.c",         "aead.c",                "x25519.c",
-    "p256.c",              "rsa.c",              "rsa_mont.c",            "pem.c",
-    "base64.c",            "x509.c",             "x509_der.c",            "x509_ca.c",
-    "webpki_time.c",       "webpki_name.c",      "webpki_spki.c",         "webpki_ext.c",
-    "buf.c",               "record.c",           "keysched.c",            "io.c",
-    "handshake_message.c", "handshake_parser.c", "handshake_parser_ee.c", "handshake_record.c",
-    "session.c",           "handshake_auth.c",   "handshake_flight.c",    "handshake_flight_last.c",
-    "handshake.c",         "handshake_post.c",   "tls.c",                 "tls_entry.c",
-    "session_report.c",    "tls_write.c",        "softmul.c",             "build.c",
+    "ct.c",                    "ct_wipe.c",          "sha256.c",                "hkdf.c",
+    "chacha20.c",              "poly1305.c",         "aead.c",                  "x25519.c",
+    "p256.c",                  "rsa.c",              "rsa_mont.c",              "pem.c",
+    "base64.c",                "x509.c",             "x509_der.c",              "x509_ca.c",
+    "webpki_time.c",           "webpki_name.c",      "webpki_spki.c",           "webpki_ext.c",
+    "buf.c",                   "record.c",           "keysched.c",              "io.c",
+    "handshake_message.c",     "handshake_parser.c", "handshake_parser_ee.c",   "handshake_record.c",
+    "session.c",               "handshake_auth.c",   "handshake_client_auth.c", "handshake_flight.c",
+    "handshake_flight_last.c", "handshake.c",        "handshake_post.c",        "tls.c",
+    "tls_entry.c",             "session_report.c",   "tls_write.c",             "softmul.c",
+    "build.c",
 };
 
 // The Makefile's named lists, each under its Makefile name.
@@ -114,20 +115,25 @@ const srv_srcs = [_][]const u8{
     "x509_client_ecdsa.c", "x509_client_rsa.c", "srv_client_auth_device.c",
 };
 const client_replaced = [_][]const u8{
-    "handshake.c",             "handshake_auth.c",    "handshake_parser.c",
-    "handshake_parser_ee.c",   "handshake_message.c", "handshake_flight.c",
-    "handshake_flight_last.c",
+    "handshake.c",        "handshake_auth.c",        "handshake_client_auth.c",
+    "handshake_parser.c", "handshake_parser_ee.c",   "handshake_message.c",
+    "handshake_flight.c", "handshake_flight_last.c",
 };
 const webpki_srcs = [_][]const u8{
     "webpki_time.c", "webpki_name.c", "webpki_spki.c",   "webpki_sigalg.c",    "webpki_ext.c",
     "webpki_cert.c", "webpki.c",      "webpki_values.c", "webpki_ticket.c",    "webpki_pin.c",
-    "webpki_cfg.c",  "peer_chain.c",  "webpki_crl.c",    "webpki_crl_check.c", "handshake_client_auth.c",
+    "webpki_cfg.c",  "peer_chain.c",  "webpki_crl.c",    "webpki_crl_check.c",
 };
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 257).
 const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c" };
 const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
+/// CLIENT_SIGN_RSA_SRCS and CLIENT_SIGN_ECDSA_SRCS: what a raw or ca client
+/// signs its CertificateVerify with, the signer of its TRUST value's
+/// algorithm alone (docs/decisions.md 257).
+const client_sign_rsa_srcs = [_][]const u8{"rsa_sign.c"};
+const client_sign_ecdsa_srcs = [_][]const u8{"p256_sign.c"} ++ p256_ecdh_srcs;
 /// P521_ECDH_SRCS: secp521r1's key exchange, which a host server object
 /// outside PROFILE=cnsa2 holds (docs/decisions.md 261).
 const p521_ecdh_srcs = [_][]const u8{ "p521_ecdh.c", "p521_point.c", "p521_field.c" };
@@ -1006,8 +1012,11 @@ fn aesDefs(aes: Aes) Names {
 /// TRUST_DEF, TRUST_FILTER and TRUST_ADD.
 fn trustAxis(b: *std.Build, trust: Trust) Axis {
     return switch (trust) {
-        .@"raw-rsa", .@"raw-ecdsa", .none => .{ .filter = &(certificate_srcs ++ webpki_srcs) },
-        .@"ca-rsa", .@"ca-ecdsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs },
+        .@"raw-rsa" => .{ .filter = &(certificate_srcs ++ webpki_srcs), .add = &client_sign_rsa_srcs },
+        .@"raw-ecdsa" => .{ .filter = &(certificate_srcs ++ webpki_srcs), .add = &client_sign_ecdsa_srcs },
+        .none => .{ .filter = &(certificate_srcs ++ webpki_srcs) },
+        .@"ca-rsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &client_sign_rsa_srcs },
+        .@"ca-ecdsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &client_sign_ecdsa_srcs },
         .@"raw-mldsa" => .{ .filter = &(certificate_srcs ++ webpki_srcs), .add = &mldsa_srcs },
         .@"ca-mldsa" => .{ .defs = &.{"-DCH_TRUST_CA"}, .filter = &webpki_srcs, .add = &mldsa_srcs },
         .webpki => .{

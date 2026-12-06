@@ -1,0 +1,16 @@
+invariant: INV-89
+file: src/tls.c
+catches: tcp_nonblocking_loop_test
+reason: A raw or ca client's init takes its own certificate's slot without
+  hca_config_ok, so a slot with no sink, a sink beside an empty slot or a
+  key the signer refuses reaches the handshake. test_client_slot_rules
+  requires ch_tcp_init to refuse each one in a TRUST=raw-rsa object.
+
+--- old
+    if (!hca_config_ok(cfg)) {
+        return 0;
+    }
+--- new
+    if (!hca_config_ok(cfg) && 0) {
+        return 0;
+    }

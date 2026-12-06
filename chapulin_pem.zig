@@ -23,6 +23,11 @@ const has_rsa_key = @hasDecl(c, "ch_rsa_key_from_pem");
 const has_mldsa_key = has_server and @hasDecl(c, "ch_mldsa_key_from_pem");
 // A TRUST=webpki server's CRL call (docs/decisions.md 262).
 const has_crls = @hasDecl(c, "ch_crls_from_pem");
+// A raw-rsa or ca-rsa client signs with an RSA key that no PEM call of its
+// object decodes. A device object's key is n and d alone (rsa_key.h), which
+// RsaKey.init writes.
+const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
+const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
 
 /// A server's or a TRUST=webpki client's certificate chain, decoded from a PEM file by
 /// ch_chain_from_pem into the caller's rooms. certs is the start of the caller's slices that the call filled. Each slice points into
@@ -76,12 +81,12 @@ pub const EcdsaP256Key = if (has_p256_key) struct {
     }
 } else @compileError("EcdsaP256Key needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
-/// An RSA private key, decoded from a PEM file by ch_rsa_key_from_pem, which
-/// RsaPssIdentity.private_key points at. public_key returns its modulus, which
-/// RsaPssIdentity.public_key takes. The key's integers are secrets: wipe zeroes them once no
-/// session uses the key. The program wipes the key file's text after init_from_pem returns, on
-/// success and on error.
-pub const RsaKey = if (has_rsa_key) struct {
+/// An RSA private key, decoded from a PEM file by ch_rsa_key_from_pem, or in a device object
+/// written from its two integers by init, which RsaPssIdentity.private_key points at. public_key
+/// returns its modulus, which RsaPssIdentity.public_key takes. The key's integers are secrets:
+/// wipe zeroes them once no session uses the key. The program wipes the key file's text after
+/// init_from_pem returns, on success and on error.
+pub const RsaKey = if (has_rsa_key or has_client_rsa) struct {
     /// The bytes of the C key, a ch_rsa_priv (rsa_sign.h). The API promises nothing about them.
     bytes: [@sizeOf(c.ch_rsa_priv)]u8 align(@alignOf(c.ch_rsa_priv)) = undefined,
 
@@ -91,9 +96,27 @@ pub const RsaKey = if (has_rsa_key) struct {
     /// alone, where null is refused. The call signs once with the key and verifies the signature
     /// under the leaf's key. error.Invalid for a cpu, a file, a leaf or a key that pem_files.h
     /// refuses, and every byte of the key is then zero.
-    pub fn init_from_pem(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: []const u8) error{Invalid}!void {
+    pub const init_from_pem = if (has_rsa_key) init_from_pem_of else @compileError("RsaKey.init_from_pem needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
+
+    fn init_from_pem_of(self: *@This(), cpu: if (has_cpu) ?chapulin.Cpu else void, pem: []const u8, leaf: []const u8) error{Invalid}!void {
         const bits: u32 = if (has_cpu) chapulin.cpu_bits(cpu) else 0;
         return chapulin.from_code(error{Invalid}, c.ch_rsa_key_from_pem(bits, pem.ptr, pem.len, leaf.ptr, leaf.len, self.c_key_mut()));
+    }
+
+    /// A device object's key, the two integers rsa_key.h names: the modulus n and the private
+    /// exponent d, each big-endian. It copies n to the key's n, and d to the key's d with zero
+    /// bytes before it to n.len bytes, and sets n_len. error.Invalid, with every byte of the key
+    /// zero, for an n longer than the key's room or a d longer than n. A session's init holds the
+    /// key to rsa_key.h's other rules (cfg.h).
+    pub const init = if (has_device_rsa_key) init_of else @compileError("RsaKey.init needs TRUST=raw-rsa or TRUST=ca-rsa");
+
+    fn init_of(self: *@This(), n: []const u8, d: []const u8) error{Invalid}!void {
+        self.bytes = std.mem.zeroes(@TypeOf(self.bytes));
+        const key = self.c_key_mut();
+        if (n.len > key.n.len or d.len > n.len) return error.Invalid;
+        @memcpy(key.n[0..n.len], n);
+        @memcpy(key.d[n.len - d.len .. n.len], d);
+        key.n_len = n.len;
     }
 
     /// The modulus, big-endian, n_len bytes of the key's n: what RsaPssIdentity.public_key
@@ -116,7 +139,7 @@ pub const RsaKey = if (has_rsa_key) struct {
     fn c_key_mut(self: *@This()) *c.ch_rsa_priv {
         return @ptrCast(&self.bytes);
     }
-} else @compileError("RsaKey needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("RsaKey needs TRUST=webpki, TRUST=raw-rsa or TRUST=ca-rsa, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An ML-DSA-87 key pair, expanded from a PEM file's 32-byte seed by ch_mldsa_key_from_pem:
 /// the secret and public keys MlDsa87Identity.private_key and public_key point at. The secret

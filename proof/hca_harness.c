@@ -1,6 +1,6 @@
 // Proves: the calls of handshake_client_auth.c read and write only inside
-// their own buffers and commit no undefined behavior, over two
-// unconstrained identity slots, either value of the sink, every offer,
+// their own buffers and commit no undefined behavior, over the
+// unconstrained identity slots the object holds, either value of the sink, every offer,
 // every transcript hash length a client derives, and every room for the
 // CertificateVerify. It also proves four facts:
 //   - hca_certificate_head answers 0 or 1, and a head it writes states a
@@ -32,7 +32,11 @@
 //
 // The build is TRANSPORT=tcp-nonblocking, so the sink is on_record_out,
 // which is NULL or a function. The QUIC arm reads on_crypto_out the same
-// way, and the blocking arm reads no field.
+// way, and the blocking arm reads no field. The launches without a
+// wrapper build a TRUST=webpki client, which holds both slots. The
+// wrappers hca_rsa and hca_ecdsa build a raw client, which holds the slot
+// of its TRUST value's algorithm alone (srv_cfg_types.h), and
+// hca_chain_rsa and hca_chain_ecdsa prove hca_config_ok there.
 //
 // The signers, the ECDSA key test, the hash of the signed content and the
 // random source are contract stubs, for the reason srv_auth_harness.c
@@ -183,8 +187,12 @@ static void make_identity(ch_identity *id) {
 
 static void make_cfg(ch_cfg *cfg) {
     havoc_objects();
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
     make_identity(&cfg->client_ecdsa_p256);
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
     make_identity(&cfg->client_rsa_pss);
+#endif
     cfg->on_record_out = nondet_u8() ? sink : NULL;
 }
 
@@ -215,12 +223,17 @@ static void check_frame(const ch_identity *id) {
 static void check_select(const ch_cfg *cfg) {
     uint8_t offered = nondet_u8();
     uint16_t chosen = hca_select(cfg, offered);
-    int ecdsa =
-        (offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256);
-    int rsa = (offered & HSP_OFFERED_RSA_PSS) != 0 && slot_provisioned(&cfg->client_rsa_pss);
+    int ecdsa = 0;
+    int rsa = 0;
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
+    ecdsa = (offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256);
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    rsa = (offered & HSP_OFFERED_RSA_PSS) != 0 && slot_provisioned(&cfg->client_rsa_pss);
+#endif
     __CPROVER_assert(
         chosen == (ecdsa ? SIGALG_ECDSA_P256_SHA256 : (rsa ? SIGALG_RSA_PSS_RSAE_SHA256 : 0)),
-        "hca_select names an offered, provisioned slot, ECDSA first");
+        "hca_select names an offered, provisioned slot the object holds, ECDSA first");
 }
 
 // The CertificateVerify of the slot of sigalg, in any room.
@@ -259,7 +272,7 @@ int main(void) {
     return 0;
 }
 #elif defined(HCA_CHAIN)
-// hca_config_ok over both slots. Its sums read the chain, so this formula
+// hca_config_ok over the slots the object holds. Its sums read the chain, so this formula
 // holds them apart from the signing path and from the head: a formula
 // that sums one chain twice did not converge at 32 certificates, even
 // with no claim that relates the two sums.

@@ -18,11 +18,14 @@ const has_quic = @hasField(c.ch_cfg, "quic_original_version");
 const has_client_suite_order = @hasField(c.ch_cfg, "cipher_suites");
 const has_cpu = @hasField(c.ch_cfg, "cpu");
 const has_rand_session = @hasField(c.ch_cfg, "rand_bytes");
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+// A raw or ca client holds the slot of its TRUST value's algorithm alone (srv_cfg_types.h).
+const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
-const has_classic_identity = has_classic_server or has_client_identity;
+const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
+const has_rsa_identity = has_classic_server or has_client_rsa;
 
 /// The C arrays a session's options become under limits, which a session holds and ch_cfg points
 /// at. Each array a build does not use is void.
@@ -34,8 +37,8 @@ pub fn Lists(comptime limits: chapulin.Limits) type {
         anchors: if (has_webpki) [limits.anchors_max]c.ch_trust_anchor else void,
         /// The options' ALPN list, or the one name a server's choose_alpn chose.
         alpn: if (has_alpn) [c.CH_ALPN_MAX]c.ch_alpn_protocol else void,
-        ecdsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
-        rsa_chain: if (has_classic_identity) [limits.chain_max]c.ch_cert else void,
+        ecdsa_chain: if (has_ecdsa_identity) [limits.chain_max]c.ch_cert else void,
+        rsa_chain: if (has_rsa_identity) [limits.chain_max]c.ch_cert else void,
         mldsa_chain: if (has_mldsa_server) [limits.chain_max]c.ch_cert else void,
         crls: if (has_client_anchors) [limits.crls_max]c.ch_crl else void,
     };
@@ -85,8 +88,10 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
         cfg.cipher_suite_count = options.cipher_suites.len;
     }
     if (has_cpu) cfg.cpu = chapulin.cpu_bits(options.cpu);
-    if (has_client_identity) {
+    if (has_client_ecdsa) {
         if (options.ecdsa_p256) |id| cfg.client_ecdsa_p256 = try ecdsa_identity_of(id, &lists.ecdsa_chain);
+    }
+    if (has_client_rsa) {
         if (options.rsa_pss) |id| cfg.client_rsa_pss = try rsa_identity_of(id, &lists.rsa_chain);
     }
     if (has_peer_chain) set_peer_chain(&cfg, options.peer_chain);
@@ -94,10 +99,11 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
 }
 
 /// Whether a client's options carry an identity, so that its session sets the sink of its last
-/// flight, which C requires beside a provisioned slot and refuses beside none (webpki_cfg.h).
+/// flight, which C requires beside a provisioned slot and refuses beside none (cfg.h).
 pub fn client_presents(options: *const chapulin.ClientOptions) bool {
-    if (!has_client_identity) return false;
-    return options.ecdsa_p256 != null or options.rsa_pss != null;
+    if (has_client_ecdsa and options.ecdsa_p256 != null) return true;
+    if (has_client_rsa and options.rsa_pss != null) return true;
+    return false;
 }
 
 /// The ch_cfg a server's options set, with its lists copied into lists, which must outlive the

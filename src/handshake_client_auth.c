@@ -1,10 +1,9 @@
-// A TRUST=webpki client's own certificate. Contract in
-// handshake_client_auth.h. The slot rule mirrors the server's (srv_auth.c),
-// because the two hold one type for one job: a chain to present and a key
-// to sign with.
+// A client's own certificate. Contract in handshake_client_auth.h. The slot
+// rule mirrors the server's (srv_auth.c), because the two hold one type for
+// one job: a chain to present and a key to sign with.
 #include "handshake_client_auth.h"
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 
 #include <string.h>
 
@@ -62,6 +61,35 @@ static int chain_total(const ch_identity *id, size_t *total) {
     return 1;
 }
 
+// The slot of sigalg, or NULL where the object holds no slot of it: a raw or
+// ca client holds the slot of its TRUST value's algorithm alone
+// (srv_cfg_types.h).
+static const ch_identity *slot_of(const ch_cfg *cfg, uint16_t sigalg) {
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
+    if (sigalg == SIGALG_ECDSA_P256_SHA256) {
+        return &cfg->client_ecdsa_p256;
+    }
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    if (sigalg == SIGALG_RSA_PSS_RSAE_SHA256) {
+        return &cfg->client_rsa_pss;
+    }
+#endif
+    return NULL;
+}
+
+// True when the object holds no slot of sigalg or holds an empty one.
+static int slot_absent_or_empty(const ch_cfg *cfg, uint16_t sigalg) {
+    const ch_identity *id = slot_of(cfg, sigalg);
+    return id == NULL || slot_empty(id);
+}
+
+// True when the object holds a provisioned slot of sigalg.
+static int slot_present(const ch_cfg *cfg, uint16_t sigalg) {
+    const ch_identity *id = slot_of(cfg, sigalg);
+    return id != NULL && slot_provisioned(id);
+}
+
 // True when the slot's two lengths are its scheme's: what makes the
 // pointers safe to pass to the signer, which reads P256_PRIV_LEN bytes or
 // one ch_rsa_priv whatever the slot claims. An RSA-PSS signature is
@@ -84,12 +112,19 @@ static int slot_ok(const ch_cfg *cfg, const ch_identity *id, uint16_t sigalg) {
     if (!slot_provisioned(id) || !key_lengths_match(id, sigalg) || !chain_total(id, &total)) {
         return 0;
     }
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
     if (sigalg == SIGALG_ECDSA_P256_SHA256) {
         return p256_sign_key_ok(id->priv);
     }
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
     // The key test of the signer this configuration's sessions run
     // (widemul.h), as a server's slot is tested (srv_auth.c).
     return widemul_rsa_pss_sign_key_ok(widemul_answer(cfg), id->priv);
+#else
+    (void)cfg;
+    return 0;
+#endif
 }
 
 // Whether the sink of a non-blocking client's last flight is set: 1 for
@@ -117,9 +152,15 @@ static int sink_unset(const ch_cfg *cfg) {
 #endif
 }
 
+// Whether the slot of sigalg follows the rule, where the object holds one.
+static int held_slot_ok(const ch_cfg *cfg, uint16_t sigalg) {
+    const ch_identity *id = slot_of(cfg, sigalg);
+    return id == NULL || slot_ok(cfg, id, sigalg);
+}
+
 int hca_config_ok(const ch_cfg *cfg) {
-    if (!slot_ok(cfg, &cfg->client_ecdsa_p256, SIGALG_ECDSA_P256_SHA256) ||
-        !slot_ok(cfg, &cfg->client_rsa_pss, SIGALG_RSA_PSS_RSAE_SHA256)) {
+    if (!held_slot_ok(cfg, SIGALG_ECDSA_P256_SHA256) ||
+        !held_slot_ok(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {
         return 0;
     }
     // A provisioned slot needs the sink its flight goes through, and an
@@ -128,16 +169,17 @@ int hca_config_ok(const ch_cfg *cfg) {
 }
 
 int hca_slots_empty(const ch_cfg *cfg) {
-    return slot_empty(&cfg->client_ecdsa_p256) && slot_empty(&cfg->client_rsa_pss);
+    return slot_absent_or_empty(cfg, SIGALG_ECDSA_P256_SHA256) &&
+           slot_absent_or_empty(cfg, SIGALG_RSA_PSS_RSAE_SHA256);
 }
 
 uint16_t hca_select(const ch_cfg *cfg, uint8_t offered) {
     // RFC 9846 §4.4.2: the client signs with a scheme the request's
     // signature_algorithms lists (rfc9846.txt:2699-2700).
-    if ((offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_provisioned(&cfg->client_ecdsa_p256)) {
+    if ((offered & HSP_OFFERED_ECDSA_P256) != 0 && slot_present(cfg, SIGALG_ECDSA_P256_SHA256)) {
         return SIGALG_ECDSA_P256_SHA256;
     }
-    if ((offered & HSP_OFFERED_RSA_PSS) != 0 && slot_provisioned(&cfg->client_rsa_pss)) {
+    if ((offered & HSP_OFFERED_RSA_PSS) != 0 && slot_present(cfg, SIGALG_RSA_PSS_RSAE_SHA256)) {
         return SIGALG_RSA_PSS_RSAE_SHA256;
     }
     return 0;
@@ -145,7 +187,9 @@ uint16_t hca_select(const ch_cfg *cfg, uint8_t offered) {
 
 const ch_identity *hca_identity(const ch_cfg *cfg, uint16_t sigalg) {
     CH_ASSERT(sigalg == SIGALG_ECDSA_P256_SHA256 || sigalg == SIGALG_RSA_PSS_RSAE_SHA256);
-    return sigalg == SIGALG_ECDSA_P256_SHA256 ? &cfg->client_ecdsa_p256 : &cfg->client_rsa_pss;
+    const ch_identity *id = slot_of(cfg, sigalg);
+    CH_ASSERT(id != NULL);
+    return id;
 }
 
 // A 3-byte big-endian length at out.
@@ -173,6 +217,7 @@ void hca_entry_prefix(size_t cert_len, uint8_t out[HCA_ENTRY_PREFIX_LEN]) {
     put_u24(out, cert_len);
 }
 
+#ifdef CH_CLIENT_SLOT_RSA_PSS
 // Signs digest with the RSA-PSS slot under a salt and a blind drawn for
 // this signature alone, as the server's signer draws them (srv_auth.c).
 static int sign_rsa_pss(const ch_cfg *cfg, const ch_identity *id, const uint8_t digest[SHA256_LEN],
@@ -185,7 +230,9 @@ static int sign_rsa_pss(const ch_cfg *cfg, const ch_identity *id, const uint8_t 
     ct_wipe(drawn, sizeof drawn);
     return signed_ok;
 }
+#endif
 
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
 // Signs digest with the ECDSA slot under noise drawn for this signature
 // alone. p256_sign_hedged checks k*G and s before it writes a byte
 // (docs/decisions.md 153).
@@ -201,6 +248,25 @@ static int sign_ecdsa(const ch_cfg *cfg, const ch_identity *id, const uint8_t di
 #endif
     ct_wipe(noise, sizeof noise);
     return signed_ok;
+}
+#endif
+
+// Signs digest with the slot of sigalg, the one signer the object holds
+// for it.
+static int sign_digest(const ch_cfg *cfg, uint16_t sigalg, const ch_identity *id,
+                       const uint8_t digest[SHA256_LEN], uint8_t *sig, size_t cap,
+                       size_t *sig_len) {
+#ifdef CH_CLIENT_SLOT_ECDSA_P256
+    if (sigalg == SIGALG_ECDSA_P256_SHA256) {
+        return sign_ecdsa(cfg, id, digest, sig, cap, sig_len);
+    }
+#endif
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    if (sigalg == SIGALG_RSA_PSS_RSAE_SHA256) {
+        return sign_rsa_pss(cfg, id, digest, sig, cap, sig_len);
+    }
+#endif
+    return 0;
 }
 
 // The longest signature the slot writes: the modulus's length for RSA-PSS,
@@ -232,9 +298,7 @@ int hca_write_certificate_verify(const ch_cfg *cfg, uint16_t sigalg, const uint8
     // bytes (RFC 9846 §4.3.3).
     hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
     size_t sig_len = 0;
-    int signed_ok = sigalg == SIGALG_ECDSA_P256_SHA256
-                        ? sign_ecdsa(cfg, id, digest, out + head, cap - head, &sig_len)
-                        : sign_rsa_pss(cfg, id, digest, out + head, cap - head, &sig_len);
+    int signed_ok = sign_digest(cfg, sigalg, id, digest, out + head, cap - head, &sig_len);
     // The digest is over a content that holds the transcript hash, which
     // is derived from secrets.
     ct_wipe(digest, sizeof digest);

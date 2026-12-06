@@ -295,6 +295,7 @@ static int run_handshake(ch_tcp_priv *client, ch_tcp_priv *server, const ch_cfg 
 #include "tcp_nonblocking_alert_tests.h"
 #include "tcp_nonblocking_buffer_tests.h"
 #include "tcp_nonblocking_ccs_tests.h"
+#include "tcp_nonblocking_client_auth_tests.h"
 #include "tcp_nonblocking_close_tests.h"
 #include "tcp_nonblocking_coalesced_tests.h"
 #include "tcp_nonblocking_exact_fit_tests.h"
@@ -418,6 +419,11 @@ int main(void) {
     // empty handshake record past the quiet cap (RFC 9846 §5).
     client_config(&ccfg);
     test_client_records_with_no_handshake_byte(&ccfg);
+#ifdef CH_CLIENT_SLOT_RSA_PSS
+    // The client's own certificate, for a server on the device arm.
+    test_client_presents(&client, &server);
+    test_client_slot_rules(&client);
+#endif
 
     if (failures == 0) {
         (void)printf(
@@ -437,7 +443,8 @@ int main(void) {
             " NewSessionTicket; each write seals in place, all of it or none, and"
             " ch_seal_room leaves room for the KeyUpdate a seal writes; the client"
             " refuses a change_cipher_spec of another value, one past the count and"
-            " an empty handshake record past the quiet cap\n",
+            " an empty handshake record past the quiet cap; the client presents its"
+            " RSA-PSS leaf under a pin and a CA key\n",
             (unsigned)LOOP_GROUP, rounds);
         return 0;
     }

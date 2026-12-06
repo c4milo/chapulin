@@ -11,7 +11,7 @@
 #include "handshake_message.h"
 #include "keylog.h"
 #include "keysched.h"
-#if defined(CH_TRUST_WEBPKI) && !defined(CH_TRANSPORT_QUIC_NONBLOCKING)
+#if defined(CH_CLIENT_PRESENTS) && !defined(CH_TRANSPORT_QUIC_NONBLOCKING)
 #include <string.h>
 
 #include "record.h"
@@ -56,7 +56,7 @@ size_t hsf_write_finished(handshake_state *h, uint8_t out[HSF_FINISHED_MAX]) {
     return 4 + hash_len;
 }
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 uint16_t hsf_presented_scheme(const handshake_state *h) {
     if (!h->certificate_requested) {
         return 0;

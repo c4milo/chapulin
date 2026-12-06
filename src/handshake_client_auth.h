@@ -1,20 +1,23 @@
-// What a TRUST=webpki client proves itself with when a server asks it for a
-// certificate (RFC 9846 §4.4.2, §4.5.1 and §4.5.2, docs/decisions.md 257):
-// the rule of ch_cfg's two identity slots, the scheme a request lets the
-// client sign with, the frame of the Certificate that carries a slot's
-// chain, and the CertificateVerify signed with the slot's key.
+// What a client proves itself with when a server asks it for a certificate
+// (RFC 9846 §4.4.2, §4.5.1 and §4.5.2, docs/decisions.md 257): the rule of
+// ch_cfg's identity slots, two in a TRUST=webpki object and one in a raw or
+// ca client (srv_cfg_types.h), the scheme a request lets the client sign
+// with, the frame of the Certificate that carries a slot's chain, and the
+// CertificateVerify signed with the slot's key.
 //
 // The calls write bytes and send none. Each driver writes the flight its
 // own way (handshake_flight.h), and adds each message to the transcript as
 // it writes it.
 #ifndef CH_HANDSHAKE_CLIENT_AUTH_H
 #define CH_HANDSHAKE_CLIENT_AUTH_H
-#ifdef CH_TRUST_WEBPKI
+
+#include "cfg.h"
+
+#ifdef CH_CLIENT_PRESENTS
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include "cfg.h"
 #include "handshake_message.h"
 #include "p256_sign.h"
 #include "rsa_key.h"
@@ -36,15 +39,20 @@
 
 // The longest signature this client writes: an RSA-PSS signature is as long
 // as its modulus, at most CH_RSA_MODULUS_MAX bytes, and a DER ECDSA P-256
-// signature at most P256_SIG_MAX.
+// signature at most P256_SIG_MAX. A client with no RSA-PSS slot writes the
+// second alone.
+#ifdef CH_CLIENT_SLOT_RSA_PSS
 #define HCA_SIG_MAX CH_RSA_MODULUS_MAX
-_Static_assert(HCA_SIG_MAX >= P256_SIG_MAX, "an RSA-PSS room holds an ECDSA signature");
+#else
+#define HCA_SIG_MAX P256_SIG_MAX
+#endif
+_Static_assert(HCA_SIG_MAX >= P256_SIG_MAX, "the room holds an ECDSA signature");
 
 // A whole CertificateVerify message: the handshake header, the scheme, the
 // signature's 2-byte length and the signature (RFC 9846 §4.5.2).
 #define HCA_CERTIFICATE_VERIFY_MAX (4 + 2 + 2 + HCA_SIG_MAX)
 
-// Whether ch_cfg's two identity slots follow webpki_cfg.h's rule. A slot
+// Whether ch_cfg's identity slots follow srv_cfg_types.h's rule. A slot
 // whose chain_count is 0 must hold no other field. A provisioned slot needs
 // a chain of 1 or more certificates, each non-empty, whose Certificate
 // message a 3-byte length states; the key lengths of its scheme; and a

@@ -1,4 +1,4 @@
-// The sink of a presenting client's last flight (webpki_cfg.h,
+// The sink of a presenting client's last flight (srv_cfg_types.h,
 // docs/decisions.md 257): the records before the last one, which
 // client_to_server moves into the server before what ch_tcp_out hands
 // over, in that order. Included by test/webpki_loop_test.c, after the two

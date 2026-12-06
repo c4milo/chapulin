@@ -6536,10 +6536,12 @@ last `ROLE=server` stub, as the entry said it would.
 
 ### INV-89 — a client presents only a slot that the request names, and signs over the transcript through its own Certificate
 
-- **Claim.** A `TRUST=webpki` client presents a chain only in answer to
-  a CertificateRequest whose `signature_algorithms` names the scheme of
-  a provisioned slot, ecdsa_secp256r1_sha256 before
-  rsa_pss_rsae_sha256 (RFC 9846 §4.4.2). It sends that slot's chain as
+- **Claim.** A client presents a chain only in answer to a
+  CertificateRequest whose `signature_algorithms` names the scheme of a
+  provisioned slot that its object holds, ecdsa_secp256r1_sha256 before
+  rsa_pss_rsae_sha256 (RFC 9846 §4.4.2). A `TRUST=webpki` client holds
+  both slots, and a raw or ca client the one of its `TRUST` value's
+  algorithm (`srv_cfg_types.h`). It sends that slot's chain as
   given, the leaf first, then a CertificateVerify signed with the slot's
   key over the transcript through that Certificate, with the client's
   context string (§4.5.2), then a Finished over both (§4.5.3). Where no
@@ -6553,7 +6555,8 @@ last `ROLE=server` stub, as the entry said it would.
   that ends the Finished for its output call, so the session is
   connected only once the caller took the whole flight.
 - **Mechanism.** `hca_config_ok` holds the slot and sink rules, and
-  `webpki_cfg_ok` and the server's `client_fields_unset` call it.
+  `webpki_cfg_ok`, a raw or ca client's `tlsi_config_ok` and
+  `quic_config_ok`, and the server's `client_fields_unset` call it.
   `take_certificate_request` keeps the schemes the parser reports in
   `handshake_state.requested_schemes`, and `hsf_presented_scheme` asks
   `hca_select`. `hsf_present` writes the Certificate through the
@@ -6578,15 +6581,23 @@ last `ROLE=server` stub, as the entry said it would.
   internal_error and no record. The hca, hca_chain and hca_head
   harnesses prove the slot rule's sums, the head's length field, the
   choice of scheme,
-  and the CertificateVerify in every room. `test/e2e.sh` runs the
+  and the CertificateVerify in every room, and hca_rsa, hca_ecdsa,
+  hca_chain_rsa and hca_chain_ecdsa prove the same in a raw client.
+  `bin/tcp_nonblocking_loop_test`, a raw-rsa client, and
+  `bin/quic_loop_test`, a raw-ecdsa one, present their leaf to this
+  tree's server under a pin and under the CA key, answer a request for
+  the other algorithm with an empty Certificate, and refuse each slot
+  that breaks the rule. `test/e2e.sh` runs the
   blocking client with a P-256 and an RSA client certificate against
   OpenSSL's `s_server -Verify`, and one under a root `s_server` lacks,
-  which it refuses with unknown_ca.
+  which it refuses with unknown_ca. It runs the raw-ecdsa and raw-rsa
+  clients the same way, `device-client-p256` and `device-client-rsa`.
 - **Violation.** A PR signs with a slot the request did not offer, leaves a
   message of the flight out of the transcript, signs with the server's
   context string, takes a chain whose length passes its field or wraps
   its sum, sends a head it did not write, takes a key the signer
-  refuses, drops the sink rule, cuts
+  refuses, drops the sink rule, drops a raw or ca client's slot check,
+  answers every request with an empty Certificate, cuts
   records past the peer's limit, ignores a sink that refuses, pushes the
   last record instead of staging it, or hands QUIC's flight to another
   level. `inv89-client-select-ignores-offer`,
@@ -6600,7 +6611,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv89-client-sink-rule-dropped`, `inv89-client-sink-refusal-ignored`
   and `inv89-client-last-record-pushed` fail
   `bin/webpki_loop_tcp_nonblocking`, and `inv89-quic-client-wrong-level`
-  fails `bin/quic_loop_webpki`.
+  fails `bin/quic_loop_webpki`. `inv89-device-client-slot-rule-dropped`
+  and `inv89-device-client-select-ignores-rsa-offer` fail
+  `bin/tcp_nonblocking_loop_test`, and
+  `inv89-quic-device-client-slot-rule-dropped` and
+  `inv89-quic-device-client-presents-nothing` fail `bin/quic_loop_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 257.
 
 ### INV-90 — the extension check takes a value only in the notation of its RFC, under RFC 5280's rules on that value

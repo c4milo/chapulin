@@ -320,6 +320,39 @@ as one record to send before you close the connection. After a failed
 before that side's write key is installed and sealed under the key after,
 so send it as it is (`tcp_nonblocking.h`).
 
+## Presenting the device's own certificate
+
+A server can ask its client for a certificate (docs/server.md, "Client
+certificates"). A raw or ca client holds one slot for its own
+certificate, of its `TRUST` value's algorithm (docs/decisions.md 257):
+
+- `cfg.client_ecdsa_p256`, under raw-ecdsa and ca-ecdsa: the 32-byte
+  private scalar and the 64-byte point X||Y.
+- `cfg.client_rsa_pss`, under raw-rsa and ca-rsa: one `ch_rsa_priv`,
+  which holds the modulus and the private exponent, each big-endian at
+  the modulus's length, and the modulus again as `pub`, 256 to 384
+  bytes.
+
+A device object holds no PEM call. So keep the leaf as DER and the key
+as bytes:
+
+```c
+static const ch_cert chain[1] = {{leaf_der, sizeof leaf_der}};
+cfg.client_ecdsa_p256 = (ch_identity){
+    .chain = chain, .chain_count = 1,
+    .priv = scalar, .priv_len = 32, // the private scalar, big-endian
+    .pub = point, .pub_len = 64,    // X||Y
+};
+```
+
+The client presents the slot when the request names its scheme, and an
+empty Certificate when it does not (RFC 9846 §4.5.1). So a server whose
+clients' CA key has the other algorithm ends the handshake with
+certificate_required. A tcp-nonblocking client hands its flight to
+`cfg.on_record_out`, and a QUIC client to `cfg.on_crypto_out`. The slot
+requires that call (`srv_cfg_types.h`). A `PROFILE=cnsa2` client holds
+no slot yet.
+
 ## Resuming a ticket
 
 `on_ticket` hands over each ticket once (`ticket.h`). Its `identity`

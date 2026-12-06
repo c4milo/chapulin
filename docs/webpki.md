@@ -1013,7 +1013,9 @@ the C with them, and the `webpki_client_chain` harness proves the walk
 
 A client in this mode can present a chain when a server asks for one
 (docs/decisions.md 257). It holds two slots in `ch_cfg`, each a
-`ch_identity`, the type of a server's identities:
+`ch_identity`, the type of a server's identities. A raw or ca client
+holds the one of its `TRUST` value's algorithm (docs/usage.md,
+"Presenting the device's own certificate"):
 
 - `client_ecdsa_p256`, an ECDSA P-256 key;
 - `client_rsa_pss`, an RSA-PSS key of 2,048 to 4,096 bits.

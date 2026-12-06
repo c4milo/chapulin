@@ -253,6 +253,9 @@ static int setup_ticket(const char *path, ch_cfg *cfg) {
 #ifdef CH_TRUST_WEBPKI
 // The webpki arm: anchors, SPKI pins, hostname, clock and ALPN.
 #include "tls_client_webpki.h"
+#elif defined(CH_CLIENT_PRESENTS)
+// The device arm's own certificate.
+#include "tls_client_device.h"
 #endif
 
 // Fills the auth part of cfg: one branch per argv form — "pin:..." for
@@ -405,6 +408,10 @@ int main(int argc, char **argv) {
 #ifdef CH_TRUST_WEBPKI
     setup_alpn(&cfg);
     if (setup_client_identity(&cfg) != 0) {
+        return 2;
+    }
+#elif defined(CH_CLIENT_PRESENTS)
+    if (setup_device_identity(&cfg) != 0) {
         return 2;
     }
 #endif

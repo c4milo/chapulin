@@ -1,0 +1,16 @@
+invariant: INV-89
+file: src/quic_config.c
+catches: quic_loop_test
+reason: A raw or ca QUIC client's init takes its own certificate's slot
+  without hca_config_ok, so a slot with no on_crypto_out or key lengths of
+  another scheme reaches the handshake. test_quic_raw_slot_rules requires
+  ch_quic_init to refuse each one in a TRUST=raw-ecdsa object.
+
+--- old
+    if (!hca_config_ok(cfg)) {
+        return CH_EINVAL;
+    }
+--- new
+    if (!hca_config_ok(cfg) && 0) {
+        return CH_EINVAL;
+    }

@@ -23,9 +23,9 @@ const has_suite = @hasField(c.ch_cfg, "cipher_suites") or @hasField(c.ch_cfg, "s
 const has_client = @hasDecl(c, "ch_tcp_init");
 const has_server = @hasDecl(c, "ch_srv_tcp_init");
 const has_tcp = @hasDecl(c, "ch_tcp_whole_len");
-// A TRUST=webpki client presents a chain when a server asks, and writes its
-// last flight through cfg.on_record_out (webpki_cfg.h).
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+// A client with a certificate slot presents a chain when a server asks, and
+// writes its last flight through cfg.on_record_out (srv_cfg_types.h).
+const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256") or @hasField(c.ch_cfg, "client_rsa_pss");
 
 /// A client whose lists hold the anchors and ALPN names limits allows
 /// (chapulin.Limits; pass .{} for the defaults). Do not move it after init:
@@ -154,7 +154,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// (webpki_cfg.h). error.Io when output could not take a record; the
         /// session is dead then. output_len counts what a failed call wrote,
         /// which the caller sends before the alert record_out returns.
-        pub const record_in_flight = if (side == .client and has_client_identity) record_in_flight_client else @compileError("record_in_flight needs a TRUST=webpki client");
+        pub const record_in_flight = if (side == .client and has_client_identity) record_in_flight_client else @compileError("record_in_flight needs a client with a certificate slot");
         /// ch_tcp_out: bytes the client owes, 0 when it owes none. After
         /// a failed record_in, the failure's alert record, and error.Invalid
         /// once all of it has been returned.

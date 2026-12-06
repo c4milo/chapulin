@@ -42,23 +42,6 @@ static void asking_server(ch_cfg *scfg, uint8_t mode) {
     scfg->peer_chain_cap = sizeof quic_client_room;
 }
 
-// The real client's hello, and the server's flight after it. Returns 1
-// when the server took the hello.
-static int open_handshake(const ch_cfg *ccfg, const ch_cfg *scfg) {
-    static uint8_t buf[4096];
-    size_t n = 0;
-    memset(&from_server, 0, sizeof from_server);
-    return ch_quic_init(quic_public(&client), ccfg) == CH_OK &&
-           ch_srv_quic_init(quic_public(&server), scfg) == CH_OK &&
-           ch_quic_crypto_out(quic_public(&client), CH_LEVEL_INITIAL, buf, sizeof buf, &n) ==
-               CH_OK &&
-           ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_INITIAL, buf, n) == CH_OK;
-}
-
-static int to_asking_server(const uint8_t *msg, size_t n) {
-    return ch_srv_quic_crypto_in(quic_public(&server), CH_LEVEL_HANDSHAKE, msg, n);
-}
-
 // The client's Certificate (RFC 9846 §4.5.1): an empty context, then the
 // first list_len bytes of the r2 list, which is all of it or none.
 static int send_client_certificate(size_t list_len) {
@@ -204,57 +187,11 @@ static void test_quic_second_request(void) {
     CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + ALERT_UNEXPECTED_MESSAGE);
 }
 
-// The sink of the real client's Certificate and CertificateVerify
-// (webpki_cfg.h, docs/decisions.md 257).
-static struct {
-    uint8_t bytes[4096];
-    size_t len;
-    int refuse;
-} client_pushed;
-
-static int client_crypto_sink(void *io, uint8_t level, const uint8_t *p, size_t n) {
-    (void)io;
-    if (client_pushed.refuse || level != CH_LEVEL_HANDSHAKE ||
-        client_pushed.len + n > sizeof client_pushed.bytes) {
-        return -1;
-    }
-    memcpy(client_pushed.bytes + client_pushed.len, p, n);
-    client_pushed.len += n;
-    return 0;
-}
-
 // The real client with the r2 chain and its leaf key in its ECDSA slot.
 static void presenting_client(ch_cfg *ccfg) {
     webpki_client(ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
     CHECK(r2_identity(&ccfg->client_ecdsa_p256));
     ccfg->on_crypto_out = client_crypto_sink;
-}
-
-// A handshake whose client presents: after the server's flight, the
-// server takes what the client pushed and then what ch_quic_crypto_out
-// hands over, both at the Handshake level, in that order. Returns 1 when
-// both ends connected.
-static int run_presenting(const ch_cfg *ccfg, const ch_cfg *scfg) {
-    static uint8_t buf[4096];
-    size_t n = 0;
-    client_pushed.len = 0;
-    if (!open_handshake(ccfg, scfg) ||
-        ch_quic_crypto_in(quic_public(&client), CH_LEVEL_INITIAL,
-                          from_server.bytes[CH_LEVEL_INITIAL],
-                          from_server.len[CH_LEVEL_INITIAL]) != CH_OK ||
-        ch_quic_crypto_in(quic_public(&client), CH_LEVEL_HANDSHAKE,
-                          from_server.bytes[CH_LEVEL_HANDSHAKE],
-                          from_server.len[CH_LEVEL_HANDSHAKE]) != CH_OK) {
-        return 0;
-    }
-    if (to_asking_server(client_pushed.bytes, client_pushed.len) != CH_OK ||
-        ch_quic_crypto_out(quic_public(&client), CH_LEVEL_HANDSHAKE, buf, sizeof buf, &n) !=
-            CH_OK ||
-        to_asking_server(buf, n) != CH_OK) {
-        return 0;
-    }
-    return ch_quic_state(quic_public(&client)) == CH_ST_CONNECTED &&
-           ch_quic_state(quic_public(&server)) == CH_ST_CONNECTED;
 }
 
 // The real client presents the r2 chain and signs, through its sink, and
@@ -283,7 +220,7 @@ static void test_quic_real_client_presents(void) {
     client_pushed.refuse = 0;
 }
 
-// The sink rule (webpki_cfg.h): a provisioned slot needs on_crypto_out,
+// The sink rule (srv_cfg_types.h): a provisioned slot needs on_crypto_out,
 // on_crypto_out needs a provisioned slot, and a server takes neither.
 static void test_quic_client_sink_rule(void) {
     ch_cfg cfg;

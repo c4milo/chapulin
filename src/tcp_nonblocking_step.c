@@ -49,7 +49,7 @@ static int stage_sealed(ch_tcp_priv *r, const uint8_t *pt, size_t n) {
     return CH_OK;
 }
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // One record of a presenting flight (handshake_flight.h). Each record
 // before the last goes to the caller's on_record_out at once, since
 // ch_tls.tx holds one record. The last one, which ends the client
@@ -64,7 +64,7 @@ static int take_flight_record(void *ctx, size_t sealed_len, int last) {
         return CH_OK;
     }
     // hca_config_ok requires on_record_out beside a provisioned slot, and
-    // only a provisioned slot presents (webpki_cfg.h).
+    // only a provisioned slot presents (srv_cfg_types.h).
     const ch_cfg *cfg = &r->t.cfg;
     if (cfg->on_record_out(cfg->io, r->t.tx, sealed_len) != 0) {
         r->hs.alert = ALERT_INTERNAL_ERROR;
@@ -78,7 +78,7 @@ static int take_flight_record(void *ctx, size_t sealed_len, int last) {
 // of the slot a request selects and the Finished, or the Finished alone
 // after an empty Certificate where a request selects no slot.
 static int stage_last_flight(ch_tcp_priv *r) {
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
     uint16_t sigalg = hsf_presented_scheme(&r->hs);
     if (sigalg != 0) {
         return hsf_present_records(&r->hs, sigalg, take_flight_record, r);

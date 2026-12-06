@@ -54,7 +54,7 @@
 // CONTEXT_LEN, so the content has one layout in either direction.
 #define CONTEXT_LEN sizeof "TLS 1.3, server CertificateVerify"
 static const char server_context[] = "TLS 1.3, server CertificateVerify";
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 static const char client_context[] = "TLS 1.3, client CertificateVerify";
 _Static_assert(sizeof client_context == CONTEXT_LEN, "the two context strings have one length");
 #endif
@@ -139,7 +139,7 @@ static int verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
 }
 #endif
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // The digest a client signs, and a server checks, in a client's
 // CertificateVerify (handshake_auth.h).
 void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,

@@ -1115,8 +1115,11 @@ test "every declaration this object has compiles" {
     if (has_client) compile(chapulin, &.{ "ClientOptions", "Ticket", "Trust" });
     if (has_classic_server) compile(chapulin, &.{ "ServerOptions", "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
     if (has_mldsa_server) compile(chapulin, &.{ "ServerOptions", "MlDsa87Identity", "Chain", "MlDsa87Key" });
-    if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Scheme", "Anchors" });
-    if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{ "EcdsaP256Identity", "RsaPssIdentity", "Chain", "EcdsaP256Key", "RsaKey" });
+    if (has_webpki) compile(chapulin, &.{ "TrustAnchor", "CertType", "Scheme", "Anchors", "Chain", "EcdsaP256Key" });
+    // A client's slots: both under TRUST=webpki, and that of its TRUST value's algorithm in a raw
+    // or ca client, whose RsaKey a device object's init writes (srv_cfg_types.h).
+    if (@hasField(c.ch_cfg, "client_ecdsa_p256")) compile(chapulin, &.{"EcdsaP256Identity"});
+    if (@hasField(c.ch_cfg, "client_rsa_pss")) compile(chapulin, &.{ "RsaPssIdentity", "RsaKey" });
     if (has_server) compile(chapulin, &.{ "ChooseAlpn", "AlpnOffer" });
     if (has_server and @hasField(c.ch_srv_cfg, "client_auth")) compile(chapulin, &.{ "ClientAuth", "ClientCaKey", "ClientMatch", "ClientAuthInfo" });
     if (has_server and @hasField(c.ch_srv_cfg, "client_anchors")) compile(chapulin, &.{ "CrlScope", "Crls" });

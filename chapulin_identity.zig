@@ -1,5 +1,5 @@
 //! The identities of the Zig API: a server's ECDSA P-256, RSA-PSS and ML-DSA-87 slots, which a
-//! TRUST=webpki client takes for its own ECDSA and RSA slots too, and what a server does about
+//! client takes for its own ECDSA and RSA slots too, and what a server does about
 //! its client's certificate (srv_cfg.h, docs/decisions.md 257 and 262). chapulin.zig
 //! declares each under its own name. It sits in a file of its own because chapulin.zig stands
 //! near the 500-line cap CLAUDE.md sets and make lint-size holds. docs/zig.md is the reference.
@@ -9,33 +9,36 @@ const c = chapulin.c;
 const has_server = @hasField(c.ch_cfg, "srv");
 const has_mldsa_server = has_server and @hasField(c.ch_srv_cfg, "mldsa87");
 const has_classic_server = has_server and @hasField(c.ch_srv_cfg, "ecdsa_p256");
-const has_client_identity = @hasField(c.ch_cfg, "client_ecdsa_p256");
+// A raw or ca client holds the slot of its TRUST value's algorithm alone (srv_cfg_types.h).
+const has_client_ecdsa = @hasField(c.ch_cfg, "client_ecdsa_p256");
+const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
-const has_classic_identity = has_classic_server or has_client_identity;
+const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
+const has_rsa_identity = has_classic_server or has_client_rsa;
 const RsaKey = chapulin.RsaKey;
 const SpkiPin = chapulin.SpkiPin;
 
-/// An ecdsa_secp256r1_sha256 identity: srv.ecdsa_p256, or a TRUST=webpki client's
-/// client_ecdsa_p256.
-pub const EcdsaP256Identity = if (has_classic_identity) struct {
+/// An ecdsa_secp256r1_sha256 identity: srv.ecdsa_p256, or a client's client_ecdsa_p256.
+pub const EcdsaP256Identity = if (has_ecdsa_identity) struct {
     /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
     chain: []const []const u8,
     /// The leaf's point X||Y: pub, pub_len.
     public_key: *const [64]u8,
     /// The private scalar, big-endian: priv, priv_len.
     private_key: *const [32]u8,
-} else @compileError("EcdsaP256Identity needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("EcdsaP256Identity needs TRUST=webpki, TRUST=raw-ecdsa or TRUST=ca-ecdsa, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
-/// An rsa_pss_rsae_sha256 identity: srv.rsa_pss, or a TRUST=webpki client's client_rsa_pss.
-pub const RsaPssIdentity = if (has_classic_identity) struct {
+/// An rsa_pss_rsae_sha256 identity: srv.rsa_pss, or a client's client_rsa_pss.
+pub const RsaPssIdentity = if (has_rsa_identity) struct {
     /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
     chain: []const []const u8,
     /// The modulus, big-endian: pub, pub_len.
     public_key: []const u8,
-    /// The key RsaKey.init_from_pem decoded: priv, priv_len = @sizeOf(c.ch_rsa_priv).
+    /// The key RsaKey.init_from_pem decoded, or RsaKey.init wrote in a device object: priv,
+    /// priv_len = @sizeOf(c.ch_rsa_priv).
     private_key: *const RsaKey,
-} else @compileError("RsaPssIdentity needs TRUST=webpki, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
+} else @compileError("RsaPssIdentity needs TRUST=webpki, TRUST=raw-rsa or TRUST=ca-rsa, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An mldsa87 identity: srv.mldsa87, a PROFILE=cnsa2 server's one and a third beside the other
 /// two in every host server (docs/decisions.md 180). MlDsa87Key.init_from_pem writes both keys.

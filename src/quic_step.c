@@ -157,13 +157,13 @@ static int step_certificate_verify(ch_quic_priv *q) {
 _Static_assert(sizeof((ch_tls_priv *)0)->tx >= HSF_LAST_FLIGHT_MAX,
                "ch_tls.tx holds the client's last flight");
 
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
 // The Certificate and CertificateVerify of a presenting flight, as CRYPTO
 // bytes at the Handshake level through the caller's on_crypto_out, as a
 // server's flight goes out (srv_out.c). RFC 9001 §4.1.3 makes a handshake
 // message's bytes the content of CRYPTO frames, with no record to seal
 // (rfc9001.txt:462-464). hca_config_ok requires on_crypto_out beside a
-// provisioned slot, and only a provisioned slot presents (webpki_cfg.h).
+// provisioned slot, and only a provisioned slot presents (srv_cfg_types.h).
 static int push_crypto(void *ctx, const uint8_t *p, size_t n) {
     ch_quic_priv *q = ctx;
     const ch_cfg *cfg = &q->t.cfg;
@@ -182,7 +182,7 @@ static int push_crypto(void *ctx, const uint8_t *p, size_t n) {
 // *staged and returns CH_OK, or returns hsf_present's error with
 // q->hs.alert written.
 static int stage_last_flight(ch_quic_priv *q, size_t *staged) {
-#ifdef CH_TRUST_WEBPKI
+#ifdef CH_CLIENT_PRESENTS
     uint16_t sigalg = hsf_presented_scheme(&q->hs);
     if (sigalg != 0) {
         const hsf_writer w = {push_crypto, q};
