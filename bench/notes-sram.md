@@ -110,3 +110,86 @@ The other rows moved with the frame of a handshake function:
   two `PROFILE=cnsa2` rows and by 96 or 112 in the five host rows.
 - `srv_kex_share` grew by 16 bytes (260 and 261). The host row whose
   chain runs through the encapsulation counts it.
+
+## The run on c7845721
+
+A full run on c7845721, on 2026-12-06, moved 38 figures of
+bench/results-sram.csv. The run before it was on 35cfb03c. Commits moved
+them, and no run followed each one. `bench/stack.py` names the frames.
+bench/device-ram.sh ran too. Its last run was on cc077869, and 8 rows of
+bench/results-device.csv moved.
+
+The session structs grew:
+
+- A client's `ch_tls` grew by 48 bytes in each client row, and by 24 on
+  rv32. `ch_cfg` holds a `ch_identity`, the slot of the client's own
+  certificate (docs/decisions.md 257, 42a58b73 and 60a11051).
+- A server's `ch_tls` grew by 88 bytes in its three rows, and by 56 on
+  rv32. The `PROFILE=cnsa2` server's grew by 48. The device arm of 257
+  added the clients' CA key and pins to `ch_srv_cfg`, and the session
+  records which one matched (560c1cee and 3d17c37d).
+
+Each client's peak grew through the signer of its own certificate (257):
+
+- `ch_connect` under `KEX=x25519`, 4,960 to 6,400 bytes, and under
+  `TRUST=ca-rsa`, 5,456 to 6,832. The chain runs through
+  `hca_write_certificate_verify` into `rsa_sign.c`'s ladder. Before it,
+  the deepest chain ran through the RSA verify.
+- `ch_connect` under `TRUST=raw-ecdsa`, 3,248 to 4,336 bytes, and under
+  `TRUST=ca-ecdsa`, 3,360 to 4,448. The chain runs through
+  `p256_sign_hedged` into the wipe below SHA-256. Before it, the deepest
+  chain ran through the wipe below `x25519`.
+- `ch_connect` under `PROFILE=cnsa2 TRUST=raw-mldsa`, 14,528 to 28,912
+  bytes, and under `TRUST=ca-mldsa`, 17,152 to 31,536. The chain runs
+  through `mldsa87_sign` (60a11051). Before it, the deepest chain ran
+  through ML-KEM-1024's decapsulation.
+
+A server that selected the PSK sends no CertificateRequest, and the
+client refuses one (RFC 9846 §4.4.2). So the PSK row now prunes
+`hca_write_certificate_verify` beside `hsa_server_auth`. Its peak grew
+from 3,248 to 3,808 bytes through the last flight: `hsf_present_records`
+and `hsf_present` take 720 and 592 bytes, and `hsf_present` runs the key
+schedule into the wipe below SHA-256 (42a58b73). Before it, the deepest
+chain ran through the wipe below `x25519`.
+
+The two `PROFILE=cnsa2` client rows that pruned ML-KEM then gave the
+signer's chain too. So `bench/sram.sh` now prunes the CertificateVerify
+first, as it does for `TRUST=webpki`, and holds three rows for each
+mode:
+
+- The whole walk, through the signer.
+- With `hca_write_certificate_verify` pruned, through ML-KEM-1024's
+  decapsulation, at 14,528 and 17,152 bytes.
+- With ML-KEM pruned as well, through the ML-DSA-87 verify, at 14,096
+  and 16,784 bytes. The two rows that these replace held the same
+  figures.
+
+Each server's peak grew with `srv_handshake`'s frame. Its
+`handshake_state` holds `client_leaf`, the key of the client's leaf,
+from the client's Certificate to its CertificateVerify (560c1cee):
+
+- `srv_handshake` grew from 880 to 1,280 bytes in the device object.
+  So `ch_srv_accept` grew by 400 bytes in the two device rows, and by
+  400 or 416 in four host rows.
+- The host row that prunes the server's two signers and its
+  encapsulation, 6,336 to 7,312 bytes, now runs through the verify of a
+  client's chain under a pinned RSA CA key (`x509_client_chain_rsa`,
+  1e5d8170). Before it, the deepest chain ran through `rsa_sign.c`'s
+  ladder.
+- Under `PROFILE=cnsa2`, `client_leaf` holds a 2,592-byte ML-DSA-87 key,
+  so `ch_srv_accept` grew from 112,192 to 114,816 bytes (112d8da7). With
+  the signer pruned it grew from 10,720 to 18,832, through the ML-DSA-87
+  verify of the client's chain. Before it, the deepest chain ran through
+  ML-KEM-1024's encapsulation.
+
+The flash of the `KEX=x25519` build grew from 35,120 to 41,847 bytes,
+and that of the default build from 48,385 to 55,104. The client half of
+257 added `rsa_sign` (3,166 bytes) and `handshake_client_auth` (1,731),
+and `handshake_flight_last` grew from 362 to 1,914 bytes.
+
+The model of the `TRUST=raw-ecdsa` build swapped `p256.c` alone for
+`rsa.c` and `rsa_mont.c`. That build now packages the P-256 signer and
+its field, point and scalar modules, and drops `rsa_sign.c` too. So
+bench/device-ram.sh now compiles the build's own list from the Makefile
+with `-DCH_PIN_ECDSA`, and writes its total, 52,266 bytes. The old
+model gave 45,407 bytes for this tree.

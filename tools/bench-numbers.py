@@ -96,7 +96,7 @@ MEMORY = [
      [["session_struct_webpki_arm64"], ["session_struct_webpki_rv32"]]),
     ("**total static working set, `TRUST=webpki`** (12338 buffer, its floor)",
      [["static_working_set_webpki_arm64"], ["static_working_set_webpki_rv32"]]),
-    ("peak stack, `ch_connect` (`KEX=x25519`, RSA-3072 verify)", [["stack_connect_rsa"]]),
+    ("peak stack, `ch_connect` (`KEX=x25519`, `TRUST=raw-rsa`)", [["stack_connect_rsa"]]),
     ("peak stack, `ch_connect` (`TRUST=raw-ecdsa`)", [["stack_connect_ecdsa"]]),
     ("peak stack, `ch_connect` (PSK)", [["stack_connect_psk"]]),
     ("peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`)",
@@ -174,7 +174,7 @@ STACK_PROSE = [
      "client's key into K-PKE encrypt and Keccak, at {} bytes",
      [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss"]]),
     ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share`) it is "
-     "`rsa_sign.c`'s ladder, at {} bytes",
+     "the verify of a client's chain under a pinned RSA CA key, at {} bytes",
      [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share"]]),
     ("its `ch_srv_accept` peaks at {} bytes, through the encapsulation "
      "(`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`)",
@@ -194,10 +194,16 @@ STACK_PROSE = [
     ("On arm64 it peaks at {} bytes in `ROLE=server TRUST=none`", [["stack_rsa_key_from_pem"]]),
     ("and there the call peaks at {} bytes, through the verification of its signature",
      [["stack_rsa_key_from_pem_device"]]),
-    ("`ch_connect` peaks through ML-KEM-1024's decapsulation, at {} bytes in the raw mode and {} "
-     "in the CA mode", [["stack_connect_cnsa2_mldsa"], ["stack_connect_cnsa2_ca_mldsa"]]),
-    ("the deepest chain is the ML-DSA-87 verify, at {} bytes in the raw mode and {} in the CA mode",
-     [["stack_connect_cnsa2_mldsa_without_mlkem"], ["stack_connect_cnsa2_ca_mldsa_without_mlkem"]]),
+    ("`ch_connect` peaks through the ML-DSA-87 signer of the client's certificate, at {} bytes in "
+     "the raw mode and {} in the CA mode", [["stack_connect_cnsa2_mldsa"], ["stack_connect_cnsa2_ca_mldsa"]]),
+    ("(`STACK_PRUNE=hca_write_certificate_verify`) the deepest chain is ML-KEM-1024's decapsulation, "
+     "at {} bytes in the raw mode and {} in the CA mode",
+     [["stack_connect_cnsa2_mldsa_without_hca_write_certificate_verify"],
+      ["stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify"]]),
+    ("(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`) it is the "
+     "ML-DSA-87 verify, at {} bytes in the raw mode and {} in the CA mode",
+     [["stack_connect_cnsa2_mldsa_without_hca_write_certificate_verify_mlkem"],
+      ["stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem"]]),
 ]
 
 
@@ -490,11 +496,15 @@ def check_floor(readme):
 
 
 def check_flash_ecdsa(readme):
-    """The ecdsa trade: RSA out, P-256 in, and the total that leaves."""
+    """The ecdsa trade: RSA's verifier and signer out, P-256's modules in,
+    and the TRUST=raw-ecdsa build's own total. bench/device-ram.sh compiles
+    that build with -DCH_PIN_ECDSA, so its total is not the KEX=x25519
+    total less RSA plus P-256: the define changes the modules both share."""
     flash = read_csv("bench/results-device.csv", "mips_flash_B")
-    rsa = flash["rsa"] + flash["rsa_mont"]
-    p256 = flash["p256 (TRUST=raw-ecdsa)"]
-    want = tuple("%.1f kB" % (b / 1024) for b in (rsa, p256, flash["total"] - rsa + p256))
+    rsa = flash["rsa"] + flash["rsa_mont"] + flash["rsa_sign"]
+    p256 = sum(b for module, b in flash.items()
+               if module.endswith(" (TRUST=raw-ecdsa)") and not module.startswith("total"))
+    want = tuple("%.1f kB" % (b / 1024) for b in (rsa, p256, flash["total (TRUST=raw-ecdsa)"]))
     m = re.search(r"trades ([0-9.]+ kB) of RSA for ([0-9.]+ kB) of P-256 and totals "
                   r"([0-9.]+ kB)", prose(readme))
     if not m:

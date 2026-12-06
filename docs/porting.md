@@ -44,7 +44,7 @@ ship a compiler neither lint measures, run the lint with it, or read
 **Your core has a multiplier whose timing you cannot document.** This is the
 default and needs no flag. `ct.h` builds every widening product from four 16x16
 pieces. Measured, the pinned handshake's crypto costs 18% more on mips32r2, and
-the decomposition is 2.2 kB of flash; the Speed and flash section of
+the decomposition is 2.4 kB of flash; the Speed and flash section of
 [`docs/performance.md`](performance.md) has every target's figures.
 
 **Your core's multiply is documented constant-time.** Pass

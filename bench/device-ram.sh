@@ -62,7 +62,7 @@ HOST_TRIPLE=$("$CLANG" -dumpmachine)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir "$TMP/shim" "$TMP/dev" "$TMP/host" "$TMP/dev-native" "$TMP/host-native" \
-    "$TMP/dev-pq" "$TMP/host-pq"
+    "$TMP/dev-pq" "$TMP/host-pq" "$TMP/dev-ecdsa" "$TMP/host-ecdsa"
 
 cat > "$TMP/shim/string.h" <<'EOF'
 #pragma once
@@ -75,25 +75,34 @@ size_t strlen(const char *);
 EOF
 
 # The sources the Makefile links into the TRUST=raw-rsa KEX=x25519
-# bin/chapulin.o; p256 is measured too so the TRUST=raw-ecdsa column stays
-# known, but the totals below count that build only.
+# bin/chapulin.o. The `total` row counts that build.
 # The module list comes from the Makefile, so it cannot drift from what
 # the build packages. LIB_SRCS for TRUST=raw-rsa KEX=x25519, which names
 # KEX because the default is KEX=pq (docs/decisions.md 291); RAND=extern
 # keeps the generator out, since the caller supplies entropy.
 SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern KEX=x25519 \
       | tr ' ' '\n' | sed 's|^src/||; s/\.c$//' | tr '\n' ' ')
-EXTRA_SRCS="p256"
 # The sources of the default build, KEX=pq, which add the hybrid's
 # modules. They compile once more with -DCH_KEX_PQ, because that define
 # changes the hello and the session in the modules both builds share, for
 # the `total (KEX=pq)` row alone.
 PQ_SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern KEX=pq \
       | tr ' ' '\n' | sed 's|^src/||; s/\.c$//' | tr '\n' ' ')
+# The sources of the TRUST=raw-ecdsa KEX=x25519 build. It swaps the RSA
+# verifier and signer for P-256's: a client signs its own certificate
+# (docs/decisions.md 257), so the build packages the P-256 signer and its
+# field, point and scalar modules too. They compile once more with
+# -DCH_PIN_ECDSA, for the `total (TRUST=raw-ecdsa)` row and for a row of
+# each module that the build adds.
+ECDSA_SRCS=$(make -s --no-print-directory -C "$ROOT" print-lib-srcs RAND=extern KEX=x25519 TRUST=raw-ecdsa \
+      | tr ' ' '\n' | sed 's|^src/||; s/\.c$//' | tr '\n' ' ')
+EXTRA_SRCS=$(for src in $ECDSA_SRCS; do
+    case " $SRCS " in *" $src "*) ;; *) printf '%s ' "$src" ;; esac
+done)
 
 # An empty list would size nothing and still print a totals row, which
 # reads as a real measurement. Fail instead.
-[ -n "$SRCS" ] && [ -n "$PQ_SRCS" ] || {
+[ -n "$SRCS" ] && [ -n "$PQ_SRCS" ] && [ -n "$ECDSA_SRCS" ] && [ -n "$EXTRA_SRCS" ] || {
     echo "device model: make print-lib-srcs returned no sources" >&2
     exit 1
 }
@@ -149,7 +158,7 @@ check_su() { # $1 = object  $2 = its text section pattern
     }
 }
 
-for src in $SRCS $EXTRA_SRCS; do
+for src in $SRCS; do
     (cd "$TMP/dev" && $DEV "$ROOT/src/$src.c" -o "$src.o")
     (cd "$TMP/host" && $HOSTCC "$ROOT/src/$src.c" -o "$src.o")
     check_su "$TMP/dev/$src.o" '^\.text'
@@ -169,6 +178,13 @@ for src in $PQ_SRCS; do
     (cd "$TMP/host-pq" && $HOSTCC -DCH_KEX_PQ "$ROOT/src/$src.c" -o "$src.o")
     check_su "$TMP/dev-pq/$src.o" '^\.text'
     check_su "$TMP/host-pq/$src.o" '^__text'
+done
+# The TRUST=raw-ecdsa build's modules, for its total and its own rows.
+for src in $ECDSA_SRCS; do
+    (cd "$TMP/dev-ecdsa" && $DEV -DCH_PIN_ECDSA "$ROOT/src/$src.c" -o "$src.o")
+    (cd "$TMP/host-ecdsa" && $HOSTCC -DCH_PIN_ECDSA "$ROOT/src/$src.c" -o "$src.o")
+    check_su "$TMP/dev-ecdsa/$src.o" '^\.text'
+    check_su "$TMP/host-ecdsa/$src.o" '^__text'
 done
 
 # The rows collect under $TMP and move over the committed file only
@@ -194,17 +210,19 @@ measure_module() {
     read -r HFRAME _ <<< "$(su_top "$TMP/$3/$1.su")"
 }
 
-# Appends the row for module $1, labelled $2, from the objects of the
-# shipped build. Where the module compiled to no function there is no
+# Appends the row for module $1, labelled $2, from the objects under
+# $TMP/$3 (device) and $TMP/$4 (host), the shipped build's when $3 and $4
+# are absent. Where the module compiled to no function there is no
 # .su (see check_su): the frame is 0, and a comment line above the row
 # names the target and says why. tools/bench-numbers.py skips comment
 # lines, and so does the table printed below, which repeats the notes
 # under it instead.
 emit_row() {
-    measure_module "$1" dev host
+    local dev=${3:-dev} host=${4:-host}
+    measure_module "$1" "$dev" "$host"
     NO_SU=""
-    if [ ! -e "$TMP/dev/$1.su" ]; then NO_SU="mips32r2"; fi
-    if [ ! -e "$TMP/host/$1.su" ]; then NO_SU="${NO_SU:+$NO_SU or }the host"; fi
+    if [ ! -e "$TMP/$dev/$1.su" ]; then NO_SU="mips32r2"; fi
+    if [ ! -e "$TMP/$host/$1.su" ]; then NO_SU="${NO_SU:+$NO_SU or }the host"; fi
     if [ -n "$NO_SU" ]; then
         NOTE="# $1: no function compiled for $NO_SU, so -fstack-usage wrote no .su and its frame is 0"
         echo "$NOTE" >> "$OUT"
@@ -247,10 +265,12 @@ emit_total dev-native host-native "total (CH_NATIVE_WIDEMUL)"
 # -DCH_KEX_PQ. The README's At a glance row states this flash figure.
 emit_total dev-pq host-pq "total (KEX=pq)" "$PQ_SRCS"
 
-# Out-of-build modules, sized but outside the totals: what a TRUST=raw-ecdsa
-# build swaps in for rsa + rsa_mont.
+# The TRUST=raw-ecdsa build: its total, and a row for each module it
+# adds in place of rsa, rsa_mont and rsa_sign. tools/bench-numbers.py
+# renders the trade from these rows.
+emit_total dev-ecdsa host-ecdsa "total (TRUST=raw-ecdsa)" "$ECDSA_SRCS"
 for src in $EXTRA_SRCS; do
-    emit_row "$src" "$src (TRUST=raw-ecdsa)"
+    emit_row "$src" "$src (TRUST=raw-ecdsa)" dev-ecdsa host-ecdsa
 done
 
 echo "device flash and stack model ($CLANG_VERSION; $TRIPLE -Os; host = $HOST_TRIPLE -Os)"

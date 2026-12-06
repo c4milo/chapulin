@@ -6883,7 +6883,7 @@ packaged object.
 
 That cost is measured, not assumed:
 the pinned handshake's crypto costs 18% more on mips32r2, and the
-decomposition is 2.2 kB of flash, itemised in
+decomposition is 2.4 kB of flash, itemised in
 [`performance.md`](performance.md), "Speed and flash".
 
 #### What carries the proofs to the target

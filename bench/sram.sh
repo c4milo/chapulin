@@ -210,18 +210,22 @@ peak() { # $1 = report name, $2 = entry point -> its peak stack in bytes
 
 # The classic reports name KEX=x25519, because KEX=pq is the default
 # (docs/decisions.md 291) and these rows measure the x25519 client.
-echo "-- KEX=x25519 build (TRUST=raw-rsa); ch_connect peak = pinned RSA verify --"
+echo "-- KEX=x25519 build (TRUST=raw-rsa); ch_connect peak = the RSA-PSS signer of the client's certificate --"
 stack_report default STACK_MAKE=KEX=x25519
 cat "$TMP/default.stack"
-echo "-- TRUST=raw-ecdsa KEX=x25519 build; ch_connect peak = the wipe below x25519 --"
+echo "-- TRUST=raw-ecdsa KEX=x25519 build; ch_connect peak = the P-256 signer of the client's certificate --"
 stack_report ecdsa "STACK_MAKE=TRUST=raw-ecdsa KEX=x25519"
 head -1 "$TMP/ecdsa.stack"
-echo "-- PSK-mode ch_connect, KEX=x25519 (server_auth pruned: PSK never enters it) --"
-stack_report psk STACK_MAKE=KEX=x25519 STACK_PRUNE=hsa_server_auth
+# A server that selected the PSK sends no Certificate and no
+# CertificateRequest (RFC 9846 §4.4.2), and the client refuses either one.
+# So a PSK handshake enters neither the server's authentication nor the
+# client's CertificateVerify, and the walk prunes both.
+echo "-- PSK-mode ch_connect, KEX=x25519 (server_auth and the client's CertificateVerify pruned) --"
+stack_report psk STACK_MAKE=KEX=x25519 STACK_PRUNE=hsa_server_auth,hca_write_certificate_verify
 head -1 "$TMP/psk.stack"
 # The two ca reports print whole, for ch_pubkey_from_pem, which only a ca
 # build exports.
-echo "-- TRUST=ca-rsa KEX=x25519; ch_connect peak = chain verify + leaf frame --"
+echo "-- TRUST=ca-rsa KEX=x25519; ch_connect peak = the RSA-PSS signer of the client's certificate --"
 stack_report ca_rsa "STACK_MAKE=TRUST=ca-rsa KEX=x25519"
 cat "$TMP/ca_rsa.stack"
 echo "-- TRUST=ca-ecdsa KEX=x25519 --"
@@ -274,7 +278,7 @@ echo "-- the same without rsa_sign64_pss; peak = the ML-KEM encapsulation --"
 stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss "STACK_MAKE=ROLE=server TRUST=none" \
     STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss
 head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss.stack"
-echo "-- the same without srv_kex_share; peak = src/rsa_sign.c's ladder --"
+echo "-- the same without srv_kex_share; peak = the verify of a client's RSA chain --"
 stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share \
     "STACK_MAKE=ROLE=server TRUST=none" STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share
 head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share.stack"
@@ -292,32 +296,44 @@ head -1 "$TMP/server_aes.stack"
 echo "-- TRUST=webpki SUITE=aesgcm --"
 stack_report webpki_aes "STACK_MAKE=TRUST=webpki SUITE=aesgcm"
 head -1 "$TMP/webpki_aes.stack"
-# The two ML-DSA-87 builds, each walked whole and then without ML-KEM's
-# two calls, which shows the deepest chain through the verifier.
-CNSA2_PRUNE=STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank
-echo "-- PROFILE=cnsa2 TRUST=raw-mldsa; ch_connect peak = ML-KEM-1024's decapsulation --"
+# The two ML-DSA-87 builds. A client of either presents an ML-DSA-87
+# certificate (docs/decisions.md 257), and its signer is the deepest
+# chain. Each row after the first prunes one more chain to show the next
+# one: the client's CertificateVerify, then ML-KEM's two calls, which
+# leaves the verify of the server's signature.
+MLDSA_PRUNE=STACK_PRUNE=hca_write_certificate_verify
+MLDSA_PRUNE_MLKEM=STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank
+echo "-- PROFILE=cnsa2 TRUST=raw-mldsa; ch_connect peak = the ML-DSA-87 signer of the client's certificate --"
 stack_report cnsa2_mldsa "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=raw-mldsa" \
     STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME
 head -1 "$TMP/cnsa2_mldsa.stack"
+echo "-- the same without hca_write_certificate_verify; peak = ML-KEM-1024's decapsulation --"
+stack_report cnsa2_mldsa_without_hca_write_certificate_verify "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=raw-mldsa" \
+    STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$MLDSA_PRUNE"
+head -1 "$TMP/cnsa2_mldsa_without_hca_write_certificate_verify.stack"
 echo "-- the same without ML-KEM; peak = the ML-DSA-87 verify --"
-stack_report cnsa2_mldsa_without_mlkem "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=raw-mldsa" \
-    STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$CNSA2_PRUNE"
-head -1 "$TMP/cnsa2_mldsa_without_mlkem.stack"
-echo "-- PROFILE=cnsa2 TRUST=ca-mldsa; ch_connect peak = ML-KEM-1024's decapsulation --"
+stack_report cnsa2_mldsa_without_hca_write_certificate_verify_mlkem \
+    "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=raw-mldsa" STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$MLDSA_PRUNE_MLKEM"
+head -1 "$TMP/cnsa2_mldsa_without_hca_write_certificate_verify_mlkem.stack"
+echo "-- PROFILE=cnsa2 TRUST=ca-mldsa; ch_connect peak = the ML-DSA-87 signer of the client's certificate --"
 stack_report cnsa2_ca_mldsa "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=ca-mldsa" \
     STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME
 head -1 "$TMP/cnsa2_ca_mldsa.stack"
+echo "-- the same without hca_write_certificate_verify; peak = ML-KEM-1024's decapsulation --"
+stack_report cnsa2_ca_mldsa_without_hca_write_certificate_verify "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=ca-mldsa" \
+    STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$MLDSA_PRUNE"
+head -1 "$TMP/cnsa2_ca_mldsa_without_hca_write_certificate_verify.stack"
 echo "-- the same without ML-KEM; peak = the chain's ML-DSA-87 verify --"
-stack_report cnsa2_ca_mldsa_without_mlkem "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=ca-mldsa" \
-    STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$CNSA2_PRUNE"
-head -1 "$TMP/cnsa2_ca_mldsa_without_mlkem.stack"
+stack_report cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem \
+    "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=ca-mldsa" STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$MLDSA_PRUNE_MLKEM"
+head -1 "$TMP/cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem.stack"
 # The PROFILE=cnsa2 server: ch_srv_accept's peak is the ML-DSA-87 signer's
 # rejection loop under the CertificateVerify, and ch_srv_check's the
 # same signer under the boot check. ch_mldsa_key_from_pem expands the seed.
 echo "-- PROFILE=cnsa2 ROLE=server; ch_srv_accept peak = the ML-DSA-87 signer --"
 stack_report cnsa2_server "STACK_MAKE=PROFILE=cnsa2 ROLE=server TRUST=none"
 head -1 "$TMP/cnsa2_server.stack"
-echo "-- the same without the signer; peak = ML-KEM-1024's encapsulation --"
+echo "-- the same without the signer; peak = the ML-DSA-87 verify of the client's chain --"
 stack_report cnsa2_server_without_signer "STACK_MAKE=PROFILE=cnsa2 ROLE=server TRUST=none" \
     STACK_PRUNE=mldsa87_sign_cpu
 head -1 "$TMP/cnsa2_server_without_signer.stack"
@@ -410,12 +426,18 @@ TMPOUT="$TMP/results-sram.csv"
     row receive_buffer_cnsa2_mldsa "$RXBUF_MLDSA"
     row static_working_set_cnsa2_mldsa_arm64 "$((SESSION_MLDSA + RXBUF_MLDSA))"
     row stack_connect_cnsa2_mldsa "$(peak cnsa2_mldsa ch_connect)"
-    row stack_connect_cnsa2_mldsa_without_mlkem "$(peak cnsa2_mldsa_without_mlkem ch_connect)"
+    row stack_connect_cnsa2_mldsa_without_hca_write_certificate_verify \
+        "$(peak cnsa2_mldsa_without_hca_write_certificate_verify ch_connect)"
+    row stack_connect_cnsa2_mldsa_without_hca_write_certificate_verify_mlkem \
+        "$(peak cnsa2_mldsa_without_hca_write_certificate_verify_mlkem ch_connect)"
     row session_struct_cnsa2_ca_mldsa_arm64 "$SESSION_CA_MLDSA"
     row receive_buffer_cnsa2_ca_mldsa "$RXBUF_CA_MLDSA"
     row static_working_set_cnsa2_ca_mldsa_arm64 "$((SESSION_CA_MLDSA + RXBUF_CA_MLDSA))"
     row stack_connect_cnsa2_ca_mldsa "$(peak cnsa2_ca_mldsa ch_connect)"
-    row stack_connect_cnsa2_ca_mldsa_without_mlkem "$(peak cnsa2_ca_mldsa_without_mlkem ch_connect)"
+    row stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify \
+        "$(peak cnsa2_ca_mldsa_without_hca_write_certificate_verify ch_connect)"
+    row stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem \
+        "$(peak cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem ch_connect)"
     row stack_pubkey_from_pem_ca_mldsa "$(peak cnsa2_ca_mldsa ch_pubkey_from_pem_tcp_blocking)"
     row session_struct_cnsa2_server_arm64 "$SESSION_CNSA2_SERVER"
     row receive_buffer_cnsa2_server "$RXBUF_CNSA2_SERVER"
