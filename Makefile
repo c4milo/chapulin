@@ -6201,9 +6201,10 @@ bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) $(TLSCLIEN
 # two readers to the spec's x509client_leaf and x509client_key.
 DIFF_X509_CLIENT_DEF := -DCH_X509_CLIENT_TEST
 DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/x509_pem.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
+# The sources bin/diff links, which test/spec_coverage.py links too.
 .PHONY: print-diff-srcs
 print-diff-srcs:
-	@echo $(DIFF_SRCS)
+	@echo $(DIFF_SRCS) $(CLIENT_SIGN_SRCS)
 bin/diff: test/diff_test.c $(DIFF_SRCS) $(CLIENT_SIGN_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_HASH_SHA384 -DCH_HASH -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/diff_test.c $(DIFF_SRCS) \
@@ -7035,7 +7036,8 @@ else
 	$(call REQUIRE_MATHLIB,diff-ecdsa)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_ecdsa test/diff_test.c $(DIFF_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) $(DIFF_X509_CLIENT_DEF) -DCH_PIN_ECDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_ecdsa test/diff_test.c $(DIFF_SRCS) \
+	  $(CLIENT_SIGN_SRCS)
 	./bin/diff_ecdsa
 endif
 
@@ -7051,7 +7053,8 @@ else
 	$(call REQUIRE_MATHLIB,diff-pq)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_pq test/diff_test.c $(DIFF_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_pq test/diff_test.c $(DIFF_SRCS) \
+	  $(CLIENT_SIGN_SRCS)
 	./bin/diff_pq
 endif
 
@@ -7078,10 +7081,10 @@ else
 	$(call REQUIRE_MATHLIB,diff-webpki)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
+	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
 	./bin/diff_webpki
 ifneq ($(HOST_TARGET),)
-	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c src/handshake_client_auth.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
+	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
 	./bin/diff_webpki_aes
 else
 	@echo "SKIP diff-webpki's SUITE=aesgcm binary: $(CC) fails the host test"

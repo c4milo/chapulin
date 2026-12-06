@@ -63,9 +63,9 @@ COPY_OF = {"x509_client_ecdsa.c": "x509.c", "x509_client_rsa.c": "x509.c"}
 
 
 def diff_srcs():
-    """The sources the Makefile's bin/diff rule links, DIFF_SRCS. The build
-    below links them beside SRCS, so a source that rule gains is linked
-    here too."""
+    """The sources the Makefile's bin/diff rule links, which make
+    print-diff-srcs names. The build below links them beside SRCS, so a
+    source that rule gains is linked here too."""
     out = subprocess.run(["make", "-s", "--no-print-directory", "print-diff-srcs"],
                          cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     if not out:
