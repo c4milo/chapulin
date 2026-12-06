@@ -79,7 +79,8 @@ test "the Client values' ch_cfg under TRUST=webpki: both of the client's identit
 
 test "the Client values' ch_cfg in a raw or ca client: the one identity of its TRUST value's algorithm" {
     if (!has_client or !has_one_slot) return error.SkipZigTest;
-    const rsa_key = std.mem.zeroes(chapulin.RsaKey);
+    // A raw-ecdsa or ca-ecdsa object holds no RsaKey (chapulin_pem.zig).
+    const rsa_key = if (has_client_rsa) std.mem.zeroes(chapulin.RsaKey) else {};
     var values: chapulin.ClientOptions = .{ .trust = .{ .pinned = .{ .server_pubkey = &point } } };
     try expect(!chapulin.testing.client_presents(&values));
     var want = std.mem.zeroes(c.ch_cfg);

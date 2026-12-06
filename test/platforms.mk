@@ -21,8 +21,10 @@ FREERTOS_TCP_DIR ?= bin/freertos-plus-tcp
 # does not have. Derived from SRCS rather than retyped, because a copy
 # drifts: this list was written out by hand and never gained
 # handshake_flight.c when that file was split out of handshake.c, so the
-# link failed on eight hsf_ symbols until the count was compared.
-FREERTOS_SRCS = $(filter-out src/webpki_%.c,$(SRCS))
+# link failed on eight hsf_ symbols until the count was compared. The
+# build names no pin, so it is a raw-rsa client, which presents with
+# rsa_sign.c (docs/decisions.md 257).
+FREERTOS_SRCS = $(filter-out src/webpki_%.c,$(SRCS)) $(CLIENT_SIGN_RSA_SRCS)
 
 # Every deterministic suite, built and run natively — the tests-only
 # half of check, for platform-parity jobs (linux arm64 today) where
@@ -353,7 +355,7 @@ m3-check:
 	  [ -n "$$CI" ] && { echo "m3-check: qemu-system-arm missing on CI; the check must not skip"; exit 1; }; \
 	  echo "SKIP m3-check: no qemu-system-arm"; exit 0; }
 	@mkdir -p bin/m3
-	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/unit test/unit_test.c $(SRCS)
+	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/unit test/unit_test.c $(CLIENT_SRCS)
 	$(M3_CC) $(M3_FLAGS) $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/rsa_test test/rsa_test.c $(RSA_TEST_SRCS)
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/sha3_test test/sha3_test.c $(SHA3_TEST_SRCS)
 	$(M3_CC) $(M3_FLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/m3/sha3_equiv_test $(SHA3_EQUIV_SRCS)

@@ -7441,7 +7441,7 @@ COV_CC = $(CC) --coverage -O0 -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $$def 
 # drbg.c and test/drbg_test.c compile as bin/drbg_test does, under
 # CH_RAND_DRBG in place of the host's pattern.
 COV_DRBG_CC = $(filter-out $(HOST_RAND_DEF),$(COV_CC)) -DCH_RAND_DRBG
-COV_LIB_OBJS = $(SRCS:%.c=$$d/%.o)
+COV_LIB_OBJS = $(CLIENT_SRCS:%.c=$$d/%.o)
 # Each pass compiles every source its links read, and each link reads the
 # variable the binary's own rule reads, so a source a test's rule gains
 # is compiled and linked here as well. drbg.c compiles on its own line,
@@ -12774,8 +12774,10 @@ FUZZ_HANDSHAKE_PARSER_LINK := src/handshake_parser.c src/handshake_parser_ee.c s
 # handshake_post.c needs handshake.c, and handshake.c needs most of the
 # client, so this list is SRCS less the file the harness includes. A
 # hand-kept list lost the link when 33978f6 moved the flight handlers
-# into handshake_flight.c; SRCS gains every such file.
-FUZZ_HANDSHAKE_POST_LINK := $(filter-out src/handshake_post.c,$(SRCS))
+# into handshake_flight.c; SRCS gains every such file. The build names no
+# pin, so it is a raw-rsa client, which presents with rsa_sign.c
+# (docs/decisions.md 257).
+FUZZ_HANDSHAKE_POST_LINK := $(filter-out src/handshake_post.c,$(SRCS)) $(CLIENT_SIGN_RSA_SRCS)
 FUZZ_X509_LINK := src/x509.c src/x509_der.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/rsa.c src/rsa_mont.c
 # The TRUST=webpki walk and every file under it. -DCH_TRUST_WEBPKI is
 # not optional here: ch_cfg declares the anchors, the hostname and the
