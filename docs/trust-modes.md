@@ -54,13 +54,16 @@ bytes instead.
 can pin any compliant server. Neither build carries the other's
 verifier.
 
-`PROFILE=cnsa2` adds a third algorithm, ML-DSA-87, CNSA 2.0's
-signature, in two values of its own: `TRUST=raw-mldsa` pins the
-server's 2592-byte key, and `TRUST=ca-mldsa` pins a CA's 2592-byte key
-and verifies a chain of ML-DSA-87 certificates. Both work as the modes
-above do, and the client offers the one scheme `mldsa87`. They build
-under the profile alone and carry neither the RSA nor the P-256
-verifier ([`docs/decisions.md`](decisions.md) 157).
+A third algorithm, ML-DSA-87, has two values of its own:
+`TRUST=raw-mldsa` pins the server's 2592-byte key, and `TRUST=ca-mldsa`
+pins a CA's 2592-byte key and verifies a chain of ML-DSA-87
+certificates. Both work as the modes above do, and the client offers
+the one scheme `mldsa87`. Neither carries the RSA or the P-256 verifier
+([`docs/decisions.md`](decisions.md) 157). Under `PROFILE=cnsa2` they
+run ML-KEM-1024 and `TLS_AES_256_GCM_SHA384`. Outside it they run the
+X25519MLKEM768 hybrid alone and `TLS_CHACHA20_POLY1305_SHA256`, and the
+Makefile refuses `KEX=x25519` and `ROLE=both` beside them
+([`docs/decisions.md`](decisions.md) 295).
 
 All modes accept session tickets, so reconnects resume over PSK. In
 pinned mode the client verifies a signature once per ticket lifetime,

@@ -9,7 +9,10 @@
 // once for each of TRUST=raw-mldsa and TRUST=ca-mldsa, where the mock also
 // authenticates by an ML-DSA-87 signature (test/cnsa2_mldsa_cases.h).
 // There it also asks the client for a certificate, which the client signs
-// with its ML-DSA-87 slot (test/cnsa2_mldsa_client_cases.h).
+// with its ML-DSA-87 slot (test/cnsa2_mldsa_client_cases.h). The Makefile
+// also builds it for TRUST=raw-mldsa and TRUST=ca-mldsa outside the
+// profile, which run the ML-DSA-87 cases alone, over ChaCha20-Poly1305
+// and the X25519MLKEM768 hybrid (docs/decisions.md 295).
 // test/cnsa2_quic_test.c runs the same mock over QUIC, and test/e2e.sh
 // runs the profile against OpenSSL.
 #include <stdio.h>
@@ -36,8 +39,8 @@
 #include "tcp_nonblocking.h"
 #endif
 
-#ifndef CH_PROFILE_CNSA2
-#error "test/cnsa2_test.c checks the PROFILE=cnsa2 client: build it with -DCH_PROFILE_CNSA2"
+#if !defined(CH_PROFILE_CNSA2) && !defined(CH_PIN_MLDSA)
+#error "test/cnsa2_test.c needs -DCH_PROFILE_CNSA2 or -DCH_PIN_MLDSA"
 #endif
 
 static int failures = 0;
@@ -74,9 +77,9 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 // one ML-DSA-87 leaf, its CertificateVerify and the Finished, or the
 // Finished alone.
 #ifdef CH_PIN_MLDSA
-#define MOCK_CLIENT_FLIGHT_MAX (CH_X509_MAX + 16 + 8 + 5000 + 4 + SHA384_LEN)
+#define MOCK_CLIENT_FLIGHT_MAX (CH_X509_MAX + 16 + 8 + 5000 + 4 + MOCK_HASH_LEN)
 #else
-#define MOCK_CLIENT_FLIGHT_MAX (4 + SHA384_LEN)
+#define MOCK_CLIENT_FLIGHT_MAX (4 + MOCK_HASH_LEN)
 #endif
 // The most plaintext one record of the client's carries: CH_TX_PT, which
 // a device object never raises, and the inner type byte.
@@ -149,11 +152,11 @@ static void push_messages(mock_server *s, const uint8_t *msg, size_t n) {
 static void render_flight(mock_server *s) {
     static uint8_t msg[MOCK_FLIGHT_MAX];
     push_clear(s, msg, mock_server_hello(&s->m, msg, sizeof msg));
-    REC_DIR_INIT_SUITE(&s->wr, s->m.s_hs, SUITE_AES_256_GCM_SHA384);
-    REC_DIR_INIT_SUITE(&s->rd, s->m.c_hs, SUITE_AES_256_GCM_SHA384);
+    REC_DIR_INIT_SUITE(&s->wr, s->m.s_hs, MOCK_SUITE);
+    REC_DIR_INIT_SUITE(&s->rd, s->m.c_hs, MOCK_SUITE);
     s->keys = 1;
     push_messages(s, msg, mock_server_flight(&s->m, NULL, 0, msg, sizeof msg));
-    REC_DIR_INIT_SUITE(&s->wr, s->m.s_ap, SUITE_AES_256_GCM_SHA384);
+    REC_DIR_INIT_SUITE(&s->wr, s->m.s_ap, MOCK_SUITE);
 }
 
 // Appends the n handshake bytes at pt to the client's last flight, and
@@ -181,7 +184,7 @@ static void take_handshake(mock_server *s, const uint8_t *pt, size_t n) {
         const uint8_t *msg = rb_bytes(&r, len);
         off += len;
         if (mock_client_message(&s->m, msg, len)) {
-            REC_DIR_INIT_SUITE(&s->rd, s->m.c_ap, SUITE_AES_256_GCM_SHA384);
+            REC_DIR_INIT_SUITE(&s->rd, s->m.c_ap, MOCK_SUITE);
             uint8_t ticket[64];
             size_t ticket_len = mock_ticket(ticket, sizeof ticket);
             push_sealed(s, REC_HANDSHAKE, ticket, ticket_len);
@@ -256,7 +259,7 @@ static int tickets;
 static void on_ticket(void *io, const ch_ticket *ticket) {
     (void)io;
     tickets++;
-    CHECK(ticket->psk_len == SHA384_LEN);
+    CHECK(ticket->psk_len == MOCK_HASH_LEN);
     CHECK(ch_ticket_save(&saved, ticket) == 0);
 }
 
@@ -340,11 +343,13 @@ static int test_connect(ch_tls_priv **t, const ch_cfg *cfg) {
 #endif
 
 int main(void) {
+#ifdef CH_PROFILE_CNSA2
     test_cnsa2_cfg();
     test_cnsa2_hello();
     test_cnsa2_hello_boundary();
     test_cnsa2_handshake();
     test_cnsa2_server_hello_refusals();
+#endif
 #ifdef CH_PIN_MLDSA
     test_cnsa2_mldsa();
     test_cnsa2_mldsa_client();

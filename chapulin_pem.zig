@@ -16,8 +16,8 @@ const has_cpu = @hasField(c.ch_cfg, "cpu");
 // The identity calls each server role's object and each TRUST=webpki object
 // exports: the chain call, the P-256 and RSA key calls outside
 // PROFILE=cnsa2, and the ML-DSA-87 one in a host server object, a
-// PROFILE=cnsa2 server and the profile's raw-mldsa and ca-mldsa clients
-// (docs/decisions.md 162, 180, 184 and 257).
+// PROFILE=cnsa2 server and every raw-mldsa and ca-mldsa client
+// (docs/decisions.md 162, 180, 184, 257 and 295).
 const has_chain = @hasDecl(c, "ch_chain_from_pem");
 const has_p256_key = @hasDecl(c, "ch_p256_key_from_pem");
 const has_rsa_key = @hasDecl(c, "ch_rsa_key_from_pem");
@@ -163,7 +163,7 @@ pub const MlDsa87Key = if (has_mldsa_key) struct {
     pub fn wipe(self: *@This()) void {
         std.crypto.secureZero(u8, &self.private_key);
     }
-} else @compileError("MlDsa87Key needs a host server object, or PROFILE=cnsa2 with ROLE=server, TRUST=raw-mldsa or TRUST=ca-mldsa");
+} else @compileError("MlDsa87Key needs a host server object, PROFILE=cnsa2 with ROLE=server, or TRUST=raw-mldsa or TRUST=ca-mldsa");
 
 /// A client's trust anchors, decoded from a CA bundle by ch_anchors_from_pem into the caller's
 /// rooms. anchors is the start of the caller's room that the call filled. Each anchor points into

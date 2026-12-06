@@ -6,7 +6,10 @@
 // binder and the client Finished, and the session reports the profile's
 // group and suite. Under CH_PIN_MLDSA it also runs pinned handshakes that
 // the mock authenticates by an ML-DSA-87 signature, the CA build's chains
-// of one and two certificates among them (docs/decisions.md 157).
+// of one and two certificates among them (docs/decisions.md 157). The
+// Makefile also builds it for TRUST=raw-mldsa and TRUST=ca-mldsa outside
+// the profile, which run the pinned handshakes alone, over
+// ChaCha20-Poly1305 and the X25519MLKEM768 hybrid (docs/decisions.md 295).
 // test/cnsa2_test.c runs the same mock over records.
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,8 +25,8 @@
 #include "test_widemul.h"
 #include "transcript.h"
 
-#ifndef CH_PROFILE_CNSA2
-#error "test/cnsa2_quic_test.c checks the PROFILE=cnsa2 client: build it with -DCH_PROFILE_CNSA2"
+#if !defined(CH_PROFILE_CNSA2) && !defined(CH_PIN_MLDSA)
+#error "test/cnsa2_quic_test.c needs -DCH_PROFILE_CNSA2 or -DCH_PIN_MLDSA"
 #endif
 
 static int failures = 0;
@@ -69,7 +72,7 @@ static void level_ready(void *io, uint8_t level, uint8_t direction) {
 static void on_ticket(void *io, const ch_ticket *ticket) {
     (void)io;
     tickets++;
-    CHECK(ticket->psk_len == SHA384_LEN);
+    CHECK(ticket->psk_len == MOCK_HASH_LEN);
     CHECK(ch_ticket_save(&saved, ticket) == 0);
 }
 
@@ -90,6 +93,7 @@ static void configure(ch_cfg *cfg) {
     cfg->on_ticket = on_ticket;
 }
 
+#ifdef CH_PROFILE_CNSA2
 // A pin beside the PSK, or in its place, is refused with nothing staged.
 // The pin has an RSA-2048 modulus's shape, 256 bytes and odd, so every
 // other build takes it.
@@ -152,6 +156,7 @@ static void run_handshake(int resume) {
     CHECK(tickets == 1);
     ch_quic_close(quic_public(&q));
 }
+#endif
 
 #ifdef CH_PIN_MLDSA
 // Feeds the n bytes at msg to the session at the Handshake level, one
@@ -185,6 +190,7 @@ static int run_pinned(const cert_list *served, const mldsa_test_key *signer, int
     m.cert_list = served->bytes;
     m.cert_list_len = served->len;
     m.signer = signer;
+    tickets = 0;
     ch_cfg cfg;
     configure(&cfg);
     cfg.psk = NULL;
@@ -200,12 +206,19 @@ static int run_pinned(const cert_list *served, const mldsa_test_key *signer, int
     CHECK(ch_quic_init(quic_public(&q), &cfg) == CH_OK);
     CHECK(ch_quic_crypto_out(quic_public(&q), CH_LEVEL_INITIAL, m.hello, sizeof m.hello,
                              &m.hello_len) == CH_OK);
+    // The hello opens with the ALPN offer, offers mldsa87 alone and no PSK.
     uint16_t schemes[2] = {0};
     CHECK(hello_sigalgs(m.hello, m.hello_len, schemes, 2) == 1 && schemes[0] == SIGALG_MLDSA87);
+    CHECK(hello_first_ext(m.hello, m.hello_len) == EXT_ALPN);
+    CHECK(hello_ext_index(m.hello, m.hello_len, EXT_PRE_SHARED_KEY, NULL) == -1);
     static uint8_t msg[3 * (CH_X509_MAX + 5) + 8 + 8192];
     size_t n = mock_server_hello(&m, msg, sizeof msg);
     CHECK(m.pinned);
     CHECK(ch_quic_crypto_in(quic_public(&q), CH_LEVEL_INITIAL, msg, n) == CH_OK);
+    CHECK(q.t.group == MOCK_GROUP);
+#ifdef CH_SUITE_AES_GCM
+    CHECK(q.t.suite == MOCK_SUITE);
+#endif
     n = mock_server_flight(&m, ee_exts, sizeof ee_exts, msg, sizeof msg);
     int rc = feed_messages(msg, n);
     if (rc != CH_OK) {
@@ -217,6 +230,10 @@ static int run_pinned(const cert_list *served, const mldsa_test_key *signer, int
     mock_client_finished(&m, msg, n);
     CHECK(m.client_finished_ok);
     CHECK(q.t.psk_selected == 0 && q.t.pin_slot == pin_slot);
+    // The pinned session takes a ticket at the Application level.
+    n = mock_ticket(msg, sizeof msg);
+    CHECK(ch_quic_crypto_in(quic_public(&q), CH_LEVEL_APPLICATION, msg, n) == CH_OK);
+    CHECK(tickets == 1);
     ch_quic_close(quic_public(&q));
     return CH_OK;
 }
@@ -261,9 +278,11 @@ static void test_cnsa2_quic_mldsa(void) {
 #endif
 
 int main(void) {
+#ifdef CH_PROFILE_CNSA2
     test_cnsa2_quic_cfg();
     run_handshake(0);
     run_handshake(1);
+#endif
 #ifdef CH_PIN_MLDSA
     test_cnsa2_quic_mldsa();
 #endif

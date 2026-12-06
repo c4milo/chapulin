@@ -13931,7 +13931,11 @@ does nothing more.
       must name it, and `mldsa87_verify` checks RFC 9846 §4.5.2's
       content, 146 bytes over the SHA-384 transcript hash, with an empty
       context. ML-DSA-87 signs the content whole, so
-      `hsa_signed_content` writes it and nothing hashes it first.
+      `hsa_signed_content` writes it and nothing hashes it first. Entry
+      295 amends this bullet: outside the profile each value runs the
+      X25519MLKEM768 hybrid alone and `TLS_CHACHA20_POLY1305_SHA256`, so
+      the content is 130 bytes over the SHA-256 hash. The Makefile and
+      `build.zig` refuse `KEX=x25519` and `ROLE=both` beside either value.
     - **The raw mode.** The server sends an X.509 certificate, as a raw
       RSA or ECDSA server does. The client hashes it into the transcript
       and never parses it, and checks the CertificateVerify under pin
@@ -24662,3 +24666,71 @@ does nothing more.
       its socket open hangs the program.
     - **`ch_tcp_whole_len` answers the length once the header is whole.** Its callers read 0
       as a record that is not whole yet, so the change breaks them.
+
+295. **A `TRUST=raw-mldsa` or `TRUST=ca-mldsa` client builds outside `PROFILE=cnsa2`, on the
+     X25519MLKEM768 hybrid alone.** Entry 157 built the two ML-DSA-87 values under the profile
+     alone. The profile needs `AES=extern` and an AES peripheral that runs in constant time, and
+     most devices have no such peripheral. So those devices had no post-quantum signature.
+     Camilo ruled on 2026-12-06 that the general profile builds both values.
+
+    - **The rule.** Outside the profile each value takes `KEX=pq`, the default (entry 291), and
+      `TLS_CHACHA20_POLY1305_SHA256`, as every general client does. The Makefile and `build.zig`
+      refuse `KEX=x25519` beside either value. `profile_cfg.h` refuses `CH_PIN_MLDSA` with
+      neither `CH_PROFILE_CNSA2` nor `CH_KEX_PQ`. Under the profile nothing changes.
+    - **The hybrid alone (Camilo, 2026-12-06).** A client that checks its server with a
+      post-quantum signature also agrees its keys with a post-quantum group. Under x25519 alone,
+      an attacker records the session today and decrypts it with a later quantum computer. The
+      signature then protects none of that record.
+    - **The suite.** ChaCha20-Poly1305 runs in constant time in software, so the device needs no
+      AES peripheral. The profile keeps `TLS_AES_256_GCM_SHA384` on `AES=extern`. Outside it the
+      signed content of a CertificateVerify is 130 bytes, over the SHA-256 hash.
+    - **The transports (Camilo, 2026-12-06).** Both values build on tcp-blocking,
+      tcp-nonblocking and quic-nonblocking.
+    - **The client's certificate (Camilo, 2026-12-06).** The client signs its CertificateVerify
+      with ML-DSA-87, in the `client_mldsa87` slot of entry 257, as the profile's client does. A
+      general server of this tree verifies no ML-DSA-87 client chain: the profile's server alone
+      holds that verifier (`x509_client_mldsa.c`). OpenSSL 3.5's `s_server -Verify` verifies one.
+    - **No `ROLE=both`.** The Makefile and `build.zig` refuse `ROLE=both` beside either value
+      outside the profile. The profile refuses `ROLE=both` too, so no object held an ML-DSA-87
+      pin beside a server before this entry. No test runs that pair, and no caller asked for it.
+    - **The stack ceiling.** A `TRUST=ca-mldsa` client keeps the leaf's 2,592-byte key in
+      `handshake_state.leaf`, on `ch_handshake`'s frame. That frame measured 3,264 bytes under
+      Apple clang 21 `-O2` on arm64, 3,376 under gcc 15.2 `-O2` on x86-64 and 3,272 under Arm GNU
+      gcc 15.3 `-Os` on Cortex-M3. The ceiling of `KEX=pq` is 3,072 bytes. So the Makefile gives
+      that build 3,584 bytes, a margin of about 6%, and `check-stack-ca-mldsa` holds it.
+    - **The costs.** `bench/sram.sh` measured them on arm64 and for rv32.
+      - The session struct is 2,384 bytes, and 2,280 on rv32, the size of the default
+        build's. The profile's is 3,040 bytes.
+      - The static working set is 10,227 bytes in the raw mode, and 10,123 on rv32, with the
+        receive floor of 7,843 bytes. In the CA mode it is 18,040, and 17,936 on rv32, with
+        the floor of 15,656 bytes. The profile's are 10,883 and 18,696.
+      - `ch_connect` peaks through the ML-DSA-87 signer of the client's certificate, at 28,768
+        bytes in the raw mode and 31,392 in the CA mode. With the signer pruned, the verify
+        of the server's signature is the deepest chain, at 13,936 and 16,640 bytes.
+    - **The checks.**
+      - Six `bin/mldsa_client_*` binaries run the profile's client cases over the hybrid, on
+        each transport and in both modes. The four TCP binaries also check that the hello
+        offers the hybrid alone and the one ChaCha20 suite.
+      - `lint-trust-separation` builds four configurations and refuses four. Four `check-lib`
+        targets build the library, and `check-stack-ca-mldsa` holds the ceiling.
+        `test/zig-build-check.sh` holds `build.zig` to the Makefile in four rows, and
+        `test/mldsa-builds.sh` holds the refusal in `profile_cfg.h`. A cppcheck run reads the
+        sources under `CH_PIN_MLDSA` and `CH_KEX_PQ`.
+      - `test/e2e.sh` runs both clients against OpenSSL 3.5's `s_server` with X25519MLKEM768
+        and `mldsa87`. The lanes hold a handshake, a resumption, a chain, a chain with no
+        intermediate, a wrong pin, a wrong CA, a server with x25519 alone and a client
+        certificate under `-Verify`. Two more lanes run the raw client against this tree's host
+        server, which signs `mldsa87` when a client offers it (entry 180).
+      - INV-61 holds three violation builds: `KEX=x25519` in the Makefile, `ROLE=both` in the
+        Makefile, and the refusal in `profile_cfg.h`.
+
+    Rejected:
+
+    - **`KEX=x25519` beside an ML-DSA-87 pin.** The record of the session stays open to a later
+      quantum computer, but the pin suggests a post-quantum session.
+    - **The two values under the profile alone.** A device with no AES peripheral then has no
+      post-quantum signature.
+    - **ML-KEM-1024 outside the profile.** The hybrid keeps the security of x25519 if ML-KEM-768
+      fails, and every general client and server already holds it.
+    - **A P-256 or RSA certificate for the client.** A build holds one pinned algorithm (entry
+      157), and a classic signature is open to a later quantum computer.

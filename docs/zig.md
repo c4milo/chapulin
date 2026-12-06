@@ -159,7 +159,7 @@ for a `@compileError` declaration too.
 | `ClientOptions` | a client role: its transport's client entry point, `ch_connect`, `ch_tcp_init` or `ch_quic_init` |
 | `ServerOptions`, `ClientCaKey`, `ClientPin`, `ClientAuthInfo` | a server role (`ch_cfg.srv`) |
 | `EcdsaP256Identity`, `RsaPssIdentity` | a server role outside PROFILE=cnsa2. A client's slot also brings its identity: both in a TRUST=webpki object, and in a raw or ca client the one of its `TRUST` value's algorithm (`srv_cfg_types.h`) |
-| `MlDsa87Identity` | a host server role or the PROFILE=cnsa2 server (`srv.mldsa87`, docs/decisions.md 162 and 180), and a PROFILE=cnsa2 raw-mldsa or ca-mldsa client (`client_mldsa87`, docs/decisions.md 257) |
+| `MlDsa87Identity` | a host server role or the PROFILE=cnsa2 server (`srv.mldsa87`, docs/decisions.md 162 and 180), and a raw-mldsa or ca-mldsa client (`client_mldsa87`, docs/decisions.md 257 and 295) |
 | `Chain`, `EcdsaP256Key`, `RsaKey` | a server role (`ch_chain_from_pem`, `ch_p256_key_from_pem`, `ch_rsa_key_from_pem`) outside PROFILE=cnsa2. `RsaKey` also where the client's RSA-PSS slot is, TRUST=raw-rsa and TRUST=ca-rsa among them |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem`, which the same objects as `MlDsa87Identity` export |
 | `Anchors` | `ch_anchors_from_pem` (TRUST=webpki) |

@@ -18,7 +18,7 @@ const has_client_rsa = @hasField(c.ch_cfg, "client_rsa_pss");
 const has_both_slots = has_client_ecdsa and has_client_rsa;
 const has_one_slot = has_client_ecdsa != has_client_rsa;
 const has_device_rsa_key = has_client_rsa and !@hasField(c.ch_rsa_priv, "p");
-/// PROFILE=cnsa2's raw-mldsa and ca-mldsa clients hold the ML-DSA-87 slot alone.
+/// The raw-mldsa and ca-mldsa clients, in and outside PROFILE=cnsa2, hold the ML-DSA-87 slot alone.
 const has_client_mldsa87 = @hasField(c.ch_cfg, "client_mldsa87");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
@@ -107,7 +107,7 @@ test "the Client values' ch_cfg in a raw or ca client: the one identity of its T
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
 }
 
-test "the Client values' ch_cfg in PROFILE=cnsa2's raw-mldsa or ca-mldsa client: the ML-DSA-87 identity" {
+test "the Client values' ch_cfg in a raw-mldsa or ca-mldsa client: the ML-DSA-87 identity" {
     if (!has_client or !has_client_mldsa87) return error.SkipZigTest;
     const secret_key = [_]u8{0x46} ** 4896;
     const public_key = [_]u8{0x47} ** 2592;

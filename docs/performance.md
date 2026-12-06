@@ -63,6 +63,10 @@ and `size_t` lengths, so that build needs 176 bytes less than the host figure on
 | **total static working set, `PROFILE=cnsa2 TRUST=raw-mldsa`** (7843 buffer, its floor) | **10883** | — |
 | `ch_tls` under `PROFILE=cnsa2 TRUST=ca-mldsa` | 3040 | — |
 | **total static working set, `PROFILE=cnsa2 TRUST=ca-mldsa`** (15656 buffer, its floor) | **18696** | — |
+| `ch_tls` under `TRUST=raw-mldsa` | 2384 | 2280 |
+| **total static working set, `TRUST=raw-mldsa`** (7843 buffer, its floor) | **10227** | **10123** |
+| `ch_tls` under `TRUST=ca-mldsa` | 2384 | 2280 |
+| **total static working set, `TRUST=ca-mldsa`** (15656 buffer, its floor) | **18040** | **17936** |
 | `ch_tls` under `PROFILE=cnsa2 ROLE=server` (host object) | 3752 | — |
 | **total static working set, `PROFILE=cnsa2 ROLE=server`** (2179 buffer, its floor) | **5931** | — |
 
@@ -131,6 +135,8 @@ authentication.
 | peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 113536 |
 | peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`) | 28912 |
 | peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=ca-mldsa`) | 31536 |
+| peak stack, `ch_connect` (`TRUST=raw-mldsa`) | 28768 |
+| peak stack, `ch_connect` (`TRUST=ca-mldsa`) | 31392 |
 | peak stack, `ch_srv_accept` (`PROFILE=cnsa2 ROLE=server`) | 114816 |
 
 How these peaks grew, row by row, with the frame `bench/stack.py` named each time, is in
@@ -249,10 +255,11 @@ same `ROLE=server` host object without the suite, and 1296 larger for
 - a webpki client's configuration holds the caller's suite order, a
   pointer and a count ([`docs/decisions.md`](decisions.md) 80).
 
-**`TRUST=raw-mldsa` and `TRUST=ca-mldsa`.** The two ML-DSA-87 trust
-modes build under `PROFILE=cnsa2` alone, on `AES=extern`
+**`TRUST=raw-mldsa` and `TRUST=ca-mldsa`.** Under `PROFILE=cnsa2` the
+two ML-DSA-87 trust modes run on `AES=extern`
 ([`docs/decisions.md`](decisions.md) 157). `bench/sram.sh` measures
-their portable object on this host, so their rows have no rv32 column.
+their portable object on this host, so their profile rows have no rv32
+column.
 The session struct is the same in both, because the blocking driver
 holds the handshake state on its stack. The receive floor holds one
 certificate of `CH_X509_MAX`, 7,808 bytes, in the raw mode and two in
@@ -271,6 +278,17 @@ it is the ML-DSA-87 verify, at 14,096 bytes in the raw mode and 16,784 in the
 CA mode. The profile's 133-byte retry cookie
 (`HSP_COOKIE_MAX`, [`docs/decisions.md`](decisions.md) 162) adds 8
 bytes to each struct with the alignment after it.
+
+Outside the profile the two modes run the X25519MLKEM768 hybrid and
+`TLS_CHACHA20_POLY1305_SHA256` ([`docs/decisions.md`](decisions.md)
+295), so their rows have an rv32 column. The session struct is 2,384 bytes
+in both modes, the size of the default build's. The receive floors are
+the profile's. `ch_connect` peaks through the same signer, at 28,768 bytes
+in the raw mode and 31,392 in the CA mode. With the client's
+CertificateVerify pruned (`STACK_PRUNE=hca_write_certificate_verify`)
+the deepest chain is the verify of the server's signature, at 13,936 bytes
+in the raw mode and 16,640 in the CA mode. ML-KEM-768's decapsulation lies
+under it.
 
 **`PROFILE=cnsa2 ROLE=server`.** The profile's server is a host object
 alone ([`docs/decisions.md`](decisions.md) 162), so its rows have no rv32
@@ -331,8 +349,9 @@ records ([`examples/server/README.md`](../examples/server/README.md),
   key and a 4,627-byte signature, and OpenSSL 3.5 issues one of about
   7,500 bytes, so `CH_X509_MAX` is 7,808 there. `TRUST=raw-mldsa` derives
   a floor of 7,843 bytes, one certificate at the cap plus the record that
-  completes it, and `TRUST=ca-mldsa` 15,656, two certificates
-  ([`docs/decisions.md`](decisions.md) 157).
+  completes it, and `TRUST=ca-mldsa` 15,656, two certificates, in the
+  profile and outside it ([`docs/decisions.md`](decisions.md) 157 and
+  295).
 
 ### Provisioning buffers
 

@@ -541,15 +541,15 @@ fn refuseProfileAxes(profile: Profile, suite: ?Suite, kex: ?Kex) void {
 /// values, in the Makefile's order and with its words.
 fn refuseUnbuildable(config: Config) void {
     const fatal = std.process.fatal;
-    if ((config.trust == .@"raw-mldsa" or config.trust == .@"ca-mldsa") and config.profile != .cnsa2) {
-        fatal("TRUST={t} pins an ML-DSA-87 key, CNSA 2.0's signature: build it with PROFILE=cnsa2 AES=extern", .{config.trust});
-    }
     const client_trusts = "use TRUST=raw-rsa, TRUST=raw-ecdsa, TRUST=ca-rsa, TRUST=ca-ecdsa or TRUST=webpki";
     switch (config.role) {
         .server => if (config.trust != .none)
             fatal("ROLE=server judges no peer certificate, so it has no trust mode to choose; use TRUST=none", .{}),
-        .both => if (config.trust == .none)
-            fatal("ROLE=both carries a client, which judges a peer certificate; TRUST=none is ROLE=server only, so " ++ client_trusts, .{}),
+        .both => if (config.trust == .none) {
+            fatal("ROLE=both carries a client, which judges a peer certificate; TRUST=none is ROLE=server only, so " ++ client_trusts, .{});
+        } else if (pinsMldsa(config.trust) and config.profile != .cnsa2) {
+            fatal("ROLE=both TRUST={t}: an ML-DSA-87 pin builds a raw or ca client alone, so drop ROLE=both (docs/decisions.md 295)", .{config.trust});
+        },
         .client => if (config.trust == .none)
             fatal("TRUST=none is the ROLE=server value; a client judges a peer certificate, so " ++ client_trusts, .{}),
     }
@@ -557,6 +557,9 @@ fn refuseUnbuildable(config: Config) void {
         fatal("KEX={t} chooses the group of a raw or ca client, and TRUST={t} ROLE={t} is not one: a TRUST=webpki " ++
             "client offers X25519MLKEM768 and x25519 in every build, and a server role holds both in every build " ++
             "(docs/decisions.md 53 and 54). Drop KEX, and set ch_cfg.require_pq for the hybrid alone", .{ config.kex.?, config.trust, config.role });
+    }
+    if (config.kex == .x25519 and pinsMldsa(config.trust)) {
+        fatal("KEX=x25519 TRUST={t}: an ML-DSA-87 pin runs the X25519MLKEM768 hybrid alone, so drop KEX=x25519 (docs/decisions.md 295)", .{config.trust});
     }
     if (config.exporter == .on and config.transport == .@"quic-nonblocking") {
         fatal("EXPORTER=on has no QUIC entry point: ch_export is a record-layer call, so use TRANSPORT=tcp-blocking or TRANSPORT=tcp-nonblocking", .{});
@@ -695,11 +698,17 @@ fn cnsa2Server(config: Config) bool {
     return config.profile == .cnsa2 and config.role == .server;
 }
 
-/// The profile's TRUST=raw-mldsa and TRUST=ca-mldsa clients, which present
-/// an ML-DSA-87 certificate and decode its key with ch_mldsa_key_from_pem
-/// (docs/decisions.md 257).
+/// TRUST=raw-mldsa and TRUST=ca-mldsa, which pin an ML-DSA-87 key
+/// (docs/decisions.md 157 and 295).
+fn pinsMldsa(trust: Trust) bool {
+    return trust == .@"raw-mldsa" or trust == .@"ca-mldsa";
+}
+
+/// The TRUST=raw-mldsa and TRUST=ca-mldsa clients, which present an
+/// ML-DSA-87 certificate and decode its key with ch_mldsa_key_from_pem
+/// (docs/decisions.md 257 and 295).
 fn clientSignsMldsa(config: Config) bool {
-    return config.role == .client and (config.trust == .@"raw-mldsa" or config.trust == .@"ca-mldsa");
+    return config.role == .client and pinsMldsa(config.trust);
 }
 
 /// A host server outside the profile, which signs ML-DSA-87 beside ECDSA

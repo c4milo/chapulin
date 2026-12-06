@@ -2000,6 +2000,80 @@ else
     skip "cnsa2 mldsa test: $("$OPENSSL" version) lists no mldsa87 scheme or no MLKEM1024 (needs 3.5)"
 fi
 
+# --- The two ML-DSA-87 trust modes outside PROFILE=cnsa2
+# (docs/decisions.md 295), with the keys and the chains of the section
+# above. OpenSSL 3.5 signs the CertificateVerify with mldsa87 over the
+# X25519MLKEM768 hybrid and TLS_CHACHA20_POLY1305_SHA256. The raw client
+# resumes its ticket, and a pin of another key fails closed. The CA client
+# verifies both chains, and a root of another key fails closed. Each
+# client offers the hybrid alone, so a server of x25519 alone fails
+# closed. The CA client presents an ML-DSA-87 certificate to a server
+# that requires one.
+if [ -n "$CNSA2_MLDSA_TESTS" ]; then
+    MLDSA_HYBRID_SRV=(-tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519MLKEM768
+        -sigalgs mldsa87 -rev)
+    start_server "${MLDSA_HYBRID_SRV[@]}" -cert "$DIR/mdraw.pem" -key "$DIR/mdraw.key"
+    PORT_MDHYB=$SRV_PORT
+    MSG='firma hibrida'
+    expect mldsa "adirbih amrif" "$DIR/err_mdhyb" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$PORT_MDHYB" "pin:$MDRAWPUB" - "$DIR/ticket_mdhyb"
+    if ! grep -q "^pin slot 1$" "$DIR/err_mdhyb" || ! grep -q "^group 0x11ec$" "$DIR/err_mdhyb"; then
+        echo "FAIL e2e mldsa: the client did not report pin slot 1 over X25519MLKEM768"
+        cat "$DIR/err_mdhyb"
+        exit 1
+    fi
+    MSG='otra firma'
+    expect mldsa-resume "amrif arto" "$DIR/err_mdhyb_resume" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$PORT_MDHYB" "pin:$MDRAWPUB" "@$DIR/ticket_mdhyb"
+    grep -q "^resuming" "$DIR/err_mdhyb_resume" || {
+        echo "FAIL e2e mldsa-resume: the client did not resume its ticket"
+        cat "$DIR/err_mdhyb_resume"
+        exit 1
+    }
+    MSG='no debe pasar'
+    expect_fail mldsa-wrong-pin -3 "$DIR/err_mdhyb_wrong" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$PORT_MDHYB" "pin:$MDOTHERPUB" -
+    start_server "${MLDSA_HYBRID_SRV[@]}" -cert "$DIR/mdleaf.pem" -key "$DIR/mdleaf.key" \
+        -cert_chain "$DIR/mdint.pem"
+    PORT_MDHYB_CA=$SRV_PORT
+    start_server "${MLDSA_HYBRID_SRV[@]}" -cert "$DIR/mdflat.pem" -key "$DIR/mdleaf.key"
+    MSG='cadena hibrida'
+    expect ca-mldsa "adirbih anedac" "$DIR/err_mdhyb_ca" \
+        ./bin/tlsclient_ca_mldsa 127.0.0.1 "$PORT_MDHYB_CA" "ca:$MDROOTPUB" -
+    MSG='sin intermedia'
+    expect ca-mldsa-flat "aidemretni nis" "$DIR/err_mdhyb_flat" \
+        ./bin/tlsclient_ca_mldsa 127.0.0.1 "$SRV_PORT" "ca:$MDROOTPUB" -
+    MSG='no debe pasar'
+    expect_fail ca-mldsa-wrong-ca -3 "$DIR/err_mdhyb_ca_wrong" \
+        ./bin/tlsclient_ca_mldsa 127.0.0.1 "$PORT_MDHYB_CA" "ca:$MDOTHERPUB" -
+    start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519 -sigalgs mldsa87 \
+        -cert "$DIR/mdraw.pem" -key "$DIR/mdraw.key" -rev
+    expect_fail mldsa-x25519-server -2 "$DIR/err_mdhyb_x25519" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$SRV_PORT" "pin:$MDRAWPUB" -
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > "$DIR/mdhybclient.cnf"
+    "$OPENSSL" genpkey -algorithm ML-DSA-87 -out "$DIR/mdhybclient.key" 2>/dev/null
+    "$OPENSSL" req -new -key "$DIR/mdhybclient.key" -subj /CN=device-10 2>/dev/null |
+    "$OPENSSL" x509 -req -CA "$DIR/mdroot.pem" -CAkey "$DIR/mdroot.key" -days 14 \
+        -extfile "$DIR/mdhybclient.cnf" -outform DER -out "$DIR/mdhybclient.der" 2>/dev/null
+    start_server "${MLDSA_HYBRID_SRV[@]}" -cert "$DIR/mdleaf.pem" -key "$DIR/mdleaf.key" \
+        -cert_chain "$DIR/mdint.pem" -Verify 1 -verify_return_error -CAfile "$DIR/mdroot.pem"
+    MSG='firma del cliente'
+    expect ca-mldsa-client "etneilc led amrif" "$DIR/err_mdhyb_client" \
+        env DEVICE_CLIENT_CERT="$DIR/mdhybclient.der" DEVICE_CLIENT_KEY="$DIR/mdhybclient.key" \
+        ./bin/tlsclient_ca_mldsa 127.0.0.1 "$SRV_PORT" "ca:$MDROOTPUB" -
+    grep -q "CN *= *device-10" "$DIR/server$SRV_N.log" || {
+        echo "FAIL e2e ca-mldsa-client: s_server did not read the client's leaf"
+        cat "$DIR/server$SRV_N.log"
+        exit 1
+    }
+    echo "ok   ca-mldsa-client"
+    MLDSA_TESTS=" + mldsa x8"
+else
+    MLDSA_TESTS=""
+    skip "mldsa test: the cnsa2 mldsa test did not run, and its keys and chains are absent"
+fi
+
 # --- The web PKI client against a server that holds secp256r1 alone, as
 # nghttpd 1.52.0 on OpenSSL 3.0 does. The first hello lists secp256r1
 # after the two groups it shares and carries no secp256r1 share, so the
@@ -2230,7 +2304,27 @@ if [ -x ./bin/tlsserver_aes ] &&
         -sigalgs ecdsa_secp256r1_sha256:mldsa87
     chsrv_mldsa_line chsrv-mldsa-ecdsa-alone New TLS_AES_256_GCM_SHA384 0x0403 \
         -sigalgs ecdsa_secp256r1_sha256
-    CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server mldsa87 x8"
+    # This tree's raw-mldsa client outside PROFILE=cnsa2 pins the server's
+    # ML-DSA-87 key, which is the last 2592 bytes of its certificate's
+    # SubjectPublicKeyInfo, and resumes its ticket (docs/decisions.md 295).
+    CHSRV_MDPUB=$(mldsa_pub "$DIR/chsrv_md.key")
+    MSG='dos firmas'
+    expect chsrv-mldsa-chapulin "samrif sod" "$DIR/err_chsrv_md" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$PORT_CHSRV_MD" "pin:$CHSRV_MDPUB" - "$DIR/ticket_chsrv_md"
+    [ "$(grep '^sigalg: ' "$CHSRV_MD_LOG" | tail -1)" = "sigalg: 0x0906" ] || {
+        echo "FAIL e2e chsrv-mldsa-chapulin: want the server's line 'sigalg: 0x0906'"
+        cat "$CHSRV_MD_LOG"
+        exit 1
+    }
+    MSG='otra firma'
+    expect chsrv-mldsa-chapulin-resume "amrif arto" "$DIR/err_chsrv_md_resume" \
+        ./bin/tlsclient_mldsa 127.0.0.1 "$PORT_CHSRV_MD" "pin:$CHSRV_MDPUB" "@$DIR/ticket_chsrv_md"
+    grep -q "^resuming" "$DIR/err_chsrv_md_resume" || {
+        echo "FAIL e2e chsrv-mldsa-chapulin-resume: the client did not resume its ticket"
+        cat "$DIR/err_chsrv_md_resume"
+        exit 1
+    }
+    CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server mldsa87 x10"
 else
     skip "chapulin server mldsa87 tests: bin/tlsserver_aes is absent or $("$OPENSSL" version) lists no mldsa87"
 fi
@@ -2292,4 +2386,4 @@ fi
 chsrv_aes_tests ./bin/tlsserver_aes_extern chsrv-aes-extern TLS_CHACHA20_POLY1305_SHA256
 CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server aesgcm AES=extern x7"
 
-echo "e2e: record + psk + tickets + resumption + pinned ecdsa + chapulin server resume x2 + chapulin server x25519 + chapulin server secp256r1 x2${CHSRV_PQ_TESTS} + pinned rsa + require-pq refused + rotation + ca rsa x2 + ca ecdsa x2 + ca rotation + ca negatives x3${EPOCH_TESTS} + webpki rsa + webpki-resume x3 + webpki-rpk x8 + webpki ecdsa x2 + webpki negatives x4 + webpki alpn x3 + webpki-secp256r1 x2${GO_TESTS}${OPENSSL_PQ_TESTS}${CNSA2_TESTS}${CNSA2_MLDSA_TESTS}${AES_SUITE_TESTS}${CHSRV_AES_TESTS} + examples x4 OK"
+echo "e2e: record + psk + tickets + resumption + pinned ecdsa + chapulin server resume x2 + chapulin server x25519 + chapulin server secp256r1 x2${CHSRV_PQ_TESTS} + pinned rsa + require-pq refused + rotation + ca rsa x2 + ca ecdsa x2 + ca rotation + ca negatives x3${EPOCH_TESTS} + webpki rsa + webpki-resume x3 + webpki-rpk x8 + webpki ecdsa x2 + webpki negatives x4 + webpki alpn x3 + webpki-secp256r1 x2${GO_TESTS}${OPENSSL_PQ_TESTS}${CNSA2_TESTS}${CNSA2_MLDSA_TESTS}${MLDSA_TESTS}${AES_SUITE_TESTS}${CHSRV_AES_TESTS} + examples x4 OK"

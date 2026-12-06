@@ -45,12 +45,14 @@
 #endif
 #endif
 
-// TRUST=raw-mldsa and TRUST=ca-mldsa pin an ML-DSA-87 key, CNSA 2.0's signature, so they build
-// under PROFILE=cnsa2 alone, and the Makefile and build.zig refuse them elsewhere
-// (docs/decisions.md 157). One pinned algorithm per build.
+// TRUST=raw-mldsa and TRUST=ca-mldsa pin an ML-DSA-87 key (docs/decisions.md 157). Under
+// PROFILE=cnsa2 the client runs ML-KEM-1024. Outside the profile it runs the X25519MLKEM768
+// hybrid alone: a client that checks its server with a post-quantum signature also agrees its
+// keys with a post-quantum group (docs/decisions.md 295). The Makefile and build.zig refuse
+// KEX=x25519 beside them. One pinned algorithm per build.
 #ifdef CH_PIN_MLDSA
-#ifndef CH_PROFILE_CNSA2
-#error "CH_PIN_MLDSA is PROFILE=cnsa2's pinned algorithm: pass -DCH_PROFILE_CNSA2"
+#if !defined(CH_PROFILE_CNSA2) && !defined(CH_KEX_PQ)
+#error "an ML-DSA-87 pin outside PROFILE=cnsa2 runs the X25519MLKEM768 hybrid: pass -DCH_KEX_PQ"
 #endif
 #ifdef CH_PIN_ECDSA
 #error "one pinned algorithm per build: drop CH_PIN_ECDSA or CH_PIN_MLDSA"
@@ -61,13 +63,13 @@
 #endif
 #endif
 
-// The largest ML-DSA-87 certificate the profile admits: a leaf holds a 2592-byte key and a
+// The largest ML-DSA-87 certificate a build admits: a leaf holds a 2592-byte key and a
 // 4627-byte signature. OpenSSL 3.5 issues one of 7512 bytes under docs/ca.md's profile, and
 // the cap leaves about 300 bytes for longer names, as the RSA and P-256 caps do. A raw-mldsa
 // or ca-mldsa client caps its server's certificates at it, and a server of the profile its
 // client's (x509_client.h, docs/decisions.md 257). spec/lean/Spec/X509.lean's certMax .mldsa
 // is this number.
-#ifdef CH_PROFILE_CNSA2
+#if defined(CH_PROFILE_CNSA2) || defined(CH_PIN_MLDSA)
 #define CH_X509_DEFAULT_MAX_MLDSA 7808
 #endif
 

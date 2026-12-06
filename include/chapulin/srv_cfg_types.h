@@ -13,10 +13,10 @@
 // 257). A TRUST=webpki object holds the first two. A raw or ca client
 // holds the slot of its TRUST value's algorithm: ECDSA P-256 under
 // raw-ecdsa and ca-ecdsa, RSA-PSS under raw-rsa and ca-rsa, and ML-DSA-87
-// under raw-mldsa and ca-mldsa, which PROFILE=cnsa2 alone builds. A client
-// of the profile under another TRUST value holds no slot, because CNSA 2.0
-// admits no ECDSA or RSA key. A ROLE=server object holds no client, so it
-// holds no slot. CH_CLIENT_PRESENTS marks an object that holds a slot.
+// under raw-mldsa and ca-mldsa, in and outside PROFILE=cnsa2 (decision 295). A
+// client of the profile under another TRUST value holds no slot, because
+// CNSA 2.0 admits no ECDSA or RSA key. A ROLE=server object holds no client,
+// so it holds no slot. CH_CLIENT_PRESENTS marks an object that holds a slot.
 //
 // Every client init call holds the fields to these rules:
 //  - client_ecdsa_p256, client_rsa_pss and client_mldsa87: this client's

@@ -3354,8 +3354,10 @@ last `ROLE=server` stub, as the entry said it would.
 
 ### INV-61 — an ML-DSA-87 client checks the server by ML-DSA-87 alone, over the whole pinned key
 
-- **Claim.** A `TRUST=raw-mldsa` or `TRUST=ca-mldsa` client builds under
-  `PROFILE=cnsa2` alone. It offers the one signature scheme `mldsa87`,
+- **Claim.** A `TRUST=raw-mldsa` or `TRUST=ca-mldsa` client runs
+  ML-KEM-1024 under `PROFILE=cnsa2` and the X25519MLKEM768 hybrid alone
+  outside it, and builds no `ROLE=both` object outside it (decision 295).
+  It offers the one signature scheme `mldsa87`,
   takes a pin of exactly 2592 bytes in either slot, and accepts a
   CertificateVerify only when `mldsa87_verify` accepts RFC 9846 §4.5.2's
   signed content under an empty context: against a pin in the raw mode,
@@ -3363,9 +3365,10 @@ last `ROLE=server` stub, as the entry said it would.
   mode. A ca chain's signatures cover each TBSCertificate with its own
   header. Its receive floor holds one certificate of `CH_X509_MAX`, 7808
   bytes, in the raw mode and two in the ca mode (decision 157).
-- **Mechanism.** The Makefile and `build.zig` refuse the two values
-  outside the profile, and `profile_cfg.h` refuses `CH_PIN_MLDSA`
-  without `CH_PROFILE_CNSA2` or beside `CH_PIN_ECDSA`. `CH_PIN_SIGALG`
+- **Mechanism.** Outside the profile the Makefile and `build.zig`
+  refuse `KEX=x25519` and `ROLE=both` beside the two values, and
+  `profile_cfg.h` refuses `CH_PIN_MLDSA` with neither `CH_PROFILE_CNSA2`
+  nor `CH_KEX_PQ`, and beside `CH_PIN_ECDSA`. `CH_PIN_SIGALG`
   is 0x0906, and `hsp_parse_certificate_verify` refuses every other
   scheme. `CH_PIN_FIXED_LEN` is 2592, which `tls.c` and `quic_config.c`
   hold both slots to. `hsa_signed_content` writes the content through a
@@ -3383,12 +3386,15 @@ last `ROLE=server` stub, as the entry said it would.
   each kind, a third certificate and an unknown root, and complete a
   handshake at the floor with the largest Certificate it admits.
   `bin/cnsa2_quic_test_ca_mldsa` runs the pin rule and the chains over
-  QUIC. `bin/x509strict_mldsa` holds the profile's boundaries under
+  QUIC. The six `bin/mldsa_client_*` binaries run the same cases outside
+  the profile, on each transport, and check that the hello offers the
+  hybrid alone. `test/mldsa-builds.sh` holds `profile_cfg.h`'s refusal. `bin/x509strict_mldsa` holds the profile's boundaries under
   ML-DSA-87. `Spec.X509`'s `parse_mldsa_signed` proves that `parse
   .mldsa` reports a 2592-byte key only after `Spec.MlDsa.verify` accepted
   the TBS DER, header included, and `bin/diff_x509_mldsa` holds `x509.c`
   to `parse .mldsa` and `hsa_signed_content` to `verifyContent`. e2e runs
-  both modes against OpenSSL 3.5. The
+  both modes against OpenSSL 3.5, under the profile and outside it, and
+  the raw mode outside it against this tree's host server. The
   `x509der_mldsa`, `x509parse_mldsa` and `x509ca_mldsa` harnesses prove
   the certificate readers memory-safe under `CH_PIN_MLDSA`.
 - **Violation.** A PR drops the NUL from the signed content; verifies a
@@ -3396,14 +3402,17 @@ last `ROLE=server` stub, as the entry said it would.
   reader take a key of any length; takes a pin longer than 2592 bytes
   over TCP or QUIC; checks a CA build's CertificateVerify under the
   pinned CA key; keeps the 512-byte raw floor; hands ML-DSA-87 a TBS one
-  byte short; or builds the values outside the profile. `inv61-mldsa-content-drops-nul`,
+  byte short; builds the values on `KEX=x25519` or as `ROLE=both`; or
+  drops the header's refusal of x25519. `inv61-mldsa-content-drops-nul`,
   `inv61-mldsa-pin-length-at-least` and `inv61-mldsa-raw-floor-512`
   fail `bin/cnsa2_test_mldsa`, `inv61-mldsa-ca-cv-under-pin` fails
   `bin/cnsa2_test_ca_mldsa`, `inv61-mldsa-quic-pin-length-at-least`
   fails `bin/cnsa2_quic_test_ca_mldsa`, `inv61-mldsa-tbs-without-header`
   and `inv61-mldsa-spki-any-length` fail `bin/x509strict_mldsa`,
-  `inv61-mldsa-signed-span-short` fails `bin/diff_x509_mldsa`, and
-  `inv61-mldsa-outside-profile` fails `lint-trust-separation`.
+  `inv61-mldsa-signed-span-short` fails `bin/diff_x509_mldsa`,
+  `inv61-mldsa-kex-x25519-make` and `inv61-mldsa-role-both-make` fail
+  `lint-trust-separation`, and `inv61-mldsa-pin-on-x25519` fails
+  `test/mldsa-builds.sh`.
 
 ### INV-59 — mldsa87_verify accepts exactly FIPS 204's valid ML-DSA-87 signatures
 

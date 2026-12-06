@@ -45,8 +45,8 @@ pub const RsaPssIdentity = if (has_rsa_identity) struct {
 } else @compileError("RsaPssIdentity needs TRUST=webpki, TRUST=raw-rsa or TRUST=ca-rsa, or ROLE=server or ROLE=both outside PROFILE=cnsa2");
 
 /// An mldsa87 identity: srv.mldsa87, a PROFILE=cnsa2 server's one and a third beside the other
-/// two in every host server (docs/decisions.md 180), or a profile's raw-mldsa or ca-mldsa
-/// client's client_mldsa87. MlDsa87Key.init_from_pem writes both keys.
+/// two in every host server (docs/decisions.md 180), or a raw-mldsa or ca-mldsa client's
+/// client_mldsa87 (docs/decisions.md 295). MlDsa87Key.init_from_pem writes both keys.
 pub const MlDsa87Identity = if (has_mldsa_server or has_client_mldsa87) struct {
     /// DER certificates, leaf first, at most Limits.chain_max: chain, chain_count.
     chain: []const []const u8,
@@ -54,7 +54,7 @@ pub const MlDsa87Identity = if (has_mldsa_server or has_client_mldsa87) struct {
     public_key: *const [2592]u8,
     /// The expanded ML-DSA-87 secret key: priv, priv_len.
     private_key: *const [4896]u8,
-} else @compileError("MlDsa87Identity needs a host server object, or PROFILE=cnsa2 with ROLE=server, TRUST=raw-mldsa or TRUST=ca-mldsa");
+} else @compileError("MlDsa87Identity needs a host server object, PROFILE=cnsa2 with ROLE=server, or TRUST=raw-mldsa or TRUST=ca-mldsa");
 
 /// What a server does about its client's certificate (srv_cfg.h).
 pub const ClientAuth = if (has_client_auth) enum(u8) {

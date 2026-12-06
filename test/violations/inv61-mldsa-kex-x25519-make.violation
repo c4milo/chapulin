@@ -1,0 +1,12 @@
+invariant: INV-61
+file: Makefile
+catches: test/lint-trust-separation.sh
+reason: the Makefile builds TRUST=raw-mldsa and TRUST=ca-mldsa on
+  KEX=x25519, so a device checks its server with ML-DSA-87 and agrees its
+  keys with x25519 alone (docs/decisions.md 295). lint-trust-separation's
+  two KEX=x25519 rows require make to refuse both.
+
+--- old
+ifeq ($(KEX)-$(filter raw-mldsa ca-mldsa,$(TRUST)),x25519-$(TRUST))
+--- new
+ifeq ($(KEX)-$(filter raw-mldsa ca-mldsa,$(TRUST)),none-$(TRUST))

@@ -133,6 +133,16 @@ MEMORY = [
     ("peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`)", [["stack_connect_cnsa2_mldsa"]]),
     ("peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=ca-mldsa`)",
      [["stack_connect_cnsa2_ca_mldsa"]]),
+    ("`ch_tls` under `TRUST=raw-mldsa`",
+     [["session_struct_mldsa_pq_arm64"], ["session_struct_mldsa_pq_rv32"]]),
+    ("**total static working set, `TRUST=raw-mldsa`** (7843 buffer, its floor)",
+     [["static_working_set_mldsa_pq_arm64"], ["static_working_set_mldsa_pq_rv32"]]),
+    ("`ch_tls` under `TRUST=ca-mldsa`",
+     [["session_struct_ca_mldsa_pq_arm64"], ["session_struct_ca_mldsa_pq_rv32"]]),
+    ("**total static working set, `TRUST=ca-mldsa`** (15656 buffer, its floor)",
+     [["static_working_set_ca_mldsa_pq_arm64"], ["static_working_set_ca_mldsa_pq_rv32"]]),
+    ("peak stack, `ch_connect` (`TRUST=raw-mldsa`)", [["stack_connect_mldsa_pq"]]),
+    ("peak stack, `ch_connect` (`TRUST=ca-mldsa`)", [["stack_connect_ca_mldsa_pq"]]),
     ("`ch_tls` under `PROFILE=cnsa2 ROLE=server` (host object)", [["session_struct_cnsa2_server_arm64"]]),
     ("**total static working set, `PROFILE=cnsa2 ROLE=server`** (2179 buffer, its floor)",
      [["static_working_set_cnsa2_server_arm64"]]),
@@ -204,6 +214,14 @@ STACK_PROSE = [
      "ML-DSA-87 verify, at {} bytes in the raw mode and {} in the CA mode",
      [["stack_connect_cnsa2_mldsa_without_hca_write_certificate_verify_mlkem"],
       ["stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem"]]),
+    ("The session struct is {} bytes in both modes, the size of the default build's",
+     [["session_struct_mldsa_pq_arm64", "session_struct_ca_mldsa_pq_arm64", "session_struct_pq_arm64"]]),
+    ("`ch_connect` peaks through the same signer, at {} bytes in the raw mode and {} in the CA mode",
+     [["stack_connect_mldsa_pq"], ["stack_connect_ca_mldsa_pq"]]),
+    ("(`STACK_PRUNE=hca_write_certificate_verify`) the deepest chain is the verify of the server's "
+     "signature, at {} bytes in the raw mode and {} in the CA mode",
+     [["stack_connect_mldsa_pq_without_hca_write_certificate_verify"],
+      ["stack_connect_ca_mldsa_pq_without_hca_write_certificate_verify"]]),
 ]
 
 

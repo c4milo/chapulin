@@ -193,7 +193,7 @@ first value listed is the default.
 | Variable | Values | What it chooses |
 | --- | --- | --- |
 | `RAND` | `extern`, `drbg`, `session` (no default) | Your own `ch_rand_bytes`, the built-in seeded generator, or a source each session names in its configuration ([`docs/entropy.md`](docs/entropy.md)) |
-| `TRUST` | `raw-rsa`, `raw-ecdsa`, `ca-rsa`, `ca-ecdsa`, `raw-mldsa`, `ca-mldsa`, `webpki`, `none` | How a client checks the server; the two `mldsa` values build under `PROFILE=cnsa2` alone, and `none` is for a server role |
+| `TRUST` | `raw-rsa`, `raw-ecdsa`, `ca-rsa`, `ca-ecdsa`, `raw-mldsa`, `ca-mldsa`, `webpki`, `none` | How a client checks the server; the two `mldsa` values take `KEX=pq` alone outside `PROFILE=cnsa2`, and `none` is for a server role |
 | `ROLE` | `client`, `server`, `both` | Which side of the handshake the object runs |
 | `TRANSPORT` | `tcp-blocking`, `tcp-nonblocking`, `quic-nonblocking` | What TLS runs over, and whether chapulin or your code does the I/O |
 | `KEX` | `pq`, `x25519` | The key exchange of a raw or ca client: the X25519MLKEM768 hybrid, or x25519 for a device that cannot spare the hybrid's RAM |
@@ -260,7 +260,8 @@ Choose one of these builds:
 | --- | --- | --- |
 | A client in a national security system (NSS) | `PROFILE=cnsa2` with `TRUST=ca-mldsa` or `TRUST=raw-mldsa` | CNSA 2.0 alone: ML-KEM-1024, ML-DSA-87 and `TLS_AES_256_GCM_SHA384` |
 | A server in an NSS | `PROFILE=cnsa2 ROLE=server TRUST=none` | The same three algorithms, in a host object |
-| A device client outside an NSS | The default build. Do not set `KEX=x25519`. | The X25519MLKEM768 hybrid. The server signature stays RSA or ECDSA. |
+| A device client outside an NSS | `TRUST=raw-mldsa` or `TRUST=ca-mldsa` | The X25519MLKEM768 hybrid, an ML-DSA-87 server signature and `TLS_CHACHA20_POLY1305_SHA256`, with no AES peripheral |
+| A device client outside an NSS whose server signs with RSA or ECDSA | The default build. Do not set `KEX=x25519`. | The X25519MLKEM768 hybrid. The server signature stays RSA or ECDSA. |
 | A host client outside an NSS | `TRUST=webpki`, with `ch_cfg.require_pq` set | The hybrid alone, with no x25519 and no secp256r1. The chain signatures stay RSA and ECDSA. |
 | A server outside an NSS | `ROLE=server` or `ROLE=both` | ML-KEM-1024 first, then the hybrid. In a host object, set `ch_srv_cfg.mldsa87` to sign with ML-DSA-87 for a client that offers it. |
 

@@ -2,8 +2,8 @@
 // at the ECDSA variant's full two-entry bound of 256 bytes: the stubs
 // may consume nothing, so every walker state is reachable. It proves the
 // walker's TBS span, which ML-DSA-87 verifies whole, readable in the
-// caller's buffer, and the 2592-byte key copy. The arm builds under
-// PROFILE=cnsa2 alone, so the variant states the profile's defines.
+// caller's buffer, and the 2592-byte key copy. The arm reads the same bytes under CH_PIN_MLDSA in
+// and outside PROFILE=cnsa2 (docs/decisions.md 295), so the variant states the profile's defines.
 #define CH_PROFILE_CNSA2 1
 #define CH_MLKEM_1024 1
 #define CH_SUITE_AES_GCM 1

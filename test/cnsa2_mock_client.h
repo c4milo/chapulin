@@ -37,10 +37,10 @@ static void mock_client_certificate(cnsa2_mock *m, const uint8_t *msg, size_t n)
 // the client's context string with its NUL, and the transcript hash
 // through the client's Certificate. Adds the message to the transcript.
 static void mock_client_certificate_verify(cnsa2_mock *m, const uint8_t *msg, size_t n) {
-    uint8_t hash[SHA384_LEN];
-    transcript_hash_after(&m->transcript, SHA384_LEN, NULL, 0, hash);
+    uint8_t hash[MOCK_HASH_LEN];
+    transcript_hash_after(&m->transcript, MOCK_HASH_LEN, NULL, 0, hash);
     static const char context[] = "TLS 1.3, client CertificateVerify";
-    uint8_t content[64 + sizeof context + SHA384_LEN];
+    uint8_t content[64 + sizeof context + MOCK_HASH_LEN];
     memset(content, ' ', 64);
     memcpy(content + 64, context, sizeof context);
     memcpy(content + 64 + sizeof context, hash, sizeof hash);

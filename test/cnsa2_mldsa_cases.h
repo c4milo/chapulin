@@ -72,16 +72,37 @@ static void test_mldsa_cfg(void) {
     CHECK(refused(&cfg));
 }
 
-// A pinned hello offers mldsa87 alone and no PSK.
+// A pinned hello offers mldsa87 alone and no PSK, and the build's one
+// suite and one group with one share of it: ML-KEM-1024 under
+// PROFILE=cnsa2, and the X25519MLKEM768 hybrid outside it, never x25519
+// alone (docs/decisions.md 295).
 static void test_mldsa_hello(void) {
     mock_server s;
     ch_cfg cfg = pinned_cfg(&s);
     CHECK(sends_client_hello(&cfg));
+    const uint8_t *h = s.m.hello;
+    size_t n = s.m.hello_len;
     uint16_t schemes[4] = {0};
-    CHECK(hello_sigalgs(s.m.hello, s.m.hello_len, schemes, 4) == 1);
+    CHECK(hello_sigalgs(h, n, schemes, 4) == 1);
     CHECK(schemes[0] == SIGALG_MLDSA87 && SIGALG_MLDSA87 == 0x0906);
     size_t len = 0;
-    CHECK(hello_ext(s.m.hello, s.m.hello_len, EXT_PRE_SHARED_KEY, &len) == NULL);
+    CHECK(hello_ext(h, n, EXT_PRE_SHARED_KEY, &len) == NULL);
+    CHECK(hello_first_ext(h, n) == EXT_SUPPORTED_VERSIONS);
+    // The cipher_suites vector follows the version, the random and the
+    // empty legacy_session_id: 4 + 2 + 32 + 1 bytes in.
+    CHECK(n > 4 + 2 + 32 + 1 + 4);
+    if (n <= 4 + 2 + 32 + 1 + 4) {
+        return;
+    }
+    CHECK(h[39] == 0 && h[40] == 2 && h[41] == (uint8_t)(MOCK_SUITE >> 8) &&
+          h[42] == (uint8_t)MOCK_SUITE);
+    const uint8_t *groups = hello_ext(h, n, EXT_SUPPORTED_GROUPS, &len);
+    CHECK(groups != NULL && len == 4 && groups[0] == 0 && groups[1] == 2);
+    CHECK(groups != NULL && groups[2] == (uint8_t)(MOCK_GROUP >> 8) &&
+          groups[3] == (uint8_t)MOCK_GROUP);
+    hello_share_entry shares[2] = {{0}};
+    CHECK(hello_key_shares(h, n, shares, 2) == 1);
+    CHECK(shares[0].group == MOCK_GROUP && shares[0].key_len == MOCK_CLIENT_SHARE_LEN);
 }
 
 // One pinned handshake under cfg and one echoed record. Returns what
@@ -95,7 +116,11 @@ static int pinned_handshake(mock_server *s, const ch_cfg *cfg, ch_tls_priv **t) 
         return rc;
     }
     CHECK(s->m.pinned && !s->m.resumed && s->m.client_finished_ok);
-    CHECK((*t)->group == CH_GROUP_MLKEM1024 && (*t)->suite == SUITE_AES_256_GCM_SHA384);
+    CHECK((*t)->group == MOCK_GROUP);
+#ifdef CH_SUITE_AES_GCM
+    // A session reports its suite where the build holds more than one.
+    CHECK((*t)->suite == MOCK_SUITE);
+#endif
     CHECK((*t)->psk_selected == 0);
     CHECK(test_write(tls_public(*t), ping, sizeof ping) == CH_OK);
     CHECK(s->echo_len == sizeof ping && memcmp(s->echo, ping, sizeof ping) == 0);
@@ -115,11 +140,17 @@ static void test_mldsa_handshake(void) {
     CHECK(t->pin_slot == 1);
     test_close(tls_public(t));
 
+    // The resuming hello offers the ticket alone: no signature scheme, and
+    // the pre_shared_key extension last (RFC 9846 §4.2.11).
     cfg = pinned_cfg(&s);
     cfg.ticket = &saved;
     s.answer = 1;
     CHECK(test_connect(&t, &cfg) == CH_OK);
     CHECK(s.m.resumed && s.m.binder_ok && t->psk_selected == 1);
+    CHECK(hello_sigalgs(s.m.hello, s.m.hello_len, NULL, 0) == -1);
+    int count = 0;
+    CHECK(hello_ext_index(s.m.hello, s.m.hello_len, EXT_PRE_SHARED_KEY, &count) == count - 1 &&
+          count > 0);
     test_close(tls_public(t));
 
     cfg = pinned_cfg(&s);
@@ -287,14 +318,19 @@ static void test_mldsa_parsers(void) {
 
 // hsa_signed_content writes the bytes whose SHA-256
 // hsa_hash_signed_content writes, which the differential holds to the
-// spec, at both transcript hash lengths.
+// spec, at each transcript hash length the build runs: SHA-256's alone
+// outside PROFILE=cnsa2, and SHA-384's too under it.
 static void test_mldsa_signed_content(void) {
     uint8_t hash[SHA384_LEN];
     for (size_t i = 0; i < sizeof hash; i++) {
         hash[i] = (uint8_t)(i * 7 + 1);
     }
+#ifdef CH_PROFILE_CNSA2
     static const size_t lens[] = {SHA256_LEN, SHA384_LEN};
-    for (size_t i = 0; i < 2; i++) {
+#else
+    static const size_t lens[] = {SHA256_LEN};
+#endif
+    for (size_t i = 0; i < sizeof lens / sizeof lens[0]; i++) {
         uint8_t content[HSA_SIGNED_CONTENT_MAX];
         size_t n = hsa_signed_content(hash, lens[i], content);
         CHECK(n == 64 + 34 + lens[i]);

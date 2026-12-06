@@ -43,7 +43,8 @@ Home: github.com/c4milo.
   separate axis let a build ask for a verifier it would not get. The key exchange of a
   raw or ca client is one group per build, chosen by the Makefile KEX
   variable: the X25519MLKEM768 hybrid (KEX=pq, the default, -DCH_KEX_PQ,
-  `mlkem.[ch]`, docs/decisions.md 291) or x25519 (KEX=x25519) — never
+  `mlkem.[ch]`, docs/decisions.md 291) or x25519 (KEX=x25519), which an
+  ML-DSA-87 pin refuses (docs/decisions.md 295) — never
   both in one raw or ca ClientHello,
   so a pq device and a classic-only server fail closed against each
   other. KEX chooses nothing else: TRUST=webpki offers three groups in
@@ -85,10 +86,13 @@ Home: github.com/c4milo.
   `CH_CPU_CONSTANT_TIME_AES`. The object exports `ch_mldsa_key_from_pem`
   and not `ch_p256_key_from_pem`, and holds no RSA, P-256 or x25519
   code. Under the RSA and ECDSA trust values it
-  refuses a pin or a CA key. Under it alone, TRUST=raw-mldsa and
+  refuses a pin or a CA key. TRUST=raw-mldsa and
   TRUST=ca-mldsa (-DCH_PIN_MLDSA) pin an ML-DSA-87 key, the whole 2592
-  bytes: the server's own in the raw mode, and a CA's in the ca mode,
-  which `x509.c` verifies over a chain of one or two id-ml-dsa-87
+  bytes, under the profile and outside it. Outside it they run the
+  X25519MLKEM768 hybrid alone and TLS_CHACHA20_POLY1305_SHA256, and the
+  Makefile and build.zig refuse KEX=x25519 and ROLE=both beside them
+  (docs/decisions.md 295). They pin the server's own key in the raw
+  mode, and a CA's in the ca mode, which `x509.c` verifies over a chain of one or two id-ml-dsa-87
   certificates whose signatures cover each TBS with its header. The
   hello offers `mldsa87` (0x0906) alone, and `mldsa87_verify` checks the
   CertificateVerify content whole, with an empty context. Those objects
@@ -266,7 +270,7 @@ Home: github.com/c4milo.
   computes A and the NTTs of s1, s2 and t0 once for each signature in a
   frame under `STACK_BUDGET_MLDSA_SIGN_HOST`, wiping the key's NTTs on
   every path, docs/decisions.md 191; every host server object, the
-  PROFILE=cnsa2 server role and its raw-mldsa and ca-mldsa clients
+  PROFILE=cnsa2 server role and every raw-mldsa and ca-mldsa client
   package them, and `CH_MLDSA_SIGN_TEST` declares their two test
   entries, docs/decisions.md 159 and 257;
   `srv_mldsa.[ch]` is the ML-DSA-87 identity of both servers, which a host
@@ -556,7 +560,7 @@ Home: github.com/c4milo.
   `ch_anchors_from_pem`, and one with a server role `ch_crls_from_pem`
   too, which decodes a file of X509 CRL blocks to what
   `ch_srv_cfg.client_crls` takes (docs/decisions.md 262). Under `CH_SIGN_MLDSA`, which every host server
-  object, the PROFILE=cnsa2 server object and its raw-mldsa and ca-mldsa clients set,
+  object, the PROFILE=cnsa2 server object and every raw-mldsa and ca-mldsa client set,
   `ch_mldsa_key_from_pem` reads a PKCS #8 seed or
   both form and expands the seed once. Its frame holds the 4,962-byte DER
   under `STACK_BUDGET_PEM_FILES_MLDSA`. A program calls

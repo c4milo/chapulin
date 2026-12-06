@@ -1,0 +1,13 @@
+invariant: INV-61
+file: Makefile
+catches: test/lint-trust-separation.sh
+reason: the Makefile builds ROLE=both beside TRUST=raw-mldsa or
+  TRUST=ca-mldsa outside PROFILE=cnsa2, an object whose client half pins an
+  ML-DSA-87 key that no test of a ROLE=both object covers
+  (docs/decisions.md 295). lint-trust-separation's two ROLE=both rows
+  require make to refuse both.
+
+--- old
+$(error ROLE=both TRUST=$(TRUST): an ML-DSA-87 pin builds a raw or ca client alone, so drop ROLE=both (docs/decisions.md 295))
+--- new
+$(info ROLE=both TRUST=$(TRUST))

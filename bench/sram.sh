@@ -119,6 +119,23 @@ SESSION_CA_MLDSA=$("$TMP/sz_ca_mldsa" | awk '{print $2}')
 cc -std=c11 -DCH_RAND_EXTERN $CNSA2_MLDSA_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_ca_mldsa" "$TMP/floor.c"
 RXBUF_CA_MLDSA=$("$TMP/floor_ca_mldsa" | awk '{print $2}')
 
+# The same two modes outside the profile (docs/decisions.md 295), on the
+# X25519MLKEM768 hybrid and ChaCha20-Poly1305. They are device objects, so
+# the rv32 column below measures their struct too.
+MLDSA_PQ_DEFS="-DCH_PIN_MLDSA -DCH_KEX_PQ"
+# shellcheck disable=SC2086
+cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_mldsa_pq" "$TMP/sz.c"
+SESSION_MLDSA_PQ=$("$TMP/sz_mldsa_pq" | awk '{print $2}')
+# shellcheck disable=SC2086
+cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_mldsa_pq" "$TMP/floor.c"
+RXBUF_MLDSA_PQ=$("$TMP/floor_mldsa_pq" | awk '{print $2}')
+# shellcheck disable=SC2086
+cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_ca_mldsa_pq" "$TMP/sz.c"
+SESSION_CA_MLDSA_PQ=$("$TMP/sz_ca_mldsa_pq" | awk '{print $2}')
+# shellcheck disable=SC2086
+cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_ca_mldsa_pq" "$TMP/floor.c"
+RXBUF_CA_MLDSA_PQ=$("$TMP/floor_ca_mldsa_pq" | awk '{print $2}')
+
 # The PROFILE=cnsa2 server (docs/decisions.md 162), a host object alone,
 # on each transport. Its floor holds the profile client's largest
 # ClientHello, read from the build.
@@ -143,6 +160,8 @@ SESSION_RV32="unmeasured"
 SESSION_RV32_PQ="unmeasured"
 SESSION_RV32_WEBPKI="unmeasured"
 SESSION_RV32_SERVER="unmeasured"
+SESSION_RV32_MLDSA_PQ="unmeasured"
+SESSION_RV32_CA_MLDSA_PQ="unmeasured"
 if [ -n "$RV32_CLANG" ] && [ -n "$RV32_NM" ]; then
     cat > "$TMP/probe.c" <<'PROBE'
 #include "session.h"
@@ -163,6 +182,8 @@ PROBE
     SESSION_RV32_PQ=$(rv32_size "-DCH_KEX_PQ")
     SESSION_RV32_WEBPKI=$(rv32_size "-DCH_TRUST_WEBPKI")
     SESSION_RV32_SERVER=$(rv32_size "-DCH_ROLE_SERVER")
+    SESSION_RV32_MLDSA_PQ=$(rv32_size "$MLDSA_PQ_DEFS")
+    SESSION_RV32_CA_MLDSA_PQ=$(rv32_size "$MLDSA_PQ_DEFS -DCH_TRUST_CA")
 fi
 
 echo "session struct:          ${SESSION} B"
@@ -193,6 +214,12 @@ echo "session struct (PROFILE=cnsa2 ROLE=server): ${SESSION_CNSA2_SERVER} B"
 echo "static working set:      $((SESSION_CNSA2_SERVER + RXBUF_CNSA2_SERVER)) B (PROFILE=cnsa2 ROLE=server, its ${RXBUF_CNSA2_SERVER} B floor)"
 echo "session struct (PROFILE=cnsa2 TRUST=ca-mldsa): ${SESSION_CA_MLDSA} B"
 echo "static working set:      $((SESSION_CA_MLDSA + RXBUF_CA_MLDSA)) B (PROFILE=cnsa2 TRUST=ca-mldsa, its ${RXBUF_CA_MLDSA} B floor)"
+echo "session struct (TRUST=raw-mldsa): ${SESSION_MLDSA_PQ} B"
+echo "static working set:      $((SESSION_MLDSA_PQ + RXBUF_MLDSA_PQ)) B (TRUST=raw-mldsa, its ${RXBUF_MLDSA_PQ} B floor)"
+echo "session struct, rv32:    ${SESSION_RV32_MLDSA_PQ} B (TRUST=raw-mldsa)"
+echo "session struct (TRUST=ca-mldsa): ${SESSION_CA_MLDSA_PQ} B"
+echo "static working set:      $((SESSION_CA_MLDSA_PQ + RXBUF_CA_MLDSA_PQ)) B (TRUST=ca-mldsa, its ${RXBUF_CA_MLDSA_PQ} B floor)"
+echo "session struct, rv32:    ${SESSION_RV32_CA_MLDSA_PQ} B (TRUST=ca-mldsa)"
 
 # Each stack.py report is saved whole, so the CSV rows below come from the
 # same run the report prints. STACK_MAKE names each build by its make
@@ -327,6 +354,22 @@ echo "-- the same without ML-KEM; peak = the chain's ML-DSA-87 verify --"
 stack_report cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem \
     "STACK_MAKE=PROFILE=cnsa2 AES=extern TRUST=ca-mldsa" STACK_CFLAGS=-DCH_AES_EXTERN_CONSTANT_TIME "$MLDSA_PRUNE_MLKEM"
 head -1 "$TMP/cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem.stack"
+# The same two modes outside the profile, on the hybrid (docs/decisions.md
+# 295). With the client's CertificateVerify pruned, the verify of the
+# server's signature is the deepest chain, and ML-KEM-768's lies under it,
+# so each mode needs two rows.
+echo "-- TRUST=raw-mldsa; ch_connect peak = the ML-DSA-87 signer of the client's certificate --"
+stack_report mldsa_pq "STACK_MAKE=TRUST=raw-mldsa"
+head -1 "$TMP/mldsa_pq.stack"
+echo "-- the same without hca_write_certificate_verify; peak = the ML-DSA-87 verify --"
+stack_report mldsa_pq_without_hca_write_certificate_verify "STACK_MAKE=TRUST=raw-mldsa" "$MLDSA_PRUNE"
+head -1 "$TMP/mldsa_pq_without_hca_write_certificate_verify.stack"
+echo "-- TRUST=ca-mldsa; ch_connect peak = the ML-DSA-87 signer of the client's certificate --"
+stack_report ca_mldsa_pq "STACK_MAKE=TRUST=ca-mldsa"
+head -1 "$TMP/ca_mldsa_pq.stack"
+echo "-- the same without hca_write_certificate_verify; peak = the chain's ML-DSA-87 verify --"
+stack_report ca_mldsa_pq_without_hca_write_certificate_verify "STACK_MAKE=TRUST=ca-mldsa" "$MLDSA_PRUNE"
+head -1 "$TMP/ca_mldsa_pq_without_hca_write_certificate_verify.stack"
 # The PROFILE=cnsa2 server: ch_srv_accept's peak is the ML-DSA-87 signer's
 # rejection loop under the CertificateVerify, and ch_srv_check's the
 # same signer under the boot check. ch_mldsa_key_from_pem expands the seed.
@@ -342,7 +385,8 @@ head -1 "$TMP/cnsa2_server_without_signer.stack"
 # report above says "unmeasured", and the committed CSV keeps the last
 # full measurement.
 if [ "$SESSION_RV32" = unmeasured ] || [ "$SESSION_RV32_PQ" = unmeasured ] ||
-    [ "$SESSION_RV32_WEBPKI" = unmeasured ] || [ "$SESSION_RV32_SERVER" = unmeasured ]; then
+    [ "$SESSION_RV32_WEBPKI" = unmeasured ] || [ "$SESSION_RV32_SERVER" = unmeasured ] ||
+    [ "$SESSION_RV32_MLDSA_PQ" = unmeasured ] || [ "$SESSION_RV32_CA_MLDSA_PQ" = unmeasured ]; then
     echo "SKIP bench/results-sram.csv: no rv32 toolchain, so the rv32 column is unmeasured" >&2
     exit 0
 fi
@@ -439,6 +483,22 @@ TMPOUT="$TMP/results-sram.csv"
     row stack_connect_cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem \
         "$(peak cnsa2_ca_mldsa_without_hca_write_certificate_verify_mlkem ch_connect)"
     row stack_pubkey_from_pem_ca_mldsa "$(peak cnsa2_ca_mldsa ch_pubkey_from_pem_tcp_blocking)"
+    row session_struct_mldsa_pq_arm64 "$SESSION_MLDSA_PQ"
+    row session_struct_mldsa_pq_rv32 "$SESSION_RV32_MLDSA_PQ"
+    row receive_buffer_mldsa_pq "$RXBUF_MLDSA_PQ"
+    row static_working_set_mldsa_pq_arm64 "$((SESSION_MLDSA_PQ + RXBUF_MLDSA_PQ))"
+    row static_working_set_mldsa_pq_rv32 "$((SESSION_RV32_MLDSA_PQ + RXBUF_MLDSA_PQ))"
+    row stack_connect_mldsa_pq "$(peak mldsa_pq ch_connect)"
+    row stack_connect_mldsa_pq_without_hca_write_certificate_verify \
+        "$(peak mldsa_pq_without_hca_write_certificate_verify ch_connect)"
+    row session_struct_ca_mldsa_pq_arm64 "$SESSION_CA_MLDSA_PQ"
+    row session_struct_ca_mldsa_pq_rv32 "$SESSION_RV32_CA_MLDSA_PQ"
+    row receive_buffer_ca_mldsa_pq "$RXBUF_CA_MLDSA_PQ"
+    row static_working_set_ca_mldsa_pq_arm64 "$((SESSION_CA_MLDSA_PQ + RXBUF_CA_MLDSA_PQ))"
+    row static_working_set_ca_mldsa_pq_rv32 "$((SESSION_RV32_CA_MLDSA_PQ + RXBUF_CA_MLDSA_PQ))"
+    row stack_connect_ca_mldsa_pq "$(peak ca_mldsa_pq ch_connect)"
+    row stack_connect_ca_mldsa_pq_without_hca_write_certificate_verify \
+        "$(peak ca_mldsa_pq_without_hca_write_certificate_verify ch_connect)"
     row session_struct_cnsa2_server_arm64 "$SESSION_CNSA2_SERVER"
     row receive_buffer_cnsa2_server "$RXBUF_CNSA2_SERVER"
     row static_working_set_cnsa2_server_arm64 "$((SESSION_CNSA2_SERVER + RXBUF_CNSA2_SERVER))"

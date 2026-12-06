@@ -1,0 +1,12 @@
+invariant: INV-61
+file: include/chapulin/profile_cfg.h
+catches: test/mldsa-builds.sh
+reason: profile_cfg.h admits an ML-DSA-87 pin outside PROFILE=cnsa2 on
+  x25519 alone, so a firmware tree's own build checks its server with a
+  post-quantum signature and agrees its keys with a classic group
+  (docs/decisions.md 295). The script requires the guard's words.
+
+--- old
+#if !defined(CH_PROFILE_CNSA2) && !defined(CH_KEX_PQ)
+--- new
+#if !defined(CH_PROFILE_CNSA2) && !defined(CH_KEX_PQ) && 0

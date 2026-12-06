@@ -212,7 +212,7 @@ const ClientValues = struct {
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
     /// This client's identities, for a server that asks for a certificate: client_ecdsa_p256 under
     /// TRUST=webpki, TRUST=raw-ecdsa and TRUST=ca-ecdsa, client_rsa_pss under TRUST=webpki,
-    /// TRUST=raw-rsa and TRUST=ca-rsa, and client_mldsa87 under PROFILE=cnsa2's TRUST=raw-mldsa and
+    /// TRUST=raw-rsa and TRUST=ca-rsa, and client_mldsa87 under TRUST=raw-mldsa and
     /// TRUST=ca-mldsa. null leaves a slot unprovisioned. A session whose values carry a slot writes
     /// its last flight through record_in_flight or crypto_in_flight (docs/decisions.md 257).
     ecdsa_p256: if (has_client_ecdsa) ?EcdsaP256Identity else void = if (has_client_ecdsa) null else {},

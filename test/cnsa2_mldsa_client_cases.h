@@ -168,7 +168,7 @@ static void test_mldsa_client_bad_key(void) {
 static void test_mldsa_client_certificate_verify(void) {
     mock_server s;
     ch_cfg cfg = presenting_cfg(&s);
-    uint8_t hash[SHA384_LEN];
+    uint8_t hash[MOCK_HASH_LEN];
     for (size_t i = 0; i < sizeof hash; i++) {
         hash[i] = (uint8_t)(i * 3 + 2);
     }

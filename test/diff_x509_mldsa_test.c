@@ -1,8 +1,8 @@
 // The ML-DSA-87 arm of the certificate profile, x509.c under
 // CH_PIN_MLDSA, against spec/lean/Spec/X509.lean's `parse .mldsa`, whose
 // signature check is spec/lean/Spec/MlDsa.lean's ML-DSA.Verify
-// (docs/decisions.md 157). Its own main, because the arm builds under
-// PROFILE=cnsa2 alone and no row of bin/diff compiles that build.
+// (docs/decisions.md 157). Its own main, because x509.c's arm builds
+// under CH_PIN_MLDSA, which no row of bin/diff defines.
 //
 // The spec signs no ML-DSA-87 certificate, so this side makes them: the
 // test-only signer of test/mldsa_sign.c, which Wycheproof's 92 seeded

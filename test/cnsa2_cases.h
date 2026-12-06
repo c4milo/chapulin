@@ -1,5 +1,7 @@
 // The cases of test/cnsa2_test.c, after its mock server and valid_cfg.
-// Not a standalone translation unit.
+// refused and sends_client_hello serve every build of the file, and the
+// cases after them the PROFILE=cnsa2 builds alone. Not a standalone
+// translation unit.
 #ifndef CH_CNSA2_CASES_H
 #define CH_CNSA2_CASES_H
 
@@ -19,6 +21,8 @@ static int sends_client_hello(const ch_cfg *cfg) {
     const mock_server *s = cfg->io;
     return test_connect(&t, cfg) == CH_EIO && s->m.hello_len > 0;
 }
+
+#ifdef CH_PROFILE_CNSA2
 
 // The profile authenticates by external PSK alone: a pin, or a CA key in
 // a CA build, is refused before a byte is sent, beside the PSK or in its
@@ -181,5 +185,7 @@ static void test_cnsa2_server_hello_refusals(void) {
     CHECK(test_connect(&t, &cfg) == CH_EPROTO);
     CHECK(ch_alert_sent(tls_public(t)) == ALERT_ILLEGAL_PARAMETER);
 }
+
+#endif
 
 #endif
