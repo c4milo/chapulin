@@ -209,29 +209,44 @@ fi
 # the two-pass seal on a schedule the instructions run: the instruction
 # entries would still link, and bin/ghash_equiv_test would still pass,
 # because the portable paths compute the same bytes.
+# On arm64, gcm_arm64.c or its EOR3 copy runs a whole seal or open of a
+# schedule on the instructions, in place of the two pass entries
+# (docs/decisions.md 158). The TCP suite object runs every schedule there,
+# so it calls no counter mode entry. The compiler's own defines name its
+# target, so the list follows the target, not the machine.
 # gcm.c names no intrinsic, so it compiles here without the flags
 # that turn the instructions on. It compiles at -O2, as make lib compiles
 # it, because gcc at -O0 still emits a static function that nothing
 # calls, and the calls inside it with it. nm lists an object's undefined
 # symbols, and the match is anchored at the end of the line because a
 # Mach-O object prefixes each name with an underscore.
-hw_entries='gcm_(multiply_by_subkey|hash_data|counter_blocks|seal_passes|open_passes)_hw$'
-hw_want="gcm_counter_blocks_hw gcm_hash_data_hw gcm_multiply_by_subkey_hw gcm_open_passes_hw gcm_seal_passes_hw "
+hw_entries='gcm_(multiply_by_subkey|hash_data|counter_blocks|seal_passes|open_passes)_hw$|gcm_(seal|open)_arm64(_eor3)?$'
+if "$cc" -dM -E -x c /dev/null | grep -q '__aarch64__'; then
+    aead_want="gcm_open_arm64 gcm_open_arm64_eor3 gcm_seal_arm64 gcm_seal_arm64_eor3 "
+    suite_counter=""
+else
+    aead_want="gcm_open_passes_hw gcm_seal_passes_hw "
+    suite_counter="gcm_counter_blocks_hw "
+fi
+quic_want="gcm_counter_blocks_hw gcm_hash_data_hw gcm_multiply_by_subkey_hw $aead_want"
+suite_want="${suite_counter}gcm_hash_data_hw gcm_multiply_by_subkey_hw $aead_want"
 ghash_calls() { # $@ = defines: the instruction entries src/gcm.c calls, on one line
     "$cc" -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. -c -o "$gcm_obj" -DCH_RAND_EXTERN "$@" src/gcm.c || return 1
     nm -u "$gcm_obj" | grep -oE "$hw_entries" | sort -u | tr '\n' ' '
 }
-for defs in "-DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME" \
-    "-DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM" \
-    "-DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM"; do
+for row in "$quic_want|-DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME" \
+    "$quic_want|-DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM" \
+    "$suite_want|-DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM"; do
+    want=${row%%|*}
+    defs=${row#*|}
     # shellcheck disable=SC2086 # one define per word
     if ! host_calls=$(ghash_calls $defs); then
         echo "quic-builds: src/gcm.c under $defs must compile" >&2
         exit 1
     fi
-    if [ "$host_calls" != "$hw_want" ]; then
+    if [ "$host_calls" != "$want" ]; then
         echo "quic-builds: src/gcm.c under $defs calls [$host_calls] of the instruction entries;" \
-            "it must call [$hw_want]" >&2
+            "it must call [$want]" >&2
         exit 1
     fi
 done

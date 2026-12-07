@@ -623,7 +623,11 @@ drops `ghash_hw.c` from the host object's source list, and
 `lint-trust-separation` fails it. `aes-hw-counter-falls-back-to-one-block.violation`
 does to counter mode what the first does to GHASH, and the same script fails
 it, because it also requires the object to call `gcm_counter_blocks_hw`,
-`gcm_seal_passes_hw` and `gcm_open_passes_hw`.
+`gcm_seal_passes_hw` and `gcm_open_passes_hw`. For an arm64 target the
+script requires `gcm_seal_arm64`, `gcm_open_arm64` and their EOR3 copies in
+place of the two pass entries, and no counter mode call in the TCP suite
+object, which runs every schedule on `gcm_arm64.c` (`docs/decisions.md` entry
+158).
 
 `bin/aes_equiv_test` compares three things. The round keys are compared
 whole, so a key schedule that diverges is named at the schedule rather than
