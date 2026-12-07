@@ -93,12 +93,17 @@ Domain vocabulary keeps the RFCs' own spelling: `pt`, `aad`, `iv`,
   runs, at the versions `tools/toolchain.env` pins: LLVM, Zig, cppcheck,
   shellcheck, semgrep, CBMC, elan with Mathlib's compiled files, and
   commitlint. Each tool goes where CI puts it, and each download is
-  checked against its pinned hash. `eval "$(tools/dev-tools.sh env)"`
-  then puts those places on a shell's `PATH`. `tools/dev-tools.sh kissat
-  valgrind sde` installs the three that `make check` does not run. It
-  installs no C compiler: `make check` compiles with `cc`, and CI's is
-  the gcc of Ubuntu 26.04. Where a machine's `cc` is an older gcc, name
-  a newer one, as in `make check CC=gcc-14`.
+  checked against its pinned hash. `make dev-tools-slow` installs those
+  and the tools `make check-slow` adds: OpenSSL, the Arm GNU toolchain,
+  Rust, qemu-system-arm and kissat. Go is not in it, because CI installs
+  Go with `actions/setup-go` and no hash of it is pinned.
+  `eval "$(tools/dev-tools.sh env)"` then puts those places on a shell's
+  `PATH`. Where a shell cannot run that line, `tools/dev-tools.sh link
+  /usr/local/bin` links each command into a directory on its `PATH`.
+  `tools/dev-tools.sh valgrind sde` installs the two that neither check
+  runs. Neither target installs a C compiler: `make check` compiles with
+  `cc`, and CI's is the gcc of Ubuntu 26.04. Where a machine's `cc` is an
+  older gcc, name a newer one, as in `make check CC=gcc-14`.
 - Dev tooling lives in `tools/`: the lint helper scripts and the node
   packages commitlint needs. Nothing there is built into the library.
 - The lint tools are required, not optional. clang-tidy, clang-format,

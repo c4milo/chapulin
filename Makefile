@@ -10317,12 +10317,17 @@ hooks:
 
 # The tools make check runs, installed on an x86-64 Linux machine with apt
 # as CI's check job installs them, at the pins: tools/dev-tools.sh runs the
-# scripts the job's actions run. A shell finds the tools after
+# scripts the job's actions run. dev-tools-slow installs those and the
+# tools the jobs of make check-slow add: OpenSSL, the Arm GNU toolchain,
+# Rust, qemu-system-arm and kissat. A shell finds the tools after
 # eval "$(tools/dev-tools.sh env)". test/docker-check.sh is the lane for a
 # machine with docker, and it needs none of this.
-.PHONY: dev-tools
+.PHONY: dev-tools dev-tools-slow
 dev-tools:
 	@tools/dev-tools.sh
+
+dev-tools-slow:
+	@tools/dev-tools.sh slow
 
 lint-commits:
 ifeq ($(wildcard tools/node_modules/.bin/commitlint),)

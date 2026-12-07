@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Installs the tools `make check` runs, on a development machine or in a
-# cloud session: what CI's check job installs, at the versions
-# tools/toolchain.env pins, with the scripts CI runs
-# (.github/actions/install-*/install.sh). `make dev-tools` runs it.
+# Installs the tools `make check` and `make check-slow` run, on a
+# development machine or in a cloud session: what CI's jobs install, at the
+# versions tools/toolchain.env pins, with the scripts CI runs
+# (.github/actions/*/install.sh). `make dev-tools` installs the first list,
+# and `make dev-tools-slow` installs both lists.
 #
 #   tools/dev-tools.sh            installs every tool of the first list
+#   tools/dev-tools.sh slow       installs every tool of both lists
 #   tools/dev-tools.sh zig cbmc   installs the named tools
 #   tools/dev-tools.sh env        prints the PATH a shell needs, and installs
 #                                 nothing
+#   tools/dev-tools.sh link DIR   links the commands of both lists into DIR,
+#                                 and installs nothing
 #
 # The first list, by the name an argument takes, each in CI's place:
 #
@@ -23,11 +27,23 @@
 #     spec/lean/.lake
 #   - commitlint: tools/node_modules, with npm ci
 #
-# Three more install by name alone, because make check runs none of them:
+# The second list holds what the slow, mutants and prove jobs install
+# beyond the first, for make check-slow:
 #
+#   - openssl: ~/openssl-inst, built from its source, for test/e2e.sh
+#   - arm-gnu: the Arm GNU toolchain in ~/armtc, for the violations that
+#     make lint-wide-multiply-gcc catches
+#   - rust: the release of RUST_VERSION, with rustup, for test/e2e.sh
+#   - qemu: qemu-system-arm, with apt, for test/qemu-m3.sh
 #   - kissat: ~/kissat-inst, for make prove
+#
+# Two more install by name alone, because neither check runs them:
+#
 #   - valgrind: ~/valgrind-inst, for make insn-gate-host and make ct-taint
 #   - sde: ~/sde, for make insn-gate-sde
+#
+# Go is in no list: CI installs it with actions/setup-go, and
+# tools/toolchain.env pins no hash of it.
 #
 # Each download is checked against its pinned hash before it is unpacked
 # or run, by the script that downloads it. A tool that is at its pin
@@ -43,6 +59,7 @@
 #
 # The scripts are CI's, so they need what a runner has: x86-64 Linux with
 # apt and sudo, and curl, wget, gpg, cmake, a C compiler, python3 and npm.
+# rust needs rustup, which a runner has too.
 # The script stops and names what is missing. On another system, install
 # by hand the versions tools/toolchain.env pins: make lint-toolchain names
 # each tool that differs.
@@ -50,6 +67,10 @@
 # CI puts each place on PATH through GITHUB_PATH. A shell does it with:
 #
 #   eval "$(tools/dev-tools.sh env)"
+#
+# A shell that cannot run that line finds the commands of both lists after
+# tools/dev-tools.sh link DIR, where DIR is a directory on its PATH, such
+# as /usr/local/bin.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -57,9 +78,17 @@ ROOT=$PWD
 . tools/toolchain.env
 
 CHECK_TOOLS=(llvm zig cppcheck shellcheck semgrep cbmc lean commitlint)
+SLOW_TOOLS=(openssl arm-gnu rust qemu kissat)
 # The places CI adds to PATH, and semgrep's environment.
 PLACES=("$HOME/zig" "$HOME/cppcheck-inst/bin" "$HOME/shellcheck-inst" "$HOME/semgrep-inst/bin"
-    "$HOME/.elan/bin" "$HOME/kissat-inst" "$HOME/valgrind-inst/bin")
+    "$HOME/.elan/bin" "$HOME/kissat-inst" "$HOME/valgrind-inst/bin" "$HOME/openssl-inst/bin"
+    "$HOME/armtc/bin")
+# The commands of both lists that those places hold. Semgrep's environment
+# gives semgrep alone, because its python would hide the machine's. The
+# Arm GNU toolchain's commands are each file arm-none-eabi-* of its place.
+COMMANDS=("$HOME/zig/zig" "$HOME/cppcheck-inst/bin/cppcheck" "$HOME/shellcheck-inst/shellcheck"
+    "$HOME/semgrep-inst/bin/semgrep" "$HOME/.elan/bin/elan" "$HOME/.elan/bin/lake"
+    "$HOME/.elan/bin/lean" "$HOME/kissat-inst/kissat" "$HOME/openssl-inst/bin/openssl")
 WORK=""
 
 usage() {
@@ -82,6 +111,20 @@ print_env() {
     if [ -x "$HOME/sde/sde64" ]; then
         printf 'export SDE64="%s"\n' "$HOME/sde/sde64"
     fi
+}
+
+# Links each installed command of both lists into a directory.
+link_commands() { # $1 = the directory
+    local command
+    if [ ! -d "$1" ]; then
+        echo "dev-tools: link: $1 is not a directory" >&2
+        return 2
+    fi
+    for command in "${COMMANDS[@]}" "$HOME"/armtc/bin/arm-none-eabi-*; do
+        if [ -x "$command" ]; then
+            ln -sf "$command" "$1/"
+        fi
+    done
 }
 
 # Stops unless this is the system CI's install scripts run on, with the
@@ -212,6 +255,45 @@ install_commitlint() {
     npm ci --prefix tools
 }
 
+# The slow job builds the release and puts it on PATH ahead of the
+# runner's OpenSSL 3.0, then probes it.
+install_openssl() {
+    if ! at_pin "OpenSSL $OPENSSL_VERSION " "$HOME/openssl-inst/bin/openssl" version; then
+        ci_install install-openssl VERSION="$OPENSSL_VERSION" SHA256="$OPENSSL_SHA256"
+    fi
+    PATH="$HOME/openssl-inst/bin:$PATH" bash "$ROOT/.github/actions/install-openssl/probe.sh"
+}
+
+# The mutants job puts ~/armtc/bin on PATH, where M3_CC in
+# test/platforms.mk finds arm-none-eabi-gcc. The compiler writes the
+# release's name with a capital R.
+install_arm_gnu() {
+    if "$HOME/armtc/bin/arm-none-eabi-gcc" --version 2>/dev/null | grep -qiF -- "$ARM_GNU_VERSION"; then
+        return 0
+    fi
+    ci_install install-arm-gnu VERSION="$ARM_GNU_VERSION" SHA256="$ARM_GNU_LINUX_SHA256"
+}
+
+# The slow job runs rustup with these arguments, then makes the release the
+# default. test/e2e.sh names the release in RUSTUP_TOOLCHAIN, so this
+# script leaves the default of the machine as it is.
+install_rust() {
+    if ! command -v rustup >/dev/null; then
+        echo "dev-tools: rust needs rustup, which installs the release" >&2
+        return 1
+    fi
+    rustup toolchain install "$RUST_VERSION" --profile minimal
+}
+
+# The slow job installs the package with this action, and no pin names a
+# version of it.
+install_qemu() {
+    if command -v qemu-system-arm >/dev/null; then
+        return 0
+    fi
+    ci_install apt-install PACKAGES=qemu-system-arm ARCHIVES="$WORK/apt-archives"
+}
+
 install_kissat() {
     local inputs=(VERSION="$KISSAT_VERSION" SHA256="$KISSAT_SHA256")
     if ! ci_install install-kissat "${inputs[@]}"; then
@@ -243,6 +325,17 @@ main() {
         print_env
         return 0
         ;;
+    link)
+        if [ "$#" -ne 2 ]; then
+            echo "dev-tools: link takes one directory" >&2
+            return 2
+        fi
+        link_commands "$2"
+        return 0
+        ;;
+    slow)
+        names=("${CHECK_TOOLS[@]}" "${SLOW_TOOLS[@]}")
+        ;;
     -h | --help)
         usage
         return 0
@@ -252,7 +345,7 @@ main() {
         names=("${CHECK_TOOLS[@]}")
     fi
     for name in "${names[@]}"; do
-        if ! declare -F "install_$name" >/dev/null; then
+        if ! declare -F "install_${name//-/_}" >/dev/null; then
             echo "dev-tools: no tool named $name; tools/dev-tools.sh --help lists them" >&2
             return 2
         fi
@@ -262,7 +355,7 @@ main() {
     trap 'rm -rf "$WORK"' EXIT
     for name in "${names[@]}"; do
         echo "dev-tools: $name" >&2
-        "install_$name"
+        "install_${name//-/_}"
     done
     echo "dev-tools: installed ${names[*]}. A shell finds them after:" \
         "eval \"\$(tools/dev-tools.sh env)\"" >&2
