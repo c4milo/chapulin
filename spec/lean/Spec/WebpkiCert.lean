@@ -253,7 +253,7 @@ def keyIdentifierDecodes (oid value : ByteArray) : Bool :=
 /-- Judges one read extension by the arm and records it. A second copy is
 refused by the walk, which compares extnIDs. `range` is where the
 extnValue lies. -/
-def record (isCa client critical : Bool) (k : Known) (value : ByteArray) (range : Range)
+def record (isCa client rfc5280 critical : Bool) (k : Known) (value : ByteArray) (range : Range)
     (acc : Extensions) : Option Extensions :=
   match k with
   | .keyUsage => do
@@ -267,7 +267,9 @@ def record (isCa client critical : Bool) (k : Known) (value : ByteArray) (range 
     some { acc with extKeyUsage := true }
   | .basicConstraints => do
     let (ca, pathLen) ← readBasicConstraints? value
-    guard (ca == isCa ∧ (critical || !isCa) ∧ (ca || pathLen.isNone))
+    -- The web profile's issuer needs it critical; the RFC5280 arm does not
+    -- (RFC 5280 §6.1.4 (k), docs/decisions.md 296).
+    guard (ca == isCa ∧ (critical || !isCa || rfc5280) ∧ (ca || pathLen.isNone))
     some { acc with basicConstraints := true, isCa := ca, pathLen := pathLen,
                     basicConstraintsCritical := critical }
   | .subjectAltName => some { acc with subjectAltName := some range }
@@ -290,7 +292,7 @@ refused. An extension the walk does not read is skipped when not critical
 and refused when critical (§4.2), except nameConstraints, which is refused
 either way (§4.2.1.10). Returns the record, the subjectAltName range
 relative to `list`, the offset past the Extension, and its extnID. -/
-def readOneExtension (isCa client : Bool) (list : ByteArray) (off : Nat) (acc : Extensions) :
+def readOneExtension (isCa client rfc5280 : Bool) (list : ByteArray) (off : Nat) (acc : Extensions) :
     Option (Extensions × Nat × ByteArray) := do
   let (extOff, ext, extEnd) ← readTlvAt list off 0x30
   guard (extEnd - off ≤ extensionTlvMax)
@@ -303,30 +305,47 @@ def readOneExtension (isCa client : Bool) (list : ByteArray) (off : Nat) (acc : 
   match known? oid with
   | none => if critical || oid == oidNameConstraints then none else some (acc, extEnd, oid)
   | some k => do
-    let recorded ← record isCa client critical k value ⟨extOff + valueOff, value.size⟩ acc
+    let recorded ← record isCa client rfc5280 critical k value ⟨extOff + valueOff, value.size⟩ acc
     some (recorded, extEnd, oid)
 
 /-- The Extensions from `off` to the end of `list`, at most `fuel` of
 them. `ids` holds the extnIDs read before `off`, and one equal to them
 is refused: a certificate carries one instance of an extension at most
 (§4.2). -/
-def extensionsWalk (isCa client : Bool) (list : ByteArray) :
+def extensionsWalk (isCa client rfc5280 : Bool) (list : ByteArray) :
     Nat → Nat → Extensions → List ByteArray → Option Extensions
   | 0, off, acc, _ => if off == list.size then some acc else none
   | fuel + 1, off, acc, ids =>
     if off == list.size then some acc
     else do
-      let (acc', off', oid) ← readOneExtension isCa client list off acc
+      let (acc', off', oid) ← readOneExtension isCa client rfc5280 list off acc
       guard (!ids.contains oid)
-      extensionsWalk isCa client list fuel off' acc' (oid :: ids)
+      extensionsWalk isCa client rfc5280 list fuel off' acc' (oid :: ids)
 
 /-- What each arm must have seen: keyUsage, extendedKeyUsage and
 subjectAltName on a server's leaf; keyUsage and extendedKeyUsage on the
 leaf a client presents, which is matched against no hostname; keyUsage
-and basicConstraints on an issuer. -/
-def Extensions.complete (isCa client : Bool) (e : Extensions) : Bool :=
-  if isCa then e.keyUsage && e.basicConstraints
+and basicConstraints on an issuer. Under `rfc5280`, the arms of a chain
+that a flagged anchor ends (docs/decisions.md 296), an issuer needs
+basicConstraints alone (RFC 5280 §6.1.4 (k)) and a leaf needs nothing: an
+absent keyUsage or extendedKeyUsage restricts nothing (§4.2.1.3,
+§4.2.1.12). -/
+def Extensions.complete (isCa client rfc5280 : Bool) (e : Extensions) : Bool :=
+  if rfc5280 then (if isCa then e.basicConstraints else true)
+  else if isCa then e.keyUsage && e.basicConstraints
   else e.keyUsage && e.extKeyUsage && (client || e.subjectAltName.isSome)
+
+/-- Whether a certificate read under an RFC5280 arm also meets the web
+profile (`webpki_web_profile_holds`): a leaf saw keyUsage,
+extendedKeyUsage and subjectAltName, and an issuer saw keyUsage and a
+critical basicConstraints. Each was judged as the web arm judges it, so
+the certificate parses under that arm too. Every other arm holds it. An
+anchor without the flag refuses a path where this fails
+(docs/decisions.md 296). -/
+def Extensions.webProfile (isCa rfc5280 : Bool) (e : Extensions) : Bool :=
+  if !rfc5280 then true
+  else if isCa then e.keyUsage && e.basicConstraints && e.basicConstraintsCritical
+  else e.keyUsage && e.extKeyUsage && e.subjectAltName.isSome
 
 /-- A range `base` bytes further into the input. -/
 def Range.shift (r : Range) (base : Nat) : Range := ⟨base + r.off, r.len⟩
@@ -341,12 +360,12 @@ def Extensions.shift (e : Extensions) (base : Nat) : Extensions :=
 Extensions ::= SEQUENCE SIZE (1..MAX) OF Extension filling the [3]
 wrapper, walked and judged by the arm. Returns the record, the
 subjectAltName range relative to `b`, and the offset past the field. -/
-def readExtensions? (isCa client : Bool) (b : ByteArray) (off : Nat) : Option (Extensions × Nat) := do
+def readExtensions? (isCa client rfc5280 : Bool) (b : ByteArray) (off : Nat) : Option (Extensions × Nat) := do
   let (wrapOff, wrap, wrapEnd) ← readTlvAt b off 0xa3
   let (listOff, list, listEnd) ← readTlvAt wrap 0 0x30
   guard (listEnd == wrap.size ∧ list.size ≠ 0)
-  let walked ← extensionsWalk isCa client list extensionCountMax 0 Extensions.empty []
-  guard (walked.complete isCa client)
+  let walked ← extensionsWalk isCa client rfc5280 list extensionCountMax 0 Extensions.empty []
+  guard (walked.complete isCa client rfc5280)
   some (walked.shift (wrapOff + listOff), wrapEnd)
 
 /-- The TBSCertificate fields, ranges relative to the TBS content. -/
@@ -387,7 +406,7 @@ def readValidity? (b : ByteArray) (off : Nat) : Option (Nat × Nat × Nat) := do
 EXPLICIT INTEGER 2, serialNumber, signature, issuer, validity, subject,
 subjectPublicKeyInfo, extensions [3], and nothing else, so neither unique
 identifier. -/
-def readTbs? (isCa client : Bool) (tbs : ByteArray) : Option Tbs := do
+def readTbs? (isCa client rfc5280 : Bool) (tbs : ByteArray) : Option Tbs := do
   let o1 ← matchAt tbs 0 versionV3
   let o2 ← readSerial tbs o1
   let (_, o3) ← readTlv tbs o2 0x30
@@ -398,7 +417,7 @@ def readTbs? (isCa client : Bool) (tbs : ByteArray) : Option Tbs := do
   let (_, o6) ← readTlv tbs o5 0x30
   let (_, o7) ← readTlv tbs o6 0x30
   let (keyAlg, key) ← readSpki? (slice tbs o6 (o7 - o6))
-  let (extensions, o8) ← readExtensions? isCa client tbs o7
+  let (extensions, o8) ← readExtensions? isCa client rfc5280 tbs o7
   guard (o8 == tbs.size)
   some ⟨⟨o3, o4 - o3⟩, ⟨o5, o6 - o5⟩, notBefore, notAfter, ⟨o6, o7 - o6⟩, keyAlg, key, sigAlgTlv,
     sigAlg, extensions⟩
@@ -434,12 +453,12 @@ signatureValue } (§4.1), at most `certificateMax` bytes, exact-fill at
 every level, the arm's TBSCertificate, the outer signatureAlgorithm byte
 for byte the TBS signature field (§4.1.1.2), and a signature BIT STRING
 with zero unused bits and at least one byte. -/
-def parseCertificate? (isCa client : Bool) (cert : ByteArray) : Option Certificate := do
+def parseCertificate? (isCa client rfc5280 : Bool) (cert : ByteArray) : Option Certificate := do
   guard (cert.size ≤ certificateMax)
   let (bodyOff, body, bodyEnd) ← readTlvAt cert 0 0x30
   guard (bodyEnd == cert.size)
   let (tbsOff, tbs, tbsEnd) ← readTlvAt body 0 0x30
-  let fields ← readTbs? isCa client tbs
+  let fields ← readTbs? isCa client rfc5280 tbs
   let o1 ← matchAt body tbsEnd fields.sigAlgTlv
   let (sigOff, sig, sigEnd) ← readTlvAt body o1 0x03
   guard (sigEnd == body.size ∧ 2 ≤ sig.size ∧ sig[0]! == 0)
@@ -486,7 +505,7 @@ def readAnchorValidity? (b : ByteArray) (off : Nat) : Option (Nat × Nat × Nat)
 and the signature AlgorithmIdentifier framed as one TLV each and not
 judged, and the dates read by `readAnchorValidity?`. Returns the record,
 with the subject, validity and key ranges relative to the TBS content. -/
-def readAnchorTbs? (client : Bool) (tbs : ByteArray) : Option AnchorCertificate := do
+def readAnchorTbs? (client rfc5280 : Bool) (tbs : ByteArray) : Option AnchorCertificate := do
   let o1 ← matchAt tbs 0 versionV3
   let (_, o2) ← readTlv tbs o1 0x02
   let (_, o3) ← readTlv tbs o2 0x30
@@ -495,7 +514,7 @@ def readAnchorTbs? (client : Bool) (tbs : ByteArray) : Option AnchorCertificate 
   let (_, o6) ← readTlv tbs o5 0x30
   let (_, o7) ← readTlv tbs o6 0x30
   let _ ← readSpki? (slice tbs o6 (o7 - o6))
-  let (extensions, o8) ← readExtensions? true client tbs o7
+  let (extensions, o8) ← readExtensions? true client rfc5280 tbs o7
   guard (o8 == tbs.size)
   some ⟨⟨o5, o6 - o5⟩, notBefore, notAfter, ⟨o6, o7 - o6⟩, extensions⟩
 
@@ -505,12 +524,13 @@ signatureAlgorithm is framed as one TLV and not compared with the TBS
 field, and the signature is a BIT STRING of at least one byte. The walk
 never verifies an anchor's signature on itself and rests no trust on its
 serial, so no field of either is judged. -/
-def parseAnchorCertificate? (client : Bool) (cert : ByteArray) : Option AnchorCertificate := do
+def parseAnchorCertificate? (client rfc5280 : Bool) (cert : ByteArray) :
+    Option AnchorCertificate := do
   guard (cert.size ≤ certificateMax)
   let (bodyOff, body, bodyEnd) ← readTlvAt cert 0 0x30
   guard (bodyEnd == cert.size)
   let (tbsOff, tbs, tbsEnd) ← readTlvAt body 0 0x30
-  let fields ← readAnchorTbs? client tbs
+  let fields ← readAnchorTbs? client rfc5280 tbs
   let (_, o1) ← readTlv body tbsEnd 0x30
   let (_, sig, sigEnd) ← readTlvAt body o1 0x03
   guard (sigEnd == body.size ∧ 2 ≤ sig.size ∧ sig[0]! == 0)
@@ -599,9 +619,16 @@ def selftest (_ : Unit) : Bool :=
   let unknown := fun (arc : UInt8) => hex "3009060355" ++ ByteArray.mk #[0x1d, arc] ++ hex "04023000"
   let sized := fun (total : Nat) =>
     tlv 0x30 (hex "0603551d09" ++ tlv 0x04 (ByteArray.mk (Array.replicate (total - 13) 0x5a)))
-  let accepts := fun (isCa : Bool) (b : ByteArray) => (parseCertificate? isCa false b).isSome
-  let acceptsClient := fun (b : ByteArray) => (parseCertificate? false true b).isSome
-  let leaf := parseCertificate? false false r2Leaf
+  let accepts := fun (isCa : Bool) (b : ByteArray) => (parseCertificate? isCa false false b).isSome
+  let acceptsClient := fun (b : ByteArray) => (parseCertificate? false true false b).isSome
+  -- The RFC5280 arms of a chain that a flagged anchor ends
+  -- (docs/decisions.md 296), and the web profile each certificate keeps.
+  let acceptsRfc := fun (isCa : Bool) (b : ByteArray) => (parseCertificate? isCa false true b).isSome
+  let webRfc := fun (isCa : Bool) (b : ByteArray) =>
+    match parseCertificate? isCa false true b with
+    | some c => c.extensions.webProfile isCa true
+    | none => false
+  let leaf := parseCertificate? false false false r2Leaf
   let fieldsOk :=
     match leaf with
     | none => false
@@ -616,7 +643,7 @@ def selftest (_ : Unit) : Bool :=
         slice r2Leaf c.issuer.off 2 == hex "303f" && slice r2Leaf c.subject.off 2 == hex "301a" &&
         c.spki.len == 91 && readSpki? (slice r2Leaf c.spki.off c.spki.len) == some (.p256, c.key)
   let issuerOk :=
-    match parseCertificate? true false r2Issuer with
+    match parseCertificate? true false false r2Issuer with
     | some c => c.extensions.isCa && c.extensions.pathLen == some 0 &&
         c.extensions.subjectAltName == none && c.sigAlg == .ecdsaSha384
     | none => false
@@ -628,13 +655,16 @@ def selftest (_ : Unit) : Bool :=
   -- anyExtendedKeyUsage, 2.5.29.37.0 (§4.2.1.12), alone in a list.
   let anyValue := hex "30060604551d2500"
   let issuerTakes := fun (client : Bool) (value : ByteArray) =>
-    (record true client false .extKeyUsage value ⟨0, value.size⟩ Extensions.empty).isSome
+    (record true client false false .extKeyUsage value ⟨0, value.size⟩ Extensions.empty).isSome
   let bcCa := hex "300f0603551d130101ff040530030101ff"
+  let bcCaPlain := hex "300c0603551d13040530030101ff"
+  -- keyCertSign and cRLSign, the r2 intermediate's keyUsage.
+  let kuIssuer := hex "300e0603551d0f0101ff040403020106"
   let critical := hex "300c0603551d1e0101ff04023000"
   let plain := hex "30090603551d1e04023000"
   let tenUnknown := joined ((List.range 10).map fun i => unknown (UInt8.ofNat (0x40 + i)))
   let anchorOk := fun (b : ByteArray) =>
-    match parseAnchorCertificate? false b, parseCertificate? true false r2Issuer with
+    match parseAnchorCertificate? false false b, parseCertificate? true false false r2Issuer with
     | some a, some c =>
       slice b a.subject.off a.subject.len == slice r2Issuer c.subject.off c.subject.len &&
         slice b a.spki.off a.spki.len == slice r2Issuer c.spki.off c.spki.len &&
@@ -697,7 +727,7 @@ def selftest (_ : Unit) : Bool :=
     issuerTakes true ekuClientValue && !issuerTakes true ekuServerValue &&
     !issuerTakes false anyValue && !issuerTakes true anyValue &&
     issuerTakes false (hex "3010" ++ slice anyValue 2 6 ++ slice ekuServerValue 2 10) &&
-    (parseCertificate? true true r2Issuer).isSome &&
+    (parseCertificate? true true false r2Issuer).isSome &&
     -- An anchor's own certificate: serial 0, ecdsa-with-SHA512 in both
     -- signature fields, the outer field alone changed, and dates as
     -- GeneralizedTime before 2050 each refused by `parseCertificate?` and
@@ -707,7 +737,27 @@ def selftest (_ : Unit) : Bool :=
     !accepts true sha512 && anchorOk sha512 &&
     !accepts true (r2Issuer.set! 424 4) && anchorOk (r2Issuer.set! 424 4) &&
     !accepts true generalized && anchorOk generalized &&
-    !anchorOk (r2Issuer.set! 413 0x31)
+    !anchorOk (r2Issuer.set! 413 0x31) &&
+    -- The RFC5280 leaf arm: keyUsage, extendedKeyUsage and subjectAltName
+    -- each optional, and each judged as the web arm judges it when present.
+    acceptsRfc false r2Leaf && webRfc false r2Leaf &&
+    acceptsRfc false (r2LeafWith (without 3)) && !webRfc false (r2LeafWith (without 3)) &&
+    acceptsRfc false (r2LeafWith (without 1)) && acceptsRfc false (r2LeafWith (without 2)) &&
+    acceptsRfc false (r2LeafWith r2LeafExtensions[4]!) &&
+    !acceptsRfc false (r2LeafWith (without 1 ++ ku)) &&
+    !acceptsRfc false (r2LeafWith (without 2 ++ ekuClient)) &&
+    !acceptsRfc false (r2LeafWith (without 0 ++ bcCa)) &&
+    !acceptsRfc false (r2LeafWith (joined r2LeafExtensions ++ critical)) &&
+    -- The RFC5280 issuer arm: basicConstraints with cA, critical or not,
+    -- and a keyUsage, when present, with keyCertSign.
+    acceptsRfc true (r2LeafWith bcCaPlain) && !webRfc true (r2LeafWith bcCaPlain) &&
+    acceptsRfc true (r2LeafWith (bcCaPlain ++ kuIssuer)) &&
+    !webRfc true (r2LeafWith (bcCaPlain ++ kuIssuer)) &&
+    !accepts true (r2LeafWith (bcCaPlain ++ kuIssuer)) &&
+    accepts true (r2LeafWith (bcCa ++ kuIssuer)) && webRfc true (r2LeafWith (bcCa ++ kuIssuer)) &&
+    !webRfc true (r2LeafWith bcCa) && !acceptsRfc true (r2LeafWith kuIssuer) &&
+    !acceptsRfc true (r2LeafWith (bcCaPlain ++ ku)) && webRfc true r2Issuer &&
+    (parseAnchorCertificate? false true r2Issuer).isSome
 
 /-!
 ## Proofs
@@ -803,8 +853,8 @@ private theorem matchAt_some {b want : ByteArray} {off off' : Nat}
 
 /-- The signature field `readTbs?` records is the encoding of the
 algorithm it records. -/
-private theorem readTbs?_sigAlgTlv {isCa client : Bool} {tbs : ByteArray} {f : Tbs}
-    (h : readTbs? isCa client tbs = some f) : f.sigAlgTlv = encode f.sigAlg := by
+private theorem readTbs?_sigAlgTlv {isCa client rfc5280 : Bool} {tbs : ByteArray} {f : Tbs}
+    (h : readTbs? isCa client rfc5280 tbs = some f) : f.sigAlgTlv = encode f.sigAlg := by
   unfold readTbs? at h
   obtain ⟨o1, -, h⟩ := bind_some_elim h
   obtain ⟨o2, -, h⟩ := bind_some_elim h
@@ -828,8 +878,8 @@ DER encoding of the recorded algorithm, so the TBS signature field it
 equals names the same one; and a BIT STRING with a zero unused-bits octet
 and at least one signature byte. Nothing precedes, separates or follows
 the three. -/
-theorem parseCertificate?_frames (isCa client : Bool) (cert : ByteArray) (c : Certificate)
-    (h : parseCertificate? isCa client cert = some c) :
+theorem parseCertificate?_frames (isCa client rfc5280 : Bool) (cert : ByteArray) (c : Certificate)
+    (h : parseCertificate? isCa client rfc5280 cert = some c) :
     c.tbs.off + c.tbs.len ≤ cert.size ∧
       ∃ sig, cert = tlv 0x30 (tlv 0x30 (slice cert c.tbs.off c.tbs.len) ++ encode c.sigAlg ++
           tlv 0x03 sig) ∧ 2 ≤ sig.size ∧ sig[0]! = 0 := by
@@ -880,8 +930,8 @@ theorem parseCertificate?_frames (isCa client : Bool) (cert : ByteArray) (c : Ce
 
 /-- The SubjectPublicKeyInfo range `readTbs?` records lies inside the TBS
 content and is the TLV the key was read from. -/
-private theorem readTbs?_spki {isCa client : Bool} {tbs : ByteArray} {f : Tbs}
-    (h : readTbs? isCa client tbs = some f) :
+private theorem readTbs?_spki {isCa client rfc5280 : Bool} {tbs : ByteArray} {f : Tbs}
+    (h : readTbs? isCa client rfc5280 tbs = some f) :
     f.spki.off + f.spki.len ≤ tbs.size ∧
       readSpki? (slice tbs f.spki.off f.spki.len) = some (f.keyAlg, f.key) := by
   unfold readTbs? at h
@@ -904,8 +954,8 @@ private theorem readTbs?_spki {isCa client : Bool} {tbs : ByteArray} {f : Tbs}
 /-- The SubjectPublicKeyInfo range an accepted certificate records lies
 inside its TBS content, and its bytes read back as the recorded key: the
 bytes an SPKI pin hashes (RFC 7858 §4.2) are the ones the key came from. -/
-theorem parseCertificate?_spki (isCa client : Bool) (cert : ByteArray) (c : Certificate)
-    (h : parseCertificate? isCa client cert = some c) :
+theorem parseCertificate?_spki (isCa client rfc5280 : Bool) (cert : ByteArray) (c : Certificate)
+    (h : parseCertificate? isCa client rfc5280 cert = some c) :
     c.tbs.off ≤ c.spki.off ∧ c.spki.off + c.spki.len ≤ c.tbs.off + c.tbs.len ∧
       readSpki? (slice cert c.spki.off c.spki.len) = some (c.keyAlg, c.key) := by
   unfold parseCertificate? at h
@@ -934,11 +984,11 @@ theorem parseCertificate?_spki (isCa client : Bool) (cert : ByteArray) (c : Cert
 /-- An accepted extension either leaves the record as it was, or is one of
 the four the walk reads, recorded with an extnValue range inside the
 list. -/
-private theorem readOneExtension_cases {isCa client : Bool} {list : ByteArray} {off off' : Nat}
+private theorem readOneExtension_cases {isCa client rfc5280 : Bool} {list : ByteArray} {off off' : Nat}
     {oid' : ByteArray} {acc acc' : Extensions}
-    (h : readOneExtension isCa client list off acc = some (acc', off', oid')) :
+    (h : readOneExtension isCa client rfc5280 list off acc = some (acc', off', oid')) :
     acc' = acc ∨ ∃ critical k value range, range.off + range.len ≤ list.size ∧
-      record isCa client critical k value range acc = some acc' := by
+      record isCa client rfc5280 critical k value range acc = some acc' := by
   unfold readOneExtension at h
   obtain ⟨⟨extOff, ext, extEnd⟩, h_ext, h⟩ := bind_some_elim h
   obtain ⟨_, -, h⟩ := bind_some_elim h
@@ -964,8 +1014,8 @@ private theorem readOneExtension_cases {isCa client : Bool} {list : ByteArray} {
 
 /-- Recording keeps cA equal to the arm whenever basicConstraints has been
 seen, and false before. -/
-private theorem record_isCa {isCa client critical : Bool} {k : Known} {value : ByteArray} {range : Range}
-    {acc acc' : Extensions} (h : record isCa client critical k value range acc = some acc')
+private theorem record_isCa {isCa client rfc5280 critical : Bool} {k : Known} {value : ByteArray} {range : Range}
+    {acc acc' : Extensions} (h : record isCa client rfc5280 critical k value range acc = some acc')
     (h_acc : acc.isCa = (isCa && acc.basicConstraints)) :
     acc'.isCa = (isCa && acc'.basicConstraints) := by
   cases k <;> simp only [record] at h
@@ -991,8 +1041,8 @@ private theorem record_isCa {isCa client critical : Bool} {k : Known} {value : B
 
 /-- Recording changes the subjectAltName range only to the range it was
 handed. -/
-private theorem record_subjectAltName {isCa client critical : Bool} {k : Known} {value : ByteArray}
-    {range : Range} {acc acc' : Extensions} (h : record isCa client critical k value range acc = some acc') :
+private theorem record_subjectAltName {isCa client rfc5280 critical : Bool} {k : Known} {value : ByteArray}
+    {range : Range} {acc acc' : Extensions} (h : record isCa client rfc5280 critical k value range acc = some acc') :
     acc'.subjectAltName = acc.subjectAltName ∨ acc'.subjectAltName = some range := by
   cases k <;> simp only [record] at h
   · obtain ⟨_, -, h⟩ := bind_some_elim h
@@ -1014,11 +1064,11 @@ private theorem record_subjectAltName {isCa client critical : Bool} {k : Known} 
     exact Or.inr rfl
 
 /-- A property every accepted extension keeps holds of the walk's result. -/
-private theorem extensionsWalk_inv (isCa client : Bool) (list : ByteArray) (P : Extensions → Prop)
+private theorem extensionsWalk_inv (isCa client rfc5280 : Bool) (list : ByteArray) (P : Extensions → Prop)
     (h_step : ∀ off off' acc acc' oid, P acc →
-      readOneExtension isCa client list off acc = some (acc', off', oid) → P acc') :
+      readOneExtension isCa client rfc5280 list off acc = some (acc', off', oid) → P acc') :
     ∀ fuel off acc ids result, P acc →
-      extensionsWalk isCa client list fuel off acc ids = some result → P result := by
+      extensionsWalk isCa client rfc5280 list fuel off acc ids = some result → P result := by
   intro fuel
   induction fuel with
   | zero =>
@@ -1041,13 +1091,13 @@ private theorem extensionsWalk_inv (isCa client : Bool) (list : ByteArray) (P : 
 /-- The pieces of an accepted extensions field: the [3] wrapper and the
 list inside it, the walk's record, and the record `readExtensions?`
 returns, which moves the subjectAltName range from the list to `b`. -/
-private theorem readExtensions?_parts {isCa client : Bool} {b : ByteArray} {off off' : Nat}
-    {e : Extensions} (h : readExtensions? isCa client b off = some (e, off')) :
+private theorem readExtensions?_parts {isCa client rfc5280 : Bool} {b : ByteArray} {off off' : Nat}
+    {e : Extensions} (h : readExtensions? isCa client rfc5280 b off = some (e, off')) :
     ∃ wrapOff wrap listOff list walked,
       readTlvAt b off 0xa3 = some (wrapOff, wrap, off') ∧
       (∃ listEnd, readTlvAt wrap 0 0x30 = some (listOff, list, listEnd)) ∧
-      extensionsWalk isCa client list extensionCountMax 0 Extensions.empty [] = some walked ∧
-      walked.complete isCa client = true ∧ e = walked.shift (wrapOff + listOff) := by
+      extensionsWalk isCa client rfc5280 list extensionCountMax 0 Extensions.empty [] = some walked ∧
+      walked.complete isCa client rfc5280 = true ∧ e = walked.shift (wrapOff + listOff) := by
   unfold readExtensions? at h
   obtain ⟨⟨wrapOff, wrap, wrapEnd⟩, h_wrap, h⟩ := bind_some_elim h
   obtain ⟨⟨listOff, list, listEnd⟩, h_list, h⟩ := bind_some_elim h
@@ -1064,14 +1114,14 @@ private theorem readExtensions?_parts {isCa client : Bool} {b : ByteArray} {off 
 inside that field: after its first byte, and ending no later than the
 offset `readExtensions?` returns. So `webpki_match_san` reads bytes of
 the extensions and nothing else. -/
-theorem readExtensions?_subjectAltName (isCa client : Bool) (b : ByteArray) (off off' : Nat)
-    (e : Extensions) (r : Range) (h : readExtensions? isCa client b off = some (e, off'))
+theorem readExtensions?_subjectAltName (isCa client rfc5280 : Bool) (b : ByteArray) (off off' : Nat)
+    (e : Extensions) (r : Range) (h : readExtensions? isCa client rfc5280 b off = some (e, off'))
     (h_san : e.subjectAltName = some r) : off < r.off ∧ r.off + r.len ≤ off' := by
   obtain ⟨wrapOff, wrap, listOff, list, walked, h_wrap, ⟨listEnd, h_list⟩, h_walk, -, rfl⟩ :=
     readExtensions?_parts h
   obtain ⟨h_after, h_wrap_size, -, -⟩ := readTlvAt_range h_wrap
   obtain ⟨-, h_list_size, h_list_fits, -⟩ := readTlvAt_range h_list
-  have h_inside := extensionsWalk_inv isCa client list
+  have h_inside := extensionsWalk_inv isCa client rfc5280 list
     (fun acc => ∀ r, acc.subjectAltName = some r → r.off + r.len ≤ list.size)
     (by
       intro o o' acc acc' oid h_acc h_one r h_r
@@ -1089,18 +1139,14 @@ theorem readExtensions?_subjectAltName (isCa client : Bool) (b : ByteArray) (off
   simp only [Range.shift]
   omega
 
-/-- What each arm saw, over every accepted extensions field: a leaf's
-keyUsage and extendedKeyUsage, with cA false, and its subjectAltName
-unless it is the leaf a client presents; an issuer's keyUsage and
-basicConstraints, with cA true. -/
-theorem readExtensions?_complete (isCa client : Bool) (b : ByteArray) (off off' : Nat) (e : Extensions)
-    (h : readExtensions? isCa client b off = some (e, off')) :
-    e.keyUsage = true ∧ e.isCa = isCa ∧
-      (if isCa then e.basicConstraints = true
-       else e.extKeyUsage = true ∧ (client = true ∨ e.subjectAltName.isSome = true)) := by
+/-- The extensions record's cA flag over any walk: the issuer arms' cA
+when basicConstraints came, and false on the leaf arms. -/
+private theorem readExtensions?_isCa {isCa client rfc5280 : Bool} {b : ByteArray} {off off' : Nat}
+    {e : Extensions} (h : readExtensions? isCa client rfc5280 b off = some (e, off')) :
+    e.isCa = (isCa && e.basicConstraints) ∧ e.complete isCa client rfc5280 = true := by
   obtain ⟨wrapOff, wrap, listOff, list, walked, -, -, h_walk, h_complete, rfl⟩ :=
     readExtensions?_parts h
-  have h_isCa := extensionsWalk_inv isCa client list
+  have h_isCa := extensionsWalk_inv isCa client rfc5280 list
     (fun acc => acc.isCa = (isCa && acc.basicConstraints))
     (by
       intro o o' acc acc' oid h_acc h_one
@@ -1108,18 +1154,44 @@ theorem readExtensions?_complete (isCa client : Bool) (b : ByteArray) (off off' 
       · exact h_same ▸ h_acc
       · exact record_isCa h_rec h_acc)
     extensionCountMax 0 Extensions.empty [] walked (by simp [Extensions.empty]) h_walk
-  cases isCa <;> simp only [Extensions.complete, Extensions.shift, Bool.and_eq_true,
-    Bool.or_eq_true, if_true, if_false, Bool.false_eq_true, Option.isSome_map] at h_complete ⊢
-  · simp only [Bool.false_and] at h_isCa
-    exact ⟨h_complete.1.1, h_isCa, h_complete.1.2, h_complete.2⟩
-  · simp only [Bool.true_and] at h_isCa
-    exact ⟨h_complete.1, h_isCa.trans h_complete.2, h_complete.2⟩
+  refine ⟨?_, ?_⟩
+  · simpa only [Extensions.shift] using h_isCa
+  · cases isCa <;> cases rfc5280 <;>
+      simpa only [Extensions.complete, Extensions.shift, Option.isSome_map] using h_complete
+
+/-- What each web arm saw, over every accepted extensions field: a leaf's
+keyUsage and extendedKeyUsage, with cA false, and its subjectAltName
+unless it is the leaf a client presents; an issuer's keyUsage and
+basicConstraints, with cA true. -/
+theorem readExtensions?_complete (isCa client : Bool) (b : ByteArray) (off off' : Nat) (e : Extensions)
+    (h : readExtensions? isCa client false b off = some (e, off')) :
+    e.keyUsage = true ∧ e.isCa = isCa ∧
+      (if isCa then e.basicConstraints = true
+       else e.extKeyUsage = true ∧ (client = true ∨ e.subjectAltName.isSome = true)) := by
+  obtain ⟨h_isCa, h_complete⟩ := readExtensions?_isCa h
+  cases isCa <;> simp only [Extensions.complete, Bool.and_eq_true, Bool.or_eq_true, if_true,
+    if_false, Bool.false_eq_true, Bool.false_and, Bool.true_and] at h_complete h_isCa ⊢
+  · exact ⟨h_complete.1.1, h_isCa, h_complete.1.2, h_complete.2⟩
+  · exact ⟨h_complete.1, h_isCa.trans h_complete.2, h_complete.2⟩
+
+/-- What each RFC5280 arm saw, over every accepted extensions field
+(docs/decisions.md 296): an issuer's basicConstraints, with cA true, and
+cA false on a leaf. RFC 5280 §6.1.4 (k) asks basicConstraints of an
+issuer alone, and §4.2 makes every other extension optional. -/
+theorem readExtensions?_complete_rfc5280 (isCa client : Bool) (b : ByteArray) (off off' : Nat)
+    (e : Extensions) (h : readExtensions? isCa client true b off = some (e, off')) :
+    e.isCa = isCa ∧ (isCa = true → e.basicConstraints = true) := by
+  obtain ⟨h_isCa, h_complete⟩ := readExtensions?_isCa h
+  cases isCa <;> simp only [Extensions.complete, if_true, Bool.false_and, Bool.true_and,
+    Bool.false_eq_true, IsEmpty.forall_iff, forall_const, and_true] at h_complete h_isCa ⊢
+  · exact h_isCa
+  · exact ⟨h_isCa.trans h_complete, h_complete⟩
 
 /-- The extensions record `readTbs?` returns is one `readExtensions?`
 accepted inside the TBS content, ending at the content's end. -/
-private theorem readTbs?_extensions {isCa client : Bool} {tbs : ByteArray} {f : Tbs}
-    (h : readTbs? isCa client tbs = some f) :
-    ∃ off, readExtensions? isCa client tbs off = some (f.extensions, tbs.size) := by
+private theorem readTbs?_extensions {isCa client rfc5280 : Bool} {tbs : ByteArray} {f : Tbs}
+    (h : readTbs? isCa client rfc5280 tbs = some f) :
+    ∃ off, readExtensions? isCa client rfc5280 tbs off = some (f.extensions, tbs.size) := by
   unfold readTbs? at h
   obtain ⟨o1, -, h⟩ := bind_some_elim h
   obtain ⟨o2, -, h⟩ := bind_some_elim h
@@ -1139,9 +1211,9 @@ private theorem readTbs?_extensions {isCa client : Bool} {tbs : ByteArray} {f : 
 
 /-- The pieces of an accepted certificate the extension facts need: the
 TBS content, its range, and the record `readTbs?` returned for it. -/
-private theorem parseCertificate?_extensions {isCa client : Bool} {cert : ByteArray} {c : Certificate}
-    (h : parseCertificate? isCa client cert = some c) :
-    ∃ tbs f, c.tbs.len = tbs.size ∧ readTbs? isCa client tbs = some f ∧
+private theorem parseCertificate?_extensions {isCa client rfc5280 : Bool} {cert : ByteArray} {c : Certificate}
+    (h : parseCertificate? isCa client rfc5280 cert = some c) :
+    ∃ tbs f, c.tbs.len = tbs.size ∧ readTbs? isCa client rfc5280 tbs = some f ∧
       c.extensions = f.extensions.shift c.tbs.off := by
   unfold parseCertificate? at h
   obtain ⟨_, -, h⟩ := bind_some_elim h
@@ -1158,8 +1230,8 @@ private theorem parseCertificate?_extensions {isCa client : Bool} {cert : ByteAr
 
 /-- The subjectAltName range an accepted certificate records lies inside
 its TBS content, so inside the bytes the issuer's signature covers. -/
-theorem parseCertificate?_subjectAltName (isCa client : Bool) (cert : ByteArray) (c : Certificate)
-    (r : Range) (h : parseCertificate? isCa client cert = some c)
+theorem parseCertificate?_subjectAltName (isCa client rfc5280 : Bool) (cert : ByteArray) (c : Certificate)
+    (r : Range) (h : parseCertificate? isCa client rfc5280 cert = some c)
     (h_san : c.extensions.subjectAltName = some r) :
     c.tbs.off < r.off ∧ r.off + r.len ≤ c.tbs.off + c.tbs.len := by
   obtain ⟨tbs, f, h_len, h_tbs, h_ext⟩ := parseCertificate?_extensions h
@@ -1167,16 +1239,16 @@ theorem parseCertificate?_subjectAltName (isCa client : Bool) (cert : ByteArray)
   rw [h_ext] at h_san
   simp only [Extensions.shift, Option.map_eq_some_iff] at h_san
   obtain ⟨r0, h_r0, rfl⟩ := h_san
-  have h_inside := readExtensions?_subjectAltName isCa client tbs off tbs.size f.extensions r0 h_read h_r0
+  have h_inside := readExtensions?_subjectAltName isCa client rfc5280 tbs off tbs.size f.extensions r0 h_read h_r0
   simp only [Range.shift]
   omega
 
-/-- What each arm saw, over every accepted certificate: a leaf's keyUsage
-and extendedKeyUsage, with cA false, and its subjectAltName unless it is
-the leaf a client presents; an issuer's keyUsage and basicConstraints,
-with cA true. -/
+/-- What each web arm saw, over every accepted certificate: a leaf's
+keyUsage and extendedKeyUsage, with cA false, and its subjectAltName
+unless it is the leaf a client presents; an issuer's keyUsage and
+basicConstraints, with cA true. -/
 theorem parseCertificate?_complete (isCa client : Bool) (cert : ByteArray) (c : Certificate)
-    (h : parseCertificate? isCa client cert = some c) :
+    (h : parseCertificate? isCa client false cert = some c) :
     c.extensions.keyUsage = true ∧ c.extensions.isCa = isCa ∧
       (if isCa then c.extensions.basicConstraints = true
        else c.extensions.extKeyUsage = true ∧
@@ -1186,5 +1258,17 @@ theorem parseCertificate?_complete (isCa client : Bool) (cert : ByteArray) (c : 
   have h_arm := readExtensions?_complete isCa client tbs off tbs.size f.extensions h_read
   rw [h_ext]
   simpa only [Extensions.shift, Option.isSome_map] using h_arm
+
+/-- What each RFC5280 arm saw, over every accepted certificate
+(docs/decisions.md 296): an issuer's basicConstraints, with cA true, and
+cA false on a leaf. -/
+theorem parseCertificate?_complete_rfc5280 (isCa client : Bool) (cert : ByteArray)
+    (c : Certificate) (h : parseCertificate? isCa client true cert = some c) :
+    c.extensions.isCa = isCa ∧ (isCa = true → c.extensions.basicConstraints = true) := by
+  obtain ⟨tbs, f, -, h_tbs, h_ext⟩ := parseCertificate?_extensions h
+  obtain ⟨off, h_read⟩ := readTbs?_extensions h_tbs
+  have h_arm := readExtensions?_complete_rfc5280 isCa client tbs off tbs.size f.extensions h_read
+  rw [h_ext]
+  simpa only [Extensions.shift] using h_arm
 
 end Spec.WebpkiCert

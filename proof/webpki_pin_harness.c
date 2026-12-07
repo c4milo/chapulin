@@ -16,10 +16,12 @@
 //     the alert is the caller's
 //
 // webpki_path_pinned runs over any list of up to CH_PROOF_PATH_LEN bytes,
-// any anchors of unconstrained bytes and any leaf, the fields the walk
-// writes included at every value. It answers 0 or 1; it parses at most
-// path_entries certificates, the first under the leaf arm and the rest
-// under the issuer arm; it hashes each of their SubjectPublicKeyInfo
+// any anchors of unconstrained bytes and flags and any leaf, the fields
+// the walk writes included at every value. It answers 0 or 1; it parses
+// at most path_entries certificates, the first under the walk's leaf arm
+// and the rest under its issuer arm, the RFC5280 pair when an anchor of
+// the count holds CH_ANCHOR_RFC5280 (docs/decisions.md 296); it hashes
+// each of their SubjectPublicKeyInfo
 // ranges and then the spki of cfg->anchors[anchor_index], and nothing
 // else; and a leaf the walk cannot write, a path over CH_WEBPKI_CHAIN_MAX
 // or an anchor index past anchor_count, answers 0.
@@ -123,17 +125,20 @@ int webpki_read_spki(rbuf *r, webpki_spki *out) {
     return 1;
 }
 
-// Certificates webpki_path_pinned parsed, and whether each asked for the
-// arm its position names.
+// Certificates webpki_path_pinned parsed, and the walk's two arms, which
+// path() sets from the anchors' flags, so the stub checks that each parse
+// asked for the arm its position names.
 static size_t parse_count;
+static int walk_leaf_arm;
+static int walk_issuer_arm;
 
-int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, webpki_cert *out,
+int webpki_parse_certificate(const uint8_t *cert, size_t cert_len, int arm, webpki_cert *out,
                              uint8_t *alert) {
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "parse stub: the certificate is readable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
     __CPROVER_assert(__CPROVER_w_ok(alert, sizeof *alert), "parse stub: alert writable");
-    __CPROVER_assert(is_ca == (parse_count > 0),
+    __CPROVER_assert(arm == (parse_count > 0 ? walk_issuer_arm : walk_leaf_arm),
                      "parse stub: the leaf arm for entry 0, the issuer arm after it");
     parse_count++;
     __CPROVER_havoc_object(out);
@@ -262,9 +267,16 @@ static void prove_path_pinned(ch_cfg *cfg) {
         anchors[i].name_len = 0;
         anchors[i].spki = spki_bytes[i];
         anchors[i].spki_len = spki_len;
+        anchors[i].flags = nondet_u32();
     }
     size_t anchor_count = nondet_size_t();
     __CPROVER_assume(anchor_count <= CH_PROOF_ANCHORS);
+    int rfc5280 = 0;
+    for (size_t i = 0; i < CH_PROOF_ANCHORS; i++) {
+        rfc5280 |= i < anchor_count && (anchors[i].flags & CH_ANCHOR_RFC5280) != 0;
+    }
+    walk_leaf_arm = rfc5280 ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF;
+    walk_issuer_arm = rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER;
     cfg->anchors = anchors;
     cfg->anchor_count = anchor_count;
     webpki_leaf_info leaf;

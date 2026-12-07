@@ -137,6 +137,114 @@ def matchSan (san : ByteArray) (host : List UInt8) : Bool :=
   | some es => es.any (fun e => e.1 == dnsNameTag && matchDnsName e.2.toList host)
   | none => false
 
+/-- id-at-commonName, 2.5.4.3, as the content of its OBJECT IDENTIFIER
+(RFC 5280 §4.1.2.4 and Appendix A.1). -/
+def commonNameOid : ByteArray := ByteArray.mk #[0x55, 0x04, 0x03]
+
+/-- The value tags whose commonName the match reads: UTF8String,
+PrintableString and IA5String. -/
+def commonNameStringTags : List UInt8 := [0x0c, 0x13, 0x16]
+
+/-- One TLV of tag `tag` at `off`: its content, and the offset after it.
+`none` on another tag, or on a length that is not minimal or runs past
+the end of `b`. -/
+def tlvAt? (b : ByteArray) (off : Nat) (tag : UInt8) : Option (ByteArray × Nat) := do
+  let first ← byteAt? b off
+  guard (first == tag)
+  let (len, contentOff) ← readLen b (off + 1)
+  pure (slice b contentOff len, contentOff + len)
+
+/-- One AttributeTypeAndValue ::= SEQUENCE { type AttributeType, value
+AttributeValue } at `off` (RFC 5280 §4.1.2.4): the offset after it, and,
+when its type is id-at-commonName, the value's tag and content. The value
+is one tag byte, a length and its content, which fill the SEQUENCE. -/
+def attribute? (set : ByteArray) (off : Nat) : Option (Nat × Option (UInt8 × ByteArray)) := do
+  let (attr, next) ← tlvAt? set off 0x30
+  let (type, valueOff) ← tlvAt? attr 0 0x06
+  let tag ← byteAt? attr valueOff
+  let (len, contentOff) ← readLen attr (valueOff + 1)
+  guard (contentOff + len == attr.size)
+  pure (next, if type == commonNameOid then some (tag, slice attr contentOff len) else none)
+
+/-- The commonNames of one SET content from `off`: `acc` holds the count
+so far, and the content of the last one whose value has a tag of
+`commonNameStringTags`. Each attribute takes two bytes or more, so `fuel`
+at the content's size plus one never runs out first. -/
+def setCommonNames : Nat → ByteArray → Nat → Nat × Option ByteArray → Option (Nat × Option ByteArray)
+  | 0, _, _, _ => none
+  | fuel + 1, set, off, acc =>
+    if set.size ≤ off then some acc
+    else do
+      let (next, found) ← attribute? set off
+      let acc' := match found with
+        | none => acc
+        | some (tag, value) =>
+          (acc.1 + 1, if commonNameStringTags.contains tag then some value else acc.2)
+      setCommonNames fuel set next acc'
+
+/-- The commonNames of a Name's content from `off`, one
+RelativeDistinguishedName at a time. RelativeDistinguishedName ::= SET
+SIZE (1..MAX) OF AttributeTypeAndValue (RFC 5280 §4.1.2.4), so an empty
+SET refuses the Name. -/
+def nameCommonNames : Nat → ByteArray → Nat → Nat × Option ByteArray → Option (Nat × Option ByteArray)
+  | 0, _, _, _ => none
+  | fuel + 1, name, off, acc =>
+    if name.size ≤ off then some acc
+    else do
+      let (set, next) ← tlvAt? name off 0x31
+      guard (set.size != 0)
+      let acc' ← setCommonNames (set.size + 1) set 0 acc
+      nameCommonNames fuel name next acc'
+
+/-- The commonName of a subject Name TLV, the whole of `subject`: the
+content of its one AttributeTypeAndValue of type id-at-commonName, when
+there is exactly one and its value is one of the three string types
+(docs/decisions.md 296). -/
+def commonName? (subject : ByteArray) : Option ByteArray := do
+  let (name, next) ← tlvAt? subject 0 0x30
+  guard (next == subject.size)
+  let (count, value) ← nameCommonNames (name.size + 1) name 0 (0, none)
+  guard (count == 1)
+  value
+
+/-- Whether the commonName of the subject Name `subject` matches `host`.
+The walk reads it for a leaf with no subjectAltName alone, which the
+RFC5280 leaf arm admits (docs/decisions.md 296). -/
+def matchCommonName (subject : ByteArray) (host : List UInt8) : Bool :=
+  match commonName? subject with
+  | some value => matchDnsName value.toList host
+  | none => false
+
+set_option compiler.extract_closed false in
+/-- The commonName reader's checks (docs/decisions.md 296): one
+commonName of each string type beside another attribute, refused as a
+BMPString, as one of two in one Name or in one SET, under another host,
+in an empty SET, in a Name with a byte after it, and in a Name with
+none. -/
+def commonNameChecks (_ : Unit) : Bool :=
+  let tlv (tag : UInt8) (body : ByteArray) : ByteArray :=
+    ByteArray.mk #[tag, UInt8.ofNat body.size] ++ body
+  let joined (parts : List ByteArray) : ByteArray := parts.foldl (· ++ ·) ByteArray.empty
+  let attr (oid : ByteArray) (tag : UInt8) (s : String) : ByteArray :=
+    tlv 0x30 (tlv 0x06 oid ++ tlv tag (ascii s))
+  let cn (tag : UInt8) : ByteArray := attr commonNameOid tag "s3.example.test"
+  let org := attr (ByteArray.mk #[0x55, 0x04, 0x0a]) 0x0c "Corpus"
+  let rdn (attrs : List ByteArray) : ByteArray := tlv 0x31 (joined attrs)
+  let name (rdns : List ByteArray) : ByteArray := tlv 0x30 (joined rdns)
+  let host := (ascii "s3.example.test").toList
+  matchCommonName (name [rdn [cn 0x0c]]) host
+    && matchCommonName (name [rdn [org], rdn [cn 0x13]]) host
+    && matchCommonName (name [rdn [cn 0x16], rdn [org]]) host
+    && !matchCommonName (name [rdn [cn 0x1e]]) host
+    && !matchCommonName (name [rdn [cn 0x0c], rdn [cn 0x0c]]) host
+    && !matchCommonName (name [rdn [cn 0x0c, cn 0x0c]]) host
+    && !matchCommonName (name [rdn [cn 0x1e], rdn [cn 0x0c]]) host
+    && !matchCommonName (name [rdn [cn 0x0c]]) (ascii "other.example.test").toList
+    && !matchCommonName (name [rdn [], rdn [cn 0x0c]]) host
+    && !matchCommonName (name [rdn [cn 0x0c]] ++ ByteArray.mk #[0]) host
+    && !matchCommonName (name [rdn [org]]) host
+    && !matchCommonName (name []) host
+
 set_option compiler.extract_closed false in
 /-- Structural checks: the shape rules on the reference name, a hyphen
 inside a label and at each of its edges, a 63-byte label on both sides
@@ -199,6 +307,7 @@ def selftest (_ : Unit) : Bool :=
     && !matchSan (san [entry 0x89 "", entry dnsNameTag "s3.example.test"]) (host "s3.example.test")
     && matchSan (san [entry 0xa0 "", entry dnsNameTag "s3.example.test"]) (host "s3.example.test")
     && !matchSan (san [entry 0x80 "", entry dnsNameTag "s3.example.test"]) (host "s3.example.test")
+    && commonNameChecks ()
 
 /-!
 ## Proofs
@@ -462,6 +571,16 @@ theorem matchSan_sound (san : ByteArray) (host : List UInt8) (h : matchSan san h
     obtain ⟨e, h_mem, h_e⟩ := List.any_eq_true.mp h
     simp only [Bool.and_eq_true, beq_iff_eq] at h_e
     exact ⟨es, h_names, e, h_mem, h_e.1, h_e.2⟩
+  · exact absurd h Bool.false_ne_true
+
+/-- A commonName match is the one commonName of a well-formed Name, whose
+value has a string type, and which `matchDnsName` accepts. -/
+theorem matchCommonName_sound (subject : ByteArray) (host : List UInt8)
+    (h : matchCommonName subject host = true) :
+    ∃ value, commonName? subject = some value ∧ matchDnsName value.toList host = true := by
+  unfold matchCommonName at h
+  split at h
+  · next value h_value => exact ⟨value, h_value, h⟩
   · exact absurd h Bool.false_ne_true
 
 end Spec.WebpkiName

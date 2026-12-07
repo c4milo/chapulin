@@ -5818,8 +5818,10 @@ harness proves.
     bytes, to a writable destination, from a readable source that does
     not overlap it.
   - `webpki_path_pinned` answers 0 or 1. It parses at most
-    `path_entries` certificates, the first under the leaf arm and the
-    rest under the issuer arm. It hashes each of their
+    `path_entries` certificates, the first under the walk's leaf arm and
+    the rest under its issuer arm, the RFC5280 pair when an anchor of the
+    count holds `CH_ANCHOR_RFC5280`, over any flags (docs/decisions.md
+    296). It hashes each of their
     SubjectPublicKeyInfo ranges and then the spki of
     `cfg->anchors[anchor_index]`, and nothing else. A leaf the walk
     cannot write, a path over `CH_WEBPKI_CHAIN_MAX`, or an anchor index

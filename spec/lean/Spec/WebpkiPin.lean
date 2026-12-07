@@ -102,9 +102,9 @@ def verifyRawKey (pins : List ByteArray) (list : ByteArray) : RawVerdict :=
 
 /-- The SubjectPublicKeyInfo TLV of a certificate the walk read, parsed
 under the arm it read it under: the leaf's for entry 0, an issuer's after
-it. -/
-def certificateSpki? (index : Nat) (cert : ByteArray) : Option ByteArray :=
-  (parseCertificate? (index != 0) false cert).map fun c => slice cert c.spki.off c.spki.len
+it, each the RFC5280 arm when `rfc5280` holds (docs/decisions.md 296). -/
+def certificateSpki? (rfc5280 : Bool) (index : Nat) (cert : ByteArray) : Option ByteArray :=
+  (parseCertificate? (index != 0) false rfc5280 cert).map fun c => slice cert c.spki.off c.spki.len
 
 /-- RFC 7858 §4.2 pins the validated chain: a pin names the key of one of
 the first `path` entries of the list, or of the anchor at index `anchor`.
@@ -117,7 +117,7 @@ def pathPinned (pins : List ByteArray) (anchors : List Anchor) (list : ByteArray
   | some entries, some a =>
     decide (path ≤ chainMax) &&
       (((entries.take path).zipIdx.any fun (cert, index) =>
-          match certificateSpki? index cert with
+          match certificateSpki? (anyRfc5280 anchors) index cert with
           | some spki => pinned pins spki
           | none => false) ||
         pinned pins a.spki)
@@ -220,7 +220,7 @@ def leafSelftest (leafSpki leafPin other : ByteArray) : Bool :=
   let entry := fun (cert : ByteArray) => natToBytesBE cert.size 3 ++ cert ++ ByteArray.mk #[0, 0]
   let chain := entry r2Leaf ++ entry r2Issuer
   let nine := (List.replicate 8 (entry r2Issuer)).foldl (· ++ ·) (entry r2Leaf)
-  let issuerPin := match certificateSpki? 1 r2Issuer with
+  let issuerPin := match certificateSpki? false 1 r2Issuer with
     | some b => Spec.Sha256.sha256 b
     | none => other
   let atCap := r2LeafOfSize leafPinCertificateMax
@@ -249,7 +249,7 @@ set_option compiler.extract_closed false in
 accepted with its pin first or second of two, and refused without it;
 and one refusal per framing rule. -/
 def selftest (_ : Unit) : Bool :=
-  let spki := match certificateSpki? 0 r2Leaf with
+  let spki := match certificateSpki? false 0 r2Leaf with
     | some b => b
     | none => ByteArray.empty
   let frame := fun (data : ByteArray) (ext : ByteArray) =>

@@ -121,16 +121,14 @@ int webpki_verify_leaf_pin(const uint8_t *list, size_t list_len, const ch_cfg *c
     return CH_OK;
 }
 
-// Whether a pin names the key of the certificate at index on the path,
-// parsed under the arm the walk read it under: the leaf's for index 0 and
-// the issuer's after it. A certificate the walk accepted parses again the
-// same way; one that does not counts as no match, so the caller fails
-// closed.
-static int certificate_pinned(const uint8_t *cert, size_t cert_len, size_t index,
-                              const ch_cfg *cfg) {
+// Whether a pin names the key of a certificate on the path, parsed under
+// arm, the arm the walk read it under. A certificate the walk accepted
+// parses again the same way; one that does not counts as no match, so the
+// caller fails closed.
+static int certificate_pinned(const uint8_t *cert, size_t cert_len, int arm, const ch_cfg *cfg) {
     webpki_cert parsed;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    if (webpki_parse_certificate(cert, cert_len, index != 0, &parsed, &alert) != CH_OK) {
+    if (webpki_parse_certificate(cert, cert_len, arm, &parsed, &alert) != CH_OK) {
         return 0;
     }
     return webpki_spki_pinned(cfg, parsed.spki_tlv, parsed.spki_tlv_len);
@@ -143,6 +141,12 @@ int webpki_path_pinned(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
     if (leaf->path_entries > CH_WEBPKI_CHAIN_MAX || leaf->anchor_index >= cfg->anchor_count) {
         return 0;
     }
+    // The walk's arms: the leaf's for entry 0 and the issuer's after it,
+    // the RFC5280 pair when an anchor holds the flag (docs/decisions.md
+    // 296).
+    int rfc5280 = webpki_anchors_rfc5280(cfg->anchors, cfg->anchor_count);
+    int leaf_arm = rfc5280 ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF;
+    int issuer_arm = rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER;
     rbuf r;
     rb_init(&r, list, list_len);
     int pinned = 0;
@@ -156,7 +160,7 @@ int webpki_path_pinned(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
         if (webpki_read_entry(&r, CH_WEBPKI_CERT_MAX, &cert, &cert_len, &alert) != CH_OK) {
             return 0;
         }
-        pinned |= certificate_pinned(cert, cert_len, i, cfg);
+        pinned |= certificate_pinned(cert, cert_len, i == 0 ? leaf_arm : issuer_arm, cfg);
     }
     const ch_trust_anchor *anchor = &cfg->anchors[leaf->anchor_index];
     pinned |= webpki_spki_pinned(cfg, anchor->spki, anchor->spki_len);

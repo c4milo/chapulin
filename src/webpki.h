@@ -220,6 +220,16 @@ typedef struct {
 int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
                         uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert);
 
+// Whether one of the anchor_count anchors holds CH_ANCHOR_RFC5280.
+// webpki_verify_chain then reads the leaf under
+// WEBPKI_ARM_SERVER_LEAF_RFC5280 and each issuer under
+// WEBPKI_ARM_ISSUER_RFC5280, and webpki_path_pinned reads the path under
+// the same two arms (docs/decisions.md 296). webpki_cfg.h declares
+// ch_trust_anchor in a TRUST=webpki build alone.
+#ifdef CH_TRUST_WEBPKI
+int webpki_anchors_rfc5280(const ch_trust_anchor *anchors, size_t anchor_count);
+#endif
+
 // A TRUST=webpki object with a server role holds the walk over a client's
 // chain, and so does a test binary that names CH_WEBPKI_CLIENT_CHAIN_TEST,
 // which lets the differential of a client-only object run the walk.

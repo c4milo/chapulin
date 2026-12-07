@@ -41,6 +41,7 @@
 #include "diff_webpki_cert.h"
 #include "diff_webpki_cert_anchor.h"
 #include "diff_webpki_chain.h"
+#include "diff_webpki_common_name.h"
 #include "diff_webpki_pin.h"
 #include "diff_webpki_sigalg.h"
 #include "diff_writable_len.h"
@@ -103,6 +104,7 @@ int main(int argc, char **argv) {
     diff_webpki_pack();
     diff_webpki_hostname();
     diff_webpki_san();
+    diff_webpki_common_name();
     diff_webpki_cert();
     diff_webpki_anchor_cert();
     diff_webpki_chain();

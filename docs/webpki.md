@@ -822,6 +822,10 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
   (`rfc8310.txt:805-814`), and RFC 7858 §4.2 pins the validated chain. A
   certificate the server sent beyond that path does not count, so a
   pinned certificate appended to a chain another CA signed does not pass.
+  The pin check reads each certificate of the path under the rules the
+  walk read it under. When an anchor holds `CH_ANCHOR_RFC5280`, those are
+  RFC 5280's rules, so a pin may name a leaf with no subjectAltName (see
+  "Under an anchor that holds `CH_ANCHOR_RFC5280`").
 - **What the server chose** is what `ch_server_cert_type` reports:
   `CH_CERT_TYPE_RAW_PUBLIC_KEY` (2) or `CH_CERT_TYPE_X509` (0).
 - **How the server signed** is what `ch_peer_scheme` reports: the scheme

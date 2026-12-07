@@ -443,10 +443,10 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
     return CH_EAUTH;
 }
 
-// Whether one of the anchors holds CH_ANCHOR_RFC5280. The caller's array
-// holds count entries, and the loop reads each once.
-static int any_anchor_rfc5280(const ch_trust_anchor *anchors, size_t count) {
-    for (size_t i = 0; i < count; i++) {
+int webpki_anchors_rfc5280(const ch_trust_anchor *anchors, size_t anchor_count) {
+    // The caller's array holds anchor_count entries, and the loop reads
+    // each once.
+    for (size_t i = 0; i < anchor_count; i++) {
         if ((anchors[i].flags & CH_ANCHOR_RFC5280) != 0) {
             return 1;
         }
@@ -458,7 +458,7 @@ int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
                         uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert) {
     // With no anchor flagged the walk reads every certificate under the
     // web profile, as it did before the flag (docs/decisions.md 296).
-    int rfc5280 = any_anchor_rfc5280(cfg->anchors, cfg->anchor_count);
+    int rfc5280 = webpki_anchors_rfc5280(cfg->anchors, cfg->anchor_count);
     const walk_rules rules = {cfg->anchors,
                               cfg->anchor_count,
                               cfg->hostname,

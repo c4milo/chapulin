@@ -1,7 +1,8 @@
 // The chain differential's anchor mutations (test/diff_webpki_chain.h):
 // each anchor dropped, every key swapped, a row's anchors after decoys,
-// more than the twelve a cap allowed before docs/decisions.md 131, and
-// each anchor given each certificate the corpus anchors carry. They sit
+// more than the twelve a cap allowed before docs/decisions.md 131, each
+// anchor given each certificate the corpus anchors carry, and the flags of
+// docs/decisions.md 296 set and cleared. They sit
 // in a header of their own so that file stays under the 500 lines
 // lint-size holds. Included by that file alone, after diff_chain_compare.
 #ifndef CH_DIFF_WEBPKI_CHAIN_ANCHORS_H
@@ -124,6 +125,33 @@ static void diff_chain_anchor_certificates(const diff_chain_case *base) {
         }
         diff_chain_case c = *base;
         c.anchors = carried;
+        diff_chain_compare(&c);
+    }
+}
+
+// Every anchor given CH_ANCHOR_RFC5280, every flag cleared, and each
+// anchor's flag changed alone (docs/decisions.md 296). One flag moves the
+// whole walk to the RFC5280 arms, and an anchor without it still refuses
+// a path that fails the web profile, so each set reads the row's chain
+// another way.
+static void diff_chain_anchor_flags(const diff_chain_case *base) {
+    static webpki_corpus_anchor flagged[DIFF_CHAIN_ANCHORS];
+    if (base->anchor_count == 0 || base->anchor_count > DIFF_CHAIN_ANCHORS) {
+        return;
+    }
+    diff_chain_case c = *base;
+    c.anchors = flagged;
+    for (size_t k = 0; k < base->anchor_count + 2; k++) {
+        for (size_t i = 0; i < base->anchor_count; i++) {
+            flagged[i] = base->anchors[i];
+            if (k == base->anchor_count) {
+                flagged[i].flags |= CH_ANCHOR_RFC5280;
+            } else if (k == base->anchor_count + 1) {
+                flagged[i].flags &= ~(uint32_t)CH_ANCHOR_RFC5280;
+            } else if (k == i) {
+                flagged[i].flags ^= CH_ANCHOR_RFC5280;
+            }
+        }
         diff_chain_compare(&c);
     }
 }

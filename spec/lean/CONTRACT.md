@@ -550,6 +550,17 @@ Spec.WebpkiName.matchSan : ByteArray → List UInt8 → Bool
                         -- the SEQUENCE; one entry that breaks either refuses the
                         -- whole GeneralNames. Line op: `webpki_san <san> <host>` →
                         -- `1`/`0`.
+Spec.WebpkiName.matchCommonName : ByteArray → List UInt8 → Bool
+                        -- the match of a leaf with no subjectAltName under an
+                        -- anchor with CH_ANCHOR_RFC5280 (docs/decisions.md 296):
+                        -- the subject Name TLV fills the bytes, every
+                        -- RelativeDistinguishedName is a SET of one attribute or
+                        -- more (RFC 5280 §4.1.2.4), each attribute's value fills
+                        -- its SEQUENCE, exactly one attribute is of type
+                        -- id-at-commonName, its value is a UTF8String,
+                        -- PrintableString or IA5String, and matchDnsName accepts
+                        -- it. Line op: `webpki_common_name <subject> <host>` →
+                        -- `1`/`0`.
 Spec.X509.parse       : Purpose → Alg → (caKey list : ByteArray) →
                         Option (ByteArray × Option Nat)
                         -- profiled chain acceptance over the RFC 9846 §4.5.1
@@ -738,9 +749,14 @@ Spec.Webpki.verifyChain : Config → (list : ByteArray) → Verdict
                         -- most certificateMax (3072) bytes; entry 0 parses under the
                         -- leaf arm, its validity covers the clock at both ends
                         -- inclusive, and a dNSName of its subjectAltName matches the
-                        -- hostname; then walkFrom consults the anchors at each depth
-                        -- before reading the next entry, and reads at most chainMax
-                        -- (3) certificates. `ok` carries the leaf's key, the count of
+                        -- hostname, or, for a leaf with none, its commonName; then
+                        -- walkFrom consults the anchors at each depth before reading
+                        -- the next entry, and reads at most chainMax (3)
+                        -- certificates. When an anchor holds rfc5280
+                        -- (CH_ANCHOR_RFC5280, docs/decisions.md 296), the leaf and
+                        -- every issuer parse under the RFC5280 arms, and an anchor
+                        -- without the flag refuses a path one of whose
+                        -- certificates fails the web profile. `ok` carries the leaf's key, the count of
                         -- certificates read and the index of the first anchor that
                         -- verified the last of them. The four refusals are the four pairs
                         -- of return code and alert the C tells apart: rejected
@@ -749,17 +765,21 @@ Spec.Webpki.verifyChain : Config → (list : ByteArray) → Verdict
                         -- `webpki_chain <packed clock> <hostname> <anchors> <pins> <list>`
                         -- → `ok <rsa|p256|p384> <key> <path> <anchor> <1|0>` / the
                         -- refusal's name, where <anchors> is `-` or `name.spki` hex pairs
-                        -- joined by commas, <pins> is `-` or hex pins joined by commas,
+                        -- joined by commas, each after a `+` when it holds the flag and
+                        -- with `.certificate` when it carries one, <pins> is `-` or hex
+                        -- pins joined by commas,
                         -- and the last field is Spec.WebpkiPin.pathPinned over the path.
-Spec.Webpki.walkFrom  : Config → (cert : ByteArray) → Certificate → (rest : List ByteArray) →
-                        (read : Nat) → Step
+Spec.Webpki.walkFrom  : Config → (client rfc5280 : Bool) → (cert : ByteArray) → Certificate →
+                        (rest : List ByteArray) → (read below : Nat) → (pathWeb : Bool) →
+                        Step
                         -- steps 6a to 6g from one certificate: the first anchor whose
                         -- subject Name equals this certificate's issuer Name and whose
                         -- key verifies it ends the walk, `reached` with read and that
                         -- anchor's index; otherwise the next entry is read as an issuer,
                         -- checked against the clock, this certificate's issuer Name and
                         -- its own pathLenConstraint, and must verify this certificate.
-                        -- Driven through `webpki_chain`.
+                        -- pathWeb holds while every certificate read holds the web
+                        -- profile. Driven through `webpki_chain`.
 Spec.WebpkiPin.verifyRawKey : (pins : List ByteArray) → (list : ByteArray) → RawVerdict
                         -- an RFC 7250 RawPublicKey CertificateEntry list (RFC 9846
                         -- §4.5.1): exactly one entry of 1 to spkiMax (550,
@@ -1636,6 +1656,9 @@ Spec.WebpkiName.matchSan_sound
                              a match is a dNSName entry of a well-formed GeneralNames
                              -- that matchDnsName accepts — no other GeneralName type,
                              -- no fallback to the subject common name
+Spec.WebpkiName.matchCommonName_sound
+                             a commonName match is the one commonName of a well-formed
+                             -- Name, of a string type, that matchDnsName accepts
 Spec.WebpkiSpki.readSpki?_rsa_key
                              an accepted RSA key is 256..512 bytes in multiples of 8,
                              -- 2^(8·size − 1) ≤ its value, and its value is odd: the byte
@@ -1674,9 +1697,12 @@ Spec.WebpkiCert.readExtensions?_subjectAltName, parseCertificate?_subjectAltName
                              the recorded subjectAltName range lies inside the extensions
                              -- field, and so inside the certificate's TBS content
 Spec.WebpkiCert.readExtensions?_complete, parseCertificate?_complete
-                             the leaf saw keyUsage, extendedKeyUsage and subjectAltName,
-                             -- with cA false; an issuer saw keyUsage and basicConstraints,
-                             -- with cA true
+                             under the web arms, the leaf saw keyUsage, extendedKeyUsage
+                             -- and subjectAltName, with cA false; an issuer saw keyUsage
+                             -- and basicConstraints, with cA true
+Spec.WebpkiCert.readExtensions?_complete_rfc5280, parseCertificate?_complete_rfc5280
+                             under the RFC5280 arms, cA is the arm's, and an issuer saw
+                             -- basicConstraints (RFC 5280 §6.1.4 (k))
 Spec.WebpkiCert.parseCertificate?_spki
                              the recorded SubjectPublicKeyInfo range lies inside the TBS
                              -- content and reads back through readSpki? as the recorded
@@ -1685,6 +1711,9 @@ Spec.Webpki.anchorIndex?_verifies
                              the anchor index a walk reports names an anchor that names
                              -- the issuer and verifies the certificate, and no anchor
                              -- before it does
+Spec.Webpki.anchorRefusal?_web
+                             an anchor without rfc5280 admits no path one of whose
+                             -- certificates fails the web profile (docs/decisions.md 296)
 Spec.Webpki.walkFrom_reached, verifyChain_ok
                              an accepted chain has a verified signature path to an
                              -- anchor: HasPath holds from the leaf, so every step of
@@ -1695,7 +1724,8 @@ Spec.Webpki.walkFrom_reached, verifyChain_ok
                              -- the index and after the count of certificates the
                              -- verdict reports. The key the verdict carries is the
                              -- leaf's own, the leaf's validity covered the clock, and a
-                             -- dNSName of the leaf's subjectAltName matched cfg.hostname
+                             -- dNSName of the leaf's subjectAltName, or the commonName of
+                             -- a leaf with none, matched cfg.hostname
 Spec.WebpkiPin.verifyRawKey_ok
                              an accepted raw public key list is one entry of 1 to
                              -- spkiMax bytes and nothing after it, whose bytes readSpki?
@@ -1873,12 +1903,12 @@ means the module's selftest plus the differential oracle carry it;
 | PemBlocks | 6 | the four-label reader is `Pem.decode?` on the CERTIFICATE label, so `Pem`'s theorems hold of it there. An accepted run of blocks holds one block or more, at most `roomMax` bytes of DER together, under either text rule. The text a bundle skips holds "-----BEGIN " at no byte. A bundle's block opens only at the start of a line where "-----BEGIN " starts. A block reads only under its own label's BEGIN line. In a whole bundle that the run accepts, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. So a BEGIN line of another label refuses the bundle. Three things stay executable oracle only: the chain's rule between the blocks, the bundle's rule after an END line, and the PRIVATE KEY, EC PRIVATE KEY and EC PARAMETERS arms. `test/diff_pem_files_test.c` builds its texts from random parts and breaks them one rule at a time. It runs them under rooms that every text fits and small ones that a few blocks fill, and at a room's size and one byte under it |
 | PemFiles | 4 | an accepted key's point is its scalar's under `P256.pubKey?`, so the scalar is in range, and the leaf's key is that point. An accepted chain holds one to `chainMax` certificates, and 255 at most, of at most `derLen` bytes together. Each reads as a certificate's outer fields. An accepted bundle holds one to `anchorMax` roots. In it, "-----BEGIN " starts only at the start of a line, and CERTIFICATE's BEGIN line starts there. Three things stay executable oracle only: what the two key forms, the EC PARAMETERS block and the certificate's outer fields admit. The differential builds keys in random shapes of both forms around a drawn scalar whose point a leaf carries, half of them under an EC PARAMETERS block, whole or broken. Its call rows run each limit at its last admitted value and one past it: the caller's DER room and entries, a chain's 255 certificates and the key file's text cap. They reply each anchor's Name and key apart |
 | WebpkiTime | 2 | the packed clock keeps the order of clocks (monotone over every count of seconds, the clamp included), and an accepted Time packs inside [19500101000000, 99991231235959]; the field parsing and the calendar conversion stay vector-checked |
-| WebpkiName | 9 | an accepted reference name holds no NUL and no '*' and is 1..253 bytes; every label of it starts and ends with a letter or digit, never '-'; every byte of a matching presented name is a reference byte up to case or one of the wildcard label's two, so against an accepted reference name a matching presented name holds no NUL and no '*' but a leading "*."; every entry of an accepted GeneralNames has one of GeneralName's nine tags; a match is a dNSName entry of such a GeneralNames and nothing else. The label length rules, the all-digit last label and the wildcard's own arithmetic stay vector-checked |
+| WebpkiName | 10 | an accepted reference name holds no NUL and no '*' and is 1..253 bytes; every label of it starts and ends with a letter or digit, never '-'; every byte of a matching presented name is a reference byte up to case or one of the wildcard label's two, so against an accepted reference name a matching presented name holds no NUL and no '*' but a leading "*."; every entry of an accepted GeneralNames has one of GeneralName's nine tags; a match is a dNSName entry of such a GeneralNames and nothing else; a commonName match is the one commonName of a well-formed Name, of a string type. The label length rules, the all-digit last label and the wildcard's own arithmetic stay vector-checked |
 | X509Ca | 8 | isCaTrue accepts exactly the two anchor encodings (the iff is kernel-checked false without its encodeLen-domain bound); an accepted certificate has exactly the SEQUENCE(TBS, sigAlg, BIT STRING) shape with the signature framing intact; the extracted key is exactly 64 bytes, 256..384 in 8-byte steps, or 2592 under ML-DSA-87, tightening the CBMC harness's bound. Acceptance policy beyond the frame is executable oracle only: the differential's minted anchors, near shapes and mutations |
 | WebpkiSpki | 3 | the accepted RSA key is 256..512 bytes in multiples of 8 with its top bit set and odd, stated over the returned bytes from a reader that judges the decoded integer; the EC keys are 64 and 96 bytes. Acceptance beyond that is executable oracle only: the differential's spec-encoded keys and their perturbations |
 | WebpkiSigalg | 9 | the decoding reader accepts exactly the four canonical encodings, one algorithm each (the byte-compare view and the decode view agree); FIPS 186-4 §6.4's integer rule equals the C's byte cut for P-256 with SHA-384 and its zero pad for P-384 with SHA-256, with the pad lemma and big-endian concatenation lemma under them; the cap and both family mismatches refuse. The signature arithmetic is the RSA, P-256 and P-384 modules' and stays vector-checked |
-| WebpkiCert | 6 | an accepted certificate is exactly one Certificate SEQUENCE whose TBS content is the recorded range of the input and whose outer signatureAlgorithm is the encoding of the recorded algorithm; the recorded subjectAltName range lies inside the extensions field and the TBS content; the recorded SubjectPublicKeyInfo range lies inside the TBS content and reads back as the recorded key; the leaf saw keyUsage, extendedKeyUsage and subjectAltName with cA false, an issuer keyUsage and basicConstraints with cA true. Which values each extension admits, the caps and the other fields stay executable oracle only: the corpus certificates, their single-byte changes and the random extension lists of the differential |
-| Webpki | 3 | soundness of the walk: an accepted chain has a verified signature path to an anchor, stated as an inductive `HasPath` and proved for every walk that reaches one, of the length and ending at the anchor index the verdict reports, and that index names the first anchor that verifies; the leaf the accepted key comes from parsed under the leaf arm, was valid at the clock and matched `cfg.hostname` through a dNSName of its own subjectAltName. The entry framing and which refusal each failure names stay executable oracle only: the 53 corpus chains, the 5 captures and their clock, hostname, anchor, entry and byte mutations in the differential |
+| WebpkiCert | 8 | an accepted certificate is exactly one Certificate SEQUENCE whose TBS content is the recorded range of the input and whose outer signatureAlgorithm is the encoding of the recorded algorithm; the recorded subjectAltName range lies inside the extensions field and the TBS content; the recorded SubjectPublicKeyInfo range lies inside the TBS content and reads back as the recorded key; under the web arms the leaf saw keyUsage, extendedKeyUsage and subjectAltName with cA false, an issuer keyUsage and basicConstraints with cA true, and under the RFC5280 arms cA is the arm's and an issuer saw basicConstraints. Which values each extension admits, the caps and the other fields stay executable oracle only: the corpus certificates, their single-byte changes and the random extension lists of the differential |
+| Webpki | 5 | soundness of the walk: an accepted chain has a verified signature path to an anchor, stated as an inductive `HasPath` and proved for every walk that reaches one, of the length and ending at the anchor index the verdict reports, and that index names the first anchor that verifies; the leaf the accepted key comes from parsed under the leaf arm, was valid at the clock and matched `cfg.hostname` through a dNSName of its own subjectAltName, or its commonName when it has none; an anchor without `rfc5280` admits only a path that holds the web profile. The entry framing and which refusal each failure names stay executable oracle only: the 75 corpus chains, the 5 captures and their clock, hostname, anchor, anchor flag, entry and byte mutations in the differential |
 | WebpkiPin | 2 | soundness of the raw public key rule: an accepted list is one CertificateEntry of 1 to `spkiMax` bytes and nothing after it, whose bytes `readSpki?` reads whole as the returned key and whose SHA-256 is one of the pins; and soundness of the leaf rule under pins alone: an accepted chain frames as `readLeafEntries?` frames it and a pin names the key its first entry carries. Which refusal each failure names, what the key reader admits, and path pinning, stay executable oracle only: the corpus and capture chains under a pin on the leaf, the second entry and nothing, reframed and with single bytes changed, the r2 leaf rebuilt on both sides of `leafPinCertificateMax`, the corpus keys framed as raw entries with their reframings, byte changes and random lists, and the chain rows under a pin on each entry, each anchor and nothing, in the differential |
 | X25519 | 2 | RFC 7748 §5 clamping: every decoded scalar is a multiple of the cofactor 8, and has bit 254 set with bit 255 clear. The first keeps `k * P` in the prime-order subgroup, the second fixes the ladder's iteration count. The ladder arithmetic itself stays vector-checked |
 | X509Client | 3 | soundness of the device arm's verdict on a client's list: a list a pin passes frames whole and the pin is the SHA-256 of the SubjectPublicKeyInfo its leaf carries, whose key is the one returned; a list the CA key passes is one `Spec.X509.parse` accepts with the client's purpose under that key, so `parse_key_signed` holds of it, and no pin names its leaf. The framing of the entries and the two key readers are vector-checked |

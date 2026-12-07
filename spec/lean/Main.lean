@@ -62,20 +62,23 @@ def emitNat? (n : Option Nat) : String :=
 
 /-- The anchors of a `webpki_chain` request: `-` for none, else anchors
 joined by commas, each `name.spki` in hex, or `name.spki.certificate` for
-an anchor that carries its certificate (docs/decisions.md 263). -/
+an anchor that carries its certificate (docs/decisions.md 263), with `+`
+before an anchor that holds `CH_ANCHOR_RFC5280` (docs/decisions.md 296). -/
 def anchorsArg? (s : String) : Option (List Spec.Webpki.Anchor) :=
   if s == "-" then some []
-  else (s.splitOn ",").mapM fun pair =>
+  else (s.splitOn ",").mapM fun spelled =>
+    let rfc5280 := spelled.startsWith "+"
+    let pair := if rfc5280 then (spelled.drop 1).toString else spelled
     match pair.splitOn "." with
     | [n, k] => do
       let nb ← hexArg? n
       let kb ← hexArg? k
-      return { name := nb, spki := kb }
+      return { name := nb, spki := kb, rfc5280 := rfc5280 }
     | [n, k, c] => do
       let nb ← hexArg? n
       let kb ← hexArg? k
       let cb ← hexArg? c
-      return { name := nb, spki := kb, certificate := some cb }
+      return { name := nb, spki := kb, certificate := some cb, rfc5280 := rfc5280 }
     | _ => none
 
 /-- The certificates whose values `webpki_values_ok` refuses, as a
@@ -1332,6 +1335,10 @@ def dispatch : List String → Option String
     let s ← hexArg? san
     let h ← hexArg? host
     return if Spec.WebpkiName.matchSan s h.toList then "1" else "0"
+  | ["webpki_common_name", subject, host] => do
+    let s ← hexArg? subject
+    let h ← hexArg? host
+    return if Spec.WebpkiName.matchCommonName s h.toList then "1" else "0"
   | ["x509parse", alg, caKey, list] => do
     let a ← Spec.X509.algOf? alg
     let ck ← hexArg? caKey
@@ -1420,19 +1427,21 @@ def dispatch : List String → Option String
       | some (keyAlg, key) =>
         if Spec.WebpkiSigalg.verify a keyAlg key tbsB sigB then "1" else "0"
   -- One certificate under an arm, 0 for a server's leaf, 1 for an issuer in a
-  -- server's chain, 2 for the leaf a client presents and 3 for an issuer in a
-  -- client's chain (webpki.h's WEBPKI_ARM_ values). The
+  -- server's chain, 2 for the leaf a client presents, 3 for an issuer in a
+  -- client's chain, and 4 and 5 for a server's leaf and an issuer under RFC
+  -- 5280's rules (webpki.h's WEBPKI_ARM_ values, docs/decisions.md 296). The
   -- reply lists every range as an offset and a length into the certificate,
   -- the dates, the SubjectPublicKeyInfo range, the key, the algorithm, the
   -- signature range, the subjectAltName range (`- 0` when absent), the
   -- webpki_cert.seen byte, cA and the pathLenConstraint (`-` when absent), so
   -- the C side's pointers are compared.
   | ["webpki_cert", arm, cert] => do
-    let (isCa, client) ← (match arm with
-      | "0" => some (false, false) | "1" => some (true, false) | "2" => some (false, true)
-      | "3" => some (true, true) | _ => none)
+    let (isCa, client, rfc5280) ← (match arm with
+      | "0" => some (false, false, false) | "1" => some (true, false, false)
+      | "2" => some (false, true, false) | "3" => some (true, true, false)
+      | "4" => some (false, false, true) | "5" => some (true, false, true) | _ => none)
     let b ← hexArg? cert
-    return match Spec.WebpkiCert.parseCertificate? isCa client b with
+    return match Spec.WebpkiCert.parseCertificate? isCa client rfc5280 b with
       | none => "ERR webpki_cert reject"
       | some c =>
         let e := c.extensions
@@ -1445,13 +1454,16 @@ def dispatch : List String → Option String
           s!"{c.sigAlg.name} {c.signature.off} {c.signature.len} {san} {e.seen} " ++
           s!"{if e.isCa then 1 else 0} {emitNat? e.pathLen}"
   -- An anchor's own certificate (docs/decisions.md 263) under the issuer arm
-  -- of a server's chain (0) or a client's (1): the subject range, the dates,
+  -- of a server's chain (0), a client's (1), or a server's under RFC 5280's
+  -- rules (2, docs/decisions.md 296): the subject range, the dates,
   -- the SubjectPublicKeyInfo range, the subjectAltName range (`- 0` when
   -- absent), the webpki_cert.seen byte, cA and the pathLenConstraint.
   | ["webpki_anchor_cert", client, cert] => do
-    let c ← (match client with | "0" => some false | "1" => some true | _ => none)
+    let (c, rfc5280) ← (match client with
+      | "0" => some (false, false) | "1" => some (true, false) | "2" => some (false, true)
+      | _ => none)
     let b ← hexArg? cert
-    return match Spec.WebpkiCert.parseAnchorCertificate? c b with
+    return match Spec.WebpkiCert.parseAnchorCertificate? c rfc5280 b with
       | none => "ERR webpki_anchor_cert reject"
       | some a =>
         let e := a.extensions

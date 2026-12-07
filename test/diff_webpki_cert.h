@@ -2,14 +2,15 @@
 // section (webpki_cert.c and webpki_ext.c against
 // spec/lean/Spec/WebpkiCert.lean).
 //
-// Three sources of certificates, each compared under the four arms, a
+// Three sources of certificates, each compared under the six arms, a
 // server's leaf, an issuer in a server's chain, the leaf a client
-// presents and an issuer in a client's chain (webpki.h's WEBPKI_ARM_
-// values), or under the arms its position names: both issuer arms for an
-// entry after the first, and both leaf arms for the first:
+// presents, an issuer in a client's chain, and a server's leaf and an
+// issuer under RFC 5280's rules (webpki.h's WEBPKI_ARM_ values), or under
+// the arms its position names: the three issuer arms for an entry after
+// the first, and the three leaf arms for the first:
 //
 //   - every certificate of every corpus and capture row
-//     (test/webpki_corpus.h), under the four arms whole, and cut short
+//     (test/webpki_corpus.h), under the six arms whole, and cut short
 //     and with one byte after it under the arms of its position
 //   - single-byte changes of those certificates: every byte once, by a
 //     random nonzero delta, for the r2 leaf and its intermediate, the
@@ -35,7 +36,7 @@
 //
 // Included by test/diff_test.c after diff_driver.h (single translation
 // unit). spec/lean/Main.lean serves the op:
-//   webpki_cert <0|1|2> <cert> -> "ok <tbs off len> <issuer off len> <subject off len>
+//   webpki_cert <0..5> <cert> -> "ok <tbs off len> <issuer off len> <subject off len>
 //                                <not_before> <not_after> <spki off len>
 //                                <rsa|p256|p384> <key> <sigalg> <sig off len>
 //                                <san off len | - 0> <seen> <is_ca> <path_len | ->"
@@ -156,27 +157,28 @@ static void diff_cert_entries(const uint8_t *message, size_t message_len,
     }
 }
 
-// One certificate under the arms its position names: both issuer arms
-// for an entry after the first, and both leaf arms for the first.
+// One certificate under the arms its position names: the three issuer
+// arms for an entry after the first, and the three leaf arms for the first.
 static void diff_cert_compare_at(const uint8_t *cert, size_t n, size_t index) {
     if (index > 0) {
         diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
         diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_ISSUER);
+        diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER_RFC5280);
         return;
     }
     diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
     diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
+    diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF_RFC5280);
 }
 
-// One corpus certificate: the four arms whole, then the arms its
+// One corpus certificate: the six arms whole, then the arms its
 // position names cut short, one byte longer, and with single bytes
 // changed.
 static void diff_cert_corpus_entry(const uint8_t *cert, size_t n, size_t index) {
     static uint8_t changed[DIFF_CERT_MAX];
-    diff_cert_compare(cert, n, WEBPKI_ARM_SERVER_LEAF);
-    diff_cert_compare(cert, n, WEBPKI_ARM_ISSUER);
-    diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_LEAF);
-    diff_cert_compare(cert, n, WEBPKI_ARM_CLIENT_ISSUER);
+    for (int arm = WEBPKI_ARM_SERVER_LEAF; arm <= WEBPKI_ARM_ISSUER_RFC5280; arm++) {
+        diff_cert_compare(cert, n, arm);
+    }
     diff_cert_compare_at(cert, rng_below(n), index);
     memcpy(changed, cert, n);
     changed[n] = (uint8_t)rng_next();
@@ -336,16 +338,23 @@ static size_t diff_cert_frame(uint8_t *out, const uint8_t *list, size_t list_len
 // The pool indices of each arm's required set: keyUsage digitalSignature,
 // extendedKeyUsage serverAuth and subjectAltName; keyUsage keyCertSign
 // and basicConstraints with cA, which an issuer marks critical; keyUsage
-// digitalSignature and extendedKeyUsage clientAuth. Then the
+// digitalSignature and extendedKeyUsage clientAuth. The RFC5280 leaf arm
+// takes the first set and its issuer arm basicConstraints alone, critical
+// or not (docs/decisions.md 296). Then the
 // unknown extensions of new extnIDs, which a list seeded with a required
 // set mostly draws its others from, so that some of those lists are
 // accepted.
 static const size_t diff_cert_leaf_set[] = {0, 7, 26};
 static const size_t diff_cert_issuer_set[] = {1, 16};
 static const size_t diff_cert_client_set[] = {0, 8};
+static const size_t diff_cert_rfc5280_issuer_set[] = {16};
 
 // The required set of an arm, and its length.
 static const size_t *diff_cert_required_set(int arm, size_t *set_len) {
+    if (arm == WEBPKI_ARM_ISSUER_RFC5280) {
+        *set_len = 1;
+        return diff_cert_rfc5280_issuer_set;
+    }
     *set_len = 2;
     if (arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER) {
         return diff_cert_issuer_set;
@@ -426,7 +435,9 @@ static size_t diff_cert_plan(diff_cert_planned plan[DIFF_CERT_PLAN_MAX], int arm
         size_t set_len = 0;
         const size_t *set = diff_cert_required_set(arm, &set_len);
         for (size_t i = 0; i < set_len; i++) {
-            int critical = set[i] == DIFF_CERT_BASIC_CONSTRAINTS_CA ? 1 : (int)rng_below(2);
+            int forced =
+                set[i] == DIFF_CERT_BASIC_CONSTRAINTS_CA && arm != WEBPKI_ARM_ISSUER_RFC5280;
+            int critical = forced ? 1 : (int)rng_below(2);
             plan[count++] =
                 (diff_cert_planned){.index = diff_cert_variant(set[i]), .critical = critical};
         }
@@ -450,7 +461,7 @@ static void diff_cert_random_list(void) {
     static uint8_t list[DIFF_CERT_LIST_MAX];
     static uint8_t cert[DIFF_CERT_FRAME_MAX];
     diff_cert_planned plan[DIFF_CERT_PLAN_MAX];
-    int arm = (int)rng_below(4);
+    int arm = (int)rng_below(6);
     size_t count = diff_cert_plan(plan, arm, rng_below(2) == 0);
     size_t at = 0;
     for (size_t i = 0; i < count; i++) {

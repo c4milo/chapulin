@@ -1,7 +1,8 @@
 // The parse of an anchor's own certificate (docs/decisions.md 263,
 // webpki_parse_anchor_certificate in webpki_cert.c) against
 // spec/lean/Spec/WebpkiCert.lean's parseAnchorCertificate?, under the
-// issuer arm of a server's chain and of a client's.
+// issuer arm of a server's chain and of a client's, and under the RFC5280
+// issuer arm (docs/decisions.md 296).
 //
 // The certificates: every issuer entry of every corpus and capture row
 // and every anchor certificate a row carries, each whole, with its
@@ -15,7 +16,7 @@
 //
 // Included by test/diff_test.c after diff_webpki_cert.h (single
 // translation unit). spec/lean/Main.lean serves the op:
-//   webpki_anchor_cert <0|1> <cert> -> "ok <subject off len> <not_before> <not_after>
+//   webpki_anchor_cert <0|1|2> <cert> -> "ok <subject off len> <not_before> <not_after>
 //                                      <spki off len> <san off len | - 0> <seen> <is_ca>
 //                                      <path_len | ->" / "ERR webpki_anchor_cert reject"
 #ifndef CH_DIFF_WEBPKI_CERT_ANCHOR_H
@@ -37,12 +38,14 @@
 static long diff_anchor_rows;
 static long diff_anchor_accepted;
 
+// The issuer arm of each value of the op's first field.
+static const int diff_anchor_arms[] = {WEBPKI_ARM_ISSUER, WEBPKI_ARM_CLIENT_ISSUER,
+                                       WEBPKI_ARM_ISSUER_RFC5280};
+
 // The C side of webpki_anchor_cert: the reply the spec gives.
-static void diff_anchor_c_reply(const uint8_t *cert, size_t n, int client, char *reply,
-                                size_t cap) {
+static void diff_anchor_c_reply(const uint8_t *cert, size_t n, int arm, char *reply, size_t cap) {
     webpki_cert c;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    int arm = client ? WEBPKI_ARM_CLIENT_ISSUER : WEBPKI_ARM_ISSUER;
     if (webpki_parse_anchor_certificate(cert, n, arm, &c, &alert) != CH_OK) {
         (void)snprintf(reply, cap, "ERR webpki_anchor_cert reject");
         return;
@@ -68,17 +71,17 @@ static void diff_anchor_c_reply(const uint8_t *cert, size_t n, int client, char 
                    (unsigned)c.is_ca, path_len);
 }
 
-// One certificate under both issuer arms.
+// One certificate under the three issuer arms.
 static void diff_anchor_compare(const uint8_t *cert, size_t n) {
     static char cmd[DIFF_ANCHOR_LINE_MAX];
     static char want[DIFF_ANCHOR_REPLY_MAX];
     if (n > DIFF_ANCHOR_MAX) {
         die("webpki_anchor_cert: a driver certificate over DIFF_ANCHOR_MAX");
     }
-    for (int client = 0; client <= 1; client++) {
-        int at = snprintf(cmd, sizeof cmd, "webpki_anchor_cert %d ", client);
+    for (int choice = 0; choice < 3; choice++) {
+        int at = snprintf(cmd, sizeof cmd, "webpki_anchor_cert %d ", choice);
         (void)hex_encode(cmd + at, cert, n);
-        diff_anchor_c_reply(cert, n, client, want, sizeof want);
+        diff_anchor_c_reply(cert, n, diff_anchor_arms[choice], want, sizeof want);
         diff_anchor_rows++;
         diff_anchor_accepted += want[0] == 'o';
         expect(cmd, want);

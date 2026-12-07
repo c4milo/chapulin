@@ -2016,7 +2016,7 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # the parse began to record the answer and the tail to assert that no
 # entry answered a refusal: 1402 properties, 125 s, 2.5 GB, beside two
 # other proofs.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,any_anchor_rfc5280.0:3" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,webpki_anchors_rfc5280.0:3" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line

@@ -67,6 +67,9 @@ structure Anchor where
   /-- The root's certificate, read as an issuer when the anchor ends a
   path. -/
   certificate : Option ByteArray := none
+  /-- `CH_ANCHOR_RFC5280`: the anchor ends a path whose certificates hold
+  RFC 5280's rules and fail the web profile (docs/decisions.md 296). -/
+  rfc5280 : Bool := false
 
 /-- What the caller configures: the anchors, the reference hostname, and
 the clock as the packed date `Spec.WebpkiTime` produces. -/
@@ -204,20 +207,26 @@ def AnchorRefusal.step : AnchorRefusal → Step
 
 /-- Step 6a for an anchor that carries its certificate
 (docs/decisions.md 263): the certificate parses under the issuer arm of
-the purpose `client` names, with its serial, its signature on itself and
+the purpose `client` names, under the RFC5280 issuer arm when the walk
+runs the RFC5280 arms and the anchor holds the flag, with its serial, its
+signature on itself and
 the encoding of its dates not judged (`parseAnchorCertificate?`), names
 the anchor's subject and key byte for
 byte, is valid at the clock, and has a pathLenConstraint that admits the
 `below` CA certificates under it, and holds its values to
 `cfg.valuesOk`. `none` admits the path, as an anchor without its
 certificate does. A certificate of another subject or key is
-not this anchor's, and reads as `unknownCa`. -/
-def anchorRefusal? (cfg : Config) (client : Bool) (a : Anchor) (below : Nat) :
+not this anchor's, and reads as `unknownCa`. Before all of that, an anchor
+without `rfc5280` refuses a path one of whose certificates fails the web
+profile, `pathWeb` false (docs/decisions.md 296). -/
+def anchorRefusal? (cfg : Config) (client rfc5280 pathWeb : Bool) (a : Anchor) (below : Nat) :
     Option AnchorRefusal :=
+  if !pathWeb && !a.rfc5280 then some .rejected
+  else
   match a.certificate with
   | none => none
   | some root =>
-    match parseAnchorCertificate? client root with
+    match parseAnchorCertificate? client (rfc5280 && a.rfc5280) root with
     | none => some .rejected
     | some rc =>
       if slice root rc.subject.off rc.subject.len != a.name ||
@@ -235,28 +244,32 @@ re-keyed or renewed under one Name works. The first anchor that verifies
 `cert` and admits the path ends the walk: `.inl` with its index. When
 none does, `.inr` holds `refused`, the first refusal of an anchor that
 verified, or `none` when no anchor verified. -/
-def anchorSearch (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
-    (below : Nat) : List Anchor → Nat → Option AnchorRefusal → Nat ⊕ Option AnchorRefusal
+def anchorSearch (cfg : Config) (client rfc5280 pathWeb : Bool) (cert : ByteArray)
+    (c : Certificate) (below : Nat) :
+    List Anchor → Nat → Option AnchorRefusal → Nat ⊕ Option AnchorRefusal
   | [], _, refused => .inr refused
   | a :: more, i, refused =>
     if anchorVerifies cert c a then
-      match anchorRefusal? cfg client a below with
+      match anchorRefusal? cfg client rfc5280 pathWeb a below with
       | none => .inl i
       | some refusal =>
-        anchorSearch cfg client cert c below more (i + 1)
+        anchorSearch cfg client rfc5280 pathWeb cert c below more (i + 1)
           (if refused.isSome then refused else some refusal)
-    else anchorSearch cfg client cert c below more (i + 1) refused
+    else anchorSearch cfg client rfc5280 pathWeb cert c below more (i + 1) refused
 
 /-- Steps 6a to 6g from the certificate in hand, which `read`
 certificates into the chain with `below` of the issuers among them not
 self-issued. `client` is `true` in the chain a client presents, whose
 issuers and anchor certificates are read under that chain's purpose
-(docs/decisions.md 263). The anchors come first at every depth, so a
+(docs/decisions.md 263). `rfc5280` is `true` when the walk reads the
+issuers under the RFC5280 issuer arm, and `pathWeb` is `true` while every
+certificate read holds the web profile (docs/decisions.md 296). The
+anchors come first at every depth, so a
 chain that reaches one leaves the entries after it unread, and an anchor
 that verified and refused the path ends the walk with its refusal. -/
-def walkFrom (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
-    (rest : List ByteArray) (read below : Nat) : Step :=
-  match anchorSearch cfg client cert c below cfg.anchors 0 none with
+def walkFrom (cfg : Config) (client rfc5280 : Bool) (cert : ByteArray) (c : Certificate)
+    (rest : List ByteArray) (read below : Nat) (pathWeb : Bool) : Step :=
+  match anchorSearch cfg client rfc5280 pathWeb cert c below cfg.anchors 0 none with
   | .inl anchor => .reached read anchor
   | .inr (some refusal) => refusal.step
   | .inr none =>
@@ -265,23 +278,30 @@ def walkFrom (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
       match rest with
       | [] => .unknownCa
       | next :: more =>
-        match parseCertificate? true client next with
+        match parseCertificate? true client rfc5280 next with
         | none => .rejected
         | some issuer =>
           if !validityCovers issuer cfg.now then .expired
           else if subjectName next issuer != issuerName cert c then .rejected
           else if !pathLenAdmits issuer below then .rejected
           else if !verifyUnder cert c issuer.keyAlg issuer.key then .unauthenticated
-          else walkFrom cfg client next issuer more (read + 1)
+          else walkFrom cfg client rfc5280 next issuer more (read + 1)
             (if selfIssued next issuer then below else below + 1)
+            (pathWeb && issuer.extensions.webProfile true rfc5280)
 
 /-- Step 5: a dNSName of the leaf's subjectAltName matches the reference
-hostname. A leaf with no subjectAltName matches nothing, and the leaf arm
-of `parseCertificate?` already refuses one. -/
+hostname. A leaf with no subjectAltName, which the RFC5280 leaf arm alone
+admits, matches by the one commonName of its subject (docs/decisions.md
+296). -/
 def hostMatches (leafBytes : ByteArray) (leaf : Certificate) (host : List UInt8) : Bool :=
   match leaf.extensions.subjectAltName with
-  | none => false
+  | none => Spec.WebpkiName.matchCommonName (subjectName leafBytes leaf) host
   | some r => Spec.WebpkiName.matchSan (slice leafBytes r.off r.len) host
+
+/-- Whether one of the anchors holds `rfc5280`. The walk then reads the
+leaf and every issuer under the RFC5280 arms, and with none it reads them
+under the web profile's (docs/decisions.md 296). -/
+def anyRfc5280 (anchors : List Anchor) : Bool := anchors.any (·.rfc5280)
 
 /-- The whole walk over one CertificateEntry list. A path that reaches an
 anchor is accepted when each of its `path` certificates holds its values
@@ -291,13 +311,14 @@ def verifyChain (cfg : Config) (list : ByteArray) : Verdict :=
   | none => .rejected
   | some [] => .rejected
   | some (leafBytes :: rest) =>
-    match parseCertificate? false false leafBytes with
+    match parseCertificate? false false (anyRfc5280 cfg.anchors) leafBytes with
     | none => .rejected
     | some leaf =>
       if !validityCovers leaf cfg.now then .expired
       else if !hostMatches leafBytes leaf cfg.hostname then .unauthenticated
       else
-        match walkFrom cfg false leafBytes leaf rest 1 0 with
+        match walkFrom cfg false (anyRfc5280 cfg.anchors) leafBytes leaf rest 1 0
+            (leaf.extensions.webProfile false (anyRfc5280 cfg.anchors)) with
         | .reached path anchor =>
           if ((leafBytes :: rest).take path).all cfg.valuesOk then
             .ok leaf.keyAlg leaf.key path anchor
@@ -309,20 +330,21 @@ def verifyChain (cfg : Config) (list : ByteArray) : Verdict :=
 
 /-- The walk a server runs over the CertificateEntry list a client sent
 (`webpki_verify_client_chain`, docs/decisions.md 257). It is
-`verifyChain`'s walk with two differences: the leaf and its issuers are
-read under the arms of a client's chain, and no hostname is matched, so
-`cfg.hostname` is read nowhere. -/
+`verifyChain`'s walk with three differences: the leaf and its issuers are
+read under the arms of a client's chain, no hostname is matched, so
+`cfg.hostname` is read nowhere, and no anchor's `rfc5280` changes an arm
+(docs/decisions.md 296). -/
 def verifyClientChain (cfg : Config) (list : ByteArray) : Verdict :=
   match readEntries? list with
   | none => .rejected
   | some [] => .rejected
   | some (leafBytes :: rest) =>
-    match parseCertificate? false true leafBytes with
+    match parseCertificate? false true false leafBytes with
     | none => .rejected
     | some leaf =>
       if !validityCovers leaf cfg.now then .expired
       else
-        match walkFrom cfg true leafBytes leaf rest 1 0 with
+        match walkFrom cfg true false leafBytes leaf rest 1 0 true with
         | .reached path anchor =>
           if ((leafBytes :: rest).take path).all cfg.valuesOk then
             .ok leaf.keyAlg leaf.key path anchor
@@ -385,7 +407,7 @@ def corpusHost : List UInt8 := "s3.example.test".toUTF8.toList
 
 /-- The corpus `r2` configuration at a clock inside both validities. -/
 def r2Config : Config :=
-  { anchors := [⟨rootP384Name, rootP384Spki, none⟩], hostname := corpusHost,
+  { anchors := [⟨rootP384Name, rootP384Spki, none, false⟩], hostname := corpusHost,
     now := 20260701000000 }
 
 set_option compiler.extract_closed false in
@@ -405,7 +427,7 @@ clock, with no anchor, for an issuer as its leaf, for an empty list and
 for an issuer whose values fail. -/
 def selftest (_ : Unit) : Bool :=
   let ok := verifyChain r2Config r2List
-  let leafKey := match parseCertificate? false false r2Leaf with
+  let leafKey := match parseCertificate? false false false r2Leaf with
     | some c => c.key
     | none => ByteArray.empty
   let clock := fun (n : Nat) => verifyChain { r2Config with now := n } r2List
@@ -414,8 +436,8 @@ def selftest (_ : Unit) : Bool :=
   let anchors := fun (a : List Anchor) => verifyChain { r2Config with anchors := a } r2List
   let five := r2List ++ entry r2Leaf ++ entry r2Leaf ++ entry r2Leaf
   let rekeyed :=
-    anchors [⟨rootP384Name, impostorP384Spki, none⟩, ⟨rootP384Name, rootP384Spki, none⟩]
-  let carried := fun (cert : ByteArray) => (⟨rootP384Name, rootP384Spki, some cert⟩ : Anchor)
+    anchors [⟨rootP384Name, impostorP384Spki, none, false⟩, ⟨rootP384Name, rootP384Spki, none, false⟩]
+  let carried := fun (cert : ByteArray) => (⟨rootP384Name, rootP384Spki, some cert, false⟩ : Anchor)
   let failing := fun (cert : ByteArray) => { r2Config with valuesOk := fun b => b != cert }
   (match ok with
    | .ok alg key path anchor => alg == .p256 && key == leafKey && key.size == 64 && path == 2 &&
@@ -430,7 +452,7 @@ def selftest (_ : Unit) : Bool :=
     (clock 20260101000000).name == "ok" &&
     (clock 20251231235959).name == "expired" &&
     (host "other.example.test").name == "unauthenticated" &&
-    (anchors [⟨rootP384Name, impostorP384Spki, none⟩]).name == "unknown_ca" &&
+    (anchors [⟨rootP384Name, impostorP384Spki, none, false⟩]).name == "unknown_ca" &&
     (anchors [carried rootP384Certificate]).name == "ok" &&
     (anchors [carried r2Issuer]).name == "unknown_ca" &&
     (match anchors [carried r2Issuer, carried rootP384Certificate] with
@@ -459,7 +481,32 @@ def selftest (_ : Unit) : Bool :=
     (verifyClientChain { r2Config with anchors := [] } r2List).name == "unknown_ca" &&
     (verifyClientChain r2Config (entry r2Issuer)).name == "rejected" &&
     (verifyClientChain r2Config ByteArray.empty).name == "rejected" &&
-    (verifyClientChain (failing r2Issuer) r2List).name == "rejected"
+    (verifyClientChain (failing r2Issuer) r2List).name == "rejected" &&
+    -- An anchor with rfc5280 (docs/decisions.md 296): the r2 chain holds
+    -- the web profile, so a flag on its anchor or on another one leaves
+    -- it accepted. A leaf with no subjectAltName parses under the RFC5280
+    -- leaf arm alone. It then matches by its commonName, s3.example.test,
+    -- and fails on its issuer's signature, which covered the leaf before
+    -- the change. Under another host it fails at the commonName, and
+    -- under no flag at the parse. A client's chain reads no flag.
+    let flagged : Anchor := ⟨rootP384Name, rootP384Spki, none, true⟩
+    let noSan := r2LeafWith
+      ((r2LeafExtensions.eraseIdx 3).foldl (· ++ ·) ByteArray.empty)
+    let noSanList := entry noSan ++ entry r2Issuer
+    (anchors [flagged]).name == "ok" &&
+    (match anchors [⟨rootP384Name, impostorP384Spki, none, true⟩,
+        ⟨rootP384Name, rootP384Spki, none, false⟩] with
+     | .ok _ _ path anchor => path == 2 && anchor == 1
+     | _ => false) &&
+    (verifyChain { r2Config with anchors := [flagged] } noSanList).name == "unauthenticated" &&
+    (verifyChain { r2Config with anchors := [flagged], hostname := "other.example.test".toUTF8.toList }
+      noSanList).name == "unauthenticated" &&
+    (verifyChain r2Config noSanList).name == "rejected" &&
+    (match parseCertificate? false false true noSan with
+     | some c => hostMatches noSan c corpusHost &&
+         !hostMatches noSan c "other.example.test".toUTF8.toList
+     | none => false) &&
+    (verifyClientChain { r2Config with anchors := [flagged] } r2List).name == "ok"
 
 /-- A verified signature path from the certificate in hand to an anchor,
 of `path` certificates counted from the one `read` numbers, ending at the
@@ -469,37 +516,40 @@ issuer this mode admits under the purpose `client` names, valid at the
 clock, named by this certificate, whose pathLenConstraint admits the
 `below` CA certificates under it, whose key verifies this certificate, and
 which itself heads such a path, counted below it unless it is
-self-issued. -/
-inductive HasPath (cfg : Config) (client : Bool) :
-    ByteArray → Certificate → List ByteArray → Nat → Nat → Nat → Nat → Prop where
+self-issued. `pathWeb` holds while every certificate read holds the web
+profile (docs/decisions.md 296). -/
+inductive HasPath (cfg : Config) (client rfc5280 : Bool) :
+    ByteArray → Certificate → List ByteArray → Nat → Nat → Bool → Nat → Nat → Prop where
   /-- Step 6a: an anchor ends the path. -/
   | anchor {cert : ByteArray} {c : Certificate} {rest : List ByteArray} {read below anchor : Nat}
-      (h : anchorSearch cfg client cert c below cfg.anchors 0 none = .inl anchor) :
-      HasPath cfg client cert c rest read below read anchor
+      {pathWeb : Bool}
+      (h : anchorSearch cfg client rfc5280 pathWeb cert c below cfg.anchors 0 none = .inl anchor) :
+      HasPath cfg client rfc5280 cert c rest read below pathWeb read anchor
   /-- Steps 6c to 6g: the next entry is the issuer, and the path goes on. -/
-  | issuer {cert : ByteArray} {c : Certificate} {read below path anchor : Nat} (next : ByteArray)
-      (more : List ByteArray) (ic : Certificate)
-      (h_parse : parseCertificate? true client next = some ic)
+  | issuer {cert : ByteArray} {c : Certificate} {read below path anchor : Nat} {pathWeb : Bool}
+      (next : ByteArray) (more : List ByteArray) (ic : Certificate)
+      (h_parse : parseCertificate? true client rfc5280 next = some ic)
       (h_valid : validityCovers ic cfg.now = true)
       (h_name : (subjectName next ic == issuerName cert c) = true)
       (h_path : pathLenAdmits ic below = true)
       (h_sig : verifyUnder cert c ic.keyAlg ic.key = true)
-      (h_more : HasPath cfg client next ic more (read + 1)
-        (if selfIssued next ic then below else below + 1) path anchor) :
-      HasPath cfg client cert c (next :: more) read below path anchor
+      (h_more : HasPath cfg client rfc5280 next ic more (read + 1)
+        (if selfIssued next ic then below else below + 1)
+        (pathWeb && ic.extensions.webProfile true rfc5280) path anchor) :
+      HasPath cfg client rfc5280 cert c (next :: more) read below pathWeb path anchor
 
 /-- The index an anchor search from index `i` returns names an anchor
 that verifies `cert` and whose certificate, when it carries one, admits
 the path; and each anchor before it verifies nothing or refuses the
 path. -/
-theorem anchorSearch_ends (cfg : Config) (client : Bool) (cert : ByteArray) (c : Certificate)
-    (below : Nat) :
+theorem anchorSearch_ends (cfg : Config) (client rfc5280 pathWeb : Bool) (cert : ByteArray)
+    (c : Certificate) (below : Nat) :
     ∀ (l : List Anchor) (i : Nat) (refused : Option AnchorRefusal) (anchor : Nat),
-      anchorSearch cfg client cert c below l i refused = .inl anchor →
+      anchorSearch cfg client rfc5280 pathWeb cert c below l i refused = .inl anchor →
         ∃ k, anchor = i + k ∧ ∃ h_lt : k < l.length, anchorVerifies cert c l[k] = true ∧
-          anchorRefusal? cfg client l[k] below = none ∧
+          anchorRefusal? cfg client rfc5280 pathWeb l[k] below = none ∧
           ∀ j (h_before : j < k), anchorVerifies cert c l[j] = false ∨
-            (anchorRefusal? cfg client l[j] below).isSome = true := by
+            (anchorRefusal? cfg client rfc5280 pathWeb l[j] below).isSome = true := by
   intro l
   induction l with
   | nil =>
@@ -532,15 +582,23 @@ theorem anchorSearch_ends (cfg : Config) (client : Bool) (cert : ByteArray) (c :
       | zero => exact Or.inl (by simpa using h_not)
       | succ j => simpa using h_first j (by omega)
 
+/-- An anchor without `rfc5280` admits no path one of whose certificates
+fails the web profile (docs/decisions.md 296). -/
+theorem anchorRefusal?_web (cfg : Config) (client rfc5280 pathWeb : Bool) (a : Anchor)
+    (below : Nat) (h : anchorRefusal? cfg client rfc5280 pathWeb a below = none)
+    (h_flag : a.rfc5280 = false) : pathWeb = true := by
+  unfold anchorRefusal? at h
+  cases pathWeb <;> simp_all
+
 /-- A walk that reaches an anchor has a verified signature path to it, of
 the length and at the anchor the walk reports. -/
-theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) :
-    ∀ (cert : ByteArray) (c : Certificate) (read below path anchor : Nat),
-      walkFrom cfg client cert c rest read below = .reached path anchor →
-        HasPath cfg client cert c rest read below path anchor := by
+theorem walkFrom_reached (cfg : Config) (client rfc5280 : Bool) (rest : List ByteArray) :
+    ∀ (cert : ByteArray) (c : Certificate) (read below : Nat) (pathWeb : Bool) (path anchor : Nat),
+      walkFrom cfg client rfc5280 cert c rest read below pathWeb = .reached path anchor →
+        HasPath cfg client rfc5280 cert c rest read below pathWeb path anchor := by
   induction rest with
   | nil =>
-    intro cert c read below path anchor h
+    intro cert c read below pathWeb path anchor h
     rw [walkFrom] at h
     split at h
     · rename_i found h_anchor
@@ -551,7 +609,7 @@ theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) 
       cases refusal <;> simp [AnchorRefusal.step] at h
     · split at h <;> simp at h
   | cons next more ih =>
-    intro cert c read below path anchor h
+    intro cert c read below pathWeb path anchor h
     rw [walkFrom] at h
     split at h
     · rename_i found h_anchor
@@ -577,15 +635,17 @@ theorem walkFrom_reached (cfg : Config) (client : Bool) (rest : List ByteArray) 
     split at h
     · simp at h
     rename_i h_sig
-    refine .issuer next more ic h_parse ?_ ?_ ?_ ?_ (ih next ic (read + 1) _ path anchor h)
+    refine .issuer next more ic h_parse ?_ ?_ ?_ ?_ (ih next ic (read + 1) _ _ path anchor h)
     · simpa using h_valid
     · simpa [bne] using h_name
     · simpa using h_path
     · simpa using h_sig
 
 /-- Soundness: an accepted chain is the leaf of a CertificateEntry list
-the framing admits, parsed under the leaf arm, valid at the clock,
-matched by its own subjectAltName against `cfg.hostname`, and the head of
+the framing admits, parsed under the leaf arm that the anchors' flags
+choose, valid at the clock,
+matched by its own subjectAltName, or by its commonName when it has
+none, against `cfg.hostname`, and the head of
 a verified signature path of `path` certificates to the anchor at index
 `anchor`, each of which holds its values to `cfg.valuesOk`; and the key the
 verdict carries is that leaf's own. -/
@@ -593,11 +653,12 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
     (path anchor : Nat) (h : verifyChain cfg list = .ok alg key path anchor) :
     ∃ leafBytes rest leaf,
       readEntries? list = some (leafBytes :: rest) ∧
-        parseCertificate? false false leafBytes = some leaf ∧
+        parseCertificate? false false (anyRfc5280 cfg.anchors) leafBytes = some leaf ∧
         leaf.keyAlg = alg ∧ leaf.key = key ∧
         validityCovers leaf cfg.now = true ∧
         hostMatches leafBytes leaf cfg.hostname = true ∧
-        HasPath cfg false leafBytes leaf rest 1 0 path anchor ∧
+        HasPath cfg false (anyRfc5280 cfg.anchors) leafBytes leaf rest 1 0
+          (leaf.extensions.webProfile false (anyRfc5280 cfg.anchors)) path anchor ∧
         ((leafBytes :: rest).take path).all cfg.valuesOk = true := by
   unfold verifyChain at h
   split at h
@@ -620,7 +681,8 @@ theorem verifyChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (key : B
       simp only [Verdict.ok.injEq] at h
       obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
       exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
-        by simpa using h_matched, walkFrom_reached cfg false rest leafBytes leaf 1 0 _ _ h_walk,
+        by simpa using h_matched,
+        walkFrom_reached cfg false _ rest leafBytes leaf 1 0 _ _ _ h_walk,
         h_values⟩
     · simp at h
   all_goals simp at h
@@ -635,10 +697,10 @@ theorem verifyClientChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (k
     (path anchor : Nat) (h : verifyClientChain cfg list = .ok alg key path anchor) :
     ∃ leafBytes rest leaf,
       readEntries? list = some (leafBytes :: rest) ∧
-        parseCertificate? false true leafBytes = some leaf ∧
+        parseCertificate? false true false leafBytes = some leaf ∧
         leaf.keyAlg = alg ∧ leaf.key = key ∧
         validityCovers leaf cfg.now = true ∧
-        HasPath cfg true leafBytes leaf rest 1 0 path anchor ∧
+        HasPath cfg true false leafBytes leaf rest 1 0 true path anchor ∧
         ((leafBytes :: rest).take path).all cfg.valuesOk = true := by
   unfold verifyClientChain at h
   split at h
@@ -658,7 +720,7 @@ theorem verifyClientChain_ok (cfg : Config) (list : ByteArray) (alg : KeyAlg) (k
       simp only [Verdict.ok.injEq] at h
       obtain ⟨h_alg, h_key, rfl, rfl⟩ := h
       exact ⟨leafBytes, rest, leaf, h_entries, h_leaf, h_alg, h_key, by simpa using h_valid,
-        walkFrom_reached cfg true rest leafBytes leaf 1 0 _ _ h_walk, h_values⟩
+        walkFrom_reached cfg true false rest leafBytes leaf 1 0 true _ _ h_walk, h_values⟩
     · simp at h
   all_goals simp at h
 

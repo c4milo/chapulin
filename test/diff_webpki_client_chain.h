@@ -74,9 +74,9 @@ static void diff_client_chain_c_reply(const diff_chain_case *c, char *reply, siz
         anchors[i].spki_len = c->anchors[i].spki_len;
         anchors[i].certificate = c->anchors[i].certificate;
         anchors[i].certificate_len = c->anchors[i].certificate_len;
-        // Spec.Webpki reads no anchor flag, so the C side holds the web
-        // profile too (docs/decisions.md 296).
-        anchors[i].flags = 0;
+        // Both sides read a client's chain under its own arms whatever the
+        // flag says (docs/decisions.md 296), and the rows compare that.
+        anchors[i].flags = c->anchors[i].flags;
     }
     const webpki_client_trust trust = {anchors, c->anchor_count, 0};
     memset(&leaf, 0, sizeof leaf);

@@ -120,19 +120,27 @@ static int message_entry(const uint8_t *message, size_t message_len, size_t inde
 }
 
 // The pin on entry index's SubjectPublicKeyInfo, the certificate parsed
-// under the arm the walk reads it under.
-static int entry_pin(const uint8_t *message, size_t message_len, size_t index,
-                     uint8_t pin[SHA256_LEN]) {
+// under arm, a WEBPKI_ARM_ value.
+static int entry_pin_arm(const uint8_t *message, size_t message_len, size_t index, int arm,
+                         uint8_t pin[SHA256_LEN]) {
     const uint8_t *cert = NULL;
     size_t cert_len = 0;
     webpki_cert parsed;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     if (!message_entry(message, message_len, index, &cert, &cert_len) ||
-        webpki_parse_certificate(cert, cert_len, index != 0, &parsed, &alert) != CH_OK) {
+        webpki_parse_certificate(cert, cert_len, arm, &parsed, &alert) != CH_OK) {
         return 0;
     }
     sha256_of(parsed.spki_tlv, parsed.spki_tlv_len, pin);
     return 1;
+}
+
+// The pin on entry index, parsed under the web profile's arm the walk
+// reads it under when no anchor carries CH_ANCHOR_RFC5280.
+static int entry_pin(const uint8_t *message, size_t message_len, size_t index,
+                     uint8_t pin[SHA256_LEN]) {
+    int arm = index == 0 ? WEBPKI_ARM_SERVER_LEAF : WEBPKI_ARM_ISSUER;
+    return entry_pin_arm(message, message_len, index, arm, pin);
 }
 
 // The room each pinned session gives for the certificates it verifies
@@ -396,6 +404,41 @@ static void test_pin_anchor_index(void) {
                   ALERT_BAD_CERTIFICATE);
 }
 
+// A pin names a certificate on the path under the arms the walk read it
+// under (docs/decisions.md 296). Each case's certificate fails the web
+// profile, so only its RFC 5280 arm parses it: the rfc5280_common_name
+// leaf has no subjectAltName, and the rfc5280_issuer intermediate has no
+// keyUsage and a basicConstraints that is not critical. Both leaves carry
+// the r2 leaf's key, so a pin on the certificate passes the pins, and the
+// flight then fails at CertificateVerify, whose signature covers the r2
+// message. A pin on nothing is refused with bad_certificate.
+static void test_pin_rfc5280_path(void) {
+    static const struct {
+        const char *chain;
+        size_t index;
+        int arm;
+    } cases[] = {
+        {"rfc5280_common_name", 0, WEBPKI_ARM_SERVER_LEAF_RFC5280},
+        {"rfc5280_issuer",      1, WEBPKI_ARM_ISSUER_RFC5280     },
+    };
+    const webpki_auth_vector *v = auth_vector_named("p256_sha256");
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const webpki_corpus_chain *row = chain_named(cases[i].chain);
+        if (row == NULL) {
+            continue;
+        }
+        pin_set pins;
+        handshake_state h;
+        CHECK(!entry_pin(row->message, row->message_len, cases[i].index, pins[0]));
+        CHECK(entry_pin_arm(row->message, row->message_len, cases[i].index, cases[i].arm, pins[0]));
+        int rc = chain_flight(v, row, row->message, row->message_len, pins, 1, &h);
+        check_refusal(cases[i].chain, rc, h.alert, CH_EAUTH, ALERT_DECRYPT_ERROR);
+        pin_of_nothing(pins[0]);
+        rc = chain_flight(v, row, row->message, row->message_len, pins, 1, &h);
+        check_refusal(cases[i].chain, rc, h.alert, CH_EAUTH, ALERT_BAD_CERTIFICATE);
+    }
+}
+
 static void test_chain_pins(void) {
     for (size_t i = 0; i < sizeof webpki_auth_vectors / sizeof webpki_auth_vectors[0]; i++) {
         const webpki_auth_vector *v = &webpki_auth_vectors[i];
@@ -405,6 +448,7 @@ static void test_chain_pins(void) {
     }
     test_pin_beyond_path();
     test_pin_anchor_index();
+    test_pin_rfc5280_path();
 }
 
 #endif

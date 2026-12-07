@@ -12,6 +12,8 @@
 //     anchor's key swapped for one no corpus certificate is signed
 //     under, so an anchor that names an issuer without verifying it is
 //     compared
+//   - every anchor given CH_ANCHOR_RFC5280, every flag cleared, and each
+//     anchor's flag changed alone (docs/decisions.md 296)
 //   - the entry list cut after each entry, one entry dropped, the last
 //     entry repeated to one past the flight cap, and DIFF_CHAIN_BYTES
 //     single bytes of the list changed
@@ -37,6 +39,7 @@
 //   webpki_chain <packed clock> <hostname> <anchors> <pins> <list> <refused>
 // where <anchors> is "-" or anchors joined by commas, each "name.spki" in
 // hex or "name.spki.certificate" for one that carries its certificate,
+// after a "+" for one that holds CH_ANCHOR_RFC5280,
 // <pins> is "-" or hex pins joined by commas, and <refused> is "-" or the
 // certificates of the list and the anchors whose values webpki_values_ok
 // refuses, in hex joined by commas (docs/decisions.md 265).
@@ -139,9 +142,7 @@ static void diff_chain_c_reply(const diff_chain_case *c, char *reply, size_t cap
         anchors[i].spki_len = c->anchors[i].spki_len;
         anchors[i].certificate = c->anchors[i].certificate;
         anchors[i].certificate_len = c->anchors[i].certificate_len;
-        // Spec.Webpki reads no anchor flag, so the C side holds the web
-        // profile too (docs/decisions.md 296).
-        anchors[i].flags = 0;
+        anchors[i].flags = c->anchors[i].flags;
     }
     cfg.anchors = anchors;
     cfg.anchor_count = c->anchor_count;
@@ -174,8 +175,9 @@ static void diff_chain_c_reply(const diff_chain_case *c, char *reply, size_t cap
 }
 
 // The anchors as the op spells them: "-" for none, else "name.spki" in
-// hex, with ".certificate" after it for an anchor that carries one, joined
-// by commas. Returns the characters written.
+// hex, with ".certificate" after it for an anchor that carries one and "+"
+// before it for an anchor that holds CH_ANCHOR_RFC5280, joined by commas.
+// Returns the characters written.
 static size_t diff_chain_anchors_hex(char *out, const diff_chain_case *c) {
     if (c->anchor_count == 0) {
         out[0] = '-';
@@ -186,6 +188,9 @@ static size_t diff_chain_anchors_hex(char *out, const diff_chain_case *c) {
     for (size_t i = 0; i < c->anchor_count; i++) {
         if (i > 0) {
             out[at++] = ',';
+        }
+        if ((c->anchors[i].flags & CH_ANCHOR_RFC5280) != 0) {
+            out[at++] = '+';
         }
         at += hex_encode(out + at, c->anchors[i].name, c->anchors[i].name_len);
         out[at++] = '.';
@@ -380,18 +385,25 @@ static void diff_chain_bytes(const diff_chain_case *base) {
 
 // The pins one row is compared under, one per case: SHA-256 of each
 // entry's SubjectPublicKeyInfo, parsed under the arm its position names,
-// then of each anchor's, then a pin that names nothing. An entry that
-// does not parse under its arm gives no pin. Returns the count.
+// the RFC5280 arm when an anchor holds the flag, then of each anchor's,
+// then a pin that names nothing. An entry that does not parse under its
+// arm gives no pin. Returns the count.
 static size_t diff_chain_pin_choices(const diff_chain_case *base, uint8_t choices[][SHA256_LEN]) {
     size_t off[DIFF_CHAIN_ENTRIES];
     size_t len[DIFF_CHAIN_ENTRIES];
     size_t count = diff_chain_split(base->list, base->list_len, off, len);
+    int rfc5280 = 0;
+    for (size_t i = 0; i < base->anchor_count; i++) {
+        rfc5280 |= (base->anchors[i].flags & CH_ANCHOR_RFC5280) != 0;
+    }
+    int leaf_arm = rfc5280 ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF;
+    int issuer_arm = rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER;
     size_t n = 0;
     for (size_t i = 0; i < count; i++) {
         webpki_cert parsed;
         uint8_t alert = ALERT_BAD_CERTIFICATE;
-        if (webpki_parse_certificate(base->list + off[i], len[i], i != 0, &parsed, &alert) ==
-            CH_OK) {
+        int arm = i == 0 ? leaf_arm : issuer_arm;
+        if (webpki_parse_certificate(base->list + off[i], len[i], arm, &parsed, &alert) == CH_OK) {
             sha256_of(parsed.spki_tlv, parsed.spki_tlv_len, choices[n++]);
         }
     }
@@ -433,6 +445,7 @@ static void diff_chain_row(const webpki_corpus_chain *row, size_t row_index,
     diff_chain_anchor_keys(&base, other);
     diff_chain_many_anchors(&base, other);
     diff_chain_anchor_certificates(&base);
+    diff_chain_anchor_flags(&base);
     diff_chain_entry_sets(&base);
     diff_chain_bytes(&base);
 }
