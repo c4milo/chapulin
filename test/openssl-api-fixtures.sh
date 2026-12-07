@@ -17,8 +17,9 @@
 # with `pem` the two pem_ files alone, with `decode` the six decode_
 # files alone, with `issued` the twenty-three issued_ files alone, with
 # `info` the six info_ files alone, with `keys` the fifteen keys_
-# files alone, with `parts` parts_other_root.pem alone, and with
-# `signature` the three signature_ files alone.
+# files alone, with `parts` parts_other_root.pem alone, with
+# `signature` the three signature_ files alone, and with `private` the
+# three private_ files alone.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -289,6 +290,17 @@
 #                   clientAuth, which chapulin's server takes: a client
 #                   that holds it signs under ecdsa_secp384r1_sha384
 #   signature_p384_key.pem its key, which chapulin does not sign with
+#   private_root.pem a P-256 root of its own whose extensions are a
+#                   critical basicConstraints and the key identifiers,
+#                   with no keyUsage, as PostgreSQL's "Creating
+#                   Certificates" makes one
+#   private_chain.pem a P-256 leaf for layer.example.test under
+#                   private_root.pem, whose extensions are the key
+#                   identifiers alone: no subjectAltName, keyUsage or
+#                   extendedKeyUsage. Its commonName names the host. A
+#                   client of the layer takes it under RFC 5280's rules
+#                   (docs/decisions.md 296)
+#   private_key.pem its key
 #
 # Each certificate is valid from the day it is made for 36,500 days, so
 # no test meets an expired one, but renewed_expired.pem's. The keys are test keys: they sign for
@@ -956,6 +968,26 @@ make_signature() {
     rm -f signature_root.key signature_root.srl leaf.csr leaf.cnf
 }
 
+# A server certificate as PostgreSQL's guide makes it, which the web
+# profile refuses and RFC 5280's rules take (docs/decisions.md 296). The
+# extensions are named, so the files do not depend on the openssl.cnf of
+# the machine.
+make_private() {
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out private_root.key
+    printf '%s\n' "[req]" "distinguished_name=dn" "[dn]" > private.cnf
+    "$OPENSSL" req -x509 -new -config private.cnf -key private_root.key -sha256 -days "$DAYS" \
+        -subj "/O=chapulin test/CN=OpenSSL API private root" \
+        -addext "basicConstraints=critical,CA:TRUE" -addext "subjectKeyIdentifier=hash" \
+        -addext "authorityKeyIdentifier=keyid:always" -out private_root.pem
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out private_key.pem
+    "$OPENSSL" req -new -config private.cnf -key private_key.pem -subj "/CN=layer.example.test" \
+        -out leaf.csr
+    printf '%s\n' "subjectKeyIdentifier=hash" "authorityKeyIdentifier=keyid" > leaf.cnf
+    "$OPENSSL" x509 -req -in leaf.csr -CA private_root.pem -CAkey private_root.key \
+        -CAcreateserial -days "$DAYS" -sha256 -extfile leaf.cnf -out private_chain.pem
+    rm -f private_root.key private_root.srl private.cnf leaf.csr leaf.cnf
+}
+
 # An algorithm's parameters of a type that is no NULL, OBJECT IDENTIFIER
 # or SEQUENCE. sha256WithRSAEncryption with its NULL stands in the
 # TBSCertificate and after it, and rsaEncryption with its NULL in the key.
@@ -980,6 +1012,10 @@ if [ "${1:-}" = parts ]; then
 fi
 if [ "${1:-}" = signature ]; then
     make_signature
+    exit 0
+fi
+if [ "${1:-}" = private ]; then
+    make_private
     exit 0
 fi
 if [ "${1:-}" = info ]; then
@@ -1070,5 +1106,6 @@ make_info
 make_keys
 make_parts
 make_signature
+make_private
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

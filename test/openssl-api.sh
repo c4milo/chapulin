@@ -53,6 +53,10 @@
 #      holds a VisibleString, to a client and to a server of the layer.
 #      Each must end the connection with the alert of OpenSSL's same
 #      role: bad_certificate from a client, decode_error from a server.
+#  11. A private CA's chain. The openssl binary verifies private_chain.pem
+#      under private_root.pem for layer.example.test, by the leaf's
+#      commonName, and refuses it for another name, as the layer's client
+#      does under RFC 5280's rules (docs/decisions.md 296).
 #
 # It needs the network for the two tarballs on the first run, which it
 # keeps under bin/openssl-api/, and perl, an OpenSSL 3 binary and go. A
@@ -828,6 +832,19 @@ store_roots_against_openssl() {
     echo "ok   openssl verify agrees with the layer's table of $count roots"
 }
 
+# Step 11: OpenSSL's verdict on the chain of a private CA, which
+# test_private_ca_chain requires of the layer's client.
+private_chain_against_openssl() {
+    "$OPENSSL" verify -CAfile "$FIXTURES/private_root.pem" -purpose sslserver \
+        -verify_hostname layer.example.test "$FIXTURES/private_chain.pem" > "$DIR/private.out" 2>&1 ||
+        fail "openssl verify refuses private_chain.pem: $(cat "$DIR/private.out")"
+    if "$OPENSSL" verify -CAfile "$FIXTURES/private_root.pem" -purpose sslserver \
+        -verify_hostname other.example.test "$FIXTURES/private_chain.pem" > "$DIR/private.out" 2>&1; then
+        fail "openssl verify takes private_chain.pem for other.example.test"
+    fi
+    echo "ok   openssl verify takes private_chain.pem for its commonName, as the layer's client does"
+}
+
 (cd test/goecho && go build -o "$DIR/goecho" .)
 for line in 3 4; do
     fetch_release "$line"
@@ -851,4 +868,5 @@ decode_refused_by_openssl
 client_against_server 3 4
 client_against_server 4 3
 store_roots_against_openssl
+private_chain_against_openssl
 echo "openssl-api: both lines of the API agree with OpenSSL, build its demos and pass interop"

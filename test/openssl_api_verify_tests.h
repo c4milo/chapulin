@@ -170,6 +170,27 @@ static void test_renewed_root(void) {
     free_pair(&pair);
 }
 
+// A server certificate as PostgreSQL's guide makes it, under a root with
+// no keyUsage: no subjectAltName, keyUsage or extendedKeyUsage. OpenSSL
+// holds every chain to RFC 5280's rules, so the layer gives each root of
+// a client's store CH_ANCHOR_RFC5280, and the leaf's commonName names the
+// host (docs/decisions.md 296). A client for another host refuses it.
+static void test_private_ca_chain(void) {
+    test_pair pair = {0};
+    pair.client_ctx = new_client_ctx("private_root.pem");
+    pair.server_ctx = new_server_ctx("private_chain.pem", "private_key.pem");
+    join_pair(&pair, 0);
+    connect_pair(&pair);
+    CHECK(SSL_get_verify_result(pair.client) == X509_V_OK);
+    free_pair(&pair);
+    pair.client_ctx = new_client_ctx("private_root.pem");
+    pair.server_ctx = new_server_ctx("private_chain.pem", "private_key.pem");
+    join_pair(&pair, 0);
+    CHECK(set_host(pair.client, "other.example.test") == 1);
+    expect_server_refused(&pair, X509_V_ERR_CERT_REJECTED);
+    free_pair(&pair);
+}
+
 static void run_verify_tests(void) {
     test_verify_none_still_verifies();
     test_verify_callback_hears_a_verified_server();
@@ -179,6 +200,7 @@ static void run_verify_tests(void) {
     test_verify_callback_refuses(X509_V_ERR_CERT_UNTRUSTED, X509_V_ERR_CERT_UNTRUSTED);
     test_verify_callback_on_a_server();
     test_renewed_root();
+    test_private_ca_chain();
 }
 
 #endif

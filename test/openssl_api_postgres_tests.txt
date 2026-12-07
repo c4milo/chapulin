@@ -7,10 +7,13 @@
 #
 #   verify      The case must fail: psql prints "SSL error: certificate
 #               verify failed". Each of the suite's server certificates is
-#               a v1 certificate, or a v3 certificate with no keyUsage and
-#               no extendedKeyUsage. chapulin's client takes a server's
-#               leaf only with id-kp-serverAuth (docs/webpki.md), and the
-#               script reads each server certificate of the suite for it.
+#               a version 1 leaf, which chapulin refuses under every root
+#               (docs/decisions.md 296), or a version 3 leaf that the
+#               server sends alone. Its issuer, server_ca, is in libpq's
+#               root file and is not self-signed, and chapulin takes no
+#               issuer from outside the peer's chain (docs/openssl.md, "The
+#               store"). The script reads each server certificate of the
+#               suite for one of the two causes.
 #   no-root     The case must fail with the message of verify. It gives
 #               libpq no root, and chapulin verifies all the same
 #               (docs/decisions.md 256).

@@ -479,21 +479,39 @@ message_of() { # $1 = word
 }
 
 # Requires each of the suite's server certificates to be one that
-# chapulin's client refuses: none carries id-kp-serverAuth (docs/webpki.md).
+# chapulin's client refuses as the suite's server sends it: a version 1
+# leaf, which it refuses under every root (docs/decisions.md 296), or a
+# version 3 leaf alone under server_ca, which is not self-signed. chapulin
+# takes no issuer from outside the peer's chain (docs/openssl.md, "The
+# store"), so a root file that holds server_ca gives that leaf no path.
 check_server_certificates() {
-    local certificate usage count=0
-    for certificate in "$WORK"/src/src/test/ssl/ssl/server-*.crt; do
-        usage=$(openssl x509 -in "$certificate" -noout -text) ||
+    local ssl=$WORK/src/src/test/ssl/ssl certificate text issuer ca_subject ca_issuer
+    local count=0 version_one=0 alone=0
+    ca_subject=$(openssl x509 -in "$ssl/server_ca.crt" -noout -subject) ||
+        fail "openssl cannot read server_ca.crt"
+    ca_subject=${ca_subject#subject=}
+    ca_issuer=$(openssl x509 -in "$ssl/server_ca.crt" -noout -issuer)
+    [ "${ca_issuer#issuer=}" != "$ca_subject" ] ||
+        fail "server_ca.crt is self-signed: $CASES states a wrong cause"
+    for certificate in "$ssl"/server-*.crt; do
+        text=$(openssl x509 -in "$certificate" -noout -text) ||
             fail "openssl cannot read ${certificate##*/}"
-        case "$usage" in
-        *"TLS Web Server Authentication"*)
-            fail "${certificate##*/} carries id-kp-serverAuth: $CASES states a wrong cause"
+        case "$text" in
+        *"Version: 1 (0x0)"*)
+            version_one=$((version_one + 1))
+            ;;
+        *)
+            issuer=$(openssl x509 -in "$certificate" -noout -issuer)
+            [ "${issuer#issuer=}" = "$ca_subject" ] &&
+                [ "$(grep -c 'BEGIN CERTIFICATE' "$certificate")" = 1 ] ||
+                fail "${certificate##*/} is no version 1 leaf and no leaf alone under server_ca: $CASES states a wrong cause"
+            alone=$((alone + 1))
             ;;
         esac
         count=$((count + 1))
     done
     [ "$count" -gt 0 ] || fail "the suite holds no server certificate"
-    echo "ok   PostgreSQL $OPENSSL_API_POSTGRES_RELEASE: none of the suite's $count server certificates names id-kp-serverAuth"
+    echo "ok   PostgreSQL $OPENSSL_API_POSTGRES_RELEASE: of the suite's $count server certificates, $version_one are version 1 and $alone are leaves alone under server_ca"
 }
 
 # Requires each regress log to hold as many tests as its plan names: a

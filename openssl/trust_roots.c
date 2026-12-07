@@ -81,20 +81,27 @@ static int grow(ch_trust_anchor **array, size_t count, size_t more) {
 }
 
 // Appends the decoded anchors that roots does not hold yet, and each one
-// that OpenSSL calls self-signed to the second array too. Returns 0 when
-// an array cannot grow. Each array then keeps its anchors, and is longer
-// than they need.
+// that OpenSSL calls self-signed to the self-signed arrays too. Each
+// anchor goes to the arrays of RFC 5280 with CH_ANCHOR_RFC5280 set.
+// Returns 0 when an array cannot grow. Each array then keeps its anchors,
+// and is longer than they need.
 static int append(trust_roots *roots, const ch_trust_anchor *decoded, size_t decoded_count) {
     if (!grow(&roots->anchors, roots->count, decoded_count) ||
-        !grow(&roots->self_signed, roots->self_signed_count, decoded_count)) {
+        !grow(&roots->anchors_rfc5280, roots->count, decoded_count) ||
+        !grow(&roots->self_signed, roots->self_signed_count, decoded_count) ||
+        !grow(&roots->self_signed_rfc5280, roots->self_signed_count, decoded_count)) {
         return 0;
     }
     for (size_t i = 0; i < decoded_count; i++) {
         if (holds(roots, &decoded[i])) {
             continue;
         }
+        ch_trust_anchor flagged = decoded[i];
+        flagged.flags |= CH_ANCHOR_RFC5280;
+        roots->anchors_rfc5280[roots->count] = flagged;
         roots->anchors[roots->count++] = decoded[i];
         if (self_signed(decoded[i].certificate, decoded[i].certificate_len)) {
+            roots->self_signed_rfc5280[roots->self_signed_count] = flagged;
             roots->self_signed[roots->self_signed_count++] = decoded[i];
         }
     }
@@ -308,10 +315,14 @@ void trust_roots_free(trust_roots *roots) {
         block = next;
     }
     OPENSSL_free(roots->anchors);
+    OPENSSL_free(roots->anchors_rfc5280);
     OPENSSL_free(roots->self_signed);
+    OPENSSL_free(roots->self_signed_rfc5280);
     OPENSSL_free(roots->crls);
     roots->anchors = NULL;
+    roots->anchors_rfc5280 = NULL;
     roots->self_signed = NULL;
+    roots->self_signed_rfc5280 = NULL;
     roots->blocks = NULL;
     roots->count = 0;
     roots->self_signed_count = 0;

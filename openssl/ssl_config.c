@@ -77,18 +77,22 @@ static const char *client_name(SSL *s) {
 
 // The roots of store that end a path: each one under
 // X509_V_FLAG_PARTIAL_CHAIN, and without it the ones OpenSSL calls
-// self-signed (docs/decisions.md 263). *count becomes 0 for a NULL store.
-static const ch_trust_anchor *store_anchors(const X509_STORE *store, size_t *count) {
+// self-signed (docs/decisions.md 263). A client's roots hold
+// CH_ANCHOR_RFC5280, as OpenSSL holds a server's chain to RFC 5280's rules
+// under every root, and a server's roots for its clients hold no bit
+// (docs/decisions.md 296). *count becomes 0 for a NULL store.
+static const ch_trust_anchor *store_anchors(const X509_STORE *store, int client, size_t *count) {
     if (store == NULL) {
         *count = 0;
         return NULL;
     }
+    const trust_roots *roots = &store->roots;
     if ((store->flags & X509_V_FLAG_PARTIAL_CHAIN) != 0) {
-        *count = store->roots.count;
-        return store->roots.anchors;
+        *count = roots->count;
+        return client ? roots->anchors_rfc5280 : roots->anchors;
     }
-    *count = store->roots.self_signed_count;
-    return store->roots.self_signed;
+    *count = roots->self_signed_count;
+    return client ? roots->self_signed_rfc5280 : roots->self_signed;
 }
 
 // Refuses s for a store with no root that ends a path. A store whose
@@ -107,7 +111,7 @@ static int refuse_no_root(SSL *s, const char *role_text) {
 // needs a root under every mode (openssl/ssl_ctx.h, "Verification").
 static int client_settings_ok(SSL *s) {
     size_t anchor_count = 0;
-    (void)store_anchors(s->store, &anchor_count);
+    (void)store_anchors(s->store, 1, &anchor_count);
     if (anchor_count == 0) {
         return refuse_no_root(s, "the context trusts no root, and a client verifies under every "
                                  "verify mode: call SSL_CTX_load_verify_locations or "
@@ -164,7 +168,7 @@ static int start_client(SSL *s) {
     }
     ch_cfg *cfg = &s->cfg;
     fill_common(s, cfg);
-    cfg->anchors = store_anchors(s->store, &cfg->anchor_count);
+    cfg->anchors = store_anchors(s->store, 1, &cfg->anchor_count);
     cfg->hostname = (const uint8_t *)name;
     cfg->hostname_len = strlen(name);
     cfg->cipher_suites = s->suites.count != 0 ? s->suites.suites : NULL;
@@ -225,7 +229,7 @@ static int server_asks_ok(SSL *s) {
                               "handshake, and chapulin's server asks inside it alone");
     }
     size_t anchor_count = 0;
-    (void)store_anchors(s->store, &anchor_count);
+    (void)store_anchors(s->store, 0, &anchor_count);
     if (anchor_count == 0) {
         return refuse_no_root(s, "the context trusts no root, and a server with SSL_VERIFY_PEER "
                                  "verifies its client's certificate: call "
@@ -257,7 +261,7 @@ static uint8_t crl_scope(const X509_STORE *store) {
 static void fill_client_auth(const SSL *s, ch_cfg *cfg) {
     int required = (s->verify_mode & SSL_VERIFY_FAIL_IF_NO_PEER_CERT) != 0;
     cfg->srv.client_auth = required ? CH_CLIENT_AUTH_REQUIRED : CH_CLIENT_AUTH_OPTIONAL;
-    cfg->srv.client_anchors = store_anchors(s->store, &cfg->srv.client_anchor_count);
+    cfg->srv.client_anchors = store_anchors(s->store, 0, &cfg->srv.client_anchor_count);
     cfg->srv.client_crl_scope = crl_scope(s->store);
     if (cfg->srv.client_crl_scope != CH_CRL_SCOPE_NONE) {
         cfg->srv.client_crls = s->store->roots.crls;
@@ -313,7 +317,7 @@ static int client_waits_for_roots(SSL *s) {
     if (s->role != SSL_ROLE_CLIENT || s->roots_waited) {
         return 0;
     }
-    (void)store_anchors(s->ctx->store, &anchor_count);
+    (void)store_anchors(s->ctx->store, 1, &anchor_count);
     if (anchor_count != 0) {
         return 0;
     }

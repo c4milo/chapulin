@@ -156,6 +156,8 @@ an error that names the setting.
 | A client with no host name | Verifies the chain and no name | `SSL_connect` fails. The name is `SSL_set1_host`'s, or else `SSL_set_tlsext_host_name`'s. |
 | `SSL_set1_host` and `SSL_set_tlsext_host_name` with two names | Sends one and verifies the other | `SSL_connect` fails. chapulin sends the name it verifies. |
 | An IP address as the host, a second host name | Verifies them | Refused. chapulin verifies one DNS name. |
+| A server's leaf of version 1, or whose basicConstraints asserts CA | Takes it | Refuses it, and the client reports `X509_V_ERR_CERT_REJECTED`. A version 1 leaf has no extension that limits its key, and a leaf that asserts CA makes the server's key a CA's key ("Verification" below). |
+| A server's leaf whose subjectAltName holds no DNS name, or with no subjectAltName and two commonNames | Matches the host name against each commonName | Matches no name, and the client reports `X509_V_ERR_CERT_REJECTED`. chapulin reads the one commonName of a leaf with no subjectAltName ("Verification" below). |
 | A host name, an ALPN list or a suite list set after the handshake started | Takes it | The setter fails. chapulin holds pointers to the ones the layer checked. |
 | `SSL_get0_group_name` and `SSL_get_negotiated_group` of a connection that is not complete | Name the group once the key exchange ran: on a server that read the ClientHello, after a handshake that failed later, after a connection that failed, and before the handshake on a client that holds a session. `SSL_get0_group_name` stops the program for an `SSL` with no session. | Return NULL and `NID_undef`. The layer reports a connection whose handshake is complete, and no other. |
 | `SSL_VERIFY_PEER` on a server with no root | Asks, and fails each client that presents a certificate | `SSL_accept` fails before it reads a byte. chapulin's server asks only where it can verify the answer. |
@@ -353,7 +355,8 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   `001_ssltests.pl`'s block of keys under a password loads the same certificate's key with no
   password, because chapulin reads no key under a password. And each of the suite's 20 keys
   in PKCS #1 form is written again as PKCS #8, the form that chapulin reads (decision 184).
-  On 2026-12-06 the script ran it at both lines, with the same results.
+  On 2026-12-07 the script ran it at both lines, with the same results, after the layer set
+  `CH_ANCHOR_RFC5280` on each root (decision 296).
 
   | File | Tests | Pass |
   | --- | --- | --- |
@@ -367,13 +370,17 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   case's message. Every other case must pass. The server starts under each of the suite's keys
   and loads its revocation lists ("Certificate revocation lists" below). No failure is a name
   that the layer lacks. Each has one of these causes:
-  - **The suite's server certificates**, 74 cases. They are v1 certificates, or v3
-    certificates with no keyUsage and no extendedKeyUsage. chapulin's client takes a server's
-    leaf only with digitalSignature and id-kp-serverAuth (docs/webpki.md), so libpq reads
-    "certificate verify failed" for each of them. Each case of `cert` authentication fails
-    there first, and some cases also name the server by an IP address, which chapulin does
-    not match (docs/webpki.md). The script reads each of the suite's server certificates and
-    requires it to lack id-kp-serverAuth.
+  - **The suite's server certificates**, 74 cases. Six of the 14 are version 1 leaves, which
+    chapulin refuses under every root (decision 296). The other eight are version 3 leaves
+    that the server sends alone. Their issuer, server_ca, is in libpq's root file and is not
+    self-signed, and chapulin takes no issuer from outside the peer's chain ("The store"
+    below). So libpq reads "certificate verify failed" for each case. Each case of `cert`
+    authentication fails there first, and some cases also name the server by an IP address,
+    which chapulin does not match (docs/webpki.md). The script reads each of the suite's
+    server certificates for one of the two causes. On 2026-12-07 a client of the layer
+    connected to `openssl s_server` under `server-multiple-alt-names.crt`, a leaf with no
+    keyUsage and no extendedKeyUsage, when the server sent server_ca after it. Under the leaf
+    alone it read unknown_ca. The script does not repeat that.
   - **A refusal that a decision states**, 4 cases. `sslmode=require` with no root, which
     chapulin verifies all the same (decision 256). libpq's `sslcrldir`, a directory of
     revocation lists on a client (decision 262), in 2 cases. A ceiling of TLS 1.2.
@@ -632,6 +639,28 @@ Each root keeps its certificate, so chapulin checks a root's dates, its profile 
 root: the store keeps a root once for each Name, key and certificate, so the renewed copy is
 there beside an expired one, and a chain under it verifies.
 
+Each root of a client's store holds the chains under it to RFC 5280's rules. chapulin's own
+API holds a chain to the web profile instead, unless the anchor that ends it sets
+`CH_ANCHOR_RFC5280` (decision 296, [webpki.md](webpki.md), "Under an anchor that holds
+`CH_ANCHOR_RFC5280`"). The layer sets that bit on each root, whatever loader read it, because
+OpenSSL holds every root to one rule. So the chain of a private CA connects as under OpenSSL:
+
+- An issuer, and a root's own certificate, holds a basicConstraints with cA set, critical or
+  not. A keyUsage is optional, and one that is present asserts keyCertSign.
+- The server's leaf is version 3. A keyUsage, an extendedKeyUsage and a subjectAltName are
+  each optional. A keyUsage that is present asserts digitalSignature, and an extendedKeyUsage
+  that is present lists id-kp-serverAuth.
+- A leaf with no subjectAltName matches the host name by its subject's commonName, under the
+  rules of a DNS name and its wildcard. A subject with two commonNames, or none, matches no
+  name.
+
+A version 1 leaf and a leaf that asserts CA stay refused, where OpenSSL takes them. The roots
+of a server's clients take no bit, so a client's chain keeps chapulin's profile ("Client
+certificates" below). `test/openssl-api-fixtures.sh private` writes a chain as PostgreSQL's
+guide makes one: a root with no keyUsage and a leaf with key identifiers alone. The layer's
+client takes it for the leaf's commonName and refuses it for another name, and
+`test/openssl-api.sh` requires `openssl verify` to give the same two verdicts.
+
 `SSL_CTX_set_default_verify_paths` reads the file `SSL_CERT_FILE` names and the directory
 `SSL_CERT_DIR` names. With neither, it reads the first of these that exists:
 `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
@@ -819,7 +848,9 @@ X509 *client = SSL_get1_peer_certificate(ssl);
   digitalSignature, extendedKeyUsage with clientAuth, a key of P-256, P-384 or RSA, and dates
   that hold now. OpenSSL takes a certificate with neither extension, and many private CAs
   issue one. chapulin refuses it with unsupported_certificate. A CA configuration needs
-  `keyUsage = critical, digitalSignature` and `extendedKeyUsage = clientAuth`.
+  `keyUsage = critical, digitalSignature` and `extendedKeyUsage = clientAuth`. The roots of
+  a server's clients take no `CH_ANCHOR_RFC5280`, so these rules hold under every root
+  (decision 296).
 - **The callback** hears one verdict in one call, as a client's does. For a client that
   chapulin verified, `preverify_ok` is 1 and `X509_STORE_CTX_get_current_cert` gives the
   client's certificate. For one that chapulin refused, `preverify_ok` is 0, the error is the

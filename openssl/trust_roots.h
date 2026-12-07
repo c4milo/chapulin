@@ -20,8 +20,8 @@ typedef struct root_block {
 } root_block;
 
 typedef struct {
-    // Every root: what ch_cfg.anchors and anchor_count take under
-    // X509_V_FLAG_PARTIAL_CHAIN.
+    // Every root: what ch_srv_cfg.client_anchors and client_anchor_count
+    // take under X509_V_FLAG_PARTIAL_CHAIN.
     ch_trust_anchor *anchors;
     size_t count;
     // The roots that OpenSSL calls self-signed (self_signed.h), in the
@@ -29,6 +29,13 @@ typedef struct {
     // (docs/decisions.md 263).
     ch_trust_anchor *self_signed;
     size_t self_signed_count;
+    // The same roots in the same order, each with CH_ANCHOR_RFC5280: what
+    // ch_cfg.anchors takes, with count or self_signed_count. OpenSSL holds
+    // a server's chain to RFC 5280's rules under every root, and a
+    // server refuses the bit on the roots of its clients
+    // (docs/decisions.md 296).
+    ch_trust_anchor *anchors_rfc5280;
+    ch_trust_anchor *self_signed_rfc5280;
     root_block *blocks;
     // The certificate revocation lists of the same files, which a server
     // checks its clients' chains against (docs/decisions.md 262).
