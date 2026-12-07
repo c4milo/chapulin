@@ -24734,3 +24734,66 @@ does nothing more.
       fails, and every general client and server already holds it.
     - **A P-256 or RSA certificate for the client.** A build holds one pinned algorithm (entry
       157), and a classic signature is open to a later quantum computer.
+296. **A trust anchor can hold the chains under it to RFC 5280's rules, and the OpenSSL API
+     sets that on every root.** The walk holds every chain to the web profile
+     (`docs/webpki.md`, "The chain walk"). PostgreSQL's guide and its SSL suite make
+     certificates of a private CA that the profile refuses. So 74 of the 83 cases of the suite
+     that fail over the layer fail on the server's chain. Camilo ruled on 2026-12-07
+     (https://github.com/c4milo/chapulin/issues/225).
+
+    - **What the certificates hold.** PostgreSQL 18.6's "Creating Certificates" makes a root
+      with a critical basicConstraints and no keyUsage. Under OpenSSL 3.6.5 and 4.0.3 its
+      server certificate is version 3 with key identifiers alone: no subjectAltName, no
+      keyUsage and no extendedKeyUsage. Under OpenSSL 3.0.13, the release of Ubuntu 24.04, it
+      is version 1. The suite's CAs have a basicConstraints that is not critical and no
+      keyUsage, so each of its chains fails at the issuer before the leaf.
+    - **What the RFCs require.** RFC 5280 §6.1.4 (k) requires an issuer's basicConstraints
+      with cA set, and does not require it critical. §6.1.4 (n) checks keyCertSign only where
+      a keyUsage is present. An absent keyUsage or extendedKeyUsage restricts nothing
+      (§4.2.1.3, §4.2.1.12), and §4.2.1.12 lets an application require the second. So the
+      web profile is a lawful choice, stricter than OpenSSL, which follows §6.1.
+    - **The flag (Camilo, 2026-12-07).** `ch_trust_anchor` gains `flags`, and its one bit
+      `CH_ANCHOR_RFC5280` holds the chains that the anchor ends to the rules below. A caller
+      of chapulin's own API keeps the web profile unless it sets the bit. Another bit fails
+      init with `CH_EINVAL`. The walk reads the leaf before it knows which anchor
+      ends the path. With no anchor flagged, the walk runs as today, with today's alerts. An
+      anchor without the bit refuses a path that a web rule refuses, with that rule's alert.
+    - **An issuer and an anchor's own certificate (Camilo, 2026-12-07).** The basicConstraints
+      must be present with cA set, critical or not. A keyUsage is optional, and one that is
+      present asserts keyCertSign. pathLenConstraint, the dates, the chain's purpose, a
+      repeated extension and nameConstraints keep their rules.
+    - **The leaf (Camilo, 2026-12-07).** A keyUsage is optional, and one that is present
+      asserts digitalSignature. An extendedKeyUsage is optional, and one that is present lists
+      id-kp-serverAuth. A subjectAltName is optional. The leaf is still version 3, and its
+      basicConstraints, where present, does not assert CA. Camilo chose the most secure of
+      three choices: a version 1 leaf and a self-signed leaf that asserts CA stay refused.
+    - **The name (Camilo, 2026-12-07).** A leaf with a subjectAltName matches by its dNSName
+      entries alone, as today. A leaf with none matches by its subject's commonName, with the
+      dNSName matcher and its wildcard rule. The subject holds exactly one commonName, a
+      PrintableString, an IA5String or a UTF8String of ASCII bytes. A subject with two or none
+      matches no name. RFC 9525 §2 says the common name MUST NOT identify a service. OpenSSL's
+      `X509_check_host`, libpq and curl read it all the same, so the flag reads it too.
+    - **A server's client anchors.** The rules are for a server's chain. A server's
+      `client_anchors` that holds the bit fails init and `ch_srv_check` with `CH_EINVAL`, and
+      a client's chain keeps its rules (entry 257).
+    - **Tickets.** The binding of a ticket hashes each anchor's `flags`, so a ticket that a
+      flagged configuration took does not resume under one without the flag (entry 263).
+    - **The OpenSSL API.** The layer sets the bit on each root of a client's store, whatever
+      loader read it, because OpenSSL holds every root to one rule. A server's roots for its
+      clients take no bit.
+    - **One more reason.** libpq's default `sslmode=prefer` retries in plaintext after a
+      handshake fails, where the server allows it (`fe-connect.c` of PostgreSQL 18.6, read
+      and not run). So a chain that the layer refuses can leave psql with no TLS at all, where
+      OpenSSL gives it TLS with no check.
+
+    Rejected:
+
+    - **The rules for every webpki chain, with no flag.** A chain under a public root then
+      loses the web profile for every caller of chapulin's own API.
+    - **The bit on the roots that a program loads itself, and not on the default paths.**
+      curl loads its public bundle by name, as a file, so the bit would go on public roots
+      all the same.
+    - **A version 1 leaf, and a self-signed leaf that asserts CA (Camilo, 2026-12-07).** The
+      first has no extension that limits its key. The second makes the server's key a CA key.
+    - **The commonName where the subjectAltName holds no dNSName.** OpenSSL reads it there
+      too. A subjectAltName of IP addresses alone then still names no host.
