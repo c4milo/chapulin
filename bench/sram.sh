@@ -9,6 +9,13 @@
 # the file make lint-bench-numbers compares against docs/performance.md's
 # Memory table (https://github.com/c4milo/chapulin/issues/90) and against
 # each stack figure its prose states.
+#
+# The table holds an arm64 Mac's figures: Apple clang's struct sizes and
+# the frames bench/stack.py reads from its Mach-O objects. On Linux the
+# script runs to the end with cc's ELF objects, read through the host's nm
+# and objdump. Those figures are that host's, not the table's: a run on the
+# tree before a change and one after it measure what the change adds on
+# that host. So only an arm64 Mac writes the CSV.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +25,13 @@ trap 'rm -rf "$TMP"' EXIT
 # The receive buffer the table shows; the static working sets add it.
 RXBUF=2048
 
+measure() { # $1 = program, $2 = extra defines -> the number it prints
+    # shellcheck disable=SC2086
+    cc -std=c11 -DCH_RAND_EXTERN $2 -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/$1" \
+        "$TMP/$1.c" || return 1
+    "$TMP/$1" | awk '{print $2}'
+}
+
 cat > "$TMP/sz.c" <<'EOF'
 #include <stdio.h>
 #include "tls.h"
@@ -26,10 +40,8 @@ int main(void) {
     return 0;
 }
 EOF
-cc -std=c11 -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz" "$TMP/sz.c"
-SESSION=$("$TMP/sz" | awk '{print $2}')
-cc -std=c11 -DCH_RAND_EXTERN -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_pq" "$TMP/sz.c"
-SESSION_PQ=$("$TMP/sz_pq" | awk '{print $2}')
+SESSION=$(measure sz "")
+SESSION_PQ=$(measure sz "-DCH_KEX_PQ")
 # TRUST=webpki carries a larger ClientHello, so a larger TX staging array,
 # and it demands a receive buffer of CH_MIN_RXBUF, read from the build
 # rather than copied from cfg.h.
@@ -41,14 +53,11 @@ int main(void) {
     return 0;
 }
 EOF
-cc -std=c11 -DCH_RAND_EXTERN -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_webpki" "$TMP/sz.c"
-SESSION_WEBPKI=$("$TMP/sz_webpki" | awk '{print $2}')
+SESSION_WEBPKI=$(measure sz "-DCH_TRUST_WEBPKI")
 # ROLE=server stages its ServerHello in the TX array, and a hybrid one
 # carries a 1120-byte share, so its struct is measured on its own.
-cc -std=c11 -DCH_RAND_EXTERN -DCH_ROLE_SERVER -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_server" "$TMP/sz.c"
-SESSION_SERVER=$("$TMP/sz_server" | awk '{print $2}')
-cc -std=c11 -DCH_RAND_EXTERN -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_webpki" "$TMP/floor.c"
-RXBUF_WEBPKI=$("$TMP/floor_webpki" | awk '{print $2}')
+SESSION_SERVER=$(measure sz "-DCH_ROLE_SERVER")
+RXBUF_WEBPKI=$(measure floor "-DCH_TRUST_WEBPKI")
 # SUITE=aesgcm is measured here in the host object, whose ch_cfg holds
 # the caller's description of its CPU (docs/decisions.md 89) and which no
 # device target builds, so its rows are measured on this host alone. An
@@ -57,28 +66,20 @@ RXBUF_WEBPKI=$("$TMP/floor_webpki" | awk '{print $2}')
 # transcript and a ticket's PSK take SHA-384's length, and a webpki
 # ClientHello lists two more suites (docs/decisions.md 58).
 SUITE_DEFS="-DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME"
-# shellcheck disable=SC2086
 # A host server holds the mldsa87 slot beside the other two
 # (docs/decisions.md 180), so its ch_cfg carries the define the Makefile
 # gives a host server object.
-cc -std=c11 -DCH_RAND_EXTERN -DCH_ROLE_SERVER -DCH_SIGN_MLDSA $SUITE_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_server_aes" "$TMP/sz.c"
-SESSION_SERVER_AES=$("$TMP/sz_server_aes" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN -DCH_TRUST_WEBPKI $SUITE_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_webpki_aes" "$TMP/sz.c"
-SESSION_WEBPKI_AES=$("$TMP/sz_webpki_aes" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN -DCH_TRUST_WEBPKI $SUITE_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_webpki_aes" "$TMP/floor.c"
-RXBUF_WEBPKI_AES=$("$TMP/floor_webpki_aes" | awk '{print $2}')
+SESSION_SERVER_AES=$(measure sz "-DCH_ROLE_SERVER -DCH_SIGN_MLDSA $SUITE_DEFS")
+SESSION_WEBPKI_AES=$(measure sz "-DCH_TRUST_WEBPKI $SUITE_DEFS")
+RXBUF_WEBPKI_AES=$(measure floor "-DCH_TRUST_WEBPKI $SUITE_DEFS")
 # The TRUST=webpki and ROLE=server builds as host objects, which the
 # Makefile builds for them on arm64 and x86-64. Their ch_cfg holds the
 # caller's description of its CPU, and each record direction the answer
 # about the widening multiply that description gives, in bytes its
 # alignment left unused (docs/decisions.md 87 and 89). A host object runs
 # on those two architectures alone, so these rows are host figures.
-cc -std=c11 -DCH_RAND_EXTERN -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_webpki_host" "$TMP/sz.c"
-SESSION_WEBPKI_HOST=$("$TMP/sz_webpki_host" | awk '{print $2}')
-cc -std=c11 -DCH_RAND_EXTERN -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_server_host" "$TMP/sz.c"
-SESSION_SERVER_HOST=$("$TMP/sz_server_host" | awk '{print $2}')
+SESSION_WEBPKI_HOST=$(measure sz "-DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME")
+SESSION_SERVER_HOST=$(measure sz "-DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA")
 # ch_quic in the object colibri links, ROLE=both TRUST=webpki
 # TRANSPORT=quic-nonblocking, without and with the suite: under SUITE=aesgcm each
 # QUIC key set records its suite and its section 6.6 count. The report
@@ -92,12 +93,8 @@ int main(void) {
 }
 EOF
 QUIC_DEFS="-DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH"
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $QUIC_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/szq" "$TMP/szq.c"
-QUIC_SESSION=$("$TMP/szq" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $QUIC_DEFS $SUITE_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/szq_aes" "$TMP/szq.c"
-QUIC_SESSION_AES=$("$TMP/szq_aes" | awk '{print $2}')
+QUIC_SESSION=$(measure szq "$QUIC_DEFS")
+QUIC_SESSION_AES=$(measure szq "$QUIC_DEFS $SUITE_DEFS")
 
 # PROFILE=cnsa2 under the two ML-DSA-87 trust modes (docs/decisions.md
 # 157), on AES=extern, the profile's device object. Each struct and each
@@ -106,47 +103,27 @@ QUIC_SESSION_AES=$("$TMP/szq_aes" | awk '{print $2}')
 # static working set adds.
 CNSA2_MLDSA_DEFS="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN"
 CNSA2_MLDSA_DEFS="$CNSA2_MLDSA_DEFS -DCH_AES_EXTERN_CONSTANT_TIME -DCH_PIN_MLDSA"
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_MLDSA_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_mldsa" "$TMP/sz.c"
-SESSION_MLDSA=$("$TMP/sz_mldsa" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_MLDSA_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_mldsa" "$TMP/floor.c"
-RXBUF_MLDSA=$("$TMP/floor_mldsa" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_MLDSA_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_ca_mldsa" "$TMP/sz.c"
-SESSION_CA_MLDSA=$("$TMP/sz_ca_mldsa" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_MLDSA_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_ca_mldsa" "$TMP/floor.c"
-RXBUF_CA_MLDSA=$("$TMP/floor_ca_mldsa" | awk '{print $2}')
+SESSION_MLDSA=$(measure sz "$CNSA2_MLDSA_DEFS")
+RXBUF_MLDSA=$(measure floor "$CNSA2_MLDSA_DEFS")
+SESSION_CA_MLDSA=$(measure sz "$CNSA2_MLDSA_DEFS -DCH_TRUST_CA")
+RXBUF_CA_MLDSA=$(measure floor "$CNSA2_MLDSA_DEFS -DCH_TRUST_CA")
 
 # The same two modes outside the profile (docs/decisions.md 295), on the
 # X25519MLKEM768 hybrid and ChaCha20-Poly1305. They are device objects, so
 # the rv32 column below measures their struct too.
 MLDSA_PQ_DEFS="-DCH_PIN_MLDSA -DCH_KEX_PQ"
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_mldsa_pq" "$TMP/sz.c"
-SESSION_MLDSA_PQ=$("$TMP/sz_mldsa_pq" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_mldsa_pq" "$TMP/floor.c"
-RXBUF_MLDSA_PQ=$("$TMP/floor_mldsa_pq" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_ca_mldsa_pq" "$TMP/sz.c"
-SESSION_CA_MLDSA_PQ=$("$TMP/sz_ca_mldsa_pq" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $MLDSA_PQ_DEFS -DCH_TRUST_CA -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_ca_mldsa_pq" "$TMP/floor.c"
-RXBUF_CA_MLDSA_PQ=$("$TMP/floor_ca_mldsa_pq" | awk '{print $2}')
+SESSION_MLDSA_PQ=$(measure sz "$MLDSA_PQ_DEFS")
+RXBUF_MLDSA_PQ=$(measure floor "$MLDSA_PQ_DEFS")
+SESSION_CA_MLDSA_PQ=$(measure sz "$MLDSA_PQ_DEFS -DCH_TRUST_CA")
+RXBUF_CA_MLDSA_PQ=$(measure floor "$MLDSA_PQ_DEFS -DCH_TRUST_CA")
 
 # The PROFILE=cnsa2 server (docs/decisions.md 162), a host object alone,
 # on each transport. Its floor holds the profile client's largest
 # ClientHello, read from the build.
 CNSA2_SERVER_DEFS="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME"
 CNSA2_SERVER_DEFS="$CNSA2_SERVER_DEFS -DCH_ROLE_SERVER -DCH_SIGN_MLDSA"
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_SERVER_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/sz_cnsa2_server" "$TMP/sz.c"
-SESSION_CNSA2_SERVER=$("$TMP/sz_cnsa2_server" | awk '{print $2}')
-# shellcheck disable=SC2086
-cc -std=c11 -DCH_RAND_EXTERN $CNSA2_SERVER_DEFS -Isrc -Iinclude/chapulin -Iinclude -I. -o "$TMP/floor_cnsa2_server" "$TMP/floor.c"
-RXBUF_CNSA2_SERVER=$("$TMP/floor_cnsa2_server" | awk '{print $2}')
+SESSION_CNSA2_SERVER=$(measure sz "$CNSA2_SERVER_DEFS")
+RXBUF_CNSA2_SERVER=$(measure floor "$CNSA2_SERVER_DEFS")
 
 # The same struct on a 32-bit target. The pointer fields are what move, so
 # the host number overstates what a device needs, and the README used to
@@ -275,9 +252,13 @@ echo "-- TRUST=webpki without hca_write_certificate_verify; ch_connect peak incl
 stack_report webpki_without_hca_write_certificate_verify STACK_MAKE=TRUST=webpki \
     STACK_PRUNE=hca_write_certificate_verify
 head -1 "$TMP/webpki_without_hca_write_certificate_verify.stack"
+# A host object also holds ML-KEM's two rank calls over the host's own
+# instructions, as mlkem_decaps_rank_hw on arm64 (keccak_hw.h) and
+# mlkem_decaps_rank_avx2 on x86-64 (mlkem_avx2.h), and the walk prunes those.
+if [[ $(cc -dumpmachine) == x86_64* ]]; then MLKEM_HOST=avx2; else MLKEM_HOST=hw; fi
 echo "-- the same without ML-KEM; ch_connect peak = chain walk into an RSA verify on 64-bit words --"
 stack_report webpki_without_hca_write_certificate_verify_mlkem STACK_MAKE=TRUST=webpki \
-    STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw
+    STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_$MLKEM_HOST,mlkem_keygen_dk_rank_$MLKEM_HOST
 head -1 "$TMP/webpki_without_hca_write_certificate_verify_mlkem.stack"
 echo "-- TRUST=webpki device object without ML-KEM; peak = src/rsa_sign.c's ladder --"
 stack_report webpki_device_without_mlkem "STACK_MAKE=TRUST=webpki HOST_TARGET=" \
@@ -381,6 +362,13 @@ stack_report cnsa2_server_without_signer "STACK_MAKE=PROFILE=cnsa2 ROLE=server T
     STACK_PRUNE=mldsa87_sign_cpu
 head -1 "$TMP/cnsa2_server_without_signer.stack"
 
+# The table holds an arm64 Mac's figures, so another host leaves the CSV
+# as it is (the header says why).
+if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+    echo "SKIP bench/results-sram.csv: it holds an arm64 Mac's figures, and this host is" \
+        "$(uname -s) $(uname -m)" >&2
+    exit 0
+fi
 # The CSV carries every column or nothing: without the rv32 toolchain the
 # report above says "unmeasured", and the committed CSV keeps the last
 # full measurement.

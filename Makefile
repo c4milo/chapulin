@@ -12730,21 +12730,26 @@ lint-schedule-order-library:
 
 # bench/stack.py, which computes the peaks docs/performance.md states,
 # reads the call graph from the relocations objdump prints under each call
-# and jump. test/stack_walk.py compiles a fixture for arm64 and x86-64
-# Mach-O with the pinned clang and reads it with the pinned llvm-nm and
-# llvm-objdump, which read Mach-O on any host. The walk must follow a jump
-# at a function's first instruction, which it once dropped. It must follow
-# a call and a jump through a volatile function pointer, as the stack
-# wipes make, which it once dropped too. It must count the return address
-# an x86-64 call pushes, keep apart two static functions of one name in
-# two objects, which it once merged, and name the calls it counts no frame
-# for. The check also requires the script to compile the sources and the
-# defines print-lib-lists prints for the build it walks, and no other root
-# source.
+# and jump, through bench/stack_objects.py, which reads each object.
+# test/stack_walk.py compiles a fixture for arm64 and x86-64 Mach-O and as
+# ELF for the host's architecture with the pinned clang, and reads it with
+# the pinned llvm-nm and llvm-objdump, which read both formats on any
+# host. On Linux it compiles the fixture again with cc and reads it with
+# the host's nm and objdump, as bench/sram.sh runs the walk there. The
+# walk must follow a jump at a function's first instruction, which it once
+# dropped. It must follow a call and a jump through a volatile function
+# pointer, as the stack wipes make, which it once dropped too. It must
+# count the return address an x86-64 call pushes once: clang's figures
+# leave it out, and gcc's count it. It must read the addend and the
+# section an ELF relocation names, keep apart two static functions of one
+# name in two objects, which it once merged, and name the calls it counts
+# no frame for. The check also requires the script to compile the sources
+# and the defines print-lib-lists prints for the build it walks, and no
+# other root source.
 .PHONY: lint-stack-walk
 lint-stack-walk:
 	@CLANG=$(CLANG_RV) STACK_NM=$(LLVM_NM) STACK_OBJDUMP=$(subst llvm-nm,llvm-objdump,$(LLVM_NM)) \
-	  python3 test/stack_walk.py bench/stack.py
+	  python3 test/stack_walk.py bench/stack.py bench/stack_objects.py
 
 # shellcheck -x follows each script's source lines, so the run is skipped
 # only when every file git does not ignore and shellcheck's version are

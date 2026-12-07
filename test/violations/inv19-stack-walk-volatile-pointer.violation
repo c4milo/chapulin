@@ -10,7 +10,7 @@ reason: the walk adds no edge for a call through a volatile function
   through sha512.c's wipe add up to 2,416.
 
 --- old
-            target = loaded.pop(fn)
-            callees[target] = max(callees.get(target, 0), pushed)
+            add_edge(callees, loaded.pop(fn),
+                     arch.return_address if mnemonic in arch.register_calls else 0)
 --- new
-            target = loaded.pop(fn)
+            loaded.pop(fn)

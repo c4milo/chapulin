@@ -8,6 +8,6 @@ reason: the walk looks up the callee a relocation names under its
   4,992, and the TRUST=raw-ecdsa one 1,936 where it is 3,104.
 
 --- old
-            callee = keys.get(callee, callee)
+        return keys.get(callee, callee)
 --- new
-            callee = callee
+        return callee

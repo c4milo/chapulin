@@ -32,6 +32,12 @@ How each figure moved from run to run is in the notes beside the scripts that me
 section and writes them to
 [`bench/results-sram.csv`](../bench/results-sram.csv).
 
+The numbers are an arm64 Mac's, and only a run there writes the CSV. On
+Linux the script runs to the end with the host's cc and its ELF objects.
+Its report gives that host's figures, not this section's. A run on the
+tree before a change and one after it, on the same host, measure what
+the change adds there.
+
 ### Static working set
 
 The session struct is measured twice, once native on arm64 and once for
@@ -73,9 +79,12 @@ and `size_t` lengths, so that build needs 176 bytes less than the host figure on
 ### Peak stack
 
 The stack peaks are arm64 only. `bench/stack.py` reads the call graph
-from the relocations in an arm64 or x86-64 Mach-O object, and
-`bench/sram.sh` runs it on an arm64 Mac, so an rv32 peak needs tooling
-that does not exist yet.
+from the relocations in an arm64 or x86-64 object, Mach-O or ELF, and
+`bench/sram.sh` runs it on an arm64 Mac for this table, so an rv32 peak
+needs tooling that does not exist yet. On Linux it reads the ELF objects
+of the host's cc. gcc's figure for an x86-64 function counts the return
+address that the call into it pushed, and clang's leaves it out, so the
+script adds that address to a call in a clang object alone.
 
 The script computes each entry point's worst case from the object code's
 call graph. It does not rely on a hand-picked call chain. It compiles
@@ -93,7 +102,8 @@ array the wipe writes. `make lint-stack-walk` checks that the script
 follows a tail call at a function's first instruction and a call through
 a volatile function pointer, keeps two static functions of one name
 apart, names the calls below that no object defines, and compiles what
-make packages. A client signs its CertificateVerify with the key of its
+make packages. It checks each for arm64 and x86-64 Mach-O and for ELF on
+the host's architecture, and on Linux under the host's cc too. A client signs its CertificateVerify with the key of its
 own certificate when a server asks for one. The RSA-PSS signer holds the
 deepest frames, so it sets the `ch_connect` peak in the `KEX=x25519`
 build. The peak counts whether or not a deployment sets the client's

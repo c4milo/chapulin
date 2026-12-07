@@ -1,0 +1,13 @@
+invariant: INV-19
+file: bench/stack_objects.py
+catches: test/lint-stack-walk.sh
+reason: the walk adds the 8 bytes an x86-64 call pushes to each call of an
+  object gcc compiled, whose figures count them already, as it adds them
+  under clang, whose figures leave them out. On x86-64 Linux the default
+  build's ch_connect peak then reads 13,240 bytes where it is 13,168, and
+  its ch_close peak 1,336 where it is 1,280.
+
+--- old
+    if ARCHES[name].elf and ARCHES[name].return_address and gcc_compiled(obj):
+--- new
+    if False:

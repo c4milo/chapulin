@@ -9293,6 +9293,9 @@ last `ROLE=server` stub, as the entry said it would.
   for the build it walks. It also checks that the script follows a call
   and a tail call through a volatile function pointer to the function
   the pointer's initializer names, as the stack wipes call their frames.
+  It reads the fixture as arm64 and x86-64 Mach-O and as ELF for the
+  host's architecture under the pinned clang, and on Linux again under
+  the host's cc, nm, and objdump, as bench/sram.sh runs the walk there.
   `make lint-bench-numbers` holds each peak that docs/performance.md
   states, in its table or in its prose, to the bench/results-sram.csv
   that bench/sram.sh writes.
@@ -9343,7 +9346,17 @@ last `ROLE=server` stub, as the entry said it would.
   functions of one name in several objects, and
   `inv19-stack-walk-extra-source` compiles a source the build does not
   package; the walk once did both, and put the `TRUST=raw-ecdsa` peak at
-  3,824 bytes where it is 3,104. `make lint-stack-walk` fails on each.
+  3,824 bytes where it is 3,104. On x86-64 Linux the walk reads the
+  host's ELF objects, and four more mutants break how it reads them.
+  `inv19-stack-walk-elf-addend` keeps the addend objdump prints after a
+  relocation's symbol, and `inv19-stack-walk-elf-section-offset` takes a
+  relocation's section for the static object it loads, so each stops the
+  default build's walk. `inv19-stack-walk-gnu-branch-target` reads a
+  branch's own target only after 0x, as LLVM's objdump prints it, and
+  puts the default build's `ch_connect` peak at 5,968 bytes where it is
+  13,168. `inv19-stack-walk-gcc-return-address` adds a return address
+  that gcc's figures count already, and puts it at 13,240.
+  `make lint-stack-walk` fails on each.
   A peak in the prose can also disagree with the measurement.
   `inv19-performance-prose-stale-stack-figure` puts back 576 bytes as
   `ch_pubkey_from_pem`'s peak in the prose, where the CSV holds 640, and

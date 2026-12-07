@@ -1,5 +1,5 @@
 invariant: INV-19
-file: bench/stack.py
+file: bench/stack_objects.py
 catches: test/lint-stack-walk.sh
 reason: the walk keys a static function by its symbol alone, as it did
   before, so the static functions of one name in several objects become
@@ -10,6 +10,6 @@ reason: the walk keys a static function by its symbol alone, as it did
   frames add up to 2,064.
 
 --- old
-    return [(int(addr, 16), symbol, f"{obj.name}:{symbol}" if kind == "t" else symbol)
+    return [(int(addr, 16), name, f"{obj.name}:{name}" if kind == "t" else name)
 --- new
-    return [(int(addr, 16), symbol, symbol)
+    return [(int(addr, 16), name, name)
