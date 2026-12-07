@@ -1,0 +1,13 @@
+invariant: INV-19
+file: bench/stack_objects.py
+catches: test/lint-stack-walk.sh
+reason: the walk reads the target of a branch with no relocation only where
+  objdump prints it after 0x, as LLVM's does. GNU objdump prints it as
+  0 <deep>, so the walk drops each call to a function of the same
+  section that the assembler resolved. On x86-64 Linux the default
+  build's ch_connect peak then reads 5,968 bytes where it is 13,168.
+
+--- old
+TARGET = re.compile(r"(?:0x)?([0-9a-f]+)(?:\s|$)")
+--- new
+TARGET = re.compile(r"0x([0-9a-f]+)(?:\s|$)")

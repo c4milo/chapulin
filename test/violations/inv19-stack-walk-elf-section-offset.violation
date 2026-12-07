@@ -1,0 +1,14 @@
+invariant: INV-19
+file: bench/stack_objects.py
+catches: test/lint-stack-walk.sh
+reason: the walk takes the section an ELF relocation names, as in
+  .data.rel.ro.local-0x4, for the static object the instruction loads,
+  where the object is the one at that offset in the section. A load of a
+  volatile function pointer then names no pointer, and on x86-64 Linux
+  the default build's walk stops on chacha20.o, as if no instruction
+  loaded its wipe_frame_call.
+
+--- old
+    return located.get((symbol, offset), symbol.removeprefix(arch.prefix))
+--- new
+    return symbol.removeprefix(arch.prefix)

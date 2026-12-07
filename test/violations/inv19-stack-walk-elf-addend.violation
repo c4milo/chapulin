@@ -1,0 +1,14 @@
+invariant: INV-19
+file: bench/stack_objects.py
+catches: test/lint-stack-walk.sh
+reason: the walk takes the text of an ELF relocation, as in memcpy-0x4,
+  for the symbol, with the addend objdump prints after it, so no
+  relocation names a function or a volatile function pointer. The walk
+  read Mach-O objects alone before, whose relocations print no addend. On
+  x86-64 Linux the default build's walk then stops on chacha20.o, as if
+  no instruction loaded its wipe_frame_call.
+
+--- old
+    symbol, addend = ADDEND.fullmatch(text).groups()
+--- new
+    symbol, addend = text, None

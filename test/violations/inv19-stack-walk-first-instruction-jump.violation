@@ -10,6 +10,7 @@ reason: at a function's first instruction the walk reads the target
   chacha20_vector_xor add up to 1,088.
 
 --- old
-        if callee is None and mnemonic in arch.calls | arch.jumps:
+        callee = direct_callee(mnemonic, operands, callee, arch, starts, keys)
 --- new
-        if (callee is None or (addr, fn) in starts) and mnemonic in arch.calls | arch.jumps:
+        relocated = None if (addr, fn) in starts else callee
+        callee = direct_callee(mnemonic, operands, relocated, arch, starts, keys)
