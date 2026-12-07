@@ -3466,6 +3466,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_cert_and_key_tests.h \
                      test/openssl_api_key_type_tests.h test/openssl_api_time_tests.h \
                      test/openssl_api_key_info_tests.h test/openssl_api_key_numbers_tests.h \
+                     test/openssl_api_memory_tests.h \
                      test/openssl_api_peer_signature_tests.h test/openssl_api_ca_list_tests.h \
                      test/openssl_api_stack_tests.h \
                      test/openssl_api_pem_tests.h \

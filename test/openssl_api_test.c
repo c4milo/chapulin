@@ -28,6 +28,7 @@
 #include "openssl_api_key_numbers_tests.h"
 #include "openssl_api_key_tests.h"
 #include "openssl_api_key_type_tests.h"
+#include "openssl_api_memory_tests.h"
 #include "openssl_api_names_tests.h"
 #include "openssl_api_object_text_tests.h"
 #include "openssl_api_parts_tests.h"
@@ -50,6 +51,8 @@
 
 // Every allocation of the layer goes through the calls a program names,
 // and openssl_api_test.h's blocks_live counts the blocks that it holds.
+// openssl_api_memory_tests.h notes each block of the call that it
+// measures.
 
 static void *counting_malloc(size_t num, const char *file, int line) {
     (void)file;
@@ -63,7 +66,9 @@ static void *counting_malloc(size_t num, const char *file, int line) {
     }
     blocks_live++;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
-    return malloc(num);
+    void *block = malloc(num);
+    step_note_malloc(block, num);
+    return block;
 }
 
 // A block that grows stays one block.
@@ -71,7 +76,10 @@ static void *counting_realloc(void *addr, size_t num, const char *file, int line
     (void)file;
     (void)line;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
-    return realloc(addr, num);
+    uintptr_t old = (uintptr_t)addr;
+    void *grown = realloc(addr, num);
+    step_note_realloc(old, grown, num);
+    return grown;
 }
 
 static void counting_free(void *addr, const char *file, int line) {
@@ -79,6 +87,7 @@ static void counting_free(void *addr, const char *file, int line) {
     (void)line;
     blocks_live--;
     blocks_freed++;
+    step_note_free(addr);
     free(addr);
 }
 
@@ -87,6 +96,7 @@ int main(int argc, char **argv) {
         fixture_directory = argv[1];
     }
     CHECK(CRYPTO_set_mem_functions(counting_malloc, counting_realloc, counting_free) == 1);
+    run_memory_tests();
     run_basics_tests();
     run_connect_tests();
     run_alpn_tests();

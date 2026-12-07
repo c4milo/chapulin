@@ -451,6 +451,9 @@ def select_pairs(out, changed, lib):
 OPENSSL_API_PREFIXES = ("openssl/", "test/openssl_api", "test/openssl-api")
 OPENSSL_API_BUILD = "check-openssl-api"
 OPENSSL_API_SCRIPT = "test/openssl-api.sh"
+# The layer's tests read the memory table of this document
+# (test/openssl_api_memory_tests.h).
+OPENSSL_API_DOCUMENT = "docs/openssl.md"
 
 
 def select_openssl_api(out, changed, builds):
@@ -466,6 +469,13 @@ def select_openssl_api(out, changed, builds):
     commands, compiled = builds.get(OPENSSL_API_BUILD, ((), set()))
     gates = [script for words in commands
              for script in out.mapping.wrapped.get(" ".join(words), [])]
+    if OPENSSL_API_DOCUMENT in changed:
+        why = (f"{OPENSSL_API_DOCUMENT} holds the memory table, and the layer's "
+               f"tests hold each row to a measurement")
+        out.add("modes", f"make {OPENSSL_API_BUILD}", f"{why}, and this target runs them",
+                gates)
+        out.add("tests", "make san-openssl-api",
+                f"{why}, and this target runs them under the sanitizers")
     for path in changed:
         if not (path.startswith(OPENSSL_API_PREFIXES) or path in compiled):
             continue
