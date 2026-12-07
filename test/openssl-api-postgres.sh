@@ -32,9 +32,9 @@
 # It makes two edits, both in the suite's tree. 001_ssltests.pl's block
 # that loads a key under a password with the right password loads the
 # same certificate's key with no password, because chapulin reads no key
-# under a password. And each key file of the suite in PKCS #1 form is
-# written again as PKCS #8, the form chapulin reads (docs/decisions.md
-# 184): openssl pkcs8 writes the same key.
+# under a password. And each key file of the suite in PKCS #1 form, PEM or
+# DER, is written again as PKCS #8 in the same form, the form chapulin
+# reads (docs/decisions.md 184): openssl pkcs8 writes the same key.
 #
 # It fetches PostgreSQL once, at the commit that tools/toolchain.env pins,
 # into bin/openssl-api-postgres/. A commit's id is the hash of its
@@ -129,18 +129,38 @@ edit_password_block() {
     mv "$file.new" "$file"
 }
 
-# Writes each key file of the suite in PKCS #1 form again as PKCS #8.
+# Whether the file $1 starts as the DER of a PKCS #1 RSAPrivateKey (RFC
+# 8017 appendix A.1.2): a SEQUENCE whose version 0 comes before the
+# modulus, an INTEGER. A PKCS #8 key has an AlgorithmIdentifier there, a
+# SEQUENCE.
+pkcs1_der() {
+    local start
+    start=$(head -c 8 "$1" | od -An -tx1 | tr -d ' \n')
+    [[ $start == 3082????02010002 ]]
+}
+
+# Writes each key file of the suite in PKCS #1 form again as PKCS #8: a PEM
+# file as PEM, and a DER file as DER.
 convert_keys() {
-    local key count=0
+    local key count=0 der=0
     for key in "$WORK"/src/src/test/ssl/ssl/*.key; do
-        LC_ALL=C awk 'NR == 1 { exit $0 != "-----BEGIN RSA PRIVATE KEY-----" }' "$key" || continue
-        openssl pkcs8 -topk8 -nocrypt -in "$key" -out "$key.new" ||
-            fail "openssl cannot write ${key##*/} as PKCS #8"
+        if LC_ALL=C awk 'NR == 1 { exit $0 != "-----BEGIN RSA PRIVATE KEY-----" }' "$key"; then
+            openssl pkcs8 -topk8 -nocrypt -in "$key" -out "$key.new" ||
+                fail "openssl cannot write ${key##*/} as PKCS #8"
+        elif pkcs1_der "$key"; then
+            openssl pkcs8 -topk8 -nocrypt -inform DER -in "$key" -outform DER -out "$key.new" ||
+                fail "openssl cannot write ${key##*/} as PKCS #8 DER"
+            der=$((der + 1))
+        else
+            continue
+        fi
         mv "$key.new" "$key"
         count=$((count + 1))
     done
-    [ "$count" -gt 0 ] || fail "the suite holds no key in PKCS #1 form: read the header again"
-    echo "ok   PostgreSQL $OPENSSL_API_POSTGRES_RELEASE: $count keys of the suite written as PKCS #8"
+    [ "$count" -gt "$der" ] || fail "the suite holds no PEM key in PKCS #1 form: read the header again"
+    [ "$der" -gt 0 ] || fail "the suite holds no DER key in PKCS #1 form: read the header again"
+    echo "ok   PostgreSQL $OPENSSL_API_POSTGRES_RELEASE: $count keys of the suite written as" \
+        "PKCS #8, $der of them DER"
 }
 
 # Copies PostgreSQL's tree to the work directory and makes the two edits.

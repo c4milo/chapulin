@@ -124,8 +124,8 @@ static void test_connection_takes_its_own_key(void) {
 }
 
 // A key that is not the chain's leaves the connection as it was, with no
-// identity, and so does a context that holds no chain or a file that is
-// not PEM.
+// identity, and so does a context that holds no chain or a PEM file read
+// as DER.
 static void test_connection_key_refused(void) {
     SSL_CTX *bare_ctx = SSL_CTX_new(TLS_client_method());
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());

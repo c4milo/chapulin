@@ -188,7 +188,7 @@ an error that names the setting.
 | A new context's timeout | 7200 seconds, which each client session takes | 604800, the life of chapulin's tickets. A client session takes it the same way. |
 | A server's ALPN callback | Sends the name the callback selected | Sends it where the client offered it. A name that the client did not offer, or one of more than 32 bytes, fails the handshake with internal_error. |
 | A server with no ALPN callback | Negotiates no protocol | Selects from `SSL_CTX_set_alpn_protos`' list: the first of its names that the client offers. A list holds 8 names of 32 bytes at most. |
-| A key file | PEM or DER, with or without a password, before or after its chain | PEM with no password, after its chain. chapulin checks that the key is the certificate's. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
+| A key file | PEM or DER, with or without a password, before or after its chain | A PKCS #8 or a SEC 1 key with no password, after its chain: PEM text, or DER with `SSL_FILETYPE_ASN1`. chapulin checks that the key is the certificate's. A PKCS #1 key is refused, with `ERR_R_PEM_LIB` from PEM and `ERR_R_ASN1_LIB` from DER, the reasons of OpenSSL's refusals. `SSL_CTX_set_default_passwd_cb` keeps its callback, and no call makes it. |
 | A key from memory before its certificate | Keeps the key until a certificate arrives | `SSL_CTX_use_PrivateKey` returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED`. chapulin checks the key against the certificate as it reads the key ("Keys and certificates from memory" below). |
 | A key from memory that is not the certificate's | Refuses it with `X509_R_KEY_VALUES_MISMATCH` or `X509_R_KEY_TYPE_MISMATCH` | Refuses it with `SSL_R_PRIVATE_KEY_MISMATCH`, and the identity stays as it was |
 | A chain call with no certificate that waits for its key | Changes the chain of the context's current certificate, or of an empty slot | `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert` and `SSL_CTX_add1_chain_cert` return 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED`. A chain goes with its key. |
@@ -354,10 +354,11 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   X25519 under PostgreSQL's default `ssl_groups`. The script does not repeat that.
 - **PostgreSQL's SSL suite**, `src/test/ssl`, runs with two edits of its tree.
   `001_ssltests.pl`'s block of keys under a password loads the same certificate's key with no
-  password, because chapulin reads no key under a password. And each of the suite's 20 keys
-  in PKCS #1 form is written again as PKCS #8, the form that chapulin reads (decision 184).
-  On 2026-12-07 the script ran it at both lines, with the same results, after the layer set
-  `CH_ANCHOR_RFC5280` on each root (decision 296).
+  password, because chapulin reads no key under a password. And each of the suite's 22 keys
+  in PKCS #1 form is written again as PKCS #8 in its own form, 20 of them PEM and 2 DER: the
+  form that chapulin reads (decision 184). On 2026-12-07 the script ran it at both lines,
+  with the same results, after the layer set `CH_ANCHOR_RFC5280` on each root (decision 296)
+  and read DER key files.
 
   | File | Tests | Pass |
   | --- | --- | --- |
@@ -371,7 +372,7 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   case's message. Every other case must pass. The server starts under each of the suite's keys
   and loads its revocation lists ("Certificate revocation lists" below). No failure is a name
   that the layer lacks. Each has one of these causes:
-  - **The suite's server certificates**, 74 cases. Six of the 14 are version 1 leaves, which
+  - **The suite's server certificates**, 76 cases. Six of the 14 are version 1 leaves, which
     chapulin refuses under every root (decision 296). The other eight are version 3 leaves
     that the server sends alone. Their issuer, server_ca, is in libpq's root file and is not
     self-signed, and chapulin takes no issuer from outside the peer's chain ("The store"
@@ -385,8 +386,7 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   - **A refusal that a decision states**, 4 cases. `sslmode=require` with no root, which
     chapulin verifies all the same (decision 256). libpq's `sslcrldir`, a directory of
     revocation lists on a client (decision 262), in 2 cases. A ceiling of TLS 1.2.
-  - **A key file that the layer does not read**, 4 cases: a DER key, which
-    `SSL_use_PrivateKey_file` reads in PEM alone, and keys under a password.
+  - **A key under a password**, 2 cases, which the layer does not read.
   - **A server with no root of its clients**, 1 case. The server's `ssl_ca_file` holds a leaf
     and no CA certificate, so the layer's `SSL_accept` refuses before it reads a byte, and
     psql reads "unexpected eof while reading". OpenSSL's server sends an alert there.
@@ -890,7 +890,8 @@ SSL_CTX_use_PrivateKey_file(ctx, "client.key", SSL_FILETYPE_PEM);
   server's identities. A context that holds an ML-DSA-87 identity fails `SSL_connect` before
   it sends a byte, with `SSL_R_INVALID_CONFIG`. OpenSSL presents that identity.
 - **A key for one connection.** libpq loads the chain into the context, calls `SSL_new`,
-  and then loads the key with `SSL_use_PrivateKey_file`. The connection then holds an
+  and then loads the key with `SSL_use_PrivateKey_file`, as PEM and, where that fails, as
+  DER. The connection then holds an
   identity of its own: a copy of the context's chain, and that key. The context and its
   other connections hold no key. The call needs a chain that the context loaded with no
   key, and a handshake that has not started. Without the chain it returns 0 with

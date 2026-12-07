@@ -4,11 +4,13 @@
 #include <string.h>
 
 #include <openssl/crypto.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 
 #include "error_queue.h"
 #include "host_system.h"
 #include "key_security.h"
+#include "pem_write.h"
 #include "x509_object.h"
 
 // The most certificates a chain holds: ch_identity's chain_count is one byte.
@@ -139,15 +141,39 @@ static int take_key(own_identity *identity, uint32_t cpu, const uint8_t *pem, si
            take_rsa_key(identity, cpu, pem, pem_len) || take_mldsa_key(identity, cpu, pem, pem_len);
 }
 
-int own_identity_load_key(own_identity *identity, const char *path, uint32_t cpu) {
-    uint8_t *pem = NULL;
-    size_t pem_len = 0;
-    if (!chain_waits(identity, KEY_AFTER_CHAIN) || !host_read_file(path, &pem, &pem_len)) {
+// chapulin reads a key through its PEM readers, so the DER is written as
+// a PKCS #8 block, and else as a SEC 1 block. Each block is wiped.
+static int take_der_key(own_identity *identity, uint32_t cpu, const uint8_t *der, size_t der_len) {
+    const char *labels[] = {PEM_STRING_PKCS8INF, PEM_STRING_ECPRIVATEKEY};
+    for (size_t i = 0; i < sizeof labels / sizeof labels[0]; i++) {
+        size_t pem_len = 0;
+        uint8_t *pem = pem_write_block(labels[i], der, der_len, &pem_len);
+        if (pem == NULL) {
+            return 0;
+        }
+        int taken = take_key(identity, cpu, pem, pem_len);
+        OPENSSL_clear_free(pem, pem_len);
+        if (taken) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int own_identity_load_key(own_identity *identity, const char *path, int der, uint32_t cpu) {
+    uint8_t *bytes = NULL;
+    size_t bytes_len = 0;
+    if (!chain_waits(identity, KEY_AFTER_CHAIN) || !host_read_file(path, &bytes, &bytes_len)) {
         return 0;
     }
-    int taken = take_key(identity, cpu, pem, pem_len);
-    OPENSSL_clear_free(pem, pem_len + 1); // the text spells the key
-    if (!taken) {
+    int taken = der ? take_der_key(identity, cpu, bytes, bytes_len)
+                    : take_key(identity, cpu, bytes, bytes_len);
+    OPENSSL_clear_free(bytes, bytes_len + 1); // the bytes spell the key
+    if (!taken && der) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_ASN1_LIB,
+                 "not a PKCS #8 or SEC 1 key chapulin signs with, or not the key of the "
+                 "certificate");
+    } else if (!taken) {
         ERRQ_PUT(ERR_LIB_SSL, ERR_R_PEM_LIB,
                  "not a PEM key chapulin signs with, or not the key of the certificate");
     }

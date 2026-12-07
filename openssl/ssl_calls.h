@@ -74,8 +74,11 @@ own_identity *ssl_identity(const SSL *s);
 // it made one (ssl_identity.c).
 void ssl_identity_free(SSL *s);
 // 1 for SSL_FILETYPE_PEM. 0 with an error queued for any other type: the
-// layer reads PEM files alone (ssl_ctx.c).
+// layer reads a certificate from a PEM file alone (ssl_ctx.c).
 int ssl_filetype_is_pem(int type);
+// 1 for SSL_FILETYPE_PEM and SSL_FILETYPE_ASN1. 0 with an error queued for
+// any other type, which OpenSSL refuses too (ssl_ctx.c).
+int ssl_key_filetype_is_known(int type);
 
 // Keeps a ticket chapulin handed over, as cfg.on_ticket (ssl_session.c).
 void session_on_ticket(void *io, const ch_ticket *ticket);

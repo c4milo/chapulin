@@ -21303,6 +21303,12 @@ does nothing more.
       (entry 259). Where OpenSSL writes a text that the layer does not, the call returns 0
       with an error queued, and never writes a text that OpenSSL would not write.
       docs/openssl.md, "A certificate's extensions", lists what it writes.
+    - **Key files in DER (ruled 2026-12-07).** libpq loads a key as PEM and, where that
+      fails, as DER, and PostgreSQL's SSL suite holds two DER keys. Camilo ruled that
+      `SSL_CTX_use_PrivateKey_file` and `SSL_use_PrivateKey_file` read a DER file of a PKCS #8
+      or a SEC 1 key now, as `d2i_PrivateKey_bio` reads one, and that a key under a password
+      stays refused. The other way was the refusal of each file that is not PEM. chapulin's
+      key calls read PEM text, so the layer writes the bytes as a block of each label in turn.
     - **Position-independent code (2026-12-02).** PostgreSQL's `libpq.so` links `libssl.a`, and
       a shared library takes position-independent code alone, so its first link failed. make
       now compiles the layer and a copy of the chapulin sources with `-fPIC`, and the packaged

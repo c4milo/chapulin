@@ -55,12 +55,16 @@ typedef struct {
 // x509_from_der refuses (x509_object.h).
 int own_identity_load_chain(own_identity *identity, const char *path);
 
-// Reads the PEM key of the chain that waits, as a P-256, an RSA or an
-// ML-DSA-87 key, and makes the two the identity of that kind. cpu is the
-// ch_cfg.cpu value of the sessions that sign with it. Returns 1. Returns
-// 0 with an error queued, and every identity as it was, when no chain
-// waits or chapulin refuses the key as each of the three.
-int own_identity_load_key(own_identity *identity, const char *path, uint32_t cpu);
+// Reads the key of the chain that waits, as a P-256, an RSA or an
+// ML-DSA-87 key, and makes the two the identity of that kind. The file
+// holds a PEM key, or where der is 1 the DER of a PKCS #8 or a SEC 1 key,
+// which the layer writes as a block of each label in turn, as
+// d2i_PrivateKey_bio does (evp_pkey.c). cpu is the ch_cfg.cpu value of the
+// sessions that sign with it. Returns 1. Returns 0 with an error queued,
+// and every identity as it was, when no chain waits or chapulin refuses
+// the key as each of the three: ERR_R_PEM_LIB for a PEM file and
+// ERR_R_ASN1_LIB for a DER file, as OpenSSL queues them.
+int own_identity_load_key(own_identity *identity, const char *path, int der, uint32_t cpu);
 
 // Takes the PEM key in pem as the key of the chain that waits, as
 // own_identity_load_key takes a file's, which is an EVP_PKEY's text

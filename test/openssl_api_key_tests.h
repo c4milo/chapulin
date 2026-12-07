@@ -115,6 +115,65 @@ static void test_key_der(void) {
     CHECK(pem_error_is(ERR_LIB_ASN1, ERR_R_PASSED_NULL_PARAMETER));
 }
 
+// The result of SSL_CTX_use_PrivateKey_file for key after chain, with
+// its errors left queued. SSL_CTX_check_private_key must agree with it.
+static int key_file_loads(const char *chain, const char *key, int type) {
+    SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
+    REQUIRE(ctx != NULL);
+    REQUIRE(SSL_CTX_use_certificate_chain_file(ctx, fixture(chain)) == 1);
+    int loaded = SSL_CTX_use_PrivateKey_file(ctx, fixture(key), type);
+    unsigned long first = ERR_peek_error();
+    CHECK(SSL_CTX_check_private_key(ctx) == loaded);
+    if (first == 0) {
+        ERR_clear_error();
+    }
+    SSL_CTX_free(ctx);
+    return loaded;
+}
+
+// A key file in DER, which libpq loads where its PEM read fails: a P-256
+// key in PKCS #8 and in SEC 1, and an RSA key in PKCS #8. A PKCS #1 key,
+// which OpenSSL takes, is the layer's own refusal. A key that is not the
+// chain's, a PEM file read as DER, a DER file read as PEM and a type that
+// is neither are refused as OpenSSL refuses them.
+static void test_key_file_der(void) {
+    CHECK(key_file_loads("chain.pem", "keys_key.der", SSL_FILETYPE_ASN1) == 1);
+    CHECK(key_file_loads("chain.pem", "keys_sec1_key.der", SSL_FILETYPE_ASN1) == 1);
+    CHECK(key_file_loads("rsa_chain.pem", "keys_rsa_key.der", SSL_FILETYPE_ASN1) == 1);
+    const char *refused[][2] = {
+        {"rsa_chain.pem", "keys_pkcs1_key.der"},
+        {"chain.pem",     "keys_rsa_key.der"  },
+        {"rsa_chain.pem", "keys_sec1_key.der" },
+        {"chain.pem",     "key.pem"           }
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        CHECK(key_file_loads(refused[i][0], refused[i][1], SSL_FILETYPE_ASN1) == 0);
+        CHECK(pem_error_is(ERR_LIB_SSL, ERR_R_ASN1_LIB));
+    }
+    CHECK(key_file_loads("chain.pem", "keys_key.der", SSL_FILETYPE_PEM) == 0);
+    CHECK(pem_error_is(ERR_LIB_SSL, ERR_R_PEM_LIB));
+    CHECK(key_file_loads("chain.pem", "keys_key.der", X509_FILETYPE_DEFAULT) == 0);
+    CHECK(pem_error_is(ERR_LIB_SSL, ERR_R_UNSUPPORTED));
+}
+
+// libpq's order with a DER key: the chain on the context, then the key on
+// the connection, which presents that identity alone.
+static void test_key_file_der_connection(void) {
+    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+    REQUIRE(ctx != NULL);
+    REQUIRE(SSL_CTX_use_certificate_chain_file(ctx, fixture("rsa_chain.pem")) == 1);
+    SSL *ssl = SSL_new(ctx);
+    REQUIRE(ssl != NULL);
+    CHECK(SSL_use_PrivateKey_file(ssl, fixture("keys_key.der"), SSL_FILETYPE_ASN1) == 0);
+    CHECK(pem_error_is(ERR_LIB_SSL, ERR_R_ASN1_LIB));
+    CHECK(SSL_use_PrivateKey_file(ssl, fixture("keys_rsa_key.der"), SSL_FILETYPE_ASN1) == 1);
+    CHECK(SSL_check_private_key(ssl) == 1);
+    CHECK(SSL_CTX_check_private_key(ctx) == 0);
+    ERR_clear_error();
+    SSL_free(ssl);
+    SSL_CTX_free(ctx);
+}
+
 // d2i_X509 takes the bytes of one certificate whole and moves *in past
 // them. The layer's own refusal: a byte after the certificate, which
 // OpenSSL leaves unread.
@@ -205,6 +264,8 @@ static void run_key_tests(void) {
     test_key_pem_replaces_x();
     test_key_pem_refused();
     test_key_der();
+    test_key_file_der();
+    test_key_file_der_connection();
     test_key_d2i_x509();
     test_key_d2i_x509_bio();
     test_key_pkcs12_refused();

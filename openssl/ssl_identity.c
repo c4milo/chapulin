@@ -39,7 +39,7 @@ static int identity_make(SSL *s) {
 }
 
 int SSL_use_PrivateKey_file(SSL *ssl, const char *file, int type) {
-    if (!ssl_filetype_is_pem(type)) {
+    if (!ssl_key_filetype_is_known(type)) {
         return 0;
     }
     if (ssl->phase != SSL_PHASE_NEW) {
@@ -54,7 +54,8 @@ int SSL_use_PrivateKey_file(SSL *ssl, const char *file, int type) {
     // chapulin computes the key's public half and signs with it once, so
     // the call runs under the timing its sessions run under.
     uint64_t entered = cpu_timing_enter();
-    int loaded = own_identity_load_key(ssl->identity, file, cpu_statement_value());
+    int loaded = own_identity_load_key(ssl->identity, file, type == SSL_FILETYPE_ASN1,
+                                       cpu_statement_value());
     cpu_timing_leave(entered);
     if (!loaded && made) {
         ssl_identity_free(ssl);

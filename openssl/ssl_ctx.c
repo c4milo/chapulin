@@ -290,14 +290,23 @@ int SSL_CTX_use_certificate_file(SSL_CTX *ctx, const char *file, int type) {
     return ssl_filetype_is_pem(type) && SSL_CTX_use_certificate_chain_file(ctx, file);
 }
 
+int ssl_key_filetype_is_known(int type) {
+    if (type != SSL_FILETYPE_PEM && type != SSL_FILETYPE_ASN1) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED, "a key file is PEM or DER");
+        return 0;
+    }
+    return 1;
+}
+
 int SSL_CTX_use_PrivateKey_file(SSL_CTX *ctx, const char *file, int type) {
-    if (!ssl_filetype_is_pem(type) || !changeable(ctx)) {
+    if (!ssl_key_filetype_is_known(type) || !changeable(ctx)) {
         return 0;
     }
     // chapulin computes the key's public half and signs with it once, so
     // the call runs under the timing its sessions run under.
     uint64_t entered = cpu_timing_enter();
-    int loaded = own_identity_load_key(&ctx->identity, file, cpu_statement_value());
+    int loaded = own_identity_load_key(&ctx->identity, file, type == SSL_FILETYPE_ASN1,
+                                       cpu_statement_value());
     cpu_timing_leave(entered);
     return loaded;
 }
