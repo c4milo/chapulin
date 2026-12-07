@@ -517,24 +517,25 @@ so the layer allocates them, through the three calls that `CRYPTO_set_mem_functi
 C library's `malloc`, `realloc` and `free` are the default. A program that allows no heap names
 calls over a pool of its own, with the call OpenSSL gave it for that.
 
-Measured with a counting allocator on x86-64 Linux, for one connection under the test identity:
+Measured with a counting allocator on x86-64 Linux, for one connection under the test identity.
+A block that `realloc` grows counts once, at its last size:
 
 | Object | Allocations | Bytes |
 | --- | --- | --- |
-| `SSL_CTX_new` | 3 | 3,344: 3,216 for the context, 104 for its store and 24 for its list of CA names |
-| A root file | 4 | 1,302: the file, its DER and its entries |
-| A chain file of one P-256 certificate | 7 | 6,679: the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,292 for the server's own certificate with its extensions, its two names and its serial number |
+| `SSL_CTX_new` | 3 | 3,400: 3,224 for the context, 152 for its store and 24 for its list of CA names |
+| A root file | 13 | 3,194: 541 for its DER and 224 for its four arrays of anchors. The call frees 697 for the file, 56 for the decoded anchors and 1,676 for an `X509` of the certificate, as OpenSSL's loader reads one |
+| A chain file of one P-256 certificate | 9 | 7,215: 746 for the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,828 for the server's own certificate with its extensions, its two names, its serial number and the stack of its extensions |
 | Its key file | 1 | 242: the file, which the call frees |
-| `SSL_new` | 1 | 42,230: the session, a 17 KiB input and a 17 KiB output |
+| `SSL_new` | 1 | 45,286: 11,440 for the session, 17,408 for its input and 16,438 for its output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
-| The server's certificates, for one of 510 bytes | 7 | 1,380: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,056 for the certificate with its fields and its extensions, 80 and 136 for its two names, and 20 for its serial number |
+| The server's certificates, for one of 510 bytes | 9 | 1,916: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,504 for the certificate with its fields and its extensions, 80 and 136 for its two names, 20 for its serial number, and 88 for the stack of its extensions |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | A read that receives a ticket | 1 | 480: the ticket's session |
 | `SSL_get1_session` | 0 | 0 |
 | `i2d_SSL_SESSION` into a room it allocates | 1 | 756, for a ticket and a certificate of 510 bytes |
-| `d2i_SSL_SESSION` | 8 | 1,860: the session, and the certificate with its fields |
+| `d2i_SSL_SESSION` | 10 | 2,396: 480 for the session and 1,916 for its certificate, as in the row of the server's certificates |
 | The first `CRYPTO_set_ex_data` of an object | 1 | 256: the object's 32 pointers |
 
 chapulin's read hands the layer each ticket and allocates nothing. The `SSL` keeps the ticket in
