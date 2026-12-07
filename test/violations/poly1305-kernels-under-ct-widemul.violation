@@ -1,0 +1,16 @@
+invariant: INV-16
+file: src/widemul.h
+catches: test/chacha-builds.sh
+reason: widemul_poly1305_update_cpu names the x86-64 kernels' updates under
+  -DCH_CT_WIDEMUL, where poly1305.c's native copy defines neither, so
+  bin/timing_x25519_wide and bin/timing_rsa_sign64 do not link on x86-64.
+  No other build of check compiles a host object under that define. The
+  script compiles aead.c for x86-64 under it and requires it to compile
+  and call neither update.
+
+--- old
+#if defined(__x86_64__) && !defined(CH_CT_WIDEMUL)
+    if (widemul_poly1305_ifma(cpu, widemul)) {
+--- new
+#ifdef __x86_64__
+    if (widemul_poly1305_ifma(cpu, widemul)) {

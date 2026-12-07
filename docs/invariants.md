@@ -6962,6 +6962,10 @@ last `ROLE=server` stub, as the entry said it would.
   presence alone. `widemul_poly1305_ifma` asks for both bits, the kernel
   sits in the native copy alone, and `test/chacha-builds.sh` checks that
   only that copy calls it, on x86-64 alone (decision 121).
+  Under `CH_CT_WIDEMUL` the native copy holds neither kernel, so
+  `poly1305.h` declares neither update and `widemul.h` calls neither.
+  `test/chacha-builds.sh` checks that `aead.c` then compiles and calls
+  neither.
   A host object holds both multiplies, and the caller's
   `CH_CPU_CONSTANT_TIME_MULTIPLY` bit in `ch_cfg.cpu` picks one for each
   operation of a session (decisions 87 and 89). `poly1305.c`,

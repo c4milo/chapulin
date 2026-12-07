@@ -55,7 +55,12 @@ void poly1305_update_unwiped_native(poly1305 *p, const uint8_t *in, size_t n);
 #define POLY1305_IFMA_BELOW_LEN 2816
 #endif
 
-#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+// The three entries below exist in an x86-64 host object whose Poly1305 runs on the native
+// multiply. CH_CT_WIDEMUL, which forces the 16x16 decomposition, turns off CH_POLY1305_VECTOR
+// in poly1305.c's native copy, and with it CH_POLY1305_AVX2 and CH_POLY1305_IFMA, so the copy
+// defines none of them (poly1305_avx2.h, poly1305_ifma.h). They are declared under that
+// condition, so a file that calls one where none exists fails to compile, not to link.
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__) && !defined(CH_CT_WIDEMUL)
 // poly1305_update_native, with the whole groups of eight blocks of an update that holds
 // POLY1305_AVX2_MIN bytes or more of whole blocks on poly1305_avx2.c's kernel (poly1305_native.c,
 // poly1305_avx2.h). widemul.h's widemul_poly1305_update_cpu calls it for a session whose

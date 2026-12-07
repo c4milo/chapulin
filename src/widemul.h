@@ -70,7 +70,9 @@ static inline void widemul_poly1305_final(uint8_t widemul, poly1305 *p, uint8_t 
     poly1305_final(p, tag);
 }
 
-#ifdef __x86_64__
+// The two predicates and the kernels' updates exist under one condition, poly1305.h's: x86-64,
+// outside CH_CT_WIDEMUL, which removes the kernels from poly1305.c's native copy.
+#if defined(__x86_64__) && !defined(CH_CT_WIDEMUL)
 // Whether a Poly1305 update under the answer widemul, in a session whose ch_cfg.cpu is cpu, runs
 // poly1305_ifma.c's kernel: under WIDEMUL_CONSTANT_TIME, whose statement covers the kernel's
 // widening multiply, AVX-512 IFMA's 52-bit products, where cpu holds CH_CPU_AVX512_IFMA, which
@@ -89,14 +91,14 @@ static inline int widemul_poly1305_avx2(uint32_t cpu, uint8_t widemul) {
 #endif
 
 // widemul_poly1305_update with the session's ch_cfg.cpu first, for an update that may be long: a
-// record's or a packet's ciphertext. On x86-64, where widemul_poly1305_ifma says so, it runs
-// poly1305_update_ifma_native, whose long updates take the AVX-512 IFMA kernel, and where
-// widemul_poly1305_avx2 says so, poly1305_update_avx2_native, whose long updates take the AVX2
-// kernel; every other call runs widemul_poly1305_update. A caller that holds no description of the
-// CPU passes 0, which names no kernel.
+// record's or a packet's ciphertext. On x86-64 outside CH_CT_WIDEMUL, where widemul_poly1305_ifma
+// says so, it runs poly1305_update_ifma_native, whose long updates take the AVX-512 IFMA kernel,
+// and where widemul_poly1305_avx2 says so, poly1305_update_avx2_native, whose long updates take
+// the AVX2 kernel; every other call runs widemul_poly1305_update. A caller that holds no
+// description of the CPU passes 0, which names no kernel.
 static inline void widemul_poly1305_update_cpu(uint32_t cpu, uint8_t widemul, poly1305 *p,
                                                const uint8_t *in, size_t n) {
-#ifdef __x86_64__
+#if defined(__x86_64__) && !defined(CH_CT_WIDEMUL)
     if (widemul_poly1305_ifma(cpu, widemul)) {
         poly1305_update_ifma_native(p, in, n);
         return;
@@ -106,7 +108,8 @@ static inline void widemul_poly1305_update_cpu(uint32_t cpu, uint8_t widemul, po
         return;
     }
 #else
-    // arm64 has one vector Poly1305, so no bit picks here.
+    // arm64 has one vector Poly1305, and under CH_CT_WIDEMUL the native copy holds no kernel, so
+    // no bit picks here.
     (void)cpu;
 #endif
     widemul_poly1305_update(widemul, p, in, n);

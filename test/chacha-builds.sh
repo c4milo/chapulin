@@ -58,7 +58,9 @@
 #     512-bit registers and call avx512_wipe_registers, poly1305_native.c
 #     must call it, and aead.c, whose MAC runs widemul.h's dispatcher, must
 #     call poly1305_update_ifma_native and poly1305_update_avx2_native, so a
-#     predicate that answers one value for every session leaves one out;
+#     predicate that answers one value for every session leaves one out,
+#     and under -DCH_CT_WIDEMUL must compile and call neither, since the
+#     native copy then defines neither;
 #     for arm64 the file must define nothing and nothing call it, and
 #     poly1305.c under its own names, and its native copy under
 #     -DCH_CT_WIDEMUL, must call no IFMA entry on either target;
@@ -387,6 +389,20 @@ for update in poly1305_update_ifma_native poly1305_update_avx2_native; do
         exit 1
     fi
 done
+# Under -DCH_CT_WIDEMUL the native copy defines neither update, so aead.c
+# must compile and call neither: bin/timing_x25519_wide and
+# bin/timing_rsa_sign64 link it so, and no other build of check does.
+"$clang_rv" -target "$x86" -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 -Isrc -Iinclude/chapulin -Iinclude -I. \
+    -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -DCH_CT_WIDEMUL -c src/aead.c -o "$work/cross.o" || {
+    echo "chacha-builds: src/aead.c for x86-64 does not compile under -DCH_CT_WIDEMUL" >&2
+    exit 1
+}
+for update in poly1305_update_ifma_native poly1305_update_avx2_native; do
+    if nm -u "$work/cross.o" | grep -qE "(^|[[:space:]_])$update\$"; then
+        echo "chacha-builds: src/aead.c for x86-64 under -DCH_CT_WIDEMUL calls $update, which the native copy defines only without that define" >&2
+        exit 1
+    fi
+done
 cross_object "$arm64" src/poly1305_ifma_native.c
 if nm "$work/cross.o" | grep -q poly1305_ifma; then
     echo "chacha-builds: src/poly1305_ifma_native.c for arm64 defines the IFMA Poly1305; it has a body on x86-64 alone" >&2
@@ -490,4 +506,4 @@ if nm "$work/cross.o" | grep -q avx512_wipe_registers; then
     exit 1
 fi
 
-echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64, each entry that calls its body and then the wipe below writes zero to the word of its own frame on x86-64, rec_seal and rec_open call nonce_of, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"
+echo "chacha-builds: src/chacha20_vector.h admits NEON or SSE2 on a little-endian target alone, a device object calls no vector path, a host object's chacha20_xor calls the 128-bit path and no kernel, chacha20_xor_cpu calls the 128-bit path, on arm64 its SVE2 copy, whose XAR stays in src/chacha20_sve2.c, and on x86-64 both kernels, the kernels' 256-bit and 512-bit instructions stay in src/chacha20_avx2.c and src/chacha20_avx512.c, which calls avx512_wipe_registers, the AVX2 and IFMA Poly1305s' stay in their native copies, which only src/poly1305.c's native copy on x86-64 calls, the IFMA one calls avx512_wipe_registers, src/aead.c runs both kernels' updates on x86-64 and neither under -DCH_CT_WIDEMUL, each entry that calls its body and then the wipe below writes zero to the word of its own frame on x86-64, rec_seal and rec_open call nonce_of, and avx512_wipe_registers zeros zmm0 to zmm31 and k1 to k7 on x86-64 alone"

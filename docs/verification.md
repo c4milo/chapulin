@@ -7247,7 +7247,11 @@ file. The kernel rests on these:
   clang and requires the kernel's 256-bit instructions in
   `poly1305_avx2_native.c` alone, its call from `poly1305_native.c` on
   x86-64 alone, and no AVX2 entry in `poly1305.c` under its own names or
-  in the native copy under `CH_CT_WIDEMUL`.
+  in the native copy under `CH_CT_WIDEMUL`. It also compiles `aead.c`
+  for x86-64 under `CH_CT_WIDEMUL` and requires no call of
+  `poly1305_update_avx2_native` there. `bin/timing_x25519_wide` and
+  `bin/timing_rsa_sign64` link that build, and no other build of check
+  does.
 - `make lint-wide-multiply` holds the kernel's conditional branches at 4
   on x86-64, all on the byte count, and `poly1305_native.c`'s at 22 there,
   which hold the update's test of n against 512 beside the kernel an
@@ -7355,7 +7359,9 @@ Tests hold the rest:
   `poly1305_ifma_native.c` alone, its call to `avx512_wipe_registers`,
   its call from `poly1305_native.c` on x86-64 alone, and no IFMA entry in
   `poly1305.c` under its own names or in the native copy under
-  `CH_CT_WIDEMUL`.
+  `CH_CT_WIDEMUL`. It also requires no call of
+  `poly1305_update_ifma_native` from `aead.c` for x86-64 under
+  `CH_CT_WIDEMUL`, as for the AVX2 kernel.
 - `make lint-wide-multiply` holds the kernel's conditional branches at 4
   on x86-64, and `poly1305_native.c`'s at 22 there.
   `test/widemul-builds.sh` refuses a library build that names
@@ -7366,7 +7372,7 @@ The nightly's `rsa-ifma-sde` job runs `bin/poly1305_equiv_test`,
 `CH_REQUIRE_AVX512_IFMA=1` under Intel SDE's model of an Ice Lake server,
 and requires each binary's line for a pass.
 
-Fourteen violations break the kernel, its model, its choice and its wipe,
+Fifteen violations break the kernel, its model, its choice and its wipe,
 and each is caught. `bin/poly1305_equiv_test`, through the model on every
 host, catches `poly1305-ifma-carry-drops-fold`,
 `poly1305-ifma-block-without-high-bit`,
@@ -7374,9 +7380,11 @@ host, catches `poly1305-ifma-carry-drops-fold`,
 `poly1305-ifma-product-without-times-20` and
 `poly1305-ifma-digits-keep-high-bits`. `test/chacha-builds.sh` catches
 `poly1305-ifma-ignores-cpu-bit`, `poly1305-ifma-runs-without-cpu-bit`,
-`poly1305-ifma-without-target`, `inv17-poly1305-ifma-keeps-registers`
-and `inv17-avx512-wipe-skips-zmm31`. `test/aes-runtime-qemu.sh
-x86-kernels` catches `poly1305-ifma-without-multiply-bit`.
+`poly1305-ifma-without-target`, `inv17-poly1305-ifma-keeps-registers`,
+`inv17-avx512-wipe-skips-zmm31` and `poly1305-kernels-under-ct-widemul`,
+which names both kernels' updates under `CH_CT_WIDEMUL`.
+`test/aes-runtime-qemu.sh x86-kernels` catches
+`poly1305-ifma-without-multiply-bit`.
 `test/lint-trust-separation.sh` catches `inv16-poly1305-ifma-copy-dropped`
 and `inv16-device-object-holds-avx512-wipe`, and `test/widemul-builds.sh`
 catches `inv16-poly1305-ifma-model-in-library`.
