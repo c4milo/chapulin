@@ -3492,7 +3492,10 @@ $(OPENSSL_API_STAMP): FORCE
 	@[ "$$(cat $@ 2>/dev/null)" = "$(CC) $(OPENSSL_API_CFLAGS)" ] \
 	  || echo "$(CC) $(OPENSSL_API_CFLAGS)" > $@
 
-$(OPENSSL_API_DIR)/%.o: openssl/%.c $(OPENSSL_API_HDRS) $(LIB_HEADER) $(OPENSSL_API_STAMP)
+# The object's header includes the API headers, and make writes it again
+# only when its own text changes. So each source of the layer lists the API
+# headers too: a struct that grows a field compiles the layer again.
+$(OPENSSL_API_DIR)/%.o: openssl/%.c $(OPENSSL_API_HDRS) $(API_HEADERS) $(LIB_HEADER) $(OPENSSL_API_STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(OPENSSL_API_CFLAGS) -c $< -o $@
 
