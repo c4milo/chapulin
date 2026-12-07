@@ -39,21 +39,27 @@
 // accepted extension leaves err clear and the alert untouched, consumes
 // 7 to CH_WEBPKI_EXT_TLV_MAX bytes, the shortest Extension TLV and the
 // cap, which is why the walk's loop ends, writes an extnID of 1 to 16
-// bytes inside them, and adds at most one of the four seen bits. When the
-// extnID is subjectAltName's, seen holds its bit and san points inside
-// the bytes it consumed; otherwise san is unchanged. When the extnID is
-// basicConstraints', is_ca is set for the two issuer arms alone and
-// path_len is -1 or a constraint up to 32767, and -1 on a leaf arm;
-// otherwise both are unchanged. values moves from WEBPKI_VALUES_HOLD to
-// WEBPKI_VALUES_REFUSED or stays as it was.
+// bytes inside them, and adds at most one of the four seen bits, with
+// WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL beside basicConstraints' alone.
+// When the extnID is subjectAltName's, seen holds its bit and san points
+// inside the bytes it consumed; otherwise san is unchanged. When the
+// extnID is basicConstraints', is_ca is set for the three issuer arms
+// alone, path_len is -1 or a constraint up to 32767, and -1 on a leaf
+// arm, and the two issuer arms of the web profile hold the critical bit
+// (docs/decisions.md 296); otherwise is_ca and path_len are unchanged.
+// values moves from WEBPKI_VALUES_HOLD to WEBPKI_VALUES_REFUSED or stays
+// as it was.
 //
 // Bit 16. webpki_read_extensions whole — the [3] wrapper, the SEQUENCE
 // and its length check, the loop and its count cap, the required bits —
 // over any bytes of up to CH_PROOF_EXT_LEN, read from their first byte
 // with err clear, under any value of the arm. On CH_OK, err is clear, the
 // seen bits hold the arm's required extensions, is_ca is set for the
-// two issuer arms alone, path_len is -1 on a leaf, and san is NULL or inside
-// the bytes the call consumed, and not NULL on a server's leaf. A value
+// three issuer arms alone, path_len is -1 on a leaf, the two issuer arms of
+// the web profile saw a critical basicConstraints, and san is NULL or inside
+// the bytes the call consumed, and not NULL on a server's leaf under the web
+// profile. The RFC5280 issuer arm requires basicConstraints alone, and the
+// RFC5280 leaf arm requires no extension (docs/decisions.md 296). A value
 // that names no arm reads as a server's leaf, and values moves from WEBPKI_VALUES_HOLD to
 // WEBPKI_VALUES_REFUSED or stays as it was. The reader starts at the buffer's start rather than
 // in any state, because that formula converges at 48 bytes where the any-state one does not (run.sh
@@ -244,7 +250,9 @@ static void one_extension(void) {
     havoc_reader(&r, list, sizeof list);
     size_t before = r.off;
     int arm = nondet_int();
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+                arm == WEBPKI_ARM_ISSUER_RFC5280;
+    int critical_required = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     webpki_cert out;
     out.seen = nondet_u8();
     out.is_ca = nondet_u8();
@@ -274,12 +282,19 @@ static void one_extension(void) {
     __CPROVER_assert(id.oid_len >= 1 && id.oid_len <= EXTENSION_ID_MAX &&
                          inside(list + before, consumed, id.oid, id.oid_len),
                      "one extension: the extnID lies inside the consumed bytes");
+    // The prior seen bits are any value, and id_repeats, not those bits,
+    // refuses a repeat. So a call can add the critical bit alone, to a
+    // prior state that holds basicConstraints' bit.
     uint8_t added = (uint8_t)(out.seen ^ prior.seen);
+    uint8_t added_kind = (uint8_t)(added & ~WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL);
     __CPROVER_assert((out.seen & prior.seen) == prior.seen, "one extension: seen bits stay set");
-    __CPROVER_assert(added == 0 || added == WEBPKI_EXT_KEY_USAGE ||
-                         added == WEBPKI_EXT_EXT_KEY_USAGE ||
-                         added == WEBPKI_EXT_BASIC_CONSTRAINTS || added == WEBPKI_EXT_SAN,
+    __CPROVER_assert(added_kind == 0 || added_kind == WEBPKI_EXT_KEY_USAGE ||
+                         added_kind == WEBPKI_EXT_EXT_KEY_USAGE ||
+                         added_kind == WEBPKI_EXT_BASIC_CONSTRAINTS || added_kind == WEBPKI_EXT_SAN,
                      "one extension: adds at most one of the four bits");
+    __CPROVER_assert((added & WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL) == 0 ||
+                         id_is(&id, oid_basic_constraints, sizeof oid_basic_constraints),
+                     "one extension: the critical bit comes with basicConstraints' extnID alone");
     if (id_is(&id, oid_subject_alt_name, sizeof oid_subject_alt_name)) {
         __CPROVER_assert((out.seen & WEBPKI_EXT_SAN) != 0 &&
                              inside(list + before, consumed, out.san, out.san_len),
@@ -290,7 +305,10 @@ static void one_extension(void) {
     }
     if (id_is(&id, oid_basic_constraints, sizeof oid_basic_constraints)) {
         __CPROVER_assert(out.is_ca == is_ca,
-                         "one extension: cA is set for the two issuer arms alone");
+                         "one extension: cA is set for the three issuer arms alone");
+        __CPROVER_assert(!critical_required ||
+                             (out.seen & WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL) != 0,
+                         "one extension: a web-profile issuer's basicConstraints is critical");
         __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767,
                          "one extension: path_len is -1 or a two-octet constraint");
         __CPROVER_assert(is_ca || out.path_len == -1, "one extension: no constraint on a leaf");
@@ -343,7 +361,9 @@ static void whole_walk(void) {
     rb_init(&t, field, field_len);
     size_t before = t.off;
     int arm = nondet_int();
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+                arm == WEBPKI_ARM_ISSUER_RFC5280;
+    int critical_required = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
     webpki_cert out;
     out.values = nondet_u8();
     const uint8_t values_before = out.values;
@@ -362,20 +382,27 @@ static void whole_walk(void) {
     __CPROVER_assert(!t.err && t.off <= t.len, "walk: success leaves err clear");
     size_t consumed = t.off - before;
     uint8_t required = LEAF_REQUIRED;
-    if (is_ca) {
+    if (arm == WEBPKI_ARM_ISSUER_RFC5280) {
+        required = WEBPKI_EXT_BASIC_CONSTRAINTS;
+    } else if (arm == WEBPKI_ARM_SERVER_LEAF_RFC5280) {
+        required = 0;
+    } else if (is_ca) {
         required = ISSUER_REQUIRED;
     } else if (arm == WEBPKI_ARM_CLIENT_LEAF) {
         required = CLIENT_LEAF_REQUIRED;
     }
     __CPROVER_assert((out.seen & required) == required, "walk: the arm's extensions were seen");
-    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca is set for the two issuer arms alone");
+    __CPROVER_assert(out.is_ca == is_ca, "walk: is_ca is set for the three issuer arms alone");
+    __CPROVER_assert(!critical_required || (out.seen & WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL) != 0,
+                     "walk: a web-profile issuer saw a critical basicConstraints");
     __CPROVER_assert(is_ca || out.path_len == -1, "walk: no constraint on a leaf");
     __CPROVER_assert(out.path_len >= -1 && out.path_len <= 32767, "walk: path_len in range");
     __CPROVER_assert(out.san == NULL || inside(field + before, consumed, out.san, out.san_len),
                      "walk: san is NULL or inside the consumed bytes");
     __CPROVER_assert(out.san != NULL || out.san_len == 0, "walk: an absent san has no length");
-    __CPROVER_assert(is_ca || arm == WEBPKI_ARM_CLIENT_LEAF || out.san != NULL,
-                     "walk: a server's leaf records its san");
+    __CPROVER_assert(is_ca || arm == WEBPKI_ARM_CLIENT_LEAF ||
+                         arm == WEBPKI_ARM_SERVER_LEAF_RFC5280 || out.san != NULL,
+                     "walk: a server's leaf under the web profile records its san");
 }
 
 // Each part is called only in the launch lines that run it, and cbmc

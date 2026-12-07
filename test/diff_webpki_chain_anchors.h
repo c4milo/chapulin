@@ -71,8 +71,9 @@ static void diff_chain_many_anchors(const diff_chain_case *base,
     diff_chain_compare(&c);
 }
 
-// The most distinct certificates the corpus anchors carry: eight today.
-#define DIFF_CHAIN_CERTIFICATES 9
+// The most distinct certificates the corpus anchors carry: eleven today,
+// and one more.
+#define DIFF_CHAIN_CERTIFICATES 12
 
 // 1 when with[0..count) holds a, or a carries no certificate.
 static int diff_chain_certificate_seen(const webpki_corpus_anchor *const *with, size_t count,

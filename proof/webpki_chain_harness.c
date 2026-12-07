@@ -11,10 +11,14 @@
 // and the key that verified the last of them lies inside the spki of the
 // anchor at anchor_index, which is below anchor_count. Each anchor carries
 // no certificate or one of 1 to CH_PROOF_ANCHOR_LEN bytes, which the walk
-// parses under its issuer arm alone and reads only inside
-// (docs/decisions.md 263).
+// parses under an issuer arm alone and reads only inside
+// (docs/decisions.md 263), and any flags. The parse stub asserts the arm
+// of each certificate: the RFC5280 arms when an anchor of the
+// configuration holds CH_ANCHOR_RFC5280, and the issuer arm of the web
+// profile for the certificate of an anchor without it
+// (docs/decisions.md 296).
 //
-// Layered, the webpki_cert pattern. The eight calls the walk makes are
+// Layered, the webpki_cert pattern. The ten calls the walk makes are
 // stubs that assert what the walk passes them and havoc their outputs
 // within exactly what their own harnesses prove:
 //
@@ -32,8 +36,13 @@
 //     WEBPKI_VALUES_REFUSED (docs/decisions.md 265)
 //   - webpki_read_spki (webpki_spki): at most 550 bytes consumed, the
 //     key inside them, one of three algorithms
-//   - webpki_verify and webpki_match_san (webpki_sigalg, webpki_name):
-//     a nondet verdict over inputs the stub asserts are readable
+//   - webpki_verify, webpki_match_san and webpki_match_common_name
+//     (webpki_sigalg, webpki_name): a nondet verdict over inputs the
+//     stub asserts are readable
+//   - webpki_web_profile_holds (webpki_ext): a nondet verdict over a
+//     certificate the stub asserts is readable. Every answer is one the
+//     walk must take, so the stub covers the call's answer on any arm;
+//     test/webpki_cert_test.c tests that answer arm by arm
 //   - webpki_pack_seconds (webpki_time): a packed date in range
 //   - webpki_values_ok (webpki_values): a nondet verdict over a
 //     certificate the stub asserts is readable and is an anchor's: the
@@ -75,9 +84,14 @@
 #include "sha256.h"
 #define LEAF_ARM WEBPKI_ARM_CLIENT_LEAF
 #define ISSUER_ARM WEBPKI_ARM_CLIENT_ISSUER
+// A client's chain has one set of arms, whatever the anchors' flags hold.
+#define LEAF_ARM_RFC5280 WEBPKI_ARM_CLIENT_LEAF
+#define ISSUER_ARM_RFC5280 WEBPKI_ARM_CLIENT_ISSUER
 #else
 #define LEAF_ARM WEBPKI_ARM_SERVER_LEAF
 #define ISSUER_ARM WEBPKI_ARM_ISSUER
+#define LEAF_ARM_RFC5280 WEBPKI_ARM_SERVER_LEAF_RFC5280
+#define ISSUER_ARM_RFC5280 WEBPKI_ARM_ISSUER_RFC5280
 #endif
 
 int nondet_int(void);
@@ -144,6 +158,20 @@ static int anchor_certificate(const uint8_t *cert) {
     return __CPROVER_same_object(cert, anchor_certificates);
 }
 
+// The configured anchors, and whether one of the first anchor_count holds
+// CH_ANCHOR_RFC5280: main sets both before the walk runs.
+static ch_trust_anchor anchors[CH_PROOF_ANCHORS];
+static int walk_rfc5280;
+
+// Whether the anchor whose certificate cert is holds CH_ANCHOR_RFC5280.
+// cert lies in anchor_certificates, one row of CH_PROOF_ANCHOR_LEN bytes
+// for each anchor.
+static int certificate_anchor_rfc5280(const uint8_t *cert) {
+    size_t index = (size_t)(cert - &anchor_certificates[0][0]) / CH_PROOF_ANCHOR_LEN;
+    __CPROVER_assert(index < CH_PROOF_ANCHORS, "parse stub: an anchor's own row");
+    return (anchors[index].flags & CH_ANCHOR_RFC5280) != 0;
+}
+
 // Entries the walk parsed, anchor certificates it parsed, the signer key
 // of the last signature the verify stub accepted, and the
 // SubjectPublicKeyInfo of the first entry the parse stub accepted, which
@@ -164,7 +192,8 @@ static size_t leaf_spki_tlv_len;
 // sigalg is WEBPKI_SIG_NOT_READ (webpki_cert's own harness proves both).
 static int parse_stub(const uint8_t *cert, size_t cert_len, int arm, int from_anchor,
                       webpki_cert *out, uint8_t *alert) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+                arm == WEBPKI_ARM_ISSUER_RFC5280;
     __CPROVER_assert(cert_len == 0 || __CPROVER_r_ok(cert, cert_len),
                      "parse stub: the certificate is readable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "parse stub: out writable");
@@ -174,11 +203,15 @@ static int parse_stub(const uint8_t *cert, size_t cert_len, int arm, int from_an
     if (from_anchor) {
         anchor_parses++;
         __CPROVER_assert(
-            parse_calls >= 1 && arm == ISSUER_ARM,
-            "parse stub: an anchor's certificate under the issuer arm, after the leaf");
+            parse_calls >= 1 &&
+                arm == (certificate_anchor_rfc5280(cert) ? ISSUER_ARM_RFC5280 : ISSUER_ARM),
+            "parse stub: an anchor's certificate under the issuer arm its flag "
+            "names, after the leaf");
     } else {
         parse_calls++;
-        __CPROVER_assert(arm == (parse_calls == 1 ? LEAF_ARM : ISSUER_ARM),
+        int leaf_arm = walk_rfc5280 ? LEAF_ARM_RFC5280 : LEAF_ARM;
+        int issuer_arm = walk_rfc5280 ? ISSUER_ARM_RFC5280 : ISSUER_ARM;
+        __CPROVER_assert(arm == (parse_calls == 1 ? leaf_arm : issuer_arm),
                          "parse stub: the chain's leaf arm first, then its issuer arm");
     }
     if (nondet_u8() & 1) {
@@ -287,30 +320,13 @@ int webpki_values_ok(const uint8_t *cert, size_t cert_len) {
     return (int)(nondet_u8() & 1);
 }
 
-int webpki_match_san(const uint8_t *san, size_t san_len, const uint8_t *host, size_t host_len) {
-#ifdef CH_PROOF_CLIENT_CHAIN
-    __CPROVER_assert(0, "san stub: the walk over a client's chain matches no hostname");
-#endif
-    __CPROVER_assert(san == NULL || san_len == 0 || __CPROVER_r_ok(san, san_len),
-                     "san stub: the GeneralNames is readable");
-    __CPROVER_assert(host_len == 0 || __CPROVER_r_ok(host, host_len),
-                     "san stub: the hostname is readable");
-    return (int)(nondet_u8() & 1);
-}
+#include "webpki_chain_stubs.h"
 
 uint64_t webpki_pack_seconds(uint64_t now_seconds) {
     (void)now_seconds;
     uint64_t packed = nondet_u64();
     __CPROVER_assume(packed >= PACKED_MIN && packed <= PACKED_MAX);
     return packed;
-}
-
-// ct_memeq's contract (ct.h): it reads n bytes of each operand and
-// answers whether they are equal. The ct harness proves the body.
-uint32_t ct_memeq(const uint8_t *a, const uint8_t *b, size_t n) {
-    __CPROVER_assert(n == 0 || (__CPROVER_r_ok(a, n) && __CPROVER_r_ok(b, n)),
-                     "ct_memeq stub: both operands are readable");
-    return nondet_u8() & 1;
 }
 
 #ifdef CH_PROOF_CLIENT_CHAIN
@@ -359,9 +375,11 @@ int main(void) {
     static uint8_t anchor_bytes[CH_PROOF_ANCHORS][CH_PROOF_ANCHOR_LEN];
     static uint8_t spki_bytes[CH_PROOF_ANCHORS][CH_PROOF_ANCHOR_LEN];
     static uint8_t host[CH_PROOF_HOST_LEN];
-    static ch_trust_anchor anchors[CH_PROOF_ANCHORS];
     fill_nondet(list, sizeof list);
     fill_nondet(host, sizeof host);
+    size_t anchor_count = nondet_size_t();
+    __CPROVER_assume(anchor_count <= CH_PROOF_ANCHORS);
+    walk_rfc5280 = 0;
     for (size_t i = 0; i < CH_PROOF_ANCHORS; i++) {
         fill_nondet(anchor_bytes[i], CH_PROOF_ANCHOR_LEN);
         fill_nondet(spki_bytes[i], CH_PROOF_ANCHOR_LEN);
@@ -381,11 +399,14 @@ int main(void) {
                          (certificate_len >= 1 && certificate_len <= CH_PROOF_ANCHOR_LEN));
         anchors[i].certificate = carries ? anchor_certificates[i] : NULL;
         anchors[i].certificate_len = certificate_len;
+        anchors[i].flags = nondet_u32();
+        walk_rfc5280 |= i < anchor_count && (anchors[i].flags & CH_ANCHOR_RFC5280) != 0;
     }
+#ifdef CH_PROOF_CLIENT_CHAIN
+    walk_rfc5280 = 0;
+#endif
     size_t list_len = nondet_size_t();
     __CPROVER_assume(list_len <= sizeof list);
-    size_t anchor_count = nondet_size_t();
-    __CPROVER_assume(anchor_count <= CH_PROOF_ANCHORS);
     size_t host_len = nondet_size_t();
     __CPROVER_assume(host_len <= sizeof host);
 

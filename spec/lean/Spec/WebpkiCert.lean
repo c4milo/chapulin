@@ -99,16 +99,20 @@ structure Extensions where
   isCa : Bool
   /-- basicConstraints' pathLenConstraint, when present. -/
   pathLen : Option Nat
+  /-- basicConstraints was seen and marked critical. -/
+  basicConstraintsCritical : Bool
   deriving DecidableEq, Repr
 
 /-- The record before the first extension. -/
-def Extensions.empty : Extensions := ⟨false, false, false, none, false, none⟩
+def Extensions.empty : Extensions := ⟨false, false, false, none, false, none, false⟩
 
 /-- The `webpki_cert.seen` byte: 1 keyUsage, 2 extendedKeyUsage,
-4 basicConstraints, 8 subjectAltName (webpki.h's `WEBPKI_EXT_*`). -/
+4 basicConstraints, 8 subjectAltName, 16 a critical basicConstraints
+(webpki.h's `WEBPKI_EXT_*`, docs/decisions.md 296). -/
 def Extensions.seen (e : Extensions) : Nat :=
   (if e.keyUsage then 1 else 0) + (if e.extKeyUsage then 2 else 0) +
-    (if e.basicConstraints then 4 else 0) + (if e.subjectAltName.isSome then 8 else 0)
+    (if e.basicConstraints then 4 else 0) + (if e.subjectAltName.isSome then 8 else 0) +
+    (if e.basicConstraintsCritical then 16 else 0)
 
 /-- The four extensions the walk reads. -/
 inductive Known
@@ -264,7 +268,8 @@ def record (isCa client critical : Bool) (k : Known) (value : ByteArray) (range 
   | .basicConstraints => do
     let (ca, pathLen) ← readBasicConstraints? value
     guard (ca == isCa ∧ (critical || !isCa) ∧ (ca || pathLen.isNone))
-    some { acc with basicConstraints := true, isCa := ca, pathLen := pathLen }
+    some { acc with basicConstraints := true, isCa := ca, pathLen := pathLen,
+                    basicConstraintsCritical := critical }
   | .subjectAltName => some { acc with subjectAltName := some range }
 
 /-- An Extension's critical field at `off`: TRUE exactly as `01 01 ff`,
@@ -603,7 +608,7 @@ def selftest (_ : Unit) : Bool :=
     | some c =>
       c.tbs == ⟨8, 395⟩ && c.sigAlg == .ecdsaSha256 && c.keyAlg == .p256 && c.key.size == 64 &&
         c.notBefore == 20260101000000 && c.notAfter == 20261231235959 &&
-        c.signature == ⟨418, 71⟩ && c.extensions.seen == 15 && !c.extensions.isCa &&
+        c.signature == ⟨418, 71⟩ && c.extensions.seen == 31 && !c.extensions.isCa &&
         c.extensions.pathLen == none &&
         (match c.extensions.subjectAltName with
          | some r => slice r2Leaf r.off r.len == hex "3011820f73332e6578616d706c652e74657374"

@@ -23,9 +23,10 @@
 //   - sigalg is one of the four WEBPKI_SIG_* values, or
 //     WEBPKI_SIG_NOT_READ for the anchor parse, and spki.alg one of the
 //     three WEBPKI_KEY_* values
-//   - is_ca is set for the two issuer arms alone, under any value of the arm,
-//     and the seen bits hold the required extensions of the arm the value
-//     names: a value that names no arm reads as a server's leaf
+//   - is_ca is set for the three issuer arms alone, under any value of the
+//     arm, and the seen bits hold the required extensions of the arm the
+//     value names: a value that names no arm reads as a server's leaf
+//     (docs/decisions.md 296)
 //   - values is WEBPKI_VALUES_HOLD or WEBPKI_VALUES_REFUSED, and HOLD only
 //     when x509_extension_name took both Names, or WEBPKI_VALUES_NOT_READ
 //     for the anchor parse, which checks no Name (docs/decisions.md 265)
@@ -38,7 +39,7 @@
 // values), webpki_read_time (webpki_time: 15 or 17 bytes, a packed date
 // in range), webpki_read_spki (webpki_spki: at most 550 bytes, the key
 // inside them, one of three algorithms) and webpki_read_extensions
-// (webpki_ext: the arm's bits, is_ca set for the two issuer arms alone,
+// (webpki_ext: the arm's bits, is_ca set for the three issuer arms alone,
 // path_len from -1 to 32767, san NULL or inside the bytes consumed). Each stub may fail
 // at any point, consuming any prefix and setting err, as the real
 // readers may. The DER primitives in x509_der.c, rbuf (buf.c) and
@@ -121,12 +122,9 @@ int main(void) {
                      "parse: sigalg is one of the four, or not read by the anchor parse");
     __CPROVER_assert(out.spki.alg >= WEBPKI_KEY_RSA && out.spki.alg <= WEBPKI_KEY_P384,
                      "parse: the key algorithm is one of the three");
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
-    __CPROVER_assert(out.is_ca == is_ca, "parse: is_ca is set for the two issuer arms alone");
-    uint8_t required = (is_ca ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
-                        : arm == WEBPKI_ARM_CLIENT_LEAF
-                            ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
-                            : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
+    __CPROVER_assert(out.is_ca == arm_is_ca(arm),
+                     "parse: is_ca is set for the three issuer arms alone");
+    uint8_t required = arm_required(arm);
     __CPROVER_assert((out.seen & required) == required, "parse: the arm's extensions were seen");
     __CPROVER_assert(stub_anchor_parse ? out.values == WEBPKI_VALUES_NOT_READ && names_reads == 0
                                        : out.values == WEBPKI_VALUES_REFUSED ||

@@ -5475,6 +5475,30 @@ harness proves.
   returned no verdict in 16 minutes, and before the split the walk at
   1024 B was still being converted at 30 minutes.
 
+#### webpki_common_name
+
+- **Harness:** `webpki_common_name` (fast)
+- **Proves:** the commonName reader that matches a leaf with no
+  subjectAltName under a flagged anchor (docs/decisions.md 296), in two
+  parts like [webpki_san](#webpki_san):
+  - reading one AttributeTypeAndValue (its SEQUENCE, its type's OID, its
+    value's tag and length, the compare with id-at-commonName) is safe
+    from any reader state, any position and either err value included.
+    An attribute it reads leaves err clear, moves the position forward
+    by two or more bytes and never past the end, which is why the loop
+    over a SET ends, counts one commonName at most, and writes a value
+    that lies inside the bytes it consumed;
+  - `webpki_match_common_name` whole (the Name's SEQUENCE, the loops over
+    the SETs and their attributes, the compare) is safe on any bytes and
+    answers 0 or 1.
+
+  The host is short, as in [webpki_san](#webpki_san): the reader passes
+  it to the compare without change, and [webpki_name](#webpki_name)
+  proves that compare at the real bounds. `test/webpki_name_common_name.h`
+  tests which Names match.
+- **Bound:** one attribute in a SET of up to 256 B; the whole Name ≤ 32 B;
+  host ≤ 16 B.
+
 #### webpki_ext
 
 - **Harnesses:** `webpki_ext` (slow), `webpki_ext_one` (slow), `webpki_ext_walk` (slow)
@@ -5501,19 +5525,24 @@ harness proves.
   - `webpki_ext_one` judges one Extension from any reader state and any
     walk state before it. A refusal names one of the two alerts. An
     accepted one consumes 7 to 1024 bytes, gives its extnID of 1 to 16
-    bytes inside them, and adds at most one seen bit not already set. It
-    moves san only with subjectAltName's extnID, its bit set and san
-    inside the consumed bytes. It moves is_ca and path_len only with
-    basicConstraints' extnID, is_ca set for the two issuer arms alone. It
+    bytes inside them, and adds at most one seen bit not already set, with
+    the critical bit beside basicConstraints' alone. It moves san only
+    with subjectAltName's extnID, its bit set and san inside the consumed
+    bytes. It moves is_ca and path_len only with basicConstraints'
+    extnID, is_ca set for the three issuer arms alone, and the two issuer
+    arms of the web profile take a critical one alone (docs/decisions.md
+    296). It
     moves values only from `WEBPKI_VALUES_HOLD` to
     `WEBPKI_VALUES_REFUSED`, after a stub of `x509_extension_value_ok`
     that asserts the extnID and the extnValue are readable
     (docs/decisions.md 265). The three lines compile with
     `-DCH_TRUST_WEBPKI`, because the step is in that build alone.
   - `webpki_ext_walk` runs `webpki_read_extensions` whole, the field
-    read from its first byte, under any value of the arm. On `CH_OK` the
-    arm's required extensions were seen, is_ca is set for the two issuer
-    arms alone, path_len is −1 on a leaf, and san is inside the consumed bytes
+    read from its first byte, under any value of the arm, the two RFC5280
+    arms included (docs/decisions.md 296). On `CH_OK` the arm's required
+    extensions were seen, is_ca is set for the three issuer arms alone, the
+    two issuer arms of the web profile saw a critical basicConstraints,
+    path_len is −1 on a leaf, and san is inside the consumed bytes
     and present on a server's leaf. A value that names no arm reads as a
     server's leaf. values moves only from `WEBPKI_VALUES_HOLD` to
     `WEBPKI_VALUES_REFUSED`. Asserting 0 on each arm's success tail fails
@@ -5549,8 +5578,8 @@ harness proves.
     non-NULL san lie inside tbs; the signature is non-empty, inside the
     certificate and after tbs;
   - notBefore is no later than notAfter, the algorithm values are in
-    range, and is_ca is 1 for the two issuer arms and 0 for every other
-    value, with that arm's extensions seen;
+    range, and is_ca is 1 for the three issuer arms and 0 for every other
+    value, with that arm's extensions seen (docs/decisions.md 296);
   - values is `WEBPKI_VALUES_REFUSED`, or `WEBPKI_VALUES_HOLD` after
     `x509_extension_name` took both Names. A stub of that check asserts
     the Name is readable and answers either verdict (docs/decisions.md
@@ -5672,15 +5701,21 @@ harness proves.
 
 - **Harness:** `webpki_chain` (fast)
 - **Proves:** `webpki_verify_chain` over any CertificateEntry list and
-  any anchor array, with the eight calls it makes
+  any anchor array, with the ten calls it makes
   (`webpki_parse_certificate`, `webpki_parse_anchor_certificate`,
   `webpki_read_spki`, `webpki_verify`, `webpki_match_san`,
+  `webpki_match_common_name`, `webpki_web_profile_holds`,
   `webpki_pack_seconds`, `webpki_values_ok`, `ct_memeq`) stubbed to the
-  contracts their own harnesses prove:
-  - each anchor carries no certificate or one of 1 to 8 B. The walk reads
-    an anchor's certificate through the anchor parse alone, under the
-    issuer arm and after the leaf, and every entry of the list through
-    `webpki_parse_certificate` alone;
+  contracts their own harnesses prove. `webpki_web_profile_holds`'s stub
+  answers either verdict on any arm, and
+  [webpki_common_name](#webpki_common_name) proves the commonName reader:
+  - each anchor carries no certificate or one of 1 to 8 B, and any flags.
+    The walk reads an anchor's certificate through the anchor parse
+    alone, after the leaf, under the RFC5280 issuer arm when the anchor
+    holds `CH_ANCHOR_RFC5280` and the web profile's otherwise. It reads
+    every entry of the list through `webpki_parse_certificate` alone,
+    under the RFC5280 arms when an anchor of the configuration holds the
+    bit and the web profile's otherwise (docs/decisions.md 296);
   - it returns `CH_OK`, `CH_EPROTO` or `CH_EAUTH`;
   - a refusal names one of the five alerts `webpki.h`'s table lists;
   - a success keeps the caller's alert and copies out a leaf key of at

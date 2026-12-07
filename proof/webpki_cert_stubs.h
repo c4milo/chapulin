@@ -6,8 +6,9 @@
 // in range), webpki_read_spki
 // (webpki_spki: at most 550 bytes, the key inside them, one of three
 // algorithms) and webpki_read_extensions (webpki_ext: the arm's bits,
-// is_ca set for the issuer arm alone, path_len from -1 to 32767, san NULL
-// or inside the bytes consumed, and not NULL on a server's leaf; values
+// is_ca set for the three issuer arms alone, path_len from -1 to 32767, san
+// NULL or inside the bytes consumed, and not NULL on a server's leaf under
+// the web profile; values
 // kept, or moved from WEBPKI_VALUES_HOLD to WEBPKI_VALUES_REFUSED). The arm
 // is any value: one that names no arm reads as a server's leaf (webpki.h). Each stub may fail at
 // any point, consuming any prefix and setting err, as the real readers may. extensions_reads counts
@@ -40,6 +41,33 @@ uint64_t nondet_u64(void);
 // webpki_read_sigalg or webpki_read_time, and the other parses never
 // call webpki_read_anchor_time.
 static int stub_anchor_parse;
+
+// The seen bits webpki_read_extensions requires of each arm (webpki_ext):
+// the RFC5280 issuer arm basicConstraints alone, the RFC5280 leaf arm
+// none, and the web profile's issuer arms a critical basicConstraints
+// beside keyUsage (docs/decisions.md 296). A value that names no arm
+// reads as a server's leaf.
+static uint8_t arm_required(int arm) {
+    if (arm == WEBPKI_ARM_ISSUER_RFC5280) {
+        return WEBPKI_EXT_BASIC_CONSTRAINTS;
+    }
+    if (arm == WEBPKI_ARM_SERVER_LEAF_RFC5280) {
+        return 0;
+    }
+    if (arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER) {
+        return WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS |
+               WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL;
+    }
+    return arm == WEBPKI_ARM_CLIENT_LEAF
+               ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
+               : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN);
+}
+
+// The three issuer arms.
+static int arm_is_ca(int arm) {
+    return arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+           arm == WEBPKI_ARM_ISSUER_RFC5280;
+}
 
 // A reader failure: any prefix of what remains consumed, err maybe set.
 static int havoc_failure(rbuf *r) {
@@ -137,7 +165,7 @@ int x509_extension_name(const ch_x509_range *name) {
 }
 
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    int is_ca = arm_is_ca(arm);
     extensions_reads++;
     __CPROVER_assert(__CPROVER_w_ok(t, sizeof *t), "extensions stub: rbuf writable");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "extensions stub: out writable");
@@ -162,17 +190,16 @@ int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
     }
     size_t take = nondet_size_t();
     const uint8_t *start = consume(t, take);
-    uint8_t required = (is_ca ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
-                        : arm == WEBPKI_ARM_CLIENT_LEAF
-                            ? (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
-                            : (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN));
+    uint8_t required = arm_required(arm);
     __CPROVER_assume((out->seen & required) == required);
     out->is_ca = (uint8_t)is_ca;
     __CPROVER_assume(out->path_len >= -1 && out->path_len <= 32767);
     __CPROVER_assume(is_ca || out->path_len == -1);
-    // A server's leaf always records its subjectAltName. An issuer and the
-    // leaf a client presents record one when they carry it.
-    int san_required = !is_ca && arm != WEBPKI_ARM_CLIENT_LEAF;
+    // A server's leaf under the web profile always records its
+    // subjectAltName. An issuer, the leaf a client presents and a leaf under
+    // the RFC5280 arm record one when they carry it.
+    int san_required =
+        !is_ca && arm != WEBPKI_ARM_CLIENT_LEAF && arm != WEBPKI_ARM_SERVER_LEAF_RFC5280;
     if (san_required || (nondet_u8() & 1)) {
         size_t san_off = nondet_size_t();
         size_t san_len = nondet_size_t();

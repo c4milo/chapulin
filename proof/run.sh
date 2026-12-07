@@ -1804,6 +1804,22 @@ launch fast:1 full x509ca_mldsa 400 "fill_nondet.0:2689,ct_wipe.0:2593,main.0:25
 launch fast full webpki_time 41 "" src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
 launch fast:7 full webpki_name 254 "fill_nondet.0:1025" src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
 launch fast:4 full webpki_san 17 "fill_nondet.0:1025,webpki_match_san.0:17" -DCH_PROOF_SAN_LEN=32 -DCH_PROOF_HOST_LEN=16 src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
+# webpki_common_name: the commonName reader of a leaf with no
+# subjectAltName under a flagged anchor (docs/decisions.md 296), split as
+# webpki_san is. One attribute from any reader state over a SET of up to
+# 256 bytes, then the whole reader over a Name of up to 32 bytes. That
+# Name leaves 30 bytes of content, and each SET that is not refused takes
+# 8 or more of them, its header and an attribute of 6 bytes or more, so
+# the loop over the SETs (read_common_name.1) runs at most 3 times and
+# the loop over one SET's attributes (read_common_name.0) at most 4. A
+# value in that Name is 19 bytes at most, which first_label_len walks.
+# With the default bound of 17 on both loops the formula passed the
+# 4 GB memory cap in 12 minutes. With these bounds, measured on
+# 2026-12-07 under this file's flags on 4 x86-64 cores at a load average
+# near 5 (cbmc 6.11.0, kissat 4.0.4, PROVE_ONLY=webpki_common_name
+# PROVE_NO_CACHE=1, time): 1076 properties, 1150 s wall and 742 s of
+# CPU, with kissat at 1.0 GB resident by ps.
+launch fast:4 full webpki_common_name 17 "fill_nondet.0:257,read_common_name.0:6,read_common_name.1:5,first_label_len.0:21" -DCH_PROOF_SUBJECT_LEN=32 -DCH_PROOF_HOST_LEN=16 src/buf.c src/x509_der.c src/ct.c proof/ct_wipe_stub.c
 # The TRUST=webpki certificate parser and its extension walk. Every
 # number below is cbmc 6.11.0 with kissat under /usr/bin/time -l on a
 # 10-core development machine, measured while other proofs ran beside
@@ -2000,7 +2016,7 @@ launch slow:6 full webpki_ext_walk 18 "fill_nondet.0:49,webpki_read_extensions.0
 # the parse began to record the answer and the tail to assert that no
 # entry answered a refusal: 1402 properties, 125 s, 2.5 GB, beside two
 # other proofs.
-launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
+launch fast:8 full webpki_chain 49 "main.0:3,fill_nondet.0:49,read_entries.0:7,anchor_ends_path.0:3,walk.0:5,any_anchor_rfc5280.0:3" -DCH_TRUST_WEBPKI -DCH_PROOF_LIST_LEN=48 src/buf.c
 # webpki_client_chain: the same harness over webpki_verify_client_chain,
 # the walk a server runs over a client's chain (docs/decisions.md 257).
 # CH_WEBPKI_CLIENT_CHAIN_TEST gives the client-only object of this line
