@@ -119,6 +119,40 @@ static void test_extension_texts(void) {
     ext_close(&h);
 }
 
+// The key identifiers, in hexadecimal. An authorityKeyIdentifier of more
+// fields than its keyIdentifier writes each on a line of its own, behind
+// the indent, and names the keyIdentifier. Its serial number loses its
+// sign, as OpenSSL writes it.
+static void test_extension_key_identifiers(void) {
+    ext_holder h = ext_open("ext_keyid_chain.pem");
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, 0, 1, "00:AB:10"));
+    CHECK(ext_prints(&h, 1, X509V3_EXT_DEFAULT, 4, 1, "    0A:0B:0C"));
+    ext_close(&h);
+    h = ext_open("ext_ca_chain.pem");
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, 0, 1,
+                     "62:95:CF:B4:8F:B0:7D:F4:C0:A7:E5:72:DD:2E:6E:F9:6E:00:35:B6"));
+    ext_close(&h);
+    h = ext_open("ext_keyid_issuer_chain.pem");
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, 0, 1, "keyid:07\nDNS:abc\nIP Address:1.2.3.4"));
+    CHECK(ext_prints(&h, 0, X509V3_EXT_ERROR_UNKNOWN, 4, 1,
+                     "    keyid:07\n    DNS:abc\n    IP Address:1.2.3.4"));
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, -2, 1,
+                     "  keyid:07\n  DNS:abc\n  IP Address:1.2.3.4"));
+    ext_close(&h);
+    h = ext_open("ext_keyid_negative_chain.pem");
+    CHECK(ext_prints(
+        &h, 0, X509V3_EXT_DEFAULT, 0, 1,
+        "keyid:01\nserial:80:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"));
+    ext_close(&h);
+    h = ext_open("ext_keyid_serial_chain.pem");
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, 0, 1, "serial:80:00:01"));
+    ext_close(&h);
+    h = ext_open("ext_keyid_empty_chain.pem");
+    CHECK(ext_prints(&h, 0, X509V3_EXT_DEFAULT, 2, 1, "  "));
+    CHECK(ext_prints(&h, 1, X509V3_EXT_DEFAULT, 0, 1, ""));
+    ext_close(&h);
+}
+
 // Whether the call answers 0, writes nothing, and queues reason, or no
 // error where reason is 0.
 static int ext_refused(const ext_holder *h, int loc, unsigned long flag, int reason) {
@@ -145,7 +179,17 @@ static void test_extension_refusals(void) {
         CHECK(ext_refused(&h, i, X509V3_EXT_ERROR_UNKNOWN, ERR_R_UNSUPPORTED));
     }
     ext_close(&h);
-    h = ext_open("ext_ca_chain.pem"); // the subjectKeyIdentifier
+    h = ext_open("ext_keyid_dirname_chain.pem"); // a directoryName
+    CHECK(ext_refused(&h, 0, X509V3_EXT_DEFAULT, ERR_R_UNSUPPORTED));
+    ext_close(&h);
+    h = ext_open("ext_keyid_long_chain.pem"); // a serial number of 22 bytes
+    CHECK(ext_refused(&h, 0, X509V3_EXT_DEFAULT, ERR_R_UNSUPPORTED));
+    ext_close(&h);
+    h = ext_open("ext_keyid_none_chain.pem");
+    CHECK(ext_refused(&h, 0, X509V3_EXT_DEFAULT, ERR_R_UNSUPPORTED)); // an INTEGER
+    CHECK(ext_refused(&h, 1, X509V3_EXT_ERROR_UNKNOWN, 0));           // no field
+    ext_close(&h);
+    h = ext_open("ext_keyid_bad_chain.pem"); // an INTEGER
     CHECK(ext_refused(&h, 0, X509V3_EXT_DEFAULT, ERR_R_UNSUPPORTED));
     ext_close(&h);
 
@@ -205,6 +249,7 @@ static void test_text_to_number(void) {
 static void run_extension_tests(void) {
     test_extension_list();
     test_extension_texts();
+    test_extension_key_identifiers();
     test_extension_refusals();
     test_text_to_number();
 }

@@ -21303,6 +21303,9 @@ does nothing more.
       (entry 259). Where OpenSSL writes a text that the layer does not, the call returns 0
       with an error queued, and never writes a text that OpenSSL would not write.
       docs/openssl.md, "A certificate's extensions", lists what it writes.
+      On 2026-12-07 Camilo ruled that it writes subjectKeyIdentifier and
+      authorityKeyIdentifier too, which most client certificates carry. The core's readers
+      of entry 259 give their values, and an issuer that is a directoryName stays refused.
     - **Key files in DER (ruled 2026-12-07).** libpq loads a key as PEM and, where that
       fails, as DER, and PostgreSQL's SSL suite holds two DER keys. Camilo ruled that
       `SSL_CTX_use_PrivateKey_file` and `SSL_use_PrivateKey_file` read a DER file of a PKCS #8

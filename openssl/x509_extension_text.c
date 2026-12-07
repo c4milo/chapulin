@@ -1,9 +1,10 @@
 // An extension's value as text: X509V3_EXT_print. Contract in
 // openssl/x509v3.h.
 //
-// The layer writes the text OpenSSL writes for four extensions:
-// subjectAltName, basicConstraints, keyUsage and extendedKeyUsage
-// (docs/decisions.md 256). chapulin's readers give each value
+// The layer writes the text OpenSSL writes for six extensions:
+// subjectAltName, basicConstraints, keyUsage, extendedKeyUsage,
+// subjectKeyIdentifier and authorityKeyIdentifier (docs/decisions.md
+// 256). chapulin's readers give each value
 // (x509_fields.h), so this file reads no byte of a certificate. Each
 // printer runs twice: once to check that the value prints, with no BIO,
 // and once to write. So a value that does not print leaves the BIO as it
@@ -50,11 +51,17 @@ static const char *const key_usage_names[KEY_USAGE_BIT_COUNT] = {
 // The longest pathLenConstraint that prints: one of 8 bytes. A longer one
 // is 2^64 or more, which no certificate needs.
 #define PATH_LEN_BYTES_MAX 8
+// The longest content of an authorityCertSerialNumber that prints: RFC
+// 5280 section 4.1.2.2 holds a serial number to 20 bytes, and its content
+// takes one more where the first bit of the value is set. OpenSSL writes
+// a longer one too.
+#define AKI_SERIAL_CONTENT_LEN_MAX 21
 
 // Where text goes: a BIO, or nowhere for the pass that checks.
 typedef struct {
     BIO *out;   // NULL: check alone
     int failed; // 1 once the BIO took fewer bytes than it was given
+    int indent; // the call's indent, which begins each line
 } ext_writer;
 
 static void put(ext_writer *w, const char *bytes, size_t len) {
@@ -73,6 +80,41 @@ static void put_separator(ext_writer *w, int *first) {
         put_text(w, ", ");
     }
     *first = 0;
+}
+
+// Writes indent spaces, in pieces, for an indent of any size. OpenSSL
+// writes as many for a negative indent as for its absolute value.
+static void put_indent(ext_writer *w, int indent) {
+    static const char spaces[] = "                ";
+    int left = indent;
+    if (indent < 0) {
+        left = indent == INT_MIN ? INT_MAX : -indent;
+    }
+    while (left > 0) {
+        size_t piece = (size_t)left < sizeof spaces - 1 ? (size_t)left : sizeof spaces - 1;
+        put(w, spaces, piece);
+        left -= (int)piece;
+    }
+}
+
+// Writes a line break and the indent before every item but the first, as
+// OpenSSL writes the items of an extension it writes on several lines.
+static void put_line(ext_writer *w, int *first) {
+    if (!*first) {
+        put_text(w, "\n");
+        put_indent(w, w->indent);
+    }
+    *first = 0;
+}
+
+// The len bytes at bytes in hexadecimal, with a colon between two bytes,
+// as OpenSSL writes an OCTET STRING (i2s_ASN1_OCTET_STRING).
+static void put_hex(ext_writer *w, const uint8_t *bytes, size_t len) {
+    char text[NUMBER_TEXT_MAX];
+    for (size_t i = 0; i < len; i++) {
+        int n = snprintf(text, sizeof text, i == 0 ? "%02X" : ":%02X", bytes[i]);
+        put(w, text, (size_t)n);
+    }
 }
 
 static int print_key_usage(ext_writer *w, const ch_x509_range *value) {
@@ -233,8 +275,78 @@ static int print_alt_names(ext_writer *w, const ch_x509_range *value) {
     return got == 0 ? PRINTED : NOT_HERE;
 }
 
+static int print_subject_key_id(ext_writer *w, const ch_x509_range *value) {
+    ch_x509_range key_identifier;
+    if (ch_x509_subject_key_identifier_read(value, &key_identifier) != CH_OK) {
+        return NOT_HERE;
+    }
+    put_hex(w, key_identifier.bytes, key_identifier.len);
+    return PRINTED;
+}
+
+// Each name of an authorityCertIssuer, on a line of its own.
+static int print_issuer(ext_writer *w, ch_x509_range list, int *first) {
+    ch_x509_general_name name;
+    int got = 0;
+    // Each name takes bytes off the list, so the loop ends within the
+    // list's length.
+    while ((got = ch_x509_general_name_next(&list, &name)) == 1) {
+        put_line(w, first);
+        int printed = print_name(w, &name);
+        if (printed != PRINTED) {
+            return printed;
+        }
+    }
+    return got == 0 ? PRINTED : NOT_HERE;
+}
+
+// The absolute value of an authorityCertSerialNumber, which OpenSSL
+// writes with no sign. The reader refuses a content longer than the room.
+static int put_serial(ext_writer *w, const ch_x509_range *content) {
+    uint8_t abs[AKI_SERIAL_CONTENT_LEN_MAX];
+    size_t len = 0;
+    uint8_t negative = 0;
+    if (ch_x509_integer_read(content, abs, sizeof abs, &len, &negative) != CH_OK) {
+        return 0;
+    }
+    put_hex(w, abs, len);
+    return 1;
+}
+
+// The fields of an authorityKeyIdentifier, each on a line of its own, as
+// OpenSSL writes them (i2v_AUTHORITY_KEYID): the keyIdentifier, named only
+// beside another field, the names of the authorityCertIssuer and the
+// authorityCertSerialNumber. OpenSSL writes nothing for one with no
+// field.
+static int print_authority_key_id(ext_writer *w, const ch_x509_range *value) {
+    ch_x509_authority_key_identifier identifier;
+    if (ch_x509_authority_key_identifier_read(value, &identifier) != CH_OK) {
+        return NOT_HERE;
+    }
+    int first = 1;
+    if (identifier.has_key_identifier != 0) {
+        put_line(w, &first);
+        if (identifier.issuer.len != 0 || identifier.serial.len != 0) {
+            put_text(w, "keyid:");
+        }
+        put_hex(w, identifier.key_identifier.bytes, identifier.key_identifier.len);
+    }
+    int printed = print_issuer(w, identifier.issuer, &first);
+    if (printed != PRINTED) {
+        return printed;
+    }
+    if (identifier.serial.len != 0) {
+        put_line(w, &first);
+        put_text(w, "serial:");
+        if (!put_serial(w, &identifier.serial)) {
+            return NOT_HERE;
+        }
+    }
+    return first ? NO_VALUE : PRINTED;
+}
+
 // The extensions OpenSSL prints whose identifiers the layer has a row for.
-// OpenSSL prints each, and the layer writes four of them.
+// OpenSSL prints each, and the layer writes six of them.
 static int print_value(ext_writer *w, const X509_EXTENSION *ext) {
     // The value of an extension: the content of its OCTET STRING.
     ch_x509_range value = ext->value;
@@ -248,7 +360,9 @@ static int print_value(ext_writer *w, const X509_EXTENSION *ext) {
     case NID_ext_key_usage:
         return print_purposes(w, &value);
     case NID_subject_key_identifier:
+        return print_subject_key_id(w, &value);
     case NID_authority_key_identifier:
+        return print_authority_key_id(w, &value);
     case NID_issuer_alt_name:
     case NID_crl_distribution_points:
     case NID_certificate_policies:
@@ -263,21 +377,6 @@ static int print_value(ext_writer *w, const X509_EXTENSION *ext) {
     }
 }
 
-// Writes indent spaces, in pieces, for an indent of any size. OpenSSL
-// writes as many for a negative indent as for its absolute value.
-static void put_indent(ext_writer *w, int indent) {
-    static const char spaces[] = "                ";
-    int left = indent;
-    if (indent < 0) {
-        left = indent == INT_MIN ? INT_MAX : -indent;
-    }
-    while (left > 0) {
-        size_t piece = (size_t)left < sizeof spaces - 1 ? (size_t)left : sizeof spaces - 1;
-        put(w, spaces, piece);
-        left -= (int)piece;
-    }
-}
-
 // An extension OpenSSL knows no printer for, by the flag's rule for one.
 static int print_unknown(BIO *out, unsigned long flag, int indent) {
     unsigned long rule = flag & X509V3_EXT_UNKNOWN_MASK;
@@ -289,7 +388,7 @@ static int print_unknown(BIO *out, unsigned long flag, int indent) {
                  "the layer writes no dump of an extension's bytes");
         return 0;
     }
-    ext_writer text = {out, 0};
+    ext_writer text = {out, 0, indent};
     put_indent(&text, indent);
     put_text(&text, "<Not Supported>");
     return text.failed ? 0 : 1;
@@ -301,7 +400,7 @@ int X509V3_EXT_print(BIO *out, CH_OPENSSL_API_CONST X509_EXTENSION *ext, unsigne
         ERRQ_PUT(ERR_LIB_X509, ERR_R_PASSED_NULL_PARAMETER, NULL);
         return 0;
     }
-    ext_writer check = {NULL, 0};
+    ext_writer check = {NULL, 0, indent};
     int found = print_value(&check, ext);
     if (found == UNKNOWN) {
         return print_unknown(out, flag, indent);
@@ -314,7 +413,7 @@ int X509V3_EXT_print(BIO *out, CH_OPENSSL_API_CONST X509_EXTENSION *ext, unsigne
     if (found == NO_VALUE) {
         return 0;
     }
-    ext_writer text = {out, 0};
+    ext_writer text = {out, 0, indent};
     put_indent(&text, indent);
     (void)print_value(&text, ext);
     return text.failed ? 0 : 1;

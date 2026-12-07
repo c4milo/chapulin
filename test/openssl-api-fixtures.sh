@@ -12,7 +12,9 @@
 # ten text_ files alone, with `text_forms` the four of them that
 # test/openssl_api_text_forms_tests.h reads, under the text_key.pem that
 # is there, with `dh` the four dh_ files alone, with
-# `extensions` the nine ext_ files alone, with `renewed` the four
+# `extensions` the eighteen ext_ files alone, with `keyids` the nine
+# ext_keyid_ files alone, under the ext_key.pem that is there, with
+# `renewed` the four
 # renewed_ files alone, with `store` the thirteen store_ files alone,
 # with `pem` the two pem_ files alone, with `decode` the six decode_
 # files alone, with `issued` the twenty-three issued_ files alone, with
@@ -142,6 +144,24 @@
 #                   written as FALSE, which DER leaves out, so chapulin's
 #                   reader refuses its list of extensions. Its signature
 #                   does not verify, and no test verifies it
+#   ext_keyid_chain.pem a subjectKeyIdentifier and an
+#                   authorityKeyIdentifier of a keyIdentifier alone
+#   ext_keyid_issuer_chain.pem an authorityKeyIdentifier of a
+#                   keyIdentifier, and an issuer of a DNS name and an IP
+#                   address
+#   ext_keyid_negative_chain.pem an authorityKeyIdentifier of a
+#                   keyIdentifier and a negative serial number of 21 bytes
+#   ext_keyid_serial_chain.pem an authorityKeyIdentifier of a serial
+#                   number alone, of 4 bytes whose first is 0
+#   ext_keyid_long_chain.pem an authorityKeyIdentifier of a serial number
+#                   of 22 bytes
+#   ext_keyid_dirname_chain.pem an authorityKeyIdentifier whose issuer is
+#                   a directoryName
+#   ext_keyid_empty_chain.pem an empty subjectKeyIdentifier, and an
+#                   authorityKeyIdentifier of an empty keyIdentifier
+#   ext_keyid_none_chain.pem a subjectKeyIdentifier that is an INTEGER,
+#                   and an authorityKeyIdentifier with no field
+#   ext_keyid_bad_chain.pem an authorityKeyIdentifier that is an INTEGER
 #   renewed_expired.pem a P-256 root valid in 2020 alone
 #   renewed_roots.pem renewed_expired.pem, then the same root renewed under
 #                   its Name and its key, valid from the day it is made:
@@ -605,7 +625,8 @@ make_pem() {
 # extensions of. Each signs itself: a server loads it as its own. Each
 # argument after the file is one -addext, and a value of DER: writes its
 # bytes as they are, as the edge cases need. No certificate has a key
-# identifier but the one ext_ca_chain.pem asks for.
+# identifier but the one ext_ca_chain.pem asks for and the ext_keyid_
+# certificates' own.
 make_ext_leaf() { # $1: chain file, then the extensions
     local out=$1 args=()
     shift
@@ -645,6 +666,54 @@ text = base64.b64encode(der.replace(b"\x06\x03\x55\x1d\x13\x01\x01\xff",
 print("-----BEGIN CERTIFICATE-----")
 print("\n".join(textwrap.wrap(text, 64)))
 print("-----END CERTIFICATE-----")' > ext_bad_chain.pem
+    make_key_identifiers
+}
+
+# The ext_keyid_ certificates, under ext_key.pem. openssl req drops an
+# empty subjectKeyIdentifier and an authorityKeyIdentifier with no field,
+# so each is written under a placeholder identifier, 2.5.29.98 or
+# 2.5.29.99, whose encoding is as long, and the identifier's last byte is
+# then changed. Those two signatures do not verify, and no test verifies
+# them.
+make_key_identifiers() {
+    local zeros20 zeros21
+    zeros20=$(printf ':00%.0s' $(seq 20))
+    zeros21=$(printf ':00%.0s' $(seq 21))
+    make_ext_leaf ext_keyid_chain.pem "subjectKeyIdentifier=none" "2.5.29.14=DER:04:03:00:ab:10" \
+        "2.5.29.35=DER:30:05:80:03:0a:0b:0c"
+    make_ext_leaf ext_keyid_issuer_chain.pem "subjectKeyIdentifier=none" \
+        "2.5.29.35=DER:30:10:80:01:07:a1:0b:82:03:61:62:63:87:04:01:02:03:04"
+    make_ext_leaf ext_keyid_negative_chain.pem "subjectKeyIdentifier=none" \
+        "2.5.29.35=DER:30:1a:80:01:01:82:15:80$zeros20"
+    make_ext_leaf ext_keyid_serial_chain.pem "subjectKeyIdentifier=none" \
+        "2.5.29.35=DER:30:06:82:04:00:80:00:01"
+    make_ext_leaf ext_keyid_long_chain.pem "subjectKeyIdentifier=none" \
+        "2.5.29.35=DER:30:18:82:16:01$zeros21"
+    make_ext_leaf ext_keyid_dirname_chain.pem "subjectKeyIdentifier=none" \
+        "2.5.29.35=DER:30:18:80:01:07:a1:10:a4:0e:30:0c:31:0a:30:08:06:03:55:04:03:0c:01:41:82:01:05"
+    make_ext_leaf ext_keyid_placeholder.pem "subjectKeyIdentifier=none" "2.5.29.98=DER:04:00" \
+        "2.5.29.35=DER:30:02:80:00"
+    keyid_rename ext_keyid_placeholder.pem 62:0e > ext_keyid_empty_chain.pem
+    make_ext_leaf ext_keyid_placeholder.pem "subjectKeyIdentifier=none" "2.5.29.14=DER:02:01:05" \
+        "2.5.29.99=DER:30:00"
+    keyid_rename ext_keyid_placeholder.pem 63:23 > ext_keyid_none_chain.pem
+    make_ext_leaf ext_keyid_bad_chain.pem "subjectKeyIdentifier=none" "2.5.29.35=DER:02:01:05"
+    rm -f ext_keyid_placeholder.pem
+}
+
+# Writes the certificate $1 with the last byte of one identifier 2.5.29.x
+# changed: $2 names the byte and its new value, in hexadecimal.
+keyid_rename() { # $1: certificate, $2: from:to
+    "$OPENSSL" x509 -in "$1" -outform DER | python3 -c '
+import base64, sys, textwrap
+from_byte, to_byte = (int(part, 16) for part in sys.argv[1].split(":"))
+der = sys.stdin.buffer.read()
+old = bytes([0x06, 0x03, 0x55, 0x1D, from_byte])
+assert der.count(old) == 1
+text = base64.b64encode(der.replace(old, old[:-1] + bytes([to_byte]))).decode()
+print("-----BEGIN CERTIFICATE-----")
+print("\n".join(textwrap.wrap(text, 64)))
+print("-----END CERTIFICATE-----")' "$2"
 }
 
 make_text() {
@@ -1076,6 +1145,10 @@ if [ "${1:-}" = dh ]; then
 fi
 if [ "${1:-}" = extensions ]; then
     make_extensions
+    exit 0
+fi
+if [ "${1:-}" = keyids ]; then
+    make_key_identifiers
     exit 0
 fi
 if [ "${1:-}" = pem ]; then

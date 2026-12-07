@@ -357,11 +357,17 @@ expect_group_refused() { # $1 = line, $2 = parameters
     expect_refused "a server of ML-KEM-1024 alone" "$2" "SSL error: tls alert handshake failure"
 }
 
+# A fixture's subjectKeyIdentifier or authorityKeyIdentifier, as openssl
+# writes a keyIdentifier alone.
+key_identifier_of() { # $1 = fixture, $2 = the extension's name
+    openssl x509 -in "$FIXTURES/$1" -noout -ext "$2" | sed -n '2s/^ *//p'
+}
+
 # sslinfo's calls over the connection of the ECDSA client: the layer
 # gives the session's version and cipher, and the client's certificate,
-# serial number, names and fields. ssl_extension_info() fails at the
-# certificate's subjectKeyIdentifier, whose text the layer does not
-# write (docs/openssl.md, "A certificate's extensions").
+# serial number, names and fields. ssl_extension_info() gives each
+# extension of the certificate, with OpenSSL's text of its value
+# (docs/openssl.md, "A certificate's extensions").
 check_sslinfo() { # $1 = parameters
     local got expected
     got=$(connect "$1" "select ssl_is_used(), ssl_version(), ssl_cipher(), ssl_client_cert_present(),
@@ -371,9 +377,14 @@ check_sslinfo() { # $1 = parameters
     expected="t|TLSv1.3|TLS_AES_256_GCM_SHA384|t|$(serial_of client_chain.pem)|/O=chapulin test/CN=test client"
     expected="$expected|/O=chapulin test/CN=OpenSSL API client root|test client|chapulin test|OpenSSL API client root"
     [ "$got" = "$expected" ] || fail "sslinfo's calls give '$got', not '$expected'"
-    expect_refused "ssl_extension_info()" "$1" \
-        "could not print extension value in certificate at position 3" \
-        "select name, value, critical from ssl_extension_info()"
+    got=$(connect "$1" "select name, value, critical from ssl_extension_info()") ||
+        fail "ssl_extension_info() fails: $got"
+    expected="basicConstraints|CA:FALSE|t
+keyUsage|Digital Signature|t
+extendedKeyUsage|TLS Web Client Authentication|f
+subjectKeyIdentifier|$(key_identifier_of client_chain.pem subjectKeyIdentifier)|f
+authorityKeyIdentifier|$(key_identifier_of client_chain.pem authorityKeyIdentifier)|f"
+    [ "$got" = "$expected" ] || fail "ssl_extension_info() gives '$got', not '$expected'"
 }
 
 # The cases of the run with the layer's own fixtures.
@@ -418,7 +429,7 @@ fixtures_line() { # $1 = line
     grep -qF 'Client certificate verification failed at depth 0: certificate rejected.' \
         "$WORK/server$1.log" || fail "the server's log at API $1 holds no verdict on the refused client"
     echo "ok   API $1: psql connects over X25519MLKEM768 with an ECDSA and an RSA client" \
-        "certificate, sslinfo reads the first, and 7 cases fail"
+        "certificate, sslinfo reads the first and its extensions, and 7 cases fail"
 }
 
 # The cases of one file of the list with a word, or the cases that fail

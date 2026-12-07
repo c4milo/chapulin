@@ -5,6 +5,6 @@ reason: The call writes as it checks, so a value that does not print leaves
   part of its text in the program's BIO.
 
 --- old
-    ext_writer check = {NULL, 0};
+    ext_writer check = {NULL, 0, indent};
 --- new
-    ext_writer check = {out, 0};
+    ext_writer check = {out, 0, indent};

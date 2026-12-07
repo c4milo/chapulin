@@ -342,8 +342,8 @@ the layer held. The layer now reads one record at a time ("Input and output" bel
   `sslmode=verify-full` and the layer's test root connects over TLS 1.3 with
   TLS_AES_256_GCM_SHA384, with an ECDSA P-256 and with an RSA client certificate.
   `pg_stat_ssl` gives each client's name and serial number, and `sslinfo` gives them too.
-  `sslinfo`'s `ssl_extension_info()` fails at the certificate's subjectKeyIdentifier ("A
-  certificate's extensions" below). psql fails with a wrong host name, with a wrong root, and
+  `sslinfo`'s `ssl_extension_info()` gives each of the certificate's five extensions with
+  OpenSSL's text ("A certificate's extensions" below). psql fails with a wrong host name, with a wrong root, and
   under `sslmode=require` with no root, which chapulin verifies all the same. With no client
   certificate it reads "connection requires a valid client certificate". With the key of
   another certificate it reads "could not load private key file". With a certificate that the
@@ -1196,19 +1196,26 @@ a certificate makes ("A certificate's signature and key info" below).
 - **The list** is the certificate's, in its order: each extension's identifier, whose number
   `OBJ_obj2nid` gives, and its critical flag. chapulin's reader takes the list whole or not at
   all, so a certificate whose list is not DER is no certificate the layer holds.
-- **`X509V3_EXT_print`** writes OpenSSL's text of four extensions, behind the indent: a
+- **`X509V3_EXT_print`** writes OpenSSL's text of six extensions, behind the indent: a
   subjectAltName's DNS names, email addresses, URIs and IP addresses, basicConstraints with its
-  pathLenConstraint, keyUsage's bits by OpenSSL's names, and extendedKeyUsage's purposes by
-  their long names. chapulin's readers give each value (decision 259), and the layer reads no
-  byte of the certificate. The tests hold each text to what OpenSSL 3.6.5 writes for the same
-  extension.
-- **Where OpenSSL writes nothing**, as for a keyUsage with no bit, an empty extendedKeyUsage or
-  a DNS name with a byte of 0, the call returns 0 and writes nothing.
-- **Where OpenSSL writes a text the layer does not**, as for a subjectKeyIdentifier, a
-  directoryName, a purpose the layer has no name for or a pathLenConstraint of 2^64 or more,
-  the call returns 0 with `ERR_R_UNSUPPORTED` queued and writes nothing. `sslinfo` then raises
-  its error for the certificate. Most certificates carry a key identifier, so `sslinfo`'s
-  `ssl_extension_info()` reads few of them yet.
+  pathLenConstraint, keyUsage's bits by OpenSSL's names, extendedKeyUsage's purposes by their
+  long names, and the two key identifiers in hexadecimal. An authorityKeyIdentifier writes
+  each field on a line of its own, behind the indent, where it holds more than its
+  keyIdentifier: `keyid:` and the keyIdentifier, each name of the issuer, and `serial:` and
+  the absolute value of the serial number, as OpenSSL writes them. chapulin's readers give
+  each value (decision 259), and the layer reads no byte of the certificate. The tests hold
+  each text to what OpenSSL 3.6.5 writes for the same extension.
+- **Where OpenSSL writes nothing**, as for a keyUsage with no bit, an empty extendedKeyUsage,
+  an authorityKeyIdentifier with no field or a DNS name with a byte of 0, the call returns 0
+  and writes nothing.
+- **Where OpenSSL writes a text the layer does not**, as for a directoryName, a purpose the
+  layer has no name for, a pathLenConstraint of 2^64 or more or an authorityKeyIdentifier's
+  serial number whose content passes 21 bytes, the call returns 0 with `ERR_R_UNSUPPORTED`
+  queued and writes nothing. `sslinfo` then raises its error for the certificate. RFC 5280
+  §4.1.2.2 holds a serial number to 20 bytes, and its content takes one more for the sign.
+- **A key identifier that does not decode**, such as an INTEGER in its place, is refused the
+  same way. OpenSSL returns 0 there too, and under `X509V3_EXT_ERROR_UNKNOWN` it writes
+  `<Parse Error>` and returns 1.
 - **An extension OpenSSL knows no printer for** follows the flag, as in OpenSSL: 0 under
   `X509V3_EXT_DEFAULT`, `<Not Supported>` under `X509V3_EXT_ERROR_UNKNOWN`, and a refusal for
   the two flags that dump its bytes. The layer reads an extension whose identifier it has no
