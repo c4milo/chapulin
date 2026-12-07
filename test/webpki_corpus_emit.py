@@ -26,10 +26,17 @@ HEADER = """\
 #include <stddef.h>
 #include <stdint.h>
 
+// The value of webpki_corpus_anchor.flags for an anchor that holds
+// CH_ANCHOR_RFC5280 (webpki_cfg.h, docs/decisions.md 296). This header
+// includes no header of the library, so the test that reads it holds the
+// two values equal.
+#define WEBPKI_CORPUS_RFC5280 1U
+
 // One trust anchor, as docs/webpki.md's "Trust anchors" defines it: the
 // subject Name as its DER Name TLV, the public key as its DER
-// SubjectPublicKeyInfo TLV, and the root's whole certificate, or NULL
-// with a length of 0 for an anchor that carries none.
+// SubjectPublicKeyInfo TLV, the root's whole certificate, or NULL with a
+// length of 0 for an anchor that carries none, and its flags: 0, or
+// WEBPKI_CORPUS_RFC5280.
 typedef struct {{
     const uint8_t *name;
     size_t name_len;
@@ -37,6 +44,7 @@ typedef struct {{
     size_t spki_len;
     const uint8_t *certificate;
     size_t certificate_len;
+    uint32_t flags;
 }} webpki_corpus_anchor;
 
 // One chain. expected is "ok", or the name of the one rule the chain
@@ -104,12 +112,14 @@ class Pool:
 
 def anchor_set(symbol, anchors):
     """anchors is a list of (name_symbol, spki_symbol, certificate_symbol
-    or None, comment)."""
+    or None, rfc5280, comment). rfc5280 is whether the anchor holds
+    CH_ANCHOR_RFC5280."""
     lines = [f"static const webpki_corpus_anchor {symbol}[{len(anchors)}] = {{"]
-    for name, spki, root, comment in anchors:
+    for name, spki, root, rfc5280, comment in anchors:
         lines.append(f"    // {comment}")
         root_fields = f"{root}, sizeof {root}" if root else "NULL, 0"
-        lines.append(f"    {{{name}, sizeof {name}, {spki}, sizeof {spki}, {root_fields}}},")
+        flags = "WEBPKI_CORPUS_RFC5280" if rfc5280 else "0"
+        lines.append(f"    {{{name}, sizeof {name}, {spki}, sizeof {spki}, {root_fields}, {flags}}},")
     lines.append("};")
     return "\n".join(lines) + "\n"
 

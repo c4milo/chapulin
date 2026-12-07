@@ -78,6 +78,10 @@ void webpki_ticket_config_hash(uint32_t cpu, const ch_cfg *cfg, uint8_t out[SHA2
         if (a->certificate_len > 0) {
             config_update(cpu, &s, a->certificate, a->certificate_len);
         }
+        // A ticket that a chain of a private CA earned under
+        // CH_ANCHOR_RFC5280 must not resume under the web profile
+        // (docs/decisions.md 296).
+        hash_len(cpu, &s, a->flags);
     }
     hash_len(cpu, &s, cfg->spki_pin_count);
     const uint8_t *pin = cfg->spki_pins;

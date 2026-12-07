@@ -118,8 +118,8 @@ fn wantTicket(want: *c.ch_cfg, ticket: *const chapulin.Ticket, age_ms: u64) void
 
 test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, pins, ALPN, a ticket and require_pq" {
     if (!has_client or !has_webpki) return error.SkipZigTest;
-    // The second anchor carries a certificate: toCfg passes the caller's bytes and judges none.
-    const anchors = [_]chapulin.TrustAnchor{ .{ .name = &anchor_name, .spki = &anchor_spki }, .{ .name = &anchor_name, .spki = &anchor_spki, .certificate = &anchor_name } };
+    // The second anchor carries a certificate and holds RFC 5280's rules: toCfg passes the caller's bytes and its flag, and judges none.
+    const anchors = [_]chapulin.TrustAnchor{ .{ .name = &anchor_name, .spki = &anchor_spki }, .{ .name = &anchor_name, .spki = &anchor_spki, .certificate = &anchor_name, .rfc5280 = true } };
     const alpn = [_][]const u8{ alpn_names[0], alpn_names[1] };
     const ticket = try sampleTicket();
     const age_ms: u64 = (1 << 32) + 1234;
@@ -159,6 +159,8 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     try expectEqual(@as(usize, 0), lists.anchors[0].certificate_len);
     try expectEqual(@as([*c]const u8, &anchor_name), lists.anchors[1].certificate);
     try expectEqual(anchor_name.len, lists.anchors[1].certificate_len);
+    try expectEqual(@as(u32, 0), lists.anchors[0].flags);
+    try expectEqual(@as(u32, c.CH_ANCHOR_RFC5280), lists.anchors[1].flags);
     for (alpn_names, lists.alpn[0..2]) |name, entry| {
         try expectEqual(@as([*c]const u8, name.ptr), entry.name);
         try expectEqual(name.len, entry.name_len);
@@ -557,6 +559,8 @@ test "the PEM files: a refusal is error.Invalid, a room is the caller's, and a r
         try expectError(error.Invalid, chapulin.Anchors.from_pem(.{}, "# a comment, and no block\n", &der, &entries));
         const anchors = try chapulin.Anchors.from_pem(.{}, one, &der, &entries);
         try expectEqual(@as(usize, 1), anchors.anchors.len);
+        // A bundle's root holds the web profile until the caller sets the flag.
+        try expect(!anchors.anchors[0].rfc5280);
         try expectError(error.Invalid, chapulin.Anchors.from_pem(.{}, one, der[0..26], &entries));
         // A bundle over the session type's anchors_max is refused, as a session would refuse it.
         try expectError(error.Invalid, chapulin.Anchors.from_pem(.{ .anchors_max = 0 }, one, &der, &entries));

@@ -231,7 +231,8 @@ fn fill(comptime Item: type, comptime Entry: type, room: []Entry, items: []const
 fn trust_anchor_of(anchor: chapulin.TrustAnchor) c.ch_trust_anchor {
     const certificate: ?[*]const u8 = if (anchor.certificate) |cert| cert.ptr else null;
     const certificate_len: usize = if (anchor.certificate) |cert| cert.len else 0;
-    return .{ .name = anchor.name.ptr, .name_len = anchor.name.len, .spki = anchor.spki.ptr, .spki_len = anchor.spki.len, .certificate = certificate, .certificate_len = certificate_len };
+    const flags: u32 = if (anchor.rfc5280) c.CH_ANCHOR_RFC5280 else 0;
+    return .{ .name = anchor.name.ptr, .name_len = anchor.name.len, .spki = anchor.spki.ptr, .spki_len = anchor.spki.len, .certificate = certificate, .certificate_len = certificate_len, .flags = flags };
 }
 
 fn alpn_protocol_of(name: []const u8) c.ch_alpn_protocol {

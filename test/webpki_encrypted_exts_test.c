@@ -87,7 +87,7 @@ typedef enum {
 static const uint8_t pins[1][SHA256_LEN] = {{0x5a}};
 static const uint8_t anchor_der[] = {0x30, 0x00};
 static const ch_trust_anchor anchors[1] = {
-    {anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0}
+    {anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0, 0}
 };
 static const uint8_t host[] = {'d', 'n', 's', '.', 't', 'e', 's', 't'};
 static const uint8_t ticket_psk[SHA256_LEN] = {0x01};

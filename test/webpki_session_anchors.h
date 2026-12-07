@@ -5,7 +5,8 @@
 #define CH_WEBPKI_SESSION_ANCHORS_H
 
 // The anchor rule at its boundaries: 1 entry or more, every field of
-// every entry set, and a certificate whose two fields go together. No
+// every entry set, a certificate whose two fields go together, and the
+// one flag. No
 // cap bounds the count, so TEST_ANCHORS entries pass.
 static void test_webpki_cfg_anchors(void) {
     mock_server s;
@@ -49,6 +50,16 @@ static void test_webpki_cfg_anchors(void) {
         last->certificate = field == 1 ? NULL : anchor_der;
         last->certificate_len = field == 0 ? 0 : sizeof anchor_der;
         CHECK(field == 2 ? sends_client_hello(&cfg) : refused(&cfg));
+    }
+    // The flags hold CH_ANCHOR_RFC5280 or nothing (docs/decisions.md 296):
+    // the bit passes on the last entry, and each other bit is refused.
+    const uint32_t flags[] = {CH_ANCHOR_RFC5280, CH_ANCHOR_RFC5280 << 1, UINT32_C(0x80000000),
+                              CH_ANCHOR_RFC5280 | (CH_ANCHOR_RFC5280 << 1)};
+    for (size_t i = 0; i < sizeof flags / sizeof flags[0]; i++) {
+        cfg = valid_cfg(&s);
+        cfg.anchor_count = TEST_ANCHORS;
+        anchors[TEST_ANCHORS - 1].flags = flags[i];
+        CHECK(i == 0 ? sends_client_hello(&cfg) : refused(&cfg));
     }
 }
 

@@ -39,6 +39,10 @@ static int failures = 0;
 
 #include "webpki_chain_verdicts.h"
 
+// The corpus header includes no header of the library, so it spells the
+// flag's value itself (docs/decisions.md 296).
+_Static_assert(WEBPKI_CORPUS_RFC5280 == CH_ANCHOR_RFC5280, "the corpus's flag is the library's");
+
 #define VERDICT_COUNT (sizeof verdicts / sizeof verdicts[0])
 
 static const verdict *verdict_for(const char *rule) {
@@ -138,6 +142,7 @@ static void row_cfg(const webpki_corpus_chain *row, ch_trust_anchor *anchors, ch
         anchors[i].spki_len = row->anchors[i].spki_len;
         anchors[i].certificate = row->anchors[i].certificate;
         anchors[i].certificate_len = row->anchors[i].certificate_len;
+        anchors[i].flags = row->anchors[i].flags;
     }
     cfg->anchors = anchors;
     cfg->anchor_count = row->anchor_count;

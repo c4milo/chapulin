@@ -237,6 +237,38 @@ walk sends, and several steps share one alert. `depth` is 0 at the leaf.
    or 6c recorded its answer. Refuse a path with a certificate that fails
    it with `bad_certificate` (see "The values of a certificate").
 
+### Under an anchor that holds `CH_ANCHOR_RFC5280`
+
+An anchor whose `flags` hold `CH_ANCHOR_RFC5280` holds the chains it ends
+to RFC 5280's rules in place of the web profile (`webpki_cfg.h`,
+`docs/decisions.md` 296). The walk reads the leaf before it knows which
+anchor ends the path. So when any anchor holds the flag, it reads every
+certificate of a server's chain under these rules:
+
+- The leaf: a `keyUsage`, an `extendedKeyUsage` and a subjectAltName are
+  each optional, as RFC 5280 §4.2.1.3 and §4.2.1.12 allow. One that is
+  present keeps its rule of step 3. The leaf is still version 3, and its
+  `basicConstraints`, where present, asserts no CA.
+- The name: a leaf with a subjectAltName matches by its `dNSName` entries
+  alone, as in step 5. A leaf with none matches by its subject's
+  `commonName` (see "Hostnames").
+- An issuer: the `basicConstraints` asserts CA, critical or not, as RFC
+  5280 §6.1.4 (k) requires. A `keyUsage` is optional, and one that is
+  present asserts `keyCertSign` (§6.1.4 (n)). Every other rule of step 6c
+  holds.
+- An anchor's own certificate: the issuer's rules when the anchor holds
+  the flag, and the web profile's when it does not.
+
+The walk also records whether each certificate of the path holds the web
+profile. An anchor without the flag refuses a path in which one does not,
+with `unsupported_certificate`, the alert that the web profile's parse
+sends. With no anchor flagged, the walk runs as the steps above say, with
+the same alerts. A server's `client_anchors` takes no flag: each server
+init call refuses one with `CH_EINVAL`, and a client's chain keeps its
+rules (see "The chain a client sends to a server").
+
+### Rules on every certificate
+
 Each certificate that the walk parses holds two more rules: the leaf, an
 issuer, and an anchor's own certificate. RFC 5280 §4.2 forbids a second
 instance of any extension, so the walk refuses two extensions whose
@@ -369,7 +401,17 @@ case, and the check refuses a reference name that holds such a label.
 
 Matching is `dNSName` only. There is no fallback to the subject common name,
 which is the rule every modern client follows and which OpenSSL's
-`-verify_hostname` does not — see the divergence table below.
+`-verify_hostname` does not — see the divergence table below. The one
+exception is a leaf with no subjectAltName under an anchor that holds
+`CH_ANCHOR_RFC5280` (`docs/decisions.md` 296). The subject of that leaf
+must hold exactly one `commonName` over all its RelativeDistinguishedNames,
+a PrintableString, an IA5String or a UTF8String. The walk matches its value
+as it matches one `dNSName`, with the same wildcard rule. A subject with two
+commonNames or none, or one of another string type, matches no name. RFC
+9525 §2 says that a common name must not identify a service. OpenSSL's
+`X509_check_host`, libpq and curl read it all the same, so the flag reads
+it too. A leaf with a subjectAltName matches by its `dNSName` entries
+alone, even when the commonName names the host.
 
 The walk reads the tag and the length of every GeneralName entry, including
 the entries after a match. The tag must be one of the nine DER identifier
@@ -406,8 +448,10 @@ The caller supplies an A-label. A hostname with non-ASCII bytes fails
 (`name`, `name_len`), and a public key as its DER `SubjectPublicKeyInfo`
 (`spki`, `spki_len`). An entry may also carry the root's whole DER
 certificate (`certificate`, `certificate_len`), which the walk then
-checks as it checks an issuer (see "An anchor's own certificate"). The
-caller embeds the roots it wants; nothing is bundled, nothing is fetched,
+checks as it checks an issuer (see "An anchor's own certificate"). Its
+`flags` hold 0, or `CH_ANCHOR_RFC5280`, which holds the chains the anchor
+ends to RFC 5280's rules (see "Under an anchor that holds
+`CH_ANCHOR_RFC5280`"). The caller embeds the roots it wants; nothing is bundled, nothing is fetched,
 and the array is the whole trust boundary.
 
 The rest of the configuration is the hostname and the clock:
@@ -423,7 +467,8 @@ The rest of the configuration is the hostname and the clock:
 
 - `anchor_count` is 0, or any entry has a NULL or empty `name` or
   `spki`, or a `certificate` and a `certificate_len` that disagree about
-  whether a certificate is set. Pins that stand alone are the exception
+  whether a certificate is set, or `flags` that hold a bit other than
+  `CH_ANCHOR_RFC5280`. Pins that stand alone are the exception
   (see "Raw public keys and SPKI pins"). No cap bounds the count;
 - the hostname fails `webpki_hostname_ok`, or is unset beside anchors;
 - `now_seconds` is NULL beside anchors, or it answers 0;
@@ -656,9 +701,11 @@ received it, and refuses to present it under any other.
   (`docs/decisions.md` 132).
 - **What the binding covers.** `webpki_ticket_config_hash` hashes the
   hostname with its ASCII capitals in lower case, then every anchor's
-  `name`, `spki` and `certificate` in array order, then the SPKI pins,
-  each field prefixed by its length. An anchor with no certificate adds
-  the length 0 and no bytes.
+  `name`, `spki`, `certificate` and `flags` in array order, then the
+  SPKI pins, each field prefixed by its length. An anchor with no
+  certificate adds the length 0 and no bytes. The flags are 8 bytes, so a
+  ticket that a chain earned under `CH_ANCHOR_RFC5280` does not resume
+  under the web profile (`docs/decisions.md` 296).
   The binding is HMAC-SHA256 keyed by the ticket's PSK over the label
   `chapulin webpki ticket` and that hash. `webpki_ticket.h` states the
   bytes, and `test/webpki_resume_cases.h` checks them against a value
@@ -976,7 +1023,10 @@ chain in three ways.
 
 - **The anchors.** The walk ends at the anchors a server names for its
   clients. `ch_cfg.anchors` judge the server that a client connects to,
-  and this walk reads none of them.
+  and this walk reads none of them. No anchor of a server's
+  `client_anchors` holds a flag: each server init call refuses one with
+  `CH_EINVAL`, so a client's chain keeps the web profile
+  (`docs/decisions.md` 296).
 - **The purpose.** The leaf needs extendedKeyUsage with id-kp-clientAuth
   among its purposes. A leaf that names id-kp-serverAuth alone is
   refused, as a server's leaf that names the client purpose alone is. An
@@ -1198,18 +1248,23 @@ Read this list as part of the profile, not as a list of future work.
 
 `test/gen_webpki_corpus.py` runs every corpus chain through `openssl verify
 -purpose sslserver -verify_hostname` as an oracle, and fails unless the
-disagreements are exactly the fourteen it expects. openssl agrees on 39 of 53
-corpus chains. Twelve of the fourteen disagreements are rows where this mode
-refuses what openssl accepts. Eleven of them are the table below. Its
+disagreements are exactly the twenty-four it expects. openssl agrees on 51 of
+75 corpus chains. Twenty-two of the twenty-four disagreements are rows where
+this mode refuses what openssl accepts. Twenty of them are the table below. Its
 `nameConstraints` row covers three corpus rows: `critical_name_constraints`,
 `satisfied_name_constraints` and `anchor_name_constraints`. Its policy row
-covers two: `leaf_bad_policies` and `anchor_bad_inhibit_any_policy`. Each is a rule
-that would otherwise rot unnoticed, so each carries a `test/violations/`
-mutant.
+covers two: `leaf_bad_policies` and `anchor_bad_inhibit_any_policy`. Its
+`keyUsage` row covers two: `key_usage_no_digital_signature` and
+`rfc5280_key_usage_no_digital_signature`. Its row of an anchor without the
+flag covers seven: `rfc5280_unflagged`, `rfc5280_other_anchor`,
+`rfc5280_issuer_other_anchor`, `rfc5280_leaf_other_anchor`,
+`anchor_no_key_usage`, `anchor_no_key_usage_other_anchor` and
+`anchor_noncritical_basic_constraints`. Each is a rule that would otherwise
+rot unnoticed, so each carries a `test/violations/` mutant.
 
 | case | openssl | this mode | why |
 | --- | --- | --- | --- |
-| leaf with no subjectAltName | accepts | refuses | openssl falls back to the common name |
+| leaf with no subjectAltName | accepts | refuses | openssl falls back to the common name; this mode does only under `CH_ANCHOR_RFC5280` |
 | `keyUsage` without `digitalSignature` | accepts | refuses | openssl admits `keyEncipherment` for `sslserver`; TLS 1.3 has no RSA key transport |
 | SHA-1 signature | accepts | refuses | web PKI retired SHA-1 in 2017 |
 | RSA-1024 leaf | accepts | refuses | below the modulus floor |
@@ -1217,9 +1272,12 @@ mutant.
 | leaf over `CH_WEBPKI_CERT_MAX` | accepts | refuses | the walk caps each certificate at 3072 bytes; SPKI pins alone take it (`docs/decisions.md` 65) |
 | an unknown extension twice | accepts | refuses | RFC 5280 §4.2 forbids a second instance of any extension; openssl marks a repeat of the extensions it decodes alone |
 | a `certificatePolicies` or `inhibitAnyPolicy` value that its RFC refuses | accepts | refuses | `openssl verify` reads neither extension unless a caller asks for its policy check; the walk holds every value to its RFC (`docs/decisions.md` 265) |
+| a chain outside the web profile, under an anchor without `CH_ANCHOR_RFC5280` | accepts | refuses | openssl holds every chain to RFC 5280 §6.1; this mode holds a chain to the web profile unless the anchor that ends it holds the flag (`docs/decisions.md` 296) |
+| a leaf with no subjectAltName and two commonNames that name the host, under the flag | accepts | refuses | openssl matches each commonName; the flag reads a subject with exactly one (`docs/decisions.md` 296) |
 
-The twelfth is `leaf_asserts_ca`: the leaf's basicConstraints asserts CA, which
-this mode refuses and openssl, under `-purpose sslserver`, does not read. The
+The other two are `leaf_asserts_ca` and `rfc5280_leaf_asserts_ca`: the
+leaf's basicConstraints asserts CA, which this mode refuses with the flag
+or without it, and openssl, under `-purpose sslserver`, does not read. The
 rows where openssl refuses what this mode accepts are `not_after_boundary`
 and `issuer_not_after_boundary`: at `now_seconds` equal to a certificate's
 `notAfter`, openssl's `X509_cmp_time` reports that certificate expired, and

@@ -6,7 +6,8 @@
 // shape it refuses, a NUL in a presented name, entries of other
 // GeneralName types before the match, the GeneralName tag rule on
 // both sides of each edge, lengths in all three DER forms, and each
-// malformed GeneralNames shape. Its own binary because only the TRUST=webpki object matches a
+// malformed GeneralNames shape; then the commonName reader
+// (test/webpki_name_common_name.h). Its own binary because only the TRUST=webpki object matches a
 // name; the module stays testable without the rest of the stack, the
 // way sha512_test does.
 #include <stdio.h>
@@ -407,6 +408,8 @@ static void test_match_malformed(void) {
     CHECK(webpki_match_san(san, n + 1, (const uint8_t *)host, host_len) == 0);
 }
 
+#include "webpki_name_common_name.h"
+
 int main(void) {
     test_hostname_length();
     test_hostname_labels();
@@ -419,6 +422,7 @@ int main(void) {
     test_match_tags();
     test_match_long();
     test_match_malformed();
+    test_common_name();
     if (failures == 0) {
         (void)printf("webpki_name: all tests passed\n");
     }

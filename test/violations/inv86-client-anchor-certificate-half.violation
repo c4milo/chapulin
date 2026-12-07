@@ -6,7 +6,6 @@ reason: a server's check takes a client anchor whose certificate has a
   srv_client_auth_test objects.
 
 --- old
-        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
-            (a->certificate == NULL) != (a->certificate_len == 0)) {
+            (a->certificate == NULL) != (a->certificate_len == 0) || a->flags != 0) {
 --- new
-        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0) {
+            a->flags != 0) {

@@ -121,8 +121,8 @@ int main(void) {
         size_t certificate_len = carries ? nondet_size_t() : 0;
         __CPROVER_assume(!carries || (certificate_len >= 1 && certificate_len <= ANCHOR_FIELD_MAX));
         anchors[i] = (ch_trust_anchor){
-            names[i],       name_len, spkis[i], spki_len, carries ? certificates[i] : NULL,
-            certificate_len};
+            names[i],        name_len, spkis[i], spki_len, carries ? certificates[i] : NULL,
+            certificate_len, 0};
     }
     cfg.anchors = anchors;
     fill_nondet((uint8_t *)pins, sizeof pins);

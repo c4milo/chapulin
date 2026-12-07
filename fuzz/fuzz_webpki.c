@@ -64,9 +64,9 @@ static const uint8_t anchor_spki_ISRGRootX2[120] = {
     0x77, 0xdf, 0xf0, 0xfa, 0x41, 0xec, 0x39, 0xdc, 0x75, 0xca, 0x68, 0x07, 0x0c, 0x1f, 0xea};
 static const ch_trust_anchor anchors[2] = {
     {anchor_name_AmazonRootCA1, sizeof anchor_name_AmazonRootCA1, anchor_spki_AmazonRootCA1,
-     sizeof anchor_spki_AmazonRootCA1, NULL, 0},
+     sizeof anchor_spki_AmazonRootCA1, NULL, 0, 0},
     {anchor_name_ISRGRootX2,    sizeof anchor_name_ISRGRootX2,    anchor_spki_ISRGRootX2,
-     sizeof anchor_spki_ISRGRootX2,    NULL, 0},
+     sizeof anchor_spki_ISRGRootX2,    NULL, 0, 0},
 };
 
 // The hostname the s3.amazonaws.com capture's leaf names.

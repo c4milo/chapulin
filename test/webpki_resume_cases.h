@@ -21,18 +21,18 @@ static uint8_t ticket_psk[SHA256_LEN + 1]; // 0x00..0x20; the byte past SHA256_L
 static uint8_t ticket_id[CH_TICKET_ID_MAX + 1];
 
 // The binding of ticket_psk under base_cfg's hostname, two anchors with no
-// certificate and no SPKI pins, computed outside this tree: Python's
-// hashlib and hmac over the layout webpki_ticket.h states.
+// certificate and no flag, and no SPKI pins, computed outside this tree:
+// Python's hashlib and hmac over the layout webpki_ticket.h states.
 static const uint8_t known_binding[SHA256_LEN] = {
-    0xe6, 0x45, 0xfa, 0x3f, 0xe6, 0x33, 0x67, 0x46, 0x58, 0x27, 0x18, 0x35, 0x2c, 0x26, 0xd3, 0xd5,
-    0xbc, 0x9a, 0xaf, 0x5c, 0x21, 0xc2, 0x11, 0xe0, 0x2f, 0x8d, 0x24, 0x7f, 0xe9, 0xa7, 0x99, 0x9d};
+    0x56, 0x31, 0x35, 0x88, 0x09, 0xb6, 0x45, 0x84, 0x5a, 0x58, 0xf7, 0x41, 0x93, 0xf2, 0x0a, 0xb3,
+    0xc9, 0xd6, 0x58, 0x2d, 0x57, 0x2c, 0x78, 0xf5, 0xce, 0x77, 0xe1, 0xf1, 0xbd, 0xdb, 0xdf, 0x8c};
 
 // A valid TRUST=webpki config with no PSK: two anchors, a hostname and a
 // clock. It resets the mock and the received ticket.
 static ch_cfg base_cfg(void) {
     for (size_t i = 0; i < sizeof anchors / sizeof anchors[0]; i++) {
         anchors[i] = (ch_trust_anchor){
-            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0};
+            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0, 0};
     }
     for (size_t i = 0; i < sizeof ticket_psk; i++) {
         ticket_psk[i] = (uint8_t)i;
@@ -199,6 +199,17 @@ static void test_ticket_names_its_config(void) {
     CHECK(refused(&cfg));
     uint8_t hash[SHA256_LEN];
     uint8_t bound[SHA256_LEN];
+    webpki_ticket_config_hash(0, &cfg, hash);
+    webpki_ticket_binding(0, ticket_psk, SHA256_LEN, hash, bound);
+    present(&cfg, ticket_psk, bound);
+    CHECK(resumes(&cfg, ticket_psk));
+    // An anchor that holds CH_ANCHOR_RFC5280: a ticket bound under the web
+    // profile is refused, and one bound under the flag resumes
+    // (docs/decisions.md 296).
+    cfg = base_cfg();
+    present(&cfg, ticket_psk, known_binding);
+    anchors[1].flags = CH_ANCHOR_RFC5280;
+    CHECK(refused(&cfg));
     webpki_ticket_config_hash(0, &cfg, hash);
     webpki_ticket_binding(0, ticket_psk, SHA256_LEN, hash, bound);
     present(&cfg, ticket_psk, bound);

@@ -18,7 +18,7 @@ static uint8_t loop_client_room[sizeof srv_buf];
 static void ask_for_certificate(ch_cfg *scfg, uint8_t mode) {
     const webpki_corpus_anchor *root = &webpki_corpus_anchors_root_p384[0];
     loop_client_anchors[0] =
-        (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0};
+        (ch_trust_anchor){root->name, root->name_len, root->spki, root->spki_len, NULL, 0, 0};
     scfg->srv.client_auth = mode;
     scfg->srv.client_anchors = loop_client_anchors;
     scfg->srv.client_anchor_count = 1;

@@ -188,9 +188,13 @@ static void havoc_anchors(void) {
         const uint8_t *name = maybe(names[i]);
         const uint8_t *spki = maybe(spkis[i]);
         const uint8_t *certificate = maybe(certificates[i]);
-        anchors[i] = (ch_trust_anchor){name,        field_len(name, ANCHOR_FIELD_MAX),
-                                       spki,        field_len(spki, ANCHOR_FIELD_MAX),
-                                       certificate, field_len(certificate, ANCHOR_FIELD_MAX)};
+        anchors[i] = (ch_trust_anchor){name,
+                                       field_len(name, ANCHOR_FIELD_MAX),
+                                       spki,
+                                       field_len(spki, ANCHOR_FIELD_MAX),
+                                       certificate,
+                                       field_len(certificate, ANCHOR_FIELD_MAX),
+                                       0};
     }
     cfg.anchors = (nondet_u8() & 1) ? anchors : NULL;
     cfg.anchor_count = nondet_size_t();

@@ -143,8 +143,8 @@ static script presenting(void) {
 }
 
 static ch_trust_anchor anchor_of(const webpki_corpus_anchor *a) {
-    return (ch_trust_anchor){a->name,     a->name_len,    a->spki,
-                             a->spki_len, a->certificate, a->certificate_len};
+    return (ch_trust_anchor){a->name,        a->name_len,        a->spki, a->spki_len,
+                             a->certificate, a->certificate_len, 0};
 }
 
 // The server: the r2 identity, tickets on, and the client-certificate

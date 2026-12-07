@@ -18,11 +18,14 @@
 #include "webpki_ticket.h"
 
 // The anchor rule: 1 or more anchors, each with a non-empty name and a
-// non-empty spki, and a certificate whose pointer and length are both
-// set or both clear. The chain walk reads through every pointer of each
-// anchor it consults. So the rule refuses a NULL or empty entry here,
-// before the handshake sends a byte. No cap bounds the count: the
-// caller's array holds anchor_count entries (docs/decisions.md 131).
+// non-empty spki, a certificate whose pointer and length are both set or
+// both clear, and flags that hold no bit but CH_ANCHOR_RFC5280. The chain
+// walk reads through every pointer of each anchor it consults. So the
+// rule refuses a NULL or empty entry here, before the handshake sends a
+// byte. A bit this build does not know would ask the walk for rules it
+// does not apply, so it is refused too (docs/decisions.md 296). No cap
+// bounds the count: the caller's array holds anchor_count entries
+// (docs/decisions.md 131).
 static int anchors_ok(const ch_cfg *cfg) {
     if (cfg->anchors == NULL || cfg->anchor_count == 0) {
         return 0;
@@ -30,7 +33,8 @@ static int anchors_ok(const ch_cfg *cfg) {
     for (size_t i = 0; i < cfg->anchor_count; i++) {
         const ch_trust_anchor *a = &cfg->anchors[i];
         if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
-            (a->certificate == NULL) != (a->certificate_len == 0)) {
+            (a->certificate == NULL) != (a->certificate_len == 0) ||
+            (a->flags & ~(uint32_t)CH_ANCHOR_RFC5280) != 0) {
             return 0;
         }
     }

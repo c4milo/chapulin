@@ -6,7 +6,8 @@
 // docs/webpki.md; this header is that document as contracts.
 //
 // The mode is host-side. Seven files implement it, one concern each,
-// and this header declares all of them: webpki_time.c (dates),
+// and this header declares all of them, webpki_name.c's through
+// webpki_name.h, which it includes: webpki_time.c (dates),
 // webpki_name.c (hostnames), webpki_spki.c (public keys),
 // webpki_sigalg.c (signature algorithms and the verify dispatch),
 // webpki_ext.c (extensions), webpki_cert.c (one certificate) and
@@ -24,6 +25,7 @@
 
 #include "buf.h"
 #include "cfg.h"
+#include "webpki_name.h"
 
 // Bounds. Every value is a measurement or a formula over one; the
 // table in docs/webpki.md names each measurement. The code enforces
@@ -85,19 +87,25 @@ typedef struct {
 // (docs/decisions.md 257), or an issuer in a client's chain. An issuer's
 // arm names the purpose of its chain's leaf, which the issuer's
 // extendedKeyUsage must list when it carries one (docs/decisions.md 263).
-// Any other value reads as WEBPKI_ARM_SERVER_LEAF, the arm that requires
-// the most.
+// The two RFC5280 arms read a server's chain under RFC 5280's rules, for
+// a walk with an anchor that holds CH_ANCHOR_RFC5280 (docs/decisions.md
+// 296). Any other value reads as WEBPKI_ARM_SERVER_LEAF, the arm that
+// requires the most.
 #define WEBPKI_ARM_SERVER_LEAF 0
 #define WEBPKI_ARM_ISSUER 1
 #define WEBPKI_ARM_CLIENT_LEAF 2
 #define WEBPKI_ARM_CLIENT_ISSUER 3
+#define WEBPKI_ARM_SERVER_LEAF_RFC5280 4
+#define WEBPKI_ARM_ISSUER_RFC5280 5
 
 // Which recognized extensions a certificate carried, as bits in
-// webpki_cert.seen. A repeat of any extension is refused.
+// webpki_cert.seen, and whether its basicConstraints was critical. A
+// repeat of any extension is refused.
 #define WEBPKI_EXT_KEY_USAGE 1
 #define WEBPKI_EXT_EXT_KEY_USAGE 2
 #define WEBPKI_EXT_BASIC_CONSTRAINTS 4
 #define WEBPKI_EXT_SAN 8
+#define WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL 16
 
 // webpki_cert.values, which the walk judges at step 7 (docs/decisions.md 265).
 #define WEBPKI_VALUES_REFUSED 0
@@ -369,9 +377,24 @@ int webpki_read_certificate_key(const uint8_t *cert, size_t cert_len, webpki_cer
 // empty or is not a GeneralNames passes this walk, and webpki_match_san
 // then refuses it as a hostname that does not match. A value that
 // x509_extension_value_ok refuses turns out->values from HOLD to
-// REFUSED. Returns CH_OK or CH_EPROTO with *alert as above. Defined in
-// webpki_ext.c.
+// REFUSED. The RFC5280 arms keep each rule of a value that is present.
+// Under them the leaf's keyUsage, extendedKeyUsage and subjectAltName
+// are optional, an issuer's keyUsage is optional, and its
+// basicConstraints may be non-critical; a critical one sets
+// WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL. Returns CH_OK or CH_EPROTO with
+// *alert as above. Defined in webpki_ext.c.
 int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert);
+
+// Whether cert, which webpki_parse_certificate accepted under arm, also
+// meets the web profile's arm of the same place in the chain: a leaf
+// read under WEBPKI_ARM_SERVER_LEAF_RFC5280 carries a keyUsage, an
+// extendedKeyUsage and a subjectAltName, and an issuer read under
+// WEBPKI_ARM_ISSUER_RFC5280 carries a keyUsage and a critical
+// basicConstraints. The values of those extensions met the web
+// profile's rules at the parse. 1 for every other arm, whose parse held
+// the web profile itself. Reads cert->seen alone (docs/decisions.md
+// 296). Defined in webpki_ext.c.
+int webpki_web_profile_holds(const webpki_cert *cert, int arm);
 
 // subjectPublicKeyInfo for the three admitted algorithms, each
 // AlgorithmIdentifier byte-compared against its one canonical
@@ -447,40 +470,6 @@ int webpki_read_anchor_time(rbuf *r, uint64_t *packed);
 // that divides; it runs once per connection on the caller's value,
 // never on peer input. Defined in webpki_time.c.
 uint64_t webpki_pack_seconds(uint64_t now_seconds);
-
-// Hostnames. The reference name is checked for shape before anything
-// is matched against it: 1..CH_HOSTNAME_MAX bytes, only [A-Za-z0-9.-],
-// no empty label, no leading or trailing dot, no label over 63 bytes,
-// no label that starts or ends with '-', and a last label that is not
-// all digits (RFC 6066 forbids an IP literal in server_name). The
-// hyphen rule is the label rule of RFC 952 as RFC 1123 §2.1 amends it:
-// a label holds letters, digits and hyphens, and starts and ends with
-// a letter or digit, where RFC 952 required a letter first. This check
-// is the whole defence against a presented name carrying NUL or '*':
-// the reference name holds neither, so a match compares equal-length
-// byte ranges and a NUL in a presented name can only fail. Returns 1
-// or 0. Defined in webpki_name.c.
-int webpki_hostname_ok(const uint8_t *host, size_t host_len);
-
-// Matches host against the dNSName entries of a GeneralNames TLV
-// (the subjectAltName extnValue), ASCII case-insensitively. The
-// content of the other eight GeneralName types is skipped unread;
-// there is no fallback to the subject common name. A wildcard is the
-// entire leftmost label of the presented name and matches exactly one
-// label of host; a pattern with fewer than two labels after the
-// wildcard matches nothing, so "*.com" matches nothing without a
-// public suffix list. A partial-label wildcard matches nothing. A
-// dNSName byte outside ASCII equals no byte of host, so that entry
-// does not match, and the GeneralNames is not refused for it.
-// The caller has checked host with webpki_hostname_ok. Returns 1 on a
-// match, 0 on none or on malformed GeneralNames. Each entry's tag
-// must be one of GeneralName's nine DER identifier bytes — 0xa0,
-// 0x81, 0x82, 0xa3, 0xa4, 0xa5, 0x86, 0x87, 0x88 — which refuses
-// every universal tag and the high-tag-number form, and its length
-// must be minimal and inside the SEQUENCE. One entry that breaks
-// either rule refuses the whole GeneralNames, even after a match.
-// Defined in webpki_name.c.
-int webpki_match_san(const uint8_t *san, size_t san_len, const uint8_t *host, size_t host_len);
 
 // Whether cfg meets every configuration rule of this mode but the clock's:
 // the anchors and hostname, or SPKI pins alone (webpki_cfg.h); the PSK fields

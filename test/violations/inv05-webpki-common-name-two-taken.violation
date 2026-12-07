@@ -1,0 +1,13 @@
+invariant: INV-5
+file: src/webpki_name.c
+catches: webpki_name_test
+reason: a subject with two commonNames matches the host by the last one
+  the reader took, so a name the CA put beside another one identifies the
+  server (docs/decisions.md 296). test/webpki_name_common_name.h's rows of
+  two commonNames object, and so does the corpus row
+  rfc5280_two_common_names.
+
+--- old
+    return count == 1 && *value != NULL;
+--- new
+    return count >= 1 && *value != NULL;

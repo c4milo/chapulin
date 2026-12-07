@@ -145,6 +145,7 @@ static void row_session(const webpki_corpus_chain *row, ch_trust_anchor *anchors
         anchors[i].spki_len = row->anchors[i].spki_len;
         anchors[i].certificate = row->anchors[i].certificate;
         anchors[i].certificate_len = row->anchors[i].certificate_len;
+        anchors[i].flags = row->anchors[i].flags;
     }
     cfg->anchors = anchors;
     cfg->anchor_count = row->anchor_count;

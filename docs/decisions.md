@@ -24774,8 +24774,9 @@ does nothing more.
       matches no name. RFC 9525 §2 says the common name MUST NOT identify a service. OpenSSL's
       `X509_check_host`, libpq and curl read it all the same, so the flag reads it too.
     - **A server's client anchors.** The rules are for a server's chain. A server's
-      `client_anchors` that holds the bit fails init and `ch_srv_check` with `CH_EINVAL`, and
-      a client's chain keeps its rules (entry 257).
+      `client_anchors` that holds the bit fails each server init call with `CH_EINVAL`, and a
+      client's chain keeps its rules (entry 257). `ch_srv_check` reads the identities alone,
+      and it reads no anchor.
     - **Tickets.** The binding of a ticket hashes each anchor's `flags`, so a ticket that a
       flagged configuration took does not resume under one without the flag (entry 263).
     - **The OpenSSL API.** The layer sets the bit on each root of a client's store, whatever

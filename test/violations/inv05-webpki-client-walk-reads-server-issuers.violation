@@ -8,6 +8,6 @@ reason: the walk over a client's chain reads each issuer under the arm of a
   corpus row issuer_eku_server_only.
 
 --- old
-                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
+        WEBPKI_ARM_CLIENT_ISSUER, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
 --- new
-                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_ISSUER, trust->cpu};
+        WEBPKI_ARM_ISSUER, WEBPKI_ARM_ISSUER, trust->cpu};

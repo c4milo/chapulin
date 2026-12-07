@@ -378,7 +378,9 @@ last `ROLE=server` stub, as the entry said it would.
   the certificate into the transcript and never reads it. The `TRUST=webpki` chain verifier ([webpki.md](webpki.md))
   is a second verifier with its own public profile: `webpki_time.c`
   reads validity dates, `webpki_name.c` matches hostnames against
-  subjectAltName, `webpki_spki.c` reads a public key and
+  subjectAltName, or against the subject's one commonName for a leaf with
+  no subjectAltName under an anchor that holds `CH_ANCHOR_RFC5280`
+  (docs/decisions.md 296), `webpki_spki.c` reads a public key and
   `webpki_sigalg.c` a signature algorithm, the last two by byte compare
   against the canonical encodings the mode admits. `webpki_crl.c` reads
   the certificate revocation lists that a server of that object checks
@@ -407,8 +409,12 @@ last `ROLE=server` stub, as the entry said it would.
   id-kp-serverAuth and no subjectAltName, and it matches no hostname.
   Each walk reads its issuers under the issuer arm of its own chain,
   which refuses an extendedKeyUsage that leaves out the chain's purpose
-  (docs/decisions.md 263). An anchor that carries its certificate ends
-  a path only when `webpki_parse_anchor_certificate` reads that
+  (docs/decisions.md 263). When an anchor holds `CH_ANCHOR_RFC5280`, the
+  walk reads a server's chain under two arms of RFC 5280's rules, which
+  leave out the web profile's keyUsage, extendedKeyUsage, subjectAltName
+  and critical basicConstraints, and an anchor without the bit refuses a
+  path that a web rule refuses (docs/decisions.md 296). An anchor that
+  carries its certificate ends a path only when `webpki_parse_anchor_certificate` reads that
   certificate and the walk's issuer checks pass on it. Its subject and
   its key must equal the anchor's. That parse frames the serial, both
   signature algorithm fields and the date encoding, and judges none of

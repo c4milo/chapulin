@@ -87,11 +87,12 @@ static void test_client_leaf_extensions(void) {
 // A value that names no arm reads as a server's leaf, the arm that
 // requires the most: such a caller gets no weaker check.
 static void test_unnamed_arm(void) {
+    const int unnamed = WEBPKI_ARM_ISSUER_RFC5280 + 1;
     size_t n = with_extension(base_leaf, base_leaf_len, oid_san, NULL, 0);
-    EXPECT_UNSUPPORTED(mutant, n, 4);
+    EXPECT_UNSUPPORTED(mutant, n, unnamed);
     EXPECT_UNSUPPORTED(mutant, n, -1);
-    EXPECT_OK(base_leaf, base_leaf_len, 4);
-    EXPECT_UNSUPPORTED(base_issuer, base_issuer_len, 4);
+    EXPECT_OK(base_leaf, base_leaf_len, unnamed);
+    EXPECT_UNSUPPORTED(base_issuer, base_issuer_len, unnamed);
 }
 
 static void test_client_arm_mutants(void) {

@@ -323,7 +323,10 @@ typedef struct {
     // Every init call returns CH_EINVAL for anchors, an anchor count or a
     // peer_chain room beside CH_CLIENT_AUTH_NONE; for anchors beside a CA
     // key or pins; and, for a server that names anchors, for an anchor
-    // with an empty name or key, or a clock that is absent or answers 0.
+    // with an empty name or key, an anchor whose flags are not 0, or a
+    // clock that is absent or answers 0. CH_ANCHOR_RFC5280 is for a
+    // server's chain, and a client's chain keeps its rules
+    // (docs/decisions.md 296).
     const ch_trust_anchor *client_anchors;
     size_t client_anchor_count;
 

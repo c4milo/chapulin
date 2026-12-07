@@ -1,0 +1,12 @@
+invariant: INV-5
+file: src/webpki.c
+catches: webpki_chain_test
+reason: an anchor without CH_ANCHOR_RFC5280 ends a path outside the web
+  profile once another anchor holds the flag, so a public root takes a
+  chain of a private CA's rules (docs/decisions.md 296). The corpus rows
+  rfc5280_other_anchor and rfc5280_issuer_other_anchor object.
+
+--- old
+    if (!path_web && !anchor_rfc5280(anchor)) {
+--- new
+    if (!path_web && !anchor_rfc5280(anchor) && rules->issuer_arm == WEBPKI_ARM_ISSUER) {

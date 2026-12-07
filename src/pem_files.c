@@ -441,6 +441,7 @@ int ch_anchors_from_pem(const uint8_t *pem, size_t pem_len, uint8_t *der, size_t
         // (docs/decisions.md 263).
         a->certificate = cert;
         a->certificate_len = cert_len;
+        a->flags = 0; // the web profile, until the caller sets a bit
         count++;
     }
     if (count == 0) {

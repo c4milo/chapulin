@@ -259,6 +259,11 @@ static void test_configurations(void) {
     cfg.recv = read_to_server;
     // A certificate's length without its pointer (webpki_cfg.h).
     REFUSES(client_anchor_set[1].certificate_len = 1);
+    server_config(&cfg, CH_CLIENT_AUTH_OPTIONAL, 0);
+    cfg.recv = read_to_server;
+    // A client's chain keeps its rules: no anchor of the server holds a
+    // flag (docs/decisions.md 296).
+    REFUSES(client_anchor_set[1].flags = CH_ANCHOR_RFC5280);
     // A server that asks for nothing sets no anchor and no room.
     server_config(&cfg, CH_CLIENT_AUTH_NONE, 0);
     cfg.recv = read_to_server;

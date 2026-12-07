@@ -2432,6 +2432,8 @@ Every init call also returns `CH_EINVAL` for these configurations:
 
 - An anchor whose name or key is empty, or whose certificate pointer and
   length disagree about whether a certificate is set.
+- An anchor whose `flags` are not 0. `CH_ANCHOR_RFC5280` is for a server's
+  chain alone, and a client's chain keeps its rules (docs/decisions.md 296).
 - A server on this arm with no clock, or with a clock that answers 0. The
   check reads each certificate's dates.
 - A room shorter than `cfg.buf_len`, or a length with no room.

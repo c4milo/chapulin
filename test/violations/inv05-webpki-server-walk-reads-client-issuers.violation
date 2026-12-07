@@ -7,6 +7,8 @@ reason: the walk over a server's chain reads each issuer under the arm of a
   corpus row issuer_eku_client_only objects.
 
 --- old
-                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_ISSUER,
+                              rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER,
+                              WEBPKI_ARM_ISSUER,
 --- new
-                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_CLIENT_ISSUER,
+                              rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_CLIENT_ISSUER,
+                              WEBPKI_ARM_CLIENT_ISSUER,

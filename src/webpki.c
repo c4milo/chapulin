@@ -38,17 +38,21 @@ _Static_assert(CH_WEBPKI_KEY_MAX >= CH_RSA_MODULUS_MAX,
 _Static_assert(CH_WEBPKI_CHAIN_MAX <= UINT8_MAX, "webpki_leaf_info.path_entries is one byte");
 
 // What one walk judges a chain against: the anchors it may end at, the
-// arm it reads the leaf under, and the hostname a server's leaf must
-// name. A client's leaf is matched against no hostname, and its walk
-// reads neither hostname field (docs/decisions.md 257). cpu is the
+// arms it reads the certificates under, and the hostname a server's leaf
+// must name. A client's leaf is matched against no hostname, and its walk
+// reads neither hostname field (docs/decisions.md 257). A server's chain
+// with an anchor that holds CH_ANCHOR_RFC5280 is read under the RFC5280
+// arms, and web_issuer_arm is then the arm that an anchor without the bit
+// reads its own certificate under (docs/decisions.md 296). cpu is the
 // session's ch_cfg.cpu, which each signature check takes.
 typedef struct {
     const ch_trust_anchor *anchors;
     size_t anchor_count;
     const uint8_t *hostname;
     size_t hostname_len;
-    int leaf_arm;   // WEBPKI_ARM_SERVER_LEAF or WEBPKI_ARM_CLIENT_LEAF
-    int issuer_arm; // WEBPKI_ARM_ISSUER or WEBPKI_ARM_CLIENT_ISSUER, of the same chain
+    int leaf_arm;       // WEBPKI_ARM_SERVER_LEAF, _CLIENT_LEAF or _SERVER_LEAF_RFC5280
+    int issuer_arm;     // the issuer arm of the same chain
+    int web_issuer_arm; // WEBPKI_ARM_ISSUER or WEBPKI_ARM_CLIENT_ISSUER
     uint32_t cpu;
 } walk_rules;
 
@@ -173,10 +177,18 @@ static int path_len_admits(const webpki_cert *issuer, size_t below) {
     return issuer->path_len < 0 || (size_t)issuer->path_len >= below;
 }
 
+// Whether the anchor holds the chains it ends to RFC 5280's rules
+// (docs/decisions.md 296). No anchor of a client's chain holds the bit:
+// srv_client_auth.c refuses it there.
+static int anchor_rfc5280(const ch_trust_anchor *anchor) {
+    return (anchor->flags & CH_ANCHOR_RFC5280) != 0;
+}
+
 // Step 6a for an anchor that carries its certificate
 // (docs/decisions.md 263): the certificate parses under the walk's
-// issuer arm, which checks its profile and its chain's purpose, with
-// its serial and its signature on itself not judged
+// issuer arm, or the web profile's for an anchor without
+// CH_ANCHOR_RFC5280, which checks its profile and its chain's purpose,
+// with its serial and its signature on itself not judged
 // (webpki_parse_anchor_certificate), names
 // the anchor's subject and key byte for byte, is valid at the clock, and
 // has a pathLenConstraint that admits the below CA certificates under
@@ -186,8 +198,9 @@ static int path_len_admits(const webpki_cert *issuer, size_t below) {
 static int anchor_certificate_admits(const walk_rules *rules, const ch_trust_anchor *anchor,
                                      size_t below, uint64_t now, uint8_t *alert) {
     webpki_cert root;
-    int rc = webpki_parse_anchor_certificate(anchor->certificate, anchor->certificate_len,
-                                             rules->issuer_arm, &root, alert);
+    int arm = anchor_rfc5280(anchor) ? rules->issuer_arm : rules->web_issuer_arm;
+    int rc = webpki_parse_anchor_certificate(anchor->certificate, anchor->certificate_len, arm,
+                                             &root, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -211,18 +224,36 @@ static int anchor_certificate_admits(const walk_rules *rules, const ch_trust_anc
     return CH_OK;
 }
 
+// Step 6a for an anchor whose key verified: an anchor without
+// CH_ANCHOR_RFC5280 refuses a path whose certificates fail the web
+// profile, path_web 0, with the off-profile alert of webpki_ext.c
+// (docs/decisions.md 296). Then the anchor's own certificate, when it
+// carries one, admits the path or refuses it.
+static int anchor_admits(const walk_rules *rules, const ch_trust_anchor *anchor, size_t below,
+                         uint64_t now, uint8_t path_web, uint8_t *alert) {
+    if (!path_web && !anchor_rfc5280(anchor)) {
+        *alert = ALERT_UNSUPPORTED_CERTIFICATE;
+        return CH_EPROTO;
+    }
+    if (anchor->certificate == NULL) {
+        return CH_OK;
+    }
+    return anchor_certificate_admits(rules, anchor, below, now, alert);
+}
+
 // Step 6a: the anchors, consulted before any further entry is read. For
 // every anchor whose subject Name equals cert's issuer Name, this
 // verifies cert's signature under that anchor's key. The first anchor
-// that verifies, and whose certificate admits the path when it carries
-// one, ends the walk: this returns 1, writes its index in
+// that verifies, and that admits the path, ends the walk: this returns
+// 1, writes its index in
 // rules->anchors to *index, and leaves *alert as it was. Every anchor
 // naming the issuer is tried, so a root re-keyed or renewed under one
 // Name works. When none ends the walk, this returns 0, and *refused
 // holds CH_OK, or the refusal of the first anchor that verified and
 // whose certificate did not admit the path, with its alert in *alert.
 static int anchor_ends_path(const walk_rules *rules, const webpki_cert *cert, size_t below,
-                            uint64_t now, size_t *index, int *refused, uint8_t *alert) {
+                            uint64_t now, uint8_t path_web, size_t *index, int *refused,
+                            uint8_t *alert) {
     *refused = CH_OK;
     uint8_t refused_alert = *alert;
     for (size_t i = 0; i < rules->anchor_count; i++) {
@@ -235,9 +266,7 @@ static int anchor_ends_path(const walk_rules *rules, const webpki_cert *cert, si
             continue;
         }
         uint8_t anchor_alert = ALERT_BAD_CERTIFICATE;
-        int rc = anchor->certificate == NULL
-                     ? CH_OK
-                     : anchor_certificate_admits(rules, anchor, below, now, &anchor_alert);
+        int rc = anchor_admits(rules, anchor, below, now, path_web, &anchor_alert);
         if (rc == CH_OK) {
             *index = i;
             return 1;
@@ -296,8 +325,10 @@ static int read_issuer(const walk_rules *rules, const certificate_list *entries,
 // the clock against its validity, and match the hostname against the
 // subjectAltName of a server's leaf. webpki_match_san refuses an
 // extnValue that is not a GeneralNames, so a leaf whose subjectAltName
-// holds anything else fails as a hostname that does not match. A
-// client's leaf skips step 5: a server holds no name to match it with.
+// holds anything else fails as a hostname that does not match. A leaf
+// with no subjectAltName passed the RFC5280 arm alone, and matches by its
+// subject's commonName (docs/decisions.md 296). A client's leaf skips
+// step 5: a server holds no name to match it with.
 static int read_leaf(const certificate_list *entries, const walk_rules *rules, uint64_t now,
                      webpki_cert *leaf, uint8_t *alert) {
     int rc = webpki_parse_certificate(entries->cert[0], entries->cert_len[0], rules->leaf_arm, leaf,
@@ -312,7 +343,12 @@ static int read_leaf(const certificate_list *entries, const walk_rules *rules, u
     if (rules->leaf_arm == WEBPKI_ARM_CLIENT_LEAF) {
         return CH_OK;
     }
-    if (!webpki_match_san(leaf->san, leaf->san_len, rules->hostname, rules->hostname_len)) {
+    int matched =
+        (leaf->seen & WEBPKI_EXT_SAN) != 0
+            ? webpki_match_san(leaf->san, leaf->san_len, rules->hostname, rules->hostname_len)
+            : webpki_match_common_name(leaf->subject, leaf->subject_len, rules->hostname,
+                                       rules->hostname_len);
+    if (!matched) {
         *alert = ALERT_BAD_CERTIFICATE;
         return CH_EAUTH;
     }
@@ -367,6 +403,9 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
     // 1 once the parse of an entry the walk read wrote
     // WEBPKI_VALUES_REFUSED. accept_path judges it at step 7.
     uint8_t values_refused = (uint8_t)(leaf->values != WEBPKI_VALUES_HOLD);
+    // 1 while every certificate read meets the web profile, which an
+    // anchor without CH_ANCHOR_RFC5280 requires (docs/decisions.md 296).
+    uint8_t path_web = (uint8_t)webpki_web_profile_holds(leaf, rules->leaf_arm);
 
     // read counts the certificates parsed so far; the leaf is the first.
     // CH_WEBPKI_CHAIN_MAX caps them. A step checks the signature of the
@@ -381,7 +420,7 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
     for (size_t read = 1; read <= CH_WEBPKI_CHAIN_MAX; read++) {
         size_t anchor = 0;
         int refused = CH_OK;
-        if (anchor_ends_path(rules, &cert, below, now, &anchor, &refused, alert)) {
+        if (anchor_ends_path(rules, &cert, below, now, path_web, &anchor, &refused, alert)) {
             return accept_path(read, anchor, leaf, values_refused, out, alert);
         }
         if (refused != CH_OK) {
@@ -397,16 +436,36 @@ static int walk(const uint8_t *list, size_t list_len, const walk_rules *rules, u
         }
         below += self_issued(&issuer) ? 0U : 1U;
         values_refused |= (uint8_t)(issuer.values != WEBPKI_VALUES_HOLD);
+        path_web &= (uint8_t)webpki_web_profile_holds(&issuer, rules->issuer_arm);
         cert = issuer;
     }
     *alert = ALERT_UNKNOWN_CA;
     return CH_EAUTH;
 }
 
+// Whether one of the anchors holds CH_ANCHOR_RFC5280. The caller's array
+// holds count entries, and the loop reads each once.
+static int any_anchor_rfc5280(const ch_trust_anchor *anchors, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if ((anchors[i].flags & CH_ANCHOR_RFC5280) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int webpki_verify_chain(const uint8_t *list, size_t list_len, const ch_cfg *cfg,
                         uint64_t now_seconds, webpki_leaf_info *out, uint8_t *alert) {
-    const walk_rules rules = {cfg->anchors,      cfg->anchor_count,      cfg->hostname,
-                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_ISSUER,
+    // With no anchor flagged the walk reads every certificate under the
+    // web profile, as it did before the flag (docs/decisions.md 296).
+    int rfc5280 = any_anchor_rfc5280(cfg->anchors, cfg->anchor_count);
+    const walk_rules rules = {cfg->anchors,
+                              cfg->anchor_count,
+                              cfg->hostname,
+                              cfg->hostname_len,
+                              rfc5280 ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF,
+                              rfc5280 ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER,
+                              WEBPKI_ARM_ISSUER,
                               CH_CFG_CPU(*cfg)};
     webpki_cert leaf;
     return walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
@@ -419,8 +478,9 @@ int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
                                const webpki_client_trust *trust, uint64_t now_seconds,
                                webpki_leaf_info *out, uint8_t spki_hash[CH_SPKI_PIN_LEN],
                                uint8_t *alert) {
-    const walk_rules rules = {trust->anchors,         trust->anchor_count,      NULL,      0,
-                              WEBPKI_ARM_CLIENT_LEAF, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
+    const walk_rules rules = {
+        trust->anchors,           trust->anchor_count,      NULL,      0, WEBPKI_ARM_CLIENT_LEAF,
+        WEBPKI_ARM_CLIENT_ISSUER, WEBPKI_ARM_CLIENT_ISSUER, trust->cpu};
     webpki_cert leaf;
     int rc = walk(list, list_len, &rules, now_seconds, &leaf, out, alert);
     if (rc != CH_OK) {

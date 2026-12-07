@@ -139,6 +139,9 @@ static void diff_chain_c_reply(const diff_chain_case *c, char *reply, size_t cap
         anchors[i].spki_len = c->anchors[i].spki_len;
         anchors[i].certificate = c->anchors[i].certificate;
         anchors[i].certificate_len = c->anchors[i].certificate_len;
+        // Spec.Webpki reads no anchor flag, so the C side holds the web
+        // profile too (docs/decisions.md 296).
+        anchors[i].flags = 0;
     }
     cfg.anchors = anchors;
     cfg.anchor_count = c->anchor_count;

@@ -106,6 +106,7 @@ SUBJECT = {
     "int_r2_p256_bad_distribution_points": "/C=US/O=Corpus/CN=Corpus R2 Bad Distribution Points Intermediate",
     "int_le1_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 1",
     "int_le2_p384": "/C=US/O=Corpus/CN=Corpus LE Intermediate 2",
+    "int_r2_p256_rfc5280": "/C=US/O=Corpus/CN=Corpus R2 RFC 5280 Intermediate",
 }
 
 ROOT_EXT = "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
@@ -311,6 +312,32 @@ CERTS = [
     ("leaf_r2_bad_name", "leaf_p256", f"/CN={HOST}/O={BMP_PLACEHOLDER}", "int_r2_p256", leaf_ext(), "sha256"),
 ]
 
+# The extensions of a certificate of a private CA that names its key
+# identifiers alone, as OpenSSL 3.6.5 writes the server certificate of
+# PostgreSQL's guide (docs/decisions.md 296).
+KEY_IDENTIFIERS = "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n"
+
+# Decision 296's certificates of a private CA: an intermediate whose
+# basicConstraints is not critical and that has no keyUsage, a version 3
+# leaf under it with key identifiers alone, a leaf of the web profile under
+# it, a leaf whose subjectAltName names another host, a leaf with two
+# commonNames and no subjectAltName, and two certificates of the P-384
+# root: no keyUsage, and a basicConstraints that is not critical.
+CERTS += [
+    ("int_r2_p256_rfc5280", "int_r2_p256", SUBJECT["int_r2_p256_rfc5280"], "root_p384",
+     "basicConstraints=CA:TRUE\n" + KEY_IDENTIFIERS, "sha384"),
+    ("leaf_r2_rfc5280", "leaf_p256", "/CN=" + HOST, "int_r2_p256_rfc5280", KEY_IDENTIFIERS, "sha256"),
+    ("leaf_r2_under_rfc5280", "leaf_p256", "/CN=" + HOST, "int_r2_p256_rfc5280", leaf_ext(), "sha256"),
+    ("leaf_r2_san_other", "leaf_p256", "/CN=" + HOST, "int_r2_p256", leaf_ext(san="DNS:other.example.test"),
+     "sha256"),
+    ("leaf_r2_two_common_names", "leaf_p256", f"/CN={HOST}/CN={HOST}", "int_r2_p256", leaf_ext(san=None),
+     "sha256"),
+    ("root_p384_no_key_usage", "root_p384", SUBJECT["root_p384"], None, "basicConstraints=critical,CA:TRUE\n",
+     "sha384"),
+    ("root_p384_noncritical_basic_constraints", "root_p384", SUBJECT["root_p384"], None,
+     "basicConstraints=CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n", "sha384"),
+]
+
 # (label, the OBJECT IDENTIFIER content to give its 2.5.29.99 extension).
 RENAMED = [
     ("leaf_r2_repeated_extension", OID_UNKNOWN),
@@ -336,25 +363,33 @@ AWS_SHORT = ["leaf_aws_short", "int_aws_rsa2048_short"]
 AWS_REKEY = ["leaf_aws_rekey", "int_aws_rsa2048_rekey", "int_aws_rsa2048"]
 R2 = ["leaf_r2", "int_r2_p256"]
 LE = ["leaf_le", "int_le1_p384", "int_le2_p384", "root_p384"]
+PRIVATE = ["leaf_r2_rfc5280", "int_r2_p256_rfc5280"]
+PRIVATE_ISSUER = ["leaf_r2_under_rfc5280", "int_r2_p256_rfc5280"]
 
 
 # An anchor label that ends in CARRIES names an anchor that carries its
 # certificate (docs/decisions.md 263). Every other anchor is its Name and
-# its key alone.
+# its key alone. RFC5280 after it names an anchor that holds
+# CH_ANCHOR_RFC5280 (docs/decisions.md 296).
 CARRIES = "+certificate"
+RFC5280 = "+rfc5280"
 
 
 def anchor_label(anchor):
-    """The certificate label of an anchor, and whether it carries it."""
+    """The certificate label of an anchor, whether it carries it, and
+    whether it holds CH_ANCHOR_RFC5280."""
+    rfc5280 = anchor.endswith(RFC5280)
+    if rfc5280:
+        anchor = anchor[: -len(RFC5280)]
     if anchor.endswith(CARRIES):
-        return anchor[: -len(CARRIES)], True
-    return anchor, False
+        return anchor[: -len(CARRIES)], True, rfc5280
+    return anchor, False, rfc5280
 
 
 def chain(name, entries, anchors, expected, note, hostname=HOST, now=NOW, anchor_set=None):
     """One table row. anchor_set names the C anchor array; the default is
     the anchor labels joined, which reads well for one or two anchors."""
-    joined = "_".join(a.replace(CARRIES, "_certificate") for a in anchors)
+    joined = "_".join(a.replace(CARRIES, "_certificate").replace(RFC5280, "_rfc5280") for a in anchors)
     return dict(name=name, entries=entries, anchors=anchors, hostname=hostname,
                 now=now, expected=expected, note=note, anchor_set=anchor_set or joined)
 
@@ -545,10 +580,91 @@ CHAINS = [
           "The walk stops at entry 1 and reads no value of entry 2."),
 ]
 
-# Rows where openssl verify's verdict is not this mode's. Nine are
+# Decision 296: an anchor that holds CH_ANCHOR_RFC5280 holds the chains it
+# ends to RFC 5280's rules, and an anchor without it keeps the web profile.
+CHAINS += [
+    chain("rfc5280", PRIVATE, ["root_p384" + RFC5280], "ok",
+          "rfc5280: a leaf with key identifiers alone, under an intermediate with a basicConstraints\n"
+          "that is not critical and no keyUsage, under an anchor with CH_ANCHOR_RFC5280. The\n"
+          "leaf matches the host by its commonName."),
+    chain("rfc5280_unflagged", PRIVATE, ["root_p384"], "web_profile",
+          "rfc5280_unflagged: the rfc5280 chain under an anchor without the flag. The web profile\n"
+          "refuses the leaf, which has no keyUsage."),
+    chain("rfc5280_other_anchor", PRIVATE, ["root_aws_rsa2048" + RFC5280, "root_p384"], "web_profile",
+          "rfc5280_other_anchor: one anchor holds the flag, so the walk reads the chain under\n"
+          "RFC 5280's rules, and the anchor that ends it, without the flag, refuses it."),
+    chain("rfc5280_second_anchor", PRIVATE, ["root_p384", "root_p384" + RFC5280], "ok",
+          "rfc5280_second_anchor: two anchors of one Name and one key. The first, without the\n"
+          "flag, refuses the path, and the second ends it."),
+    chain("rfc5280_issuer", PRIVATE_ISSUER, ["root_p384" + RFC5280], "ok",
+          "rfc5280_issuer: a leaf of the web profile under the rfc5280 intermediate."),
+    chain("rfc5280_issuer_other_anchor", PRIVATE_ISSUER, ["root_aws_rsa2048" + RFC5280, "root_p384"],
+          "web_profile",
+          "rfc5280_issuer_other_anchor: the rfc5280_issuer chain, whose anchor has no flag beside\n"
+          "an anchor that holds it. The intermediate fails the web profile."),
+    chain("rfc5280_leaf_other_anchor", ["leaf_r2_no_san", "int_r2_p256"],
+          ["root_aws_rsa2048" + RFC5280, "root_p384"], "web_profile",
+          "rfc5280_leaf_other_anchor: the rfc5280_common_name chain, whose anchor has no flag\n"
+          "beside an anchor that holds it. The leaf fails the web profile, which needs a\n"
+          "subjectAltName."),
+    chain("rfc5280_common_name", ["leaf_r2_no_san", "int_r2_p256"], ["root_p384" + RFC5280], "ok",
+          "rfc5280_common_name: the leaf of no_subject_alt_name under an anchor with the flag,\n"
+          "which matches the host by the commonName."),
+    chain("rfc5280_common_name_mismatch", ["leaf_r2_no_san", "int_r2_p256"], ["root_p384" + RFC5280],
+          "hostname_mismatch",
+          "rfc5280_common_name_mismatch: the same chain for another host.",
+          hostname="other.example.test"),
+    chain("rfc5280_san_names_other", ["leaf_r2_san_other", "int_r2_p256"], ["root_p384" + RFC5280],
+          "hostname_mismatch",
+          "rfc5280_san_names_other: the subjectAltName names another host, and the commonName\n"
+          "names this one. A leaf with a subjectAltName matches by its dNSName entries alone."),
+    chain("rfc5280_two_common_names", ["leaf_r2_two_common_names", "int_r2_p256"], ["root_p384" + RFC5280],
+          "hostname_mismatch",
+          "rfc5280_two_common_names: two commonNames that both name the host, and no\n"
+          "subjectAltName. openssl matches either; this mode matches a subject of one."),
+    chain("rfc5280_anchor_no_key_usage", R2, ["root_p384_no_key_usage" + CARRIES + RFC5280], "ok",
+          "rfc5280_anchor_no_key_usage: the anchor's own certificate has no keyUsage, under the flag."),
+    chain("anchor_no_key_usage", R2, ["root_p384_no_key_usage" + CARRIES], "anchor_web_profile",
+          "anchor_no_key_usage: the same anchor without the flag."),
+    chain("anchor_no_key_usage_other_anchor", R2,
+          ["root_aws_rsa2048" + RFC5280, "root_p384_no_key_usage" + CARRIES], "anchor_web_profile",
+          "anchor_no_key_usage_other_anchor: the same anchor without the flag, beside an anchor\n"
+          "that holds it. Its own certificate keeps the web profile."),
+    chain("rfc5280_anchor_noncritical", R2, ["root_p384_noncritical_basic_constraints" + CARRIES + RFC5280],
+          "ok",
+          "rfc5280_anchor_noncritical: the anchor's own basicConstraints is not critical, under the\n"
+          "flag."),
+    chain("anchor_noncritical_basic_constraints", R2, ["root_p384_noncritical_basic_constraints" + CARRIES],
+          "anchor_web_profile",
+          "anchor_noncritical_basic_constraints: the same anchor without the flag."),
+    chain("rfc5280_key_usage_no_digital_signature",
+          ["leaf_aws_key_encipherment", "int_aws_rsa2048", "root_aws_rsa2048_cross"],
+          ["root_aws_rsa2048" + RFC5280], "key_usage_no_digital_signature",
+          "rfc5280_key_usage_no_digital_signature: a keyUsage that is present asserts\n"
+          "digitalSignature under the flag too."),
+    chain("rfc5280_no_server_auth_eku", ["leaf_r2_client_auth", "int_r2_p256"], ["root_p384" + RFC5280],
+          "no_server_auth_eku",
+          "rfc5280_no_server_auth_eku: an extendedKeyUsage that is present lists id-kp-serverAuth."),
+    chain("rfc5280_leaf_asserts_ca", ["leaf_r2_ca", "int_r2_p256"], ["root_p384" + RFC5280], "leaf_asserts_ca",
+          "rfc5280_leaf_asserts_ca: the leaf's basicConstraints asserts CA, which the flag refuses too."),
+    chain("rfc5280_intermediate_not_ca", ["leaf_r2_under_not_ca", "int_r2_p256_not_ca"],
+          ["root_p384" + RFC5280], "intermediate_not_ca",
+          "rfc5280_intermediate_not_ca: an issuer's basicConstraints asserts cA under the flag too."),
+    chain("rfc5280_issuer_eku_client_only", ["leaf_r2_under_client_purpose", "int_r2_p256_client_purpose"],
+          ["root_p384" + RFC5280], "issuer_eku_client_only",
+          "rfc5280_issuer_eku_client_only: an issuer's extendedKeyUsage limits its chain under the\n"
+          "flag too."),
+    chain("rfc5280_anchor_no_cert_sign", R2, ["root_p384_no_cert_sign" + CARRIES + RFC5280],
+          "anchor_no_cert_sign",
+          "rfc5280_anchor_no_cert_sign: a keyUsage that is present asserts keyCertSign under the\n"
+          "flag too."),
+]
+
+# Rows where openssl verify's verdict is not this mode's. Twenty are
 # docs/webpki.md's table, where openssl accepts what this mode refuses; its
-# nameConstraints row covers three rows. That section records the other
-# three after the table. leaf_asserts_ca: openssl reads no
+# nameConstraints row covers three rows, and its row of an anchor without
+# the flag seven. That section records the other four after the table.
+# leaf_asserts_ca and rfc5280_leaf_asserts_ca: openssl reads no
 # basicConstraints on a leaf under -purpose sslserver.
 # not_after_boundary and issuer_not_after_boundary: openssl's
 # X509_cmp_time reports now_seconds equal to notAfter as expired, and RFC
@@ -563,6 +679,12 @@ EXPECTED_DISAGREEMENTS = {
     "not_after_boundary", "issuer_not_after_boundary", "anchor_name_constraints",
     "satisfied_name_constraints", "leaf_repeated_extension", "leaf_bad_policies",
     "anchor_bad_inhibit_any_policy",
+    # Decision 296: the web profile under an anchor without the flag, and
+    # the rules the flag keeps that openssl does not.
+    "rfc5280_unflagged", "rfc5280_other_anchor", "rfc5280_issuer_other_anchor",
+    "rfc5280_leaf_other_anchor", "anchor_no_key_usage", "anchor_no_key_usage_other_anchor",
+    "anchor_noncritical_basic_constraints", "rfc5280_two_common_names",
+    "rfc5280_key_usage_no_digital_signature", "rfc5280_leaf_asserts_ca",
 }
 
 CAPTURE_ANCHORS = ["AmazonRootCA1", "SFSRootCAG2", "GTSRootR1", "GTSRootR4", "ISRGRootX2"]
@@ -632,11 +754,11 @@ def build_rows(ossl, tmp, certs, chains, prefix, anchor_pems):
             anchor_sets[anchors] = symbol
             members = []
             for a in anchors:
-                label, carries = anchor_label(a)
+                label, carries, rfc5280 = anchor_label(a)
                 name = names.add(label, der.subject_name_tlv(certs[label]), f"{label}: subject Name TLV")
                 spki = spkis.add(label, der.spki_tlv(certs[label]), f"{label}: subjectPublicKeyInfo TLV")
                 root = roots.add(label, certs[label], f"{label}: the whole certificate") if carries else None
-                members.append((name, spki, root, a))
+                members.append((name, spki, root, rfc5280, a))
             anchor_text.append(emit.anchor_set(symbol, members))
         leaf = der.pem_certificate(certs[entries[0]])
         untrusted = "".join(der.pem_certificate(certs[e]) for e in entries[1:])
@@ -741,7 +863,8 @@ def main():
         roots = ["root_aws_rsa2048", "root_gcs_rsa4096", "root_p384", "impostor_p384", "root_p384_expired",
                  "root_p384_not_ca", "root_p384_no_cert_sign", "root_p384_client_only", "root_p384_path_len_0",
                  "root_p384_name_constraints", "root_p384_bad_authority_key_identifier",
-                 "root_p384_bad_inhibit_any_policy"]
+                 "root_p384_bad_inhibit_any_policy", "root_p384_no_key_usage",
+                 "root_p384_noncritical_basic_constraints"]
         anchor_pems = {a: der.pem_certificate(minter.der[a]) for a in roots}
         corpus_rows, corpus_text = build_rows(ossl, tmp, minter.der, CHAINS, "webpki_corpus", anchor_pems)
         check_oracle(corpus_rows)

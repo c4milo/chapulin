@@ -7,9 +7,10 @@
 //
 // The fields, at the end of ch_cfg (docs/webpki.md):
 //  - anchors: anchor_count entries, 1 or more, each with a non-empty name
-//    and spki. The server's chain must verify up to one of them. No cap
-//    bounds the count: the caller's array holds it, and the walk tries
-//    every anchor whose Name is the issuer's (docs/decisions.md 131).
+//    and spki, and flags that hold no bit but CH_ANCHOR_RFC5280. The
+//    server's chain must verify up to one of them. No cap bounds the
+//    count: the caller's array holds it, and the walk tries every anchor
+//    whose Name is the issuer's (docs/decisions.md 131).
 //  - hostname: hostname_len bytes of an ASCII hostname that
 //    webpki_hostname_ok (webpki.h) accepts: 1 to 253 bytes of
 //    [A-Za-z0-9.-], no NUL, no empty label and no IP literal. A caller
@@ -91,6 +92,27 @@
 // the path ends it. When none admits it, the walk ends with the first
 // refusal and its alert (docs/decisions.md 263). ch_anchors_from_pem
 // fills certificate.
+//
+// flags is 0 or CH_ANCHOR_RFC5280. Any other bit fails init with
+// CH_EINVAL. 0 holds each chain the anchor ends to the web profile of
+// docs/webpki.md. CH_ANCHOR_RFC5280 holds it to RFC 5280's rules for a
+// chain of a private CA (docs/decisions.md 296):
+//  - An issuer, and the anchor's own certificate, carries a
+//    basicConstraints that asserts cA, critical or not. Its keyUsage is
+//    optional, and one that is present asserts keyCertSign.
+//  - The leaf is version 3. Its keyUsage, extendedKeyUsage and
+//    subjectAltName are each optional. A keyUsage that is present asserts
+//    digitalSignature, an extendedKeyUsage lists id-kp-serverAuth, and a
+//    basicConstraints does not assert cA.
+//  - A leaf with a subjectAltName matches the hostname by its dNSName
+//    entries alone. A leaf with none matches it by the one commonName of
+//    its subject (webpki_match_common_name, webpki_name.h).
+// The walk reads the chain before it knows which anchor ends it. With no
+// anchor flagged it holds every certificate to the web profile as it
+// reads it. With one flagged it reads under the rules above, and an
+// anchor without the flag then refuses a path that the web profile
+// refuses, with unsupported_certificate. A server's client_anchors take
+// no flag (srv_cfg.h).
 typedef struct {
     const uint8_t *name;
     size_t name_len;
@@ -98,7 +120,11 @@ typedef struct {
     size_t spki_len;
     const uint8_t *certificate;
     size_t certificate_len;
+    uint32_t flags;
 } ch_trust_anchor;
+
+// The one bit of ch_trust_anchor.flags.
+#define CH_ANCHOR_RFC5280 0x1U
 
 // SPKI pins one configuration may carry. RFC 7858 §4.2 asks for a
 // primary pin and a backup pin, and a rotation holds the old primary for

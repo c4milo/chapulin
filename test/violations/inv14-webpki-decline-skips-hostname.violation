@@ -9,8 +9,8 @@ reason: the walk reads the leaf under the arm that matches no hostname
   objects.
 
 --- old
-                              cfg->hostname_len, WEBPKI_ARM_SERVER_LEAF, WEBPKI_ARM_ISSUER,
+                              rfc5280 ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF,
 --- new
-                              cfg->hostname_len,
-                              cfg->psk == NULL ? WEBPKI_ARM_SERVER_LEAF : WEBPKI_ARM_CLIENT_LEAF,
-                              WEBPKI_ARM_ISSUER,
+                              cfg->psk != NULL ? WEBPKI_ARM_CLIENT_LEAF
+                              : rfc5280        ? WEBPKI_ARM_SERVER_LEAF_RFC5280
+                                               : WEBPKI_ARM_SERVER_LEAF,

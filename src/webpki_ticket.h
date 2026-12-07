@@ -5,10 +5,11 @@
 // hostname. RFC 9846 §4.7.1 therefore lets a client resume only when the
 // new server_name is valid for the certificate of the original session
 // (rfc9846.txt:3222-3224). These calls hold that rule. Each ticket
-// carries a binding to the hostname, the anchors, each with its
-// certificate when it carries one, and the SPKI pins of the session that
-// received it. ch_connect, ch_tcp_init and ch_quic_init refuse a ticket
-// whose binding does not match the configuration presenting it.
+// carries a binding to the hostname, the anchors, each with its flags and
+// with its certificate when it carries one, and the SPKI pins of the
+// session that received it. ch_connect, ch_tcp_init and ch_quic_init
+// refuse a ticket whose binding does not match the configuration
+// presenting it.
 //
 // The binding is an HMAC-SHA256 keyed by the ticket's own PSK. The key
 // ties it to one ticket: a binding copied from another ticket fails,
@@ -31,7 +32,8 @@
 //  - for each anchor in array order: name_len, name, spki_len, spki,
 //    certificate_len and certificate, each length as 8 big-endian
 //    bytes, and certificate_len 0 with no bytes for an anchor that
-//    carries no certificate;
+//    carries no certificate, then flags as 8 big-endian bytes
+//    (docs/decisions.md 296);
 //  - spki_pin_count as 8 big-endian bytes, then each pin's SHA256_LEN
 //    bytes in array order.
 // A configuration of SPKI pins alone hashes a hostname_len and an

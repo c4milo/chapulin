@@ -64,7 +64,9 @@ static const uint8_t ca_true[] = {TAG_BOOLEAN, 0x01, 0xff};
 
 // The bits webpki_read_extensions requires in out->seen, per arm. A
 // client's leaf needs no subjectAltName: no hostname is matched against
-// it (docs/decisions.md 257).
+// it (docs/decisions.md 257). The RFC5280 issuer arm needs the
+// basicConstraints alone, and the RFC5280 leaf arm needs no extension
+// (docs/decisions.md 296).
 #define LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN)
 #define CLIENT_LEAF_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE)
 #define ISSUER_REQUIRED (WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS)
@@ -81,9 +83,10 @@ typedef struct {
     size_t count;
 } extension_ids;
 
-// Whether an arm reads an issuer: one of the two issuer arms.
+// Whether an arm reads an issuer: one of the three issuer arms.
 static int arm_is_issuer(int arm) {
-    return arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    return arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+           arm == WEBPKI_ARM_ISSUER_RFC5280;
 }
 
 // Whether an arm reads a certificate of a client's chain, whose purpose is
@@ -92,9 +95,20 @@ static int arm_is_client(int arm) {
     return arm == WEBPKI_ARM_CLIENT_LEAF || arm == WEBPKI_ARM_CLIENT_ISSUER;
 }
 
-// The bits an arm requires. Any value but the four named ones reads as the
+// The bits an arm requires. Any value but the six named ones reads as the
 // server's leaf, the arm that requires the most.
 static uint8_t required_bits(int arm) {
+    if (arm == WEBPKI_ARM_ISSUER_RFC5280) {
+        // RFC 5280 §6.1.4 (k): an issuer's basicConstraints is present
+        // and asserts cA. §6.1.4 (n) checks keyCertSign only where a
+        // keyUsage is present.
+        return WEBPKI_EXT_BASIC_CONSTRAINTS;
+    }
+    if (arm == WEBPKI_ARM_SERVER_LEAF_RFC5280) {
+        // RFC 5280 §4.2.1.3 and §4.2.1.12: an absent keyUsage or
+        // extendedKeyUsage restricts nothing.
+        return 0;
+    }
     if (arm_is_issuer(arm)) {
         return ISSUER_REQUIRED;
     }
@@ -303,21 +317,26 @@ static int key_identifier_decodes(const x509_extension *ext) {
 
 // basicConstraints against the arm. The leaf asserts no CA. An issuer
 // marks the extension critical and asserts CA (RFC 5280 §4.2.1.9 makes
-// both a MUST for a CA that signs certificates). A pathLenConstraint
-// without cA TRUE breaks the same section on either arm. Records cA
-// and the constraint in out.
-static int judge_basic_constraints(const x509_extension *ext, int is_ca, webpki_cert *out,
+// both a MUST for a CA that signs certificates). The RFC5280 issuer arm
+// takes a non-critical one, as RFC 5280 §6.1.4 (k) does
+// (docs/decisions.md 296). A pathLenConstraint without cA TRUE breaks
+// §4.2.1.9 on every arm. Records cA, the constraint and a critical
+// extension in out.
+static int judge_basic_constraints(const x509_extension *ext, int arm, webpki_cert *out,
                                    uint8_t *alert) {
+    int is_ca = arm_is_issuer(arm);
+    int critical_required = is_ca && arm != WEBPKI_ARM_ISSUER_RFC5280;
     int ca = 0;
     int path_len = -1;
     if (!read_basic_constraints(ext->value, ext->value_len, &ca, &path_len)) {
         return CH_EPROTO;
     }
-    if (ca != is_ca || (is_ca && !ext->critical) || (!ca && path_len >= 0)) {
+    if (ca != is_ca || (critical_required && !ext->critical) || (!ca && path_len >= 0)) {
         return off_profile(alert);
     }
     out->is_ca = (uint8_t)ca;
     out->path_len = path_len;
+    out->seen |= (uint8_t)(ext->critical ? WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL : 0);
     return CH_OK;
 }
 
@@ -351,7 +370,7 @@ static int judge_extension(const x509_extension *ext, uint8_t bit, int arm, webp
         return found ? CH_OK : off_profile(alert);
     }
     if (bit == WEBPKI_EXT_BASIC_CONSTRAINTS) {
-        return judge_basic_constraints(ext, is_ca, out, alert);
+        return judge_basic_constraints(ext, arm, out, alert);
     }
     out->san = ext->value;
     out->san_len = ext->value_len;
@@ -461,4 +480,16 @@ int webpki_read_extensions(rbuf *t, int arm, webpki_cert *out, uint8_t *alert) {
         return off_profile(alert);
     }
     return CH_OK;
+}
+
+int webpki_web_profile_holds(const webpki_cert *cert, int arm) {
+    if (arm == WEBPKI_ARM_SERVER_LEAF_RFC5280) {
+        return (cert->seen & LEAF_REQUIRED) == LEAF_REQUIRED;
+    }
+    if (arm == WEBPKI_ARM_ISSUER_RFC5280) {
+        // The web profile's issuer carries a critical basicConstraints.
+        uint8_t web = ISSUER_REQUIRED | WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL;
+        return (cert->seen & web) == web;
+    }
+    return 1;
 }

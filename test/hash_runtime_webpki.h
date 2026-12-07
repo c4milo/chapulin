@@ -35,6 +35,7 @@ static void setup_webpki_rows(void) {
                                               webpki_spkis[i],
                                               sizeof webpki_spkis[i],
                                               NULL,
+                                              0,
                                               0};
     }
     fill((uint8_t *)webpki_pins, sizeof webpki_pins, 0x33);

@@ -210,10 +210,12 @@ types (docs/decisions.md 168):
 - a server identity's `chain` is `[]const []const u8`, DER, end-entity
   first;
 - `Trust.web_pki.anchors` is `[]const TrustAnchor`, each `.{ .name,
-  .spki, .certificate }`, a root's subject Name and SubjectPublicKeyInfo,
-  each the whole DER TLV, and its whole DER certificate or `null`, the
-  default (`ch_trust_anchor.certificate`, docs/decisions.md 263);
-  `Anchors.from_pem` sets each certificate;
+  .spki, .certificate, .rfc5280 }`, a root's subject Name and
+  SubjectPublicKeyInfo, each the whole DER TLV, its whole DER certificate
+  or `null`, the default (`ch_trust_anchor.certificate`, docs/decisions.md
+  263), and `rfc5280`, `false` by default, which sets `CH_ANCHOR_RFC5280`
+  (`ch_trust_anchor.flags`, docs/decisions.md 296); `Anchors.from_pem`
+  sets each certificate, and leaves `rfc5280` false;
 - `alpn` is `[]const []const u8`, the protocol names.
 
 A session type takes `Limits` at compile time, as it takes its receive
@@ -377,7 +379,7 @@ over.
 | `client_auth`, `.none` by default | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 257) |
 | `client_ca_key`, null by default | `srv.client_ca_key`, `srv.client_ca_key_len`, and outside PROFILE=cnsa2 `srv.client_ca_algorithm`: the key of the clients' CA, a `ClientCaKey`, whose arm names the algorithm |
 | `client_pins`, empty by default | `srv.client_pins`, `srv.client_pin_count`: the pins of client keys, each a `ClientPin` |
-| `client_anchors`, empty by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, each a `TrustAnchor` |
+| `client_anchors`, empty by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, each a `TrustAnchor` whose `rfc5280` is false (docs/decisions.md 296) |
 | `client_crls`, empty by default, TRUST=webpki alone | `srv.client_crls`, `srv.client_crl_count`: the DER of each CRL, which `Crls.from_pem` gives (docs/decisions.md 262) |
 | `client_crl_scope`, `.none` by default, TRUST=webpki alone | `srv.client_crl_scope`, a `CrlScope`: the certificates of a client's chain that the CRLs judge |
 | `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`, as for a client |

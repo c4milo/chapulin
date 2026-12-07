@@ -6,7 +6,7 @@ reason: ch_connect takes an anchor whose certificate has a pointer and no
   test/webpki_session_anchors.h's anchor rule objects.
 
 --- old
-        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
-            (a->certificate == NULL) != (a->certificate_len == 0)) {
+            (a->certificate == NULL) != (a->certificate_len == 0) ||
+            (a->flags & ~(uint32_t)CH_ANCHOR_RFC5280) != 0) {
 --- new
-        if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0) {
+            (a->flags & ~(uint32_t)CH_ANCHOR_RFC5280) != 0) {

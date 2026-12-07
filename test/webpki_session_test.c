@@ -385,7 +385,7 @@ static void fill_alpn(void) {
 static ch_cfg valid_cfg(mock_server *s) {
     for (size_t i = 0; i < sizeof anchors / sizeof anchors[0]; i++) {
         anchors[i] = (ch_trust_anchor){
-            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0};
+            anchor_der, sizeof anchor_der, anchor_der, sizeof anchor_der, NULL, 0, 0};
     }
     fill_alpn();
     memset(s, 0, sizeof *s);

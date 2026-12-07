@@ -191,6 +191,7 @@ pub const Anchors = if (has_webpki) struct {
             .name = entry.name[0..entry.name_len],
             .spki = entry.spki[0..entry.spki_len],
             .certificate = if (entry.certificate_len == 0) null else entry.certificate[0..entry.certificate_len],
+            .rfc5280 = (entry.flags & c.CH_ANCHOR_RFC5280) != 0,
         };
         return .{ .anchors = room[0..count] };
     }

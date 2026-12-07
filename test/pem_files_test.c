@@ -134,6 +134,10 @@ static int chain_of(const uint8_t *pem, size_t n, uint8_t *count) {
 static int anchors_in(const uint8_t *pem, size_t n, size_t der_len, size_t anchor_max,
                       size_t *count) {
     *count = 0x5a;
+    // Flags the call must write as 0 (docs/decisions.md 296).
+    for (size_t i = 0; i < TEST_ENTRIES; i++) {
+        anchors[i].flags = CH_ANCHOR_RFC5280;
+    }
     return ch_anchors_from_pem(pem, n, bundle_der, der_len, anchors, anchor_max, count);
 }
 

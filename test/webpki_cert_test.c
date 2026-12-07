@@ -112,8 +112,29 @@ static int inside(const uint8_t *outer, size_t outer_len, const uint8_t *inner, 
 // The accepted certificates whose parse wrote WEBPKI_VALUES_REFUSED.
 static size_t values_refused;
 
+// The seen bits a certificate accepted under arm carries: the strict
+// issuer arms' critical basicConstraints among them, and none under the
+// RFC5280 leaf arm (docs/decisions.md 296).
+static uint8_t arm_required(int arm) {
+    switch (arm) {
+    case WEBPKI_ARM_ISSUER:
+    case WEBPKI_ARM_CLIENT_ISSUER:
+        return WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS |
+               WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL;
+    case WEBPKI_ARM_ISSUER_RFC5280:
+        return WEBPKI_EXT_BASIC_CONSTRAINTS;
+    case WEBPKI_ARM_CLIENT_LEAF:
+        return WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE;
+    case WEBPKI_ARM_SERVER_LEAF_RFC5280:
+        return 0;
+    default:
+        return WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN;
+    }
+}
+
 static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cert_len, int arm) {
-    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER;
+    int is_ca = arm == WEBPKI_ARM_ISSUER || arm == WEBPKI_ARM_CLIENT_ISSUER ||
+                arm == WEBPKI_ARM_ISSUER_RFC5280;
     // The parse's answer on the values is webpki_values_ok's
     // (docs/decisions.md 265).
     int values_hold = webpki_values_ok(cert, cert_len);
@@ -128,50 +149,56 @@ static void check_accepted(const webpki_cert *c, const uint8_t *cert, size_t cer
     CHECK(c->not_before <= c->not_after);
     CHECK(c->san == NULL ? c->san_len == 0 : inside(c->tbs, c->tbs_len, c->san, c->san_len));
     CHECK(c->is_ca == is_ca);
-    if (is_ca) {
-        uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_BASIC_CONSTRAINTS;
-        CHECK((c->seen & required) == required);
-        CHECK(c->path_len >= -1);
-    } else if (arm == WEBPKI_ARM_CLIENT_LEAF) {
-        uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE;
-        CHECK((c->seen & required) == required);
-        CHECK(c->path_len == -1);
-    } else {
-        uint8_t required = WEBPKI_EXT_KEY_USAGE | WEBPKI_EXT_EXT_KEY_USAGE | WEBPKI_EXT_SAN;
-        CHECK((c->seen & required) == required && c->san != NULL);
-        CHECK(c->path_len == -1);
-    }
+    uint8_t required = arm_required(arm);
+    CHECK((c->seen & required) == required);
+    CHECK((c->seen & WEBPKI_EXT_SAN) == 0 || c->san != NULL);
+    CHECK((c->seen & WEBPKI_EXT_BASIC_CONSTRAINTS_CRITICAL) == 0 ||
+          (c->seen & WEBPKI_EXT_BASIC_CONSTRAINTS) != 0);
+    CHECK(is_ca ? c->path_len >= -1 : c->path_len == -1);
 }
 
-// The corpus rows whose rule is this parser's, the entry that breaks it,
-// the leaf or the intermediate for the two issuer rules, and the alert
-// the parser answers it with.
+// The corpus rows whose rule is this parser's, the entries that break it,
+// the leaf or the intermediate for the issuer rules, and the alert the
+// parser answers them with. A row is read under the arms its walk reads
+// it under: the RFC5280 arms when one of its anchors holds the flag
+// (docs/decisions.md 296).
 typedef struct {
     const char *name;
-    size_t entry;
+    uint8_t entries; // bit i set: entry i is refused
     uint8_t alert;
 } refused_row;
 
+#define LEAF_REFUSED 0x1u
+#define INTERMEDIATE_REFUSED 0x2u
+
 static const refused_row refused_rows[] = {
-    {"no_subject_alt_name",            0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"key_usage_no_digital_signature", 0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"no_server_auth_eku",             0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"leaf_asserts_ca",                0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"sha1_signature",                 0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"rsa_1024_leaf",                  0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"critical_name_constraints",      1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"noncritical_name_constraints",   1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"satisfied_name_constraints",     1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"intermediate_not_ca",            1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"issuer_no_server_auth_eku",      1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"issuer_eku_client_only",         1, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"no_subject_alt_name",                    LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"key_usage_no_digital_signature",         LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"no_server_auth_eku",                     LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"leaf_asserts_ca",                        LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"sha1_signature",                         LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rsa_1024_leaf",                          LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"critical_name_constraints",              INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"noncritical_name_constraints",           INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"satisfied_name_constraints",             INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"intermediate_not_ca",                    INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_no_server_auth_eku",              INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_eku_client_only",                 INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
     // RFC 5280 section 4.2: one extension twice, and a key identifier
     // that does not decode.
-    {"leaf_repeated_extension",        0, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"issuer_repeated_key_identifier", 1, ALERT_UNSUPPORTED_CERTIFICATE},
-    {"issuer_bad_key_identifier",      1, ALERT_BAD_CERTIFICATE        },
+    {"leaf_repeated_extension",                LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_repeated_key_identifier",         INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"issuer_bad_key_identifier",              INTERMEDIATE_REFUSED,                ALERT_BAD_CERTIFICATE        },
     // A leaf over CH_WEBPKI_CERT_MAX, which pins alone take.
-    {"leaf_over_cert_max",             0, ALERT_BAD_CERTIFICATE        },
+    {"leaf_over_cert_max",                     LEAF_REFUSED,                        ALERT_BAD_CERTIFICATE        },
+    // The rows of decision 296: a leaf or an issuer outside the RFC5280
+    // arms, and the rfc5280 chain under the strict arms.
+    {"rfc5280_key_usage_no_digital_signature", LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rfc5280_no_server_auth_eku",             LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rfc5280_leaf_asserts_ca",                LEAF_REFUSED,                        ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rfc5280_intermediate_not_ca",            INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rfc5280_issuer_eku_client_only",         INTERMEDIATE_REFUSED,                ALERT_UNSUPPORTED_CERTIFICATE},
+    {"rfc5280_unflagged",                      LEAF_REFUSED | INTERMEDIATE_REFUSED, ALERT_UNSUPPORTED_CERTIFICATE},
 };
 #define REFUSED_ROW_COUNT (sizeof refused_rows / sizeof refused_rows[0])
 
@@ -186,13 +213,43 @@ static const refused_row *refused_row_named(const char *name) {
     return NULL;
 }
 
+// The entries refused over every row of refused_rows.
+static size_t refused_entry_count(void) {
+    size_t count = 0;
+    for (size_t i = 0; i < REFUSED_ROW_COUNT; i++) {
+        count += (size_t)((refused_rows[i].entries & LEAF_REFUSED) != 0) +
+                 (size_t)((refused_rows[i].entries & INTERMEDIATE_REFUSED) != 0);
+    }
+    return count;
+}
+
+// The arm the walk reads entry i of row under: the RFC5280 arms when one
+// of the row's anchors holds the flag, and the strict arms otherwise.
+static int row_arm(const webpki_corpus_chain *row, size_t i) {
+    int flagged = 0;
+    for (size_t a = 0; a < row->anchor_count; a++) {
+        flagged |= (row->anchors[a].flags & WEBPKI_CORPUS_RFC5280) != 0;
+    }
+    if (i == 0) {
+        return flagged ? WEBPKI_ARM_SERVER_LEAF_RFC5280 : WEBPKI_ARM_SERVER_LEAF;
+    }
+    return flagged ? WEBPKI_ARM_ISSUER_RFC5280 : WEBPKI_ARM_ISSUER;
+}
+
 // Parses entry i of a row's flight into *c and requires the verdict the
 // row names for it. Returns 1 when the entry was accepted.
 static int check_entry(const webpki_corpus_chain *row, const flight *f, size_t i,
                        const refused_row *refused, webpki_cert *c) {
     uint8_t alert = ALERT_BAD_CERTIFICATE;
-    int rc = webpki_parse_certificate(f->cert[i], f->cert_len[i], i > 0, c, &alert);
-    if (refused != NULL && i == refused->entry) {
+    int arm = row_arm(row, i);
+    int rc = webpki_parse_certificate(f->cert[i], f->cert_len[i], arm, c, &alert);
+    uint8_t bit = 0;
+    if (i == 0) {
+        bit = LEAF_REFUSED;
+    } else if (i == 1) {
+        bit = INTERMEDIATE_REFUSED;
+    }
+    if (refused != NULL && (refused->entries & bit) != 0) {
         CHECK(rc == CH_EPROTO && alert == refused->alert);
         return 0;
     }
@@ -201,12 +258,12 @@ static int check_entry(const webpki_corpus_chain *row, const flight *f, size_t i
         failures++;
         return 0;
     }
-    check_accepted(c, f->cert[i], f->cert_len[i], i > 0);
+    check_accepted(c, f->cert[i], f->cert_len[i], arm);
     return 1;
 }
 
-// Parses every entry of one row, the leaf with is_ca = 0 and each later
-// entry with is_ca = 1. In a row where every entry parses, each
+// Parses every entry of one row, the leaf under the row's leaf arm and
+// each later entry under its issuer arm. In a row where every entry parses, each
 // certificate's issuer Name is the next entry's subject Name, byte for
 // byte, except in issuer_name_mismatch, built to break that, and in
 // unread_bad_value, whose last entry follows the path: so the Name
@@ -258,8 +315,8 @@ static void test_corpus(void) {
         refused += check_row(&webpki_corpus_chains[i], &f);
         entries += f.count;
     }
-    CHECK(refused == REFUSED_ROW_COUNT);
-    CHECK(entries == 122); // every entry of the 53 corpus chains
+    CHECK(refused == refused_entry_count());
+    CHECK(entries == 167); // every entry of the 75 corpus chains
     // The leaves of leaf_bad_policies and leaf_bad_name, entry 1 of
     // issuer_bad_distribution_points and entry 2 of unread_bad_value.
     CHECK(values_refused - values_before == 4);
@@ -317,6 +374,7 @@ static void test_captures(void) {
 #include "webpki_ext_mutants.h"
 // The client arm's rows read both headers' base certificates and helpers.
 #include "webpki_ext_client_mutants.h"
+#include "webpki_ext_rfc5280_mutants.h"
 // The key reader's rows read webpki_cert_mutants.h's base leaf and helpers.
 #include "webpki_cert_key_mutants.h"
 #include "webpki_cert_values.h"
@@ -328,6 +386,7 @@ int main(void) {
     test_mutants();
     test_extension_mutants();
     test_client_arm_mutants();
+    test_rfc5280_arm_mutants();
     test_key_mutants();
     test_value_flips();
     if (failures == 0) {

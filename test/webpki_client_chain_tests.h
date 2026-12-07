@@ -75,8 +75,21 @@ static size_t chain_row_anchors(const webpki_corpus_chain *row, ch_trust_anchor 
         anchors[i].spki_len = row->anchors[i].spki_len;
         anchors[i].certificate = row->anchors[i].certificate;
         anchors[i].certificate_len = row->anchors[i].certificate_len;
+        anchors[i].flags = 0; // the rows this file compares hold no flag
     }
     return row->anchor_count;
+}
+
+// Whether one of the row's anchors holds CH_ANCHOR_RFC5280. Such a row
+// tests a server's chain under RFC 5280's rules, which a client's chain
+// never takes (docs/decisions.md 296), so the comparison skips it.
+static int chain_row_flagged(const webpki_corpus_chain *row) {
+    for (size_t i = 0; i < row->anchor_count; i++) {
+        if (row->anchors[i].flags != 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // What one walk answered.
@@ -189,13 +202,17 @@ static int chain_check_row(const webpki_corpus_chain *row) {
 
 static void test_client_chain_corpus(void) {
     size_t accepted = 0;
-    size_t rows = sizeof webpki_corpus_chains / sizeof webpki_corpus_chains[0];
-    for (size_t i = 0; i < rows; i++) {
+    size_t rows = 0;
+    for (size_t i = 0; i < sizeof webpki_corpus_chains / sizeof webpki_corpus_chains[0]; i++) {
+        if (chain_row_flagged(&webpki_corpus_chains[i])) {
+            continue;
+        }
+        rows++;
         accepted += (size_t)chain_check_row(&webpki_corpus_chains[i]);
     }
     // The 15 rows the server walk accepts but issuer_eku_server_only, and
     // the 8 it refuses for a rule the client walk does not read.
-    CHECK(rows == 53 && accepted == 22);
+    CHECK(rows == 56 && accepted == 22);
 }
 
 static const webpki_corpus_chain *chain_row_named(const char *name) {

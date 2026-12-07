@@ -32,6 +32,8 @@
 // client's anchors: 1 or more, each with a non-empty name and a non-empty
 // spki, and a certificate whose pointer and length are both set or both
 // clear, because the walk reads through every pointer of each anchor.
+// Its flags are 0: CH_ANCHOR_RFC5280 holds a server's chain alone, and a
+// client's chain keeps its rules (docs/decisions.md 296).
 static int client_anchors_ok(const ch_srv_cfg *srv) {
     if (srv->client_anchors == NULL || srv->client_anchor_count == 0) {
         return 0;
@@ -39,7 +41,7 @@ static int client_anchors_ok(const ch_srv_cfg *srv) {
     for (size_t i = 0; i < srv->client_anchor_count; i++) {
         const ch_trust_anchor *a = &srv->client_anchors[i];
         if (a->name == NULL || a->name_len == 0 || a->spki == NULL || a->spki_len == 0 ||
-            (a->certificate == NULL) != (a->certificate_len == 0)) {
+            (a->certificate == NULL) != (a->certificate_len == 0) || a->flags != 0) {
             return 0;
         }
     }

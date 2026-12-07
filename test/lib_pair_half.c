@@ -228,7 +228,7 @@ static int start_session(void) {
 static const uint8_t anchor_name[2] = {0x30, 0x00};
 static const uint8_t anchor_spki[2] = {0x30, 0x00};
 static const ch_trust_anchor anchors[1] = {
-    {anchor_name, sizeof anchor_name, anchor_spki, sizeof anchor_spki, NULL, 0}
+    {anchor_name, sizeof anchor_name, anchor_spki, sizeof anchor_spki, NULL, 0, 0}
 };
 static const uint8_t hostname[11] = {'d', 'n', 's', '.', 'e', 'x', 'a', 'm', 'p', 'l', 'e'};
 #else

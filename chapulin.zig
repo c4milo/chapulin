@@ -61,9 +61,8 @@ const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchor
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 
 /// One error per ch_err code a call returns, named as chapulin.hpp's Status names it. Each call's
-/// error set is the part of this one its C call returns. CH_TCP_AGAIN and CH_ECLOSED are no
-/// error here: a record session's read reports the first as consumed 0 and the second as
-/// peer_closed.
+/// error set is the part of this one its C call returns. CH_TCP_AGAIN and CH_ECLOSED are no error
+/// here: a record session's read reports the first as consumed 0 and the second as peer_closed.
 /// An object's set holds the codes its headers declare: Discard and AeadLimit in a QUIC object's
 /// alone, and KeyUpdateLimit in a TCP object's alone.
 pub const Error = error{ Io, Proto, Auth, Cap, Invalid } || (if (@hasDecl(c, "CH_QUIC_DISCARD")) error{ Discard, AeadLimit } else error{KeyUpdateLimit});
@@ -126,6 +125,8 @@ pub const TrustAnchor = if (has_webpki) struct {
     name: []const u8,
     spki: []const u8,
     certificate: ?[]const u8 = null,
+    /// CH_ANCHOR_RFC5280: RFC 5280's rules for the chains the anchor ends (docs/decisions.md 296).
+    rfc5280: bool = false,
 } else @compileError("TrustAnchor needs TRUST=webpki");
 
 /// The caps on the lists a session's values hold. A session type takes them at compile time, as
@@ -133,8 +134,7 @@ pub const TrustAnchor = if (has_webpki) struct {
 /// error.Invalid for a longer list. An ALPN list holds CH_ALPN_MAX names at most in every session,
 /// and needs no field here (docs/decisions.md 168).
 pub const Limits = struct {
-    /// Certificates in each identity's chain, a server's or a client's: 1 to 255, the range of
-    /// chain_count.
+    /// Certificates in each identity's chain, a server's or a client's: 1 to 255, chain_count's.
     chain_max: usize = 8,
     /// Roots a TRUST=webpki client takes, or the anchors a server judges its clients by, and the
     /// most Anchors.from_pem decodes.

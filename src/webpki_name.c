@@ -12,8 +12,21 @@
 // RFC 1035 §2.3.4: a label is at most 63 bytes.
 #define LABEL_MAX 63
 
-// GeneralNames ::= SEQUENCE OF GeneralName.
+// GeneralNames ::= SEQUENCE OF GeneralName. A Name is a SEQUENCE OF
+// RelativeDistinguishedName, each a SET OF AttributeTypeAndValue, each a
+// SEQUENCE (RFC 5280 §4.1.2.4).
 #define TAG_SEQUENCE 0x30
+#define TAG_SET 0x31
+#define TAG_OBJECT_IDENTIFIER 0x06
+
+// The three string types a commonName may hold for
+// webpki_match_common_name (docs/decisions.md 296).
+#define TAG_UTF8_STRING 0x0c
+#define TAG_PRINTABLE_STRING 0x13
+#define TAG_IA5_STRING 0x16
+
+// id-at-commonName, 2.5.4.3 (RFC 5280 Appendix A.1), content octets.
+static const uint8_t oid_common_name[] = {0x55, 0x04, 0x03};
 
 // The nine arms of GeneralName ::= CHOICE (RFC 5280 §4.2.1.6), tagged
 // IMPLICIT. DER gives each arm one identifier byte: context-specific
@@ -226,4 +239,98 @@ int webpki_match_san(const uint8_t *san, size_t san_len, const uint8_t *host, si
         }
     }
     return matched;
+}
+
+// The content of the next TLV of tag at the reader's position, framed
+// into *content. Returns 1, or 0 on another tag, a length that is not
+// minimal or bytes that run out.
+static int read_tlv(rbuf *r, uint8_t tag, rbuf *content) {
+    size_t len = 0;
+    if (!x509_read_header(r, tag, &len)) {
+        return 0;
+    }
+    const uint8_t *bytes = rb_bytes(r, len);
+    if (bytes == NULL) {
+        return 0;
+    }
+    rb_init(content, bytes, len);
+    return 1;
+}
+
+// One AttributeTypeAndValue ::= SEQUENCE { type AttributeType, value
+// AttributeValue } (RFC 5280 §4.1.2.4). A commonName adds 1 to *count,
+// and writes its value's content to *value when the value is one of the
+// three string types. Returns 0 when the reader cannot frame it.
+static int read_attribute(rbuf *set, size_t *count, const uint8_t **value, size_t *value_len) {
+    rbuf attribute;
+    rbuf type;
+    if (!read_tlv(set, TAG_SEQUENCE, &attribute) ||
+        !read_tlv(&attribute, TAG_OBJECT_IDENTIFIER, &type)) {
+        return 0;
+    }
+    uint8_t tag = rb_u8(&attribute);
+    size_t len = 0;
+    if (attribute.err || !x509_read_len(&attribute, &len)) {
+        return 0;
+    }
+    const uint8_t *bytes = rb_bytes(&attribute, len);
+    if (bytes == NULL || rb_left(&attribute) != 0) {
+        return 0;
+    }
+    if (rb_left(&type) != sizeof oid_common_name ||
+        !x509_read_exact(&type, oid_common_name, sizeof oid_common_name)) {
+        return 1;
+    }
+    *count += 1;
+    if (tag == TAG_UTF8_STRING || tag == TAG_PRINTABLE_STRING || tag == TAG_IA5_STRING) {
+        *value = bytes;
+        *value_len = len;
+    }
+    return 1;
+}
+
+// The commonName of a subject Name TLV: the value of its one
+// AttributeTypeAndValue of type id-at-commonName, over every
+// RelativeDistinguishedName. Returns 1 with *value set when there is
+// exactly one and it is one of the three string types, and 0 otherwise.
+// Each attribute takes bytes off its SET and each SET bytes off the
+// Name, so both loops end within subject_len.
+static int read_common_name(const uint8_t *subject, size_t subject_len, const uint8_t **value,
+                            size_t *value_len) {
+    rbuf r;
+    rbuf name;
+    rb_init(&r, subject, subject_len);
+    *value = NULL;
+    *value_len = 0;
+    if (!read_tlv(&r, TAG_SEQUENCE, &name) || rb_left(&r) != 0) {
+        return 0;
+    }
+    size_t count = 0;
+    while (rb_left(&name) > 0) {
+        rbuf set;
+        // RelativeDistinguishedName ::= SET SIZE (1..MAX) OF
+        // AttributeTypeAndValue (RFC 5280 §4.1.2.4).
+        if (!read_tlv(&name, TAG_SET, &set) || rb_left(&set) == 0) {
+            return 0;
+        }
+        while (rb_left(&set) > 0) {
+            if (!read_attribute(&set, &count, value, value_len)) {
+                return 0;
+            }
+        }
+    }
+    return count == 1 && *value != NULL;
+}
+
+int webpki_match_common_name(const uint8_t *subject, size_t subject_len, const uint8_t *host,
+                             size_t host_len) {
+    const uint8_t *value = NULL;
+    size_t value_len = 0;
+    if (!read_common_name(subject, subject_len, &value, &value_len)) {
+        return 0;
+    }
+    // RFC 9525 §2 bars the commonName as a service's identity, and
+    // OpenSSL, libpq and curl read it all the same: the flag reads it for
+    // a leaf with no subjectAltName alone (docs/decisions.md 296).
+    return match_dns_name(value, value_len, host, host_len);
 }

@@ -370,7 +370,9 @@ int CH_MUST_USE ch_mldsa_key_from_pem(uint32_t cpu, const uint8_t *pem, size_t p
 // DER TLV, and anchors[i].certificate at the whole certificate, which the
 // walk checks as it checks an issuer (docs/decisions.md 263). A caller
 // that wants an anchor of a Name and a key alone clears the certificate
-// and its length. anchors holds anchor_max entries. Then anchors and
+// and its length. anchors[i].flags is 0, the web profile; a caller that
+// holds the root's chains to RFC 5280's rules sets CH_ANCHOR_RFC5280
+// (docs/decisions.md 296). anchors holds anchor_max entries. Then anchors and
 // *anchor_count are what ch_cfg.anchors and anchor_count take, which no
 // cap bounds (webpki_cfg.h). der must outlive every session that uses the
 // anchors.

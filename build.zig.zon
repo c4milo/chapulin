@@ -433,6 +433,7 @@
         "src/transcript.h",
         "src/webpki.c",
         "src/webpki.h",
+        "src/webpki_name.h",
         "src/webpki_cert.c",
         "src/webpki_cfg.c",
         "include/chapulin/webpki_cfg.h",

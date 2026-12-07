@@ -51,6 +51,10 @@ static void test_bundle_file(void) {
         CHECK(same(anchors[i].name, anchors[i].name_len, want->name, want->name_len));
         CHECK(same(anchors[i].spki, anchors[i].spki_len, want->spki, want->spki_len));
     }
+    // Each root holds the web profile until its caller sets the flag.
+    for (size_t i = 0; i < count && i < TEST_ENTRIES; i++) {
+        CHECK(anchors[i].flags == 0);
+    }
     const webpki_corpus_anchor *p384 = &webpki_corpus_anchors_root_p384[0];
     CHECK(count == 6 && same(anchors[5].name, anchors[5].name_len, p384->name, p384->name_len));
     CHECK(count == 6 && same(anchors[5].spki, anchors[5].spki_len, p384->spki, p384->spki_len));

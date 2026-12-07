@@ -7,6 +7,6 @@ reason: an anchor's certificate is never read, so an expired or non-CA
   object.
 
 --- old
-        int rc = anchor->certificate == NULL
+    if (anchor->certificate == NULL) {
 --- new
-        int rc = anchor->certificate == NULL || anchor->certificate_len > 0
+    if (anchor->certificate == NULL || anchor->certificate_len > 0) {

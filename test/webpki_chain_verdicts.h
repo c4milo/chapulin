@@ -40,6 +40,9 @@ static const verdict verdicts[] = {
     {"issuer_no_server_auth_eku",           CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"noncritical_name_constraints",        CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_eku_client_only",              CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    // a path the web profile refuses, which ends at an anchor without
+    // CH_ANCHOR_RFC5280 (docs/decisions.md 296)
+    {"web_profile",                         CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     // the anchor's own certificate, checked as an issuer
     {"anchor_expired",                      CH_EAUTH,  ALERT_CERTIFICATE_EXPIRED    },
     {"anchor_not_ca",                       CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
@@ -47,6 +50,7 @@ static const verdict verdicts[] = {
     {"anchor_eku_client_only",              CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"anchor_path_len_exceeded",            CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"anchor_name_constraints",             CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
+    {"anchor_web_profile",                  CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     // an extension list that RFC 5280 section 4.2 forbids
     {"leaf_repeated_extension",             CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},
     {"issuer_repeated_key_identifier",      CH_EPROTO, ALERT_UNSUPPORTED_CERTIFICATE},

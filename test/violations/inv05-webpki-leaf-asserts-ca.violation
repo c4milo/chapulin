@@ -7,6 +7,6 @@ reason: the basicConstraints judgement stops comparing cA with the arm
   leaf_asserts_ca and the leaf cA mutant object.
 
 --- old
-    if (ca != is_ca || (is_ca && !ext->critical) || (!ca && path_len >= 0)) {
+    if (ca != is_ca || (critical_required && !ext->critical) || (!ca && path_len >= 0)) {
 --- new
-    if ((is_ca && !ca) || (is_ca && !ext->critical) || (!ca && path_len >= 0)) {
+    if ((is_ca && !ca) || (critical_required && !ext->critical) || (!ca && path_len >= 0)) {

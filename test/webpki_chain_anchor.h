@@ -37,9 +37,13 @@ static size_t last_copy(const uint8_t *haystack, size_t haystack_len, const uint
 // Anchor index of row, as row_cfg copies it.
 static ch_trust_anchor anchor_of(const webpki_corpus_chain *row, size_t index) {
     CHECK(index < row->anchor_count);
-    ch_trust_anchor anchor = {row->anchors[index].name,        row->anchors[index].name_len,
-                              row->anchors[index].spki,        row->anchors[index].spki_len,
-                              row->anchors[index].certificate, row->anchors[index].certificate_len};
+    ch_trust_anchor anchor = {row->anchors[index].name,
+                              row->anchors[index].name_len,
+                              row->anchors[index].spki,
+                              row->anchors[index].spki_len,
+                              row->anchors[index].certificate,
+                              row->anchors[index].certificate_len,
+                              0};
     return anchor;
 }
 
