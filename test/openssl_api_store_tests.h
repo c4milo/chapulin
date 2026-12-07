@@ -155,6 +155,28 @@ static void test_store_loads(void) {
     X509_STORE_free(store);
 }
 
+// The layer's own refusal: default paths that add no root. OpenSSL 3.6.5
+// returns 1 and clears the queue whatever the paths hold. A file that
+// cannot be read beside a directory of roots adds the directory's.
+static void test_store_default_paths_unread(void) {
+    X509_STORE *store = X509_STORE_new();
+    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+    REQUIRE(store != NULL && ctx != NULL);
+    REQUIRE(setenv("SSL_CERT_FILE", fixture("missing.pem"), 1) == 0);
+    CHECK(X509_STORE_set_default_paths(store) == 0);
+    CHECK(ERR_peek_error() != 0);
+    ERR_clear_error();
+    CHECK(SSL_CTX_set_default_verify_paths(ctx) == 0);
+    CHECK(ERR_peek_error() != 0);
+    ERR_clear_error();
+    REQUIRE(setenv("SSL_CERT_DIR", fixture_directory, 1) == 0);
+    CHECK(X509_STORE_set_default_paths(store) == 1);
+    ERR_clear_error();
+    REQUIRE(unsetenv("SSL_CERT_FILE") == 0 && unsetenv("SSL_CERT_DIR") == 0);
+    SSL_CTX_free(ctx);
+    X509_STORE_free(store);
+}
+
 // A root file that holds a certificate OpenSSL's d2i_X509 refuses:
 // OpenSSL's loader takes none of the file, and neither does the layer's.
 // decode_bundle.pem holds decode_root.pem first, so a client whose store
@@ -277,6 +299,7 @@ static void run_store_tests(void) {
     test_store_none();
     test_store_lookup();
     test_store_loads();
+    test_store_default_paths_unread();
     test_store_mixed_roots();
     test_store_undecodable();
     for (size_t i = 0; i < sizeof store_roots / sizeof store_roots[0]; i++) {

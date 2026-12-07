@@ -176,6 +176,7 @@ an error that names the setting.
 | A root that repeats an extension, or whose key identifier does not decode, under `X509_V_FLAG_PARTIAL_CHAIN` | Takes it as no issuer, and reports `X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY` | chapulin's walk refuses the root, and the client reports `X509_V_ERR_CERT_REJECTED` ("The store" below) |
 | `X509_check_issued` over a certificate that OpenSSL decodes and chapulin's readers refuse | Answers from the certificate's fields | Refuses the pair. A value that does not decode gives `X509_V_ERR_UNSPECIFIED`. An issuer's key that chapulin does not compute with gives `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`, or at line 4 `X509_V_ERR_CERT_SIGNATURE_FAILURE` for a certificate checked against itself ("Whether one certificate issued another" below). |
 | A peer's certificate that carries an unknown extension twice | Takes it: it marks a repeat of the extensions it decodes alone | Refuses it with unsupported_certificate. RFC 5280 §4.2 forbids a repeat of any extension. |
+| `SSL_CTX_set_default_verify_paths` and `X509_STORE_set_default_paths` that add no root | Return 1 and clear the error queue, whether a path can be read or not | Return 0 with the error of the file or the directory queued. A program that goes on verifies under no root, and its handshake fails there. |
 | `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
@@ -665,7 +666,9 @@ client takes it for the leaf's commonName and refuses it for another name, and
 `SSL_CERT_DIR` names. With neither, it reads the first of these that exists:
 `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
 `/etc/ssl/ca-bundle.pem`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`,
-`/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`.
+`/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`. Where it adds no root, it
+returns 0, and OpenSSL 3.6.5's returns 1 ("Where the layer differs from OpenSSL" above).
+libpq's `sslrootcert=system` then reads "could not load system root certificate paths".
 
 ## The store
 
