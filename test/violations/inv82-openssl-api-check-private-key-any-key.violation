@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key answers 1 for a private key that is not the
+  certificate's.
+
+--- old
+    OPENSSL_cleanse(private_key, sizeof private_key);
+    return matches;
+--- new
+    OPENSSL_cleanse(private_key, sizeof private_key);
+    return 1;

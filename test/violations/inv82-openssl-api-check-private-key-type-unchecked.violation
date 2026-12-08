@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key names a key of another type a mismatch of values.
+
+--- old
+    if (pkey != NULL && kind_type(pkey->kind) != kind_type(certificate_key->kind)) {
+--- new
+    if (0) {

@@ -24928,3 +24928,43 @@ does nothing more.
     - **`X509_VERIFY_PARAM_set_flags` takes every flag, and `X509_STORE_set1_param` refuses.**
       The error then comes from a call that set no flag, and parameters that a program never
       gives a store refuse nothing.
+
+299. **The OpenSSL API loads an identity in one call, keeps a security level, and answers
+     whether a key is a certificate's, whether a session resumes, a Time as `struct tm` and an
+     extension by its number.** Seastar names these seven calls, and none needs a call of the
+     core. Camilo approved the batch on 2026-12-08
+     (https://github.com/c4milo/chapulin/issues/225).
+
+    - **The identity in one call.** `SSL_CTX_use_cert_and_key` builds the chain of the leaf and
+      the stack, and hands chapulin the key with the leaf, as `SSL_CTX_use_PrivateKey` does
+      (decision 277). OpenSSL keeps one place for each kind of key, and a certificate that
+      waits for its key holds its kind's place. So an override of 0 refuses where the kind
+      holds an identity or a waiting certificate, and a certificate of another kind waits on.
+      A refusal leaves each identity as it was. A NULL key is refused: OpenSSL keeps the
+      leaf's public key, and chapulin signs with a key that a key read made.
+    - **The security level.** chapulin checks each key at OpenSSL's level 2: a certificate
+      that a context loads (decision 277), and a peer's key under the webpki profile. Level 3
+      asks for RSA keys of 3072 bits. `SSL_CTX_set_security_level` keeps the level, `SSL_new`
+      copies it as OpenSSL does, and a connection above 2 fails before it sends a byte with
+      `SSL_R_INVALID_CONFIG` (INV-82). A level of 2 or less checks more than it asks for.
+    - **A key's certificate.** `X509_check_private_key` asks chapulin's key call of the key's
+      kind to take the key with the certificate, so the layer compares no number of a key. A
+      public key matches where the two certificates hold the same subjectPublicKeyInfo.
+      OpenSSL's reasons stay: an EC key on another curve is a mismatch of values. A key that
+      the layer cannot compare gives 0 with an error queued, and never 1.
+    - **The other calls.** `SSL_SESSION_is_resumable` applies decision 273's rules, and each
+      session of the layer holds a ticket. `ASN1_TIME_to_tm` writes the fields of decision
+      279's reader. `X509_get_ext_by_NID` searches after `lastpos` as OpenSSL does, and
+      `X509V3_EXT_d2i` decodes a subjectAltName alone.
+    - **The checks.** `test/openssl_api_cert_and_key_tests.h` holds the identity, the level
+      and the key's certificate. The session, the Time and the extension tests hold the other
+      calls. 29 mutants of INV-82 hold each check.
+
+    Rejected:
+
+    - **Take every level.** A connection at level 3 would take a peer's RSA key of 2048 bits,
+      which OpenSSL refuses there.
+    - **Refuse in `SSL_CTX_set_security_level`.** The call returns nothing, so a program cannot
+      read the refusal, and Seastar fails on the error that the call leaves in the queue.
+    - **Compare the numbers of a key in the layer.** The layer would then parse a private key,
+      which decision 256 leaves to chapulin.

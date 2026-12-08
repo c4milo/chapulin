@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: The pair drops a certificate of another kind that waits for its key.
+
+--- old
+    if (same_kind_waits) {
+        chain_free(&earlier);
+--- new
+    if (1) {
+        chain_free(&earlier);

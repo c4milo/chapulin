@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: X509_get_ext_by_NID searches from lastpos, so a walk finds one extension
+  again and again.
+
+--- old
+    for (int i = lastpos < 0 ? 0 : lastpos + 1; i < x->extension_count; i++) {
+--- new
+    for (int i = lastpos < 0 ? 0 : lastpos; i < x->extension_count; i++) {

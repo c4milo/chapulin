@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: A key that is not the certificate's drops the certificate that waited
+  before the call.
+
+--- old
+        chain_free(&identity->waiting);
+        identity->waiting = earlier;
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_PRIVATE_KEY_MISMATCH, "not the key of the certificate");
+--- new
+        chain_free(&identity->waiting);
+        chain_free(&earlier);
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_PRIVATE_KEY_MISMATCH, "not the key of the certificate");

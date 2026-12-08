@@ -175,6 +175,17 @@ static void *extension_decode(int nid, const ch_x509_extension *extension) {
     return names_read(&extension->value);
 }
 
+void *X509V3_EXT_d2i(CH_OPENSSL_API_CONST X509_EXTENSION *ext) {
+    if (ext == NULL || ext->object.nid == NID_undef) {
+        return NULL;
+    }
+    ch_x509_extension extension = {
+        {ext->object.oid, ext->object.oid_len},
+        (uint8_t)ext->critical, ext->value
+    };
+    return extension_decode(ext->object.nid, &extension);
+}
+
 void *X509_get_ext_d2i(const X509 *x, int nid, int *crit, int *idx) {
     ch_x509_extension extension = {
         {NULL, 0},

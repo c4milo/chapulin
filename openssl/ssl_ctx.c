@@ -1,7 +1,7 @@
-// SSL_CTX: the settings connections share. Contract in
-// openssl/ssl_ctx.h. No call here runs TLS: each stores what the program
-// asked, or hands a file to the loaders of trust_roots.h and
-// own_identity.h.
+// SSL_CTX: the settings connections share. Contracts in
+// openssl/ssl_ctx.h and ssl_ctx_identity.h. No call here runs TLS: each
+// stores what the program asked, or hands a file to the loaders of
+// trust_roots.h and own_identity.h.
 #include "ssl_calls.h"
 
 #include <string.h>
@@ -10,6 +10,7 @@
 #include "error_queue.h"
 #include "evp_pkey.h"
 #include "host_system.h"
+#include "key_security.h"
 #include "ssl_settings.h"
 
 static const SSL_METHOD method_any = {SSL_ROLE_UNSET};
@@ -54,6 +55,7 @@ SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth) {
     ctx->session_cache_size = (long)SSL_SESSION_CACHE_MAX_SIZE_DEFAULT;
     ctx->timeout = SSL_TICKET_LIFETIME;
     ctx->num_tickets = 1;
+    ctx->security_level = KEY_SECURITY_LEVEL;
     host_random(NULL, ctx->cookie_key, sizeof ctx->cookie_key);
     host_random(NULL, ctx->ticket_key, sizeof ctx->ticket_key);
     // Last, so each callback of the program's indexes reads a whole object.
@@ -347,6 +349,36 @@ int SSL_CTX_check_private_key(const SSL_CTX *ctx) {
         return 0;
     }
     return 1;
+}
+
+int SSL_CTX_use_cert_and_key(SSL_CTX *ctx, X509 *x509, EVP_PKEY *privatekey, STACK_OF(X509) * chain,
+                             int override) {
+    if (x509 == NULL || privatekey == NULL) {
+        // OpenSSL takes a NULL key as the certificate's public key, and
+        // fails at the first signature.
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, NULL);
+        return 0;
+    }
+    if (privatekey->pem == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, ERR_R_UNSUPPORTED,
+                 "the key holds no private key: chapulin signs with a key that a key read made");
+        return 0;
+    }
+    if (!changeable(ctx)) {
+        return 0;
+    }
+    uint64_t entered = cpu_timing_enter();
+    int taken =
+        own_identity_use_pair(&ctx->identity, x509, privatekey, (const OPENSSL_STACK *)chain,
+                              override, cpu_statement_value());
+    cpu_timing_leave(entered);
+    return taken;
+}
+
+void SSL_CTX_set_security_level(SSL_CTX *ctx, int level) {
+    // OpenSSL returns nothing here, so SSL_new copies the level and
+    // config_start refuses a level that the layer does not check.
+    ctx->security_level = level;
 }
 
 void SSL_CTX_set_default_passwd_cb(SSL_CTX *ctx, pem_password_cb *cb) {

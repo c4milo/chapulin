@@ -147,6 +147,9 @@ struct ssl_ctx_st {
     // and no call reads (openssl/ssl_ctx.h), or NULL.
     STACK_OF(X509_NAME) * client_ca_names;
     own_identity identity;
+    // SSL_CTX_set_security_level's level, KEY_SECURITY_LEVEL in a new
+    // context (key_security.h), which SSL_new copies to each SSL.
+    int security_level;
     // A server's two keys (srv_cfg.h), drawn when the context is made.
     // Each lives as long as the context, so a ticket resumes on any
     // connection of the context and on none of another.
@@ -207,6 +210,7 @@ struct ssl_st {
     int last_error;         // the SSL_ERROR_ value of the last call that returned 0 or less
     int roots_waited;       // 1 once a client waited one call for roots (store, above)
     long read_ahead;        // the context's at SSL_new: 0 reads one record at a time
+    int security_level;     // the context's at SSL_new (key_security.h)
 
     // Resumption (ssl_session.c). offered is the session the program set
     // for this connection. ticket is the newest one this connection

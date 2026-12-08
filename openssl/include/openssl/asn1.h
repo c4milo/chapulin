@@ -7,6 +7,8 @@
 #ifndef OPENSSL_ASN1_H
 #define OPENSSL_ASN1_H
 
+#include <time.h>
+
 #include <openssl/types.h>
 
 #ifdef __cplusplus
@@ -135,6 +137,12 @@ int i2t_ASN1_OBJECT(char *buf, int buf_len, const ASN1_OBJECT *a);
 // OpenSSL also reads a Time with a fraction of a second or an offset from
 // UTC, which DER forbids, and the layer refuses each.
 int ASN1_TIME_print(BIO *bp, const ASN1_TIME *tm);
+
+// Writes the date of s to *tm, as UTC: the six fields, the day of the
+// week and the day of the year, with every other member 0. A NULL s
+// writes the time now. Returns 1. Returns 0, with no error queued and
+// *tm as it was, for the Times that ASN1_TIME_print does not write.
+int ASN1_TIME_to_tm(const ASN1_TIME *s, struct tm *tm);
 
 // An ASN1_INTEGER holds a whole number as OpenSSL holds one: its bytes
 // are the absolute value, most significant byte first and with no

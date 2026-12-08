@@ -20,6 +20,7 @@
 #include <openssl/ssl3.h>
 #include <openssl/ssl_ctx.h>
 #include <openssl/ssl_ctx_events.h>
+#include <openssl/ssl_ctx_identity.h>
 #include <openssl/sslerr.h>
 #include <openssl/tls1.h>
 #include <openssl/types.h>
@@ -348,6 +349,11 @@ SSL_SESSION *SSL_get_session(const SSL *ssl);
 // a timeout of 0, as in OpenSSL. A new context's is 604800. No call
 // reads it: chapulin offers no ticket past its lifetime.
 long SSL_SESSION_get_timeout(const SSL_SESSION *s);
+// 1 where a client may offer the session: no failure of its connection
+// marked it, and a resumed handshake under SSL_SESS_CACHE_CLIENT did not
+// use it. A session of the layer is a ticket's, and a server's
+// connection gives none.
+int SSL_SESSION_is_resumable(const SSL_SESSION *s);
 
 // A session as bytes, which a program keeps and reads back in another
 // connection or another process (docs/openssl.md, "Session export").
@@ -404,7 +410,7 @@ X509 *SSL_get1_peer_certificate(const SSL *s);
 // The connection's own certificate: the first certificate of the chain
 // of the connection's identity. That is the chain that the context
 // loaded with its key (SSL_CTX_use_certificate_chain_file and
-// SSL_CTX_use_PrivateKey_file, ssl_ctx.h), or the identity that
+// SSL_CTX_use_PrivateKey_file, ssl_ctx_identity.h), or the identity that
 // SSL_use_PrivateKey_file made for the connection. It belongs to the
 // identity: take a reference with X509_up_ref to keep it. Returns NULL
 // for an identity that holds no such chain. It also returns NULL for a

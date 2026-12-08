@@ -19,6 +19,7 @@
 #include <openssl/safestack.h>
 #include <openssl/types.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509err.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -138,6 +139,19 @@ const ASN1_TIME *X509_get0_notAfter(const X509 *x);
 // key call takes the EVP_PKEY.
 EVP_PKEY *X509_get0_pubkey(const X509 *x);
 EVP_PKEY *X509_get_pubkey(CH_OPENSSL_API_CONST X509 *x);
+
+// 1 where pkey is the key of cert's public key: a private key that a key
+// read made (openssl/pem.h), or the public key of a certificate. chapulin
+// reads a private key's text again with cert, and refuses a key that is
+// not the certificate's (docs/openssl.md, "A key's certificate"). Two
+// public keys are the same where their certificates hold the same
+// subjectPublicKeyInfo. Returns 0 with an error queued:
+// X509_R_UNABLE_TO_GET_CERTS_PUBLIC_KEY where X509_get0_pubkey gives
+// NULL, X509_R_KEY_TYPE_MISMATCH for keys of two types, and
+// X509_R_KEY_VALUES_MISMATCH for another key of the type, or a NULL
+// pkey. SSL_get_privatekey's key holds no number, and returns 0 with
+// ERR_R_UNSUPPORTED where OpenSSL compares it.
+int X509_check_private_key(const X509 *cert, const EVP_PKEY *pkey);
 
 // The certificate's version, less 1: one of the three values below.
 #define X509_VERSION_1 0
@@ -337,6 +351,13 @@ void *X509_get_ext_d2i(const X509 *x, int nid, int *crit, int *idx);
 //    certificate with no extension, as OpenSSL does, and for a NULL x.
 int X509_get_ext_count(const X509 *x);
 CH_OPENSSL_API_CONST X509_EXTENSION *X509_get_ext(const X509 *x, int loc);
+// The place of the first extension after lastpos whose identifier has the
+// number nid, or -1 where none has it. A lastpos below 0 looks from the
+// first. It returns -2, with an error queued, for a number the layer has
+// no row for, as OpenSSL does for a number it has no object for. The
+// layer's table holds fewer numbers than OpenSSL's (docs/openssl.md, "A
+// certificate's extensions").
+int X509_get_ext_by_NID(const X509 *x, int nid, int lastpos);
 CH_OPENSSL_API_CONST ASN1_OBJECT *
 X509_EXTENSION_get_object(CH_OPENSSL_API_CONST X509_EXTENSION *ex);
 int X509_EXTENSION_get_critical(const X509_EXTENSION *ex);

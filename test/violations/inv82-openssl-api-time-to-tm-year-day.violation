@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_to_tm counts the day of the year from 1 and not from 0.
+
+--- old
+    tm->tm_yday = (int)(days - days_from_date(year, 1, 1));
+--- new
+    tm->tm_yday = (int)(days - days_from_date(year, 1, 1)) + 1;

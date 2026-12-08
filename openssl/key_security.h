@@ -2,14 +2,18 @@
 // a context presents. OpenSSL 3.6.5 and 4.0.3 check it in
 // ssl_security_cert, for SSL_CTX_use_certificate, the chain file and
 // each certificate added to a chain: the key of each certificate must
-// give 112 bits of security or more. The layer has no other level and no
-// call that sets one (docs/decisions.md 277). The identity calls include
-// this header, and a program sees none of it.
+// give 112 bits of security or more. The layer checks that level at
+// each level that SSL_CTX_set_security_level sets, and refuses a
+// connection of a context above it (docs/decisions.md 277 and 299). The
+// identity calls include this header, and a program sees none of it.
 #ifndef CHAPULIN_OPENSSL_KEY_SECURITY_H
 #define CHAPULIN_OPENSSL_KEY_SECURITY_H
 
 #include <stddef.h>
 #include <stdint.h>
+
+// The level the layer checks, and the highest level a context may set.
+#define KEY_SECURITY_LEVEL 2
 
 // The shortest RSA modulus that gives 112 bits of security, in bits (NIST
 // SP 800-57 Part 1 section 5.6.1, as OpenSSL's EVP_PKEY_get_security_bits

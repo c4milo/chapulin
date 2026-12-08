@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key answers 1 for the public key of another
+  certificate.
+
+--- old
+    return ours->len == theirs->len && memcmp(ours->bytes, theirs->bytes, ours->len) == 0;
+--- new
+    return ours->len == theirs->len;

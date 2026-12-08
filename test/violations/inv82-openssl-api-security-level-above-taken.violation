@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_config.c
+catches: test/openssl-api-check.sh
+reason: A connection of a context above level 2 runs, though chapulin checks
+  keys at level 2 alone.
+
+--- old
+    if (s->security_level > KEY_SECURITY_LEVEL) {
+--- new
+    if (0) {

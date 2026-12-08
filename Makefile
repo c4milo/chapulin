@@ -3432,7 +3432,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/x509_d2i.c \
                     openssl/x509_algorithm.c openssl/x509_alt_names.c openssl/x509_extensions.c \
                     openssl/x509_extension_text.c openssl/x509_name.c \
-                    openssl/x509_issued.c openssl/x509_public_key.c openssl/x509_serial.c \
+                    openssl/x509_issued.c openssl/x509_key_pair.c openssl/x509_public_key.c \
+                    openssl/x509_serial.c \
                     openssl/x509_signature.c openssl/x509_text.c openssl/x509_time.c \
                     openssl/own_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_early_data.c openssl/ssl_failure.c openssl/ssl_handshake.c \
@@ -3462,6 +3463,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_connect_tests.h test/openssl_api_crl_tests.h \
                      test/openssl_api_dh_tests.h test/openssl_api_issued_tests.h \
                      test/openssl_api_key_tests.h test/openssl_api_key_chain_tests.h \
+                     test/openssl_api_cert_and_key_tests.h \
                      test/openssl_api_key_type_tests.h test/openssl_api_time_tests.h \
                      test/openssl_api_key_info_tests.h test/openssl_api_key_numbers_tests.h \
                      test/openssl_api_peer_signature_tests.h test/openssl_api_ca_list_tests.h \

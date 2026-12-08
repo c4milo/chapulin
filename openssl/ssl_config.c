@@ -14,6 +14,7 @@
 #include "cpu_statement.h"
 #include "error_queue.h"
 #include "host_system.h"
+#include "key_security.h"
 #include "ssl_settings.h"
 
 // The records chapulin pushes: a server's first flight, through
@@ -342,6 +343,14 @@ int config_start(SSL *s) {
         return failure_refuse(s, SSL_R_INVALID_CONFIG,
                               "X509_STORE_set_flags asked the context's store for a check that "
                               "chapulin does not make");
+    }
+    if (s->security_level > KEY_SECURITY_LEVEL) {
+        // OpenSSL's level 3 asks for RSA keys of 3072 bits from the
+        // peer, and chapulin takes 2048 (docs/openssl.md, "Security
+        // levels").
+        return failure_refuse(s, SSL_R_INVALID_CONFIG,
+                              "chapulin checks keys at OpenSSL's level 2: "
+                              "SSL_CTX_set_security_level asked for a higher level");
     }
     if (!common_settings_ok(s)) {
         return CONFIG_REFUSED;

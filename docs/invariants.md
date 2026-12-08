@@ -5777,7 +5777,11 @@ last `ROLE=server` stub, as the entry said it would.
     `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and
     `X509_V_FLAG_TRUSTED_FIRST`, `X509_V_FLAG_CRL_CHECK` on a client,
     which reads no revocation list, and on a server that asks with no
-    list (docs/decisions.md 262).
+    list (docs/decisions.md 262);
+  - a connection whose context set a security level above 2, which asks
+    for keys that chapulin does not check, a key in
+    `SSL_CTX_use_cert_and_key` that holds no private key, and a key that
+    `X509_check_private_key` cannot compare (docs/decisions.md 299).
 
   Without `X509_V_FLAG_PARTIAL_CHAIN`, a session gives chapulin the roots
   of its store that OpenSSL calls self-signed alone (docs/decisions.md
@@ -5923,7 +5927,9 @@ last `ROLE=server` stub, as the entry said it would.
   of roots and lists read from memory,
   `test/openssl_api_key_tests.h` and `test/openssl_api_key_chain_tests.h`
   those of keys and certificates read from memory and of a context's
-  identity from memory, `test/openssl_api_key_type_tests.h` those of a
+  identity from memory, `test/openssl_api_cert_and_key_tests.h` those of
+  an identity in one call, of whether a key is a certificate's and of a
+  security level, `test/openssl_api_key_type_tests.h` those of a
   key's type, `test/openssl_api_key_info_tests.h` those of a key's
   names, `test/openssl_api_key_numbers_tests.h` those of a key's length,
   its strength and an RSA key's numbers, on certificates the test
@@ -5973,7 +5979,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 454 files
+  program's bytes. Each of the 483 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -6037,9 +6043,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-store-callback-before-the-ssls`,
   `inv82-openssl-api-verify-param-refusal-not-remembered`,
   `inv82-openssl-api-store-objects-new-stack-each-call`,
-  `inv82-openssl-api-crl-der-not-checked` and
+  `inv82-openssl-api-crl-der-not-checked`,
+  `inv82-openssl-api-security-level-above-taken`,
+  `inv82-openssl-api-check-private-key-any-key` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 448.
+  `test/openssl-api-check.sh` catches 477.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

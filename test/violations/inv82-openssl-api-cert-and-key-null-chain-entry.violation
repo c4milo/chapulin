@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: A NULL in the stack is read as a certificate.
+
+--- old
+        if (next == NULL) {
+            ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "the chain holds a NULL");
+--- new
+        if (0) {
+            ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "the chain holds a NULL");

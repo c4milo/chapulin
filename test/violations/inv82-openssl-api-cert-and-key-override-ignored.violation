@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_cert_and_key replaces an identity where override is 0.
+
+--- old
+    if (!override && (slot->count != 0 || same_kind_waits)) {
+--- new
+    if (0 && (slot->count != 0 || same_kind_waits)) {

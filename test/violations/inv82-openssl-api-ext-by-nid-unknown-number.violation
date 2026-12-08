@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: X509_get_ext_by_NID answers -1 for a number with no object, which
+  OpenSSL answers -2.
+
+--- old
+    if (nid != NID_undef && OBJ_nid2sn(nid) == NULL) {
+        return -2;
+--- new
+    if (nid != NID_undef && OBJ_nid2sn(nid) == NULL) {
+        return -1;

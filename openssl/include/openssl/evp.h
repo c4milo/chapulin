@@ -87,8 +87,8 @@ int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
 // 4096 bits, or ML-DSA-87 (pem_files.h). PEM_read_bio_PrivateKey
 // (openssl/pem.h) and d2i_PrivateKey_bio (openssl/x509.h) make one, after
 // chapulin read the key whole, and SSL_CTX_use_PrivateKey
-// (openssl/ssl_ctx.h) takes it. An EVP_PKEY has one owner. EVP_PKEY_free
-// wipes the key and frees it, and takes NULL.
+// (openssl/ssl_ctx_identity.h) takes it. An EVP_PKEY has one owner.
+// EVP_PKEY_free wipes the key and frees it, and takes NULL.
 //
 // X509_get_pubkey and X509_get0_pubkey (openssl/x509.h) give a
 // certificate's public key, which is a part of its certificate. A key

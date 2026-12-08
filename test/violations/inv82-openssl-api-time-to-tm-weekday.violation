@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_to_tm writes the day of the week one day early.
+
+--- old
+#define WEEKDAY_OF_DAY_0 4
+--- new
+#define WEEKDAY_OF_DAY_0 3

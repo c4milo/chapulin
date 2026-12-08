@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: With override 0 the call drops a certificate of the kind that waits for
+  its key.
+
+--- old
+    if (!override && (slot->count != 0 || same_kind_waits)) {
+--- new
+    if (!override && slot->count != 0) {

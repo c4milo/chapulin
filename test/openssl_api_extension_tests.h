@@ -1,13 +1,16 @@
 // A certificate's extensions (openssl/x509.h, X509_get_ext_count,
 // X509_get_ext and the X509_EXTENSION getters; openssl/x509v3.h,
 // X509V3_EXT_print; openssl/objects.h, OBJ_txt2nid): the calls
-// PostgreSQL's sslinfo makes. The certificates are the ext_ fixtures, each
+// PostgreSQL's sslinfo makes, and X509_get_ext_by_NID and X509V3_EXT_d2i,
+// which Seastar makes. The certificates are the ext_ fixtures, each
 // a server's own, and each expected text is what OpenSSL 3.6.5's
 // X509V3_EXT_print wrote for the same extension. It calls text_server and
 // bio_holds of test/openssl_api_text_tests.h. Included by
 // test/openssl_api_test.c.
 #ifndef OPENSSL_API_EXTENSION_TESTS_H
 #define OPENSSL_API_EXTENSION_TESTS_H
+
+#include <limits.h>
 
 #include <openssl/objects.h>
 #include <openssl/x509v3.h>
@@ -246,12 +249,51 @@ static void test_text_to_number(void) {
     CHECK(OBJ_txt2nid(NULL) == NID_undef);
 }
 
+// Seastar finds a peer's subjectAltName by its number and decodes it.
+// Each search starts after lastpos, and a negative one at the first.
+static void test_extension_by_number(void) {
+    ext_holder h = ext_open("ext_chain.pem");
+    int at = X509_get_ext_by_NID(h.x, NID_subject_alt_name, -1);
+    REQUIRE(at == 0);
+    GENERAL_NAMES *names = X509V3_EXT_d2i(X509_get_ext(h.x, at));
+    REQUIRE(names != NULL);
+    CHECK(sk_GENERAL_NAME_num(names) == 5);
+    GENERAL_NAMES_free(names);
+    CHECK(X509_get_ext_by_NID(h.x, NID_subject_alt_name, 0) == -1);
+    CHECK(X509_get_ext_by_NID(h.x, NID_key_usage, -7) == 2);
+    CHECK(X509_get_ext_by_NID(h.x, NID_key_usage, 1) == 2);
+    CHECK(X509_get_ext_by_NID(h.x, NID_key_usage, 2) == -1);
+    CHECK(X509_get_ext_by_NID(h.x, NID_ext_key_usage, 2) == 3);
+    CHECK(X509_get_ext_by_NID(h.x, NID_ext_key_usage, 5) == -1);
+    CHECK(X509_get_ext_by_NID(h.x, NID_ext_key_usage, INT_MAX) == -1);
+    CHECK(X509_get_ext_by_NID(h.x, NID_issuer_alt_name, -1) == -1);
+    // The extension of 1.2.3.4.5 has NID_undef, which names none.
+    CHECK(X509_get_ext_by_NID(h.x, NID_undef, -1) == -1);
+    CHECK(X509_get_ext_by_NID(NULL, NID_key_usage, -1) == -1);
+    CHECK(ERR_peek_error() == 0);
+    // A number with no object, which OpenSSL also tells apart.
+    CHECK(X509_get_ext_by_NID(h.x, 99999, -1) == -2);
+    CHECK(ERR_GET_REASON(ERR_get_error()) == ERR_R_UNSUPPORTED);
+    // OpenSSL decodes no extension of an unknown type, and queues nothing.
+    CHECK(X509V3_EXT_d2i(X509_get_ext(h.x, 4)) == NULL && ERR_peek_error() == 0);
+    CHECK(X509V3_EXT_d2i(NULL) == NULL && ERR_peek_error() == 0);
+    // The layer decodes the subjectAltName alone.
+    CHECK(X509V3_EXT_d2i(X509_get_ext(h.x, 2)) == NULL);
+    CHECK(ERR_GET_REASON(ERR_get_error()) == ERR_R_UNSUPPORTED);
+    ext_close(&h);
+    // A certificate with no extension.
+    h = ext_open("ext_none_chain.pem");
+    CHECK(X509_get_ext_by_NID(h.x, NID_subject_alt_name, -1) == -1);
+    ext_close(&h);
+}
+
 static void run_extension_tests(void) {
     test_extension_list();
     test_extension_texts();
     test_extension_key_identifiers();
     test_extension_refusals();
     test_text_to_number();
+    test_extension_by_number();
 }
 
 #endif

@@ -133,3 +133,9 @@ void SSL_CTX_sess_set_new_cb(SSL_CTX *ctx, int (*new_session_cb)(SSL *ssl, SSL_S
 long SSL_SESSION_get_timeout(const SSL_SESSION *s) {
     return s->timeout;
 }
+
+int SSL_SESSION_is_resumable(const SSL_SESSION *s) {
+    // Each session of the layer holds a ticket: a connection gives none
+    // before one arrives, and d2i_SSL_SESSION refuses bytes without one.
+    return s != NULL && !s->not_resumable;
+}

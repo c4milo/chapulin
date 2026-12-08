@@ -6,6 +6,7 @@ ASN1_STRING_print_ex
 ASN1_STRING_to_UTF8
 ASN1_STRING_type
 ASN1_TIME_print
+ASN1_TIME_to_tm
 BIO_ADDRINFO_address
 BIO_ADDRINFO_family
 BIO_ADDRINFO_free
@@ -228,18 +229,21 @@ SSL_CTX_set_msg_callback
 SSL_CTX_set_num_tickets
 SSL_CTX_set_options
 SSL_CTX_set_post_handshake_auth
+SSL_CTX_set_security_level
 SSL_CTX_set_session_id_context
 SSL_CTX_set_timeout
 SSL_CTX_set_verify
 SSL_CTX_up_ref
 SSL_CTX_use_PrivateKey
 SSL_CTX_use_PrivateKey_file
+SSL_CTX_use_cert_and_key
 SSL_CTX_use_certificate
 SSL_CTX_use_certificate_chain_file
 SSL_CTX_use_certificate_file
 SSL_SESSION_free
 SSL_SESSION_get_max_early_data
 SSL_SESSION_get_timeout
+SSL_SESSION_is_resumable
 SSL_SESSION_up_ref
 SSL_accept
 SSL_add1_dnsname
@@ -327,6 +331,7 @@ SSL_write_ex
 TLS_client_method
 TLS_method
 TLS_server_method
+X509V3_EXT_d2i
 X509V3_EXT_print
 X509_ALGOR_get0
 X509_CRL_free
@@ -375,6 +380,7 @@ X509_VERIFY_PARAM_free
 X509_VERIFY_PARAM_new
 X509_VERIFY_PARAM_set_flags
 X509_check_issued
+X509_check_private_key
 X509_digest
 X509_free
 X509_get0_extensions
@@ -384,6 +390,7 @@ X509_get0_pubkey
 X509_get0_signature
 X509_get_X509_PUBKEY
 X509_get_ext
+X509_get_ext_by_NID
 X509_get_ext_count
 X509_get_ext_d2i
 X509_get_issuer_name

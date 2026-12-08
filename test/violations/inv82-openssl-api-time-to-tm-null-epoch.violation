@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: ASN1_TIME_to_tm writes 1970 for a NULL Time and not the time now.
+
+--- old
+        uint64_t now = host_seconds(NULL);
+--- new
+        uint64_t now = 0;

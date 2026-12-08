@@ -373,6 +373,103 @@ int own_identity_add_chain_certificate(own_identity *identity, const X509 *x) {
     return 1;
 }
 
+// The slot of a chain whose leaf has a key of kind, or NULL for a kind
+// that chapulin signs with none of.
+static identity_chain *kind_slot(own_identity *identity, evp_pkey_kind kind) {
+    switch (kind) {
+    case EVP_PKEY_KIND_ECDSA_P256:
+        return &identity->ecdsa_chain;
+    case EVP_PKEY_KIND_RSA:
+        return &identity->rsa_chain;
+    case EVP_PKEY_KIND_MLDSA87:
+        return &identity->mldsa_chain;
+    default:
+        return NULL;
+    }
+}
+
+// Writes to *built x, then each certificate of chain, as a chain of
+// rooms of its own. Returns 1, or 0 with an error queued and nothing to
+// free.
+static int chain_build(identity_chain *built, X509 *x, const OPENSSL_STACK *chain) {
+    identity_chain alone = {NULL, NULL, x, 0};
+    if (!chain_copy(built, &alone, x->der, x->der_len)) {
+        return 0;
+    }
+    int count = chain != NULL ? OPENSSL_sk_num(chain) : 0;
+    for (int i = 0; i < count; i++) {
+        const X509 *next = OPENSSL_sk_value(chain, i);
+        identity_chain longer;
+        if (!chain_copy(&longer, built, next->der, next->der_len)) {
+            chain_free(built);
+            return 0;
+        }
+        chain_free(built);
+        *built = longer;
+    }
+    return 1;
+}
+
+// 1 where each certificate of chain meets OpenSSL's level 2 as a CA
+// certificate, or 0 with an error queued.
+static int chain_level_met(const OPENSSL_STACK *chain) {
+    int count = chain != NULL ? OPENSSL_sk_num(chain) : 0;
+    for (int i = 0; i < count; i++) {
+        const X509 *next = OPENSSL_sk_value(chain, i);
+        if (next == NULL) {
+            ERRQ_PUT(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER, "the chain holds a NULL");
+            return 0;
+        }
+        if (!key_security_level_met(next->der, next->der_len, 0)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int own_identity_use_pair(own_identity *identity, X509 *x, const EVP_PKEY *key,
+                          const OPENSSL_STACK *chain, int override, uint32_t cpu) {
+    // OpenSSL's order: the levels, the kinds of the two keys, and a slot
+    // that holds one already. A key the layer reads is of a kind that has
+    // a slot, so a certificate of another kind has no key that matches.
+    if (!key_security_level_met(x->der, x->der_len, 1) || !chain_level_met(chain)) {
+        return 0;
+    }
+    const identity_chain *slot = key->kind == x->key.kind ? kind_slot(identity, key->kind) : NULL;
+    if (slot == NULL) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_PRIVATE_KEY_MISMATCH,
+                 "the key is not of the certificate's kind");
+        return 0;
+    }
+    // OpenSSL's slot holds a certificate that waits for its key too.
+    int same_kind_waits =
+        identity->waiting.count != 0 && identity->waiting.leaf->key.kind == x->key.kind;
+    if (!override && (slot->count != 0 || same_kind_waits)) {
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_NOT_REPLACING_CERTIFICATE, NULL);
+        return 0;
+    }
+    identity_chain built;
+    if (!chain_build(&built, x, chain)) {
+        return 0;
+    }
+    identity_chain earlier = identity->waiting;
+    identity->waiting = built;
+    if (!take_key(identity, cpu, key->pem, key->pem_len)) {
+        chain_free(&identity->waiting);
+        identity->waiting = earlier;
+        ERRQ_PUT(ERR_LIB_SSL, SSL_R_PRIVATE_KEY_MISMATCH, "not the key of the certificate");
+        return 0;
+    }
+    // The pair replaced the slot of its kind alone, and a chain of
+    // another kind waits on, as OpenSSL keeps that kind's certificate.
+    if (same_kind_waits) {
+        chain_free(&earlier);
+    } else {
+        identity->waiting = earlier;
+    }
+    return 1;
+}
+
 int own_identity_has_mldsa(const own_identity *identity) {
     return identity->mldsa_chain.count != 0;
 }

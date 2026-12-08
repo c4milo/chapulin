@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: X509V3_EXT_d2i queues an error for an extension of an unknown type,
+  where OpenSSL queues none.
+
+--- old
+    if (ext == NULL || ext->object.nid == NID_undef) {
+--- new
+    if (ext == NULL) {

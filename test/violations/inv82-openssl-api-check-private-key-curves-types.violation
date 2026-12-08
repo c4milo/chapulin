@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key names an EC key on another curve a key of another
+  type.
+
+--- old
+    if (kind == EVP_PKEY_KIND_ECDSA_P384 || kind == EVP_PKEY_KIND_ECDSA_P521) {
+--- new
+    if (0) {

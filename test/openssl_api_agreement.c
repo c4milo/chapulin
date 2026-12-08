@@ -214,6 +214,8 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 // The layer's X509_INFO reads under another name in this pass, and the
 // asserts hold its members to OpenSSL's.
 #define X509_info_st layer_X509_info_st
+#undef OPENSSL_X509ERR_H
+#include <layer_openssl/x509err.h>
 #undef OPENSSL_X509_H
 #include <layer_openssl/x509.h>
 #undef X509_info_st
@@ -262,6 +264,7 @@ _Static_assert(sizeof(struct layer_EDIPartyName_st) == sizeof(EDIPARTYNAME) &&
 #undef OPENSSL_SSL_CTX_H
 #include <layer_openssl/ssl_ctx.h>
 #include <layer_openssl/ssl_ctx_events.h>
+#include <layer_openssl/ssl_ctx_identity.h>
 #undef OPENSSL_SSL_H
 #include <layer_openssl/ssl.h>
 

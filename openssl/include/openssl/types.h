@@ -90,8 +90,9 @@ typedef struct engine_st ENGINE;
 // SSL_get_current_compression returns one, which is NULL.
 typedef struct comp_method_st COMP_METHOD;
 
-// The callback SSL_CTX_set_default_passwd_cb takes (openssl/ssl_ctx.h),
-// and the PEM reads of openssl/pem.h, which call it for no block.
+// The callback SSL_CTX_set_default_passwd_cb takes
+// (openssl/ssl_ctx_identity.h), and the PEM reads of openssl/pem.h,
+// which call it for no block.
 typedef int pem_password_cb(char *buf, int size, int rwflag, void *userdata);
 
 typedef struct ossl_init_settings_st OPENSSL_INIT_SETTINGS;

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_object.c
+catches: test/openssl-api-check.sh
+reason: SSL_new takes no level from its context, so a level above 2 is not
+  refused.
+
+--- old
+    s->security_level = ctx->security_level;
+--- new
+    s->security_level = KEY_SECURITY_LEVEL;

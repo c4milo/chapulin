@@ -1,0 +1,17 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_cert_and_key changes the identity of a context that made an
+  SSL.
+
+--- old
+    if (!changeable(ctx)) {
+        return 0;
+    }
+    uint64_t entered = cpu_timing_enter();
+    int taken =
+        own_identity_use_pair(&ctx->identity, x509, privatekey, (const OPENSSL_STACK *)chain,
+--- new
+    uint64_t entered = cpu_timing_enter();
+    int taken =
+        own_identity_use_pair(&ctx->identity, x509, privatekey, (const OPENSSL_STACK *)chain,

@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: With override 1 a certificate of the pair's kind still waits for a key
+  after the pair replaced it.
+
+--- old
+    if (same_kind_waits) {
+        chain_free(&earlier);
+--- new
+    if (0) {
+        chain_free(&earlier);

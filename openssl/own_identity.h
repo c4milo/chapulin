@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <openssl/stack.h>
 #include <openssl/types.h>
 
 #include "chapulin_object.h"
@@ -81,6 +82,17 @@ int own_identity_take_key(own_identity *identity, const uint8_t *pem, size_t pem
 // (key_security.h), and ERR_R_MALLOC_FAILURE.
 int own_identity_use_certificate(own_identity *identity, X509 *x);
 
+// Makes x, the certificates of chain after it, and key an identity of
+// the kind of x's key, as SSL_CTX_use_cert_and_key does. key holds a
+// private key (evp_pkey.h), and chain is NULL or a stack of X509. A chain
+// that waits for its key of another kind waits on. Returns 1. Returns 0
+// with an error queued, and every identity as it was: the reasons of
+// own_identity_use_certificate and own_identity_add_chain_certificate,
+// SSL_R_PRIVATE_KEY_MISMATCH for a key that is not x's, and
+// SSL_R_NOT_REPLACING_CERTIFICATE where override is 0 and the identity
+// holds a chain of that kind, or one waits for its key.
+int own_identity_use_pair(own_identity *identity, X509 *x, const EVP_PKEY *key,
+                          const OPENSSL_STACK *chain, int override, uint32_t cpu);
 // Drops every certificate of the chain that waits but its first. Returns
 // 1, or 0 with SSL_R_NO_CERTIFICATE_ASSIGNED queued when no chain waits.
 int own_identity_clear_chain(own_identity *identity);

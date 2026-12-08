@@ -10,6 +10,7 @@
 #include <openssl/pkcs12.h>
 #include <openssl/sslerr.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509err.h>
 
 typedef struct {
     int number;
@@ -52,6 +53,7 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_SSL_SESSION_ID_CONTEXT_TOO_LONG,     "ssl session id context too long"    },
     {SSL_R_UNINITIALIZED,                       "uninitialized"                      },
     {SSL_R_PRIVATE_KEY_MISMATCH,                "private key mismatch"               },
+    {SSL_R_NOT_REPLACING_CERTIFICATE,           "not replacing certificate"          },
     {SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC, "decryption failed or bad record mac"},
     {SSL_R_INVALID_CONFIG,                      "invalid config"                     },
     {SSL_R_NOT_SERVER,                          "not server"                         },
@@ -107,6 +109,12 @@ static const numbered_text evp_reasons[] = {
     {EVP_R_UNKNOWN_SECURITY_BITS, "unknown security bits"},
 };
 
+static const numbered_text x509_reasons[] = {
+    {X509_R_UNABLE_TO_GET_CERTS_PUBLIC_KEY, "unable to get certs public key"},
+    {X509_R_KEY_TYPE_MISMATCH,              "key type mismatch"             },
+    {X509_R_KEY_VALUES_MISMATCH,            "key values mismatch"           },
+};
+
 static const numbered_text pkcs12_reasons[] = {
     {PKCS12_R_INVALID_NULL_PKCS12_POINTER, "invalid null pkcs12 pointer"},
 };
@@ -138,6 +146,8 @@ const char *errq_reason_text(int lib, int reason) {
         text = find_text(pkcs12_reasons, sizeof pkcs12_reasons / sizeof pkcs12_reasons[0], reason);
     } else if (lib == ERR_LIB_EVP) {
         text = find_text(evp_reasons, sizeof evp_reasons / sizeof evp_reasons[0], reason);
+    } else if (lib == ERR_LIB_X509) {
+        text = find_text(x509_reasons, sizeof x509_reasons / sizeof x509_reasons[0], reason);
     }
     if (text == NULL) {
         text = find_text(common_reasons, sizeof common_reasons / sizeof common_reasons[0], reason);

@@ -98,17 +98,21 @@ static void test_session_single_use(void) {
         unsigned char bytes[SESSION_BYTES_LEN_MAX];
         int len = 0;
         SSL_SESSION *session = exported_session(bytes, &len);
+        CHECK(SSL_SESSION_is_resumable(session) == 1);
         for (int use = 0; use < 2; use++) {
             test_pair pair = {0};
             int reused = 0;
             CHECK(resume_in_mode(session, modes[i], &reused, &pair));
             CHECK(reused == (use == 0 || modes[i] == SSL_SESS_CACHE_OFF));
+            // Seastar asks this of a session before it exports one.
+            CHECK(SSL_SESSION_is_resumable(session) == (modes[i] == SSL_SESS_CACHE_OFF));
             close_pair(&pair);
         }
         // The export writes no mark of a spent session, as OpenSSL's
         // writes none, so its bytes resume again.
         const unsigned char *at = bytes;
         SSL_SESSION *imported = d2i_SSL_SESSION(NULL, &at, len);
+        CHECK(SSL_SESSION_is_resumable(imported) == 1);
         test_pair pair = {0};
         int reused = 0;
         CHECK(imported != NULL && resume_with(imported, &reused, &pair) && reused);
@@ -133,6 +137,7 @@ static void test_session_not_resumable(void) {
         read_tickets(&pair);
         SSL_SESSION *session = SSL_get1_session(pair.client);
         REQUIRE(session != NULL);
+        CHECK(SSL_SESSION_is_resumable(session) == 1);
         if (failure != 0) {
             unsigned char out[4];
             CHECK(failure == 2 ? BIO_shutdown_wr(SSL_get_wbio(pair.server)) == 1
@@ -143,12 +148,14 @@ static void test_session_not_resumable(void) {
             ERR_clear_error();
         }
         free_pair(&pair);
+        CHECK(SSL_SESSION_is_resumable(session) == 0);
         test_pair again = {0};
         int reused = 1;
         CHECK(resume_with(session, &reused, &again) && !reused);
         close_pair(&again);
         SSL_SESSION_free(session);
     }
+    CHECK(SSL_SESSION_is_resumable(NULL) == 0);
 }
 
 // A session's timeout is its client context's when the ticket arrived,

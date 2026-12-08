@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_extensions.c
+catches: test/openssl-api-check.sh
+reason: A lastpos of INT_MAX overflows when the search adds 1 to it.
+
+--- old
+    if (x == NULL || nid == NID_undef || lastpos >= x->extension_count) {
+--- new
+    if (x == NULL || nid == NID_undef) {

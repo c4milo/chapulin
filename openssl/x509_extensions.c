@@ -97,6 +97,26 @@ X509_EXTENSION_get_data(CH_OPENSSL_API_CONST X509_EXTENSION *ne) {
     return ne != NULL ? &ne->data : NULL;
 }
 
+int X509_get_ext_by_NID(const X509 *x, int nid, int lastpos) {
+    // OpenSSL finds the object of the number first. The layer has no row
+    // for a number its table lacks, and OBJ_nid2sn queues why. An
+    // extension whose identifier has no row has NID_undef, which no
+    // number but NID_undef names, and OpenSSL's NID_undef object matches
+    // no extension.
+    if (nid != NID_undef && OBJ_nid2sn(nid) == NULL) {
+        return -2;
+    }
+    if (x == NULL || nid == NID_undef || lastpos >= x->extension_count) {
+        return -1;
+    }
+    for (int i = lastpos < 0 ? 0 : lastpos + 1; i < x->extension_count; i++) {
+        if (x->extensions[i].object.nid == nid) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 const STACK_OF(X509_EXTENSION) * X509_get0_extensions(const X509 *x) {
     return x != NULL ? (const STACK_OF(X509_EXTENSION) *)x->extension_stack : NULL;
 }

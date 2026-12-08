@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/ssl_ctx.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_cert_and_key takes a key that holds no private key.
+
+--- old
+    if (privatekey->pem == NULL) {
+--- new
+    if (0) {

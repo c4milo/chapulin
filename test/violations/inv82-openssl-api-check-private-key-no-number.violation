@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key answers 1 for a key that holds its kind alone.
+
+--- old
+             "the key holds its kind alone, as SSL_get_privatekey gives it, and no number");
+    return -1;
+--- new
+             "the key holds its kind alone, as SSL_get_privatekey gives it, and no number");
+    return 1;

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_session.c
+catches: test/openssl-api-check.sh
+reason: SSL_SESSION_is_resumable answers 1 for a session that cannot resume
+  again.
+
+--- old
+    return s != NULL && !s->not_resumable;
+--- new
+    return s != NULL;

@@ -11,6 +11,7 @@
 #include "openssl_api_alt_names_tests.h"
 #include "openssl_api_basics_tests.h"
 #include "openssl_api_ca_list_tests.h"
+#include "openssl_api_cert_and_key_tests.h"
 #include "openssl_api_client_auth_tests.h"
 #include "openssl_api_client_certificate_tests.h"
 #include "openssl_api_connect_tests.h"
@@ -116,6 +117,7 @@ int main(int argc, char **argv) {
     run_info_tests();
     run_key_tests();
     run_key_chain_tests();
+    run_cert_and_key_tests();
     run_key_type_tests();
     run_key_info_tests();
     run_key_numbers_tests();

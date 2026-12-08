@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/own_identity.c
+catches: test/openssl-api-check.sh
+reason: SSL_CTX_use_cert_and_key takes a chain certificate whose key is under
+  OpenSSL's level 2.
+
+--- old
+    if (!key_security_level_met(x->der, x->der_len, 1) || !chain_level_met(chain)) {
+--- new
+    if (!key_security_level_met(x->der, x->der_len, 1)) {

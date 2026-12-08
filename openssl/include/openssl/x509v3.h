@@ -93,6 +93,15 @@ int X509V3_EXT_print(BIO *out, CH_OPENSSL_API_CONST X509_EXTENSION *ext, unsigne
                      int indent);
 void GENERAL_NAMES_free(GENERAL_NAMES *a);
 
+// The decoded value of one extension that X509_get_ext gave, as
+// X509_get_ext_d2i gives it (openssl/x509.h): a new GENERAL_NAMES for a
+// subjectAltName, which GENERAL_NAMES_free frees. It gives NULL with no
+// error queued for a NULL ext and for an identifier the layer has no row
+// for, as OpenSSL does for one it has no decoder for. It gives NULL with
+// ERR_R_UNSUPPORTED queued for each other extension, which OpenSSL
+// decodes. OpenSSL 4 takes the extension as const.
+void *X509V3_EXT_d2i(CH_OPENSSL_API_CONST X509_EXTENSION *ext);
+
 // Whether subject names issuer as its issuer, by OpenSSL's rules
 // (docs/openssl.md, "Whether one certificate issued another"). Returns
 // X509_V_OK, or the first verdict of x509_vfy.h that fails:

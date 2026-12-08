@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_key_pair.c
+catches: test/openssl-api-check.sh
+reason: X509_check_private_key answers 1 when it could not allocate the room it
+  compares in.
+
+--- old
+    return matches == 1;
+--- new
+    return matches != 0;
