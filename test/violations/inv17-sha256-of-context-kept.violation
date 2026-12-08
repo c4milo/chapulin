@@ -1,13 +1,13 @@
 invariant: INV-17
 file: src/sha256.c
-catches: sha256_wipe_test
+catches: sha256_wipe_test_no_tail
 reason: sha256_of returns without wiping its context. HMAC-SHA-256 hashes a
   key over one block through it, so SHA-256(key), the key HMAC runs under,
-  and the key's last bytes stay in a dead frame where the compiler makes
-  no tail call. gcc and clang make the wipe below a tail call once it is
-  the last call. Its array then covers the context, but not the deepest
-  frames of the bodies, and bin/sha256_wipe_test finds a block's schedule
-  there.
+  and the key's last bytes stay in a dead frame. At -O2 the wipe below then
+  becomes a tail call, whose 768-byte array covers the context too, and
+  bin/sha256_wipe_test finds nothing. A build at -O1 or -O0 makes no tail
+  call, and bin/sha256_wipe_test_no_tail, built so, finds the state below
+  sha256_of.
 
 --- old
     sha256_wipe_frame_call();

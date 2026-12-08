@@ -8986,9 +8986,11 @@ last `ROLE=server` stub, as the entry said it would.
   `hmac_sha256` with a 100-byte key, and finds neither four of
   SHA-256(key)'s state words side by side nor 16 bytes of the key's
   tail. `inv17-sha256-of-context-kept` drops the wipe. gcc and clang
-  then make the wipe below, which decision 268 adds, a tail call whose
-  array covers the context but not the deepest frames of the bodies, and
-  `bin/sha256_wipe_test` catches the mutant there. `sha256_update`,
+  at `-O2` then make the wipe below, which decision 268 adds, a tail
+  call whose 768-byte array covers the context too (decision 272 as
+  amended). `bin/sha256_wipe_test_no_tail` builds the test with no tail
+  call, as a build at `-O1` or `-O0` runs, and catches the mutant there.
+  `sha256_update`,
   `sha256_final` and `sha256_of` each call a body that is never inlined
   and then wipe `SHA256_BELOW_LEN` bytes of the stack below, in
   `chacha20.c`'s form (decision 268): the

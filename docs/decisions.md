@@ -23274,6 +23274,13 @@ does nothing more.
       unwinding assertion `ct_wipe.unwind.0` failed, and the nightly's `prove-slow (sha256)`
       failed on each run from 2026-12-05. The bound is 769 now. The harness proves its 555
       properties in 401 s at a peak of 6.5 GB.
+    - **Amended on 2026-12-08 a second time.** At 768 bytes, the array of a wipe that runs as a
+      tail call covers `sha256_of`'s frame and the bodies' frames. `inv17-sha256-of-context-kept`
+      drops the context's wipe, which makes the wipe below a tail call at `-O2`. So
+      `bin/sha256_wipe_test` found nothing, and nightly run 48053908403 named the mutant
+      unguarded. `bin/sha256_wipe_test_no_tail` builds the test with
+      `-fno-optimize-sibling-calls`. A build at `-O1` or `-O0` makes no tail call either. That
+      build finds the context, and check runs it beside the first.
 
     The alternatives refused:
 

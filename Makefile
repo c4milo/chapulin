@@ -3843,6 +3843,16 @@ SHA256_WIPE_SRCS := test/sha256_wipe_test.c test/stack_residue.c src/hkdf.c src/
 bin/sha256_wipe_test: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ $(SHA256_WIPE_SRCS)
+# The same test with no tail call. At -O2 the wipe below is the last call
+# of sha256_of once its context's wipe is gone, so the compiler makes it a
+# tail call, and its 768-byte array then covers sha256_of's frame and the
+# context in it. A build at -O1 or -O0 makes no tail call and leaves the
+# context above the array. This build does the same, so it finds the
+# context that inv17-sha256-of-context-kept leaves.
+bin/sha256_wipe_test_no_tail: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -fno-optimize-sibling-calls -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ \
+	  $(SHA256_WIPE_SRCS)
 # The differential residue check (docs/decisions.md 269): each row's call
 # runs twice from the same code, with two secrets and the same public
 # inputs, and no byte of the dead stack below its caller may differ between
@@ -6374,7 +6384,7 @@ CHECK_BUILDS := bin/tlsclient bin/tlsclient_ecdsa bin/tlsclient_ca bin/tlsclient
 # host test passed; check-skips says which were left out.
 CHECK_RUN_BINS := unit unit_ca unit_pq drbg_test softmul_test rsa_test rsa_sign_test sha3_test sha3_equiv_test \
                   chacha20_wipe_test poly1305_wipe_test x25519_wipe_test p256_ecdh_wipe_test hmac_wipe_test \
-                  sha256_wipe_test residue_diff_test \
+                  sha256_wipe_test sha256_wipe_test_no_tail residue_diff_test \
                   sha512_test \
                   hkdf384_test p384_test p256_field_test p256_ecdh_test p256_sign_test p256_sign_fault_test \
                   rsa_pkcs1_test \
