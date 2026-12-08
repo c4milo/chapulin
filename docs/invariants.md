@@ -6349,7 +6349,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv85-x509-fields-arcs-first-split`, each fail
   `bin/x509_fields_test`. The last makes `ch_x509_fields_read` read as
   `x509_fields_read_uncompared` does, which compares neither signature
-  algorithm field (docs/decisions.md 265).
+  algorithm field (docs/decisions.md 265). The test checks the list
+  readers first and stops when one fails. Each later check runs the
+  library's loops over those readers, and
+  `inv85-x509-fields-values-object-list-not-moved` held one of those
+  loops for good. From 2026-12-05 to 2026-12-08 it kept one part of the
+  nightly's test-invariants at its time limit.
 - See [decisions: Engineering](decisions.md#engineering), entry 259.
 
 ### INV-86 — a server that asks for a client certificate connects no client it did not check, and reports one only after it proved its key

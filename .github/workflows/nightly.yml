@@ -293,6 +293,12 @@ jobs:
     # the first violation. So the class runs as fourteen jobs, each with
     # every fourteenth violation: about 68 minutes a part, and near 110 for
     # the slowest with its setup.
+    #
+    # Part 5 of that run was not slow alone. From 2026-12-05 one violation,
+    # inv85-x509-fields-values-object-list-not-moved, held its worker for
+    # good, so one part of each nightly reached the limit on one worker
+    # (docs/invariants.md, INV-85). On run 48083122160 its part 10 checked
+    # its other 173 violations in 83 minutes.
     timeout-minutes: 150
     strategy:
       # Each part runs to its own verdict, and a part that fails costs

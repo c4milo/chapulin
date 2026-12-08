@@ -181,6 +181,7 @@ static void vectors_hold(void) {
     }
 }
 
+#include "x509_fields_arcs.h"
 #include "x509_fields_characters.h"
 #include "x509_fields_extension_names.h"
 #include "x509_fields_extension_values.h"
@@ -189,18 +190,25 @@ static void vectors_hold(void) {
 #include "x509_fields_public_keys.h"
 #include "x509_fields_shapes.h"
 #include "x509_fields_times.h"
-#include "x509_fields_arcs.h"
 #include "x509_fields_values.h"
 #include "x509_fields_webpki_values.h"
 
 int main(void) {
+    // The list readers come first. Every later check runs the library's
+    // loops over them, and each loop ends because each item takes bytes off
+    // its list. A reader that leaves its list as it was holds such a loop
+    // for good, so a failure here ends the run before one starts
+    // (test/violations/inv85-x509-fields-values-object-list-not-moved).
+    lists_hold();
+    values_hold();
+    if (failures != 0) {
+        return 1;
+    }
     vectors_hold();
     shapes_hold();
-    lists_hold();
     contents_hold();
     integers_hold();
     characters_hold();
-    values_hold();
     keys_hold();
     public_keys_hold();
     extension_names_hold();
