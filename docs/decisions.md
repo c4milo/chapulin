@@ -24886,3 +24886,45 @@ does nothing more.
       client of entry 295 then has no server of this tree.
     - **A pin of the whole key, as under the profile.** One server would then hold pins of two
       forms, and a pin of each algorithm would need its own length.
+
+298. **The OpenSSL API gives a store's objects, a store's verify callback, verification
+     parameters and a revocation list from DER.** Seastar reads a store as OpenSSL's own code
+     does: it lists the store's roots, sets a callback on the store, sets the store's flags
+     through an `X509_VERIFY_PARAM`, and reads a list from memory as DER. The 12 calls need
+     no call of the core, and Seastar names 11 of them. Camilo approved the batch on 2026-12-08
+     (https://github.com/c4milo/chapulin/issues/225). `SSL_key_update` and the ticket key
+     callback do need calls of the core, and wait for his ruling.
+
+    - **The objects.** The store keeps each root and each list as DER for the core, and makes
+      no `X509` of a root. So `X509_STORE_get0_objects` makes the objects when a program first
+      asks, and each later call adds those of what the store took since: the roots, then the
+      lists. The stack belongs to the store, and the call writes to it. OpenSSL already asks
+      that a program not read the objects of a store that threads share, so the layer asks for
+      one thread at a time. A failure of memory leaves the stack as far as it got, and the
+      next call goes on.
+    - **The callback.** A connection runs its `SSL`'s callback, or else its store's, as
+      OpenSSL does. `X509_STORE_CTX_get0_store` gives the store. `X509_STORE_CTX_free` frees
+      nothing: the layer has no `X509_STORE_CTX_new`, and a callback's context lives on the
+      stack of the call that runs it.
+    - **The parameters.** They hold the flags that `X509_STORE_set_flags` takes.
+      `X509_VERIFY_PARAM_set_flags` refuses any other flag and marks the parameters refused,
+      and `X509_STORE_set1_param` passes the refusal to the store, which then fails each
+      connection (INV-82). A program may read neither result, so the refusal must stay.
+    - **A list from DER.** `d2i_X509_CRL_bio` reads as `d2i_X509_bio` does, and the core must
+      take the list, as it must take one that a PEM loader reads (decision 262).
+    - **`X509_LOOKUP_TYPE`.** OpenSSL defines it as an enum with no tag in `x509_vfy.h`. C
+      cannot hold two such enums with the same constants in one file, so the agreement test
+      could not read the layer's beside OpenSSL's. The layer's enum sits in a header of its
+      own, `chapulin_lookup_type.h`, which the test reads under other names.
+    - **The checks.** `test/openssl_api_store_objects_tests.h` holds each call, and 12
+      mutants of INV-82 hold each check. Each mutant is caught.
+
+    Rejected:
+
+    - **Make an object as the store takes each root.** A system bundle holds more than 100
+      roots, and few programs read the objects. Each store would then hold each root twice.
+    - **A lock around the stack.** The layer takes no lock in a store, and OpenSSL's own
+      contract leaves the stack to one thread.
+    - **`X509_VERIFY_PARAM_set_flags` takes every flag, and `X509_STORE_set1_param` refuses.**
+      The error then comes from a call that set no flag, and parameters that a program never
+      gives a store refuse nothing.

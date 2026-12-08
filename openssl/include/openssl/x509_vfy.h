@@ -9,7 +9,9 @@
 #define OPENSSL_X509_VFY_H
 
 #include <openssl/chapulin_line.h>
+#include <openssl/chapulin_lookup_type.h>
 #include <openssl/crypto.h>
+#include <openssl/safestack.h>
 #include <openssl/types.h>
 
 #ifdef __cplusplus
@@ -63,10 +65,18 @@ const char *X509_verify_cert_error_string(long n);
 //    take a reference with X509_up_ref to keep it. For a peer that
 //    chapulin refused it gives NULL, because chapulin hands its caller
 //    no certificate of a chain it did not verify.
+//  - X509_STORE_CTX_get0_store gives the store of the connection's
+//    context, or NULL where it has none.
+//  - X509_STORE_CTX_free takes NULL and does nothing. The layer has no
+//    X509_STORE_CTX_new, so a program holds no context of its own. A
+//    context that a callback reads belongs to the layer, and the call
+//    frees none of it.
 int X509_STORE_CTX_get_error(const X509_STORE_CTX *ctx);
 void X509_STORE_CTX_set_error(X509_STORE_CTX *ctx, int s);
 int X509_STORE_CTX_get_error_depth(const X509_STORE_CTX *ctx);
 X509 *X509_STORE_CTX_get_current_cert(const X509_STORE_CTX *ctx);
+X509_STORE *X509_STORE_CTX_get0_store(const X509_STORE_CTX *ctx);
+void X509_STORE_CTX_free(X509_STORE_CTX *ctx);
 
 // A program's own pointers in a verify callback's context, by
 // CRYPTO_set_ex_data's and CRYPTO_get_ex_data's rules (openssl/crypto.h).
@@ -148,6 +158,68 @@ int X509_STORE_add_crl(X509_STORE *xs, X509_CRL *x);
 X509_LOOKUP *X509_STORE_add_lookup(X509_STORE *xs, X509_LOOKUP_METHOD *m);
 X509_LOOKUP_METHOD *X509_LOOKUP_file(void);
 int X509_load_crl_file(X509_LOOKUP *ctx, const char *file, int type);
+
+// The callback of a store. A connection whose SSL has no verify callback,
+// from SSL_CTX_set_verify or SSL_set_verify, calls its store's, as
+// OpenSSL does: the SSL's callback comes first. The callback hears what
+// the SSL's would hear (SSL_CTX_set_verify, openssl/ssl_ctx.h), and
+// X509_STORE_CTX_get0_store gives it the store. NULL takes the callback
+// away.
+typedef int (*X509_STORE_CTX_verify_cb)(int, X509_STORE_CTX *);
+void X509_STORE_set_verify_cb(X509_STORE *xs, X509_STORE_CTX_verify_cb verify_cb);
+#define X509_STORE_set_verify_cb_func(ctx, func) X509_STORE_set_verify_cb((ctx), (func))
+
+// The flags of a verification, which a program sets on an
+// X509_VERIFY_PARAM and then gives a store.
+//  - X509_VERIFY_PARAM_new makes one with no flag, or returns NULL with
+//    an error queued. X509_VERIFY_PARAM_free frees one, and takes NULL.
+//  - X509_VERIFY_PARAM_set_flags sets flags beside the ones set before
+//    and returns 1. It takes the four flags X509_STORE_set_flags takes.
+//    For any other flag it sets none, marks the parameters refused, and
+//    returns 0 with an error queued, where OpenSSL sets each flag.
+//  - X509_STORE_set1_param sets the flags of pm on xs, as
+//    X509_STORE_set_flags sets them, and returns 1. It returns 1 for a
+//    NULL pm, as OpenSSL does, and sets nothing. For parameters marked
+//    refused it returns 0 with an error queued, and each connection that
+//    starts on xs then fails, as after a refused X509_STORE_set_flags.
+X509_VERIFY_PARAM *X509_VERIFY_PARAM_new(void);
+void X509_VERIFY_PARAM_free(X509_VERIFY_PARAM *param);
+int X509_VERIFY_PARAM_set_flags(X509_VERIFY_PARAM *param, unsigned long flags);
+int X509_STORE_set1_param(X509_STORE *xs, const X509_VERIFY_PARAM *pm);
+
+// The objects of a store: one for each root, of type X509_LU_X509, and
+// one for each revocation list, of type X509_LU_CRL. The first call puts
+// the roots first and the lists after them. Each later call adds the
+// roots the store took since, and then the lists.
+//  - X509_STORE_get0_objects gives the stack of a store's objects, which
+//    belongs to the store. Each call gives the same stack. On its first
+//    call it makes an object of each root and each list, and each later
+//    call adds those the store took since. OpenSSL says a program must
+//    not use the stack of a store that threads share, and the layer's
+//    call writes to it: call it from one thread at a time. It returns
+//    NULL, with an error queued, when memory runs out on its first call.
+//    A later call that runs out of memory gives the stack as far as it
+//    got, with the error queued, and the next call goes on.
+//    OpenSSL 4 marks it deprecated.
+//  - X509_OBJECT_get_type gives an object's type.
+//  - X509_OBJECT_get0_X509 gives the certificate of an object of type
+//    X509_LU_X509, and X509_OBJECT_get0_X509_CRL the list of one of type
+//    X509_LU_CRL. Each gives NULL for NULL and for the other type. The
+//    certificate and the list belong to the store: take a reference with
+//    X509_up_ref to keep a certificate.
+// clang-format off
+SKM_DEFINE_STACK_OF_INTERNAL(X509_OBJECT, X509_OBJECT, X509_OBJECT)
+#define sk_X509_OBJECT_num(sk) OPENSSL_sk_num(ossl_check_const_X509_OBJECT_sk_type(sk))
+#define sk_X509_OBJECT_value(sk, idx) ((X509_OBJECT *)OPENSSL_sk_value(ossl_check_const_X509_OBJECT_sk_type(sk), (idx)))
+// clang-format on
+X509_LOOKUP_TYPE X509_OBJECT_get_type(const X509_OBJECT *a);
+X509 *X509_OBJECT_get0_X509(const X509_OBJECT *a);
+X509_CRL *X509_OBJECT_get0_X509_CRL(const X509_OBJECT *a);
+#if CH_OPENSSL_API < 4
+STACK_OF(X509_OBJECT) * X509_STORE_get0_objects(const X509_STORE *xs);
+#elif !defined(OPENSSL_NO_DEPRECATED_4_0)
+OSSL_DEPRECATEDIN_4_0 STACK_OF(X509_OBJECT) * X509_STORE_get0_objects(const X509_STORE *xs);
+#endif
 
 // A program's own pointers in a store, by CRYPTO_set_ex_data's and
 // CRYPTO_get_ex_data's rules (openssl/crypto.h). They live as long as the

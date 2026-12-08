@@ -5973,7 +5973,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 442 files
+  program's bytes. Each of the 454 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,
@@ -6033,9 +6033,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-peer-chain-stack-holds-no-reference`,
   `inv82-openssl-api-ca-list-add-skips-a-name-it-holds`,
   `inv82-openssl-api-extra-chain-certificate-taken`,
-  `inv82-openssl-api-group-name-p256-named-prime256v1` and
+  `inv82-openssl-api-group-name-p256-named-prime256v1`,
+  `inv82-openssl-api-store-callback-before-the-ssls`,
+  `inv82-openssl-api-verify-param-refusal-not-remembered`,
+  `inv82-openssl-api-store-objects-new-stack-each-call`,
+  `inv82-openssl-api-crl-der-not-checked` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 436.
+  `test/openssl-api-check.sh` catches 448.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

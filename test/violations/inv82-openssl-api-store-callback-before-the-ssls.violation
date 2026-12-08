@@ -1,0 +1,16 @@
+invariant: INV-82
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: The store's verify callback runs in place of the SSL's, where
+  OpenSSL runs the SSL's.
+
+--- old
+    if (s->verify_callback != NULL) {
+        return s->verify_callback;
+    }
+    return s->store != NULL ? s->store->verify_cb : NULL;
+--- new
+    if (s->store != NULL && s->store->verify_cb != NULL) {
+        return s->store->verify_cb;
+    }
+    return s->verify_callback;

@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_store_objects.c
+catches: test/openssl-api-check.sh
+reason: X509_OBJECT_get0_X509 gives a list's object as a certificate.
+
+--- old
+    return a != NULL && a->type == X509_LU_X509 ? a->data.x509 : NULL;
+--- new
+    return a != NULL ? a->data.x509 : NULL;

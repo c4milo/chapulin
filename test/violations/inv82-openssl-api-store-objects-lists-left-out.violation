@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_store_objects.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_get0_objects gives no object of the store's revocation
+  lists.
+
+--- old
+        (void)add_list_objects(store);
+--- new

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_d2i.c
+catches: test/openssl-api-check.sh
+reason: d2i_X509_CRL_bio leaves the list its second argument points at, so
+  a program reads its old list.
+
+--- old
+        X509_CRL_free(*crl);
+        *crl = read;
+--- new

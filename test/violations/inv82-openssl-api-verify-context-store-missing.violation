@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_CTX_get0_store gives a callback no store, so a callback
+  that reads its own pointers from the store reads none.
+
+--- old
+    return ctx->store;
+--- new
+    return NULL;

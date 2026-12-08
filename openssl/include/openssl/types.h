@@ -60,6 +60,12 @@ typedef struct X509_info_st X509_INFO;
 typedef struct private_key_st X509_PKEY;
 typedef struct x509_store_st X509_STORE;
 typedef struct x509_store_ctx_st X509_STORE_CTX;
+// A root or a revocation list of a store, as X509_STORE_get0_objects
+// gives it (openssl/x509_vfy.h).
+typedef struct x509_object_st X509_OBJECT;
+// The flags of a verification, which X509_STORE_set1_param gives a
+// store (openssl/x509_vfy.h).
+typedef struct X509_VERIFY_PARAM_st X509_VERIFY_PARAM;
 typedef struct x509_lookup_st X509_LOOKUP;
 typedef struct x509_lookup_method_st X509_LOOKUP_METHOD;
 

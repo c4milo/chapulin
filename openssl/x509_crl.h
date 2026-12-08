@@ -22,4 +22,10 @@ struct X509_crl_st {
 // for bytes that chapulin does not take as a list its server applies.
 X509_CRL *x509_crl_from_der(const uint8_t *der, size_t der_len);
 
+// A copy of the der_len bytes at der as an X509_CRL, with no check: the
+// bytes of a list that chapulin took already, as a store holds it.
+// Returns NULL with ERR_R_MALLOC_FAILURE queued when the allocation
+// fails.
+X509_CRL *x509_crl_copy(const uint8_t *der, size_t der_len);
+
 #endif

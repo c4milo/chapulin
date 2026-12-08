@@ -1,0 +1,9 @@
+invariant: INV-82
+file: openssl/x509_verify_param.c
+catches: test/openssl-api-check.sh
+reason: Parameters forget a refused flag, so a store that takes them
+  starts connections that check less than the program asked.
+
+--- old
+    param->refused = 1;
+--- new

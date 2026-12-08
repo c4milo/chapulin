@@ -254,6 +254,14 @@ void X509_NAME_free(X509_NAME *a);
 // holds the DER of one list that chapulin's server applies
 // (docs/decisions.md 262). X509_CRL_free frees one, and takes NULL.
 void X509_CRL_free(X509_CRL *a);
+// A revocation list from DER that a program holds, as d2i_X509_bio reads
+// a certificate: what bp holds up to its end, 16 MiB at most, which must
+// be one list and no byte after it. chapulin must take it, as
+// X509_STORE_load_file requires of a file's list (openssl/x509_vfy.h).
+// Where crl is not NULL, the call frees the list that it points at and
+// writes the new one there. Returns NULL with an error queued, and leaves
+// a list that crl points at as it was.
+X509_CRL *d2i_X509_CRL_bio(BIO *bp, X509_CRL **crl);
 
 // One entry of what PEM_X509_INFO_read_bio gives: a certificate, a
 // revocation list, or one of each. The layer reads no key, so x_pkey and

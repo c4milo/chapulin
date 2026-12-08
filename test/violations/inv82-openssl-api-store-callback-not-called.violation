@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_verify.c
+catches: test/openssl-api-check.sh
+reason: A connection whose SSL has no verify callback leaves its store's
+  callback unheard, where OpenSSL calls it.
+
+--- old
+    return s->store != NULL ? s->store->verify_cb : NULL;
+--- new
+    return NULL;

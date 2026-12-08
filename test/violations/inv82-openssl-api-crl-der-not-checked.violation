@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_d2i.c
+catches: test/openssl-api-check.sh
+reason: d2i_X509_CRL_bio takes bytes that chapulin does not take as a list,
+  which a store then cannot apply.
+
+--- old
+    X509_CRL *read = rest.len != 0 ? x509_crl_from_der(rest.bytes, rest.len) : NULL;
+--- new
+    X509_CRL *read = rest.len != 0 ? x509_crl_copy(rest.bytes, rest.len) : NULL;

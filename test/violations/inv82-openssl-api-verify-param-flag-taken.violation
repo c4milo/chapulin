@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_verify_param.c
+catches: test/openssl-api-check.sh
+reason: X509_VERIFY_PARAM_set_flags takes a flag that chapulin does not
+  check.
+
+--- old
+    if ((flags & ~(unsigned long)STORE_FLAGS_TAKEN) == 0) {
+--- new
+    if ((flags & ~(unsigned long)STORE_FLAGS_TAKEN) == 0 || param != NULL) {

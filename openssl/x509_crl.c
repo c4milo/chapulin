@@ -49,6 +49,10 @@ X509_CRL *x509_crl_from_der(const uint8_t *der, size_t der_len) {
         }
         return NULL;
     }
+    return x509_crl_copy(der, der_len);
+}
+
+X509_CRL *x509_crl_copy(const uint8_t *der, size_t der_len) {
     X509_CRL *crl = OPENSSL_malloc(sizeof *crl + der_len);
     if (crl == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);

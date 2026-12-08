@@ -3,9 +3,11 @@
 // checks of one stack. Each macro is OpenSSL's text, at each of the two
 // lines, because a program's sk_ macros expand through it.
 //
-// The layer declares a stack for the two types it hands out: X509
-// (openssl/x509.h) and GENERAL_NAME (openssl/x509v3.h). It has the sk_
-// macros a program reads and frees those two with, and no other.
+// The layer declares a stack for each type it hands out in one, in the
+// header of the type: X509, X509_EXTENSION, X509_NAME and X509_INFO
+// (openssl/x509.h), GENERAL_NAME (openssl/x509v3.h) and X509_OBJECT
+// (openssl/x509_vfy.h). It has the sk_ macros a program reads and frees
+// those with, and no other.
 #ifndef OPENSSL_SAFESTACK_H
 #define OPENSSL_SAFESTACK_H
 

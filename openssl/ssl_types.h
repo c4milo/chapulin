@@ -82,11 +82,20 @@ struct x509_store_st {
     atomic_int in_use;
     trust_roots roots;
     // The flags X509_STORE_set_flags set. refused is 1 once it refused a
-    // flag: no connection that reads the store then starts.
+    // flag, or X509_STORE_set1_param refused parameters: no connection
+    // that reads the store then starts.
     unsigned long flags;
     int refused;
     X509_LOOKUP file_lookup; // what X509_STORE_add_lookup gives for X509_LOOKUP_file
     CRYPTO_EX_DATA ex_data;  // a program's own pointers (openssl/crypto.h)
+    // The callback a connection calls where its SSL has none, or NULL.
+    X509_STORE_CTX_verify_cb verify_cb;
+    // What X509_STORE_get0_objects gives, or NULL before its first call,
+    // and how many of roots.anchors and of roots.crls, from the first, it
+    // holds an object of (x509_store_objects.c).
+    STACK_OF(X509_OBJECT) * objects;
+    size_t object_root_count;
+    size_t object_crl_count;
 };
 
 struct ssl_ctx_st {

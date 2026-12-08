@@ -135,13 +135,38 @@ _Static_assert(sizeof(struct layer_evp_cipher_info_st) == sizeof(EVP_CIPHER_INFO
 #include <layer_openssl/rsa.h>
 #undef OPENSSL_HMAC_H
 #include <layer_openssl/hmac.h>
+// The layer's X509_LOOKUP_TYPE reads under another name in this pass,
+// and the asserts hold its values to OpenSSL's. The guard the header
+// defines keeps the layer's x509_vfy.h from reading it again.
+#define X509_LOOKUP_TYPE layer_X509_LOOKUP_TYPE
+#define X509_LU_NONE layer_X509_LU_NONE
+#define X509_LU_X509 layer_X509_LU_X509
+#define X509_LU_CRL layer_X509_LU_CRL
+#include <layer_openssl/chapulin_lookup_type.h>
+#undef X509_LOOKUP_TYPE
+#undef X509_LU_NONE
+#undef X509_LU_X509
+#undef X509_LU_CRL
+_Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
+                   (int)layer_X509_LU_NONE == (int)X509_LU_NONE &&
+                   (int)layer_X509_LU_X509 == (int)X509_LU_X509 &&
+                   (int)layer_X509_LU_CRL == (int)X509_LU_CRL,
+               "the layer's X509_LOOKUP_TYPE has OpenSSL's values");
+#define sk_X509_OBJECT_freefunc_thunk layer_sk_X509_OBJECT_freefunc_thunk
+#define sk_X509_OBJECT_cmpfunc_thunk layer_sk_X509_OBJECT_cmpfunc_thunk
+#define ossl_check_X509_OBJECT_type layer_ossl_check_X509_OBJECT_type
+#define ossl_check_const_X509_OBJECT_sk_type layer_ossl_check_const_X509_OBJECT_sk_type
+#define ossl_check_X509_OBJECT_sk_type layer_ossl_check_X509_OBJECT_sk_type
+#define ossl_check_X509_OBJECT_compfunc_type layer_ossl_check_X509_OBJECT_compfunc_type
+#define ossl_check_X509_OBJECT_copyfunc_type layer_ossl_check_X509_OBJECT_copyfunc_type
+#define ossl_check_X509_OBJECT_freefunc_type layer_ossl_check_X509_OBJECT_freefunc_type
 #undef OPENSSL_X509_VFY_H
 #include <layer_openssl/x509_vfy.h>
 // SKM_DEFINE_STACK_OF_INTERNAL defines inline functions for each stack
-// type, and the layer's headers define them a second time for the five
-// types they declare. Each reads under another name in this pass. The
-// sk_ macros that name them are compared as written, before any
-// expansion.
+// type, and the layer's headers define them a second time for the six
+// types they declare. X509_OBJECT's read under other names from before
+// the layer's x509_vfy.h above, and the other five's from here. Each reads under another name in
+// this pass. The sk_ macros that name them are compared as written, before any expansion.
 #define sk_X509_freefunc_thunk layer_sk_X509_freefunc_thunk
 #define sk_X509_cmpfunc_thunk layer_sk_X509_cmpfunc_thunk
 #define ossl_check_X509_type layer_ossl_check_X509_type

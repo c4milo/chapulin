@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_verify_param.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_set1_param reads NULL parameters, which OpenSSL takes.
+
+--- old
+    if (pm == NULL) {
+        return 1; // OpenSSL copies nothing from no parameters
+    }
+--- new

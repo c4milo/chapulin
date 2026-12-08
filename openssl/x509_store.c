@@ -14,11 +14,6 @@
 
 #include "error_queue.h"
 
-// The flags X509_STORE_set_flags takes.
-#define STORE_FLAGS_TAKEN                                                                          \
-    (X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL | X509_V_FLAG_TRUSTED_FIRST |               \
-     X509_V_FLAG_PARTIAL_CHAIN)
-
 // A lookup method: the call that gives a store's lookup of the method's
 // kind. X509_LOOKUP_file gives the one method the layer has.
 struct x509_lookup_method_st {
@@ -53,6 +48,7 @@ void X509_STORE_free(X509_STORE *xs) {
         return;
     }
     CRYPTO_free_ex_data(CRYPTO_EX_INDEX_X509_STORE, xs, &xs->ex_data);
+    store_objects_free(xs);
     trust_roots_free(&xs->roots);
     OPENSSL_free(xs);
 }
@@ -153,6 +149,12 @@ int X509_load_crl_file(X509_LOOKUP *ctx, const char *file, int type) {
         return 0;
     }
     return (int)(roots->crl_count - before);
+}
+
+void X509_STORE_set_verify_cb(X509_STORE *xs, X509_STORE_CTX_verify_cb verify_cb) {
+    // A connection reads it when its callback runs (ssl_verify.c), as
+    // OpenSSL reads the store's at each verification.
+    xs->verify_cb = verify_cb;
 }
 
 int X509_STORE_set_ex_data(X509_STORE *xs, int idx, void *data) {

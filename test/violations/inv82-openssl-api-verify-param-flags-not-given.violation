@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_verify_param.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_set1_param returns 1 and sets none of the flags, so a
+  revocation list check the program asked for never runs.
+
+--- old
+    return X509_STORE_set_flags(xs, pm->flags);
+--- new
+    return 1;

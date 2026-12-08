@@ -3437,7 +3437,8 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/own_identity.c openssl/ssl_alpn.c openssl/ssl_client_ca.c openssl/ssl_config.c openssl/ssl_ctx.c \
                     openssl/ssl_early_data.c openssl/ssl_failure.c openssl/ssl_handshake.c \
                     openssl/ssl_identity.c openssl/ssl_info.c openssl/ssl_object.c \
-                    openssl/ssl_peer.c openssl/x509_store.c \
+                    openssl/ssl_peer.c openssl/x509_store.c openssl/x509_store_objects.c \
+                    openssl/x509_verify_param.c \
                     openssl/self_signed.c openssl/ssl_read.c openssl/ssl_report.c openssl/ssl_session.c \
                     openssl/ssl_session_bytes.c \
                     openssl/ssl_settings.c openssl/ssl_shutdown.c openssl/ssl_transport.c \
@@ -3475,6 +3476,7 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_program_tests.h \
                      test/openssl_api_refusal_tests.h test/openssl_api_serial_tests.h \
                      test/openssl_api_settings_tests.h test/openssl_api_store_tests.h \
+                     test/openssl_api_store_objects_tests.h \
                      test/openssl_api_text_tests.h test/openssl_api_text_forms_tests.h \
                      test/openssl_api_object_text_tests.h test/openssl_api_verify_tests.h \
                      test/openssl_api_parts_tests.h test/openssl_api_parts_text_tests.h

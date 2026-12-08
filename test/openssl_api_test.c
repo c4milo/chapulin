@@ -40,6 +40,7 @@
 #include "openssl_api_session_tests.h"
 #include "openssl_api_settings_tests.h"
 #include "openssl_api_stack_tests.h"
+#include "openssl_api_store_objects_tests.h"
 #include "openssl_api_store_tests.h"
 #include "openssl_api_text_forms_tests.h"
 #include "openssl_api_text_tests.h"
@@ -101,6 +102,7 @@ int main(int argc, char **argv) {
     run_stack_tests();
     run_crl_tests();
     run_store_tests();
+    run_store_objects_tests();
     run_issued_tests();
     run_serial_tests();
     run_program_tests();

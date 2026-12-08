@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/x509_store_objects.c
+catches: test/openssl-api-check.sh
+reason: X509_STORE_get0_objects makes a new stack at each call, where
+  OpenSSL gives the store's one stack.
+
+--- old
+    if (store->objects == NULL) {
+        store->objects = (STACK_OF(X509_OBJECT) *)OPENSSL_sk_new_null();
+--- new
+    {
+        store->objects = (STACK_OF(X509_OBJECT) *)OPENSSL_sk_new_null();

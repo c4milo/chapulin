@@ -78,6 +78,7 @@
 #   crl_key.pem     the key of the two crl_ leaves
 #   crl_list.pem    a v2 certificate revocation list of crl_root.pem,
 #                   valid for 36,500 days, which lists 0x1001
+#   crl_list.der    crl_list.pem's list in DER
 #   crl_mixed.pem   crl_root.pem and crl_list.pem in one file: blocks of
 #                   two labels, which the layer refuses
 #   password_key.pem key.pem under the password "layer": the layer reads
@@ -579,6 +580,7 @@ make_crls() {
     "$OPENSSL" ca -gencrl -config crl.cnf -cert crl_root.pem -keyfile crl_root.key \
         -out crl_list.pem
     cat crl_root.pem crl_list.pem > crl_mixed.pem
+    "$OPENSSL" crl -in crl_list.pem -outform DER -out crl_list.der
     rm -f crl_root.key leaf.csr leaf.cnf index.txt index.txt.attr index.txt.old crlnumber \
         crlnumber.old index.txt.attr.old crl.cnf
 }

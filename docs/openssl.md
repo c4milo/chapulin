@@ -99,14 +99,14 @@ gives line 3 the same answer: each call that returns 0 or less writes why into i
 
 ## What a program calls
 
-`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 390 and 397 names. Each
+`openssl/calls_api3.txt` and `openssl/calls_api4.txt` list every call, 402 and 409 names. Each
 header states its calls' contracts. By group:
 
 | Group | Calls |
 | --- | --- |
 | Context | `TLS_method`, `TLS_client_method`, `TLS_server_method`, `SSL_CTX_new`, `SSL_CTX_free`, `SSL_CTX_up_ref`, options, modes, version bounds |
-| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert` |
-| The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file`, `X509_STORE_add_cert`, `X509_STORE_add_crl` |
+| Trust | `SSL_CTX_set_verify`, `SSL_CTX_load_verify_locations`, `_file`, `_dir`, `SSL_CTX_set_default_verify_paths`, `SSL_get_verify_result`, `X509_STORE_CTX_get_error`, `_set_error`, `_get_error_depth`, `_get_current_cert`, `_get0_store`, `X509_STORE_CTX_free` |
+| The store | `X509_STORE_new`, `X509_STORE_free`, `X509_STORE_up_ref`, `SSL_CTX_get_cert_store`, `SSL_CTX_set_cert_store`, `SSL_CTX_set1_cert_store`, `X509_STORE_load_locations`, `X509_STORE_load_file`, `X509_STORE_load_path`, `X509_STORE_set_default_paths`, `X509_STORE_set_flags`, `X509_STORE_add_lookup`, `X509_LOOKUP_file`, `X509_load_crl_file`, `X509_STORE_add_cert`, `X509_STORE_add_crl`, `X509_STORE_set_verify_cb`, `X509_VERIFY_PARAM_new`, `_free`, `_set_flags`, `X509_STORE_set1_param`, `X509_STORE_get0_objects`, `X509_OBJECT_get_type`, `_get0_X509`, `_get0_X509_CRL`, `d2i_X509_CRL_bio` |
 | A server's clients | `SSL_load_client_CA_file`, `SSL_CTX_set_client_CA_list`, `SSL_CTX_get_client_CA_list`, `SSL_CTX_add_client_CA`, `sk_X509_NAME_num`, `sk_X509_NAME_value`, `sk_X509_NAME_pop_free`, `X509_NAME_free` |
 | Identity | `SSL_CTX_use_certificate_chain_file`, `SSL_CTX_use_certificate_file`, `SSL_CTX_use_PrivateKey_file`, `SSL_CTX_check_private_key`, `SSL_get_certificate`, `SSL_CTX_set_default_passwd_cb`, `_userdata`, `SSL_use_PrivateKey_file`, `SSL_check_private_key` |
 | Keys and certificates from memory | `PEM_read_bio_PrivateKey`, `d2i_PrivateKey_bio`, `EVP_PKEY_free`, `d2i_X509`, `d2i_X509_bio`, `SSL_CTX_use_certificate`, `SSL_CTX_use_PrivateKey`, and the macros `SSL_CTX_clear_chain_certs`, `SSL_CTX_add0_chain_cert`, `SSL_CTX_add1_chain_cert` and `SSL_CTX_set0_chain`, and `SSL_CTX_add_extra_chain_cert`, which refuses |
@@ -208,11 +208,14 @@ an error that names the setting.
 | `EVP_PKEY_get0_type_name`, `EVP_PKEY_get_default_digest_name`, `BN_num_bits` and `BN_print` with a NULL key or number | Stop the program | Return NULL or 0 |
 | `RSA_flags` | `RSA_FLAG_FIPS_METHOD` for a key of the default provider | 0. Neither sets `RSA_METHOD_FLAG_NO_CHECK`, so curl checks its key against its certificate under both. |
 | `ASN1_TIME_print` of a Time with a fraction of a second or an offset from UTC, which a program writes at line 3 | Prints it | Writes `Bad time value` and returns 0. DER forbids both in a certificate (RFC 5280 section 4.1.2.5). |
-| `d2i_X509` and `d2i_X509_bio` with bytes after the certificate | Read the certificate and leave the rest | Refuse the bytes. Each call reads one certificate whole. |
+| `d2i_X509`, `d2i_X509_bio` and `d2i_X509_CRL_bio` with bytes after the certificate or the list | Read the certificate or the list and leave the rest | Refuse the bytes. Each call reads one certificate or one list whole. |
 | A PKCS #12 file | Reads its key and its certificates, under the password | `d2i_PKCS12_bio` returns NULL with `ERR_R_UNSUPPORTED`. A program loads the same key and certificates from PEM or DER. |
 | `SSL_use_PrivateKey_file`, a key for one connection | Loads it for the certificate that the connection holds | Loads it for the chain that the context loaded with no key, before the handshake starts. Without that chain it returns 0 with `SSL_R_NO_CERTIFICATE_ASSIGNED` ("A client that presents a certificate" below). |
 | An ML-DSA-87 identity on a client | Presents it to a server that asks | `SSL_connect` fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin's client presents an ECDSA P-256 or an RSA-PSS certificate. |
 | `X509_STORE_set_flags` with a flag beside `X509_V_FLAG_CRL_CHECK`, `X509_V_FLAG_CRL_CHECK_ALL`, `X509_V_FLAG_PARTIAL_CHAIN` and `X509_V_FLAG_TRUSTED_FIRST` | Makes that flag's checks | Returns 0, and each connection that reads the store then fails before it sends a byte, with `SSL_R_INVALID_CONFIG`. chapulin takes no other verification flag. |
+| `X509_VERIFY_PARAM_set_flags` with such a flag | Sets it and returns 1 | Returns 0 with `ERR_R_UNSUPPORTED` and marks the parameters refused. `X509_STORE_set1_param` with them returns 0, and each connection that reads the store then fails as above. |
+| `X509_STORE_get0_objects` | Gives the objects the store holds, and writes nothing | Makes the objects at the first call, and adds those of each root and list the store took since at each later call. So it writes to the store: call it from one thread at a time, as OpenSSL asks of a store that threads share. |
+| `X509_STORE_CTX_free` | Frees a context that `X509_STORE_CTX_new` made | Frees nothing. The layer has no `X509_STORE_CTX_new`, and a callback's context lives on the stack of the call that runs the callback. |
 | `X509_V_FLAG_CRL_CHECK` | Checks the peer's chain against the lists the store holds, on either side | A server checks its client's chain ("Certificate revocation lists" below). A client fails before it sends a byte: chapulin's client reads no list. |
 | A file of certificates and certificate revocation lists | Loads both | Returns 0. A file holds one kind of block, roots or lists. The same text in memory loads through `PEM_X509_INFO_read_bio` and the two add calls ("Roots from memory" below). |
 | The info callback | Hears each step of a handshake, with `SSL_CB_LOOP` and `SSL_CB_EXIT` | Hears the start and the end of a handshake and each alert. chapulin reports no step, and `SSL_state_string_long` reads "unknown state" inside a handshake. |
@@ -316,7 +319,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
 | curl 8.23.0, the TLS backend | 243 | 179 | 64 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
-| Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
+| Redpanda 26.2.2, Seastar's TLS | 128 | 112 | 16 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
 | Redpanda 26.2.2, its own sources | 71 | 21 | 50 |
 
@@ -616,7 +619,9 @@ handshake, under `SSL_VERIFY_NONE` too. So a program that sets `SSL_VERIFY_NONE`
 server whose chain does not verify gets a failed handshake, and a client with no root or no
 name still fails before it sends a byte.
 
-A client's verify callback hears chapulin's verdict, in one call for one handshake:
+A client's verify callback hears chapulin's verdict, in one call for one handshake. The
+callback is the `SSL`'s, or else its store's ("A store's objects, callback and parameters"
+below):
 
 - For a server that chapulin verified, `preverify_ok` is 1 and the error is `X509_V_OK`. The
   call comes after the client's Finished is sent. A callback that answers 0 fails the
@@ -631,8 +636,9 @@ The `X509_STORE_CTX` holds the error and one certificate. `X509_STORE_CTX_get_er
 `X509_STORE_CTX_set_error` read and write the error. `X509_STORE_CTX_get_current_cert` gives
 the peer's own certificate for a peer that chapulin verified, and NULL for one it refused:
 chapulin hands its caller no certificate of a chain it did not verify.
-`X509_STORE_CTX_get_error_depth` gives 0, because chapulin reports no place in the chain. A
-callback that reads the store or a chain fails to compile. A server's callback hears the
+`X509_STORE_CTX_get_error_depth` gives 0, because chapulin reports no place in the chain.
+`X509_STORE_CTX_get0_store` gives the store of the connection ("A store's objects, callback and
+parameters" below). A callback that reads a chain fails to compile. A server's callback hears the
 verdict on its client's certificate the same way ("Client certificates" below).
 
 Each root keeps its certificate, so chapulin checks a root's dates, its profile and its
@@ -735,6 +741,58 @@ The checks: `test/openssl_api_store_tests.h` holds the store's references, its l
 lookup, its flags and the one wait, and runs a client under each root of
 `test/openssl_api_fixtures/store_*_root.pem` with each flag. `test/openssl-api.sh` holds
 `openssl verify` to that file's table of roots, with and without `-partial_chain`.
+
+## A store's objects, callback and parameters
+
+Seastar treats a store as OpenSSL's own code does. It reads the roots of a store, sets a verify
+callback on the store, gives the store its flags through an `X509_VERIFY_PARAM`, and reads a
+revocation list from DER (decision 298).
+
+```c
+X509_VERIFY_PARAM *param = X509_VERIFY_PARAM_new();
+X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
+X509_STORE_set1_param(store, param);
+X509_VERIFY_PARAM_free(param);
+X509_STORE_set_verify_cb(store, verify_callback);
+```
+
+- **The objects.** `X509_STORE_get0_objects` gives a stack that belongs to the store. It holds
+  an `X509_OBJECT` of type `X509_LU_X509` for each root, and one of type `X509_LU_CRL` for each
+  list. The store keeps its roots and its lists as DER for chapulin, so the call makes the
+  objects when a program first asks. The first call puts the roots first and the lists after
+  them, and each later call adds the roots and then the lists that the store took since.
+  `X509_OBJECT_get0_X509` and `X509_OBJECT_get0_X509_CRL` give NULL for NULL and for the
+  other type, as in OpenSSL. The certificate and the list belong to the store.
+- **One thread at a time.** OpenSSL says that a program must not read the objects of a store
+  that threads share. The layer's call writes to the store, so call it from one thread at a
+  time. OpenSSL 4 marks the call deprecated, and so does the layer's line 4.
+- **Memory.** The first call returns NULL, with `ERR_R_MALLOC_FAILURE` queued, when it cannot
+  make the stack. A later failure gives the stack as far as the call got, with the error
+  queued, and the next call goes on from there.
+- **The store's callback.** `X509_STORE_set_verify_cb` sets a callback that a connection runs
+  when its `SSL` holds none, as OpenSSL does. An `SSL` takes its context's callback at
+  `SSL_new`, and `SSL_set_verify` sets its own. The store's callback hears what an `SSL`'s
+  hears ("Verification" above), and a NULL callback removes it. `X509_STORE_CTX_get0_store`
+  gives the store of the connection, where a program keeps its own pointers ("A program's own
+  pointers" below).
+- **The parameters.** `X509_VERIFY_PARAM_set_flags` takes the flags that
+  `X509_STORE_set_flags` takes ("The store" above), and `X509_STORE_set1_param` sets them on a
+  store. A NULL `X509_VERIFY_PARAM` sets nothing and returns 1, as in OpenSSL. Another flag
+  returns 0 with `ERR_R_UNSUPPORTED`, and marks the parameters refused. `X509_STORE_set1_param`
+  with refused parameters returns 0, and each connection that reads the store then fails
+  before it sends a byte, with `SSL_R_INVALID_CONFIG`. A program may read neither result, so
+  the refusal stays with the parameters and then with the store.
+- **A list from DER.** `d2i_X509_CRL_bio` reads one list, as `d2i_X509_bio` reads one
+  certificate: the rest of the BIO, 16 MiB at most, and no byte after the list. chapulin must
+  take the list ("Certificate revocation lists" below). The call replaces the list that its
+  second argument points at, and leaves it for a NULL return.
+
+The checks: `test/openssl_api_store_objects_tests.h` holds the objects of an empty store, of a
+store with a root and a list, and of a store that a session started on. It runs a client
+under a store's callback, under an `SSL`'s callback beside it, and with no callback. It holds
+the flags of parameters, their refusal, and lists that `d2i_X509_CRL_bio` takes and refuses.
+`test/openssl_api_fixtures/crl_list.der` is `crl_list.pem` in DER. 12 mutants of decision 298
+hold each check.
 
 ## Whether one certificate issued another
 
@@ -931,7 +989,9 @@ X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL);
   that holds certificates and CRLs in one is refused: chapulin reads a file of one kind of
   block. Put the roots and the lists in two files, or read the text into memory and add each
   entry ("Roots from memory" below). `X509_load_crl_file` reads a file of
-  lists through the store's file lookup, as curl reads `CURLOPT_CRLFILE`. A store that a
+  lists through the store's file lookup, as curl reads `CURLOPT_CRLFILE`. `d2i_X509_CRL_bio`
+  reads one list from DER, as Seastar reads one from memory ("A store's objects, callback and
+  parameters" below). A store that a
   session started on takes no more lists, as it takes no more roots ("The store" above).
 - **The scope.** `X509_V_FLAG_CRL_CHECK` checks the client's leaf, and
   `X509_V_FLAG_CRL_CHECK_ALL` beside it checks each certificate of the path below the

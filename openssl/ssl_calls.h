@@ -121,7 +121,9 @@ int peer_take(SSL *s);
 
 // Tells the verify callback of s, where it has one, that chapulin
 // refused the peer's certificate, with s->verify_result as the error
-// (ssl_verify.c). The callback's answer changes nothing.
+// (ssl_verify.c). The callback of s is the one SSL_set_verify or its
+// context gave it, or else its store's. The callback's answer changes
+// nothing.
 void verify_report(SSL *s);
 // Tells the verify callback of s, where it has one, that chapulin
 // verified the peer, with the peer's certificate that peer_take kept.
@@ -129,5 +131,14 @@ void verify_report(SSL *s);
 // For a 0 it fails the connected session with a fatal alert, writes the
 // callback's verdict, marks s failed and returns 0.
 int verify_accepts(SSL *s);
+
+// The flags X509_STORE_set_flags and X509_VERIFY_PARAM_set_flags take.
+#define STORE_FLAGS_TAKEN                                                                          \
+    (X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL | X509_V_FLAG_TRUSTED_FIRST |               \
+     X509_V_FLAG_PARTIAL_CHAIN)
+
+// Frees the objects that X509_STORE_get0_objects made of xs, with their
+// certificates and their lists (x509_store_objects.c).
+void store_objects_free(X509_STORE *xs);
 
 #endif
