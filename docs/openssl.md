@@ -314,7 +314,7 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | PostgreSQL 18.6, the server's TLS | 81 | 81 | 0 |
 | PostgreSQL 18.6, libpq's TLS | 70 | 62 | 8 |
 | PostgreSQL 18.6, hashes, HMAC and random bytes | 21 | 21 | 0 |
-| curl 8.23.0, the TLS backend | 243 | 178 | 65 |
+| curl 8.23.0, the TLS backend | 243 | 179 | 64 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 101 | 27 |
 | Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
