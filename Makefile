@@ -3422,6 +3422,7 @@ OPENSSL_API_SRCS := openssl/alpn_list.c openssl/bio.c openssl/bio_accept.c opens
                     openssl/bio_print.c openssl/bio_rest.c openssl/bio_socket.c \
                     openssl/cipher_suites.c openssl/cpu_statement.c openssl/crypto_compare.c \
                     openssl/dh_params.c openssl/error_queue.c openssl/group_list.c openssl/error_text.c openssl/evp_digest.c \
+                    openssl/evp_encode.c \
                     openssl/bignum.c openssl/evp_pkey.c openssl/evp_pkey_info.c \
                     openssl/evp_pkey_numbers.c openssl/evp_pkey_type.c openssl/ex_data.c \
                     openssl/hmac.c openssl/host_system.c openssl/issuer_rules.c openssl/key_security.c \
@@ -3470,7 +3471,8 @@ OPENSSL_API_TESTH := test/openssl_api_test.h test/openssl_api_alpn_tests.h \
                      test/openssl_api_peer_signature_tests.h test/openssl_api_ca_list_tests.h \
                      test/openssl_api_stack_tests.h \
                      test/openssl_api_pem_tests.h \
-                     test/openssl_api_digest_tests.h test/openssl_api_ex_data_tests.h \
+                     test/openssl_api_digest_tests.h test/openssl_api_fetch_tests.h \
+                     test/openssl_api_ex_data_tests.h \
                      test/openssl_api_extension_tests.h \
                      test/openssl_api_groups_tests.h test/openssl_api_info_tests.h \
                      test/openssl_api_session_tests.h test/openssl_api_session_support.h \

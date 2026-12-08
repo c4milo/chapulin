@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: EVP_MD_fetch gives SHA-512 for the name of SHA-512/256. A program
+  then stores a hash of another length and another value.
+
+--- old
+        {"SHA512-256",   &digest_sha512_256},
+--- new
+        {"SHA512-256",   &digest_sha512    },

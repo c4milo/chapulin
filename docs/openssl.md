@@ -230,6 +230,8 @@ an error that names the setting.
 | A verify callback's `X509_STORE_CTX` | Lives for the verification of a chain | Lives for one call of the callback, and runs its class's callbacks for that call |
 | `BIO_get_mem_ptr` | Gives the BIO's own `BUF_MEM`, which lives on under `BIO_NOCLOSE` | Gives a `BUF_MEM` that the call writes: it names the bytes the BIO holds at the call, and belongs to the BIO. The layer has no `BUF_MEM_` call. |
 | A digest or an HMAC under `EVP_md5`, `EVP_sha1` or `EVP_sha224` | Computes it | `EVP_DigestInit_ex` and `HMAC_Init_ex` return 0 with `ERR_R_UNSUPPORTED`. chapulin has none of the three. |
+| `EVP_MD_fetch` of `"SHA1"`, `"MD5"` or `"SHA224"` | Gives the digest of the default provider | Returns NULL with `ERR_R_UNSUPPORTED`. chapulin has none of the three (decision 300). |
+| `EVP_MD_fetch` under a library context or a property query | Fetches under them | Returns NULL with `ERR_R_UNSUPPORTED`. The layer has no library context and no provider. |
 | An HMAC under `EVP_sha512_256` | Computes it | `HMAC_Init_ex` returns 0 with `ERR_R_UNSUPPORTED`. chapulin's HMAC takes SHA-256, SHA-384 and SHA-512 alone. |
 | A long HMAC message | Hashes each update as it comes | Keeps each update's bytes until `HMAC_Final`. chapulin computes an HMAC in one call. |
 | `X509_get_signature_info` on an RSASSA-PSS certificate | Reads the digest in the algorithm's parameters | Returns 0. The layer reads no parameters, and chapulin's client takes no certificate that RSASSA-PSS signed. |
@@ -321,8 +323,8 @@ build leaves out still counts. It counts the functions OpenSSL exports, so a mac
 | curl 8.23.0, the TLS backend | 243 | 179 | 64 |
 | curl 8.23.0, hashes and NTLM | 13 | 8 | 5 |
 | Redpanda 26.2.2, Seastar's TLS | 128 | 119 | 9 |
-| Redpanda 26.2.2, Seastar's hashes | 11 | 7 | 4 |
-| Redpanda 26.2.2, its own sources | 71 | 21 | 50 |
+| Redpanda 26.2.2, Seastar's hashes | 11 | 11 | 0 |
+| Redpanda 26.2.2, its own sources | 71 | 23 | 48 |
 
 A compiler reads further than the count. On 2026-12-02 PostgreSQL 18.6 was configured with
 `--with-ssl=openssl`, the layer's headers and the directory of its two archives, and built whole
@@ -493,7 +495,8 @@ that chapulin's core does not do, and no call of the layer can supply it:
   and curl and Redpanda parse keys and verify signatures with it. chapulin has SHA-2, SHA-3,
   HMAC, HKDF, PBKDF2, base 64 and three signature verifiers. It has no MD5, MD4, DES or
   AES-CBC, and SHA-1 for DNSSEC alone. The layer has the digests and the HMAC that PostgreSQL
-  names ("Digests and HMAC" below). PostgreSQL's MD5 passwords and its `md5()` function then
+  names ("Digests and HMAC" below). Seastar's WebSocket server hashes its handshake with
+  SHA-1, so it fails each handshake over the layer (decision 300). PostgreSQL's MD5 passwords and its `md5()` function then
   fail as they do under OpenSSL's FIPS provider. curl tests `OPENSSL_NO_MD5`, which the layer
   defines, and runs its own MD5.
 
@@ -1726,10 +1729,20 @@ under the CPU statement of "The CPU" above.
   `HMAC_Init_ex` fails for `EVP_sha512_256` with `ERR_R_UNSUPPORTED`. The layer gives the hash
   a number of its own, which the HMAC calls refuse.
 - **Engines.** The layer has none. An `impl` that is not NULL fails the init.
+- **Digests by name.** `EVP_MD_fetch` gives each of the four by a name that OpenSSL's
+  provider gives it, such as `"SHA2-256"`, and `EVP_MD_free` leaves the digest's constant
+  object as it is. It gives none of the three that chapulin lacks. It returns NULL with
+  `ERR_R_UNSUPPORTED` for them, as OpenSSL does when no loaded provider has the algorithm.
+  Seastar's WebSocket server fetches SHA-1 for its handshake (RFC 6455 section 4.2.2), so it
+  fails each handshake, and Seastar's TLS works (Camilo's ruling of 2026-12-08, decision
+  300). A library context and a property query are refused the same way.
+- **One digest in one call.** `EVP_Digest` runs the init, the update and the final on a
+  context on its own stack, and the final wipes the hash state.
+- **Base 64.** `EVP_EncodeBlock` is chapulin's `ch_base64_encode`, with a NUL after the text.
 - **`CRYPTO_memcmp`** is chapulin's `ch_ct_compare`.
 
-The layer has no cipher, no signature, no key type and no `EVP_MD_fetch`. A program that names
-one of them fails to compile.
+The layer has no cipher, no signature and no key type. A program that names one of them fails
+to compile.
 
 ## What the layer costs
 

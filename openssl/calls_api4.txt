@@ -115,11 +115,15 @@ ERR_print_errors_cb
 ERR_print_errors_fp
 ERR_reason_error_string
 ERR_set_mark
+EVP_Digest
 EVP_DigestFinal_ex
 EVP_DigestInit_ex
 EVP_DigestUpdate
+EVP_EncodeBlock
 EVP_MD_CTX_free
 EVP_MD_CTX_new
+EVP_MD_fetch
+EVP_MD_free
 EVP_MD_get_size
 EVP_PKEY_copy_parameters
 EVP_PKEY_free

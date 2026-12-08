@@ -1,0 +1,12 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: EVP_MD_fetch gives an object for SHA-1, which chapulin does not
+  have (docs/decisions.md 300). Seastar then reads a digest where it must
+  read NULL.
+
+--- old
+        {"SHA2-256",     &digest_sha256    },
+--- new
+        {"SHA1",         &digest_sha1      },
+        {"SHA2-256",     &digest_sha256    },

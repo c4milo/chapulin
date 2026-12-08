@@ -24976,3 +24976,36 @@ does nothing more.
       read the refusal, and Seastar fails on the error that the call leaves in the queue.
     - **Compare the numbers of a key in the layer.** The layer would then parse a private key,
       which decision 256 leaves to chapulin.
+
+300. **The OpenSSL API gives a digest by its name, one digest in one call, and base 64, and
+     chapulin computes no SHA-1 for them.** Seastar's `crypto_openssl.cc` names
+     `EVP_MD_fetch`, `EVP_MD_free`, `EVP_Digest` and `EVP_EncodeBlock`, and Seastar compiles
+     the file whole, so without the four its TLS does not build. Its one fetch asks for
+     SHA-1, which its WebSocket server hashes each handshake with (RFC 6455 section 4.2.2).
+     Camilo ruled on 2026-12-08 that chapulin holds no insecure cryptography, so its core
+     gains no SHA-1 call (https://github.com/c4milo/chapulin/issues/225).
+
+    - **The names.** `EVP_MD_fetch` gives each of chapulin's four digests by the three names
+      that OpenSSL's provider gives it, in any letter case. It returns NULL with
+      `ERR_R_UNSUPPORTED` for every other name, MD5, SHA-1 and SHA-224 among them, as OpenSSL
+      does when no loaded provider has the algorithm. Seastar reads the NULL and throws, so its
+      WebSocket server fails each handshake, and the rest of Seastar runs.
+    - **Nothing checks less.** A library context and a property query are refused with the
+      same reason: the layer has neither, so it cannot fetch under them. `EVP_MD_free` leaves
+      the digest's constant object as it is.
+    - **The other two.** `EVP_Digest` runs `EVP_DigestInit_ex`, `EVP_DigestUpdate` and
+      `EVP_DigestFinal_ex` on a context on its stack, and the final wipes the hash state.
+      `EVP_EncodeBlock` is chapulin's `ch_base64_encode` with a NUL after the text. A text
+      longer than `INT_MAX` has no length to return, so the call returns -1 for it.
+    - **The checks.** `test/openssl_api_fetch_tests.h` holds each name, each refusal, RFC 4648
+      section 10's vectors, and the first input whose text is too long. INV-82 holds each check
+      with a mutant.
+
+    Rejected:
+
+    - **SHA-1 in chapulin's core for Seastar.** No TLS 1.3 handshake of chapulin runs it, and
+      Camilo ruled it out. Seastar's WebSocket server is the one part that needs it.
+    - **Leave the four out.** Seastar then does not compile against the layer, and its TLS,
+      which needs no SHA-1, does not run either.
+    - **Give SHA-1 from the layer's own code.** The layer computes no hash itself (decision
+      256).

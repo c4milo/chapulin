@@ -20,6 +20,7 @@
 #include "openssl_api_digest_tests.h"
 #include "openssl_api_ex_data_tests.h"
 #include "openssl_api_extension_tests.h"
+#include "openssl_api_fetch_tests.h"
 #include "openssl_api_groups_tests.h"
 #include "openssl_api_info_tests.h"
 #include "openssl_api_issued_tests.h"
@@ -101,6 +102,7 @@ int main(int argc, char **argv) {
     run_connect_tests();
     run_alpn_tests();
     run_digest_tests();
+    run_fetch_tests();
     run_peer_tests();
     run_names_tests();
     run_alt_names_tests();

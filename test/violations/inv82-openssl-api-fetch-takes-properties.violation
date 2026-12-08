@@ -1,0 +1,11 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: EVP_MD_fetch gives a digest under a property query, such as
+  "fips=yes", that the layer has no provider to honor. The program then
+  runs a digest that no provider it named checked.
+
+--- old
+    if (ctx != NULL || (properties != NULL && properties[0] != '\0')) {
+--- new
+    if (ctx != NULL) {

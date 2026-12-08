@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_encode.c
+catches: test/openssl-api-check.sh
+reason: EVP_EncodeBlock reads an n below 0 as a length near SIZE_MAX and
+  refuses it, where OpenSSL writes the NUL alone and returns 0.
+
+--- old
+    if (n <= 0) {
+--- new
+    if (n == 0) {

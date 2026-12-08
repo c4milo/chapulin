@@ -57,7 +57,7 @@ const EVP_MD *EVP_sha512_256(void);
 const EVP_MD *EVP_get_digestbyname(const char *name);
 #define EVP_get_digestbynid(a) EVP_get_digestbyname(OBJ_nid2sn(a))
 
-// The length of md's digest in bytes, for each of the six.
+// The length of md's digest in bytes, for each of the seven.
 int EVP_MD_get_size(const EVP_MD *md);
 #define EVP_MD_size EVP_MD_get_size
 
@@ -82,6 +82,35 @@ void EVP_MD_CTX_free(EVP_MD_CTX *ctx);
 int EVP_DigestInit_ex(EVP_MD_CTX *ctx, const EVP_MD *type, ENGINE *impl);
 int EVP_DigestUpdate(EVP_MD_CTX *ctx, const void *d, size_t cnt);
 int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s);
+
+// One digest in one call: an init, an update and a final on a context on
+// its own stack, whose final wipes the hash state. Returns 1, or 0 with
+// the error of the call that failed queued.
+int EVP_Digest(const void *data, size_t count, unsigned char *md, unsigned int *size,
+               const EVP_MD *type, ENGINE *impl);
+
+// The digest named algorithm, by a name in any letter case that OpenSSL's
+// provider gives one of chapulin's four digests: "SHA2-256", "SHA-256" or
+// "SHA256", the same three forms for SHA-384 and SHA-512, and
+// "SHA2-512/256", "SHA-512/256" or "SHA512-256". ctx must be NULL and
+// properties NULL or "": the layer has no library context and no provider.
+// Returns NULL with ERR_R_UNSUPPORTED queued for every other name, and so
+// for MD5, SHA-1 and SHA-224, as OpenSSL does when no loaded provider has
+// the algorithm (docs/decisions.md 300). Returns NULL with an error queued
+// for a ctx, a properties or a NULL algorithm too. The digest is a
+// constant object, which EVP_MD_free takes and leaves as it is.
+EVP_MD *EVP_MD_fetch(OSSL_LIB_CTX *ctx, const char *algorithm, const char *properties);
+void EVP_MD_free(EVP_MD *md);
+
+// Writes the n bytes at f to t as base64 text (RFC 4648 section 4), with
+// '=' after a last group of 1 or 2 bytes, no line break, and a NUL after
+// the text. t holds 4 bytes for each group of 3 bytes of f, a last group
+// of 1 or 2 bytes counted as 3, and 1 byte for the NUL. Returns the
+// text's length without the NUL, and 0 with a NUL alone for an n of 0 or
+// less. Returns -1 with an error queued and nothing written for a NULL t,
+// for a NULL f where n is above 0, and for an n whose text is longer than
+// INT_MAX.
+int EVP_EncodeBlock(unsigned char *t, const unsigned char *f, int n);
 
 // A private key that chapulin signs with: ECDSA P-256, RSA of 2048 to
 // 4096 bits, or ML-DSA-87 (pem_files.h). PEM_read_bio_PrivateKey

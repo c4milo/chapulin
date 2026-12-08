@@ -1,0 +1,13 @@
+invariant: INV-82
+file: openssl/evp_digest.c
+catches: test/openssl-api-check.sh
+reason: EVP_Digest returns 1 when the init refuses SHA-1 or an engine. The
+  caller then reads a digest that no call wrote.
+
+--- old
+    return EVP_DigestInit_ex(&ctx, type, impl) == 1 && EVP_DigestUpdate(&ctx, data, count) == 1 &&
+           EVP_DigestFinal_ex(&ctx, md, size) == 1;
+--- new
+    (void)(EVP_DigestInit_ex(&ctx, type, impl) == 1 && EVP_DigestUpdate(&ctx, data, count) == 1 &&
+           EVP_DigestFinal_ex(&ctx, md, size) == 1);
+    return 1;

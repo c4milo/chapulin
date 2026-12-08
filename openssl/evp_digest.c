@@ -1,11 +1,12 @@
-// Message digests: EVP_MD, EVP_MD_CTX and the EVP_Digest calls. Contract
-// in openssl/evp.h.
+// Message digests: EVP_MD, its names, EVP_MD_CTX and the EVP_Digest
+// calls. Contract in openssl/evp.h.
 //
 // Each digest is chapulin's hash (hash.h). This file picks the hash by
 // its number and moves the program's bytes to chapulin's three calls. It
 // computes nothing itself.
 #include "evp_digest.h"
 
+#include <string.h>
 #include <strings.h>
 
 #include <openssl/crypto.h>
@@ -56,6 +57,59 @@ const EVP_MD *EVP_get_digestbyname(const char *name) {
         }
     }
     return NULL;
+}
+
+// One digest by one of the names OpenSSL's provider gives it.
+typedef struct {
+    const char *name;
+    const EVP_MD *digest;
+} fetch_name;
+
+EVP_MD *EVP_MD_fetch(OSSL_LIB_CTX *ctx, const char *algorithm, const char *properties) {
+    // OpenSSL's EVP_MD-SHA2 page names each digest three ways. chapulin
+    // has no MD5, SHA-1 or SHA-224, so no name of them is here
+    // (docs/decisions.md 300).
+    static const fetch_name names[] = {
+        {"SHA2-256",     &digest_sha256    },
+        {"SHA-256",      &digest_sha256    },
+        {"SHA256",       &digest_sha256    },
+        {"SHA2-384",     &digest_sha384    },
+        {"SHA-384",      &digest_sha384    },
+        {"SHA384",       &digest_sha384    },
+        {"SHA2-512",     &digest_sha512    },
+        {"SHA-512",      &digest_sha512    },
+        {"SHA512",       &digest_sha512    },
+        {"SHA2-512/256", &digest_sha512_256},
+        {"SHA-512/256",  &digest_sha512_256},
+        {"SHA512-256",   &digest_sha512_256},
+    };
+    if (ctx != NULL || (properties != NULL && properties[0] != '\0')) {
+        ERRQ_PUT(ERR_LIB_EVP, ERR_R_UNSUPPORTED,
+                 "the layer has no library context and no provider: ctx must be NULL, and "
+                 "properties NULL or empty");
+        return NULL;
+    }
+    if (algorithm == NULL) {
+        ERRQ_PUT(ERR_LIB_EVP, ERR_R_PASSED_NULL_PARAMETER, "no algorithm is named");
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        // OpenSSL matches an algorithm's name in any letter case.
+        if (strcasecmp(algorithm, names[i].name) == 0) {
+            // The object is constant. EVP_MD_free leaves it as it is, and
+            // no call of the layer writes through an EVP_MD.
+            return (EVP_MD *)names[i].digest;
+        }
+    }
+    ERRQ_PUT(ERR_LIB_EVP, ERR_R_UNSUPPORTED,
+             "chapulin has no MD5, SHA-1 or SHA-224, and no digest of another name: its digests "
+             "are SHA-256, SHA-384, SHA-512 and SHA-512/256");
+    return NULL;
+}
+
+void EVP_MD_free(EVP_MD *md) {
+    // Every digest is a constant object, so a free leaves it as it is.
+    (void)md;
 }
 
 const EVP_MD *EVP_md5(void) {
@@ -239,4 +293,14 @@ int EVP_DigestFinal_ex(EVP_MD_CTX *ctx, unsigned char *md, unsigned int *s) {
         *s = (unsigned int)ctx->md->size;
     }
     return 1;
+}
+
+int EVP_Digest(const void *data, size_t count, unsigned char *md, unsigned int *size,
+               const EVP_MD *type, ENGINE *impl) {
+    EVP_MD_CTX ctx;
+    memset(&ctx, 0, sizeof ctx);
+    // The final wipes the hash state, as each of chapulin's finals does,
+    // and a refused init starts none. So no hash state stays on the stack.
+    return EVP_DigestInit_ex(&ctx, type, impl) == 1 && EVP_DigestUpdate(&ctx, data, count) == 1 &&
+           EVP_DigestFinal_ex(&ctx, md, size) == 1;
 }

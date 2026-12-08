@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_encode.c
+catches: test/openssl-api-check.sh
+reason: EVP_EncodeBlock writes no NUL after the text. A caller then reads
+  the text as a C string past its end.
+
+--- old
+    t[written] = '\0';
+--- new
+    (void)written;

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/evp_encode.c
+catches: test/openssl-api-check.sh
+reason: EVP_EncodeBlock encodes an input whose text is longer than INT_MAX.
+  Its length then has no int to return, and the call reads past f.
+
+--- old
+    if (len > INT_MAX) {
+--- new
+    if (len > UINT_MAX) {
