@@ -29,10 +29,10 @@ jobs:
   # 2026-10-07 it ran out of its 300 minutes each night. On run
   # 39014749963, five harnesses added after 2026-10-06 each ran to the
   # 1800 s budget, and the limit stopped the job in the sixth. So it runs
-  # as three jobs, each with every third harness in name order
+  # as several jobs, each with every Nth harness in name order
   # (REACH_SHARD, proof/coverage.py --shard). Each job fails on its own
   # harnesses. Each also reads docs/verification.md back against
-  # proof/run.sh, so a page that disagrees fails all three.
+  # proof/run.sh, so a page that disagrees fails all of them.
   #
   # With the floors and the skips that proof/reach-floors.txt holds now,
   # runs 39059024456 and 39075335784 on 2026-10-17 took 96 and 111
@@ -49,17 +49,26 @@ jobs:
   # 30 of part 2, and gave p384_wide_digits 3600 s. On 2026-12-03 it gave
   # webpki_ext_walk 5400 s in part 1. That cover run took 2640 s on a
   # development machine, so part 1 can take about 60 minutes more.
-  # The limit stays below the 360 minutes that GitHub gives a job on a
-  # hosted runner.
+  #
+  # On run 47828427859 on 2026-12-07 part 1 ran out of its 330 minutes,
+  # and parts 2 and 3 took 287 and 211. That run's logs, and run
+  # 47516621571's for the harnesses that part 1 did not reach, give each
+  # harness's minutes, 888 in all for 446 harnesses. Thirteen cover runs
+  # reach the 1800 s budget, 390 of those minutes. The same minutes give
+  # 393, 293 and 216 minutes for three parts, which matches the run. For
+  # six parts they give 206, 167, 92, 193, 131 and 129, so each part
+  # holds every sixth harness, and the slowest is 1.6 times under the
+  # limit. The limit stays below the 360 minutes that GitHub gives a job
+  # on a hosted runner.
   proof-reach:
     runs-on: ubuntu-26.04
     timeout-minutes: 330
     strategy:
       # Each part runs to its own verdict, and a part that fails costs
-      # the other two nothing.
+      # the other five nothing.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
@@ -68,7 +77,7 @@ jobs:
         with:
           version: ${{ env.CBMC_VERSION }}
           sha256: ${{ env.CBMC_DEB_SHA256 }}
-      - run: make proof-reach REACH_SHARD="$SHARD/3"
+      - run: make proof-reach REACH_SHARD="$SHARD/6"
         env:
           SHARD: ${{ matrix.shard }}
       # proof/coverage.py writes bin/proof-coverage.md when the last cover
@@ -85,7 +94,7 @@ jobs:
           path: bin/proof-coverage.md
           if-no-files-found: ignore
 
-  # One reachability table from the three parts of proof-reach, on this
+  # One reachability table from the six parts of proof-reach, on this
   # job's run page. A part that did not report gets a row for each of its
   # harnesses that says so, and the job then fails, because the table is
   # incomplete (proof/coverage.py --merge).
@@ -274,13 +283,23 @@ jobs:
     # limit as it printed its tally: 315 caught, 0 unguarded. So the class
     # runs as six jobs, each with every sixth violation, which puts the
     # slowest part near 100 minutes under the same limit.
+    #
+    # The class gained more. By 2026-12-07 it held 2,391 violations, 398 or
+    # 399 a part. On run 47828427859 parts 3 and 6 checked theirs in 111 and
+    # 112 minutes, and part 4 checked 396 in 140. Parts 1, 2 and 5 reached
+    # the limit after 277, 304 and 254, which at their rate is 179, 186 and
+    # 217 minutes of work. That is about 950 minutes in all, and the slowest
+    # part took 1.4 times the mean. The setup took 8 to 14 minutes before
+    # the first violation. So the class runs as fourteen jobs, each with
+    # every fourteenth violation: about 68 minutes a part, and near 110 for
+    # the slowest with its setup.
     timeout-minutes: 150
     strategy:
       # Each part runs to its own verdict, and a part that fails costs
-      # the other five nothing.
+      # the other thirteen nothing.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
@@ -404,14 +423,14 @@ jobs:
         run: |
           set -o pipefail
           SDE64="$HOME/sde/sde64" make test-invariants-not-proof-backed \
-            VIOLATION_SHARD="$SHARD/6" 2>&1 | tee /tmp/invariants.out
+            VIOLATION_SHARD="$SHARD/14" 2>&1 | tee /tmp/invariants.out
         env:
           SHARD: ${{ matrix.shard }}
       - name: Put the tally on the run page
         if: always()
         run: |
           {
-            echo "### test-invariants, shard $SHARD of 6"
+            echo "### test-invariants, shard $SHARD of 14"
             echo
             echo '```'
             cat /tmp/invariants.out 2>/dev/null || echo '(the run produced no output)'
