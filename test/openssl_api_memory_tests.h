@@ -72,20 +72,23 @@ static step_block *step_find(uintptr_t address) {
     return NULL;
 }
 
-static void step_note_malloc(const void *block, size_t size) {
-    if (step_open == NULL || block == NULL) {
+// The hooks take each block's address as a number and read no block. gcc at
+// -O0 warns when a const pointer argument points at memory that holds no value
+// yet, and malloc returns such memory.
+static void step_note_malloc(uintptr_t address, size_t size) {
+    if (step_open == NULL || address == 0) {
         return;
     }
     if (step_open->count == STEP_BLOCKS_MAX) {
         step_open->overflowed = 1;
         return;
     }
-    step_open->blocks[step_open->count++] = (step_block){(uintptr_t)block, size, 0};
+    step_open->blocks[step_open->count++] = (step_block){address, size, 0};
 }
 
 // old is the block's address before realloc moved it.
-static void step_note_realloc(uintptr_t old, const void *grown, size_t size) {
-    if (step_open == NULL || grown == NULL) {
+static void step_note_realloc(uintptr_t old, uintptr_t grown, size_t size) {
+    if (step_open == NULL || grown == 0) {
         return;
     }
     step_block *block = step_find(old);
@@ -93,12 +96,12 @@ static void step_note_realloc(uintptr_t old, const void *grown, size_t size) {
         step_open->overflowed = 1;
         return;
     }
-    block->address = (uintptr_t)grown;
+    block->address = grown;
     block->size = size;
 }
 
-static void step_note_free(const void *address) {
-    step_block *block = step_find((uintptr_t)address);
+static void step_note_free(uintptr_t address) {
+    step_block *block = step_find(address);
     if (block != NULL) {
         block->freed = 1;
     }

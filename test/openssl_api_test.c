@@ -67,7 +67,7 @@ static void *counting_malloc(size_t num, const char *file, int line) {
     blocks_live++;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
     void *block = malloc(num);
-    step_note_malloc(block, num);
+    step_note_malloc((uintptr_t)block, num);
     return block;
 }
 
@@ -78,7 +78,7 @@ static void *counting_realloc(void *addr, size_t num, const char *file, int line
     allocation_largest = num > allocation_largest ? num : allocation_largest;
     uintptr_t old = (uintptr_t)addr;
     void *grown = realloc(addr, num);
-    step_note_realloc(old, grown, num);
+    step_note_realloc(old, (uintptr_t)grown, num);
     return grown;
 }
 
@@ -87,7 +87,7 @@ static void counting_free(void *addr, const char *file, int line) {
     (void)line;
     blocks_live--;
     blocks_freed++;
-    step_note_free(addr);
+    step_note_free((uintptr_t)addr);
     free(addr);
 }
 
