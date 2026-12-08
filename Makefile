@@ -7178,23 +7178,39 @@ endif
 # CH_TX_PT.
 # The build links x509.c and x509_ca.c too, which the webpki object does
 # not package, because test/diff_x509.h drives them.
-.PHONY: diff-webpki
-diff-webpki: $(if $(HOST_TARGET),$(SHA512_AVX2_UNIT))
+# diff-webpki runs both binaries. diff-webpki-portable runs the first and
+# diff-webpki-host the second, so the nightly runs them as two jobs. Each
+# one alone takes about half an hour on a hosted runner, most of it in
+# the spec's ECDSA checks of the chain rows.
+.PHONY: diff-webpki diff-webpki-portable diff-webpki-host
+diff-webpki:
+	$(MAKE) diff-webpki-portable
+	$(MAKE) diff-webpki-host
+
+diff-webpki-portable:
 ifeq ($(LAKE),)
 	$(call REQUIRE_ON_CI,lake)
-	@echo "SKIP diff-webpki: lake not on PATH (install elan: https://leanprover.github.io)"
+	@echo "SKIP diff-webpki-portable: lake not on PATH (install elan: https://leanprover.github.io)"
 else
-	$(call REQUIRE_MATHLIB,diff-webpki)
+	$(call REQUIRE_MATHLIB,diff-webpki-portable)
 	cd spec/lean && $(LAKE) build
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki test/diff_test.c $(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS)
 	./bin/diff_webpki
-ifneq ($(HOST_TARGET),)
+endif
+
+diff-webpki-host: $(if $(HOST_TARGET),$(SHA512_AVX2_UNIT))
+ifeq ($(LAKE),)
+	$(call REQUIRE_ON_CI,lake)
+	@echo "SKIP diff-webpki-host: lake not on PATH (install elan: https://leanprover.github.io)"
+else ifeq ($(HOST_TARGET),)
+	@echo "SKIP diff-webpki-host, the SUITE=aesgcm binary: $(CC) fails the host test"
+else
+	$(call REQUIRE_MATHLIB,diff-webpki-host)
+	cd spec/lean && $(LAKE) build
+	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) $(RSA_WIDE_DEF) -DCH_TRUST_WEBPKI -DCH_WEBPKI_CLIENT_CHAIN_TEST $(HOST_SUITE_DEF) -DCH_TX_PT=16384 -Isrc -Iinclude/chapulin -Iinclude -I. -o bin/diff_webpki_aes test/diff_test.c $(call host_srcs,$(DIFF_SRCS) src/webpki.c src/webpki_values.c $(WEBPKI_VALUES_SRCS) src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/peer_chain.c $(WEBPKI_SIGN_SRCS) $(WEBPKI_KEX_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c)
 	./bin/diff_webpki_aes
-else
-	@echo "SKIP diff-webpki's SUITE=aesgcm binary: $(CC) fails the host test"
-endif
 endif
 
 # Differential oracle: the Lean spec in spec/lean/ answers over a pipe and

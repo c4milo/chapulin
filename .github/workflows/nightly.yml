@@ -632,10 +632,13 @@ jobs:
   # The web PKI differential: the PR lane's bin/diff compiles the pinned
   # EncryptedExtensions and CertificateVerify rules, so the server_name
   # acknowledgement and the three webpki schemes run against real C only
-  # here.
+  # here. make diff-webpki builds two binaries, and each takes about half
+  # an hour, most of it in the spec's ECDSA checks of the chain rows. So
+  # this job runs the portable binary, and diff-webpki-host runs the one
+  # built as a host object under SUITE=aesgcm.
   diff-webpki:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
@@ -654,7 +657,32 @@ jobs:
           sha256: ${{ env.ELAN_INIT_SHA256 }}
       - name: Download Mathlib's compiled files
         uses: ./.github/actions/fetch-mathlib
-      - run: make diff-webpki
+      - run: make diff-webpki-portable
+
+  # The second half of make diff-webpki: bin/diff_webpki_aes, the same
+  # driver built as a host object under SUITE=aesgcm with CH_TX_PT=16384.
+  diff-webpki-host:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/load-pins
+      - name: Cache Lean toolchain and spec build
+        # Mathlib's compiled files stay out of this cache and the next step
+        # downloads them; check.yml's step of the same name states why.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.elan
+            spec/lean/.lake/build
+          key: lean-${{ hashFiles('spec/lean/lean-toolchain', 'spec/lean/lakefile.toml', 'spec/lean/lake-manifest.json', 'spec/lean/*.lean', 'spec/lean/Spec/*.lean') }}
+      - name: Install elan
+        uses: ./.github/actions/install-elan
+        with:
+          sha256: ${{ env.ELAN_INIT_SHA256 }}
+      - name: Download Mathlib's compiled files
+        uses: ./.github/actions/fetch-mathlib
+      - run: make diff-webpki-host
 
   # curl's own suite over the OpenSSL API, at both lines of the API:
   # test/openssl-api-curl.sh builds curl at the commit tools/toolchain.env
@@ -815,7 +843,7 @@ jobs:
   # lint-nightly-report (tools/nightly-report.py) holds the list equal
   # to the job set.
   report:
-    needs: [proof-reach, merge-reach-table, prove-slow, diff-random, diff-ecdsa, spec-coverage, san-deep, mips-ubsan, fuzz, test-invariants, test-invariants-proof-backed, handshake-sequence-pq, diff-pq, diff-webpki, rsa-ifma-sde, insn-sde, openssl-api-curl, openssl-api-postgres]
+    needs: [proof-reach, merge-reach-table, prove-slow, diff-random, diff-ecdsa, spec-coverage, san-deep, mips-ubsan, fuzz, test-invariants, test-invariants-proof-backed, handshake-sequence-pq, diff-pq, diff-webpki, diff-webpki-host, rsa-ifma-sde, insn-sde, openssl-api-curl, openssl-api-postgres]
     # A job killed by timeout-minutes concludes as cancelled, not
     # failed, so failure() alone skips this job and a timed-out night
     # files nothing. Both prove-slow timeouts so far were reported only

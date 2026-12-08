@@ -10515,7 +10515,10 @@ parsers take other arms, and the nightly runs them. `make diff-webpki`
 builds a second binary under `-DCH_SUITE_AES_GCM` at `CH_TX_PT=16384`,
 where the AES instructions exist, and only there do the
 `ch_writable_len` rows take limits up to 2^14 and cross an AES-GCM
-key's KeyUpdate record.
+key's KeyUpdate record. Each binary takes about half an hour on a hosted
+runner, most of it in the spec's ECDSA checks of the chain rows. So the
+nightly runs them as two jobs, `make diff-webpki-portable` and `make
+diff-webpki-host`.
 
 The spec depends on Mathlib, so run `lake exe cache get` inside
 `spec/lean/` once after clone to download Mathlib's compiled files.

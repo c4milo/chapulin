@@ -162,6 +162,49 @@ def check_run_targets(mapping):
     return bad
 
 
+# A make command of a workflow line: `make`, its options and assignments,
+# and the target that follows them.
+NIGHTLY_MAKE = re.compile(r"^(?:- )?(?:run: )?make((?: -\S+| [A-Za-z_]+=\S+)*) ([a-z][a-z0-9-]*)")
+
+
+def binaries_run(mapping, targets):
+    """The bin/ programs that the recipes of the targets run."""
+    return {name for target in targets for line in mapping.rules[target][1]
+            for name in re.findall(r"\./bin/([A-Za-z0-9_]+)", line)}
+
+
+def check_nightly_diff_arms(mapping):
+    """Each differential arm that a nightly job runs is a gate, and the
+    arms together run every binary that the gate roots' arms run. The
+    plan names `make diff-webpki`, which runs the two halves that the
+    nightly runs as two jobs. So a half that the umbrella stops running
+    drops out of every plan, and a half that no job runs drops out of the
+    nightly."""
+    gates = mapping.gate_targets()
+    text = (ROOT / ".github/workflows/nightly.yml").read_text()
+    arms = sorted({match.group(2) for line in text.splitlines()
+                   if (match := NIGHTLY_MAKE.match(line.strip()))
+                   and match.group(2).startswith("diff-")})
+    bad = 0
+    for arm in arms:
+        if arm not in gates:
+            print(f"impact-test: the nightly runs make {arm}, and no gate root "
+                  f"of tools/impact_map.py reaches it")
+            bad += 1
+    if not arms:
+        print("impact-test: the nightly runs no differential arm, so this check reads nothing")
+        bad += 1
+    roots = [root for root in impact_map.GATE_ROOTS if root.startswith("diff-")]
+    nightly = binaries_run(mapping, mapping.gate_targets(arms))
+    for name in sorted(binaries_run(mapping, mapping.gate_targets(roots)) - nightly):
+        print(f"impact-test: a gate root's differential arm runs bin/{name}, "
+              f"and no nightly job does")
+        bad += 1
+    print(f"impact-test: the nightly's {len(arms)} differential arms are gates "
+          f"and run {len(nightly)} binaries")
+    return bad
+
+
 # A source no list in the tree names, written under bin/ so nothing
 # tracked is touched: .gitignore covers bin/, and the file is removed
 # again. This is the shape of a file a change adds, and the only way to
@@ -571,7 +614,8 @@ def check_empty_plan():
 def main():
     mapping = impact_map.Mapping()
     bad = (check_violations(mapping) + check_commands(mapping)
-           + check_run_targets(mapping) + check_rand_named(mapping)
+           + check_run_targets(mapping) + check_nightly_diff_arms(mapping)
+           + check_rand_named(mapping)
            + check_script_commands(mapping) + check_full_covers(mapping)
            + check_fail_closed(mapping) + check_root_sources(mapping)
            + check_root_headers(mapping) + check_library_builds(mapping)
