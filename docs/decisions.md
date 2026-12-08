@@ -23279,8 +23279,9 @@ does nothing more.
       drops the context's wipe, which makes the wipe below a tail call at `-O2`. So
       `bin/sha256_wipe_test` found nothing, and nightly run 48053908403 named the mutant
       unguarded. `bin/sha256_wipe_test_no_tail` builds the test with
-      `-fno-optimize-sibling-calls`. A build at `-O1` or `-O0` makes no tail call either. That
-      build finds the context, and check runs it beside the first.
+      `-fno-optimize-sibling-calls`. gcc at `-O0`, `-O1` and `-Og` and clang at `-O0` make no
+      tail call either. clang 18 makes one at `-O1` and `-Og`. That build finds the context, and
+      check runs it beside the first.
 
     The alternatives refused:
 

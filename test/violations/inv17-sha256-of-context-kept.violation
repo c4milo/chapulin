@@ -5,9 +5,9 @@ reason: sha256_of returns without wiping its context. HMAC-SHA-256 hashes a
   key over one block through it, so SHA-256(key), the key HMAC runs under,
   and the key's last bytes stay in a dead frame. At -O2 the wipe below then
   becomes a tail call, whose 768-byte array covers the context too, and
-  bin/sha256_wipe_test finds nothing. A build at -O1 or -O0 makes no tail
-  call, and bin/sha256_wipe_test_no_tail, built so, finds the state below
-  sha256_of.
+  bin/sha256_wipe_test finds nothing. gcc at -O0, -O1 and -Og and clang at
+  -O0 make no tail call, and bin/sha256_wipe_test_no_tail, built so, finds
+  the state below sha256_of.
 
 --- old
     sha256_wipe_frame_call();

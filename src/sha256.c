@@ -174,8 +174,11 @@ void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
     // Both bodies' frames lie under this one's, so one wipe covers them.
     // The wipe runs before the context's wipe, so that this frame is still
     // live and the wipe's array starts under it. As the last call it would
-    // be a tail call, whose array starts where this frame starts and does
-    // not reach the deepest of the bodies' frames.
+    // be a tail call, whose array starts where this frame starts and so
+    // reaches less deep by this frame's size. At 768 bytes that array still
+    // covers the context. A build with no tail call leaves the context
+    // above the array, and bin/sha256_wipe_test_no_tail checks that build
+    // (docs/decisions.md 272 as amended).
     sha256_update_body(&s, in, n);
     sha256_final_body(&s, out);
     sha256_wipe_frame_call();

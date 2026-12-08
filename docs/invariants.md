@@ -8994,7 +8994,8 @@ last `ROLE=server` stub, as the entry said it would.
   at `-O2` then make the wipe below, which decision 268 adds, a tail
   call whose 768-byte array covers the context too (decision 272 as
   amended). `bin/sha256_wipe_test_no_tail` builds the test with no tail
-  call, as a build at `-O1` or `-O0` runs, and catches the mutant there.
+  call, as gcc at `-O0`, `-O1` and `-Og` and clang at `-O0` build, and
+  catches the mutant there.
   `sha256_update`,
   `sha256_final` and `sha256_of` each call a body that is never inlined
   and then wipe `SHA256_BELOW_LEN` bytes of the stack below, in

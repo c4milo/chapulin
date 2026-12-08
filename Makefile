@@ -3846,9 +3846,9 @@ bin/sha256_wipe_test: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
 # The same test with no tail call. At -O2 the wipe below is the last call
 # of sha256_of once its context's wipe is gone, so the compiler makes it a
 # tail call, and its 768-byte array then covers sha256_of's frame and the
-# context in it. A build at -O1 or -O0 makes no tail call and leaves the
-# context above the array. This build does the same, so it finds the
-# context that inv17-sha256-of-context-kept leaves.
+# context in it. gcc at -O0, -O1 and -Og and clang at -O0 make no tail
+# call and leave the context above the array. This build does the same, so
+# it finds the context that inv17-sha256-of-context-kept leaves.
 bin/sha256_wipe_test_no_tail: $(SHA256_WIPE_SRCS) src/sha256.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -fno-optimize-sibling-calls -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ \
