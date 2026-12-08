@@ -23269,6 +23269,11 @@ does nothing more.
       gave it a byte equal to the paint. The run with no call finds a write that has one place
       and one value, and not this one (decision 269 as amended). Neither CI nor Ubuntu's clang
       turns that flag on.
+    - **Amended on 2026-12-08.** The `sha256` harness of `proof/run.sh` still bounded the
+      stub's loop in `sha256_wipe_frame` at 513 iterations, the bound for 512 bytes. So CBMC's
+      unwinding assertion `ct_wipe.unwind.0` failed, and the nightly's `prove-slow (sha256)`
+      failed on each run from 2026-12-05. The bound is 769 now. The harness proves its 555
+      properties in 401 s at a peak of 6.5 GB.
 
     The alternatives refused:
 
