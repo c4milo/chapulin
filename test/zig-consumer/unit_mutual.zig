@@ -184,6 +184,17 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     want.srv.client_pins = null;
     want.srv.client_pin_count = 0;
     try expectFields(c.ch_cfg, want, got);
+    // A host server's ML-DSA-87 key names the third algorithm and its 2,592 bytes
+    // (docs/decisions.md 297).
+    if (@hasDecl(c, "CH_CLIENT_CA_MLDSA87")) {
+        const mldsa_key = [_]u8{0x47} ** 2592;
+        values.client_ca_key = .{ .mldsa87 = &mldsa_key };
+        got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+        want.srv.client_ca_key = &mldsa_key;
+        want.srv.client_ca_key_len = 2592;
+        want.srv.client_ca_algorithm = c.CH_CLIENT_CA_MLDSA87;
+        try expectFields(c.ch_cfg, want, got);
+    }
     // No key leaves the three fields of the key clear.
     values.client_ca_key = null;
     got = try chapulin.testing.server_cfg(&values, .{}, &lists);

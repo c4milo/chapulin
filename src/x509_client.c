@@ -20,26 +20,32 @@
 #ifdef X509_CLIENT_MLDSA
 #include "mldsa.h"
 
-// x509_read_spki_mldsa returns a key of exactly MLDSA87_PK_LEN bytes, so
-// the one key the profile's copy returns fills the leaf's room.
+// x509_read_spki_mldsa returns a key of exactly MLDSA87_PK_LEN bytes, the
+// longest key of a client, and the leaf's room is that long.
 _Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's room holds an ML-DSA-87 key");
-#else
+#endif
 // A P-256 key is 64 bytes, and x509_read_spki_rsa returns a modulus of at
 // most 384 bytes, so each key the readers return fits the leaf's room.
 _Static_assert(X509_CLIENT_KEY_MAX >= 384, "the leaf's room holds an RSA-3072 modulus");
-#endif
 
 // The copy of the CA's algorithm. A clients' CA has one key, so the second
 // pin slot of x509.c's text stays empty.
 static int chain_of(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
                     const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
                     uint8_t *alert) {
-#ifdef X509_CLIENT_MLDSA
+#ifndef X509_CLIENT_ALGORITHMS
     // The profile's configuration check admits ML-DSA-87 alone.
     CH_ASSERT(algorithm == X509_CLIENT_MLDSA87);
     return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
 #else
-    // The configuration check admits these two values and no other.
+#ifdef X509_CLIENT_MLDSA
+    // A host server's configuration check admits ML-DSA-87 too
+    // (docs/decisions.md 297).
+    if (algorithm == X509_CLIENT_MLDSA87) {
+        return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+    }
+#endif
+    // The configuration check admits these two values beside it.
     CH_ASSERT(algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS);
     return algorithm == X509_CLIENT_ECDSA_P256
                ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
@@ -124,21 +130,14 @@ int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf
     return CH_OK;
 }
 
-#ifdef X509_CLIENT_MLDSA
-// The profile's one key: an ML-DSA-87 key, which the reader returns at
-// MLDSA87_PK_LEN bytes, and nothing after it. Returns 1 or 0.
+// A key of a client's leaf, and nothing after it. Outside the profile it is
+// a P-256 key, then an RSA key, then in a host server an ML-DSA-87 key
+// (docs/decisions.md 297). The profile's one key is an ML-DSA-87 key. The
+// ML-DSA-87 reader returns MLDSA87_PK_LEN bytes. Returns 1 or 0.
 static int read_any_key(const uint8_t *spki, size_t spki_len, const uint8_t **key, size_t *key_len,
                         uint8_t *algorithm) {
     rbuf r;
-    rb_init(&r, spki, spki_len);
-    *algorithm = X509_CLIENT_MLDSA87;
-    return x509_read_spki_mldsa(&r, key, key_len) && !r.err && rb_left(&r) == 0;
-}
-#else
-// A P-256 key, then an RSA key, and nothing after either. Returns 1 or 0.
-static int read_any_key(const uint8_t *spki, size_t spki_len, const uint8_t **key, size_t *key_len,
-                        uint8_t *algorithm) {
-    rbuf r;
+#ifdef X509_CLIENT_ALGORITHMS
     rb_init(&r, spki, spki_len);
     *algorithm = X509_CLIENT_ECDSA_P256;
     if (x509_read_spki_ecdsa(&r, key, key_len) && !r.err && rb_left(&r) == 0) {
@@ -146,9 +145,19 @@ static int read_any_key(const uint8_t *spki, size_t spki_len, const uint8_t **ke
     }
     rb_init(&r, spki, spki_len);
     *algorithm = X509_CLIENT_RSA_PSS;
-    return x509_read_spki_rsa(&r, key, key_len) && !r.err && rb_left(&r) == 0;
-}
+    if (x509_read_spki_rsa(&r, key, key_len) && !r.err && rb_left(&r) == 0) {
+        return 1;
+    }
 #endif
+#ifdef X509_CLIENT_MLDSA
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_MLDSA87;
+    if (x509_read_spki_mldsa(&r, key, key_len) && !r.err && rb_left(&r) == 0) {
+        return 1;
+    }
+#endif
+    return 0;
+}
 
 int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out) {
     CH_ASSERT(spki != NULL && out != NULL);

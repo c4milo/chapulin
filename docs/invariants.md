@@ -519,7 +519,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv05-client-key-trailing-bytes` are four of them.
   bin/diff_x509_client holds both readers to
   `Spec/X509Client.lean`'s `readLeaf` and `readKey`, and
-  `inv05-client-key-rsa-read-as-p256` fails it.
+  `inv05-client-key-rsa-read-as-p256` fails it. In a host server the key
+  reader reads an ML-DSA-87 key after the other two (docs/decisions.md
+  297). `inv05-client-key-mldsa-named-rsa` names that key an RSA key and
+  fails bin/srv_client_mldsa_host_test, and
+  `inv05-client-key-mldsa-unread-in-host` drops the reader there and
+  fails bin/diff_srv_client_mldsa_host.
   Seven mutants hold the arm of the leaf a client presents and the walk
   over a client's chain. Four change what the arm requires: the server's
   purpose in place of the client's, no extendedKeyUsage, no keyUsage,
@@ -6432,6 +6437,14 @@ last `ROLE=server` stub, as the entry said it would.
   `Spec/X509Client.lean`'s `verifyMldsa`, and `test/e2e.sh` runs
   `s_client` with ML-DSA-87 certificates against `bin/tlsserver_cnsa2`.
   The `srv_client_auth_mldsa` harness proves that arm's calls over stubs.
+  In a host server, which takes an ML-DSA-87 key beside the other two
+  (docs/decisions.md 297), `bin/srv_client_mldsa_host_test` holds each
+  rule of that key at its boundary, `bin/diff_srv_client_mldsa_host`
+  holds the verdict on a list to `verifyHost`, and the
+  `srv_client_auth_device_host` harness proves the arm's calls under that
+  object's defines. `test/e2e.sh` runs `s_client` and this tree's
+  raw-mldsa client with ML-DSA-87 certificates against
+  `bin/tlsserver_aes`.
   `bin/diff_x509_client` holds the device arm's verdict on
   a list, and what it reports, to `Spec/X509Client.lean`'s `verify`. The
   `srv_accept_client_auth`,
@@ -6484,8 +6497,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv86-mldsa-unpinned-key-taken` and `inv86-mldsa-short-buffer-taken`
   fail `bin/srv_client_mldsa_test`, and
   `inv86-mldsa-ca-key-asked-before-pins` fails
-  `bin/diff_srv_client_mldsa`.
-- See [decisions: Engineering](decisions.md#engineering), entry 257.
+  `bin/diff_srv_client_mldsa`. In a host server,
+  `inv86-host-mldsa-ca-key-length-unchecked`,
+  `inv86-host-mldsa-entry-cap-of-ecdsa`,
+  `inv86-host-mldsa-scheme-unlisted-beside-pins`,
+  `inv86-host-mldsa-leaf-scheme-ecdsa` and
+  `inv86-host-mldsa-signature-unchecked` fail
+  `bin/srv_client_mldsa_host_test`.
+- See [decisions: Engineering](decisions.md#engineering), entries 257
+  and 297.
 
 ### INV-87 — a client that a server asks for a certificate answers with one Certificate, which its Finished covers
 

@@ -671,7 +671,25 @@ Spec.X509Client.verify : Trust → (list : ByteArray) → Verdict
                         -- `refused <name>`. A refusal is an answer and no
                         -- ERR: bin/diff_x509_client takes its name from the
                         -- spec and holds the C's code and alert to it, since
-                        -- parse gives no alert for `chain`.
+                        -- parse gives no alert for `chain`. It is verifyWith
+                        -- readKey.
+Spec.X509Client.readKeyHost : ByteArray → Option (Alg × ByteArray)
+                        -- x509_client_read_key in a host server: readKey's
+                        -- two keys first, then a SubjectPublicKeyInfo that
+                        -- Spec.X509.readSpki reads whole as an ML-DSA-87 key
+                        -- (docs/decisions.md 297). Line op:
+                        -- `x509client_key_host <spki>` → `ok <p256|rsa|mldsa>
+                        -- <key>` / `ERR x509client_key_host reject`.
+Spec.X509Client.verifyHost : Trust → (list : ByteArray) → Verdict
+                        -- srv_client_device_verify_chain in a host server:
+                        -- verifyWith readKeyHost. So a pinned leaf may hold
+                        -- an ML-DSA-87 key, and the CA key may be an
+                        -- ML-DSA-87 key, beside the two others. A pin stays
+                        -- the SHA-256 of the leaf's SubjectPublicKeyInfo.
+                        -- Line op: `x509client_verify_host <pins> <alg|->
+                        -- <cakey|-> <list>` → verify's replies, with `mldsa`
+                        -- as an alg. bin/diff_srv_client_mldsa_host holds the
+                        -- C to it.
 Spec.WebpkiSpki.readSpki? : ByteArray → Option (KeyAlg × ByteArray)
                         -- TRUST=webpki SubjectPublicKeyInfo (RFC 5280 §4.1.2.7): the
                         -- AlgorithmIdentifier decoded and judged — rsaEncryption with
@@ -1749,7 +1767,20 @@ Spec.X509Client.verify_caKey a list that the CA key passes is one that
                              -- under the CA key the server names, with the leaf's
                              -- key, of at most chainEntriesMax entries, and no pin
                              -- is the SHA-256 of its leaf's key. So
-                             -- Spec.X509.parse_key_signed holds of it
+                             -- Spec.X509.parse_key_signed holds of it. Both are
+                             -- corollaries of verifyWith_pin and
+                             -- verifyWith_caKey, which hold for any reader of a
+                             -- pinned leaf's key
+Spec.X509Client.verifyHost_pin, verifyHost_caKey
+                             the same two statements of a host server's verdict,
+                             -- with readKeyHost in readKey's place
+Spec.X509Client.readKeyHost_readKey
+                             a host server reads each key of a pinned leaf that a
+                             -- device server reads, as that server reads it
+Spec.X509Client.readKeyHost_mldsa
+                             an ML-DSA-87 key that a host server reads is one that
+                             -- readKeyOf .mldsa reads whole, from a leaf that
+                             -- holds no key readKey reads
 Spec.Record.nonce_inj        distinct sequence numbers below 2^64 give distinct record
                              -- nonces (RFC 9846 §5.3): within one traffic key the
                              -- nonce never repeats

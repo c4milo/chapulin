@@ -204,38 +204,38 @@ typedef struct {
     // above (docs/decisions.md 257, docs/server.md, "Client certificates").
     // CH_CLIENT_AUTH_NONE, which is 0, keeps the server that asks nothing.
     //
-    // A server that asks names how it trusts a client. The fields below
-    // are the device arm, which every server object holds: the key of the
-    // clients' CA, pins of client keys, or both. The check reads no clock
-    // and no name. A TRUST=webpki object also holds the host arm,
-    // client_anchors further down, and a server names one arm. Under
-    // PROFILE=cnsa2 the CA key and each pin are ML-DSA-87 keys, the one
-    // signature of the profile.
+    // A server that asks names how it trusts a client. The fields below are the
+    // device arm, which every server object holds: the key of the clients' CA,
+    // pins of client keys, or both. The check reads no clock and no name. A
+    // TRUST=webpki object also holds the host arm, client_anchors further down,
+    // and a server names one arm. Under PROFILE=cnsa2 the CA key and each pin
+    // are ML-DSA-87 keys, the one signature of the profile.
     //
     // ch_client_auth reports the client a connected session authenticated
     // (session_report.h). A session that authenticated a client issues no
     // resumption ticket, and a server that requires a certificate selects
     // none, so each such connection runs the whole check.
     //
-    // Every init call returns CH_EINVAL for a value that is none of the
-    // three, for a field of either arm beside CH_CLIENT_AUTH_NONE, and for
-    // a server that asks and names no arm. ch_srv_check reads none of
-    // these fields.
+    // Every init call returns CH_EINVAL for a value that is none of the three,
+    // for a field of either arm beside CH_CLIENT_AUTH_NONE, and for a server
+    // that asks and names no arm. ch_srv_check reads none of these fields.
     uint8_t client_auth;
 
 #ifndef CH_PROFILE_CNSA2
-    // The key of the clients' CA, and its algorithm, one of the
-    // CH_CLIENT_CA_ values above. The key has the form
-    // ch_cfg.server_pubkey has under a CA trust mode of that algorithm
-    // (docs/ca.md): the 64 bytes X then Y of a P-256 point, or an RSA
-    // modulus of 256 to 384 bytes, a multiple of 8 and odd.
+    // The key of the clients' CA, and its algorithm, one of the CH_CLIENT_CA_
+    // values above. The key has the form ch_cfg.server_pubkey has under a CA
+    // trust mode of that algorithm (docs/ca.md): the 64 bytes X then Y of a
+    // P-256 point, an RSA modulus of 256 to 384 bytes, a multiple of 8 and odd,
+    // or in a host server the 2,592 bytes of an ML-DSA-87 key
+    // (docs/decisions.md 297).
     //
     // The client's chain is its leaf alone, or its leaf and the one
-    // intermediate that signed it. Each certificate keeps the profile of
-    // a CA trust mode (docs/ca.md), with one difference: the leaf's
-    // extendedKeyUsage is id-kp-clientAuth alone. An entry holds at most
-    // CH_X509_DEFAULT_MAX_ECDSA or CH_X509_DEFAULT_MAX_RSA bytes (cfg.h).
-    // The check reads no clock, so it takes an expired certificate.
+    // intermediate that signed it. Each certificate keeps the profile of a CA
+    // trust mode (docs/ca.md), with one difference: the leaf's extendedKeyUsage
+    // is id-kp-clientAuth alone. An entry holds at most
+    // CH_X509_DEFAULT_MAX_ECDSA, CH_X509_DEFAULT_MAX_RSA or
+    // CH_X509_DEFAULT_MAX_MLDSA bytes (cfg.h, profile_cfg.h). The check reads
+    // no clock, so it takes an expired certificate.
     //
     // Every init call returns CH_EINVAL for a key whose length or
     // algorithm is none of the above, for a length or an algorithm beside
@@ -246,16 +246,16 @@ typedef struct {
     size_t client_ca_key_len;
     uint8_t client_ca_algorithm;
 
-    // Pins of client keys: client_pin_count values of CH_SPKI_PIN_LEN
-    // bytes each, back to back, each the SHA-256 of the DER
-    // SubjectPublicKeyInfo of one client's key, as ch_cfg.spki_pins are
-    // (webpki_cfg.h). The client sends an X.509 certificate that holds
-    // the key. The server reads that certificate as far as its key and
-    // checks nothing else of it: no signature, date, name or extension.
-    // The key is ECDSA P-256 or RSA of 2,048 to 3,072 bits. The count has
-    // no cap of this tree: each handshake that presents a certificate
-    // compares every pin. ch_cfg.buf_len bounds the client's Certificate
-    // message, whose length no rule of a pin bounds.
+    // Pins of client keys: client_pin_count values of CH_SPKI_PIN_LEN bytes
+    // each, back to back, each the SHA-256 of the DER SubjectPublicKeyInfo of
+    // one client's key, as ch_cfg.spki_pins are (webpki_cfg.h). The client
+    // sends an X.509 certificate that holds the key. The server reads that
+    // certificate as far as its key and checks nothing else of it: no
+    // signature, date, name or extension. The key is ECDSA P-256, RSA of 2,048
+    // to 3,072 bits, or in a host server ML-DSA-87. The count has no cap of
+    // this tree: each handshake that presents a certificate compares every pin.
+    // ch_cfg.buf_len bounds the client's Certificate message, whose length no
+    // rule of a pin bounds.
     //
     // A server that names a CA key and pins takes a client that passes
     // either one: a pin names its leaf's key, or its chain verifies under

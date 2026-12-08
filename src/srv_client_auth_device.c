@@ -1,10 +1,11 @@
 // The device arm of a server's authentication of its client
 // (docs/decisions.md 257). srv_client_auth_device.h states the contract.
 // The verdict on a chain is x509.c's, compiled for a client's chain
-// (x509_client.h), the verdict on a signature is p256.c's or rsa.c's, and
-// this file holds the rules of the configuration, the pins, and the order
-// of the two ways a client passes. A server of PROFILE=cnsa2 takes the
-// calls from srv_client_auth_mldsa.c instead.
+// (x509_client.h). The verdict on a signature is p256.c's or rsa.c's, or in
+// a host server mldsa.c's through srv_mldsa.c (docs/decisions.md 297). This
+// file holds the rules of the configuration, the pins, and the order of the
+// two ways a client passes. A server of PROFILE=cnsa2 takes the calls from
+// srv_client_auth_mldsa.c instead.
 #include "srv_client_auth_device.h"
 
 #if defined(CH_ROLE_SERVER) && !defined(CH_PROFILE_CNSA2)
@@ -22,6 +23,10 @@
 #include "srv_auth.h"
 #include "srv_message.h"
 #include "x509_client.h"
+#ifdef CH_SIGN_MLDSA
+#include "mldsa.h"
+#include "srv_mldsa.h"
+#endif
 
 // srv_cfg_types.h's values for the algorithm of the clients' CA are
 // x509_client.h's, so the configuration's value goes to the verifier as it
@@ -32,13 +37,23 @@ _Static_assert(CH_CLIENT_CA_NONE != X509_CLIENT_ECDSA_P256 &&
                    CH_CLIENT_CA_NONE != X509_CLIENT_RSA_PSS,
                "no algorithm names no key");
 _Static_assert(CH_SPKI_PIN_LEN == SHA256_LEN, "a pin is one SHA-256 digest");
+#ifdef CH_SIGN_MLDSA
+// A host server verifies a client's ML-DSA-87 chain too, and the leaf's room
+// holds its key (x509_client.h).
+_Static_assert(CH_CLIENT_CA_MLDSA87 == X509_CLIENT_MLDSA87, "one value names ML-DSA-87");
+_Static_assert(X509_CLIENT_KEY_MAX == MLDSA87_PK_LEN, "the leaf's room holds an ML-DSA-87 key");
+#define LEAF_ALGORITHM_LAST X509_CLIENT_MLDSA87
+#else
+#define LEAF_ALGORITHM_LAST X509_CLIENT_RSA_PSS
+#endif
 
 // The lengths of the key of a clients' CA (srv_cfg.h): the 64 bytes X
 // then Y of a P-256 point, or an RSA modulus of 2,048 to 3,072 bits in
-// whole words of 8 bytes, which rsa.h's verifier takes.
+// whole words of 8 bytes, which rsa.h's verifier takes. An ML-DSA-87 key is
+// MLDSA87_PK_LEN bytes.
 #define CA_KEY_P256_LEN 64
 #define CA_KEY_RSA_MIN 256
-#define CA_KEY_RSA_MAX X509_CLIENT_KEY_MAX
+#define CA_KEY_RSA_MAX 384
 #define CA_KEY_RSA_WORD 8
 
 // The most entries the verifier takes in a client's list, the leaf and one
@@ -47,6 +62,18 @@ _Static_assert(CH_SPKI_PIN_LEN == SHA256_LEN, "a pin is one SHA-256 digest");
 #define CLIENT_CHAIN_ENTRIES_MAX 2
 #define CLIENT_ENTRY_FRAME 5
 
+// The cap of one entry of a chain under a CA key of this algorithm: the
+// default cap of the algorithm's copy of x509.c (x509_client.h).
+static size_t client_entry_cap(uint8_t algorithm) {
+#ifdef CH_SIGN_MLDSA
+    if (algorithm == CH_CLIENT_CA_MLDSA87) {
+        return CH_X509_DEFAULT_MAX_MLDSA;
+    }
+#endif
+    return algorithm == CH_CLIENT_CA_ECDSA_P256 ? CH_X509_DEFAULT_MAX_ECDSA
+                                                : CH_X509_DEFAULT_MAX_RSA;
+}
+
 // The room a server's buffer needs for the longest Certificate message a
 // CA key of this algorithm admits, by cfg.h's count for CH_MIN_RXBUF: the
 // message's head, then two entries at the algorithm's cap. A TCP object
@@ -54,8 +81,7 @@ _Static_assert(CH_SPKI_PIN_LEN == SHA256_LEN, "a pin is one SHA-256 digest");
 // that completes the message, REC_OVERHEAD bytes more. A QUIC object's
 // buffer holds the message alone.
 static size_t client_chain_room(uint8_t algorithm) {
-    size_t cap =
-        algorithm == CH_CLIENT_CA_ECDSA_P256 ? CH_X509_DEFAULT_MAX_ECDSA : CH_X509_DEFAULT_MAX_RSA;
+    size_t cap = client_entry_cap(algorithm);
     size_t room = SRV_CERT_HEAD_LEN + CLIENT_CHAIN_ENTRIES_MAX * (cap + CLIENT_ENTRY_FRAME);
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
     room += REC_OVERHEAD;
@@ -69,6 +95,11 @@ static int ca_key_len_ok(const ch_srv_cfg *srv) {
     if (srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256) {
         return len == CA_KEY_P256_LEN;
     }
+#ifdef CH_SIGN_MLDSA
+    if (srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {
+        return len == MLDSA87_PK_LEN;
+    }
+#endif
     if (srv->client_ca_algorithm != CH_CLIENT_CA_RSA_PSS) {
         return 0;
     }
@@ -110,8 +141,16 @@ size_t srv_client_device_schemes(const ch_srv_cfg *srv,
                                  uint16_t schemes[SRV_CLIENT_DEVICE_SCHEMES_MAX]) {
     CH_ASSERT(srv->client_ca_key != NULL || srv->client_pins != NULL);
     size_t count = 0;
-    // A pin names a key of either algorithm. A chain under the CA key
-    // holds a key of the CA key's algorithm alone (x509_client.h).
+    // A pin names a key of any algorithm of the object. A chain under the CA
+    // key holds a key of the CA key's algorithm alone (x509_client.h).
+#ifdef CH_SIGN_MLDSA
+    // mldsa87 first, as a host server signs with it first (docs/decisions.md
+    // 180 and 297).
+    if (srv->client_pins != NULL || srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {
+        schemes[count] = SIGALG_MLDSA87;
+        count++;
+    }
+#endif
     if (srv->client_pins != NULL || srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256) {
         schemes[count] = SIGALG_ECDSA_P256_SHA256;
         count++;
@@ -228,16 +267,34 @@ static int scheme_listed(const ch_srv_cfg *srv, uint16_t scheme) {
 
 // The scheme a key of this algorithm signs a CertificateVerify with.
 static uint16_t leaf_scheme(uint8_t algorithm) {
+#ifdef CH_SIGN_MLDSA
+    if (algorithm == X509_CLIENT_MLDSA87) {
+        return SIGALG_MLDSA87;
+    }
+#endif
     return algorithm == X509_CLIENT_ECDSA_P256 ? SIGALG_ECDSA_P256_SHA256
                                                : SIGALG_RSA_PSS_RSAE_SHA256;
 }
 
 // The signature under the leaf's key, by the verifier of its algorithm.
 // Each verifier refuses a signature whose length its key does not admit.
-static int leaf_signature_verifies(uint32_t cpu, const x509_client_leaf_info *leaf,
-                                   const uint8_t digest[SHA256_LEN], const uint8_t *sig,
-                                   size_t sig_len) {
-    (void)cpu; // a device object has one verifier of each algorithm
+// ECDSA P-256 and RSA-PSS verify the SHA-256 digest of the signed content
+// of RFC 9846 §4.5.2, and ML-DSA-87 verifies the content whole (srv_mldsa.h).
+static int leaf_signature_verifies(const ch_cfg *cfg, const x509_client_leaf_info *leaf,
+                                   const uint8_t *transcript_hash, size_t hash_len,
+                                   const uint8_t *sig, size_t sig_len) {
+#ifdef CH_SIGN_MLDSA
+    if (leaf->algorithm == X509_CLIENT_MLDSA87) {
+        return leaf->key_len == MLDSA87_PK_LEN &&
+               srv_mldsa_verify_client(cfg, leaf->key, transcript_hash, hash_len, sig, sig_len);
+    }
+#endif
+    // A device object has one verifier of each algorithm, and no cpu field.
+    (void)cfg;
+    uint32_t cpu = CH_CFG_CPU(*cfg);
+    (void)cpu;
+    uint8_t digest[SHA256_LEN];
+    srv_hash_client_signed_content(cpu, transcript_hash, hash_len, digest);
     if (leaf->algorithm == X509_CLIENT_ECDSA_P256) {
         return leaf->key_len == CA_KEY_P256_LEN &&
                P256_ECDSA_VERIFY_CPU(cpu, leaf->key, digest, sig, sig_len);
@@ -249,7 +306,7 @@ int srv_client_device_verify_signature(handshake_state *h, const uint8_t *body, 
                                        const uint8_t *transcript_hash, size_t hash_len,
                                        uint16_t *scheme) {
     const x509_client_leaf_info *leaf = &h->client_leaf;
-    CH_ASSERT(leaf->algorithm == X509_CLIENT_ECDSA_P256 || leaf->algorithm == X509_CLIENT_RSA_PSS);
+    CH_ASSERT(leaf->algorithm >= X509_CLIENT_ECDSA_P256 && leaf->algorithm <= LEAF_ALGORITHM_LAST);
     // RFC 9846 §4.5.2: a SignatureScheme, then a signature behind its
     // 2-byte length, which fills the message.
     rbuf r;
@@ -272,9 +329,7 @@ int srv_client_device_verify_signature(handshake_state *h, const uint8_t *body, 
         h->alert = ALERT_ILLEGAL_PARAMETER;
         return CH_EAUTH;
     }
-    uint8_t digest[SHA256_LEN];
-    srv_hash_client_signed_content(CH_CFG_CPU(h->t->cfg), transcript_hash, hash_len, digest);
-    if (!leaf_signature_verifies(CH_CFG_CPU(h->t->cfg), leaf, digest, sig, sig_len)) {
+    if (!leaf_signature_verifies(&h->t->cfg, leaf, transcript_hash, hash_len, sig, sig_len)) {
         h->alert = ALERT_DECRYPT_ERROR;
         return CH_EAUTH;
     }

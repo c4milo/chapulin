@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_mldsa_host_test
+reason: A host server takes an ML-DSA-87 CA key longer than MLDSA87_PK_LEN, so
+  the chain verifier reads a key of the wrong length (docs/decisions.md
+  297). test_config_key's key of 2,593 bytes objects.
+
+--- old
+        return len == MLDSA87_PK_LEN;
+--- new
+        return len >= MLDSA87_PK_LEN;

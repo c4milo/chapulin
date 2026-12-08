@@ -24713,6 +24713,7 @@ does nothing more.
       with ML-DSA-87, in the `client_mldsa87` slot of entry 257, as the profile's client does. A
       general server of this tree verifies no ML-DSA-87 client chain: the profile's server alone
       holds that verifier (`x509_client_mldsa.c`). OpenSSL 3.5's `s_server -Verify` verifies one.
+      Entry 297 amends this: a host server verifies one.
     - **No `ROLE=both`.** The Makefile and `build.zig` refuse `ROLE=both` beside either value
       outside the profile. The profile refuses `ROLE=both` too, so no object held an ML-DSA-87
       pin beside a server before this entry. No test runs that pair, and no caller asked for it.
@@ -24821,3 +24822,67 @@ does nothing more.
       first has no extension that limits its key. The second makes the server's key a CA key.
     - **The commonName where the subjectAltName holds no dNSName.** OpenSSL reads it there
       too. A subjectAltName of IP addresses alone then still names no host.
+297. **A host server verifies a client's ML-DSA-87 chain or pinned key.** Entry 257 gave the
+     device arm an ML-DSA-87 key in the server of `PROFILE=cnsa2` alone. Entry 295 built
+     ML-DSA-87 clients outside the profile, and no general server of this tree could verify
+     them. A host server already signs ML-DSA-87 (entry 180), so it holds the verifier. Camilo
+     ruled on 2026-12-07 that every host server takes the key.
+
+    - **The rule.** Every host server object outside the profile takes a client's ML-DSA-87
+      key beside the ECDSA P-256 and RSA-PSS keys. `CH_SIGN_MLDSA` marks that object, and
+      `x509_der.h` then defines `X509_CLIENT_MLDSA` beside `X509_CLIENT_ALGORITHMS`. A device
+      server object signs no ML-DSA-87, and it does not change.
+    - **The CA key.** `ch_srv_cfg.client_ca_algorithm` takes `CH_CLIENT_CA_MLDSA87`, with a key
+      of 2,592 bytes. `x509_client_mldsa.c`, the profile's copy of `x509.c`, verifies the
+      chain. The buffer holds two entries at `CH_X509_DEFAULT_MAX_MLDSA`: 15,656 bytes in a TCP
+      object and 15,634 in a QUIC one.
+    - **The pins.** A pin is the SHA-256 of the leaf's SubjectPublicKeyInfo, as for the other
+      two algorithms. `x509_client_read_key` reads a P-256 key, then an RSA key, then an
+      ML-DSA-87 key. Under the profile a pin stays the whole key (entry 257).
+    - **The schemes.** Beside pins the CertificateRequest lists `mldsa87`, then ECDSA P-256,
+      then RSA-PSS. The server prefers the post-quantum signature, as it does when it signs
+      (entry 180). Under an ML-DSA-87 CA key alone it lists `mldsa87` alone.
+    - **The signature.** `srv_mldsa_verify_client` verifies the CertificateVerify content whole,
+      with an empty context, over the transcript hash of the selected suite. No digest of the
+      content precedes it, as in the profile's server.
+    - **The room (Camilo, 2026-12-07).** The key stays in `handshake_state.client_leaf`, and
+      `X509_CLIENT_KEY_MAX` is 2,592 bytes in each host server. So the state grows by 2,208
+      bytes, with client authentication or without it. Under Apple clang 21 on arm64, `ch_tcp`
+      grows from 3,696 to 5,904 bytes and `ch_quic` from 3,992 to 6,200. A blocking handshake
+      holds the state on `srv_handshake`'s frame, so `ch_tls` stays at 2,608 bytes.
+    - **The stack ceiling.** `srv_handshake` measured 3,584 bytes with Apple clang 21 `-O2` on
+      arm64, and 3,520 with gcc 15.2 `-O2` on x86-64. A server frame's budget is 2,560 bytes.
+      In a `ROLE=both` object the two roles share the state, and the state of `TRUST=webpki
+      SUITE=aesgcm` is the largest. There `srv_handshake` measured 4,400 and 4,336 bytes, and
+      `ch_handshake` 4,144 and 4,208. So `STACK_BUDGET_HANDSHAKE_MLDSA` gives the two files
+      4,608 bytes in a server object that signs ML-DSA-87.
+    - **The costs.** `bench/sram.sh` measured them on arm64. `ch_srv_accept` peaks at 115,584
+      bytes through the ML-DSA-87 signer, from 113,376. With both signers pruned, the verify of
+      a client's ML-DSA-87 chain is the deepest chain, at 18,752 bytes. bench/notes-sram.md
+      lists each row that moved.
+    - **The checks.**
+      - `bin/srv_client_mldsa_host_test` holds each rule at its boundary, on certificates and
+        signatures that the test-only signer makes.
+      - `bin/diff_srv_client_mldsa_host` holds `srv_client_device_verify_chain` to
+        `Spec.X509Client.verifyHost`. Its theorems `verifyHost_pin` and `verifyHost_caKey`
+        state the two ways to pass.
+      - The `srv_client_auth_device_host`, `x509_client_host` and `x509_client_read_key_host`
+        harnesses prove the three files under a host server's defines.
+      - Seven violation builds fail those checks: six fail the unit test and one the
+        differential driver.
+      - `test/e2e.sh` runs eight lanes against the `SUITE=aesgcm` host server. OpenSSL 3.5's
+        `s_client` and this tree's raw-mldsa client present an ML-DSA-87 leaf under pins and
+        under the CA key. The lanes also hold a P-256 leaf beside the pins, a leaf that no pin
+        names, a leaf for the server purpose and a P-256 leaf under the CA key.
+      - The Zig API's `ClientCaKey` takes `mldsa87` in a host server.
+
+    Rejected:
+
+    - **A room that the caller gives (2026-12-07).** A `ch_srv_cfg` field of 2,592 bytes keeps
+      the 2,560-byte budget, and a server without the feature pays nothing. It adds API in C,
+      Zig and C++, new rules for init, and a second form of the leaf type for the ML-DSA-87
+      copy of `x509.c`.
+    - **No ML-DSA-87 client certificates in a general server (2026-12-07).** An ML-DSA-87
+      client of entry 295 then has no server of this tree.
+    - **A pin of the whole key, as under the profile.** One server would then hold pins of two
+      forms, and a pin of each algorithm would need its own length.

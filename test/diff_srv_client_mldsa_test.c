@@ -5,12 +5,8 @@
 // server object packages, because no other differential builds that
 // object.
 //
-// The lists come from a small set of shapes, each signed once by the
-// test-only signer with fresh keys and fresh name lengths: a leaf under
-// the root, a leaf and its intermediate, a server's leaf, a leaf whose
-// key is one byte short or long, a leaf of ML-DSA-65's identifier, the
-// leaf with a second entry of random bytes, and three entries. A row
-// takes one of them, and flips one bit of it in one row of four.
+// The lists come from test/diff_srv_client_mldsa_shapes.h, which
+// test/diff_srv_client_mldsa_host_test.c draws from too.
 //
 // A row's pins are zero to three whole keys: the leaf's own key, at any
 // index and at most twice, the keys of the other certificates, the
@@ -48,30 +44,9 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     abort();
 }
 
-enum { cap = CH_X509_DEFAULT_MAX_MLDSA, pins_max = 3, rows = 240 };
+#include "diff_srv_client_mldsa_shapes.h"
 
-static mldsa_test_key root;
-static mldsa_test_key inter;
-static mldsa_test_key leaf_key;
-static mldsa_test_key stranger;
-
-// The shapes a row draws from, each a whole CertificateEntry list.
-enum {
-    SHAPE_LEAF,
-    SHAPE_CHAIN,
-    SHAPE_SERVER_LEAF,
-    SHAPE_KEY_SHORT,
-    SHAPE_KEY_LONG,
-    SHAPE_ALGORITHM,
-    SHAPE_SECOND_ENTRY,
-    SHAPE_THREE,
-    SHAPES
-};
-static uint8_t shapes[SHAPES][3 * (cap + 5)];
-static size_t shape_len[SHAPES];
-
-static uint8_t list[3 * (cap + 5)];
-static size_t list_len;
+enum { pins_max = 3, rows = 240 };
 
 static uint8_t pins[pins_max * MLDSA87_PK_LEN];
 static size_t pin_count;
@@ -83,91 +58,6 @@ static char want[2 * MLDSA87_PK_LEN + 64];
 static long pin_rows;
 static long ca_rows;
 static long refused_rows;
-
-static size_t put_entry(uint8_t *out, size_t at, const uint8_t *cert, size_t n) {
-    out[at] = (uint8_t)(n >> 16);
-    out[at + 1] = (uint8_t)(n >> 8);
-    out[at + 2] = (uint8_t)n;
-    memcpy(out + at + 3, cert, n);
-    out[at + 3 + n] = 0;
-    out[at + 4 + n] = 0;
-    return at + 5 + n;
-}
-
-static size_t cert_of(uint8_t *out, const uint8_t *pk, const char *subject,
-                      const mldsa_test_key *issuer, const char *issuer_name,
-                      const mldsa_cert_shape *shape) {
-    size_t n = mldsa_cert_build(out, pk, subject, issuer, issuer_name, shape);
-    if (n == 0) {
-        die("the test signer failed");
-    }
-    return n;
-}
-
-// The leaf of the client's key under the root, in shape, alone.
-static void shape_leaf(int index, const mldsa_cert_shape *shape) {
-    static uint8_t cert[cap];
-    size_t n = cert_of(cert, leaf_key.pk, "device-07", &root, "fleet-root", shape);
-    shape_len[index] = put_entry(shapes[index], 0, cert, n);
-}
-
-// The leaf under the intermediate, then the intermediate under the root,
-// and a third entry when third is set.
-static void shape_chain(int index, int third) {
-    static uint8_t cert[cap];
-    mldsa_cert_shape leaf_shape = {0};
-    leaf_shape.client_auth = 1;
-    leaf_shape.name_pad = rng_below(40);
-    size_t n = cert_of(cert, leaf_key.pk, "device-07", &inter, "fleet-intermediate", &leaf_shape);
-    size_t at = put_entry(shapes[index], 0, cert, n);
-    mldsa_cert_shape int_shape = {0};
-    int_shape.is_ca = 1;
-    n = cert_of(cert, inter.pk, "fleet-intermediate", &root, "fleet-root", &int_shape);
-    at = put_entry(shapes[index], at, cert, n);
-    if (third) {
-        static const uint8_t extra[16] = {0x30, 0x0e};
-        at = put_entry(shapes[index], at, extra, sizeof extra);
-    }
-    shape_len[index] = at;
-}
-
-static void build_shapes(void) {
-    // id-ml-dsa-65, parameters absent (RFC 9881 section 2).
-    static const uint8_t mldsa65[] = {0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
-                                      0x01, 0x65, 0x03, 0x04, 0x03, 0x12};
-    mldsa_cert_shape shape = {0};
-    shape.client_auth = 1;
-    shape.name_pad = rng_below(40);
-    shape_leaf(SHAPE_LEAF, &shape);
-    shape_chain(SHAPE_CHAIN, 0);
-    shape_chain(SHAPE_THREE, 1);
-    mldsa_cert_shape server_shape = {0};
-    shape_leaf(SHAPE_SERVER_LEAF, &server_shape);
-    shape.key_delta = -1;
-    shape_leaf(SHAPE_KEY_SHORT, &shape);
-    shape.key_delta = 1;
-    shape_leaf(SHAPE_KEY_LONG, &shape);
-    shape.key_delta = 0;
-    shape.spki_alg = mldsa65;
-    shape.spki_alg_len = sizeof mldsa65;
-    shape_leaf(SHAPE_ALGORITHM, &shape);
-    // The leaf, then an entry of random bytes.
-    uint8_t noise[64];
-    rng_fill(noise, sizeof noise);
-    memcpy(shapes[SHAPE_SECOND_ENTRY], shapes[SHAPE_LEAF], shape_len[SHAPE_LEAF]);
-    shape_len[SHAPE_SECOND_ENTRY] = put_entry(shapes[SHAPE_SECOND_ENTRY], shape_len[SHAPE_LEAF],
-                                              noise, 1 + rng_below(sizeof noise));
-}
-
-// A list of one shape, with one bit flipped in one row of four.
-static void draw_list(void) {
-    size_t shape = rng_below(SHAPES);
-    list_len = shape_len[shape];
-    memcpy(list, shapes[shape], list_len);
-    if (rng_below(4) == 0) {
-        list[rng_below(list_len)] ^= (uint8_t)(1U << rng_below(8));
-    }
-}
 
 // One pin: the leaf's key, another certificate's key, the leaf's key with
 // one bit flipped, or random bytes.
@@ -323,12 +213,7 @@ int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "spec/lean/.lake/build/bin/diffspec";
     (void)printf("diff srv client mldsa-87: seed 0x%016llx\n",
                  (unsigned long long)rng_seed_from_env());
-    uint8_t seed[32];
-    mldsa_test_key *keys[] = {&root, &inter, &leaf_key, &stranger};
-    for (size_t i = 0; i < 4; i++) {
-        rng_fill(seed, sizeof seed);
-        mldsa_test_keygen(keys[i], seed);
-    }
+    make_keys();
     build_shapes();
     spawn_spec(path);
     expect("selftest", "ok");

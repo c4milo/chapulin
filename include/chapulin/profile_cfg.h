@@ -66,10 +66,10 @@
 // The largest ML-DSA-87 certificate a build admits: a leaf holds a 2592-byte key and a
 // 4627-byte signature. OpenSSL 3.5 issues one of 7512 bytes under docs/ca.md's profile, and
 // the cap leaves about 300 bytes for longer names, as the RSA and P-256 caps do. A raw-mldsa
-// or ca-mldsa client caps its server's certificates at it, and a server of the profile its
-// client's (x509_client.h, docs/decisions.md 257). spec/lean/Spec/X509.lean's certMax .mldsa
-// is this number.
-#if defined(CH_PROFILE_CNSA2) || defined(CH_PIN_MLDSA)
+// or ca-mldsa client caps its server's certificates at it. A server that signs ML-DSA-87 caps
+// its client's (x509_client.h, docs/decisions.md 257 and 297). spec/lean/Spec/X509.lean's
+// certMax .mldsa is this number.
+#if defined(CH_PROFILE_CNSA2) || defined(CH_PIN_MLDSA) || defined(CH_SIGN_MLDSA)
 #define CH_X509_DEFAULT_MAX_MLDSA 7808
 #endif
 

@@ -299,6 +299,16 @@ STACK_BUDGET_PEM_FILES_MLDSA := 5632
 # clients alone, and pem_files.c takes the key file call's ceiling above
 # in them too.
 STACK_BUDGET_HSF_MLDSA := 5120
+# A host server signs ML-DSA-87, so it takes a client's ML-DSA-87 key too
+# (docs/decisions.md 297). handshake_state.client_leaf then holds the
+# 2,592-byte key on the frame of a blocking handshake. srv_handshake
+# measured 3,584 bytes with Apple clang 21 -O2 on arm64, and 3,520 with
+# gcc 15.2 -O2 on x86-64. In a ROLE=both object both roles share the
+# state, and the state of TRUST=webpki SUITE=aesgcm is the largest: there
+# srv_handshake measured 4,400 and 4,336 bytes, and ch_handshake 4,144
+# and 4,208. 4.5 kB covers each. The ceiling applies to the two files in
+# a server object that signs ML-DSA-87.
+STACK_BUDGET_HANDSHAKE_MLDSA := 4608
 
 # cfg.h makes the entropy pattern a declared build choice with no
 # default, so every translation unit that sees cfg.h must say which
@@ -4997,14 +5007,28 @@ bin/srv_client_mldsa_test: test/srv_client_mldsa_test.c test/mldsa_sign.c test/m
 # srv_client_device_verify_chain against the spec's verifyMldsa, over the
 # sources and the defines of the profile's server object, as
 # bin/srv_client_mldsa_test builds, with the test-only signer.
-bin/diff_srv_client_mldsa: test/diff_srv_client_mldsa_test.c test/mldsa_sign.c test/mldsa_sign.h test/mldsa_cert.h \
-                           $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
+bin/diff_srv_client_mldsa: test/diff_srv_client_mldsa_test.c test/diff_srv_client_mldsa_shapes.h test/mldsa_sign.c \
+                           test/mldsa_sign.h test/mldsa_cert.h $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
 	@mkdir -p bin
 	@lines=$$($(MAKE) --no-print-directory -s print-lib-lists $(CNSA2_SERVER_LIB) \
 	  TRANSPORT=tcp-blocking | tail -2); \
 	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
 	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_test.c test/mldsa_sign.c <the object's sources>"; \
 	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_test.c test/mldsa_sign.c $$srcs
+
+# The device arm of a host server whose client holds an ML-DSA-87 key
+# (docs/decisions.md 297): srv_client_device_verify_chain against the
+# spec's verifyHost, over the sources and the defines of a host server
+# object, with the shapes of bin/diff_srv_client_mldsa.
+bin/diff_srv_client_mldsa_host: test/diff_srv_client_mldsa_host_test.c test/diff_srv_client_mldsa_shapes.h \
+                                test/mldsa_sign.c test/mldsa_sign.h test/mldsa_cert.h \
+                                $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
+	@mkdir -p bin
+	@lines=$$($(MAKE) --no-print-directory -s print-lib-lists $(SRV_MLDSA_LIB) \
+	  TRANSPORT=tcp-blocking | tail -2); \
+	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
+	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_host_test.c test/mldsa_sign.c <the object's sources>"; \
+	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_srv_client_mldsa_host_test.c test/mldsa_sign.c $$srcs
 
 # The ML-DSA-87 identity of a host server outside the profile
 # (test/srv_mldsa_identity_test.c, docs/decisions.md 180), over the sources
@@ -5018,6 +5042,20 @@ bin/srv_mldsa_identity_test: test/srv_mldsa_identity_test.c $(wildcard src/*.c s
 	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
 	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_mldsa_identity_test.c <the object's sources>"; \
 	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_mldsa_identity_test.c $$srcs
+
+# A host server's device arm under a client's ML-DSA-87 key
+# (test/srv_client_mldsa_host_test.c, docs/decisions.md 297), over the same
+# sources and defines, with the test-only signer, which signs the
+# certificates the test builds at run time and the client's
+# CertificateVerify.
+bin/srv_client_mldsa_host_test: test/srv_client_mldsa_host_test.c test/mldsa_sign.c test/mldsa_sign.h test/mldsa_cert.h \
+                                $(wildcard src/*.c src/*.h include/chapulin/*.h) $(TESTH)
+	@mkdir -p bin
+	@lines=$$($(MAKE) --no-print-directory -s print-lib-lists $(SRV_MLDSA_LIB) \
+	  TRANSPORT=tcp-blocking | tail -2); \
+	srcs=$$(printf '%s\n' "$$lines" | sed -n 1p); def=$$(printf '%s\n' "$$lines" | sed -n 2p); \
+	echo "$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_client_mldsa_host_test.c test/mldsa_sign.c <the object's sources>"; \
+	$(CC) $(HOST_CFLAGS) $$def -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/srv_client_mldsa_host_test.c test/mldsa_sign.c $$srcs
 
 # The role's unit vectors: the messages srv_message.c writes, the cookie
 # srv_cookie.c mints and opens, and the ClientHello srv_parser.c reads. It
@@ -5309,13 +5347,15 @@ bin/srv_client_device_test: test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_SR
 # bin/tcp_blocking_loop_aes is: the device arm's verifiers run a host
 # object's P-256 and RSA files under the session's ch_cfg.cpu. Its raw
 # client offers ChaCha20 alone, so bin/webpki_loop_aes is what runs the
-# arm over a SHA-384 transcript.
-SRV_CLIENT_DEVICE_HOST_SRCS = $(call host_srcs,$(SRV_CLIENT_DEVICE_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c src/sha512.c \
-                                src/sha512_compress.c)
+# arm over a SHA-384 transcript. A host object signs ML-DSA-87 and takes a
+# client's ML-DSA-87 key (docs/decisions.md 297), so the binary holds the
+# signer and its verifier, and the request lists mldsa87 first.
+SRV_CLIENT_DEVICE_HOST_SRCS = $(call host_srcs,$(sort $(SRV_CLIENT_DEVICE_SRCS) src/aes.c $(AES_HW_SRCS) src/gcm.c \
+                                src/sha512.c src/sha512_compress.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS)))
 bin/srv_client_device_host: test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_HOST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ \
-	  test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_HOST_SRCS)
+	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_SIGN_MLDSA $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin \
+	  -Iinclude -I. -o $@ test/srv_client_device_test.c $(SRV_CLIENT_DEVICE_HOST_SRCS)
 # The CRLs a server checks its client's chain against (docs/decisions.md
 # 262): the reader over test/webpki_crl_vectors.h's rows, and the check of
 # the r2 chain's path under each scope.
@@ -6725,11 +6765,12 @@ else
 	@./bin/cnsa2_server_test
 	@./bin/srv_client_mldsa_test
 endif
-check-srv-mldsa: $(if $(HOST_TARGET),bin/srv_mldsa_identity_test)
+check-srv-mldsa: $(if $(HOST_TARGET),bin/srv_mldsa_identity_test bin/srv_client_mldsa_host_test)
 ifeq ($(HOST_TARGET),)
-	@echo "SKIP bin/srv_mldsa_identity_test: $(CC) fails the host test"
+	@echo "SKIP bin/srv_mldsa_identity_test bin/srv_client_mldsa_host_test: $(CC) fails the host test"
 else
 	@./bin/srv_mldsa_identity_test
+	@./bin/srv_client_mldsa_host_test
 endif
 check-lib-cnsa2-server:
 ifeq ($(HOST_TARGET),)
@@ -7253,6 +7294,8 @@ ifneq ($(HOST_TARGET),)
 	./bin/diff_p256_wide
 	$(MAKE) bin/diff_srv_client_mldsa
 	./bin/diff_srv_client_mldsa
+	$(MAKE) bin/diff_srv_client_mldsa_host
+	./bin/diff_srv_client_mldsa_host
 	$(MAKE) bin/diff_p521
 	./bin/diff_p521
 	$(MAKE) bin/diff_rsa_sign64
@@ -8927,6 +8970,9 @@ lint-stack-run:
 	    budget=$(STACK_BUDGET_HSF_MLDSA) ;; esac; \
 	  case "$$f-$(filter -DCH_SIGN_MLDSA,$(LIB_DEF))" in src/pem_files.c--DCH_SIGN_MLDSA) \
 	    budget=$(STACK_BUDGET_PEM_FILES_MLDSA) ;; esac; \
+	  case "$$f$(filter -DCH_SIGN_MLDSA,$(LIB_DEF))$(filter -DCH_ROLE_SERVER,$(LIB_DEF))" in \
+	    src/srv_handshake.c-DCH_SIGN_MLDSA-DCH_ROLE_SERVER|src/handshake.c-DCH_SIGN_MLDSA-DCH_ROLE_SERVER) \
+	    budget=$(STACK_BUDGET_HANDSHAKE_MLDSA) ;; esac; \
 	  $(CC) $(STACK_CFLAGS) $(LIB_DEF) $$apart -Wframe-larger-than=$$budget -Isrc -Iinclude/chapulin -Iinclude -I. -c $$f -o $$objs/$$f.o || rc=1; \
 	  case "$$f" in src/gcm_avx512_kernel.c) \
 	    local_functions=$$(nm $$objs/$$f.o 2>/dev/null | awk '$$2 == "t" && $$3 !~ /^(\.|L|ltmp)/ {print $$3}' | tr '\n' ' '); \
@@ -8934,7 +8980,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B)"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B$(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)), and the handshake frames that hold a client's ML-DSA-87 key under $(STACK_BUDGET_HANDSHAKE_MLDSA) B))"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants

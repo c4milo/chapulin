@@ -7,7 +7,8 @@
 // place of srv_auth.c, which signs ECDSA P-256 and RSA-PSS and compiles
 // to nothing there. CNSA 2.0 admits no ECDSA or RSA key, so the profile
 // holds neither. In every other host server srv_auth.c calls the four
-// calls below for the mldsa87 slot.
+// calls below for the mldsa87 slot. Both servers also verify a client's
+// ML-DSA-87 CertificateVerify here (docs/decisions.md 257 and 297).
 //
 // The signature. The scheme is mldsa87 (0x0906, draft-ietf-tls-mldsa):
 // pure ML-DSA-87 over the whole signed content of RFC 9846 §4.5.2, with
@@ -79,18 +80,18 @@ int srv_mldsa_send_certificate_verify(handshake_state *h, const selection *sel);
 // when the signer refused, or when the verifier rejected its signature.
 int srv_mldsa_check(const ch_cfg *cfg);
 
-#ifdef CH_PROFILE_CNSA2
+// MLDSA87_PK_LEN, the length of a client's key below.
 #include "mldsa.h"
 
 // Verifies sig, sig_len bytes, a client's CertificateVerify signature under
-// key, the client's ML-DSA-87 public key (srv_client_auth_mldsa.c,
-// docs/decisions.md 257). The signature is pure ML-DSA-87 over the whole
-// signed content of RFC 9846 §4.5.2 with the client's context string,
-// "TLS 1.3, client CertificateVerify", and an empty context: the content a
-// server signs, with the other direction's string. transcript_hash is the
-// transcript hash through the client's Certificate, hash_len bytes,
-// SHA256_LEN or SHA384_LEN. The verifier runs on the path cfg's ch_cfg.cpu
-// picks.
+// key, the client's ML-DSA-87 public key (srv_client_auth_mldsa.c and
+// srv_client_auth_device.c, docs/decisions.md 257 and 297). The signature is
+// pure ML-DSA-87 over the whole signed content of RFC 9846 §4.5.2 with the
+// client's context string, "TLS 1.3, client CertificateVerify", and an empty
+// context: the content a server signs, with the other direction's string.
+// transcript_hash is the transcript hash through the client's Certificate,
+// hash_len bytes, SHA256_LEN or SHA384_LEN. The verifier runs on the path
+// cfg's ch_cfg.cpu picks.
 //
 // Returns 1 when the signature verifies, and 0 for any other signature:
 // one of another length than MLDSA87_SIG_LEN among them, and for a
@@ -100,7 +101,6 @@ int srv_mldsa_check(const ch_cfg *cfg);
 int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN],
                             const uint8_t *transcript_hash, size_t hash_len, const uint8_t *sig,
                             size_t sig_len);
-#endif
 
 #endif // CH_ROLE_SERVER && CH_SIGN_MLDSA
 #endif

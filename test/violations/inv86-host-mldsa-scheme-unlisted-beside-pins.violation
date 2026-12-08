@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_mldsa_host_test
+reason: A host server with pins lists no mldsa87 in its CertificateRequest, so
+  a client of a pinned ML-DSA-87 key finds no scheme of its key and sends
+  no certificate (docs/decisions.md 297). test_schemes objects.
+
+--- old
+    if (srv->client_pins != NULL || srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {
+--- new
+    if (srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {

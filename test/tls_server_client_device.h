@@ -9,9 +9,11 @@
 //                        or under PROFILE=cnsa2 a whole ML-DSA-87 key
 //   CHSRV_CLIENT_CA_KEY  the key of the clients' CA as hex: the 64 bytes X
 //                        then Y of a P-256 point or an RSA modulus, or
-//                        under PROFILE=cnsa2 an ML-DSA-87 key
+//                        an ML-DSA-87 key in a host server and under
+//                        PROFILE=cnsa2
 //
-// Outside the profile the CA key's algorithm is the one its length names.
+// Outside the profile the CA key's algorithm is the one its length names:
+// 2,592 bytes name ML-DSA-87 (docs/decisions.md 297).
 // The file also prints the line test/e2e.sh reads a client from, on
 // either arm.
 #ifndef TLS_SERVER_CLIENT_DEVICE_H
@@ -21,14 +23,20 @@
 
 // The most pins this server holds, the length of a pin, the longest CA key
 // it takes, and the length of a P-256 point. Under the profile a pin and
-// the CA key are each a whole ML-DSA-87 key (srv_cfg.h).
+// the CA key are each a whole ML-DSA-87 key (srv_cfg.h). A host server
+// takes an ML-DSA-87 CA key too.
 #define DEVICE_PINS_MAX 4
+#define DEVICE_MLDSA_KEY_LEN 2592
 #ifdef CH_PROFILE_CNSA2
-#define DEVICE_PIN_LEN 2592
-#define DEVICE_CA_KEY_MAX 2592
+#define DEVICE_PIN_LEN DEVICE_MLDSA_KEY_LEN
+#define DEVICE_CA_KEY_MAX DEVICE_MLDSA_KEY_LEN
 #else
 #define DEVICE_PIN_LEN CH_SPKI_PIN_LEN
+#ifdef CH_SIGN_MLDSA
+#define DEVICE_CA_KEY_MAX DEVICE_MLDSA_KEY_LEN
+#else
 #define DEVICE_CA_KEY_MAX 384
+#endif
 #define DEVICE_P256_KEY_LEN 64
 #endif
 
@@ -90,6 +98,11 @@ static void set_device_client_auth(ch_cfg *cfg) {
         cfg->srv.client_ca_algorithm = device_ca_key_len == DEVICE_P256_KEY_LEN
                                            ? CH_CLIENT_CA_ECDSA_P256
                                            : CH_CLIENT_CA_RSA_PSS;
+#ifdef CH_SIGN_MLDSA
+        if (device_ca_key_len == DEVICE_MLDSA_KEY_LEN) {
+            cfg->srv.client_ca_algorithm = CH_CLIENT_CA_MLDSA87;
+        }
+#endif
 #endif
     }
 }

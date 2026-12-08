@@ -84,26 +84,24 @@
 // (ch_cfg.client_ecdsa_p256 and client_rsa_pss, cfg.h, docs/decisions.md
 // 257). So the two types are declared for both.
 
-// One certificate, as the DER bytes the caller holds in flash. A session
-// writes them out unread: no session of a ROLE=server object reads a
-// certificate. A malformed one is the client's to report (docs/server.md,
-// "What the mode does not check, and why that is safe").
-// ch_chain_from_pem reads each certificate's outer fields, and
-// ch_p256_key_from_pem reads the end-entity certificate's key. Each does
-// so once, while the firmware provisions, and no session calls either
-// (pem_files.h).
+// One certificate, as the DER bytes the caller holds in flash. A session writes
+// them out unread: no session of a ROLE=server object reads a certificate. A
+// malformed one is the client's to report (docs/server.md, "What the mode does
+// not check, and why that is safe"). ch_chain_from_pem reads each certificate's
+// outer fields, and ch_p256_key_from_pem reads the end-entity certificate's
+// key. Each does so once, while the firmware provisions, and no session calls
+// either (pem_files.h).
 typedef struct {
     const uint8_t *der;
     size_t len;
 } ch_cert;
 
-// One signing identity: a certificate chain and the key pair that
-// proves it. A server provisions one per signature scheme it offers,
-// and RFC 9846 §9.1 names two for CertificateVerify —
-// ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256
-// (rfc9846.txt:4545-4547) — so a deployment that provisions one makes
-// this server decline the other, and a client that offers only the
-// declined scheme gets handshake_failure.
+// One signing identity: a certificate chain and the key pair that proves it. A
+// server provisions one per signature scheme it offers, and RFC 9846 §9.1 names
+// two for CertificateVerify — ecdsa_secp256r1_sha256 and rsa_pss_rsae_sha256
+// (rfc9846.txt:4545-4547) — so a deployment that provisions one makes this
+// server decline the other, and a client that offers only the declined scheme
+// gets handshake_failure.
 //
 // The chain lists the end-entity certificate first (RFC 9846 §4.5.1,
 // rfc9846.txt:2850-2851) and is never empty (rfc9846.txt:2876). A slot
@@ -165,14 +163,16 @@ typedef struct {
 
 #ifndef CH_PROFILE_CNSA2
 // The algorithm of the key of the clients' CA (ch_srv_cfg.client_ca_key):
-// ECDSA P-256 or RSA-PSS. It is the algorithm of each certificate of a
-// client's chain and of the client's own key, as a CA trust mode has one
-// algorithm from the CA key to the leaf (docs/ca.md). CH_CLIENT_CA_NONE,
-// which is 0, is the value beside no CA key. A PROFILE=cnsa2 server's CA
-// key is ML-DSA-87, the profile's one algorithm, so it names none.
+// ECDSA P-256 or RSA-PSS, or ML-DSA-87 in a host server (docs/decisions.md
+// 297). It is the algorithm of each certificate of a client's chain and of
+// the client's own key (docs/ca.md). CH_CLIENT_CA_NONE, which is 0, goes
+// beside no CA key. A PROFILE=cnsa2 server's CA key is ML-DSA-87 alone.
 #define CH_CLIENT_CA_NONE 0
 #define CH_CLIENT_CA_ECDSA_P256 1
 #define CH_CLIENT_CA_RSA_PSS 2
+#ifdef CH_SIGN_MLDSA
+#define CH_CLIENT_CA_MLDSA87 3
+#endif
 #endif
 
 #ifdef CH_TRUST_WEBPKI

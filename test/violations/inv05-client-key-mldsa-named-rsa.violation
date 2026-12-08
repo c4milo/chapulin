@@ -1,0 +1,11 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: srv_client_mldsa_host_test
+reason: The key reader names a pinned leaf's ML-DSA-87 key as an RSA key, so
+  the server holds the client's CertificateVerify to an RSA scheme
+  (docs/decisions.md 297). The pinned leaf's signature checks object.
+
+--- old
+    *algorithm = X509_CLIENT_MLDSA87;
+--- new
+    *algorithm = X509_CLIENT_RSA_PSS;

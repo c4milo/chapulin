@@ -2324,7 +2324,67 @@ if [ -x ./bin/tlsserver_aes ] &&
         cat "$DIR/err_chsrv_md_resume"
         exit 1
     }
-    CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server mldsa87 x10"
+    # --- The host server asks its client for an ML-DSA-87 certificate
+    # (docs/decisions.md 297). A pin is the SHA-256 of the client's
+    # SubjectPublicKeyInfo, as for the other two algorithms, and the CA key
+    # is the root's whole ML-DSA-87 key. Under pins, s_client presents an
+    # ML-DSA-87 leaf and a P-256 leaf, and a leaf that no pin names is
+    # refused. Under the CA key, a leaf for the server purpose is refused,
+    # and a P-256 leaf finds no scheme of its key in the request. This
+    # tree's raw-mldsa client presents the ML-DSA-87 leaf from its DER and
+    # its key file under both. ---
+    printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > "$DIR/hmd-client.cnf"
+    for k in hmd-ca hmd-client hmd-web; do
+        "$OPENSSL" genpkey -algorithm ML-DSA-87 -out "$DIR/$k.key" 2>/dev/null
+    done
+    "$OPENSSL" req -new -x509 -key "$DIR/hmd-ca.key" -subj /CN=hmd-ca -days 30 \
+        -out "$DIR/hmd-ca.pem" 2>/dev/null
+    "$OPENSSL" req -new -key "$DIR/hmd-client.key" -subj /CN=device-11 2>/dev/null |
+    "$OPENSSL" x509 -req -CA "$DIR/hmd-ca.pem" -CAkey "$DIR/hmd-ca.key" -days 14 \
+        -extfile "$DIR/hmd-client.cnf" -out "$DIR/hmd-client.pem" 2>/dev/null
+    "$OPENSSL" req -new -key "$DIR/hmd-web.key" -subj /CN=device-12 2>/dev/null |
+    "$OPENSSL" x509 -req -CA "$DIR/hmd-ca.pem" -CAkey "$DIR/hmd-ca.key" -days 14 \
+        -extfile "$DIR/leaf.cnf" -out "$DIR/hmd-web.pem" 2>/dev/null
+    "$OPENSSL" x509 -in "$DIR/hmd-client.pem" -outform DER -out "$DIR/hmd-client.der" 2>/dev/null
+    PIN_HMD=$(client_pin hmd-client)
+    HMD_CA_PUB=$(mldsa_pub "$DIR/hmd-ca.key")
+    [ ${#PIN_HMD} -eq 64 ] && [ ${#HMD_CA_PUB} -eq 5184 ] && [ -s "$DIR/hmd-client.der" ] || {
+        echo "FAIL e2e chsrv-mldsa-client: could not mint the ML-DSA-87 client or its CA"
+        exit 1
+    }
+    # Runs the raw-mldsa client with hmd-client against the server at
+    # SRV_PORT and requires the server's line. Args: label, what matched.
+    hmd_device_line() {
+        MSG='firma del cliente'
+        expect "$1" "etneilc led amrif" "$DIR/err_$1" \
+            env DEVICE_CLIENT_CERT="$DIR/hmd-client.der" DEVICE_CLIENT_KEY="$DIR/hmd-client.key" \
+            ./bin/tlsclient_mldsa 127.0.0.1 "$SRV_PORT" "pin:$CHSRV_MDPUB" -
+        [ "$(grep '^client: ' "$SRV_LOG" | tail -1)" = "client: $2 key $PIN_HMD" ] || {
+            echo "FAIL e2e $1: want the server's line 'client: $2 key $PIN_HMD'"
+            cat "$SRV_LOG"
+            exit 1
+        }
+        echo "ok   $1"
+    }
+    CHSRV_BIN=./bin/tlsserver_aes CHSRV_CLIENT_PINS="$PIN_P256$PIN_HMD" CHSRV_CLIENT_AUTH=required \
+        start_chserver "$DIR/cert.der" "$PRIV" "$PUB" "$DIR/chsrv_md.der" "$DIR/chsrv_md.key"
+    client_cert_line chsrv-mldsa-client-pin hmd-client "pin 1"
+    client_cert_line chsrv-mldsa-client-pin-p256 client-p256 "pin 0"
+    client_cert_refused chsrv-mldsa-client-unpinned "bad certificate" \
+        -cert "$DIR/hmd-web.pem" -key "$DIR/hmd-web.key"
+    hmd_device_line chsrv-mldsa-device-pin "pin 1"
+    echo "ok   chsrv-mldsa-client-pins"
+    CHSRV_BIN=./bin/tlsserver_aes CHSRV_CLIENT_CA_KEY="$HMD_CA_PUB" CHSRV_CLIENT_AUTH=required \
+        start_chserver "$DIR/cert.der" "$PRIV" "$PUB" "$DIR/chsrv_md.der" "$DIR/chsrv_md.key"
+    client_cert_line chsrv-mldsa-client-ca hmd-client "CA"
+    client_cert_refused chsrv-mldsa-client-server-purpose "unsupported certificate" \
+        -cert "$DIR/hmd-web.pem" -key "$DIR/hmd-web.key"
+    client_cert_refused chsrv-mldsa-client-p256-leaf "certificate required" \
+        -cert "$DIR/client-p256.pem" -key "$DIR/client-p256.key"
+    hmd_device_line chsrv-mldsa-device-ca "CA"
+    echo "ok   chsrv-mldsa-client-ca"
+    CHSRV_AES_TESTS="$CHSRV_AES_TESTS + chapulin server mldsa87 x10 + mldsa87 client certificates x8"
 else
     skip "chapulin server mldsa87 tests: bin/tlsserver_aes is absent or $("$OPENSSL" version) lists no mldsa87"
 fi

@@ -141,8 +141,8 @@ authentication.
 | peak stack, `ch_connect` (`KEX=pq`) | 12688 |
 | peak stack, `ch_read` (worst case: KeyUpdate rekey) | 2240 |
 | peak stack, `ch_write` / `ch_close` | 1968 / 1200 |
-| peak stack, `ch_srv_accept` (`ROLE=server`) | 113376 |
-| peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 113536 |
+| peak stack, `ch_srv_accept` (`ROLE=server`) | 115584 |
+| peak stack, `ch_srv_accept` (`ROLE=server SUITE=aesgcm`) | 115744 |
 | peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=raw-mldsa`) | 28912 |
 | peak stack, `ch_connect` (`PROFILE=cnsa2 TRUST=ca-mldsa`) | 31536 |
 | peak stack, `ch_connect` (`TRUST=raw-mldsa`) | 28768 |
@@ -209,7 +209,7 @@ server holds the hybrid ([`docs/decisions.md`](decisions.md) 54) and
 ML-KEM-1024 (179). Its ServerHello is built in the clear in the same
 staging array, and the ML-KEM-1024 one carries a 1,568-byte share, so
 the array holds 1,664 bytes of message behind the record header.
-`ch_srv_accept` peaks at 113,376 bytes in the host object this host
+`ch_srv_accept` peaks at 115,584 bytes in the host object this host
 builds, through the ML-DSA-87 signer, which every host server holds
 beside its ECDSA and RSA identities (180) and which the
 `PROFILE=cnsa2` server also runs. The signer's frame holds A and the
@@ -217,7 +217,7 @@ NTTs of the key for the whole signature, 100,048 bytes (191). The peak
 counts whether or not a deployment sets the `mldsa87` slot. With the ML-DSA-87 CertificateVerify,
 whose own frame stages the 4,627-byte signature, pruned from the call
 graph (`STACK_PRUNE=srv_mldsa_send_certificate_verify`) the deepest chain is
-`rsa_sign64.c`'s RSA-PSS signer, at 20,832 bytes, which holds a modulus
+`rsa_sign64.c`'s RSA-PSS signer, at 23,040 bytes, which holds a modulus
 record for each prime, the signature it checks and a table of sixteen
 powers ([`docs/decisions.md`](decisions.md) 95) and the two blinded
 exponents (187). The deepest frame on that
@@ -226,12 +226,18 @@ chain is `rsa_sign64_wipe.c`'s, which writes zero over the
 of 2a (106) and calls `rsa_mont64_blocks.c`'s square, which multiplies in
 blocks of four words under clang for arm64 (118). With the RSA signer
 pruned too (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the
-encapsulation to the client's key into K-PKE encrypt and Keccak, at
-11,200 bytes. With the encapsulation pruned as well
-(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share`) it is
-the verify of a client's chain under a pinned RSA CA key, at 7,312 bytes
-(257): `x509_client_chain_rsa` checks an RSA-PSS signature on 64-bit
-words. `rsa_sign.c`'s ladder lies under it, which a session without the
+verify of a client's ML-DSA-87 chain, at 18,752 bytes (297):
+`x509_client_chain_mldsa` checks the chain with `mldsa87_verify`. With
+both entries of that verifier pruned
+(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu`)
+it is the encapsulation to the client's key into K-PKE encrypt and
+Keccak, at 13,408 bytes. With the encapsulation pruned as well
+(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share`)
+it is the verify of a client's chain under a pinned RSA CA key, at 9,520
+bytes (257): `x509_client_chain_rsa` checks an RSA-PSS signature on
+64-bit words. Each of these chains holds the 2,592-byte room for a
+client's ML-DSA-87 key in `handshake_state.client_leaf`, on the frame of
+`srv_handshake` (297). `rsa_sign.c`'s ladder lies under it, which a session without the
 multiply bit runs and whose blinded exponent takes two arrays of 99 words
 (186). The ECDSA signer on the wide P-256 field lies under both: after each
 wide operation, `p256_wide_wipe_below` writes zero over the stack below

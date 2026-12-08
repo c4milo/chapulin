@@ -1,0 +1,14 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_mldsa_host_test
+reason: A host server holds the CertificateVerify of an ML-DSA-87 leaf to the
+  ECDSA scheme, so it refuses the client's mldsa87 signature and takes a
+  scheme the key cannot sign (docs/decisions.md 297).
+  test_signature_schemes objects.
+
+--- old
+    if (algorithm == X509_CLIENT_MLDSA87) {
+        return SIGALG_MLDSA87;
+--- new
+    if (algorithm == X509_CLIENT_MLDSA87) {
+        return SIGALG_ECDSA_P256_SHA256;

@@ -34,14 +34,12 @@
 // terminating NUL, which is the separator byte section 4.5.2 puts after it.
 static const char srv_mldsa_context[] = "TLS 1.3, server CertificateVerify";
 
-#ifdef CH_PROFILE_CNSA2
-// The context string of a client's CertificateVerify, which a server of
-// the profile checks (docs/decisions.md 257). The two strings have one
-// length, so one content buffer holds either.
+// The context string of a client's CertificateVerify, which a server
+// checks under a client's ML-DSA-87 key (docs/decisions.md 257 and 297).
+// The two strings have one length, so one content buffer holds either.
 static const char client_mldsa_context[] = "TLS 1.3, client CertificateVerify";
 _Static_assert(sizeof client_mldsa_context == sizeof srv_mldsa_context,
                "the two context strings have one length");
-#endif
 
 // The longest signed content, over a SHA-384 transcript hash: 146 bytes.
 // A SHA-256 suite's content is 130 bytes.
@@ -201,8 +199,6 @@ int srv_mldsa_check(const ch_cfg *cfg) {
     return CH_OK;
 }
 
-#ifdef CH_PROFILE_CNSA2
-
 int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN],
                             const uint8_t *transcript_hash, size_t hash_len, const uint8_t *sig,
                             size_t sig_len) {
@@ -216,6 +212,8 @@ int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN]
     ct_wipe(content, sizeof content);
     return verified;
 }
+
+#ifdef CH_PROFILE_CNSA2
 
 // The profile's definitions of srv_auth.h's calls, over its one slot.
 

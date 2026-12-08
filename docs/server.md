@@ -1526,9 +1526,9 @@ frame holds a copy of 2a (`docs/decisions.md` 106), and `rsa_mont64_blocks_squar
 blocks of four words that clang for arm64 runs (118). Under Apple clang 21 at -O2 on arm64 they are
 1,152, 4,368, 3,408, 912 and 896, so 10,736, at the bound of RSA-3072, and 1,408, 5,776, 4,496,
 1,168 and 1,152, so 14,000, at the bound of RSA-4096. That chain is the deepest of a host server
-object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 20,832 bytes
-through it with the ML-DSA-87 CertificateVerify pruned, and at 113,376 bytes through the ML-DSA-87
-signer, where the encapsulation's chain takes 11,200 (`docs/performance.md`, "What the larger builds
+object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 23,040 bytes
+through it with the ML-DSA-87 CertificateVerify pruned, and at 115,584 bytes through the ML-DSA-87
+signer, where the encapsulation's chain takes 13,408 (`docs/performance.md`, "What the larger builds
 pay for").
 
 Two of those three peaks are above `STACK_BUDGET`, which is 2,560 bytes for a
@@ -2258,8 +2258,10 @@ A server that asks names how it trusts a client, by one of two arms:
 
 - **The device arm**, in every server object: the key of the clients' CA, pins
   of client keys, or both. The check reads no clock and no name, as the device
-  modes do. So it takes a certificate that has expired. A `PROFILE=cnsa2`
-  server holds this arm under ML-DSA-87 alone
+  modes do. So it takes a certificate that has expired. A host server takes
+  ML-DSA-87 beside the other two algorithms
+  ([ML-DSA-87 in a host server](#ml-dsa-87-in-a-host-server)). A
+  `PROFILE=cnsa2` server holds this arm under ML-DSA-87 alone
   ([The device arm under PROFILE=cnsa2](#the-device-arm-under-profilecnsa2)).
 - **The host arm**, in a `TRUST=webpki` object alone: anchors, which `webpki.c`
   verifies the client's chain against at the session's instant.
@@ -2323,22 +2325,24 @@ longest message that the key admits: two entries at the algorithm's cap.
 | --- | --- | --- |
 | ECDSA P-256 | 1,576 bytes | 1,554 bytes |
 | RSA-PSS | 3,112 bytes | 3,090 bytes |
+| ML-DSA-87, in a host server | 15,656 bytes | 15,634 bytes |
 
 Pins set no such bound, because no rule of a pin bounds the certificate. A
 client whose Certificate message does not fit `cfg.buf` fails the handshake.
 
 Every init call also returns `CH_EINVAL` for these:
 
-- A CA key whose algorithm is neither value, or whose length is not its
+- A CA key whose algorithm is none of the values, or whose length is not its
   algorithm's: 64 bytes, or 256 to 384 bytes, a multiple of 8, with an odd
-  last byte.
+  last byte, or in a host server 2,592 bytes.
 - A key length or an algorithm beside no key.
 - Pins with a count of 0, or a count with no pins.
 
 The server's CertificateRequest has an empty context and one extension,
 `signature_algorithms`. Beside pins it lists `ecdsa_secp256r1_sha256` and then
-`rsa_pss_rsae_sha256`, because a pin names a key of either algorithm. Beside a
-CA key alone it lists the scheme of the key's algorithm alone.
+`rsa_pss_rsae_sha256`, because a pin names a key of either algorithm. A host
+server lists `mldsa87` before them. Beside a CA key alone it lists the scheme
+of the key's algorithm alone.
 
 The server then checks two messages of the client.
 
@@ -2359,7 +2363,7 @@ A refusal ends the handshake with one of these results:
 | An entry with extensions | `CH_EPROTO` | `unsupported_extension` |
 | A list that frames no entry, or a leaf that does not read as far as its key | `CH_EPROTO` | `bad_certificate` |
 | Under pins alone, a leaf whose key no pin names | `CH_EAUTH` | `bad_certificate` |
-| A pinned key that is neither P-256 nor RSA of 2,048 to 3,072 bits | `CH_EPROTO` | `unsupported_certificate` |
+| A pinned key that is neither P-256 nor RSA of 2,048 to 3,072 bits, nor in a host server ML-DSA-87 | `CH_EPROTO` | `unsupported_certificate` |
 | Under a CA key, a chain that the key did not sign | `CH_EAUTH` | `unknown_ca` |
 | Under a CA key, a leaf whose one purpose is not id-kp-clientAuth, a chain of the other algorithm, or three entries | `CH_EPROTO` | `unsupported_certificate` |
 | Under a CA key, an entry longer than the algorithm's cap | `CH_EPROTO` | `bad_certificate` |
@@ -2372,6 +2376,37 @@ A refusal ends the handshake with one of these results:
 In a `TRUST=webpki` object `cfg.peer_chain` takes the client's certificates on
 this arm too: the leaf alone under a pin, and the chain under the CA key. The
 arm reads no clock, so a server on it needs none.
+
+#### ML-DSA-87 in a host server
+
+A host server object signs ML-DSA-87 (entry 180). So its device arm takes a
+client's ML-DSA-87 key too (`docs/decisions.md` entry 297). A device server
+object does not.
+
+```c
+cfg.srv.client_ca_key = clients_ca_key;             // 2,592 bytes, an ML-DSA-87 key
+cfg.srv.client_ca_key_len = sizeof clients_ca_key;
+cfg.srv.client_ca_algorithm = CH_CLIENT_CA_MLDSA87; // a host server alone
+```
+
+- **The key of the clients' CA.** The chain keeps the profile of
+  `TRUST=ca-mldsa` ([ca.md](ca.md)), and the leaf's extendedKeyUsage is
+  id-kp-clientAuth alone. An entry holds at most `CH_X509_DEFAULT_MAX_MLDSA`,
+  7,808 bytes.
+- **Pins of client keys.** A pin stays the SHA-256 of the
+  SubjectPublicKeyInfo, as for the other two algorithms. So one list of pins
+  names clients of the three algorithms. The pin of an ML-DSA-87 leaf whose
+  key is not 2,592 bytes gets `unsupported_certificate`.
+
+Beside an ML-DSA-87 CA key alone, the CertificateRequest lists `mldsa87` alone.
+The server verifies an ML-DSA-87 CertificateVerify through
+`srv_mldsa_verify_client`, over RFC 9846 §4.5.2's whole content with the
+client's context string and an empty ML-DSA context. `ch_client_auth_info`
+holds the key's `spki_sha256`, as for the other two algorithms.
+
+The handshake state holds the leaf's key, so it grows by 2,208 bytes in a host
+server object. A blocking handshake keeps that state on its frame, and the
+Makefile gives `srv_handshake.c` a stack ceiling of 4,608 bytes there.
 
 #### The device arm under PROFILE=cnsa2
 
@@ -3449,7 +3484,7 @@ none of it, because the signer's frames do not fit a device's stack.
 - **Keys.** `ch_mldsa_key_from_pem` writes the slot's keys, and
   `ch_srv_check` signs and verifies once at boot with each set slot.
 - **Memory.** The signer sets `ch_srv_accept`'s peak whether or not the
-  slot is set: 113,376 bytes in the arm64 host object, against 12,752
+  slot is set: 115,584 bytes in the arm64 host object, against 12,752
   before the slot, measured by `bench/sram.sh`
   ([performance.md](performance.md)). Since decision 191 the signer's
   frame holds A and the NTTs of the key, 100,048 bytes, so a thread that

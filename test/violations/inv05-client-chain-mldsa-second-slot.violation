@@ -8,7 +8,9 @@ reason: x509_verify_client_leaf fills the second pin slot of the ML-DSA-87
   that the slot is empty.
 
 --- old
+    CH_ASSERT(algorithm == X509_CLIENT_MLDSA87);
     return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
 --- new
+    CH_ASSERT(algorithm == X509_CLIENT_MLDSA87);
     return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, ca_key, ca_key_len, out,
                                    alert);

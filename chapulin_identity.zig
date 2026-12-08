@@ -18,6 +18,9 @@ const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchor
 // A PROFILE=cnsa2 server names the key of its clients' CA and each pin as a whole ML-DSA-87 key,
 // and names no algorithm (srv_cfg.h, the ruling of 2026-12-06).
 const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
+// A host server outside the profile takes an ML-DSA-87 CA key beside the two others
+// (srv_cfg_types.h, docs/decisions.md 297).
+const has_client_ca_mldsa87 = has_client_auth and @hasDecl(c, "CH_CLIENT_CA_MLDSA87");
 const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
 const has_rsa_identity = has_classic_server or has_client_rsa;
 const RsaKey = chapulin.RsaKey;
@@ -70,6 +73,13 @@ pub const ClientAuth = if (has_client_auth) enum(u8) {
 /// outside PROFILE=cnsa2, client_ca_algorithm (srv_cfg.h).
 pub const ClientCaKey = if (has_client_mldsa) union(enum) {
     /// The CA's ML-DSA-87 public key, the one algorithm of PROFILE=cnsa2.
+    mldsa87: *const [2592]u8,
+} else if (has_client_ca_mldsa87) union(enum) {
+    /// The CA's P-256 point X||Y: CH_CLIENT_CA_ECDSA_P256.
+    ecdsa_p256: *const [64]u8,
+    /// The CA's RSA modulus, big-endian, 256 to 384 bytes: CH_CLIENT_CA_RSA_PSS.
+    rsa_pss: []const u8,
+    /// The CA's ML-DSA-87 public key, in a host server: CH_CLIENT_CA_MLDSA87.
     mldsa87: *const [2592]u8,
 } else if (has_client_auth) union(enum) {
     /// The CA's P-256 point X||Y: CH_CLIENT_CA_ECDSA_P256.

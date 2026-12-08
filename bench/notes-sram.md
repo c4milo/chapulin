@@ -193,3 +193,26 @@ its field, point and scalar modules, and drops `rsa_sign.c` too. So
 bench/device-ram.sh now compiles the build's own list from the Makefile
 with `-DCH_PIN_ECDSA`, and writes its total, 52,266 bytes. The old
 model gave 45,407 bytes for this tree.
+
+## A client's ML-DSA-87 key in a host server
+
+A host server takes a client's ML-DSA-87 chain or pinned key since
+decision 297. So `handshake_state.client_leaf` holds a 2,592-byte key
+in every host server object, where it held 384 bytes before. A run on
+41ff50f1 with that change moved four host rows of
+bench/results-sram.csv by 2,208 bytes each:
+
+- `ch_srv_accept`, 113,376 to 115,584 bytes, and under `SUITE=aesgcm`
+  113,536 to 115,744.
+- With the ML-DSA-87 CertificateVerify pruned, 20,832 to 23,040 bytes,
+  through `rsa_sign64.c`'s signer.
+
+With the RSA signer pruned too, the deepest chain is now the verify of
+a client's ML-DSA-87 chain, at 18,752 bytes. Before the change it was
+the encapsulation, at 11,200 bytes. So bench/sram.sh prunes
+`mldsa87_verify` and `mldsa87_verify_cpu` next. That row runs through the
+encapsulation, at 13,408 bytes, and the row after it prunes
+`srv_kex_share` too and runs through the verify of a client's RSA chain,
+at 9,520 bytes. The row that pruned `srv_kex_share` without the
+verifier, 7,312 bytes, is gone. The device rows did not move: a device
+object signs no ML-DSA-87 and takes no ML-DSA-87 client key.

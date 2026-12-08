@@ -282,14 +282,22 @@ echo "-- ROLE=server without srv_mldsa_send_certificate_verify; peak = the RSA-P
 stack_report server_without_srv_mldsa_send_certificate_verify "STACK_MAKE=ROLE=server TRUST=none" \
     STACK_PRUNE=srv_mldsa_send_certificate_verify
 head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify.stack"
-echo "-- the same without rsa_sign64_pss; peak = the ML-KEM encapsulation --"
+echo "-- the same without rsa_sign64_pss; peak = the verify of a client's ML-DSA-87 chain --"
 stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss "STACK_MAKE=ROLE=server TRUST=none" \
     STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss
 head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss.stack"
+# A host server verifies a client's ML-DSA-87 chain and CertificateVerify
+# (docs/decisions.md 297): the two entries of the verifier.
+echo "-- the same without mldsa87_verify and mldsa87_verify_cpu; peak = the ML-KEM encapsulation --"
+stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify \
+    "STACK_MAKE=ROLE=server TRUST=none" \
+    STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu
+head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify.stack"
 echo "-- the same without srv_kex_share; peak = the verify of a client's RSA chain --"
-stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share \
-    "STACK_MAKE=ROLE=server TRUST=none" STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share
-head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share.stack"
+stack_report server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify_srv_kex_share \
+    "STACK_MAKE=ROLE=server TRUST=none" \
+    STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share
+head -1 "$TMP/server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify_srv_kex_share.stack"
 echo "-- ROLE=server device object; no 64-bit signer and no wide P-256 field --"
 stack_report server_device "STACK_MAKE=ROLE=server TRUST=none HOST_TARGET="
 head -1 "$TMP/server_device.stack"
@@ -430,8 +438,11 @@ TMPOUT="$TMP/results-sram.csv"
         "$(peak server_without_srv_mldsa_send_certificate_verify ch_srv_accept)"
     row stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss \
         "$(peak server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss ch_srv_accept)"
-    row stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share \
-        "$(peak server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share ch_srv_accept)"
+    row stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify \
+        "$(peak server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify ch_srv_accept)"
+    row stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify_srv_kex_share \
+        "$(peak server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify_srv_kex_share \
+            ch_srv_accept)"
     row stack_accept_server_device "$(peak server_device ch_srv_accept)"
     row stack_accept_server_device_without_srv_kex_share \
         "$(peak server_device_without_srv_kex_share ch_srv_accept)"

@@ -94,6 +94,20 @@ request: `-` for none, else 32-byte hex pins joined by commas. -/
 def pinsArg? (s : String) : Option (List ByteArray) :=
   if s == "-" then some [] else (s.splitOn ",").mapM hexToBytes?
 
+/-- The name of a client's key algorithm in an `x509client_` reply. -/
+def clientAlgName : Spec.X509.Alg → String
+  | .p256 => "p256"
+  | .rsa => "rsa"
+  | .mldsa => "mldsa"
+
+/-- An `x509client_verify` or `x509client_verify_host` reply. A refused
+list is an answer of the verdict, so its reply is no ERR. -/
+def verdictReply : Spec.X509Client.Verdict → String
+  | .pin index alg key digest => s!"pin {index} {clientAlgName alg} {emit key} {emit digest}"
+  | .caKey alg key entries digest =>
+    s!"ca {clientAlgName alg} {emit key} {entries} {emit digest}"
+  | .refused refusal => s!"refused {refusal.name}"
+
 /-- A `webpki_sign` reply: the signer's SPKI and the signature, or `FAIL`. -/
 def webpkiSigned : Option (ByteArray × ByteArray) → String
   | some (spki, sig) => s!"{emit spki} {emit sig}"
@@ -187,6 +201,7 @@ def selftestAll (_ : Unit) : String :=
     ("x509ca", Spec.X509Ca.selftest),
     ("x509_client", Spec.X509Client.selftest),
     ("x509_client_mldsa", Spec.X509Client.selftestMldsa),
+    ("x509_client_host", Spec.X509Client.selftestHost),
     ("webpki_time", Spec.WebpkiTime.selftest),
     ("webpki_name", Spec.WebpkiName.selftest),
     ("webpki_spki", Spec.WebpkiSpki.selftest),
@@ -1381,12 +1396,23 @@ def dispatch : List String → Option String
       let k ← hexArg? caKey
       some (some (a, k))
     let l ← hexArg? list
-    let algName := fun (alg : Spec.X509.Alg) => if alg == .p256 then "p256" else "rsa"
-    return match Spec.X509Client.verify ⟨pinList, ca⟩ l with
-      | .pin index alg key digest => s!"pin {index} {algName alg} {emit key} {emit digest}"
-      | .caKey alg key entries digest =>
-        s!"ca {algName alg} {emit key} {entries} {emit digest}"
-      | .refused refusal => s!"refused {refusal.name}"
+    return verdictReply (Spec.X509Client.verify ⟨pinList, ca⟩ l)
+  -- The same two for a host server, which reads an ML-DSA-87 key of a
+  -- pinned leaf after the two others and takes an ML-DSA-87 CA key, with
+  -- the device's pins and replies (docs/decisions.md 297).
+  | ["x509client_key_host", spki] => do
+    let b ← hexArg? spki
+    return match Spec.X509Client.readKeyHost b with
+      | some (alg, key) => s!"ok {clientAlgName alg} {emit key}"
+      | none => "ERR x509client_key_host reject"
+  | ["x509client_verify_host", pins, caAlg, caKey, list] => do
+    let pinList ← pinsArg? pins
+    let ca ← if caAlg == "-" then some none else do
+      let a ← Spec.X509.algOf? caAlg
+      let k ← hexArg? caKey
+      some (some (a, k))
+    let l ← hexArg? list
+    return verdictReply (Spec.X509Client.verifyHost ⟨pinList, ca⟩ l)
   -- The same three for a server of PROFILE=cnsa2, whose pins are whole
   -- ML-DSA-87 keys and whose CA key is an ML-DSA-87 key, "-" for none.
   | ["x509client_key_mldsa", spki] => do

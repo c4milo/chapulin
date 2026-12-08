@@ -1,0 +1,17 @@
+invariant: INV-5
+file: src/x509_client.c
+catches: diff_srv_client_mldsa_host
+reason: A host server's key reader does not read an ML-DSA-87 key, so a
+  pin of a client's ML-DSA-87 leaf never passes and the server refuses the
+  leaf as unsupported_certificate (docs/decisions.md 297).
+  Spec.X509Client's verifyHost reads that key after the other two, and
+  bin/diff_srv_client_mldsa_host's pinned rows find the two verdicts apart.
+
+--- old
+#ifdef X509_CLIENT_MLDSA
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_MLDSA87;
+--- new
+#if defined(X509_CLIENT_MLDSA) && !defined(X509_CLIENT_ALGORITHMS)
+    rb_init(&r, spki, spki_len);
+    *algorithm = X509_CLIENT_MLDSA87;

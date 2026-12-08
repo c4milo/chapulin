@@ -123,7 +123,8 @@ static void refused(const script *s, uint8_t mode, int want_rc, uint8_t want_ale
 
 // The CertificateRequest of each shape of the arm, byte for byte: an
 // empty context and signature_algorithms over the scheme of the CA key's
-// algorithm, or over both schemes where the server holds a pin. This
+// algorithm, or over each scheme of the object where the server holds a
+// pin, with mldsa87 first in a host object (docs/decisions.md 297). This
 // tree's client parser takes each one.
 static void check_request(const script *s, const uint8_t *want, size_t want_len, int line) {
     uint8_t offered = 0;
@@ -142,8 +143,13 @@ static void test_request_bytes(void) {
                                          0x0d, 0x00, 0x04, 0x00, 0x02, 0x04, 0x03};
     static const uint8_t rsa_alone[] = {0x0d, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x08, 0x00,
                                         0x0d, 0x00, 0x04, 0x00, 0x02, 0x08, 0x04};
+#ifdef CH_SIGN_MLDSA
+    static const uint8_t both[] = {0x0d, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x0c, 0x00, 0x0d, 0x00,
+                                   0x08, 0x00, 0x06, 0x09, 0x06, 0x04, 0x03, 0x08, 0x04};
+#else
     static const uint8_t both[] = {0x0d, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x0a, 0x00, 0x0d,
                                    0x00, 0x06, 0x00, 0x04, 0x04, 0x03, 0x08, 0x04};
+#endif
     script s = under_ca_key(CH_CLIENT_CA_ECDSA_P256);
     check_request(&s, p256_alone, sizeof p256_alone, __LINE__);
     s = under_ca_key(CH_CLIENT_CA_RSA_PSS);

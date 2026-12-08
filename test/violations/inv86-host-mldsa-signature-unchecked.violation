@@ -1,0 +1,12 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_mldsa_host_test
+reason: A host server takes an ML-DSA-87 CertificateVerify whose signature it
+  did not verify, so a client that holds the certificate and not its key
+  authenticates (docs/decisions.md 297). The signature checks object.
+
+--- old
+        return leaf->key_len == MLDSA87_PK_LEN &&
+               srv_mldsa_verify_client(cfg, leaf->key, transcript_hash, hash_len, sig, sig_len);
+--- new
+        return leaf->key_len == MLDSA87_PK_LEN && sig_len > 0;

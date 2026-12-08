@@ -3924,8 +3924,11 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 
 #### srv_client_auth_device
 
-- **Harness:** `srv_client_auth_device` (fast)
-- **Build:** a server role outside `PROFILE=cnsa2`.
+- **Harnesses:** `srv_client_auth_device` (fast), `srv_client_auth_device_host` (fast)
+- **Build:** a server role outside `PROFILE=cnsa2`. The second harness
+  compiles the same file under a host server's defines, where the arm
+  takes a client's ML-DSA-87 key beside the other two algorithms
+  (docs/decisions.md 297).
 - **Proves:** the device arm of a server that asks its client for a
   certificate (`srv_client_auth_device.c`, docs/decisions.md 257,
   INV-86) is memory safe and free of UB over any configuration, any
@@ -3934,13 +3937,15 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     with no CA key, no key length, no algorithm, no pin and no pin
     count;
   - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
-    or both. A CA key is 64 B under ECDSA P-256, or 256 to 384 B in
-    whole words of 8 B with an odd last byte under RSA-PSS, beside a
-    buffer that holds two entries at the algorithm's cap. Pins have a
-    count of 1 or more. The rule reads the key's last byte only for a
-    length it admits;
-  - `srv_client_device_schemes` writes both schemes where the server
-    holds a pin, and the scheme of the CA key's algorithm otherwise;
+    or both. A CA key is 64 B under ECDSA P-256, 256 to 384 B in whole
+    words of 8 B with an odd last byte under RSA-PSS, or in a host server
+    2,592 B under ML-DSA-87, beside a buffer that holds two entries at
+    the algorithm's cap. Pins have a count of 1 or more. The rule reads
+    the key's last byte only for a length it admits;
+  - `srv_client_device_schemes` writes the scheme of each algorithm
+    where the server holds a pin, mldsa87 first in a host server, then
+    ECDSA P-256 and RSA-PSS. Otherwise it writes the scheme of the CA
+    key's algorithm alone;
   - `srv_client_device_verify_chain` answers `CH_OK` two ways and no
     other. A pin holds the hash that `x509_client_read_leaf` gave and
     `x509_client_read_key` took the leaf's key: the session then
@@ -3953,15 +3958,18 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   - `srv_client_device_verify_signature` answers `CH_OK` only for a
     body that is one scheme and a signature that fills the rest, whose
     scheme the request listed and the leaf's key produces, and whose
-    signature the verifier of the leaf's algorithm took over the digest
-    of the signed content. It calls that verifier once and the other
-    never, and it writes `*scheme` on `CH_OK` alone.
+    signature the verifier of the leaf's algorithm took. ECDSA P-256 and
+    RSA-PSS take the digest of the signed content. ML-DSA-87 takes the
+    session's transcript hash, and no digest precedes it. It calls that
+    verifier once and the others never, and it writes `*scheme` on
+    `CH_OK` alone.
 - **Bound:** 3 pins, a list ≤ 16 B, a body ≤ 12 B. `buf.c` and `ct.c`
   are real, so the compare of a pin is the code's own.
 - **Not proved:** that a chain or a signature is valid.
   `x509_client_read_leaf`, `x509_client_read_key`,
-  `x509_verify_client_leaf`, `p256_ecdsa_verify`, `rsa_pss_verify` and
-  `srv_hash_client_signed_content` are contract stubs.
+  `x509_verify_client_leaf`, `p256_ecdsa_verify`, `rsa_pss_verify`,
+  `srv_mldsa_verify_client` and `srv_hash_client_signed_content` are
+  contract stubs.
   [x509_client_read](#x509_client_read) and [x509_client](#x509_client)
   prove what the first three state. `bin/srv_client_device_test` runs
   whole handshakes under a CA key of each algorithm, under pins and
@@ -3972,7 +3980,13 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `verify_pin` and `verify_caKey` state the two ways to pass: the pin is
   the SHA-256 of the SubjectPublicKeyInfo the leaf carries, or
   `Spec.X509.parse` accepts the list under the CA key with the client's
-  purpose and no pin names the leaf.
+  purpose and no pin names the leaf. In a host server,
+  `bin/srv_client_mldsa_host_test` holds each rule of the ML-DSA-87 key
+  at its boundary, on certificates and signatures that the test-only
+  signer makes. `bin/diff_srv_client_mldsa_host` holds
+  `srv_client_device_verify_chain` to `verifyHost`, which reads an
+  ML-DSA-87 key after the other two. Its theorems `verifyHost_pin` and
+  `verifyHost_caKey` state the same two ways to pass.
 
 #### srv_client_auth_mldsa
 
@@ -5043,9 +5057,10 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### x509_client
 
-- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow), `x509_client_mldsa` (fast), `x509_client_parse_mldsa` (slow)
-- **Build:** a server role. The last two harnesses build under
-  `PROFILE=cnsa2`, and the first three outside it.
+- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow), `x509_client_mldsa` (fast), `x509_client_parse_mldsa` (slow), `x509_client_host` (fast)
+- **Build:** a server role. `x509_client_mldsa` and
+  `x509_client_parse_mldsa` build under `PROFILE=cnsa2`, the first three
+  outside it, and `x509_client_host` under a host server's defines.
 - **Proves:** the verifier of the chain a client sends to a server that
   trusts its clients through one CA key (`x509_client.c`,
   `x509_client_ecdsa.c`, `x509_client_rsa.c`, `x509_client_mldsa.c`,
@@ -5073,6 +5088,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     copy writes a key of 2,592 B, which fits `x509_client_leaf_info`.
     `x509_client_mldsa` proves the call in that object over a stub of the
     one copy, with the same five claims as `x509_client`.
+  - `x509_client_host` proves the call in a host server, which holds the
+    three copies (docs/decisions.md 297), over a stub of each, with the
+    same five claims.
 - **Bound:** the P-256 copy: ≤ 256 B, two entries. The RSA copy: ≤ 840 B,
   one entry. The ML-DSA-87 copy: ≤ 256 B, two entries, with the key in an
   object of its own, as in `x509parse_mldsa`. These are
@@ -5092,10 +5110,12 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### x509_client_read
 
-- **Harnesses:** `x509_client_read_leaf` (fast), `x509_client_read_key` (fast), `x509_client_read_leaf_mldsa` (fast), `x509_client_read_key_mldsa` (fast)
-- **Build:** a server role. The two harnesses without `_mldsa` prove the
-  readers outside `PROFILE=cnsa2`, and the two with it under that
-  profile's server.
+- **Harnesses:** `x509_client_read_leaf` (fast), `x509_client_read_key` (fast), `x509_client_read_leaf_mldsa` (fast), `x509_client_read_key_mldsa` (fast), `x509_client_read_key_host` (fast)
+- **Build:** a server role. The two harnesses without a suffix prove the
+  readers outside `PROFILE=cnsa2`, and the two with `_mldsa` under that
+  profile's server. `x509_client_read_key_host` proves the key reader
+  under a host server's defines. The leaf reader compiles there as it
+  does outside the profile.
 - **Proves:** the two readers of a leaf whose key a pin may name
   (`x509_client.c`, docs/decisions.md 257, INV-5) are memory safe and
   free of UB, and keep `x509_client.h`'s contracts.
@@ -5114,12 +5134,16 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   - `x509_client_read_key` answers 1 exactly when one of
     `x509_der.h`'s key readers took the whole input. Outside the profile
     it calls the P-256 reader first, and the RSA reader only when the
-    P-256 one did not take the input. Under the profile it calls the
-    ML-DSA-87 reader alone, once. The key, its length and its algorithm
+    P-256 one did not take the input. In a host server it calls the
+    ML-DSA-87 reader after them, only when neither took the input
+    (docs/decisions.md 297). Under the profile it calls the ML-DSA-87
+    reader alone, once. The key, its length and its algorithm
     are that reader's, and every other byte of the leaf is 0.
 - **Bound:** a list ≤ 20 B, which holds three entries. Outside the
   profile a SubjectPublicKeyInfo ≤ 448 B and a key of 64 B or of 256 to
   384 B. Under it a SubjectPublicKeyInfo ≤ 2,624 B and a key of 2,592 B.
+  In a host server a SubjectPublicKeyInfo ≤ 2,624 B and a key of each of
+  the three lengths.
 - **Not proved:** that a leaf's key is the key of its certificate's
   subject: the readers verify nothing. `x509_pem_read_subject_key`,
   `sha256_of`, `x509_read_spki_ecdsa`, `x509_read_spki_rsa` and
@@ -10508,6 +10532,26 @@ comparisons between the C and the spec over a pipe, from a fixed seed:
     which of the two matched, the pin's index or the count of entries,
     and the key. A refused row holds the C's code and alert to the
     refusal's name. `inv86-mldsa-ca-key-asked-before-pins` fails it.
+12. The rows of the device arm in a host server under a client's
+    ML-DSA-87 key, 421 comparisons from the fixed seed (decision 297).
+    `bin/diff_srv_client_mldsa_host` holds
+    `srv_client_device_verify_chain`, over the real readers and the real
+    verifiers of a host server object, to `Spec/X509Client.lean`'s
+    `verifyHost` through the oracle's `x509client_verify_host`. A pin
+    passes 187 rows, the CA key 41, and 192 are refused. The rows draw
+    the eight shapes of item 11 from `test/diff_srv_client_mldsa_shapes.h`.
+    A pin here is the SHA-256 of a SubjectPublicKeyInfo. A row draws up
+    to three pins and the root, the intermediate, a stranger, 64 random
+    bytes as a P-256 key, or no CA key. One row in eight cuts the list.
+    A second set of rows names the root's key alone over the shapes of a
+    chain, and a third changes one bit of the leaf's
+    SubjectPublicKeyInfo and pins the result. An accepted row compares
+    which of the two matched, the pin's index or the count of entries,
+    the key, its algorithm and the hash the session reports. A refused
+    row holds the C's code and alert to the refusal's name. The run fails
+    when a verdict or a refusal of the spec's has no row, except
+    unsupported_extension. `inv05-client-key-mldsa-unread-in-host` fails
+    it.
 
 `make diff-ecdsa`, `make diff-pq` and `make diff-webpki` rebuild the
 same driver under `TRUST=raw-ecdsa`, `KEX=pq` and `TRUST=webpki`, whose

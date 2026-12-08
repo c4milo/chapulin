@@ -13,7 +13,11 @@
 // x509_client_parse_rsa prove the copies themselves. x509_client_mldsa
 // compiles this file under PROFILE=cnsa2, whose server holds the
 // ML-DSA-87 copy alone, which x509_client_parse_mldsa proves.
+// x509_client_host compiles it for a host server, which holds the three
+// copies (docs/decisions.md 297).
 #include "harness.h"
+
+#include <string.h>
 
 #include "handshake_message.h"
 #include "result.h"
@@ -52,10 +56,10 @@ static int copy_stub(const uint8_t *list, size_t list_len, const uint8_t *ca_key
     copy_result = pick % 3 == 0 ? CH_OK : pick % 3 == 1 ? CH_EPROTO : CH_EAUTH;
     *alert = nondet_u8();
     copy_alert = *alert;
-    fill_nondet(out->key, sizeof out->key);
-    for (size_t i = 0; i < sizeof copy_key; i++) {
-        copy_key[i] = out->key[i];
-    }
+    // The whole room, as one unknown slice: a loop of a byte at a time
+    // over 2,592 bytes made the host formula peak at 2.5 GB.
+    __CPROVER_havoc_slice(out->key, sizeof out->key);
+    memcpy(copy_key, out->key, sizeof copy_key);
     out->key_len = key_len;
     copy_key_len = key_len;
     // A value that names no algorithm, so the picker's own store shows.
@@ -70,7 +74,8 @@ int x509_client_chain_mldsa(const uint8_t *list, size_t list_len, const uint8_t 
     mldsa_calls++;
     return copy_stub(list, list_len, ca_key_a, ca_a_len, ca_key_b, ca_b_len, out, alert, 2592);
 }
-#else
+#endif
+#ifdef X509_CLIENT_ALGORITHMS
 int x509_client_chain_ecdsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
                             size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
                             x509_client_leaf_info *out, uint8_t *alert) {
@@ -90,6 +95,18 @@ int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *c
 
 #include "x509_client.c"
 
+// An algorithm of a copy that the object holds.
+static int copy_held(uint8_t algorithm) {
+    int held = 0;
+#ifdef X509_CLIENT_ALGORITHMS
+    held |= algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS;
+#endif
+#ifdef X509_CLIENT_MLDSA
+    held |= algorithm == X509_CLIENT_MLDSA87;
+#endif
+    return held;
+}
+
 int main(void) {
     // The picker reads no byte of the list or of the key, so one byte of
     // each stands for any length.
@@ -98,11 +115,7 @@ int main(void) {
     x509_client_leaf_info out;
     uint8_t alert = ALERT_BAD_CERTIFICATE; // the caller's documented seed
     uint8_t algorithm = nondet_u8();
-#ifdef X509_CLIENT_MLDSA
-    __CPROVER_assume(algorithm == X509_CLIENT_MLDSA87);
-#else
-    __CPROVER_assume(algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS);
-#endif
+    __CPROVER_assume(copy_held(algorithm));
 
     want_list = list;
     want_list_len = nondet_size_t();
@@ -114,26 +127,19 @@ int main(void) {
     int rc = x509_verify_client_leaf(algorithm, ca_key, want_ca_key_len, list, want_list_len, &out,
                                      &alert);
 
-#ifdef X509_CLIENT_MLDSA
-    __CPROVER_assert(mldsa_calls == 1 && ecdsa_calls == 0 && rsa_calls == 0,
-                     "ML-DSA-87: the ML-DSA-87 copy alone, once");
-#else
-    if (algorithm == X509_CLIENT_ECDSA_P256) {
-        __CPROVER_assert(ecdsa_calls == 1 && rsa_calls == 0 && mldsa_calls == 0,
-                         "ECDSA: the P-256 copy alone, once");
-    } else {
-        __CPROVER_assert(ecdsa_calls == 0 && rsa_calls == 1 && mldsa_calls == 0,
-                         "RSA-PSS: the RSA copy alone, once");
-    }
-#endif
+    __CPROVER_assert(ecdsa_calls == (algorithm == X509_CLIENT_ECDSA_P256 ? 1U : 0U) &&
+                         rsa_calls == (algorithm == X509_CLIENT_RSA_PSS ? 1U : 0U) &&
+                         mldsa_calls == (algorithm == X509_CLIENT_MLDSA87 ? 1U : 0U),
+                     "the copy of the algorithm alone, once");
     __CPROVER_assert(rc == copy_result, "the result is the copy's");
     __CPROVER_assert(alert == copy_alert, "the alert is as the copy left it");
     if (rc == CH_OK) {
         __CPROVER_assert(out.algorithm == algorithm, "success: the leaf names the algorithm");
         __CPROVER_assert(out.key_len == copy_key_len, "success: the key length is the copy's");
-        for (size_t i = 0; i < sizeof copy_key; i++) {
-            __CPROVER_assert(out.key[i] == copy_key[i], "success: the key is the copy's");
-        }
+        // One unconstrained index stands for every byte of the leaf's room.
+        size_t i = nondet_size_t();
+        __CPROVER_assume(i < sizeof copy_key);
+        __CPROVER_assert(out.key[i] == copy_key[i], "success: the key is the copy's");
     }
     return 0;
 }

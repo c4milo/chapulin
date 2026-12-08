@@ -5,8 +5,8 @@
 // The verifier is x509.c's text, compiled once more for each algorithm a
 // clients' CA may have: x509_client_ecdsa.c for ECDSA P-256 and
 // x509_client_rsa.c for RSA-PSS outside PROFILE=cnsa2, and
-// x509_client_mldsa.c for ML-DSA-87, the profile's one signature, in a
-// server of the profile. A copy keeps every rule of x509.h but two:
+// x509_client_mldsa.c for ML-DSA-87 in a server that signs ML-DSA-87, a
+// host server or the profile's. A copy keeps every rule of x509.h but two:
 //
 //   - The leaf's extendedKeyUsage holds id-kp-clientAuth and no other
 //     purpose (RFC 5280 §4.2.1.12), where a server's leaf holds
@@ -36,8 +36,8 @@
 #include "public_sizes.h"
 #include "x509.h"
 
-// x509_der.h defines X509_CLIENT_ALGORITHMS for the objects outside the
-// profile, and X509_CLIENT_MLDSA for a server of the profile.
+// x509_der.h defines X509_CLIENT_ALGORITHMS outside the profile, and
+// X509_CLIENT_MLDSA in a server that signs ML-DSA-87. A host server has both.
 #if defined(X509_CLIENT_ALGORITHMS) || defined(X509_CLIENT_MLDSA)
 
 // The algorithm of the clients' CA, which is the algorithm of each
@@ -46,9 +46,9 @@
 #define X509_CLIENT_RSA_PSS 2
 #define X509_CLIENT_MLDSA87 3
 
-// The longest key of a client's leaf. Outside the profile it is an RSA
-// modulus of 3,072 bits, and a P-256 key is 64 bytes, X then Y. Under the
-// profile it is an ML-DSA-87 public key, MLDSA87_PK_LEN bytes (mldsa.h).
+// The longest key of a client's leaf: an ML-DSA-87 public key of
+// MLDSA87_PK_LEN bytes (mldsa.h) in a server that signs ML-DSA-87, or else
+// an RSA modulus of 3,072 bits. A P-256 key is 64 bytes, X then Y.
 #ifdef X509_CLIENT_MLDSA
 #define X509_CLIENT_KEY_MAX 2592
 #else
@@ -69,13 +69,13 @@ typedef struct {
     uint8_t algorithm;
 } x509_client_leaf_info;
 
-// x509.c's x509_verify_leaf, compiled for one algorithm and for a client's
-// leaf. x509_verify_client_leaf is their one caller.
+// x509.c's x509_verify_leaf, for one algorithm and a client's leaf: x509_verify_client_leaf's.
 #ifdef X509_CLIENT_MLDSA
 int x509_client_chain_mldsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
                             size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
                             x509_client_leaf_info *out, uint8_t *alert);
-#else
+#endif
+#ifdef X509_CLIENT_ALGORITHMS
 int x509_client_chain_ecdsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
                             size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
                             x509_client_leaf_info *out, uint8_t *alert);
@@ -87,7 +87,7 @@ int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *c
 // Verifies the CertificateEntry list of a client's Certificate message
 // under ca_key, the key of the clients' CA, and copies the leaf's key into
 // out. algorithm is X509_CLIENT_ECDSA_P256 or X509_CLIENT_RSA_PSS outside
-// the profile, and X509_CLIENT_MLDSA87 in a server of the profile. ca_key
+// the profile, or X509_CLIENT_MLDSA87 in a server that signs ML-DSA-87. ca_key
 // has the form ch_cfg.server_pubkey has under a ca trust mode of that
 // algorithm: the 64 bytes X then Y of a P-256 point, an RSA modulus of 256
 // to 384 bytes, or the 2,592 bytes of an ML-DSA-87 key.
@@ -95,7 +95,7 @@ int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *c
 // The caller seeds *alert, and the call overwrites it as x509_verify_leaf
 // does (x509.h). A leaf whose extendedKeyUsage is not id-kp-clientAuth
 // alone returns CH_EPROTO with ALERT_UNSUPPORTED_CERTIFICATE. So does a
-// chain of the other algorithm whose entries fit the copy's cap, and one
+// chain of another algorithm whose entries fit the copy's cap, and one
 // with a longer entry returns CH_EPROTO with the caller's seed. A chain
 // whose head ca_key did not sign returns CH_EAUTH with ALERT_UNKNOWN_CA.
 //
@@ -139,11 +139,11 @@ int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf
 
 // Reads the key of spki, a whole SubjectPublicKeyInfo TLV, as a key a
 // client signs with, as x509_der.h's readers take one. Outside the profile
-// it is a P-256 point, or an RSA modulus of 256 to X509_CLIENT_KEY_MAX
-// bytes with the exponent 65537. Under the profile it is an ML-DSA-87 key
-// of MLDSA87_PK_LEN bytes. Returns 1 with out->key, out->key_len and
-// out->algorithm written, and the other fields 0. Returns 0 for any other
-// key, and then out holds nothing the caller may read.
+// it is a P-256 point, or an RSA modulus of 256 to 384 bytes with the
+// exponent 65537, or in a host server an ML-DSA-87 key, in that order.
+// Under the profile it is an ML-DSA-87 key. Returns 1 with out->key,
+// out->key_len and out->algorithm written, and the other fields 0. Returns
+// 0 for any other key, and then out holds nothing the caller may read.
 int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out);
 
 #endif // X509_CLIENT_ALGORITHMS || X509_CLIENT_MLDSA

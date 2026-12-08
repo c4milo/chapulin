@@ -2150,6 +2150,17 @@ launch fast full x509_client 386 "" -DCH_ROLE_SERVER
 # fails in each, so each reaches it.
 launch slow:2 full x509_client_parse_mldsa 260 "fill_nondet.0:257" src/buf.c proof/ct_wipe_stub.c
 launch fast full x509_client_mldsa 2594 ""
+# x509_client_host proves the same call in a host server, which holds the
+# three copies (docs/decisions.md 297), over a stub of each. Each stub
+# now leaves the leaf's key room as one unknown slice, and one index
+# stands for each byte of it: a loop of a byte at a time over 2,592
+# bytes made x509_client_host peak at 4.8 GB. Measured on 2026-12-07
+# through proof/prove-one.sh with PROVE_NO_CACHE=1, on an Apple M1 Pro
+# (cbmc 6.11.0, kissat 4.0.4): x509_client 168 properties, 0.4 s, 0.02
+# GB; x509_client_mldsa 150, 3 s, 0.18 GB; x509_client_host 174, 3 s,
+# 0.19 GB. A probe of assert(0) at each algorithm's CH_OK tail and at the
+# refusal fails 3 of 3, 2 of 2 and 4 of 4 times.
+launch fast full x509_client_host 2594 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
 # The two readers of a leaf whose key a pin may name (x509_client.h,
 # docs/decisions.md 257), each over contract stubs of the calls it makes,
 # with buf.c real (INV-5). x509_client_read_leaf: any list of up to 20
@@ -2183,6 +2194,16 @@ launch fast full x509_client_read_key 6 "" -DCH_ROLE_SERVER src/buf.c
 # fails 3 of 3 and 2 of 2.
 launch fast full x509_client_read_leaf_mldsa 6 "fill_nondet.0:33" -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c
 launch fast full x509_client_read_key_mldsa 6 "" -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c
+# The key reader in a host server, which takes an ML-DSA-87 key after the
+# other two (docs/decisions.md 297), from a SubjectPublicKeyInfo of up to
+# 2,624 bytes. The leaf reader compiles there as it does in any server
+# outside the profile, so x509_client_read_leaf proves it. Measured on
+# 2026-12-07 the same way as x509_client_host: x509_client_read_key 668
+# properties, 2 s, 0.12 GB; x509_client_read_key_mldsa 643, 5 s, 0.36 GB;
+# x509_client_read_key_host 681, 23 s, 1.8 GB. A probe of assert(0) where
+# each reader took the input and where none did fails 3 of 3, 2 of 2 and
+# 4 of 4 times.
+launch fast full x509_client_read_key_host 6 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c
 # chacha20_block and a device object's chacha20_xor call their bodies and
 # then wipe CHACHA20_BELOW_LEN bytes, 512, through wipe_frame
 # (docs/decisions.md 229). CBMC reads the volatile pointer as the value it
@@ -2754,6 +2775,17 @@ launch fast full srv_alpn 14 "fill_nondet.0:34,ct_memeq.0:13" src/buf.c src/ct.c
 launch fast full srv_client_auth 49 "" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI src/buf.c
 launch fast full srv_client_auth_no_webpki 49 "" -DCH_ROLE_SERVER src/buf.c
 launch fast full srv_client_auth_device 34 "fill_nondet.0:385,pin_names.0:4,first_pin.1:4" -DCH_ROLE_SERVER src/buf.c src/ct.c proof/ct_wipe_stub.c
+# srv_client_auth_device_host proves the same file under a host server's
+# defines, where the arm takes ML-DSA-87 beside the other two algorithms
+# (docs/decisions.md 297): a CA key of 2,592 bytes, mldsa87 first beside
+# pins, and a verifier that takes the signed content whole. fill_nondet
+# writes the leaf's 2,592-byte key room. Measured on 2026-12-07 through
+# proof/prove-one.sh with PROVE_NO_CACHE=1, on an Apple M1 Pro (cbmc
+# 6.11.0, kissat 4.0.4): srv_client_auth_device 1336 properties, 6 s, 178
+# MB; srv_client_auth_device_host 1407 properties, 19 s, 3.4 GB, which
+# is its weight. A probe of assert(0) on each of the five ML-DSA-87 paths
+# of the host harness fails 5 of 5 times.
+launch fast:4 full srv_client_auth_device_host 34 "fill_nondet.0:2593,pin_names.0:4,first_pin.1:4" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA src/buf.c src/ct.c proof/ct_wipe_stub.c
 # srv_client_auth_mldsa proves the profile's own file of that arm,
 # srv_client_auth_mldsa.c, under the defines of the PROFILE=cnsa2 server:
 # the same rules over a CA key and pins that are whole ML-DSA-87 keys of

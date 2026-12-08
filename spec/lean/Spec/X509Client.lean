@@ -26,6 +26,12 @@ functions:
   Otherwise the chain passes under the CA key by `Spec.X509.parse` with
   the client's purpose, or the client is refused.
 
+`verify` is `verifyWith readKey`, the verdict of a device server. A host
+server signs ML-DSA-87 and takes a client's ML-DSA-87 key too:
+`verifyHost` is `verifyWith readKeyHost`, which reads an ML-DSA-87 key
+after the two others. Its pin stays the SHA-256 of a
+SubjectPublicKeyInfo (docs/decisions.md 297).
+
 A server of PROFILE=cnsa2 has a verdict of its own, `verifyMldsa`: its
 CA key is an ML-DSA-87 key, and a pin is the client's whole ML-DSA-87
 key, which the server compares with the key of the leaf (the ruling of
@@ -45,7 +51,7 @@ inductive Refusal where
   an entry may hold (RFC 9846 §4.5.1). -/
   | unsupportedExtension
   /-- A pin names the leaf's key, and the key is neither a P-256 key nor
-  an RSA key of the profile. -/
+  an RSA key of the profile, nor in a host server an ML-DSA-87 key. -/
   | unsupportedCertificate
   /-- Pins alone, and no pin names the leaf's key. -/
   | unpinned
@@ -130,6 +136,14 @@ def readKey (spki : ByteArray) : Option (Alg × ByteArray) :=
   | some key => some (.p256, key)
   | none => (readKeyOf .rsa spki).map fun key => (.rsa, key)
 
+/-- The key of a pinned leaf in a host server: `readKey`'s two
+algorithms first, then an ML-DSA-87 key, and nothing after it
+(docs/decisions.md 297). -/
+def readKeyHost (spki : ByteArray) : Option (Alg × ByteArray) :=
+  match readKey spki with
+  | some found => some found
+  | none => (readKeyOf .mldsa spki).map fun key => (.mldsa, key)
+
 /-- What a server trusts of its clients: pins, each the SHA-256 of a
 SubjectPublicKeyInfo, and the key of the clients' CA with its algorithm.
 A server names one of the two or both. -/
@@ -156,19 +170,21 @@ inductive Verdict where
 def pinIndex (pins : List ByteArray) (digest : ByteArray) : Option Nat :=
   pins.findIdx? (· == digest)
 
-/-- The verdict (docs/decisions.md 257). The list frames whole and its
-leaf reads as far as its key, or the reader's refusal is the answer. A
-pin is asked first: the first pin that holds the SHA-256 of the leaf's
-SubjectPublicKeyInfo passes the leaf, whose key `readKey` must read. With
-no such pin the chain passes under the CA key, by `Spec.X509.parse` with
-the client's purpose, and with no CA key the client is refused. -/
-def verify (trust : Trust) (list : ByteArray) : Verdict :=
+/-- The verdict under `keyOf`, the reader of a pinned leaf's key
+(docs/decisions.md 257). The list frames whole and its leaf reads as far
+as its key, or the reader's refusal is the answer. A pin is asked first:
+the first pin that holds the SHA-256 of the leaf's SubjectPublicKeyInfo
+passes the leaf, whose key `keyOf` must read. With no such pin the chain
+passes under the CA key, by `Spec.X509.parse` with the client's purpose,
+and with no CA key the client is refused. -/
+def verifyWith (keyOf : ByteArray → Option (Alg × ByteArray)) (trust : Trust)
+    (list : ByteArray) : Verdict :=
   match readLeaf list with
   | .error refusal => .refused refusal
   | .ok leaf =>
     match pinIndex trust.pins leaf.spkiSha256 with
     | some index =>
-      match readKey leaf.spki with
+      match keyOf leaf.spki with
       | some (alg, key) => .pin index alg key leaf.spkiSha256
       | none => .refused .unsupportedCertificate
     | none =>
@@ -180,6 +196,16 @@ def verify (trust : Trust) (list : ByteArray) : Verdict :=
         | some (key, _) =>
           if leaf.entries > chainEntriesMax then .refused .internalError
           else .caKey alg key leaf.entries leaf.spkiSha256
+
+/-- The verdict of a device server, whose pinned leaf holds a P-256 key
+or an RSA key. -/
+def verify (trust : Trust) (list : ByteArray) : Verdict :=
+  verifyWith readKey trust list
+
+/-- The verdict of a host server, whose pinned leaf may hold an ML-DSA-87
+key too (docs/decisions.md 297). -/
+def verifyHost (trust : Trust) (list : ByteArray) : Verdict :=
+  verifyWith readKeyHost trust list
 
 /-- One CertificateEntry around `cert`, with no extensions. -/
 def entry (cert : ByteArray) : ByteArray :=
@@ -346,6 +372,43 @@ def selftestMldsa (_ : Unit) : Bool :=
          | _ => false)
 
 /-!
+## In a host server
+-/
+
+/-- The host server's verdict on a leaf of an ML-DSA-87 key: a pin that
+is the SHA-256 of its SubjectPublicKeyInfo passes it with its key, where
+a device server's verdict refuses that key as `unsupportedCertificate`.
+A pin that is the whole key, the profile's form, names nothing. With no
+pin, the chain under an ML-DSA-87 CA key refuses the unsigned leaf. -/
+def selftestHost (_ : Unit) : Bool :=
+  let key := ByteArray.mk (Array.replicate Spec.MlDsa.pkLen 0x11)
+  let other := ByteArray.mk (Array.replicate Spec.MlDsa.pkLen 0x22)
+  match mldsaLeaf key with
+  | none => false
+  | some list =>
+    match readLeaf list with
+    | .error _ => false
+    | .ok leaf =>
+      let pin := leaf.spkiSha256
+      (match readKeyHost leaf.spki with
+       | some (.mldsa, k) => k == key
+       | _ => false) &&
+        (readKey leaf.spki).isNone &&
+        (readKeyHost (leaf.spki ++ ByteArray.mk #[0])).isNone &&
+        (match verifyHost ⟨[other, pin], none⟩ list with
+         | .pin 1 .mldsa k digest => k == key && digest == pin
+         | _ => false) &&
+        (match verify ⟨[pin], none⟩ list with
+         | .refused .unsupportedCertificate => true
+         | _ => false) &&
+        (match verifyHost ⟨[key], none⟩ list with
+         | .refused .unpinned => true
+         | _ => false) &&
+        (match verifyHost ⟨[other], some (.mldsa, other)⟩ list with
+         | .refused .chain => true
+         | _ => false)
+
+/-!
 ## Proofs
 -/
 
@@ -363,14 +426,16 @@ theorem readLeaf_sha256 (list : ByteArray) (leaf : Leaf) (h : readLeaf list = .o
       subst h
       rfl
 
-/-- Soundness of a pin: the list frames whole, its leaf reads as far as
-its SubjectPublicKeyInfo, a pin of the server is the SHA-256 of those
-bytes, and the returned key is the one `readKey` reads from them. -/
-theorem verify_pin (trust : Trust) (list : ByteArray) (index : Nat) (alg : Alg)
-    (key digest : ByteArray) (h : verify trust list = .pin index alg key digest) :
+/-- Soundness of a pin under any reader of a pinned leaf's key: the list
+frames whole, its leaf reads as far as its SubjectPublicKeyInfo, a pin of
+the server is the SHA-256 of those bytes, and the returned key is the one
+`keyOf` reads from them. -/
+theorem verifyWith_pin (keyOf : ByteArray → Option (Alg × ByteArray)) (trust : Trust)
+    (list : ByteArray) (index : Nat) (alg : Alg) (key digest : ByteArray)
+    (h : verifyWith keyOf trust list = .pin index alg key digest) :
     ∃ leaf, readLeaf list = .ok leaf ∧ digest = Spec.Sha256.sha256 leaf.spki ∧
-      pinIndex trust.pins digest = some index ∧ readKey leaf.spki = some (alg, key) := by
-  unfold verify at h
+      pinIndex trust.pins digest = some index ∧ keyOf leaf.spki = some (alg, key) := by
+  unfold verifyWith at h
   split at h
   · simp at h
   rename_i leaf h_leaf
@@ -388,16 +453,18 @@ theorem verify_pin (trust : Trust) (list : ByteArray) (index : Nat) (alg : Alg)
       · simp at h
       · split at h <;> simp at h
 
-/-- Soundness of the CA key: with no pin on the leaf's key, an accepted
-list is one `Spec.X509.parse` accepts with the client's purpose under
-the CA key the server names, and the returned key is the leaf's. So
-`Spec.X509.parse_key_signed` holds of it. -/
-theorem verify_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest : ByteArray)
-    (entries : Nat) (h : verify trust list = .caKey alg key entries digest) :
+/-- Soundness of the CA key under any reader of a pinned leaf's key: with
+no pin on the leaf's key, an accepted list is one `Spec.X509.parse`
+accepts with the client's purpose under the CA key the server names, and
+the returned key is the leaf's. So `Spec.X509.parse_key_signed` holds of
+it. -/
+theorem verifyWith_caKey (keyOf : ByteArray → Option (Alg × ByteArray)) (trust : Trust)
+    (list : ByteArray) (alg : Alg) (key digest : ByteArray) (entries : Nat)
+    (h : verifyWith keyOf trust list = .caKey alg key entries digest) :
     ∃ caKey epoch, trust.caKey = some (alg, caKey) ∧
       parse .client alg caKey list = some (key, epoch) ∧ entries ≤ chainEntriesMax ∧
       pinIndex trust.pins digest = none := by
-  unfold verify at h
+  unfold verifyWith at h
   split at h
   · simp at h
   rename_i leaf h_leaf
@@ -416,6 +483,66 @@ theorem verify_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest 
           simp only [Verdict.caKey.injEq] at h
           obtain ⟨rfl, rfl, rfl, rfl⟩ := h
           exact ⟨ca_key, epoch, h_trust, h_parse, Nat.le_of_not_lt h_entries, h_pin⟩
+
+/-- Soundness of a pin: the list frames whole, its leaf reads as far as
+its SubjectPublicKeyInfo, a pin of the server is the SHA-256 of those
+bytes, and the returned key is the one `readKey` reads from them. -/
+theorem verify_pin (trust : Trust) (list : ByteArray) (index : Nat) (alg : Alg)
+    (key digest : ByteArray) (h : verify trust list = .pin index alg key digest) :
+    ∃ leaf, readLeaf list = .ok leaf ∧ digest = Spec.Sha256.sha256 leaf.spki ∧
+      pinIndex trust.pins digest = some index ∧ readKey leaf.spki = some (alg, key) :=
+  verifyWith_pin readKey trust list index alg key digest h
+
+/-- Soundness of the CA key: with no pin on the leaf's key, an accepted
+list is one `Spec.X509.parse` accepts with the client's purpose under
+the CA key the server names, and the returned key is the leaf's. So
+`Spec.X509.parse_key_signed` holds of it. -/
+theorem verify_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest : ByteArray)
+    (entries : Nat) (h : verify trust list = .caKey alg key entries digest) :
+    ∃ caKey epoch, trust.caKey = some (alg, caKey) ∧
+      parse .client alg caKey list = some (key, epoch) ∧ entries ≤ chainEntriesMax ∧
+      pinIndex trust.pins digest = none :=
+  verifyWith_caKey readKey trust list alg key digest entries h
+
+/-- A host server reads every key of a pinned leaf that a device server
+reads, as that server reads it (docs/decisions.md 297). -/
+theorem readKeyHost_readKey (spki : ByteArray) (found : Alg × ByteArray)
+    (h : readKey spki = some found) : readKeyHost spki = some found := by
+  simp [readKeyHost, h]
+
+/-- The ML-DSA-87 key a host server reads of a pinned leaf is one that
+`Spec.X509.readSpki` reads whole, and the leaf holds no key that a device
+server reads. -/
+theorem readKeyHost_mldsa (spki key : ByteArray) (h : readKeyHost spki = some (.mldsa, key)) :
+    readKey spki = none ∧ readKeyOf .mldsa spki = some key := by
+  unfold readKeyHost at h
+  split at h
+  · rename_i found h_key
+    simp only [Option.some.injEq] at h
+    subst h
+    unfold readKey at h_key
+    split at h_key
+    · simp at h_key
+    · cases h_rsa : readKeyOf .rsa spki <;> simp [h_rsa] at h_key
+  · rename_i h_key
+    cases h_mldsa : readKeyOf .mldsa spki <;> simp_all
+
+/-- Soundness of a pin in a host server: `verifyWith_pin` under
+`readKeyHost`. -/
+theorem verifyHost_pin (trust : Trust) (list : ByteArray) (index : Nat) (alg : Alg)
+    (key digest : ByteArray) (h : verifyHost trust list = .pin index alg key digest) :
+    ∃ leaf, readLeaf list = .ok leaf ∧ digest = Spec.Sha256.sha256 leaf.spki ∧
+      pinIndex trust.pins digest = some index ∧ readKeyHost leaf.spki = some (alg, key) :=
+  verifyWith_pin readKeyHost trust list index alg key digest h
+
+/-- Soundness of the CA key in a host server: `verifyWith_caKey` under
+`readKeyHost`. -/
+theorem verifyHost_caKey (trust : Trust) (list : ByteArray) (alg : Alg) (key digest : ByteArray)
+    (entries : Nat) (h : verifyHost trust list = .caKey alg key entries digest) :
+    ∃ caKey epoch, trust.caKey = some (alg, caKey) ∧
+      parse .client alg caKey list = some (key, epoch) ∧ entries ≤ chainEntriesMax ∧
+      pinIndex trust.pins digest = none :=
+  verifyWith_caKey readKeyHost trust list alg key digest entries h
 
 /-- A key `pinnedKey` gives is the one `readKeyMldsa` reads, at the index
 of the first pin that is that key. -/

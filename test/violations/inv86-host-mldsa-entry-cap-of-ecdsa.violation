@@ -1,0 +1,11 @@
+invariant: INV-86
+file: src/srv_client_auth_device.c
+catches: srv_client_mldsa_host_test
+reason: A host server sizes the room of an ML-DSA-87 chain by the ECDSA cap,
+  so it takes a receive buffer that cannot hold the chain it asks for
+  (docs/decisions.md 297). test_config_key's room less 1 byte objects.
+
+--- old
+        return CH_X509_DEFAULT_MAX_MLDSA;
+--- new
+        return CH_X509_DEFAULT_MAX_ECDSA;

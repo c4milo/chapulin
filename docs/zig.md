@@ -694,9 +694,9 @@ while (try name.next()) |set| {
 - `CrlScope`: `none`, `leaf`, `chain`, the values of
   `srv.client_crl_scope`.
 - `ClientCaKey`: the key of the clients' CA, `ecdsa_p256` with the point
-  X||Y as `*const [64]u8`, or `rsa_pss` with the modulus as a slice.
-  Under PROFILE=cnsa2 its one arm is `mldsa87`, the whole key as
-  `*const [2592]u8`.
+  X||Y as `*const [64]u8`, or `rsa_pss` with the modulus as a slice. A
+  host server adds `mldsa87`, the whole key as `*const [2592]u8`
+  (docs/decisions.md 297). Under PROFILE=cnsa2 `mldsa87` is its one arm.
 - `ClientPin`: a pin of a client's key. Outside PROFILE=cnsa2 it is a
   `SpkiPin`. Under the profile it is the whole ML-DSA-87 key,
   `[2592]u8` (the ruling of 2026-12-06 in docs/decisions.md 257).

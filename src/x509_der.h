@@ -44,15 +44,15 @@ int x509_read_keyusage(const uint8_t *v, size_t n, uint8_t required);
 // docs/decisions.md 257). So it holds those two readers, whatever its own
 // algorithm is. CH_X509_CLIENT_TEST gives an object with no server role
 // the same two readers and that verifier, for the differential driver and
-// the proofs. No library object defines it. A server of PROFILE=cnsa2
-// verifies a client's chain under ML-DSA-87 alone, the profile's one
-// signature, so X509_CLIENT_MLDSA gives it the ML-DSA-87 reader and its
-// own copy of the verifier, and CH_X509_CLIENT_TEST gives a test object of
-// the profile the same.
+// the proofs. No library object defines it. A server that signs ML-DSA-87,
+// a host server or the profile's, verifies a client's ML-DSA-87 chain too
+// (docs/decisions.md 297): X509_CLIENT_MLDSA gives it that reader and a copy
+// of the verifier, and CH_X509_CLIENT_TEST gives the profile's tests the same.
 #if (defined(CH_ROLE_SERVER) || defined(CH_X509_CLIENT_TEST)) && !defined(CH_PROFILE_CNSA2)
 #define X509_CLIENT_ALGORITHMS 1
 #endif
-#if (defined(CH_ROLE_SERVER) || defined(CH_X509_CLIENT_TEST)) && defined(CH_PROFILE_CNSA2)
+#if (defined(CH_ROLE_SERVER) && defined(CH_SIGN_MLDSA)) ||                                         \
+    (defined(CH_X509_CLIENT_TEST) && defined(CH_PROFILE_CNSA2))
 #define X509_CLIENT_MLDSA 1
 #endif
 #if defined(CH_PIN_ECDSA) || defined(X509_CLIENT_ALGORITHMS)

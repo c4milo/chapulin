@@ -108,8 +108,8 @@ Home: github.com/c4milo.
   the canonical DER reader in x509_der.[ch], and the profile verifier in
   x509.[ch] and the provisioning reader in x509_ca.[ch] under the ca
   modes. They are also x509_client_ecdsa.c and x509_client_rsa.c under a
-  server role outside PROFILE=cnsa2, and x509_client_mldsa.c under the
-  profile's server: x509.c compiled once more for each
+  server role outside PROFILE=cnsa2, and x509_client_mldsa.c in a server
+  that signs ML-DSA-87: x509.c compiled once more for each
   algorithm of a clients' CA, which x509_client.[ch] calls for the chain
   a client sends, and x509_client.c's two readers of a client's leaf,
   which read its key for a pin (docs/decisions.md 257). They are also the chain verifier in webpki.[ch] with its pieces
@@ -472,7 +472,7 @@ Home: github.com/c4milo.
   `x509_client.[ch]` with `x509_client_ecdsa.c`, `x509_client_rsa.c` and
   `x509_client_mldsa.c` (the same text compiled once more for the chain a
   client sends to a server, under ECDSA P-256 and under RSA-PSS outside
-  PROFILE=cnsa2, and under ML-DSA-87 in its server, with id-kp-clientAuth as
+  PROFILE=cnsa2, and under ML-DSA-87 in a server that signs it, with id-kp-clientAuth as
   the leaf's one purpose and the entry cap of the copy's algorithm,
   `x509_verify_client_leaf`, which calls the copy of the clients' CA's
   algorithm, and `x509_client_read_leaf` and `x509_client_read_key`,
@@ -1303,7 +1303,8 @@ Home: github.com/c4milo.
   CertificateVerify. On the device arm, in every server object,
   `srv_client_auth_device.[ch]` take a client whose chain
   `x509_client.[ch]` verifies under the key of the clients' CA, or whose
-  leaf key a pin names. The server of PROFILE=cnsa2 holds that arm in
+  leaf key a pin names. A host server takes an ML-DSA-87 key there too
+  (docs/decisions.md 297). The server of PROFILE=cnsa2 holds that arm in
   `srv_client_auth_mldsa.c`, under ML-DSA-87 alone, where a pin is the
   client's whole key. On the host arm, in a TRUST=webpki object
   alone, `webpki.c`'s client walk verifies the chain against anchors. A

@@ -180,12 +180,18 @@ STACK_PROSE = [
     ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify`) the deepest chain is `rsa_sign64.c`'s RSA-PSS "
      "signer, at {} bytes",
      [["stack_accept_server_without_srv_mldsa_send_certificate_verify"]]),
-    ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the encapsulation to the "
-     "client's key into K-PKE encrypt and Keccak, at {} bytes",
+    ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the verify of a "
+     "client's ML-DSA-87 chain, at {} bytes",
      [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss"]]),
-    ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,srv_kex_share`) it is "
-     "the verify of a client's chain under a pinned RSA CA key, at {} bytes",
-     [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_srv_kex_share"]]),
+    ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,"
+     "mldsa87_verify_cpu`) it is the encapsulation to the client's key into K-PKE encrypt and "
+     "Keccak, at {} bytes",
+     [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify"]]),
+    ("(`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,"
+     "mldsa87_verify_cpu,srv_kex_share`) it is the verify of a client's chain under a pinned RSA "
+     "CA key, at {} bytes",
+     [["stack_accept_server_without_srv_mldsa_send_certificate_verify_rsa_sign64_pss_mldsa87_verify"
+       "_srv_kex_share"]]),
     ("its `ch_srv_accept` peaks at {} bytes, through the encapsulation "
      "(`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`)",
      [["stack_accept_server_device"]]),

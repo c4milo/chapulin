@@ -9,8 +9,9 @@
 //     both, where a CA key has its algorithm's length beside a buffer
 //     that holds its longest chain, and pins have a count. It reads the
 //     key's last byte only for a length it admits;
-//   - srv_client_device_schemes writes both schemes where the server
-//     holds a pin, and the scheme of the CA key's algorithm otherwise;
+//   - srv_client_device_schemes writes the scheme of each algorithm where
+//     the server holds a pin, mldsa87 first in a host server, and the
+//     scheme of the CA key's algorithm otherwise;
 //   - srv_client_device_verify_chain returns CH_OK two ways and no other.
 //     A pin holds the hash that the reader gave and the key reader took
 //     the leaf's key: the session then reports that pin, the first that
@@ -23,14 +24,18 @@
 //     that is one scheme and a signature that fills the rest, whose
 //     scheme the request listed and the leaf's key produces, and whose
 //     signature the verifier of the leaf's algorithm took over the
-//     digest of the signed content. *scheme is written on CH_OK alone.
+//     digest of the signed content, or in a host server over the content
+//     whole for ML-DSA-87. *scheme is written on CH_OK alone.
 //
 // Layered. The calls this file makes are stubs that assert what it passes
 // them and havoc their outputs within what their own harnesses prove:
 // x509_client_read_leaf and x509_client_read_key (x509_client_read),
-// x509_verify_client_leaf (x509_client), p256_ecdsa_verify, rsa_pss_verify
-// and srv_hash_client_signed_content. buf.c and ct.c are real, so the
-// comparison of a pin is the code's own.
+// x509_verify_client_leaf (x509_client), p256_ecdsa_verify, rsa_pss_verify,
+// srv_hash_client_signed_content and, in a host server,
+// srv_mldsa_verify_client (proof/srv_client_auth_device_stubs.h). buf.c
+// and ct.c are real, so the comparison of a pin is the code's own. The
+// srv_client_auth_device_host launch line compiles this file under a host
+// server's defines (docs/decisions.md 297).
 //
 // Not proved here: that a chain or a signature is valid. The stubs answer
 // an unconstrained verdict. bin/srv_client_device_test runs whole
@@ -41,6 +46,10 @@
 
 #include "handshake_message.h"
 #include "handshake_record.h"
+#ifdef CH_SIGN_MLDSA
+#include "mldsa.h"
+#include "srv_mldsa.h"
+#endif
 #include "p256.h"
 #include "rsa.h"
 #include "session.h"
@@ -54,7 +63,7 @@ uint16_t nondet_u16(void);
 #define CH_PROOF_PINS 3
 #define CH_PROOF_LIST_LEN 16
 #define CH_PROOF_BODY_LEN 12
-#define CH_PROOF_KEY_LEN 384
+#define CH_PROOF_KEY_LEN X509_CLIENT_KEY_MAX
 
 // The numbers docs/server.md states for the buffer of a server that names
 // a CA key.
@@ -67,6 +76,10 @@ uint16_t nondet_u16(void);
 #define ROOM_RSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_RSA + 5) + ROOM_RECORD)
 _Static_assert(ROOM_ECDSA == 1554 + ROOM_RECORD && ROOM_RSA == 3090 + ROOM_RECORD,
                "the rooms docs/server.md states");
+#ifdef CH_SIGN_MLDSA
+#define ROOM_MLDSA (SRV_CERT_HEAD_LEN + 2 * (CH_X509_DEFAULT_MAX_MLDSA + 5) + ROOM_RECORD)
+_Static_assert(ROOM_MLDSA == 15634 + ROOM_RECORD, "the room docs/server.md states");
+#endif
 
 static uint8_t ca_key[CH_PROOF_KEY_LEN];
 static uint8_t pins[CH_PROOF_PINS * CH_SPKI_PIN_LEN];
@@ -75,148 +88,7 @@ static size_t list_len;
 static ch_tls_priv session;
 static handshake_state state;
 
-// What each stub saw and answered.
-static size_t read_calls;
-static int read_rc;
-static uint8_t read_alert;
-static const uint8_t *read_spki;
-static size_t read_spki_len;
-static size_t read_entries;
-static uint8_t read_digest[SHA256_LEN];
-static size_t key_calls;
-static int key_answer;
-static size_t chain_calls;
-static int chain_rc;
-static uint8_t chain_alert;
-static size_t hash_calls;
-static size_t ecdsa_calls;
-static size_t rsa_calls;
-static int verifier_answer;
-static const uint8_t *verified_sig;
-static size_t verified_sig_len;
-
-// A key of one of the two algorithms, as both of x509_client.h's calls
-// that write a leaf leave it.
-static void write_leaf(x509_client_leaf_info *out, uint8_t algorithm) {
-    size_t key_len = 64;
-    if (algorithm == X509_CLIENT_RSA_PSS) {
-        key_len = nondet_size_t();
-        __CPROVER_assume(key_len >= 256 && key_len <= 384 && key_len % 8 == 0);
-    }
-    fill_nondet(out->key, sizeof out->key);
-    out->key_len = key_len;
-    out->algorithm = algorithm;
-}
-
-int x509_client_read_leaf(const uint8_t *in, size_t in_len, x509_client_leaf_read *out,
-                          uint8_t *alert) {
-    __CPROVER_assert(in == list && in_len == list_len, "read leaf: the caller's list");
-    __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "read leaf: out writable");
-    __CPROVER_assert(*alert == ALERT_BAD_CERTIFICATE,
-                     "read leaf: the caller seeds bad_certificate");
-    read_calls++;
-    read_rc = (nondet_u8() & 1) ? CH_OK : CH_EPROTO;
-    if (read_rc != CH_OK || in_len < 2) {
-        read_rc = CH_EPROTO;
-        read_alert = (nondet_u8() & 1) ? ALERT_BAD_CERTIFICATE : ALERT_UNSUPPORTED_EXTENSION;
-        *alert = read_alert;
-        return read_rc;
-    }
-    size_t at = nondet_size_t();
-    size_t len = nondet_size_t();
-    __CPROVER_assume(len >= 2 && len <= in_len && at <= in_len - len);
-    read_spki = in + at;
-    read_spki_len = len;
-    read_entries = nondet_size_t();
-    __CPROVER_assume(read_entries >= 1);
-    fill_nondet(read_digest, sizeof read_digest);
-    out->spki = read_spki;
-    out->spki_len = len;
-    out->entries = read_entries;
-    memcpy(out->spki_sha256, read_digest, sizeof read_digest);
-    return CH_OK;
-}
-
-int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_info *out) {
-    __CPROVER_assert(read_calls == 1 && read_rc == CH_OK,
-                     "read key: after the reader took the list");
-    __CPROVER_assert(spki == read_spki && spki_len == read_spki_len,
-                     "read key: the SubjectPublicKeyInfo the reader gave");
-    __CPROVER_assert(out == &state.client_leaf, "read key: the handshake's leaf");
-    key_calls++;
-    key_answer = (int)(nondet_u8() & 1);
-    if (key_answer) {
-        write_leaf(out, (nondet_u8() & 1) ? X509_CLIENT_ECDSA_P256 : X509_CLIENT_RSA_PSS);
-    }
-    return key_answer;
-}
-
-int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *key, size_t key_len,
-                            const uint8_t *in, size_t in_len, x509_client_leaf_info *out,
-                            uint8_t *alert) {
-    const ch_srv_cfg *srv = &session.cfg.srv;
-    __CPROVER_assert(read_calls == 1 && read_rc == CH_OK, "chain: after the reader took the list");
-    __CPROVER_assert(algorithm == srv->client_ca_algorithm &&
-                         (algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS),
-                     "chain: the algorithm of the configuration's CA key");
-    __CPROVER_assert(key == srv->client_ca_key && key != NULL && key_len == srv->client_ca_key_len,
-                     "chain: the configuration's CA key");
-    __CPROVER_assert(in == list && in_len == list_len, "chain: the caller's list");
-    __CPROVER_assert(out == &state.client_leaf, "chain: the handshake's leaf");
-    __CPROVER_assert(*alert == ALERT_BAD_CERTIFICATE, "chain: the caller seeds bad_certificate");
-    chain_calls++;
-    uint8_t pick = nondet_u8();
-    chain_rc = pick % 3 == 0 ? CH_OK : pick % 3 == 1 ? CH_EPROTO : CH_EAUTH;
-    if (chain_rc != CH_OK) {
-        chain_alert = nondet_u8();
-        *alert = chain_alert;
-        return chain_rc;
-    }
-    write_leaf(out, algorithm);
-    return CH_OK;
-}
-
-void srv_hash_client_signed_content(uint32_t cpu, const uint8_t *transcript_hash, size_t hash_len,
-                                    uint8_t out[SHA256_LEN]) {
-    (void)cpu;
-    __CPROVER_assert(hash_len <= HKDF_HASH_MAX && __CPROVER_r_ok(transcript_hash, hash_len),
-                     "content: the transcript hash is readable");
-    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "content: the digest is writable");
-    hash_calls++;
-    fill_nondet(out, SHA256_LEN);
-}
-
-// Either verifier: the leaf's key, a digest the content call wrote, and a
-// signature that is readable.
-static int verifier_stub(const uint8_t *key, const uint8_t *msg_hash, const uint8_t *sig,
-                         size_t sig_len) {
-    __CPROVER_assert(key == state.client_leaf.key, "verifier: the leaf's key");
-    __CPROVER_assert(hash_calls == 1 && __CPROVER_r_ok(msg_hash, SHA256_LEN),
-                     "verifier: the digest of the signed content");
-    __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig, sig_len), "verifier: signature readable");
-    verified_sig = sig;
-    verified_sig_len = sig_len;
-    verifier_answer = (int)(nondet_u8() & 1);
-    return verifier_answer;
-}
-
-int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const uint8_t *sig_der,
-                      size_t sig_len) {
-    __CPROVER_assert(state.client_leaf.algorithm == X509_CLIENT_ECDSA_P256 &&
-                         state.client_leaf.key_len == 64,
-                     "ecdsa: a P-256 leaf of 64 bytes");
-    ecdsa_calls++;
-    return verifier_stub(pub, msg_hash, sig_der, sig_len);
-}
-
-int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
-                   size_t sig_len) {
-    __CPROVER_assert(state.client_leaf.algorithm == X509_CLIENT_RSA_PSS &&
-                         n_len == state.client_leaf.key_len,
-                     "rsa: an RSA leaf and its modulus length");
-    rsa_calls++;
-    return verifier_stub(n, msg_hash, sig, sig_len);
-}
+#include "srv_client_auth_device_stubs.h"
 
 #include "srv_client_auth_device.c"
 
@@ -238,6 +110,7 @@ static void havoc_session(void) {
     hash_calls = 0;
     ecdsa_calls = 0;
     rsa_calls = 0;
+    mldsa_calls = 0;
 }
 
 // A session whose configuration the arm's rule took, with pins the
@@ -267,6 +140,11 @@ static int ca_key_admitted(const ch_cfg *cfg) {
     if (srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256) {
         return len == 64 && cfg->buf_len >= ROOM_ECDSA;
     }
+#ifdef CH_SIGN_MLDSA
+    if (srv->client_ca_algorithm == CH_CLIENT_CA_MLDSA87) {
+        return len == MLDSA87_PK_LEN && cfg->buf_len >= ROOM_MLDSA;
+    }
+#endif
     return srv->client_ca_algorithm == CH_CLIENT_CA_RSA_PSS && len >= 256 && len <= 384 &&
            len % 8 == 0 && (ca_key[len - 1] & 1) != 0 && cfg->buf_len >= ROOM_RSA;
 }
@@ -285,18 +163,18 @@ static void prove_config(void) {
 static void prove_schemes(void) {
     havoc_asking_session();
     const ch_srv_cfg *srv = &session.cfg.srv;
-    uint16_t schemes[SRV_CLIENT_DEVICE_SCHEMES_MAX] = {0, 0};
+    uint16_t schemes[SRV_CLIENT_DEVICE_SCHEMES_MAX] = {0};
     size_t count = srv_client_device_schemes(srv, schemes);
     if (srv->client_pins != NULL) {
-        __CPROVER_assert(count == 2 && schemes[0] == SIGALG_ECDSA_P256_SHA256 &&
-                             schemes[1] == SIGALG_RSA_PSS_RSAE_SHA256,
-                         "schemes: both where the server holds a pin");
+        // mldsa87 first in a host server, then ECDSA, then RSA-PSS.
+        size_t first = LEAF_ALGORITHM_MAX - X509_CLIENT_RSA_PSS;
+        __CPROVER_assert(count == first + 2 && schemes[first] == SIGALG_ECDSA_P256_SHA256 &&
+                             schemes[first + 1] == SIGALG_RSA_PSS_RSAE_SHA256 &&
+                             (first == 0 || schemes[0] == scheme_of(LEAF_ALGORITHM_MAX)),
+                         "schemes: each algorithm's where the server holds a pin");
         return;
     }
-    uint16_t want = srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256
-                        ? SIGALG_ECDSA_P256_SHA256
-                        : SIGALG_RSA_PSS_RSAE_SHA256;
-    __CPROVER_assert(count == 1 && schemes[0] == want,
+    __CPROVER_assert(count == 1 && schemes[0] == scheme_of(srv->client_ca_algorithm),
                      "schemes: the scheme of the CA key's algorithm alone");
 }
 
@@ -407,8 +285,8 @@ static void prove_signature(void) {
     havoc_asking_session();
     const ch_srv_cfg *srv = &session.cfg.srv;
     x509_client_leaf_info *leaf = &state.client_leaf;
-    __CPROVER_assume(leaf->algorithm == X509_CLIENT_ECDSA_P256 ||
-                     leaf->algorithm == X509_CLIENT_RSA_PSS);
+    __CPROVER_assume(leaf->algorithm >= X509_CLIENT_ECDSA_P256 &&
+                     leaf->algorithm <= LEAF_ALGORITHM_MAX);
     static uint8_t body[CH_PROOF_BODY_LEN];
     fill_nondet(body, sizeof body);
     size_t body_len = nondet_size_t();
@@ -421,7 +299,7 @@ static void prove_signature(void) {
 
     int rc = srv_client_device_verify_signature(&state, body, body_len, hash, hash_len, &scheme);
 
-    size_t verifier_calls = ecdsa_calls + rsa_calls;
+    size_t verifier_calls = ecdsa_calls + rsa_calls + mldsa_calls;
     if (rc != CH_OK) {
         __CPROVER_assert(scheme == 0x7777, "signature: an error writes no scheme");
     }
@@ -434,31 +312,36 @@ static void prove_signature(void) {
         return;
     }
     uint16_t named = (uint16_t)(((uint16_t)body[0] << 8) | body[1]);
-    uint16_t ca_scheme = srv->client_ca_algorithm == CH_CLIENT_CA_ECDSA_P256
-                             ? SIGALG_ECDSA_P256_SHA256
-                             : SIGALG_RSA_PSS_RSAE_SHA256;
-    int listed = srv->client_pins != NULL
-                     ? (named == SIGALG_ECDSA_P256_SHA256 || named == SIGALG_RSA_PSS_RSAE_SHA256)
-                     : named == ca_scheme;
+    int listed = named == scheme_of(srv->client_ca_algorithm);
+    if (srv->client_pins != NULL) {
+        listed = named == SIGALG_ECDSA_P256_SHA256 || named == SIGALG_RSA_PSS_RSAE_SHA256 ||
+                 named == scheme_of(LEAF_ALGORITHM_MAX);
+    }
     if (!listed) {
         __CPROVER_assert(rc == CH_EAUTH && state.alert == ALERT_HANDSHAKE_FAILURE &&
                              verifier_calls == 0,
                          "signature: a scheme the request did not list");
         return;
     }
-    uint16_t leaf_scheme_want = leaf->algorithm == X509_CLIENT_ECDSA_P256
-                                    ? SIGALG_ECDSA_P256_SHA256
-                                    : SIGALG_RSA_PSS_RSAE_SHA256;
-    if (named != leaf_scheme_want) {
+    if (named != scheme_of(leaf->algorithm)) {
         __CPROVER_assert(rc == CH_EAUTH && state.alert == ALERT_ILLEGAL_PARAMETER &&
                              verifier_calls == 0,
                          "signature: a scheme the leaf's key does not produce");
         return;
     }
-    __CPROVER_assert(hash_calls == 1, "signature: one digest of the signed content");
-    int key_fits = leaf->algorithm != X509_CLIENT_ECDSA_P256 || leaf->key_len == 64;
-    __CPROVER_assert(verifier_calls == (key_fits ? 1U : 0U) &&
-                         (leaf->algorithm == X509_CLIENT_ECDSA_P256 ? rsa_calls : ecdsa_calls) == 0,
+    // ML-DSA-87 verifies the content whole, and the other two a digest.
+    int whole = leaf->algorithm == LEAF_ALGORITHM_MAX && LEAF_ALGORITHM_MAX != X509_CLIENT_RSA_PSS;
+    __CPROVER_assert(hash_calls == (whole ? 0U : 1U),
+                     "signature: one digest of the signed content, or none for ML-DSA-87");
+    size_t key_len_want = leaf->algorithm == X509_CLIENT_ECDSA_P256 ? 64 : leaf->key_len;
+    if (whole) {
+        key_len_want = X509_CLIENT_KEY_MAX;
+    }
+    int key_fits = leaf->key_len == key_len_want;
+    size_t own_calls = leaf->algorithm == X509_CLIENT_ECDSA_P256 ? ecdsa_calls
+                       : leaf->algorithm == X509_CLIENT_RSA_PSS  ? rsa_calls
+                                                                 : mldsa_calls;
+    __CPROVER_assert(verifier_calls == (key_fits ? 1U : 0U) && own_calls == verifier_calls,
                      "signature: the verifier of the leaf's algorithm, once, and no other");
     if (!key_fits || !verifier_answer) {
         __CPROVER_assert(rc == CH_EAUTH && state.alert == ALERT_DECRYPT_ERROR,

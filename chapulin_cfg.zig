@@ -25,6 +25,7 @@ const has_client_mldsa87 = @hasField(c.ch_cfg, "client_mldsa87");
 const has_client_auth = has_server and @hasField(c.ch_srv_cfg, "client_auth");
 const has_client_anchors = has_server and @hasField(c.ch_srv_cfg, "client_anchors");
 const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca_algorithm");
+const has_client_ca_mldsa87 = has_client_auth and @hasDecl(c, "CH_CLIENT_CA_MLDSA87");
 const has_peer_chain = @hasField(c.ch_cfg, "peer_chain");
 const has_ecdsa_identity = has_classic_server or has_client_ecdsa;
 const has_rsa_identity = has_classic_server or has_client_rsa;
@@ -206,6 +207,10 @@ fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, compt
 fn set_client_ca_key(cfg: *c.ch_cfg, ca_key: chapulin.ClientCaKey) void {
     const key: []const u8, const algorithm: u8 = if (has_client_mldsa) switch (ca_key) {
         .mldsa87 => |public_key| .{ public_key, 0 },
+    } else if (has_client_ca_mldsa87) switch (ca_key) {
+        .ecdsa_p256 => |point| .{ point, c.CH_CLIENT_CA_ECDSA_P256 },
+        .rsa_pss => |modulus| .{ modulus, c.CH_CLIENT_CA_RSA_PSS },
+        .mldsa87 => |public_key| .{ public_key, c.CH_CLIENT_CA_MLDSA87 },
     } else switch (ca_key) {
         .ecdsa_p256 => |point| .{ point, c.CH_CLIENT_CA_ECDSA_P256 },
         .rsa_pss => |modulus| .{ modulus, c.CH_CLIENT_CA_RSA_PSS },
