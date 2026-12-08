@@ -23390,8 +23390,8 @@ does nothing more.
       bytes rises 3 to 5%, one of 1 KiB 0.4 to 1.3%, and one of 16 KiB 0.1% or less. A
       handshake rises by 2,810 instructions, 0.1% or less. The one-pass AEAD of decisions 199
       and 226 calls neither entry, and its rows do not move. Valgrind runs no AVX-512
-      instruction, so no count covers the wipe of 2,816 bytes: it stores 352 words where the
-      other stores 160. The host instruction gates count with Ubuntu's gcc 15.2, which this
+      instruction, so the host gates do not count the wipe of 2,816 bytes: it stores 352 words
+      where the other stores 160. The host instruction gates count with Ubuntu's gcc 15.2, which this
       machine lacks, so CI's run gave the counts recorded in `bench/`. There each wipe is 278
       instructions on x86-64 and 334 on arm64, and a handshake rises by 2,780 and 3,340.
     - **Stack.** Each wipe's array lies where the path's frames lay, so a call writes as deep as
@@ -23415,6 +23415,15 @@ does nothing more.
       run here: no CI runner has SVE2. Under Bootlin gcc 16.2 at `-O3` for arm64,
       `bin/chacha20_equiv_test`'s search below the NEON path itself finds one word of keystream
       584 bytes deep. The entry's wipe covers it. CI builds at `-O2`, where the search passes.
+    - **Amended on 2026-12-08.** The nightly's `make insn-gate-sde` runs the AVX-512 kernel
+      under Intel SDE, so it counts the wipe of 2,816 bytes. Nobody recorded the SDE counts
+      after this decision, so from 2026-12-05 the gate failed on this wipe each night. Under
+      CI's gcc 15.2 the wipe adds 566 instructions to each call: 88 passes of 32 bytes at 6
+      instructions each, and 38 more. Decision 293's frame word adds 1. The two SDE files of
+      `bench/` now hold the counts of the nightly's run on `0a708674`. That run also counts the
+      wipes of decisions 288, 289, 292 and 293, and the wipe of the AVX2 kernel's input words
+      of 2026-12-03. Where a host gate counts the same path, each rise equals the host's. On
+      the AVX-512 and IFMA kernels, each wipe costs about 6 instructions for each 32 bytes.
 
     The alternatives refused:
 
