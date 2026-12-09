@@ -25068,9 +25068,16 @@ does nothing more.
       same.
     - **The AEAD rows.** The `-aead` code of 4.0.4's and 4.1.1's `apps/speed.c` differs from
       3.6.5's in its error messages alone. So `bench/record.sh` gives their rows the stages of 3.6.
-    - **A first run.** On the M1 Pro, one second of each row of a build of 4.1.1 took within 4% of
-      the time in the 3.6.5 column on main, except ML-DSA-87. Its key generation, signature and
-      verification took 0.79, 0.62 and 0.73 of 3.6.5's time.
+    - **The first runs.** Each row of 4.1.1 took within 6% of the time in main's 3.6.5 row of the
+      same CPU, except the rows below. A build on the M1 Pro gave its figures. Bench run 48319087399
+      on 2026-12-09 gave the runners' figures, from commit 2e038120. Its job without AVX-512 drew
+      a CPU with AVX-512 three times, so no CPU without AVX-512 has figures.
+      - ML-DSA-87's key generation, signature and verification took 0.79, 0.62 and 0.73 of
+        3.6.5's time on the M1 Pro. They took 0.66, 0.48 and 0.58 on the Neoverse N2, and 0.35,
+        0.24 and 0.27 on the Xeon 6975P-C.
+      - SHA-256 and SHA-384 over 64 bytes took 0.90 of 3.6.5's time on the N2, and 0.87 and 0.93
+        on the Xeon.
+      - ML-KEM-768 decapsulation took 1.12 of 3.6.5's time on the Xeon.
     - **The first release after this.** Its charts compare across 3.6.5 and 4.1.1. Decision 254
       keeps the marks then, and the subtitles and the notes name both versions. So an ML-DSA-87
       bar can show a mark that OpenSSL's change made.
