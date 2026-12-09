@@ -119,7 +119,9 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 //    none.
 //  - SSL_OP_SERVER_PREFERENCE and SSL_OP_NO_RENEGOTIATION name what
 //    chapulin always does: a server selects by its own order, and
-//    nothing renegotiates.
+//    nothing renegotiates. Line 3 names the first bit
+//    SSL_OP_CIPHER_SERVER_PREFERENCE alone, as OpenSSL 3.5 does
+//    (docs/decisions.md 303).
 // SSL_OP_IGNORE_UNEXPECTED_EOF is kept and changes nothing: an input
 // that ends with no close_notify stays an error, because the layer does
 // not check less than chapulin does (docs/decisions.md 256). No other
@@ -148,8 +150,12 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 #define SSL_OP_NO_ENCRYPT_THEN_MAC SSL_OP_BIT(19)
 #define SSL_OP_ENABLE_MIDDLEBOX_COMPAT SSL_OP_BIT(20)
 #define SSL_OP_PRIORITIZE_CHACHA SSL_OP_BIT(21)
+#if CH_OPENSSL_API >= 4
 #define SSL_OP_SERVER_PREFERENCE SSL_OP_BIT(22)
 #define SSL_OP_CIPHER_SERVER_PREFERENCE SSL_OP_SERVER_PREFERENCE
+#else
+#define SSL_OP_CIPHER_SERVER_PREFERENCE SSL_OP_BIT(22)
+#endif
 #define SSL_OP_TLS_ROLLBACK_BUG SSL_OP_BIT(23)
 #define SSL_OP_NO_ANTI_REPLAY SSL_OP_BIT(24)
 #define SSL_OP_NO_SSLv3 SSL_OP_BIT(25)

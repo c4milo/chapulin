@@ -75,11 +75,6 @@ extern "C" {
     typedef int (*sk_##t1##_compfunc)(const t3 *const *a, const t3 *const *b); \
     typedef void (*sk_##t1##_freefunc)(t3 * a); \
     typedef t3 *(*sk_##t1##_copyfunc)(const t3 *a); \
-    static ossl_inline void sk_##t1##_freefunc_thunk(OPENSSL_sk_freefunc freefunc_arg, void *ptr) \
-    { \
-        sk_##t1##_freefunc freefunc = (sk_##t1##_freefunc)freefunc_arg; \
-        freefunc((t3 *)ptr); \
-    } \
     static ossl_unused ossl_inline t2 *ossl_check_##t1##_type(t2 *ptr) \
     { \
         return ptr; \

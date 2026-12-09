@@ -13,6 +13,7 @@
 #include <openssl/x509v3.h>
 
 #include "error_queue.h"
+#include "stack_free_thunk.h"
 #include "x509_object.h"
 
 // The low five bits of a GeneralName's tag hold its number, which is
@@ -122,7 +123,7 @@ void GENERAL_NAMES_free(GENERAL_NAMES *a) {
 static GENERAL_NAMES *names_read(const ch_x509_range *value) {
     ch_x509_range rest;
     ch_x509_general_name read;
-    OPENSSL_STACK *stack = OPENSSL_sk_set_thunks(OPENSSL_sk_new_null(), name_free_thunk);
+    OPENSSL_STACK *stack = stack_set_free_thunk(OPENSSL_sk_new_null(), name_free_thunk);
     int got = stack != NULL && ch_x509_sequence_open(value, &rest) == CH_OK ? 1 : -1;
     while (got == 1 && (got = ch_x509_general_name_next(&rest, &read)) == 1) {
         GENERAL_NAME *name = name_new(&read);

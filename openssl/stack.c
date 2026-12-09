@@ -7,6 +7,7 @@
 #include <openssl/stack.h>
 
 #include "error_queue.h"
+#include "stack_free_thunk.h"
 #include "stack_trim.h"
 
 // The items a new stack has room for, which doubles when it is full.
@@ -16,7 +17,7 @@ struct stack_st {
     int count;
     int room;
     const void **items;
-    OPENSSL_sk_freefunc_thunk free_thunk;
+    stack_free_thunk free_thunk;
 };
 
 int OPENSSL_sk_num(const OPENSSL_STACK *st) {
@@ -40,14 +41,18 @@ OPENSSL_STACK *OPENSSL_sk_new_null(void) {
     return st;
 }
 
-OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk) {
+OPENSSL_STACK *stack_set_free_thunk(OPENSSL_STACK *st, stack_free_thunk free_thunk) {
     if (st != NULL) {
-        st->free_thunk = f_thunk;
+        st->free_thunk = free_thunk;
     }
     return st;
 }
 
 #if CH_OPENSSL_API >= 4
+OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk) {
+    return stack_set_free_thunk(st, f_thunk);
+}
+
 OPENSSL_STACK *OPENSSL_sk_set_cmp_thunks(OPENSSL_STACK *st,
                                          int (*c_thunk)(int (*)(const void *, const void *),
                                                         const void *, const void *)) {
@@ -119,7 +124,7 @@ void OPENSSL_sk_pop_free(OPENSSL_STACK *st, OPENSSL_sk_freefunc func) {
         }
         // A stack with a thunk frees through its type's own call. One
         // without calls func as the sk_ macro of line 3 cast it, as
-        // OpenSSL 3 does.
+        // OpenSSL 3.5 does.
         if (st->free_thunk != NULL) {
             st->free_thunk(func, item);
         } else {

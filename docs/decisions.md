@@ -25089,3 +25089,37 @@ does nothing more.
 
     - **Keep OpenSSL 3.6.5.** OpenSSL gives it no more fixes since 2026-11-01, so a chart beside it
       compares with a release that no program should run.
+
+303. **The OpenSSL API's 3.x line follows OpenSSL 3.5, the LTS series.** OpenSSL 3.6 reached its
+     end of support on 2026-11-01, and its last release, 3.6.5, was the 3.x pin (decision 256).
+     The pins job moves a pin forward alone, so it could not move the pin to 3.5. On 2026-12-09
+     Camilo chose to port the 3.x line to 3.5.10, which OpenSSL supports to 2030-04-08.
+
+    - **The headers.** OpenSSL 3.5 has no `OPENSSL_sk_freefunc_thunk` and no
+      `OPENSSL_sk_set_thunks`, and its `SKM_DEFINE_STACK_OF_INTERNAL` defines no free thunk. The
+      layer's line-3 headers drop the three, and line 3 no longer exports the call. Its four
+      `sk_*_pop_free` macros take 3.5's text, which has no space after a comma.
+    - **The option.** OpenSSL 3.6 renamed bit 22 `SSL_OP_SERVER_PREFERENCE`, and kept
+      `SSL_OP_CIPHER_SERVER_PREFERENCE` as a second name. Line 3 has the old name alone, as 3.5
+      does. Line 4 keeps both names, as 4.1 does.
+    - **The layer's own stacks.** `pem_x509_info.c` and `x509_alt_names.c` still give each stack
+      they make a free thunk, at both lines. They call the private `stack_set_free_thunk` of
+      `openssl/stack_free_thunk.h`, and line 4's `OPENSSL_sk_set_thunks` calls it too.
+    - **The version.** Line 3 still reports the version 3.0.0 (docs/openssl.md). So no program
+      that reads it expects a call of 3.6.
+    - **The pin.** `OPENSSL_VERSION` moves from 3.6.5 to 3.5.10. The pins job reads the releases
+      of the pin's minor series alone, so it proposes 3.5 releases and no 3.6 or later one. A
+      person moves the pin to the next LTS series. The e2e suite, the nightly's violation runs and
+      the two handshake benches read the same pin, so they take 3.5.10.
+    - **The checks.** At 3.5.10, `test/openssl-api.sh` passes all 41 of its checks, with 3.5.10's
+      four demo programs. On the M1 Pro, `test/e2e.sh` passes against Homebrew's 3.5.10, and the
+      install step's probe passes too.
+    - **What stays.** docs/openssl.md and docs/invariants.md name 3.6.5 where they record what a
+      probe of that release gave. Those records stay as written.
+
+    Rejected:
+
+    - **Keep 3.6.5.** OpenSSL gives it no more fixes, and the e2e suite runs against it.
+    - **Keep the names of 3.6 at line 3.** A program written for 3.5 compiles against them. But
+      `test/openssl-api.sh` holds each line to the text of the release that the pin names, so the
+      pin and the headers move together.

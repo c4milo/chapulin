@@ -18,7 +18,9 @@ typedef struct stack_st OPENSSL_STACK;
 
 typedef int (*OPENSSL_sk_compfunc)(const void *, const void *);
 typedef void (*OPENSSL_sk_freefunc)(void *);
+#if CH_OPENSSL_API >= 4
 typedef void (*OPENSSL_sk_freefunc_thunk)(OPENSSL_sk_freefunc, void *);
+#endif
 typedef void *(*OPENSSL_sk_copyfunc)(const void *);
 #if CH_OPENSSL_API >= 4
 typedef void *(*OPENSSL_sk_copyfunc_thunk)(OPENSSL_sk_copyfunc, const void *);
@@ -30,13 +32,15 @@ int OPENSSL_sk_num(const OPENSSL_STACK *st);
 void *OPENSSL_sk_value(const OPENSSL_STACK *st, int i);
 
 // A stack of no item, or NULL with an error queued when the allocation
-// fails. OPENSSL_sk_set_thunks gives st the call that frees one item
-// through its type's own free call, which the sk_ macros of line 4 pass,
-// and returns st.
+// fails.
 OPENSSL_STACK *OPENSSL_sk_new_null(void);
-OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk);
 
 #if CH_OPENSSL_API >= 4
+// Gives st the call that frees one item through its type's own free
+// call, which the sk_ macros of line 4 pass, and returns st. Line 3 has
+// no such call, as OpenSSL 3.5 has none (docs/decisions.md 303).
+OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk);
+
 // The sk_ macros of line 4 also pass the calls that compare and copy two
 // items through their type's own calls (docs/decisions.md 301). Each
 // call returns st and keeps nothing: the layer has no call that sorts,

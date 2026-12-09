@@ -14,6 +14,7 @@
 
 #include "error_queue.h"
 #include "pem_text.h"
+#include "stack_free_thunk.h"
 #include "stack_trim.h"
 #include "x509_crl.h"
 #include "x509_object.h"
@@ -177,7 +178,7 @@ STACK_OF(X509_INFO) *
     }
     info_read read = {.stack = (OPENSSL_STACK *)sk};
     if (read.stack == NULL) {
-        read.stack = OPENSSL_sk_set_thunks(OPENSSL_sk_new_null(), info_free_thunk);
+        read.stack = stack_set_free_thunk(OPENSSL_sk_new_null(), info_free_thunk);
         if (read.stack == NULL) {
             return NULL;
         }

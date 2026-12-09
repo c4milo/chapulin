@@ -1803,7 +1803,7 @@ What the columns say:
   to come back. The target then requires the archive's linkable names to be the line's list, a
   header of the layer to declare each listed name, and the object to import no `ch_` name.
 - `make check-slow` runs `test/openssl-api.sh`. For each line it generates the headers of the
-  release `tools/toolchain.env` pins, 3.6.5 and 4.1.1, and compiles
+  release `tools/toolchain.env` pins, 3.5.10 and 4.1.1, and compiles
   `test/openssl_api_agreement.c`: the compile fails when a declaration, a constant or a macro
   of the layer is not OpenSSL's. It then builds that release's own demo programs against the
   layer with no edit, and runs them against `openssl s_server`, `openssl s_client` with a
