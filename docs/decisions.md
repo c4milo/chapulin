@@ -21020,6 +21020,17 @@ does nothing more.
     - v0.12.0's charts come from run 47232088001's CSVs, the AVX-512 job's and the N2's, with
       `reports` naming that run, so nothing is measured again.
 
+    Addendum, 2026-12-09. The tag v0.13.0 started run 48299424802. On its first try the AVX-512
+    job drew an EPYC 7763, and the job's check failed. So GitHub's runners still give the 7763,
+    and the subtitle of the addendum of 2026-12-04 was wrong. Camilo asked for the correction
+    that day.
+
+    - The rule stays. A runner draws the 7763 by chance, so no release measures it.
+    - `tools/speed_release.py` and docs/performance-openssl.md now say that GitHub's runners draw
+      the CPU by chance. The chart's subtitle and the release notes say it too.
+    - v0.13.0's charts and notes are drawn again from run 48299424802's CSVs, with `reports`
+      naming that run, so nothing is measured again.
+
 255. **An Ed25519 check refuses an R that encodes the identity.** Decision 169 took libsodium's
     rule for `ed25519_verify_hram`, and decision 227 added the refusal of a key outside the
     subgroup of prime order. libsodium also refuses an R of small order, and decision 169's list

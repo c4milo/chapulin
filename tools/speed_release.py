@@ -39,14 +39,14 @@ from speed_history import draw as draw_history
 CHANGE_PCT = 5
 # The column groups that the bench workflow does not measure, each with the line its chart shows.
 # A release draws their CSVs at its tag's tree and marks none of their bars. A person measures the
-# M1 Pro by hand (decision 237). From 2026-12-03 GitHub's runners gave no EPYC 7763, so its chart
-# shows its last run (decision 254).
-NO_LONGER_OFFERED = ("GitHub's runners no longer offer this CPU. The chart shows its last run, "
-                     "and no release marks it.")
+# M1 Pro by hand (decision 237). A runner draws the EPYC 7763 by chance, so no release measures it,
+# and its chart shows its last run (decision 254).
+DRAWN_BY_CHANCE = ("GitHub's runners draw this CPU by chance, so no release measures it. "
+                   "The chart shows its last run.")
 HAND = {
     "M1 Pro": "A person measures this CPU by hand, so no release marks it.",
-    "x86-64 gcc": NO_LONGER_OFFERED,
-    "x86-64 clang": NO_LONGER_OFFERED,
+    "x86-64 gcc": DRAWN_BY_CHANCE,
+    "x86-64 clang": DRAWN_BY_CHANCE,
 }
 # The heading of the release notes' section, which tools/charts_release.sh replaces.
 NOTES_HEADING = "## Speed beside OpenSSL"
@@ -339,7 +339,7 @@ def test_release(scratch):
     # The CPUs that the workflow does not measure mark nothing, and say why.
     x86 = open(os.path.join(out, "speed-vs-openssl-x86-64.svg")).read()
     m1 = open(os.path.join(out, "speed-vs-openssl-m1-pro.svg")).read()
-    assert "no longer offer this CPU" in x86 and 'stroke-dasharray="2 2"' not in x86, x86
+    assert "draw this CPU by chance, so no release measures it" in x86 and 'stroke-dasharray="2 2"' not in x86, x86
     assert "by hand, so no release marks it" in m1 and 'stroke-dasharray="2 2"' not in m1, m1
     return run, previous, out
 

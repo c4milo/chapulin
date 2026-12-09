@@ -32,7 +32,7 @@ latest release's (decision 254). `tools/speed_release.py` draws them through the
 table reads. A dashed tick on each bar shows the previous release's speed. A bar's value ends with
 ▲ or ▼ when its speed moved 5% or more, and more than the spread of the four cells: chapulin's and
 OpenSSL's, in both releases. No release measures the M1 Pro, which a person measures by hand, or
-the EPYC 7763, which GitHub's runners no longer offer. A release draws their charts from the CSVs
+the EPYC 7763, which GitHub's runners draw by chance. A release draws their charts from the CSVs
 at its tag and marks no bar of them.
 `python3 tools/speed_chart.py <folder>` draws the charts of this page's CSVs into a folder.
 
