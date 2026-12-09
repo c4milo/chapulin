@@ -25020,3 +25020,33 @@ does nothing more.
       which needs no SHA-1, does not run either.
     - **Give SHA-1 from the layer's own code.** The layer computes no hash itself (decision
       256).
+
+301. **The OpenSSL API's 4.x line follows OpenSSL 4.1.** Camilo asked on 2026-12-09 for the speed
+     charts beside OpenSSL 4.1.x, and chose that the bench reads the one 4.x pin,
+     `OPENSSL_4_VERSION`. That pin also names the release whose headers and demo programs
+     `test/openssl-api.sh` holds the 4.x line to (decision 256). At 4.1.1 the layer's headers
+     failed that check, and Camilo chose to port the line to 4.1 first.
+
+    - **The stacks.** In OpenSSL 4.1 each `sk_` macro that makes a stack calls
+      `OPENSSL_sk_set_cmp_thunks` and the new `OPENSSL_sk_set_copy_thunks`.
+      `SKM_DEFINE_STACK_OF_INTERNAL` also defines a copy thunk for each type. The layer's line-4
+      headers now hold that text, and the line exports the two calls. Each call returns the stack
+      it takes, and NULL for NULL, as OpenSSL's does. Each keeps nothing, because the layer has no
+      call that sorts, searches or copies a stack.
+    - **The options.** OpenSSL 4.1 made `SSL_OP_TLSEXT_PADDING` 0 and took it out of `SSL_OP_ALL`.
+      The layer's line 4 does the same. No call of the layer read the bit. 4.1 also adds
+      `SSL_OP_GREASE`. The layer does not declare it, as it does not declare 24 other bits of
+      OpenSSL 4.0, so a program that sets it does not compile.
+    - **The demos.** 4.1's two client demos ask for HTTP/1.1, where 4.0's asked for HTTP/1.0. So
+      the script's Go step takes either line back.
+    - **The pin.** `OPENSSL_4_VERSION` moves from 4.0.3 to 4.1.1. The line still reports the
+      version 4.0.0 (docs/openssl.md). The pins job now proposes each new 4.x release, as it does
+      for the 3.x pin. No job read the 4.x pin before, so it stayed at 4.0.3.
+    - **The checks.** At 4.1.1, `test/openssl-api.sh` passes all 41 of its checks.
+      `test/openssl_api_stack_tests.h` holds the two calls at line 4, with the answers that
+      OpenSSL 4.1.1 gave.
+
+    Rejected:
+
+    - **A pin for the bench alone at 4.1.1, and the API's pin at 4.0.4.** 4.0.4 passed the API's
+      test whole. But the tree then holds two 4.x releases, and the port still has to come.

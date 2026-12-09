@@ -129,7 +129,9 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 #define SSL_OP_CLEANSE_PLAINTEXT SSL_OP_BIT(1)
 #define SSL_OP_LEGACY_SERVER_CONNECT SSL_OP_BIT(2)
 #define SSL_OP_ENABLE_KTLS SSL_OP_BIT(3)
+#if CH_OPENSSL_API < 4
 #define SSL_OP_TLSEXT_PADDING SSL_OP_BIT(4)
+#endif
 #define SSL_OP_SAFARI_ECDHE_ECDSA_BUG SSL_OP_BIT(6)
 #define SSL_OP_IGNORE_UNEXPECTED_EOF SSL_OP_BIT(7)
 #define SSL_OP_ALLOW_CLIENT_RENEGOTIATION SSL_OP_BIT(8)
@@ -159,14 +161,24 @@ long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
 #define SSL_OP_CRYPTOPRO_TLSEXT_BUG SSL_OP_BIT(31)
 #define SSL_OP_NO_SSL_MASK                                                                         \
     (SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 | SSL_OP_NO_TLSv1_2 | SSL_OP_NO_TLSv1_3)
+#if CH_OPENSSL_API >= 4
+#define SSL_OP_ALL                                                                                 \
+    (SSL_OP_CRYPTOPRO_TLSEXT_BUG | SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS |                            \
+     SSL_OP_SAFARI_ECDHE_ECDSA_BUG)
+#else
 #define SSL_OP_ALL                                                                                 \
     (SSL_OP_CRYPTOPRO_TLSEXT_BUG | SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS | SSL_OP_TLSEXT_PADDING |    \
      SSL_OP_SAFARI_ECDHE_ECDSA_BUG)
-// Options of older releases, which OpenSSL 3 keeps as 0.
+#endif
+// Options of older releases, which OpenSSL keeps as 0. OpenSSL 4.1 made
+// SSL_OP_TLSEXT_PADDING one of them (docs/decisions.md 301).
 #define SSL_OP_NETSCAPE_REUSE_CIPHER_CHANGE_BUG 0x0
 #define SSL_OP_SINGLE_ECDH_USE 0x0
 #define SSL_OP_SINGLE_DH_USE 0x0
 #define SSL_OP_NO_SSLv2 0x0
+#if CH_OPENSSL_API >= 4
+#define SSL_OP_TLSEXT_PADDING 0x0
+#endif
 
 // Each sets or clears bits and returns the bits now set.
 uint64_t SSL_CTX_set_options(SSL_CTX *ctx, uint64_t op);

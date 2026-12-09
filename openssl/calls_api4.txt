@@ -167,6 +167,8 @@ OPENSSL_sk_num
 OPENSSL_sk_pop
 OPENSSL_sk_pop_free
 OPENSSL_sk_push
+OPENSSL_sk_set_cmp_thunks
+OPENSSL_sk_set_copy_thunks
 OPENSSL_sk_set_thunks
 OPENSSL_sk_value
 OPENSSL_version_major

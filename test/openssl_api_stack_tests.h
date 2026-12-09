@@ -3,7 +3,8 @@
 // certificates, and the stack that a connection gives. Included by
 // test/openssl_api_test.c.
 //
-// OpenSSL 3.6.5 and 4.0.3 gave each answer here.
+// OpenSSL 3.6.5 and 4.0.3 gave each answer here, and OpenSSL 4.1.1 gave
+// those of test_stack_thunk_setters.
 #ifndef OPENSSL_API_STACK_TESTS_H
 #define OPENSSL_API_STACK_TESTS_H
 
@@ -100,7 +101,28 @@ static void test_stack_of_a_connection(void) {
     free_pair(&pair);
 }
 
+#if CH_OPENSSL_API >= 4
+// The two calls that the sk_ macros of OpenSSL 4.1 add to a new stack
+// return the stack they take, and NULL for NULL, and queue no error
+// (docs/decisions.md 301). Each sk_X509_new_null above calls both.
+static void test_stack_thunk_setters(void) {
+    ERR_clear_error();
+    CHECK(OPENSSL_sk_set_cmp_thunks(NULL, sk_X509_cmpfunc_thunk) == NULL);
+    CHECK(OPENSSL_sk_set_copy_thunks(NULL, sk_X509_copyfunc_thunk) == NULL);
+    OPENSSL_STACK *stack = OPENSSL_sk_new_null();
+    REQUIRE(stack != NULL);
+    CHECK(OPENSSL_sk_set_cmp_thunks(stack, sk_X509_cmpfunc_thunk) == stack);
+    CHECK(OPENSSL_sk_set_copy_thunks(stack, sk_X509_copyfunc_thunk) == stack);
+    CHECK(OPENSSL_sk_num(stack) == 0);
+    CHECK(ERR_peek_error() == 0);
+    OPENSSL_sk_free(stack);
+}
+#endif
+
 static void run_stack_tests(void) {
+#if CH_OPENSSL_API >= 4
+    test_stack_thunk_setters();
+#endif
     test_stack_pop_order();
     test_stack_pop_then_free();
     test_stack_of_a_connection();

@@ -252,7 +252,8 @@ client_against_openssl() {
 }
 
 # The same demo reads one line from Go's crypto/tls, which answers the
-# first line reversed and then sends its close_notify.
+# first line reversed and then sends its close_notify. The demos of 4.1
+# ask for HTTP/1.1, where those of 3.6 and 4.0 ask for HTTP/1.0.
 client_against_go() {
     local line=$1 demo=$2 port out
     port=$(free_port)
@@ -263,7 +264,7 @@ client_against_go() {
     wait_for_port "$port"
     SSL_CERT_FILE=$FIXTURES/root.pem "$DIR/api$line/guide-$demo" localhost "$port" \
         > "$out.out" 2> "$out.err" || fail "API $line $demo failed against Go: $(cat "$out.err")"
-    grep -q "0.1/PTTH / TEG" "$out.out" || fail "API $line $demo read no line from Go"
+    grep -q "[01]\.1/PTTH / TEG" "$out.out" || fail "API $line $demo read no line from Go"
     echo "ok   API $line: $demo reads Go's answer and its close_notify"
 }
 

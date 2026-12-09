@@ -231,6 +231,16 @@ jobs:
               OPENSSL_SHA256 \
               "https://github.com/openssl/openssl/releases/download/openssl-@VERSION@/openssl-@VERSION@.tar.gz"
 
+          # The 4.x line has a pin of its own (docs/decisions.md 301), which
+          # consider keeps in its major series as it keeps the 3.x pin.
+          gh api "repos/openssl/openssl/releases?per_page=100" \
+            --jq '.[] | select(.prerelease | not) | .tag_name' |
+            sed -n 's/^openssl-\([0-9][0-9.]*\)$/\1/p' |
+            consider OPENSSL_4_VERSION "$OPENSSL_4_VERSION" "" \
+              "https://github.com/openssl/openssl/releases/tag/openssl-" \
+              OPENSSL_4_SHA256 \
+              "https://github.com/openssl/openssl/releases/download/openssl-@VERSION@/openssl-@VERSION@.tar.gz"
+
           # go.dev is the only source that is not a GitHub repository. Its
           # stable list names the two supported branches, and sort -V picks the
           # newer. curl -f so a bad response fails this step instead of handing

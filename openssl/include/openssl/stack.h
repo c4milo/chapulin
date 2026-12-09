@@ -8,6 +8,8 @@
 #ifndef OPENSSL_STACK_H
 #define OPENSSL_STACK_H
 
+#include <openssl/macros.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,6 +20,9 @@ typedef int (*OPENSSL_sk_compfunc)(const void *, const void *);
 typedef void (*OPENSSL_sk_freefunc)(void *);
 typedef void (*OPENSSL_sk_freefunc_thunk)(OPENSSL_sk_freefunc, void *);
 typedef void *(*OPENSSL_sk_copyfunc)(const void *);
+#if CH_OPENSSL_API >= 4
+typedef void *(*OPENSSL_sk_copyfunc_thunk)(OPENSSL_sk_copyfunc, const void *);
+#endif
 
 // How many items the stack holds, or -1 for NULL, and the item at an
 // index, or NULL for an index the stack does not have.
@@ -30,6 +35,17 @@ void *OPENSSL_sk_value(const OPENSSL_STACK *st, int i);
 // and returns st.
 OPENSSL_STACK *OPENSSL_sk_new_null(void);
 OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thunk f_thunk);
+
+#if CH_OPENSSL_API >= 4
+// The sk_ macros of line 4 also pass the calls that compare and copy two
+// items through their type's own calls (docs/decisions.md 301). Each
+// call returns st and keeps nothing: the layer has no call that sorts,
+// searches or copies a stack, so no call reads them.
+// clang-format off
+OPENSSL_STACK *OPENSSL_sk_set_cmp_thunks(OPENSSL_STACK *st, int (*c_thunk)(int (*)(const void *, const void *), const void *, const void *));
+// clang-format on
+OPENSSL_STACK *OPENSSL_sk_set_copy_thunks(OPENSSL_STACK *st, OPENSSL_sk_copyfunc_thunk cp_thunk);
+#endif
 
 // Puts data behind the last item. Returns how many items the stack then
 // holds, or 0 with an error queued: for NULL, and when an allocation

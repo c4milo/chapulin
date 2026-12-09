@@ -47,6 +47,20 @@ OPENSSL_STACK *OPENSSL_sk_set_thunks(OPENSSL_STACK *st, OPENSSL_sk_freefunc_thun
     return st;
 }
 
+#if CH_OPENSSL_API >= 4
+OPENSSL_STACK *OPENSSL_sk_set_cmp_thunks(OPENSSL_STACK *st,
+                                         int (*c_thunk)(int (*)(const void *, const void *),
+                                                        const void *, const void *)) {
+    (void)c_thunk;
+    return st;
+}
+
+OPENSSL_STACK *OPENSSL_sk_set_copy_thunks(OPENSSL_STACK *st, OPENSSL_sk_copyfunc_thunk cp_thunk) {
+    (void)cp_thunk;
+    return st;
+}
+#endif
+
 // Makes room for one more item. Returns 0 when the stack holds INT_MAX
 // items or the allocation fails.
 static int grow(OPENSSL_STACK *st) {

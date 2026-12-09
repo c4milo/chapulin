@@ -154,6 +154,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
                "the layer's X509_LOOKUP_TYPE has OpenSSL's values");
 #define sk_X509_OBJECT_freefunc_thunk layer_sk_X509_OBJECT_freefunc_thunk
 #define sk_X509_OBJECT_cmpfunc_thunk layer_sk_X509_OBJECT_cmpfunc_thunk
+#define sk_X509_OBJECT_copyfunc_thunk layer_sk_X509_OBJECT_copyfunc_thunk
 #define ossl_check_X509_OBJECT_type layer_ossl_check_X509_OBJECT_type
 #define ossl_check_const_X509_OBJECT_sk_type layer_ossl_check_const_X509_OBJECT_sk_type
 #define ossl_check_X509_OBJECT_sk_type layer_ossl_check_X509_OBJECT_sk_type
@@ -169,6 +170,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 // this pass. The sk_ macros that name them are compared as written, before any expansion.
 #define sk_X509_freefunc_thunk layer_sk_X509_freefunc_thunk
 #define sk_X509_cmpfunc_thunk layer_sk_X509_cmpfunc_thunk
+#define sk_X509_copyfunc_thunk layer_sk_X509_copyfunc_thunk
 #define ossl_check_X509_type layer_ossl_check_X509_type
 #define ossl_check_const_X509_sk_type layer_ossl_check_const_X509_sk_type
 #define ossl_check_X509_sk_type layer_ossl_check_X509_sk_type
@@ -177,6 +179,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 #define ossl_check_X509_freefunc_type layer_ossl_check_X509_freefunc_type
 #define sk_X509_EXTENSION_freefunc_thunk layer_sk_X509_EXTENSION_freefunc_thunk
 #define sk_X509_EXTENSION_cmpfunc_thunk layer_sk_X509_EXTENSION_cmpfunc_thunk
+#define sk_X509_EXTENSION_copyfunc_thunk layer_sk_X509_EXTENSION_copyfunc_thunk
 #define ossl_check_X509_EXTENSION_type layer_ossl_check_X509_EXTENSION_type
 #define ossl_check_const_X509_EXTENSION_sk_type layer_ossl_check_const_X509_EXTENSION_sk_type
 #define ossl_check_X509_EXTENSION_sk_type layer_ossl_check_X509_EXTENSION_sk_type
@@ -185,6 +188,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 #define ossl_check_X509_EXTENSION_freefunc_type layer_ossl_check_X509_EXTENSION_freefunc_type
 #define sk_X509_NAME_freefunc_thunk layer_sk_X509_NAME_freefunc_thunk
 #define sk_X509_NAME_cmpfunc_thunk layer_sk_X509_NAME_cmpfunc_thunk
+#define sk_X509_NAME_copyfunc_thunk layer_sk_X509_NAME_copyfunc_thunk
 #define ossl_check_X509_NAME_type layer_ossl_check_X509_NAME_type
 #define ossl_check_const_X509_NAME_sk_type layer_ossl_check_const_X509_NAME_sk_type
 #define ossl_check_X509_NAME_sk_type layer_ossl_check_X509_NAME_sk_type
@@ -193,6 +197,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 #define ossl_check_X509_NAME_freefunc_type layer_ossl_check_X509_NAME_freefunc_type
 #define sk_X509_INFO_freefunc_thunk layer_sk_X509_INFO_freefunc_thunk
 #define sk_X509_INFO_cmpfunc_thunk layer_sk_X509_INFO_cmpfunc_thunk
+#define sk_X509_INFO_copyfunc_thunk layer_sk_X509_INFO_copyfunc_thunk
 #define ossl_check_X509_INFO_type layer_ossl_check_X509_INFO_type
 #define ossl_check_const_X509_INFO_sk_type layer_ossl_check_const_X509_INFO_sk_type
 #define ossl_check_X509_INFO_sk_type layer_ossl_check_X509_INFO_sk_type
@@ -201,6 +206,7 @@ _Static_assert(sizeof(layer_X509_LOOKUP_TYPE) == sizeof(X509_LOOKUP_TYPE) &&
 #define ossl_check_X509_INFO_freefunc_type layer_ossl_check_X509_INFO_freefunc_type
 #define sk_GENERAL_NAME_freefunc_thunk layer_sk_GENERAL_NAME_freefunc_thunk
 #define sk_GENERAL_NAME_cmpfunc_thunk layer_sk_GENERAL_NAME_cmpfunc_thunk
+#define sk_GENERAL_NAME_copyfunc_thunk layer_sk_GENERAL_NAME_copyfunc_thunk
 #define ossl_check_GENERAL_NAME_type layer_ossl_check_GENERAL_NAME_type
 #define ossl_check_const_GENERAL_NAME_sk_type layer_ossl_check_const_GENERAL_NAME_sk_type
 #define ossl_check_GENERAL_NAME_sk_type layer_ossl_check_GENERAL_NAME_sk_type
