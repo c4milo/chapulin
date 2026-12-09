@@ -54,10 +54,10 @@
 # -finstrument-functions.
 #
 # OpenSSL's rows come from `openssl speed -mr -seconds 1`, on the binary
-# test/e2e.sh takes (bench/openssl.sh). OpenSSL divides the operations it
-# ran by the user CPU time its process took, and bench/primitives.c times
-# each sample on its thread's CPU clock, so both sides leave out the time a
-# loaded machine gave to other work. An OpenSSL row carries the name of the
+# bench/openssl.sh finds, the pinned OpenSSL 4 on a runner. OpenSSL
+# divides the operations it ran by the user CPU time its process took, and
+# bench/primitives.c times each sample on its thread's CPU clock, so both
+# sides leave out the time a loaded machine gave to other work. An OpenSSL row carries the name of the
 # chapulin row that times the same operation. `openssl speed` signs and
 # verifies RSA with PKCS#1 v1.5 padding, so those rows are named
 # rsa_pkcs1_sign_<bits> and rsa_pkcs1_verify_<bits>: chapulin signs PSS
@@ -343,6 +343,15 @@ openssl_rows() {
             }'
 }
 
+# `openssl speed -mr` gives each kind of line a tag. OpenSSL 4 prints no
+# EdDSA or SM2 line, so its KEM and signature lines carry +F8 and +F9,
+# where OpenSSL 3 prints +F9 and +F10. The fields of each line stay the
+# same (docs/decisions.md 302).
+case "$OPENSSL_LABEL" in
+"OpenSSL 3."*) KEM_TAG=+F9 SIGNATURE_TAG=+F10 ;;
+*) KEM_TAG=+F8 SIGNATURE_TAG=+F9 ;;
+esac
+
 # One run of every OpenSSL row: one second of each algorithm. The KEM
 # lines hold key generations, encapsulations and decapsulations a second,
 # and the run takes their key generations and decapsulations, with
@@ -356,19 +365,19 @@ openssl_run() {
         openssl_rows +F sha384=4 byte "$bytes" -bytes "$bytes" -evp sha384
         openssl_rows +F sha3_256=4 byte "$bytes" -bytes "$bytes" -evp sha3-256
     done
-    openssl_rows +F9 x25519_base=3 op 0 X25519
+    openssl_rows "$KEM_TAG" x25519_base=3 op 0 X25519
     openssl_rows +F5 x25519=4 op 0 ecdhx25519
-    openssl_rows +F9 p256_ecdh_keygen=3 op 0 ECP-256
+    openssl_rows "$KEM_TAG" p256_ecdh_keygen=3 op 0 ECP-256
     openssl_rows +F5 p256_ecdh=4 op 0 ecdhp256
     openssl_rows +F4 "p256_sign=4 p256_ecdsa_verify=5" op 0 ecdsap256
     openssl_rows +F4 p384_ecdsa_verify=5 op 0 ecdsap384
     openssl_rows +F2 "rsa_pkcs1_sign_2048=4 rsa_pkcs1_verify_2048=5" op 0 rsa2048
     openssl_rows +F2 "rsa_pkcs1_sign_3072=4 rsa_pkcs1_verify_3072=5" op 0 rsa3072
-    openssl_rows +F9 "mlkem768_keygen=3 mlkem768_decaps=5" op 0 ML-KEM-768
+    openssl_rows "$KEM_TAG" "mlkem768_keygen=3 mlkem768_decaps=5" op 0 ML-KEM-768
     if [ -n "$OPENSSL_KEM" ]; then
         "$OPENSSL_KEM" "$OPENSSL_LABEL"
     fi
-    openssl_rows +F10 "mldsa87_keygen=3 mldsa87_sign=4 mldsa87_verify=5" op 0 ML-DSA-87
+    openssl_rows "$SIGNATURE_TAG" "mldsa87_keygen=3 mldsa87_sign=4 mldsa87_verify=5" op 0 ML-DSA-87
 }
 
 # Each row's figures over the runs: the median of its ns, the rate that

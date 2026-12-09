@@ -147,13 +147,13 @@ jobs:
           sha256: ${{ env.LLVM_KEY_SHA256 }}
       - name: Build the pinned OpenSSL and put it on PATH
         # The OpenSSL rows time `openssl speed` on the same machine. The
-        # runner's own OpenSSL is 3.0, which has no ML-KEM; the pinned
-        # release has, and each CSV's OpenSSL rows name the version they
-        # timed.
+        # runner's own OpenSSL is 3.0, which has no ML-KEM. The rows time
+        # the 4.x pin, the newest line OpenSSL supports (docs/decisions.md
+        # 302), and each CSV's OpenSSL rows name the version they timed.
         uses: ./.github/actions/install-openssl
         with:
-          version: ${{ env.OPENSSL_VERSION }}
-          sha256: ${{ env.OPENSSL_SHA256 }}
+          version: ${{ env.OPENSSL_4_VERSION }}
+          sha256: ${{ env.OPENSSL_4_SHA256 }}
       - name: Time one record under gcc
         # The runner's own gcc, as in the aead job. bench/record.sh asks
         # make whether the compiler passes the host test, and it fails
@@ -235,8 +235,8 @@ jobs:
       - name: Build the pinned OpenSSL and put it on PATH
         uses: ./.github/actions/install-openssl
         with:
-          version: ${{ env.OPENSSL_VERSION }}
-          sha256: ${{ env.OPENSSL_SHA256 }}
+          version: ${{ env.OPENSSL_4_VERSION }}
+          sha256: ${{ env.OPENSSL_4_SHA256 }}
       - name: Time one record under gcc
         run: make bench-record CC=gcc
       - name: Time every primitive and the handshakes under gcc

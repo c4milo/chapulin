@@ -114,12 +114,14 @@ lines from those files, and `make lint-bench-numbers` fails when this document d
   a caller that states nothing runs: the 16x16 multiply decomposition and the 16-word X25519 field,
   which a device object runs too. [`bench/notes-primitives.md`](../bench/notes-primitives.md) reads
   those rows and the handshakes'.
-- **OpenSSL.** `openssl speed -mr -seconds 1`, on the binary `test/e2e.sh` takes
-  ([`bench/openssl.sh`](../bench/openssl.sh)). Each machine's line names its version. The ML-KEM-768
-  encapsulation row is [`bench/openssl_kem.c`](../bench/openssl_kem.c)'s, built against that
-  binary's library: each operation makes a key object from the 1,184 bytes of an encapsulation key
-  and encapsulates to it, as a TLS server does with the key the client sends (decision 239). A
-  column recorded before that decision holds `openssl speed`'s row, which reuses one key object.
+- **OpenSSL.** `openssl speed -mr -seconds 1`, on the binary that
+  [`bench/openssl.sh`](../bench/openssl.sh) finds. On a runner that is the OpenSSL 4 release that
+  `tools/toolchain.env` pins as `OPENSSL_4_VERSION` (decision 302). A column recorded before that
+  decision timed the 3.x pin. Each machine's line names its version. The ML-KEM-768 encapsulation
+  row is [`bench/openssl_kem.c`](../bench/openssl_kem.c)'s, built against that binary's library:
+  each operation makes a key object from the 1,184 bytes of an encapsulation key and encapsulates to
+  it, as a TLS server does with the key the client sends (decision 239). A column recorded before
+  that decision holds `openssl speed`'s row, which reuses one key object.
 - **The clock.** `openssl speed` divides the operations it ran by the user CPU time its process
   took. `bench/primitives.c` times each sample on its thread's CPU clock. So neither side counts
   the time a loaded machine gave to other work. The load in a machine's line can still move both
@@ -149,20 +151,20 @@ lines from those files, and `make lint-bench-numbers` fails when this document d
   object its key generation made, as a TLS client does.
 - **ECDSA.** chapulin derives its nonce by RFC 6979 and signs a 32-byte digest. `openssl speed`
   draws its nonce and signs 20 bytes.
-- **AES-GCM.** One operation of OpenSSL 3.6's `speed -aead` sets the key and the IV, hashes 13 bytes
-  of associated data, encrypts 16,384 bytes and computes the tag. chapulin's row is the operation
-  `record.c` runs for every record: it expands the key, seals 16,385 bytes with the record's 5-byte
-  header as associated data, and wipes the expanded key. On arm64 `bench/record.sh` times AES-GCM
-  under `ch_cfg.cpu 0x3`, and the multiply bit changes no AES-GCM path. Where the CPU has FEAT_SHA3
-  it also times it under `0x83`, which runs the copy with EOR3 (decision 158). On the x86-64 CPU
-  without AVX-512 it times AES-GCM under `0x1f`. On the one with AVX-512 it times AES-GCM under
-  `0x31f`, under which `CH_CPU_AVX512` beside the VAES and AES bits runs each seal and open whole on
-  the 512-bit kernel (decision 130), and `CH_CPU_AVX512_IFMA` changes no AES-GCM path.
-- **ChaCha20-Poly1305.** One operation of OpenSSL 3.6's `speed -aead` is one update over 16,384
-  bytes: ChaCha20 and Poly1305 over them, with no nonce, associated data or tag. chapulin's row is
-  its seal or open of one record less the tag's fixed work, which is the same work on the bytes.
-  [docs/performance.md](performance.md), "Where a record's time goes", has the rows for a whole
-  record, for `rec_seal` and for each stage.
+- **AES-GCM.** One operation of `speed -aead` in OpenSSL 3.6 to 4.1 sets the key and the IV, hashes
+  13 bytes of associated data, encrypts 16,384 bytes and computes the tag. chapulin's row is the
+  operation `record.c` runs for every record: it expands the key, seals 16,385 bytes with the
+  record's 5-byte header as associated data, and wipes the expanded key. On arm64 `bench/record.sh`
+  times AES-GCM under `ch_cfg.cpu 0x3`, and the multiply bit changes no AES-GCM path. Where the CPU
+  has FEAT_SHA3 it also times it under `0x83`, which runs the copy with EOR3 (decision 158). On the
+  x86-64 CPU without AVX-512 it times AES-GCM under `0x1f`. On the one with AVX-512 it times AES-GCM
+  under `0x31f`, under which `CH_CPU_AVX512` beside the VAES and AES bits runs each seal and open
+  whole on the 512-bit kernel (decision 130), and `CH_CPU_AVX512_IFMA` changes no AES-GCM path.
+- **ChaCha20-Poly1305.** One operation of `speed -aead` in OpenSSL 3.6 to 4.1 is one update over
+  16,384 bytes: ChaCha20 and Poly1305 over them, with no nonce, associated data or tag. chapulin's
+  row is its seal or open of one record less the tag's fixed work, which is the same work on the
+  bytes. [docs/performance.md](performance.md), "Where a record's time goes", has the rows for a
+  whole record, for `rec_seal` and for each stage.
 
 The bold cells of the table are the rows where chapulin takes more time than OpenSSL.
 [`bench/notes-primitives.md`](../bench/notes-primitives.md), "Each machine's columns of the table

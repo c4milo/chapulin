@@ -25050,3 +25050,35 @@ does nothing more.
 
     - **A pin for the bench alone at 4.1.1, and the API's pin at 4.0.4.** 4.0.4 passed the API's
       test whole. But the tree then holds two 4.x releases, and the port still has to come.
+
+302. **The speed charts compare chapulin with OpenSSL 4.1.** Camilo asked on 2026-12-09 whether
+     the charts beside OpenSSL should time OpenSSL 4, and chose the newest line, 4.1.x. OpenSSL
+     3.6 reached its end of support on 2026-11-01. Its last release, 3.6.5, was the release that
+     the bench timed.
+
+    - **The pin.** The bench workflow builds the release that `OPENSSL_4_VERSION` names, 4.1.1
+      (decision 301). The 3.x pin stays with the e2e suite and the API's 3.x line.
+    - **The search.** `bench/openssl.sh` takes `OPENSSL` from the environment, which can name a
+      build of OpenSSL 3 or 4. Then it takes the first OpenSSL 4 on Homebrew's paths, then on
+      PATH. `test/e2e.sh` keeps its own search for OpenSSL 3, so a bench and the e2e suite can
+      take two builds.
+    - **The rows.** `openssl speed -mr` in OpenSSL 4 prints no EdDSA or SM2 line. So its KEM lines
+      carry +F8 and its signature lines +F9, where OpenSSL 3 prints +F9 and +F10.
+      `bench/primitives.sh` picks the tags by the release, and the fields of each line stay the
+      same.
+    - **The AEAD rows.** The `-aead` code of 4.0.4's and 4.1.1's `apps/speed.c` differs from
+      3.6.5's in its error messages alone. So `bench/record.sh` gives their rows the stages of 3.6.
+    - **A first run.** On the M1 Pro, one second of each row of a build of 4.1.1 took within 4% of
+      the time in the 3.6.5 column on main, except ML-DSA-87. Its key generation, signature and
+      verification took 0.79, 0.62 and 0.73 of 3.6.5's time.
+    - **The first release after this.** Its charts compare across 3.6.5 and 4.1.1. Decision 254
+      keeps the marks then, and the subtitles and the notes name both versions. So an ML-DSA-87
+      bar can show a mark that OpenSSL's change made.
+    - **What stays.** The M1 Pro's and the EPYC 7763's charts keep their CSVs beside 3.6.5 until a
+      person records them again (decisions 237 and 254). The CSVs under `bench/` and the table of
+      docs/performance-openssl.md stay as recorded (decision 254).
+
+    Rejected:
+
+    - **Keep OpenSSL 3.6.5.** OpenSSL gives it no more fixes since 2026-11-01, so a chart beside it
+      compares with a release that no program should run.

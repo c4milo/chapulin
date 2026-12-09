@@ -75,8 +75,8 @@
 # present. `openssl speed -aead` runs over 16 KiB, and for AES-GCM over 16
 # bytes and 1 KiB too, and with -decrypt the other way, in five one-second
 # runs of each; OpenSSL divides by the user
-# CPU time its process took. The binary is the one test/e2e.sh takes
-# (bench/openssl.sh). What one operation of `speed -aead` holds depends on
+# CPU time its process took. The binary is the one bench/openssl.sh
+# finds. What one operation of `speed -aead` holds depends on
 # the release, so each OpenSSL row's stage is openssl_ and the name of the
 # stage here that times the same operation (openssl_stage below).
 # bench/record_zig.zig times Zig's std.crypto over the same records by
@@ -312,13 +312,21 @@ cpu() {
 #   runs one update over the 16 KiB, with no nonce, associated data or tag:
 #   aead_seal_data and aead_open_data, the AEAD less its tag's fixed work.
 #
+#   OpenSSL 4.0 and 4.1 run the loops of 3.6. The code of 4.0.4's and
+#   4.1.1's apps/speed.c differs from 3.6.5's in its error messages alone
+#   (docs/decisions.md 302).
+#
 # For a release this script has not read, the stage is the command's name,
 # which no stage here carries, so nothing sets its figure beside one.
 openssl_stage() { # $1 = aes or chacha, $2 = seal or open
     case "$OPENSSL_LABEL $1" in
     "OpenSSL 3.0."*) echo "openssl_aead_$2" ;;
-    "OpenSSL 3.6."*" aes") echo "openssl_${2}_aes_gcm" ;;
-    "OpenSSL 3.6."*" chacha") echo "openssl_aead_${2}_data" ;;
+    "OpenSSL 3.6."*" aes" | "OpenSSL 4.0."*" aes" | "OpenSSL 4.1."*" aes")
+        echo "openssl_${2}_aes_gcm"
+        ;;
+    "OpenSSL 3.6."*" chacha" | "OpenSSL 4.0."*" chacha" | "OpenSSL 4.1."*" chacha")
+        echo "openssl_aead_${2}_data"
+        ;;
     *) echo "openssl_speed_aead_$2" ;;
     esac
 }
