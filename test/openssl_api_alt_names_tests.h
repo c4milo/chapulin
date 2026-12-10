@@ -59,6 +59,9 @@ static void check_alt_string(const GENERAL_NAME *name, const expected_alt_name *
     CHECK(ASN1_STRING_type(string) == want->type);
     CHECK(ASN1_STRING_length(string) == want->len);
     CHECK(memcmp(ASN1_STRING_get0_data(string), want->bytes, (size_t)want->len) == 0);
+    // A byte of 0 follows the bytes, as OpenSSL ends each string: curl
+    // calls strlen on a name's data.
+    CHECK(ASN1_STRING_get0_data(string)[want->len] == 0);
 }
 
 // The three names after the strings: an object, a name and a kind the

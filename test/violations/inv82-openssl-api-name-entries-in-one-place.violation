@@ -6,6 +6,6 @@ reason: Each attribute of a name is written to the first entry. A program
   is not the certificate's first.
 
 --- old
-            attribute_take(&attribute, entries != NULL ? &entries[count] : NULL, sets);
+    X509_NAME_ENTRY *entry = &walk->entries[walk->count];
 --- new
-            attribute_take(&attribute, entries != NULL ? &entries[0] : NULL, sets);
+    X509_NAME_ENTRY *entry = &walk->entries[0];

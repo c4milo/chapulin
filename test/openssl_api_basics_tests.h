@@ -183,7 +183,7 @@ static void test_context_settings(void) {
     CHECK(SSL_CTX_load_verify_locations(ctx, NULL, NULL) == 0);
     CHECK(SSL_CTX_load_verify_file(ctx, fixture("missing.pem")) == 0);
     CHECK(SSL_CTX_load_verify_file(ctx, fixture("key.pem")) == 0);
-    CHECK(SSL_CTX_load_verify_dir(ctx, fixture_directory) == 1);
+    CHECK(SSL_CTX_load_verify_dir(ctx, fixture("roots_directory")) == 1);
     SSL_CTX_free(ctx);
     ERR_clear_error();
 }

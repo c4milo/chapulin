@@ -25123,3 +25123,43 @@ does nothing more.
     - **Keep the names of 3.6 at line 3.** A program written for 3.5 compiles against them. But
       `test/openssl-api.sh` holds each line to the text of the release that the pin names, so the
       pin and the headers move together.
+
+304. **The OpenSSL API ends three strings with a byte of 0, refuses a server name that holds one,
+     and reads a directory's files by the form of their names.** A review on 2026-12-10 found
+     three places where a call succeeded and checked less than OpenSSL does (INV-82). Camilo
+     ruled on the second and the third the same day.
+
+    - **The strings.** OpenSSL ends the data of each `ASN1_STRING` with a byte of 0 that the
+      length does not count. Programs rely on it: curl compares `strlen` of an alternative name
+      with `ASN1_STRING_length`, to refuse a name that holds a byte of 0. The layer gave the
+      certificate's own bytes, so `strlen` read past the value, and past the block for a
+      certificate's last bytes. Now the string of an alternative name, the value of each
+      attribute of a name, and the two dates are copies that end with a byte of 0. A name's
+      copies sit in the block of its entries, and the dates in the `X509`. No other string
+      moved: docs/openssl.md, "A certificate's alternative names", lists the three.
+    - **The server name.** chapulin's server takes the bytes of a ClientHello's host name as
+      they come, since RFC 6066 §3 calls the name opaque bytes. `SSL_get_servername` returns a C
+      string, so a name of `a.example\0.b.example` reads as `a.example`. The layer's server now
+      refuses such a handshake with `SSL_R_BAD_EXTENSION`. It writes none of the bytes that
+      chapulin made for that flight, and closes with no alert.
+    - **The directory.** `X509_STORE_load_locations` and `SSL_CERT_DIR` read every regular file
+      of a directory as a bundle. OpenSSL opens only the files that `openssl rehash` names: the
+      hash of a subject as 8 hexadecimal digits, a period and a number, with `r` before the
+      number for a list. A directory such as `/etc/ssl/certs` holds other files. The layer now
+      reads a file only when its name has that form. It does not compute the hash. So it still
+      reads a file whose name has the form and another subject's hash, which OpenSSL never
+      opens for that subject.
+
+    Each rule has a mutant in `test/violations/`, and `test/openssl-api-check.sh` catches each.
+
+    Rejected:
+
+    - **Refuse the name in chapulin's server.** The library's callers read the name with its
+      length, and RFC 6066 gives the bytes no form. The fault is the C string of the layer.
+    - **Give the name's first bytes, as before.** A program that chooses a policy by the name
+      then reads a name the client did not send.
+    - **Compute the hash of each subject.** It needs OpenSSL's canonical form of a name, which
+      folds case and white space, and SHA-1. chapulin holds SHA-1 for DNSSEC alone. The form of
+      the name already keeps out the files that an operator never meant as roots.
+    - **Read every file, as before.** A bundle that sits beside the roots, such as a server's
+      chain, becomes a set of roots.

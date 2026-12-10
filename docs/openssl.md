@@ -178,6 +178,8 @@ an error that names the setting.
 | `X509_check_issued` over a certificate that OpenSSL decodes and chapulin's readers refuse | Answers from the certificate's fields | Refuses the pair. A value that does not decode gives `X509_V_ERR_UNSPECIFIED`. An issuer's key that chapulin does not compute with gives `X509_V_ERR_NO_ISSUER_PUBLIC_KEY`, or at line 4 `X509_V_ERR_CERT_SIGNATURE_FAILURE` for a certificate checked against itself ("Whether one certificate issued another" below). |
 | A peer's certificate that carries an unknown extension twice | Takes it: it marks a repeat of the extensions it decodes alone | Refuses it with unsupported_certificate. RFC 5280 §4.2 forbids a repeat of any extension. |
 | `SSL_CTX_set_default_verify_paths` and `X509_STORE_set_default_paths` that add no root | Return 1 and clear the error queue, whether a path can be read or not | Return 0 with the error of the file or the directory queued. A program that goes on verifies under no root, and its handshake fails there. |
+| A ClientHello whose host name holds a byte of 0 | Refuses it with `SSL_R_BAD_EXTENSION` and an alert | The server refuses it with `SSL_R_BAD_EXTENSION`, writes no byte of its flight and closes with no alert (decision 304) |
+| A file of a directory of roots or of lists whose name is not a hash, a period and a number | Never opens it | Never reads it. A file whose name has that form is read whole, whatever hash its name holds: the layer computes no hash (decision 304). |
 | `X509_STORE_add_lookup` and `X509_load_crl_file` | Take every lookup method, and a PEM or a DER file of lists | Take `X509_LOOKUP_file()` alone, and a PEM file that chapulin reads whole or not at all |
 | `SSL_CTX_set_timeout` under 604800 | Issues tickets of that life | The server issues no ticket. chapulin's tickets have one lifetime, 7 days. |
 | A client's tickets | Kept in every session | Kept under `SSL_SESS_CACHE_CLIENT` alone, because chapulin binds each ticket to a hash of the roots. |
@@ -526,19 +528,19 @@ A block that `realloc` grows counts once, at its last size:
 | Object | Allocations | Bytes |
 | --- | --- | --- |
 | `SSL_CTX_new` | 3 | 3,400: 3,224 for the context, 152 for its store and 24 for its list of CA names |
-| A root file | 13 | 3,194: 541 for its DER and 224 for its four arrays of anchors. The call frees 697 for the file, 56 for the decoded anchors and 1,676 for an `X509` of the certificate, as OpenSSL's loader reads one |
-| A chain file of one P-256 certificate | 9 | 7,215: 746 for the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,828 for the server's own certificate with its extensions, its two names, its serial number and the stack of its extensions |
+| A root file | 13 | 3,298: 541 for its DER and 224 for its four arrays of anchors. The call frees 697 for the file, 56 for the decoded anchors and 1,780 for an `X509` of the certificate, as OpenSSL's loader reads one |
+| A chain file of one P-256 certificate | 9 | 7,302: 746 for the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,915 for the server's own certificate with its extensions, its two names, its serial number and the stack of its extensions |
 | Its key file | 1 | 242: the file, which the call frees |
 | `SSL_new` | 1 | 45,286: 11,440 for the session, 17,408 for its input and 16,438 for its output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
-| The server's certificates, for one of 510 bytes | 9 | 1,916: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,504 for the certificate with its fields and its extensions, 80 and 136 for its two names, 20 for its serial number, and 88 for the stack of its extensions |
+| The server's certificates, for one of 510 bytes | 9 | 2,003: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,536 for the certificate with its fields and its extensions, 99 and 172 for its two names, 20 for its serial number, and 88 for the stack of its extensions |
 | `SSL_get1_peer_certificate` | 0 | 0 |
 | `SSL_read`, `SSL_write`, `SSL_shutdown` | 0 | 0 |
 | A read that receives a ticket | 1 | 480: the ticket's session |
 | `SSL_get1_session` | 0 | 0 |
 | `i2d_SSL_SESSION` into a room it allocates | 1 | 756, for a ticket and a certificate of 510 bytes |
-| `d2i_SSL_SESSION` | 10 | 2,396: 480 for the session and 1,916 for its certificate, as in the row of the server's certificates |
+| `d2i_SSL_SESSION` | 10 | 2,483: 480 for the session and 2,003 for its certificate, as in the row of the server's certificates |
 | The first `CRYPTO_set_ex_data` of an object | 1 | 256: the object's 32 pointers |
 
 chapulin's read hands the layer each ticket and allocates nothing. The `SSL` keeps the ticket in
@@ -680,6 +682,13 @@ client takes it for the leaf's commonName and refuses it for another name, and
 `/etc/ssl/cert.pem` and `/usr/local/share/certs/ca-root-nss.crt`. Where it adds no root, it
 returns 0, and OpenSSL 3.6.5's returns 1 ("Where the layer differs from OpenSSL" above).
 libpq's `sslrootcert=system` then reads "could not load system root certificate paths".
+
+A directory, from `SSL_CERT_DIR`, `SSL_CTX_load_verify_locations` or
+`X509_STORE_load_locations`, gives the files that `openssl rehash` names: 8 lowercase
+hexadecimal digits, a period and a decimal number, with the letter `r` before the number for a
+file of revocation lists. The layer reads no other file of the directory, so a key or a chain
+that sits beside the roots adds no root. It does not compute the hash of a subject: a file
+whose name has the form is read, and each certificate in it becomes a root (decision 304).
 
 ## The store
 
@@ -1027,9 +1036,14 @@ identifier and a string. chapulin's readers find each field (`x509_fields.h`, de
 and the layer copies the places they give. It reads no byte of a certificate itself.
 
 - **A string is the certificate's bytes.** `ASN1_STRING_get0_data` gives them with no
-  terminator and no conversion, and `ASN1_STRING_type` the tag they came under: 12 for a
-  UTF8String, 19 for a PrintableString. A value may hold a byte of 0. So a program reads a
-  name that a decision rests on with its length, as libpq does.
+  conversion, and `ASN1_STRING_type` the tag they came under: 12 for a UTF8String, 19 for a
+  PrintableString. A value may hold a byte of 0. So a program reads a name that a decision
+  rests on with its length, as libpq does.
+- **A byte of 0 follows three kinds of string**, as OpenSSL ends each `ASN1_STRING`: the value
+  of a name's attribute, the string of an alternative name, and a certificate's two dates. The
+  layer holds a copy of each for that byte. A program such as curl calls `strlen` on such a
+  string and compares the result with its length. The other strings, such as a serial number
+  and an extension's value, are the certificate's bytes with no byte of 0 after them.
 - **`X509_NAME_get_text_by_NID`** copies the first value of a type, cut to the room, with a
   terminator. OpenSSL 4 marks it deprecated, because a byte of 0 in a value ends the text early.
 - **Object identifiers.** `openssl/obj_mac.h` holds the `NID_`, `SN_` and `LN_` macros of 61

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_time.c
+catches: test/openssl-api-check.sh
+reason: A certificate's Time is the certificate's own bytes, which no byte of
+  0 follows, so a program that reads it as a C string reads the next field.
+
+--- old
+        strings[i]->data = x->time_text[i];
+--- new
+        strings[i]->data = (unsigned char *)times[i]->bytes;

@@ -32,7 +32,7 @@ typedef struct {
     ASN1_OBJECT object;
     X509_NAME *directory;
     size_t bytes_len;
-    uint8_t bytes[];
+    uint8_t bytes[]; // bytes_len bytes, and then a byte of 0
 } name_block;
 
 static void block_string(name_block *block, int type) {
@@ -81,7 +81,9 @@ static int block_fill(name_block *block) {
 }
 
 static GENERAL_NAME *name_new(const ch_x509_general_name *read) {
-    name_block *block = OPENSSL_zalloc(sizeof *block + read->value.len);
+    // One byte of 0 follows the content, as OpenSSL ends each string: a
+    // program such as curl calls strlen on a name's data.
+    name_block *block = OPENSSL_zalloc(sizeof *block + read->value.len + 1);
     if (block == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;

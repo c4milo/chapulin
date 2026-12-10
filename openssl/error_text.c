@@ -50,6 +50,7 @@ static const numbered_text ssl_reasons[] = {
     {SSL_R_UNSUPPORTED_SSL_VERSION,             "unsupported ssl version"            },
     {SSL_R_WRONG_VERSION_NUMBER,                "wrong version number"               },
     {SSL_R_BAD_LENGTH,                          "bad length"                         },
+    {SSL_R_BAD_EXTENSION,                       "bad extension"                      },
     {SSL_R_SSL_SESSION_ID_CONTEXT_TOO_LONG,     "ssl session id context too long"    },
     {SSL_R_UNINITIALIZED,                       "uninitialized"                      },
     {SSL_R_PRIVATE_KEY_MISMATCH,                "private key mismatch"               },

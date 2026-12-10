@@ -5,6 +5,6 @@ reason: A certificate's UTCTime reads as a GeneralizedTime, so a program that re
   type reads the date wrong.
 
 --- old
-        strings[i]->type = times[i]->len == UTC_TIME_LEN ? V_ASN1_UTCTIME : V_ASN1_GENERALIZEDTIME;
+        strings[i]->type = len == UTC_TIME_LEN ? V_ASN1_UTCTIME : V_ASN1_GENERALIZEDTIME;
 --- new
-        strings[i]->type = times[i]->len == UTC_TIME_LEN ? V_ASN1_GENERALIZEDTIME : V_ASN1_UTCTIME;
+        strings[i]->type = len == UTC_TIME_LEN ? V_ASN1_GENERALIZEDTIME : V_ASN1_UTCTIME;

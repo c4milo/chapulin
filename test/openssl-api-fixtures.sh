@@ -20,8 +20,10 @@
 # files alone, with `issued` the twenty-three issued_ files alone, with
 # `info` the six info_ files alone, with `keys` the fifteen keys_
 # files alone, with `parts` parts_other_root.pem alone, with
-# `signature` the three signature_ files alone, and with `private` the
-# three private_ files alone.
+# `signature` the three signature_ files alone, with `private` the
+# three private_ files alone, and with `directories` the two directories
+# alone, from the root.pem, store_root.pem and crl_list.pem that are
+# there.
 #
 #   root.pem        a P-256 root, which the tests' clients trust
 #   other_root.pem  a second P-256 root, which signed nothing
@@ -204,6 +206,14 @@
 #                   does not verify
 #   store_bad_authority_root.pem the same with an authorityKeyIdentifier
 #                   that holds an OCTET STRING and no subjectKeyIdentifier
+#   roots_directory/ a directory of roots. The name of one file has the
+#                   form that OpenSSL's rehash writes, 8 hexadecimal
+#                   digits, a period and a number: root.pem, under the
+#                   hash of its subject. Seven more files hold
+#                   store_root.pem under names of no such form, which no
+#                   store may read
+#   lists_directory/ crl_list.pem under the name that rehash gives a
+#                   list, whose number follows the letter r
 #   decode_root.pem a P-256 root of its own
 #   decode_chain.pem a P-256 leaf for localhost and layer.example.test
 #                   under decode_root.pem, for servers and clients, whose
@@ -1073,6 +1083,24 @@ make_parts() {
     rm -f parts.key parts_plain_root.pem parts_signature_root.pem
 }
 
+# The names of store_root.pem's copies. Each one differs from rehash's
+# form in one way: no hash, no number, a number that is no number, a
+# letter that is no hexadecimal digit, text after the number, the letter
+# of a list with no number, and seven digits.
+STORE_ROOT_NAMES="store_root.pem a148ce83 a148ce83.x g148ce83.0 a148ce83.0.pem a148ce83.r a148ce8.0"
+make_directories() {
+    rm -rf roots_directory lists_directory
+    mkdir roots_directory lists_directory
+    cp root.pem "roots_directory/$("$OPENSSL" x509 -in root.pem -noout -subject_hash).0"
+    for name in $STORE_ROOT_NAMES; do
+        cp store_root.pem "roots_directory/$name"
+    done
+    cp crl_list.pem "lists_directory/$("$OPENSSL" crl -in crl_list.pem -noout -hash).r0"
+}
+if [ "${1:-}" = directories ]; then
+    make_directories
+    exit 0
+fi
 if [ "${1:-}" = keys ]; then
     make_keys
     exit 0
@@ -1182,5 +1210,6 @@ make_keys
 make_parts
 make_signature
 make_private
+make_directories
 # The roots' keys signed what they had to sign, and no test reads them.
 rm -f root.key other_root.key root.srl leaf.csr leaf.cnf

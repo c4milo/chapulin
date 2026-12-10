@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A file whose name ends after the dot, or after the r, is read as a
+  root, and OpenSSL's names end in a number.
+
+--- old
+    return digits != 0 && name[at] == '\0';
+--- new
+    return name[at] == '\0';

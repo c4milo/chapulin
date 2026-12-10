@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A file whose name holds a letter past f is read as a root, and
+  OpenSSL writes a hash in hexadecimal digits alone.
+
+--- old
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+--- new
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z');

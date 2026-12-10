@@ -5802,6 +5802,17 @@ last `ROLE=server` stub, as the entry said it would.
   OpenSSL sends: bad_certificate from a client, decode_error from a
   server.
 
+  Three rules keep what a program reads equal to what OpenSSL gives it
+  (docs/decisions.md 304). The string of an alternative name, the value
+  of an attribute of a name and each of a certificate's two dates end
+  with a byte of 0 that the length does not count, so `strlen` stops
+  inside the string. A server refuses a ClientHello whose host name
+  holds a byte of 0, with `SSL_R_BAD_EXTENSION`, because
+  `SSL_get_servername` would give the bytes before it as the name. A
+  store reads a file of a directory only when the file's name has the
+  form that `openssl rehash` writes, so a file beside the roots adds no
+  root.
+
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
   the name under every mode, `SSL_VERIFY_NONE` too. A client's callback
@@ -5979,7 +5990,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 483 files
+  program's bytes. Each of the 502 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,

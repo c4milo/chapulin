@@ -54,7 +54,9 @@ typedef struct {
 //    reads both kinds of block, and a file of one kind is what chapulin
 //    reads.
 //  - _directory: every regular file of the directory that is such a
-//    bundle. A file that is not is skipped.
+//    bundle and whose name has the form OpenSSL reads there, such as
+//    9d66eef0.0 for certificates and 9d66eef0.r0 for revocation lists.
+//    Any other file is skipped.
 //  - _defaults: the file SSL_CERT_FILE names and the directory
 //    SSL_CERT_DIR names, or else the first system bundle that exists.
 int trust_roots_add_file(trust_roots *roots, const char *path);

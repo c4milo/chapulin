@@ -2,8 +2,9 @@
 // ASN1_TIME_print and ASN1_TIME_to_tm. Contracts in openssl/x509.h and
 // openssl/asn1.h.
 //
-// Each Time of an X509 is an ASN1_STRING over the X509's own bytes, which
-// x509_from_der writes (x509_object.h). ASN1_TIME_print writes the six
+// Each Time of an X509 is an ASN1_STRING over a copy of its characters in
+// the X509, which a byte of 0 follows, as OpenSSL ends each string
+// (x509_object.h). ASN1_TIME_print writes the six
 // fields that chapulin's ch_x509_time_read gives (x509_fields.h,
 // docs/decisions.md 279): the layer reads no character of a Time itself.
 #include <string.h>
@@ -19,7 +20,7 @@
 // The characters of a UTCTime and of a GeneralizedTime that end in 'Z',
 // the two forms a certificate's Time takes (RFC 5280 section 4.1.2.5).
 #define UTC_TIME_LEN 13
-#define GENERALIZED_TIME_LEN 15
+#define GENERALIZED_TIME_LEN X509_TIME_LEN_MAX
 
 // The months of the year, as OpenSSL's ASN1_TIME_print names them.
 #define MONTHS 12
@@ -62,14 +63,20 @@ const ASN1_TIME *X509_get0_notAfter(const X509 *x) {
 }
 
 void x509_times_fill(X509 *x) {
-    const ch_x509_range *times[] = {&x->fields.not_before, &x->fields.not_after};
-    ASN1_TIME *strings[] = {&x->not_before, &x->not_after};
-    for (size_t i = 0; i < sizeof times / sizeof times[0]; i++) {
+    const ch_x509_range *times[X509_TIMES] = {&x->fields.not_before, &x->fields.not_after};
+    ASN1_TIME *strings[X509_TIMES] = {&x->not_before, &x->not_after};
+    for (size_t i = 0; i < X509_TIMES; i++) {
         // ch_x509_fields_read takes a UTCTime of 13 characters and a
-        // GeneralizedTime of 15, so the length names the type.
-        strings[i]->length = (int)times[i]->len;
-        strings[i]->type = times[i]->len == UTC_TIME_LEN ? V_ASN1_UTCTIME : V_ASN1_GENERALIZEDTIME;
-        strings[i]->data = (unsigned char *)times[i]->bytes;
+        // GeneralizedTime of 15, so the length names the type, and the
+        // copy fits. x509_from_der zeroed the X509, so a byte of 0 follows
+        // the copy.
+        const size_t len = times[i]->len <= X509_TIME_LEN_MAX ? times[i]->len : 0;
+        if (len != 0) {
+            memcpy(x->time_text[i], times[i]->bytes, len);
+        }
+        strings[i]->length = (int)len;
+        strings[i]->type = len == UTC_TIME_LEN ? V_ASN1_UTCTIME : V_ASN1_GENERALIZEDTIME;
+        strings[i]->data = x->time_text[i];
         strings[i]->flags = 0;
     }
 }

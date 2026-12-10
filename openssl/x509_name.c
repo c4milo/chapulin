@@ -4,8 +4,11 @@
 // chapulin's readers walk a Name (x509_fields.h): one call opens it, one
 // takes each RelativeDistinguishedName off it, and one each attribute.
 // This file counts the attributes, allocates an entry for each, and
-// copies the ranges the readers gave. It reads no byte of the name: it
-// compares each value's tag with the types OpenSSL takes.
+// copies the ranges the readers gave. It copies each value into the
+// name's own block and ends it with a byte of 0, as OpenSSL ends each
+// string: a program such as curl calls strlen on a value's data. It reads
+// no byte of the name: it compares each value's tag with the types
+// OpenSSL takes.
 #include "x509_object.h"
 
 #include <limits.h>
@@ -16,23 +19,40 @@
 
 #include "error_queue.h"
 
+// One walk over a name's attributes. The pass that counts holds no
+// entries. count is the attributes walked, and text_len the bytes that
+// their values take, each with the byte of 0 after it. The pass that
+// writes copies each value to text, which is zeroed and holds the
+// text_len bytes of the pass that counted.
+typedef struct {
+    X509_NAME_ENTRY *entries;
+    uint8_t *text;
+    size_t text_len;
+    int count;
+} name_walk;
+
 // Called for each attribute of a name, in the certificate's order, with
-// the place of the entry to write, or NULL on the pass that counts, and
 // the count of the sets before the attribute's.
-static void attribute_take(const ch_x509_attribute *attribute, X509_NAME_ENTRY *entry, int set) {
-    if (entry == NULL) {
+static void attribute_take(const ch_x509_attribute *attribute, name_walk *walk, int set) {
+    const size_t at = walk->text_len;
+    // A length the readers give is 65,535 at most (x509_fields.h), and a
+    // name's attributes lie in one TLV of that length at most.
+    walk->text_len += attribute->value.len + 1;
+    if (walk->entries == NULL) {
         return;
     }
+    X509_NAME_ENTRY *entry = &walk->entries[walk->count];
     entry->set = set;
     entry->object.oid = attribute->type.bytes;
     entry->object.oid_len = attribute->type.len;
     entry->object.nid = object_nid(attribute->type.bytes, attribute->type.len);
-    // A length the readers give is 65,535 at most (x509_fields.h). The
-    // bytes belong to the X509, which nothing changes, and OpenSSL's
-    // struct names them without const.
+    uint8_t *copy = walk->text + at;
+    if (attribute->value.len != 0) {
+        memcpy(copy, attribute->value.bytes, attribute->value.len);
+    }
     entry->value.length = (int)attribute->value.len;
     entry->value.type = attribute->value_tag;
-    entry->value.data = (unsigned char *)attribute->value.bytes;
+    entry->value.data = copy;
     entry->value.flags = 0;
 }
 
@@ -60,50 +80,52 @@ static int value_tag_ok(uint8_t tag) {
     }
 }
 
-// Walks the attributes of the names at names. It writes each to the next
-// of entries where entries is not NULL. Returns how many it walked, or -1
-// for bytes the readers refuse and for a value of a type value_tag_ok
-// refuses.
-static int attributes_walk(ch_x509_range names, X509_NAME_ENTRY *entries) {
+// Walks the attributes of the names at names, and counts them and their
+// values' bytes in walk. It writes each to the next of walk's entries
+// where they are not NULL. Returns 1, or 0 for bytes the readers refuse
+// and for a value of a type value_tag_ok refuses.
+static int attributes_walk(ch_x509_range names, name_walk *walk) {
     ch_x509_range set;
     ch_x509_attribute attribute;
-    int count = 0;
     int sets = 0;
     int got = 0;
     while ((got = ch_x509_name_next(&names, &set)) == 1) {
         int inner = 0;
-        while (count < INT_MAX && (inner = ch_x509_attribute_next(&set, &attribute)) == 1) {
+        while (walk->count < INT_MAX && (inner = ch_x509_attribute_next(&set, &attribute)) == 1) {
             if (!value_tag_ok(attribute.value_tag)) {
-                return -1;
+                return 0;
             }
-            attribute_take(&attribute, entries != NULL ? &entries[count] : NULL, sets);
-            count++;
+            attribute_take(&attribute, walk, sets);
+            walk->count++;
         }
         if (inner != 0) {
-            return -1;
+            return 0;
         }
         // A set holds one attribute or more, so sets stays at or under count.
         sets++;
     }
-    return got == 0 ? count : -1;
+    return got == 0;
 }
 
 X509_NAME *x509_name_read(const ch_x509_range *tlv) {
     ch_x509_range names;
-    int count = ch_x509_sequence_open(tlv, &names) == CH_OK ? attributes_walk(names, NULL) : -1;
-    if (count < 0) {
+    name_walk counted = {0};
+    if (ch_x509_sequence_open(tlv, &names) != CH_OK || !attributes_walk(names, &counted)) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_UNSUPPORTED,
                  "chapulin's readers, or the string types OpenSSL takes, refuse a name of this "
                  "certificate");
         return NULL;
     }
-    X509_NAME *name = OPENSSL_zalloc(sizeof *name + (size_t)count * sizeof name->entries[0]);
+    // The values lie after the entries, in the name's one block.
+    const size_t entries_len = (size_t)counted.count * sizeof(X509_NAME_ENTRY);
+    X509_NAME *name = OPENSSL_zalloc(sizeof *name + entries_len + counted.text_len);
     if (name == NULL) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_MALLOC_FAILURE, NULL);
         return NULL;
     }
-    name->count = count;
-    (void)attributes_walk(names, name->entries);
+    name->count = counted.count;
+    name_walk written = {.entries = name->entries, .text = (uint8_t *)name->entries + entries_len};
+    (void)attributes_walk(names, &written);
     return name;
 }
 

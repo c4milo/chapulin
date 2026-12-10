@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/ssl_handshake.c
+catches: test/openssl-api-check.sh
+reason: A server takes a server_name that holds a byte of 0, and
+  SSL_get_servername gives the bytes before it as the client's name.
+
+--- old
+    return memchr(s->server_name, '\0', len) == NULL;
+--- new
+    return len == len;

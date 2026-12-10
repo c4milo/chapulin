@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A revocation list under the name OpenSSL gives it, a hash and .r0,
+  is not read from a directory.
+
+--- old
+    if (name[at] == 'r') {
+--- new
+    if (name[at] == 'R') {

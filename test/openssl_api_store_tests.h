@@ -149,10 +149,40 @@ static void test_store_loads(void) {
     free_pair(&pair);
     store = X509_STORE_new();
     REQUIRE(store != NULL);
-    CHECK(X509_STORE_load_path(store, fixture_directory) == 1);
+    CHECK(X509_STORE_load_path(store, fixture("roots_directory")) == 1);
+    CHECK(X509_STORE_load_path(store, fixture("lists_directory")) == 1);
     CHECK(X509_STORE_load_path(store, fixture("missing")) == 0);
     ERR_clear_error();
+    // No file of the fixtures themselves has a name of OpenSSL's form.
+    CHECK(X509_STORE_load_path(store, fixture_directory) == 0);
+    CHECK(ERR_GET_REASON(ERR_peek_error()) == ERR_R_PEM_LIB);
+    ERR_clear_error();
     X509_STORE_free(store);
+}
+
+// A directory of roots gives the files that OpenSSL reads there alone:
+// roots_directory holds root.pem as 8a60ad9f.0, the name of its subject's
+// hash, and store_root.pem under seven names that OpenSSL never opens. A
+// client that trusts the directory takes a server under root.pem, and
+// waits for roots under store_root.pem.
+static void test_store_directory_names(void) {
+    static const char *const chains[] = {"chain.pem", "store_chain.pem"};
+    static const char *const keys[] = {"key.pem", "store_key.pem"};
+    for (int i = 0; i < 2; i++) {
+        test_pair pair = {0};
+        int client_result = 0;
+        int server_result = 0;
+        X509_STORE *store = X509_STORE_new();
+        REQUIRE(store != NULL);
+        CHECK(X509_STORE_load_path(store, fixture("roots_directory")) == 1);
+        pair.client_ctx = new_store_client_ctx(store);
+        X509_STORE_free(store);
+        pair.server_ctx = new_server_ctx(chains[i], keys[i]);
+        join_pair(&pair, 0);
+        CHECK(handshake_pair(&pair, &client_result, &server_result) == (i == 0));
+        ERR_clear_error();
+        free_pair(&pair);
+    }
 }
 
 // The layer's own refusal: default paths that add no root. OpenSSL 3.6.5
@@ -169,7 +199,7 @@ static void test_store_default_paths_unread(void) {
     CHECK(SSL_CTX_set_default_verify_paths(ctx) == 0);
     CHECK(ERR_peek_error() != 0);
     ERR_clear_error();
-    REQUIRE(setenv("SSL_CERT_DIR", fixture_directory, 1) == 0);
+    REQUIRE(setenv("SSL_CERT_DIR", fixture("roots_directory"), 1) == 0);
     CHECK(X509_STORE_set_default_paths(store) == 1);
     ERR_clear_error();
     REQUIRE(unsetenv("SSL_CERT_FILE") == 0 && unsetenv("SSL_CERT_DIR") == 0);
@@ -299,6 +329,7 @@ static void run_store_tests(void) {
     test_store_none();
     test_store_lookup();
     test_store_loads();
+    test_store_directory_names();
     test_store_default_paths_unread();
     test_store_mixed_roots();
     test_store_undecodable();

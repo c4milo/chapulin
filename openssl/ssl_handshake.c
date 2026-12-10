@@ -106,6 +106,33 @@ static int stopped(SSL *s, int moved) {
     return moved == TRANSPORT_AGAIN ? -1 : failure_transport(s, moved);
 }
 
+// 0 when a server's session copied a server_name that holds a byte of 0.
+// chapulin gives the name as bytes with a length, and SSL_get_servername
+// gives it as a C string, which would end at that byte: a client that
+// sent "a.example\0b.example" would read as "a.example". OpenSSL refuses
+// such a ClientHello. chapulin wrote the length when it read the hello
+// (session_report.h), so the check holds before the handshake completes.
+static int server_name_is_text(SSL *s) {
+    if (s->role != SSL_ROLE_SERVER) {
+        return 1;
+    }
+    size_t len = ch_sni_len(ch_tcp_tls(&s->session));
+    return memchr(s->server_name, '\0', len) == NULL;
+}
+
+// Ends the session of a client whose server_name server_name_is_text
+// refuses. The flight that the session pushed stays unsent, so the
+// connection sends no byte (INV-82). Returns -1.
+static int server_name_refused(SSL *s) {
+    s->output_off = 0;
+    s->output_len = 0;
+    ch_tcp_close(&s->session);
+    memset(s->server_name, 0, sizeof s->server_name);
+    (void)failure_refuse(s, SSL_R_BAD_EXTENSION,
+                         "the client's server_name holds a byte of 0, which OpenSSL refuses");
+    return -1;
+}
+
 // Takes one step with the input: reads more when the last step could not
 // go on without it, and gives the session what the SSL holds. Returns 1
 // to go on, and 0 or less to end the call.
@@ -117,7 +144,10 @@ static int advance(SSL *s) {
         }
     }
     int rc = feed(s);
-    return rc == CH_OK ? 1 : failed(s, rc);
+    if (rc != CH_OK) {
+        return failed(s, rc);
+    }
+    return server_name_is_text(s) ? 1 : server_name_refused(s);
 }
 
 static int pump(SSL *s) {

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_name.c
+catches: test/openssl-api-check.sh
+reason: The value of a name's attribute has no byte of 0 after it, so strlen
+  on it reads the next value, or past the name's block.
+
+--- old
+    walk->text_len += attribute->value.len + 1;
+--- new
+    walk->text_len += attribute->value.len;

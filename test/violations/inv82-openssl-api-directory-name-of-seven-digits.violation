@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A file whose name starts with fewer than eight hexadecimal digits is
+  read as a root, and OpenSSL opens no such name.
+
+--- old
+    if (at != HASH_NAME_DIGITS || name[at] != '.') {
+--- new
+    if (name[at] != '.') {

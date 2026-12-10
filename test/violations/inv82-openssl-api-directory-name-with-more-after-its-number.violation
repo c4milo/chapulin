@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A file such as a148ce83.0.pem is read as a root, and OpenSSL opens
+  a148ce83.0 alone.
+
+--- old
+    return digits != 0 && name[at] == '\0';
+--- new
+    return digits != 0;

@@ -49,6 +49,9 @@ static void check_dates(const char *name, const char *before_text, const char *b
     CHECK(ASN1_STRING_type(not_after) == V_ASN1_GENERALIZEDTIME);
     CHECK(ASN1_STRING_length(not_after) == TIME_GENERALIZED_LEN);
     CHECK(memcmp(ASN1_STRING_get0_data(not_after), after_text, TIME_GENERALIZED_LEN) == 0);
+    // A byte of 0 follows each Time, as OpenSSL ends each string.
+    CHECK(strcmp((const char *)ASN1_STRING_get0_data(not_before), before_text) == 0);
+    CHECK(strcmp((const char *)ASN1_STRING_get0_data(not_after), after_text) == 0);
     CHECK(time_prints(not_before, before));
     CHECK(time_prints(not_after, after));
     X509_free(x);

@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/trust_roots.c
+catches: test/openssl-api-check.sh
+reason: A directory of roots gives every PEM file in it, so a certificate that
+  OpenSSL never opens there becomes a root.
+
+--- old
+    if (!name_is_hashed(name)) {
+--- new
+    if (name == NULL) {

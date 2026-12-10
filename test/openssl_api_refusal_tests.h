@@ -205,6 +205,56 @@ static void test_forged_record(void) {
     free_pair(&pair);
 }
 
+// The most bytes of a ClientHello that the test moves by hand. A hello
+// with a hybrid key share takes about 1,500.
+#define HELLO_ROOM 4096
+
+// The place of the first len bytes equal to want in the room bytes, or
+// NULL.
+static unsigned char *find_bytes(unsigned char *bytes, size_t bytes_len, const char *want,
+                                 size_t len) {
+    for (size_t at = 0; at + len <= bytes_len; at++) {
+        if (memcmp(bytes + at, want, len) == 0) {
+            return bytes + at;
+        }
+    }
+    return NULL;
+}
+
+// A server_name that holds a byte of 0 reads as a shorter name through
+// SSL_get_servername. The server refuses the ClientHello, as OpenSSL
+// does, and sends no byte.
+static void test_server_name_with_zero(void) {
+    test_pair pair = {0};
+    static unsigned char hello[HELLO_ROOM];
+    unsigned char probe[8];
+    start_pair(&pair, "chain.pem", "key.pem");
+    int rc = SSL_connect(pair.client);
+    CHECK(rc == -1 && would_block(pair.client, rc)); // the ClientHello is out
+    // The hello is in the pair. Take it out, write a byte of 0 over the
+    // first '.' of its server_name, and put it back.
+    int hello_len = BIO_read(SSL_get_rbio(pair.server), hello, sizeof hello);
+    REQUIRE(hello_len > 0 && hello_len < (int)sizeof hello);
+    unsigned char *name = find_bytes(hello, (size_t)hello_len, TEST_HOST, strlen(TEST_HOST));
+    REQUIRE(name != NULL);
+    unsigned char *dot = memchr(name, '.', strlen(TEST_HOST));
+    REQUIRE(dot != NULL);
+    *dot = 0;
+    CHECK(BIO_write(SSL_get_wbio(pair.client), hello, hello_len) == hello_len);
+    ERR_clear_error();
+    rc = SSL_accept(pair.server);
+    CHECK(rc == -1 && SSL_get_error(pair.server, rc) == SSL_ERROR_SSL);
+    CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_BAD_EXTENSION);
+    CHECK(SSL_get_servername(pair.server, TLSEXT_NAMETYPE_host_name) == NULL);
+    // The server's flight stays unsent.
+    CHECK(BIO_read(SSL_get_rbio(pair.client), probe, sizeof probe) <= 0);
+    ERR_clear_error();
+    rc = SSL_accept(pair.server);
+    CHECK(rc == -1 && SSL_get_error(pair.server, rc) == SSL_ERROR_SSL);
+    ERR_clear_error();
+    free_pair(&pair);
+}
+
 // A connection's names and lists are fixed once its handshake starts:
 // each setter refuses, and the handshake verifies the name it started
 // with.
@@ -236,6 +286,7 @@ static void run_refusal_tests(void) {
     test_cut_connection(0);
     test_cut_connection(SSL_OP_IGNORE_UNEXPECTED_EOF);
     test_forged_record();
+    test_server_name_with_zero();
 }
 
 #endif

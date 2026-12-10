@@ -1,0 +1,10 @@
+invariant: INV-82
+file: openssl/x509_alt_names.c
+catches: test/openssl-api-check.sh
+reason: The string of an alternative name ends its block with no byte of 0,
+  so a program that calls strlen on it, as curl does, reads past the block.
+
+--- old
+    name_block *block = OPENSSL_zalloc(sizeof *block + read->value.len + 1);
+--- new
+    name_block *block = OPENSSL_zalloc(sizeof *block + read->value.len);

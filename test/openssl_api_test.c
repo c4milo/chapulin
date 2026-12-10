@@ -55,6 +55,11 @@
 // openssl_api_memory_tests.h notes each block of the call that it
 // measures.
 
+// The byte that the test's allocator writes after each block. A string of
+// the layer that ends its block with no byte of 0 then reads as one byte
+// longer, on every machine.
+#define BLOCK_GUARD 0xa5
+
 static void *counting_malloc(size_t num, const char *file, int line) {
     (void)file;
     (void)line;
@@ -67,7 +72,10 @@ static void *counting_malloc(size_t num, const char *file, int line) {
     }
     blocks_live++;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
-    void *block = malloc(num);
+    unsigned char *block = malloc(num + 1);
+    if (block != NULL) {
+        block[num] = BLOCK_GUARD;
+    }
     step_note_malloc((uintptr_t)block, num);
     return block;
 }
@@ -78,7 +86,10 @@ static void *counting_realloc(void *addr, size_t num, const char *file, int line
     (void)line;
     allocation_largest = num > allocation_largest ? num : allocation_largest;
     uintptr_t old = (uintptr_t)addr;
-    void *grown = realloc(addr, num);
+    unsigned char *grown = realloc(addr, num + 1);
+    if (grown != NULL) {
+        grown[num] = BLOCK_GUARD;
+    }
     step_note_realloc(old, (uintptr_t)grown, num);
     return grown;
 }

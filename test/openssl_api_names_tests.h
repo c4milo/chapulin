@@ -49,6 +49,8 @@ static void check_entry(const X509_NAME *name, int index, const expected_entry *
     CHECK(ASN1_STRING_type(value) == want->type);
     CHECK(ASN1_STRING_length(value) == (int)strlen(want->text));
     CHECK(memcmp(ASN1_STRING_get0_data(value), want->text, strlen(want->text)) == 0);
+    // A byte of 0 follows the value, as OpenSSL ends each string.
+    CHECK(strlen((const char *)ASN1_STRING_get0_data(value)) == strlen(want->text));
 #if CH_OPENSSL_API == 3
     // OpenSSL 3 shows a program the struct, and OpenSSL 4 does not.
     CHECK(value->length == ASN1_STRING_length(value) &&

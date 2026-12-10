@@ -37,18 +37,21 @@ struct asn1_object_st {
     int nid;
 };
 
-// One attribute of a name: its type and its value, whose bytes lie in
-// the X509's. set counts the RelativeDistinguishedNames before the one
-// that holds the attribute, so two attributes of one set have one value.
+// One attribute of a name: its type, whose bytes lie in the X509's, and
+// its value, a copy in the name's block that a byte of 0 follows. set
+// counts the RelativeDistinguishedNames before the one that holds the
+// attribute, so two attributes of one set have one value.
 struct X509_name_entry_st {
     ASN1_OBJECT object;
     ASN1_STRING value;
     int set;
 };
 
-// A name: its attributes in the certificate's order. Their bytes lie in
-// an X509's, or in owned for a name that belongs to no certificate, which
-// X509_NAME_free then frees. owned is NULL for a name of an X509.
+// A name: its attributes in the certificate's order, and after them, in
+// the same block, a copy of each value with a byte of 0 after it. The
+// bytes of each type lie in an X509's, or in owned for a name that belongs
+// to no certificate, which X509_NAME_free then frees. owned is NULL for a
+// name of an X509.
 struct X509_name_st {
     int count;
     uint8_t *owned;
@@ -90,6 +93,11 @@ struct X509_pubkey_st {
     ch_x509_range info;
 };
 
+// A certificate's two dates, and the characters of the longer form of a
+// Time, a GeneralizedTime (RFC 5280 section 4.1.2.5.2).
+#define X509_TIMES 2
+#define X509_TIME_LEN_MAX 15
+
 struct x509_st {
     atomic_int references;
     // The ranges of the certificate's fields inside der, which
@@ -117,9 +125,10 @@ struct x509_st {
     // that chapulin's key check refuses, and this X509.
     EVP_PKEY key;
     // notBefore and notAfter as OpenSSL holds a Time (openssl/asn1.h),
-    // over the X509's own bytes.
+    // each over its copy in time_text, which a byte of 0 follows.
     ASN1_TIME not_before;
     ASN1_TIME not_after;
+    uint8_t time_text[X509_TIMES][X509_TIME_LEN_MAX + 1];
     size_t der_len;
     uint8_t der[]; // der_len bytes: one certificate, as the peer sent it
 };

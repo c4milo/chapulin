@@ -19,6 +19,9 @@
 
 // The longest path of a file in a directory of roots, in bytes.
 #define ROOT_PATH_LEN_MAX 4096
+// The hexadecimal digits of the hash that starts a file's name in a
+// directory of roots, as OpenSSL writes its 32 bits.
+#define HASH_NAME_DIGITS 8
 
 // Where a system keeps its bundle of roots: Debian and Arch, Fedora and
 // RHEL, openSUSE, RHEL's extracted bundle, then Alpine, macOS and
@@ -248,13 +251,50 @@ int trust_roots_add_crl(trust_roots *roots, const X509_CRL *crl) {
     return added;
 }
 
-// Adds the file name of directory path when it is a regular file that
-// decodes. Returns 1 when it added the file.
+// 1 for a lowercase hexadecimal digit, as OpenSSL writes a hash.
+static int is_hash_digit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+}
+
+// 1 when name has the form of the names OpenSSL reads in a directory of
+// roots: the HASH_NAME_DIGITS hexadecimal digits of a subject name's
+// hash, a dot, and a decimal number, with an r before the number for a
+// revocation list (OpenSSL's X509_LOOKUP_hash_dir). OpenSSL opens a file
+// by such a name alone, so a certificate under any other name is no root
+// there, and is none here. The layer does not compute the hash: a file
+// whose name has the form and another certificate's hash is still read
+// (docs/openssl.md).
+static int name_is_hashed(const char *name) {
+    size_t at = 0;
+    while (at < HASH_NAME_DIGITS && is_hash_digit(name[at])) {
+        at++;
+    }
+    if (at != HASH_NAME_DIGITS || name[at] != '.') {
+        return 0;
+    }
+    at++;
+    if (name[at] == 'r') {
+        at++;
+    }
+    size_t digits = 0;
+    while (name[at] >= '0' && name[at] <= '9') {
+        at++;
+        digits++;
+    }
+    return digits != 0 && name[at] == '\0';
+}
+
+// Adds the file name of directory path when its name has the form
+// name_is_hashed takes and it is a regular file that decodes. Returns 1
+// when it added the file.
 static int add_directory_entry(trust_roots *roots, const char *path, const char *name) {
     char file[ROOT_PATH_LEN_MAX];
     struct stat status;
     size_t path_len = strlen(path);
     size_t name_len = strlen(name);
+    if (!name_is_hashed(name)) {
+        return 0;
+    }
     if (path_len + 1 + name_len + 1 > sizeof file) {
         return 0;
     }
@@ -285,7 +325,8 @@ int trust_roots_add_directory(trust_roots *roots, const char *path) {
     (void)closedir(directory);
     if (added == 0) {
         ERRQ_PUT(ERR_LIB_X509, ERR_R_PEM_LIB,
-                 "the directory holds no PEM bundle of certificates or of revocation lists");
+                 "the directory holds no PEM bundle of certificates or of revocation lists under "
+                 "a name of OpenSSL's form, such as 9d66eef0.0");
     }
     return added > 0;
 }
