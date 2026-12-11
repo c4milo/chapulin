@@ -1,0 +1,14 @@
+invariant: INV-82
+file: openssl/ssl_failure.c
+catches: test/openssl-api-check.sh
+reason: a server that refuses a host name longer than 253 bytes reports
+  SSL_R_SSL_HANDSHAKE_FAILURE, where OpenSSL reports SSL_R_BAD_EXTENSION
+  (docs/decisions.md 306). test_server_name_too_long requires the reason.
+
+--- old
+    case ALERT_UNRECOGNIZED_NAME:
+        // OpenSSL's server refuses a host name longer than 255 bytes with
+        // this alert and this reason, and chapulin's server refuses one
+        // longer than 253 (docs/decisions.md 306).
+        return SSL_R_BAD_EXTENSION;
+--- new

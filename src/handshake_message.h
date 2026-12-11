@@ -27,6 +27,13 @@
 
 // Extension codes.
 #define EXT_SERVER_NAME 0 // RFC 6066 §3; sent by TRUST=webpki builds only
+// The longest HostName of a server_name, in bytes. RFC 6066 §3 makes a
+// HostName a DNS hostname with no trailing dot (rfc6066.txt:359-361),
+// and RFC 1035 §3.1 holds a name to 255 bytes of labels and their
+// length bytes (rfc1035.txt:543-545). The first length byte and the
+// root's zero byte are not in the dotted form, so 253 bytes are left. A
+// client offers no longer name, and a server refuses one (srv_parser.h).
+#define CH_HOSTNAME_MAX 253
 #define EXT_SUPPORTED_GROUPS 10
 #define EXT_SIGNATURE_ALGORITHMS 13
 #define EXT_ALPN 16 // RFC 7301 §3.1; sent by TRUST=webpki builds only
@@ -267,6 +274,11 @@ _Static_assert(CH_SCHEME_RSA_PSS_RSAE_SHA256 == SIGALG_RSA_PSS_RSAE_SHA256, "sch
 // code from this description and no other.
 #define ALERT_MISSING_EXTENSION 109
 #define ALERT_UNSUPPORTED_EXTENSION 110
+// unrecognized_name, RFC 9846 §6 (rfc9846.txt:3995-3997). A server role
+// writes it for a ClientHello whose HostName is longer than
+// CH_HOSTNAME_MAX, a name no DNS server has: RFC 6066 §3 lets a server
+// end the handshake with it there (rfc6066.txt:317-320).
+#define ALERT_UNRECOGNIZED_NAME 112
 // RFC 9846 §6.2: a server that requires a client certificate got none.
 #define ALERT_CERTIFICATE_REQUIRED 116
 // no_application_protocol, RFC 9846 §6 (rfc9846.txt:3823). A

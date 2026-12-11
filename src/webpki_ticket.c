@@ -4,6 +4,7 @@
 #include "ch_assert.h"
 #include "cpu.h"
 #include "ct.h"
+#include "handshake_message.h"
 #include "hkdf.h"
 #include "suite.h"
 #include "webpki.h"

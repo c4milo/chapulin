@@ -58,6 +58,12 @@ static int read_server_name(rbuf *e, hello_parse *p) {
         list_len != 3 + name_len) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
     }
+    // A HostName is a DNS hostname (rfc6066.txt:359-361), and one longer
+    // than CH_HOSTNAME_MAX names no server, so RFC 6066 §3 lets the
+    // server end the handshake with unrecognized_name (rfc6066.txt:317-320).
+    if (name_len > CH_HOSTNAME_MAX) {
+        return srv_refuse(p->alert, ALERT_UNRECOGNIZED_NAME);
+    }
     p->ch->server_name = name;
     p->ch->server_name_len = name_len;
     return CH_OK;

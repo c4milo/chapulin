@@ -5103,7 +5103,12 @@ last `ROLE=server` stub, as the entry said it would.
   (`rfc9001.txt:1945-1949`), and every build here runs over TLS records,
   because `srv_cfg.h` refuses `CH_ROLE_SERVER` together with
   `CH_TRANSPORT_QUIC_NONBLOCKING`. So the parser recognizes that one type in order
-  to refuse it, rather than ignoring it. One refusal comes from no RFC:
+  to refuse it, rather than ignoring it. RFC 6066 §3 gives a second: a
+  HostName longer than `CH_HOSTNAME_MAX` (253) bytes, the longest DNS
+  name, is unrecognized_name (`rfc6066.txt:317-320`, docs/decisions.md
+  306). srv-parser-server-name-length-bound and
+  srv-parser-server-name-length-alert require bin/srv_test to object when
+  the bound or the alert moves. One refusal comes from no RFC:
   a ClientHello of more than `SRV_CLIENT_HELLO_EXT_MAX` (128)
   extensions, unknown ones included, is illegal_parameter, checked
   before every rule on the extensions themselves, because the duplicate
@@ -5812,7 +5817,9 @@ last `ROLE=server` stub, as the entry said it would.
   `SSL_get_servername` would give the bytes before it as the name. A
   store reads a file of a directory only when the file's name has the
   form that `openssl rehash` writes, so a file beside the roots adds no
-  root.
+  root. A server refuses a host name longer than 253 bytes with
+  `SSL_R_BAD_EXTENSION` and unrecognized_name, as chapulin's server does
+  (docs/decisions.md 306). OpenSSL refuses one longer than 255.
 
   A client's verify mode and verify callback are not refused, and
   neither lets a connection check less. chapulin verifies the chain and
@@ -5991,7 +5998,7 @@ last `ROLE=server` stub, as the entry said it would.
   the layer.
 - **Violation.** A PR lets a refused setting run, reports a state that
   the connection does not have, or breaks what a call does with a
-  program's bytes. Each of the 502 files
+  program's bytes. Each of the 503 files
   `test/violations/inv82-openssl-api-*` is one such change:
   `inv82-openssl-api-verify-callback-not-called`,
   `inv82-openssl-api-verify-callback-refusal-read-as-yes`,

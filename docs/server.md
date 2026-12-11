@@ -2177,7 +2177,7 @@ const uint8_t *cookie_key;
 
 // Optional. The ClientHello parser copies the server_name here; the handshake
 // continues either way unless require_server_name is set, which
-// rfc9846.txt:4609-4612 permits.
+// rfc9846.txt:4609-4612 permits, or the name is longer than 253 bytes.
 uint8_t *sni_buf;
 size_t   sni_cap;
 uint8_t  require_server_name;
@@ -3067,7 +3067,9 @@ lands. None of them exists today.
   available as an option; the default keeps the server free of a clock.
 - **The `server_name` contents.** Parsed, bounds-checked, copied to the
   caller's buffer, and never used to select a certificate, because the identity
-  is selected by signature scheme rather than by name.
+  is selected by signature scheme rather than by name. A HostName longer than
+  253 bytes, the longest DNS name, ends the handshake with unrecognized_name
+  (`rfc6066.txt:317-320`, decision 306).
   `rfc9846.txt:2943-2946` makes SNI-guided selection the reason for the
   extension; a server with one identity per scheme has nothing further to
   select.
