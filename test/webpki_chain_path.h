@@ -133,7 +133,7 @@ static void test_anchor_name_alone(void) {
 // certificate behind its u24 length (peer_chain.h).
 static size_t kept_len(const entries *e, uint8_t path_entries) {
     size_t n = 1;
-    for (uint8_t i = 0; i < path_entries && i < e->count; i++) {
+    for (size_t i = 0; i < path_entries && i < e->count; i++) {
         n += 3 + e->cert_len[i];
     }
     return n;
@@ -157,7 +157,7 @@ static void check_kept_path(const webpki_corpus_chain *row) {
     CHECK(peer_chain_keep(list, list_len, leaf.path_entries, room, sizeof room) == CH_OK);
     const uint8_t *der = NULL;
     size_t der_len = 0;
-    for (uint8_t i = 0; i < leaf.path_entries && i < e.count; i++) {
+    for (size_t i = 0; i < leaf.path_entries && i < e.count; i++) {
         CHECK(peer_chain_certificate(room, sizeof room, i, &der, &der_len) == CH_OK);
         CHECK(der_len == e.cert_len[i] && memcmp(der, e.cert[i], der_len) == 0);
         CHECK(der > room && der + der_len <= room + sizeof room);
