@@ -1,0 +1,13 @@
+invariant: INV-14
+file: src/srv_parser_ext.c
+catches: srv_test
+reason: a HostName longer than 253 bytes is refused with decode_error in
+  place of unrecognized_name, the alert RFC 6066 §3 names for a name the
+  server does not recognize (rfc6066.txt:317-320). The OpenSSL API then
+  reports another reason than OpenSSL's. test_server_name_length requires
+  the alert.
+
+--- old
+        return srv_refuse(p->alert, ALERT_UNRECOGNIZED_NAME);
+--- new
+        return srv_refuse(p->alert, ALERT_DECODE_ERROR);

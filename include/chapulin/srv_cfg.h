@@ -101,10 +101,12 @@ typedef struct {
     // and how many bytes fit. The handshake continues whether or not a
     // name arrived, and the server binds nothing to it: it holds no
     // certificate index and selects no identity by name. A name longer
-    // than sni_cap is not copied, and the caller sees the result it
-    // sees for a hello that carried none. Leave sni_buf NULL and
-    // sni_cap 0 to drop every name; ch_sni_len reports how many
-    // bytes arrived (session_report.h).
+    // than 253 bytes, the longest DNS name, ends the handshake with
+    // unrecognized_name, whatever sni_cap is (docs/decisions.md 306). A
+    // shorter name longer than sni_cap is not copied, and the caller
+    // sees the result it sees for a hello that carried none. Leave
+    // sni_buf NULL and sni_cap 0 to drop every name; ch_sni_len reports
+    // how many bytes arrived (session_report.h).
     uint8_t *sni_buf;
     size_t sni_cap;
 

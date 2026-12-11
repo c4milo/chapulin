@@ -25190,3 +25190,36 @@ does nothing more.
       for a pairing that pins alone already serve.
     - **Offer X.509 alone in the extension.** RFC 7250 §4.1 has a client that holds only the
       X.509 type leave the extension out.
+
+306. **A server refuses a host name longer than 253 bytes.** A ClientHello's server_name holds
+     a HostName of up to 2^16-1 bytes, and a server copied one only when it fit `sni_cap`. A
+     longer name read as no name, so the handshake went on as for a hello that carried none.
+     The OpenSSL API gives `sni_cap` 255 bytes, so it served a client whose name OpenSSL
+     refuses: OpenSSL 3.0.13's `s_server` took a name of 255 bytes and refused 256 and 300
+     bytes with a fatal unrecognized_name. A review found it on 2026-12-10, and Camilo chose
+     on 2026-12-11 to refuse the name in chapulin's server, above DNS's bound.
+
+    - **The rule.** RFC 6066 §3 makes a HostName a DNS hostname with no trailing dot, and RFC
+      1035 §3.1 holds a name to 255 bytes of labels and their length bytes. The dotted form
+      leaves out the first length byte and the root's zero byte, so it holds 253 bytes.
+      `read_server_name` refuses a longer HostName with unrecognized_name, which RFC 6066 §3
+      lets a server send for a name it does not recognize. `CH_HOSTNAME_MAX`, the bound the
+      webpki client holds its own hostname to, moves to `handshake_message.h`, so both roles
+      read one constant.
+    - **What it judges.** The length alone. A name of 253 bytes or fewer keeps the rules it
+      had: it is copied when it fits `sni_cap`, and its bytes keep no form (entry 304).
+    - **Cost.** A server refuses a client whose name is 254 or 255 bytes long, which OpenSSL
+      takes. No DNS name has that length. docs/openssl.md lists it as a difference.
+
+    Rejected:
+
+    - **255 bytes, OpenSSL's bound.** The OpenSSL API then matches OpenSSL to the byte. The
+      server takes two lengths that no DNS name has, under a second constant beside the
+      client's.
+    - **Refuse a name longer than `sni_cap`.** A device with a small room then refuses a
+      client whose name is longer, where it serves that client now with no name.
+    - **Refuse in the OpenSSL API alone.** The API sees the length of a name only when the
+      name fits its room. A room as long as a handshake record costs each server `SSL` about
+      16.6 KiB more.
+    - **State the difference and change nothing.** A program that chooses its context by the
+      name then serves a client whose name OpenSSL refuses as one that sent none.

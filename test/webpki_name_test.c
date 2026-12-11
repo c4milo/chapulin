@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "handshake_message.h"
 #include "webpki.h"
 
 static int failures = 0;

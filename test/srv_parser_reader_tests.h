@@ -5,9 +5,49 @@
 #ifndef CH_SRV_PARSER_READER_TESTS_H
 #define CH_SRV_PARSER_READER_TESTS_H
 
+// A server_name extension whose one host_name is name_len bytes of 'a'.
+// Returns the extension's length.
+static size_t make_server_name(uint8_t *dst, size_t name_len) {
+    wbuf w;
+    wb_init(&w, dst, HELLO_CAP);
+    wb_u16(&w, EXT_SERVER_NAME);
+    size_t ext_mark = wb_mark(&w, 2);
+    size_t list_mark = wb_mark(&w, 2);
+    wb_u8(&w, 0); // host_name
+    wb_u16(&w, (uint16_t)name_len);
+    for (size_t i = 0; i < name_len; i++) {
+        wb_u8(&w, 'a');
+    }
+    wb_patch16(&w, list_mark);
+    wb_patch16(&w, ext_mark);
+    CHECK(!w.err);
+    return w.len;
+}
+
+// RFC 1035 §3.1 holds a dotted name to 253 bytes: the server takes a
+// HostName of 253 bytes and refuses one of 254 with unrecognized_name,
+// as RFC 6066 §3 lets it (docs/decisions.md 306).
+static void test_server_name_length(void) {
+    uint8_t buf[HELLO_CAP];
+    uint8_t ext[HELLO_CAP];
+    CHECK(CH_HOSTNAME_MAX == 253);
+    size_t ext_len = make_server_name(ext, CH_HOSTNAME_MAX);
+    size_t n = replaced(buf, AT_SERVER_NAME, ext, ext_len);
+    CHECK(parse(buf, n) == CH_OK && parsed.server_name_len == CH_HOSTNAME_MAX);
+    CHECK(inside(buf, n, parsed.server_name, parsed.server_name_len));
+    ext_len = make_server_name(ext, CH_HOSTNAME_MAX + 1);
+    n = replaced(buf, AT_SERVER_NAME, ext, ext_len);
+    CHECK(refused(buf, n, ALERT_UNRECOGNIZED_NAME));
+    // A name of 1,000 bytes too, past the 255 that OpenSSL's server takes.
+    ext_len = make_server_name(ext, 1000);
+    n = replaced(buf, AT_SERVER_NAME, ext, ext_len);
+    CHECK(refused(buf, n, ALERT_UNRECOGNIZED_NAME));
+}
+
 // The readers with a rule of their own: server_name, record_size_limit,
 // psk_key_exchange_modes, supported_groups and the cookie.
 static void test_readers(void) {
+    test_server_name_length();
     uint8_t buf[HELLO_CAP];
     // RFC 6066 §3: a NameType other than host_name, an empty name, and a
     // list length that does not fit its one entry.

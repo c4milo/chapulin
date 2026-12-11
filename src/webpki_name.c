@@ -7,6 +7,7 @@
 #include "webpki.h"
 
 #include "buf.h"
+#include "handshake_message.h"
 #include "x509.h"
 
 // RFC 1035 §2.3.4: a label is at most 63 bytes.

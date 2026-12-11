@@ -255,6 +255,100 @@ static void test_server_name_with_zero(void) {
     free_pair(&pair);
 }
 
+// Reads a big-endian number of width bytes at p, and writes one.
+static size_t read_number(const unsigned char *p, size_t width) {
+    size_t value = 0;
+    for (size_t i = 0; i < width; i++) {
+        value = value << 8 | p[i];
+    }
+    return value;
+}
+
+static void write_number(unsigned char *p, size_t width, size_t value) {
+    for (size_t i = width; i > 0; i--) {
+        p[i - 1] = (unsigned char)(value & 0xff);
+        value >>= 8;
+    }
+}
+
+// Rewrites the record of one ClientHello in hello so that its HostName
+// is name_len bytes of 'a' in place of TEST_HOST, and fixes the five
+// lengths that hold the name: the record's, the message's, the
+// extension block's, the extension's and the list's. Returns the new
+// record length.
+static int lengthen_server_name(unsigned char *hello, int hello_len, size_t name_len) {
+    size_t old_len = strlen(TEST_HOST);
+    unsigned char *name = find_bytes(hello, (size_t)hello_len, TEST_HOST, old_len);
+    REQUIRE(name != NULL && name_len >= old_len);
+    size_t growth = name_len - old_len;
+    REQUIRE((size_t)hello_len + growth <= HELLO_ROOM);
+    // The record header (5), the message header (4), legacy_version (2)
+    // and the random (32), then the three lists of a ClientHello's head.
+    size_t at = 5 + 4 + 2 + 32;
+    at += 1 + hello[at];
+    at += 2 + read_number(hello + at, 2);
+    at += 1 + hello[at];
+    unsigned char *fields[] = {hello + 3, hello + 6, hello + at, name - 7, name - 5};
+    size_t widths[] = {2, 3, 2, 2, 2};
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; i++) {
+        write_number(fields[i], widths[i], read_number(fields[i], widths[i]) + growth);
+    }
+    write_number(name - 2, 2, name_len);
+    size_t tail = (size_t)hello_len - (size_t)(name + old_len - hello);
+    memmove(name + name_len, name + old_len, tail);
+    memset(name, 'a', name_len);
+    return hello_len + (int)growth;
+}
+
+// The pair's ClientHello, taken out of the server's input with its
+// HostName name_len bytes long, put back, and read by the server.
+// Returns SSL_accept's result.
+static int accept_lengthened_hello(test_pair *pair, size_t name_len) {
+    static unsigned char hello[HELLO_ROOM];
+    start_pair(pair, "chain.pem", "key.pem");
+    int rc = SSL_connect(pair->client);
+    CHECK(rc == -1 && would_block(pair->client, rc)); // the ClientHello is out
+    int hello_len = BIO_read(SSL_get_rbio(pair->server), hello, sizeof hello);
+    REQUIRE(hello_len > 0 && hello_len < (int)sizeof hello);
+    hello_len = lengthen_server_name(hello, hello_len, name_len);
+    CHECK(BIO_write(SSL_get_wbio(pair->client), hello, hello_len) == hello_len);
+    ERR_clear_error();
+    return SSL_accept(pair->server);
+}
+
+// A HostName longer than 253 bytes, the longest DNS name, ends the
+// handshake: the server refuses it with SSL_R_BAD_EXTENSION and sends
+// unrecognized_name, as OpenSSL does for one longer than 255
+// (docs/decisions.md 306).
+static void test_server_name_too_long(void) {
+    static const unsigned char unrecognized_name[] = {21, 3, 3, 0, 2, 2, 112};
+    static const size_t refused_lengths[] = {254, 300};
+    for (size_t i = 0; i < sizeof refused_lengths / sizeof refused_lengths[0]; i++) {
+        test_pair pair = {0};
+        unsigned char alert[sizeof unrecognized_name + 1];
+        int rc = accept_lengthened_hello(&pair, refused_lengths[i]);
+        CHECK(rc == -1 && SSL_get_error(pair.server, rc) == SSL_ERROR_SSL);
+        CHECK(ERR_GET_REASON(ERR_peek_error()) == SSL_R_BAD_EXTENSION);
+        CHECK(SSL_get_servername(pair.server, TLSEXT_NAMETYPE_host_name) == NULL);
+        int alert_len = BIO_read(SSL_get_rbio(pair.client), alert, sizeof alert);
+        CHECK(alert_len == (int)sizeof unrecognized_name &&
+              memcmp(alert, unrecognized_name, sizeof unrecognized_name) == 0);
+        ERR_clear_error();
+        free_pair(&pair);
+    }
+    // At 253 bytes the server takes the hello and sends its flight, which
+    // opens with a handshake record. SSL_get_servername gives the name
+    // only once the handshake completes, and this one cannot: the client
+    // hashed the hello it sent, not this one.
+    test_pair pair = {0};
+    unsigned char flight[1];
+    int rc = accept_lengthened_hello(&pair, 253);
+    CHECK(rc == -1 && would_block(pair.server, rc));
+    CHECK(BIO_read(SSL_get_rbio(pair.client), flight, sizeof flight) == 1 && flight[0] == 22);
+    ERR_clear_error();
+    free_pair(&pair);
+}
+
 // A connection's names and lists are fixed once its handshake starts:
 // each setter refuses, and the handshake verifies the name it started
 // with.
@@ -287,6 +381,7 @@ static void run_refusal_tests(void) {
     test_cut_connection(SSL_OP_IGNORE_UNEXPECTED_EOF);
     test_forged_record();
     test_server_name_with_zero();
+    test_server_name_too_long();
 }
 
 #endif

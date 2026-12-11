@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv_parser_ext.c
+catches: srv_test
+reason: the server takes a HostName of 254 bytes, one longer than the
+  longest DNS name (rfc1035.txt:543-545, docs/decisions.md 306). The
+  boundary pair of test_server_name_length in
+  test/srv_parser_reader_tests.h requires the refusal at 254.
+
+--- old
+    if (name_len > CH_HOSTNAME_MAX) {
+--- new
+    if (name_len > CH_HOSTNAME_MAX + 1) {

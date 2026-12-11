@@ -23,6 +23,7 @@
 #define ALERT_DECODE_ERROR 50
 #define ALERT_PROTOCOL_VERSION 70
 #define ALERT_INTERNAL_ERROR 80
+#define ALERT_UNRECOGNIZED_NAME 112
 #define ALERT_CERTIFICATE_REQUIRED 116
 #define ALERT_NO_APPLICATION_PROTOCOL 120
 
@@ -51,6 +52,11 @@ static int reason_of_alert(uint8_t alert) {
         return SSL_R_UNSUPPORTED_PROTOCOL;
     case ALERT_INTERNAL_ERROR:
         return ERR_R_INTERNAL_ERROR;
+    case ALERT_UNRECOGNIZED_NAME:
+        // OpenSSL's server refuses a host name longer than 255 bytes with
+        // this alert and this reason, and chapulin's server refuses one
+        // longer than 253 (docs/decisions.md 306).
+        return SSL_R_BAD_EXTENSION;
     case ALERT_CERTIFICATE_REQUIRED:
         return SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE;
     case ALERT_NO_APPLICATION_PROTOCOL:
@@ -116,6 +122,9 @@ static const char *detail_of_alert(uint8_t alert) {
         return "chapulin chose the alert protocol_version: the peer does not run TLS 1.3";
     case ALERT_INTERNAL_ERROR:
         return "chapulin chose the alert internal_error";
+    case ALERT_UNRECOGNIZED_NAME:
+        return "chapulin chose the alert unrecognized_name: the client's server_name is longer "
+               "than 253 bytes, the longest DNS name";
     case ALERT_CERTIFICATE_REQUIRED:
         return "chapulin chose the alert certificate_required: the client presented no "
                "certificate, and SSL_VERIFY_FAIL_IF_NO_PEER_CERT requires one";

@@ -38,7 +38,6 @@
 #define CH_WEBPKI_EXT_TLV_MAX 1024 // one Extension TLV
 #define CH_WEBPKI_SERIAL_MAX 20    // serialNumber value bytes (RFC 5280 §4.1.2.2)
 #define CH_WEBPKI_KEY_MAX 512      // the leaf key copied out: an RSA-4096 modulus
-#define CH_HOSTNAME_MAX 253        // DNS's own limit on a name
 // The largest SubjectPublicKeyInfo webpki_read_spki accepts, an RSA-4096
 // key's: a SEQUENCE header, rsaEncryption's 15-byte AlgorithmIdentifier,
 // a BIT STRING header and its unused-bits octet, the RSAPublicKey and
