@@ -149,7 +149,7 @@ make_prefix() { # $1 = line, $2 = the layer's libssl.a
 # are system headers under clang alone (the header comment says why).
 build_curl() { # $1 = line
     local build=$WORK/build$1 prefix=$WORK/prefix$1 plain=ON
-    if "${CC:-cc}" -dM -E -x c /dev/null | grep -q '__clang__'; then
+    if grep -q '__clang__' < <("${CC:-cc}" -dM -E -x c /dev/null); then
         plain=OFF
     fi
     cmake -S "$WORK/src" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -214,9 +214,9 @@ check_causes() {
     local test word program
     while read -r test word; do
         case $word in
-        insecure) command_of "$test" | grep -qE -- '(^| )(-k|--insecure|--proxy-insecure)( |$)' ;;
-        crlfile) command_of "$test" | grep -qE -- '(^| )--crlfile ' ;;
-        tls-max) command_of "$test" | grep -qE -- '(^| )--tls-max 1\.2( |$)' ;;
+        insecure) grep -qE -- '(^| )(-k|--insecure|--proxy-insecure)( |$)' < <(command_of "$test") ;;
+        crlfile) grep -qE -- '(^| )--crlfile ' < <(command_of "$test") ;;
+        tls-max) grep -qE -- '(^| )--tls-max 1\.2( |$)' < <(command_of "$test") ;;
         verifypeer)
             program=$WORK/src/tests/libtest/lib$test.c
             [ -f "$program" ] && grep -qE 'CURLOPT_SSL_VERIFYPEER, 0L?\)' "$program"

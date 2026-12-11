@@ -261,7 +261,7 @@ check_links() { # $1 = line
     done
     [ -n "$libpq" ] || fail "the install at API $1 holds no shared libpq"
     for file in "$install/bin/postgres" "$install/bin/psql" "$libpq"; do
-        if shared_libraries "$file" | grep -qE 'lib(ssl|crypto)[.-]'; then
+        if grep -qE 'lib(ssl|crypto)[.-]' < <(shared_libraries "$file"); then
             fail "${file##*/} at API $1 loads a shared OpenSSL"
         fi
     done

@@ -163,7 +163,7 @@ ci_install() { # $1 = the action; the rest = NAME=value, the inputs its action.y
 at_pin() { # $1 = the pin's text; the rest = the command that prints the version
     local pin=$1
     shift
-    "$@" 2>/dev/null | grep -qF -- "$pin"
+    grep -qF -- "$pin" < <("$@" 2>/dev/null)
 }
 
 # Writes the archive GitHub serves for a tag, from a clone of the tag: the
@@ -268,7 +268,7 @@ install_openssl() {
 # test/platforms.mk finds arm-none-eabi-gcc. The compiler writes the
 # release's name with a capital R.
 install_arm_gnu() {
-    if "$HOME/armtc/bin/arm-none-eabi-gcc" --version 2>/dev/null | grep -qiF -- "$ARM_GNU_VERSION"; then
+    if grep -qiF -- "$ARM_GNU_VERSION" < <("$HOME/armtc/bin/arm-none-eabi-gcc" --version 2>/dev/null); then
         return 0
     fi
     ci_install install-arm-gnu VERSION="$ARM_GNU_VERSION" SHA256="$ARM_GNU_LINUX_SHA256"

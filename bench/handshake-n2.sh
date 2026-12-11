@@ -171,7 +171,7 @@ SYSTEM_LABEL=$(/usr/bin/openssl version | awk '{ print $1 " " $2 }')
 PERF=${PERF:-$(command -v perf || true)}
 for name in n2 base; do
     [ -x "$DIR/chapulin_server_$name" ] || fail "$DIR holds no chapulin_server_$name"
-    readelf -h "$DIR/chapulin_server_$name" | grep -q 'Type:[[:space:]]*EXEC' ||
+    grep -q 'Type:[[:space:]]*EXEC' < <(readelf -h "$DIR/chapulin_server_$name") ||
         fail "chapulin_server_$name is not a fixed-address executable, which the trace needs"
 done
 

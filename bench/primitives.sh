@@ -113,7 +113,7 @@ esac
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 # The two compilers compile the wide fields' carries differently, so each
 # writes a file of its own, named as bench/record.sh names its.
-if "$CC" --version 2>/dev/null | head -1 | grep -qi clang; then
+if grep -qi clang < <("$CC" --version 2>/dev/null | head -1); then
     FAMILY=clang
 else
     FAMILY=gcc
