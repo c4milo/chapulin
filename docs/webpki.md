@@ -768,10 +768,14 @@ keys, and to offer them only when it has an SPKI pin set
 SubjectPublicKeyInfo (RFC 7858 §4.2, `rfc7858.txt:434-440`), and the
 caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
 
-- **The offer.** With pins set, the ClientHello sends
+- **The offer.** With pins and no anchors, the ClientHello sends
   `server_certificate_type` (RFC 7250 §4.1) listing RawPublicKey, then
-  X509, with anchors or without. Without pins it sends no extension, and
-  the server sends the X.509 type RFC 9846 §4.5.1 defaults to. A
+  X509. Without pins, or with anchors, it sends no extension, and the
+  server sends the X.509 type RFC 9846 §4.5.1 defaults to. A raw key
+  beside anchors would pass on its pin alone, with no name and no date
+  checked, and RFC 8310 §6.4 asks for both (`docs/decisions.md` 305). A
+  server that selects a type all the same is refused with
+  `unsupported_extension`. A
   resuming hello makes the same offer, because a server that declines the
   ticket sends a Certificate after all (see "Resumption").
 - **Pins alone** are a whole configuration: no anchors, no clock, and no
@@ -783,8 +787,8 @@ caller sets up to `CH_SPKI_PIN_MAX` (4) of them in `ch_cfg.spki_pins`.
   carries no `server_name`, and an EncryptedExtensions that acknowledges
   one anyway is refused with `unsupported_extension`, because the server
   acknowledged a name nobody sent (RFC 6066 §3).
-- **A raw public key** carries no name and no dates, so the pins are the
-  whole check: the one CertificateEntry must hold a SubjectPublicKeyInfo
+- **A raw public key** arrives under pins alone. It carries no name and
+  no dates, so the pins are the whole check: the one CertificateEntry must hold a SubjectPublicKeyInfo
   the mode's key rules accept, and one pin must equal its SHA-256. The
   key then verifies CertificateVerify, as a leaf key does.
 - **A chain under pins alone** has no anchor, clock or hostname to check

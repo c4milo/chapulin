@@ -1343,14 +1343,15 @@ WEBPKI_HOST=$WEBPKI_HOSTNAME WEBPKI_NOW=$NOW WEBPKI_PINS=$OTHER_PIN \
     expect_fail webpki-pins-chain-unpinned -3 "$DIR/err_pins_chain_unpinned" \
     ./bin/tlsclient_webpki 127.0.0.1 "$PORT_WEBPKI" "$WEBPKI_ANCHOR" -
 
-# Anchors and pins against the raw key server: the client offers the raw
-# key first, and the server takes it.
+# Anchors and pins against the raw key server: the client offers no raw
+# key beside its anchors, so the server sends its chain, and the chain,
+# the name and the pin all pass (docs/decisions.md 305).
 MSG='ambos'
 WEBPKI_HOST=$WEBPKI_HOSTNAME WEBPKI_NOW=$NOW WEBPKI_PINS=$LEAF_PIN \
     expect webpki-pins-rpk "sobma" "$DIR/err_pins_rpk" \
     ./bin/tlsclient_webpki 127.0.0.1 "$PORT_RPK" "$WEBPKI_ANCHOR" -
-grep -q "^cert type 2$" "$DIR/err_pins_rpk" || {
-    echo "FAIL e2e webpki-pins-rpk: the server did not send a raw public key"
+grep -q "^cert type 0$" "$DIR/err_pins_rpk" || {
+    echo "FAIL e2e webpki-pins-rpk: expected an X.509 chain"
     cat "$DIR/err_pins_rpk"
     exit 1
 }

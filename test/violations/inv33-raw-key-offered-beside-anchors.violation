@@ -1,0 +1,10 @@
+invariant: INV-33
+file: src/webpki_pin.c
+catches: webpki_session_test
+reason: A client with anchors and pins offers the raw public key again, so a server
+  that holds a pinned key passes with no name and no date checked.
+
+--- old
+    if (cfg->spki_pin_count == 0 || cfg->anchor_count > 0) {
+--- new
+    if (cfg->spki_pin_count == 0) {

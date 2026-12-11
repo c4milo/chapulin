@@ -25163,3 +25163,30 @@ does nothing more.
       the name already keeps out the files that an operator never meant as roots.
     - **Read every file, as before.** A bundle that sits beside the roots, such as a server's
       chain, becomes a set of roots.
+
+305. **A `TRUST=webpki` client with anchors offers no raw public key.** Entry 49 offered
+     RawPublicKey whenever a pin was set, with anchors or without. A raw key has no name and no
+     dates, so the pins were its whole check. A server that held the private key of a pinned
+     leaf then passed for any hostname and at any date: with a leaf whose certificate had
+     expired, or one issued for another host. RFC 8310 §6.4 asks a client with a name and pins
+     to succeed only when both pass. A review found it on 2026-12-10, and Camilo chose the same
+     day to drop the offer.
+
+    - **The rule.** `webpki_cert_types_offered` answers 0 when the configuration holds an
+      anchor. The hello then carries no `server_certificate_type`, the server sends a chain,
+      and the anchors, the clock, the hostname and the pins all judge it. A server that selects
+      a type all the same is refused with unsupported_extension, as for any extension that the
+      hello did not carry.
+    - **Unchanged.** Pins alone offer the raw key first and X.509 after it (entries 49 and
+      65). A resuming hello makes the offer of its configuration (entry 55).
+    - **Cost.** A server that holds a raw key and no certificate no longer connects to a client
+      with anchors. Such a client drops its anchors to reach it, and then checks no name.
+
+    Rejected:
+
+    - **Keep the offer and state the limit.** A caller that sets anchors and a hostname beside
+      its pins expects the name and the dates checked, and the server chose whether they were.
+    - **A flag in `ch_cfg` that keeps the offer.** It adds a field and a configuration to test
+      for a pairing that pins alone already serve.
+    - **Offer X.509 alone in the extension.** RFC 7250 §4.1 has a client that holds only the
+      X.509 type leave the extension out.

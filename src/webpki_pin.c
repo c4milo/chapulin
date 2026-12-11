@@ -32,7 +32,11 @@ _Static_assert(CH_WEBPKI_KEY_MAX >= CH_RSA_MODULUS_MAX,
                "webpki_leaf_info.key must hold the widest modulus webpki_read_spki returns");
 
 uint8_t webpki_cert_types_offered(const ch_cfg *cfg) {
-    if (cfg->spki_pin_count == 0) {
+    // RFC 8310 section 6.4 (rfc8310.txt:806-814): a client with a name
+    // and pins succeeds only when both pass. A raw key has no name and
+    // no dates, so a configuration with anchors does not offer it
+    // (docs/decisions.md 305).
+    if (cfg->spki_pin_count == 0 || cfg->anchor_count > 0) {
         return 0;
     }
     return (uint8_t)((1U << CH_CERT_TYPE_RAW_PUBLIC_KEY) | (1U << CH_CERT_TYPE_X509));

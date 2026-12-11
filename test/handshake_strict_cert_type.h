@@ -11,9 +11,8 @@
 #define CH_TEST_HANDSHAKE_STRICT_CERT_TYPE_H
 
 #ifdef CH_TRUST_WEBPKI
-// The three offers webpki_cert_types_offered makes: none, the raw key
-// alone (SPKI pins without anchors), and the raw key and X.509 (pins
-// and anchors).
+// Three offers the parser takes: none, the raw key alone, and the raw
+// key and X.509. webpki_cert_types_offered makes the first and the last.
 #define OFFER_NONE 0U
 #define OFFER_RAW (1U << CH_CERT_TYPE_RAW_PUBLIC_KEY)
 #define OFFER_RAW_X509 (OFFER_RAW | (1U << CH_CERT_TYPE_X509))

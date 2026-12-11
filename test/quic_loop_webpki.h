@@ -111,8 +111,10 @@ static void test_quic_hello_boundary(void) {
     cfg.alpn_count = CH_ALPN_MAX;
     cfg.transport_params = transport;
     cfg.transport_params_len = sizeof transport;
+    // A pin and no anchor: the one configuration that offers the
+    // certificate types (docs/decisions.md 305).
     cfg.spki_pin_count = 1;
-    cfg.anchor_count = 1;
+    cfg.anchor_count = 0;
 #ifdef CH_CPU_RUNTIME
     // The AES bit, which offers all three suites, the longest list.
     cfg.cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;

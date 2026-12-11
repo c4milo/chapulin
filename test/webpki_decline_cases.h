@@ -31,14 +31,25 @@ static ch_cfg chain_cfg(const webpki_corpus_anchor *root_anchor, const char *hos
     return cfg;
 }
 
-// With SPKI pins beside the anchors the resuming hello offers both
-// certificate types too, the raw key first, ahead of pre_shared_key.
+// With SPKI pins beside the anchors the resuming hello offers no
+// certificate type, as its configuration offers none without a ticket
+// (docs/decisions.md 305). With pins alone it offers both types, the raw
+// key first, ahead of pre_shared_key.
 static void test_resumed_hello_offers_certificates(void) {
     uint8_t binding[SHA256_LEN];
     static const uint8_t pin[1][SHA256_LEN] = {{0x70}};
     ch_cfg cfg = base_cfg();
     cfg.spki_pins = (const uint8_t *)pin;
     cfg.spki_pin_count = 1;
+    bind_ticket(&cfg, ticket_psk, binding);
+    present(&cfg, ticket_psk, binding);
+    CHECK(resumes(&cfg, ticket_psk));
+    CHECK(certificate_path_then_ticket(mock.hello, mock.hello_len, 0));
+    cfg = base_cfg();
+    cfg.spki_pins = (const uint8_t *)pin;
+    cfg.spki_pin_count = 1;
+    cfg.anchors = NULL;
+    cfg.anchor_count = 0;
     bind_ticket(&cfg, ticket_psk, binding);
     present(&cfg, ticket_psk, binding);
     CHECK(resumes(&cfg, ticket_psk));

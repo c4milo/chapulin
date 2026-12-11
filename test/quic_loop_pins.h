@@ -99,9 +99,10 @@ static void check_refused_at_certificate(const ch_cfg *ccfg, const ch_cfg *scfg,
     CHECK(ch_quic_error_code(quic_public(&client)) == 0x0100U + alert);
 }
 
-// Configuration 3's offer: the raw public key first, then X.509, beside
-// the name, the five signature schemes and the hybrid and x25519 shares
-// every webpki hello carries.
+// Configuration 3's offer: no server_certificate_type, so its server
+// sends a chain (docs/decisions.md 305), beside the name, the five
+// signature schemes and the hybrid and x25519 shares every webpki hello
+// carries.
 static void test_pins_with_anchors_offer(void) {
     static uint8_t hello[CH_HELLO_MAX];
     ch_cfg ccfg;
@@ -111,8 +112,7 @@ static void test_pins_with_anchors_offer(void) {
     pinned_client(&ccfg, webpki_corpus_anchors_root_p384, 1);
     size_t n = staged_hello(&ccfg, hello, sizeof hello);
     CHECK(n > 0);
-    CHECK(offered_cert_types(hello, n, types) == 2 && types[0] == CH_CERT_TYPE_RAW_PUBLIC_KEY &&
-          types[1] == CH_CERT_TYPE_X509);
+    CHECK(offered_cert_types(hello, n, types) == -1);
     CHECK(hello_first_ext(hello, n) == EXT_SERVER_NAME);
     CHECK(hello_sigalgs(hello, n, schemes, 8) == 5);
     CHECK(hello_key_share(hello, n, CH_GROUP_X25519, &share_len) != NULL && share_len == 32);
@@ -374,8 +374,8 @@ static void bind_kept_ticket(const ch_cfg *cfg) {
 }
 
 // A pinned session's ticket resumes under the same pins, and the resuming
-// hello offers both certificate types ahead of pre_shared_key, the last
-// extension. Under any other pin set, or none, ch_quic_init refuses it.
+// hello offers no certificate type beside its anchors, with
+// pre_shared_key the last extension. Under any other pin set, or none, ch_quic_init refuses it.
 static void test_pinned_resumption(void) {
     static uint8_t hello[CH_HELLO_MAX];
     static ch_quic probe;
@@ -395,8 +395,7 @@ static void test_pinned_resumption(void) {
     size_t n = staged_hello(&ccfg, hello, sizeof hello);
     int ext_count = 0;
     int psk_index = hello_ext_index(hello, n, EXT_PRE_SHARED_KEY, &ext_count);
-    CHECK(offered_cert_types(hello, n, types) == 2 && psk_index == ext_count - 1);
-    CHECK(hello_ext_index(hello, n, EXT_SERVER_CERTIFICATE_TYPE, NULL) < psk_index);
+    CHECK(offered_cert_types(hello, n, types) == -1 && psk_index == ext_count - 1);
     CHECK(run_quic(&ccfg, &scfg));
     CHECK(client.t.psk_selected == 1 && handshake_messages() == 2);
     take_ticket();

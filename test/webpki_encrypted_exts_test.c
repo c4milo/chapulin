@@ -78,10 +78,10 @@ static int mock_recv(void *io, uint8_t *p, size_t n) {
 // fields webpki_cert_types_offered and the handler read; nothing here
 // passes ch_connect, which holds the rules on how they combine.
 typedef enum {
-    PINS_AND_ANCHORS, // offers the raw key and X.509, sends server_name
+    PINS_AND_ANCHORS, // offers no certificate type, sends server_name
     PINS_ONLY,        // offers the raw key and X.509, sends no server_name
     ANCHORS_ONLY,     // offers no certificate type, sends server_name
-    RESUMPTION,       // pins and anchors with a PSK: offers both types too
+    RESUMPTION,       // pins alone with a PSK: offers both types too
 } cfg_shape;
 
 static const uint8_t pins[1][SHA256_LEN] = {{0x5a}};
@@ -106,7 +106,7 @@ static void shape_cfg(ch_cfg *cfg, cfg_shape shape) {
         cfg->spki_pins = (const uint8_t *)pins;
         cfg->spki_pin_count = 1;
     }
-    if (shape != PINS_ONLY) {
+    if (shape != PINS_ONLY && shape != RESUMPTION) {
         cfg->anchors = anchors;
         cfg->anchor_count = 1;
         cfg->hostname = host;
@@ -170,18 +170,32 @@ static const uint8_t select_openpgp[] = {0x00, 0x14, 0x00, 0x01, 0x01};
 static void test_selection_written(void) {
     uint8_t after = 0;
     uint8_t alert = 0;
-    CHECK(read_row(PINS_AND_ANCHORS, select_raw, sizeof select_raw, CH_CERT_TYPE_X509, &after,
-                   &alert) == CH_OK);
+    CHECK(read_row(PINS_ONLY, select_raw, sizeof select_raw, CH_CERT_TYPE_X509, &after, &alert) ==
+          CH_OK);
     CHECK(after == CH_CERT_TYPE_RAW_PUBLIC_KEY);
-    CHECK(read_row(PINS_AND_ANCHORS, select_x509, sizeof select_x509, CH_CERT_TYPE_RAW_PUBLIC_KEY,
-                   &after, &alert) == CH_OK);
+    CHECK(read_row(PINS_ONLY, select_x509, sizeof select_x509, CH_CERT_TYPE_RAW_PUBLIC_KEY, &after,
+                   &alert) == CH_OK);
+    CHECK(after == CH_CERT_TYPE_X509);
+    CHECK(read_row(PINS_ONLY, NULL, 0, CH_CERT_TYPE_RAW_PUBLIC_KEY, &after, &alert) == CH_OK);
     CHECK(after == CH_CERT_TYPE_X509);
     CHECK(read_row(PINS_AND_ANCHORS, NULL, 0, CH_CERT_TYPE_RAW_PUBLIC_KEY, &after, &alert) ==
           CH_OK);
     CHECK(after == CH_CERT_TYPE_X509);
-    CHECK(read_row(PINS_ONLY, select_raw, sizeof select_raw, CH_CERT_TYPE_X509, &after, &alert) ==
-          CH_OK);
-    CHECK(after == CH_CERT_TYPE_RAW_PUBLIC_KEY);
+}
+
+// Pins beside anchors offer no certificate type (docs/decisions.md 305),
+// so a server that selects one, the raw key or X.509, answers an
+// extension the hello did not carry (110), and the session keeps the
+// X.509 type.
+static void test_pins_and_anchors_take_no_selection(void) {
+    uint8_t after = 0;
+    uint8_t alert = 0;
+    CHECK(read_row(PINS_AND_ANCHORS, select_raw, sizeof select_raw, CH_CERT_TYPE_X509, &after,
+                   &alert) == CH_EPROTO);
+    CHECK(alert == ALERT_UNSUPPORTED_EXTENSION && after == CH_CERT_TYPE_X509);
+    CHECK(read_row(PINS_AND_ANCHORS, select_x509, sizeof select_x509, CH_CERT_TYPE_X509, &after,
+                   &alert) == CH_EPROTO);
+    CHECK(alert == ALERT_UNSUPPORTED_EXTENSION && after == CH_CERT_TYPE_X509);
 }
 
 // The offer is webpki_cert_types_offered's. Pins alone offer the raw
@@ -226,6 +240,7 @@ static void test_server_name_sent(void) {
 
 int main(void) {
     test_selection_written();
+    test_pins_and_anchors_take_no_selection();
     test_offer_passed();
     test_server_name_sent();
     if (failures > 0) {

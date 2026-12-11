@@ -2,11 +2,12 @@
 // (docs/webpki.md, "Raw public keys and SPKI pins").
 //
 // A pin is the SHA-256 of a DER SubjectPublicKeyInfo (RFC 7858 §4.2),
-// configured in ch_cfg.spki_pins. With pins set, the client offers the
-// RawPublicKey certificate type (RFC 7250) and X.509 after it, and it
-// accepts a server key only when a pin names it:
+// configured in ch_cfg.spki_pins. With pins and no anchors, the client
+// offers the RawPublicKey certificate type (RFC 7250) and X.509 after
+// it. With pins it accepts a server key only when a pin names it:
 //  - a raw public key, which the server sends in place of a chain, is
-//    judged by the pins alone;
+//    judged by the pins alone, so a client with anchors does not offer
+//    it (docs/decisions.md 305);
 //  - a chain under a configuration with anchors must verify as before,
 //    and a pin must name a key on the path it verified. RFC 8310 §6.4
 //    asks a client configured with both a name and pins to require both
@@ -29,9 +30,11 @@
 
 // The certificate types the ClientHello offers in server_certificate_type
 // (RFC 7250 §4.1), as a bit set of (1 << CH_CERT_TYPE_*): the RawPublicKey
-// and X509 bits when cfg carries SPKI pins, with anchors or without. 0
-// means the extension is not sent: a configuration with no pins, whose
-// server sends the X.509 type RFC 9846 §4.5.1 defaults to. A resumption
+// and X509 bits when cfg carries SPKI pins and no anchors. 0 means the
+// extension is not sent: a configuration with no pins or with anchors,
+// whose server sends the X.509 type RFC 9846 §4.5.1 defaults to. With
+// anchors a server's raw key would pass on its pin alone, with no name
+// and no date checked (docs/decisions.md 305). A resumption
 // makes the same offer, because a server that declines the ticket sends a
 // Certificate after all (docs/decisions.md 55). handshake_message.c
 // writes the offer, the raw key first, and the EncryptedExtensions parser

@@ -166,8 +166,9 @@ Home: github.com/c4milo.
   suite, and ch_tls.suite reports it (docs/decisions.md 45, 58 and 80); a
   server of the same build prefers the same default order, and a raw or
   ca client refuses SUITE=aesgcm. With SPKI pins (ch_cfg.spki_pins, the SHA-256 of
-  a DER SubjectPublicKeyInfo) it offers RFC 7250 raw public keys in
-  server_certificate_type, then X.509, and ch_tls.server_cert_type
+  a DER SubjectPublicKeyInfo) and no anchors it offers RFC 7250 raw
+  public keys in server_certificate_type, then X.509, and with anchors
+  it offers none (docs/decisions.md 305), and ch_tls.server_cert_type
   reports the server's choice: a raw key needs a pin that names it, a
   chain beside anchors needs a pin on the path it verified as well as the
   walk, and a chain under pins alone needs a pin on its leaf's key, which
@@ -175,7 +176,7 @@ Home: github.com/c4milo.
   with no anchor, clock or hostname, and pins mean the same over QUIC as
   over TCP (docs/decisions.md 49, 64 and 65). And a resuming hello
   offers the certificate path beside the ticket: signature_algorithms,
-  and server_certificate_type with pins, ahead of pre_shared_key. A server
+  and server_certificate_type with pins alone, ahead of pre_shared_key. A server
   that declines the ticket then authenticates with its chain in the same
   connection, checked as in a handshake with no ticket, and
   ch_tls.psk_selected reports which one happened (docs/decisions.md 55); a

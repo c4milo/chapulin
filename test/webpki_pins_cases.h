@@ -87,14 +87,15 @@ static void test_webpki_pins_alone(void) {
 static void test_webpki_pins_with_anchors(void) {
     mock_server s;
     uint8_t types[2];
-    // Anchors and pins: the raw key first, then X.509, and the anchors
-    // still want a hostname and a clock.
+    // Anchors and pins: no extension, so the server sends a chain, which
+    // the anchors, the clock and the hostname judge beside the pins
+    // (docs/decisions.md 305). The anchors still want a hostname and a
+    // clock.
     ch_cfg cfg = valid_cfg(&s);
     cfg.spki_pins = (const uint8_t *)test_pins;
     cfg.spki_pin_count = 2;
     CHECK(sends_client_hello(&cfg));
-    CHECK(offered_cert_types(&s, types) == 2 && types[0] == CH_CERT_TYPE_RAW_PUBLIC_KEY &&
-          types[1] == CH_CERT_TYPE_X509);
+    CHECK(offered_cert_types(&s, types) == -1);
     cfg = valid_cfg(&s);
     cfg.spki_pins = (const uint8_t *)test_pins;
     cfg.spki_pin_count = 1;

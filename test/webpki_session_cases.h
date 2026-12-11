@@ -335,9 +335,9 @@ static void test_webpki_hello_boundary(void) {
     cfg.hostname_len = sizeof name;
     cfg.alpn_protocols = widest;
     cfg.alpn_count = CH_ALPN_MAX;
-    // webpki_cert_types_offered reads both counts: a pin and an anchor offer both types.
+    // webpki_cert_types_offered reads both counts: a pin and no anchor offer both types.
     cfg.spki_pin_count = 1;
-    cfg.anchor_count = 1;
+    cfg.anchor_count = 0;
 #define BUILD_HELLO(cap)                                                                           \
     hs_build_client_hello(out, (cap), &cfg, ek, NULL, pub, random32, 0xffff, cookie, sizeof cookie)
     size_t psk_arm = BUILD_HELLO(CH_HELLO_MAX);

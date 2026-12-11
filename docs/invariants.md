@@ -5286,7 +5286,8 @@ last `ROLE=server` stub, as the entry said it would.
 - **Claim.** A TRUST=webpki client with SPKI pins (`ch_cfg.spki_pins`)
   accepts a server key only when one pin is the SHA-256 of that key's
   whole DER SubjectPublicKeyInfo (RFC 7858 §4.2). Under the RFC 7250
-  RawPublicKey type the pins are the whole check, and the Certificate
+  RawPublicKey type, which a client offers under pins alone
+  (docs/decisions.md 305), the pins are the whole check, and the Certificate
   message's list is exactly one CertificateEntry of 1 to
   `CH_WEBPKI_SPKI_MAX` bytes with an empty extensions vector, which
   `webpki_read_spki` fills exactly. The client refuses a second entry, a
