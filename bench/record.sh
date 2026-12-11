@@ -133,7 +133,7 @@ esac
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 # The two compilers vectorize the record path's byte loops differently, so
 # each writes a file of its own.
-if "${CC_WORDS[@]}" --version 2>/dev/null | head -1 | grep -qi clang; then
+if grep -qi clang < <("${CC_WORDS[@]}" --version 2>/dev/null | head -1); then
     FAMILY=clang
 else
     FAMILY=gcc
@@ -237,7 +237,7 @@ if [ -z "$X86_64" ]; then
         if [ "$(sysctl -n hw.optional.arm.FEAT_SHA3 2>/dev/null)" = 1 ]; then
             SHA3=yes
         fi
-    elif [ -r /proc/cpuinfo ] && grep -m1 '^Features' /proc/cpuinfo | grep -qw sha3; then
+    elif [ -r /proc/cpuinfo ] && grep -qw sha3 < <(grep -m1 '^Features' /proc/cpuinfo); then
         SHA3=yes
     fi
     if [ -n "$SHA3" ]; then
@@ -253,7 +253,7 @@ if [ -z "$X86_64" ]; then
         if [ "$(sysctl -n hw.optional.arm.FEAT_SVE2 2>/dev/null)" = 1 ]; then
             SVE2=yes
         fi
-    elif [ -r /proc/cpuinfo ] && grep -m1 '^Features' /proc/cpuinfo | grep -qw sve2; then
+    elif [ -r /proc/cpuinfo ] && grep -qw sve2 < <(grep -m1 '^Features' /proc/cpuinfo); then
         SVE2=yes
     fi
     if [ -n "$SVE2" ]; then

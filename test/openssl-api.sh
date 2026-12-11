@@ -87,7 +87,7 @@ fail() {
 
 OPENSSL=${OPENSSL:-openssl}
 command -v "$OPENSSL" > /dev/null 2>&1 || skip "no openssl binary"
-"$OPENSSL" version | grep -q "^OpenSSL 3" || skip "the openssl binary is not OpenSSL 3"
+grep -q "^OpenSSL 3" < <("$OPENSSL" version) || skip "the openssl binary is not OpenSSL 3"
 command -v perl > /dev/null 2>&1 || skip "no perl, which OpenSSL's Configure runs"
 command -v go > /dev/null 2>&1 || skip "no go, which builds test/goecho"
 case "$(uname -m)" in
@@ -630,7 +630,7 @@ group_names_against_server() {
     group_name_against_server "$1" X25519 x25519
     group_name_against_server "$1" P-256 secp256r1
     group_name_against_server "$1" secp521r1 secp521r1
-    if ! "$OPENSSL" list -kem-algorithms 2> /dev/null | grep -q "MLKEM1024"; then
+    if ! grep -q "MLKEM1024" < <("$OPENSSL" list -kem-algorithms 2> /dev/null); then
         [ -z "${CI:-}" ] || fail "CI must not skip: this openssl offers no group with ML-KEM"
         echo "skip API $1: this openssl offers no group with ML-KEM, so 2 of 5 names are not compared"
         return 0
@@ -700,7 +700,7 @@ present_to_openssl() {
         fail "API $line: the client with $3 in the place $5 failed: $(cat "$out.err")"
     grep -q "Verify return code: 0 (ok)" "$out.out" ||
         fail "API $line: s_server did not verify the client with $3 in the place $5"
-    sed -n '/^Client certificate$/,$p' "$out.out" | grep -q "Subject: .*CN *= *$6\$" ||
+    grep -q "Subject: .*CN *= *$6\$" < <(sed -n '/^Client certificate$/,$p' "$out.out") ||
         fail "API $line: s_server read no certificate of $6 from the client in the place $5"
 }
 

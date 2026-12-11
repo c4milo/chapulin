@@ -33,7 +33,7 @@ for c in "$OPENSSL_WANTED" /opt/homebrew/opt/openssl@3/bin/openssl \
          /opt/homebrew/opt/openssl/bin/openssl \
          /usr/local/opt/openssl/bin/openssl openssl; do
     [ -n "$c" ] || continue
-    if command -v "$c" >/dev/null 2>&1 && "$c" version 2>/dev/null | grep -q "^OpenSSL 3"; then
+    if command -v "$c" >/dev/null 2>&1 && grep -q "^OpenSSL 3" < <("$c" version 2>/dev/null); then
         OPENSSL="$c"
         break
     fi
@@ -670,7 +670,7 @@ chsrv_group chsrv-openssl-secp256r1-x25519 0x001d New -groups P-256:X25519 -msg
     cat "$DIR/chsrv-openssl-secp256r1-x25519.log"
     exit 1
 }
-if "$OPENSSL" list -tls-groups 2>/dev/null | grep -qi x25519mlkem768; then
+if grep -qi x25519mlkem768 < <("$OPENSSL" list -tls-groups 2>/dev/null); then
     CHSRV_PQ_TESTS=" + chapulin server pq x4"
     # The hybrid first with its share: selected in one round trip, and a
     # ticket from that connection resumes over the hybrid again.
@@ -694,7 +694,7 @@ else
     CHSRV_PQ_TESTS=" (chapulin server pq tests skipped)"
     skip "chapulin server pq tests: $("$OPENSSL" version) does not list X25519MLKEM768 (needs 3.5)"
 fi
-if "$OPENSSL" list -tls-groups 2>/dev/null | tr ':' '\n' | grep -qix mlkem1024; then
+if grep -qix mlkem1024 < <("$OPENSSL" list -tls-groups 2>/dev/null | tr ':' '\n'); then
     CHSRV_PQ_TESTS="$CHSRV_PQ_TESTS + chapulin server mlkem1024 x4"
     # ML-KEM-1024 alone: selected in one round trip, and a ticket from
     # that connection resumes over ML-KEM-1024 again.
@@ -731,7 +731,7 @@ PORT15=$SRV_PORT
 CHSRV_LOG=$SRV_LOG
 # secp256r1 first in the set and in the client's list: x25519 all the same.
 chsrv_group chsrv-openssl-set-order 0x001d New -groups P-256:X25519
-if "$OPENSSL" list -tls-groups 2>/dev/null | grep -qi x25519mlkem768; then
+if grep -qi x25519mlkem768 < <("$OPENSSL" list -tls-groups 2>/dev/null); then
     # The hybrid listed and shared, and left out of the set: x25519.
     chsrv_group chsrv-openssl-set-no-hybrid 0x001d New -groups '*X25519MLKEM768:*X25519'
 fi
@@ -1606,7 +1606,7 @@ fi
 # list -tls-groups` arrived in 3.5 alongside the group itself, so
 # grepping its output for X25519MLKEM768 is the support probe; an older
 # OpenSSL skips the test, and CI's pinned version runs it.
-if "$OPENSSL" list -tls-groups 2>/dev/null | grep -qi x25519mlkem768; then
+if grep -qi x25519mlkem768 < <("$OPENSSL" list -tls-groups 2>/dev/null); then
     OPENSSL_PQ_TESTS=" + openssl-pq"
     start_server -tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -groups X25519MLKEM768 -cert "$DIR/rsacert.pem" -key "$DIR/rsakey.pem" -rev
     PORT18=$SRV_PORT
@@ -1672,7 +1672,7 @@ fi
 # client runs a full handshake, and the record client resumes the
 # ticket. A wrong PSK and a server without ML-KEM-1024 each fail the
 # handshake closed. OpenSSL 3.5 lists MLKEM1024 beside X25519MLKEM768.
-if "$OPENSSL" list -tls-groups 2>/dev/null | tr ':' '\n' | grep -qix mlkem1024; then
+if grep -qix mlkem1024 < <("$OPENSSL" list -tls-groups 2>/dev/null | tr ':' '\n'); then
     CNSA2_PSK=$(printf '5a%.0s' $(seq 48))
     cat > "$DIR/cnsa2.cnf" <<CNF
 asn1 = SEQUENCE:session
@@ -1738,7 +1738,7 @@ fi
 mldsa_pub() {
     "$OPENSSL" pkey -in "$1" -pubout -outform DER 2>/dev/null | tail -c 2592 | od -An -tx1 -v | tr -d ' \n'
 }
-if "$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n' | grep -qix mldsa87 &&
+if grep -qix mldsa87 < <("$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n') &&
     [ -n "$CNSA2_TESTS" ]; then
     MLDSA_SRV=(-tls1_3 -ciphersuites TLS_AES_256_GCM_SHA384 -groups MLKEM1024 -sigalgs mldsa87 -rev)
     for k in mdraw mdroot mdint mdleaf mdother; do
@@ -2287,7 +2287,7 @@ chsrv_mldsa_line() {
     echo "ok   $label"
 }
 if [ -x ./bin/tlsserver_aes ] &&
-    "$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n' | grep -qix mldsa87; then
+    grep -qix mldsa87 < <("$OPENSSL" list -tls-signature-algorithms 2>/dev/null | tr ':' '\n'); then
     "$OPENSSL" genpkey -algorithm ML-DSA-87 -out "$DIR/chsrv_md.key" 2>/dev/null
     "$OPENSSL" req -new -x509 -key "$DIR/chsrv_md.key" -subj /CN=sapo -days 1 \
         -outform DER -out "$DIR/chsrv_md.der" 2>/dev/null

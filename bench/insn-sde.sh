@@ -130,7 +130,7 @@ write_csv() { # $1 = output; $2 = header after op; the rest = count files
     tmp=$(mktemp)
     {
         printf '# %s; %s; sde64 %s; instructions between the SSC marks, every image\n' \
-            "$("$CC" --version | head -1)" "$("$SDE64" -version 2>&1 | grep -m1 -i version)" "$SDE_CPU"
+            "$("$CC" --version | head -1)" "$(grep -m1 -i version < <("$SDE64" -version 2>&1))" "$SDE_CPU"
         printf 'op%s\n' "$header"
         paste -d, "$@" | awk -F, '{
             line = $1 "," $2

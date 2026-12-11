@@ -13,8 +13,7 @@ openssl req -new -key "$tmp/k.pem" -subj /CN=probe -out "$tmp/r.csr"
 openssl x509 -req -in "$tmp/r.csr" -signkey "$tmp/k.pem" \
     -not_before 000103000000Z -not_after 491231235959Z \
     -sha256 -out "$tmp/c.pem"
-openssl x509 -in "$tmp/c.pem" -noout -startdate |
-    grep -q "Jan  3 00:00:00 2000" ||
+grep -q "Jan  3 00:00:00 2000" < <(openssl x509 -in "$tmp/c.pem" -noout -startdate) ||
     { echo "the pinned OpenSSL did not honour -not_before"; exit 1; }
 # grep reads all of the help text. With -q it exits at the match while
 # openssl still writes the options after it, and the test then reads true

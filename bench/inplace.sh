@@ -85,7 +85,7 @@ x86_64 | amd64) ARCH=x86_64 ;;
     ;;
 esac
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-if "${CC_WORDS[@]}" --version 2>/dev/null | head -1 | grep -qi clang; then
+if grep -qi clang < <("${CC_WORDS[@]}" --version 2>/dev/null | head -1); then
     FAMILY=clang
 else
     FAMILY=gcc

@@ -114,7 +114,7 @@ done
 
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
-COMPILER=$(${CC:-cc} --version | head -1 | grep -qi clang && echo clang || echo gcc)
+COMPILER=$(grep -qi clang < <(${CC:-cc} --version | head -1) && echo clang || echo gcc)
 OUT=bench/results-openssl-api-$OS-$ARCH-$COMPILER${BENCH_MACHINE:+-$BENCH_MACHINE}.csv
 python3 bench/openssl_api_rows.py "$W/figures.csv" "$OUT" \
     --tree "$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- openssl src include bench/openssl_api.c 2> /dev/null || echo +)" \
