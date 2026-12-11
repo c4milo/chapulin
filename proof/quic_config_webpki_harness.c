@@ -58,6 +58,7 @@
 
 #include <string.h>
 
+#include "handshake_message.h"
 #include "quic_config.h"
 #include "quic_version.h"
 #include "webpki.h"

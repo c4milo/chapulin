@@ -221,8 +221,9 @@ typedef struct {
 
     // The one HostName of a server_name extension (RFC 6066 §3), of 1
     // to CH_HOSTNAME_MAX bytes and with no NUL after it.
-    // srv_read_client_hello copies it into cfg.srv.sni_buf when it fits. The server reads no meaning from it: it holds no
-    // certificate index and selects no identity by name.
+    // srv_read_client_hello copies it into cfg.srv.sni_buf when it fits.
+    // The server reads no meaning from it: it holds no certificate index
+    // and selects no identity by name.
     const uint8_t *server_name;
     size_t server_name_len;
 
