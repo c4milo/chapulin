@@ -400,8 +400,8 @@ uint8_t CH_MUST_USE ch_quic_retry_ok(const ch_quic *q, uint32_t version, const u
 //
 // Returns CH_OK, with the send set, the three receive sets and q->key_phase updated.
 // Returns CH_EINVAL and changes nothing, leaving every key set and q->key_phase as they
-// were, when the session is dead or q->t.state is below CH_ST_CONNECTED, because there is
-// then no 1-RTT set to advance.
+// were, when the session is dead, when q->t.state is below CH_ST_CONNECTED, or after
+// ch_quic_discard of CH_LEVEL_APPLICATION, because there is then no 1-RTT set to advance.
 int CH_MUST_USE ch_quic_key_update(ch_quic *q);
 
 // Reports q->key_phase, the Key Phase bit the current 1-RTT send set carries, which

@@ -52,6 +52,17 @@ static void check_keys_agree_after_update(void) {
     CHECK(key_set == CH_QUIC_KEY_NEXT && pn == 6 && pt_len == sizeof pt);
 }
 
+// After ch_quic_discard of the Application level a connected session has
+// no 1-RTT set to advance, so ch_quic_key_update refuses and keeps the key
+// phase. Under an AES-GCM suite the update derived from a wiped set of
+// suite 0 and halted in HKDF before the refusal.
+static void check_no_update_after_discard(void) {
+    uint8_t phase = ch_quic_key_phase(quic_public(&server));
+    CHECK(ch_quic_discard(quic_public(&server), CH_LEVEL_APPLICATION) == CH_OK);
+    CHECK(ch_quic_key_update(quic_public(&server)) == CH_EINVAL);
+    CHECK(ch_quic_key_phase(quic_public(&server)) == phase);
+}
+
 // One suite, full and resumed, with the 1-RTT keys checked each time and
 // a key update after the full handshake.
 static void check_quic_suite(uint16_t suite) {
@@ -67,6 +78,7 @@ static void check_quic_suite(uint16_t suite) {
     take_ticket();
     CHECK(kept.psk_len == suite_hash_len(suite));
     check_keys_agree_after_update();
+    check_no_update_after_discard();
 
     webpki_client(&ccfg, webpki_corpus_anchors_root_p384, "s3.example.test");
     present_ticket(&ccfg);

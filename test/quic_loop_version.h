@@ -125,6 +125,12 @@ static void check_version_2_pair(void) {
     seal_delayed_packet(&server, CH_QUIC_VERSION_2);
     check_key_updates();
     check_delayed_previous(&client, CH_QUIC_VERSION_2);
+    // After a discard of the Application level there is no 1-RTT set to
+    // advance, and the key update refuses with the phase kept.
+    uint8_t phase = ch_quic_key_phase(quic_public(&server));
+    CHECK(ch_quic_discard(quic_public(&server), CH_LEVEL_APPLICATION) == CH_OK);
+    CHECK(ch_quic_key_update(quic_public(&server)) == CH_EINVAL);
+    CHECK(ch_quic_key_phase(quic_public(&server)) == phase);
 }
 
 // One packet of the negotiation, as colibri moves it: the sender's CRYPTO

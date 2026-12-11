@@ -1,0 +1,11 @@
+invariant: INV-13
+file: src/quic.c
+catches: quic_loop_aes
+reason: ch_quic_key_update runs after ch_quic_discard of the Application level. An AES-GCM
+  build derives from a wiped set of suite 0 and halts in HKDF, where quic.h promises
+  CH_EINVAL, and a ChaCha20 build advances wiped keys.
+
+--- old
+    return (q->levels_ready & both) == both;
+--- new
+    return (q->levels_ready & both) == both || q->t.state == CH_ST_CONNECTED;

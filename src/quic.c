@@ -401,8 +401,19 @@ uint8_t quic_session_retry_ok(const ch_quic_priv *q, uint32_t version, const uin
     return quic_retry_ok(version, pseudo, n, tag);
 }
 
+// Whether the Application level holds its keys in both directions. A
+// connected session holds them until ch_quic_discard wipes them.
+static int application_keys_held(const ch_quic_priv *q) {
+    const uint8_t both = (uint8_t)(CH_QUIC_LEVEL_BIT(CH_LEVEL_APPLICATION, CH_KEY_READ) |
+                                   CH_QUIC_LEVEL_BIT(CH_LEVEL_APPLICATION, CH_KEY_WRITE));
+    return (q->levels_ready & both) == both;
+}
+
 int quic_key_update(ch_quic_priv *q) {
-    if (q->t.state != CH_ST_CONNECTED) {
+    // A discard of the Application level wiped every 1-RTT set and left
+    // the state connected. An update would then derive keys from wiped
+    // secrets, so the call refuses it.
+    if (q->t.state != CH_ST_CONNECTED || !application_keys_held(q)) {
         return CH_EINVAL;
     }
     uint32_t version = q->t.quic_negotiated_version;
