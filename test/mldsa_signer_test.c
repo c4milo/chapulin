@@ -240,6 +240,16 @@ static void test_ball_streams(void) {
         }
         bad += ball_differs(stream);
     }
+    // Random streams, and the same streams with each position in [196, 255],
+    // near i, where a host object runs mldsa_ball_lanes.h (docs/decisions.md 315).
+    for (uint32_t n = 0; n < 1000; n++) {
+        fill(stream, sizeof stream, 7, n);
+        bad += ball_differs(stream);
+        for (unsigned at = 8; at < MLD_BALL_BYTES; at++) {
+            stream[at] = (uint8_t)(MLD_N - MLD_TAU + stream[at] % MLD_TAU);
+        }
+        bad += ball_differs(stream);
+    }
     CHECK(bad == 0);
 }
 
@@ -480,7 +490,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     (void)printf(
-        "mldsa signer: rounding at every r, coefficients, SampleInBall on chosen streams, "
+        "mldsa signer: rounding at every r, coefficients, SampleInBall on chosen and random "
+        "streams, "
         "RejBoundedPoly, 48 signatures equal to the test signer's, refusals, hedge, no NTT of "
         "the key below a signature: ok\n");
     return 0;

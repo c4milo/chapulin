@@ -337,10 +337,12 @@ void mlds_expand_mask(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_
 _Static_assert(MLDS_BALL_ENTRIES >= MLD_TAU && MLDS_BALL_ENTRIES % 16U == 0,
                "the entries hold every sign and fill whole vectors");
 
+#if !MLD_VECTOR
 // A mask of 0xff when a == b, and 0 otherwise.
 static inline uint8_t ball_mask_eq(uint8_t a, uint8_t b) {
     return (uint8_t)mlds_mask_eq(a, b);
 }
+#endif
 
 // The state of SampleInBall's loop. entries[e] is the position of sign e,
 // and waits[e] is e - k, where k is the count of signs placed: the count
@@ -353,6 +355,7 @@ typedef struct {
     uint8_t waits[MLDS_BALL_ENTRIES];
 } ball_state;
 
+#if !MLD_VECTOR
 // One step of SampleInBall's loop: position j from the stream, taken when
 // active, which is j <= i while i is under 256. Then the sign at position
 // j moves to position i, and sign k = i - (256 - tau) takes position j.
@@ -376,6 +379,13 @@ static void ball_step(ball_state *s, uint32_t *i, uint32_t j) {
     }
     *i += active & 1U;
 }
+#endif
+
+// A host object runs ball_step's loop and ball_readout's loop over the
+// coefficients on the lanes of mldsa_ball_lanes.h (docs/decisions.md 315).
+#if MLD_VECTOR
+#include "mldsa_ball_lanes.h"
+#endif
 
 // c from the placed signs: coefficient n is the sign whose entry is n, +1
 // for a 0 bit and -1 for a 1 bit, or 0 when no sign is at n. No two placed
@@ -389,6 +399,9 @@ static void ball_readout(mld_poly *c, const ball_state *s, uint32_t placed,
         uint32_t kept = 0U - ((e - placed) >> 31);
         signs[e] = (uint8_t)((1U - 2U * bit) & kept);
     }
+#if MLD_VECTOR
+    ball_lanes_coefficients(c, s, signs);
+#else
     for (uint32_t n = 0; n < MLD_N; n++) {
         uint8_t sign = 0;
         for (uint32_t e = 0; e < MLDS_BALL_ENTRIES; e++) {
@@ -397,6 +410,7 @@ static void ball_readout(mld_poly *c, const ball_state *s, uint32_t placed,
         // A byte b of 0, 1 or 0xff is the coefficient (b ^ 0x80) - 0x80.
         c->coeffs[n] = (int32_t)(sign ^ 0x80U) - 0x80;
     }
+#endif
     ct_wipe(signs, sizeof signs);
 }
 
@@ -406,10 +420,14 @@ uint32_t mlds_ball_from_stream(mld_poly *c, const uint8_t stream[MLD_BALL_BYTES]
         s.entries[e] = 0;
         s.waits[e] = (uint8_t)e;
     }
+#if MLD_VECTOR
+    uint32_t i = ball_lanes_steps(&s, stream);
+#else
     uint32_t i = MLD_N - MLD_TAU;
     for (size_t at = 8; at < MLD_BALL_BYTES; at++) {
         ball_step(&s, &i, stream[at]);
     }
+#endif
     // placed is at most tau, so a sign e of tau or more holds 0.
     ball_readout(c, &s, i - (MLD_N - MLD_TAU), stream);
     ct_wipe(&s, sizeof s);

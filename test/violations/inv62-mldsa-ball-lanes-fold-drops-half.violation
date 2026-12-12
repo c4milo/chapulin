@@ -1,0 +1,14 @@
+invariant: INV-62
+file: src/mldsa_ball_lanes.h
+catches: mldsa_signer_test_host
+reason: The read-out of SampleInBall's lanes drops the high 32 bits of
+  each word, so a sign whose entry sits in lanes 4 to 7 or 12 to 15 of a
+  vector writes 0 to its coefficient (docs/decisions.md 315). A host
+  object runs the lanes in every session, and
+  bin/mldsa_signer_test_host holds each polynomial to FIPS 204's
+  branching loop.
+
+--- old
+        word |= word >> 32;
+--- new
+        word &= 0xffffffffU;

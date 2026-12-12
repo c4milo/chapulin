@@ -148,6 +148,7 @@
         "src/mldsa_avx2.c",
         "src/mldsa_avx2.h",
         "src/mldsa_avx2_lanes.h",
+        "src/mldsa_ball_lanes.h",
         "src/mldsa_neon.c",
         "src/mldsa_neon.h",
         "src/mldsa_neon_ntt.h",

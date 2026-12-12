@@ -25654,3 +25654,27 @@ does nothing more.
       - **A 1 KiB table of bq for the inverse alone.** The negation of a twiddle's bq is the bq
         of its negation, so the inverse negates both with VPSUBD from zero and reads the same
         table.
+
+315. **A host object runs SampleInBall's steps and its read-out on 16-byte lanes.** Entry 314
+     found 33% of a signature in `mlds_sample_in_ball` on a Xeon 8573C. On a Xeon 6975P-C,
+     `mlds_ball_from_stream` took 7% of a signature under clang and 12% under gcc. Its loops
+     over the 64 entries are byte arithmetic, but `mlds_mask_eq` shifts by 31, so the
+     compilers widened each byte to a 32-bit lane and kept the state in memory.
+
+    - **The lanes.** `mldsa_ball_lanes.h` holds `ball_step`'s loop over the entries and
+      `ball_readout`'s loop over the coefficients on 16 bytes a vector, NEON on arm64 and SSE2
+      on x86-64. The 64 entries and the 64 waits stay in eight registers for all 264 steps.
+      Each compare is a byte compare, and each choice is an XOR under a mask, as in the C.
+    - **Every session.** The lanes compare, AND, XOR, add and OR bytes, and multiply nothing.
+      So every session of a host object runs them, and no `ch_cfg.cpu` bit picks them, as
+      ML-KEM's noise (entry 225). SSE2's registers are 128 bits wide, so the entry leaves no
+      upper half of a ymm register to clear.
+    - **The same values.** A wait adds `taken`, 0xff or 0 in each lane, which subtracts
+      `taken & 1` modulo 256, as `ball_step` does. The read-out ORs the 16 bytes of each
+      vector in a 64-bit word, then folds the word to its low byte.
+    - **The reference.** `ball_step` and the read-out's loop stay in `mldsa_sign_pack.c`. A
+      device object runs them, and CBMC proves them. No harness reads the lanes.
+    - **What holds them.** `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's
+      branching loop on chosen streams and on random ones. Two `.violation` mutants, a wait
+      that never counts down and a fold that drops 32 bits, make it fail.
+    - **Figures.** FIGURES
