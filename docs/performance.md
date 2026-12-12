@@ -627,8 +627,9 @@ five ways:
   public key, under a thousandth of a signature (decision 310).
 
 The script prints one row for each implementation, with the checksum verdict, the median cycles of
-each operation and the compiler that SUPERCOP kept. It also prints the load average before and after
-the run. The workflow prints that table on the run page and keeps SUPERCOP's data files as an
+each operation and the compiler that SUPERCOP kept. It names each implementation that got no row,
+such as mlkem768's compact, which needs a Keccak library that SUPERCOP does not hold. It also prints
+the load average before and after the run. The workflow prints that table on the run page and keeps SUPERCOP's data files as an
 artifact. This page records no SUPERCOP figure: the table beside OpenSSL is the record, and a run of
 the script is a check of it from outside. On macOS the script needs GNU coreutils, because
 SUPERCOP's cpuid step reads the columns of GNU od.

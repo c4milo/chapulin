@@ -350,6 +350,13 @@ fi
     echo "mldsa-native $MLDSA_NATIVE_COMMIT; signatures of $SIGN_MESSAGE_LEN-byte messages"
     echo "load average (1, 5, 15 min) before: $LOAD_BEFORE; after: $(load_average)"
     summarize "$RESULTS"/*.data
+    # An implementation that compiled under no compiler, or failed its
+    # checksums under each one, has no implementation line.
+    for data in "$RESULTS"/*.data; do
+        if ! grep -q " implementation " "$data"; then
+            echo "no row for $(basename "$data" .data): SUPERCOP timed no compiled version; see ${data%.data}.log"
+        fi
+    done
 } | tee "$RESULTS/summary.txt"
 
 # Every implementation that SUPERCOP timed passed its checksums, or it
