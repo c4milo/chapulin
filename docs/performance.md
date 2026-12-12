@@ -607,13 +607,16 @@ Its figures differ from those of the [table beside OpenSSL](performance-openssl.
 five ways:
 
 - **Unit.** SUPERCOP counts cycles with libcpucycles, which picks a counter on each machine. The
-  script prints the counter and its rate above the rows. A counter at a fixed rate, such as the
-  x86-64 TSC or the arm64 virtual counter, counts at that rate and not at the rate of the core.
-  `bench/primitives.sh` reads the CPU time of its thread in nanoseconds.
+  script prints the counter and the rate that libcpucycles reports above the rows. The x86-64 TSC
+  counts at a fixed rate and not at the rate of the core. On the M1 and on the N2, libcpucycles
+  read the arm64 virtual counter and reported 2.4 GHz, so a figure there is the time in nanoseconds
+  times 2.4. `bench/primitives.sh` reads the CPU time of its thread in nanoseconds.
 - **Statistic.** SUPERCOP times one call at a time. It takes the median of 32 calls for each KEM
   operation and of 16 calls for each signature operation, and it does that three times. The script
   prints the median of the three medians. `bench/primitives.sh` times samples of many calls, and
-  takes the median of the samples and then the median of its runs.
+  takes the median of the samples and then the median of its runs. A signature takes one round or
+  more, so the median of single signatures is below the mean that a sample of many signatures
+  gives: on the M1 and on the N2, SUPERCOP's sign figure was about half of the table's.
 - **Compiler.** SUPERCOP compiles each implementation under each compiler and flag set of its
   okcompilers list, with -march=native, and times the fastest. Each row names the compiler that
   SUPERCOP kept. `bench/primitives.sh` builds one host object at -O2 under one compiler.
