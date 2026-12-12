@@ -154,7 +154,8 @@ static void stub_streams(uint8_t *const *out, size_t blocks, const uint8_t *cons
 
 #ifdef __x86_64__
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n) {
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu) {
+    (void)cpu;
     stub_streams(out, blocks, in, n);
 }
 #else

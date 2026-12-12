@@ -62,9 +62,10 @@ int mlkem_encaps_derand_rank_hw(uint8_t widemul, unsigned rank, uint8_t *ct,
     return encaps_contract(ct, ss, ek, m);
 }
 
-int mlkem_encaps_derand_rank_avx2(uint8_t widemul, unsigned rank, uint8_t *ct,
+int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                                   uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek,
                                   const uint8_t m[32]) {
+    (void)cpu;
     (void)widemul;
     __CPROVER_assert(rank == MLKEM_K, "encaps: the object's rank");
     return encaps_contract(ct, ss, ek, m);

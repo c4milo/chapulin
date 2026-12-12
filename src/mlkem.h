@@ -163,29 +163,22 @@ void mlkem_decaps_rank_hw(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LE
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 #include "cpu_cfg.h"
 
-// The eight calls above with each row of the matrix sampled on four Keccak
-// states side by side in AVX2: mlkem.c compiled once more under
-// mlkem_avx2.h's names, with mlkem_avx2.c's row sampler (keccak_avx2.h,
-// docs/decisions.md 107). An x86-64 host object holds them beside the
-// eight above. Each has the contract of the call it is named for.
+// Three of the calls above at a rank with each row of the matrix sampled on
+// four Keccak states side by side: mlkem.c compiled once more, with
+// mlkem_avx2.c's row sampler (keccak_avx2.h, docs/decisions.md 107). An
+// x86-64 host object holds them beside the eight above. Each takes cpu, the
+// session's ch_cfg.cpu, first, which picks the form of the four-way
+// permutation (docs/decisions.md 311), and has the contract of the call it
+// is named for.
 //
-// Requires: what that call requires, and a CPU with AVX2, which the
-// session's caller states in CH_CPU_AVX2. On a CPU without it the first
-// permutation faults.
-void mlkem_keygen_dk_avx2(uint8_t dk[MLKEM_DK_LEN], const uint8_t d[32], const uint8_t z[32]);
-void mlkem_keygen_derand_avx2(uint8_t ek[MLKEM_EK_LEN], uint8_t dk[MLKEM_DK_LEN],
-                              const uint8_t d[32], const uint8_t z[32]);
-int mlkem_encaps_derand_avx2(uint8_t widemul, uint8_t ct[MLKEM_CT_LEN], uint8_t ss[MLKEM_SS_LEN],
-                             const uint8_t ek[MLKEM_EK_LEN], const uint8_t m[32]);
-void mlkem_decaps_avx2(uint8_t widemul, uint8_t ss[MLKEM_SS_LEN], const uint8_t ct[MLKEM_CT_LEN],
-                       const uint8_t dk[MLKEM_DK_LEN]);
-void mlkem_keygen_dk_rank_avx2(unsigned rank, uint8_t *dk, const uint8_t d[32],
+// Requires: what that call requires, and a value that holds CH_CPU_AVX2,
+// the caller's statement that the CPU has AVX2. On a CPU without it the
+// first permutation faults.
+void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
                                const uint8_t z[32]);
-void mlkem_keygen_derand_rank_avx2(unsigned rank, uint8_t *ek, uint8_t *dk, const uint8_t d[32],
-                                   const uint8_t z[32]);
-int mlkem_encaps_derand_rank_avx2(uint8_t widemul, unsigned rank, uint8_t *ct,
+int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                                   uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek, const uint8_t m[32]);
-void mlkem_decaps_rank_avx2(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
+void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk);
 #endif
 
@@ -238,7 +231,7 @@ static inline int mlkem_matrix_on_avx2(uint32_t cpu) {
 static inline void mlkem_keygen_dk_rank_cpu(uint32_t cpu, unsigned rank, uint8_t *dk,
                                             const uint8_t d[32], const uint8_t z[32]) {
     if (mlkem_matrix_on_avx2(cpu)) {
-        mlkem_keygen_dk_rank_avx2(rank, dk, d, z);
+        mlkem_keygen_dk_rank_avx2(cpu, rank, dk, d, z);
         return;
     }
     mlkem_keygen_dk_rank(rank, dk, d, z);
@@ -248,7 +241,7 @@ static inline int mlkem_encaps_derand_rank_cpu(uint32_t cpu, uint8_t widemul, un
                                                uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
                                                const uint8_t *ek, const uint8_t m[32]) {
     if (mlkem_matrix_on_avx2(cpu)) {
-        return mlkem_encaps_derand_rank_avx2(widemul, rank, ct, ss, ek, m);
+        return mlkem_encaps_derand_rank_avx2(cpu, widemul, rank, ct, ss, ek, m);
     }
     return mlkem_encaps_derand_rank(widemul, rank, ct, ss, ek, m);
 }
@@ -257,7 +250,7 @@ static inline void mlkem_decaps_rank_cpu(uint32_t cpu, uint8_t widemul, unsigned
                                          uint8_t ss[MLKEM_SS_LEN], const uint8_t *ct,
                                          const uint8_t *dk) {
     if (mlkem_matrix_on_avx2(cpu)) {
-        mlkem_decaps_rank_avx2(widemul, rank, ss, ct, dk);
+        mlkem_decaps_rank_avx2(cpu, widemul, rank, ss, ct, dk);
         return;
     }
     mlkem_decaps_rank(widemul, rank, ss, ct, dk);

@@ -1,7 +1,11 @@
 // bin/mldsa_avx2_equiv_test: holds mldsa_avx2.c, an x86-64 host object's
 // four-way sampler of ML-DSA-87's matrix A, to mld_sample_ntt, the code
 // CBMC proves (docs/decisions.md 178). bin/mlkem_avx2_equiv_test holds the
-// four-way Keccak under it to sha3.c.
+// four-way Keccak under it to sha3.c. The four-way Keccak has two forms,
+// keccak_avx2.c's and keccak_avx512.c's, which keccak_avx2.h picks on
+// CH_CPU_AVX512 (docs/decisions.md 311). Each check below runs under each
+// form the CPU runs: a value with CH_CPU_AVX2, and one with CH_CPU_AVX512
+// beside it where the CPU has what that bit names (test/x86_kernels_cpu.h).
 //
 // It compares each entry of mldsa_rejection_table.h with the rule the
 // header states, and mld_sample_groups_avx2, the rejection step, with
@@ -15,7 +19,8 @@
 //     samples, coefficient for coefficient, and the two results;
 //   - mldsa87_keygen_cpu, mldsa87_sign_cpu and mldsa87_verify_cpu under
 //     each value the bits CH_CPU_AVX2 and CH_CPU_CONSTANT_TIME_MULTIPLY
-//     make beside CH_CPU_PROBED, with the calls that take no value: the
+//     make beside CH_CPU_PROBED, and each value with CH_CPU_AVX2 with
+//     CH_CPU_AVX512 beside it, with the calls that take no value: the
 //     keys, the signature, the verdict, and the verdict on the signature
 //     with one bit changed. Under CH_CPU_AVX2 the signer squeezes y, s1
 //     and s2 four streams at a time (docs/decisions.md 309);
@@ -23,9 +28,10 @@
 //     input, with sha3.c's SHAKE256 over the same bytes, for inputs of 0
 //     to 135 bytes and 1 to 6 blocks. Then it sets every bit of ymm0 to
 //     ymm15, calls keccak_avx2_shake256 and reads the sixteen registers
-//     back (test/avx2_registers.h): each word must hold zero. It also
-//     searches the stack below the call for a byte that depends on the
-//     secret (test/keccak_secret_residue.h).
+//     back (test/avx2_registers.h): each word must hold zero. Under the
+//     AVX-512VL form it does the same for zmm0 to zmm31 and k1 to k7
+//     (test/avx512_registers.h). It also searches the stack below the call
+//     for a byte that depends on the secret (test/keccak_secret_residue.h).
 //
 // Four SHAKE128 blocks hold 224 groups, fewer than 256, so every entry
 // reads a fifth block, and the loop that permutes the four states runs
@@ -35,7 +41,9 @@
 //
 // On another architecture this binary says so and passes. On an x86-64 CPU
 // without AVX2 it skips, unless CH_REQUIRE_X86_KERNELS is 1
-// (test/x86_kernels_cpu.h), which CI's x86-64 kernel job sets.
+// (test/x86_kernels_cpu.h), which CI's x86-64 kernel job sets. On one
+// without what CH_CPU_AVX512 names it skips the AVX-512VL form, unless
+// CH_REQUIRE_AVX512 is 1, which the nightly's job under Intel SDE sets.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +72,7 @@ int main(void) {
 #else
 
 #include "avx2_registers.h"
+#include "avx512_registers.h"
 #include "keccak_avx2.h"
 #include "keccak_secret_residue.h"
 #include "mldsa.h"
@@ -91,6 +100,12 @@ static void rng_bytes(uint8_t *out, size_t n) {
 static int failures = 0;
 static unsigned long compared = 0;
 
+// The ch_cfg.cpu value of each form of the four-way Keccak the CPU runs:
+// keccak_avx2.c's, then keccak_avx512.c's where the CPU has what
+// CH_CPU_AVX512 names. main fills it.
+static uint32_t form_values[2];
+static unsigned form_count = 0;
+
 static void check(int same, const char *what) {
     compared++;
     if (!same) {
@@ -99,13 +114,14 @@ static void check(int same, const char *what) {
     }
 }
 
-// Every call the callers can make for row i of the matrix rho expands to.
-static void compare_row(const uint8_t rho[MLD_RHO_BYTES], unsigned i) {
+// Every call the callers can make for row i of the matrix rho expands to,
+// under the form cpu picks.
+static void compare_row(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES], unsigned i) {
     for (unsigned first = 0; first < MLD_L; first++) {
         unsigned most = MLD_L - first < MLD_AVX2_ENTRIES ? MLD_L - first : MLD_AVX2_ENTRIES;
         for (unsigned count = 1; count <= most; count++) {
             mld_poly four[MLD_AVX2_ENTRIES];
-            int sampled = mld_sample_ntt_avx2(four, rho, i, first, count);
+            int sampled = mld_sample_ntt_avx2(four, rho, i, first, count, cpu);
             check(sampled == 1, "mld_sample_ntt_avx2's result");
             for (unsigned k = 0; k < count; k++) {
                 mld_poly want;
@@ -122,7 +138,9 @@ static void sample_cases(void) {
         uint8_t rho[MLD_RHO_BYTES];
         rng_bytes(rho, sizeof rho);
         for (unsigned i = 0; i < MLD_K; i++) {
-            compare_row(rho, i);
+            for (unsigned f = 0; f < form_count; f++) {
+                compare_row(form_values[f], rho, i);
+            }
         }
     }
 }
@@ -247,12 +265,15 @@ static void compare_calls(uint32_t cpu, const uint8_t seed[MLDSA87_SEED_LEN],
 }
 
 static void sign_cases(void) {
-    const uint32_t values[4] = {
+    const uint32_t values[6] = {
         CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_CONSTANT_TIME_MULTIPLY,
         CH_CPU_PROBED | CH_CPU_AVX2,
         CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY,
         CH_CPU_PROBED,
+        CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_AVX512 | CH_CPU_CONSTANT_TIME_MULTIPLY,
+        CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_AVX512,
     };
+    unsigned value_count = form_count == 2 ? 6 : 4;
     for (int c = 0; c < SIGN_CASES; c++) {
         uint8_t seed[MLDSA87_SEED_LEN];
         uint8_t rnd[MLDSA87_RND_LEN];
@@ -260,7 +281,7 @@ static void sign_cases(void) {
         rng_bytes(seed, sizeof seed);
         rng_bytes(rnd, sizeof rnd);
         rng_bytes(msg, sizeof msg);
-        for (unsigned v = 0; v < 4; v++) {
+        for (unsigned v = 0; v < value_count; v++) {
             compare_calls(values[v], seed, rnd, msg);
         }
     }
@@ -294,17 +315,21 @@ static void secret_stream_cases(void) {
         }
         uint8_t *out[4] = {got[0], got[1], got[2], got[3]};
         const uint8_t *in[4] = {input[0], input[1], input[2], input[3]};
-        keccak_avx2_shake256(out, blocks, in, n);
-        for (unsigned k = 0; k < 4; k++) {
-            check(memcmp(got[k], expected[k], blocks * SHAKE256_RATE) == 0,
-                  "a SHAKE256 stream of keccak_avx2_shake256");
+        for (unsigned f = 0; f < form_count; f++) {
+            memset(got, 0, sizeof got);
+            keccak_avx2_shake256(out, blocks, in, n, form_values[f]);
+            for (unsigned k = 0; k < 4; k++) {
+                check(memcmp(got[k], expected[k], blocks * SHAKE256_RATE) == 0,
+                      "a SHAKE256 stream of keccak_avx2_shake256");
+            }
         }
     }
 }
 
-// keccak_avx2_shake256 through test/avx2_registers.h's block, after the
-// block with no call. The sanitizer lane skips the read, as
-// test/sha2_equiv_residue512_avx2.h states why.
+// keccak_avx2_shake256 under keccak_avx2.c's form through
+// test/avx2_registers.h's block, after the block with no call. The
+// sanitizer lane skips the read, as test/sha2_equiv_residue512_avx2.h
+// states why.
 static void secret_registers(void) {
     static uint8_t input[4][66];
     static uint8_t got[4][5 * SHAKE256_RATE];
@@ -333,7 +358,7 @@ static void secret_registers(void) {
 #endif
     c = (avx2_call){
         (avx2_function)keccak_avx2_shake256,
-        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], 0, 0}
+        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], form_values[0], 0}
     };
     avx2_set_call_store(&c, 0);
     compared++;
@@ -347,12 +372,38 @@ static void secret_registers(void) {
     }
 }
 
+// keccak_avx2_shake256 under keccak_avx512.c's form through
+// test/avx512_registers.h's avx512_call_clears: zmm0 to zmm31 and k1 to k7
+// must read zero, which avx512_wipe_registers writes (docs/decisions.md
+// 311). The sanitizer lane skips the read, as secret_registers does.
+static void secret_registers_avx512(void) {
+    static uint8_t input[4][66];
+    static uint8_t got[4][5 * SHAKE256_RATE];
+    static uint8_t *out[4] = {got[0], got[1], got[2], got[3]};
+    static const uint8_t *in[4] = {input[0], input[1], input[2], input[3]};
+    rng_bytes(input[0], sizeof input);
+#ifdef TEST_ADDRESS_SANITIZER
+    (void)printf("SKIP mldsa avx2 equivalence, the registers after keccak_avx2_shake256 under "
+                 "CH_CPU_AVX512: this binary runs under AddressSanitizer\n");
+    return;
+#endif
+    avx512_call c = {
+        (avx512_function)keccak_avx2_shake256,
+        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], form_values[1], 0}
+    };
+    compared++;
+    failures += avx512_call_clears(c, "mldsa avx2 equivalence: registers: keccak_avx2_shake256 "
+                                      "under CH_CPU_AVX512");
+}
+
 // Two sets of secret inputs for test/keccak_secret_residue.h, four states
 // each.
 static uint8_t residue_input[2][4][66];
 // The set a run takes, copied here, so the pointers the call takes are the same in each run.
 static uint8_t residue_live[4][66];
 static uint8_t residue_out[4][5 * SHAKE256_RATE];
+// The value of the form under test.
+static uint32_t residue_cpu;
 
 static __attribute__((noinline)) void residue_load(int which) {
     memcpy(residue_live, residue_input[which], sizeof residue_live);
@@ -361,29 +412,36 @@ static __attribute__((noinline)) void residue_load(int which) {
 static __attribute__((noinline)) void residue_entry(void) {
     uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
     const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
-    keccak_avx2_shake256(out, 5, in, sizeof residue_input[0][0]);
+    keccak_avx2_shake256(out, 5, in, sizeof residue_input[0][0], residue_cpu);
 }
 
 static __attribute__((noinline)) void residue_body_on_frame(void) {
     uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
     const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
     keccak_x4 state;
-    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0], residue_cpu);
 }
 
 static __attribute__((noinline)) void residue_body(void) {
     uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
     const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
     static keccak_x4 state;
-    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0], residue_cpu);
 }
 
 static void secret_stack(void) {
+    static const char *const names[2] = {
+        "mldsa avx2 equivalence: keccak_avx2_shake256",
+        "mldsa avx2 equivalence: keccak_avx2_shake256 under CH_CPU_AVX512",
+    };
     rng_bytes(residue_input[0][0], sizeof residue_input);
-    compared++;
-    failures += secret_residue_check("mldsa avx2 equivalence: keccak_avx2_shake256", residue_load,
-                                     residue_entry, residue_body_on_frame, residue_body,
-                                     KECCAK_AVX2_BELOW_LEN);
+    for (unsigned f = 0; f < form_count; f++) {
+        residue_cpu = form_values[f];
+        compared++;
+        failures +=
+            secret_residue_check(names[f], residue_load, residue_entry, residue_body_on_frame,
+                                 residue_body, KECCAK_AVX2_BELOW_LEN);
+    }
 }
 
 int main(void) {
@@ -398,10 +456,24 @@ int main(void) {
     }
     table_cases();
     rejection_cases();
+    form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2;
+    if (x86_cpu_has_avx512()) {
+        form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_AVX512;
+    } else if (x86_avx512_required()) {
+        (void)fprintf(stderr, "mldsa avx2 equivalence: this CPU lacks what CH_CPU_AVX512 names, "
+                              "and CH_REQUIRE_AVX512 is 1\n");
+        return 1;
+    } else {
+        (void)printf("SKIP mldsa avx2 equivalence, the AVX-512VL form: this CPU lacks what "
+                     "CH_CPU_AVX512 names\n");
+    }
     sample_cases();
     sign_cases();
     secret_stream_cases();
     secret_registers();
+    if (form_count == 2) {
+        secret_registers_avx512();
+    }
     secret_stack();
     if (failures != 0) {
         (void)fprintf(stderr, "mldsa avx2 equivalence: %d of %lu comparisons differ\n", failures,
@@ -409,8 +481,9 @@ int main(void) {
         return 1;
     }
     (void)printf("mldsa avx2 equivalence: %lu comparisons of the four-way sampler, the keys, the "
-                 "signatures and the verdicts match the portable path\n",
-                 compared);
+                 "signatures and the verdicts under %u forms of the four-way Keccak match the "
+                 "portable path\n",
+                 compared, form_count);
     return 0;
 }
 

@@ -759,7 +759,7 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha256_hw.c src/sha512_hw.c src/sha512
 # (docs/decisions.md 99), and the four-way Keccak and ML-KEM's copy over
 # it (107).
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha3_hw.c src/keccak_hw.h src/mlkem_hw.c src/mlkem_poly_hw.c)
-QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_avx2.c src/mlkem_avx2.h src/mlkem_avx2.c)
+QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.h src/mlkem_avx2.c)
 # So do the two-way Keccak and its two samplers (docs/decisions.md 198).
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c)
 
@@ -915,7 +915,7 @@ LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c 
           test/diff_poly1305_wide_test.c \
           src/mlkem_vector.c test/mlkem_vector_equiv_test.c \
           src/mldsa_vector.c test/mldsa_vector_equiv_test.c test/mldsa_runtime_test.c test/mldsa_vector_count.c \
-          src/keccak_avx2.c src/mlkem_avx2.c test/mlkem_avx2_equiv_test.c \
+          src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c test/mlkem_avx2_equiv_test.c \
           src/mldsa_avx2.c test/mldsa_avx2_equiv_test.c test/mldsa_avx2_count.c \
           src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c test/keccak_neon_equiv_test.c \
           test/keccak_neon_count.c \
@@ -1731,21 +1731,24 @@ ifneq ($(CPU_RUNTIME_DEF),)
 LIB_SRCS += $(if $(filter src/mldsa.c,$(LIB_SRCS)),src/mldsa_vector.c)
 endif
 # ML-KEM's matrix. An x86-64 host object also holds keccak_avx2.c, Keccak
-# on four states at once in AVX2, and mlkem_avx2.c, mlkem.c compiled once
-# more with each row's three entries sampled side by side on it, which a
-# session runs where its ch_cfg.cpu holds CH_CPU_AVX2 (docs/decisions.md
-# 107). Every host object lists both, and on arm64 they hold nothing, as
-# chacha20_avx2.c does.
+# on four states at once in AVX2, keccak_avx512.c, the same permutation on
+# AVX-512VL, which keccak_avx2.c's entries run where the session's
+# ch_cfg.cpu holds CH_CPU_AVX512 (docs/decisions.md 311), and
+# mlkem_avx2.c, mlkem.c compiled once more with each row's three entries
+# sampled side by side on it, which a session runs where its ch_cfg.cpu
+# holds CH_CPU_AVX2 (docs/decisions.md 107). Every host object lists the
+# three, and on arm64 they hold nothing, as chacha20_avx2.c does.
 ifneq ($(CPU_RUNTIME_DEF),)
-LIB_SRCS += $(if $(filter src/mlkem.c,$(LIB_SRCS)),src/keccak_avx2.c src/mlkem_avx2.c)
+LIB_SRCS += $(if $(filter src/mlkem.c,$(LIB_SRCS)),src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c)
 endif
 # ML-DSA-87's matrix. An x86-64 host object also holds mldsa_avx2.c,
 # which samples up to four entries of a row of A at once on keccak_avx2.c,
 # for a session whose ch_cfg.cpu holds CH_CPU_AVX2 (docs/decisions.md
-# 178). An object without ML-KEM takes keccak_avx2.c here. On arm64 both
-# hold nothing.
+# 178). An object without ML-KEM takes keccak_avx2.c and keccak_avx512.c
+# here. On arm64 the three hold nothing.
 ifneq ($(CPU_RUNTIME_DEF),)
-LIB_SRCS += $(if $(filter src/mldsa.c,$(LIB_SRCS)),$(filter-out $(LIB_SRCS),src/keccak_avx2.c) src/mldsa_avx2.c)
+LIB_SRCS += $(if $(filter src/mldsa.c,$(LIB_SRCS)),$(filter-out $(LIB_SRCS),src/keccak_avx2.c src/keccak_avx512.c) \
+              src/mldsa_avx2.c)
 endif
 # The same matrices on arm64. An arm64 host object also holds keccak_neon.c,
 # Keccak on two states at once in NEON, mlkem_neon.c, which samples two
@@ -2167,7 +2170,8 @@ QUIC_EXTRA_DEFINES += src/hash_hw.h:-DCH_CPU_RUNTIME src/hkdf_hw.c:-DCH_CPU_RUNT
                       src/mlkem_poly_hw.c:-DCH_CPU_RUNTIME
 # So does ML-KEM's copy for the four-way Keccak, whose mlkem_avx2.h refuses
 # one anywhere else (docs/decisions.md 107).
-QUIC_EXTRA_DEFINES += src/keccak_avx2.c:-DCH_CPU_RUNTIME src/mlkem_avx2.h:-DCH_CPU_RUNTIME \
+QUIC_EXTRA_DEFINES += src/keccak_avx2.c:-DCH_CPU_RUNTIME src/keccak_avx512.c:-DCH_CPU_RUNTIME \
+                      src/mlkem_avx2.h:-DCH_CPU_RUNTIME \
                       src/mlkem_avx2.c:-DCH_CPU_RUNTIME
 QUIC_EXTRA_DEFINES += src/keccak_neon.c:-DCH_CPU_RUNTIME src/mlkem_neon.c:-DCH_CPU_RUNTIME \
                       src/mldsa_neon.c:-DCH_CPU_RUNTIME
@@ -2284,15 +2288,15 @@ host_srcs = $(call sha512_host_of,$(1)) $(call widemul_native_of,$(1)) \
             $(if $(filter src/p256.c,$(1)),$(filter-out $(1),src/p256_scalar.c src/ct_wipe.c)) \
             $(if $(filter src/p384.c,$(1)),$(P384_WIDE_SRCS)) \
             $(if $(filter src/chacha20.c,$(1)),$(CHACHA_VECTOR_SRCS)) \
-            $(if $(filter src/chacha20.c src/poly1305.c src/rsa_sign.c src/gcm.c,$(1)),$(AVX512_WIPE_SRCS)) \
+            $(if $(filter src/chacha20.c src/poly1305.c src/rsa_sign.c src/gcm.c src/mlkem.c src/mldsa.c,$(1)),$(AVX512_WIPE_SRCS)) \
             $(if $(filter src/poly1305.c,$(1)),src/poly1305_vector_native.c src/poly1305_avx2_native.c \
               src/poly1305_ifma_native.c) \
             $(if $(filter src/aead.c,$(1)),src/aead_avx2.c src/aead_avx512.c) \
             $(if $(filter src/rsa_mont.c,$(1)),$(RSA_MONT64_SRCS)) \
             $(if $(filter src/rsa_sign.c,$(1)),$(RSA_SIGN64_SRCS)) \
-            $(if $(filter src/mlkem.c,$(1)),src/mlkem_vector.c src/keccak_avx2.c src/mlkem_avx2.c) \
+            $(if $(filter src/mlkem.c,$(1)),src/mlkem_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c) \
             $(if $(filter src/mldsa.c,$(1)),src/mldsa_vector.c src/mldsa_avx2.c \
-              $(if $(filter src/mlkem.c,$(1)),,src/keccak_avx2.c)) \
+              $(if $(filter src/mlkem.c,$(1)),,src/keccak_avx2.c src/keccak_avx512.c)) \
             $(if $(filter src/mlkem.c src/mldsa.c,$(1)),src/keccak_neon.c) \
             $(if $(filter src/mlkem.c,$(1)),src/mlkem_neon.c) \
             $(if $(filter src/mldsa.c,$(1)),src/mldsa_neon.c) \
@@ -2952,7 +2956,7 @@ lint-trust-separation-run:
 	  "src/sha512.c src/sha512_compress_blocks.c" "src/sha512_compress.c" "-DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM" ""; \
 	check "ROLE=server TRUST=none SUITE=aesgcm AES=extern HOST_TARGET=" "src/sha512.c src/sha512_compress.c" \
 	  "src/sha512_compress_blocks.c" "-DCH_SUITE_AES_GCM" "-DCH_CPU_RUNTIME"; \
-	keccak_hw="src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/keccak_avx2.c src/mlkem_avx2.c src/keccak_neon.c src/mlkem_neon.c"; \
+	keccak_hw="src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c src/keccak_neon.c src/mlkem_neon.c"; \
 	check "TRUST=raw-rsa KEX=pq" "src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$keccak_hw" "" "-DCH_CPU_RUNTIME"; \
 	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha3.c src/mlkem.c src/mlkem_poly.c $$keccak_hw" "" \
 	  "-DCH_CPU_RUNTIME" ""; \
@@ -4882,6 +4886,7 @@ bin/hash_runtime_exporter_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRC
 # the kernels compute is held by the equivalence binaries and by the
 # vectors the host binaries run under the kernels' bits.
 X86_KERNELS_TEST_SRCS := $(filter-out src/chacha20_avx2.c src/chacha20_avx512.c src/gcm_vaes.c src/gcm_avx512_kernel.c src/keccak_avx2.c \
+                           src/keccak_avx512.c \
                            src/mlkem_avx2.c src/sha3_hw.c \
                            src/poly1305_avx2_native.c src/poly1305_ifma_native.c src/rsa_ifma.c src/rsa_avx2.c src/rsa_ifma_sign.c \
                            src/rsa_mont64_adx.c src/avx512_wipe.c $(SHA512_AVX2_UNIT) src/sha512_compress_blocks.c \
@@ -6003,7 +6008,8 @@ WIDEMUL_COUNT_FIELDS := src/p256_field.c src/p256_wide_field.c src/p256_wide_inv
                         src/rsa_sign64_wipe.c src/p521_field.c src/p521_point.c src/p521_field_native.c \
                         src/p521_point_native.c
 WIDEMUL_COUNT_SRCS := src/aead.c src/chacha20.c $(WIDEMUL_COUNT_CHACHA) src/hkdf.c src/sha256.c $(call hash_hw_of,src/hkdf.c src/sha256.c) \
-                      src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_vector.c src/keccak_avx2.c src/mlkem_avx2.c \
+                      src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_vector.c src/keccak_avx2.c \
+                      src/keccak_avx512.c src/mlkem_avx2.c \
                       src/keccak_neon.c src/mlkem_neon.c src/sha3.c src/p256.c src/p256_ecdh.c src/p256_sign.c src/rsa.c src/rsa_mont.c $(RSA_MONT64_SRCS) \
                       $(WIDEMUL_COUNT_FIELDS)
 WIDEMUL_RUNTIME_TEST_SRCS := test/widemul_runtime_test.c test/widemul_runtime_count.c $(WIDEMUL_COUNT_UNITS) \
@@ -6040,7 +6046,7 @@ widemul_counted = $(call sha512_host_of,$(filter-out $(WIDEMUL_COUNTED) $(WIDEMU
                   $(WIDEMUL_COUNT_UNITS) test/widemul_runtime_count.c $(WIDEMUL_COUNT_CHACHA) \
                   $(if $(filter src/rsa_mont.c,$(1)),$(filter-out src/rsa_ifma.c,$(RSA_MONT64_SRCS)) test/rsa_ifma_count.c) \
                   $(if $(filter src/p384.c,$(1)),$(P384_WIDE_SRCS)) \
-                  $(if $(filter src/mlkem.c,$(1)),src/mlkem_vector.c src/keccak_avx2.c src/mlkem_avx2.c \
+                  $(if $(filter src/mlkem.c,$(1)),src/mlkem_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c \
                     src/keccak_neon.c src/mlkem_neon.c) \
                   $(call hash_hw_of,$(1))
 # A list that holds sha512.c links sha512_avx2.c's object (hash_hw_of),
@@ -9335,7 +9341,7 @@ else
 	  test/diff_poly1305_wide_test.c \
 	  src/mlkem_vector.c test/mlkem_vector_equiv_test.c \
 	  src/mldsa_vector.c test/mldsa_vector_equiv_test.c test/mldsa_runtime_test.c test/mldsa_vector_count.c \
-	  src/keccak_avx2.c src/mlkem_avx2.c test/mlkem_avx2_equiv_test.c \
+	  src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c test/mlkem_avx2_equiv_test.c \
 	  src/mldsa_avx2.c test/mldsa_avx2_equiv_test.c test/mldsa_avx2_count.c \
 	  src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c test/keccak_neon_equiv_test.c test/keccak_neon_count.c \
 	  test/x86_kernels_test.c test/x86_kernels_count.c test/rsa_ifma_count.c test/aead_avx512_count.c \
@@ -9657,7 +9663,7 @@ endif
 	# equivalence test follows with the Keccak test mains below. The pass
 	# reads ML-DSA-87's sampler of A over the four-way Keccak, and the x86-64
 	# arms of its two callers, the same way (docs/decisions.md 178).
-	@$(call TIDY_EACH,src/keccak_avx2.c src/mlkem_avx2.c src/mldsa_avx2.c src/mldsa.c src/mldsa_sign_steps.c, \
+	@$(call TIDY_EACH,src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c src/mldsa_avx2.c src/mldsa.c src/mldsa_sign_steps.c, \
 	  -std=c11 --target=x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# sha3.c as an x86-64 host object, which runs the form of
@@ -10940,7 +10946,8 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
                   src/rsa_mont64_blocks.c:0 src/rsa_mont64_addcarry.c:0 src/rsa_sign64.c:0 src/rsa_sign64_wipe.c:0 src/rsa_ifma.c:0 src/rsa_ifma_sign.c:0 \
                   src/rsa_avx2.c:0 src/aead_avx2.c:0 src/aead_avx512.c:0 \
                   src/sha3_hw.c:0 src/mlkem_hw.c:0 src/mlkem_poly_hw.c:0 src/mlkem_vector.c:0 src/mldsa_vector.c:0 \
-                  src/keccak_avx2.c:0 src/mlkem_avx2.c:0 src/mldsa_avx2.c:0 src/avx512_wipe.c:0 src/sha512_compress_blocks.c:0 \
+                  src/keccak_avx2.c:0 src/keccak_avx512.c:0 src/mlkem_avx2.c:0 src/mldsa_avx2.c:0 src/avx512_wipe.c:0 \
+                  src/sha512_compress_blocks.c:0 \
                   src/base64_codec.c:0 src/scram.c:0 src/pbkdf2.c:0 src/jws_sign.c:0 src/hash.c:0 \
                   src/keccak_neon.c:0 src/mlkem_neon.c:0 src/mldsa_neon.c:0 \
                   src/sha512_avx2.c:0 $(addsuffix :0,$(AES_HW_SRCS)) \
@@ -11092,7 +11099,8 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/sha512_avx2.c:-DCH_CPU_RUNTIME \
                    src/sha512_compress_blocks.c:-DCH_CPU_RUNTIME \
                    src/sha3_hw.c:-DCH_CPU_RUNTIME src/mlkem_hw.c:-DCH_CPU_RUNTIME src/mlkem_poly_hw.c:-DCH_CPU_RUNTIME \
-                   src/keccak_avx2.c:-DCH_CPU_RUNTIME src/mlkem_avx2.c:-DCH_CPU_RUNTIME src/mldsa_avx2.c:-DCH_CPU_RUNTIME \
+                   src/keccak_avx2.c:-DCH_CPU_RUNTIME src/keccak_avx512.c:-DCH_CPU_RUNTIME src/mlkem_avx2.c:-DCH_CPU_RUNTIME \
+                   src/mldsa_avx2.c:-DCH_CPU_RUNTIME \
                    src/keccak_neon.c:-DCH_CPU_RUNTIME src/mlkem_neon.c:-DCH_CPU_RUNTIME src/mldsa_neon.c:-DCH_CPU_RUNTIME \
                    src/mlkem_vector.c:-DCH_CPU_RUNTIME src/mldsa_vector.c:-DCH_CPU_RUNTIME \
                    src/hkdf_hw.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_HASH_SHA384$(COMMA)-DCH_HASH \
@@ -11586,6 +11594,15 @@ WIDEMUL_SPECS := \
 #   TBNZ on bit 7 of cpu picks between them: 14 CBZ on the verdicts of
 #   mld_sample_ntt_cpu. So mldsa_sign_steps.c@host is 99 on arm64 and 84
 #   on x86-64, and mldsa_signer.c@host is 32 and 27.
+# The AVX-512VL four-way Keccak (docs/decisions.md 311), read by
+#   instruction under clang 23.
+#   keccak_avx512.c's 1 on x86-64 is the loop over its 24 rounds.
+#   keccak_avx2.c's 19 add three TESTL of cpu with 0x200, CH_CPU_AVX512:
+#   one in keccak_avx2_shake128_start, one before each permutation of the
+#   squeeze and one that picks the register wipe after the entry's body.
+#   mlkem_avx2.c's 35 and mldsa_avx2.c's 21 add the same test of cpu
+#   before each permutation of a row, in mlk_matvec_row and in
+#   mld_sample_ntt_avx2. Each reads cpu, and none reads a secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12129,7 +12146,7 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
                src/rsa_mont64_addcarry.c src/rsa_sign64.c src/rsa_sign64_wipe.c src/rsa_ifma.c src/rsa_ifma.c@512 src/rsa_avx2.c \
                src/rsa_avx2.c@512 \
                $(P256_WIDE_SRCS) \
-               src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/mldsa_vector.c src/keccak_avx2.c src/mlkem_avx2.c \
+               src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/mldsa_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c \
                src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c \
                src/mldsa_avx2.c src/avx512_wipe.c src/rsa_ifma_sign.c src/rsa_ifma_sign.c@512 src/rsa_sign64.c@512 src/base64.c \
                $(MLDSA_SIGN_SRCS) $(addsuffix @host,$(WIDE64_HOST_COPIES)) \
@@ -12403,8 +12420,9 @@ BRANCH_CEILING := \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:11 x86-64/src/mldsa_vector.c:8 \
-  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:16 arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:34 \
-  arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:20 \
+  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:19 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:1 \
+  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:35 \
+  arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:21 \
   arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \

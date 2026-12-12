@@ -1,14 +1,17 @@
-// mlkem.c compiled once more for an x86-64 host object, under the names
-// mlkem_avx2.h gives, with each row of ML-KEM's matrix sampled on four
-// Keccak states side by side in AVX2 (keccak_avx2.c): the copy a host
-// object runs for a session whose ch_cfg.cpu holds CH_CPU_AVX2 (mlkem.h,
-// docs/decisions.md 107). On any other target this file holds nothing:
-// <stdint.h> is here so that it is a translation unit still.
+// mlkem.c compiled once more for an x86-64 host object, with each row of
+// ML-KEM's matrix sampled on four Keccak states side by side
+// (keccak_avx2.h): the copy a host object runs for a session whose
+// ch_cfg.cpu holds CH_CPU_AVX2 (mlkem.h, docs/decisions.md 107). On any
+// other target this file holds nothing: <stdint.h> is here so that it is a
+// translation unit still.
 //
 // The copy is mlkem.c's text but for mlk_matvec_row, which mlkem.c leaves
-// to it. Its noise, its hashes and its arithmetic run the code mlkem.c
-// runs. Only the matrix moves to the four-way Keccak, because the matrix
-// alone comes from public input (keccak_avx2.h).
+// to it, and for mlkem.h's calls, which it defines below with the
+// session's value first. Its noise, its hashes and its arithmetic run the
+// code mlkem.c runs. Only the matrix moves to the four-way Keccak's
+// keccak_avx2_shake128_start and keccak_avx2_permute_cpu, because the
+// matrix alone comes from public input (keccak_avx2.h, docs/decisions.md
+// 311).
 #include <stdint.h>
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
@@ -21,13 +24,30 @@
 #include "mlkem_rejection_table.h"
 
 #define CH_MLKEM_AVX2_COPY
-static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, int transposed,
-                           const mlk_polyvec *s, unsigned rank);
+static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                           int transposed, const mlk_polyvec *s, unsigned rank);
 
-// After the renames, so they apply to every declaration the source includes. mlkem.h declares
-// each _avx2 name this copy defines for the callers that read it, so a definition here that
-// differs from that declaration stops the compile.
 #include "mlkem.c"
+
+// mlkem.h's three calls for a session whose ch_cfg.cpu holds CH_CPU_AVX2. Each passes the
+// value to the bodies mlkem.c gives, so the four-way Keccak runs in the form the value picks
+// (keccak_avx2.h). mlkem.h declares them, so a definition here that differs from that
+// declaration stops the compile.
+void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
+                               const uint8_t z[32]) {
+    mlk_keygen_dk(cpu, rank, dk, d, z);
+}
+
+int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
+                                  uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek,
+                                  const uint8_t m[32]) {
+    return mlk_encaps(cpu, widemul, rank, ct, ss, ek, m);
+}
+
+void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
+                            const uint8_t *ct, const uint8_t *dk) {
+    mlk_decaps(cpu, widemul, rank, ss, ct, dk);
+}
 
 // One SHAKE128 block holds 56 three-byte groups, so a stream's tenth block
 // carries the last 8 of the MLK_SAMPLE_GROUPS that mlk_sample_ntt reads at
@@ -225,9 +245,9 @@ static void mlk_sample_block(mlk_polyvec *a, unsigned count[MLKEM_K_MAX], const 
 // MLK_SAMPLE_GROUPS groups, the cap mlk_sample_ntt reads under. So each
 // entry is the one mlk_sample_ntt samples. The streams come from the public
 // seed, so the loop's branches read nothing secret, and nothing here is
-// wiped.
-static void mlk_sample_row(mlk_polyvec *a, const uint8_t seed[32], unsigned i, int transposed,
-                           unsigned rank) {
+// wiped. cpu, the session's ch_cfg.cpu, picks the form of the permutation.
+static void mlk_sample_row(uint32_t cpu, mlk_polyvec *a, const uint8_t seed[32], unsigned i,
+                           int transposed, unsigned rank) {
     keccak_x4 state;
     uint8_t x0[4];
     uint8_t x1[4];
@@ -237,11 +257,11 @@ static void mlk_sample_row(mlk_polyvec *a, const uint8_t seed[32], unsigned i, i
         x0[j] = transposed ? (uint8_t)i : (uint8_t)entry;
         x1[j] = transposed ? (uint8_t)entry : (uint8_t)i;
     }
-    keccak_avx2_shake128_start(&state, seed, x0, x1);
+    keccak_avx2_shake128_start(&state, seed, x0, x1, cpu);
     for (size_t read = 0; read < MLK_SAMPLE_GROUPS && !mlk_row_sampled(count, rank);
          read += MLK_BLOCK_GROUPS) {
         if (read > 0) {
-            keccak_avx2_permute(&state);
+            keccak_avx2_permute_cpu(&state, cpu);
         }
         size_t groups = MLK_SAMPLE_GROUPS - read;
         if (groups > MLK_BLOCK_GROUPS) {
@@ -255,11 +275,11 @@ static void mlk_sample_row(mlk_polyvec *a, const uint8_t seed[32], unsigned i, i
 // side by side: out = row i of A o s, or of A^T o s where transposed is 1. The
 // entries are public. prod holds products of a public matrix entry with
 // the secret vector, so it is wiped.
-static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, int transposed,
-                           const mlk_polyvec *s, unsigned rank) {
+static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                           int transposed, const mlk_polyvec *s, unsigned rank) {
     mlk_polyvec a;
     mlk_poly prod;
-    mlk_sample_row(&a, seed, i, transposed, rank);
+    mlk_sample_row(cpu, &a, seed, i, transposed, rank);
     for (unsigned j = 0; j < rank; j++) {
         mlk_multiply_ntts(&prod, &a.vec[j], &s->vec[j]);
         if (j == 0) {

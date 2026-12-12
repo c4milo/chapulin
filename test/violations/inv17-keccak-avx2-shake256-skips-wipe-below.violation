@@ -9,8 +9,8 @@ reason: keccak_avx2_shake256 returns without the wipe of the stack below
   (test/keccak_secret_residue.h, docs/decisions.md 309).
 
 --- old
+    ct_wipe(&state, sizeof state);
     wipe_frame_call();
-    zero_registers();
 --- new
+    ct_wipe(&state, sizeof state);
     (void)wipe_frame_call;
-    zero_registers();

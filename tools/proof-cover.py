@@ -295,6 +295,23 @@ AUDITED = {
         "SHAKE128 for ten blocks on a CPU with AVX2. Delete this entry if a "
         "harness can ever compile the file."
     ),
+    "keccak_avx512.c": (
+        "keccak_avx2.c's four-way Keccak on the 256-bit forms of AVX-512F's "
+        "instructions, which AVX-512VL gives, for a host object on x86-64, "
+        "written in intrinsics, which CBMC cannot read, so no harness compiles "
+        "the file. Its code holds no C bitwise operator: theta's exclusive ORs "
+        "and chi run in VPTERNLOGQ through _mm256_ternarylogic_epi64 under the "
+        "constant immediates 0x96 and 0xd2, and each rotation is "
+        "_mm256_rol_epi64 by a constant from 1 to 63. The (long long) cast "
+        "hands a round constant to _mm256_set1_epi64x, a conversion gcc and "
+        "clang define as keeping its 64 bits, and no arithmetic runs on it. "
+        "The rest is size_t loop counters bounded by constants: 25 lanes and "
+        "24 rounds, each lane a 32-byte load and store of the aligned "
+        "keccak_x4. bin/mlkem_avx2_equiv_test and bin/mldsa_avx2_equiv_test "
+        "hold the four streams to sha3.c's on a CPU with what CH_CPU_AVX512 "
+        "names, and the nightly runs them under Intel SDE. Delete this entry "
+        "if a harness can ever compile the file."
+    ),
     "mlkem_avx2.c": (
         "mlkem.c compiled once more for an x86-64 host object, beside the row "
         "sampler that calls keccak_avx2.c's AVX2 entries, so the file has a "

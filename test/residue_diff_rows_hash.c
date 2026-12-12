@@ -248,7 +248,7 @@ static void row_keccak_avx2_shake256(void) {
         out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
         in[k] = residue_secret + k * SECRET_STREAM_IN;
     }
-    keccak_avx2_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
+    keccak_avx2_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN, residue_cpu);
 }
 #elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
 static void row_keccak_neon_shake256(void) {

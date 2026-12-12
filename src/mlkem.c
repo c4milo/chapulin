@@ -199,8 +199,9 @@ static void mlk_dot_term(mlk_poly *out, const mlk_poly *a, const mlk_poly *b, un
 // time on two Keccak states side by side, and an entry left over runs mlk_sample_ntt alone,
 // which takes less time than two states with one unread. The entries are public. mlk_dot_term
 // wipes each product with the secret vector.
-static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, int transposed,
-                           const mlk_polyvec *s, unsigned rank) {
+static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                           int transposed, const mlk_polyvec *s, unsigned rank) {
+    (void)cpu;
     mlk_poly a[MLK_NEON_ENTRIES];
     for (unsigned j = 0; j < rank; j += MLK_NEON_ENTRIES) {
         unsigned count = MLK_NEON_ENTRIES;
@@ -218,14 +219,14 @@ static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, in
     }
 }
 #else
-// out = row i of A o s, expanding A one entry at a time from the public
-// seed. FIPS 203 samples A[i][j] from rho || j || i, so keygen
-// (transposed = 0) reads row i of A and encrypt (transposed = 1) reads
-// row i of A^T; the index bytes are public, so the choice is not a
-// secret-dependent branch. prod holds products of a public matrix entry
-// with the secret vector, so it is wiped; a is public.
-static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, int transposed,
-                           const mlk_polyvec *s, unsigned rank) {
+// out = row i of A o s, expanding A one entry at a time from the public seed. FIPS 203 samples
+// A[i][j] from rho || j || i, so keygen (transposed = 0) reads row i of A and encrypt
+// (transposed = 1) reads row i of A^T; the index bytes are public, so the choice is not a
+// secret-dependent branch. prod holds products of a public matrix entry with the secret vector,
+// so it is wiped; a is public. One state runs every stream, whatever cpu holds.
+static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                           int transposed, const mlk_polyvec *s, unsigned rank) {
+    (void)cpu;
     mlk_poly a;
     mlk_poly prod;
     for (unsigned j = 0; j < rank; j++) {
@@ -244,9 +245,10 @@ static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, in
 #endif // CH_CPU_RUNTIME && __aarch64__ && CH_KECCAK_HW_H
 #endif // CH_MLKEM_AVX2_COPY
 
-// K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE
-// secret key dkpke (s-hat). sigma and the secret vectors are wiped.
-static void mlk_pke_keygen(unsigned rank, uint8_t *ek, uint8_t *dkpke, const uint8_t d[32]) {
+// K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE secret key dkpke (s-hat).
+// sigma and the secret vectors are wiped. mlk_matvec_row reads cpu, the session's ch_cfg.cpu.
+static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dkpke,
+                           const uint8_t d[32]) {
     uint8_t gin[33];
     uint8_t g[64];
     mlk_polyvec s;
@@ -268,8 +270,8 @@ static void mlk_pke_keygen(unsigned rank, uint8_t *ek, uint8_t *dkpke, const uin
     // time. Each entry of e comes from its own nonce, so the order of the
     // draws changes no value.
     for (unsigned i = 0; i < rank; i++) {
-        mlk_matvec_row(&t, rho, i, 0, &s, rank); // t = A o s (with R^-1)
-        mlk_poly_tomont(&t);                     // undo the R^-1
+        mlk_matvec_row(cpu, &t, rho, i, 0, &s, rank); // t = A o s (with R^-1)
+        mlk_poly_tomont(&t);                          // undo the R^-1
         mlk_noise(&e, sigma, (uint8_t)(rank + i));
         mlk_ntt(&e);
         mlk_add(&t, &t, &e);
@@ -284,11 +286,11 @@ static void mlk_pke_keygen(unsigned rank, uint8_t *ek, uint8_t *dkpke, const uin
     ct_wipe(&e, sizeof e);
 }
 
-// K-PKE.Encrypt (Algorithm 14). coins seeds the noise; m is the 32-byte
-// message. Writes the mlkem_ct_len(rank)-byte ciphertext. widemul is the
-// answer the compression runs under (widemul.h).
-static void mlk_pke_encrypt(uint8_t widemul, unsigned rank, uint8_t *ct, const uint8_t *ek,
-                            const uint8_t m[32], const uint8_t coins[32]) {
+// K-PKE.Encrypt (Algorithm 14). coins seeds the noise; m is the 32-byte message. Writes the
+// mlkem_ct_len(rank)-byte ciphertext. widemul is the answer the compression runs under
+// (widemul.h), and mlk_matvec_row reads cpu, the session's ch_cfg.cpu.
+static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
+                            const uint8_t *ek, const uint8_t m[32], const uint8_t coins[32]) {
     const uint8_t *rho = ek + mlk_polyvec_bytes(rank);
     mlk_poly t;
     mlk_polyvec r;
@@ -306,8 +308,8 @@ static void mlk_pke_encrypt(uint8_t widemul, unsigned rank, uint8_t *ct, const u
     // Entry i of u goes into the ciphertext as soon as it is computed, so u
     // takes one poly at a time.
     for (unsigned i = 0; i < rank; i++) {
-        mlk_matvec_row(&u, rho, i, 1, &r, rank); // A^T o r (with R^-1)
-        mlk_invntt(&u);                          // inverse NTT absorbs R^-1
+        mlk_matvec_row(cpu, &u, rho, i, 1, &r, rank); // A^T o r (with R^-1)
+        mlk_invntt(&u);                               // inverse NTT absorbs R^-1
         mlk_noise(&noise, coins, (uint8_t)(rank + i));
         mlk_add(&u, &u, &noise); // + e1
         mlk_reduce(&u);
@@ -387,25 +389,22 @@ static void mlk_reject_secret(uint8_t out[32], const uint8_t z[32], const uint8_
     ct_wipe(&s, sizeof s);
 }
 
-void mlkem_keygen_dk_rank(unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
+// The bodies of mlkem.h's calls, with cpu, the session's ch_cfg.cpu, first: 0 from this file's
+// calls and mlkem_hw.c's, the session's value from mlkem_avx2.c's (docs/decisions.md 311). Each
+// is inlined into its calls, so a device object's code and instruction counts do not change.
+static inline __attribute__((always_inline)) void
+mlk_keygen_dk(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
     rank = mlk_rank(rank);
-    // dk = dkpke || ek || H(ek) || z, the ek written in place at
-    // mlk_dk_ek_at: a caller that stores only the (d, z) seed re-expands
-    // into one dk-sized buffer and reads the ek out of the slice.
-    mlk_pke_keygen(rank, dk + mlk_dk_ek_at(rank), dk, d);
+    // dk = dkpke || ek || H(ek) || z, the ek written in place at mlk_dk_ek_at: a caller that stores
+    // only the (d, z) seed re-expands into one dk-sized buffer and reads the ek out of the slice.
+    mlk_pke_keygen(cpu, rank, dk + mlk_dk_ek_at(rank), dk, d);
     sha3_256(dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank), dk + mlk_dk_h_at(rank));
     memcpy(dk + mlk_dk_z_at(rank), z, 32);
 }
 
-void mlkem_keygen_derand_rank(unsigned rank, uint8_t *ek, uint8_t *dk, const uint8_t d[32],
-                              const uint8_t z[32]) {
-    rank = mlk_rank(rank);
-    mlkem_keygen_dk_rank(rank, dk, d, z);
-    memcpy(ek, dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank));
-}
-
-int mlkem_encaps_derand_rank(uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
-                             const uint8_t *ek, const uint8_t m[32]) {
+static inline __attribute__((always_inline)) int
+mlk_encaps(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
+           const uint8_t *ek, const uint8_t m[32]) {
     rank = mlk_rank(rank);
     if (mlk_modulus_check(ek, rank) != 0) {
         return 1;
@@ -415,15 +414,17 @@ int mlkem_encaps_derand_rank(uint8_t widemul, unsigned rank, uint8_t *ct, uint8_
     memcpy(gin, m, 32);
     sha3_256(ek, mlkem_ek_len(rank), gin + 32);
     sha3_512(gin, 64, g);
-    mlk_pke_encrypt(widemul, rank, ct, ek, m, g + 32); // coins = r
-    memcpy(ss, g, 32);                                 // shared secret = K
+    mlk_pke_encrypt(cpu, widemul, rank, ct, ek, m, g + 32); // coins = r
+    memcpy(ss, g, 32);                                      // shared secret = K
     ct_wipe(gin, sizeof gin);
     ct_wipe(g, sizeof g);
     return 0;
 }
 
-void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN], const uint8_t *ct,
-                       const uint8_t *dk) {
+static inline __attribute__((always_inline)) void mlk_decaps(uint32_t cpu, uint8_t widemul,
+                                                             unsigned rank,
+                                                             uint8_t ss[MLKEM_SS_LEN],
+                                                             const uint8_t *ct, const uint8_t *dk) {
     rank = mlk_rank(rank);
     const uint8_t *dkpke = dk;
     const uint8_t *ek = dk + mlk_dk_ek_at(rank);
@@ -440,7 +441,7 @@ void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
     memcpy(gin + 32, h, 32);
     sha3_512(gin, 64, g);
     mlk_reject_secret(kbar, z, ct, rank);
-    mlk_pke_encrypt(widemul, rank, ct2, ek, mp, g + 32); // re-encrypt with r'
+    mlk_pke_encrypt(cpu, widemul, rank, ct2, ek, mp, g + 32); // re-encrypt with r'
     // ss = (ct == ct2) ? K' : K_bar, selected in constant time.
     uint32_t eq = ct_memeq(ct, ct2, ct_len);
     uint8_t keep = (uint8_t)(-(uint8_t)eq); // 0xff on match, 0x00 otherwise
@@ -452,6 +453,30 @@ void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
     ct_wipe(g, sizeof g);
     ct_wipe(kbar, sizeof kbar);
     ct_wipe(ct2, sizeof ct2);
+}
+
+// mlkem.h's calls. mlkem_avx2.c defines its own three, which take the session's value, so the
+// text from here to the #endif is this file's and mlkem_hw.c's alone.
+#ifndef CH_MLKEM_AVX2_COPY
+void mlkem_keygen_dk_rank(unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
+    mlk_keygen_dk(0, rank, dk, d, z);
+}
+
+void mlkem_keygen_derand_rank(unsigned rank, uint8_t *ek, uint8_t *dk, const uint8_t d[32],
+                              const uint8_t z[32]) {
+    rank = mlk_rank(rank);
+    mlkem_keygen_dk_rank(rank, dk, d, z);
+    memcpy(ek, dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank));
+}
+
+int mlkem_encaps_derand_rank(uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
+                             const uint8_t *ek, const uint8_t m[32]) {
+    return mlk_encaps(0, widemul, rank, ct, ss, ek, m);
+}
+
+void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN], const uint8_t *ct,
+                       const uint8_t *dk) {
+    mlk_decaps(0, widemul, rank, ss, ct, dk);
 }
 
 void mlkem_keygen_dk(uint8_t dk[MLKEM_DK_LEN], const uint8_t d[32], const uint8_t z[32]) {
@@ -472,3 +497,4 @@ void mlkem_decaps(uint8_t widemul, uint8_t ss[MLKEM_SS_LEN], const uint8_t ct[ML
                   const uint8_t dk[MLKEM_DK_LEN]) {
     mlkem_decaps_rank(widemul, MLKEM_K, ss, ct, dk);
 }
+#endif // CH_MLKEM_AVX2_COPY

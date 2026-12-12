@@ -16,22 +16,27 @@
 
 #include <string.h>
 
+#include "keccak_avx2.h"
 #include "mlkem.h"
 #include "sha3.h"
 #include "x86_kernels_count.h"
 
-// Whether the calls into ML-KEM's copy since the last look are these, and
-// resets them.
-static int mlkem_calls_are(unsigned long keygen, unsigned long encaps, unsigned long decaps) {
+// Whether the calls into ML-KEM's copy since the last look are these, each
+// with the session's value cpu, and resets them. The copy passes the value
+// to the four-way Keccak, whose form it picks (docs/decisions.md 311).
+static int mlkem_calls_are(uint32_t cpu, unsigned long keygen, unsigned long encaps,
+                           unsigned long decaps) {
     int same = x86_mlkem_keygen_calls == keygen && x86_mlkem_encaps_calls == encaps &&
-               x86_mlkem_decaps_calls == decaps;
+               x86_mlkem_decaps_calls == decaps &&
+               (keygen + encaps + decaps == 0 || x86_mlkem_cpu == cpu);
     if (!same) {
         (void)fprintf(stderr,
                       "calls: ML-KEM's copy, key generation %lu, encapsulation %lu, decapsulation "
-                      "%lu; want %lu, %lu, %lu\n",
+                      "%lu under 0x%x; want %lu, %lu, %lu under 0x%x\n",
                       x86_mlkem_keygen_calls, x86_mlkem_encaps_calls, x86_mlkem_decaps_calls,
-                      keygen, encaps, decaps);
+                      (unsigned)x86_mlkem_cpu, keygen, encaps, decaps, (unsigned)cpu);
     }
+    x86_mlkem_cpu = 0;
     x86_mlkem_keygen_calls = 0;
     x86_mlkem_encaps_calls = 0;
     x86_mlkem_decaps_calls = 0;
@@ -53,7 +58,7 @@ static void check_mlkem(uint32_t cpu) {
     static uint8_t dk_cpu[MLKEM_DK_LEN];
     mlkem_keygen_dk(dk, d, z);
     mlkem_keygen_dk_cpu(cpu, dk_cpu, d, z);
-    CHECK(mlkem_calls_are(names_avx2(cpu), 0, 0));
+    CHECK(mlkem_calls_are(cpu, names_avx2(cpu), 0, 0));
     CHECK(memcmp(dk_cpu, dk, sizeof dk) == 0);
 
     const uint8_t *ek = dk + 1152;
@@ -64,13 +69,31 @@ static void check_mlkem(uint32_t cpu) {
     uint8_t ss_cpu[MLKEM_SS_LEN];
     CHECK(mlkem_encaps_derand(widemul, ct, ss, ek, m) == 0);
     CHECK(mlkem_encaps_derand_cpu(cpu, widemul, ct_cpu, ss_cpu, ek, m) == 0);
-    CHECK(mlkem_calls_are(0, names_avx2(cpu), 0));
+    CHECK(mlkem_calls_are(cpu, 0, names_avx2(cpu), 0));
     CHECK(memcmp(ct_cpu, ct, sizeof ct) == 0 && memcmp(ss_cpu, ss, sizeof ss) == 0);
 
     uint8_t back[MLKEM_SS_LEN];
     mlkem_decaps_cpu(cpu, widemul, back, ct, dk);
-    CHECK(mlkem_calls_are(0, 0, names_avx2(cpu)));
+    CHECK(mlkem_calls_are(cpu, 0, 0, names_avx2(cpu)));
     CHECK(memcmp(back, ss, sizeof back) == 0);
+}
+
+// keccak_avx2.h's choice between the two forms of the four-way permutation:
+// keccak_avx512.c's where the value holds CH_CPU_AVX512, and keccak_avx2.c's
+// anywhere else (docs/decisions.md 311). The callers run the four-way
+// Keccak only where the value holds CH_CPU_AVX2, so the check asks the
+// choice of those values alone.
+static void check_keccak_forms(uint32_t cpu) {
+    if ((cpu & CH_CPU_AVX2) == 0) {
+        return;
+    }
+    keccak_x4 s;
+    memset(&s, 0, sizeof s);
+    x86_keccak_avx2_calls = 0;
+    x86_keccak_avx512_calls = 0;
+    keccak_avx2_permute_cpu(&s, cpu);
+    unsigned long avx512 = (cpu & CH_CPU_AVX512) != 0;
+    CHECK(x86_keccak_avx512_calls == avx512 && x86_keccak_avx2_calls == 1 - avx512);
 }
 
 // Whether the calls into sha3_hw.c's copy since the last look are want, and

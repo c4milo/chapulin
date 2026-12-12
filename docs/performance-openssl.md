@@ -16,9 +16,11 @@ IFMA. On the second, a host object whose caller sets `CH_CPU_AVX512_IFMA` verifi
 `rsa_ifma.c` (decision 119) and runs the ChaCha20 keystream on `chacha20_avx512.c` (decision 121),
 and with `CH_CPU_CONSTANT_TIME_MULTIPLY` beside it signs RSA on `rsa_ifma_sign.c` (decision 120) and
 runs Poly1305 on `poly1305_ifma.c` (decision 121). One whose caller sets `CH_CPU_AVX512` beside the
-VAES and AES bits runs each AES-GCM seal and open on a 512-bit kernel (decision 130). Each CPU has
-two groups of cells: gcc, which CI compiles with, and the pinned clang 23, a newer clang than Zig
-0.16's clang 21, which `build.zig` compiles the object with for a Zig project such as colibri.
+VAES and AES bits runs each AES-GCM seal and open on a 512-bit kernel (decision 130), and beside
+`CH_CPU_AVX2` runs the four-way Keccak of ML-DSA-87 and ML-KEM-768 on AVX-512VL (decision 311).
+Each CPU has two groups of cells: gcc, which CI compiles with, and the pinned clang 23, a newer
+clang than Zig 0.16's clang 21, which `build.zig` compiles the object with for a Zig project such
+as colibri.
 
 ## The charts
 

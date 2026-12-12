@@ -1,0 +1,16 @@
+invariant: INV-48
+file: src/keccak_avx512.c
+catches: test/avx512-run.sh bin/mlkem_avx2_equiv_test
+builds: bin/mlkem_avx2_equiv_test
+reason: the AVX-512VL form's chi computes b0 ^ (b1 & b2), the immediate
+  0x6a, where FIPS 202 computes b0 ^ (~b1 & b2), 0xd2. A session with
+  CH_CPU_AVX512 then samples a wrong matrix and squeezes wrong secret
+  streams. bin/mlkem_avx2_equiv_test holds the four SHAKE128 streams of
+  that form to sha3.c's, block by block. It needs a CPU with what
+  CH_CPU_AVX512 names, or Intel SDE through SDE64; without either this
+  reports unguarded rather than caught.
+
+--- old
+    return _mm256_ternarylogic_epi64(b0, b1, b2, 0xd2);
+--- new
+    return _mm256_ternarylogic_epi64(b0, b1, b2, 0x6a);

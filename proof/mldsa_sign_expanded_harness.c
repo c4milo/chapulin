@@ -63,7 +63,8 @@ void mlds_poly_freeze(mld_poly *p) {
 
 #ifdef __x86_64__
 int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
-                        unsigned first, unsigned count) {
+                        unsigned first, unsigned count, uint32_t cpu) {
+    (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(rho, MLD_RHO_BYTES), "mld_sample_ntt_avx2: rho readable");
     __CPROVER_assert(i < MLD_K && count >= 1 && count <= MLD_AVX2_ENTRIES && first + count <= MLD_L,
                      "mld_sample_ntt_avx2: entries inside the row");

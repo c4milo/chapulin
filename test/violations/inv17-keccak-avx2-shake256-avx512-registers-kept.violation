@@ -1,0 +1,25 @@
+invariant: INV-17
+file: src/keccak_avx2.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: keccak_avx2_shake256 ends the AVX-512VL form with VZEROALL, where it
+  had avx512_wipe_registers. VZEROALL clears ymm0 to ymm15 alone, so ymm16
+  to ymm31 still hold lanes of the four secret states of the last
+  permutation when the call returns. Every stream is right.
+  bin/mldsa_avx2_equiv_test sets every bit of zmm0 to zmm31 and k1 to k7,
+  calls the entry under CH_CPU_AVX512 and stores the registers in one
+  block of assembly, and requires every stored word zero
+  (test/avx512_registers.h, docs/decisions.md 311). It needs a CPU with
+  what CH_CPU_AVX512 names, or Intel SDE through SDE64; without either
+  this reports unguarded rather than caught.
+
+--- old
+    if (keccak_avx2_runs_avx512(cpu)) {
+        avx512_wipe_registers();
+        return;
+    }
+--- new
+    if (keccak_avx2_runs_avx512(cpu)) {
+        zero_registers();
+        return;
+    }

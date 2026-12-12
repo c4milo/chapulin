@@ -842,11 +842,11 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     // The four-way Keccak and ML-KEM's copy over it, which a session's
     // CH_CPU_AVX2 bit picks on x86-64, in an object that carries ML-KEM. On
     // arm64 both hold nothing (docs/decisions.md 107).
-    if (host and contains(lib_srcs, "mlkem.c")) lib_srcs = concat(b, &.{ lib_srcs, &.{ "keccak_avx2.c", "mlkem_avx2.c" } });
+    if (host and contains(lib_srcs, "mlkem.c")) lib_srcs = concat(b, &.{ lib_srcs, &.{ "keccak_avx2.c", "keccak_avx512.c", "mlkem_avx2.c" } });
     // ML-DSA-87's matrix four entries at a time on the four-way Keccak,
     // which a session's CH_CPU_AVX2 bit picks on x86-64, in an object that
     // carries ML-DSA-87. On arm64 both hold nothing (docs/decisions.md 178).
-    if (host and contains(lib_srcs, "mldsa.c") and !contains(lib_srcs, "keccak_avx2.c")) lib_srcs = concat(b, &.{ lib_srcs, &.{"keccak_avx2.c"} });
+    if (host and contains(lib_srcs, "mldsa.c") and !contains(lib_srcs, "keccak_avx2.c")) lib_srcs = concat(b, &.{ lib_srcs, &.{ "keccak_avx2.c", "keccak_avx512.c" } });
     if (host and contains(lib_srcs, "mldsa.c")) lib_srcs = concat(b, &.{ lib_srcs, &.{"mldsa_avx2.c"} });
     // The two-way Keccak and its samplers of ML-KEM's matrix and ML-DSA-87's
     // A, which every session runs on arm64. On x86-64 they hold nothing

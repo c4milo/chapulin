@@ -23,6 +23,7 @@
 #include "gcm_hw.h"
 #include "gcm_vaes.h"
 #include "ghash_hw.h"
+#include "keccak_avx2.h"
 #include "mlkem.h"
 #include "poly1305_avx2.h"
 #include "poly1305_ifma.h"
@@ -45,6 +46,9 @@ unsigned long x86_gcm_avx512_open_calls;
 unsigned long x86_mlkem_keygen_calls;
 unsigned long x86_mlkem_encaps_calls;
 unsigned long x86_mlkem_decaps_calls;
+uint32_t x86_mlkem_cpu;
+unsigned long x86_keccak_avx2_calls;
+unsigned long x86_keccak_avx512_calls;
 unsigned long x86_poly1305_avx2_calls;
 unsigned long x86_poly1305_ifma_calls;
 unsigned long x86_sha512_avx2_calls;
@@ -184,23 +188,38 @@ void gcm_avx512_open_256(const uint8_t *round_keys, const uint8_t *powers,
 }
 #endif
 
-void mlkem_keygen_dk_rank_avx2(unsigned rank, uint8_t *dk, const uint8_t d[32],
+void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
                                const uint8_t z[32]) {
     x86_mlkem_keygen_calls++;
+    x86_mlkem_cpu = cpu;
     mlkem_keygen_dk_rank(rank, dk, d, z);
 }
 
-int mlkem_encaps_derand_rank_avx2(uint8_t widemul, unsigned rank, uint8_t *ct,
+int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                                   uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek,
                                   const uint8_t m[32]) {
     x86_mlkem_encaps_calls++;
+    x86_mlkem_cpu = cpu;
     return mlkem_encaps_derand_rank(widemul, rank, ct, ss, ek, m);
 }
 
-void mlkem_decaps_rank_avx2(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
+void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk) {
     x86_mlkem_decaps_calls++;
+    x86_mlkem_cpu = cpu;
     mlkem_decaps_rank(widemul, rank, ss, ct, dk);
+}
+
+// The two forms of the four-way permutation, each a count alone
+// (test/x86_kernels_count.h).
+void keccak_avx2_permute(keccak_x4 *s) {
+    (void)s;
+    x86_keccak_avx2_calls++;
+}
+
+void keccak_avx512_permute(keccak_x4 *s) {
+    (void)s;
+    x86_keccak_avx512_calls++;
 }
 
 // poly1305_vector_blocks_native takes any positive multiple of its group

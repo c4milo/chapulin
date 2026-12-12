@@ -21,6 +21,8 @@
 #ifndef CH_TEST_X86_KERNELS_COUNT_H
 #define CH_TEST_X86_KERNELS_COUNT_H
 
+#include <stdint.h>
+
 // Calls to chacha20_avx2_xor and to chacha20_avx512_xor.
 extern unsigned long x86_avx2_calls;
 extern unsigned long x86_avx512_calls;
@@ -38,6 +40,16 @@ extern unsigned long x86_gcm_avx512_open_calls;
 extern unsigned long x86_mlkem_keygen_calls;
 extern unsigned long x86_mlkem_encaps_calls;
 extern unsigned long x86_mlkem_decaps_calls;
+// The ch_cfg.cpu value the last of those three calls took, which picks the
+// form of the four-way Keccak inside the copy (docs/decisions.md 311).
+extern uint32_t x86_mlkem_cpu;
+// Calls to the two forms of the four-way permutation, keccak_avx2.c's
+// keccak_avx2_permute and keccak_avx512.c's keccak_avx512_permute. Their
+// stand-ins count and compute nothing: test/x86_kernels_keccak.h reads the
+// form keccak_avx2.h's keccak_avx2_permute_cpu picks, and no state
+// (docs/decisions.md 311).
+extern unsigned long x86_keccak_avx2_calls;
+extern unsigned long x86_keccak_avx512_calls;
 // Calls to poly1305_avx2_blocks_native, the AVX2 Poly1305 kernel's entry
 // in poly1305.c's native copy (docs/decisions.md 110).
 extern unsigned long x86_poly1305_avx2_calls;

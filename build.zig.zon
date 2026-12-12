@@ -134,6 +134,7 @@
         "include/chapulin/jws.h",
         "src/keccak_avx2.c",
         "src/keccak_avx2.h",
+        "src/keccak_avx512.c",
         "src/keccak_hw.h",
         "src/keccak_neon.c",
         "src/keccak_neon.h",

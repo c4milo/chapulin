@@ -392,6 +392,7 @@ static void check_value(uint32_t cpu) {
     check_traffic_key(AES_128_KEY, cpu);
     check_traffic_key(AES_256_KEY, cpu);
     check_mlkem(cpu);
+    check_keccak_forms(cpu);
     check_rsa_verifiers(cpu);
     check_rsa_moduli(cpu);
     check_rsa_signer(cpu);
@@ -423,7 +424,9 @@ int main(void) {
             "x86 kernels: under each of 257 ch_cfg.cpu values, the ChaCha20 keystream ran on the "
             "AVX-512 kernel where CH_CPU_AVX512_IFMA was set and on the AVX2 kernel where "
             "CH_CPU_AVX2 was and that bit was not, ML-KEM's matrix on the AVX2 kernel where "
-            "CH_CPU_AVX2 was, Poly1305 on the IFMA kernel where CH_CPU_AVX512_IFMA and "
+            "CH_CPU_AVX2 was, the four-way Keccak on its AVX-512VL form where CH_CPU_AVX2 and "
+            "CH_CPU_AVX512 were and on its AVX2 form where CH_CPU_AVX2 was and CH_CPU_AVX512 was "
+            "not, Poly1305 on the IFMA kernel where CH_CPU_AVX512_IFMA and "
             "CH_CPU_CONSTANT_TIME_MULTIPLY were and on the AVX2 kernel where CH_CPU_AVX2 and the "
             "multiply bit were and CH_CPU_AVX512_IFMA was not, a whole AES-GCM seal or open on "
             "the 512-bit kernel, followed by the register wipe, where CH_CPU_AVX512, CH_CPU_VAES "

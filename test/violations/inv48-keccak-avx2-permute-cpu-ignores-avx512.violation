@@ -1,0 +1,19 @@
+invariant: INV-48
+file: src/keccak_avx2.h
+catches: test/mlkem-builds.sh
+reason: keccak_avx2_permute_cpu runs keccak_avx2_permute whatever the value
+  says, so a session with CH_CPU_AVX512 runs the AVX2 form, which took
+  about twice the time a state on the Xeon 6975P-C. Every stream is the
+  same, so the script compiles keccak_avx2.c, mlkem_avx2.c and
+  mldsa_avx2.c for x86-64 and requires each to call keccak_avx512_permute
+  (docs/decisions.md 311).
+
+--- old
+    if (keccak_avx2_runs_avx512(cpu)) {
+        keccak_avx512_permute(s);
+        return;
+    }
+    keccak_avx2_permute(s);
+--- new
+    (void)cpu;
+    keccak_avx2_permute(s);

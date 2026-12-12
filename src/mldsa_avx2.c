@@ -97,7 +97,7 @@ static unsigned mld_sample_block(mld_poly e[MLD_AVX2_ENTRIES], unsigned have[MLD
 // So each entry is the one mld_sample_ntt samples. The streams are public,
 // so the loop's branches read nothing secret, and nothing here is wiped.
 int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
-                        unsigned first, unsigned count) {
+                        unsigned first, unsigned count, uint32_t cpu) {
     keccak_x4 state;
     uint8_t x0[MLD_AVX2_ENTRIES];
     uint8_t x1[MLD_AVX2_ENTRIES];
@@ -106,10 +106,10 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
         x0[k] = (uint8_t)(first + (k < count ? k : count - 1));
         x1[k] = (uint8_t)i;
     }
-    keccak_avx2_shake128_start(&state, rho, x0, x1);
+    keccak_avx2_shake128_start(&state, rho, x0, x1, cpu);
     unsigned sampled = mld_sample_block(e, have, &state, count);
     for (unsigned n = 1; n < MLD_SAMPLE_BLOCKS && sampled < count; n++) {
-        keccak_avx2_permute(&state);
+        keccak_avx2_permute_cpu(&state, cpu);
         sampled = mld_sample_block(e, have, &state, count);
     }
     return sampled == count;
@@ -122,8 +122,8 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
 #endif
 
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n) {
-    keccak_avx2_shake256(out, blocks, in, n);
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu) {
+    keccak_avx2_shake256(out, blocks, in, n, cpu);
 }
 
 #endif // CH_CPU_RUNTIME && __x86_64__

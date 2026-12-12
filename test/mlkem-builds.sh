@@ -27,7 +27,11 @@
 #     and mlk_poly_compress_4_avx2, its compressions on AVX2
 #     (docs/decisions.md 232), and
 #     keccak_avx2.c must define the three;
-#     for arm64 both files must
+#     keccak_avx2.c, mlkem_avx2.c and mldsa_avx2.c for x86-64 must call
+#     both forms of the permutation, keccak_avx2_permute and
+#     keccak_avx512_permute, which keccak_avx512.c must define, so the
+#     choice on CH_CPU_AVX512 is in each (docs/decisions.md 311);
+#     for arm64 the three files of the four-way Keccak must
 #     define no symbol; and no other source in src/ may include
 #     keccak_avx2.h or call its entries (docs/decisions.md 107);
 #   - mldsa_avx2.c for x86-64, ML-DSA-87's four-way sampler of A, must
@@ -185,7 +189,19 @@ nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//' | grep -qx kecc
 cross_object x86_64-unknown-linux-gnu src/mldsa_sign_steps.c
 undefined "$work/cross.o" | grep -qx mlds_shake256_avx2 ||
     fail "src/mldsa_sign_steps.c for x86-64 does not call mlds_shake256_avx2; a session with CH_CPU_AVX2 squeezes y, s1 and s2 four streams at a time"
-for src in src/mlkem_avx2.c src/keccak_avx2.c src/mldsa_avx2.c; do
+# Both forms of the four-way permutation, chosen on CH_CPU_AVX512 inside each caller's object
+# (docs/decisions.md 311). keccak_avx2.h's keccak_avx2_permute_cpu holds the one branch, so each
+# object that inlines it names both kernels.
+for src in src/keccak_avx2.c src/mlkem_avx2.c src/mldsa_avx2.c; do
+    cross_object x86_64-unknown-linux-gnu "$src"
+    calls=$(undefined "$work/cross.o")
+    grep -qx keccak_avx512_permute <<< "$calls" ||
+        fail "$src for x86-64 does not call keccak_avx512_permute; a session with CH_CPU_AVX512 runs the AVX-512VL form"
+done
+cross_object x86_64-unknown-linux-gnu src/keccak_avx512.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//' | grep -qx keccak_avx512_permute ||
+    fail "src/keccak_avx512.c for x86-64 does not define keccak_avx512_permute"
+for src in src/mlkem_avx2.c src/keccak_avx2.c src/keccak_avx512.c src/mldsa_avx2.c; do
     cross_object aarch64-none-elf "$src"
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
         fail "$src for arm64 defines a symbol; an arm64 object holds no four-way Keccak"
@@ -242,9 +258,9 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round)?
 # stack slots no wipe clears, so its entries take public input alone, but
 # keccak_avx2_shake256, which wipes them (keccak_avx2.h, docs/decisions.md
 # 309).
-others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|mlkem_avx2\.c|mldsa_avx2\.c' |
+others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|keccak_avx512\.c|mlkem_avx2\.c|mldsa_avx2\.c' |
     xargs grep -lE '#[[:space:]]*include[[:space:]]*"keccak_avx2\.h"|keccak_avx2_[a-z0-9_]+[[:space:]]*\(' || true)
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, which an arm64 object does not hold, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"

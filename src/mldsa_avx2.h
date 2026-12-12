@@ -28,12 +28,13 @@
 // e[count - 1], each the entry mld_sample_ntt samples, for count from 1 to
 // MLD_AVX2_ENTRIES and first + count at most MLD_L. Returns 1 when each
 // holds 256 coefficients, and 0 when one stops at MLD_SAMPLE_BLOCKS
-// blocks, as mld_sample_ntt does.
+// blocks, as mld_sample_ntt does. cpu, the session's ch_cfg.cpu, picks the
+// form of the permutation (keccak_avx2.h's keccak_avx2_permute_cpu).
 //
-// Requires: a CPU with AVX2. The callers decide that from the session's
-// CH_CPU_AVX2 bit; on a CPU without AVX2 the first instruction faults.
+// Requires: a value that holds CH_CPU_AVX2. The callers test that bit
+// first; on a CPU without AVX2 the first instruction faults.
 int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
-                        unsigned first, unsigned count);
+                        unsigned first, unsigned count, uint32_t cpu);
 
 // mld_sample_groups on AVX2, eight groups a step, which the sampler above
 // runs on each block (docs/decisions.md 314). It keeps the candidates
@@ -56,8 +57,7 @@ static inline int mld_wide_runs(uint32_t cpu) {
 static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES],
                                       const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
                                       unsigned count) {
-    (void)cpu;
-    return mld_sample_ntt_avx2(e, rho, i, first, count);
+    return mld_sample_ntt_avx2(e, rho, i, first, count, cpu);
 }
 
 // The SHAKE256 streams of ML-DSA-87's signer that one call squeezes at most: one to a Keccak
@@ -67,9 +67,10 @@ static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES]
 
 // keccak_avx2_shake256, which wipes the states, the stack below it and the vector registers
 // before it returns, for mldsa_sign_steps.c: this file and mlkem_avx2.c alone call the four-way
-// Keccak. Its contract is keccak_avx2.h's, with n the bytes of each input.
+// Keccak. Its contract is keccak_avx2.h's, with n the bytes of each input and cpu the session's
+// ch_cfg.cpu.
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n);
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu);
 
 // The names the signer reads for its secret streams, which mldsa_neon.h gives for arm64: the
 // streams one call squeezes at most, whether a session squeezes them several at a time, and the
@@ -83,8 +84,7 @@ static inline int mlds_wide_streams_run(uint32_t cpu) {
 static inline void mlds_shake256_wide(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS],
                                       size_t blocks, const uint8_t *const in[MLDS_WIDE_STREAMS],
                                       size_t n) {
-    (void)cpu;
-    mlds_shake256_avx2(out, blocks, in, n);
+    mlds_shake256_avx2(out, blocks, in, n, cpu);
 }
 
 #endif // CH_CPU_RUNTIME && __x86_64__

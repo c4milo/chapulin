@@ -85,6 +85,10 @@
 // sha512_compress_blocks.c in every host object. The
 // kernel's instructions are adds, rotates, shifts, logic and byte shuffles by constant masks,
 // so the bit states no timing for them, and it writes zero to ymm0 to ymm15 before it returns.
+// The bit also runs keccak_avx2.c's Keccak on four states at once: ML-KEM's matrix, and
+// ML-DSA-87's matrix A and its signer's streams of y, s1 and s2. Its instructions are of the
+// same kinds, and its entry for secret input wipes what it leaves (keccak_avx2.h,
+// docs/decisions.md 107, 178 and 309).
 // A session with
 // CH_CPU_VAES and CH_CPU_CONSTANT_TIME_AES runs AES-GCM's whole blocks two to a 256-bit register,
 // unless CH_CPU_AVX512 below runs the whole AEAD, and one with the AES bit alone on the 128-bit
@@ -128,17 +132,24 @@
 // bits 16, 30 and 31 of EBX, and VAES and VPCLMULQDQ, which it reports in bits 9 and 10 of ECX
 // and which AVX-512F extends to the 512-bit registers, and that its operating system saves the
 // opmask registers and the 512-bit registers. It is an x86-64 bit, and like CH_CPU_AVX2 it
-// states presence alone and no timing. One kernel reads it: beside CH_CPU_VAES and
-// CH_CPU_CONSTANT_TIME_AES, a schedule's whole AES-GCM seal and open run four blocks to a 512-bit
-// register on gcm_avx512_kernel.c, in one call each (gcm_avx512.h's gcm_use_avx512,
-// docs/decisions.md 130). The AES bit's statement covers the 512-bit VAESENC and VPCLMULQDQ, as it
-// covers the 256-bit forms, and without either of the other two bits this bit runs nothing. Where
-// the AES bit puts QUIC's Initial keys on the instructions, their packets run on the kernel too.
-// The bit stands apart from CH_CPU_AVX512_IFMA, so a caller can leave it clear and keep the IFMA
-// kernels: on an Ice Lake server the kernel's seal measured only level with OpenSSL's, and on a
+// states presence alone and no timing. Two kernels read it:
+//   - AES-GCM, beside CH_CPU_VAES and CH_CPU_CONSTANT_TIME_AES: a schedule's whole seal and open
+//     run four blocks to a 512-bit register on gcm_avx512_kernel.c, in one call each
+//     (gcm_avx512.h's gcm_use_avx512, docs/decisions.md 130). The AES bit's statement covers the
+//     512-bit VAESENC and VPCLMULQDQ, as it covers the 256-bit forms. Where the AES bit puts
+//     QUIC's Initial keys on the instructions, their packets run on the kernel too.
+//   - The four-way Keccak, beside CH_CPU_AVX2: its permutation runs on keccak_avx512.c, whose
+//     exclusive ORs, rotations and chi on VPTERNLOGQ and VPROLQ need no statement, in place of
+//     keccak_avx2.c's form. It serves ML-DSA-87's matrix A and its signer's secret streams y, s1
+//     and s2, and ML-KEM's matrix (keccak_avx2.h, docs/decisions.md 311).
+// Without CH_CPU_AVX2 it picks no Keccak, and without the other two bits no AES-GCM kernel. The bit
+// stands apart from CH_CPU_AVX512_IFMA, so a caller can leave it clear and keep the IFMA kernels:
+// on an Ice Lake server the AES-GCM kernel's seal measured only level with OpenSSL's, and on a
 // Xeon Platinum 8573C the first record after a quiet period took up to 3.6 times as long as later
-// ones. Each of gcm_avx512.c's entries zeros every vector register and k1 to k7 after the kernel
-// returns, and wipes the stack below it (gcm_avx512.h).
+// ones. A caller who leaves it clear for that cost also runs the four-way Keccak on its slower
+// AVX2 form (docs/performance.md). Each of gcm_avx512.c's entries, and keccak_avx2_shake256 after
+// the AVX-512VL form, zeros every vector register and k1 to k7, and wipes the stack below it
+// (gcm_avx512.h, keccak_avx2.h).
 //
 // CH_CPU_CONSTANT_TIME_SHA256, CH_CPU_CONSTANT_TIME_SHA512 and CH_CPU_CONSTANT_TIME_SHA3 each say
 // the CPU has the instructions of one hash, and state that they run in constant time on it, in

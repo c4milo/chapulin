@@ -594,6 +594,29 @@ machines, how each figure is taken, and each row's speed at every run.
 
 ![Bars of chapulin's speed in multiples of OpenSSL's on an Arm Neoverse N2, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-arm64.svg)
 
+### The four-way Keccak on AVX-512VL
+
+ML-DSA-87 samples its matrix A and squeezes its signer's streams of y, s1 and s2 on the four-way
+Keccak, and ML-KEM-768 samples its matrix there. Where the session's value holds `CH_CPU_AVX512`
+beside `CH_CPU_AVX2`, the permutation runs on `keccak_avx512.c` in place of the AVX2 form
+(decision 311). The table gives the times in µs on a Xeon 6975P-C under the value 0xf3f, before
+and after, from lab run 49036364214, with OpenSSL 4.1.1 on the same runner:
+
+| operation | gcc before | gcc after | clang before | clang after | OpenSSL 4.1.1 |
+|---|---|---|---|---|---|
+| ML-DSA-87 keygen | 107.2 | 83.7 | 103.2 | 80.8 | 69.9 |
+| ML-DSA-87 sign | 410.3 | 344.8 | 363.3 | 307.2 | 197.6 |
+| ML-DSA-87 verify | 73.0 | 55.2 | 67.3 | 50.4 | 56.9 |
+| ML-KEM-768 keygen | 13.2 | 10.2 | 11.5 | 9.6 | 28.8 |
+| ML-KEM-768 encaps | 12.7 | 10.5 | 12.0 | 9.9 | 16.3 |
+| ML-KEM-768 decaps | 15.0 | 12.8 | 13.6 | 11.6 | 26.0 |
+
+On an AMD EPYC 9V45 each operation took 11 to 22% less time, and decision 311 gives its rows. A
+caller who leaves `CH_CPU_AVX512` clear, for the cost of the AES-GCM kernel (decision 130) or
+because the CPU has no VAES, keeps the times of the "before" columns. On an AMD EPYC 7763, which
+has AVX2 and no AVX-512, the times did not change. ML-DSA-87's key generation and signature stay
+slower than OpenSSL's.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

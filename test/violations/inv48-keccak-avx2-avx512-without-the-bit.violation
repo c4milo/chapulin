@@ -1,0 +1,16 @@
+invariant: INV-48
+file: src/keccak_avx2.h
+catches: test/docker-aes-runtime-qemu.sh x86-kernels
+reason: keccak_avx2_runs_avx512 reads CH_CPU_AVX2 where it read
+  CH_CPU_AVX512, so every session with AVX2 runs the AVX-512VL form, and a
+  CPU without AVX-512 stops at its first VPTERNLOGQ. bin/x86_kernels_test
+  runs keccak_avx2_permute_cpu under every ch_cfg.cpu value with counts in
+  place of both forms, and requires the AVX-512VL form where the value
+  holds CH_CPU_AVX512 alone. test/aes-runtime-qemu.sh builds it for x86-64
+  and runs it under qemu-x86_64. The lane skips without docker, and this
+  then reports unguarded rather than caught.
+
+--- old
+    return (cpu & CH_CPU_AVX512) != 0;
+--- new
+    return (cpu & CH_CPU_AVX2) != 0;

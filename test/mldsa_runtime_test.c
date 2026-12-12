@@ -127,7 +127,7 @@ static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0};
 
 // The calls into the four-way sampler for the eight rows of A, and the
 // entries they sample.
-static const mldsa_avx2_calls AVX2_ROW_CALLS = {2UL * MLD_K, (unsigned long)MLD_K * MLD_L, 0, 0};
+static const mldsa_avx2_calls AVX2_ROW_CALLS = {2UL * MLD_K, (unsigned long)MLD_K * MLD_L, 0, 0, 0};
 
 static int failures;
 
@@ -173,6 +173,13 @@ static void check_avx2(const char *row, uint32_t cpu, unsigned long rows) {
     const mldsa_avx2_calls *got = &mldsa_avx2_counted;
     unsigned long calls = rows * AVX2_ROW_CALLS.calls;
     unsigned long entries = rows * AVX2_ROW_CALLS.entries;
+    if (got->other_cpu != 0) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa runtime: %s under 0x%x made %lu calls into the four-way Keccak with "
+                      "another ch_cfg.cpu value\n",
+                      row, (unsigned)cpu, got->other_cpu);
+    }
     if (got->calls != calls || got->entries != entries) {
         failures++;
         (void)fprintf(stderr,
@@ -370,6 +377,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     unsigned long verifier = (unsigned long)lanes_expected(cpu, 0);
     unsigned long no_value = (unsigned long)lanes_expected(0, 0);
     unsigned long avx2 = avx2_expected(cpu);
+    mldsa_avx2_session_cpu = cpu;
     reset_counts();
     int keygen_ok = mldsa87_keygen_cpu(cpu, sk, pk, SEED);
     check_counts("mldsa87_keygen_cpu", cpu, expected(KEYGEN_CALLS, signer, NO_CALLS, 0));

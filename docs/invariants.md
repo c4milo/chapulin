@@ -3640,7 +3640,9 @@ last `ROLE=server` stub, as the entry said it would.
   ML-KEM's and ML-DSA-87's matrices in a session whose `ch_cfg.cpu` holds
   `CH_CPU_AVX2`,
   computes for every seed and pair of indices the SHAKE128 stream
-  `sha3.c` computes, and takes nothing but public input: its first caller,
+  `sha3.c` computes, in each of its two forms: AVX2, and AVX-512VL where
+  the value also holds `CH_CPU_AVX512` (decision 311). It takes nothing
+  but public input: its first caller,
   `mlkem_avx2.c`'s row sampler, hands it the seed rho, which the
   encapsulation key carries in the clear, and two indices.
   `mlkem_avx2.c`, `mlkem.c` compiled once more with that sampler, writes
@@ -3655,7 +3657,8 @@ last `ROLE=server` stub, as the entry said it would.
   and s2 four at a time for `mldsa_sign_steps.c` under the same bit, and
   each stream is the one `sha3.c` squeezes. When it returns, its four
   states, `KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body, and
-  ymm0 to ymm15 hold no value it computed (decision 309).
+  ymm0 to ymm15 hold no value it computed, and after the AVX-512VL form
+  every vector register and k1 to k7 hold none (decisions 309 and 311).
 - **Mechanism.** The round in `keccak_avx2.c` is `sha3.c`'s, line for
   line, on four lanes at once, and reads the round constants `sha3.c`
   reads, from `keccak_round_constants.h`. The row sampler runs each block
@@ -3673,7 +3676,12 @@ last `ROLE=server` stub, as the entry said it would.
   secret may go to an entry but `keccak_avx2_shake256` (decision 107).
   That entry runs its body, which is never inlined, then `ct_wipe` of the
   states, then a wipe of the stack below through a volatile pointer to a
-  function, then VZEROALL (decision 309). `mldsa_avx2.c` runs each block of each stream
+  function, then VZEROALL (decision 309). `keccak_avx2_permute_cpu` is the
+  one choice between the two forms, on the session's value, and
+  `keccak_avx512.c`'s round is the AVX2 round on VPTERNLOGQ and VPROLQ.
+  After that form the entry runs `avx512_wipe_registers` in place of
+  VZEROALL, because the form writes ymm16 to ymm31 (decision 311).
+  `mldsa_avx2.c` runs each block of each stream
   through `mld_sample_groups`, the step `mld_sample_ntt` runs, until every
   entry holds 256 coefficients or its stream has given
   `MLD_SAMPLE_BLOCKS` blocks. The secrets of a signature, y and s1, meet
@@ -3720,7 +3728,15 @@ last `ROLE=server` stub, as the entry said it would.
   callers to call it, and `mldsa_sign_steps.c` to call
   `mlds_shake256_avx2`, and admits it as the four-way Keccak's one other
   caller. The Semgrep rule `inv-17-secret-keccak-body-in-entry` admits the
-  body inside its entry alone.
+  body inside its entry alone. Both equivalence tests run each comparison
+  under each form the CPU runs. After the AVX-512VL form
+  `bin/mldsa_avx2_equiv_test` reads zmm0 to zmm31 and k1 to k7 back as
+  zero (`test/avx512_registers.h`). `bin/x86_kernels_test` counts the
+  permutations of each form under each value, and `test/mlkem-builds.sh`
+  requires `keccak_avx2.c`, `mlkem_avx2.c` and `mldsa_avx2.c` to call
+  `keccak_avx512_permute`. The nightly runs both tests under Intel SDE,
+  and `test/avx512-run.sh` runs one on a CPU with what `CH_CPU_AVX512`
+  names (`test/platforms.mk`).
 - **Violation.** A PR rotates a lane by the wrong count or shuffles the
   wrong bytes for the rotation by 8; drops chi's complement or iota;
   writes the wrong domain bits or pad bit at the start; hands a state the
@@ -3735,15 +3751,19 @@ last `ROLE=server` stub, as the entry said it would.
   exchanges A's two indices, reads every entry from state 0, stops each
   stream after four blocks, picks the sampler on another bit in the
   verifier, leaves the signer's rows on `sha3.c`, or leaves the signer's
-  secret streams on one state under the bit. The twenty-nine `inv48-*`
-  violations are these. Fifteen fail
-  `test/docker-aes-runtime-qemu.sh mlkem-avx2`, three
+  secret streams on one state under the bit. For the AVX-512VL form, it
+  drops chi's complement, rotates a lane by the wrong count, runs the
+  form without `CH_CPU_AVX512`, or runs the AVX2 form with it. The
+  thirty-five `inv48-*` violations are these. Fifteen fail
+  `test/docker-aes-runtime-qemu.sh mlkem-avx2`, five
   `test/docker-aes-runtime-qemu.sh mldsa-avx2`, three
-  `test/docker-aes-runtime-qemu.sh mldsa-vector`, two
-  `test/docker-aes-runtime-qemu.sh x86-kernels`, and six
-  `test/mlkem-builds.sh`. The four `inv17-keccak-avx2-*` violations drop
-  each wipe of `keccak_avx2_shake256` or shorten the wipe below, and fail
-  the `mldsa-avx2` part.
+  `test/docker-aes-runtime-qemu.sh mldsa-vector`, three
+  `test/docker-aes-runtime-qemu.sh x86-kernels`, seven
+  `test/mlkem-builds.sh`, and two `test/avx512-run.sh`, one with each
+  equivalence test. The five `inv17-keccak-avx2-*` violations drop each
+  wipe of `keccak_avx2_shake256` or shorten the wipe below. Four fail the
+  `mldsa-avx2` part, and the one that keeps ymm16 to ymm31 after the
+  AVX-512VL form fails `test/avx512-run.sh bin/mldsa_avx2_equiv_test`.
 
 ### INV-50 — a host object's SHA-512 gives the portable code's digests
 

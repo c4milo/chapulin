@@ -5,6 +5,7 @@
 
 #include <immintrin.h>
 
+#include "avx512_wipe.h"
 #include "ct.h"
 #include "keccak_round_constants.h"
 
@@ -186,9 +187,9 @@ __attribute__((force_align_arg_pointer)) void keccak_avx2_permute(keccak_x4 *s) 
 }
 
 // VZEROALL: zero in every bit of ymm0 to ymm15, the sixteen registers an
-// AVX2 instruction can name. keccak_avx2_shake256 calls it last, after the
-// rounds and the moves of lanes to bytes, as chacha20_avx2.c's kernel ends
-// (docs/decisions.md 129 and 309).
+// AVX2 instruction can name. keccak_avx2_shake256 calls it last after the
+// AVX2 form, after the rounds and the moves of lanes to bytes, as
+// chacha20_avx2.c's kernel ends (docs/decisions.md 129 and 309).
 static void zero_registers(void) {
     _mm256_zeroall();
 }
@@ -214,7 +215,7 @@ static uint64_t lane_from_bytes(const uint8_t b[8]) {
 // last pad bit, 0x80, in byte SHAKE128_RATE - 1, the top byte of lane 20
 // (FIPS 202 §B.2). Every other lane is zero.
 void keccak_avx2_shake128_start(keccak_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
-                                const uint8_t x1[4]) {
+                                const uint8_t x1[4], uint32_t cpu) {
     for (size_t i = 0; i < 25; i++) {
         for (size_t k = 0; k < 4; k++) {
             s->lane[i][k] = 0;
@@ -227,7 +228,7 @@ void keccak_avx2_shake128_start(keccak_x4 *s, const uint8_t seed[32], const uint
         s->lane[4][k] = (uint64_t)x0[k] | ((uint64_t)x1[k] << 8) | ((uint64_t)0x1f << 16);
         s->lane[20][k] = (uint64_t)0x80 << 56;
     }
-    keccak_avx2_permute(s);
+    keccak_avx2_permute_cpu(s, cpu);
 }
 
 // Lanes 0 to count - 1 of state k as their eight bytes each, named one by
@@ -259,7 +260,8 @@ void keccak_avx2_block(uint8_t out[SHAKE128_RATE], const keccak_x4 *s, unsigned 
 // each stream. Each index is a byte count, which is public.
 __attribute__((noinline)) void keccak_avx2_shake256_squeeze(keccak_x4 *s, uint8_t *const out[4],
                                                             size_t blocks,
-                                                            const uint8_t *const in[4], size_t n) {
+                                                            const uint8_t *const in[4], size_t n,
+                                                            uint32_t cpu) {
     for (size_t i = 0; i < 25; i++) {
         for (size_t k = 0; k < 4; k++) {
             s->lane[i][k] = 0;
@@ -273,7 +275,7 @@ __attribute__((noinline)) void keccak_avx2_shake256_squeeze(keccak_x4 *s, uint8_
         s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
     }
     for (size_t block = 0; block < blocks; block++) {
-        keccak_avx2_permute(s);
+        keccak_avx2_permute_cpu(s, cpu);
         for (unsigned k = 0; k < 4; k++) {
             lanes_to_bytes(out[k] + block * SHAKE256_RATE, s, k, SHAKE256_RATE / 8);
         }
@@ -299,13 +301,20 @@ static void (*const volatile wipe_frame_call)(void) = wipe_frame;
 // its compiler's choice (keccak_avx2.h), below this frame. The body's frame
 // and the absorb's moves of input bytes lie there too. So after the body
 // the entry wipes, in this order, the states, which lie in its own frame,
-// the stack below its frame, and the vector registers.
+// the stack below its frame, and the vector registers. The AVX-512VL form
+// writes ymm16 to ymm31 as well, which VZEROALL leaves, so after it the
+// entry runs avx512_wipe_registers, which zeros every vector register and
+// k1 to k7 (docs/decisions.md 121 and 311). The value is public.
 void keccak_avx2_shake256(uint8_t *const out[4], size_t blocks, const uint8_t *const in[4],
-                          size_t n) {
+                          size_t n, uint32_t cpu) {
     keccak_x4 state;
-    keccak_avx2_shake256_squeeze(&state, out, blocks, in, n);
+    keccak_avx2_shake256_squeeze(&state, out, blocks, in, n, cpu);
     ct_wipe(&state, sizeof state);
     wipe_frame_call();
+    if (keccak_avx2_runs_avx512(cpu)) {
+        avx512_wipe_registers();
+        return;
+    }
     zero_registers();
 }
 

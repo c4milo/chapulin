@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-173 of the 222 C sources in `src/` are compiled into a
+173 of the 223 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -48,7 +48,7 @@ inputs.
 
 ### Sources with no launched harness
 
-The other 49 sources are in no such harness:
+The other 50 sources are in no such harness:
 
 | Source | Why | What covers it instead |
 |---|---|---|
@@ -69,6 +69,7 @@ The other 49 sources are in no such harness:
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64, with the transforms in `mldsa_neon_ntt.h`, and AVX2 intrinsics for x86-64, and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `mldsa_ball_lanes.h` | It runs SampleInBall's steps and its readout's loop over the coefficients on NEON or SSE2 intrinsics, and `mldsa_sign_pack.c` includes it in a host object alone. | `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's branching loop on chosen and random streams, under several `ch_cfg.cpu` values, and the `mldsa_sign_ball` harnesses prove the loops it stands for (decision 315). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
+| `keccak_avx512.c` | It runs the four-way Keccak's round in AVX-512VL intrinsics, and has a body on x86-64 alone. | On a CPU with AVX-512VL, and in the nightly under Intel SDE, both equivalence tests hold its streams to `sha3.c`'s proven code, and `bin/mldsa_avx2_equiv_test` reads every vector register and k1 to k7 back as zero after the entry for secret input ([The four-way Keccak](#the-four-way-keccak)). |
 | `mlkem_avx2.c` | It is `mlkem.c` compiled once more beside a row sampler that calls `keccak_avx2.c`, so it has a body on x86-64 alone. | The `mlkem` harness proves `mlkem.c`'s text but for `mlk_matvec_row`, which the copy supplies, and `bin/mlkem_avx2_equiv_test` holds the copy's keys, ciphertexts and secrets to `mlkem.c`'s ([The four-way Keccak](#the-four-way-keccak)). |
 | `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, the two forms to each other on random states, and the two SHAKE256 streams of `keccak_neon_shake256` to `sha3.c`, and searches the stack and v0 to v31 after it ([The two-way Keccak](#the-two-way-keccak)). |
 | `mlkem_neon.c` | It samples two entries of a row of ML-KEM's matrix on `keccak_neon.c`'s two states, so it has a body on arm64 alone. | The `mlkem_poly` harness proves `mlk_sample_groups`, the step it runs on each block, inside `mlk_sample_ntt`. `bin/keccak_neon_equiv_test` holds each entry it samples to `mlk_sample_ntt`'s for every row, first entry and transpose at ranks 3 and 4, on both forms (decision 198). |
@@ -7746,8 +7747,12 @@ the matrix's seed and indices. Its one entry on secret input,
 `keccak_avx2_shake256`, squeezes ML-DSA-87's streams of y, s1 and s2 four
 at a time under the same bit, and then wipes its states,
 `KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body, and ymm0 to
-ymm15 (decision 309). CBMC cannot unwind an intrinsic, and both files have a body on
-x86-64 alone, so no harness compiles either. The copy runs
+ymm15 (decision 309). Where the value also holds `CH_CPU_AVX512`, every
+caller runs the permutation on `keccak_avx512.c`, the same round on
+AVX-512VL's VPTERNLOGQ and VPROLQ, and the entry for secret input ends
+with `avx512_wipe_registers`, which writes zero to every vector register
+and k1 to k7 (decision 311). CBMC cannot unwind an intrinsic, and the
+three files have a body on x86-64 alone, so no harness compiles them. The copy runs
 `mlk_sample_groups_avx2` on each block: eight groups a step on AVX2, then
 `mlk_sample_groups`, the loop the `mlkem_poly` proof covers inside
 `mlk_sample_ntt`, on the groups the steps leave (decision 225). It reads
@@ -7827,11 +7832,23 @@ products (decision 232). These hold the rest (INV-48):
   random blocks of 56 groups. It computes each entry of
   `mldsa_rejection_table.h` by the rule the header states and compares
   (decision 314).
-- `make lint-wide-multiply` holds `keccak_avx2.c` at 1 conditional
-  branch, the loop over its rounds, `mlkem_avx2.c` at 29 and
-  `mldsa_avx2.c` at 20 on x86-64, each on a count, a loop or a public
-  candidate, and `make
-  lint-trust-separation` holds both to the host object.
+- Both equivalence tests run each comparison under each form of the
+  permutation the CPU runs: with `CH_CPU_AVX512` on a CPU with
+  AVX-512VL, and without it. After the AVX-512VL form
+  `bin/mldsa_avx2_equiv_test` sets every bit of zmm0 to zmm31 and k1 to
+  k7, calls the entry, and requires each to read zero
+  (`test/avx512_registers.h`). The nightly runs both tests under Intel
+  SDE, and its clang AVX-512 lane runs `bin/mldsa_avx2_equiv_test` built
+  with clang (`test/platforms.mk`). SDE shows nothing of the timing.
+  `bin/x86_kernels_test` counts the permutations of each form under each
+  `ch_cfg.cpu` value, and `test/mlkem-builds.sh` requires `keccak_avx2.c`,
+  `mlkem_avx2.c` and `mldsa_avx2.c` to call `keccak_avx512_permute`.
+- `make lint-wide-multiply` holds `keccak_avx2.c` at 19 conditional
+  branches, `keccak_avx512.c` at 1, the loop over its rounds,
+  `mlkem_avx2.c` at 35 and `mldsa_avx2.c` at 21 on x86-64, each on a
+  count, a loop, the session's value or a public candidate, and `make
+  lint-trust-separation` holds the three Keccak and ML-KEM files to the
+  host object.
 
 What none of this shows: the copy at the cap, where an entry's stream
 gives `MLK_SAMPLE_GROUPS` groups without 256 coefficients. No seed reaches

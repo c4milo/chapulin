@@ -33,10 +33,12 @@
 #            on x86-64 the AVX2 ChaCha20. On a CPU with AVX-512 IFMA the
 #            value also holds CH_CPU_AVX512_IFMA, and on one with
 #            AVX-512F, AVX-512BW, AVX-512VL, VAES and VPCLMULQDQ it holds
-#            CH_CPU_AVX512, which a caller on that CPU would state. No row
-#            here reads that bit: tools/bench_scoreboard.py requires the
-#            value to match bench/record.sh's, whose AES-GCM rows run the
-#            512-bit kernel under it (docs/decisions.md 130). On a CPU with
+#            CH_CPU_AVX512, which a caller on that CPU would state. The
+#            ML-DSA-87 and ML-KEM-768 rows run the four-way Keccak's
+#            AVX-512VL form under it (docs/decisions.md 311), and
+#            tools/bench_scoreboard.py requires the value to match
+#            bench/record.sh's, whose AES-GCM rows run the 512-bit kernel
+#            under it (docs/decisions.md 130). On a CPU with
 #            BMI2 and ADX the value holds CH_CPU_BMI2_ADX, under which the
 #            X25519 shared secret and the handshakes' shared secrets run on
 #            x25519_adx.c (docs/decisions.md 165), and the P-256 rows run on

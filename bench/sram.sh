@@ -254,7 +254,7 @@ stack_report webpki_without_hca_write_certificate_verify STACK_MAKE=TRUST=webpki
 head -1 "$TMP/webpki_without_hca_write_certificate_verify.stack"
 # A host object also holds ML-KEM's two rank calls over the host's own
 # instructions, as mlkem_decaps_rank_hw on arm64 (keccak_hw.h) and
-# mlkem_decaps_rank_avx2 on x86-64 (mlkem_avx2.h), and the walk prunes those.
+# mlkem_decaps_rank_avx2 on x86-64 (mlkem_avx2.c), and the walk prunes those.
 if [[ $(cc -dumpmachine) == x86_64* ]]; then MLKEM_HOST=avx2; else MLKEM_HOST=hw; fi
 echo "-- the same without ML-KEM; ch_connect peak = chain walk into an RSA verify on 64-bit words --"
 stack_report webpki_without_hca_write_certificate_verify_mlkem STACK_MAKE=TRUST=webpki \

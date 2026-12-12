@@ -173,7 +173,8 @@ SDE_CPU ?= -icx
 RSA_IFMA_SDE_RUNS := rsa_ifma_equiv_test x86_kernels_test avx512_wipe_test chacha20_equiv_test \
                      poly1305_equiv_test rsa_ifma_sign_equiv_test rsa_ifma_sign_equiv_test_384 \
                      rsa_ifma_sign_residue_test rsa_ifma_sign_residue_test_384 rsa_sign_equiv_test \
-                     gcm_avx512_equiv_test quic_test_hw aead_avx512_equiv_test
+                     gcm_avx512_equiv_test quic_test_hw aead_avx512_equiv_test mlkem_avx2_equiv_test \
+                     mlkem_avx2_equiv_test_1024 mldsa_avx2_equiv_test
 RSA_IFMA_SDE_VECTOR_HOST := rsa_test_host rsa_pkcs1_test_host
 RSA_IFMA_SDE_VECTOR_CPU := 0x10d
 RSA_IFMA_SDE_WYCHEPROOF_CPU := 0x31f
@@ -195,6 +196,11 @@ RSA_IFMA_SDE_PASS_rsa_test_host := rsa_test: all checks passed
 RSA_IFMA_SDE_PASS_rsa_pkcs1_test_host := rsa_pkcs1_test: all checks passed
 RSA_IFMA_SDE_PASS_wycheproof_test_host := wycheproof: all suites passed
 RSA_IFMA_SDE_PASS_webpki_loop_aes := webpki_loop: the server.s ch_srv_check passed
+# The two forms of the four-way Keccak: AVX2, and AVX-512VL under CH_CPU_AVX512
+# (docs/decisions.md 311).
+RSA_IFMA_SDE_PASS_mlkem_avx2_equiv_test := mlkem avx2 equivalence: [0-9]* comparisons under 2 forms
+RSA_IFMA_SDE_PASS_mlkem_avx2_equiv_test_1024 := mlkem avx2 equivalence: [0-9]* comparisons under 2 forms
+RSA_IFMA_SDE_PASS_mldsa_avx2_equiv_test := mldsa avx2 equivalence: [0-9]* comparisons of the four-way sampler, the keys, the signatures and the verdicts under 2 forms
 RSA_IFMA_SDE_EXPECT = sde_expect() { \
 	  pass=$$1; shift; rc=0; out=$$("$$@" 2>&1) || rc=$$?; printf '%s\n' "$$out"; \
 	  [ "$$rc" -eq 0 ] || return "$$rc"; \
@@ -212,7 +218,8 @@ RSA_IFMA_SDE_EXPECT = sde_expect() { \
 # rsa-ifma-sde-check requires; the nightly's rsa-ifma-sde job runs it so.
 # Without SDE they run on this CPU, and a CPU without AVX-512 IFMA runs
 # their models alone, as the x86-64-kernels job may draw.
-AVX512_RESIDUE_CLANG_RUNS := aead_avx512_equiv_test gcm_avx512_equiv_test rsa_ifma_sign_residue_test
+AVX512_RESIDUE_CLANG_RUNS := aead_avx512_equiv_test gcm_avx512_equiv_test rsa_ifma_sign_residue_test \
+                             mldsa_avx2_equiv_test
 .PHONY: avx512-residue-clang-check
 avx512-residue-clang-check:
 	@[ -n "$(CLANG_RV)" ] || \
@@ -224,6 +231,8 @@ avx512-residue-clang-check:
 	  -o bin/clang/gcm_avx512_equiv_test test/gcm_avx512_equiv_test.c $(GCM_AVX512_EQUIV_SRCS)
 	$(CLANG_RV) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
 	  -o bin/clang/rsa_ifma_sign_residue_test test/rsa_ifma_sign_residue_test.c $(RSA_IFMA_SIGN_RESIDUE_SRCS)
+	$(CLANG_RV) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. \
+	  -Itest -o bin/clang/mldsa_avx2_equiv_test test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_SRCS)
 	@set -e; $(RSA_IFMA_SDE_EXPECT); \
 	if command -v "$(SDE64)" > /dev/null; then \
 	  $(foreach b,$(AVX512_RESIDUE_CLANG_RUNS), \

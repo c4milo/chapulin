@@ -1,6 +1,11 @@
 // bin/mlkem_avx2_equiv_test: holds keccak_avx2.c and mlkem_avx2.c, an
 // x86-64 host object's four-way Keccak and ML-KEM's copy over it, to
 // sha3.c and mlkem.c, the code CBMC proves (docs/decisions.md 107). The
+// four-way Keccak has two forms, keccak_avx2.c's and keccak_avx512.c's,
+// which keccak_avx2.h picks on CH_CPU_AVX512 (docs/decisions.md 311). Each
+// comparison of the four-way Keccak and of the copy runs under each form
+// the CPU runs: a value with CH_CPU_AVX2, and one with CH_CPU_AVX512 beside
+// it where the CPU has what that bit names (test/x86_kernels_cpu.h). The
 // copy is mlkem.c's own text compiled once more but for its row sampler, so
 // this binary checks that the sampler reads each entry's stream as
 // mlk_sample_ntt reads it and that the two paths write the same bytes.
@@ -16,8 +21,8 @@
 //     keys, the ciphertext and the shared secret, the secret a
 //     decapsulation recovers, and the one it writes for a ciphertext with
 //     one bit changed, which is FIPS 203's implicit rejection;
-//   - the three calls a session makes, under a ch_cfg.cpu value with
-//     CH_CPU_AVX2 and one without;
+//   - the three calls a session makes, under each value of the forms and
+//     one without CH_CPU_AVX2;
 //   - the rejection step on AVX2, mlk_sample_groups_avx2, with
 //     mlk_sample_groups (docs/decisions.md 225): the count and the
 //     coefficients below it, for every pattern of kept and dropped
@@ -41,7 +46,9 @@
 //
 // On another architecture this binary says so and passes. On an x86-64 CPU
 // without AVX2 it skips, unless CH_REQUIRE_X86_KERNELS is 1
-// (test/x86_kernels_cpu.h), which CI's x86-64 kernel job sets.
+// (test/x86_kernels_cpu.h), which CI's x86-64 kernel job sets. On one
+// without what CH_CPU_AVX512 names it skips the AVX-512VL form, unless
+// CH_REQUIRE_AVX512 is 1, which the nightly's job under Intel SDE sets.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +96,12 @@ static void rng_bytes(uint8_t *out, size_t n) {
 static int failures = 0;
 static unsigned long compared = 0;
 
+// The ch_cfg.cpu value of each form of the four-way Keccak the CPU runs:
+// keccak_avx2.c's, then keccak_avx512.c's where the CPU has what
+// CH_CPU_AVX512 names. main fills it.
+static uint32_t form_values[2];
+static unsigned form_count = 0;
+
 static void check(int same, const char *what) {
     compared++;
     if (!same) {
@@ -105,8 +118,9 @@ static void shake128_entry(shake *s, const uint8_t seed[32], uint8_t x0, uint8_t
 }
 
 // The four streams keccak_avx2.c starts for seed and the index pairs, block
-// by block, against sha3.c's.
-static void compare_streams(const uint8_t seed[32], const uint8_t x0[4], const uint8_t x1[4]) {
+// by block, under the form cpu picks, against sha3.c's.
+static void compare_streams(uint32_t cpu, const uint8_t seed[32], const uint8_t x0[4],
+                            const uint8_t x1[4]) {
     static uint8_t expected[4][STREAM_BLOCKS * SHAKE128_RATE];
     for (unsigned k = 0; k < 4; k++) {
         shake s;
@@ -114,10 +128,10 @@ static void compare_streams(const uint8_t seed[32], const uint8_t x0[4], const u
         shake_squeeze(&s, expected[k], sizeof expected[k]);
     }
     keccak_x4 state;
-    keccak_avx2_shake128_start(&state, seed, x0, x1);
+    keccak_avx2_shake128_start(&state, seed, x0, x1, cpu);
     for (unsigned block = 0; block < STREAM_BLOCKS; block++) {
         if (block > 0) {
-            keccak_avx2_permute(&state);
+            keccak_avx2_permute_cpu(&state, cpu);
         }
         for (unsigned k = 0; k < 4; k++) {
             uint8_t got[SHAKE128_RATE];
@@ -136,7 +150,9 @@ static void stream_cases(void) {
         rng_bytes(seed, sizeof seed);
         rng_bytes(x0, sizeof x0);
         rng_bytes(x1, sizeof x1);
-        compare_streams(seed, x0, x1);
+        for (unsigned f = 0; f < form_count; f++) {
+            compare_streams(form_values[f], seed, x0, x1);
+        }
     }
 }
 
@@ -172,9 +188,9 @@ static void count_long_entries(const uint8_t seed[32]) {
     }
 }
 
-// One case's keys, ciphertext and secrets on the copy and on mlkem.c,
-// under the answer widemul.
-static void compare_kem(uint8_t widemul) {
+// One case's keys, ciphertext and secrets on the copy, under the form
+// cpu picks, and on mlkem.c, under the answer widemul.
+static void compare_kem(uint32_t cpu, uint8_t widemul) {
     uint8_t d[32];
     uint8_t z[32];
     uint8_t m[32];
@@ -183,11 +199,11 @@ static void compare_kem(uint8_t widemul) {
     rng_bytes(m, sizeof m);
     static uint8_t ek[MLKEM_EK_LEN];
     static uint8_t dk[MLKEM_DK_LEN];
-    static uint8_t ek_avx2[MLKEM_EK_LEN];
     static uint8_t dk_avx2[MLKEM_DK_LEN];
     mlkem_keygen_derand(ek, dk, d, z);
-    mlkem_keygen_derand_avx2(ek_avx2, dk_avx2, d, z);
-    check(memcmp(ek, ek_avx2, sizeof ek) == 0, "the encapsulation key");
+    mlkem_keygen_dk_rank_avx2(cpu, MLKEM_K, dk_avx2, d, z);
+    // FIPS 203: dk = dkpke || ek || H(ek) || z.
+    check(memcmp(ek, dk_avx2 + (size_t)MLKEM_K * 384, sizeof ek) == 0, "the encapsulation key");
     check(memcmp(dk, dk_avx2, sizeof dk) == 0, "the decapsulation key");
     count_long_entries(ek + MLKEM_EK_LEN - 32);
 
@@ -196,7 +212,7 @@ static void compare_kem(uint8_t widemul) {
     uint8_t ss[MLKEM_SS_LEN];
     uint8_t ss_avx2[MLKEM_SS_LEN];
     int rc = mlkem_encaps_derand(widemul, ct, ss, ek, m);
-    int rc_avx2 = mlkem_encaps_derand_avx2(widemul, ct_avx2, ss_avx2, ek, m);
+    int rc_avx2 = mlkem_encaps_derand_rank_avx2(cpu, widemul, MLKEM_K, ct_avx2, ss_avx2, ek, m);
     check(rc == 0 && rc_avx2 == 0, "the encapsulation's result");
     check(memcmp(ct, ct_avx2, sizeof ct) == 0, "the ciphertext");
     check(memcmp(ss, ss_avx2, sizeof ss) == 0, "the encapsulated secret");
@@ -204,113 +220,17 @@ static void compare_kem(uint8_t widemul) {
     uint8_t back[MLKEM_SS_LEN];
     uint8_t back_avx2[MLKEM_SS_LEN];
     mlkem_decaps(widemul, back, ct, dk);
-    mlkem_decaps_avx2(widemul, back_avx2, ct, dk);
+    mlkem_decaps_rank_avx2(cpu, widemul, MLKEM_K, back_avx2, ct, dk);
     check(memcmp(back, back_avx2, sizeof back) == 0 && memcmp(back, ss, sizeof back) == 0,
           "the decapsulated secret");
 
     ct[d[0]] ^= 0x01;
     mlkem_decaps(widemul, back, ct, dk);
-    mlkem_decaps_avx2(widemul, back_avx2, ct, dk);
+    mlkem_decaps_rank_avx2(cpu, widemul, MLKEM_K, back_avx2, ct, dk);
     check(memcmp(back, back_avx2, sizeof back) == 0, "the implicit-reject secret");
 }
 
-// Candidates on each side of q: the two lowest and the two highest kept,
-// and the two lowest and the two highest dropped.
-static const uint16_t KEPT[] = {0, 1, MLKEM_Q - 2, MLKEM_Q - 1};
-static const uint16_t DROPPED[] = {MLKEM_Q, MLKEM_Q + 1, 4094, 4095};
-
-// Group g of buf with the candidates d1 and d2, as mlk_sample_groups reads
-// them.
-static void put_group(uint8_t *buf, size_t g, uint16_t d1, uint16_t d2) {
-    buf[3 * g] = (uint8_t)d1;
-    buf[3 * g + 1] = (uint8_t)((d1 >> 8) | ((d2 & 0x0f) << 4));
-    buf[3 * g + 2] = (uint8_t)(d2 >> 4);
-}
-
-// A candidate kept where keep is 1 and dropped where it is 0, of the four
-// on that side.
-static uint16_t candidate(unsigned keep) {
-    uint8_t draw;
-    rng_bytes(&draw, 1);
-    return keep ? KEPT[draw & 3] : DROPPED[draw & 3];
-}
-
-// mlk_sample_groups_avx2 against mlk_sample_groups on groups groups at buf
-// from the count j: the same count, and the same coefficients below it,
-// which holds the ones below j that neither may write.
-static void compare_rejection(const uint8_t *buf, size_t groups, unsigned j) {
-    mlk_poly portable;
-    mlk_poly vector;
-    rng_bytes((uint8_t *)portable.coeffs, sizeof portable.coeffs);
-    vector = portable;
-    unsigned count = mlk_sample_groups(&portable, j, buf, groups);
-    unsigned count_avx2 = mlk_sample_groups_avx2(&vector, j, buf, groups);
-    check(count == count_avx2 &&
-              memcmp(portable.coeffs, vector.coeffs, sizeof portable.coeffs[0] * count) == 0,
-          "the rejection step on AVX2");
-}
-
-// The first count at which the AVX2 step stops, MLKEM_N - 16 + 1, is the
-// boundary: 240 runs a step of eight groups and 241 none.
-#define START_CASES 13
-static const unsigned STARTS[START_CASES] = {0,   1,   2,   100, 224, 239, 240,
-                                             241, 247, 248, 249, 255, 256};
-#define GROUP_CASES 11
-static const size_t GROUP_COUNTS[GROUP_CASES] = {0, 1, 7, 8, 9, 15, 16, 17, 48, 55, 56};
-
-// Every pattern of kept and dropped candidates in each half of a step: the
-// first half of step s of mask m keeps candidate k where bit k of m is set,
-// and the second half where bit k of m + 37 s + 101 is, so each mask meets
-// many others in one step. Each pattern runs from every count in STARTS on
-// every count of groups in GROUP_COUNTS. Then random blocks of 56 groups,
-// as the row sampler hands over, from random counts.
-static void rejection_cases(void) {
-    static uint8_t buf[3 * 56];
-    for (unsigned mask = 0; mask < 256; mask++) {
-        for (size_t step = 0; step < 7; step++) {
-            unsigned first = mask;
-            unsigned second = (mask + 37 * (unsigned)step + 101) & 0xffU;
-            for (unsigned k = 0; k < 4; k++) {
-                put_group(buf, 8 * step + k, candidate((first >> (2 * k)) & 1),
-                          candidate((first >> (2 * k + 1)) & 1));
-                put_group(buf, 8 * step + 4 + k, candidate((second >> (2 * k)) & 1),
-                          candidate((second >> (2 * k + 1)) & 1));
-            }
-        }
-        for (size_t s = 0; s < START_CASES; s++) {
-            for (size_t g = 0; g < GROUP_CASES; g++) {
-                compare_rejection(buf, GROUP_COUNTS[g], STARTS[s]);
-            }
-        }
-    }
-    for (int c = 0; c < 4000; c++) {
-        uint8_t start;
-        rng_bytes(buf, sizeof buf);
-        rng_bytes(&start, 1);
-        compare_rejection(buf, 56, start);
-    }
-}
-
-// Each entry of mlkem_rejection_table.h against the rule its comment
-// states: the bytes 2k and 2k + 1 of each kept candidate k in turn, then
-// 0x80, and the count of set bits.
-static void table_cases(void) {
-    for (unsigned mask = 0; mask < 256; mask++) {
-        uint8_t order[16];
-        size_t kept = 0;
-        memset(order, 0x80, sizeof order);
-        for (unsigned k = 0; k < 8; k++) {
-            if ((mask >> k) & 1U) {
-                order[2 * kept] = (uint8_t)(2 * k);
-                order[2 * kept + 1] = (uint8_t)(2 * k + 1);
-                kept++;
-            }
-        }
-        check(memcmp(order, MLK_REJECTION_ORDER[mask], sizeof order) == 0 &&
-                  kept == MLK_REJECTION_COUNT[mask],
-              "an entry of mlkem_rejection_table.h");
-    }
-}
+#include "mlkem_avx2_rejection_cases.h"
 
 // mlk_poly_frombytes_avx2 against mlk_poly_frombytes: random bytes, and
 // bytes of one value, each of the 256, so every field holds each value its
@@ -367,7 +287,8 @@ static void modulus_check_cases(void) {
             for (size_t v = 0; v < 4; v++) {
                 put_field(ek + at, second, values[v]);
                 int refused = mlkem_encaps_derand(WIDEMUL_NOT_STATED, ct, ss, ek, m) != 0;
-                int refused_avx2 = mlkem_encaps_derand_avx2(WIDEMUL_NOT_STATED, ct, ss, ek, m) != 0;
+                int refused_avx2 = mlkem_encaps_derand_rank_avx2(form_values[0], WIDEMUL_NOT_STATED,
+                                                                 MLKEM_K, ct, ss, ek, m) != 0;
                 check(refused == (values[v] >= MLKEM_Q) && refused_avx2 == refused,
                       "the modulus check on AVX2");
             }
@@ -413,10 +334,10 @@ static void compress_cases(void) {
 }
 #endif
 
-// The three calls a session makes, under a value with CH_CPU_AVX2 and one
-// without, against the calls they are named for.
+// The three calls a session makes, under the value of each form and one
+// without CH_CPU_AVX2, against the calls they are named for.
 static void compare_session_calls(void) {
-    const uint32_t values[2] = {CH_CPU_PROBED | CH_CPU_AVX2, CH_CPU_PROBED};
+    uint32_t values[3] = {CH_CPU_PROBED, form_values[0], form_values[1]};
     uint8_t d[32];
     uint8_t z[32];
     uint8_t m[32];
@@ -432,7 +353,7 @@ static void compare_session_calls(void) {
     uint8_t back[MLKEM_SS_LEN];
     (void)mlkem_encaps_derand(WIDEMUL_NOT_STATED, ct, ss, ek, m);
     mlkem_decaps(WIDEMUL_NOT_STATED, back, ct, dk);
-    for (unsigned v = 0; v < 2; v++) {
+    for (unsigned v = 0; v < 1 + form_count; v++) {
         uint8_t ct_cpu[MLKEM_CT_LEN];
         uint8_t ss_cpu[MLKEM_SS_LEN];
         uint8_t back_cpu[MLKEM_SS_LEN];
@@ -457,6 +378,17 @@ int main(void) {
         (void)printf("SKIP mlkem avx2 equivalence: this CPU lacks AVX2\n");
         return 0;
     }
+    form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2;
+    if (x86_cpu_has_avx512()) {
+        form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_AVX512;
+    } else if (x86_avx512_required()) {
+        (void)fprintf(stderr, "mlkem avx2 equivalence: this CPU lacks what CH_CPU_AVX512 names, "
+                              "and CH_REQUIRE_AVX512 is 1\n");
+        return 1;
+    } else {
+        (void)printf("SKIP mlkem avx2 equivalence, the AVX-512VL form: this CPU lacks what "
+                     "CH_CPU_AVX512 names\n");
+    }
     stream_cases();
     table_cases();
     rejection_cases();
@@ -466,8 +398,10 @@ int main(void) {
     compress_cases();
 #endif
     for (int c = 0; c < KEM_CASES; c++) {
-        compare_kem(WIDEMUL_CONSTANT_TIME);
-        compare_kem(WIDEMUL_NOT_STATED);
+        for (unsigned f = 0; f < form_count; f++) {
+            compare_kem(form_values[f], WIDEMUL_CONSTANT_TIME);
+            compare_kem(form_values[f], WIDEMUL_NOT_STATED);
+        }
     }
     compare_session_calls();
     if (fourth_block_entries == 0) {
@@ -480,9 +414,9 @@ int main(void) {
                       compared);
         return 1;
     }
-    (void)printf("mlkem avx2 equivalence: %lu comparisons agree with sha3.c and mlkem.c, and %lu "
-                 "sampled entries needed a fourth block\n",
-                 compared, fourth_block_entries);
+    (void)printf("mlkem avx2 equivalence: %lu comparisons under %u forms of the four-way Keccak "
+                 "agree with sha3.c and mlkem.c, and %lu sampled entries needed a fourth block\n",
+                 compared, form_count, fourth_block_entries);
     return 0;
 }
 

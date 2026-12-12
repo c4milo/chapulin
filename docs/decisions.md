@@ -25437,7 +25437,7 @@ does nothing more.
 
     - **A four-way Keccak on AVX-512VL.** A lab copy with VPROLQ and VPTERNLOGQ took 54 to 67
       ns a state on the Xeon 6975P-C, against 114 to 125 ns for AVX2. It needs a bit, and no
-      bit was added or reused without a ruling.
+      bit was added or reused without a ruling. Entry 311 runs it under `CH_CPU_AVX512`.
     - **A two-way Keccak on SVE2.** A lab copy took 253 to 267 ns a state on the N2, the time of
       one state in general registers.
     - **ML-KEM's noise on the multi-state Keccak.** A model of the PRF streams on four states
@@ -25492,6 +25492,86 @@ does nothing more.
     - **Change `mldsa87_sign_cpu` to take the secret key alone.** The library verifies each
       signature before it returns it (entry 159), and a benchmark is no reason to change the
       library.
+
+311. **The four-way Keccak runs on AVX-512VL where the session's value holds `CH_CPU_AVX512`.**
+     Entry 309 left a lab copy of the four-way Keccak on VPROLQ and VPTERNLOGQ, which took 54
+     to 67 ns a state on a Xeon 6975P-C against 114 to 125 ns on AVX2, because it needed a bit.
+     Camilo ruled on 2026-12-12 that chapulin must not be slower than OpenSSL 4 on post-quantum
+     algorithms, and that the kernel runs under `CH_CPU_AVX512`, with no new bit.
+
+    - **The kernel.** `keccak_avx512_permute`, in `keccak_avx512.c`, runs `keccak_avx2.c`'s
+      round on the forms of AVX-512F's instructions that AVX-512VL gives the 256-bit
+      registers. The five-way exclusive OR of theta is two VPTERNLOGQ, chi is one VPTERNLOGQ
+      with the table 0xd2, and each rotation is one VPROLQ. The AVX2 form computes a rotation
+      with two shifts and an OR, and chi with an AND-NOT and an exclusive OR. AVX-512VL has 32
+      vector registers, so the 25 lanes and the values a round computes fit in registers. Under
+      clang 23 the kernel's assembly names no stack address. Under gcc 13 and 15 it holds
+      99 stack references, because gcc writes some values of a round to the frame. The wipe
+      below the body covers that frame, and the stack search passed under both compilers.
+    - **Where it runs.** `keccak_avx2.h`'s `keccak_avx2_permute_cpu` is the one choice between
+      the two forms, on the session's `ch_cfg.cpu`. Every caller of the four-way Keccak now
+      takes that value: the rows of ML-KEM's matrix in `mlkem_avx2.c`, the entries of ML-DSA-87's
+      A in `mldsa_avx2.c`, and `keccak_avx2_shake256`, which squeezes the streams of y, s1 and
+      s2. Those callers run only where the value holds `CH_CPU_AVX2`. So the AVX-512VL form runs
+      where the value holds both bits, and the AVX2 form where it holds `CH_CPU_AVX2` alone.
+      `mlkem.h`'s three `_avx2` calls take the value first, and `mlkem.c` threads it to
+      `mlk_matvec_row`. Its own calls pass 0.
+    - **Why no new bit.** `CH_CPU_AVX512` states AVX-512F, AVX-512BW and AVX-512VL, and the
+      kernel needs AVX-512F and AVX-512VL alone. Its instructions are exclusive ORs, AND-NOTs
+      and rotations by constant counts, so the bit states presence alone, as `CH_CPU_AVX2`
+      does for the AVX2 form. The bit also states VAES and VPCLMULQDQ, which a Skylake or
+      Cascade Lake server does not have. A caller there leaves the bit clear, and the four-way
+      Keccak runs on AVX2. A caller who leaves the bit clear for the cost of the AES-GCM kernel
+      (entry 130) does the same.
+    - **The wipes.** `keccak_avx2_shake256` wipes its states and the stack below its body as
+      entry 309 rules. After the AVX-512VL form it calls `avx512_wipe_registers` in place of
+      VZEROALL, because the kernel writes ymm16 to ymm31 and VZEROALL leaves them (entries
+      120 and 121). The register wipe is the one choice after the body, on the same value.
+    - **Figures.** GitHub's runners, run 49036364214 on a throwaway branch, built the tree
+      before this entry and the tree after it in the same job. Each build ran under the
+      runner's gcc 13 and the pinned clang 23 at `-O2`, beside OpenSSL 4.1.1. Each figure is
+      the best of three runs, in µs, under the value 0xf3f. ML-DSA-87:
+
+      | CPU, compiler | keygen before, after | sign before, after | verify before, after |
+      |---|---|---|---|
+      | Xeon 6975P-C, gcc | 107.2, 83.7 | 410.3, 344.8 | 73.0, 55.2 |
+      | Xeon 6975P-C, clang | 103.2, 80.8 | 363.3, 307.2 | 67.3, 50.4 |
+      | Xeon 6975P-C, OpenSSL | 69.9 | 197.6 | 56.9 |
+      | EPYC 9V45, gcc | 88.3, 72.6 | 327.1, 282.9 | 61.1, 47.9 |
+      | EPYC 9V45, clang | 82.3, 68.9 | 276.1, 244.8 | 53.3, 42.7 |
+      | EPYC 9V45, OpenSSL | 63.7 | 184.6 | 52.5 |
+
+      ML-KEM-768, in the same jobs:
+
+      | CPU, compiler | keygen before, after | encaps before, after | decaps before, after |
+      |---|---|---|---|
+      | Xeon 6975P-C, gcc | 13.2, 10.2 | 12.7, 10.5 | 15.0, 12.8 |
+      | Xeon 6975P-C, clang | 11.5, 9.6 | 12.0, 9.9 | 13.6, 11.6 |
+      | Xeon 6975P-C, OpenSSL | 28.8 | 16.3 | 26.0 |
+      | EPYC 9V45, gcc | 10.3, 8.6 | 10.5, 9.0 | 12.6, 11.1 |
+      | EPYC 9V45, clang | 9.9, 8.6 | 10.0, 8.7 | 11.4, 10.1 |
+      | EPYC 9V45, OpenSSL | 26.5 | 14.8 | 22.7 |
+
+      Under the value 0xd3f, which clears `CH_CPU_AVX512`, each time stayed within 3.1% of the
+      time before, but one: ML-KEM-768's key generation under gcc on the Xeon took 5.6% less.
+      An AMD EPYC 7763, value 0xc3f, has no AVX-512, and its times moved by 1.5% or less.
+      ML-DSA-87's key generation and signature stay slower than OpenSSL's on both CPUs, and
+      entries 307 to 309 and 314 work on that gap.
+    - **What holds it.** `bin/mlkem_avx2_equiv_test` and `bin/mldsa_avx2_equiv_test` run each
+      comparison under each form the CPU runs: with `CH_CPU_AVX512` where the CPU has
+      AVX-512VL, and without it. After the AVX-512VL form `bin/mldsa_avx2_equiv_test` reads
+      zmm0 to zmm31 and k1 to k7 back as zero (`test/avx512_registers.h`), and searches the
+      stack below the entry as for the AVX2 form. `bin/x86_kernels_test` counts the
+      permutations of each form under each value. The nightly runs both tests under Intel SDE,
+      and the clang AVX-512 lane runs `bin/mldsa_avx2_equiv_test` built with clang
+      (`test/platforms.mk`). `test/mlkem-builds.sh` requires `keccak_avx2.c`, `mlkem_avx2.c` and
+      `mldsa_avx2.c` to call the AVX-512VL form. Five violations break the kernel, the choice
+      or the register wipe (INV-17 and INV-48).
+
+    Rejected:
+
+    - **A bit of its own.** Camilo ruled against it. A bit for AVX-512VL alone would serve the
+      Skylake and Cascade Lake servers, which cannot set `CH_CPU_AVX512`.
 
 313. **ML-DSA-87's signer squeezes y once a round, and an arm64 host object runs its NTTs and
      RejBoundedPoly's entries on NEON.** Camilo ruled on 2026-12-12 that chapulin must not be

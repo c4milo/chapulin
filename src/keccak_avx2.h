@@ -6,8 +6,18 @@
 // of ML-KEM's matrix on it, and mldsa_avx2.c up to four entries of a row
 // of ML-DSA-87's, for a session whose ch_cfg.cpu holds CH_CPU_AVX2
 // (mlkem.h, mldsa_avx2.h, docs/decisions.md 107 and 178). sha3.c stays the
-// reference: bin/mlkem_avx2_equiv_test holds the four streams to it on a
-// CPU that has AVX2.
+// reference: bin/mlkem_avx2_equiv_test and bin/mldsa_avx2_equiv_test hold
+// the streams to it on a CPU that has AVX2, under each form.
+//
+// The permutation has two forms, and keccak_avx2_permute_cpu below is the
+// one branch between them, on the session's ch_cfg.cpu:
+//
+//   - keccak_avx2_permute, in this file's .c, on AVX2, which every session
+//     of the callers above runs where the value does not hold CH_CPU_AVX512;
+//   - keccak_avx512_permute, in keccak_avx512.c, the same round on the
+//     forms of AVX-512F's VPTERNLOGQ and VPROLQ that AVX-512VL gives the
+//     256-bit registers, where the value holds CH_CPU_AVX512, which states
+//     AVX-512F, AVX-512BW and AVX-512VL (docs/decisions.md 311).
 //
 // Its three matrix entries take public input alone. Each matrix comes from
 // the seed rho, which the encapsulation key or the ML-DSA-87 public key
@@ -19,16 +29,21 @@
 // keccak_avx2_shake256 takes secret input: ML-DSA-87's signer squeezes the
 // streams of y, s1 and s2 on it, four at a time (mldsa_avx2.h). After its
 // body it wipes the four states, KECCAK_AVX2_BELOW_LEN bytes of the stack
-// below the body, and ymm0 to ymm15 with VZEROALL, so no lane stays where
-// the body put it (docs/decisions.md 309). Its instructions are exclusive
-// ORs, AND-NOTs, shifts and byte shuffles by constant masks, the kinds
-// chacha20_avx2.c runs on a key under the same bit. ML-KEM's noise and its
-// hashes, and ML-DSA-87's other hashes, stay on sha3.c.
+// below the body, and the vector registers: ymm0 to ymm15 with VZEROALL
+// after the AVX2 form, and every vector register and k1 to k7 with
+// avx512_wipe_registers after the AVX-512VL form, which writes ymm16 to
+// ymm31. So no lane stays where the body put it (docs/decisions.md 309 and
+// 311). Its instructions are exclusive ORs, AND-NOTs, shifts, rotations and
+// byte shuffles by constant masks, the kinds chacha20_avx2.c runs on a key
+// under the same bit. ML-KEM's noise and its hashes, and ML-DSA-87's other
+// hashes, stay on sha3.c.
 //
 // Every function in keccak_avx2.c that computes on vectors carries the
-// target attribute that turns AVX2 on, as chacha20_avx2.c's do, so the
-// object needs no compiler flag and the rest of it runs on any x86-64 CPU.
-// chapulin probes no CPU: the caller's bit decides whether this runs.
+// target attribute that turns AVX2 on, as chacha20_avx2.c's do, and every
+// function in keccak_avx512.c the one that turns AVX-512F and AVX-512VL on.
+// So the object needs no compiler flag and the rest of it runs on any
+// x86-64 CPU. chapulin probes no CPU: the caller's bits decide whether
+// this runs, and which form.
 #ifndef CH_KECCAK_AVX2_H
 #define CH_KECCAK_AVX2_H
 
@@ -39,26 +54,52 @@
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 
+#include "cpu_cfg.h"
+
 // Four Keccak-f[1600] states: lane i of state k is lane[i][k], so the four
 // lanes i sit in one 32-byte vector.
 typedef struct {
     _Alignas(32) uint64_t lane[25][4];
 } keccak_x4;
 
+// The two forms of Keccak-f[1600] on all four states, after which each
+// holds the next SHAKE128_RATE bytes of its stream. The first requires a
+// CPU with AVX2, and the second a CPU with AVX-512F and AVX-512VL: on a CPU
+// without them the first instruction faults.
+void keccak_avx2_permute(keccak_x4 *s);
+void keccak_avx512_permute(keccak_x4 *s);
+
+// Whether a session of this value runs the AVX-512VL form: where cpu, the
+// session's ch_cfg.cpu, holds CH_CPU_AVX512. The bit states presence alone
+// and no timing, as CH_CPU_AVX2 does (cpu_cfg.h).
+static inline int keccak_avx2_runs_avx512(uint32_t cpu) {
+    return (cpu & CH_CPU_AVX512) != 0;
+}
+
+// Keccak-f[1600] on all four states, in the form keccak_avx2_runs_avx512
+// picks for cpu: one branch and no function pointer, as keccak_neon.h's
+// keccak_neon_permute_cpu does.
+//
+// Requires: a value that holds CH_CPU_AVX2, which the callers test first.
+static inline void keccak_avx2_permute_cpu(keccak_x4 *s, uint32_t cpu) {
+    if (keccak_avx2_runs_avx512(cpu)) {
+        keccak_avx512_permute(s);
+        return;
+    }
+    keccak_avx2_permute(s);
+}
+
 // Starts four SHAKE128 streams (FIPS 202 §6.2): state k absorbs the 34
 // bytes seed || x0[k] || x1[k], which one block holds with its padding, and
-// the permutation runs, so state k holds the first SHAKE128_RATE bytes of
-// its stream (keccak_avx2_block). The seed and the indices are public.
+// the permutation runs in the form cpu picks, so state k holds the first
+// SHAKE128_RATE bytes of its stream (keccak_avx2_block). The seed and the
+// indices are public.
 //
-// Requires: a CPU with AVX2. mlkem.h's entries decide that from the
-// session's CH_CPU_AVX2 bit; on a CPU without AVX2 the first instruction
+// Requires: a value that holds CH_CPU_AVX2. mlkem.h's and mldsa_avx2.h's
+// entries test that bit first; on a CPU without AVX2 the first instruction
 // faults.
 void keccak_avx2_shake128_start(keccak_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
-                                const uint8_t x1[4]);
-
-// Keccak-f[1600] on all four states, after which each holds the next
-// SHAKE128_RATE bytes of its stream. Requires a CPU with AVX2, as above.
-void keccak_avx2_permute(keccak_x4 *s);
+                                const uint8_t x1[4], uint32_t cpu);
 
 // The SHAKE128_RATE bytes state k holds, lanes 0 to 20, each lane's least
 // significant byte first (FIPS 202 §3.1.2), as sha3.c squeezes them. It
@@ -68,30 +109,34 @@ void keccak_avx2_block(uint8_t out[SHAKE128_RATE], const keccak_x4 *s, unsigned 
 // The bytes of stack keccak_avx2_shake256 writes zero over below its frame
 // after its body returns: the frames of the body and of every call the body
 // makes lie there (docs/decisions.md 309). bin/mldsa_avx2_equiv_test
-// measures their depth and requires it inside this length.
+// measures their depth under each form and requires it inside this length.
 #define KECCAK_AVX2_BELOW_LEN 2048
 
 // Four SHAKE256 streams (FIPS 202 §6.2) on secret input: state k absorbs
 // the n bytes in[k], for n below SHAKE256_RATE, and out[k] takes the first
-// blocks * SHAKE256_RATE bytes of its stream. Before it returns, the call
-// writes zero over its copy of the four states, over KECCAK_AVX2_BELOW_LEN
-// bytes of the stack below its frame, and over ymm0 to ymm15 (VZEROALL), so
-// no lane, no value of a round and no byte of in[k] stays in the stack or in
-// a vector register (docs/decisions.md 309). The four inputs may be equal.
+// blocks * SHAKE256_RATE bytes of its stream, on the form cpu picks. Before
+// it returns, the call writes zero over its copy of the four states, over
+// KECCAK_AVX2_BELOW_LEN bytes of the stack below its frame, and over the
+// vector registers the form wrote: ymm0 to ymm15 (VZEROALL) after the AVX2
+// form, and every vector register and k1 to k7 (avx512_wipe_registers)
+// after the AVX-512VL form. So no lane, no value of a round and no byte of
+// in[k] stays in the stack or in a vector register (docs/decisions.md 309
+// and 311). The four inputs may be equal.
 //
-// Requires: a CPU with AVX2, as keccak_avx2_shake128_start does; n below
-// SHAKE256_RATE; blocks of 1 or more.
+// Requires: a value that holds CH_CPU_AVX2, as keccak_avx2_shake128_start
+// does; n below SHAKE256_RATE; blocks of 1 or more.
 void keccak_avx2_shake256(uint8_t *const out[4], size_t blocks, const uint8_t *const in[4],
-                          size_t n);
+                          size_t n, uint32_t cpu);
 
 // The body of keccak_avx2_shake256, never inlined, so that its frame and
 // the frames of its calls lie under the entry's frame: it writes the four
-// absorbed blocks to s, runs the permutation and writes each block of each
-// stream to out[k]. It wipes nothing. Only keccak_avx2_shake256 calls it in
-// the library; test binaries call it by its name to measure the depth of
-// its frames and to find what it leaves there.
+// absorbed blocks to s, runs the permutation in the form cpu picks and
+// writes each block of each stream to out[k]. It wipes nothing. Only
+// keccak_avx2_shake256 calls it in the library; test binaries call it by
+// its name to measure the depth of its frames and to find what it leaves
+// there.
 void keccak_avx2_shake256_squeeze(keccak_x4 *s, uint8_t *const out[4], size_t blocks,
-                                  const uint8_t *const in[4], size_t n);
+                                  const uint8_t *const in[4], size_t n, uint32_t cpu);
 
 #endif // CH_CPU_RUNTIME && __x86_64__
 
