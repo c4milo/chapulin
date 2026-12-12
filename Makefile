@@ -2392,8 +2392,10 @@ PROOF_C := $(wildcard proof/*.c) $(wildcard proof/*.h)
 FUZZ_C := $(wildcard fuzz/*.c)
 # The insn benches' shared driver and vectors: formatted, but outside
 # LINT_C -- the drivers compile freestanding for two cross targets, not
-# with host flags (the proof-harness precedent).
-BENCH_C := $(wildcard bench/*.c bench/*.h)
+# with host flags (the proof-harness precedent). bench/supercop's adapters
+# compile inside SUPERCOP's tree, under its flags.
+BENCH_C := $(wildcard bench/*.c bench/*.h bench/supercop/*.[ch] bench/supercop/stand-in/*.[ch] \
+  bench/supercop/crypto_*/*/*/*.[ch])
 # The QEMU and FreeRTOS smoke sources. LINT_C's host flags cannot parse
 # a freestanding image, so clang-tidy runs them in separate invocations:
 # lint-tidy carries a target-flag pass for the test/qemu files, and

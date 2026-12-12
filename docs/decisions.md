@@ -25285,3 +25285,50 @@ does nothing more.
       too. A loop over the 256 positions, with the 64 entries inside, compares 16 bytes at a time.
     - **Keep the scans and vectorize them.** A scan of 256 32-bit coefficients reads 1,024 bytes
       a step against 128 bytes for the entries and the waits.
+
+310. **SUPERCOP times chapulin's ML-KEM-768 and ML-DSA-87 beside other implementations.**
+     Camilo asked on 2026-12-12 to add chapulin to SUPERCOP as an outside check.
+     `bench/primitives.sh` times chapulin beside OpenSSL with this tree's own program, clock and
+     flags. SUPERCOP, the suite behind eBACS at bench.cr.yp.to, compiles, checks and times each
+     implementation with its own programs.
+
+    - **What runs.** `bench/supercop.sh` fetches the SUPERCOP release that `tools/toolchain.env`
+      pins and checks its SHA-256. It installs chapulin as one more implementation of each
+      primitive and runs do-part for the two primitives alone, one implementation a run, because
+      do-part times only the fastest implementation of a run. It prints each implementation's
+      cycles for the three operations. `.github/workflows/supercop.yml` runs it by hand on an
+      x86-64 runner and on the Neoverse N2 runner. docs/performance.md, "chapulin inside
+      SUPERCOP", states how its figures differ from those of `bench/primitives.sh`.
+    - **ML-DSA-87.** SUPERCOP 20261018 holds no ML-DSA-87. Its crypto_sign/dilithium5 is round 3
+      Dilithium, whose secret keys and signatures have other lengths. So the script adds the
+      primitive crypto_sign/mldsa87 with three implementations: chapulin, and mldsa-native at the
+      pinned `MLDSA_NATIVE_COMMIT` with its native backends and without them. The checksums of the
+      primitive, in bench/supercop/crypto_sign/mldsa87/, are the outputs that chapulin and
+      mldsa-native agree on. The checksums of crypto_kem/mlkem768 come with SUPERCOP.
+    - **The adapter.** It calls the `_cpu` entries under the `ch_cfg.cpu` value that
+      `bench/cpu_value.sh` states. A constructor probes the CPU as examples/cpu_probe.c does,
+      because SUPERCOP's measure program sets its limit of open files to 0 before the first
+      call. The script requires the two values to agree. Each seed, z, m and rnd comes from
+      SUPERCOP's randombytes, in the order of SUPERCOP's ref implementation of ML-KEM.
+    - **The public key.** `mldsa87_sign_cpu` takes the public key, because it verifies each
+      signature before it returns it, and crypto_sign gives the secret key alone. So the adapter
+      keeps the public keys of its last 32 key pairs, and finds one by rho and tr. The secret key
+      holds both, and both are public. crypto_sign refuses a secret key whose public key the
+      adapter does not hold.
+    - **Cost.** The publisher prints no hash of the tarball, so the pin is the hash of the first
+      download. A signature row includes a search of at most 32 entries, under a thousandth of a
+      signature. SUPERCOP compiles the sources under its own flags, -march=native and no
+      -fno-strict-aliasing among them, so the object it times is not the object make builds. The
+      checksums show that it gives the same outputs.
+
+    Rejected:
+
+    - **Vendor SUPERCOP.** Its tree is larger than this one, and a pinned download checked by
+      its hash gives the same tree.
+    - **Time dilithium5 in place of ML-DSA-87.** Round 3 Dilithium hashes the message and packs
+      the keys in another way, so chapulin cannot give its outputs.
+    - **Check the ML-DSA-87 outputs against chapulin alone.** The checksums then state only
+      what chapulin gives, and the try program checks nothing.
+    - **Change `mldsa87_sign_cpu` to take the secret key alone.** The library verifies each
+      signature before it returns it (entry 159), and a benchmark is no reason to change the
+      library.

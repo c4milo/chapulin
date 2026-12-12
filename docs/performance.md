@@ -594,6 +594,45 @@ machines, how each figure is taken, and each row's speed at every run.
 
 ![Bars of chapulin's speed in multiples of OpenSSL's on an Arm Neoverse N2, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-arm64.svg)
 
+### chapulin inside SUPERCOP
+
+SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)
+runs chapulin's ML-KEM-768 and ML-DSA-87 inside it, as one more implementation of each primitive
+beside the others. `.github/workflows/supercop.yml` runs the script by hand on an x86-64 runner and
+on the Neoverse N2 runner (decision 310). SUPERCOP compiles, checks and times each implementation
+with its own programs, so its figures rest on no tool of this tree. SUPERCOP 20261018 holds no
+ML-DSA-87, so the script adds that primitive, with mldsa-native beside chapulin.
+
+Its figures differ from those of the [table beside OpenSSL](performance-openssl.md#the-table) in
+five ways:
+
+- **Unit.** SUPERCOP counts cycles with libcpucycles, which picks a counter on each machine. The
+  script prints the counter and its rate above the rows. A counter at a fixed rate, such as the
+  x86-64 TSC or the arm64 virtual counter, counts at that rate and not at the rate of the core.
+  `bench/primitives.sh` reads the CPU time of its thread in nanoseconds.
+- **Statistic.** SUPERCOP times one call at a time. It takes the median of 32 calls for each KEM
+  operation and of 16 calls for each signature operation, and it does that three times. The script
+  prints the median of the three medians. `bench/primitives.sh` times samples of many calls, and
+  takes the median of the samples and then the median of its runs.
+- **Compiler.** SUPERCOP compiles each implementation under each compiler and flag set of its
+  okcompilers list, with -march=native, and times the fastest. Each row names the compiler that
+  SUPERCOP kept. `bench/primitives.sh` builds one host object at -O2 under one compiler.
+- **Checksums.** Before it times an implementation, SUPERCOP's try program hashes its outputs over
+  a fixed randombytes stream and compares the hash with the checksums of the primitive. An
+  implementation whose hash differs gets no row. The checksums of mlkem768 come with SUPERCOP, so
+  chapulin's row there shows that chapulin gives the outputs of the other implementations. The
+  checksums of mldsa87 are the outputs that chapulin and mldsa-native agree on.
+- **Input.** A signature row signs a 29-byte message, the length of SUPERCOP's sequence nearest to
+  the 32 bytes of `bench/primitives.sh`. The sign figure includes the adapter's search for the
+  public key, under a thousandth of a signature (decision 310).
+
+The script prints one row for each implementation, with the checksum verdict, the median cycles of
+each operation and the compiler that SUPERCOP kept. It also prints the load average before and after
+the run. The workflow prints that table on the run page and keeps SUPERCOP's data files as an
+artifact. This page records no SUPERCOP figure: the table beside OpenSSL is the record, and a run of
+the script is a check of it from outside. On macOS the script needs GNU coreutils, because
+SUPERCOP's cpuid step reads the columns of GNU od.
+
 ### Where a record's time goes
 
 [`bench/record.sh`](../bench/record.sh) (`make bench-record`) times the protection of one TLS

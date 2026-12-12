@@ -1,0 +1,90 @@
+name: supercop
+
+# Times chapulin's ML-KEM-768 and ML-DSA-87 inside SUPERCOP, the benchmark
+# harness of bench.cr.yp.to, beside the other implementations of each
+# primitive, on an x86-64 runner and on an Arm Neoverse N2 runner
+# (bench/supercop.sh, docs/decisions.md 310). SUPERCOP compiles and times
+# each implementation itself, so its figures rest on none of chapulin's
+# own tools. A person starts it by hand. A timing belongs to the machine
+# that ran it, so a run is a measurement to read, not a check that passes
+# or fails. No job commits to main: each prints its table on the run page
+# and keeps SUPERCOP's data as an artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  x86_64:
+    # The runner's own gcc and clang: SUPERCOP compiles each implementation
+    # under every compiler and flag set it finds, and times the fastest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Name the CPU this runner drew
+        run: |
+          grep -m1 '^model name' /proc/cpuinfo
+          grep -m1 '^flags' /proc/cpuinfo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/load-pins
+      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+        run: bench/supercop.sh
+        env:
+          SUPERCOP_WORK: ${{ runner.temp }}/supercop
+      - name: Print the table on the run page
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat "$RUNNER_TEMP/supercop/results/summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep SUPERCOP's data
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supercop-linux-x86_64
+          path: ${{ runner.temp }}/supercop/results
+
+  arm64-n2:
+    # The core of bench.yml's record-arm64 job: an Arm Neoverse N2,
+    # implementer 0x41 and part 0xd49. The job stops on another core, so a
+    # run compares with bench/results-primitives-linux-arm64-n2-*.csv.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check the CPU this runner drew
+        run: |
+          grep -m1 '^Features' /proc/cpuinfo
+          implementer=$(sed -n '/^CPU implementer/{s/^CPU implementer[[:space:]]*: //p;q;}' /proc/cpuinfo)
+          part=$(sed -n '/^CPU part/{s/^CPU part[[:space:]]*: //p;q;}' /proc/cpuinfo)
+          echo "implementer $implementer part $part"
+          if [ "$implementer" != 0x41 ] || [ "$part" != 0xd49 ]; then
+            echo "this job times an Arm Neoverse N2, and this core is another; re-run the job"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/load-pins
+      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+        run: bench/supercop.sh
+        env:
+          SUPERCOP_WORK: ${{ runner.temp }}/supercop
+      - name: Print the table on the run page
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat "$RUNNER_TEMP/supercop/results/summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep SUPERCOP's data
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supercop-linux-arm64-n2
+          path: ${{ runner.temp }}/supercop/results
