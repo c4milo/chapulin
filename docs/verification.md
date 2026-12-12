@@ -3859,6 +3859,12 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   (`docs/decisions.md` 149).
 - **Bound:** messages ≤ 64 B, five empty extensions after the head, one
   past the harness's bound.
+- **Tested past the bound:** `fuzz/fuzz_srv_client_hello.c`, which the
+  nightly runs, drives the whole parser, readers and real SHA-256
+  included, over inputs of any length. On a hello the parser accepts it
+  traps unless each range the parser returns lies inside the input, the
+  binders list ends the body at `truncated_len`, and the ALPN name it
+  selected is one of the offer's.
 
 #### srv_parser_ext
 
@@ -6073,7 +6079,7 @@ past it:
 
 No fuzz target covers this parser, on purpose. The differential drives
 the same domain against an oracle that checks the verdict and the bytes,
-where a fuzzer checks only for a crash, and a ninth target would push
+where a fuzzer checks only for a crash, and a tenth target would push
 the nightly fuzz job past the budget `lint-fuzz-budget` holds.
 
 ### x25519, P-256 and RSA functional correctness

@@ -13198,6 +13198,10 @@ FUZZ_WEBPKI_LINK := -DCH_TRUST_WEBPKI src/webpki.c src/webpki_cert.c src/webpki_
 # framing (webpki.c), the raw key's reader (webpki_spki.c) and the leaf's
 # key reader (webpki_cert.c).
 FUZZ_WEBPKI_PIN_LINK := $(FUZZ_WEBPKI_LINK) src/webpki_pin.c
+# The server's ClientHello reader. -DCH_ROLE_SERVER declares the parser and
+# the ALPN offer it takes.
+FUZZ_SRV_CLIENT_HELLO_LINK := -DCH_ROLE_SERVER src/srv_parser.c src/srv_parser_ext.c src/buf.c src/ct.c src/ct_wipe.c \
+                    src/sha256.c
 FUZZ_HANDSHAKE_RECORD_LINK := src/handshake_record.c src/io.c src/record.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c \
                     src/chacha20.c src/poly1305.c src/aead.c
 
@@ -13214,7 +13218,7 @@ fuzz:
 	fi; \
 	rm -f "$$tmp"; \
 	for t in record handshake_parser handshake_record handshake_post x509 webpki webpki_leaf_pin \
-	    webpki_raw_key; do \
+	    webpki_raw_key srv_client_hello; do \
 	  mkdir -p bin/fuzz/work_$$t; \
 	done; \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) fuzz/fuzz_record.c  $(FUZZ_RECORD_LINK)  -o bin/fuzz/fuzz_record; \
@@ -13227,8 +13231,10 @@ fuzz:
 	  -o bin/fuzz/fuzz_webpki_leaf_pin; \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) fuzz/fuzz_webpki_raw_key.c $(FUZZ_WEBPKI_PIN_LINK) \
 	  -o bin/fuzz/fuzz_webpki_raw_key; \
+	$(FUZZ_CC) $(FUZZ_CFLAGS) fuzz/fuzz_srv_client_hello.c $(FUZZ_SRV_CLIENT_HELLO_LINK) \
+	  -o bin/fuzz/fuzz_srv_client_hello; \
 	for t in record handshake_parser handshake_record handshake_post x509 webpki webpki_leaf_pin \
-	    webpki_raw_key; do \
+	    webpki_raw_key srv_client_hello; do \
 	  ./bin/fuzz/fuzz_$$t bin/fuzz/work_$$t fuzz/corpus/fuzz_$$t \
 	    -artifact_prefix=bin/fuzz/ -max_total_time=$(FUZZ_TIME); \
 	done
