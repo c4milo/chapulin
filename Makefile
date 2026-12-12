@@ -47,13 +47,17 @@ endif
 # buffer there still fails. See docs/invariants.md INV-19 and
 # docs/performance.md's memory table.
 STACK_BUDGET_KEX_HYBRID := 4608
-# mlkem_avx2.c compiles mlkem.c's text once more, so it takes the same
-# ceiling: gcc 13.3 -O2 on x86-64 gives its K-PKE encrypt and
-# decapsulation the frames mlkem.c's take, 3,712 and 3,472 bytes at
-# ML-KEM-768 (docs/decisions.md 177). Its row sampler holds the row's
-# three entries, so mlk_matvec_row's frame is 2,656 bytes where mlkem.c's
-# is 1,120 (docs/decisions.md 107).
+# mlkem_avx2.c compiles mlkem.c's text once more. Its row sampler holds
+# the row's three entries, so mlk_matvec_row's frame is 2,656 bytes where
+# mlkem.c's is 1,120 (docs/decisions.md 107). Its noise source holds four
+# PRF streams and their inputs, 676 bytes, in the frames of K-PKE key
+# generation and encryption (docs/decisions.md 312). gcc 15.2 -O2 on
+# x86-64 gives its K-PKE encrypt 4,880 bytes in an object that runs both
+# ranks and 4,864 at ML-KEM-1024, where mlkem.c's take 4,256 and 4,224.
+# So the copy takes a ceiling of its own, 5 kB, and mlkem.c keeps the one
+# above.
 STACK_KEX_HYBRID_COPIES = $(if $(filter src/mlkem.c,$(KEX_HYBRID_SRCS)),src/mlkem_avx2.c)
+STACK_BUDGET_KEX_HYBRID_AVX2 := 5120
 # rsa_sign64.c, the RSA signer a host object runs on 64-bit words, gets
 # its own ceiling too, set by what a CRT signature holds at once.
 # rsa_sign64_sp1 holds a modulus record for each prime, the message, the
@@ -469,7 +473,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -4806,7 +4810,8 @@ bin/keccak_neon_equiv_test: test/keccak_neon_equiv_test.c $(KECCAK_NEON_EQUIV_TE
 # The four-way Keccak against sha3.c, and ML-KEM's copy over it against
 # mlkem.c (docs/decisions.md 107). Both have a body on x86-64 alone; on
 # another target the binary says so and passes.
-MLKEM_AVX2_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem.c src/mlkem_poly.c) src/ct.c src/ct_wipe.c
+MLKEM_AVX2_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem.c src/mlkem_poly.c) src/ct.c src/ct_wipe.c \
+                              test/stack_residue.c
 bin/mlkem_avx2_equiv_test: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/mlkem_avx2_equiv_test.c \
@@ -8962,8 +8967,9 @@ lint-stack-run:
 	@mkdir -p bin/obj; objs=$$(mktemp -d bin/obj/stack.XXXXXX); mkdir -p $$objs/src; \
 	rc=0; for f in $(LIB_SRCS) src/drbg.c $(filter-out $(LIB_SRCS),$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS)); do \
 	  budget=$(STACK_BUDGET); apart=; \
-	  case " $(KEX_HYBRID_SRCS) $(call hash_hw_of,$(KEX_HYBRID_SRCS)) $(STACK_KEX_HYBRID_COPIES) " in \
+	  case " $(KEX_HYBRID_SRCS) $(call hash_hw_of,$(KEX_HYBRID_SRCS)) " in \
 	    *" $$f "*) budget=$(STACK_BUDGET_KEX_HYBRID) ;; esac; \
+	  case " $(STACK_KEX_HYBRID_COPIES) " in *" $$f "*) budget=$(STACK_BUDGET_KEX_HYBRID_AVX2) ;; esac; \
 	  case " $(RSA_SIGN64_SRCS) " in *" $$f "*) budget=$(STACK_BUDGET_RSA_SIGN64) ;; esac; \
 	  case "$$f" in src/p256_wide_wipe.c) budget=$(STACK_BUDGET_P256_WIDE_WIPE) ;; esac; \
 	  case "$$f" in src/rsa_sign64_wipe.c) budget=$(STACK_BUDGET_RSA_SIGN64_WIPE) ;; esac; \
@@ -9012,7 +9018,7 @@ lint-stack-run:
 	      echo "lint-stack: src/gcm_avx512_kernel.c defines [$$local_functions] beside its four functions; a kernel must call no function, so that its frame is all the stack it writes"; rc=1; \
 	    fi ;; esac; \
 	done; rm -rf $$objs; \
-	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B$(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)), and the handshake frames that hold a client's ML-DSA-87 key under $(STACK_BUDGET_HANDSHAKE_MLDSA) B))"; exit $$rc
+	[ $$rc -eq 0 ] && echo "lint-stack: every library frame under $(STACK_BUDGET) B, ML-KEM's under $(STACK_BUDGET_KEX_HYBRID) B and its x86-64 copy's under $(STACK_BUDGET_KEX_HYBRID_AVX2) B, the 64-bit RSA signer's under $(STACK_BUDGET_RSA_SIGN64) B, the wide P-256 stack wipe's under $(STACK_BUDGET_P256_WIDE_WIPE) B, the IFMA signer's under $(STACK_BUDGET_RSA_IFMA_SIGN) B, the SHA-512 block compression's under $(STACK_BUDGET_SHA512_COMPRESS_BLOCKS) B, its AVX2 kernel's under $(STACK_BUDGET_SHA512_AVX2) B, SHA-3's under $(STACK_BUDGET_SHA3) B, ChaCha20's under $(STACK_BUDGET_CHACHA20) B and its paths' under $(STACK_BUDGET_CHACHA20_PATH) B and $(STACK_BUDGET_CHACHA20_AVX512) B, Poly1305's under $(STACK_BUDGET_POLY1305) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and $(STACK_BUDGET_POLY1305_NATIVE) B and its paths' under $(STACK_BUDGET_POLY1305_VECTOR) B$(COMMA) $(STACK_BUDGET_POLY1305_AVX2) B and $(STACK_BUDGET_POLY1305_IFMA) B$(COMMA) the AEAD's under $(STACK_BUDGET_AEAD) B and its one passes' under $(STACK_BUDGET_AEAD_AVX2) B and $(STACK_BUDGET_AEAD_AVX512) B), X25519's under $(STACK_BUDGET_X25519) B$(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)), and the wide field's under $(STACK_BUDGET_X25519_WIDE) B), P-256's key exchange under $(STACK_BUDGET_P256_ECDH) B and its point arithmetic's under $(STACK_BUDGET_P256_PATH) B, the 512-bit AES-GCM kernel's under $(STACK_BUDGET_GCM_AVX512) B, its stack wipe's under $(STACK_BUDGET_GCM_AVX512_WIPE) B, ML-DSA-87's verifier's under $(STACK_BUDGET_MLDSA) B and its signer's under $(if $(filter -DCH_CPU_RUNTIME,$(LIB_DEF)),$(STACK_BUDGET_MLDSA_SIGN_HOST),$(STACK_BUDGET_MLDSA_SIGN)) B$(if $(STACK_MLDSA_AVX2),; on the sampler of several entries its verifier's under $(STACK_BUDGET_MLDSA_AVX2) B and its signer's row under $(STACK_BUDGET_MLDSA_ROW_AVX2) B)$(if $(filter -DCH_SIGN_MLDSA,$(LIB_DEF)),; $(if $(filter -DCH_PIN_MLDSA,$(LIB_DEF)),the ML-DSA-87 client's last flight under $(STACK_BUDGET_HSF_MLDSA) B,the profile server's CertificateVerify under $(STACK_BUDGET_SRV_MLDSA) B) and its key file call under $(STACK_BUDGET_PEM_FILES_MLDSA) B$(if $(filter -DCH_ROLE_SERVER,$(LIB_DEF)), and the handshake frames that hold a client's ML-DSA-87 key under $(STACK_BUDGET_HANDSHAKE_MLDSA) B))"; exit $$rc
 
 # Every document must be named in the README; an orphaned doc is a doc
 # nobody finds. The second and third loops keep the invariants
@@ -11594,15 +11600,19 @@ WIDEMUL_SPECS := \
 #   TBNZ on bit 7 of cpu picks between them: 14 CBZ on the verdicts of
 #   mld_sample_ntt_cpu. So mldsa_sign_steps.c@host is 99 on arm64 and 84
 #   on x86-64, and mldsa_signer.c@host is 32 and 27.
-# The AVX-512VL four-way Keccak (docs/decisions.md 311), read by
-#   instruction under clang 23.
+# The AVX-512VL four-way Keccak and ML-KEM's noise on four states
+#   (docs/decisions.md 311 and 312), read by instruction under clang 23.
 #   keccak_avx512.c's 1 on x86-64 is the loop over its 24 rounds.
 #   keccak_avx2.c's 19 add three TESTL of cpu with 0x200, CH_CPU_AVX512:
 #   one in keccak_avx2_shake128_start, one before each permutation of the
 #   squeeze and one that picks the register wipe after the entry's body.
-#   mlkem_avx2.c's 35 and mldsa_avx2.c's 21 add the same test of cpu
+#   mlkem_avx2.c's 39 and mldsa_avx2.c's 21 add the same test of cpu
 #   before each permutation of a row, in mlk_matvec_row and in
-#   mld_sample_ntt_avx2. Each reads cpu, and none reads a secret.
+#   mld_sample_ntt_avx2. mlkem_avx2.c holds four more in mlk_noise_draw:
+#   two tests of the nonce against the first nonce and the count of
+#   streams the source holds, a test of that count for zero and a test of
+#   the nonces left against two. Each reads cpu, a nonce or a count, and
+#   none reads a secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12421,7 +12431,7 @@ BRANCH_CEILING := \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:11 x86-64/src/mldsa_vector.c:8 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:19 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:1 \
-  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:35 \
+  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:21 \
   arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \

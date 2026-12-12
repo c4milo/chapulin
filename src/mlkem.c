@@ -12,6 +12,7 @@
 
 #include "ct.h"
 #include "mlkem_neon.h"
+#include "mlkem_noise.h"
 #include "mlkem_poly.h"
 #include "mlkem_vector.h"
 #include "sha3.h"
@@ -144,27 +145,6 @@ static void mlk_frombytes(mlk_poly *p, const uint8_t in[MLK_POLY_BYTES]) {
 #endif
 }
 
-// The noise of nonce into p: SamplePolyCBD_2 of PRF(seed, nonce) (FIPS 203
-// Algorithm 8). A device object runs mlk_sample_cbd. A host object
-// squeezes the same PRF stream as mlk_sample_cbd and runs the centered
-// binomial step on lanes (mlk_vector_noise, docs/decisions.md 225). The
-// stream and the sponge hold the secret seed's output, so both are wiped.
-static void mlk_noise(mlk_poly *p, const uint8_t seed[32], uint8_t nonce) {
-#ifdef CH_CPU_RUNTIME
-    shake s;
-    uint8_t stream[MLK_CBD_BYTES];
-    shake256_init(&s);
-    shake_absorb(&s, seed, 32);
-    shake_absorb(&s, &nonce, 1);
-    shake_squeeze(&s, stream, sizeof stream);
-    mlk_vector_noise(p, stream);
-    ct_wipe(stream, sizeof stream);
-    ct_wipe(&s, sizeof s);
-#else
-    mlk_sample_cbd(p, seed, nonce);
-#endif
-}
-
 // out = a o b for the first term of an NTT-domain dot product, and out +=
 // a o b for each later one. The result keeps the Montgomery R^-1 factor
 // that basemul introduces. prod holds a product with a secret operand, so
@@ -246,7 +226,8 @@ static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], 
 #endif // CH_MLKEM_AVX2_COPY
 
 // K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE secret key dkpke (s-hat).
-// sigma and the secret vectors are wiped. mlk_matvec_row reads cpu, the session's ch_cfg.cpu.
+// sigma and the secret vectors are wiped. mlk_matvec_row and the noise source read cpu, the
+// session's ch_cfg.cpu.
 static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dkpke,
                            const uint8_t d[32]) {
     uint8_t gin[33];
@@ -254,6 +235,7 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     mlk_polyvec s;
     mlk_poly e;
     mlk_poly t;
+    mlk_noise_source noise;
     memcpy(gin, d, 32);
     gin[32] = (uint8_t)rank;
     sha3_512(gin, 33, g); // (rho, sigma) = G(d || k)
@@ -262,8 +244,9 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     // rho is public: ek carries it, and A's rejection sampling branches on
     // the bytes it expands to.
     CT_DECLASSIFY(g, 32);
+    mlk_noise_start(&noise, cpu, sigma, 2 * rank);
     for (unsigned i = 0; i < rank; i++) {
-        mlk_noise(&s.vec[i], sigma, (uint8_t)i);
+        mlk_noise_draw(&noise, &s.vec[i], (uint8_t)i);
         mlk_ntt(&s.vec[i]);
     }
     // Row i of t needs entry i of e alone, so e and t take one poly at a
@@ -272,7 +255,7 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     for (unsigned i = 0; i < rank; i++) {
         mlk_matvec_row(cpu, &t, rho, i, 0, &s, rank); // t = A o s (with R^-1)
         mlk_poly_tomont(&t);                          // undo the R^-1
-        mlk_noise(&e, sigma, (uint8_t)(rank + i));
+        mlk_noise_draw(&noise, &e, (uint8_t)(rank + i));
         mlk_ntt(&e);
         mlk_add(&t, &t, &e);
         mlk_reduce(&t);
@@ -280,6 +263,7 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
         mlk_poly_tobytes(dkpke + (size_t)384 * i, &s.vec[i]);
     }
     memcpy(ek + mlk_polyvec_bytes(rank), rho, 32);
+    mlk_noise_end(&noise);
     ct_wipe(gin, sizeof gin);
     ct_wipe(g, sizeof g);
     ct_wipe(&s, sizeof s);
@@ -288,7 +272,7 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
 
 // K-PKE.Encrypt (Algorithm 14). coins seeds the noise; m is the 32-byte message. Writes the
 // mlkem_ct_len(rank)-byte ciphertext. widemul is the answer the compression runs under
-// (widemul.h), and mlk_matvec_row reads cpu, the session's ch_cfg.cpu.
+// (widemul.h), and mlk_matvec_row and the noise source read cpu, the session's ch_cfg.cpu.
 static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                             const uint8_t *ek, const uint8_t m[32], const uint8_t coins[32]) {
     const uint8_t *rho = ek + mlk_polyvec_bytes(rank);
@@ -297,11 +281,13 @@ static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_
     mlk_poly u;
     mlk_poly v;
     mlk_poly noise;
+    mlk_noise_source source;
+    mlk_noise_start(&source, cpu, coins, 2 * rank + 1);
     // v starts as t o r (with R^-1), one term for each entry of r as it is
     // sampled, so t takes one poly at a time.
     for (unsigned i = 0; i < rank; i++) {
         mlk_frombytes(&t, ek + (size_t)384 * i);
-        mlk_noise(&r.vec[i], coins, (uint8_t)i);
+        mlk_noise_draw(&source, &r.vec[i], (uint8_t)i);
         mlk_ntt(&r.vec[i]);
         mlk_dot_term(&v, &t, &r.vec[i], i);
     }
@@ -310,13 +296,14 @@ static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_
     for (unsigned i = 0; i < rank; i++) {
         mlk_matvec_row(cpu, &u, rho, i, 1, &r, rank); // A^T o r (with R^-1)
         mlk_invntt(&u);                               // inverse NTT absorbs R^-1
-        mlk_noise(&noise, coins, (uint8_t)(rank + i));
+        mlk_noise_draw(&source, &noise, (uint8_t)(rank + i));
         mlk_add(&u, &u, &noise); // + e1
         mlk_reduce(&u);
         mlk_compress_du(widemul, ct + mlk_poly_comp_du_bytes(rank) * i, &u, rank);
     }
     mlk_invntt(&v);
-    mlk_noise(&noise, coins, (uint8_t)(2 * rank)); // e2
+    mlk_noise_draw(&source, &noise, (uint8_t)(2 * rank)); // e2
+    mlk_noise_end(&source);
     mlk_add(&v, &v, &noise);
     mlk_frommsg(&noise, m); // Decompress1(m)
     mlk_add(&v, &v, &noise);

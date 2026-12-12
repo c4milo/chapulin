@@ -25442,7 +25442,7 @@ does nothing more.
       one state in general registers.
     - **ML-KEM's noise on the multi-state Keccak.** A model of the PRF streams on four states
       gave 2 to 8% off key generation, encapsulation and decapsulation on x86-64 under clang,
-      and a loss on the N2. It waits for Camilo's ruling.
+      and a loss on the N2. It waits for Camilo's ruling. Entry 312 runs it on x86-64.
     - **One ExpandMask a round.** `mlds_response` computed y again, so a round squeezed its
       seven streams twice. Entry 313 keeps y and squeezes them once.
 
@@ -25572,6 +25572,64 @@ does nothing more.
 
     - **A bit of its own.** Camilo ruled against it. A bit for AVX-512VL alone would serve the
       Skylake and Cascade Lake servers, which cannot set `CH_CPU_AVX512`.
+
+312. **On x86-64, ML-KEM's noise streams run on the four-way Keccak, which wipes what they
+     leave.** A key generation squeezes 2k PRF streams, and an encapsulation 2k + 1, each one
+     SHAKE256 block from the secret seed and a nonce. `mlkem.c` squeezed them one state at a
+     time on `sha3.c`, because entry 107 kept the four-way Keccak to public input. Entry 309
+     gave the four-way Keccak an entry for secret input, `keccak_avx2_shake256`, and listed
+     the noise as not done. Camilo ruled on 2026-12-12 to run it there on x86-64, with entry
+     309's wipes, and to drop it if gcc measured it slower.
+
+    - **The noise source.** `mlkem.c`'s two K-PKE calls draw each noise polynomial through
+      `mlk_noise_draw`, from a source that `mlk_noise_start` starts for the seed and the count
+      of nonces, and that `mlk_noise_end` ends. `mlkem_noise.h`, which `mlkem.c` alone
+      includes, holds `mlk_noise` and `mlkem.c`'s own source. That source holds the seed alone,
+      and each draw runs `mlk_noise` on one state, as before. `mlkem_avx2.c` gives its copy a
+      source that squeezes the streams of up to four nonces in one call of
+      `keccak_avx2_shake256`, on the form the session's value picks (entry 311). A key
+      generation at rank 3 squeezes its six streams in two calls, four and two. An encapsulation
+      squeezes four and three, and a lone nonce left at the end runs `mlk_noise`.
+    - **The wipes.** The streams and the four inputs, each the seed and a nonce, are secret.
+      They lie in the source, in the frame of the K-PKE call, and `mlk_noise_end` wipes the
+      source whole with `ct_wipe`. So no frame below that call keeps an input, and the entry
+      wipes its states, the stack below its body and the vector registers (entry 309).
+    - **Timing.** The draw branches on the nonce, the count of nonces and the count of streams
+      the source holds, which are public. `make lint-wide-multiply` reads four new branches in
+      `mlk_noise_draw`, each on such a value.
+    - **arm64.** arm64 keeps the noise on one state, as the ruling says. Entry 309 measured a
+      model of the noise on the multi-state Keccak as a loss on the Neoverse N2.
+    - **The frame.** The source adds 676 bytes to the frame of each K-PKE call: four streams
+      of 136 bytes and four inputs of 33. Under gcc 15.2 for x86-64 the copy's K-PKE encrypt
+      frame grew to 4,880 bytes in an object that runs both ranks, and to 4,864 at ML-KEM-1024.
+      That is over the 4,608 of `STACK_BUDGET_KEX_HYBRID`. So the copy takes a ceiling of its
+      own, `STACK_BUDGET_KEX_HYBRID_AVX2`, 5,120 bytes, and `mlkem.c`'s frames keep 4,608.
+    - **Figures.** Run 49036364214 (entry 311) timed this entry's tree against entry 311's
+      tree in the same jobs, best of three, in µs. The EPYC 7763 has AVX2 and no AVX-512, and
+      runs under the value 0xc3f. The other two run under 0xf3f.
+
+      | CPU, compiler | keygen before, after | encaps before, after | decaps before, after |
+      |---|---|---|---|
+      | Xeon 6975P-C, gcc | 10.2, 9.5 | 10.5, 9.5 | 12.8, 11.7 |
+      | Xeon 6975P-C, clang | 9.6, 8.7 | 9.9, 8.9 | 11.6, 10.5 |
+      | EPYC 9V45, gcc | 8.6, 8.0 | 9.0, 8.1 | 11.1, 10.1 |
+      | EPYC 9V45, clang | 8.6, 7.9 | 8.7, 7.7 | 10.1, 9.1 |
+      | EPYC 7763, gcc | 15.1, 14.2 | 15.8, 14.5 | 19.0, 17.6 |
+      | EPYC 7763, clang | 14.7, 13.7 | 14.9, 13.4 | 17.0, 15.6 |
+      | EPYC 7763, OpenSSL | 35.8 | 21.6 | 33.3 |
+
+      gcc took 6 to 10% less time, and clang 7 to 11% less. Under the value 0xd3f the AVX2 form
+      took 1 to 9% less. ML-KEM-768 is now faster than OpenSSL 4.1.1 on all three CPUs, and
+      entry 311 gives OpenSSL's times on the other two.
+    - **What holds it.** `bin/mlkem_avx2_equiv_test` compares the copy's keys, ciphertexts and
+      secrets with `mlkem.c`'s under each form, so every noise polynomial is the one
+      `mlk_noise` writes. It also searches the stack below the copy's three calls for each
+      8-byte word of every noise stream and of the seed, under each form, and finds them when
+      a control copies the streams into a frame (`test/mlkem_noise_residue.h`).
+      `test/mlkem-builds.sh` requires the copy to call `keccak_avx2_shake256` and a host
+      object's `mlkem.c` for x86-64 not to. Two violations put the noise on one state or keep
+      the source unwiped (INV-17 and INV-48). `bin/residue_diff_host` marks ML-KEM's rows as
+      known residue, so it cannot catch the second.
 
 313. **ML-DSA-87's signer squeezes y once a round, and an arm64 host object runs its NTTs and
      RejBoundedPoly's entries on NEON.** Camilo ruled on 2026-12-12 that chapulin must not be

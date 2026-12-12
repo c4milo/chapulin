@@ -5,13 +5,14 @@
 // other target this file holds nothing: <stdint.h> is here so that it is a
 // translation unit still.
 //
-// The copy is mlkem.c's text but for mlk_matvec_row, which mlkem.c leaves
-// to it, and for mlkem.h's calls, which it defines below with the
-// session's value first. Its noise, its hashes and its arithmetic run the
-// code mlkem.c runs. Only the matrix moves to the four-way Keccak's
+// The copy is mlkem.c's text but for mlk_matvec_row and the noise source,
+// which mlkem.c leaves to it, and for mlkem.h's calls, which it defines
+// below with the session's value first. Its hashes and its arithmetic run
+// the code mlkem.c runs. The matrix moves to the four-way Keccak's
 // keccak_avx2_shake128_start and keccak_avx2_permute_cpu, because the
-// matrix alone comes from public input (keccak_avx2.h, docs/decisions.md
-// 311).
+// matrix comes from public input. The noise moves to keccak_avx2_shake256,
+// the one entry that takes a secret, which wipes what the secret leaves
+// (keccak_avx2.h, docs/decisions.md 312).
 #include <stdint.h>
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
@@ -26,6 +27,30 @@
 #define CH_MLKEM_AVX2_COPY
 static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
                            int transposed, const mlk_polyvec *s, unsigned rank);
+
+// The noise source of one K-PKE call on the four-way Keccak
+// (docs/decisions.md 312). stream holds the PRF streams of the nonces first
+// to first + held - 1, one SHAKE256 block each, of which SamplePolyCBD_2
+// reads the first MLK_CBD_BYTES, and input the four inputs of the last
+// refill, each the 32-byte seed and a nonce. seed is the secret seed, count
+// the nonces the call draws, 0 to count - 1, and cpu the session's
+// ch_cfg.cpu, which picks the form of the permutation. The streams and the
+// inputs are secret, so mlk_noise_end wipes the source. The source lies in
+// the frame of the K-PKE call, so no frame below it keeps an input.
+typedef struct {
+    uint8_t stream[4][SHAKE256_RATE];
+    uint8_t input[4][33];
+    const uint8_t *seed;
+    uint32_t cpu;
+    unsigned count;
+    unsigned first;
+    unsigned held;
+} mlk_noise_source;
+
+static void mlk_noise_start(mlk_noise_source *source, uint32_t cpu, const uint8_t seed[32],
+                            unsigned count);
+static void mlk_noise_draw(mlk_noise_source *source, mlk_poly *p, uint8_t nonce);
+static void mlk_noise_end(mlk_noise_source *source);
 
 #include "mlkem.c"
 
@@ -47,6 +72,64 @@ int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, 
 void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk) {
     mlk_decaps(cpu, widemul, rank, ss, ct, dk);
+}
+
+_Static_assert(MLK_CBD_BYTES <= SHAKE256_RATE, "one SHAKE256 block holds a PRF stream");
+
+static void mlk_noise_start(mlk_noise_source *source, uint32_t cpu, const uint8_t seed[32],
+                            unsigned count) {
+    source->seed = seed;
+    source->cpu = cpu;
+    source->count = count;
+    source->first = 0;
+    source->held = 0;
+}
+
+// The PRF streams of the nonces from nonce on into source->stream, up to
+// four on the four-way Keccak, where two or more of the call's nonces are
+// left. The states past the last nonce run the last nonce's stream again,
+// and nothing reads them. Where one nonce is left, the source holds no
+// stream. The nonces and the count are public.
+static void mlk_noise_refill(mlk_noise_source *source, unsigned nonce) {
+    unsigned left = source->count - nonce;
+    source->first = nonce;
+    source->held = 0;
+    if (left < 2) {
+        return;
+    }
+    unsigned streams = left < 4 ? left : 4;
+    for (unsigned k = 0; k < 4; k++) {
+        unsigned of = k < streams ? k : streams - 1;
+        memcpy(source->input[k], source->seed, 32);
+        source->input[k][32] = (uint8_t)(nonce + of);
+    }
+    uint8_t *const out[4] = {source->stream[0], source->stream[1], source->stream[2],
+                             source->stream[3]};
+    const uint8_t *const in[4] = {source->input[0], source->input[1], source->input[2],
+                                  source->input[3]};
+    keccak_avx2_shake256(out, 1, in, sizeof source->input[0], source->cpu);
+    source->held = streams;
+}
+
+// The noise of nonce into p: SamplePolyCBD_2 of the stream the source holds
+// for it, after a refill where it holds none. The one nonce a refill
+// leaves on its own runs mlk_noise on one state. A refill holds at most
+// four streams, so the index is below 4 and the mask by 3 changes no index:
+// it states the bound to clang-tidy's analyzer, which cannot follow held.
+static void mlk_noise_draw(mlk_noise_source *source, mlk_poly *p, uint8_t nonce) {
+    unsigned at = nonce;
+    if (at < source->first || at >= source->first + source->held) {
+        mlk_noise_refill(source, at);
+    }
+    if (source->held == 0) {
+        mlk_noise(p, source->seed, nonce);
+        return;
+    }
+    mlk_vector_noise(p, source->stream[(at - source->first) & 3]);
+}
+
+static void mlk_noise_end(mlk_noise_source *source) {
+    ct_wipe(source, sizeof *source);
 }
 
 // One SHAKE128 block holds 56 three-byte groups, so a stream's tenth block

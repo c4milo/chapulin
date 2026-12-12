@@ -1,0 +1,14 @@
+invariant: INV-48
+file: src/mlkem_avx2.c
+catches: test/mlkem-builds.sh
+reason: the copy's noise source draws each noise polynomial with mlk_noise
+  on one state, so a session with CH_CPU_AVX2 squeezes ML-KEM's noise on
+  sha3.c. Every ciphertext and secret is the same, so the script compiles
+  the copy for x86-64 and requires it to call keccak_avx2_shake256
+  (docs/decisions.md 312).
+
+--- old
+        mlk_noise_refill(source, at);
+--- new
+        (void)mlk_noise_refill;
+        source->held = 0;

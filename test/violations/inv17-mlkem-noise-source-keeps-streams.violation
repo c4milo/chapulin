@@ -1,0 +1,18 @@
+invariant: INV-17
+file: src/mlkem_avx2.c
+catches: test/docker-aes-runtime-qemu.sh mlkem-avx2
+reason: mlk_noise_end returns without the wipe of the noise source, so the
+  dead frame of K-PKE's key generation or encryption keeps the PRF streams
+  of the noise and the inputs, each the secret seed and a nonce. They give
+  the secret vectors and the shared secret back. Every key, ciphertext and
+  secret is right. bin/mlkem_avx2_equiv_test copies the stack below the
+  copy's three calls and searches it for each 8-byte word of the streams
+  and of the seed (test/mlkem_noise_residue.h, docs/decisions.md 312).
+  test/aes-runtime-qemu.sh builds it for x86-64 and runs it under qemu
+  with AVX2. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+    ct_wipe(source, sizeof *source);
+--- new
+    (void)source;

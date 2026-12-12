@@ -27,7 +27,9 @@
 // no wipe written in C names (docs/decisions.md 99 and 107).
 //
 // keccak_avx2_shake256 takes secret input: ML-DSA-87's signer squeezes the
-// streams of y, s1 and s2 on it, four at a time (mldsa_avx2.h). After its
+// streams of y, s1 and s2 on it, four at a time (mldsa_avx2.h), and
+// mlkem_avx2.c the PRF streams of ML-KEM's noise, up to four at a time
+// (docs/decisions.md 312). After its
 // body it wipes the four states, KECCAK_AVX2_BELOW_LEN bytes of the stack
 // below the body, and the vector registers: ymm0 to ymm15 with VZEROALL
 // after the AVX2 form, and every vector register and k1 to k7 with
@@ -35,8 +37,8 @@
 // ymm31. So no lane stays where the body put it (docs/decisions.md 309 and
 // 311). Its instructions are exclusive ORs, AND-NOTs, shifts, rotations and
 // byte shuffles by constant masks, the kinds chacha20_avx2.c runs on a key
-// under the same bit. ML-KEM's noise and its hashes, and ML-DSA-87's other
-// hashes, stay on sha3.c.
+// under the same bit. ML-KEM's hashes and ML-DSA-87's other hashes stay on
+// sha3.c.
 //
 // Every function in keccak_avx2.c that computes on vectors carries the
 // target attribute that turns AVX2 on, as chacha20_avx2.c's do, and every

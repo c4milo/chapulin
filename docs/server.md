@@ -3463,7 +3463,9 @@ the P-256 scalar in the handshake state raised that peak to 10,336
 (`docs/decisions.md` entry 63).
 Every server object packages `mlkem.c`, `mlkem_poly.c` and `sha3.c` at both
 ranks, and their frames are held to the 4,608-byte `STACK_BUDGET_KEX_HYBRID`
-(INV-19, `docs/decisions.md` entry 177). Entry 179 raised the server's
+(INV-19, `docs/decisions.md` entry 177). An x86-64 host object's copy of
+`mlkem.c`, `mlkem_avx2.c`, is held to the 5,120-byte
+`STACK_BUDGET_KEX_HYBRID_AVX2` (entry 312). Entry 179 raised the server's
 `ch_tls` by 448 bytes, to 2,440 on arm64, and the peak of `ch_srv_accept` in a
 device object from 7,856 to 8,944 bytes; colibri's `ROLE=both TRUST=webpki`
 object moved by neither.

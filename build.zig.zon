@@ -178,6 +178,7 @@
         "src/mlkem_lanes.h",
         "src/mlkem_neon.c",
         "src/mlkem_neon.h",
+        "src/mlkem_noise.h",
         "src/mlkem_poly.c",
         "src/mlkem_poly.h",
         "src/mlkem_poly_hw.c",

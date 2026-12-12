@@ -1,5 +1,5 @@
 invariant: INV-46
-file: src/mlkem.c
+file: src/mlkem_noise.h
 catches: test/mlkem-builds.sh
 reason: a host object's mlk_noise squeezes the PRF stream and then runs
   mlk_sample_cbd, which squeezes it again and writes the same noise with

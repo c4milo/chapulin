@@ -3655,7 +3655,9 @@ last `ROLE=server` stub, as the entry said it would.
   verdicts they write without it (decision 178). Its one entry on secret
   input, `keccak_avx2_shake256`, squeezes the SHAKE256 streams of y, s1
   and s2 four at a time for `mldsa_sign_steps.c` under the same bit, and
-  each stream is the one `sha3.c` squeezes. When it returns, its four
+  the PRF streams of ML-KEM's noise up to four at a time for
+  `mlkem_avx2.c` (decision 312). Each stream is the one `sha3.c`
+  squeezes. When it returns, its four
   states, `KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body, and
   ymm0 to ymm15 hold no value it computed, and after the AVX-512VL form
   every vector register and k1 to k7 hold none (decisions 309 and 311).
@@ -3668,10 +3670,13 @@ last `ROLE=server` stub, as the entry said it would.
   `mlk_sample_groups` keeps, the rejection step `mlk_sample_ntt` runs,
   and runs `mlk_sample_groups` on the groups it leaves
   (decision 225). `mlkem.c` leaves
-  `mlk_matvec_row` alone to the copy (`CH_MLKEM_AVX2_COPY`), so the
-  copy's noise, hashes and arithmetic are `mlkem.c`'s text on `sha3.c`,
-  and `mlkem.h`'s entries run the copy exactly where the value holds
-  `CH_CPU_AVX2`. The four-way Keccak keeps lanes in stack slots its
+  `mlk_matvec_row` and the noise source to the copy
+  (`CH_MLKEM_AVX2_COPY`), so the copy's hashes and arithmetic are
+  `mlkem.c`'s text on `sha3.c`, and `mlkem.h`'s entries run the copy
+  exactly where the value holds `CH_CPU_AVX2`. The copy's noise source
+  squeezes the streams of up to four nonces in one call of
+  `keccak_avx2_shake256`, keeps them and the inputs in the frame of the
+  K-PKE call, and `mlk_noise_end` wipes them there (decision 312). The four-way Keccak keeps lanes in stack slots its
   compiler picks, which no wipe written in C names, and that is why no
   secret may go to an entry but `keccak_avx2_shake256` (decision 107).
   That entry runs its body, which is never inlined, then `ct_wipe` of the
@@ -3734,7 +3739,12 @@ last `ROLE=server` stub, as the entry said it would.
   zero (`test/avx512_registers.h`). `bin/x86_kernels_test` counts the
   permutations of each form under each value, and `test/mlkem-builds.sh`
   requires `keccak_avx2.c`, `mlkem_avx2.c` and `mldsa_avx2.c` to call
-  `keccak_avx512_permute`. The nightly runs both tests under Intel SDE,
+  `keccak_avx512_permute`. `bin/mlkem_avx2_equiv_test` also searches the
+  stack below the copy's three calls for each word of every noise stream
+  and of its seed, under each form (`test/mlkem_noise_residue.h`), and
+  `test/mlkem-builds.sh` requires the copy to call `keccak_avx2_shake256`
+  and a host object's `mlkem.c` for x86-64 not to. The nightly runs both
+  tests under Intel SDE,
   and `test/avx512-run.sh` runs one on a CPU with what `CH_CPU_AVX512`
   names (`test/platforms.mk`).
 - **Violation.** A PR rotates a lane by the wrong count or shuffles the
@@ -3753,17 +3763,20 @@ last `ROLE=server` stub, as the entry said it would.
   verifier, leaves the signer's rows on `sha3.c`, or leaves the signer's
   secret streams on one state under the bit. For the AVX-512VL form, it
   drops chi's complement, rotates a lane by the wrong count, runs the
-  form without `CH_CPU_AVX512`, or runs the AVX2 form with it. The
-  thirty-five `inv48-*` violations are these. Fifteen fail
+  form without `CH_CPU_AVX512`, or runs the AVX2 form with it. For
+  ML-KEM's noise, it draws the copy's noise on one state. The thirty-six
+  `inv48-*` violations are these. Fifteen fail
   `test/docker-aes-runtime-qemu.sh mlkem-avx2`, five
   `test/docker-aes-runtime-qemu.sh mldsa-avx2`, three
   `test/docker-aes-runtime-qemu.sh mldsa-vector`, three
-  `test/docker-aes-runtime-qemu.sh x86-kernels`, seven
+  `test/docker-aes-runtime-qemu.sh x86-kernels`, eight
   `test/mlkem-builds.sh`, and two `test/avx512-run.sh`, one with each
   equivalence test. The five `inv17-keccak-avx2-*` violations drop each
   wipe of `keccak_avx2_shake256` or shorten the wipe below. Four fail the
   `mldsa-avx2` part, and the one that keeps ymm16 to ymm31 after the
   AVX-512VL form fails `test/avx512-run.sh bin/mldsa_avx2_equiv_test`.
+  `inv17-mlkem-noise-source-keeps-streams` drops the wipe of the copy's
+  noise source and fails the `mlkem-avx2` part.
 
 ### INV-50 — a host object's SHA-512 gives the portable code's digests
 
@@ -9415,7 +9428,12 @@ last `ROLE=server` stub, as the entry said it would.
   polynomials (measured worst with clang 23 on arm64: `mlk_pke_encrypt`
   at 3,664 at ML-KEM-768, 4,176 at ML-KEM-1024 and 4,192 in an object
   that runs both ranks, decisions.md 177; 3,712, 4,224 and 4,256 with
-  gcc 13.3 on x86-64). That ceiling is
+  gcc 13.3 on x86-64). `mlkem_avx2.c`, which compiles `mlkem.c`'s text
+  once more for x86-64, gets 5,120, `STACK_BUDGET_KEX_HYBRID_AVX2`: its
+  noise source holds four PRF streams and their inputs in the K-PKE
+  frames (measured with gcc 15.2: K-PKE encrypt at 4,880 in an object
+  that runs both ranks and 4,864 at ML-KEM-1024; decisions.md 312).
+  That ceiling is
   per file, so a new buffer in any other file of those objects still
   fails at its build's budget. A server's own sources keep the 2,560-byte
   device budget: the largest, `srv_send_server_hello`, holds the

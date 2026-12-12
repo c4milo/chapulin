@@ -39,6 +39,10 @@
 //     fields of an ek's t-hat in turn, with the field at q - 1, which
 //     both take, and at q, q + 1 and 4095, which both refuse.
 //
+// Under each form it also searches the stack below the copy's three calls
+// for the words of the noise streams and of their seed, which the copy's
+// noise source wipes (test/mlkem_noise_residue.h, docs/decisions.md 312).
+//
 // The row sampler reads a fourth block of an entry's stream for about one
 // entry in a hundred. The binary counts, from sha3.c's streams, the
 // entries its cases sample that need one, and fails if none did, so the
@@ -231,6 +235,7 @@ static void compare_kem(uint32_t cpu, uint8_t widemul) {
 }
 
 #include "mlkem_avx2_rejection_cases.h"
+#include "mlkem_noise_residue.h"
 
 // mlk_poly_frombytes_avx2 against mlk_poly_frombytes: random bytes, and
 // bytes of one value, each of the 256, so every field holds each value its
@@ -404,6 +409,9 @@ int main(void) {
         }
     }
     compare_session_calls();
+    for (unsigned f = 0; f < form_count; f++) {
+        failures += noise_residue_check(form_values[f], rng_bytes);
+    }
     if (fourth_block_entries == 0) {
         failures++;
         (void)fprintf(stderr, "mlkem avx2 equivalence: no case sampled an entry whose stream "

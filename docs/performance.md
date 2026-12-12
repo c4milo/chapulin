@@ -617,6 +617,10 @@ because the CPU has no VAES, keeps the times of the "before" columns. On an AMD 
 has AVX2 and no AVX-512, the times did not change. ML-DSA-87's key generation and signature stay
 slower than OpenSSL's.
 
+On x86-64 ML-KEM-768 also squeezes its noise streams on the four-way Keccak, up to four at a time
+(decision 312). That took another 6 to 11% off each operation on the Xeon 6975P-C, the EPYC 9V45
+and the EPYC 7763, under both compilers.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

@@ -85,10 +85,10 @@
 // sha512_compress_blocks.c in every host object. The
 // kernel's instructions are adds, rotates, shifts, logic and byte shuffles by constant masks,
 // so the bit states no timing for them, and it writes zero to ymm0 to ymm15 before it returns.
-// The bit also runs keccak_avx2.c's Keccak on four states at once: ML-KEM's matrix, and
+// The bit also runs keccak_avx2.c's Keccak on four states at once: ML-KEM's matrix and noise, and
 // ML-DSA-87's matrix A and its signer's streams of y, s1 and s2. Its instructions are of the
 // same kinds, and its entry for secret input wipes what it leaves (keccak_avx2.h,
-// docs/decisions.md 107, 178 and 309).
+// docs/decisions.md 107, 178, 309 and 312).
 // A session with
 // CH_CPU_VAES and CH_CPU_CONSTANT_TIME_AES runs AES-GCM's whole blocks two to a 256-bit register,
 // unless CH_CPU_AVX512 below runs the whole AEAD, and one with the AES bit alone on the 128-bit
@@ -141,7 +141,7 @@
 //   - The four-way Keccak, beside CH_CPU_AVX2: its permutation runs on keccak_avx512.c, whose
 //     exclusive ORs, rotations and chi on VPTERNLOGQ and VPROLQ need no statement, in place of
 //     keccak_avx2.c's form. It serves ML-DSA-87's matrix A and its signer's secret streams y, s1
-//     and s2, and ML-KEM's matrix (keccak_avx2.h, docs/decisions.md 311).
+//     and s2, and ML-KEM's matrix and noise (keccak_avx2.h, docs/decisions.md 311 and 312).
 // Without CH_CPU_AVX2 it picks no Keccak, and without the other two bits no AES-GCM kernel. The bit
 // stands apart from CH_CPU_AVX512_IFMA, so a caller can leave it clear and keep the IFMA kernels:
 // on an Ice Lake server the AES-GCM kernel's seal measured only level with OpenSSL's, and on a

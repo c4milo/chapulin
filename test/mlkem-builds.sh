@@ -26,7 +26,9 @@
 #     on AVX2, and not mlk_poly_frombytes, and mlk_poly_compress_10_avx2
 #     and mlk_poly_compress_4_avx2, its compressions on AVX2
 #     (docs/decisions.md 232), and
-#     keccak_avx2.c must define the three;
+#     keccak_avx2.c must define the three; it must also call
+#     keccak_avx2_shake256, so its noise runs on the four-way Keccak, and a
+#     host object's mlkem.c for x86-64 must not (docs/decisions.md 312);
 #     keccak_avx2.c, mlkem_avx2.c and mldsa_avx2.c for x86-64 must call
 #     both forms of the permutation, keccak_avx2_permute and
 #     keccak_avx512_permute, which keccak_avx512.c must define, so the
@@ -152,6 +154,12 @@ for symbol in "${keccak_avx2_entries[@]}"; do
     grep -qx "$symbol" <<< "$calls" ||
         fail "src/mlkem_avx2.c for x86-64 does not call $symbol; its rows run on the four-way Keccak"
 done
+# The copy's noise on the four-way Keccak, and mlkem.c's on one state (docs/decisions.md 312).
+grep -qx keccak_avx2_shake256 <<< "$calls" ||
+    fail "src/mlkem_avx2.c for x86-64 does not call keccak_avx2_shake256; its noise runs on the four-way Keccak"
+cross_object x86_64-unknown-linux-gnu src/mlkem.c
+undefined "$work/cross.o" | grep -qx keccak_avx2_shake256 &&
+    fail "src/mlkem.c for x86-64 calls keccak_avx2_shake256; mlkem.c's noise runs on one state"
 grep -qx mlk_sample_ntt <<< "$calls" &&
     fail "src/mlkem_avx2.c for x86-64 calls mlk_sample_ntt; its rows run on the four-way Keccak"
 cross_object x86_64-unknown-linux-gnu src/keccak_avx2.c
@@ -263,4 +271,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
