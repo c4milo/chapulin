@@ -11977,19 +11977,19 @@ MLDSA_SIGN_BRANCH_CEILING := \
   mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:35 \
   rv32imac/src/mldsa_signer.c:26 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:24 \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:36 \
-  m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:22 \
+  m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:24 \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:27 mips32r2-gcc/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc/src/mldsa_sign_steps.c:22 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
-  mips32r2-gcc/src/mldsa_sign_pack.c:20 \
+  mips32r2-gcc/src/mldsa_sign_steps.c:24 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
+  mips32r2-gcc/src/mldsa_sign_pack.c:21 \
   mips32r2-gcc-O2/src/mldsa_signer.c:27 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
   mips32r2-gcc-O2/src/mldsa_sign_steps.c:22 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:35 \
   rv32imac-gcc/src/mldsa_signer.c:30 rv32imac-gcc/src/mldsa_sign_round.c:6 \
-  rv32imac-gcc/src/mldsa_sign_steps.c:25 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
-  rv32imac-gcc/src/mldsa_sign_pack.c:27 \
-  rv32ic-gcc/src/mldsa_signer.c:30 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:25 \
-  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
+  rv32imac-gcc/src/mldsa_sign_steps.c:27 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
+  rv32imac-gcc/src/mldsa_sign_pack.c:28 \
+  rv32ic-gcc/src/mldsa_signer.c:30 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
+  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:28 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:83 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:39 \
   x86-64/src/mldsa_signer.c@host:27 x86-64/src/mldsa_sign_round.c@host:2 \

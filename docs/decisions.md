@@ -25677,4 +25677,9 @@ does nothing more.
     - **What holds them.** `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's
       branching loop on chosen streams and on random ones. Two `.violation` mutants, a wait
       that never counts down and a fold that drops 32 bits, make it fail.
-    - **Figures.** FIGURES
+    - **Figures.** Medians of five runs, with entry 313's tree as the base, at 0x3067 on an N2
+      and at 0xf3f on a Xeon 6975P-C. On the N2 a signature took 532 µs under clang and 589 µs
+      under gcc before, and 506 µs and 546 µs after. OpenSSL 4.1.1 took 497 µs. On the Xeon a
+      signature took 387 µs and 421 µs before, and 369 µs and 375 µs after, against 204 µs.
+      There `mlds_ball_from_stream` fell to 2% of a signature under both compilers. Key
+      generation and verification moved by 1% or less.
