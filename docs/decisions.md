@@ -25425,11 +25425,13 @@ does nothing more.
       each entry's streams with `sha3.c`'s SHAKE256. They read the registers back after a
       call, and search the stack below the entry and below its body
       (`test/keccak_secret_residue.h`). `bin/mldsa_runtime_test` counts the calls and streams
-      under each value. A Semgrep rule admits each body inside its entry alone. Nine
+      under each value. A Semgrep rule admits each body inside its entry alone. Ten
       violations remove a wipe, shorten a wipe below or move a choice (INV-17, INV-48 and
       INV-69). The clang of the qemu lane keeps every lane of the SHA-3 form in registers, so
-      no violation drops arm64's wipe below: `bin/keccak_neon_equiv_test` finds the 32 bytes
-      Apple clang leaves there.
+      the search finds nothing below the arm64 entry there. So both tests also require a run
+      of zero bytes below the entry at least three quarters of the wipe below long, which
+      the wipe alone writes. Under Apple clang and clang 23 the arm64 run is 1,464 bytes with
+      the wipe and 512 to 528 without it.
 
     Not done:
 

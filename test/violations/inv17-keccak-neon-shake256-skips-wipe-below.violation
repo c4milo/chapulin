@@ -1,0 +1,21 @@
+invariant: INV-17
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: keccak_neon_shake256 returns without the wipe of the stack below
+  its frame, so a compiler's spills of the last permutation's lanes stay
+  there. Every stream is right. The qemu lane's clang for arm64 Linux
+  writes no byte below the entry that depends on the secret, so the
+  search for such bytes finds nothing. bin/keccak_neon_equiv_test also
+  requires a run of zero bytes below the entry at least three quarters of
+  KECCAK_NEON_BELOW_LEN long, which the wipe alone writes: 1,464 bytes
+  with the wipe and 512 to 528 without it under Apple clang and clang 23
+  (test/keccak_secret_residue.h, docs/decisions.md 309).
+
+--- old
+    ct_wipe(&state, sizeof state);
+    wipe_frame_call();
+    zero_registers();
+--- new
+    ct_wipe(&state, sizeof state);
+    (void)wipe_frame_call;
+    zero_registers();

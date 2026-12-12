@@ -1884,6 +1884,10 @@ last `ROLE=server` stub, as the entry said it would.
   `KECCAK_NEON_BELOW_LEN` (`test/keccak_secret_residue.h`). The clang of
   the qemu lane keeps every lane of the SHA-3 form in registers, and Apple
   clang leaves 32 bytes below the entry where the wipe below is dropped.
+  So the test also requires a run of zero bytes below the entry at least
+  three quarters of `KECCAK_NEON_BELOW_LEN` long, which only the wipe
+  below writes: 1,464 bytes with it and 512 to 528 without it under Apple
+  clang and clang 23 (decision 309).
   `bin/residue_diff_host` holds a row of the entry. `test/mlkem-builds.sh`
   requires the callers to call the samplers and the entry, the samplers
   to call the Keccak, the three files to hold nothing on x86-64, and no
@@ -1903,12 +1907,11 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
   runs them under qemu, so an x86-64 runner checks them too. Two fail
   its `keccak` part, which builds `bin/mldsa_runtime_test` with clang, and
-  two fail `test/mlkem-builds.sh`. The three `inv17-keccak-neon-*`
-  violations drop the wipe of the states or of the registers, or shorten
-  the wipe below, and fail the `keccak-neon` part. A dropped wipe below
-  has no violation: the lane's clang leaves nothing there, and
-  `bin/keccak_neon_equiv_test` in `make check` on a Mac finds the 32
-  bytes Apple clang leaves.
+  two fail `test/mlkem-builds.sh`. The four `inv17-keccak-neon-*`
+  violations drop the wipe of the states, the wipe below or the wipe of
+  the registers, or shorten the wipe below, and fail the `keccak-neon`
+  part. The lane's clang leaves nothing below the entry, so the run of
+  zero bytes is what fails where the wipe below is dropped.
 - See [decisions: Engineering](decisions.md#engineering), entry 198.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit

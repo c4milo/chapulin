@@ -10,7 +10,11 @@
 //
 // The check runs three times:
 //
-//   - on the entry, which must leave no such byte;
+//   - on the entry, which must leave no such byte. Its copy must also hold a run of zero bytes
+//     at least three quarters of the wipe below long, because that wipe writes zero over
+//     KECCAK_AVX2_BELOW_LEN or KECCAK_NEON_BELOW_LEN bytes under the entry's frame. A body that
+//     writes no byte that depends on the secret, as the qemu lane's clang compiles the arm64
+//     body, gives the search nothing to find, and the run then shows that the wipe ran;
 //   - on the body alone, `*_shake256_squeeze`, which wipes nothing, on a state in its caller's
 //     frame. The state holds the last permutation, so this run must leave such bytes: that
 //     shows the check finds a residue where one exists;
@@ -85,8 +89,22 @@ static size_t secret_residue(void (*load)(int), void (*call)(void), size_t *dept
     return found;
 }
 
-// 0 where the entry leaves nothing and the body leaves residue within the wipe's length, and
-// the count of failures otherwise. what names the entry.
+// The longest run of zero bytes in a copy. After the entry, the calls that follow its wipe
+// below write over a few of the bytes it wrote, so the run holds most of the wipe's length.
+// The entry's wipe of its states gives a shorter run: 400 bytes for two states and 800 for
+// four, less than three quarters of either wipe below.
+static size_t secret_zero_run(const uint8_t *copy) {
+    size_t longest = 0;
+    size_t run = 0;
+    for (size_t i = 0; i < SECRET_RESIDUE_BYTES; i++) {
+        run = copy[i] == 0 ? run + 1 : 0;
+        longest = run > longest ? run : longest;
+    }
+    return longest;
+}
+
+// 0 where the entry leaves nothing and its wipe below ran, and the body leaves residue within
+// the wipe's length, and the count of failures otherwise. what names the entry.
 static int secret_residue_check(const char *what, void (*load)(int), void (*entry)(void),
                                 void (*body_on_frame)(void), void (*body)(void), size_t below_len) {
     const char *why = stack_residue_unsearched();
@@ -101,6 +119,14 @@ static int secret_residue_check(const char *what, void (*load)(int), void (*entr
         failed++;
         (void)fprintf(stderr, "%s: %zu bytes of the stack below it depend on the secret\n", what,
                       found);
+    }
+    size_t zeros = secret_zero_run(secret_copy[0]);
+    if (zeros < below_len / 4 * 3) {
+        failed++;
+        (void)fprintf(stderr,
+                      "%s: the longest run of zero bytes below it is %zu bytes, and its wipe "
+                      "below writes %zu\n",
+                      what, zeros, below_len);
     }
     found = secret_residue(load, body_on_frame, &depth);
     if (found == 0) {

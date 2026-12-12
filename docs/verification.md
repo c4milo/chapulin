@@ -7811,9 +7811,14 @@ products (decision 232). These hold the rest (INV-48):
   caller's frame, and requires such bytes, so the search finds what
   exists. It runs the body on a state in static storage, as the entry
   keeps its state above the wipe, and requires each byte it writes within
-  `KECCAK_AVX2_BELOW_LEN` (`test/keccak_secret_residue.h`). `bin/residue_diff_host` holds a row of
-  the entry, and `bin/mldsa_runtime_test` counts its calls and streams
-  under each `ch_cfg.cpu` value. The same binary compares
+  `KECCAK_AVX2_BELOW_LEN` (`test/keccak_secret_residue.h`). It also
+  requires a run of zero bytes below the entry at least three quarters of
+  that length long. Only the wipe below writes such a run, so the check
+  fails where the wipe is dropped, under a compiler whose body leaves no
+  byte that depends on the secret too (decision 309).
+  `bin/residue_diff_host` holds a row of the entry, and
+  `bin/mldsa_runtime_test` counts its calls and streams under each
+  `ch_cfg.cpu` value. The same binary compares
   `mld_sample_groups_avx2`, the sampler's rejection step, with
   `mld_sample_groups`, the count and the coefficients below it, for each
   of the 256 patterns of kept and dropped candidates in a step, with bit
