@@ -25363,6 +25363,87 @@ does nothing more.
     - **Leave the passes for bits 8 and 9 whole.** They wrote 1,952 positions where 768 give
       the same first 256.
 
+309. **ML-DSA-87's secret streams run on the multi-state Keccak, which wipes what they leave,
+     and an arm64 object runs the two-way Keccak on the SHA-3 instructions alone.** The signer
+     squeezed the SHAKE256 streams of y, s1 and s2 one state at a time on `sha3.c`, because
+     entries 107 and 198 kept the multi-state Keccak to public input: a compiler keeps lanes in
+     stack slots that no wipe written in C names. Each round of a signature squeezes 14 streams
+     of five blocks, and a key generation 15 streams of four. Camilo ruled on 2026-12-12 that
+     chapulin must not be slower than OpenSSL 4 on post-quantum algorithms, and chose "Yes,
+     with wipes" for these streams.
+
+    - **The entries.** `keccak_avx2_shake256` squeezes four streams and `keccak_neon_shake256`
+      two. Each runs its body, which is never inlined, and then writes zero over three
+      things in this order: its copy of the states with `ct_wipe`; `KECCAK_AVX2_BELOW_LEN`
+      (2,048) or `KECCAK_NEON_BELOW_LEN` (1,024) bytes of the stack below its frame, through
+      a volatile pointer to a function, as entry 219 does for `sha3.c`; and the vector
+      registers. On x86-64 the register wipe is VZEROALL, as entries 128 and 129 rule. On
+      arm64 it is a function that is never inlined and holds one block of assembly: 32 MOVI
+      instructions that write zero to v0 to v31, and that name all 32 registers as changed.
+      The procedure call standard then has the compiler save the lower 64 bits of v8 to v15
+      and load them back, so those halves hold the caller's values and every other bit holds
+      zero.
+    - **Where they run.** `mldsa_sign_steps.c` squeezes a group of streams in one call where
+      `mlds_wide_streams_run` holds, and a group of one on `sha3.c`, which takes less time.
+      x86-64 groups four streams under `CH_CPU_AVX2`. arm64 groups two where
+      `keccak_neon_runs_sha3` holds: the caller sets `CH_CPU_CONSTANT_TIME_SHA3` and clang
+      compiled the object. There the bit states the timing of EOR3, RAX1, XAR and BCAX, as it
+      does for `sha3_hw.c`. The calls `mlds_sample_in_ball` and `mlds_eta_from_stream` make
+      stay as they were.
+    - **Timing.** The kernels compute exclusive ORs, AND-NOTs, rotations, shifts and byte
+      shuffles by constant masks, with no branch and no index that a lane decides. On x86-64
+      `CH_CPU_AVX2` states presence alone, as for `chacha20_avx2.c`, which runs those kinds
+      of instructions on a key under the same bit. `make ct-taint` runs the signer under each
+      value Valgrind can run, the four-way kernel included.
+    - **No plain NEON for a secret, and no plain NEON for a matrix.** On an Arm Neoverse N2 one
+      permutation took 339 to 352 ns a state on plain two-way NEON and 254 to 269 ns on one
+      state in general registers (lab run 48987234699, gcc and clang). The SHA-3 form took 228
+      ns a state. So on the N2, which leaves the SHA-3 bit clear (entry 244), the secret
+      streams on plain NEON made a signature 2 to 3.6% slower, and A and ML-KEM's matrix on
+      one state made a verification 13% faster and an ML-KEM operation 3 to 4% faster.
+      `mld_wide_runs` and `mlds_wide_streams_run` now read `keccak_neon_runs_sha3`, and
+      `mlkem.c` samples a pair on the two-way Keccak only in `mlkem_hw.c`, its copy for the
+      SHA-3 bit. No bit was added. `keccak_neon_shake256` exists only where clang compiled the
+      object: gcc compiles the plain form with frames about 7 KiB deep.
+    - **Cost on the M1.** The M1 Pro has four 128-bit vector pipes, and there plain NEON took
+      139 ns a state against 246 ns on one state (entry 198). A caller there sets
+      `CH_CPU_CONSTANT_TIME_SHA3`, and then nothing slows. A session of value 0x67, which leaves
+      the bit clear, took 15% more time for a key generation, 10% more for a signature, 30%
+      more for a verification and 12 to 15% more for ML-KEM's three operations. No bit tells
+      the M1 from the N2, and a new bit waits for a ruling.
+    - **Figures.** On x86-64 under gcc, from lab run 48987234699, a signature took 563.4 µs
+      against 585.8 µs on a Xeon 6975P-C, and 612.3 µs against 711.1 µs on an EPYC 7763. A key
+      generation took 128.8 against 132.8 µs, and 152.5 against 164.2 µs. Under clang a
+      signature took 2.4% and 5% less time. Verification and ML-KEM did not change on x86-64.
+      On the M1 Pro under Apple clang, at value 0xe7 and a load average of 3 to 4, a key
+      generation took 150.7 to 151.0 µs against 153.5 to 157.0 µs with the secret streams on
+      one state, and a signature 455.0 to 457.3 µs against 459.0 to 466.6 µs. On the N2, from
+      the same lab run, a signature took 902.5 against 945.2 µs under gcc and 808.2 against
+      847.4 µs under clang, and a verification 136.9 against 157.5 µs and 128.4 against 148.1
+      µs.
+    - **What holds it.** `bin/mldsa_avx2_equiv_test` and `bin/keccak_neon_equiv_test` compare
+      each entry's streams with `sha3.c`'s SHAKE256. They read the registers back after a
+      call, and search the stack below the entry and below its body
+      (`test/keccak_secret_residue.h`). `bin/mldsa_runtime_test` counts the calls and streams
+      under each value. A Semgrep rule admits each body inside its entry alone. Nine
+      violations remove a wipe, shorten a wipe below or move a choice (INV-17, INV-48 and
+      INV-69). The clang of the qemu lane keeps every lane of the SHA-3 form in registers, so
+      no violation drops arm64's wipe below: `bin/keccak_neon_equiv_test` finds the 32 bytes
+      Apple clang leaves there.
+
+    Not done:
+
+    - **A four-way Keccak on AVX-512VL.** A lab copy with VPROLQ and VPTERNLOGQ took 54 to 67
+      ns a state on the Xeon 6975P-C, against 114 to 125 ns for AVX2. It needs a bit, and no
+      bit was added or reused without a ruling.
+    - **A two-way Keccak on SVE2.** A lab copy took 253 to 267 ns a state on the N2, the time of
+      one state in general registers.
+    - **ML-KEM's noise on the multi-state Keccak.** A model of the PRF streams on four states
+      gave 2 to 8% off key generation, encapsulation and decapsulation on x86-64 under clang,
+      and a loss on the N2. It waits for Camilo's ruling.
+    - **One ExpandMask a round.** `mlds_response` computes y again, so a round squeezes its
+      seven streams twice. A round that kept y would squeeze them once.
+
 310. **SUPERCOP times chapulin's ML-KEM-768 and ML-DSA-87 beside other implementations.**
      Camilo asked on 2026-12-12 to add chapulin to SUPERCOP as an outside check.
      `bench/primitives.sh` times chapulin beside OpenSSL with this tree's own program, clock and

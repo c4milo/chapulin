@@ -272,7 +272,11 @@ STACK_BUDGET_MLDSA_SIGN_HOST := 106496
 # 9%. An arm64 host object samples two entries at once on the two-way
 # Keccak (docs/decisions.md 198) and takes the same two ceilings:
 # challenge holds 11,728 bytes with Apple clang 21 at -O2, more than
-# STACK_BUDGET_MLDSA. Every other object keeps the ceilings above.
+# STACK_BUDGET_MLDSA. Every other object keeps the ceilings above. The
+# signer's secret streams run four at a time on x86-64 (docs/decisions.md
+# 309): mldsa_sign_steps.c's group of four streams of y holds 2,720 bytes
+# of them, in a frame of 3,112 bytes with Apple clang 21 for x86-64, inside
+# STACK_BUDGET_MLDSA_ROW_AVX2.
 STACK_BUDGET_MLDSA_AVX2 := 14848
 STACK_BUDGET_MLDSA_ROW_AVX2 := 4608
 STACK_MLDSA_AVX2 = $(and $(HOST_TARGET),$(filter -DCH_CPU_RUNTIME,$(LIB_DEF)))
@@ -4780,7 +4784,7 @@ bin/mldsa_runtime_test: test/mldsa_runtime_test.c $(MLDSA_RUNTIME_TEST_SRCS) $(H
 # value (docs/decisions.md 178). It has a body on x86-64 alone; on another
 # target the binary says so and passes.
 MLDSA_AVX2_EQUIV_TEST_SRCS := $(call host_srcs,$(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c src/sha3.c) \
-                              src/ct.c src/ct_wipe.c
+                              src/ct.c src/ct_wipe.c test/stack_residue.c
 bin/mldsa_avx2_equiv_test: test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
@@ -4790,7 +4794,7 @@ bin/mldsa_avx2_equiv_test: test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_
 # (docs/decisions.md 198). It has a body on arm64 alone; on another target
 # the binary says so and passes.
 KECCAK_NEON_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem_poly.c) src/mldsa_poly.c src/keccak_neon.c \
-                               src/mlkem_neon.c src/mldsa_neon.c src/ct.c src/ct_wipe.c
+                               src/mlkem_neon.c src/mldsa_neon.c src/ct.c src/ct_wipe.c test/stack_residue.c
 bin/keccak_neon_equiv_test: test/keccak_neon_equiv_test.c $(KECCAK_NEON_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/keccak_neon_equiv_test.c \
@@ -9636,8 +9640,14 @@ endif
 	# The two-way Keccak and its two samplers (docs/decisions.md 198),
 	# which have a body on arm64 alone, read for an arm64 target whatever
 	# the host, with mlkem.c and mlkem_hw.c, whose arm64 host arms call the
-	# ML-KEM sampler.
-	@$(call TIDY_EACH,src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c src/mlkem.c src/mlkem_hw.c, \
+	# ML-KEM sampler. keccak_neon.c takes a pass of its own with
+	# portability-no-assembler off for that file alone: its secret entry
+	# writes zero to v0 to v31 with a block of assembly, because C names no
+	# register (docs/decisions.md 309). Every other check reads it.
+	@$(call TIDY_EACH,src/mlkem_neon.c src/mldsa_neon.c src/mlkem.c src/mlkem_hw.c, \
+	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
+	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler src/keccak_neon.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The four-way Keccak and ML-KEM's copy over it (docs/decisions.md
@@ -9732,7 +9742,14 @@ endif
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(SHA2_EQUIV_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,test/sha3_hw_equiv_test.c test/mlkem_hw_equiv_test.c test/mlkem_vector_equiv_test.c \
-	    test/mlkem_avx2_equiv_test.c test/keccak_neon_equiv_test.c, \
+	    test/mlkem_avx2_equiv_test.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	# The two-way Keccak's equivalence test, with portability-no-assembler
+	# off for that file alone: on arm64 it reads v0 to v31 back after the
+	# secret entry through test/neon_registers.h's block of assembly
+	# (docs/decisions.md 309). Every other check reads it.
+	@set -e; [ -z "$(HOST_BINS)" ] || \
+	  $(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler test/keccak_neon_equiv_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# The SHA-3 test as bin/sha3_equiv_test_host builds it, with its search
 	# of the stack (docs/decisions.md 218 and 219). portability-no-assembler
@@ -9752,8 +9769,14 @@ endif
 	  test/mldsa_vector_equiv_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	@set -e; [ -z "$(HOST_BINS)" ] || \
-	  $(call TIDY_EACH,test/mldsa_runtime_test.c test/mldsa_vector_count.c test/mldsa_avx2_count.c \
-	  test/mldsa_avx2_equiv_test.c, \
+	  $(call TIDY_EACH,test/mldsa_runtime_test.c test/mldsa_vector_count.c test/mldsa_avx2_count.c, \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	# The four-way sampler's equivalence test, with portability-no-assembler
+	# off for that file alone: on x86-64 it reads ymm0 to ymm15 back after
+	# the secret entry through test/avx2_registers.h's block of assembly
+	# (docs/decisions.md 309). Every other check reads it.
+	@set -e; [ -z "$(HOST_BINS)" ] || \
+	  $(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler test/mldsa_avx2_equiv_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,test/hash_runtime_test.c src/record.c src/quic_keys.c src/webpki_ticket.c, \
@@ -11540,6 +11563,24 @@ WIDEMUL_SPECS := \
 #   the sampler's tests of each entry's verdict, which mlds_expand
 #   unrolled, are now in mldsa_neon.c. Each reads the rank, a count or a
 #   coefficient of the public matrix, and none reads a secret.
+# ML-DSA-87's secret streams on the multi-state Keccak (docs/decisions.md
+#   309), each count read by its instruction under clang 23. Every new
+#   branch tests a public value: a length, a loop index, a group's count,
+#   a bit of cpu or the verdict of a sampler of the public A. Under
+#   make ct-taint the secrets decide none. keccak_avx2.c's 16 on x86-64
+#   and keccak_neon.c's 7 on arm64 add the secret entry's loops over its
+#   blocks, the 66 input bytes and the four or two states.
+#   mldsa_signer.c and mldsa_sign_steps.c hold one more on each 32-bit
+#   device spec: the sample of s1 and the NTT of s1 run in two loops, and
+#   so do ExpandMask and the NTT of y in mlds_commit. On the hosts,
+#   expand_mask_group and mlds_sample_eta_group hold 4 each: the test of a
+#   count above one, the bit of cpu that picks the kernel, and the loop
+#   over a group's count. keygen in mldsa_signer.c@host and mlds_response
+#   hold the same tests, inlined. On arm64 mlds_matrix_row and mlds_expand
+#   now hold the one-state sampler beside the two-way one, because the
+#   TBNZ on bit 7 of cpu picks between them: 14 CBZ on the verdicts of
+#   mld_sample_ntt_cpu. So mldsa_sign_steps.c@host is 99 on arm64 and 84
+#   on x86-64, and mldsa_signer.c@host is 32 and 27.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -11925,11 +11966,11 @@ P256_SCALAR_BRANCH_CEILING := \
   m3/src/p256_scalar.c:15 mips32r2/src/p256_scalar.c:14 rv32imac/src/p256_scalar.c:14 m3-gcc/src/p256_scalar.c:12 \
   mips32r2-gcc/src/p256_scalar.c:12 mips32r2-gcc-O2/src/p256_scalar.c:14 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
 MLDSA_SIGN_BRANCH_CEILING := \
-  m3/src/mldsa_signer.c:26 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:29 m3/src/mldsa_sign_poly.c:16 \
+  m3/src/mldsa_signer.c:27 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:30 m3/src/mldsa_sign_poly.c:16 \
   m3/src/mldsa_sign_pack.c:38 \
-  mips32r2/src/mldsa_signer.c:25 mips32r2/src/mldsa_sign_round.c:5 mips32r2/src/mldsa_sign_steps.c:21 \
+  mips32r2/src/mldsa_signer.c:26 mips32r2/src/mldsa_sign_round.c:5 mips32r2/src/mldsa_sign_steps.c:22 \
   mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:34 \
-  rv32imac/src/mldsa_signer.c:25 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:21 \
+  rv32imac/src/mldsa_signer.c:26 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:22 \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:35 \
   m3-gcc/src/mldsa_signer.c:27 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:21 \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
@@ -11944,10 +11985,10 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:29 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:24 \
   rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
-  arm64/src/mldsa_signer.c@host:27 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:62 \
+  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:99 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:38 \
-  x86-64/src/mldsa_signer.c@host:22 x86-64/src/mldsa_sign_round.c@host:2 \
-  x86-64/src/mldsa_sign_steps.c@host:70 x86-64/src/mldsa_sign_poly.c@host:26 \
+  x86-64/src/mldsa_signer.c@host:27 x86-64/src/mldsa_sign_round.c@host:2 \
+  x86-64/src/mldsa_sign_steps.c@host:84 x86-64/src/mldsa_sign_poly.c@host:26 \
   x86-64/src/mldsa_sign_pack.c@host:36
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
@@ -12357,9 +12398,9 @@ BRANCH_CEILING := \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:13 x86-64/src/mldsa_vector.c:13 \
-  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:1 arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:34 \
+  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:16 arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:34 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:8 \
-  arm64/src/keccak_neon.c:2 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
+  arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \

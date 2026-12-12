@@ -13,10 +13,111 @@
 #include "mldsa_sign_steps.h"
 
 #include "ct.h"
-#include "mldsa_avx2.h"
-#include "mldsa_neon.h"
 #include "mldsa_sign_poly.h"
 #include "sha3.h"
+
+#ifdef MLDS_WIDE_STREAMS
+// The bytes each secret stream absorbs: a 64-byte seed, then the nonce, its low byte first (FIPS
+// 204 Algorithms 33 and 34).
+#define MLDS_STREAM_INPUT 66
+// The SHAKE256 blocks that hold ExpandMask's MLDS_MASK_BYTES and RejBoundedPoly's
+// MLDS_ETA_STREAM_BYTES.
+#define MLDS_MASK_BLOCKS ((MLDS_MASK_BYTES + SHAKE256_RATE - 1) / SHAKE256_RATE)
+#define MLDS_ETA_BLOCKS ((MLDS_ETA_STREAM_BYTES + SHAKE256_RATE - 1) / SHAKE256_RATE)
+
+// The SHAKE256 streams of seed with the nonces nonce to nonce + count - 1, blocks blocks each,
+// into out[0] to out[count - 1], on the multi-state Keccak. A stream past count takes the last
+// nonce again, and nothing reads it. The call wipes the states, the stack below it and the
+// vector registers (mldsa_avx2.h, mldsa_neon.h), and this function wipes its copies of the seed.
+static void wide_streams(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS], size_t blocks,
+                         const uint8_t seed[64], uint16_t nonce, unsigned count) {
+    uint8_t input[MLDS_WIDE_STREAMS][MLDS_STREAM_INPUT];
+    const uint8_t *in[MLDS_WIDE_STREAMS];
+    for (unsigned k = 0; k < MLDS_WIDE_STREAMS; k++) {
+        uint16_t n = (uint16_t)(nonce + (k < count ? k : count - 1));
+        for (unsigned b = 0; b < 64; b++) {
+            input[k][b] = seed[b];
+        }
+        input[k][64] = (uint8_t)n;
+        input[k][65] = (uint8_t)(n >> 8);
+        in[k] = input[k];
+    }
+    mlds_shake256_wide(cpu, out, blocks, in, MLDS_STREAM_INPUT);
+    ct_wipe(input, sizeof input);
+}
+
+// mlds_expand_mask for nonce to nonce + count - 1 into p[0] to p[count - 1], from streams
+// squeezed several at a time.
+static void expand_mask_wide(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_t nonce,
+                             unsigned count) {
+    uint8_t stream[MLDS_WIDE_STREAMS][MLDS_MASK_BLOCKS * SHAKE256_RATE];
+    uint8_t *out[MLDS_WIDE_STREAMS];
+    for (unsigned k = 0; k < MLDS_WIDE_STREAMS; k++) {
+        out[k] = stream[k];
+    }
+    wide_streams(cpu, out, MLDS_MASK_BLOCKS, rho2, nonce, count);
+    for (unsigned k = 0; k < count; k++) {
+        mlds_unpack(&p[k], stream[k], 20, MLD_GAMMA1);
+    }
+    ct_wipe(stream, sizeof stream);
+}
+
+// mlds_sample_eta for nonce to nonce + count - 1 into p[0] to p[count - 1], from streams
+// squeezed several at a time.
+static uint32_t sample_eta_wide(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
+                                uint16_t nonce, unsigned count) {
+    uint8_t stream[MLDS_WIDE_STREAMS][MLDS_ETA_BLOCKS * SHAKE256_RATE];
+    uint8_t *out[MLDS_WIDE_STREAMS];
+    for (unsigned k = 0; k < MLDS_WIDE_STREAMS; k++) {
+        out[k] = stream[k];
+    }
+    wide_streams(cpu, out, MLDS_ETA_BLOCKS, rho_prime, nonce, count);
+    uint32_t ok = 1;
+    for (unsigned k = 0; k < count; k++) {
+        ok &= mlds_eta_from_stream(&p[k], stream[k]);
+    }
+    ct_wipe(stream, sizeof stream);
+    return ok;
+}
+#endif // MLDS_WIDE_STREAMS
+
+// ExpandMask's polynomials nonce to nonce + count - 1 of rho2 into p[0] to p[count - 1], each
+// the polynomial mlds_expand_mask writes, for count from 1 to MLDS_STREAM_GROUP. A count of one
+// runs mlds_expand_mask, which takes less time than several states with one read.
+static void expand_mask_group(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_t nonce,
+                              unsigned count) {
+#ifdef MLDS_WIDE_STREAMS
+    if (count > 1 && mlds_wide_streams_run(cpu)) {
+        expand_mask_wide(cpu, p, rho2, nonce, count);
+        return;
+    }
+    for (unsigned k = 0; k < count; k++) {
+        mlds_expand_mask(cpu, &p[k], rho2, (uint16_t)(nonce + k));
+    }
+#else
+    // A group holds one polynomial in this object (MLDS_STREAM_GROUP).
+    (void)count;
+    mlds_expand_mask(cpu, p, rho2, nonce);
+#endif
+}
+
+uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
+                               uint16_t nonce, unsigned count) {
+#ifdef MLDS_WIDE_STREAMS
+    if (count > 1 && mlds_wide_streams_run(cpu)) {
+        return sample_eta_wide(cpu, p, rho_prime, nonce, count);
+    }
+    uint32_t ok = 1;
+    for (unsigned k = 0; k < count; k++) {
+        ok &= mlds_sample_eta(cpu, &p[k], rho_prime, (uint16_t)(nonce + k));
+    }
+#else
+    // A group holds one polynomial in this object (MLDS_STREAM_GROUP).
+    (void)count;
+    uint32_t ok = mlds_sample_eta(cpu, p, rho_prime, nonce);
+#endif
+    return ok;
+}
 
 #ifdef MLD_WIDE_ENTRIES
 // The sum mlds_matrix_row computes before its inverse NTT, with the
@@ -210,8 +311,11 @@ uint32_t mlds_key_in_range(mlds_round *st, const uint8_t sk[MLDSA87_SK_LEN]) {
 
 int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN],
                 const uint8_t rho2[64], unsigned kappa) {
+    for (unsigned j = 0; j < MLD_L; j += MLDS_STREAM_GROUP) {
+        expand_mask_group(st->cpu, &st->yz[j], rho2, (uint16_t)(kappa + j),
+                          mlds_group_count(j, MLD_L));
+    }
     for (unsigned j = 0; j < MLD_L; j++) {
-        mlds_expand_mask(st->cpu, &st->yz[j], rho2, (uint16_t)(kappa + j));
         mlds_ntt(st->cpu, &st->yz[j]);
     }
     shake h;
@@ -241,13 +345,16 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
 
 uint32_t mlds_response(mlds_round *st, const uint8_t *sk, const uint8_t rho2[64], unsigned kappa) {
     uint32_t reject = 0;
-    for (unsigned j = 0; j < MLD_L; j++) {
-        mlds_product(st->cpu, &st->product, &st->c_hat, s1_hat(st, sk, j));
-        mlds_expand_mask(st->cpu, &st->yz[j], rho2, (uint16_t)(kappa + j));
-        for (unsigned n = 0; n < MLD_N; n++) {
-            int32_t z = st->yz[j].coeffs[n] + st->product.coeffs[n];
-            st->yz[j].coeffs[n] = z;
-            reject |= mlds_at_least(z, MLD_GAMMA1 - MLD_BETA);
+    for (unsigned first = 0; first < MLD_L; first += MLDS_STREAM_GROUP) {
+        unsigned count = mlds_group_count(first, MLD_L);
+        expand_mask_group(st->cpu, &st->yz[first], rho2, (uint16_t)(kappa + first), count);
+        for (unsigned j = first; j < first + count; j++) {
+            mlds_product(st->cpu, &st->product, &st->c_hat, s1_hat(st, sk, j));
+            for (unsigned n = 0; n < MLD_N; n++) {
+                int32_t z = st->yz[j].coeffs[n] + st->product.coeffs[n];
+                st->yz[j].coeffs[n] = z;
+                reject |= mlds_at_least(z, MLD_GAMMA1 - MLD_BETA);
+            }
         }
     }
     return reject;
@@ -310,17 +417,32 @@ void mlds_encode(uint8_t sig[MLDSA87_SIG_LEN], const mlds_round *st) {
     }
 }
 
+// Samples the group of s2 that row i starts, when row i starts one, into st->s2. A group of one
+// starts at every row. Returns 1 when row i starts no group, and mlds_sample_eta_group's verdict
+// when it starts one.
+static uint32_t keygen_sample_s2(mlds_keygen_state *st, unsigned i) {
+#if MLDS_STREAM_GROUP > 1
+    if (i % MLDS_STREAM_GROUP != 0) {
+        return 1;
+    }
+#endif
+    return mlds_sample_eta_group(st->cpu, st->s2, st->seeds + 32, (uint16_t)(MLD_L + i),
+                                 mlds_group_count(i, MLD_K));
+}
+
 uint32_t mlds_keygen_row(mlds_keygen_state *st, uint8_t *sk, uint8_t *pk, unsigned i) {
     uint32_t ok =
         (uint32_t)mlds_matrix_row(st->cpu, &st->row, &st->entry, st->seeds, i, st->s1_hat);
-    ok &= mlds_sample_eta(st->cpu, &st->s2, st->seeds + 32, (uint16_t)(MLD_L + i));
-    mlds_pack(sk + MLDS_SK_S2_AT + (size_t)i * MLDS_ETA_BYTES, &st->s2, 3, MLDS_ETA);
+    // Row i reads s2[i] from the group of s2 that the first row of the group sampled.
+    ok &= keygen_sample_s2(st, i);
+    mld_poly *s2 = &st->s2[mlds_group_at(i)];
+    mlds_pack(sk + MLDS_SK_S2_AT + (size_t)i * MLDS_ETA_BYTES, s2, 3, MLDS_ETA);
     // t1 takes row's place and t0 takes s2's, each coefficient once read.
     for (unsigned n = 0; n < MLD_N; n++) {
-        int32_t t = mlds_freeze(st->row.coeffs[n] + st->s2.coeffs[n]);
-        st->row.coeffs[n] = mlds_power2round(t, &st->s2.coeffs[n]);
+        int32_t t = mlds_freeze(st->row.coeffs[n] + s2->coeffs[n]);
+        st->row.coeffs[n] = mlds_power2round(t, &s2->coeffs[n]);
     }
     mlds_pack(pk + MLD_RHO_BYTES + (size_t)i * MLD_T1_BYTES, &st->row, 10, 0);
-    mlds_pack(sk + MLDS_SK_T0_AT + (size_t)i * MLDS_T0_BYTES, &st->s2, 13, 1 << (MLD_D - 1));
+    mlds_pack(sk + MLDS_SK_T0_AT + (size_t)i * MLDS_T0_BYTES, s2, 13, 1 << (MLD_D - 1));
     return ok;
 }

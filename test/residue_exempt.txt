@@ -21,6 +21,15 @@ sha512_init public it writes the initial hash value of FIPS 180-4 and reads no i
 shake128_init public it clears a state and reads no input
 shake256_init public it clears a state and reads no input
 shake128_init_public public ML-KEM's and ML-DSA-87's samplers absorb the public seed rho with it (INV-71)
+keccak_avx2_shake128_start public the matrix samplers start the streams of the public seed rho with it (INV-48)
+keccak_avx2_permute public the matrix samplers run it on the streams of rho (INV-48); keccak_avx2_shake256's row runs it on a secret
+keccak_avx2_block public the matrix samplers read the blocks of rho's streams with it (INV-48)
+keccak_avx2_shake256_squeeze inside the body of keccak_avx2_shake256, whose row runs it with the secret and whose wipes follow it
+keccak_neon_shake128_absorb public the matrix samplers start the streams of the public seed rho with it (INV-69)
+keccak_neon_permute public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
+keccak_neon_permute_sha3 public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
+keccak_neon_block public the matrix samplers read the blocks of rho's streams with it (INV-69)
+keccak_neon_shake256_squeeze inside the body of keccak_neon_shake256, whose row runs it with the secret and whose wipes follow it
 hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it
 
 # Poly1305 and the AEAD: the poly1305_update and aead rows run each with the key.

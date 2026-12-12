@@ -1,0 +1,16 @@
+invariant: INV-48
+file: src/mldsa_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: no x86-64 session squeezes the signer's secret streams on the
+  four-way Keccak, so y, s1 and s2 run one state at a time under
+  CH_CPU_AVX2 too. Every key and signature stays the same, so
+  bin/mldsa_runtime_test counts the calls of the four-way kernel and the
+  streams they squeeze for each row (docs/decisions.md 309). The script
+  builds the binary for x86-64 and runs it under qemu.
+
+--- old
+static inline int mlds_wide_streams_run(uint32_t cpu) {
+    return (cpu & CH_CPU_AVX2) != 0;
+--- new
+static inline int mlds_wide_streams_run(uint32_t cpu) {
+    return (cpu & CH_CPU_AVX2) != 0 && cpu == 0;

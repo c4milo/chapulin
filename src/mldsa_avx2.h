@@ -13,6 +13,7 @@
 #ifndef CH_MLDSA_AVX2_H
 #define CH_MLDSA_AVX2_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "mldsa_poly.h"
@@ -48,6 +49,33 @@ static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES]
                                       unsigned count) {
     (void)cpu;
     return mld_sample_ntt_avx2(e, rho, i, first, count);
+}
+
+// The SHAKE256 streams of ML-DSA-87's signer that one call squeezes at most: one to a Keccak
+// state. They are ExpandMask's streams of y and ExpandS's of s1 and s2, whose inputs are secret
+// (docs/decisions.md 309).
+#define MLDS_AVX2_STREAMS 4
+
+// keccak_avx2_shake256, which wipes the states, the stack below it and the vector registers
+// before it returns, for mldsa_sign_steps.c: this file and mlkem_avx2.c alone call the four-way
+// Keccak. Its contract is keccak_avx2.h's, with n the bytes of each input.
+void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n);
+
+// The names the signer reads for its secret streams, which mldsa_neon.h gives for arm64: the
+// streams one call squeezes at most, whether a session squeezes them several at a time, and the
+// call. Here a session whose cpu holds CH_CPU_AVX2 does.
+#define MLDS_WIDE_STREAMS MLDS_AVX2_STREAMS
+
+static inline int mlds_wide_streams_run(uint32_t cpu) {
+    return (cpu & CH_CPU_AVX2) != 0;
+}
+
+static inline void mlds_shake256_wide(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS],
+                                      size_t blocks, const uint8_t *const in[MLDS_WIDE_STREAMS],
+                                      size_t n) {
+    (void)cpu;
+    mlds_shake256_avx2(out, blocks, in, n);
 }
 
 #endif // CH_CPU_RUNTIME && __x86_64__

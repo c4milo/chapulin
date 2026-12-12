@@ -35,8 +35,11 @@ static int keygen(uint32_t cpu, uint8_t sk[MLDSA87_SK_LEN], uint8_t pk[MLDSA87_P
         sk[MLDS_SK_KEY_AT + b] = st.seeds[96 + b];
     }
     uint32_t ok = 1;
+    for (unsigned r = 0; r < MLD_L; r += MLDS_STREAM_GROUP) {
+        ok &= mlds_sample_eta_group(cpu, &st.s1_hat[r], st.seeds + 32, (uint16_t)r,
+                                    mlds_group_count(r, MLD_L));
+    }
     for (unsigned r = 0; r < MLD_L; r++) {
-        ok &= mlds_sample_eta(cpu, &st.s1_hat[r], st.seeds + 32, (uint16_t)r);
         mlds_pack(sk + MLDS_SK_S1_AT + (size_t)r * MLDS_ETA_BYTES, &st.s1_hat[r], 3, MLDS_ETA);
         mlds_ntt(st.cpu, &st.s1_hat[r]);
     }

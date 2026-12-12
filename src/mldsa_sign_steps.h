@@ -10,9 +10,43 @@
 #include <stdint.h>
 
 #include "mldsa.h"
+#include "mldsa_avx2.h"
+#include "mldsa_neon.h"
 #include "mldsa_poly.h"
 #include "mldsa_sign_pack.h"
 #include "mldsa_signer.h"
+
+// The polynomials of y, s1 or s2 that one call of the samplers below writes at most. A host
+// object squeezes their SHAKE256 streams several at a time, MLDS_WIDE_STREAMS (mldsa_avx2.h,
+// mldsa_neon.h, docs/decisions.md 309), and every other object one at a time.
+#ifdef MLDS_WIDE_STREAMS
+#define MLDS_STREAM_GROUP MLDS_WIDE_STREAMS
+#else
+#define MLDS_STREAM_GROUP 1
+#endif
+
+// The polynomials of a group that starts at first, of total: MLDS_STREAM_GROUP, or fewer in the
+// last group. A group of one takes no comparison, so a device object's loops keep their count of
+// branches (lint-wide-multiply).
+static inline unsigned mlds_group_count(unsigned first, unsigned total) {
+#if MLDS_STREAM_GROUP > 1
+    return total - first < MLDS_STREAM_GROUP ? total - first : MLDS_STREAM_GROUP;
+#else
+    (void)first;
+    (void)total;
+    return 1;
+#endif
+}
+
+// The place of polynomial i in its group. A group of one takes no division.
+static inline unsigned mlds_group_at(unsigned i) {
+#if MLDS_STREAM_GROUP > 1
+    return i % MLDS_STREAM_GROUP;
+#else
+    (void)i;
+    return 0;
+#endif
+}
 
 // Where the parts of sk start (FIPS 204 Algorithm 24, skEncode).
 #define MLDS_SK_KEY_AT MLD_RHO_BYTES
@@ -64,15 +98,23 @@ typedef struct {
 } mlds_round;
 
 // The working state of key generation: NTT(s1), one row of t, one entry
-// of A and one polynomial of s2, and the three seeds.
+// of A and one group of polynomials of s2, and the three seeds.
 typedef struct {
     mld_poly s1_hat[MLD_L];
     mld_poly row;
     mld_poly entry;
-    mld_poly s2;
+    mld_poly s2[MLDS_STREAM_GROUP];
     uint8_t seeds[128]; // rho, rho' and K (FIPS 204 Algorithm 6, step 1)
     uint32_t cpu;       // the session's ch_cfg.cpu, as in mlds_round
 } mlds_keygen_state;
+
+// ExpandS's polynomials nonce to nonce + count - 1 of rho' into p[0] to p[count - 1] (FIPS 204
+// Algorithm 33), each the polynomial mlds_sample_eta writes, for count from 1 to
+// MLDS_STREAM_GROUP. Returns 1 when each holds 256 coefficients, and 0 otherwise. For a count
+// of 2 or more and a cpu that mlds_wide_streams_run admits, the streams run several at a time on
+// the multi-state Keccak, whose call wipes what it leaves (docs/decisions.md 309).
+uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
+                               uint16_t nonce, unsigned count);
 
 // row = NTT^-1(sum over j of A[i][j] o v_hat[j]), each coefficient in
 // [0, q), with entry as the room for one entry of A. A is public and v_hat

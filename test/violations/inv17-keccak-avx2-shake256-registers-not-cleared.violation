@@ -1,0 +1,17 @@
+invariant: INV-17
+file: src/keccak_avx2.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-avx2
+reason: keccak_avx2_shake256 ends with VZEROUPPER where it had VZEROALL.
+  VZEROUPPER clears bits 128 to 255 alone, so the low halves of the vector
+  registers still hold the four secret states of the last permutation when
+  the call returns. Every stream is right. bin/mldsa_avx2_equiv_test sets
+  every bit of ymm0 to ymm15, calls the entry and stores the sixteen
+  registers in one block of assembly, and requires every stored word zero
+  (docs/decisions.md 309).
+
+--- old
+static void zero_registers(void) {
+    _mm256_zeroall();
+--- new
+static void zero_registers(void) {
+    _mm256_zeroupper();

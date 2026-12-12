@@ -6,6 +6,7 @@
 
 #include <arm_neon.h>
 
+#include "ct.h"
 #include "keccak_round_constants.h"
 
 // The plain NEON form. Each operation is one to three instructions that every arm64 CPU has: a
@@ -87,10 +88,10 @@ void keccak_neon_shake128_absorb(keccak_x2 *s, const uint8_t seed[32], const uin
     }
 }
 
-// Lane i of state k as its eight bytes, named one by one so that a compiler writes them with
-// one store (docs/performance.md).
-void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned k) {
-    for (size_t i = 0; i < 21; i++) {
+// Lanes 0 to count - 1 of state k as their eight bytes each, named one by one so that a compiler
+// writes them with one store (docs/performance.md).
+static void lanes_to_bytes(uint8_t *out, const keccak_x2 *s, unsigned k, size_t count) {
+    for (size_t i = 0; i < count; i++) {
         uint64_t lane = s->lane[i][k];
         uint8_t *b = out + 8 * i;
         b[0] = (uint8_t)lane;
@@ -103,5 +104,93 @@ void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned 
         b[7] = (uint8_t)(lane >> 56);
     }
 }
+
+void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned k) {
+    lanes_to_bytes(out, s, k, SHAKE128_RATE / 8);
+}
+
+#ifdef CH_KECCAK_INSTRUCTIONS
+
+// Each state's one block, as sha3.c's absorb and pad_finish leave a SHAKE256 context that
+// absorbed the n bytes in[k]: byte b of the input in byte b % 8 of lane b / 8, SHAKE's domain
+// bits with the first pad bit, 0x1f, in byte n, and the last pad bit, 0x80, in byte
+// SHAKE256_RATE - 1, the top byte of lane 16 (FIPS 202 §B.2). Then each permutation gives the
+// next block of each stream. keccak_avx2.c writes the same blocks. Each index is a byte count,
+// which is public.
+__attribute__((noinline)) void keccak_neon_shake256_squeeze(keccak_x2 *s, uint8_t *const out[2],
+                                                            size_t blocks,
+                                                            const uint8_t *const in[2], size_t n) {
+    for (size_t i = 0; i < 25; i++) {
+        s->lane[i][0] = 0;
+        s->lane[i][1] = 0;
+    }
+    for (size_t k = 0; k < 2; k++) {
+        for (size_t b = 0; b < n; b++) {
+            s->lane[b / 8][k] ^= (uint64_t)in[k][b] << (8 * (b % 8));
+        }
+        s->lane[n / 8][k] ^= (uint64_t)0x1f << (8 * (n % 8));
+        s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
+    }
+    for (size_t block = 0; block < blocks; block++) {
+        keccak_neon_permute_sha3(s);
+        for (unsigned k = 0; k < 2; k++) {
+            lanes_to_bytes(out[k] + block * SHAKE256_RATE, s, k, SHAKE256_RATE / 8);
+        }
+    }
+}
+
+// The frame of this function is the array. ct_wipe is compiled apart from it and takes the
+// array's address, so the compiler keeps the array in memory and cannot delete the call, as in
+// sha3.c.
+static void wipe_frame(void) {
+    uint8_t below[KECCAK_NEON_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+// The entry calls wipe_frame through this pointer, which is a volatile object
+// (docs/decisions.md 91). So the compiler cannot compile the call into the entry, where the
+// array would join the entry's frame and lie above the frames it is there to wipe.
+static void (*const volatile wipe_frame_call)(void) = wipe_frame;
+
+// Zero in every bit of v0 to v31. The statement names all 32 registers as written, so the
+// compiler stores the lower 64 bits of v8 to v15 at the start of the function and loads them
+// back at its end, as the procedure call standard has a function do with the registers it
+// writes. A load of a 64-bit register writes zero to the upper 64 bits of its vector register.
+// So the function returns with zero in v0 to v7, in v16 to v31 and in the upper half of v8 to
+// v15, and with the caller's values in the lower half of v8 to v15, which the permutation also
+// restored before it returned. The function is never inlined, so no caller keeps a value in a
+// vector register across the statement.
+static __attribute__((noinline)) void zero_registers(void) {
+    __asm__ volatile(
+        "movi v0.16b, #0x0\n\tmovi v1.16b, #0x0\n\tmovi v2.16b, #0x0\n\tmovi v3.16b, #0x0\n\t"
+        "movi v4.16b, #0x0\n\tmovi v5.16b, #0x0\n\tmovi v6.16b, #0x0\n\tmovi v7.16b, #0x0\n\t"
+        "movi v8.16b, #0x0\n\tmovi v9.16b, #0x0\n\tmovi v10.16b, #0x0\n\tmovi v11.16b, #0x0\n\t"
+        "movi v12.16b, #0x0\n\tmovi v13.16b, #0x0\n\tmovi v14.16b, #0x0\n\tmovi v15.16b, #0x0\n\t"
+        "movi v16.16b, #0x0\n\tmovi v17.16b, #0x0\n\tmovi v18.16b, #0x0\n\tmovi v19.16b, #0x0\n\t"
+        "movi v20.16b, #0x0\n\tmovi v21.16b, #0x0\n\tmovi v22.16b, #0x0\n\tmovi v23.16b, #0x0\n\t"
+        "movi v24.16b, #0x0\n\tmovi v25.16b, #0x0\n\tmovi v26.16b, #0x0\n\tmovi v27.16b, #0x0\n\t"
+        "movi v28.16b, #0x0\n\tmovi v29.16b, #0x0\n\tmovi v30.16b, #0x0\n\tmovi v31.16b, #0x0"
+        :
+        :
+        : "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13",
+          "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26",
+          "v27", "v28", "v29", "v30", "v31");
+}
+
+// The 50 lanes of the two states and the values a round computes do not fit arm64's 32 vector
+// registers, so the permutation keeps some in stack slots of its compiler's choice
+// (keccak_neon.h), below this frame. The body's frame and the absorb's moves of input bytes lie
+// there too. So after the body the entry wipes, in this order, the states, which lie in its own
+// frame, the stack below its frame, and the vector registers.
+void keccak_neon_shake256(uint8_t *const out[2], size_t blocks, const uint8_t *const in[2],
+                          size_t n) {
+    keccak_x2 state;
+    keccak_neon_shake256_squeeze(&state, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
+    wipe_frame_call();
+    zero_registers();
+}
+
+#endif // CH_KECCAK_INSTRUCTIONS
 
 #endif // CH_CPU_RUNTIME && __aarch64__

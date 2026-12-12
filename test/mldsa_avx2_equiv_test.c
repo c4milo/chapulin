@@ -12,7 +12,15 @@
 //     each value the bits CH_CPU_AVX2 and CH_CPU_CONSTANT_TIME_MULTIPLY
 //     make beside CH_CPU_PROBED, with the calls that take no value: the
 //     keys, the signature, the verdict, and the verdict on the signature
-//     with one bit changed.
+//     with one bit changed. Under CH_CPU_AVX2 the signer squeezes y, s1
+//     and s2 four streams at a time (docs/decisions.md 309);
+//   - the four SHAKE256 streams keccak_avx2_shake256 squeezes on secret
+//     input, with sha3.c's SHAKE256 over the same bytes, for inputs of 0
+//     to 135 bytes and 1 to 6 blocks. Then it sets every bit of ymm0 to
+//     ymm15, calls keccak_avx2_shake256 and reads the sixteen registers
+//     back (test/avx2_registers.h): each word must hold zero. It also
+//     searches the stack below the call for a byte that depends on the
+//     secret (test/keccak_secret_residue.h).
 //
 // Four SHAKE128 blocks hold 224 groups, fewer than 256, so every entry
 // reads a fifth block, and the loop that permutes the four states runs
@@ -50,10 +58,14 @@ int main(void) {
 
 #else
 
+#include "avx2_registers.h"
+#include "keccak_avx2.h"
+#include "keccak_secret_residue.h"
 #include "mldsa.h"
 #include "mldsa_avx2.h"
 #include "mldsa_poly.h"
 #include "mldsa_signer.h"
+#include "sha3.h"
 
 #define SAMPLE_CASES 40
 #define SIGN_CASES 8
@@ -155,6 +167,126 @@ static void sign_cases(void) {
     }
 }
 
+// The secret streams keccak_avx2_shake256 squeezes, against sha3.c's
+// SHAKE256 over the same bytes. Every fourth case gives all four states the
+// same input.
+#define SECRET_CASES 100
+#define SECRET_BLOCKS_MAX 6
+
+static void secret_stream_cases(void) {
+    static uint8_t input[4][SHAKE256_RATE];
+    static uint8_t expected[4][SECRET_BLOCKS_MAX * SHAKE256_RATE];
+    static uint8_t got[4][SECRET_BLOCKS_MAX * SHAKE256_RATE];
+    for (int c = 0; c < SECRET_CASES; c++) {
+        uint8_t draw[2];
+        rng_bytes(draw, sizeof draw);
+        size_t n = draw[0] % SHAKE256_RATE;
+        size_t blocks = 1 + (size_t)draw[1] % SECRET_BLOCKS_MAX;
+        for (unsigned k = 0; k < 4; k++) {
+            if (c % 4 == 3 && k > 0) {
+                memcpy(input[k], input[0], n);
+            } else {
+                rng_bytes(input[k], n);
+            }
+            shake s;
+            shake256_init(&s);
+            shake_absorb(&s, input[k], n);
+            shake_squeeze(&s, expected[k], blocks * SHAKE256_RATE);
+        }
+        uint8_t *out[4] = {got[0], got[1], got[2], got[3]};
+        const uint8_t *in[4] = {input[0], input[1], input[2], input[3]};
+        keccak_avx2_shake256(out, blocks, in, n);
+        for (unsigned k = 0; k < 4; k++) {
+            check(memcmp(got[k], expected[k], blocks * SHAKE256_RATE) == 0,
+                  "a SHAKE256 stream of keccak_avx2_shake256");
+        }
+    }
+}
+
+// keccak_avx2_shake256 through test/avx2_registers.h's block, after the
+// block with no call. The sanitizer lane skips the read, as
+// test/sha2_equiv_residue512_avx2.h states why.
+static void secret_registers(void) {
+    static uint8_t input[4][66];
+    static uint8_t got[4][5 * SHAKE256_RATE];
+    static uint8_t *out[4] = {got[0], got[1], got[2], got[3]};
+    static const uint8_t *in[4] = {input[0], input[1], input[2], input[3]};
+    rng_bytes(input[0], sizeof input);
+    size_t at = 0;
+    avx2_call c = {
+        NULL, {0, 0, 0, 0, 0, 0}
+    };
+    avx2_set_call_store(&c, 0);
+    compared++;
+    if (!avx2_registers_hold(UINT64_MAX, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa avx2 equivalence: registers: the block of assembly left ymm%zu word "
+                      "%zu unset, so it tests nothing\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS);
+        return;
+    }
+#ifdef TEST_ADDRESS_SANITIZER
+    (void)printf("SKIP mldsa avx2 equivalence, the registers after keccak_avx2_shake256: this "
+                 "binary runs under AddressSanitizer, whose code at a return writes a vector "
+                 "register after VZEROALL\n");
+    return;
+#endif
+    c = (avx2_call){
+        (avx2_function)keccak_avx2_shake256,
+        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], 0, 0}
+    };
+    avx2_set_call_store(&c, 0);
+    compared++;
+    if (!avx2_registers_hold(0, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa avx2 equivalence: registers: ymm%zu word %zu holds 0x%016llx after "
+                      "keccak_avx2_shake256\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
+                      (unsigned long long)avx2_register_word(at));
+    }
+}
+
+// Two sets of secret inputs for test/keccak_secret_residue.h, four states
+// each.
+static uint8_t residue_input[2][4][66];
+// The set a run takes, copied here, so the pointers the call takes are the same in each run.
+static uint8_t residue_live[4][66];
+static uint8_t residue_out[4][5 * SHAKE256_RATE];
+
+static __attribute__((noinline)) void residue_load(int which) {
+    memcpy(residue_live, residue_input[which], sizeof residue_live);
+}
+
+static __attribute__((noinline)) void residue_entry(void) {
+    uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
+    const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
+    keccak_avx2_shake256(out, 5, in, sizeof residue_input[0][0]);
+}
+
+static __attribute__((noinline)) void residue_body_on_frame(void) {
+    uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
+    const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
+    keccak_x4 state;
+    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+}
+
+static __attribute__((noinline)) void residue_body(void) {
+    uint8_t *out[4] = {residue_out[0], residue_out[1], residue_out[2], residue_out[3]};
+    const uint8_t *in[4] = {residue_live[0], residue_live[1], residue_live[2], residue_live[3]};
+    static keccak_x4 state;
+    keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+}
+
+static void secret_stack(void) {
+    rng_bytes(residue_input[0][0], sizeof residue_input);
+    compared++;
+    failures += secret_residue_check("mldsa avx2 equivalence: keccak_avx2_shake256", residue_load,
+                                     residue_entry, residue_body_on_frame, residue_body,
+                                     KECCAK_AVX2_BELOW_LEN);
+}
+
 int main(void) {
     if (!x86_cpu_has_avx2()) {
         if (x86_kernels_required()) {
@@ -167,6 +299,9 @@ int main(void) {
     }
     sample_cases();
     sign_cases();
+    secret_stream_cases();
+    secret_registers();
+    secret_stack();
     if (failures != 0) {
         (void)fprintf(stderr, "mldsa avx2 equivalence: %d of %lu comparisons differ\n", failures,
                       compared);

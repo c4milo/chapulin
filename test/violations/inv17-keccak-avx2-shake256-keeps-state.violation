@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/keccak_avx2.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-avx2
+reason: keccak_avx2_shake256 returns without the wipe of its four states, so
+  its dead frame keeps the lanes of the last permutation, which give the
+  next blocks of each secret stream. Every stream is right.
+  bin/mldsa_avx2_equiv_test runs the entry three times with two secret
+  inputs and requires that no byte of the dead stack below it differs with
+  the input (test/keccak_secret_residue.h, docs/decisions.md 309).
+
+--- old
+    ct_wipe(&state, sizeof state);
+--- new
+    (void)state;

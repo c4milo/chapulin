@@ -11,10 +11,15 @@
 #define CH_TEST_MLDSA_AVX2_COUNT_H
 
 // How many times the library called mld_sample_ntt_avx2, and the entries
-// those calls sampled.
+// those calls sampled. stream_calls counts the calls of
+// mlds_shake256_avx2, the signer's secret streams four at a time
+// (docs/decisions.md 309), and streams the streams those calls squeezed
+// for the signer, without a state that repeats the one before it.
 typedef struct {
     unsigned long calls;
     unsigned long entries;
+    unsigned long stream_calls;
+    unsigned long streams;
 } mldsa_avx2_calls;
 
 extern mldsa_avx2_calls mldsa_avx2_counted;

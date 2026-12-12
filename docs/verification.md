@@ -67,9 +67,9 @@ The other 49 sources are in no such harness:
 | `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, measures the depth of each against `AEAD_AVX2_BELOW_LEN` (decision 288), and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
 | `mlkem_vector.c` | It runs ML-KEM's NTT and base multiplication on NEON or SSE2 intrinsics. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64 and AVX2 intrinsics for x86-64, and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
-| `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each ([The four-way Keccak](#the-four-way-keccak)). |
+| `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
 | `mlkem_avx2.c` | It is `mlkem.c` compiled once more beside a row sampler that calls `keccak_avx2.c`, so it has a body on x86-64 alone. | The `mlkem` harness proves `mlkem.c`'s text but for `mlk_matvec_row`, which the copy supplies, and `bin/mlkem_avx2_equiv_test` holds the copy's keys, ciphertexts and secrets to `mlkem.c`'s ([The four-way Keccak](#the-four-way-keccak)). |
-| `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and the two forms to each other on random states ([The two-way Keccak](#the-two-way-keccak)). |
+| `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, the two forms to each other on random states, and the two SHAKE256 streams of `keccak_neon_shake256` to `sha3.c`, and searches the stack and v0 to v31 after it ([The two-way Keccak](#the-two-way-keccak)). |
 | `mlkem_neon.c` | It samples two entries of a row of ML-KEM's matrix on `keccak_neon.c`'s two states, so it has a body on arm64 alone. | The `mlkem_poly` harness proves `mlk_sample_groups`, the step it runs on each block, inside `mlk_sample_ntt`. `bin/keccak_neon_equiv_test` holds each entry it samples to `mlk_sample_ntt`'s for every row, first entry and transpose at ranks 3 and 4, on both forms (decision 198). |
 | `mldsa_neon.c` | It samples one or two entries of a row of ML-DSA-87's matrix A on `keccak_neon.c`'s two states, so it has a body on arm64 alone. | The `mldsa_poly` harness proves `mld_sample_groups` inside `mld_sample_ntt`. `bin/keccak_neon_equiv_test` holds each entry and each result to `mld_sample_ntt`'s for every row, first entry and count, on both forms, and `bin/mldsa_runtime_test` counts the pairs of streams and each form's permutations under each `ch_cfg.cpu` value (decision 198). |
 | `mldsa_avx2.c` | It samples up to four entries of a row of ML-DSA-87's matrix A on `keccak_avx2.c`'s four states, so it has a body on x86-64 alone. | The `mldsa_poly` harness proves `mld_sample_groups`, the step it runs on each block, inside `mld_sample_ntt`. On a CPU with AVX2, `bin/mldsa_avx2_equiv_test` holds each entry it samples to `mld_sample_ntt`'s for every row, first entry and count, and the keys, signatures and verdicts of the calls that take `CH_CPU_AVX2` to those of the calls that take no value. `bin/mldsa_runtime_test` counts its calls under each `ch_cfg.cpu` value, and `test/mlkem-builds.sh` requires both callers to call it (decision 178). |
@@ -1610,14 +1610,19 @@ The entries are grouped by area:
     the encoding writes sig's 4,627 bytes and nothing past them for
     every state (`mldsa_sign_encode`);
   - a host object's path (`-DCH_CPU_RUNTIME`, decision 191), for every
-    cpu value, with the lanes of `mldsa_vector.c` and the four-way
-    sampler of A stubbed to the contracts of the loops they replace:
+    cpu value, with the lanes of `mldsa_vector.c`, the four-way and the
+    two-way samplers of A and the multi-state squeeze of the secret
+    streams stubbed to the contracts of the loops they replace:
     `mlds_expand` reads s1, s2 and t0 inside sk, asks for each entry of
     A inside the matrix, writes inside the expanded state and returns 0
     or 1. The response and the last row of hints, with the key's NTTs
     read from that state, keep the checks above
     (`mldsa_sign_expanded`). The commitment on the stored rows of A
-    decomposes values in [0, q) alone (`mldsa_sign_expanded_commit`);
+    decomposes values in [0, q) alone (`mldsa_sign_expanded_commit`).
+    The commitment squeezes the streams of y in groups, and writes
+    each stream inside its buffer (decision 309). CI proves
+    the groups of four that an x86-64 object squeezes. An arm64 run
+    under clang proves the groups of two;
   - every function in `mldsa_sign_poly.c` is free of overflow over
     coefficients from all of int32_t, with the coefficient functions in
     `mldsa_sign_poly.h` replaced by their contracts
@@ -7702,8 +7707,12 @@ vector register there.
 `keccak_avx2.c` runs Keccak-f[1600] on four states at once in AVX2, and
 `mlkem_avx2.c`, `mlkem.c` compiled once more, samples each row of
 ML-KEM's matrix on it for an x86-64 session whose `ch_cfg.cpu` holds
-`CH_CPU_AVX2` (decision 107). Its input is public: the matrix's seed and
-indices. CBMC cannot unwind an intrinsic, and both files have a body on
+`CH_CPU_AVX2` (decision 107). The input of its matrix entries is public:
+the matrix's seed and indices. Its one entry on secret input,
+`keccak_avx2_shake256`, squeezes ML-DSA-87's streams of y, s1 and s2 four
+at a time under the same bit, and then wipes its states,
+`KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body, and ymm0 to
+ymm15 (decision 309). CBMC cannot unwind an intrinsic, and both files have a body on
 x86-64 alone, so no harness compiles either. The copy runs
 `mlk_sample_groups_avx2` on each block: eight groups a step on AVX2, then
 `mlk_sample_groups`, the loop the `mlkem_poly` proof covers inside
@@ -7755,6 +7764,22 @@ products (decision 232). These hold the rest (INV-48):
   hold nothing on arm64,
   and no other source in src/ to include `keccak_avx2.h` or call its
   entries.
+- `bin/mldsa_avx2_equiv_test`, on an x86-64 host with AVX2 and under
+  `test/aes-runtime-qemu.sh mldsa-avx2`, compares the four streams of
+  `keccak_avx2_shake256` with `sha3.c`'s SHAKE256 for 100 random inputs
+  of 0 to 135 bytes and 1 to 6 blocks, every fourth case with four equal
+  inputs. It sets every bit of ymm0 to ymm15, calls the entry, and
+  requires each register to read zero (`test/avx2_registers.h`). It runs
+  the entry three times, with one secret input, a second one and the
+  first again, and requires that no byte of the dead stack below the
+  entry differs between the two inputs and agrees between the two runs of
+  the first. It runs the body alone the same way, on a state in its
+  caller's frame, and requires such bytes, so the search finds what
+  exists. It runs the body on a state in static storage, as the entry
+  keeps its state above the wipe, and requires each byte it writes within
+  `KECCAK_AVX2_BELOW_LEN` (`test/keccak_secret_residue.h`). `bin/residue_diff_host` holds a row of
+  the entry, and `bin/mldsa_runtime_test` counts its calls and streams
+  under each `ch_cfg.cpu` value.
 - `make lint-wide-multiply` holds `keccak_avx2.c` at 1 conditional
   branch, the loop over its rounds, and `mlkem_avx2.c` at 29 on x86-64,
   each on a count, a loop or a public candidate, and `make
@@ -7775,9 +7800,16 @@ vectors, in two forms: plain NEON, and FEAT_SHA3's EOR3, RAX1, XAR and
 BCAX where clang compiled the object (decision 198). `mlkem_neon.c`
 samples two entries of a row of ML-KEM's matrix on it, and `mldsa_neon.c`
 one or two entries of a row of ML-DSA-87's A. An arm64 host object runs
-them in every session: plain NEON, or the SHA-3 form for a value that
-holds `CH_CPU_CONSTANT_TIME_SHA3`. Their input is public: the matrix's
-seed and indices. CBMC cannot unwind an intrinsic, and the three files
+them only on the SHA-3 form, for a value that holds
+`CH_CPU_CONSTANT_TIME_SHA3` in an object that clang compiled; elsewhere
+the matrices run one state at a time, which takes less time than plain
+NEON (decision 309). The input of the matrix entries is public: the
+matrix's seed and indices. `mldsa_neon.c` also squeezes ML-DSA-87's
+streams of y, s1 and s2 two at a time on `keccak_neon_shake256` in the
+same sessions. That entry runs the SHA-3 form alone, exists only where
+clang compiled the object, and then wipes its states,
+`KECCAK_NEON_BELOW_LEN` bytes of the stack below its body, and v0 to v31.
+CBMC cannot unwind an intrinsic, and the three files
 have a body on arm64 alone, so no harness compiles them. The rejection
 steps they run on each block, `mlk_sample_groups` and
 `mld_sample_groups`, are the loops the `mlkem_poly` and `mldsa_poly`
@@ -7793,25 +7825,37 @@ proofs cover. These hold the rest (INV-69):
   `mld_sample_ntt_neon` with `mld_sample_ntt`'s, for 40 random seeds,
   every row, every first entry, ML-KEM's transpose and ranks 3 and 4,
   and ML-DSA-87's counts 1 and 2. It counts the ML-KEM entries whose
-  stream needs a fourth block, and fails if there are none. On an x86-64
-  host it has nothing to run and says so.
+  stream needs a fourth block, and fails if there are none. In the SHA-3
+  form's pass it compares the two streams of `keccak_neon_shake256` with
+  `sha3.c`'s SHAKE256 for
+  100 random inputs of 0 to 135 bytes and 1 to 6 blocks. It sets every
+  bit of v0 to v31, calls the entry, and requires each register to read
+  zero but the lower halves of v8 to v15, which the call restores to the
+  caller's values (`test/neon_registers.h`). It searches the dead stack
+  below the entry and its body as `bin/mldsa_avx2_equiv_test` does, with
+  `KECCAK_NEON_BELOW_LEN` as the bound. On an x86-64 host it has nothing
+  to run and says so.
 - `bin/mlkem_hw_equiv_test` links a count in `keccak_neon.c`'s place. It
-  requires each ML-KEM call to start one pair of streams for each two
-  entries of a row, with every permutation on the plain form in
-  `mlkem.c` and on the SHA-3 form in `mlkem_hw.c`.
-- `bin/mldsa_runtime_test` links the same count, and requires each row
-  of A on arm64 to start three pairs of streams, under every
-  `ch_cfg.cpu` value and in the calls that take no value, with every
-  permutation on the form the SHA-3 bit names.
+  requires each ML-KEM call in `mlkem_hw.c` to start one pair of streams
+  for each two entries of a row, with every permutation on the SHA-3
+  form, and `mlkem.c` to start none.
+- `bin/mldsa_runtime_test` links the same count. Where the SHA-3 form
+  runs, it requires each row of A to start three pairs of streams, every
+  permutation on that form, and the counted calls of
+  `keccak_neon_shake256`. Under every other `ch_cfg.cpu` value and in the
+  calls that take no value, it requires none.
 - `test/aes-runtime-qemu.sh keccak-neon`, in CI's mips job, builds
   `bin/keccak_neon_equiv_test` for arm64 with gcc and with clang and
   `bin/mldsa_runtime_test` with gcc, and runs them under qemu's `max`
-  model, so an x86-64 machine runs both forms too.
-- `test/mlkem-builds.sh` requires `mlkem.c` and `mlkem_hw.c` to call
-  `mlk_sample_pair_neon`, `mldsa.c` and `mldsa_sign_steps.c` to call
-  `mld_sample_ntt_neon`, the samplers to call the Keccak's entries, the
-  three files to hold nothing on x86-64, and no other source in src/ to
-  include `keccak_neon.h` or call its entries.
+  model, so an x86-64 machine runs both forms too. Its `keccak` part
+  builds `bin/mldsa_runtime_test` with clang, where the SHA-3 form runs.
+- `test/mlkem-builds.sh` requires `mlkem_hw.c` to call
+  `mlk_sample_pair_neon` and `mlkem.c` not to, `mldsa.c` and
+  `mldsa_sign_steps.c` to call `mld_sample_ntt_neon`,
+  `mldsa_sign_steps.c` to call `mlds_shake256_neon`, the samplers to call
+  the Keccak's entries, the three files to hold nothing on x86-64, and no
+  other source in src/ but `mldsa_neon.h` to include `keccak_neon.h` or
+  call its entries.
 - `make lint-wide-multiply` holds `keccak_neon.c` at 2 conditional
   branches on arm64, the loops over the rounds of its two forms.
 

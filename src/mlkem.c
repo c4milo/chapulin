@@ -186,15 +186,13 @@ static void mlk_dot_term(mlk_poly *out, const mlk_poly *a, const mlk_poly *b, un
 // supplies mlk_matvec_row, so the text between the #ifndef below and its
 // #endif is this file's alone.
 #ifndef CH_MLKEM_AVX2_COPY
-#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_HW_H)
 // The form of the two-way Keccak this copy runs (mlkem_neon.h). mlkem_hw.c compiles this file
 // for sessions whose ch_cfg.cpu holds CH_CPU_CONSTANT_TIME_SHA3 (keccak_hw.h), and so runs the
-// form on the SHA-3 instructions. This file under its own names runs plain NEON.
-#ifdef CH_KECCAK_HW_H
+// form on the SHA-3 instructions. This file under its own names samples one entry at a time
+// in general registers, below: on plain NEON a state takes more time than that, 339 ns against
+// 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
 #define MLK_NEON_CPU CH_CPU_CONSTANT_TIME_SHA3
-#else
-#define MLK_NEON_CPU 0U
-#endif
 
 // out = row i of A o s, or of A^T o s where transposed is 1, as the function below computes
 // it, in an arm64 host object (docs/decisions.md 198). The row's entries are sampled two at a
@@ -243,7 +241,7 @@ static void mlk_matvec_row(mlk_poly *out, const uint8_t seed[32], unsigned i, in
     }
     ct_wipe(&prod, sizeof prod);
 }
-#endif // CH_CPU_RUNTIME && __aarch64__
+#endif // CH_CPU_RUNTIME && __aarch64__ && CH_KECCAK_HW_H
 #endif // CH_MLKEM_AVX2_COPY
 
 // K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE

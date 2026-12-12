@@ -887,6 +887,26 @@ rules:
       - pattern-not-inside: '$T mlk_sample_ntt(...) { ... }'
       - pattern-not-inside: '$T mld_sample_ntt_cpu(...) { ... }'
 
+  - id: inv-17-secret-keccak-body-in-entry
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-17: keccak_avx2_shake256_squeeze and keccak_neon_shake256_squeeze
+      squeeze secret SHAKE256 streams on the multi-state Keccak and wipe
+      nothing (docs/decisions.md 309). Their entries, keccak_avx2_shake256
+      and keccak_neon_shake256, wipe the states, the stack below the body
+      and the vector registers after the call. So each body may run inside
+      its own entry alone. A call anywhere else leaves the secret lanes in
+      the stack and in the vector registers. Call the entry.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
+    patterns:
+      - pattern-either:
+          - pattern: keccak_avx2_shake256_squeeze(...)
+          - pattern: keccak_neon_shake256_squeeze(...)
+      - pattern-not-inside: 'void keccak_avx2_shake256(...) { ... }'
+      - pattern-not-inside: 'void keccak_neon_shake256(...) { ... }'
+
   - id: inv-20-no-time-calls
     languages: [c]
     severity: ERROR

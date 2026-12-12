@@ -926,15 +926,21 @@ launch fast:5 full mldsa_sign_ball_stream 273 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_coefficient 2 ""
 launch fast full mldsa_sign_coefficient_ct 2 ""
 # A host object's signer (docs/decisions.md 191), two formulas over the
-# same stubs and over stubs of the lanes and the four-way sampler:
+# same stubs and over stubs of the lanes, the four-way and two-way
+# samplers and the multi-state squeeze of the secret streams:
 # mlds_expand with the response and the last row of the hints on the
 # key's NTTs in st->ex, and the commitment on the rows of A in st->ex.
-# Measured on an M1 Pro on 2026-11-08 through proof/run.sh under load 30
-# to 45, wall time and the peak of cbmc and kissat together:
-# mldsa_sign_expanded 642 properties, 894 s, 3.3 GB;
-# mldsa_sign_expanded_commit 635, 372 s, 3.4 GB. Each weight is its peak.
-launch fast:4 full mldsa_sign_expanded 258 "" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
-launch fast:4 full mldsa_sign_expanded_commit 258 "" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
+# Each wipe of the secret streams (docs/decisions.md 309) covers four
+# streams of 680 bytes on x86-64, so ct_wipe.0 takes 2,721 iterations.
+# Measured on an M1 Pro on 2026-12-12 at a load of 3 to 30, wall time
+# and the peak of cbmc and kissat together. On the x86-64 arms, which
+# CI reads (clang's preprocessor for x86_64-apple-darwin, then cbmc
+# --arch x86_64): mldsa_sign_expanded 772 properties, 790 s, 8.0 GB;
+# mldsa_sign_expanded_commit 765, 251 s, 8.1 GB. On the arm64 arms
+# through proof/run.sh: 772, 843 s, 8.1 GB, and 765, 222 s, 7.7 GB.
+# Each weight is its peak.
+launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
+launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain
 # and in-place-open shapes joined the formula. With rec_dir's suite and
 # its key and IV derived at the suite's hash (docs/decisions.md entry

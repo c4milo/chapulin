@@ -1,13 +1,15 @@
 // FIPS 203 Algorithm 7, SampleNTT, for two entries of a row of ML-KEM's matrix at once, on
 // two Keccak states side by side in NEON (keccak_neon.c). An arm64 host object holds it, and
-// mlkem.c's mlk_matvec_row samples each pair of a row's entries on it, in mlkem.c under its
-// own names and in mlkem_hw.c, the copy on the SHA-3 instructions (docs/decisions.md 198). On
+// mlkem.c's mlk_matvec_row samples each pair of a row's entries on it in mlkem_hw.c, the copy
+// on the SHA-3 instructions (docs/decisions.md 198). mlkem.c under its own names samples one
+// entry at a time in general registers, which takes less time than plain NEON
+// (docs/decisions.md 309). On
 // any other target the header declares nothing. mlk_sample_ntt stays the reference:
 // bin/keccak_neon_equiv_test holds each entry to it.
 //
 // The matrix comes from the seed rho, which the encapsulation key carries in the clear, and
-// from two indices, so the two streams are public. keccak_neon.h states why the two-way Keccak
-// takes public input alone.
+// from two indices, so the two streams are public. keccak_neon.h states why its matrix entries
+// take public input alone.
 #ifndef CH_MLKEM_NEON_H
 #define CH_MLKEM_NEON_H
 

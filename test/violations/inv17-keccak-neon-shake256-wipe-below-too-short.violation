@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/keccak_neon.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: KECCAK_NEON_BELOW_LEN falls to 64 bytes, less than the body of
+  keccak_neon_shake256 and the permutation write below the entry, so the
+  wipe leaves their deeper spills. bin/keccak_neon_equiv_test measures how
+  deep the body writes and requires that inside the length
+  (test/keccak_secret_residue.h, docs/decisions.md 309).
+
+--- old
+#define KECCAK_NEON_BELOW_LEN 1024
+--- new
+#define KECCAK_NEON_BELOW_LEN 64

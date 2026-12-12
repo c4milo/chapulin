@@ -1,0 +1,13 @@
+invariant: INV-17
+file: src/keccak_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-avx2
+reason: KECCAK_AVX2_BELOW_LEN falls to 64 bytes, far less than the body of
+  keccak_avx2_shake256 and the permutation write below the entry, so the
+  wipe leaves their deeper spills. bin/mldsa_avx2_equiv_test measures how
+  deep the body writes and requires that inside the length
+  (test/keccak_secret_residue.h, docs/decisions.md 309).
+
+--- old
+#define KECCAK_AVX2_BELOW_LEN 2048
+--- new
+#define KECCAK_AVX2_BELOW_LEN 64

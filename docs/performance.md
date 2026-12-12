@@ -1059,8 +1059,8 @@ property, never a cost to trade (`ct.[ch]`).
 ### Patterns of a fast primitive
 
 pepegrillo's [performance_hardware.md](https://github.com/c4milo/pepegrillo/blob/main/docs/performance/performance_hardware.md)
-gives the patterns of any fast loop. A new primitive or kernel here follows them, and the four
-patterns of multi-word arithmetic below, before its first measurement.
+gives the patterns of any fast loop. A new primitive or kernel here follows them, and the five
+patterns below, before its first measurement.
 
 1. Count every operation of a formula: its additions, subtractions and halvings as well as its
    products and squares. 8·Y^4 takes three additions from Y^4, or
@@ -1083,6 +1083,11 @@ patterns of multi-word arithmetic below, before its first measurement.
    fit in the core's window. A form of `p256_wide_fe_reduce_once` with 21% fewer instructions in
    gcc's doubling made the doubling slower, 334 cycles where it took 330, and the order of its
    products took it to 314 (decision 224).
+5. Time a kernel of several states on each core that runs it, a state at a time, against one
+   state in general registers. A core with two 128-bit vector pipes can lose: on the Arm
+   Neoverse N2 one Keccak permutation took 339 ns a state on plain two-way NEON and 254 ns on one
+   state. The same kernel took 139 ns a state on the M1 Pro, against 246 ns. So the two-way Keccak
+   runs on the SHA-3 instructions alone, where it took 228 ns a state on the N2 (decision 309).
 
 This tree refuses these patterns, whatever they save:
 

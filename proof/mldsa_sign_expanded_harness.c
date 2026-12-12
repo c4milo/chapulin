@@ -71,6 +71,24 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
 }
 #endif
 
+#ifdef CH_KECCAK_INSTRUCTIONS
+// The two-way sampler of A, which an arm64 object that clang compiled runs under
+// CH_CPU_CONSTANT_TIME_SHA3, to the same contract. bin/keccak_neon_equiv_test holds it to
+// mld_sample_ntt.
+int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
+                        const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
+                        unsigned count) {
+    (void)cpu;
+    __CPROVER_assert(__CPROVER_r_ok(rho, MLD_RHO_BYTES), "mld_sample_ntt_neon: rho readable");
+    __CPROVER_assert(i < MLD_K && count >= 1 && count <= MLD_NEON_ENTRIES && first + count <= MLD_L,
+                     "mld_sample_ntt_neon: entries inside the row");
+    for (unsigned k = 0; k < count; k++) {
+        havoc_poly(&e[k]);
+    }
+    return (int)nondet_bit();
+}
+#endif
+
 #if defined(CH_KECCAK_INSTRUCTIONS) || defined(__x86_64__)
 // The SHAKE calls of sha3_hw.c, to the sponge's pointer contract: the SHA-3
 // instructions of an arm64 host object that clang compiles, and the ANDN

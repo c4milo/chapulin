@@ -18,6 +18,12 @@
 #include "scram.h"
 #endif
 
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+#include "keccak_avx2.h"
+#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+#include "keccak_neon.h"
+#endif
+
 #ifdef CH_CPU_RUNTIME
 #define CPU_CALL(f, ...) f##_cpu(residue_cpu, __VA_ARGS__)
 #define KS_CALL(f, ...) f##_cpu(residue_cpu, __VA_ARGS__)
@@ -224,6 +230,43 @@ static void row_ch_sha256(void) {
 }
 #endif
 
+// The streams of the multi-state Keccak on secret input (docs/decisions.md 309), as ML-DSA-87's
+// signer squeezes them for y: 66 bytes in for each state, five blocks out, with each state's
+// input a part of its own of the secret.
+#define SECRET_STREAM_IN 66
+#define SECRET_STREAM_BLOCKS 5
+
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+static void row_keccak_avx2_shake256(void) {
+    if ((residue_cpu & CH_CPU_AVX2) == 0) {
+        residue_skipped = "the four-way Keccak runs for a value with CH_CPU_AVX2 alone";
+        return;
+    }
+    uint8_t *out[4];
+    const uint8_t *in[4];
+    for (size_t k = 0; k < 4; k++) {
+        out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
+        in[k] = residue_secret + k * SECRET_STREAM_IN;
+    }
+    keccak_avx2_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
+}
+#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
+static void row_keccak_neon_shake256(void) {
+    if (!keccak_neon_runs_sha3(residue_cpu)) {
+        residue_skipped = "the two-way Keccak takes a secret for a value with "
+                          "CH_CPU_CONSTANT_TIME_SHA3 alone";
+        return;
+    }
+    uint8_t *out[2];
+    const uint8_t *in[2];
+    for (size_t k = 0; k < 2; k++) {
+        out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
+        in[k] = residue_secret + k * SECRET_STREAM_IN;
+    }
+    keccak_neon_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
+}
+#endif
+
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
 
 const residue_row residue_rows_hash[] = {
@@ -240,6 +283,13 @@ const residue_row residue_rows_hash[] = {
     ROW("sha3_512", "200 bytes", row_sha3_512, 0, NULL),
     ROW("shake_absorb", "SHAKE256: 200 bytes in, 277 out", row_shake256, 0, NULL),
     ROW("shake_squeeze", "SHAKE128: 200 bytes in, 341 out", row_shake128, 0, NULL),
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+    ROW("keccak_avx2_shake256", "four streams: 66 bytes in, 680 out", row_keccak_avx2_shake256, 0,
+        NULL),
+#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
+    ROW("keccak_neon_shake256", "two streams: 66 bytes in, 680 out", row_keccak_neon_shake256, 0,
+        NULL),
+#endif
     ROW("hmac_sha256", "a key of 32 bytes", row_hmac_sha256_short, 0, NULL),
     ROW("hmac_sha256", "a key of 100 bytes", row_hmac_sha256_long, 0, NULL),
     ROW("hmac", "SHA-384, a key of 48 bytes", row_hmac_sha384_short, 0, NULL),

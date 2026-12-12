@@ -48,4 +48,11 @@ int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
     return sampled == MLD_NEON_ENTRIES;
 }
 
+#ifdef CH_KECCAK_INSTRUCTIONS
+void mlds_shake256_neon(uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
+                        const uint8_t *const in[MLDS_NEON_STREAMS], size_t n) {
+    keccak_neon_shake256(out, blocks, in, n);
+}
+#endif
+
 #endif // CH_CPU_RUNTIME && __aarch64__

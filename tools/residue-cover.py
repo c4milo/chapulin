@@ -58,6 +58,8 @@ HEADERS = [
     "src/p256_sign.h",
     "src/rsa_sign.h",
     "src/mldsa_signer.h",
+    "src/keccak_avx2.h",
+    "src/keccak_neon.h",
     "src/ed25519_sign.h",
     "src/pbkdf2.h",
     "src/srv_ticket.h",

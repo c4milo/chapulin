@@ -5,27 +5,39 @@
 // (docs/decisions.md 107, 178 and 198). sha3.c stays the reference: bin/keccak_neon_equiv_test
 // holds the two streams to it.
 //
-// It takes public input alone. Each matrix comes from the seed rho, which the encapsulation key
-// or the ML-DSA-87 public key carries in the clear, and from two indices, so no state here
-// holds a secret. The 25 lanes of a state and the values a round computes from them fill
-// arm64's 32 vector registers, and a compiler may keep some in stack slots of its own, which
-// no wipe written in C clears (docs/decisions.md 99). ML-KEM's noise and its hashes, and
-// ML-DSA-87's, which read secrets, stay on sha3.c and sha3_hw.c.
+// Its matrix entries take public input alone. Each matrix comes from the seed rho, which the
+// encapsulation key or the ML-DSA-87 public key carries in the clear, and from two indices.
+// The 25 lanes of a state and the values a round computes from them fill arm64's 32 vector
+// registers, and a compiler may keep some in stack slots of its own, which no wipe written in
+// C names (docs/decisions.md 99).
+//
+// keccak_neon_shake256 takes secret input: ML-DSA-87's signer squeezes the streams of y, s1
+// and s2 on it, two at a time, on the SHA-3 instructions alone (mldsa_neon.h). After its body it
+// wipes the two states, KECCAK_NEON_BELOW_LEN bytes of the stack below the body, and v0 to v31, so
+// no lane stays where the body put it (docs/decisions.md 309). ML-KEM's noise and its hashes, and
+// ML-DSA-87's other hashes, stay on sha3.c and sha3_hw.c.
 //
 // The file holds two forms of the permutation:
 //
-//   - keccak_neon_permute: plain NEON, which every arm64 CPU has, so it runs in every session
-//     of an arm64 host object, under any compiler.
+//   - keccak_neon_permute: plain NEON, which every arm64 CPU has, under any compiler. No
+//     caller runs it since docs/decisions.md 309, and it stays the form that
+//     bin/keccak_neon_equiv_test holds the other to.
 //   - keccak_neon_permute_sha3: the same round on FEAT_SHA3's EOR3, RAX1, XAR and BCAX, where
 //     clang compiled the object (CH_KECCAK_INSTRUCTIONS, cpu_cfg.h), for a session whose
-//     ch_cfg.cpu holds CH_CPU_CONSTANT_TIME_SHA3. The input is public, so the bit is used here
-//     only as the statement that the CPU has the instructions.
+//     ch_cfg.cpu holds CH_CPU_CONSTANT_TIME_SHA3. For the matrix entries the input is public,
+//     and the bit states only that the CPU has the instructions. For keccak_neon_shake256 the
+//     bit also states their timing, as it does for sha3_hw.c.
+//
+// mldsa_neon.h's samplers and mlkem.c's copy for sha3_hw.c run the two-way Keccak only in the
+// form on the SHA-3 instructions. On plain NEON a state takes more time than one state in
+// general registers: 339 ns against 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
 //
 // keccak_neon_runs_sha3 is the one test that picks between them, and keccak_neon_permute_cpu
 // below the one branch on it. chapulin probes no CPU: the caller's bit decides.
 #ifndef CH_KECCAK_NEON_H
 #define CH_KECCAK_NEON_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "sha3.h"
@@ -94,6 +106,41 @@ static inline void keccak_neon_shake128_start(keccak_x2 *s, const uint8_t seed[3
 // The SHAKE128_RATE bytes state k holds, lanes 0 to 20, each lane's least significant byte
 // first (FIPS 202 §3.1.2), as sha3.c squeezes them, for k 0 or 1.
 void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned k);
+
+#ifdef CH_KECCAK_INSTRUCTIONS
+
+// The bytes of stack keccak_neon_shake256 writes zero over below its frame after its body
+// returns: the frames of the body and of every call the body makes lie there (docs/decisions.md
+// 309). bin/keccak_neon_equiv_test measures their depth and requires it inside this length.
+#define KECCAK_NEON_BELOW_LEN 1024
+
+// Two SHAKE256 streams (FIPS 202 §6.2) on secret input, on the SHA-3 instructions alone: state
+// k absorbs the n bytes in[k], for n below SHAKE256_RATE, and out[k] takes the first
+// blocks * SHAKE256_RATE bytes of its stream. Before it returns, the call writes zero over its
+// copy of the two states, over KECCAK_NEON_BELOW_LEN bytes of the stack below its frame, and
+// over the vector registers: v0 to v7 and v16 to v31 whole, and the upper 64 bits of v8 to v15,
+// whose lower 64 bits the procedure call standard has each function restore to its caller's
+// values (docs/decisions.md 309). So no lane, no value of a round and no byte of in[k] stays in
+// the stack or in a vector register. The two inputs may be equal.
+//
+// The entry exists only where CH_KECCAK_INSTRUCTIONS is defined. The plain form takes more time
+// than one state in general registers, and gcc compiles it with frames 7 KiB deep, so no secret
+// runs on it.
+//
+// Requires: a session whose ch_cfg.cpu holds CH_CPU_CONSTANT_TIME_SHA3, which states that the
+// CPU has FEAT_SHA3 and runs it in constant time; n below SHAKE256_RATE; blocks of 1 or more.
+void keccak_neon_shake256(uint8_t *const out[2], size_t blocks, const uint8_t *const in[2],
+                          size_t n);
+
+// The body of keccak_neon_shake256, never inlined, so that its frame and the frames of its calls
+// lie under the entry's frame: it writes the two absorbed blocks to s, runs the permutation on
+// the SHA-3 instructions and writes each block of each stream to out[k]. It wipes nothing. Only
+// keccak_neon_shake256 calls it in the library; test binaries call it by its name to measure the
+// depth of its frames and to find what it leaves there.
+void keccak_neon_shake256_squeeze(keccak_x2 *s, uint8_t *const out[2], size_t blocks,
+                                  const uint8_t *const in[2], size_t n);
+
+#endif // CH_KECCAK_INSTRUCTIONS
 
 #endif // CH_CPU_RUNTIME && __aarch64__
 

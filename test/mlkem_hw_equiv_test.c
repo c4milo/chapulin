@@ -15,11 +15,12 @@
 // with and without CH_CPU_CONSTANT_TIME_SHA3.
 //
 // The binary links test/keccak_neon_count.c in keccak_neon.c's place
-// (docs/decisions.md 198). Each call above that expands the matrix must
-// start MLKEM_K * (MLKEM_K / 2) pairs of streams on the two-way Keccak, one
-// pair for each two entries of a row, and run every permutation on the form
-// its copy names: the plain form for mlkem.c, and the form on the SHA-3
-// instructions for mlkem_hw.c. The count runs the plain form for both.
+// (docs/decisions.md 198). Each call of mlkem_hw.c that expands the matrix
+// must start MLKEM_K * (MLKEM_K / 2) pairs of streams on the two-way
+// Keccak, one pair for each two entries of a row, and run every permutation
+// on the form on the SHA-3 instructions. Each call of mlkem.c must start no
+// pair and run no permutation there: it samples one entry at a time in
+// general registers (docs/decisions.md 309). The count runs the plain form.
 //
 // An object holds the instructions where clang compiled it for arm64
 // (CH_KECCAK_INSTRUCTIONS, cpu_cfg.h). In any other object this binary says
@@ -89,22 +90,23 @@ static void expect_same(const char *what, int at, const void *ours, const void *
 // MLKEM_K / 2 pairs, the last entry of an odd row on mlk_sample_ntt.
 #define MATRIX_STARTS ((unsigned long)MLKEM_K * (MLKEM_K / 2))
 
-// The calls into the two-way Keccak since the last check: MATRIX_STARTS
-// pairs, every permutation on the form sha3 names, and none on the other.
-// Then the counts start again.
+// The calls into the two-way Keccak since the last check: with sha3,
+// MATRIX_STARTS pairs and every permutation on the form on the SHA-3
+// instructions, and without it none. Then the counts start again.
 static void expect_form(const char *what, int at, int sha3) {
     const keccak_neon_calls *got = &keccak_neon_counted;
-    unsigned long right = sha3 ? got->sha3 : got->plain;
-    unsigned long wrong = sha3 ? got->plain : got->sha3;
+    unsigned long starts = sha3 ? MATRIX_STARTS : 0;
+    unsigned long right = sha3 ? got->sha3 : 0;
+    unsigned long wrong = sha3 ? got->plain : got->plain + got->sha3;
     compared++;
-    if (got->starts != MATRIX_STARTS || wrong != 0 || right < MATRIX_STARTS) {
+    if (got->starts != starts || wrong != 0 || right < starts) {
         failures++;
         (void)fprintf(stderr,
                       "mlkem instructions equivalence: case %d, %s started %lu pairs of streams, "
                       "not %lu, and ran %lu plain permutations and %lu on the instructions\n",
-                      at, what, got->starts, MATRIX_STARTS, got->plain, got->sha3);
+                      at, what, got->starts, starts, got->plain, got->sha3);
     }
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
 }
 
 static uint8_t ek[2][MLKEM_EK_LEN];
@@ -128,7 +130,7 @@ static void one_case(int at) {
     rng_bytes(d, sizeof d);
     rng_bytes(z, sizeof z);
     rng_bytes(m, sizeof m);
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
     mlkem_keygen_derand(ek[0], dk[0], d, z);
     expect_form("mlkem_keygen_derand", at, 0);
     mlkem_keygen_derand_hw(ek[1], dk[1], d, z);

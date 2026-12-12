@@ -45,21 +45,23 @@
 // without the bit makes none. On arm64 no call runs there.
 //
 // On arm64 the same rows count the calls into keccak_neon.c's two-way
-// Keccak instead (test/keccak_neon_count.h, docs/decisions.md 198). Every
-// row of A samples its first six entries there, two a pair of streams, in
-// every session, the calls that take no value too: NEON_ROW_STARTS pairs
-// for the eight rows. Each permutation must run on the SHA-3 instructions'
-// form for a value that holds CH_CPU_CONSTANT_TIME_SHA3, in an object that
-// clang compiled, and on the plain form for any other value. A row's
-// seventh entry runs mld_sample_ntt_cpu, whose SHAKE calls the counts below
-// hold.
+// Keccak instead (test/keccak_neon_count.h, docs/decisions.md 198 and
+// 309). For a value that holds CH_CPU_CONSTANT_TIME_SHA3, in an object that
+// clang compiled, every row of A samples its first six entries there, two a
+// pair of streams: NEON_ROW_STARTS pairs for the eight rows, each
+// permutation on the SHA-3 instructions' form. Any other value, and a call
+// that takes no value, starts no pair and samples each entry on one state.
+// A row's seventh entry runs mld_sample_ntt_cpu, whose SHAKE calls the
+// counts below hold.
 //
 // The same rows count the SHAKE calls (test/mldsa_sha3_count.h). Under
 // CH_CPU_PROBED alone each row makes its calls on sha3.c, and their counts
 // are the row's reference. In an arm64 host object that clang compiled, a
-// value that holds CH_CPU_CONSTANT_TIME_SHA3 must make every one of them
-// on the path of sha3_hw.c and none on sha3.c, and a value without it must
-// make them all on sha3.c. In every other object, and for mldsa87_verify,
+// value that holds CH_CPU_CONSTANT_TIME_SHA3 must make every call on the
+// path of sha3_hw.c and none on sha3.c, as many as the first such value
+// makes, which are fewer than the reference's: A and the secret streams run
+// on the two-way Keccak there. A value without the bit must make them all
+// on sha3.c. In every other object, and for mldsa87_verify,
 // which takes no value, every call runs on sha3.c. So a hash left on
 // sha3.c under the bit fails its count, and so does a hash that reads
 // another bit (docs/decisions.md 173).
@@ -74,6 +76,7 @@
 #include "mldsa_poly.h"
 #include "mldsa_sha3_count.h"
 #include "mldsa_signer.h"
+#include "mldsa_stream_count.h"
 #include "mldsa_vector.h"
 #include "mldsa_vector_count.h"
 #include "sha3.h"
@@ -124,7 +127,7 @@ static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0};
 
 // The calls into the four-way sampler for the eight rows of A, and the
 // entries they sample.
-static const mldsa_avx2_calls AVX2_ROW_CALLS = {2UL * MLD_K, (unsigned long)MLD_K * MLD_L};
+static const mldsa_avx2_calls AVX2_ROW_CALLS = {2UL * MLD_K, (unsigned long)MLD_K * MLD_L, 0, 0};
 
 static int failures;
 
@@ -132,29 +135,14 @@ static int failures;
 // three a row, for entries 0 to 5.
 #define NEON_ROW_STARTS ((unsigned long)MLD_K * (MLD_L / 2))
 
-#ifdef __aarch64__
-// Whether the two-way Keccak runs on the SHA-3 instructions for cpu,
-// written apart from keccak_neon_runs_sha3.
-static int neon_sha3_expected(uint32_t cpu) {
-#ifdef CH_KECCAK_INSTRUCTIONS
-    return (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0;
-#else
-    (void)cpu;
-    return 0;
-#endif
-}
-#endif
-
-// rows times NEON_ROW_STARTS pairs of streams on arm64, and none
-// elsewhere, with every permutation on the form neon_sha3_expected names
-// and at least one a pair.
+// rows times NEON_ROW_STARTS pairs of streams on arm64 where
+// neon_sha3_expected names the form on the SHA-3 instructions, each pair
+// with at least one permutation on that form, and none elsewhere.
 static void check_neon(const char *row, uint32_t cpu, unsigned long rows) {
     const keccak_neon_calls *got = &keccak_neon_counted;
 #ifdef __aarch64__
-    const unsigned long starts = rows * NEON_ROW_STARTS;
-    unsigned long right = neon_sha3_expected(cpu) ? got->sha3 : got->plain;
-    unsigned long wrong = neon_sha3_expected(cpu) ? got->plain : got->sha3;
-    int ok = got->starts == starts && wrong == 0 && right >= starts;
+    const unsigned long starts = (unsigned long)neon_sha3_expected(cpu) * rows * NEON_ROW_STARTS;
+    int ok = got->starts == starts && got->plain == 0 && got->sha3 >= starts;
 #else
     const unsigned long starts = 0 * rows;
     int ok = got->starts == 0 && got->plain == 0 && got->sha3 == 0;
@@ -247,6 +235,14 @@ static void check_counts(const char *row, uint32_t cpu, mldsa_vector_calls want)
 // The rows whose SHAKE counts are recorded under CH_CPU_PROBED alone.
 enum { ROW_KEYGEN, ROW_SIGN_MU, ROW_SIGN, ROW_VERIFY_CPU, ROW_VERIFY, ROW_COUNT };
 static mldsa_sha3_calls sha3_reference[ROW_COUNT];
+// In an arm64 object that clang compiled, the counts of each row under
+// CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, the first value with the bit:
+// there A and the signer's secret streams run on the two-way Keccak, which
+// makes no SHAKE call, so a value with the bit makes fewer calls than the
+// reference (docs/decisions.md 309).
+#ifdef CH_KECCAK_INSTRUCTIONS
+static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
+#endif
 
 static void reset_counts(void) {
     memset(&mldsa_vector_counted, 0, sizeof mldsa_vector_counted);
@@ -278,12 +274,26 @@ static void check_sha3(const char *row, unsigned at, uint32_t cpu, int takes_val
         sha3_reference[at] = *got;
     }
     const mldsa_sha3_calls *ref = &sha3_reference[at];
+#ifdef CH_KECCAK_INSTRUCTIONS
+    if (cpu == (CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3)) {
+        sha3_reference_hw[at] = *got;
+    }
+    const mldsa_sha3_calls *ref_hw = &sha3_reference_hw[at];
+#endif
     // The reference's calls, less those the four-way sampler's stand-in made
     // apart, which the library makes on keccak_avx2.c.
     unsigned long absorb = ref->absorb - got->absorb_apart;
     unsigned long squeeze = ref->squeeze - got->squeeze_apart;
     mldsa_sha3_calls want = {absorb, squeeze, 0, 0, 0, 0};
-#if defined(CH_KECCAK_INSTRUCTIONS) || defined(__x86_64__)
+#ifdef CH_KECCAK_INSTRUCTIONS
+    if (takes_value && sha3_hw_expected(cpu)) {
+        want = (mldsa_sha3_calls){0, 0, ref_hw->absorb_hw, ref_hw->squeeze_hw, 0, 0};
+        if (ref_hw->absorb_hw == 0 || ref_hw->absorb_hw > ref->absorb ||
+            ref_hw->squeeze_hw > ref->squeeze) {
+            want.absorb = ref->absorb;
+        }
+    }
+#elif defined(__x86_64__)
     if (takes_value && sha3_hw_expected(cpu)) {
         want = (mldsa_sha3_calls){0, 0, absorb, squeeze, 0, 0};
     }
@@ -352,6 +362,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     check_counts("mldsa87_keygen_cpu", cpu, expected(KEYGEN_CALLS, signer, NO_CALLS, 0));
     check_avx2("mldsa87_keygen_cpu", cpu, avx2);
     check_neon("mldsa87_keygen_cpu", cpu, 1UL);
+    failures += !mldsa_streams_match("mldsa87_keygen_cpu", cpu, 1UL, 0);
     check_sha3("mldsa87_keygen_cpu", ROW_KEYGEN, cpu, 1);
     check_bytes("mldsa87_keygen_cpu", cpu,
                 keygen_ok == 1 && memcmp(sk, want_sk, sizeof sk) == 0 &&
@@ -364,6 +375,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
                       expected(ROUND_CALLS, signer * rounds, CHALLENGE_CALLS, verifier)));
     check_avx2("mldsa87_sign_mu_cpu", cpu, avx2 * 2UL);
     check_neon("mldsa87_sign_mu_cpu", cpu, 2UL);
+    failures += !mldsa_streams_match("mldsa87_sign_mu_cpu", cpu, 0, rounds);
     check_sha3("mldsa87_sign_mu_cpu", ROW_SIGN_MU, cpu, 1);
     check_bytes("mldsa87_sign_mu_cpu", cpu,
                 rounds == mu_rounds && memcmp(sig, want_mu_sig, sizeof sig) == 0);
@@ -376,6 +388,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
                       expected(ROUND_CALLS, signer * msg_rounds, CHALLENGE_CALLS, verifier)));
     check_avx2("mldsa87_sign_cpu", cpu, avx2 * 2UL);
     check_neon("mldsa87_sign_cpu", cpu, 2UL);
+    failures += !mldsa_streams_match("mldsa87_sign_cpu", cpu, 0, msg_rounds);
     check_sha3("mldsa87_sign_cpu", ROW_SIGN, cpu, 1);
     check_bytes("mldsa87_sign_cpu", cpu, sign_ok == 1 && memcmp(sig, want_sig, sizeof sig) == 0);
 
@@ -385,6 +398,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     check_counts("mldsa87_verify_cpu", cpu, expected(NO_CALLS, 0, CHALLENGE_CALLS, verifier));
     check_avx2("mldsa87_verify_cpu", cpu, avx2);
     check_neon("mldsa87_verify_cpu", cpu, 1UL);
+    failures += !mldsa_streams_match("mldsa87_verify_cpu", cpu, 0, 0);
     check_sha3("mldsa87_verify_cpu", ROW_VERIFY_CPU, cpu, 1);
     check_bytes("mldsa87_verify_cpu", cpu, verified_cpu == 1);
 

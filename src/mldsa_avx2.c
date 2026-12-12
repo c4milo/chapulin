@@ -52,4 +52,9 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
     return sampled == count;
 }
 
+void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n) {
+    keccak_avx2_shake256(out, blocks, in, n);
+}
+
 #endif // CH_CPU_RUNTIME && __x86_64__

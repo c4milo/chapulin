@@ -10,12 +10,13 @@
 #ifndef CH_TEST_KECCAK_NEON_COUNT_H
 #define CH_TEST_KECCAK_NEON_COUNT_H
 
-// How many pairs of streams the library started, and how many permutations of each form it
-// ran.
+// How many pairs of streams the library started, how many permutations of each form it ran,
+// and how many calls of keccak_neon_shake256 it made for the signer's secret streams.
 typedef struct {
     unsigned long starts;
     unsigned long plain;
     unsigned long sha3;
+    unsigned long shake256;
 } keccak_neon_calls;
 
 extern keccak_neon_calls keccak_neon_counted;

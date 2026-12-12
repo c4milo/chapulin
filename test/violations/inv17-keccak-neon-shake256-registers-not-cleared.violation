@@ -1,0 +1,17 @@
+invariant: INV-17
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: keccak_neon_shake256 returns without the block of assembly that
+  writes zero to v0 to v31, so the registers keep the two secret states of
+  the last permutation. Every stream is right. bin/keccak_neon_equiv_test
+  sets every bit of v0 to v31, calls the entry and stores the registers in
+  one block of assembly, and requires every stored word zero but the lower
+  half of v8 to v15, which the call restores (test/neon_registers.h,
+  docs/decisions.md 309).
+
+--- old
+    wipe_frame_call();
+    zero_registers();
+--- new
+    wipe_frame_call();
+    (void)zero_registers;

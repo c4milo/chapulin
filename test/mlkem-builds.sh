@@ -34,11 +34,18 @@
 #     call keccak_avx2.c's three entries, and mldsa.c and
 #     mldsa_sign_steps.c for x86-64 must call it; for arm64 it must
 #     define no symbol, and it is the one other source that may reach the
-#     four-way Keccak (docs/decisions.md 178);
-#   - for arm64, mlkem.c and mlkem_hw.c must call mlk_sample_pair_neon,
+#     four-way Keccak (docs/decisions.md 178). It must also call
+#     keccak_avx2_shake256, the entry for the signer's secret streams, which
+#     keccak_avx2.c must define, and mldsa_sign_steps.c for x86-64 must call
+#     mlds_shake256_avx2 (docs/decisions.md 309);
+#   - for arm64, mlkem_hw.c must call mlk_sample_pair_neon and mlkem.c
+#     must not (docs/decisions.md 309),
 #     mlkem_neon.c and mldsa_neon.c must call keccak_neon.c's entries, and
-#     mldsa.c and mldsa_sign_steps.c must call mld_sample_ntt_neon; for
-#     x86-64 the three files of the two-way Keccak must define no symbol;
+#     mldsa.c and mldsa_sign_steps.c must call mld_sample_ntt_neon, and
+#     mldsa_neon.c must call keccak_neon_shake256, which keccak_neon.c must
+#     define, and mldsa_sign_steps.c must call mlds_shake256_neon
+#     (docs/decisions.md 309); for x86-64 the three files of the two-way
+#     Keccak must define no symbol;
 #     and no other source in src/ may include keccak_neon.h or call its
 #     entries (docs/decisions.md 198).
 #
@@ -158,6 +165,16 @@ for src in src/mldsa.c src/mldsa_sign_steps.c; do
     undefined "$work/cross.o" | grep -qx mld_sample_ntt_avx2 ||
         fail "$src for x86-64 does not call mld_sample_ntt_avx2; a session with CH_CPU_AVX2 samples A on the four-way Keccak"
 done
+# The signer's secret streams on the four-way Keccak (docs/decisions.md 309).
+cross_object x86_64-unknown-linux-gnu src/mldsa_avx2.c
+undefined "$work/cross.o" | grep -qx keccak_avx2_shake256 ||
+    fail "src/mldsa_avx2.c for x86-64 does not call keccak_avx2_shake256; the signer's secret streams run on the four-way Keccak"
+cross_object x86_64-unknown-linux-gnu src/keccak_avx2.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//' | grep -qx keccak_avx2_shake256 ||
+    fail "src/keccak_avx2.c for x86-64 does not define keccak_avx2_shake256"
+cross_object x86_64-unknown-linux-gnu src/mldsa_sign_steps.c
+undefined "$work/cross.o" | grep -qx mlds_shake256_avx2 ||
+    fail "src/mldsa_sign_steps.c for x86-64 does not call mlds_shake256_avx2; a session with CH_CPU_AVX2 squeezes y, s1 and s2 four streams at a time"
 for src in src/mlkem_avx2.c src/keccak_avx2.c src/mldsa_avx2.c; do
     cross_object aarch64-none-elf "$src"
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
@@ -167,16 +184,24 @@ done
 # callers (docs/decisions.md 198). keccak_neon.h's inline entries call the
 # three below.
 keccak_neon_entries=(keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3)
-for src in src/mlkem.c src/mlkem_hw.c; do
-    cross_object aarch64-none-elf "$src"
-    undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon ||
-        fail "$src for arm64 does not call mlk_sample_pair_neon; its rows sample the matrix on the two-way Keccak"
-done
+cross_object aarch64-none-elf src/mlkem_hw.c
+undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon ||
+    fail "src/mlkem_hw.c for arm64 does not call mlk_sample_pair_neon; its rows sample the matrix on the two-way Keccak"
+cross_object aarch64-none-elf src/mlkem.c
+undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon &&
+    fail "src/mlkem.c for arm64 calls mlk_sample_pair_neon; without the SHA-3 instructions its rows sample one entry at a time (docs/decisions.md 309)"
 for src in src/mldsa.c src/mldsa_sign_steps.c; do
     cross_object aarch64-none-elf "$src"
     undefined "$work/cross.o" | grep -qx mld_sample_ntt_neon ||
-        fail "$src for arm64 does not call mld_sample_ntt_neon; every session samples A on the two-way Keccak"
+        fail "$src for arm64 does not call mld_sample_ntt_neon; a session with the SHA-3 instructions samples A on the two-way Keccak"
 done
+# The signer's secret streams on the two-way Keccak (docs/decisions.md 309).
+cross_object aarch64-none-elf src/mldsa_sign_steps.c
+undefined "$work/cross.o" | grep -qx mlds_shake256_neon ||
+    fail "src/mldsa_sign_steps.c for arm64 does not call mlds_shake256_neon; the signer squeezes y, s1 and s2 two streams at a time"
+cross_object aarch64-none-elf src/mldsa_neon.c
+undefined "$work/cross.o" | grep -qx keccak_neon_shake256 ||
+    fail "src/mldsa_neon.c for arm64 does not call keccak_neon_shake256; the signer's secret streams run on the two-way Keccak"
 for src in src/mlkem_neon.c src/mldsa_neon.c; do
     cross_object aarch64-none-elf "$src"
     calls=$(undefined "$work/cross.o")
@@ -187,7 +212,7 @@ for src in src/mlkem_neon.c src/mldsa_neon.c; do
 done
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
-for symbol in "${keccak_neon_entries[@]}" keccak_neon_block; do
+for symbol in "${keccak_neon_entries[@]}" keccak_neon_block keccak_neon_shake256; do
     grep -qx "$symbol" <<< "$defined" || fail "src/keccak_neon.c for arm64 does not define $symbol"
 done
 for src in src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c; do
@@ -195,18 +220,21 @@ for src in src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c; do
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
         fail "$src for x86-64 defines a symbol; an x86-64 object holds no two-way Keccak"
 done
-# The two samplers alone reach the two-way Keccak, for the reason the
-# four-way Keccak takes public input alone (keccak_neon.h).
-others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round)?\.[ch]|mlkem_neon\.c|mldsa_neon\.c' |
+# The two samplers alone reach the two-way Keccak. Its entries take public
+# input alone, but keccak_neon_shake256, which wipes what a secret leaves
+# (keccak_neon.h, docs/decisions.md 309).
+others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round)?\.[ch]|mlkem_neon\.c|mldsa_neon\.[ch]' |
     xargs grep -lE '#[[:space:]]*include[[:space:]]*"keccak_neon\.h"|keccak_neon_[a-z0-9_]+[[:space:]]*\(' || true)
 [ -z "$others" ] ||
-    fail "$(tr '\n' ' ' <<< "$others")reach the two-way Keccak, which src/mlkem_neon.c and src/mldsa_neon.c alone may call: it takes public input alone"
+    fail "$(tr '\n' ' ' <<< "$others")reach the two-way Keccak, which src/mlkem_neon.c and src/mldsa_neon.c alone may call: its entries but one take public input alone"
 # The copy and mldsa_avx2.c alone reach the four-way Keccak: no other
-# source in src/ includes its header or calls its entries. Its lanes reach stack slots no
-# wipe clears, so it takes public input alone (keccak_avx2.h).
+# source in src/ includes its header or calls its entries. Its lanes stay in
+# stack slots no wipe clears, so its entries take public input alone, but
+# keccak_avx2_shake256, which wipes them (keccak_avx2.h, docs/decisions.md
+# 309).
 others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|mlkem_avx2\.c|mldsa_avx2\.c' |
     xargs grep -lE '#[[:space:]]*include[[:space:]]*"keccak_avx2\.h"|keccak_avx2_[a-z0-9_]+[[:space:]]*\(' || true)
 [ -z "$others" ] ||
-    fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: it takes public input alone"
+    fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
 echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, which an arm64 object does not hold, the copy keeps their candidates and reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"

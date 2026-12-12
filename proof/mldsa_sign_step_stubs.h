@@ -26,6 +26,7 @@
 #include "harness.h"
 #include "mldsa_sign_pack.h"
 #include "mldsa_sign_poly.h"
+#include "mldsa_sign_steps.h"
 #include "sha3.h"
 
 int32_t nondet_i32(void);
@@ -117,7 +118,7 @@ void mlds_pack(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
 }
 
 void mlds_unpack(mld_poly *p, const uint8_t *in, unsigned bits, int32_t offset) {
-    __CPROVER_assert(bits == 3 || bits == 13, "mlds_unpack: s2 or t0");
+    __CPROVER_assert(bits == 3 || bits == 13 || bits == 20, "mlds_unpack: s2, t0 or y");
     __CPROVER_assert(__CPROVER_r_ok(in, (size_t)32 * bits), "mlds_unpack: input readable");
     havoc_range(p, offset - (1 << bits) + 1, offset);
 }
@@ -135,6 +136,41 @@ uint32_t mlds_sample_eta(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
     havoc_range(p, -MLDS_ETA, MLDS_ETA);
     return nondet_bit();
 }
+
+#ifdef MLDS_WIDE_STREAMS
+// A host object's secret streams, several at a time on the multi-state Keccak, to the contract
+// of keccak_avx2.h and keccak_neon.h: each input readable, each stream writable. CBMC cannot
+// read the kernels' intrinsics, so bin/mldsa_avx2_equiv_test and bin/keccak_neon_equiv_test
+// hold them to sha3.c (docs/decisions.md 309).
+static void stub_streams(uint8_t *const *out, size_t blocks, const uint8_t *const *in, size_t n) {
+    __CPROVER_assert(blocks >= 1 && n < SHAKE256_RATE, "secret streams: blocks and input length");
+    for (unsigned k = 0; k < MLDS_WIDE_STREAMS; k++) {
+        __CPROVER_assert(__CPROVER_r_ok(in[k], n), "secret streams: each input readable");
+        __CPROVER_assert(__CPROVER_w_ok(out[k], blocks * SHAKE256_RATE),
+                         "secret streams: each stream writable");
+        __CPROVER_havoc_slice(out[k], blocks * SHAKE256_RATE);
+    }
+}
+
+#ifdef __x86_64__
+void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n) {
+    stub_streams(out, blocks, in, n);
+}
+#else
+void mlds_shake256_neon(uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
+                        const uint8_t *const in[MLDS_NEON_STREAMS], size_t n) {
+    stub_streams(out, blocks, in, n);
+}
+#endif
+
+uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+    __CPROVER_assert(__CPROVER_r_ok(stream, MLDS_ETA_STREAM_BYTES),
+                     "mlds_eta_from_stream: stream readable");
+    havoc_range(p, -MLDS_ETA, MLDS_ETA);
+    return nondet_bit();
+}
+#endif
 
 void mlds_expand_mask(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_t nonce) {
     (void)cpu;

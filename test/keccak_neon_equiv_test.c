@@ -13,7 +13,14 @@
 //   - each pair of entries mlk_sample_pair_neon samples, for each row and each first entry of
 //     ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with mlk_sample_ntt's;
 //   - each entry mld_sample_ntt_neon samples, one or two a call, for each row and each first
-//     entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each call returns.
+//     entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each call returns;
+//   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
+//     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
+//     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
+//     every bit of v0 to v31, calls keccak_neon_shake256 and reads the registers back
+//     (test/neon_registers.h): each word must hold zero, but the lower half of v8 to v15, which the
+//     call restores to the caller's ones. It also searches the stack below the call for a byte that
+//     depends on the secret (test/keccak_secret_residue.h).
 //
 // ML-KEM's sampler reads a fourth block of an entry's stream for about one entry in a hundred.
 // The binary counts the entries its cases sample that need one, and fails if none did, so the
@@ -220,9 +227,136 @@ static void sample_cases(uint32_t cpu) {
     }
 }
 
+#ifdef CH_KECCAK_INSTRUCTIONS
+// The checks of keccak_neon_shake256 read these two headers, whose static functions an object
+// without the entry would leave unused.
+#include "keccak_secret_residue.h"
+#include "neon_registers.h"
+
+// The secret streams keccak_neon_shake256 squeezes, against sha3.c's SHAKE256 over the same
+// bytes. Every fourth case gives both states the same input. The entry runs the SHA-3 form
+// alone, so these checks run in that form's pass.
+#define SECRET_CASES 100
+#define SECRET_BLOCKS_MAX 6
+
+static void secret_stream_cases(void) {
+    static uint8_t input[2][SHAKE256_RATE];
+    static uint8_t expected[2][SECRET_BLOCKS_MAX * SHAKE256_RATE];
+    static uint8_t got[2][SECRET_BLOCKS_MAX * SHAKE256_RATE];
+    for (int c = 0; c < SECRET_CASES; c++) {
+        uint8_t draw[2];
+        rng_bytes(draw, sizeof draw);
+        size_t n = draw[0] % SHAKE256_RATE;
+        size_t blocks = 1 + (size_t)draw[1] % SECRET_BLOCKS_MAX;
+        rng_bytes(input[0], n);
+        if (c % 4 == 3) {
+            memcpy(input[1], input[0], n);
+        } else {
+            rng_bytes(input[1], n);
+        }
+        for (unsigned k = 0; k < 2; k++) {
+            shake s;
+            shake256_init(&s);
+            shake_absorb(&s, input[k], n);
+            shake_squeeze(&s, expected[k], blocks * SHAKE256_RATE);
+        }
+        uint8_t *out[2] = {got[0], got[1]};
+        const uint8_t *in[2] = {input[0], input[1]};
+        keccak_neon_shake256(out, blocks, in, n);
+        for (unsigned k = 0; k < 2; k++) {
+            check(memcmp(got[k], expected[k], blocks * SHAKE256_RATE) == 0,
+                  "a SHAKE256 stream of keccak_neon_shake256", CH_CPU_CONSTANT_TIME_SHA3);
+        }
+    }
+}
+
+// keccak_neon_shake256 through test/neon_registers.h's block, after the block with no call.
+static void secret_registers(void) {
+    static uint8_t input[2][66];
+    static uint8_t got[2][5 * SHAKE256_RATE];
+    static uint8_t *out[2] = {got[0], got[1]};
+    static const uint8_t *in[2] = {input[0], input[1]};
+    rng_bytes(input[0], sizeof input);
+    size_t at = 0;
+    neon_call c = {
+        NULL, {0, 0, 0, 0, 0, 0}
+    };
+    neon_set_call_store(&c);
+    compared++;
+    if (!neon_registers_hold(UINT64_MAX, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "keccak neon equivalence: registers: the block of assembly left v%zu word "
+                      "%zu unset, so it tests nothing\n",
+                      at / NEON_REGISTER_WORDS, at % NEON_REGISTER_WORDS);
+        return;
+    }
+    c = (neon_call){
+        (neon_function)keccak_neon_shake256,
+        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], 0, 0}
+    };
+    neon_set_call_store(&c);
+    compared++;
+    if (!neon_registers_wiped(&at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "keccak neon equivalence: registers: v%zu word %zu holds 0x%016llx after "
+                      "keccak_neon_shake256\n",
+                      at / NEON_REGISTER_WORDS, at % NEON_REGISTER_WORDS,
+                      (unsigned long long)neon_register_word(at));
+    }
+}
+
+// Two sets of secret inputs for test/keccak_secret_residue.h, two states each.
+static uint8_t residue_input[2][2][66];
+// The set a run takes, copied here, so the pointers the call takes are the same in each run.
+static uint8_t residue_live[2][66];
+static uint8_t residue_out[2][5 * SHAKE256_RATE];
+
+static __attribute__((noinline)) void residue_load(int which) {
+    memcpy(residue_live, residue_input[which], sizeof residue_live);
+}
+
+static __attribute__((noinline)) void residue_entry(void) {
+    uint8_t *out[2] = {residue_out[0], residue_out[1]};
+    const uint8_t *in[2] = {residue_live[0], residue_live[1]};
+    keccak_neon_shake256(out, 5, in, sizeof residue_input[0][0]);
+}
+
+static __attribute__((noinline)) void residue_body_on_frame(void) {
+    uint8_t *out[2] = {residue_out[0], residue_out[1]};
+    const uint8_t *in[2] = {residue_live[0], residue_live[1]};
+    keccak_x2 state;
+    keccak_neon_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+}
+
+static __attribute__((noinline)) void residue_body(void) {
+    uint8_t *out[2] = {residue_out[0], residue_out[1]};
+    const uint8_t *in[2] = {residue_live[0], residue_live[1]};
+    static keccak_x2 state;
+    keccak_neon_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0]);
+}
+
+static void secret_stack(void) {
+    rng_bytes(residue_input[0][0], sizeof residue_input);
+    compared++;
+    failures += secret_residue_check("keccak neon equivalence: keccak_neon_shake256", residue_load,
+                                     residue_entry, residue_body_on_frame, residue_body,
+                                     KECCAK_NEON_BELOW_LEN);
+}
+
+#endif // CH_KECCAK_INSTRUCTIONS
+
 static void run_form(uint32_t cpu) {
     stream_cases(cpu);
     sample_cases(cpu);
+#ifdef CH_KECCAK_INSTRUCTIONS
+    if (keccak_neon_runs_sha3(cpu)) {
+        secret_stream_cases();
+        secret_registers();
+        secret_stack();
+    }
+#endif
 }
 
 // Whether the SHA-3 form runs here. 1 where it does, 0 where the binary skips it, and -1 where
