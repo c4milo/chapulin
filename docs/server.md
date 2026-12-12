@@ -2839,6 +2839,11 @@ another connection under the same key. So `srv_send_hello_retry_request` keeps
 the cookie it sent in `h->cookie`. `srv_check_retry_hello` then requires the
 echo to equal it byte for byte, before it opens the cookie, as RFC 9846 §4.2.2
 has the client copy it (`rfc9846.txt:1787-1789`). A mismatch is
+`illegal_parameter`. The frozen digest leaves `pre_shared_key` out whole,
+because §4.2.2 lets the second hello update it (`rfc9846.txt:1204-1206`).
+That rule lets a client update the extension and drop it, but not add it.
+So `srv_send_hello_retry_request` records in `hrr_psk_offered` whether the
+first hello carried it, and a second hello that adds it is
 `illegal_parameter`.
 
 `hrr_transcript` (`handshake.c:117-125`) already builds the §4.1 synthetic
@@ -3349,7 +3354,9 @@ a client that lists `psk_ke` alone gets a full handshake, because this
 server always runs a key exchange (`rfc9846.txt:2307-2308`). It walks the
 identities in the client's order, selects the first that opens and holds,
 and checks that identity's binder alone (`rfc9846.txt:2544-2546`) with
-`ct_memeq` over the transcript truncated before the binders list. A binder
+`ct_memeq` over the transcript truncated before the binders list. The
+parser first requires one binder for each identity (`rfc9846.txt:2502-2503`),
+and another count is `illegal_parameter`. A binder
 that is absent or wrong ends the handshake with `decrypt_error`
 (`rfc9846.txt:2541-2544`, `:3968-3970`). An identity that does not open, has
 expired, was issued in the future, names another hash or another protocol

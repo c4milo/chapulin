@@ -164,6 +164,7 @@ int srv_send_hello_retry_request(handshake_state *h, const client_hello *ch, con
     // selected suite's hash, and then the retry itself.
     hsr_restart_transcript(h, sel->hash_len, msg, n);
     t->hrr_sent = 1;
+    t->hrr_psk_offered = (ch->seen & SRV_EXT_PRE_SHARED_KEY) != 0;
     return srv_out_plain(h, n);
 }
 
@@ -192,10 +193,11 @@ int srv_send_compat_ccs(handshake_state *h, const client_hello *ch) {
 
 int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection *sel) {
     h->alert = ALERT_ILLEGAL_PARAMETER;
-    // RFC 9846 §4.2.2: the client copies the cookie this connection sent.
+    // RFC 9846 §4.2.2: this connection's cookie, no early_data, no new pre_shared_key.
     if (ch->cookie == NULL || ch->cookie_len != h->cookie_len ||
         !ct_memeq_public(ch->cookie, h->cookie, h->cookie_len) ||
-        (ch->seen & SRV_EXT_EARLY_DATA) != 0) {
+        (ch->seen & SRV_EXT_EARLY_DATA) != 0 ||
+        ((ch->seen & SRV_EXT_PRE_SHARED_KEY) != 0 && !h->t->hrr_psk_offered)) {
         return CH_EPROTO;
     }
     uint16_t suite = 0;

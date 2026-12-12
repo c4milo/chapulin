@@ -427,6 +427,20 @@ static void test_pre_shared_key(void) {
     CHECK(parsed_alert == ALERT_DECODE_ERROR);
     CHECK(psk_case(ids, PSK_IDENTITIES_LEN, two_short, sizeof two_short) == CH_EPROTO);
     CHECK(parsed_alert == ALERT_DECODE_ERROR);
+    // One binder for each identity, in the same order (rfc9846.txt:2502-2503): two and
+    // two parse, and two identities with one binder, or one with two, are
+    // illegal_parameter, because each list holds its syntax.
+    uint8_t two_ids[2 * PSK_IDENTITIES_LEN];
+    uint8_t two_binders[2 * PSK_BINDERS_LEN];
+    memcpy(two_ids, ids, PSK_IDENTITIES_LEN);
+    memcpy(two_ids + PSK_IDENTITIES_LEN, ids, PSK_IDENTITIES_LEN);
+    memcpy(two_binders, binders, PSK_BINDERS_LEN);
+    memcpy(two_binders + PSK_BINDERS_LEN, binders, PSK_BINDERS_LEN);
+    CHECK(psk_case(two_ids, sizeof two_ids, two_binders, sizeof two_binders) == CH_OK);
+    CHECK(psk_case(two_ids, sizeof two_ids, binders, PSK_BINDERS_LEN) == CH_EPROTO);
+    CHECK(parsed_alert == ALERT_ILLEGAL_PARAMETER);
+    CHECK(psk_case(ids, PSK_IDENTITIES_LEN, two_binders, sizeof two_binders) == CH_EPROTO);
+    CHECK(parsed_alert == ALERT_ILLEGAL_PARAMETER);
 }
 
 static void test_alpn(void) {

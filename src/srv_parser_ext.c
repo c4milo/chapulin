@@ -188,8 +188,9 @@ static int read_record_size_limit(rbuf *e, hello_parse *p) {
 // The identities list of pre_shared_key: PskIdentity
 // identities<7..2^16-1>, each an opaque identity<1..2^16-1> and a
 // four-byte obfuscated_ticket_age. It reports the list's length, which
-// fixes where the binders start.
-static int read_psk_identities(rbuf *e, hello_parse *p, size_t *identities_len) {
+// fixes where the binders start, and how many identities it holds.
+static int read_psk_identities(rbuf *e, hello_parse *p, size_t *identities_len,
+                               size_t *identity_count) {
     *identities_len = rb_u16(e);
     if (e->err || *identities_len < PSK_IDENTITIES_MIN || *identities_len > rb_left(e)) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
@@ -207,6 +208,7 @@ static int read_psk_identities(rbuf *e, hello_parse *p, size_t *identities_len) 
             return srv_refuse(p->alert, ALERT_DECODE_ERROR);
         }
         used += 2 + identity_len + OBFUSCATED_AGE_LEN;
+        (*identity_count)++;
     }
     if (used != *identities_len) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
@@ -215,14 +217,17 @@ static int read_psk_identities(rbuf *e, hello_parse *p, size_t *identities_len) 
 }
 
 // The binders list of pre_shared_key: PskBinderEntry
-// binders<33..2^16-1>, each an opaque PskBinderEntry<32..255>.
-static int read_psk_binders(rbuf *e, hello_parse *p) {
+// binders<33..2^16-1>, each an opaque PskBinderEntry<32..255>, one for
+// each identity in the same order (rfc9846.txt:2502-2503). A list of
+// another count is illegal_parameter: its syntax holds, its value not.
+static int read_psk_binders(rbuf *e, hello_parse *p, size_t identity_count) {
     size_t binders_len = rb_u16(e);
     if (e->err || binders_len < PSK_BINDERS_MIN || binders_len > rb_left(e)) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
     }
     p->ch->psk_binders = rb_bytes(e, 0);
     p->ch->psk_binders_len = binders_len;
+    size_t binder_count = 0;
     size_t used = 0;
     while (used < binders_len) {
         size_t binder_len = rb_u8(e);
@@ -230,9 +235,13 @@ static int read_psk_binders(rbuf *e, hello_parse *p) {
             return srv_refuse(p->alert, ALERT_DECODE_ERROR);
         }
         used += 1 + binder_len;
+        binder_count++;
     }
     if (used != binders_len) {
         return srv_refuse(p->alert, ALERT_DECODE_ERROR);
+    }
+    if (binder_count != identity_count) {
+        return srv_refuse(p->alert, ALERT_ILLEGAL_PARAMETER);
     }
     return CH_OK;
 }
@@ -246,12 +255,13 @@ static int read_psk_binders(rbuf *e, hello_parse *p) {
 // start of the ClientHello body.
 static int read_pre_shared_key(rbuf *e, size_t data_off, hello_parse *p) {
     size_t identities_len = 0;
-    int rc = read_psk_identities(e, p, &identities_len);
+    size_t identity_count = 0;
+    int rc = read_psk_identities(e, p, &identities_len, &identity_count);
     if (rc != CH_OK) {
         return rc;
     }
     p->ch->truncated_len = data_off + 2 + identities_len;
-    return read_psk_binders(e, p);
+    return read_psk_binders(e, p, identity_count);
 }
 
 // supported_versions (§4.3.1): ProtocolVersion versions<2..254>, with a

@@ -41,7 +41,7 @@ static void test_resume_after_retry(void) {
     uint8_t ticket[SRV_TICKET_LEN];
     uint8_t binder[SHA256_LEN];
 
-    retry_round(&sel);
+    retry_round_offering_psk(&sel);
     CHECK(sel.psk_selected == 0);
     for (size_t i = 0; i < SHA256_LEN; i++) {
         resume_psk[i] = (uint8_t)(0x80 + i);

@@ -5223,7 +5223,16 @@ last `ROLE=server` stub, as the entry said it would.
   is not byte for byte the cookie of this connection's HelloRetryRequest
   (RFC 9846 §4.2.2, `rfc9846.txt:1787-1789`). So a cookie that the key
   minted for another connection does not pass. test/srv_flight_cookie_tests.h
-  refuses such a cookie and an echo one byte short.
+  refuses such a cookie and an echo one byte short. It refuses with
+  illegal_parameter a second ClientHello that adds a `pre_shared_key` the
+  first one did not carry, because §4.2.2 lets the client update that
+  extension and add none (`rfc9846.txt:1204-1206`). The session's
+  `hrr_psk_offered` records whether the first hello carried it.
+  `inv14-srv-retry-adds-psk` requires bin/srv_flight_test to fail. The
+  parser refuses with illegal_parameter a `pre_shared_key` whose binders
+  list holds another count than its identities list, because §4.3.11
+  sends one binder for each identity (`rfc9846.txt:2502-2503`).
+  `inv14-srv-binder-count-unchecked` requires bin/srv_test to fail.
   `inv14-srv-retry-cookie-unbound` requires bin/srv_flight_test to fail.
   `inv14-srv-retry-cookie-length-unchecked` requires the srv_flight CBMC
   harness to object to a comparison that reads past a shorter echo.

@@ -225,7 +225,9 @@ typedef struct {
     // than pointed at. suite is the selected cipher suite and hash_len is the transcript
     // hash length that suite fixes (rfc9846.txt:4055-4056). sigalg is the scheme the
     // CertificateVerify carries. hrr_sent records that the one HelloRetryRequest this
-    // flight allows has gone out. compat_ccs records that the client sent a non-empty
+    // flight allows has gone out, and hrr_psk_offered that the hello it answered carried
+    // pre_shared_key, which the second hello may then update and may not add
+    // (rfc9846.txt:1204-1206). compat_ccs records that the client sent a non-empty
     // session id, so one dummy change_cipher_spec record is owed
     // (rfc9846.txt:6401-6403). sni_len is how many bytes of server_name the handshake
     // copied into cfg.sni_buf, and 0 when the client sent none or the name did not fit.
@@ -238,6 +240,7 @@ typedef struct {
     uint8_t hash_len;
     uint16_t sigalg;
     uint8_t hrr_sent;
+    uint8_t hrr_psk_offered;
     uint8_t compat_ccs;
 #ifndef CH_TRANSPORT_QUIC_NONBLOCKING
     uint8_t server;

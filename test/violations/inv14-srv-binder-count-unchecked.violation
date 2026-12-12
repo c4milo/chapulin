@@ -1,0 +1,15 @@
+invariant: INV-14
+file: src/srv_parser_ext.c
+catches: srv_test
+reason: The server takes a pre_shared_key whose binders list holds another count than its
+  identities list, though RFC 9846 §4.3.11 sends one binder for each identity in the same
+  order. test/srv_parser_tests.h requires illegal_parameter for two identities with one
+  binder and for one identity with two.
+
+--- old
+    if (binder_count != identity_count) {
+        return srv_refuse(p->alert, ALERT_ILLEGAL_PARAMETER);
+    }
+--- new
+    (void)identity_count;
+    (void)binder_count;

@@ -1,0 +1,12 @@
+invariant: INV-14
+file: src/srv_flight.c
+catches: srv_flight_test
+reason: A second ClientHello adds a pre_shared_key that the first one did not carry, which
+  RFC 9846 §4.2.2 does not let a client do. test/srv_flight_cookie_tests.h requires
+  illegal_parameter for that hello, and the same hello without the extension to pass.
+
+--- old
+        (ch->seen & SRV_EXT_EARLY_DATA) != 0 ||
+        ((ch->seen & SRV_EXT_PRE_SHARED_KEY) != 0 && !h->t->hrr_psk_offered)) {
+--- new
+        (ch->seen & SRV_EXT_EARLY_DATA) != 0) {

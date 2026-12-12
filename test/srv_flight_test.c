@@ -98,6 +98,7 @@ int main(void) {
     test_flight_retry();
     test_flight_retry_foreign_cookie();
     test_flight_retry_short_cookie();
+    test_flight_retry_adds_psk();
     test_flight_server_hello();
     test_flight_keys();
     test_flight_select_group();
