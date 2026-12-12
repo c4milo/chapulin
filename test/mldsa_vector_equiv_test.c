@@ -28,6 +28,13 @@
 // [-2^27, 2^27]; and each output written over an operand, the aliases
 // mldsa.c and the signer pass.
 //
+// An arm64 host object also holds mld_vector_eta_entries, RejBoundedPoly's
+// entries on 8-bit and 16-bit lanes (docs/decisions.md 313). The binary
+// holds them to mldsa_sign_pack.c's mlds_eta_entries, entry for entry and
+// count for count, over CASES random streams, streams of one byte value
+// each for all 256 values, and streams whose half-bytes are 15 at a rate
+// of one in two, one in four and every one.
+//
 // On x86-64 the lanes run only on a CPU with AVX2. Without AVX2 the binary
 // compares the two loops alone and says so, unless CH_REQUIRE_X86_KERNELS
 // is 1 in its environment, which makes it fail (test/x86_kernels_cpu.h).
@@ -38,6 +45,7 @@
 #include <string.h>
 
 #include "mldsa_poly.h"
+#include "mldsa_sign_pack.h"
 #include "mldsa_sign_poly.h"
 #include "mldsa_vector.h"
 #include "mldsa_zetas.h"
@@ -392,6 +400,58 @@ static int lanes_run(void) {
 #endif
 }
 
+#if MLD_VECTOR_ETA
+#define ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
+
+static void compare_eta(const char *what, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+    uint16_t loop[2 * ETA_VECTOR_BYTES];
+    uint16_t lanes[2 * ETA_VECTOR_BYTES];
+    uint32_t loop_count = mlds_eta_entries(loop, stream, 0, ETA_VECTOR_BYTES, 0);
+    uint32_t lane_count = mld_vector_eta_entries(lanes, stream, ETA_VECTOR_BYTES);
+    compared++;
+    if (loop_count != lane_count || memcmp(loop, lanes, sizeof loop) != 0) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa vector equivalence: eta entries of %s differ, counts %u and %u\n",
+                      what, (unsigned)loop_count, (unsigned)lane_count);
+    }
+}
+
+// A half-byte that is 15 with a chance of one in `rate`, and a random
+// half-byte otherwise.
+static uint8_t half_byte_with_15s(uint64_t draw, unsigned rate) {
+    return (draw % rate) == 0 ? 15U : (uint8_t)((draw >> 8) & 15U);
+}
+
+static void fill_with_15s(uint8_t stream[MLDS_ETA_STREAM_BYTES], unsigned rate) {
+    for (size_t i = 0; i < MLDS_ETA_STREAM_BYTES; i++) {
+        uint64_t draw = rng_next();
+        uint8_t low = half_byte_with_15s(draw, rate);
+        uint8_t high = half_byte_with_15s(draw >> 16, rate);
+        stream[i] = (uint8_t)(low | (high << 4));
+    }
+}
+
+static void eta_cases(void) {
+    uint8_t stream[MLDS_ETA_STREAM_BYTES];
+    for (unsigned value = 0; value < 256; value++) {
+        memset(stream, (int)value, sizeof stream);
+        compare_eta("a stream of one byte value", stream);
+    }
+    static const unsigned RATES[] = {1, 2, 4};
+    for (int c = 0; c < CASES; c++) {
+        for (size_t i = 0; i < sizeof stream; i++) {
+            stream[i] = (uint8_t)rng_next();
+        }
+        compare_eta("a random stream", stream);
+        for (size_t r = 0; r < sizeof RATES / sizeof RATES[0]; r++) {
+            fill_with_15s(stream, RATES[r]);
+            compare_eta("a stream with 15s", stream);
+        }
+    }
+}
+#endif
+
 int main(void) {
     int lanes = lanes_run();
     if (lanes < 0) {
@@ -409,6 +469,9 @@ int main(void) {
     random_cases();
     product_edge_cases();
     product_random_cases();
+#if MLD_VECTOR_ETA
+    eta_cases();
+#endif
     if (failures != 0) {
         (void)fprintf(stderr,
                       "mldsa vector equivalence: %d of %lu transforms and products differ\n",

@@ -7,7 +7,11 @@
 //  - in every build, the stack below a signature holds no two
 //    coefficients of the NTT of the first and the last polynomial of s1,
 //    s2 and t0, which a host object's frame holds for the whole signature
-//    and a device object's round holds in turn.
+//    and a device object's round holds in turn;
+//  - in every build, the stack below a signature holds no two
+//    coefficients of NTT(y[6]) of the round that passed, which a host
+//    object's round holds from its commitment to its end
+//    (docs/decisions.md 313).
 #include "mldsa_signer_frames.h"
 
 #include <stdio.h>
@@ -136,6 +140,32 @@ static __attribute__((noinline)) int sign_call(uint8_t *sig, const uint8_t *sk, 
     return SIGN(sig, sk, MLDSA87_SK_LEN, pk, MLDSA87_PK_LEN, NULL, 0, NULL, 0, rnd);
 }
 
+// The rounds alone, with no check of the signature: the verifier's frame would write over the
+// stack the signer's frame leaves.
+static __attribute__((noinline)) unsigned rounds_call(uint8_t *sig, const uint8_t *sk,
+                                                      const uint8_t mu[64],
+                                                      const uint8_t rnd[MLDSA87_RND_LEN]) {
+    return mldsa87_sign_rounds_unchecked(frame_cpu, sig, sk, mu, rnd);
+}
+
+// NTT(y[6]) of the round that the signature of sk, mu and rnd passed, its rounds - 1st, into
+// hat: rho'' = SHAKE256(K || rnd || mu) (FIPS 204 Algorithm 7, step 7), then ExpandMask at
+// kappa = (rounds - 1) * 7 + 6.
+static void last_y_hat(mld_poly *hat, const uint8_t *sk, const uint8_t mu[64],
+                       const uint8_t rnd[MLDSA87_RND_LEN], unsigned rounds) {
+    uint8_t rho2[64];
+    shake h;
+    shake256_init(&h);
+    shake_absorb(&h, sk + 32, 32);
+    shake_absorb(&h, rnd, MLDSA87_RND_LEN);
+    shake_absorb(&h, mu, 64);
+    shake_squeeze(&h, rho2, sizeof rho2);
+    mlds_expand_mask(0, hat, rho2, (uint16_t)((rounds - 1) * MLD_L + MLD_L - 1));
+    mlds_poly_ntt(hat);
+    ct_wipe(&h, sizeof h);
+    ct_wipe(rho2, sizeof rho2);
+}
+
 // NTT(s1[0]), NTT(s1[6]), NTT(s2[0]), NTT(s2[7]), NTT(t0[0]) and
 // NTT(t0[7]) of sk, as the signer computes them, into hat.
 static void key_hats(mld_poly hat[6], const uint8_t *sk) {
@@ -172,6 +202,27 @@ static void test_wipes(void) {
         held += (unsigned)residue_holds_poly(&hat[k]);
     }
     CHECK(held == 0);
+    ct_wipe(hat, sizeof hat);
+    // The same search right after the rounds, before a verifier's frame writes over the stack,
+    // and for the y of the round that passed as well: a host object's round keeps NTT(y[6]) in
+    // its state after the commitment, and the frame wipes the state.
+    uint8_t mu[64];
+    uint8_t rnd[MLDSA87_RND_LEN];
+    fill(mu, sizeof mu, 13, 0);
+    fill(rnd, sizeof rnd, 14, 0);
+    unsigned rounds = rounds_call(sig, sk, mu, rnd);
+    snapshot();
+    CHECK(rounds >= 1);
+    key_hats(hat, sk);
+    held = 0;
+    for (unsigned k = 0; k < 6; k++) {
+        held += (unsigned)residue_holds_poly(&hat[k]);
+    }
+    CHECK(held == 0);
+    if (rounds >= 1) {
+        last_y_hat(&hat[0], sk, mu, rnd, rounds);
+        CHECK(residue_holds_poly(&hat[0]) == 0);
+    }
     ct_wipe(hat, sizeof hat);
 }
 

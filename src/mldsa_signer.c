@@ -290,6 +290,13 @@ unsigned mldsa87_sign_mu(uint8_t sig[MLDSA87_SIG_LEN], const uint8_t sk[MLDSA87_
     return sign_mu(0, 0, sig, sk, pk, mu, rnd);
 }
 
+unsigned mldsa87_sign_rounds_unchecked(uint32_t cpu, uint8_t sig[MLDSA87_SIG_LEN],
+                                       const uint8_t sk[MLDSA87_SK_LEN],
+                                       const uint8_t mu[MLDSA_MU_LEN],
+                                       const uint8_t rnd[MLDSA87_RND_LEN]) {
+    return signature_rounds(cpu, sig, sk, mu, rnd);
+}
+
 #ifdef CH_CPU_RUNTIME
 int mldsa87_sign_any_rnd_cpu(uint32_t cpu, uint8_t sig[MLDSA87_SIG_LEN], const uint8_t *sk,
                              size_t sk_len, const uint8_t *pk, size_t pk_len, const uint8_t *msg,

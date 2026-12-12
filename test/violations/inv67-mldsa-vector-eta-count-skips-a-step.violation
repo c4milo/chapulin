@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_vector.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_vector_eta_entries sums the count of 15s over three shifted
+  steps and not four, so lanes 8 to 15 of each step miss the 15s of lanes
+  0 to 7 and their entries carry wrong moves (docs/decisions.md 313). Only
+  an arm64 compiler reads the line, so the script builds
+  bin/mldsa_vector_equiv_test for arm64 and runs it under qemu-aarch64,
+  where it holds every entry to mlds_eta_entries. The lane skips without
+  docker, and this then reports unguarded rather than caught.
+
+--- old
+        count = vaddq_u8(count, vextq_u8(zero, count, 8));
+--- new
+        count = vaddq_u8(count, vextq_u8(zero, zero, 8));

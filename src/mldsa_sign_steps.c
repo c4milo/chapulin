@@ -4,7 +4,7 @@
 //
 // In a device object neither s1, s2 nor t0 is held whole in the NTT
 // domain. Each step that needs one polynomial of them decodes it from sk
-// and transforms it, so a round holds NTT(y) or z, w, NTT(c) and two
+// and transforms it, so a round holds y or z, w, NTT(c) and two
 // polynomials of work: 18 of them, 18 kB (docs/decisions.md 159). Each
 // entry of A is sampled from rho just before its product, as the verifier
 // samples it (mldsa.c). A host object's signer runs mlds_expand once for
@@ -235,29 +235,39 @@ uint32_t mlds_expand(mlds_expanded *ex, uint32_t cpu, const uint8_t sk[MLDSA87_S
     return ok;
 }
 
-// mlds_matrix_row's row i of A y into st->w[i], from the entries in st->ex,
-// each product in the order mlds_matrix_row_sum takes them.
-static void stored_row(mlds_round *st, unsigned i) {
-    mld_poly *row = &st->w[i];
-    mlds_pointwise(st->cpu, row, &st->ex->a_hat[i][0], &st->yz[0]);
-    for (unsigned j = 1; j < MLD_L; j++) {
-        mlds_pointwise_acc(st->cpu, row, &st->ex->a_hat[i][j], &st->yz[j]);
-    }
-    mlds_invntt_freeze(st->cpu, row);
-}
 #endif // CH_CPU_RUNTIME
 
-// Row i of w = A y into st->w[i], each coefficient in [0, q): from the
-// entries of A in st->ex, or from entries sampled into st->s_hat. Returns
-// 1, or 0 when an entry stops at its sampling bound.
-static int commit_row(mlds_round *st, const uint8_t *sk, unsigned i) {
+// Entry A[i][j] in the NTT domain: st->ex's copy, or sampled from the rho in sk into
+// st->product. Returns NULL when the entry stops at its sampling bound.
+static const mld_poly *matrix_entry(mlds_round *st, const uint8_t *sk, unsigned i, unsigned j) {
 #ifdef CH_CPU_RUNTIME
     if (st->ex != NULL) {
-        stored_row(st, i);
-        return 1;
+        return &st->ex->a_hat[i][j];
     }
 #endif
-    return mlds_matrix_row(st->cpu, &st->w[i], &st->s_hat, sk, i, st->yz);
+    if (!mld_sample_ntt_cpu(st->cpu, &st->product, sk, (uint8_t)j, (uint8_t)i)) {
+        return NULL;
+    }
+    return &st->product;
+}
+
+// Column j of A times NTT(y[j]), which st->s_hat holds, added to the sum of each row of w = A y
+// in st->w. Column 0 starts each sum. Each row takes its products in the order of j, as
+// mlds_matrix_row_sum takes them, so each sum holds the same values. Returns 1, or 0 when an
+// entry stops at its sampling bound.
+static int commit_column(mlds_round *st, const uint8_t *sk, unsigned j) {
+    for (unsigned i = 0; i < MLD_K; i++) {
+        const mld_poly *entry = matrix_entry(st, sk, i, j);
+        if (entry == NULL) {
+            return 0;
+        }
+        if (j == 0) {
+            mlds_pointwise(st->cpu, &st->w[i], entry, &st->s_hat);
+        } else {
+            mlds_pointwise_acc(st->cpu, &st->w[i], entry, &st->s_hat);
+        }
+    }
+    return 1;
 }
 
 // NTT of the polynomial of sk at part, decoded at bits and offset into
@@ -315,8 +325,13 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
         expand_mask_group(st->cpu, &st->yz[j], rho2, (uint16_t)(kappa + j),
                           mlds_group_count(j, MLD_L));
     }
+    // y stays in st->yz for mlds_response, and each column takes NTT(y[j]) in st->s_hat.
     for (unsigned j = 0; j < MLD_L; j++) {
-        mlds_ntt(st->cpu, &st->yz[j]);
+        st->s_hat = st->yz[j];
+        mlds_ntt(st->cpu, &st->s_hat);
+        if (!commit_column(st, sk, j)) {
+            return 0;
+        }
     }
     shake h;
     shake256_init(&h);
@@ -324,9 +339,7 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
     uint8_t w1[MLD_W1_BYTES];
     int32_t r0 = 0; // the low bits, which w1 does not read
     for (unsigned i = 0; i < MLD_K; i++) {
-        if (!commit_row(st, sk, i)) {
-            return 0;
-        }
+        mlds_invntt_freeze(st->cpu, &st->w[i]);
         for (unsigned n = 0; n < MLD_N; n++) {
             st->product.coeffs[n] = mlds_decompose(st->w[i].coeffs[n], &r0);
         }
@@ -343,18 +356,14 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
     return placed == 1;
 }
 
-uint32_t mlds_response(mlds_round *st, const uint8_t *sk, const uint8_t rho2[64], unsigned kappa) {
+uint32_t mlds_response(mlds_round *st, const uint8_t *sk) {
     uint32_t reject = 0;
-    for (unsigned first = 0; first < MLD_L; first += MLDS_STREAM_GROUP) {
-        unsigned count = mlds_group_count(first, MLD_L);
-        expand_mask_group(st->cpu, &st->yz[first], rho2, (uint16_t)(kappa + first), count);
-        for (unsigned j = first; j < first + count; j++) {
-            mlds_product(st->cpu, &st->product, &st->c_hat, s1_hat(st, sk, j));
-            for (unsigned n = 0; n < MLD_N; n++) {
-                int32_t z = st->yz[j].coeffs[n] + st->product.coeffs[n];
-                st->yz[j].coeffs[n] = z;
-                reject |= mlds_at_least(z, MLD_GAMMA1 - MLD_BETA);
-            }
+    for (unsigned j = 0; j < MLD_L; j++) {
+        mlds_product(st->cpu, &st->product, &st->c_hat, s1_hat(st, sk, j));
+        for (unsigned n = 0; n < MLD_N; n++) {
+            int32_t z = st->yz[j].coeffs[n] + st->product.coeffs[n];
+            st->yz[j].coeffs[n] = z;
+            reject |= mlds_at_least(z, MLD_GAMMA1 - MLD_BETA);
         }
     }
     return reject;

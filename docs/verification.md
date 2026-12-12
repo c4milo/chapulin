@@ -66,7 +66,7 @@ The other 49 sources are in no such harness:
 | `poly1305_avx2.c` | It runs Poly1305's block loop on AVX2 intrinsics, and has a body in an x86-64 host object's native copy alone. | On a CPU with AVX2, `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop and reads ymm0 to ymm15 back as zero after a call, and the Wycheproof suite's four longest messages run on it ([The AVX2 Poly1305](#the-avx2-poly1305)). |
 | `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, measures the depth of each against `AEAD_AVX2_BELOW_LEN` (decision 288), and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
 | `mlkem_vector.c` | It runs ML-KEM's NTT and base multiplication on NEON or SSE2 intrinsics. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
-| `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64 and AVX2 intrinsics for x86-64, and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
+| `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64, with the transforms in `mldsa_neon_ntt.h`, and AVX2 intrinsics for x86-64, and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
 | `mlkem_avx2.c` | It is `mlkem.c` compiled once more beside a row sampler that calls `keccak_avx2.c`, so it has a body on x86-64 alone. | The `mlkem` harness proves `mlkem.c`'s text but for `mlk_matvec_row`, which the copy supplies, and `bin/mlkem_avx2_equiv_test` holds the copy's keys, ciphertexts and secrets to `mlkem.c`'s ([The four-way Keccak](#the-four-way-keccak)). |
 | `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, the two forms to each other on random states, and the two SHAKE256 streams of `keccak_neon_shake256` to `sha3.c`, and searches the stack and v0 to v31 after it ([The two-way Keccak](#the-two-way-keccak)). |
@@ -1596,17 +1596,21 @@ The entries are grouped by area:
     inside sk and pk (`mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0`);
   - one round, `mlds_sign_round`, over every answer its steps can give:
     it writes sig only when it returns 1, it encodes only a round with at
-    most omega hints, and it clears every hint bit before the first row
-    (`mldsa_sign_round`);
+    most omega hints, it clears every hint bit before the first row, and
+    y stays in the range the response requires from the commitment to
+    the response (`mldsa_sign_round`);
   - each step of the round, once at its real bounds, with the polynomial
     and encoding layers and the coefficient functions stubbed to their
     contracts (`proof/mldsa_sign_step_stubs.h`): every value a step
     decomposes is in [0, q), every value it checks against a norm bound
     is under 2^30, and every sum fits int32_t. The commitment reads each
     entry of A inside the matrix and the key's 15 polynomials of s1 and
-    s2 inside sk (`mldsa_sign_commit`). A row of hints, at the first row
-    and the last, sets bits of its own row alone and adds at most 256 to
-    the count (`mldsa_sign_hint_row`, `mldsa_sign_hint_row0`). The response is `mldsa_sign_response`, and
+    s2 inside sk, and it leaves y in the state with each coefficient in
+    (-gamma1, gamma1] (`mldsa_sign_commit`, decision 313). A row of
+    hints, at the first row and the last, sets bits of its own row alone
+    and adds at most 256 to the count (`mldsa_sign_hint_row`,
+    `mldsa_sign_hint_row0`). The response takes that y over every value
+    in the range and squeezes no stream (`mldsa_sign_response`), and
     the encoding writes sig's 4,627 bytes and nothing past them for
     every state (`mldsa_sign_encode`);
   - a host object's path (`-DCH_CPU_RUNTIME`, decision 191), for every
@@ -1618,7 +1622,8 @@ The entries are grouped by area:
     or 1. The response and the last row of hints, with the key's NTTs
     read from that state, keep the checks above
     (`mldsa_sign_expanded`). The commitment on the stored rows of A
-    decomposes values in [0, q) alone (`mldsa_sign_expanded_commit`).
+    decomposes values in [0, q) alone and leaves y in range
+    (`mldsa_sign_expanded_commit`, `mldsa_sign_expanded`).
     The commitment squeezes the streams of y in groups, and writes
     each stream inside its buffer (decision 309). CI proves
     the groups of four that an x86-64 object squeezes. An arm64 run
@@ -7646,7 +7651,13 @@ measures it.
 `mldsa_vector.c` computes ML-DSA-87's forward and inverse NTT and its two
 products in the NTT domain on 32-bit lanes: four NEON lanes in an arm64
 host object (decision 172) and eight AVX2 lanes in an x86-64 host object
-(decision 174). `mldsa.c` calls it in place of `mldsa_poly.c`'s loops on
+(decision 174). On arm64 the two transforms sit in `mldsa_neon_ntt.h`,
+which `mldsa_vector.c` alone includes, and each runs two passes of four
+layers (decision 313). An arm64 host object also computes the entries
+of RejBoundedPoly's half-bytes there, `mld_vector_eta_entries`, in every
+session, because its lanes multiply nothing (decision 313).
+`mldsa.c` calls the file in place of
+`mldsa_poly.c`'s loops on
 arm64 in every session, and on x86-64 in a session whose `ch_cfg.cpu`
 holds `CH_CPU_AVX2`. The signer calls it through `mldsa_sign_poly.h`'s
 dispatchers for a session whose value holds
@@ -7668,7 +7679,11 @@ an intrinsic, so no harness compiles the file, and these hold it
   every pair of the edge values, on one coefficient at an edge value at
   each position, on 2,000 random triples from all of int32 and 2,000
   from a matrix entry's range and an NTT's output range, and with the
-  output written over an operand. Each lane formula is exact for every
+  output written over an operand. The eta entries run on every stream of
+  one byte value, on 2,000 random streams, and on 6,000 streams whose
+  half-bytes are 15 at a rate of one in two, one in four and every one,
+  against `mldsa_sign_pack.c`'s `mlds_eta_entries`, entry for entry and
+  count for count. Each lane formula is exact for every
   int32 input, so the test requires the same coefficients. On x86-64 it
   runs the lanes on a CPU with AVX2 alone, and it reads ymm0 to ymm15 back
   as zero after each of the four entries (`test/avx2_registers.h`). On
@@ -7685,7 +7700,9 @@ an intrinsic, so no harness compiles the file, and these hold it
   which runs the loops. Under every `ch_cfg.cpu` value the defined bits
   make, it requires the exact count of calls each key generation,
   signature and verification makes into the lanes: none from a call
-  without its bits, and all of them with the bits. The test states the
+  without its bits, and all of them with the bits. On arm64 it requires
+  15 calls into the eta entries from each key generation, under every
+  value, and none from a signature or a verification. The test states the
   bits apart from `mldsa_vector.h`.
 - `test/aes-runtime-qemu.sh mldsa-vector` builds both binaries for arm64
   and for x86-64 and runs them under qemu, so each machine runs the arm

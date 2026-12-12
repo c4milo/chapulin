@@ -25441,8 +25441,8 @@ does nothing more.
     - **ML-KEM's noise on the multi-state Keccak.** A model of the PRF streams on four states
       gave 2 to 8% off key generation, encapsulation and decapsulation on x86-64 under clang,
       and a loss on the N2. It waits for Camilo's ruling.
-    - **One ExpandMask a round.** `mlds_response` computes y again, so a round squeezes its
-      seven streams twice. A round that kept y would squeeze them once.
+    - **One ExpandMask a round.** `mlds_response` computed y again, so a round squeezed its
+      seven streams twice. Entry 313 keeps y and squeezes them once.
 
 310. **SUPERCOP times chapulin's ML-KEM-768 and ML-DSA-87 beside other implementations.**
      Camilo asked on 2026-12-12 to add chapulin to SUPERCOP as an outside check.
@@ -25490,6 +25490,87 @@ does nothing more.
     - **Change `mldsa87_sign_cpu` to take the secret key alone.** The library verifies each
       signature before it returns it (entry 159), and a benchmark is no reason to change the
       library.
+
+313. **ML-DSA-87's signer squeezes y once a round, and an arm64 host object runs its NTTs and
+     RejBoundedPoly's entries on NEON.** Camilo ruled on 2026-12-12 that chapulin must not be
+     slower than OpenSSL 4 on post-quantum algorithms. On the Arm Neoverse N2 runner, OpenSSL
+     4.1.1 signed with ML-DSA-87 in 422 µs and made a key pair in 121 µs, and chapulin at 0x3067
+     took 487 µs and 136 µs under clang.
+
+    - **y once.** A round squeezed the seven SHAKE256 streams of y twice. `mlds_commit`
+      transformed y in place for w = A·NTT(y), so `mlds_response` squeezed y again for
+      z = y + c·s1. Now `mlds_commit` forms w one column of A at a time. It copies y[j] to
+      `st->s_hat`, transforms the copy, and adds its products with column j to the eight rows
+      of w. `st->yz` keeps y for the response.
+    - **The same values.** Each row of w adds its seven products in the order it added them
+      before, so every coefficient of w and every signature stay the same. The round state
+      holds the same members, so neither frame grows. A device object samples the 56 entries
+      of A in each round, as before, in the order of the columns. A host object reads them
+      from `mlds_expanded` (entry 191).
+    - **What a round saves.** 35 Keccak permutations and seven unpacks of y. On the N2 a
+      permutation of a secret stream takes about 254 ns (entry 309), so a signature of 3.85
+      rounds saves about 34 µs.
+    - **The NEON transforms.** `mldsa_vector.c`'s NTT and inverse NTT ran one layer a pass,
+      eight passes over memory. Now each runs two passes of four layers, and each pass keeps
+      16 vectors in registers (`mldsa_neon_ntt.h`). A pass computes each twiddle factor times
+      q^-1 once, so a product takes three multiplies, not four. The low 32 bits of a·z·q^-1
+      and of a·(z·q^-1 mod 2^32) are the same, so each lane computes the loop's value.
+      `bin/mldsa_vector_equiv_test` holds every coefficient to the loops.
+    - **The entries of RejBoundedPoly on NEON.** Key generation draws s1 and s2 with
+      `mlds_eta_from_stream`, whose first loop gives each of 962 half-bytes its entry: its
+      code, and the count of 15s before it. The count is a running sum, so compilers keep
+      the loop scalar, at 31 instructions a byte under clang. An arm64 host object now runs
+      the first 480 bytes on `mld_vector_eta_entries`, 16 half-bytes a step. The lanes compare,
+      add and shift, and four shifted sums give each lane its count. The loop,
+      `mlds_eta_entries`, takes the last byte and stays the reference and every other
+      object's path. The lanes multiply nothing, so they run in every session, as ML-KEM's
+      noise does (entry 225).
+    - **What holds the lanes.** `bin/mldsa_vector_equiv_test` holds the transforms to the loops
+      and the eta entries to `mlds_eta_entries`. `bin/mldsa_runtime_test` requires 15 calls
+      into the eta entries from each key generation. Two `.violation` mutants, an untwisted
+      factor and a count with three sums, make the test fail.
+    - **What holds y once.** `test/mldsa_stream_count.h` requires one squeeze of y a round.
+      `mldsa_sign_commit` and `mldsa_sign_expanded` prove that the commitment leaves y in
+      (-gamma1, gamma1]. `mldsa_sign_response` takes every y in that range, and
+      `mldsa_sign_round` requires the range at the response. The stack search of
+      `test/mldsa_signer_frames.c` signs through `mldsa87_sign_rounds_unchecked`, a test entry
+      that skips the verify, so the verifier's frame writes over nothing. It requires that
+      no NTT of the key and no NTT(y[6]) of the last round stay on the stack. Three
+      `.violation` mutants require the tests to fail when a frame keeps its round state or
+      when the commitment transforms y in place.
+    - **Figures.** Each figure is the median of five runs on GitHub's runners, at 0x3067 on the
+      N2 and at 0xc3f or 0xf3f on x86-64. One runner instance can run faster than another, so
+      only figures of one run compare.
+    - **Run A, y once and the transforms.** On an N2, a signature took 487 µs under clang and
+      551 µs under gcc before, and 444 µs and 499 µs after. OpenSSL 4.1.1 took 422 µs.
+      Key generation and verification moved by 1 µs or less.
+    - **Run A on x86-64.** On an ubuntu-24.04 runner, a signature took 366 µs under clang and
+      403 µs under gcc before, and 337 µs and 371 µs after. OpenSSL took 223 µs. Key
+      generation and verification did not move.
+    - **Run B, all three changes.** On a slower N2, key generation took 180 µs under clang and
+      189 µs under gcc before, and 169 µs and 179 µs after. OpenSSL took 157 µs. A signature
+      took 592 µs and 657 µs before, and 532 µs and 589 µs after, against 506 µs.
+
+    Rejected:
+
+    - **Keep NTT(y) and compute y with the inverse NTT.** The inverse gives y times a
+      Montgomery factor, and z needs y itself. It costs a transform and a multiply for each
+      polynomial. The order of the columns costs nothing.
+    - **Keep the seven NTT(y) beside y.** They take 7,168 bytes more, and the device frame then
+      passes `STACK_BUDGET_MLDSA_SIGN`.
+    - **Barrett products with stored quotients in the transforms.** They give other
+      representatives of each value modulo q, so the lanes would not compute the loops' values
+      (entry 172).
+    - **Read entry 314's `mldsa_zetas_qinv.h` on NEON.** That table of twiddle factors times
+      q^-1 landed beside this change. A NEON pass computes its factors in four to eight
+      multiplies, under 1% of a transform, so the passes keep their own products.
+
+    Not done:
+
+    - **The verify after a signature samples A again.** On the N2 the verify takes about
+      100 µs of a signature, and its 280 permutations for A about 71 µs. A verify that took
+      the signer's A would still find a fault in z or in w. It needs an entry in `mldsa.c` and
+      a ruling on entry 159.
 
 314. **ML-DSA-87's AVX2 transforms run in three passes on a Montgomery product with no VPMULLD,
      and the sampler of A keeps its candidates eight groups a step on AVX2.** Camilo ruled on

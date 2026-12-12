@@ -1092,6 +1092,13 @@ patterns below, before its first measurement.
    compiler's assembly for a register that it writes to the stack. A wipe written in C names no
    such slot. A pass of ML-DSA-87's AVX2 inverse transform with eight registers of secret
    coefficients made clang 23 write one to the stack. Each pass now holds four (decision 314).
+7. Keep a transform's layers in registers. A pass of one layer loads and stores every
+   coefficient, so eight layers cost eight loads and eight stores of each. ML-DSA-87's NEON NTT
+   now runs two passes of four layers, with 16 vectors in registers, and transposes each block
+   of 16 coefficients for the last four layers. It multiplies by each twiddle factor times q^-1,
+   computed once a pass, so each product takes three multiplies and keeps the loop's value.
+   With y squeezed once a round, a signature on the N2 took 444 µs, where it took 487 µs
+   (decision 313).
 
 This tree refuses these patterns, whatever they save:
 

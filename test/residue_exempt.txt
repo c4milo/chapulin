@@ -105,6 +105,7 @@ mldsa87_sign pending a signature publishes w1's high bits, which come from the s
 mldsa87_sign_any_rnd pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
 mldsa87_sign_mu pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
 mldsa87_sign_mu_device pending a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
+mldsa87_sign_rounds_unchecked pending a test entry of the same rounds: a signature publishes w1's high bits, which come from the secret mask y, and the check cannot yet tell them from residue
 ed25519_sign pending a signature's R comes from the secret nonce, and the check cannot yet tell R's coordinates from residue
 
 # A server's secrets: the check builds no server object yet.

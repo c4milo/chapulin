@@ -20,4 +20,9 @@ typedef struct {
 
 extern mldsa_vector_calls mldsa_vector_counted;
 
+// How many times the library called mld_vector_eta_entries, which an arm64
+// host object alone holds (MLD_VECTOR_ETA, docs/decisions.md 313). The
+// file defines it as a count and a call to mlds_eta_entries's loop.
+extern unsigned long mldsa_eta_counted;
+
 #endif

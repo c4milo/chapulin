@@ -115,6 +115,15 @@ unsigned mldsa87_sign_mu(uint8_t sig[MLDSA87_SIG_LEN], const uint8_t sk[MLDSA87_
                          const uint8_t pk[MLDSA87_PK_LEN], const uint8_t mu[MLDSA_MU_LEN],
                          const uint8_t rnd[MLDSA87_RND_LEN]);
 
+// The rounds of mldsa87_sign_mu under cpu, on the object's frame, with no check of the signature
+// after them: returns the count of rounds, or 0 with sig unwritten. A test reads the stack the
+// signer's frame leaves before a verifier's frame writes over it (docs/decisions.md 313). A
+// device object takes cpu 0.
+unsigned mldsa87_sign_rounds_unchecked(uint32_t cpu, uint8_t sig[MLDSA87_SIG_LEN],
+                                       const uint8_t sk[MLDSA87_SK_LEN],
+                                       const uint8_t mu[MLDSA_MU_LEN],
+                                       const uint8_t rnd[MLDSA87_RND_LEN]);
+
 #ifdef CH_CPU_RUNTIME
 // The two entries above under cpu, as mldsa87_sign_cpu is mldsa87_sign's.
 int mldsa87_sign_any_rnd_cpu(uint32_t cpu, uint8_t sig[MLDSA87_SIG_LEN], const uint8_t *sk,

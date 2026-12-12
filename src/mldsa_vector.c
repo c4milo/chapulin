@@ -25,9 +25,10 @@ typedef int32x4_t lanes;
 // value. SHSUB subtracts and halves in a wider intermediate, so each lane
 // holds (ab - tq) / 2^32, the value of the scalar shift. That value is
 // under 2^30 + q in absolute value, so it fits in 32 bits. SQDMULH
-// saturates only when both operands are INT32_MIN. q is not, and no caller
-// passes INT32_MIN for b: b is a twiddle factor, 41978, or a reduced
-// coefficient, under 6291200 in absolute value.
+// saturates only when both operands are INT32_MIN. q is not, and each
+// caller passes a reduced coefficient for b, under 6291200 in absolute
+// value. mldsa_neon_ntt.h's transforms multiply by twiddle factors in the
+// same way.
 static inline lanes montgomery_multiply(lanes a, lanes b) {
     lanes t = vmulq_s32(vmulq_s32(a, b), vdupq_n_s32((int32_t)MLD_QINV));
     lanes high = vqdmulhq_s32(a, b);
@@ -49,146 +50,27 @@ static inline lanes reduce32(lanes a) {
     return vmlsq_s32(a, t, vdupq_n_s32(MLD_Q));
 }
 
-// mld_poly_reduce: mld_reduce32 on every coefficient.
-static void reduce_poly(int32_t w[MLD_N]) {
-    for (unsigned i = 0; i < MLD_N; i += 4) {
-        vst1q_s32(w + i, reduce32(vld1q_s32(w + i)));
-    }
-}
+#include "mldsa_neon_ntt.h"
 
-// (MLD_ZETAS[a], MLD_ZETAS[b], MLD_ZETAS[c], MLD_ZETAS[d]), each entry
-// negated when negate is 1. The indices are the loops', which are public.
-static inline lanes zetas_at(unsigned a, unsigned b, unsigned c, unsigned d, int negate) {
-    int32_t sign = negate ? -1 : 1;
-    const int32_t z[4] = {sign * MLD_ZETAS[a], sign * MLD_ZETAS[b], sign * MLD_ZETAS[c],
-                          sign * MLD_ZETAS[d]};
-    return vld1q_s32(z);
-}
-
-// Four vectors as a 4x4 matrix of coefficients: row r, lane l moves to row
-// l, lane r. TRN1 and TRN2 exchange the odd lanes of rows 0 and 1 and of
-// rows 2 and 3, and the 64-bit halves then move across.
-static inline void transpose(lanes v[4]) {
-    int32x4x2_t first = vtrnq_s32(v[0], v[1]);
-    int32x4x2_t second = vtrnq_s32(v[2], v[3]);
-    v[0] = vcombine_s32(vget_low_s32(first.val[0]), vget_low_s32(second.val[0]));
-    v[1] = vcombine_s32(vget_low_s32(first.val[1]), vget_low_s32(second.val[1]));
-    v[2] = vcombine_s32(vget_high_s32(first.val[0]), vget_high_s32(second.val[0]));
-    v[3] = vcombine_s32(vget_high_s32(first.val[1]), vget_high_s32(second.val[1]));
-}
-
-// mld_poly_ntt's butterfly on four pairs: lo + zeta*hi and lo - zeta*hi.
-static inline void butterfly(lanes *lo, lanes *hi, lanes zeta) {
-    lanes t = montgomery_multiply(*hi, zeta);
-    *hi = vsubq_s32(*lo, t);
-    *lo = vaddq_s32(*lo, t);
-}
-
-// mld_poly_invntt_tomont's butterfly on four pairs: lo + hi, and
-// zeta*(lo - hi).
-static inline void butterfly_inverse(lanes *lo, lanes *hi, lanes zeta) {
-    lanes t = *lo;
-    *lo = vaddq_s32(t, *hi);
-    *hi = montgomery_multiply(vsubq_s32(t, *hi), zeta);
-}
-
-// The forward layers of span 2 and 1 on the 16 coefficients of blocks
-// first to first + 3, four coefficients each. After the transpose, lane i
-// of each vector holds block first + i, and vector k its coefficient k.
-// mld_poly_ntt reads twiddle 64 + b for block b's layer of span 2, and
-// 128 + 2b and 129 + 2b for its two pairs of span 1.
-static void forward_last_layers(int32_t *w, unsigned first) {
-    lanes v[4] = {vld1q_s32(w), vld1q_s32(w + 4), vld1q_s32(w + 8), vld1q_s32(w + 12)};
-    transpose(v);
-    unsigned b = first;
-    lanes span2 = zetas_at(64 + b, 65 + b, 66 + b, 67 + b, 0);
-    butterfly(&v[0], &v[2], span2);
-    butterfly(&v[1], &v[3], span2);
-    lanes span1_low = zetas_at(128 + 2 * b, 130 + 2 * b, 132 + 2 * b, 134 + 2 * b, 0);
-    lanes span1_high = zetas_at(129 + 2 * b, 131 + 2 * b, 133 + 2 * b, 135 + 2 * b, 0);
-    butterfly(&v[0], &v[1], span1_low);
-    butterfly(&v[2], &v[3], span1_high);
-    transpose(v);
-    for (size_t k = 0; k < 4; k++) {
-        vst1q_s32(w + 4 * k, v[k]);
-    }
-}
-
-// mld_poly_ntt: the reduction, the layers of span 128 down to 4 on four
-// consecutive coefficients at a time, and the last two layers on four
-// blocks at a time. Each layer reads the twiddles the loop reads, in the
-// same order.
+// mld_poly_ntt: the reduction and the layers of span 128 to 16 in the
+// strided pass, then the layers of span 8 to 1 in the block pass.
 void mld_vector_ntt(mld_poly *p) {
     int32_t *w = p->coeffs;
-    reduce_poly(w);
-    unsigned m = 0;
-    for (unsigned len = 128; len >= 4; len >>= 1) {
-        for (unsigned start = 0; start < MLD_N; start += 2 * len) {
-            m++;
-            lanes zeta = vdupq_n_s32(MLD_ZETAS[m]);
-            for (unsigned j = start; j < start + len; j += 4) {
-                lanes lo = vld1q_s32(w + j);
-                lanes hi = vld1q_s32(w + j + len);
-                butterfly(&lo, &hi, zeta);
-                vst1q_s32(w + j, lo);
-                vst1q_s32(w + j + len, hi);
-            }
-        }
-    }
-    for (size_t block = 0; block < MLD_N / 4; block += 4) {
-        forward_last_layers(w + 4 * block, (unsigned)block);
+    forward_strided(w);
+    for (size_t first = 0; first < MLD_N / 16; first += 4) {
+        forward_blocks(w + 16 * first, first);
     }
 }
 
-// The inverse layers of span 1 and 2 on the 16 coefficients of blocks
-// first to first + 3, transposed as in forward_last_layers. The loop's
-// twiddle index runs down from 256: the layer of span 1 reads 255 - 2b and
-// 254 - 2b for block b's two pairs, and the layer of span 2 reads 127 - b.
-// Each twiddle is negated, as the loop negates it.
-static void inverse_first_layers(int32_t *w, unsigned first) {
-    lanes v[4] = {vld1q_s32(w), vld1q_s32(w + 4), vld1q_s32(w + 8), vld1q_s32(w + 12)};
-    transpose(v);
-    unsigned b = first;
-    lanes span1_low = zetas_at(255 - 2 * b, 253 - 2 * b, 251 - 2 * b, 249 - 2 * b, 1);
-    lanes span1_high = zetas_at(254 - 2 * b, 252 - 2 * b, 250 - 2 * b, 248 - 2 * b, 1);
-    butterfly_inverse(&v[0], &v[1], span1_low);
-    butterfly_inverse(&v[2], &v[3], span1_high);
-    lanes span2 = zetas_at(127 - b, 126 - b, 125 - b, 124 - b, 1);
-    butterfly_inverse(&v[0], &v[2], span2);
-    butterfly_inverse(&v[1], &v[3], span2);
-    transpose(v);
-    for (size_t k = 0; k < 4; k++) {
-        vst1q_s32(w + 4 * k, v[k]);
-    }
-}
-
-// mld_poly_invntt_tomont: the reduction, the first two layers on four
-// blocks at a time, the layers of span 4 up to 128 on four consecutive
-// coefficients at a time, and the multiply by 41978 = 2^64 / 256 mod q.
+// mld_poly_invntt_tomont: the reduction and the layers of span 1 to 8 in
+// the block pass, then the layers of span 16 to 128 and the multiply by
+// 41978 in the strided pass.
 void mld_vector_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
-    reduce_poly(w);
-    for (size_t block = 0; block < MLD_N / 4; block += 4) {
-        inverse_first_layers(w + 4 * block, (unsigned)block);
+    for (size_t first = 0; first < MLD_N / 16; first += 4) {
+        inverse_blocks(w + 16 * first, first);
     }
-    unsigned m = MLD_N / 4;
-    for (unsigned len = 4; len < MLD_N; len <<= 1) {
-        for (unsigned start = 0; start < MLD_N; start += 2 * len) {
-            m--;
-            lanes zeta = vdupq_n_s32(-MLD_ZETAS[m]);
-            for (unsigned j = start; j < start + len; j += 4) {
-                lanes lo = vld1q_s32(w + j);
-                lanes hi = vld1q_s32(w + j + len);
-                butterfly_inverse(&lo, &hi, zeta);
-                vst1q_s32(w + j, lo);
-                vst1q_s32(w + j + len, hi);
-            }
-        }
-    }
-    lanes factor = vdupq_n_s32(41978);
-    for (unsigned j = 0; j < MLD_N; j += 4) {
-        vst1q_s32(w + j, montgomery_multiply(vld1q_s32(w + j), factor));
-    }
+    inverse_strided(w);
 }
 
 // Each group of four reads a, b and acc before it writes, so r or acc may
@@ -208,6 +90,52 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
         lanes sum = reduce32(vld1q_s32(acc->coeffs + i));
         vst1q_s32(acc->coeffs + i, vaddq_s32(sum, montgomery_multiply(x, y)));
     }
+}
+
+// The entries of eight bytes, 16 half-bytes, a step, in 8-bit lanes and
+// then in 16-bit lanes. ZIP1 and ZIP2 put each byte's low half-byte before
+// its high one. A half-byte z under 15 gets the code 5 - (z mod 5): z mod 5
+// is z, less 5 for z of 5 or more and 5 more for z of 10 or more, and the
+// lanes add those 5s back. Lane k of `rejected` is all ones for a z of 15.
+// Four shifted sums give each lane the count of 15s up to its own, so the
+// count before it, the entry's move, is that count less its own. Each
+// 8-bit count is at most 16, and each move is under 962, so its shift by
+// 3 fits 16 bits. A z of 15 gets the entry 0. `carry` holds the count of
+// the steps before, in every lane. No branch and no address depends on a
+// byte of the stream.
+uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes) {
+    const uint8x16_t zero = vdupq_n_u8(0);
+    const uint8x16_t five = vdupq_n_u8(5);
+    uint16x8_t carry = vdupq_n_u16(0);
+    for (size_t at = 0; at < bytes; at += 8) {
+        uint8x8_t in = vld1_u8(stream + at);
+        uint8x8x2_t halves = vzip_u8(vand_u8(in, vdup_n_u8(15)), vshr_n_u8(in, 4));
+        uint8x16_t z = vcombine_u8(halves.val[0], halves.val[1]);
+        uint8x16_t rejected = vceqq_u8(z, vdupq_n_u8(15));
+        uint8x16_t code = vsubq_u8(five, z);
+        code = vaddq_u8(code, vandq_u8(vcgeq_u8(z, five), five));
+        code = vaddq_u8(code, vandq_u8(vcgeq_u8(z, vdupq_n_u8(10)), five));
+        code = vbicq_u8(code, rejected);
+        uint8x16_t one = vshrq_n_u8(rejected, 7);
+        uint8x16_t count = vaddq_u8(one, vextq_u8(zero, one, 15));
+        count = vaddq_u8(count, vextq_u8(zero, count, 14));
+        count = vaddq_u8(count, vextq_u8(zero, count, 12));
+        count = vaddq_u8(count, vextq_u8(zero, count, 8));
+        uint8x16_t before = vsubq_u8(count, one);
+        uint8x16_t kept = vmvnq_u8(rejected);
+        uint16x8_t move_low = vaddq_u16(vmovl_u8(vget_low_u8(before)), carry);
+        uint16x8_t move_high = vaddq_u16(vmovl_u8(vget_high_u8(before)), carry);
+        uint16x8_t keep_low =
+            vreinterpretq_u16_s16(vmovl_s8(vreinterpret_s8_u8(vget_low_u8(kept))));
+        uint16x8_t keep_high =
+            vreinterpretq_u16_s16(vmovl_s8(vreinterpret_s8_u8(vget_high_u8(kept))));
+        uint16x8_t low = vorrq_u16(vmovl_u8(vget_low_u8(code)), vshlq_n_u16(move_low, 3));
+        uint16x8_t high = vorrq_u16(vmovl_u8(vget_high_u8(code)), vshlq_n_u16(move_high, 3));
+        vst1q_u16(entries + 2 * at, vandq_u16(low, keep_low));
+        vst1q_u16(entries + 2 * at + 8, vandq_u16(high, keep_high));
+        carry = vaddq_u16(carry, vdupq_n_u16(vgetq_lane_u8(count, 15)));
+    }
+    return vgetq_lane_u16(carry, 0);
 }
 
 #else // __ARM_NEON: the AVX2 arm for x86-64 (docs/decisions.md 174 and 314)

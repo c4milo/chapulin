@@ -6,9 +6,12 @@
 //    matrix, writes inside ex, and returns 0 or 1;
 //  - mlds_response and mlds_hint_row, at the last row, are memory-safe
 //    and UB-free when the round reads the key's NTTs from st->ex, with
-//    the checks of proof/mldsa_sign_hint_row_harness.c.
-// mldsa_sign_expanded_commit proves mlds_commit with the rows of A in
-// st->ex; it defines EXPANDED_COMMIT and includes this file.
+//    the checks of proof/mldsa_sign_response_harness.c and
+//    proof/mldsa_sign_hint_row_harness.c.
+// mldsa_sign_expanded_commit proves mlds_commit with the entries of A in
+// st->ex, and that it leaves y in st->yz, each coefficient in (-gamma1,
+// gamma1] (docs/decisions.md 313); it defines EXPANDED_COMMIT and includes
+// this file.
 //
 // The layers are stubbed to their contracts (proof/mldsa_sign_step_stubs.h).
 // A host object's dispatchers may run mldsa_vector.c's lanes and, on
@@ -123,14 +126,21 @@ int main(void) {
     __CPROVER_assume(kappa % MLD_L == 0 && kappa < MLDSA87_SIGN_ROUNDS * MLD_L);
     int ok = mlds_commit(&st, sk, mu, rho2, kappa);
     __CPROVER_assert(ok == 0 || ok == 1, "mlds_commit: 0 or 1");
+    for (unsigned j = 0; j < MLD_L; j++) {
+        for (unsigned n = 0; n < MLD_N; n++) {
+            int32_t y = st.yz[j].coeffs[n];
+            __CPROVER_assert(y > -MLD_GAMMA1 && y <= MLD_GAMMA1, "mlds_commit: y left in st->yz");
+        }
+    }
 #else
     uint32_t usable = mlds_expand(&ex, cpu, sk);
     __CPROVER_assert(usable <= 1, "mlds_expand: 0 or 1");
-    uint8_t rho2[64];
-    __CPROVER_havoc_object(rho2);
-    unsigned kappa = nondet_u32();
-    __CPROVER_assume(kappa % MLD_L == 0 && kappa < MLDSA87_SIGN_ROUNDS * MLD_L);
-    uint32_t reject = mlds_response(&st, sk, rho2, kappa);
+    for (unsigned j = 0; j < MLD_L; j++) {
+        for (unsigned n = 0; n < MLD_N; n++) {
+            __CPROVER_assume(st.yz[j].coeffs[n] > -MLD_GAMMA1 && st.yz[j].coeffs[n] <= MLD_GAMMA1);
+        }
+    }
+    uint32_t reject = mlds_response(&st, sk);
     __CPROVER_assert(reject <= 1, "mlds_response: a verdict of 0 or 1");
     unsigned i = MLD_K - 1;
     for (unsigned n = 0; n < MLD_N; n++) {

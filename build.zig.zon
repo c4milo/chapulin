@@ -150,6 +150,7 @@
         "src/mldsa_avx2_lanes.h",
         "src/mldsa_neon.c",
         "src/mldsa_neon.h",
+        "src/mldsa_neon_ntt.h",
         "src/mldsa_poly.c",
         "src/mldsa_poly.h",
         "src/mldsa_rejection_table.h",

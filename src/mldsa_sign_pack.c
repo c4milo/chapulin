@@ -3,6 +3,7 @@
 #include "mldsa_sign_pack.h"
 
 #include "ct.h"
+#include "mldsa_vector.h"
 #include "sha3.h"
 
 void mlds_pack(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
@@ -258,13 +259,30 @@ static const uint8_t *eta_compact(uint16_t entries[MLDS_ETA_ROOM]) {
     return narrow;
 }
 
-uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
-    uint16_t entries[MLDS_ETA_ROOM];
-    uint32_t rejected = 0;
-    for (size_t at = 0; at < MLDS_ETA_STREAM_BYTES; at++) {
+uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from, size_t to,
+                          uint32_t rejected) {
+    for (size_t at = from; at < to; at++) {
         entries[2 * at] = eta_entry(stream[at] & 15U, &rejected);
         entries[2 * at + 1] = eta_entry((uint32_t)stream[at] >> 4, &rejected);
     }
+    return rejected;
+}
+
+// The bytes an arm64 host object gives mld_vector_eta_entries: the
+// multiples of 8 below MLDS_ETA_STREAM_BYTES. The loop takes the rest.
+#if MLD_VECTOR_ETA
+#define MLDS_ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
+#endif
+
+uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+    uint16_t entries[MLDS_ETA_ROOM];
+#if MLD_VECTOR_ETA
+    uint32_t rejected = mld_vector_eta_entries(entries, stream, MLDS_ETA_VECTOR_BYTES);
+    rejected =
+        mlds_eta_entries(entries, stream, MLDS_ETA_VECTOR_BYTES, MLDS_ETA_STREAM_BYTES, rejected);
+#else
+    uint32_t rejected = mlds_eta_entries(entries, stream, 0, MLDS_ETA_STREAM_BYTES, 0);
+#endif
     for (uint32_t at = MLDS_ETA_HALVES; at < MLDS_ETA_ROOM; at++) {
         entries[at] = 0;
     }

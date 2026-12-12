@@ -15,7 +15,7 @@ int mlds_sign_round(mlds_round *st, uint8_t sig[MLDSA87_SIG_LEN], const uint8_t 
         }
     }
     uint32_t count = 0;
-    uint32_t reject = mlds_response(st, sk, rho2, kappa);
+    uint32_t reject = mlds_response(st, sk);
     for (unsigned i = 0; i < MLD_K; i++) {
         reject |= mlds_hint_row(st, sk, i, &count);
     }

@@ -80,4 +80,24 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
 
 #endif // MLD_VECTOR
 
+// MLD_VECTOR_ETA is 1 where the object holds mld_vector_eta_entries: an
+// arm64 host object. Its lanes compare, add, subtract and shift, and
+// multiply nothing, so every session runs them and no ch_cfg.cpu bit picks
+// them, as mlkem_vector.c's noise runs (docs/decisions.md 313).
+#if MLD_VECTOR && defined(__ARM_NEON)
+#define MLD_VECTOR_ETA 1
+#else
+#define MLD_VECTOR_ETA 0
+#endif
+
+#if MLD_VECTOR_ETA
+
+// mlds_eta_entries's entries for the first `bytes` bytes of stream, a
+// multiple of 8, from a count of 0: entries[2i] and entries[2i + 1] for
+// the low and the high half-byte of stream[i]. Returns the count of
+// half-bytes of 15 among them.
+uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes);
+
+#endif // MLD_VECTOR_ETA
+
 #endif

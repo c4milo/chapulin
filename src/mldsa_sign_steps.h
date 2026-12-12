@@ -82,11 +82,11 @@ typedef struct {
 
 // The working state of one round of the rejection loop.
 typedef struct {
-    mld_poly yz[MLD_L]; // NTT(y), then z
+    mld_poly yz[MLD_L]; // y, then z
     mld_poly w[MLD_K];  // w = A y, then w - c s2, each in [0, q)
     mld_poly c_hat;     // NTT(c)
-    mld_poly s_hat;     // one polynomial of s1, s2 or t0, or of A, as each step needs it
-    mld_poly product;   // c times that polynomial, or w1
+    mld_poly s_hat;     // NTT(y[j]), or one polynomial of s1, s2 or t0, as each step needs it
+    mld_poly product;   // an entry of A, w1, or c times a polynomial of s1, s2 or t0
     uint8_t c_tilde[MLDSA87_CTILDE_LEN];
     uint8_t hints[MLD_K][MLD_N / 8]; // the hint of each coefficient, one bit each
     uint32_t cpu; // the session's ch_cfg.cpu, which mldsa_sign_poly.h's dispatchers read
@@ -141,21 +141,24 @@ uint32_t mlds_expand(mlds_expanded *ex, uint32_t cpu, const uint8_t sk[MLDSA87_S
 #endif
 
 // The commitment w = A y and the challenge for it (FIPS 204 Algorithm 7,
-// steps 11 to 17): writes NTT(y) to st->yz, w to st->w with each
-// coefficient in [0, q), c-tilde to st->c_tilde and NTT(c) to st->c_hat.
-// w1Encode of each row goes into the hash of mu before the next row.
-// Each row of A comes from st->ex in a host object that set it, and is
-// sampled from the rho in sk otherwise. Returns 1, or 0 when a sampler
-// stops at its bound.
+// steps 11 to 17): writes y to st->yz, each coefficient in (-gamma1,
+// gamma1], w to st->w with each coefficient in [0, q), c-tilde to
+// st->c_tilde and NTT(c) to st->c_hat. The sums of w take A one column at a
+// time, so that st->yz keeps y and mlds_response squeezes no stream
+// (docs/decisions.md 313). w1Encode of each row goes into the hash of mu in
+// the order of the rows. Each entry of A comes from st->ex in a host object
+// that set it, and is sampled from the rho in sk otherwise. Returns 1, or 0
+// when a sampler stops at its bound.
 int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN],
                 const uint8_t rho2[64], unsigned kappa);
 
 // z = y + c s1 into st->yz (FIPS 204 Algorithm 7, steps 18 to 20 and 23),
-// with y drawn again from rho''. NTT(s1) comes from st->ex where it is
-// set, and from sk otherwise. Each product is exact, under beta in
-// absolute value, and so is each sum. Returns 1 when a coefficient of z
-// reaches gamma1 - beta, and 0 otherwise.
-uint32_t mlds_response(mlds_round *st, const uint8_t *sk, const uint8_t rho2[64], unsigned kappa);
+// with the y that mlds_commit left in st->yz, each coefficient in
+// (-gamma1, gamma1]. NTT(s1) comes from st->ex where it is set, and from
+// sk otherwise. Each product is exact, under beta in absolute value, and so
+// is each sum. Returns 1 when a coefficient of z reaches gamma1 - beta, and
+// 0 otherwise.
+uint32_t mlds_response(mlds_round *st, const uint8_t *sk);
 
 // Row i of the low-bits check, the ct0 check and the hints (FIPS 204
 // Algorithm 7, steps 21 to 28), for a w in [0, q). The hint of a

@@ -81,6 +81,15 @@ void mlds_unpack(mld_poly *p, const uint8_t *in, unsigned bits, int32_t offset);
 // polynomial is written either way.
 uint32_t mlds_unpack_eta(mld_poly *p, const uint8_t in[MLDS_ETA_BYTES]);
 
+// The entries of RejBoundedPoly's half-bytes for the bytes of stream from
+// `from` to `to`, after `rejected` half-bytes of 15: entries[2i] and
+// entries[2i + 1] for the low and the high half-byte of stream[i]. An entry
+// holds the code of a kept half-byte z, 5 - (z mod 5), in bits 0 to 2, and
+// the count of 15s before it in bits 3 up; a z of 15 gets 0. Returns the
+// count of 15s after the last byte. to is at most MLDS_ETA_STREAM_BYTES.
+uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from, size_t to,
+                          uint32_t rejected);
+
 // RejBoundedPoly's loop over its MLDS_ETA_STREAM_BYTES bytes of SHAKE256, at
 // eta = 2: p's coefficients are the first 256 values of the half-bytes under
 // 15, in order. Returns 1 when 256 or more half-bytes are under 15, and 0

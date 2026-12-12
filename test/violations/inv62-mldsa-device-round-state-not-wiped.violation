@@ -1,0 +1,14 @@
+invariant: INV-62
+file: src/mldsa_signer.c
+catches: mldsa_signer_test
+reason: a device object's signer leaves the round's state on the stack
+  after the signature. The state holds NTT(t0[7]), which the last row of
+  the hints decoded. bin/mldsa_signer_test searches the stack below the
+  rounds, before a verifier's frame writes over it (docs/decisions.md
+  313), and finds two of its coefficients.
+
+--- old
+    unsigned rounds = in_range == 1 ? rejection_loop(&st, sig, sk, mu, rho2) : 0;
+    ct_wipe(&st, sizeof st);
+--- new
+    unsigned rounds = in_range == 1 ? rejection_loop(&st, sig, sk, mu, rho2) : 0;

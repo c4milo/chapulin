@@ -2,11 +2,13 @@
 // ML-DSA-87's rejection loop (FIPS 204 Algorithm 7, steps 11 to 17), is
 // memory-safe and UB-free with the signed-overflow check on, over every
 // secret key, mu, rho'' and kappa the loop passes. Every value it
-// decomposes is in [0, q): w's rows come frozen from mlds_matrix_row, the
-// real one, over the contracts of the products. Each entry of A it asks
-// for is inside the matrix. mlds_key_in_range reads the 15 polynomials of
-// s1 and s2 inside sk. The layers are stubbed to their contracts
-// (proof/mldsa_sign_step_stubs.h).
+// decomposes is in [0, q): each row of w comes frozen from the contract of
+// mlds_invntt_freeze, after the sums of commit_column, the real one, over
+// the contracts of the products. Each entry of A it asks for is inside the
+// matrix. It leaves y in st->yz, each coefficient in (-gamma1, gamma1],
+// which mldsa_sign_response requires (docs/decisions.md 313).
+// mlds_key_in_range reads the 15 polynomials of s1 and s2 inside sk. The
+// layers are stubbed to their contracts (proof/mldsa_sign_step_stubs.h).
 #include "harness.h"
 #include "mldsa_sign_pack.h"
 #include "mldsa_sign_poly.h"
@@ -14,6 +16,17 @@
 #include "sha3.h"
 
 #include "mldsa_sign_steps.c"
+
+// mlds_commit's contract with mlds_response: st->yz holds y, each
+// coefficient in (-gamma1, gamma1].
+static void assert_y_left(const mlds_round *round) {
+    for (unsigned j = 0; j < MLD_L; j++) {
+        for (unsigned n = 0; n < MLD_N; n++) {
+            int32_t y = round->yz[j].coeffs[n];
+            __CPROVER_assert(y > -MLD_GAMMA1 && y <= MLD_GAMMA1, "mlds_commit: y left in st->yz");
+        }
+    }
+}
 
 static mlds_round st;
 static uint8_t sk[MLDSA87_SK_LEN];
@@ -29,5 +42,6 @@ int main(void) {
     __CPROVER_assume(kappa % MLD_L == 0 && kappa < MLDSA87_SIGN_ROUNDS * MLD_L);
     int ok = mlds_commit(&st, sk, mu, rho2, kappa);
     __CPROVER_assert(ok == 0 || ok == 1, "mlds_commit: 0 or 1");
+    assert_y_left(&st);
     return 0;
 }

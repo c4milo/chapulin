@@ -28,7 +28,7 @@ static int neon_sha3_expected(uint32_t cpu) {
 #if defined(__x86_64__) || defined(__aarch64__)
 // The signer's secret streams (docs/decisions.md 309): key generation
 // squeezes the seven of s1 and the eight of s2, and each round the seven
-// of y twice, once in mlds_commit and once in mlds_response. A group of
+// of y once, in mlds_commit (docs/decisions.md 313). A group of
 // STREAM_STATES streams, or of fewer but more than one, takes one call of
 // the multi-state kernel; a group of one runs mlds_expand_mask or
 // mlds_sample_eta on one state.
@@ -66,9 +66,9 @@ static int mldsa_streams_match(const char *row, uint32_t cpu, unsigned long keyg
                                unsigned long rounds) {
     unsigned long run = (unsigned long)streams_expected(cpu);
     unsigned long calls = run * (keygens * (stream_calls_of(MLD_L) + stream_calls_of(MLD_K)) +
-                                 rounds * 2UL * stream_calls_of(MLD_L));
-    unsigned long streams = run * (keygens * (streams_of(MLD_L) + streams_of(MLD_K)) +
-                                   rounds * 2UL * streams_of(MLD_L));
+                                 rounds * stream_calls_of(MLD_L));
+    unsigned long streams =
+        run * (keygens * (streams_of(MLD_L) + streams_of(MLD_K)) + rounds * streams_of(MLD_L));
 #ifdef __x86_64__
     unsigned long got_calls = mldsa_avx2_counted.stream_calls;
     unsigned long got_streams = mldsa_avx2_counted.streams;

@@ -3,9 +3,20 @@
 // place of mldsa_vector.c.
 #include "mldsa_vector_count.h"
 
+#include "mldsa_sign_pack.h"
 #include "mldsa_vector.h"
 
 mldsa_vector_calls mldsa_vector_counted;
+unsigned long mldsa_eta_counted;
+
+#if MLD_VECTOR_ETA
+
+uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes) {
+    mldsa_eta_counted++;
+    return mlds_eta_entries(entries, stream, 0, bytes, 0);
+}
+
+#endif
 
 #if MLD_VECTOR
 
