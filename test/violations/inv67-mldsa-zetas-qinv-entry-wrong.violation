@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_zetas_qinv.h
+catches: mldsa_vector_equiv_test
+reason: one entry of MLD_ZETAS_QINV, the multiple of q^-1 the AVX2 lanes
+  read beside twiddle 1, is one higher. The lanes' Montgomery product then
+  computes another t for that twiddle, and the low halves of ab and tq no
+  longer cancel, so the first layer of every AVX2 transform is wrong.
+  bin/mldsa_vector_equiv_test computes each entry again from MLD_ZETAS and
+  compares, on every architecture, since the check reads two tables alone.
+
+--- old
+    0,           1830765815,  -1929875198, -1927777021, 1640767044,  1477910808,
+--- new
+    0,           1830765816,  -1929875198, -1927777021, 1640767044,  1477910808,

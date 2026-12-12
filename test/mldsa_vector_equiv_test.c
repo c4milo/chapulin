@@ -40,6 +40,8 @@
 #include "mldsa_poly.h"
 #include "mldsa_sign_poly.h"
 #include "mldsa_vector.h"
+#include "mldsa_zetas.h"
+#include "mldsa_zetas_qinv.h"
 #include "x86_kernels_cpu.h"
 
 #ifndef CH_CPU_RUNTIME
@@ -356,6 +358,20 @@ static void avx2_registers_cases(void) {
 }
 #endif
 
+// Each entry of mldsa_zetas_qinv.h, which the AVX2 lanes read, against
+// the rule the header states: the low 32 bits of MLD_ZETAS[k] * q^-1. It
+// runs on every architecture, since it reads two tables alone.
+static void zetas_qinv_cases(void) {
+    for (size_t k = 0; k < MLD_N; k++) {
+        compared++;
+        if ((uint32_t)MLD_ZETAS_QINV[k] != (uint32_t)MLD_ZETAS[k] * MLD_QINV) {
+            failures++;
+            (void)fprintf(stderr, "mldsa vector equivalence: MLD_ZETAS_QINV[%zu] is %d\n", k,
+                          MLD_ZETAS_QINV[k]);
+        }
+    }
+}
+
 // Whether this run compares the lanes: where the object holds them, and on
 // x86-64 where this CPU has AVX2. Returns -1 where the environment
 // requires the lanes and this CPU lacks AVX2.
@@ -387,6 +403,7 @@ int main(void) {
         avx2_registers_cases();
     }
 #endif
+    zetas_qinv_cases();
     constant_cases();
     single_coefficient_cases();
     random_cases();

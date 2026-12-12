@@ -34,7 +34,9 @@
 #     call keccak_avx2.c's three entries, and mldsa.c and
 #     mldsa_sign_steps.c for x86-64 must call it; for arm64 it must
 #     define no symbol, and it is the one other source that may reach the
-#     four-way Keccak (docs/decisions.md 178). It must also call
+#     four-way Keccak (docs/decisions.md 178). Its entry must read the
+#     lane orders of mldsa_rejection_table.h, so it keeps candidates on
+#     AVX2 (docs/decisions.md 314). It must also call
 #     keccak_avx2_shake256, the entry for the signer's secret streams, which
 #     keccak_avx2.c must define, and mldsa_sign_steps.c for x86-64 must call
 #     mlds_shake256_avx2 (docs/decisions.md 309);
@@ -160,6 +162,14 @@ for symbol in "${keccak_avx2_entries[@]}"; do
     grep -qx "$symbol" <<< "$calls" ||
         fail "src/mldsa_avx2.c for x86-64 does not call $symbol; its entries of A run on the four-way Keccak"
 done
+# The entry keeps candidates on AVX2: clang inlines mld_sample_groups_avx2 into it, so its body reads
+# the lane orders of mldsa_rejection_table.h (docs/decisions.md 314).
+"$clang_rv" -target x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 \
+    -Isrc -Iinclude/chapulin -Iinclude -I. -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -S src/mldsa_avx2.c \
+    -o "$work/cross.s" || fail "src/mldsa_avx2.c does not compile to assembly for x86-64"
+awk '/^mld_sample_ntt_avx2:/ { on = 1 } on && /^\.Lfunc_end/ { on = 0 } on' "$work/cross.s" |
+    grep -q MLD_REJECTION_ORDER ||
+    fail "src/mldsa_avx2.c for x86-64 does not read MLD_REJECTION_ORDER in mld_sample_ntt_avx2; its entries keep candidates on AVX2"
 for src in src/mldsa.c src/mldsa_sign_steps.c; do
     cross_object x86_64-unknown-linux-gnu "$src"
     undefined "$work/cross.o" | grep -qx mld_sample_ntt_avx2 ||
@@ -237,4 +247,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ml
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, which an arm64 object does not hold, the copy keeps their candidates and reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, which an arm64 object does not hold, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"

@@ -35,6 +35,15 @@
 int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
                         unsigned first, unsigned count);
 
+// mld_sample_groups on AVX2, eight groups a step, which the sampler above
+// runs on each block (docs/decisions.md 314). It keeps the candidates
+// mld_sample_groups keeps and returns the same count, for a j from 0 to 256
+// on entry. Where the count it returns is below 256, the coefficients from
+// the count on may differ from the ones mld_sample_groups leaves.
+//
+// Requires: a CPU with AVX2, as above.
+unsigned mld_sample_groups_avx2(mld_poly *p, unsigned j, const uint8_t *buf, size_t groups);
+
 // The names the callers of a sampler of several entries read, which mldsa_neon.h gives for
 // arm64 (docs/decisions.md 198): the entries one call samples at most, whether a session runs
 // the sampler, and the call. Here a session whose cpu holds CH_CPU_AVX2 runs it.

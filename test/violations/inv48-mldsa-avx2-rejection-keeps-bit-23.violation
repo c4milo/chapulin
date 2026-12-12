@@ -1,0 +1,15 @@
+invariant: INV-48
+file: src/mldsa_avx2.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-avx2
+reason: the AVX2 rejection step keeps bit 23 of each candidate, which
+  FIPS 204 Algorithm 14, CoeffFromThreeBytes, clears. A candidate below q
+  with bit 23 set is then dropped where mld_sample_groups keeps it, so a
+  session with CH_CPU_AVX2 samples another matrix. bin/mldsa_avx2_equiv_test
+  sets bit 23 at random in its patterns of kept candidates and compares the
+  step with mld_sample_groups. Only an x86-64 compiler reads the line, so
+  the script builds the binary for x86-64 and runs it under qemu-x86_64.
+
+--- old
+    return _mm256_and_si256(bytes, _mm256_set1_epi32(0x7fffff));
+--- new
+    return _mm256_and_si256(bytes, _mm256_set1_epi32(0xffffff));

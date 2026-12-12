@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_avx2_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: twiddle_of reads the multiple of q^-1 of the next twiddle factor
+  beside MLD_ZETAS[m]. The table stays right, so only the lanes go wrong:
+  each butterfly of the layers of span 8 and up computes a t that is not
+  the scalar's, and the result is no longer zeta * b * 2^-32 mod q.
+  bin/mldsa_vector_equiv_test compares every coefficient with both loops.
+  Only an x86-64 compiler reads the line, so the script builds the binary
+  for x86-64 and runs it under qemu-x86_64, whose max model has AVX2.
+
+--- old
+    lanes zeta_qinv = factor_hold(_mm256_set1_epi32(MLD_ZETAS_QINV[m]));
+--- new
+    lanes zeta_qinv = factor_hold(_mm256_set1_epi32(MLD_ZETAS_QINV[m + 1]));

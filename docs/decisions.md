@@ -25490,3 +25490,86 @@ does nothing more.
     - **Change `mldsa87_sign_cpu` to take the secret key alone.** The library verifies each
       signature before it returns it (entry 159), and a benchmark is no reason to change the
       library.
+
+314. **ML-DSA-87's AVX2 transforms run in three passes on a Montgomery product with no VPMULLD,
+     and the sampler of A keeps its candidates eight groups a step on AVX2.** Camilo ruled on
+     2026-12-12 that chapulin must not be slower than OpenSSL 4 on post-quantum algorithms
+     (entry 309). On x86-64 ML-DSA-87 was behind OpenSSL 4.1.1 in each of its three operations.
+     The transforms and the sampler of A are two parts of that time that hold no secret state
+     between calls.
+
+    - **The Montgomery product.** Entry 174's product took four VPMULDQ and two VPMULLD for
+      eight lanes, and two shifts by 32. VPMULLD is two micro-operations on the Intel and AMD
+      cores of the runners. The product now takes bq, the low 32 bits of b q^-1, as an
+      operand. Three VPMULDQ give ab, a bq and the product of its low half with q, for the
+      even lanes and again for the odd lanes. VPSUBD subtracts the high halves.
+      `mldsa_zetas_qinv.h` holds bq for each twiddle factor, and one VPMULLD gives it for a
+      product of two coefficients. `Spec.MlDsaLanes.lane_eq` proves that the lane writes
+      `mld_montgomery_reduce`'s value for all integers a and b. The low halves of ab and tq
+      are equal, so no borrow passes into the high halves. So every output still equals the
+      loops', and `bin/mldsa_vector_equiv_test` still compares coefficients exactly.
+    - **Three passes.** Entry 174's forward transform read and wrote the 256 coefficients seven
+      times: for the reduction, for each layer of span 128 to 8, and for the last three layers.
+      The inverse took eight, with its multiply by 41978. Each transform now makes three passes. The first holds four registers 64
+      coefficients apart and runs the layers of span 128 and 64, after the reduction. The
+      second holds four registers 16 apart and runs the layers of span 32 and 16. The third
+      runs the last four layers on 16 coefficients in two registers, with entry 174's
+      exchanges. The inverse runs the same passes in the other order, with the multiply by
+      41978 in its last pass.
+    - **No coefficient on the stack.** A pass of eight registers of coefficients was measured
+      first. clang 23 then wrote one coefficient register to the stack in the inverse
+      transform, and the signer's coefficients are secret. Entry 174 relies on the property
+      that no entry writes a vector register to its frame. Four registers of coefficients
+      leave room for the twiddle factors and the constants. Under the pinned clang 23 and
+      gcc 15 for x86-64 at `-O2`, no entry writes a coefficient to its frame. clang writes
+      two twiddle factors, which are public.
+    - **The clang hold.** Where clang 23 knows the value of bq, it changes the VPMULDQ of a
+      and bq into VPMULUDQ and a VPBLENDD with zero: two instructions more in each product.
+      `factor_hold` passes bq through an empty asm statement under clang alone, which emits no
+      instruction, as `P256_WIDE_HOLD` does. gcc emits no such VPBLENDD.
+    - **The rejection step.** `mld_sample_groups_avx2` reads eight groups of three bytes into
+      eight 32-bit lanes with one VPSHUFB, clears bit 23, and compares each lane with q.
+      VMOVMSKPS gives one bit for each candidate below q. Where all eight are below q, it
+      stores the lanes as they are. Otherwise VPERMD moves the kept lanes down in their order,
+      after `mldsa_rejection_table.h`, which `tools/mldsa_rejection_table.py` writes. It steps
+      while eight groups are left and the count is at most 248, and `mld_sample_groups` reads
+      the rest. The candidates come from the public rho, so the step may branch on them and
+      index by them, as entry 225's step for ML-KEM does.
+    - **Numbers.** GitHub's runners, run 49025858237 on a throwaway branch, built the tree
+      before this entry and the tree after it in the same job. Each build ran under the
+      runner's gcc 13 and the pinned clang 23 at `-O2`, beside OpenSSL 4.1.1, interleaved. Each
+      figure is the best of five runs. The x86-64 jobs drew an Intel Xeon 6975P-C and an AMD
+      EPYC 9V74, both under the value 0xf3f.
+
+      | CPU, compiler | keygen before, after | sign before, after | verify before, after |
+      |---|---|---|---|
+      | Xeon 6975P-C, gcc | 118.6, 109.5 µs | 431.7, 418.9 µs | 84.7, 75.8 µs |
+      | Xeon 6975P-C, clang | 113.9, 103.8 µs | 406.8, 375.3 µs | 79.8, 69.7 µs |
+      | Xeon 6975P-C, OpenSSL | 72.0 µs | 201.9 µs | 58.7 µs |
+      | EPYC 9V74, gcc | 115.1, 108.2 µs | 398.1, 392.4 µs | 80.3, 73.8 µs |
+      | EPYC 9V74, clang | 109.3, 101.6 µs | 360.8, 337.2 µs | 74.4, 64.5 µs |
+      | EPYC 9V74, OpenSSL | 79.5 µs | 221.8 µs | 65.1 µs |
+
+      So a verification takes 0.99 to 1.29 times OpenSSL's, a key generation 1.28 to 1.52
+      times, and a signature 1.52 to 2.07 times. The Neoverse N2 job gave the same times
+      before and after, within 0.1%, because an arm64 object runs none of this code. Most of
+      a signature's time is outside these files. Run 48984526459's profile on a Xeon 8573C put
+      33% of a signature under clang in `mlds_sample_in_ball` and 24% in Keccak.
+    - **What holds it.** `bin/mldsa_vector_equiv_test` also computes each entry of
+      `mldsa_zetas_qinv.h` from `MLD_ZETAS`, on every architecture. `bin/mldsa_avx2_equiv_test`
+      compares the step with `mld_sample_groups` for each of the 256 patterns of kept
+      candidates, with bit 23 at random, from counts on both sides of 248, and on random
+      blocks. It also computes each entry of the table from its rule. `test/mlkem-builds.sh`
+      requires that `mld_sample_ntt_avx2` reads the table. Five violations run: an entry of
+      `MLD_ZETAS_QINV` one higher, `twiddle_of` with the next entry's bq, the step with bit 23
+      kept, a table entry with two indices exchanged, and entry 174's reduction without its
+      rounding bit, moved to `mldsa_avx2_lanes.h`.
+    - **Rejected:**
+      - **Fewer reductions.** The lanes reduce where the loops reduce, so the outputs stay
+        equal to the loops' and need no proof of a bound. A form with fewer reductions gives
+        other outputs, which the equivalence test cannot compare.
+      - **Eight registers in each pass.** clang 23 wrote a register of secret coefficients to
+        the stack, as above.
+      - **A 1 KiB table of bq for the inverse alone.** The negation of a twiddle's bq is the bq
+        of its negation, so the inverse negates both with VPSUBD from zero and reads the same
+        table.

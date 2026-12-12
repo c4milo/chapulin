@@ -1059,7 +1059,7 @@ property, never a cost to trade (`ct.[ch]`).
 ### Patterns of a fast primitive
 
 pepegrillo's [performance_hardware.md](https://github.com/c4milo/pepegrillo/blob/main/docs/performance/performance_hardware.md)
-gives the patterns of any fast loop. A new primitive or kernel here follows them, and the five
+gives the patterns of any fast loop. A new primitive or kernel here follows them, and the six
 patterns below, before its first measurement.
 
 1. Count every operation of a formula: its additions, subtractions and halvings as well as its
@@ -1088,6 +1088,10 @@ patterns below, before its first measurement.
    Neoverse N2 one Keccak permutation took 339 ns a state on plain two-way NEON and 254 ns on one
    state. The same kernel took 139 ns a state on the M1 Pro, against 246 ns. So the two-way Keccak
    runs on the SHA-3 instructions alone, where it took 228 ns a state on the N2 (decision 309).
+6. Count the vector registers each pass of a kernel holds, beside its constants, and read each
+   compiler's assembly for a register that it writes to the stack. A wipe written in C names no
+   such slot. A pass of ML-DSA-87's AVX2 inverse transform with eight registers of secret
+   coefficients made clang 23 write one to the stack. Each pass now holds four (decision 314).
 
 This tree refuses these patterns, whatever they save:
 
