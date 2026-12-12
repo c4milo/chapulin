@@ -1,0 +1,16 @@
+invariant: INV-14
+file: src/rsa.c
+catches: proof/prove-one.sh rsa
+reason: rsa_pss_verify passes an even modulus to rsa_vp1, whose Montgomery inverse of the low
+  word exists only for an odd one, so a host object and a device object write different bytes
+  that are no power of the signature. Every key reader refuses an even modulus today, so no
+  test can see the gap; the rsa harness's stub of rsa_vp1 asserts the odd modulus rsa.h
+  requires.
+
+--- old
+    if ((n[n_len - 1] & 1) == 0) {
+        return 0;
+    }
+    // Reject a signature numerically >= the modulus (covers s == n and
+--- new
+    // Reject a signature numerically >= the modulus (covers s == n and

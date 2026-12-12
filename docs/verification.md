@@ -9355,9 +9355,10 @@ the values:
 
 Neither arm defines the result for an even modulus, which is no RSA
 modulus, and the two write different bytes for one, so no row here is
-even. `rsa_pkcs1_verify` refuses an even modulus before the operation
-runs. `rsa_pss_verify` does not, and its decode then judges bytes that
-are no power of the signature in either object.
+even. `rsa_pkcs1_verify` and `rsa_pss_verify` each refuse an even
+modulus before the operation runs. The `rsa` harness's stub of `rsa_vp1`
+asserts an odd modulus, and `inv14-rsa-pss-even-modulus-admitted`
+requires that proof to fail when `rsa_pss_verify` drops its check.
 
 A host object signs on those words too, in a session that states its
 multiply: `rsa_sign64.c`, by the Chinese remainder theorem from the

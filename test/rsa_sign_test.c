@@ -129,6 +129,12 @@ static void run_vector(const vector *v) {
     memcpy(other_hash, msg_hash, sizeof other_hash);
     other_hash[0] ^= 0x01;
     CHECK(rsa_pss_verify(v->n, v->n_len, other_hash, sig, sig_len) == 0);
+    // The same modulus with its low bit clear is even, which is no RSA
+    // modulus, and the verifier refuses it before RSAVP1 runs.
+    uint8_t even[CH_RSA_MODULUS_MAX];
+    memcpy(even, v->n, v->n_len);
+    even[v->n_len - 1] &= 0xfe;
+    CHECK(rsa_pss_verify(even, v->n_len, msg_hash, sig, sig_len) == 0);
     (void)fprintf(stderr, "ok %s\n", v->name);
 }
 

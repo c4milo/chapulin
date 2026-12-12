@@ -5233,6 +5233,10 @@ last `ROLE=server` stub, as the entry said it would.
   list holds another count than its identities list, because §4.3.11
   sends one binder for each identity (`rfc9846.txt:2502-2503`).
   `inv14-srv-binder-count-unchecked` requires bin/srv_test to fail.
+  `rsa_pss_verify` refuses an even modulus, as `rsa_pkcs1_verify` does,
+  because `rsa_vp1`'s Montgomery inverse exists only for an odd one. Every
+  key reader refuses such a modulus first, so no test sees the check, and
+  `inv14-rsa-pss-even-modulus-admitted` requires the `rsa` proof to fail.
   `inv14-srv-retry-cookie-unbound` requires bin/srv_flight_test to fail.
   `inv14-srv-retry-cookie-length-unchecked` requires the srv_flight CBMC
   harness to object to a comparison that reads past a shorter echo.

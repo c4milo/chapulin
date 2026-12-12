@@ -20,13 +20,14 @@
 // CH_TRUST_WEBPKI) and a multiple of 8; sig must be exactly n_len bytes;
 // msg_hash is the 32-byte SHA-256 of the signed content. Returns 1 for a
 // valid rsa_pss_rsae_sha256 signature (MGF1-SHA256, saltLen = 32), 0 for
-// anything else.
+// anything else, an even modulus among them.
 int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
                    size_t sig_len);
 
 // Internal split boundary, defined in rsa_mont.c: em = sig^65537 mod n
 // (RSAVP1), all values n_len big-endian bytes. rsa.c handles every check;
-// the caller here guarantees sig < n. Not part of the public API.
+// the caller here guarantees an odd n and sig < n. Not part of the public
+// API.
 //
 // A device object computes it on 32-bit words and a host object
 // (-DCH_CPU_RUNTIME) on rsa_mont64.c's 64-bit words, and the two write

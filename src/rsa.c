@@ -120,11 +120,18 @@ static int emsa_pss_verify(const uint8_t msg_hash[32], const uint8_t *em, size_t
     return (int)ct_memeq(h_prime, hh, HLEN);
 }
 
-// 1 when rsa_pss_verify takes the lengths and the signature to RSAVP1:
-// n_len from 256 to CH_RSA_MODULUS_MAX in steps of 8, sig_len equal to
-// it, and the signature below the modulus.
+// 1 when rsa_pss_verify takes the lengths, the modulus and the signature
+// to RSAVP1: n_len from 256 to CH_RSA_MODULUS_MAX in steps of 8, sig_len
+// equal to it, an odd modulus, and the signature below the modulus.
 static int inputs_admitted(const uint8_t *n, size_t n_len, const uint8_t *sig, size_t sig_len) {
     if (n_len < 256 || n_len > CH_RSA_MODULUS_MAX || n_len % 8 != 0 || sig_len != n_len) {
+        return 0;
+    }
+    // An even modulus is not an RSA modulus, and rsa_vp1's Montgomery
+    // inverse of the low word exists only for an odd one. Every key reader
+    // refuses one already; this check keeps the rule for every caller, as
+    // rsa_pkcs1.c's does.
+    if ((n[n_len - 1] & 1) == 0) {
         return 0;
     }
     // Reject a signature numerically >= the modulus (covers s == n and

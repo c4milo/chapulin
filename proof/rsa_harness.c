@@ -3,7 +3,8 @@
 // any signature, hash, signature length, and modulus value. Concrete
 // (real bodies, real ct.c):
 //
-//   rsa_pss_verify  : the sig_len != n_len reject, the greater_or_equal s >= n
+//   rsa_pss_verify  : the sig_len != n_len reject, the even-modulus reject,
+//                     the greater_or_equal s >= n
 //                     reject (covers s == n, s == n + 1), modulus_bits
 //                     feeding emBits/emLen/off, the I2OSP leading-zero
 //                     scan, and the decode call — end to end, three
@@ -75,9 +76,11 @@
 #include "rsa.c"
 
 // rsa_vp1 stub: assert the link-boundary contract rsa.h states, havoc
-// em. rsa.c has already established sig < n (hence n > 0) at this point.
+// em. rsa.c has already established an odd n and sig < n (hence n > 0)
+// at this point.
 void rsa_vp1(const uint8_t *n, size_t n_len, const uint8_t *sig, uint8_t *em) {
     __CPROVER_assert(__CPROVER_r_ok(n, n_len), "vp1: n readable");
+    __CPROVER_assert((n[n_len - 1] & 1) == 1, "vp1: n odd");
     __CPROVER_assert(__CPROVER_r_ok(sig, n_len), "vp1: sig readable");
     __CPROVER_assert(__CPROVER_w_ok(em, n_len), "vp1: em writable");
     fill_nondet(em, n_len);
