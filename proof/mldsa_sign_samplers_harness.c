@@ -1,5 +1,5 @@
-// Proves: the steps of mldsa_sign_pack.c's two masked samplers are
-// memory-safe and UB-free with the signed-overflow check on, and each
+// Proves: the steps of RejBoundedPoly's masked loop in mldsa_sign_pack.c
+// are memory-safe and UB-free with the signed-overflow check on, and each
 // matches its model:
 //  - eta_entry, RejBoundedPoly's entry, for every half-byte z and every
 //    count of 15s from 0 to 961: a z under 15 gives an entry that holds
@@ -19,28 +19,13 @@
 //    the array. A pass whose bit is nondeterministic makes every index
 //    symbolic, and cbmc passed 14.5 GB after 46 minutes on that formula
 //    (docs/decisions.md 176).
-//  - ball_step, for every position j from the stream, every i from 196
-//    to 256 and every polynomial and sign word: i grows by at most 1 and
-//    stays at most 256, and each coefficient is the one before, the one at
-//    j, or +1 or -1.
 // Spec.MlDsaEta.etaFromStream_eq proves that the passes over the entries
 // give RejBoundedPoly's loop, and bin/diff_mldsa holds
 // mlds_eta_from_stream to Spec.MlDsa.rejBoundedStream (docs/decisions.md
-// 176). The loop that drives ball_step runs MLD_BALL_BYTES - 8 steps of a
-// 256-position scan, and cbmc passed 7.8 GB in symbolic execution on a
-// formula of it (docs/decisions.md 159). bin/mldsa_signer_test holds
-// mlds_sample_in_ball to the verifier's sampler value for value.
+// 176). mldsa_sign_ball proves SampleInBall's masked loop.
 #include "harness.h"
 
 #include "mldsa_sign_pack.c"
-
-int32_t nondet_i32(void);
-
-static void havoc_poly(mld_poly *p) {
-    for (unsigned n = 0; n < MLD_N; n++) {
-        p->coeffs[n] = nondet_i32();
-    }
-}
 
 uint16_t nondet_u16(void);
 
@@ -94,28 +79,9 @@ static void eta_pass_step(void) {
     }
 }
 
-static void ball(void) {
-    mld_poly c;
-    mld_poly before;
-    havoc_poly(&c);
-    before = c;
-    uint32_t i = nondet_u32();
-    __CPROVER_assume(i >= MLD_N - MLD_TAU && i <= MLD_N);
-    uint32_t j = nondet_u8();
-    sign_bits signs = {nondet_u32(), nondet_u32()};
-    uint32_t start = i;
-    ball_step(&c, &i, j, &signs);
-    __CPROVER_assert(i <= MLD_N && i - start <= 1, "ball_step: i grows by at most 1");
-    unsigned n = nondet_u32() % MLD_N;
-    __CPROVER_assert(c.coeffs[n] == before.coeffs[n] || c.coeffs[n] == before.coeffs[j] ||
-                         c.coeffs[n] == 1 || c.coeffs[n] == -1,
-                     "ball_step: a coefficient is kept, moved, or a sign");
-}
-
 int main(void) {
     eta_entry_step();
     eta_choose_step();
     eta_pass_step();
-    ball();
     return 0;
 }

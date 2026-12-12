@@ -24,6 +24,10 @@
 //   streams, streams in which a half-byte is 15 with a probability up to
 //   3/4, and streams whose first 700 to 708 half-bytes are 15, which move
 //   a kept value by up to 706 or keep fewer than 256.
+// - mlds_ball_from_stream, SampleInBall's masked loop, against the spec's
+//   loop over the same 272 bytes (docs/decisions.md 307): random streams,
+//   streams whose every position is kept, and streams that place the 60th
+//   sign at the last byte or run out one byte before it.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -352,6 +356,50 @@ static void diff_mldsa_eta(void) {
     }
 }
 
+// One stream through mlds_ball_from_stream and through the spec.
+static void expect_ball(const uint8_t stream[MLD_BALL_BYTES]) {
+    mld_poly c;
+    uint8_t packed[MLDS_ETA_BYTES];
+    char want[2 * MLDS_ETA_BYTES + 1];
+    if (mlds_ball_from_stream(&c, stream) == 1) {
+        mlds_pack(packed, &c, 3, MLDS_ETA);
+        (void)hex_encode(want, packed, sizeof packed);
+    } else {
+        (void)strcpy(want, "FAIL");
+    }
+    size_t at = (size_t)snprintf(request, sizeof request, "mldsa87_ball_stream ");
+    (void)put_hex(request + at, stream, MLD_BALL_BYTES);
+    expect(request, want);
+}
+
+// Random streams; streams whose positions are all 0 or each equal to i,
+// so every step moves a sign; and streams whose first `rejected`
+// positions are 255, rejected at every i under 255, and the rest 0. Then
+// 204 rejected positions place the 60th sign at the last byte, and 205
+// place 59.
+static void diff_mldsa_ball(void) {
+    uint8_t stream[MLD_BALL_BYTES];
+    for (int round = 0; round < 20; round++) {
+        rng_fill(stream, sizeof stream);
+        expect_ball(stream);
+    }
+    rng_fill(stream, sizeof stream);
+    (void)memset(stream + 8, 0, MLD_BALL_BYTES - 8);
+    expect_ball(stream);
+    for (unsigned at = 8; at < MLD_BALL_BYTES; at++) {
+        stream[at] = (uint8_t)(MLD_N - MLD_TAU + (at - 8) % MLD_TAU);
+    }
+    expect_ball(stream);
+    const unsigned counts[] = {1, 100, 203, 204, 205, 264};
+    for (size_t r = 0; r < sizeof counts / sizeof counts[0]; r++) {
+        rng_fill(stream, sizeof stream);
+        for (unsigned at = 8; at < MLD_BALL_BYTES; at++) {
+            stream[at] = at - 8 < counts[r] ? 255 : 0;
+        }
+        expect_ball(stream);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "spec/lean/.lake/build/bin/diffspec";
     (void)printf("diff mldsa-87: seed 0x%016llx\n", (unsigned long long)rng_seed_from_env());
@@ -361,6 +409,7 @@ int main(int argc, char **argv) {
     diff_mldsa_verify();
     diff_mldsa_sign();
     diff_mldsa_eta();
+    diff_mldsa_ball();
     if (fclose(to_spec) != 0 || fclose(from_spec) != 0) {
         die("closing spec pipes failed");
     }

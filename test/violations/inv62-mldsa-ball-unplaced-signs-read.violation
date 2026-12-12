@@ -1,0 +1,15 @@
+invariant: INV-62
+file: src/mldsa_sign_pack.c
+catches: mldsa_signer_test
+reason: SampleInBall's readout takes the sign of every entry under tau,
+  where it takes those of the placed entries alone. A stream that runs
+  out before the 60th sign leaves entries that hold no sign, and the
+  readout writes a sign at their positions. A SHAKE256 stream of 272
+  bytes runs out with a probability far below 2^-256, so no known answer
+  sees it. bin/mldsa_signer_test holds the polynomial such a stream
+  leaves to FIPS 204's branching loop.
+
+--- old
+    ball_readout(c, &s, i - (MLD_N - MLD_TAU), stream);
+--- new
+    ball_readout(c, &s, MLD_TAU, stream);

@@ -1,0 +1,19 @@
+invariant: INV-62
+file: src/mldsa_sign_pack.c
+catches: test/lint-wide-multiply.sh
+reason: A step of SampleInBall moves the sign at j behind a branch on the
+  compare of each entry with j, in place of the masked choice. The values
+  are the same, so no test of a signature sees it, but the branch reads
+  the stream of c, which is secret until a round passes.
+  lint-wide-multiply's branch count for mldsa_sign_pack.c rises over its
+  ceiling.
+
+--- old
+        uint8_t moves = ball_mask_eq(at, from) & taken;
+        uint8_t placed = ball_mask_eq(s->waits[e], 0) & taken;
+        at = (uint8_t)(at ^ (moves & (at ^ to)));
+--- new
+        uint8_t placed = ball_mask_eq(s->waits[e], 0) & taken;
+        if (at == from && taken != 0) {
+            at = to;
+        }

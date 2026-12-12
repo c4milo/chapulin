@@ -898,7 +898,13 @@ launch fast full mldsa_coefficient 2 ""
 # mldsa_sign_samplers_padded proves the padded form a host object compiles,
 # whose passes run over 976 positions of a 992-entry array
 # (docs/decisions.md 200): 313 properties, 536 s on an M1 Pro at a load
-# average of 40.
+# average of 40. Since SampleInBall's part moved to its own harnesses, each
+# of the two holds 293 properties: 53 s and 55 s, 0.35 GB, on an M1 Pro.
+# SampleInBall's masked loop (docs/decisions.md 307), on an
+# M1 Pro at a load average of 7 to 9, wall time and the peak of cbmc and
+# kissat together: mldsa_sign_ball 303 properties, 187 s, 2.5 GB;
+# mldsa_sign_ball_stream 285, 98 s, 4.7 GB. As one harness the two took
+# 381 s and 7.3 GB.
 launch fast:6 full mldsa_signer 816 "ct_wipe.0:4628" src/ct.c
 launch fast:5 full mldsa_signer_keygen 258 "ct_wipe.0:4897" src/ct.c
 launch fast full mldsa_sign_round 258 ""
@@ -914,6 +920,8 @@ launch fast full mldsa_sign_ntt 258 "mlds_poly_ntt.2:9,mlds_poly_invntt_tomont.2
 launch fast full mldsa_sign_pack 642 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_samplers 963 "" --max-field-sensitivity-array-size 962 src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_samplers_padded 977 "" --max-field-sensitivity-array-size 992 src/ct.c proof/ct_wipe_stub.c
+launch fast:3 full mldsa_sign_ball 257 "" src/ct.c proof/ct_wipe_stub.c
+launch fast:5 full mldsa_sign_ball_stream 273 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_coefficient 2 ""
 launch fast full mldsa_sign_coefficient_ct 2 ""
 # A host object's signer (docs/decisions.md 191), two formulas over the

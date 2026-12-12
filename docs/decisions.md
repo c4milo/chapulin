@@ -25223,3 +25223,65 @@ does nothing more.
       16.6 KiB more.
     - **State the difference and change nothing.** A program that chooses its context by the
       name then serves a client whose name OpenSSL refuses as one that sent none.
+
+307. **SampleInBall keeps the positions of its signs.** FIPS 204's SampleInBall (Algorithm 29)
+     places tau = 60 signs in c from SHAKE256's bytes. Entry 159's masked loop ran each of its
+     264 steps as three scans of all 256 coefficients, `load_at` and two `store_at` calls: 202,752
+     visits a call. Runner profiles on 2026-12-12 put the call at 33.5% of a signature on a Xeon
+     8573C and at 29.7% on a Neoverse N2. Camilo ruled the same day that chapulin is not slower
+     than OpenSSL 4 on PQC.
+
+    - **The form.** `mlds_ball_from_stream` keeps 64 bytes of entries. Entry e holds the position
+      of the sign that step 196 + e placed. A step at i that keeps j writes i to the entry at j,
+      and j to entry i - 196. Each step compares j with all 64 entries by mask. A second array,
+      `waits`, holds e - (i - 196) for each e, so the entry that takes j is the one whose wait is
+      0. After the 264 steps, `ball_readout` gives coefficient n the OR of the signs of the
+      placed entries at n.
+    - **Why it is the same function.** FIPS 204's loop moves c[j] to c[i] and writes the new
+      sign at j. So the sign placed at step 196 + e sits at the position that entry e holds.
+      `Spec.MlDsaBall.ballFromStream_eq` proves that the steps and the readout give
+      `Spec.MlDsa.sampleInBallStream`, FIPS 204's loop, on every stream.
+      `Spec.MlDsaBall.entries_injective` proves that no two placed entries hold one position, so
+      the OR at n reads one sign at most.
+    - **Constant time.** Each step runs its 64 compares and its two masked writes whether it
+      keeps j or not, and no address depends on the stream. A stream that places fewer than 60
+      signs leaves its last entries unplaced. The readout masks each sign with e < placed, so
+      it writes the coefficients FIPS 204's loop leaves. The caller branches on the verdict
+      alone. Clang for Cortex-M3 writes three IT blocks, each a MOV after a
+      compare, as the scans did, and a MOV takes one cycle there whether it runs or not.
+    - **Speed.** On the M1, at cpu 0x67, a call took 32.8 µs before and 1.58 µs after.
+      Whole operations, the median of five runs, in µs. The keygen and verify columns each give
+      the figure before, then the figure after:
+
+      | machine, compiler, cpu | sign, before | sign, after | keygen, both | verify, both |
+      | --- | --- | --- | --- | --- |
+      | M1 Pro, clang 23, 0x67 | 484.1 | 364.6 | 153.7, 154.0 | 81.5, 81.1 |
+      | M1 Pro, clang 23, 0xe7 | 424.4 | 302.2 | 130.2, 129.9 | 62.0, 61.3 |
+      | Xeon 6975P-C, clang 23, 0xf3f | 601.6 | 425.7 | 160.2, 160.2 | 81.0, 81.8 |
+      | Xeon 6975P-C, gcc 13, 0xf3f | 593.6 | 459.3 | 134.6, 132.8 | 86.7, 86.1 |
+      | Neoverse N2, clang 23, 0x3067 | 847.3 | 632.6 | 279.1, 278.8 | 148.1, 148.2 |
+      | Neoverse N2, gcc 15, 0x3067 | 945.6 | 700.3 | 231.0, 231.0 | 157.8, 157.7 |
+
+      Key generation and verification run no masked SampleInBall, so their figures do not move.
+      The x86-64 runner was a Xeon 6975P-C, not the profiled 8573C. The runners timed each
+      build five times in turn, lab run 48986926826.
+    - **What holds it.** The `mldsa_sign_ball` harness proves each step and the readout against
+      the Lean model from every state, and `mldsa_sign_ball_stream` proves the whole loop
+      memory-safe over every stream.
+      `bin/diff_mldsa` holds `mlds_ball_from_stream` to `Spec.MlDsa.sampleInBallStream` on
+      random streams and on streams that run out. `bin/mldsa_signer_test` holds it to FIPS
+      204's branching loop on streams chosen to run out one sign short, or to place the 60th
+      sign at the last byte. Two mutants show that each check fires.
+
+    Rejected:
+
+    - **A list of 60 entries.** Clang vectorizes a loop of 64 bytes as four 16-byte vectors.
+      A loop of 60 bytes needs a tail after three vectors, where 64 entries cost four more
+      compares a step.
+    - **Compare e with the loop's count in place of `waits`.** Clang unrolls the step and folds
+      the 64 constant compares into 64-bit lanes, so a call took 3.83 µs. A wait per
+      entry compares in byte lanes.
+    - **Read the coefficients one entry at a time.** Clang writes that readout in 64-bit lanes
+      too. A loop over the 256 positions, with the 64 entries inside, compares 16 bytes at a time.
+    - **Keep the scans and vectorize them.** A scan of 256 32-bit coefficients reads 1,024 bytes
+      a step against 128 bytes for the entries and the waits.

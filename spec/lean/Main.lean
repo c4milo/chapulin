@@ -306,6 +306,17 @@ def dispatch : List String → Option String
     match Spec.MlDsa.rejBoundedStream sb with
     | some values => return emit (Spec.MlDsa.packOffset values 2 3)
     | none => return "FAIL"
+  -- SampleInBall's loop over 272 stream bytes (docs/decisions.md 307): the
+  -- 256 coefficients as skEncode packs a polynomial of s1, at 3 bits for
+  -- 2 minus each, or FAIL.
+  | ["mldsa87_ball_stream", s] => do
+    let sb ← hexArg? s
+    guard (sb.size == Spec.MlDsa.ballBytes)
+    match Spec.MlDsa.sampleInBallStream sb with
+    | some c =>
+      let values := c.map fun v => if v = Spec.MlDsa.q - 1 then (-1 : Int) else (v : Int)
+      return emit (Spec.MlDsa.packOffset values 2 3)
+    | none => return "FAIL"
   | ["mldsa87_sign_mu", sk, mu, rnd] => do
     match Spec.MlDsa.signMu (← hexArg? sk) (← hexArg? mu) (← hexArg? rnd) with
     | some s => return emit s

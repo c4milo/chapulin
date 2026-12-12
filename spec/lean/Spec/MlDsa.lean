@@ -143,25 +143,38 @@ def rejNttPoly (seed : ByteArray) : Option (Array Nat) :=
     if v < q then some v else none
   if 256 ≤ kept.length then some (kept.take 256).toArray else none
 
+/-- SampleInBall's 64 sign bits: the first 8 stream bytes, the low bit
+first (FIPS 204 Algorithm 29, line 4, BytesToBits). -/
+def ballSigns (s : ByteArray) : Nat :=
+  (List.range 8).foldl (fun acc b => acc + s[b]!.toNat * 256 ^ b) 0
+
+/-- `(-1)^h[e]`, the sign that step `256 - tau + e` places. A coefficient of
+-1 is `q - 1`. -/
+def ballSign (signs e : Nat) : Nat := if (signs >>> e) % 2 == 1 then q - 1 else 1
+
+/-- One pass of SampleInBall's loop over a stream byte `j`, on the
+coefficients `c` and the index `i` (FIPS 204 Algorithm 29, lines 6 to 11).
+While `i < 256`, a `j ≤ i` moves `c[j]` to `c[i]` and puts
+`(-1)^h[i + tau - 256]` at `c[j]`; a `j > i` is read and dropped. The
+write to `c[j]` comes second, so `j = i` leaves the sign at `c[i]`. -/
+def ballStep (signs : Nat) (st : (Nat → Nat) × Nat) (j : Nat) : (Nat → Nat) × Nat :=
+  if st.2 < 256 ∧ j ≤ st.2 then
+    (fun n => if n = j then ballSign signs (st.2 + tau - 256)
+      else if n = st.2 then st.1 j else st.1 n, st.2 + 1)
+  else st
+
+/-- SampleInBall's loop over `ballBytes` stream bytes `s`: the signs from
+the first 8, then one `ballStep` for each later byte, from `i = 196` and
+`c = 0`. `none` when the bytes run out before `i` reaches 256. -/
+def sampleInBallStream (s : ByteArray) : Option (Array Nat) :=
+  let st := (List.range (ballBytes - 8)).foldl
+    (fun st b => ballStep (ballSigns s) st s[8 + b]!.toNat) (fun _ => 0, 256 - tau)
+  if st.2 = 256 then some (Array.ofFn (n := 256) fun n => st.1 n) else none
+
 /-- FIPS 204 Algorithm 29, SampleInBall, over `ballBytes` bytes of
-SHAKE256(c-tilde): 64 sign bits from the first 8 bytes, then for i from
-196 to 255 the first later byte j with `j ≤ i` moves `c[j]` to `c[i]` and
-puts `(-1)^h[i + tau - 256]` at `c[j]`. A coefficient of -1 is `q - 1`.
-`none` when the bytes run out first. -/
-def sampleInBall (ctilde : ByteArray) : Option (Array Nat) := Id.run do
-  let s := shake256 ctilde ballBytes
-  let signs := (List.range 8).foldl (fun acc b => acc + s[b]!.toNat * 256 ^ b) 0
-  let mut c : Array Nat := Array.replicate 256 0
-  let mut i := 256 - tau
-  for pos in [8 : ballBytes] do
-    if i < 256 then
-      let j := s[pos]!.toNat
-      if j ≤ i then
-        let sign := if (signs >>> (i + tau - 256)) % 2 == 1 then q - 1 else 1
-        c := c.set! i c[j]!
-        c := c.set! j sign
-        i := i + 1
-  if i == 256 then return some c else return none
+SHAKE256(c-tilde). -/
+def sampleInBall (ctilde : ByteArray) : Option (Array Nat) :=
+  sampleInBallStream (shake256 ctilde ballBytes)
 
 /-! ## Decoding (FIPS 204 §7.1 and §7.2) -/
 

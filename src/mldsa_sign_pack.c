@@ -52,25 +52,6 @@ uint32_t mlds_unpack_eta(mld_poly *p, const uint8_t in[MLDS_ETA_BYTES]) {
     return over ^ 1U;
 }
 
-// Writes v to every coefficient of p at position at when keep is all ones,
-// and leaves p as it was when keep is 0. Every coefficient is read and
-// written, so the addresses do not show at.
-static void store_at(mld_poly *p, uint32_t at, int32_t v, uint32_t keep) {
-    for (uint32_t n = 0; n < MLD_N; n++) {
-        uint32_t m = mlds_mask_eq(n, at) & keep;
-        p->coeffs[n] = (int32_t)mlds_select(m, (uint32_t)p->coeffs[n], (uint32_t)v);
-    }
-}
-
-// The coefficient at position at, read by mask over every coefficient.
-static int32_t load_at(const mld_poly *p, uint32_t at) {
-    uint32_t v = 0;
-    for (uint32_t n = 0; n < MLD_N; n++) {
-        v |= mlds_mask_eq(n, at) & (uint32_t)p->coeffs[n];
-    }
-    return (int32_t)v;
-}
-
 // The half-bytes RejBoundedPoly reads, and the passes that move each kept one
 // to its position: a kept half-byte moves down by the count of rejected ones
 // before it, under 2^MLDS_ETA_PASSES.
@@ -214,27 +195,95 @@ void mlds_expand_mask(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_
     ct_wipe(stream, sizeof stream);
 }
 
-// The 64 sign bits, held as two words so that each step shifts by a
-// constant and chooses the shifted pair by mask.
+// SampleInBall places one sign at each step that keeps a position: at step
+// i, c[i] takes c[j], and c[j] takes sign i + tau - 256. So the signs move
+// and never change. The C keeps the position of each sign in place of c:
+// entry e is the position of the sign that step 256 - tau + e placed. A
+// step then compares j with MLDS_BALL_ENTRIES bytes, where it read and
+// wrote 256 coefficients three times (docs/decisions.md 307).
+// MLDS_BALL_ENTRIES is tau rounded up to a multiple of 16, so that a
+// compiler writes each loop over the entries as whole 16-byte vectors.
+#define MLDS_BALL_ENTRIES 64U
+_Static_assert(MLDS_BALL_ENTRIES >= MLD_TAU && MLDS_BALL_ENTRIES % 16U == 0,
+               "the entries hold every sign and fill whole vectors");
+
+// A mask of 0xff when a == b, and 0 otherwise.
+static inline uint8_t ball_mask_eq(uint8_t a, uint8_t b) {
+    return (uint8_t)mlds_mask_eq(a, b);
+}
+
+// The state of SampleInBall's loop. entries[e] is the position of sign e,
+// and waits[e] is e - k, where k is the count of signs placed: the count
+// of steps that keep a position before step k places sign e. waits[e] is
+// 0 at that step alone, and a byte that wraps below 0 stays at 196 or more
+// for the rest of the loop. A compiler compares waits with 0 in byte lanes,
+// where it compared e with k in 64-bit lanes once it knew each e.
 typedef struct {
-    uint32_t low;
-    uint32_t high;
-} sign_bits;
+    uint8_t entries[MLDS_BALL_ENTRIES];
+    uint8_t waits[MLDS_BALL_ENTRIES];
+} ball_state;
 
 // One step of SampleInBall's loop: position j from the stream, taken when
-// active, which is j <= i while i is under 256. Then c[i] takes c[j], and
-// c[j] takes the next sign: +1 for a 0 bit and -1 for a 1 bit. j's write
-// comes after i's, so j = i leaves the sign there, as in FIPS 204.
-static void ball_step(mld_poly *c, uint32_t *i, uint32_t j, sign_bits *signs) {
+// active, which is j <= i while i is under 256. Then the sign at position
+// j moves to position i, and sign k = i - (256 - tau) takes position j.
+// Sign k's write comes after the move, so j = i leaves sign k at i, as in
+// FIPS 204. The signs below k hold positions under i, so at most one of
+// them is j. The entries from k up hold no sign yet: a step may change
+// them, and step k writes entry k over its value.
+static void ball_step(ball_state *s, uint32_t *i, uint32_t j) {
     uint32_t active = 0U - (((*i - MLD_N) >> 31) & (((*i - j) >> 31) ^ 1U));
-    int32_t moved = load_at(c, j);
-    int32_t sign = 1 - 2 * (int32_t)(signs->low & 1U);
-    store_at(c, *i, moved, active);
-    store_at(c, j, sign, active);
-    uint32_t low = (signs->low >> 1) | (signs->high << 31);
-    signs->low = mlds_select(active, signs->low, low);
-    signs->high = mlds_select(active, signs->high, signs->high >> 1);
+    uint8_t taken = (uint8_t)active;
+    uint8_t from = (uint8_t)j;
+    uint8_t to = (uint8_t)*i;
+    for (uint32_t e = 0; e < MLDS_BALL_ENTRIES; e++) {
+        uint8_t at = s->entries[e];
+        uint8_t moves = ball_mask_eq(at, from) & taken;
+        uint8_t placed = ball_mask_eq(s->waits[e], 0) & taken;
+        at = (uint8_t)(at ^ (moves & (at ^ to)));
+        at = (uint8_t)(at ^ (placed & (at ^ from)));
+        s->entries[e] = at;
+        s->waits[e] = (uint8_t)(s->waits[e] - (taken & 1U));
+    }
     *i += active & 1U;
+}
+
+// c from the placed signs: coefficient n is the sign whose entry is n, +1
+// for a 0 bit and -1 for a 1 bit, or 0 when no sign is at n. No two placed
+// signs share a position, so the OR of the masked signs is the one sign at
+// n. signs[e] is 0 for a sign the loop did not place, and for e >= tau.
+static void ball_readout(mld_poly *c, const ball_state *s, uint32_t placed,
+                         const uint8_t stream[MLD_BALL_BYTES]) {
+    uint8_t signs[MLDS_BALL_ENTRIES];
+    for (uint32_t e = 0; e < MLDS_BALL_ENTRIES; e++) {
+        uint32_t bit = ((uint32_t)stream[e / 8] >> (e % 8)) & 1U;
+        uint32_t kept = 0U - ((e - placed) >> 31);
+        signs[e] = (uint8_t)((1U - 2U * bit) & kept);
+    }
+    for (uint32_t n = 0; n < MLD_N; n++) {
+        uint8_t sign = 0;
+        for (uint32_t e = 0; e < MLDS_BALL_ENTRIES; e++) {
+            sign |= ball_mask_eq(s->entries[e], (uint8_t)n) & signs[e];
+        }
+        // A byte b of 0, 1 or 0xff is the coefficient (b ^ 0x80) - 0x80.
+        c->coeffs[n] = (int32_t)(sign ^ 0x80U) - 0x80;
+    }
+    ct_wipe(signs, sizeof signs);
+}
+
+uint32_t mlds_ball_from_stream(mld_poly *c, const uint8_t stream[MLD_BALL_BYTES]) {
+    ball_state s;
+    for (uint32_t e = 0; e < MLDS_BALL_ENTRIES; e++) {
+        s.entries[e] = 0;
+        s.waits[e] = (uint8_t)e;
+    }
+    uint32_t i = MLD_N - MLD_TAU;
+    for (size_t at = 8; at < MLD_BALL_BYTES; at++) {
+        ball_step(&s, &i, stream[at]);
+    }
+    // placed is at most tau, so a sign e of tau or more holds 0.
+    ball_readout(c, &s, i - (MLD_N - MLD_TAU), stream);
+    ct_wipe(&s, sizeof s);
+    return mlds_mask_eq(i, MLD_N) & 1U;
 }
 
 uint32_t mlds_sample_in_ball(uint32_t cpu, mld_poly *c, const uint8_t c_tilde[64]) {
@@ -244,19 +293,7 @@ uint32_t mlds_sample_in_ball(uint32_t cpu, mld_poly *c, const uint8_t c_tilde[64
     mld_absorb(cpu, &h, c_tilde, 64);
     mld_squeeze(cpu, &h, stream, sizeof stream);
     ct_wipe(&h, sizeof h);
-    sign_bits signs = {0, 0};
-    for (unsigned b = 0; b < 4; b++) {
-        signs.low |= (uint32_t)stream[b] << (8 * b);
-        signs.high |= (uint32_t)stream[b + 4] << (8 * b);
-    }
-    for (unsigned n = 0; n < MLD_N; n++) {
-        c->coeffs[n] = 0;
-    }
-    uint32_t i = MLD_N - MLD_TAU;
-    for (size_t at = 8; at < sizeof stream; at++) {
-        ball_step(c, &i, stream[at], &signs);
-    }
+    uint32_t placed = mlds_ball_from_stream(c, stream);
     ct_wipe(stream, sizeof stream);
-    ct_wipe(&signs, sizeof signs);
-    return mlds_mask_eq(i, MLD_N) & 1U;
+    return placed;
 }

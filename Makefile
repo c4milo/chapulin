@@ -11456,6 +11456,16 @@ WIDEMUL_SPECS := \
 #   constants. arm64's 42 and x86-64's 34 hold 15 in mlds_eta_from_stream,
 #   the back edges of those loops. A device object's code is the same as
 #   before.
+# SampleInBall over the positions of its signs (docs/decisions.md 307):
+#   mlds_ball_from_stream compares each position j with 64 entries by
+#   mask, in place of store_at and load_at over 256 coefficients. m3's 28
+#   hold one more back edge, the loop that reads the 60 sign bits. Its
+#   three IT blocks each hold one MOV after a compare of an entry with j, a
+#   wait with 0 or an entry with n, as the three of the scans did; a MOV
+#   takes one cycle on Cortex-M3 whether it runs or not. arm64's host
+#   count is down from 42 to 40, read by instruction under clang 23. The
+#   gcc counts of m3, rv32imac and rv32ic are down by one, to 19, 22 and
+#   22.
 # The X25519 stores with empty statements between them (docs/decisions.md
 #   203): x86-64's 5 in x25519_adx.c are the ladder's loop and four loops of
 #   repeated squares in the inversion, each on a constant count; clang now
@@ -11904,13 +11914,13 @@ P256_SCALAR_BRANCH_CEILING := \
   mips32r2-gcc/src/p256_scalar.c:12 mips32r2-gcc-O2/src/p256_scalar.c:14 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
 MLDSA_SIGN_BRANCH_CEILING := \
   m3/src/mldsa_signer.c:26 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:29 m3/src/mldsa_sign_poly.c:16 \
-  m3/src/mldsa_sign_pack.c:27 \
+  m3/src/mldsa_sign_pack.c:28 \
   mips32r2/src/mldsa_signer.c:25 mips32r2/src/mldsa_sign_round.c:5 mips32r2/src/mldsa_sign_steps.c:21 \
   mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:24 \
   rv32imac/src/mldsa_signer.c:25 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:21 \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:25 \
   m3-gcc/src/mldsa_signer.c:27 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:21 \
-  m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:20 \
+  m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:19 \
   mips32r2-gcc/src/mldsa_signer.c:26 mips32r2-gcc/src/mldsa_sign_round.c:5 \
   mips32r2-gcc/src/mldsa_sign_steps.c:21 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
   mips32r2-gcc/src/mldsa_sign_pack.c:17 \
@@ -11919,11 +11929,11 @@ MLDSA_SIGN_BRANCH_CEILING := \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:24 \
   rv32imac-gcc/src/mldsa_signer.c:29 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:24 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
-  rv32imac-gcc/src/mldsa_sign_pack.c:23 \
+  rv32imac-gcc/src/mldsa_sign_pack.c:22 \
   rv32ic-gcc/src/mldsa_signer.c:29 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:24 \
-  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:23 \
+  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:22 \
   arm64/src/mldsa_signer.c@host:27 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:62 \
-  arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:42 \
+  arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:40 \
   x86-64/src/mldsa_signer.c@host:22 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:70 x86-64/src/mldsa_sign_poly.c@host:26 \
   x86-64/src/mldsa_sign_pack.c@host:37

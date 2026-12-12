@@ -100,6 +100,13 @@ uint32_t mlds_sample_eta(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
 // nonce) at 20 bits a coefficient, as gamma1 minus each value.
 void mlds_expand_mask(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], uint16_t nonce);
 
+// SampleInBall's loop over its MLD_BALL_BYTES bytes of SHAKE256: the first
+// 8 bytes give the sign bits, and each later byte is a position j. Returns
+// 1 when the bytes place all 60 signs, and 0 otherwise; c holds the signs
+// they placed either way. Each step compares j with the position of every
+// sign by mask, so no branch and no address depends on the stream.
+uint32_t mlds_ball_from_stream(mld_poly *c, const uint8_t stream[MLD_BALL_BYTES]);
+
 // FIPS 204 Algorithm 29, SampleInBall, over the same MLD_BALL_BYTES bytes
 // that mld_sample_in_ball reads. Returns 1 when they place all 60
 // coefficients, and 0 otherwise. c is the same polynomial that

@@ -1575,7 +1575,7 @@ The entries are grouped by area:
 
 #### mldsa_sign
 
-- **Harnesses:** `mldsa_signer` (fast), `mldsa_signer_keygen` (fast), `mldsa_sign_keygen_row` (fast), `mldsa_sign_keygen_row0` (fast), `mldsa_sign_hint_row0` (fast), `mldsa_sign_round` (fast), `mldsa_sign_commit` (fast), `mldsa_sign_response` (fast), `mldsa_sign_hint_row` (fast), `mldsa_sign_encode` (fast), `mldsa_sign_poly` (fast), `mldsa_sign_ntt` (fast), `mldsa_sign_pack` (fast), `mldsa_sign_samplers` (fast), `mldsa_sign_samplers_padded` (fast), `mldsa_sign_coefficient` (fast), `mldsa_sign_coefficient_ct` (fast), `mldsa_sign_expanded` (fast), `mldsa_sign_expanded_commit` (fast)
+- **Harnesses:** `mldsa_signer` (fast), `mldsa_signer_keygen` (fast), `mldsa_sign_keygen_row` (fast), `mldsa_sign_keygen_row0` (fast), `mldsa_sign_hint_row0` (fast), `mldsa_sign_round` (fast), `mldsa_sign_commit` (fast), `mldsa_sign_response` (fast), `mldsa_sign_hint_row` (fast), `mldsa_sign_encode` (fast), `mldsa_sign_poly` (fast), `mldsa_sign_ntt` (fast), `mldsa_sign_pack` (fast), `mldsa_sign_samplers` (fast), `mldsa_sign_samplers_padded` (fast), `mldsa_sign_ball` (fast), `mldsa_sign_ball_stream` (fast), `mldsa_sign_coefficient` (fast), `mldsa_sign_coefficient_ct` (fast), `mldsa_sign_expanded` (fast), `mldsa_sign_expanded_commit` (fast)
 - **Proves:**
   - `mldsa87_keygen` and `mldsa87_sign` are safe for every seed, every
     key and public key of every length up to one byte past its own,
@@ -1633,9 +1633,14 @@ The entries are grouped by area:
     of 15s before it, `eta_choose` makes the model's choice whenever the
     two entries are not both chosen, and the ten passes, in order, stay in
     their 962 entries.
-    One step of SampleInBall, from every state its loop reaches: i grows
-    by at most one, and each coefficient is the one before or a value in
-    range, so by induction c is in range (`mldsa_sign_samplers`).
+    SampleInBall's steps against `Spec/MlDsaBall.lean`'s model: from
+    every i and every entry that a step can see, `ball_step` moves the
+    entries as the model's step does, and `ball_readout` gives each
+    coefficient the sum of the signs of the placed entries at its
+    position (`mldsa_sign_ball`). `Spec.MlDsaBall.ballFromStream_eq`
+    proves in Lean that the steps and the readout give SampleInBall's
+    loop on every stream, and `entries_injective` that no two placed
+    entries hold one position (decision 307).
     `Spec.MlDsaEta.etaFromStream_eq` proves in Lean that ten passes over
     the entries give RejBoundedPoly's loop on every stream, and
     `pass_never_both` that no pass finds both entries chosen
@@ -1651,9 +1656,10 @@ The entries are grouped by area:
   differential (decision 159).
 - **Bound:** every length up to one byte past each input's own, every
   coefficient in int32_t and every byte string. SampleInBall's loop is
-  not proved whole: 264 steps of a 256-position scan passed 7.8 GB in
-  cbmc's symbolic execution. Each step is proved from every state, and
-  the loop indexes its stream by constant counts. RejBoundedPoly's loop
+  proved whole for memory safety over every stream of 272 bytes
+  (`mldsa_sign_ball_stream`), and its values a step at a time, from
+  every state, against the model.
+  RejBoundedPoly's loop
   is proved whole in Lean over the model, and cbmc holds the C's entries
   to the model.
 

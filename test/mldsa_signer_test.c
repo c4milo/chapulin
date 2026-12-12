@@ -186,6 +186,63 @@ static void test_sample_in_ball(void) {
     CHECK(bad == 0);
 }
 
+// SampleInBall's loop as FIPS 204 writes it, with a branch on each
+// position, over a stream. Returns 1 when it placed all 60 signs.
+static int ball_reference(mld_poly *c, const uint8_t stream[MLD_BALL_BYTES]) {
+    for (unsigned n = 0; n < MLD_N; n++) {
+        c->coeffs[n] = 0;
+    }
+    unsigned i = MLD_N - MLD_TAU;
+    for (unsigned at = 8; at < MLD_BALL_BYTES && i < MLD_N; at++) {
+        unsigned j = stream[at];
+        if (j <= i) {
+            unsigned e = i - (MLD_N - MLD_TAU);
+            c->coeffs[i] = c->coeffs[j];
+            c->coeffs[j] = (stream[e / 8] >> (e % 8)) & 1U ? -1 : 1;
+            i++;
+        }
+    }
+    return i == MLD_N;
+}
+
+static unsigned ball_differs(const uint8_t stream[MLD_BALL_BYTES]) {
+    mld_poly want;
+    mld_poly got;
+    int placed_want = ball_reference(&want, stream);
+    uint32_t placed = mlds_ball_from_stream(&got, stream);
+    return placed != (uint32_t)placed_want || memcmp(&want, &got, sizeof want) != 0;
+}
+
+// The masked loop against the branching one on chosen streams, and on the
+// polynomial a stream that runs out leaves: every position 0, so each
+// step moves the sign at 0; each position equal to i, so each sign stays
+// where it lands; and the first r positions 255, which every i under 255
+// rejects, then 0. r = 204 places the 60th sign at the last byte, and
+// r = 205 runs out one sign short.
+static void test_ball_streams(void) {
+    unsigned bad = 0;
+    uint8_t stream[MLD_BALL_BYTES];
+    fill(stream, sizeof stream, 4, 0);
+    (void)memset(stream + 8, 0, MLD_BALL_BYTES - 8);
+    bad += ball_differs(stream);
+    for (unsigned at = 8; at < MLD_BALL_BYTES; at++) {
+        stream[at] = (uint8_t)(MLD_N - MLD_TAU + (at - 8) % MLD_TAU);
+    }
+    bad += ball_differs(stream);
+    for (unsigned rejected = 0; rejected <= MLD_BALL_BYTES - 8; rejected++) {
+        fill(stream, sizeof stream, 5, rejected);
+        for (unsigned at = 8; at < MLD_BALL_BYTES; at++) {
+            if (at - 8 < rejected) {
+                stream[at] = 255;
+            } else if (rejected % 2 == 1) {
+                stream[at] = 0;
+            }
+        }
+        bad += ball_differs(stream);
+    }
+    CHECK(bad == 0);
+}
+
 // RejBoundedPoly's loop as FIPS 204 writes it, with a branch on each
 // half-byte. Returns 1 when it kept 256 values.
 static int eta_reference(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
@@ -412,6 +469,7 @@ int main(int argc, char **argv) {
     test_rounding();
     test_coefficients();
     test_sample_in_ball();
+    test_ball_streams();
     test_eta_from_stream();
     test_against_test_signer();
     test_refusals();
@@ -422,8 +480,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     (void)printf(
-        "mldsa signer: rounding at every r, coefficients, SampleInBall, RejBoundedPoly, "
-        "48 signatures "
-        "equal to the test signer's, refusals, hedge, no NTT of the key below a signature: ok\n");
+        "mldsa signer: rounding at every r, coefficients, SampleInBall on chosen streams, "
+        "RejBoundedPoly, 48 signatures equal to the test signer's, refusals, hedge, no NTT of "
+        "the key below a signature: ok\n");
     return 0;
 }
