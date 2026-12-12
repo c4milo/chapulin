@@ -3558,6 +3558,8 @@ openssl-api-header: $(LIB_HEADER)
 # layer declares, so the list cannot export a ch_ call or a function the
 # layer keeps to itself. And the object imports no chapulin hook. sort
 # orders both sides of each comparison, so no locale changes a verdict.
+# It compares the member of libcrypto.a with the member of libssl.a, not
+# with libssl.o: macOS's ar pads a member to a multiple of 8 bytes.
 # Last, it links the two archives as a configure script's probes link
 # them, and on Linux it links libssl.a whole into a shared library, which
 # position-independent code alone allows. macOS compiles every object
@@ -3584,7 +3586,8 @@ openssl-api-check: $(OPENSSL_API_LIB) $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH)
 	  comm -13 $(OPENSSL_API_DIR)/declared.txt $(OPENSSL_API_DIR)/listed.txt; exit 1; }
 	@if nm -u $(OPENSSL_API_DIR)/libssl.o | awk '{print $$NF}' | sed 's/^_//' | grep -E '^ch_'; then \
 	  echo "openssl-api-check: the object imports a chapulin hook from its program"; exit 1; fi
-	@ar p $(OPENSSL_API_DIR)/libcrypto.a | cmp -s - $(OPENSSL_API_DIR)/libssl.o || { \
+	@ar p $(OPENSSL_API_DIR)/libssl.a libssl.o > $(OPENSSL_API_DIR)/libssl_member.o
+	@ar p $(OPENSSL_API_DIR)/libcrypto.a libssl.o | cmp -s - $(OPENSSL_API_DIR)/libssl_member.o || { \
 	  echo "openssl-api-check: libcrypto.a does not hold the object libssl.a holds"; exit 1; }
 	@for probe in "CRYPTO_new_ex_data -lcrypto" "SSL_new -lssl -lcrypto" "SSL_new -lcrypto -lssl"; do \
 	  set -- $$probe; printf 'char %s(void);\nint main(void) { return %s(); }\n' $$1 $$1 \
