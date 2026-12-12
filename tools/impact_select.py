@@ -454,6 +454,10 @@ OPENSSL_API_SCRIPT = "test/openssl-api.sh"
 # The layer's tests read the memory table of this document
 # (test/openssl_api_memory_tests.h).
 OPENSSL_API_DOCUMENT = "docs/openssl.md"
+# test/violations.py runs a path, and a make target is not a path, so
+# this script runs san-openssl-api's tests at API 3 for a violation
+# whose fault only the sanitizers stop on every compiler.
+OPENSSL_API_SAN_SCRIPT = "test/openssl-api-san-check.sh"
 
 
 def select_openssl_api(out, changed, builds):
@@ -488,6 +492,9 @@ def select_openssl_api(out, changed, builds):
         out.add("tests", OPENSSL_API_SCRIPT,
                 f"{why}, and the script holds the layer to OpenSSL's headers, "
                 f"demo programs and peers", [OPENSSL_API_SCRIPT])
+        out.add("tests", f"make {script_target(OPENSSL_API_SAN_SCRIPT)}",
+                f"{why}, and this command runs the layer's tests at API 3 under the "
+                f"sanitizers, as {OPENSSL_API_SAN_SCRIPT} does", [OPENSSL_API_SAN_SCRIPT])
 
 
 # test/docker-aes-runtime-qemu.sh runs test/aes-runtime-qemu.sh, which

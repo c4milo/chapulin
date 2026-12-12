@@ -6180,7 +6180,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv82-openssl-api-security-level-above-taken`,
   `inv82-openssl-api-check-private-key-any-key` and
   `inv82-openssl-api-chapulin-call-listed` among them.
-  `test/openssl-api-check.sh` catches 477.
+  `test/openssl-api-check.sh` catches 496.
+  `test/openssl-api-san-check.sh` catches
+  `inv82-openssl-api-ext-by-nid-last-position-overflow`, whose fault is a
+  signed overflow: clang can widen the sum to 64 bits, so only the
+  sanitizer build stops on it with every compiler.
   `inv82-openssl-api-seal-side-record-not-moved` drops the KeyUpdate
   answer that chapulin seals beside a write. The layer starts no
   KeyUpdate, so no test in one process reaches it, and

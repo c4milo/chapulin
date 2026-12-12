@@ -8612,6 +8612,7 @@ else
 	$(MAKE) --no-print-directory san-openssl-api-run $(OPENSSL_API_AXES) OPENSSL_API=4 O=$(O)
 endif
 san-openssl-api-run: $(LIB_OBJ) $(LIB_HEADER)
+	@mkdir -p bin/san
 	$(CC) $(filter-out -O2,$(OPENSSL_API_CFLAGS)) -O$(O) -g -fsanitize=address,undefined -fno-sanitize-recover=all \
 	  -o bin/san/openssl_api_test_$(OPENSSL_API) $(OPENSSL_API_SRCS) $(OPENSSL_API_TEST_C) $(LIB_OBJ)
 	@echo "== openssl_api_test, API $(OPENSSL_API) (SAN -O$(O))"; \

@@ -357,7 +357,7 @@ FAST_TARGETS = {"unit", "unit_ca", "x509strict", "x509strict_ecdsa", "x509_clien
                 "test/zig-build-check.sh", "test/localize-check.sh",
                 "test/zig-cache-check.sh",
                 "test/tx-record-builds.sh", "webpki_loop_tx_record",
-                "test/openssl-api-check.sh",
+                "test/openssl-api-check.sh", "test/openssl-api-san-check.sh",
                 "quic_driver_test", "srv_stub_test", "x25519_equiv_test", "chacha20_equiv_test",
                 "mlkem_vector_equiv_test",
                 "poly1305_equiv_test", "p256_equiv_test", "p256_equiv_test_sum",
