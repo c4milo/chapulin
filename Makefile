@@ -11571,8 +11571,13 @@ WIDEMUL_SPECS := \
 #   and keccak_neon.c's 7 on arm64 add the secret entry's loops over its
 #   blocks, the 66 input bytes and the four or two states.
 #   mldsa_signer.c and mldsa_sign_steps.c hold one more on each 32-bit
-#   device spec: the sample of s1 and the NTT of s1 run in two loops, and
-#   so do ExpandMask and the NTT of y in mlds_commit. On the hosts,
+#   device spec, under clang and under gcc 12.4 for mips32r2 at -Os and
+#   -O2: the sample of s1 and the NTT of s1 run in two loops, and so do
+#   ExpandMask and the NTT of y in mlds_commit. Each new branch is the
+#   backward branch of the new loop over the public index. mlkem.c@host on
+#   arm64 is down from 12 to 11: mlk_matvec_row samples one entry at a
+#   time under its own names, so its test of two entries left is gone.
+#   On the hosts,
 #   expand_mask_group and mlds_sample_eta_group hold 4 each: the test of a
 #   count above one, the bit of cpu that picks the kernel, and the loop
 #   over a group's count. keygen in mldsa_signer.c@host and mlds_response
@@ -11974,11 +11979,11 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:35 \
   m3-gcc/src/mldsa_signer.c:27 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:21 \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
-  mips32r2-gcc/src/mldsa_signer.c:26 mips32r2-gcc/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc/src/mldsa_sign_steps.c:21 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
+  mips32r2-gcc/src/mldsa_signer.c:27 mips32r2-gcc/src/mldsa_sign_round.c:5 \
+  mips32r2-gcc/src/mldsa_sign_steps.c:22 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
   mips32r2-gcc/src/mldsa_sign_pack.c:20 \
-  mips32r2-gcc-O2/src/mldsa_signer.c:26 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc-O2/src/mldsa_sign_steps.c:21 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
+  mips32r2-gcc-O2/src/mldsa_signer.c:27 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
+  mips32r2-gcc-O2/src/mldsa_sign_steps.c:22 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:35 \
   rv32imac-gcc/src/mldsa_signer.c:29 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:24 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
@@ -12412,7 +12417,7 @@ BRANCH_CEILING := \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
   arm64/src/hkdf.c@host:24 x86-64/src/hkdf.c@host:24 arm64/src/chacha20.c@host:2 x86-64/src/chacha20.c@host:3 \
   arm64/src/poly1305.c@host:23 x86-64/src/poly1305.c@host:20 arm64/src/aead.c@host:4 x86-64/src/aead.c@host:19 \
-  arm64/src/mlkem.c@host:12 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:79 x86-64/src/rsa_sign.c@host:67 \
+  arm64/src/mlkem.c@host:11 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:79 x86-64/src/rsa_sign.c@host:67 \
   arm64/src/drbg.c@host:5 x86-64/src/drbg.c@host:5 \
   arm64/src/aes.c@host:20 x86-64/src/aes.c@host:19 arm64/src/gcm.c@host:34 x86-64/src/gcm.c@host:47 \
   arm64/src/p256_field.c@host:4 x86-64/src/p256_field.c@host:4 \
