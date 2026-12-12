@@ -16,13 +16,16 @@ stream.
 `final_eq` proves that after enough passes position `p` holds the
 `p`-th kept entry, in order, and `etaFromStream_eq` that the C's ten passes
 over 481 bytes give `Spec.MlDsa.rejBoundedStream`, RejBoundedPoly's loop.
+The C's pass for bit 8 writes two ranges of positions alone, and its pass
+for bit 9 the first 256 (docs/decisions.md 308); `lastPasses_eq` proves
+that the first 256 positions hold what ten whole passes give.
 `pass_never_both` proves that no pass finds both entries chosen, so the
 C's OR of the two masked entries is the choice this model makes.
 
 The half-bytes are a function `z` and a count `n`, as the C reads them
-from its array. The C's model is `choose`, `pass` and `start`;
-`proof/mldsa_sign_samplers_harness.c` holds the C's 16-bit entries to
-them.
+from its array. The C's model is `choose`, `pass`, `lastPasses` and
+`start`; `proof/mldsa_sign_samplers_harness.c` holds the C's 16-bit
+entries, and the 8-bit entries of its passes for bits 5 to 9, to them.
 -/
 
 namespace Spec.MlDsaEta
@@ -43,8 +46,8 @@ def rejected (z : Nat → Nat) : Nat → Nat
 def start (z : Nat → Nat) (n : Nat) (i : Nat) : Entry :=
   if i < n ∧ z i < 15 then some (value (z i), rejected z i) else none
 
-/-- `eta_choose`: the entry above when its move has bit `b`, else the entry
-here when its move does not, else nothing. -/
+/-- `eta_choose` and `eta_choose_narrow`: the entry above when its move has
+bit `b`, else the entry here when its move does not, else nothing. -/
 def choose (b : Nat) (here above : Entry) : Entry :=
   match above with
   | some (v, m) => if m.testBit b then some (v, m) else
@@ -56,8 +59,9 @@ def choose (b : Nat) (here above : Entry) : Entry :=
       | some (w, k) => if k.testBit b then none else some (w, k)
       | none => none
 
-/-- `eta_pass` for bit `b`. Past the 962 entries `eta_entry` writes, the C
-reads 0, an empty entry, from the zero entries its array holds above them. -/
+/-- `eta_pass_wide` or `eta_pass_narrow` for bit `b`. Past the 962 entries
+`eta_entry` writes, the C reads 0, an empty entry, from the zero entries its
+arrays hold above them. -/
 def pass (b : Nat) (s : Nat → Entry) : Nat → Entry :=
   fun p => choose b (s p) (s (p + 2 ^ b))
 
@@ -65,6 +69,20 @@ def pass (b : Nat) (s : Nat → Entry) : Nat → Entry :=
 def passes : Nat → (Nat → Entry) → Nat → Entry
   | 0, s => s
   | count + 1, s => pass count (passes count s)
+
+/-- The C's passes for bits 8 and 9. The pass for bit 9 writes the first
+256 positions, from those positions and the ones 512 above them. So the
+pass for bit 8 writes the positions under 256 and those from 512 to 767
+alone, and every other position keeps its entry. -/
+def lastPasses (s : Nat → Entry) : Nat → Entry :=
+  pass 9 fun q => if q < 256 ∨ (512 ≤ q ∧ q < 768) then pass 8 s q else s q
+
+/-- At the first 256 positions, the C's passes for bits 8 and 9 give what
+the model's whole passes give. -/
+theorem lastPasses_eq (s : Nat → Entry) {p : Nat} (h_p : p < 256) :
+    lastPasses (passes 8 s) p = passes 10 s p := by
+  have h_above : 512 ≤ p + 2 ^ 9 ∧ p + 2 ^ 9 < 768 := by norm_num; omega
+  simp only [lastPasses, passes, pass, if_pos (Or.inl h_p), if_pos (Or.inr h_above)]
 
 /-- Both entries are chosen at one position: the one above moves and the
 one here stays. The C ORs the two masked entries, which is `choose` only
@@ -351,12 +369,12 @@ open Spec.MlDsa (etaStreamBytes rejBoundedStream)
 def halves (s : ByteArray) (i : Nat) : Nat :=
   if i % 2 = 0 then s[i / 2]!.toNat % 16 else s[i / 2]!.toNat / 16
 
-/-- `mlds_eta_from_stream`: the entries of the 962 half-bytes, ten passes,
-then the first 256 positions, an empty one read as -2, and the verdict
-from `rejected`. -/
+/-- `mlds_eta_from_stream`: the entries of the 962 half-bytes, eight whole
+passes and the last two, then the first 256 positions, an empty one read
+as -2, and the verdict from `rejected`. -/
 def etaFromStream (s : ByteArray) : Option (Array Int) :=
   let n := 2 * etaStreamBytes
-  let final := passes 10 (start (halves s) n)
+  let final := lastPasses (passes 8 (start (halves s) n))
   if 256 ≤ n - rejected (halves s) n then
     some ((List.range 256).map fun p => ((final p).map Prod.fst).getD (-2)).toArray
   else none
@@ -391,8 +409,11 @@ theorem etaFromStream_eq (s : ByteArray) : etaFromStream s = rejBoundedStream s 
     apply List.ext_getElem (by simp; omega)
     intro p h_p _
     simp only [List.length_map, List.length_range] at h_p
-    have h_final : passes 10 (start (halves s) (2 * etaStreamBytes)) p = (kept z n)[p]? :=
-      final_eq (halves s) (show 2 * etaStreamBytes ≤ 2 ^ 10 by simp only [etaStreamBytes]; norm_num) p
+    have h_final : lastPasses (passes 8 (start (halves s) (2 * etaStreamBytes))) p
+        = (kept z n)[p]? := by
+      rw [lastPasses_eq _ h_p]
+      exact final_eq (halves s)
+        (show 2 * etaStreamBytes ≤ 2 ^ 10 by simp only [etaStreamBytes]; norm_num) p
     have h_in : p < (kept z n).length := by omega
     simp only [List.getElem_map, List.getElem_range, List.getElem_take, h_final,
       List.getElem?_eq_getElem h_in, Option.map_some, Option.getD_some]

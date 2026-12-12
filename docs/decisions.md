@@ -25278,13 +25278,90 @@ does nothing more.
     - **A list of 60 entries.** Clang vectorizes a loop of 64 bytes as four 16-byte vectors.
       A loop of 60 bytes needs a tail after three vectors, where 64 entries cost four more
       compares a step.
-    - **Compare e with the loop's count in place of `waits`.** Clang unrolls the step and folds
-      the 64 constant compares into 64-bit lanes, so a call took 3.83 µs. A wait per
+    - **Compare e with the loop's count in place of `waits`.** Clang unrolls the step and makes
+      the 64 compares with constants in 64-bit lanes, so a call took 3.83 µs. A wait per
       entry compares in byte lanes.
     - **Read the coefficients one entry at a time.** Clang writes that readout in 64-bit lanes
       too. A loop over the 256 positions, with the 64 entries inside, compares 16 bytes at a time.
     - **Keep the scans and vectorize them.** A scan of 256 32-bit coefficients reads 1,024 bytes
       a step against 128 bytes for the entries and the waits.
+
+308. **RejBoundedPoly runs its last five passes on 8-bit entries.** Decision 176's compaction
+     moves each kept half-byte down by the count of rejected ones before it, in ten passes over
+     16-bit entries, and decision 200 pads the passes for a host object. Runner profiles on
+     2026-12-12 put `mlds_eta_from_stream` at 27.4% of a key generation under gcc on a Xeon
+     8573C and at 25.7% on a Neoverse N2.
+
+    - **The form.** An entry holds the code 5 - (z mod 5), from 1 to 5, in bits 0 to 2, and its
+      move in bits 3 to 12. An entry of 0 is empty, so the entry needs no kept bit. The passes
+      for bits 0 to 4 run on 16-bit entries. `eta_narrow` then writes each entry as 8 bits: the
+      code, and the move's bits 5 to 9 in bits 3 to 7. Each 8-bit entry goes in the same bytes,
+      through a `uint8_t` pointer, so the frame holds one array, as before: 8-bit entry k lies
+      inside 16-bit entry k / 2, which the loop has read. gcc writes that loop as scalar code,
+      because its stores and loads lie in one object. So the padded form reads each block of 16
+      entries into a local array before it writes them. The passes for bits 5 to 9 run on
+      those 8-bit entries, 16 to a 16-byte vector in place of 8. The readout reads positions 0
+      to 255 alone, so the pass for bit 9 writes those. That pass reads positions 0 to 255 and
+      512 to 767, so the pass for bit 8 writes those two ranges alone.
+    - **Why it is the same function.** The passes for bits 5 to 9 read the move's bits 5 to 9
+      alone, and the 8-bit entry holds them. `Spec.MlDsaEta.lastPasses_eq` proves that the two
+      shortened passes give the first 256 positions of two whole passes, and
+      `Spec.MlDsaEta.etaFromStream_eq` still proves that the whole compaction gives
+      `Spec.MlDsa.rejBoundedStream`, FIPS 204's loop.
+    - **Constant time.** Every pass writes each position of its ranges from a mask, and the
+      ranges are constants. No address depends on the stream. `one` is read from a volatile
+      object of the entry's own width: with a 32-bit `one`, clang for arm64 widened each choice
+      to 32-bit lanes. Each conditional branch in `mlds_eta_from_stream` on Cortex-M3 and on
+      rv32imac under clang 23 is the back edge of a loop over positions, 16 in all, and it holds
+      no IT block.
+    - **Speed.** On the M1, at cpu 0x67, a call took 3.92 µs before and 1.69 µs after. Whole
+      operations, the median of five runs, in µs. The sign and verify columns each give the
+      figure before, then the figure after:
+
+      | machine, compiler, cpu | keygen, before | keygen, after | sign, both | verify, both |
+      | --- | --- | --- | --- | --- |
+      | M1 Pro, clang 23, 0x67 | 151.7 | 117.9 | 361.7, 362.6 | 79.8, 80.4 |
+      | M1 Pro, clang 23, 0xe7 | 127.7 | 94.4 | 295.9, 296.6 | 60.7, 60.9 |
+      | EPYC 7763, clang 23, 0xc3f | 191.8 | 145.7 | 487.5, 487.4 | 90.0, 89.8 |
+      | EPYC 7763, gcc 13, 0xc3f | 163.7 | 151.8 | 568.6, 546.3 | 99.5, 99.6 |
+      | Neoverse N2, clang 23, 0x3067 | 278.7 | 200.0 | 632.9, 632.3 | 148.3, 148.1 |
+      | Neoverse N2, gcc 15, 0x3067 | 230.9 | 210.1 | 700.5, 700.9 | 157.7, 157.8 |
+
+      Signature and verification run no RejBoundedPoly, so their figures do not move, but for
+      gcc's signature on the EPYC: 4% faster after, in each of the five rounds. The change
+      touches no function a signature runs, so the placement of code is the likely cause. The
+      runners timed each build five times in turn, lab run 49001313529. gcc gains less than
+      clang because gcc's code of decision 200's form was already the faster one. One call alone,
+      in µs, lab run 48995493855, which timed the form with a second array for the 8-bit
+      entries: on an AMD EPYC 7763, gcc 13 took 2.99 before and 2.23 after,
+      and clang 23 took 5.31 and 2.30. On the Neoverse N2, gcc 15 took 3.63 and 2.28, and clang
+      took 6.44 and 2.17. Both compilers write the passes inline. The entry loop, which stays
+      scalar, is the larger part of what is left.
+    - **What holds it.** The `mldsa_sign_samplers` and `mldsa_sign_samplers_padded` harnesses
+      prove the entry, both choices and `eta_narrow` against the Lean model, and every read and
+      write of the ten passes in both forms. They prove the three parts of `eta_compact` apart,
+      each over an array of its own size. The bytes of the 16-bit entries run past
+      `MLDS_ETA_SPAN`, so only an 8-bit array of that size holds the last five passes under
+      it. `bin/diff_mldsa` holds `mlds_eta_from_stream` to
+      `Spec.MlDsa.rejBoundedStream`, and `bin/mldsa_signer_test` holds it to FIPS 204's
+      branching loop on streams whose first 700 to 708 half-bytes are rejected. Four mutants
+      show that each check fires. The taint lane passed on both runners under gcc and clang.
+
+    Rejected:
+
+    - **Build the entries eight half-bytes at a time in 64-bit words.** A copy in the lab took
+      1.18 µs a call on the M1. The entry loop is now the larger part of the call. But a
+      32-bit core has no 64-bit product in one instruction, so the host form would need an entry
+      loop, a harness and a test of its own. It stays open.
+    - **A second array for the 8-bit entries.** The frame of `mlds_eta_from_stream` then took
+      3,008 bytes in a server object, past `lint-stack`'s 2,560.
+    - **A union of the two arrays.** Under cbmc the conversion alone took 80 s and 4.3 GB, and
+      the whole harness passed 6.3 GB in 5 minutes. Through a `uint8_t` pointer, the three parts
+      of the compaction prove in 54 s and 0.34 GB.
+    - **All ten passes on 8-bit entries.** A move needs 10 bits, and an 8-bit entry holds the
+      code and five bits of the move.
+    - **Leave the passes for bits 8 and 9 whole.** They wrote 1,952 positions where 768 give
+      the same first 256.
 
 310. **SUPERCOP times chapulin's ML-KEM-768 and ML-DSA-87 beside other implementations.**
      Camilo asked on 2026-12-12 to add chapulin to SUPERCOP as an outside check.

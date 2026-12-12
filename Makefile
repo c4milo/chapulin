@@ -11468,6 +11468,16 @@ WIDEMUL_SPECS := \
 #   count is down from 42 to 40, read by instruction under clang 23. The
 #   gcc counts of m3, rv32imac and rv32ic are down by one, to 19, 22 and
 #   22.
+# RejBoundedPoly's passes on 16-bit entries, then on 8-bit entries
+#   (docs/decisions.md 308): mlds_eta_from_stream writes out the passes for
+#   bits 5 to 9, and the pass for bit 8 runs over two ranges. m3's 38,
+#   rv32imac's 35 and mips32r2's 34 hold 16 in mlds_eta_from_stream, each
+#   the back edge of a loop over positions, read by instruction on m3 and
+#   rv32imac under clang 23. arm64's host count is down to 38, and
+#   x86-64's to 36. Under gcc, m3's 24, mips32r2's 20, 35 at -O2, and
+#   rv32's 27 hold the same loops. gcc at -Os keeps eta_pass_narrow out of
+#   line on m3: its branches end its two loops, and its two IT blocks
+#   each hold a MOV after a compare of two loop bounds.
 # The X25519 stores with empty statements between them (docs/decisions.md
 #   203): x86-64's 5 in x25519_adx.c are the ladder's loop and four loops of
 #   repeated squares in the inversion, each on a constant count; clang now
@@ -11916,29 +11926,29 @@ P256_SCALAR_BRANCH_CEILING := \
   mips32r2-gcc/src/p256_scalar.c:12 mips32r2-gcc-O2/src/p256_scalar.c:14 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
 MLDSA_SIGN_BRANCH_CEILING := \
   m3/src/mldsa_signer.c:26 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:29 m3/src/mldsa_sign_poly.c:16 \
-  m3/src/mldsa_sign_pack.c:28 \
+  m3/src/mldsa_sign_pack.c:38 \
   mips32r2/src/mldsa_signer.c:25 mips32r2/src/mldsa_sign_round.c:5 mips32r2/src/mldsa_sign_steps.c:21 \
-  mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:24 \
+  mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:34 \
   rv32imac/src/mldsa_signer.c:25 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:21 \
-  rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:25 \
+  rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:35 \
   m3-gcc/src/mldsa_signer.c:27 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:21 \
-  m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:19 \
+  m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:26 mips32r2-gcc/src/mldsa_sign_round.c:5 \
   mips32r2-gcc/src/mldsa_sign_steps.c:21 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
-  mips32r2-gcc/src/mldsa_sign_pack.c:17 \
+  mips32r2-gcc/src/mldsa_sign_pack.c:20 \
   mips32r2-gcc-O2/src/mldsa_signer.c:26 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
   mips32r2-gcc-O2/src/mldsa_sign_steps.c:21 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
-  mips32r2-gcc-O2/src/mldsa_sign_pack.c:24 \
+  mips32r2-gcc-O2/src/mldsa_sign_pack.c:35 \
   rv32imac-gcc/src/mldsa_signer.c:29 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:24 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
-  rv32imac-gcc/src/mldsa_sign_pack.c:22 \
+  rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:29 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:24 \
-  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:22 \
+  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:27 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:62 \
-  arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:40 \
+  arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:38 \
   x86-64/src/mldsa_signer.c@host:22 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:70 x86-64/src/mldsa_sign_poly.c@host:26 \
-  x86-64/src/mldsa_sign_pack.c@host:37
+  x86-64/src/mldsa_sign_pack.c@host:36
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
 # flag. Its verdict is read back from a volatile, so one branch reads the

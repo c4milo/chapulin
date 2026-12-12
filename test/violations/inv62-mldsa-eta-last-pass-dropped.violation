@@ -9,6 +9,6 @@ reason: RejBoundedPoly's compaction runs nine passes in place of ten, so
   requires the branching loop's coefficients.
 
 --- old
-    for (unsigned bit = 0; bit < MLDS_ETA_PASSES; bit++) {
+    eta_pass_narrow(entries, 9, 0, MLD_N);
 --- new
-    for (unsigned bit = 0; bit + 1 < MLDS_ETA_PASSES; bit++) {
+    (void)eta_pass_narrow;

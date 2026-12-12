@@ -1629,10 +1629,12 @@ The entries are grouped by area:
     and s2 answers 1 only for coefficients in [-2, 2]
     (`mldsa_sign_pack`);
   - RejBoundedPoly's steps against `Spec/MlDsaEta.lean`'s model: each
-    entry `eta_entry` writes holds the value, the kept bit and the count
-    of 15s before it, `eta_choose` makes the model's choice whenever the
-    two entries are not both chosen, and the ten passes, in order, stay in
-    their 962 entries.
+    entry `eta_entry` writes holds the code of the value and the count of
+    15s before it, `eta_choose` on 16-bit entries and `eta_choose_narrow`
+    on 8-bit entries make the model's choice whenever the two entries are
+    not both chosen, `eta_narrow` keeps the code and the bits of the move
+    that the last five passes read, and the ten passes, in order, stay in
+    their arrays (`mldsa_sign_samplers`, `mldsa_sign_samplers_padded`).
     SampleInBall's steps against `Spec/MlDsaBall.lean`'s model: from
     every i and every entry that a step can see, `ball_step` moves the
     entries as the model's step does, and `ball_readout` gives each
@@ -1642,9 +1644,11 @@ The entries are grouped by area:
     loop on every stream, and `entries_injective` that no two placed
     entries hold one position (decision 307).
     `Spec.MlDsaEta.etaFromStream_eq` proves in Lean that ten passes over
-    the entries give RejBoundedPoly's loop on every stream, and
+    the entries give RejBoundedPoly's loop on every stream,
     `pass_never_both` that no pass finds both entries chosen
-    (decision 176);
+    (decision 176), and `lastPasses_eq` that the passes for bits 8 and 9
+    over their ranges give the first 256 positions of two whole passes
+    (decision 308);
   - each coefficient function meets its contract on every input, on the
     native multiply and on ct.h's 16x16 decomposition: the reductions,
     the two products, the freeze and the centering, Decompose and

@@ -8,11 +8,11 @@ reason: A pass of RejBoundedPoly's compaction moves a kept entry down
   branch count for mldsa_sign_pack.c rises over its ceiling.
 
 --- old
-        entries[p] = eta_choose(one, entries[p], entries[p + step], bit);
+        entries[p] = eta_choose(one, entries[p], entries[p + step], MLDS_ETA_MOVE_AT + bit);
 --- new
         uint32_t above = entries[p + step];
-        if (((above >> 3) & (above >> (MLDS_ETA_MOVE_AT + bit)) & 1U) != 0) {
+        if (((above >> (MLDS_ETA_MOVE_AT + bit)) & 1U) != 0) {
             entries[p] = (uint16_t)above;
         } else {
-            entries[p] = eta_choose(one, entries[p], 0U, bit);
+            entries[p] = eta_choose(one, entries[p], 0U, MLDS_ETA_MOVE_AT + bit);
         }

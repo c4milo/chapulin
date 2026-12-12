@@ -1,0 +1,13 @@
+invariant: INV-62
+file: src/mldsa_sign_pack.c
+catches: mldsa_signer_test
+reason: RejBoundedPoly's 8-bit entries take the bits of the move from 4
+  up in place of 5 up, so the passes for bits 5 to 9 read the wrong bit of
+  each move and put the values at the wrong positions
+  (docs/decisions.md 308). bin/mldsa_signer_test requires the branching
+  loop's coefficients on its streams.
+
+--- old
+                     ((uint32_t)(wide >> MLDS_ETA_WIDE_PASSES) & ~MLDS_ETA_CODE));
+--- new
+                     ((uint32_t)(wide >> (MLDS_ETA_WIDE_PASSES - 1U)) & ~MLDS_ETA_CODE));

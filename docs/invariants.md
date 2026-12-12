@@ -3315,8 +3315,9 @@ last `ROLE=server` stub, as the entry said it would.
   `mlds_mask_eq` and `mlds_select`. SampleInBall compares each
   position with the 64 entries of its signs by mask (`ball_step`), and
   reads each coefficient out of the entries by mask (`ball_readout`).
-  RejBoundedPoly moves each kept value down by ten masked passes over all
-  962 entries (`eta_pass`). `mlds_sign_round` ORs every check and the hint count's
+  RejBoundedPoly moves each kept value down by ten masked passes over
+  fixed ranges of its 962 entries (`eta_pass_wide`, `eta_pass_narrow`).
+  `mlds_sign_round` ORs every check and the hint count's
   test into one word, the one value the loop branches on. Key generation
   and the loop wipe their state on every path, and a host object's frame
   wipes the key's NTTs too.
@@ -3339,13 +3340,15 @@ last `ROLE=server` stub, as the entry said it would.
   after a refused check, admits zero rnd, leaves key generation's state
   on the stack, admits an s1 or s2 value out of range, writes a sampled
   value behind a branch, moves a sign of SampleInBall behind a branch, reads a sign that no step
-  placed, drops a pass of RejBoundedPoly's compaction, reads the both form without its
+  placed, drops a pass of RejBoundedPoly's compaction or a bit of its 8-bit entries, reads
+  the both form without its
   comparison, lets a round pass with more than omega hints, or admits a
   low-bits coefficient at gamma2 - beta. `inv62-mldsa-sign-skips-verify`,
   `inv62-mldsa-sign-refusal-keeps-sig`,
   `inv62-mldsa-sign-zero-rnd-admitted`,
   `inv62-mldsa-eta-range-unchecked`,
-  `inv62-mldsa-eta-last-pass-dropped` and
+  `inv62-mldsa-eta-last-pass-dropped`,
+  `inv62-mldsa-eta-narrow-drops-a-bit` and
   `inv62-mldsa-ball-unplaced-signs-read` fail `bin/mldsa_signer_test`.
   `inv62-mldsa-keygen-state-not-wiped`,
   `inv62-mldsa-pem-both-form-unchecked`,

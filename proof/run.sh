@@ -898,8 +898,9 @@ launch fast full mldsa_coefficient 2 ""
 # mldsa_sign_samplers_padded proves the padded form a host object compiles,
 # whose passes run over 976 positions of a 992-entry array
 # (docs/decisions.md 200): 313 properties, 536 s on an M1 Pro at a load
-# average of 40. Since SampleInBall's part moved to its own harnesses, each
-# of the two holds 293 properties: 53 s and 55 s, 0.35 GB, on an M1 Pro.
+# average of 40. Since RejBoundedPoly's last five passes moved to 8-bit
+# entries (docs/decisions.md 308), the two hold 400 and 402 properties:
+# 54 s each, 0.34 GB, on an M1 Pro at a load average of 3 to 13.
 # SampleInBall's masked loop (docs/decisions.md 307), on an
 # M1 Pro at a load average of 7 to 9, wall time and the peak of cbmc and
 # kissat together: mldsa_sign_ball 303 properties, 187 s, 2.5 GB;
