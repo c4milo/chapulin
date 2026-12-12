@@ -11571,8 +11571,8 @@ WIDEMUL_SPECS := \
 #   and keccak_neon.c's 7 on arm64 add the secret entry's loops over its
 #   blocks, the 66 input bytes and the four or two states.
 #   mldsa_signer.c and mldsa_sign_steps.c hold one more on each 32-bit
-#   device spec, under clang and under gcc 12.4 for mips32r2 at -Os and
-#   -O2: the sample of s1 and the NTT of s1 run in two loops, and so do
+#   device spec, under clang and under each gcc: the sample of s1 and
+#   the NTT of s1 run in two loops, and so do
 #   ExpandMask and the NTT of y in mlds_commit. Each new branch is the
 #   backward branch of the new loop over the public index. mlkem.c@host on
 #   arm64 is down from 12 to 11: mlk_matvec_row samples one entry at a
@@ -11977,7 +11977,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   mips32r2/src/mldsa_sign_poly.c:13 mips32r2/src/mldsa_sign_pack.c:34 \
   rv32imac/src/mldsa_signer.c:26 rv32imac/src/mldsa_sign_round.c:5 rv32imac/src/mldsa_sign_steps.c:22 \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:35 \
-  m3-gcc/src/mldsa_signer.c:27 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:21 \
+  m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:22 \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:27 mips32r2-gcc/src/mldsa_sign_round.c:5 \
   mips32r2-gcc/src/mldsa_sign_steps.c:22 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
@@ -11985,10 +11985,10 @@ MLDSA_SIGN_BRANCH_CEILING := \
   mips32r2-gcc-O2/src/mldsa_signer.c:27 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
   mips32r2-gcc-O2/src/mldsa_sign_steps.c:22 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:35 \
-  rv32imac-gcc/src/mldsa_signer.c:29 rv32imac-gcc/src/mldsa_sign_round.c:6 \
-  rv32imac-gcc/src/mldsa_sign_steps.c:24 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
+  rv32imac-gcc/src/mldsa_signer.c:30 rv32imac-gcc/src/mldsa_sign_round.c:6 \
+  rv32imac-gcc/src/mldsa_sign_steps.c:25 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
-  rv32ic-gcc/src/mldsa_signer.c:29 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:24 \
+  rv32ic-gcc/src/mldsa_signer.c:30 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:25 \
   rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:99 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:38 \
