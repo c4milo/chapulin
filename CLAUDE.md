@@ -1491,3 +1491,6 @@ Home: github.com/c4milo.
   patterns in pepegrillo's `docs/performance/performance_hardware.md` and
   docs/performance.md's patterns of a fast primitive, which also list the
   patterns chapulin refuses.
+  `bench/supercop.sh` runs ML-KEM-768 and ML-DSA-87 inside SUPERCOP,
+  beside other implementations, as a check from outside
+  (docs/decisions.md 310).
