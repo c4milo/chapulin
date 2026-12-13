@@ -1,12 +1,12 @@
-# riscv32-linux-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0; -march=rv32imac -mabi=ilp32 -Os; qemu-riscv32 user mode; native_insns adds -DCH_NATIVE_WIDEMUL
+# riscv32-linux-gcc.br_real (toolchains.bootlin.com 2026.08-1) 16.2.0; -march=rv32imac -mabi=ilp32 -Os; qemu-riscv32 user mode; native_insns adds -DCH_NATIVE_WIDEMUL
 op,insns,native_insns,stack_high_water_bytes
-sha256_1kib,90821,90821,960
-hkdf_expand_label_32b,33132,33132,1424
-aead_seal_1kib,111222,68574,896
-x25519_scalarmult,38160550,21664168,2512
-p256_ecdsa_verify,42627226,42627226,1544
-rsa_pss_verify_3072,13260808,13260808,3800
-mlkem_keygen,1182282,1182282,4492
-mlkem_decaps,1599972,1553220,8108
-handshake_crypto,90619621,57626857,4840
-handshake_crypto_pq,94714929,61675413,11244
+sha256_1kib,89374,89374,960
+hkdf_expand_label_32b,32637,32637,1408
+aead_seal_1kib,112064,68954,896
+x25519_scalarmult,38844937,22645231,2528
+p256_ecdsa_verify,42603632,42603632,1560
+rsa_pss_verify_3072,13264500,13264500,3816
+mlkem_keygen,1167236,1167236,4508
+mlkem_decaps,1577859,1532387,8108
+handshake_crypto,91974482,59575070,4856
+handshake_crypto_pq,96016110,63571226,11276
