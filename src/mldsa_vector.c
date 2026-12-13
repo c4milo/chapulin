@@ -361,11 +361,117 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
     _mm256_zeroall();
 }
 
+// The round's lanes (MLD_VECTOR_ROUND). Each reads and writes a group of
+// eight coefficients at a time, and each verdict and count is an OR or a
+// sum of lanes, so no branch and no address depends on a coefficient.
+void mld_vector_center(mld_poly *p) {
+    for (unsigned i = 0; i < MLD_N; i += 8) {
+        store(p->coeffs + i, center(load(p->coeffs + i)));
+    }
+    _mm256_zeroall();
+}
+
+void mld_vector_freeze(mld_poly *p) {
+    for (unsigned i = 0; i < MLD_N; i += 8) {
+        store(p->coeffs + i, freeze(load(p->coeffs + i)));
+    }
+    _mm256_zeroall();
+}
+
+uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2) {
+    lanes reject = _mm256_setzero_si256();
+    lanes r0;
+    for (unsigned i = 0; i < MLD_N; i += 8) {
+        lanes r = freeze(_mm256_sub_epi32(load(w->coeffs + i), load(cs2->coeffs + i)));
+        store(w->coeffs + i, r);
+        (void)high_bits(r, &r0);
+        reject = _mm256_or_si256(reject, at_least(r0, MLD_GAMMA2 - MLD_BETA));
+    }
+    uint32_t out = lanes_settled(lanes_or(reject));
+    _mm256_zeroall();
+    return out;
+}
+
+// VMOVMSKPS takes the sign of each lane of `same`, lane k to bit k, and the
+// exclusive OR with 0xff gives the hint bits of the group's eight
+// coefficients, in the order mlds_hint_row writes them. A lane of `same`
+// plus 1 is the lane's hint, 0 or 1, which the count adds.
+uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    const lanes one = _mm256_set1_epi32(1);
+    lanes reject = _mm256_setzero_si256();
+    lanes counted = _mm256_setzero_si256();
+    lanes r0;
+    for (unsigned i = 0; i < MLD_N; i += 8) {
+        lanes x = load(w->coeffs + i);
+        lanes c = load(ct0->coeffs + i);
+        reject = _mm256_or_si256(reject, at_least(c, MLD_GAMMA2));
+        lanes before = high_bits(x, &r0);
+        lanes after = high_bits(freeze(_mm256_add_epi32(x, c)), &r0);
+        lanes same = _mm256_cmpeq_epi32(before, after);
+        unsigned bits = (unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(same)) ^ 0xffU;
+        hints[i / 8] |= (uint8_t)bits;
+        counted = _mm256_add_epi32(counted, _mm256_add_epi32(same, one));
+    }
+    *count += lanes_settled(lanes_sum(counted));
+    uint32_t out = lanes_settled(lanes_or(reject));
+    _mm256_zeroall();
+    return out;
+}
+
+// Each step takes 32 coefficients to 16 bytes. VPACKUSDW and VPACKUSWB take
+// the high bits, each 0 to 15, to bytes, in an order of 4-byte groups that
+// VPERMD puts back. VPMADDUBSW then gives byte 2k plus 16 times byte 2k + 1
+// in 16-bit lane k, and VPACKUSWB and VPERMQ take those to 16 bytes.
+void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w) {
+    const lanes order = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+    lanes r0;
+    for (unsigned i = 0; i < MLD_N; i += 32) {
+        lanes f0 = high_bits(load(w->coeffs + i), &r0);
+        lanes f1 = high_bits(load(w->coeffs + i + 8), &r0);
+        lanes f2 = high_bits(load(w->coeffs + i + 16), &r0);
+        lanes f3 = high_bits(load(w->coeffs + i + 24), &r0);
+        f0 = _mm256_packus_epi16(_mm256_packus_epi32(f0, f1), _mm256_packus_epi32(f2, f3));
+        f0 = _mm256_permutevar8x32_epi32(f0, order);
+        f0 = _mm256_maddubs_epi16(f0, _mm256_set1_epi16(0x1001));
+        f0 = _mm256_permute4x64_epi64(_mm256_packus_epi16(f0, f0), 0x08);
+        _mm_storeu_si128((__m128i *)(void *)(w1 + i / 2), _mm256_castsi256_si128(f0));
+    }
+    _mm256_zeroall();
+}
+
+// Eight coefficients, 20 bytes, a step. The low half of `bytes` holds bytes
+// 0 to 15 of the step, and the high half bytes 4 to 19, so no load reads
+// past in[MLD_Z_BYTES - 1]. VPSHUFB writes the three bytes of coefficient k
+// into lane k, the first byte low, and VPSRLVD shifts an odd lane by 4.
+void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
+    const lanes order = _mm256_setr_epi8(0, 1, 2, -1, 2, 3, 4, -1, 5, 6, 7, -1, 7, 8, 9, -1, 6, 7,
+                                         8, -1, 8, 9, 10, -1, 11, 12, 13, -1, 13, 14, 15, -1);
+    const lanes shifts = _mm256_setr_epi32(0, 4, 0, 4, 0, 4, 0, 4);
+    for (unsigned g = 0; g < MLD_N / 8; g++) {
+        const uint8_t *at = in + 20 * g;
+        __m128i first = _mm_loadu_si128((const __m128i *)(const void *)at);
+        __m128i second = _mm_loadu_si128((const __m128i *)(const void *)(at + 4));
+        lanes bytes = _mm256_shuffle_epi8(
+            _mm256_inserti128_si256(_mm256_castsi128_si256(first), second, 1), order);
+        lanes v = _mm256_and_si256(_mm256_srlv_epi32(bytes, shifts), _mm256_set1_epi32(0xfffff));
+        store(p->coeffs + 8 * g, _mm256_sub_epi32(_mm256_set1_epi32(MLD_GAMMA1), v));
+    }
+    _mm256_zeroall();
+}
+
 #ifdef __clang__
 #pragma clang attribute pop
 #else
 #pragma GCC pop_options
 #endif
+
+// After the pop, so the entries are SSE2's (mldsa_eta_sse2.h).
+#include "mldsa_eta_sse2.h"
+
+uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes) {
+    return eta_entries_sse2(entries, stream, bytes);
+}
 
 #endif // __ARM_NEON
 

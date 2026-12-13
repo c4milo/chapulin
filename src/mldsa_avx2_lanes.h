@@ -92,6 +92,69 @@ static inline lanes reduce32(lanes a) {
     return _mm256_sub_epi32(a, _mm256_mullo_epi32(t, _mm256_set1_epi32(MLD_Q)));
 }
 
+// mlds_freeze(a) in each lane: the reduction, then q added to a negative
+// lane, under the mask of its sign.
+static inline lanes freeze(lanes a) {
+    lanes r = reduce32(a);
+    return _mm256_add_epi32(r,
+                            _mm256_and_si256(_mm256_srai_epi32(r, 31), _mm256_set1_epi32(MLD_Q)));
+}
+
+// mlds_center(a) in each lane: q subtracted from a frozen lane above
+// (q - 1) / 2, under the mask of the sign of the difference.
+static inline lanes center(lanes a) {
+    lanes r = freeze(a);
+    lanes above = _mm256_srai_epi32(_mm256_sub_epi32(_mm256_set1_epi32((MLD_Q - 1) / 2), r), 31);
+    return _mm256_sub_epi32(r, _mm256_and_si256(above, _mm256_set1_epi32(MLD_Q)));
+}
+
+// mlds_decompose(r, r0) in each lane, for r in [0, q): returns r1 and
+// writes r0. The products by 1025 and by 2 * gamma2 = 2^19 - 2^9 are
+// shifts and sums, and each value fits 32 bits, as in the scalar function.
+static inline lanes high_bits(lanes r, lanes *r0) {
+    lanes r1 = _mm256_srai_epi32(_mm256_add_epi32(r, _mm256_set1_epi32(127)), 7);
+    r1 = _mm256_add_epi32(_mm256_add_epi32(_mm256_slli_epi32(r1, 10), r1),
+                          _mm256_set1_epi32(1 << 21));
+    r1 = _mm256_and_si256(_mm256_srai_epi32(r1, 22), _mm256_set1_epi32(15));
+    lanes low =
+        _mm256_sub_epi32(r, _mm256_sub_epi32(_mm256_slli_epi32(r1, 19), _mm256_slli_epi32(r1, 9)));
+    lanes above = _mm256_srai_epi32(_mm256_sub_epi32(_mm256_set1_epi32((MLD_Q - 1) / 2), low), 31);
+    *r0 = _mm256_sub_epi32(low, _mm256_and_si256(above, _mm256_set1_epi32(MLD_Q)));
+    return r1;
+}
+
+// mlds_at_least(a, bound) in each lane: 1 when |a| >= bound, and 0
+// otherwise. VPABSD gives the scalar's magnitude, INT32_MIN included.
+static inline lanes at_least(lanes a, int32_t bound) {
+    lanes magnitude = _mm256_abs_epi32(a);
+    return _mm256_srli_epi32(_mm256_sub_epi32(_mm256_set1_epi32(bound - 1), magnitude), 31);
+}
+
+// The OR and the sum of the eight lanes of v, as a 32-bit value.
+static inline uint32_t lanes_or(lanes v) {
+    __m128i x = _mm_or_si128(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+    x = _mm_or_si128(x, _mm_shuffle_epi32(x, 0x4E));
+    x = _mm_or_si128(x, _mm_shuffle_epi32(x, 0xB1));
+    return (uint32_t)_mm_cvtsi128_si32(x);
+}
+
+// v, through an empty volatile asm statement that takes it in a general
+// register and emits no instruction. A call computes its verdict or its
+// count through this before its VZEROALL. Without it Apple clang 17 moved the last
+// steps of lanes_or after the VZEROALL, and wrote the lanes to the stack
+// to read them back.
+static inline uint32_t lanes_settled(uint32_t v) {
+    __asm__ volatile("" : "+r"(v));
+    return v;
+}
+
+static inline uint32_t lanes_sum(lanes v) {
+    __m128i x = _mm_add_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+    x = _mm_add_epi32(x, _mm_shuffle_epi32(x, 0x4E));
+    x = _mm_add_epi32(x, _mm_shuffle_epi32(x, 0xB1));
+    return (uint32_t)_mm_cvtsi128_si32(x);
+}
+
 // The factor of a butterfly in each lane, as montgomery_known takes it:
 // the factor, its multiple of q^-1 mod 2^32, and odd_lanes of each. In
 // every twiddle but those of the layer of span 1, lanes 2i and 2i + 1 hold

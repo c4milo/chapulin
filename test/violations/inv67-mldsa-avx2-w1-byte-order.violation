@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_vector.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_vector_w1 keeps the order of 4-byte groups that VPACKUSDW and
+  VPACKUSWB leave, so the bytes of w1 come out of order across the two
+  128-bit halves (docs/decisions.md 317). bin/mldsa_vector_equiv_test
+  compares every byte with mlds_pack's. Only an x86-64 compiler reads the
+  line, so the script builds the binary for x86-64 and runs it under
+  qemu-x86_64, whose max model has AVX2.
+
+--- old
+    const lanes order = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+--- new
+    const lanes order = _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);

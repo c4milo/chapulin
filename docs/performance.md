@@ -1126,6 +1126,11 @@ patterns below, before its first measurement.
    computed once a pass, so each product takes three multiplies and keeps the loop's value.
    With y squeezed once a round, a signature on the N2 took 444 µs, where it took 487 µs
    (decision 313).
+8. Profile by function name after the transforms are fast, and move the loops that remain. On a
+   Xeon Platinum 8573C the scalar loops of an ML-DSA-87 signature, the reductions, the low-bits
+   check, the hints, w1Encode and y's unpack, took a third of it once its NTTs ran on AVX2.
+   On the lanes a signature on a Xeon 6975P-C took 215 µs under clang, where it took 267 µs
+   (decision 317).
 
 This tree refuses these patterns, whatever they save:
 

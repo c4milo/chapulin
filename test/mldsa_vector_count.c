@@ -4,6 +4,7 @@
 #include "mldsa_vector_count.h"
 
 #include "mldsa_sign_pack.h"
+#include "mldsa_sign_poly.h"
 #include "mldsa_vector.h"
 
 mldsa_vector_calls mldsa_vector_counted;
@@ -14,6 +15,74 @@ unsigned long mldsa_eta_counted;
 uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes) {
     mldsa_eta_counted++;
     return mlds_eta_entries(entries, stream, 0, bytes, 0);
+}
+
+#endif
+
+unsigned long mldsa_round_counted;
+
+int mldsa_round_as_expected(unsigned long signer) {
+#if MLD_VECTOR_ROUND
+    return (mldsa_round_counted != 0) == (signer != 0);
+#else
+    (void)signer;
+    return mldsa_round_counted == 0;
+#endif
+}
+
+#if MLD_VECTOR_ROUND
+
+void mld_vector_center(mld_poly *p) {
+    mldsa_round_counted++;
+    mlds_poly_center(p);
+}
+
+void mld_vector_freeze(mld_poly *p) {
+    mldsa_round_counted++;
+    mlds_poly_freeze(p);
+}
+
+uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2) {
+    mldsa_round_counted++;
+    uint32_t reject = 0;
+    int32_t r0 = 0;
+    for (unsigned n = 0; n < MLD_N; n++) {
+        w->coeffs[n] = mlds_freeze(w->coeffs[n] - cs2->coeffs[n]);
+        (void)mlds_decompose(w->coeffs[n], &r0);
+        reject |= mlds_at_least(r0, MLD_GAMMA2 - MLD_BETA);
+    }
+    return reject;
+}
+
+uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    mldsa_round_counted++;
+    uint32_t reject = 0;
+    int32_t unused = 0;
+    for (unsigned n = 0; n < MLD_N; n++) {
+        reject |= mlds_at_least(ct0->coeffs[n], MLD_GAMMA2);
+        int32_t before = mlds_decompose(w->coeffs[n], &unused);
+        int32_t after = mlds_decompose(mlds_freeze(w->coeffs[n] + ct0->coeffs[n]), &unused);
+        uint32_t hint = (mlds_mask_eq((uint32_t)before, (uint32_t)after) & 1U) ^ 1U;
+        hints[n / 8] |= (uint8_t)(hint << (n % 8));
+        *count += hint;
+    }
+    return reject;
+}
+
+void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w) {
+    mldsa_round_counted++;
+    mld_poly high;
+    int32_t r0 = 0;
+    for (unsigned n = 0; n < MLD_N; n++) {
+        high.coeffs[n] = mlds_decompose(w->coeffs[n], &r0);
+    }
+    mlds_pack(w1, &high, 4, 0);
+}
+
+void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
+    mldsa_round_counted++;
+    mlds_unpack(p, in, 20, MLD_GAMMA1);
 }
 
 #endif

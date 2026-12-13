@@ -238,6 +238,15 @@ static void check_eta(const char *row, uint32_t cpu, unsigned long want) {
     }
 }
 
+// The calls into the round's lanes, by mldsa_round_as_expected.
+static void check_round(const char *row, uint32_t cpu, unsigned long signer) {
+    if (!mldsa_round_as_expected(signer)) {
+        failures++;
+        (void)fprintf(stderr, "mldsa runtime: %s under 0x%x made %lu calls into the round lanes\n",
+                      row, (unsigned)cpu, mldsa_round_counted);
+    }
+}
+
 static void check_counts(const char *row, uint32_t cpu, mldsa_vector_calls want) {
     const mldsa_vector_calls *got = &mldsa_vector_counted;
     if (got->ntt != want.ntt || got->invntt != want.invntt || got->pointwise != want.pointwise ||
@@ -266,6 +275,7 @@ static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
 static void reset_counts(void) {
     memset(&mldsa_vector_counted, 0, sizeof mldsa_vector_counted);
     mldsa_eta_counted = 0;
+    mldsa_round_counted = 0;
     memset(&mldsa_sha3_counted, 0, sizeof mldsa_sha3_counted);
     memset(&mldsa_avx2_counted, 0, sizeof mldsa_avx2_counted);
     memset(&keccak_neon_counted, 0, sizeof keccak_neon_counted);
@@ -396,6 +406,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
                  plus(expected(EXPAND_CALLS, signer, NO_CALLS, 0),
                       expected(ROUND_CALLS, signer * rounds, CHALLENGE_CALLS, verifier)));
     check_eta("mldsa87_sign_mu_cpu", cpu, 0UL);
+    check_round("mldsa87_sign_mu_cpu", cpu, signer);
     check_avx2("mldsa87_sign_mu_cpu", cpu, avx2 * 2UL);
     check_neon("mldsa87_sign_mu_cpu", cpu, 2UL);
     failures += !mldsa_streams_match("mldsa87_sign_mu_cpu", cpu, 0, rounds);
@@ -410,6 +421,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
                  plus(expected(EXPAND_CALLS, signer, NO_CALLS, 0),
                       expected(ROUND_CALLS, signer * msg_rounds, CHALLENGE_CALLS, verifier)));
     check_eta("mldsa87_sign_cpu", cpu, 0UL);
+    check_round("mldsa87_sign_cpu", cpu, signer);
     check_avx2("mldsa87_sign_cpu", cpu, avx2 * 2UL);
     check_neon("mldsa87_sign_cpu", cpu, 2UL);
     failures += !mldsa_streams_match("mldsa87_sign_cpu", cpu, 0, msg_rounds);
@@ -421,6 +433,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
         mldsa87_verify_cpu(cpu, pk, sizeof pk, MSG, sizeof MSG, NULL, 0, sig, sizeof sig);
     check_counts("mldsa87_verify_cpu", cpu, expected(NO_CALLS, 0, CHALLENGE_CALLS, verifier));
     check_eta("mldsa87_verify_cpu", cpu, 0UL);
+    check_round("mldsa87_verify_cpu", cpu, 0UL);
     check_avx2("mldsa87_verify_cpu", cpu, avx2);
     check_neon("mldsa87_verify_cpu", cpu, 1UL);
     failures += !mldsa_streams_match("mldsa87_verify_cpu", cpu, 0, 0);

@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_vector.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_vector_hints takes the exclusive OR of the signs with 0x7f, so
+  the eighth coefficient of each group gets the hint bit of its equality,
+  not of its difference (docs/decisions.md 317). bin/mldsa_vector_equiv_test
+  compares every hint byte with the loop's. Only an x86-64 compiler reads
+  the line, so the script builds the binary for x86-64 and runs it under
+  qemu-x86_64, whose max model has AVX2.
+
+--- old
+        unsigned bits = (unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(same)) ^ 0xffU;
+--- new
+        unsigned bits = (unsigned)_mm256_movemask_ps(_mm256_castsi256_ps(same)) ^ 0x7fU;

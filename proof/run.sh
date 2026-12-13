@@ -885,7 +885,9 @@ launch fast full mldsa_coefficient 2 ""
 # 49 s, 1.2 GB; mldsa_sign_keygen_row 448, 9 s, 0.8 GB;
 # mldsa_sign_keygen_row0 448, 8 s, 0.8 GB; mldsa_sign_encode 359, 12 s,
 # 0.4 GB; mldsa_sign_poly 244, 57 s, 2.9 GB; mldsa_sign_ntt 238, 190 s,
-# 2.0 GB; mldsa_sign_pack 265, 26 s, 1.6 GB; mldsa_sign_coefficient 61,
+# 2.0 GB; mldsa_sign_pack 265, 26 s, 1.6 GB; mldsa_sign_pack_widths, the
+# host form (docs/decisions.md 317), 473, 16 s, 0.5 GB on 2026-12-12;
+# mldsa_sign_coefficient 61,
 # 21 s, 0.2 GB; mldsa_sign_coefficient_ct 60, 44 s, 0.1 GB. Each weight is
 # its peak. Since the commitment keeps y for the response
 # (docs/decisions.md 313), on an M1 Pro on 2026-12-12 at a load of 50 to
@@ -925,6 +927,7 @@ launch fast full mldsa_sign_encode 258 "fill_nondet.0:641" src/ct.c proof/ct_wip
 launch fast:3 full mldsa_sign_poly 258 "mlds_poly_ntt.2:9,mlds_poly_invntt_tomont.2:9"
 launch fast full mldsa_sign_ntt 258 "mlds_poly_ntt.2:9,mlds_poly_invntt_tomont.2:9"
 launch fast full mldsa_sign_pack 642 "" src/ct.c proof/ct_wipe_stub.c
+launch fast full mldsa_sign_pack_widths 642 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_samplers 963 "" --max-field-sensitivity-array-size 962 src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_samplers_padded 977 "" --max-field-sensitivity-array-size 992 src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full mldsa_sign_ball 257 "" src/ct.c proof/ct_wipe_stub.c
@@ -947,7 +950,9 @@ launch fast full mldsa_sign_coefficient_ct 2 ""
 # Each weight is its peak. Since the commitment keeps y
 # (docs/decisions.md 313), on the arm64 arms at a load of 50 to 160:
 # mldsa_sign_expanded 771, 4,987 s, 5.0 GB, and mldsa_sign_expanded_commit
-# 763, 1,572 s, 4.0 GB.
+# 763, 1,572 s, 4.0 GB. Since the round's lanes (docs/decisions.md 317), on
+# the x86-64 arms at a load of 3 to 18: mldsa_sign_expanded_commit 808,
+# 195 s, 6.3 GB; mldsa_sign_expanded 816, 546 s, 3.6 GB.
 launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain

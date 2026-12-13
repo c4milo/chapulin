@@ -25861,3 +25861,53 @@ does nothing more.
       which owns them with ACKs and loss recovery, and changes the seal call for every caller.
     - **Refuse only an equal number.** A number below the last one can still equal one sealed
       earlier, and RFC 9000 forbids it in any case.
+
+317. **An x86-64 host object runs the signer's coefficient loops on AVX2 lanes, packs at constant
+     widths and reads RejBoundedPoly's half-bytes on SSE2.** Camilo ruled on 2026-12-12 that
+     chapulin must not be slower than OpenSSL 4 on post-quantum algorithms. On a Xeon Platinum
+     8573C, OpenSSL 4.1.1 made an ML-DSA-87 key in 83 µs and signed in 246 µs, and chapulin took
+     90 to 100 µs and 302 to 342 µs. A profile by function name put a third of a signature in
+     scalar loops over coefficients, and a quarter of a key generation in `mlds_pack` and
+     RejBoundedPoly's entries.
+
+    - **The round's lanes.** `MLD_VECTOR_ROUND` is 1 in an x86-64 host object. Under the
+      signer's bits, CH_CPU_AVX2 and CH_CPU_CONSTANT_TIME_MULTIPLY, `mldsa_vector.c` runs six
+      loops on eight 32-bit lanes: the centered reduction after a product, the freeze after the
+      inverse transform, the check of the low bits of w - cs2, the hints, w1Encode and the
+      unpack of y from ExpandMask's stream. Each lane gives the scalar loop's value for every
+      input, as decision 314 requires, and the decompose uses shifts and adds in place of a
+      product. The verdict and the hint count leave the lanes as one word each, and the one
+      branch stays the round's verdict. Each entry ends with VZEROALL.
+    - **A compiler barrier.** Apple clang 17 moved the last steps of the verdict's OR after VZEROALL
+      and wrote the lanes to the stack. `lanes_settled` passes the word through an empty
+      assembly statement, so the reduction ends before VZEROALL. `bin/mldsa_vector_equiv_test`
+      reads ymm0 to ymm15 back as zero after each entry.
+    - **The packs.** A host object's `mlds_pack` has a copy for each width, 3, 4, 10, 13 and 20
+      bits, with the width a constant. Each group of eight coefficients, or four at 20 bits, fills
+      whole bytes of one 128-bit word. The bytes are the bit loop's. `mldsa_sign_pack_widths`
+      proves the form as `mldsa_sign_pack` proves the loop.
+    - **The eta entries.** `mldsa_eta_sse2.h` computes `mld_vector_eta_entries` on SSE2, step for
+      step as the NEON entries of decision 313. Every x86-64 CPU has SSE2, and the lanes multiply
+      nothing, so every session runs them.
+    - **Figures.** On a Xeon 6975P-C, medians of three runs of the bench rows, in µs, before
+      and after, against OpenSSL 4.1.1's `speed` on the same runner:
+
+      | build, `ch_cfg.cpu` | keygen | sign | verify |
+      |---|---|---|---|
+      | clang 23, 0xf3f | 81.2 → 64.9 | 267.0 → 215.0 | 50.8 → 50.8 |
+      | gcc, 0xf3f | 85.0 → 79.0 | 286.8 → 235.4 | 55.7 → 54.5 |
+      | clang 23, 0xc3f | 105.0 → 87.8 | 322.3 → 264.7 | 69.2 → 69.0 |
+      | gcc, 0xc3f | 110.7 → 105.4 | 346.6 → 295.8 | 76.6 → 75.5 |
+      | OpenSSL 4.1.1 | 70.3 | 197.6 | 56.8 |
+      | OpenSSL 4.1.1, AVX-512 masked | 130.8 | 284.1 | 113.2 |
+
+      OpenSSL's sign figure is a mean over its rejection rounds, and the bench row is a median,
+      so the row favours chapulin. A signature with AVX-512 stays 9% behind OpenSSL under clang
+      and 19% under gcc, where the four-way Keccak and the transforms now take half of it.
+
+    Rejected:
+
+    - **Fewer reductions in the lanes.** Decision 314 rejected lane values that differ from the
+      loop's, and the equivalence test requires the same coefficients.
+    - **An early end of the round at the first failed check.** The time of a round would then
+      show which check failed. The round keeps one branch, on its verdict.

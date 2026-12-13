@@ -75,6 +75,51 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
 }
 #endif
 
+#if MLD_VECTOR_ROUND
+// The round's lanes of an x86-64 host object (docs/decisions.md 317), to
+// the contracts of the loops they replace: each reads and writes its
+// polynomials alone, the verdicts are 0 or 1, and the hints add at most
+// 256 to the count. bin/mldsa_vector_equiv_test holds each to its loop.
+void mld_vector_center(mld_poly *p) {
+    havoc_range(p, -(MLD_Q - 1) / 2, (MLD_Q - 1) / 2);
+}
+
+void mld_vector_freeze(mld_poly *p) {
+    havoc_range(p, 0, MLD_Q - 1);
+}
+
+uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2) {
+    assert_poly_readable(w);
+    assert_poly_readable(cs2);
+    havoc_poly(w);
+    return nondet_bit();
+}
+
+uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    assert_poly_readable(w);
+    assert_poly_readable(ct0);
+    __CPROVER_assert(__CPROVER_w_ok(hints, MLD_N / 8), "mld_vector_hints: hints writable");
+    __CPROVER_assert(__CPROVER_w_ok(count, sizeof *count), "mld_vector_hints: count writable");
+    fill_nondet(hints, MLD_N / 8);
+    uint32_t added = nondet_u32();
+    __CPROVER_assume(added <= MLD_N);
+    *count += added;
+    return nondet_bit();
+}
+
+void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w) {
+    assert_poly_readable(w);
+    __CPROVER_assert(__CPROVER_w_ok(w1, MLD_W1_BYTES), "mld_vector_w1: w1 writable");
+    fill_nondet(w1, MLD_W1_BYTES);
+}
+
+void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
+    __CPROVER_assert(__CPROVER_r_ok(in, MLD_Z_BYTES), "mld_vector_unpack_mask: in readable");
+    havoc_range(p, -(MLD_GAMMA1 - 1), MLD_GAMMA1);
+}
+#endif
+
 #ifdef CH_KECCAK_INSTRUCTIONS
 // The two-way sampler of A, which an arm64 object that clang compiled runs under
 // CH_CPU_CONSTANT_TIME_SHA3, to the same contract. bin/keccak_neon_equiv_test holds it to

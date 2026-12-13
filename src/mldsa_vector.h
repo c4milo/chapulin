@@ -80,11 +80,59 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
 
 #endif // MLD_VECTOR
 
-// MLD_VECTOR_ETA is 1 where the object holds mld_vector_eta_entries: an
-// arm64 host object. Its lanes compare, add, subtract and shift, and
-// multiply nothing, so every session runs them and no ch_cfg.cpu bit picks
-// them, as mlkem_vector.c's noise runs (docs/decisions.md 313).
-#if MLD_VECTOR && defined(__ARM_NEON)
+// MLD_VECTOR_ROUND is 1 where the object holds the round's lanes below: an
+// x86-64 host object (docs/decisions.md 317). Each call computes, in each
+// lane, the value the signer's scalar loop computes for its coefficient
+// (mldsa_sign_poly.h, mldsa_sign_pack.h), so its output equals the loop's.
+// The lanes add, subtract, shift, compare and mask, and multiply nothing.
+// The signer calls them where its products run on the lanes, so for a
+// session whose ch_cfg.cpu mld_vector_runs takes with secret 1. Each call
+// ends with VZEROALL, because its lanes hold w, c s2, c t0 or y.
+#if MLD_VECTOR && defined(__x86_64__)
+#define MLD_VECTOR_ROUND 1
+#else
+#define MLD_VECTOR_ROUND 0
+#endif
+
+#if MLD_VECTOR_ROUND
+
+// mlds_center on each coefficient of p.
+void mld_vector_center(mld_poly *p);
+
+// mlds_freeze on each coefficient of p.
+void mld_vector_freeze(mld_poly *p);
+
+// The first loop of mlds_hint_row: w = mlds_freeze(w - cs2) for each
+// coefficient, for w in [0, q) and cs2 in [-(q - 1) / 2, (q - 1) / 2].
+// Returns 1 when the low bits of a new coefficient reach gamma2 - beta in
+// absolute value, and 0 otherwise.
+uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2);
+
+// The second loop of mlds_hint_row, for w in [0, q) and ct0 in
+// [-(q - 1) / 2, (q - 1) / 2]: sets bit n % 8 of hints[n / 8] where the
+// high bits of w[n] and of mlds_freeze(w[n] + ct0[n]) differ, and adds the
+// count of those bits to *count. Returns 1 when a coefficient of ct0
+// reaches gamma2 in absolute value, and 0 otherwise.
+uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count);
+
+// w1Encode of w (FIPS 204 Algorithm 28), for w in [0, q): the high bits
+// of each coefficient, mlds_decompose's r1, at 4 bits a coefficient, as
+// mlds_pack writes them.
+void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w);
+
+// mlds_unpack(p, in, 20, MLD_GAMMA1): gamma1 minus each 20-bit value of in.
+void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]);
+
+#endif // MLD_VECTOR_ROUND
+
+// MLD_VECTOR_ETA is 1 where the object holds mld_vector_eta_entries: a
+// host object, on NEON for arm64 and on SSE2 for x86-64 (docs/decisions.md
+// 313 and 317). Its lanes compare, add, subtract and shift, and multiply
+// nothing, and every CPU of the architecture has them, so every session
+// runs them and no ch_cfg.cpu bit picks them, as mlkem_vector.c's noise
+// runs.
+#if MLD_VECTOR
 #define MLD_VECTOR_ETA 1
 #else
 #define MLD_VECTOR_ETA 0

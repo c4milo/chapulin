@@ -6,6 +6,58 @@
 #include "mldsa_vector.h"
 #include "sha3.h"
 
+// MLDS_PACK_WIDTHS is defined in a host object, which has a 128-bit integer
+// (ct.h). The mldsa_sign_pack_widths proof defines it, as
+// mldsa_sign_samplers_padded sets MLDS_ETA_PADDED.
+#if defined(CH_CPU_RUNTIME) && !defined(MLDS_PACK_WIDTHS)
+#define MLDS_PACK_WIDTHS 1
+#endif
+
+#ifdef MLDS_PACK_WIDTHS
+// A host object's mlds_pack: one copy for each width the signer packs, with the width a
+// constant, so that the compilers write each group of coefficients as straight-line code. A group
+// is 8 coefficients, or 4 at 20 bits, whose values fill whole bytes of one 128-bit word, the
+// first value low. The bytes are the ones the loop below writes (docs/decisions.md 317).
+__extension__ typedef unsigned __int128 mlds_u128;
+
+static inline void pack_width(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
+    unsigned group = bits == 20 ? 4 : 8;
+    uint32_t value_mask = (1U << bits) - 1U;
+    for (unsigned i = 0; i < MLD_N; i += group) {
+        mlds_u128 acc = 0;
+        for (unsigned k = 0; k < group; k++) {
+            uint32_t value = (uint32_t)p->coeffs[i + k];
+            if (offset != 0) {
+                value = (uint32_t)offset - value;
+            }
+            acc |= (mlds_u128)(value & value_mask) << (bits * k);
+        }
+        for (unsigned b = 0; b < group * bits / 8; b++) {
+            out[i * bits / 8 + b] = (uint8_t)(acc >> (8 * b));
+        }
+    }
+}
+
+void mlds_pack(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
+    switch (bits) {
+    case 3:
+        pack_width(out, p, 3, offset);
+        break;
+    case 4:
+        pack_width(out, p, 4, offset);
+        break;
+    case 10:
+        pack_width(out, p, 10, offset);
+        break;
+    case 13:
+        pack_width(out, p, 13, offset);
+        break;
+    default:
+        pack_width(out, p, 20, offset);
+        break;
+    }
+}
+#else
 void mlds_pack(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
     uint32_t value_mask = (1U << bits) - 1U;
     uint32_t acc = 0;
@@ -25,6 +77,7 @@ void mlds_pack(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
         }
     }
 }
+#endif
 
 void mlds_unpack(mld_poly *p, const uint8_t *in, unsigned bits, int32_t offset) {
     uint32_t value_mask = (1U << bits) - 1U;

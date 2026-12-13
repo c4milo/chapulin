@@ -329,10 +329,17 @@ static void avx2_registers_cases(void) {
         {"mld_vector_invntt_tomont", (avx2_function)mld_vector_invntt_tomont},
         {"mld_vector_pointwise",     (avx2_function)mld_vector_pointwise    },
         {"mld_vector_pointwise_acc", (avx2_function)mld_vector_pointwise_acc},
+        {"mld_vector_center",        (avx2_function)mld_vector_center       },
+        {"mld_vector_freeze",        (avx2_function)mld_vector_freeze       },
+        {"mld_vector_low_check",     (avx2_function)mld_vector_low_check    },
+        {"mld_vector_hints",         (avx2_function)mld_vector_hints        },
+        {"mld_vector_w1",            (avx2_function)mld_vector_w1           },
+        {"mld_vector_unpack_mask",   (avx2_function)mld_vector_unpack_mask  },
     };
+    static uint32_t hint_count;
     size_t at = 0;
     avx2_call c = {
-        NULL, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, 0, 0, 0}
+        NULL, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, (uintptr_t)&hint_count, 0, 0}
     };
     avx2_set_call_store(&c, 0);
     compared++;
@@ -366,19 +373,7 @@ static void avx2_registers_cases(void) {
 }
 #endif
 
-// Each entry of mldsa_zetas_qinv.h, which the AVX2 lanes read, against
-// the rule the header states: the low 32 bits of MLD_ZETAS[k] * q^-1. It
-// runs on every architecture, since it reads two tables alone.
-static void zetas_qinv_cases(void) {
-    for (size_t k = 0; k < MLD_N; k++) {
-        compared++;
-        if ((uint32_t)MLD_ZETAS_QINV[k] != (uint32_t)MLD_ZETAS[k] * MLD_QINV) {
-            failures++;
-            (void)fprintf(stderr, "mldsa vector equivalence: MLD_ZETAS_QINV[%zu] is %d\n", k,
-                          MLD_ZETAS_QINV[k]);
-        }
-    }
-}
+#include "mldsa_round_cases.h"
 
 // Whether this run compares the lanes: where the object holds them, and on
 // x86-64 where this CPU has AVX2. Returns -1 where the environment
@@ -464,6 +459,7 @@ int main(void) {
     }
 #endif
     zetas_qinv_cases();
+    pack_cases();
     constant_cases();
     single_coefficient_cases();
     random_cases();
@@ -471,6 +467,11 @@ int main(void) {
     product_random_cases();
 #if MLD_VECTOR_ETA
     eta_cases();
+#endif
+#if MLD_VECTOR_ROUND
+    if (lanes) {
+        round_cases();
+    }
 #endif
     if (failures != 0) {
         (void)fprintf(stderr,

@@ -57,6 +57,12 @@ static void expand_mask_wide(uint32_t cpu, mld_poly *p, const uint8_t rho2[64], 
     }
     wide_streams(cpu, out, MLDS_MASK_BLOCKS, rho2, nonce, count);
     for (unsigned k = 0; k < count; k++) {
+#if MLD_VECTOR_ROUND
+        if (mlds_lanes_run(cpu)) {
+            mld_vector_unpack_mask(&p[k], stream[k]);
+            continue;
+        }
+#endif
         mlds_unpack(&p[k], stream[k], 20, MLD_GAMMA1);
     }
     ct_wipe(stream, sizeof stream);
@@ -319,6 +325,22 @@ uint32_t mlds_key_in_range(mlds_round *st, const uint8_t sk[MLDSA87_SK_LEN]) {
     return ok;
 }
 
+// w1Encode of row i of w, st->w[i] in [0, q), into w1: on the round's lanes where the products
+// run on lanes (MLD_VECTOR_ROUND), and through st->product otherwise. *r0 takes the low bits,
+// which w1 does not read.
+static void commit_w1(mlds_round *st, uint8_t w1[MLD_W1_BYTES], unsigned i, int32_t *r0) {
+#if MLD_VECTOR_ROUND
+    if (mlds_lanes_run(st->cpu)) {
+        mld_vector_w1(w1, &st->w[i]);
+        return;
+    }
+#endif
+    for (unsigned n = 0; n < MLD_N; n++) {
+        st->product.coeffs[n] = mlds_decompose(st->w[i].coeffs[n], r0);
+    }
+    mlds_pack(w1, &st->product, 4, 0);
+}
+
 int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN],
                 const uint8_t rho2[64], unsigned kappa) {
     for (unsigned j = 0; j < MLD_L; j += MLDS_STREAM_GROUP) {
@@ -340,10 +362,7 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
     int32_t r0 = 0; // the low bits, which w1 does not read
     for (unsigned i = 0; i < MLD_K; i++) {
         mlds_invntt_freeze(st->cpu, &st->w[i]);
-        for (unsigned n = 0; n < MLD_N; n++) {
-            st->product.coeffs[n] = mlds_decompose(st->w[i].coeffs[n], &r0);
-        }
-        mlds_pack(w1, &st->product, 4, 0);
+        commit_w1(st, w1, i, &r0);
         mld_absorb(st->cpu, &h, w1, sizeof w1);
     }
     mld_squeeze(st->cpu, &h, st->c_tilde, sizeof st->c_tilde);
@@ -379,6 +398,14 @@ uint32_t mlds_hint_row(mlds_round *st, const uint8_t *sk, unsigned i, uint32_t *
     int32_t r0 = 0;
     int32_t unused = 0; // the low bits, which a hint does not read
     times_c(st, s2_hat(st, sk, i));
+#if MLD_VECTOR_ROUND
+    // The same two loops on the round's lanes, where the products run on lanes.
+    if (mlds_lanes_run(st->cpu)) {
+        reject = mld_vector_low_check(&st->w[i], &st->product);
+        times_c(st, t0_hat(st, sk, i));
+        return reject | mld_vector_hints(&st->w[i], &st->product, st->hints[i], count);
+    }
+#endif
     for (unsigned n = 0; n < MLD_N; n++) {
         int32_t r = mlds_freeze(st->w[i].coeffs[n] - st->product.coeffs[n]);
         st->w[i].coeffs[n] = r;
