@@ -73,6 +73,26 @@ static void avx2_registers_cases(void) {
                           (unsigned long long)avx2_register_word(at), entries[e].name);
         }
     }
+#if MLD_VECTOR_ETA_PASSES
+    // mld_vector_eta_coefficients takes an array of MLD_VECTOR_ETA_ROOM entries, longer than
+    // a polynomial (docs/decisions.md 319).
+    static uint16_t entries_eta[MLD_VECTOR_ETA_ROOM];
+    for (size_t i = 0; i < MLD_VECTOR_ETA_ROOM; i++) {
+        entries_eta[i] = (uint16_t)rng_next();
+    }
+    c.call = (avx2_function)mld_vector_eta_coefficients;
+    c.argument[1] = (uintptr_t)entries_eta;
+    avx2_set_call_store(&c, 0);
+    compared++;
+    if (!avx2_registers_hold(0, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa vector equivalence: registers: ymm%zu word %zu holds 0x%016llx after "
+                      "mld_vector_eta_coefficients\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
+                      (unsigned long long)avx2_register_word(at));
+    }
+#endif
 }
 
 // Whether this run compares mldsa_avx512.h's sixteen lanes: where this CPU has what

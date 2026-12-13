@@ -460,6 +460,13 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
     _mm256_zeroall();
 }
 
+#include "mldsa_eta_avx2.h"
+
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]) {
+    eta_coefficients_lanes(p, entries);
+    _mm256_zeroall();
+}
+
 #ifdef __clang__
 #pragma clang attribute pop
 #else

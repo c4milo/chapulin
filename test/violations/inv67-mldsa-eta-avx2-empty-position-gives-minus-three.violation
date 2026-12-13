@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_eta_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the AVX2 read-out of RejBoundedPoly compares each code with 8,
+  which no code equals, in place of 0, so it never finds an empty
+  position. A stream that keeps fewer than 256 values then gives -3 there,
+  outside [-2, 2], where the loops give -2 (docs/decisions.md 319).
+  bin/mldsa_vector_equiv_test holds every coefficient to
+  mlds_eta_from_stream's loops, on streams of mostly 15s and on streams
+  of one byte value. Only an x86-64 compiler reads the line, so the
+  script builds the binary for x86-64 and runs it under qemu-x86_64.
+
+--- old
+        __m256i empty = _mm256_cmpeq_epi32(c, _mm256_setzero_si256());
+--- new
+        __m256i empty = _mm256_cmpeq_epi32(c, _mm256_set1_epi32(8));

@@ -80,7 +80,7 @@ static uint32_t sample_eta_wide(uint32_t cpu, mld_poly *p, const uint8_t rho_pri
     wide_streams(cpu, out, MLDS_ETA_BLOCKS, rho_prime, nonce, count);
     uint32_t ok = 1;
     for (unsigned k = 0; k < count; k++) {
-        ok &= mlds_eta_from_stream(&p[k], stream[k]);
+        ok &= mlds_eta_from_stream_cpu(cpu, &p[k], stream[k]);
     }
     ct_wipe(stream, sizeof stream);
     return ok;

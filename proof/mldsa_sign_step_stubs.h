@@ -165,9 +165,11 @@ void mlds_shake256_neon(uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
 }
 #endif
 
-uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
+                                  const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+    (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(stream, MLDS_ETA_STREAM_BYTES),
-                     "mlds_eta_from_stream: stream readable");
+                     "mlds_eta_from_stream_cpu: stream readable");
     havoc_range(p, -MLDS_ETA, MLDS_ETA);
     return nondet_bit();
 }

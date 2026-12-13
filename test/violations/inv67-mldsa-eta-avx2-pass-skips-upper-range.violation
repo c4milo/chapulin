@@ -1,0 +1,18 @@
+invariant: INV-67
+file: src/mldsa_eta_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the AVX2 passes of RejBoundedPoly skip the pass for move bit 8
+  over positions 512 to 767, so the pass for bit 9 moves entries that
+  still lack their bit-8 move down into the first 256 positions
+  (docs/decisions.md 319). A stream that keeps one half-byte in eight
+  then gets wrong coefficients.
+  bin/mldsa_vector_equiv_test holds every coefficient and verdict to
+  mlds_eta_from_stream's loops, on streams that keep one half-byte in
+  two, three, four and eight. Only
+  an x86-64 compiler reads the line, so the script builds the binary for
+  x86-64 and runs it under qemu-x86_64.
+
+--- old
+    eta_pass_narrow_lanes(narrow, 8, (size_t)2 * MLD_N, (size_t)3 * MLD_N);
+--- new
+    eta_pass_narrow_lanes(narrow, 8, (size_t)2 * MLD_N, (size_t)2 * MLD_N);

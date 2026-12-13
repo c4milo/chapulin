@@ -209,4 +209,44 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 
 #endif // MLD_VECTOR_ETA
 
+// MLD_VECTOR_ETA_PASSES is 1 in an x86-64 host object, which holds
+// mld_vector_eta_coefficients: the passes of RejBoundedPoly that
+// mldsa_sign_pack.c's eta_compact runs, and its read-out, on AVX2, for a
+// session whose ch_cfg.cpu holds CH_CPU_AVX2 (docs/decisions.md 319).
+#if MLD_VECTOR_ETA && defined(__x86_64__)
+#define MLD_VECTOR_ETA_PASSES 1
+#else
+#define MLD_VECTOR_ETA_PASSES 0
+#endif
+
+#if MLD_VECTOR_ETA_PASSES
+
+// The form of the array mld_vector_eta_coefficients takes, which is
+// mldsa_sign_pack.c's padded form: MLD_VECTOR_ETA_ROOM 16-bit entries, of
+// which the first MLD_VECTOR_ETA_HALVES are mlds_eta_entries's entries and
+// the rest are 0. An entry holds a code in its 3 low bits and its move
+// from bit MLD_VECTOR_ETA_MOVE_AT up. The passes run over the first
+// MLD_VECTOR_ETA_SPAN positions, and the first MLD_VECTOR_ETA_WIDE_PASSES
+// of them on 16-bit entries. mldsa_sign_pack.c asserts each value.
+#define MLD_VECTOR_ETA_HALVES 962U
+#define MLD_VECTOR_ETA_SPAN 976U
+#define MLD_VECTOR_ETA_ROOM 992U
+#define MLD_VECTOR_ETA_MOVE_AT 3U
+#define MLD_VECTOR_ETA_WIDE_PASSES 5U
+
+// Whether a session runs mld_vector_eta_coefficients.
+static inline int mld_vector_eta_passes_run(uint32_t cpu) {
+    return (cpu & CH_CPU_AVX2) != 0;
+}
+
+// The coefficients mlds_eta_from_stream writes for the entries of that
+// form, into p. The call overwrites the entries, and the caller wipes
+// them. It writes zero to ymm0 to ymm15 before it returns.
+//
+// Requires: a CPU with AVX2. The caller tests mld_vector_eta_passes_run
+// first; on a CPU without AVX2 the first instruction faults.
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]);
+
+#endif // MLD_VECTOR_ETA_PASSES
+
 #endif

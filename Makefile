@@ -486,7 +486,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -11697,13 +11697,21 @@ WIDEMUL_SPECS := \
 #   CH_CPU_AVX512, before each transform and product in mlds_commit,
 #   mlds_expand, mlds_matrix_row and mlds_response. mldsa_signer.c@host
 #   fell to 23: clang tests cpu once ahead of keygen's loops.
+#   mldsa_vector.c's 30 on x86-64 add the ten loops of
+#   mld_vector_eta_coefficients: five passes on 16-bit entries, the
+#   conversion, three passes on 8-bit entries over the span, and the
+#   read-out. clang writes the zeros and the short passes for bits 8 and 9
+#   out. Each exit compares a position with a constant
+#   (docs/decisions.md 319).
 #   mldsa_sign_pack.c@host's 56 on x86-64 hold mlds_pack on two 64-bit
 #   words: clang makes vector loops of the 3-bit and 4-bit copies, and
 #   tests offset with TESTL once for each of the 8 coefficients of a group
 #   in each, 16 branches, beside the loop exits. offset is a parameter,
 #   a constant at each call. A mask in place of the test did not help:
 #   clang made the same test of it. Each reads cpu, offset, a loop index
-#   or a sampler's verdict, and none reads a secret.
+#   or a sampler's verdict, and none reads a secret. The 57th is the TESTB
+#   of cpu with 0x8, CH_CPU_AVX2, in mlds_eta_from_stream_cpu, which picks
+#   mld_vector_eta_coefficients (docs/decisions.md 319).
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12112,7 +12120,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:50 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:88 x86-64/src/mldsa_sign_poly.c@host:26 \
-  x86-64/src/mldsa_sign_pack.c@host:56
+  x86-64/src/mldsa_sign_pack.c@host:57
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
 # flag. Its verdict is read back from a volatile, so one branch reads the
@@ -12525,7 +12533,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
-  arm64/src/mldsa_vector.c:11 x86-64/src/mldsa_vector.c:20 \
+  arm64/src/mldsa_vector.c:11 x86-64/src/mldsa_vector.c:30 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:19 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:2 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:38 \

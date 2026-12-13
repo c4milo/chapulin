@@ -225,15 +225,14 @@ static mldsa_vector_calls plus(mldsa_vector_calls a, mldsa_vector_calls b) {
     return sum;
 }
 
-// The calls into mld_vector_eta_entries: one for each of s1's and s2's 15
-// polynomials in a key generation of an arm64 host object, under every
-// value, and none from a signature or a verification.
+// The calls into mld_vector_eta_entries and the eta passes: one for each of
+// s1's and s2's 15 polynomials in a host object's key generation
+// (mldsa_eta_as_expected), and none from a signature or a verification.
 static void check_eta(const char *row, uint32_t cpu, unsigned long want) {
-    if (mldsa_eta_counted != want) {
+    if (!mldsa_eta_as_expected(cpu, want)) {
         failures++;
-        (void)fprintf(stderr,
-                      "mldsa runtime: %s under 0x%x made %lu calls into the eta lanes, not %lu\n",
-                      row, (unsigned)cpu, mldsa_eta_counted, want);
+        (void)fprintf(stderr, "mldsa runtime: %s under 0x%x made %lu and %lu eta calls, not %lu\n",
+                      row, (unsigned)cpu, mldsa_eta_counted, mldsa_eta_passes_counted, want);
     }
 }
 
@@ -276,7 +275,7 @@ static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
 
 static void reset_counts(void) {
     memset(&mldsa_vector_counted, 0, sizeof mldsa_vector_counted);
-    mldsa_eta_counted = 0;
+    mldsa_eta_counted = mldsa_eta_passes_counted = 0;
     mldsa_round_counted = 0;
     memset(&mldsa_sha3_counted, 0, sizeof mldsa_sha3_counted);
     memset(&mldsa_avx2_counted, 0, sizeof mldsa_avx2_counted);

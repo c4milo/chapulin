@@ -25983,3 +25983,58 @@ does nothing more.
 
     - **A transform on 512-bit lanes with VPMULLD for the twiddle products.** Decision 314
       rejected it for the AVX2 lanes, and the same count holds here.
+
+319. **An x86-64 host object runs RejBoundedPoly's passes and read-out on AVX2 under
+     CH_CPU_AVX2.** Camilo ruled on 2026-12-12 that chapulin must not be slower than OpenSSL 4 on
+     post-quantum algorithms. Lab run 49134887067 profiled a key generation by function name on
+     a Xeon 6975P-C under the value 0xf3f. `mlds_eta_from_stream` and `mld_vector_eta_entries`
+     took 24% of it under gcc 15 and 28% under clang 23. After decision 317 the entries run on
+     SSE2, and the passes of decisions 200 and 308 run in plain C on 8 or 16 lanes.
+
+    - **The form.** `mldsa_eta_avx2.h`, which `mldsa_vector.c` alone includes, holds
+      `eta_coefficients_lanes`: the passes for move bits 0 to 4 on sixteen 16-bit entries a
+      step, the conversion to 8-bit entries, the passes for bits 5 to 9 on 32 8-bit entries a
+      step, and the read-out on eight coefficients a step. Each step is decision 308's, with the
+      same ranges: bits 5 to 7 over the span, bit 8 over positions 0 to 255 and 512 to 767,
+      and bit 9 over positions 0 to 255. The conversion zeroes the 8-bit entries from position
+      976 to 1,119, which the passes read past the span. `mld_vector_eta_coefficients` runs it
+      and ends with VZEROALL. `mlds_eta_from_stream_cpu` calls it where
+      `mld_vector_eta_passes_run` holds, which is CH_CPU_AVX2 in an x86-64 host object, and
+      runs `eta_compact` and the scalar read-out for every other value. `mlds_eta_from_stream`
+      passes 0.
+    - **Why it is the same function.** Each lane computes the scalar step's value: a mask from
+      a compare with a constant bit, and the same moves. `mldsa_sign_pack.c` holds each
+      constant of the padded form to its `MLD_VECTOR_ETA_` copy with a static assertion.
+      `bin/mldsa_vector_equiv_test` holds the coefficients and the verdict to
+      `mlds_eta_from_stream`'s loops on every stream of one byte value, on 2,000 random streams,
+      and on 8,000 streams that keep one half-byte in two, three, four and eight. A mutant
+      that skips the pass for bit 8 over positions 512 to 767 showed that only the streams that
+      keep one in eight reach it.
+      `Spec.MlDsaEta` models the passes, and this change moves no step of the model.
+    - **Constant time.** No branch and no address depends on an entry. Each loop runs a
+      constant count. The entry ends with VZEROALL, and `bin/mldsa_vector_equiv_test` reads
+      ymm0 to ymm15 back as zero after it. Neither pinned compiler writes a stack slot in the
+      entry, by a read of their assembly. The stream, the entries and the coefficients stay in
+      `mlds_eta_from_stream_cpu`'s frame, which wipes them as before.
+    - **Branch counts.** clang 23 for x86-64 writes ten loops in the entry, so
+      `mldsa_vector.c`'s ceiling on x86-64 rose from 20 to 30, and the TESTB of the AVX2 bit in
+      `mlds_eta_from_stream_cpu` raised `mldsa_sign_pack.c@host`'s from 56 to 57. Each exit
+      compares a position with a constant.
+    - **Figures.** Medians of five rounds of 2,000 key generations in µs, before and after, on
+      the runners of lab run 49138975606, with OpenSSL 4.1.1's on the same runner. A signature
+      and a verification run no RejBoundedPoly, and their figures moved by 2% or less:
+
+      | runner, `ch_cfg.cpu` | clang 23 | gcc 15.2 | gcc 16.2 | OpenSSL 4.1.1 |
+      |---|---|---|---|---|
+      | Xeon 6975P-C, 0xf3f | 58.4 → 51.7 | 59.1 → 55.2 | 69.6 → 60.3 | 70.3 |
+      | Xeon 6975P-C, 0xc3f | 87.5 → 79.4 | 90.1 → 86.6 | 102.2 → 93.2 | 131.4 |
+      | Xeon Platinum 8573C, 0xf3f | 75.2 → 65.8 | 74.7 → 69.9 | 88.7 → 77.0 | 90.7 |
+      | Xeon Platinum 8573C, 0xc3f | 110.5 → 101.8 | 114.1 → 109.5 | 127.2 → 114.0 | 165.1 |
+      | AMD EPYC 9V45, 0xf3f | 52.5 → 44.7 | 54.1 → 49.4 | 66.0 → 55.5 | 71.3 |
+      | AMD EPYC 9V45, 0xc3f | 81.0 → 73.1 | 84.8 → 80.4 | 95.1 → 84.0 | 132.7 |
+      | AMD EPYC 7763, 0xc3f | 95.6 → 85.9 | 101.2 → 95.3 | 115.0 → 101.4 | 162.1 |
+
+      OpenSSL's figure beside 0xf3f is its own choice of instructions. Beside 0xc3f it runs
+      with AVX-512 masked in `OPENSSL_ia32cap`, and unmasked on the EPYC 7763, which has no
+      AVX-512. gcc 16.2 comes from the `gcc:16.2` image, and after the change it took more
+      time than gcc 15.2 on every row.

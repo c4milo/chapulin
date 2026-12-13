@@ -98,6 +98,13 @@ uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from,
 // every entry by mask, so no branch and no address depends on the stream.
 uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]);
 
+// mlds_eta_from_stream under cpu, the session's ch_cfg.cpu: an x86-64 host
+// object runs the passes on AVX2 where cpu holds CH_CPU_AVX2 (mldsa_vector.h's
+// mld_vector_eta_coefficients). It writes the same p and returns the same
+// value for every stream. mlds_eta_from_stream passes 0.
+uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
+                                  const uint8_t stream[MLDS_ETA_STREAM_BYTES]);
+
 // FIPS 204 Algorithm 31, RejBoundedPoly, at eta = 2, for the polynomial
 // SHAKE256(rho' || nonce) gives (Algorithm 33, ExpandS). Returns 1 when
 // MLDS_ETA_STREAM_BYTES bytes give all 256 coefficients, and 0 otherwise.

@@ -28,12 +28,12 @@
 // [-2^27, 2^27]; and each output written over an operand, the aliases
 // mldsa.c and the signer pass.
 //
-// An arm64 host object also holds mld_vector_eta_entries, RejBoundedPoly's
-// entries on 8-bit and 16-bit lanes (docs/decisions.md 313). The binary
-// holds them to mldsa_sign_pack.c's mlds_eta_entries, entry for entry and
-// count for count, over CASES random streams, streams of one byte value
-// each for all 256 values, and streams whose half-bytes are 15 at a rate
-// of one in two, one in four and every one.
+// A host object also holds mld_vector_eta_entries, RejBoundedPoly's entries on lanes, and an
+// x86-64 one mld_vector_eta_coefficients, its passes on AVX2 (docs/decisions.md 313 and 319).
+// The binary holds them to mldsa_sign_pack.c's loops, entry for entry and coefficient for
+// coefficient, over CASES random streams, streams of one byte value for all 256 values, streams
+// whose half-bytes are 15 at a rate of one in two, one in four and every one, and streams that
+// keep one half-byte in two, three, four and eight.
 //
 // On x86-64 the lanes run only on a CPU with AVX2. Without AVX2 the binary
 // compares the two loops alone and says so, unless CH_REQUIRE_X86_KERNELS
@@ -353,6 +353,12 @@ static int lanes_run(void) {
 #if MLD_VECTOR_ETA
 #define ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
 
+#if MLD_VECTOR_ETA_PASSES
+// Whether this run compares mld_vector_eta_coefficients's passes, which run where the CPU has
+// AVX2 (docs/decisions.md 319).
+static int eta_passes;
+#endif
+
 static void compare_eta(const char *what, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
     uint16_t loop[2 * ETA_VECTOR_BYTES];
     uint16_t lanes[2 * ETA_VECTOR_BYTES];
@@ -365,6 +371,21 @@ static void compare_eta(const char *what, const uint8_t stream[MLDS_ETA_STREAM_B
                       "mldsa vector equivalence: eta entries of %s differ, counts %u and %u\n",
                       what, (unsigned)loop_count, (unsigned)lane_count);
     }
+#if MLD_VECTOR_ETA_PASSES
+    if (eta_passes) {
+        mld_poly want;
+        mld_poly got;
+        uint32_t want_ok = mlds_eta_from_stream(&want, stream);
+        uint32_t got_ok = mlds_eta_from_stream_cpu(CH_CPU_PROBED | CH_CPU_AVX2, &got, stream);
+        compared++;
+        if (want_ok != got_ok || memcmp(want.coeffs, got.coeffs, sizeof want.coeffs) != 0) {
+            failures++;
+            (void)fprintf(stderr,
+                          "mldsa vector equivalence: eta passes of %s differ, verdicts %u and %u\n",
+                          what, (unsigned)want_ok, (unsigned)got_ok);
+        }
+    }
+#endif
 }
 
 // A half-byte that is 15 with a chance of one in `rate`, and a random
@@ -382,8 +403,26 @@ static void fill_with_15s(uint8_t stream[MLDS_ETA_STREAM_BYTES], unsigned rate) 
     }
 }
 
+// A half-byte that is 15 except with a chance of one in `rate`, so a stream keeps about
+// 962 / rate values, and the passes for move bits 8 and 9 move most of them.
+static void fill_mostly_15s(uint8_t stream[MLDS_ETA_STREAM_BYTES], unsigned rate) {
+    for (size_t i = 0; i < MLDS_ETA_STREAM_BYTES; i++) {
+        uint64_t draw = rng_next();
+        uint8_t low = (draw % rate) == 0 ? (uint8_t)((draw >> 8) % 15U) : 15U;
+        uint8_t high = ((draw >> 16) % rate) == 0 ? (uint8_t)((draw >> 24) % 15U) : 15U;
+        stream[i] = (uint8_t)(low | (high << 4));
+    }
+}
+
 static void eta_cases(void) {
     uint8_t stream[MLDS_ETA_STREAM_BYTES];
+    static const unsigned MOSTLY[] = {2, 3, 4, 8};
+    for (int c = 0; c < CASES; c++) {
+        for (size_t r = 0; r < sizeof MOSTLY / sizeof MOSTLY[0]; r++) {
+            fill_mostly_15s(stream, MOSTLY[r]);
+            compare_eta("a stream of mostly 15s", stream);
+        }
+    }
     for (unsigned value = 0; value < 256; value++) {
         memset(stream, (int)value, sizeof stream);
         compare_eta("a stream of one byte value", stream);
@@ -437,6 +476,9 @@ int main(void) {
     product_edge_cases();
     product_random_cases();
 #if MLD_VECTOR_ETA
+#if MLD_VECTOR_ETA_PASSES
+    eta_passes = lanes;
+#endif
     eta_cases();
 #endif
 #if MLD_VECTOR_ROUND

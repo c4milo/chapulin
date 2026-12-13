@@ -289,7 +289,32 @@ uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from,
 #define MLDS_ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
 #endif
 
+// The passes and the read-out of mlds_eta_from_stream_cpu, on the entries
+// of the array's form, by eta_compact.
+static void eta_coefficients(mld_poly *p, uint16_t entries[MLDS_ETA_ROOM]) {
+    const uint8_t *narrow = eta_compact(entries);
+    // An empty position, which a stream that keeps fewer than 256 values
+    // leaves, gives -2, so every coefficient stays in [-2, 2].
+    for (unsigned n = 0; n < MLD_N; n++) {
+        uint32_t code = narrow[n] & MLDS_ETA_CODE;
+        p->coeffs[n] = (int32_t)code - (MLDS_ETA + 1) + (int32_t)((code - 1U) >> 31);
+    }
+}
+
+#if MLD_VECTOR_ETA_PASSES
+_Static_assert(MLDS_ETA_PADDED == 1 && MLDS_ETA_HALVES == MLD_VECTOR_ETA_HALVES &&
+                   MLDS_ETA_SPAN == MLD_VECTOR_ETA_SPAN && MLDS_ETA_ROOM == MLD_VECTOR_ETA_ROOM &&
+                   MLDS_ETA_MOVE_AT == MLD_VECTOR_ETA_MOVE_AT &&
+                   MLDS_ETA_WIDE_PASSES == MLD_VECTOR_ETA_WIDE_PASSES,
+               "mld_vector_eta_coefficients takes the form of this file's array");
+#endif
+
 uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
+    return mlds_eta_from_stream_cpu(0, p, stream);
+}
+
+uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
+                                  const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
     uint16_t entries[MLDS_ETA_ROOM];
 #if MLD_VECTOR_ETA
     uint32_t rejected = mld_vector_eta_entries(entries, stream, MLDS_ETA_VECTOR_BYTES);
@@ -301,13 +326,16 @@ uint32_t mlds_eta_from_stream(mld_poly *p, const uint8_t stream[MLDS_ETA_STREAM_
     for (uint32_t at = MLDS_ETA_HALVES; at < MLDS_ETA_ROOM; at++) {
         entries[at] = 0;
     }
-    const uint8_t *narrow = eta_compact(entries);
-    // An empty position, which a stream that keeps fewer than 256 values
-    // leaves, gives -2, so every coefficient stays in [-2, 2].
-    for (unsigned n = 0; n < MLD_N; n++) {
-        uint32_t code = narrow[n] & MLDS_ETA_CODE;
-        p->coeffs[n] = (int32_t)code - (MLDS_ETA + 1) + (int32_t)((code - 1U) >> 31);
+#if MLD_VECTOR_ETA_PASSES
+    if (mld_vector_eta_passes_run(cpu)) {
+        mld_vector_eta_coefficients(p, entries);
+    } else {
+        eta_coefficients(p, entries);
     }
+#else
+    (void)cpu;
+    eta_coefficients(p, entries);
+#endif
     ct_wipe(entries, sizeof entries);
     uint32_t kept = MLDS_ETA_HALVES - rejected;
     return ((MLD_N - 1U - kept) >> 31) & 1U;
@@ -322,7 +350,7 @@ uint32_t mlds_sample_eta(uint32_t cpu, mld_poly *p, const uint8_t rho_prime[64],
     mld_absorb(cpu, &h, index, sizeof index);
     mld_squeeze(cpu, &h, stream, sizeof stream);
     ct_wipe(&h, sizeof h);
-    uint32_t ok = mlds_eta_from_stream(p, stream);
+    uint32_t ok = mlds_eta_from_stream_cpu(cpu, p, stream);
     ct_wipe(stream, sizeof stream);
     return ok;
 }

@@ -153,6 +153,7 @@
         "src/mldsa_avx512.h",
         "src/mldsa_avx512_lanes.h",
         "src/mldsa_ball_lanes.h",
+        "src/mldsa_eta_avx2.h",
         "src/mldsa_eta_sse2.h",
         "src/mldsa_neon.c",
         "src/mldsa_neon.h",

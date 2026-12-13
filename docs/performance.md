@@ -644,6 +644,15 @@ clang rows under 0xc3f and on the N2 moved by 1% or less. ML-KEM was not timed: 
 four-way permutation, and clang 23 writes the same instructions for it as before, with the
 operands of one VPXORQ exchanged.
 
+### RejBoundedPoly's passes on AVX2
+
+Under `CH_CPU_AVX2` an x86-64 host object runs RejBoundedPoly's passes and read-out on AVX2 lanes,
+16 entries a step on 16-bit entries and 32 on 8-bit entries (decision 319). Only a key generation
+runs RejBoundedPoly, because the signer reads s1 and s2 from the secret key. Decision 319 gives the
+figures. On the Xeon Platinum 8573C a key generation took 8 to 13% less time under clang 23 and 4 to
+6% less under gcc 15.2. After the change, a profile by function name on that runner put the passes
+at 8.7% of a key generation under gcc 15.2 and 0xf3f, and the entries, which run on SSE2, at 7.7%.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)
