@@ -29,6 +29,10 @@
 // The bits a stored mask register holds: the 16 KXNORW sets.
 #define AVX512_MASK_BITS UINT64_C(0xffff)
 
+// The stored words that the vector registers fill, as a size_t, so a
+// compare or a difference with a size_t index widens no int product.
+#define AVX512_VECTOR_STORED_WORDS ((size_t)AVX512_VECTOR_REGISTERS * AVX512_VECTOR_WORDS)
+
 // The kernel as the block of assembly calls it. A test casts the kernel's
 // own pointer to this type, which no C call goes through: the block puts
 // the arguments where the System V ABI passes the first six integer and
@@ -183,7 +187,7 @@ avx512_set_call_store(const avx512_call *c) {
 static int avx512_registers_hold(uint64_t value, size_t *at) {
     for (size_t i = 0; i < AVX512_STORED_WORDS; i++) {
         uint64_t want =
-            i < AVX512_VECTOR_REGISTERS * AVX512_VECTOR_WORDS ? value : value & AVX512_MASK_BITS;
+            i < AVX512_VECTOR_STORED_WORDS ? value : value & AVX512_MASK_BITS;
         if (avx512_registers[i] != want) {
             *at = i;
             return 0;
@@ -194,11 +198,11 @@ static int avx512_registers_hold(uint64_t value, size_t *at) {
 
 // The register that stored word at, for a failure's message.
 static void avx512_register_name(size_t at, char *name, size_t size) {
-    if (at < AVX512_VECTOR_REGISTERS * AVX512_VECTOR_WORDS) {
+    if (at < AVX512_VECTOR_STORED_WORDS) {
         (void)snprintf(name, size, "zmm%zu word %zu", at / AVX512_VECTOR_WORDS,
                        at % AVX512_VECTOR_WORDS);
     } else {
-        (void)snprintf(name, size, "k%zu", at - AVX512_VECTOR_REGISTERS * AVX512_VECTOR_WORDS + 1);
+        (void)snprintf(name, size, "k%zu", at - AVX512_VECTOR_STORED_WORDS + 1);
     }
 }
 

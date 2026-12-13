@@ -184,40 +184,46 @@ static const unsigned STARTS[START_CASES] = {0,   1,   2,   100, 224, 239, 240,
 #define GROUP_CASES 11
 static const size_t GROUP_COUNTS[GROUP_CASES] = {0, 1, 7, 8, 9, 15, 16, 17, 48, 55, 56};
 
+// The groups that the rejection cases hand to the step.
+static uint8_t rejection_buf[3 * MLD_SAMPLE_BLOCK_GROUPS];
+
 // Every pattern of kept and dropped candidates in a step: step s of mask m
 // keeps candidate k where bit k of m + 37 s is set, so each mask meets
 // others in one block. Each pattern runs from every count in STARTS on
-// every count of groups in GROUP_COUNTS. Then random blocks of 56 groups,
-// as the row sampler hands over, from random counts, and blocks of groups
-// that are each kept with a probability of one half.
-static void rejection_cases(void) {
-    static uint8_t buf[3 * MLD_SAMPLE_BLOCK_GROUPS];
+// every count of groups in GROUP_COUNTS.
+static void rejection_patterns(void) {
     for (unsigned mask = 0; mask < 256; mask++) {
         for (size_t step = 0; step < MLD_SAMPLE_BLOCK_GROUPS / 8; step++) {
             unsigned kept = (mask + 37 * (unsigned)step) & 0xffU;
             for (unsigned k = 0; k < 8; k++) {
-                put_group(buf, 8 * step + k, (int)((kept >> k) & 1U));
+                put_group(rejection_buf, 8 * step + k, (int)((kept >> k) & 1U));
             }
         }
         for (size_t s = 0; s < START_CASES; s++) {
             for (size_t g = 0; g < GROUP_CASES; g++) {
-                compare_rejection(buf, GROUP_COUNTS[g], STARTS[s]);
+                compare_rejection(rejection_buf, GROUP_COUNTS[g], STARTS[s]);
             }
         }
     }
+}
+
+// Random blocks of 56 groups, as the row sampler hands over, from random
+// counts, and blocks of groups that are each kept with a probability of
+// one half.
+static void rejection_random(void) {
     for (int c = 0; c < 8000; c++) {
         uint8_t start;
         rng_bytes(&start, 1);
         if (c < 4000) {
-            rng_bytes(buf, sizeof buf);
+            rng_bytes(rejection_buf, sizeof rejection_buf);
         } else {
             for (size_t g = 0; g < MLD_SAMPLE_BLOCK_GROUPS; g++) {
                 uint8_t coin;
                 rng_bytes(&coin, 1);
-                put_group(buf, g, coin & 1);
+                put_group(rejection_buf, g, coin & 1);
             }
         }
-        compare_rejection(buf, MLD_SAMPLE_BLOCK_GROUPS, start);
+        compare_rejection(rejection_buf, MLD_SAMPLE_BLOCK_GROUPS, start);
     }
 }
 
@@ -457,7 +463,8 @@ int main(void) {
         return 0;
     }
     table_cases();
-    rejection_cases();
+    rejection_patterns();
+    rejection_random();
     form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2;
     if (x86_cpu_has_avx512()) {
         form_values[form_count++] = CH_CPU_PROBED | CH_CPU_AVX2 | CH_CPU_AVX512;
