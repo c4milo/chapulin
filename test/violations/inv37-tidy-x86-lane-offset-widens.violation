@@ -1,0 +1,15 @@
+invariant: INV-37
+file: src/mldsa_avx512_lanes.h
+catches: test/lint-tidy.sh
+reason: The lane offset of the 16-lane forward NTT widens an unsigned
+  product to size_t after the multiply, which
+  bugprone-implicit-widening-of-multiplication-result reports. Only an
+  x86-64 compile with CH_CPU_RUNTIME reads this header, through
+  mldsa_vector.c. lint-tidy reads mldsa_vector.c for a named x86-64
+  target on every host, so the edit fails on an arm64 Mac too. Its key
+  holds the header, so a stamp of mldsa_vector.c does not skip it.
+
+--- old
+        wide_forward_layers_16_to_1(w + (size_t)32 * k, k);
+--- new
+        wide_forward_layers_16_to_1(w + 32 * k, k);

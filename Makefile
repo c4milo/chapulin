@@ -415,6 +415,15 @@ SHA256 := $(if $(shell command -v sha256sum),sha256sum,shasum -a 256)
 # a tree: TIDY_PASSES is one fixed path.
 TIDY_PASSES := bin/tidy-passes.txt
 TIDY_EACH = printf '%s\n' '$(strip $(1)) -- $(strip $(2))' >> $(TIDY_PASSES)
+# The target flags of lint-tidy's x86-64 passes over the ML-DSA-87,
+# ML-KEM and SHA-3 test mains on an arm64 Mac. Those mains include the C
+# library's headers, and the macOS SDK holds them for x86-64 too. An
+# x86-64 host reads the mains under its own target, so it needs no such
+# pass. An arm64 Linux host has no x86-64 C library headers. So the
+# variable is empty on every host but an arm64 Mac.
+ifeq ($(shell uname -sm),Darwin arm64)
+TIDY_X86_HOSTED = --target=x86_64-apple-macos13 -isysroot $(shell xcrun --show-sdk-path)
+endif
 CBMC ?= $(shell command -v cbmc)
 CXX ?= c++
 LAKE ?= $(shell command -v lake || command -v $(HOME)/.elan/bin/lake)
@@ -9654,12 +9663,25 @@ endif
 	@$(call TIDY_EACH,src/mlkem_vector.c src/mlkem.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
-	# A host object's ML-DSA-87 NTT (docs/decisions.md 172). mldsa_vector.c
-	# has a body on arm64 alone, so one pass reads it for that target
-	# whatever the host, with mldsa.c and the signer's dispatchers, whose
-	# arm64 host arms call it.
-	@$(call TIDY_EACH,src/mldsa_vector.c src/mldsa.c src/mldsa_sign_steps.c src/mldsa_signer.c, \
+	# A host object's ML-DSA-87 NTT (docs/decisions.md 172 and 174).
+	# mldsa_vector.c holds one arm for each architecture, so a pass reads it
+	# for each named target whatever the host. The passes read the files
+	# whose host arms call it or hold lanes of their own too: mldsa.c, the
+	# signer's dispatchers, mldsa_sign_poly.c and mldsa_sign_pack.c. The
+	# x86-64 pass of mldsa_vector.c turns portability-no-assembler off for
+	# that file alone. Its AVX2 and AVX-512 lanes hold empty statements of
+	# inline assembler that emit no instruction (mldsa_avx2_lanes.h). mldsa.c
+	# and mldsa_sign_steps.c have their x86-64 pass with the four-way Keccak
+	# below.
+	@$(call TIDY_EACH,src/mldsa_vector.c src/mldsa.c src/mldsa_sign_steps.c src/mldsa_signer.c \
+	  src/mldsa_sign_poly.c src/mldsa_sign_pack.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
+	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler src/mldsa_vector.c, \
+	  -std=c11 --target=x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding \
+	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
+	@$(call TIDY_EACH,src/mldsa_signer.c src/mldsa_sign_poly.c src/mldsa_sign_pack.c, \
+	  -std=c11 --target=x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The two-way Keccak and its two samplers (docs/decisions.md 198),
 	# which have a body on arm64 alone, read for an arm64 target whatever
@@ -9802,6 +9824,23 @@ endif
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler test/mldsa_avx2_equiv_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	# The x86-64 arms of the ML-KEM, SHA-3 and ML-DSA-87 test mains above,
+	# and of the headers that read the AVX2 and AVX-512 registers back, read
+	# for x86-64 on an arm64 Mac (TIDY_X86_HOSTED). The passes above read
+	# them on an x86-64 host. Each pass takes the defines of its pass above.
+ifneq ($(TIDY_X86_HOSTED),)
+	@$(call TIDY_EACH,test/sha3_hw_equiv_test.c test/mlkem_hw_equiv_test.c test/mlkem_vector_equiv_test.c \
+	    test/mlkem_avx2_equiv_test.c, \
+	  -std=c11 $(TIDY_X86_HOSTED) -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler test/mldsa_vector_equiv_test.c, \
+	  -std=c11 $(TIDY_X86_HOSTED) -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	@$(call TIDY_EACH,test/mldsa_runtime_test.c test/mldsa_vector_count.c test/mldsa_avx2_count.c, \
+	  -std=c11 $(TIDY_X86_HOSTED) -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler test/mldsa_avx2_equiv_test.c, \
+	  -std=c11 $(TIDY_X86_HOSTED) -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST \
+	  -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
+endif
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,test/hash_runtime_test.c src/record.c src/quic_keys.c src/webpki_ticket.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI \

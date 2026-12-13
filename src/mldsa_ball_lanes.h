@@ -13,7 +13,7 @@
 #ifndef CH_MLDSA_BALL_LANES_H
 #define CH_MLDSA_BALL_LANES_H
 
-#if defined(__ARM_NEON)
+#ifdef __ARM_NEON
 #include <arm_neon.h>
 
 typedef uint8x16_t ball_lanes;

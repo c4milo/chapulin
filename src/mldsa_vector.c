@@ -235,11 +235,11 @@ void mld_vector_ntt(mld_poly *p) {
         forward_layers_128_64(w + at);
     }
     for (unsigned s = 0; s < 4; s++) {
-        forward_layers_32_16(w + 64 * s, s);
-        forward_layers_32_16(w + 64 * s + 8, s);
+        forward_layers_32_16(w + (size_t)64 * s, s);
+        forward_layers_32_16(w + (size_t)64 * s + 8, s);
     }
     for (unsigned k = 0; k < MLD_N / 16; k++) {
-        forward_layers_8_to_1(w + 16 * k, k);
+        forward_layers_8_to_1(w + (size_t)16 * k, k);
     }
     // The signer's lanes hold s1, y or c here. VZEROALL writes zero to ymm0
     // to ymm15, as at the end of each entry below (docs/decisions.md 129).
@@ -328,11 +328,11 @@ static void inverse_layers_64_128(int32_t *w) {
 void mld_vector_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     for (unsigned k = 0; k < MLD_N / 16; k++) {
-        inverse_layers_1_to_8(w + 16 * k, k);
+        inverse_layers_1_to_8(w + (size_t)16 * k, k);
     }
     for (unsigned s = 0; s < 4; s++) {
-        inverse_layers_16_32(w + 64 * s, s);
-        inverse_layers_16_32(w + 64 * s + 8, s);
+        inverse_layers_16_32(w + (size_t)64 * s, s);
+        inverse_layers_16_32(w + (size_t)64 * s + 8, s);
     }
     for (unsigned at = 0; at < 64; at += 8) {
         inverse_layers_64_128(w + at);
@@ -449,13 +449,13 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
                                          8, -1, 8, 9, 10, -1, 11, 12, 13, -1, 13, 14, 15, -1);
     const lanes shifts = _mm256_setr_epi32(0, 4, 0, 4, 0, 4, 0, 4);
     for (unsigned g = 0; g < MLD_N / 8; g++) {
-        const uint8_t *at = in + 20 * g;
+        const uint8_t *at = in + (size_t)20 * g;
         __m128i first = _mm_loadu_si128((const __m128i *)(const void *)at);
         __m128i second = _mm_loadu_si128((const __m128i *)(const void *)(at + 4));
         lanes bytes = _mm256_shuffle_epi8(
             _mm256_inserti128_si256(_mm256_castsi128_si256(first), second, 1), order);
         lanes v = _mm256_and_si256(_mm256_srlv_epi32(bytes, shifts), _mm256_set1_epi32(0xfffff));
-        store(p->coeffs + 8 * g, _mm256_sub_epi32(_mm256_set1_epi32(MLD_GAMMA1), v));
+        store(p->coeffs + (size_t)8 * g, _mm256_sub_epi32(_mm256_set1_epi32(MLD_GAMMA1), v));
     }
     _mm256_zeroall();
 }
