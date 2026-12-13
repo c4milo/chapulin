@@ -8,8 +8,8 @@ reason: mont_mul's inner product is the one place a secret scalar word
   madd it records for this file
   (https://github.com/c4milo/chapulin/issues/122). The recorded two come
   from one constant-operand call and are 16 bits wide; this one is not,
-  which is the difference the entry exists to hold. Only Ubuntu's mips
-  gcc runs that spec, and the mips lane's container is where it runs
+  which is the difference the entry exists to hold. Only the mips gcc
+  runs that spec, and the mips lane's container is where it runs
   locally. Its first step is lint-wide-multiply-gcc.
   The lane skips without docker, and this then reports unguarded rather
   than caught.

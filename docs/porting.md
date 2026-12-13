@@ -268,14 +268,14 @@ the branches and found each to be loop control.
 Counts per file at `-Os`, and for the mips gcc at `-O2` as well, read from
 the lint. Every source not listed is at zero under every compiler.
 
-| compiler | poly1305.c | x25519.c | mlkem_poly.c | p256_scalar.c | tls_write.c |
-| --- | --- | --- | --- | --- | --- |
-| clang 23, Cortex-M3, mips32r2, rv32imac | 0 | 0 | 0 | 0 | 2 |
-| Arm GNU gcc 15.3, Cortex-M3 | 0 | 0 | 0 | 0 | 2 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2 | 0 | 0 | 0 | 0 | 2 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2, `-O2` | 2 `madd` | 0 | 0 | 2 `madd` | 3 `divu` |
-| Bootlin gcc 14.3, rv32imac | 0 | 0 | 0 | 0 | 2 |
-| Bootlin gcc 14.3, rv32ic | 0 | 0 | 0 | 0 | 2 |
+| compiler | poly1305.c | x25519.c | mlkem_poly.c | p256_scalar.c | mldsa_sign_steps.c | tls_write.c |
+| --- | --- | --- | --- | --- | --- | --- |
+| clang 23, Cortex-M3, mips32r2, rv32imac | 0 | 0 | 0 | 0 | 0 | 2 |
+| Arm GNU gcc 15.3, Cortex-M3 | 0 | 0 | 0 | 0 | 0 | 2 |
+| Bootlin gcc 16.2, mips32r2 | 0 | 0 | 0 | 0 | 2 `madd` | 2 |
+| Bootlin gcc 16.2, mips32r2, `-O2` | 0 | 0 | 0 | 2 `madd` | 0 | 3 `divu` |
+| Bootlin gcc 16.2, rv32imac | 0 | 0 | 0 | 0 | 0 | 2 |
+| Bootlin gcc 16.2, rv32ic | 0 | 0 | 0 | 0 | 0 | 2 |
 
 tls_write.c's column is the two public divisions, `ch_writable_len`'s: the
 caller's buffer length by the length of a record, and what that length
@@ -312,17 +312,20 @@ three files went to zero under every `-Os` spec
 and requires `lint-wide-multiply-gcc` to fail.
 
 The device specs compile at `-Os`, and the mips gcc spec runs once more at
-`-O2`, the one compiler and level where a secret-bearing file holds a
-widening multiply. Two files do: poly1305.c and p256_scalar.c each read two
-`madd`. Each count of two is a record, not an allowance, and this is what the
-two record ([#122](https://github.com/c4milo/chapulin/issues/122)).
+`-O2`. The mips gcc is the one compiler where a secret-bearing file holds a
+widening multiply. Two files do, two `madd` each: p256_scalar.c at `-O2`, and
+mldsa_sign_steps.c at `-Os`. Each count of two is a record, not an allowance
+([#122](https://github.com/c4milo/chapulin/issues/122)).
 
-At `-O2` the mips gcc inlines `ct_widemul` into poly1305's block, whose 25
-word products hand it 75 sums of the shape `product + x`. On mips32r2 that
-shape is one machine pattern, `madd`, a multiply-accumulate through the
-64-bit HI/LO pair, and the register allocator takes it for two of the 75
-(`mtlo`, `madd`, `mflo`) where the other 73 get `mul` and `addu`; `-O1`
-gives four and `-O3` two. The operands are the same 16-bit halves either
+poly1305.c read two `madd` at `-O2` too, until CI's mips gcc moved from
+Ubuntu 24.04's gcc 12.4 to Bootlin's gcc 16.2
+([#240](https://github.com/c4milo/chapulin/issues/240)). At `-O2` the mips
+gcc inlines `ct_widemul` into poly1305's block, whose 25 word products hand
+it 75 sums of the shape `product + x`. On mips32r2 that shape is one machine
+pattern, `madd`, a multiply-accumulate through the 64-bit HI/LO pair. gcc
+12.4's register allocator took it for two of the 75 (`mtlo`, `madd`, `mflo`)
+where the other 73 got `mul` and `addu`; `-O1` gave four and `-O3` two. gcc
+16.2 gives `mul` and `addu` to all 75. The operands are the same 16-bit halves either
 way, so the two change which multiplier runs, not the operand width the
 decomposition narrows. The zero at `-Os` is not the recombination's doing:
 there the Arm, mips and riscv32 gccs all keep `ct_widemul` out of line, 28
@@ -345,24 +348,31 @@ compare-carry recombination `ct_widemul_opaque` uses reads four. The ladder
 stays. The violation
 `test/violations/inv16-widemul-compare-carries.violation` writes that
 compare-carry form into `ct_widemul` and requires `test/docker-mips.sh`, the
-local run of the mips lane, to fail: the `-O2` spec reads four against its
-ceiling of two, and the `-Os` spec reads zero.
+local run of the mips lane, to fail: under gcc 16.2 the `-O2` spec reads 25
+`mult` and `madd` against its ceiling of zero, and the `-Os` spec reads
+zero.
 
 p256_scalar.c's two `madd` come from one call, `mont_mul`'s
 `ct_widemul(t[0], N0_INV)`, and unlike poly1305's their operands can be read
 from the assembly. `t[0]` is the low word of the sum `mont_mul` builds, and
 `N0_INV` is `-n^-1 mod 2^32`, a constant of the curve's order `n`. Both
-`madd` are the ladder's middle products. `madd $3,$13` multiplies
-`srl $3,$19,16`, the word's high half, by `li $13,0xbc4f`, `N0_INV`'s low
-half. `madd $31,$24` multiplies `andi $31,$19,0xffff`, the word's low half,
-by `li $24,0xee00`, `N0_INV`'s high half. gcc holds both halves of the
-constant in registers, so it computes two of `ct_widemul`'s sums in the
-multiplier's accumulator in place of `mul` and `addu`: `hl + (ll >> 16)`, and
-the low half of that sum plus `lh`. Every operand is 16 bits wide, and the
-file's other 13 products stay on `mul`. The violation
+`madd` are the ladder's middle products. `madd $2,$10` multiplies
+`srl $2,$18,16`, the word's high half, by `li $10,0xbc4f`, `N0_INV`'s low
+half. `madd $24,$11` multiplies `andi $24,$18,0xffff`, the word's low half,
+by `li $11,0xee00`, `N0_INV`'s high half. gcc holds both halves of the
+constant in registers, so it adds both products to `ll >> 16` in the
+multiplier's accumulator in place of `mul` and `addu`. Every operand is 16
+bits wide, and the file's other 13 products stay on `mul`. The violation
 `test/violations/p256-scalar-widemul-native.violation` writes `mont_mul`'s
 inner product as one 32x32 multiply and requires `test/docker-mips.sh` to
 fail.
+
+mldsa_sign_steps.c's two `madd` at `-Os` are in `mlds_hint_row`, and both
+compute an address. `madd $6,$5` adds `i * 96` to `sk`, the start of row `i`
+of s2, and `madd $16,$5` adds `i * 416` to `sk`, the start of row `i` of t0.
+`i` is the row index, a public loop count. gcc emits them only beside the
+stack-protector canary that Bootlin's gcc adds: under `-fno-stack-protector`
+the file holds no widening multiply.
 
 ### What each compiler branches on today
 
@@ -382,10 +392,10 @@ the lint prints for them. Read from the lint:
 | clang 23, mips32r2 | 2 | 1 | 16 | 25 | 16 | 7 | 18 | 2 | 31 | 13 | 38 | 8 | 0 |
 | clang 23, rv32imac | 2 | 1 | 17 | 32 | 18 | 8 | 18 | 2 | 31 | 14 | 38 | 9 | 0 |
 | Arm GNU gcc 15.3, Cortex-M3 | 1 | 1 | 12 | 21 | 19 | 7 | 14 | 2 | 23 | 14 | 39 | 8 | 0 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2 | 1 | 1 | 12 | 17 | 18 | 6 | 14 | 2 | 20 | 14 | 43 | 7 | 0 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2, `-O2` | 2 | 1 | 23 | 32 | 23 | 7 | 21 | 2 | 28 | 18 | 41 | 8 | 0 |
-| Bootlin gcc 14.3, rv32imac | 1 | 1 | 15 | 22 | 23 | 10 | 15 | 4 | 24 | 20 | 41 | 10 | 0 |
-| Bootlin gcc 14.3, rv32ic | 1 | 1 | 15 | 22 | 23 | 10 | 15 | 4 | 24 | 20 | 41 | 10 | 2 |
+| Bootlin gcc 16.2, mips32r2 | 1 | 3 | 16 | 22 | 22 | 10 | 17 | 4 | 25 | 19 | 39 | 9 | 0 |
+| Bootlin gcc 16.2, mips32r2, `-O2` | 2 | 6 | 24 | 33 | 27 | 11 | 24 | 5 | 32 | 22 | 42 | 10 | 0 |
+| Bootlin gcc 16.2, rv32imac | 1 | 4 | 16 | 25 | 23 | 11 | 17 | 4 | 25 | 19 | 39 | 10 | 0 |
+| Bootlin gcc 16.2, rv32ic | 1 | 4 | 16 | 25 | 23 | 11 | 17 | 4 | 25 | 19 | 39 | 10 | 2 |
 
 | compiler | p256_field | p256_scalar | rsa_sign | sha512 | sha512_compress | aes | quic_aes_soft | aes_extern | gcm | quic_packet |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -393,10 +403,15 @@ the lint prints for them. Read from the lint:
 | clang 23, mips32r2 | 21 | 14 | 27 | 20 | 4 | 2 | 12 | 0 | 16 | 42 |
 | clang 23, rv32imac | 21 | 14 | 27 | 23 | 4 | 3 | 12 | 0 | 20 | 46 |
 | Arm GNU gcc 15.3, Cortex-M3 | 14 | 12 | 26 | 12 | 4 | 3 | 9 | 0 | 15 | 46 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2 | 13 | 12 | 23 | 12 | 4 | 3 | 9 | 0 | 13 | 46 |
-| gcc 12.4 (Ubuntu 24.04), mips32r2, `-O2` | 24 | 14 | 26 | 27 | 4 | 3 | 12 | 0 | 16 | 52 |
-| Bootlin gcc 14.3, rv32imac | 20 | 18 | 27 | 14 | 5 | 4 | 12 | 0 | 23 | 55 |
-| Bootlin gcc 14.3, rv32ic | 20 | 18 | 27 | 14 | 5 | 4 | 12 | 0 | 23 | 55 |
+| Bootlin gcc 16.2, mips32r2 | 20 | 18 | 32 | 14 | 5 | 3 | 12 | 0 | 21 | 53 |
+| Bootlin gcc 16.2, mips32r2, `-O2` | 30 | 20 | 34 | 25 | 5 | 4 | 15 | 0 | 24 | 60 |
+| Bootlin gcc 16.2, rv32imac | 20 | 18 | 33 | 14 | 5 | 4 | 12 | 0 | 23 | 56 |
+| Bootlin gcc 16.2, rv32ic | 20 | 18 | 33 | 14 | 5 | 4 | 12 | 0 | 23 | 56 |
+
+Bootlin's gcc adds a stack-protector canary to each function that holds an
+array, and each canary is one branch that compares the saved guard word with
+`__stack_chk_guard`. The four Bootlin rows count those branches. Compile with
+`-fno-stack-protector` to read the code without them.
 
 `BRANCH_SRCS` lists more files than these 23. The rest are a host object's:
 its vector kernels, its hashes on the CPU's instructions, its SHA-512
@@ -502,14 +517,16 @@ mips32 and riscv32 calls its runtime library instead: `__ashldi3` for a left
 shift, `__lshrdi3` for a logical right shift and `__ashrdi3` for an
 arithmetic one.
 
-Those routines branch. Each was disassembled from the `libgcc.a` of Ubuntu's
-gcc-mips-linux-gnu 12.4.0 and of the Bootlin riscv32 gcc 14.3.0, and each
-holds two conditional branches:
+Those routines branch. Each was disassembled from the `libgcc.a` of the
+Bootlin mips32 and riscv32 gcc 16.2.0 (`MIPS_TC_VERSION` and
+`RV32_TC_VERSION`), and each holds two conditional branches:
 
 - `beqz` on the distance, which returns the value as it came when the
   distance is zero;
-- `blez` on 32 less the distance, which chooses between a shift inside one
-  32-bit word and a shift from one word into the other.
+- a test of the distance against 32, `beqz` on `slti` of the distance on
+  mips32 and `bge` of 31 against the distance on riscv32, which chooses
+  between a shift inside one 32-bit word and a shift from one word into the
+  other.
 
 Both read the distance alone, and neither reads the value shifted. So the
 time a call takes tells whether its distance is zero and whether it is 32 or

@@ -11966,22 +11966,24 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # Per-spec ceilings, spec/file:count, where a spec measures a file above its
 # WIDEMUL_CEILING entry. Every number is measured with the spec's compiler
 # at its flags, at -Os unless the flags carry another level. The entries
-# are poly1305.c and p256_scalar.c under the mips gcc at -O2, two madd
-# each.
+# are p256_scalar.c under the mips gcc at -O2 and mldsa_sign_steps.c under
+# the mips gcc at -Os, two madd each.
 #
-# That two is a record, not an allowance. At -O2 the mips gcc inlines
-# ct_widemul into poly1305's block, and for two of the 75 `product + x`
-# sums the 25 recombinations hand it, its register allocator keeps the
-# accumulator in LO and emits madd (mtlo, madd, mflo) where the other 73
-# get mul and addu; -O1 gives four. The operands are the same 16-bit
-# halves either way. At -Os every gcc keeps ct_widemul out of line, so
-# the -Os specs read the recombination once per file and never inlined
-# under the block's register pressure; this spec is the one that does.
-# The form that hands gcc no such sum costs 38% of AEAD seal and 19% of
-# x25519 on mips32r2, so the ladder stays; docs/porting.md has the
-# measurements, and the inv16-widemul-compare-carries violation is the
-# edit this spec catches and the -Os spec does not
-# (https://github.com/c4milo/chapulin/issues/122).
+# Each two is a record, not an allowance. poly1305.c held two madd under
+# the mips gcc at -O2 until CI's mips gcc moved from Ubuntu 24.04's gcc
+# 12.4 to Bootlin's gcc 16.2 (https://github.com/c4milo/chapulin/issues/240).
+# At -O2 the mips gcc inlines ct_widemul into poly1305's block, and for two
+# of the 75 `product + x` sums the 25 recombinations hand it, gcc 12.4's
+# register allocator kept the accumulator in LO and emitted madd (mtlo,
+# madd, mflo) where the other 73 got mul and addu. gcc 16.2 gives mul and
+# addu to all 75. The operands are the same 16-bit halves either way. At
+# -Os every gcc keeps ct_widemul out of line, so the -Os specs read the
+# recombination once per file and never inlined under the block's register
+# pressure; this spec is the one that does. The form that hands gcc no
+# such sum costs 38% of AEAD seal and 19% of x25519 on mips32r2, so the
+# ladder stays; docs/porting.md has the measurements, and the
+# inv16-widemul-compare-carries violation is the edit this spec catches
+# and the -Os spec does not (https://github.com/c4milo/chapulin/issues/122).
 #
 # poly1305.c, x25519.c and mlkem_poly.c held non-zero gcc entries once: the
 # leak https://github.com/c4milo/chapulin/issues/86 predicted, found the
@@ -11991,20 +11993,27 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # mask `x & (0 - bit)` in ct_widemul_s and cswap as `x * bit`, a widening
 # multiply by a secret bit. ct.h and x25519.c no longer carry either form
 # (https://github.com/c4milo/chapulin/issues/106), every secret-bearing
-# file is at zero under every -Os spec, and the
-# inv16-widemul-mid-widened violation keeps the first form caught.
+# file is at zero under every -Os spec but for the address products below,
+# and the inv16-widemul-mid-widened violation keeps the first form caught.
 #
-# p256_scalar.c reads two madd under that same spec, and unlike
+# p256_scalar.c reads two madd under the mips gcc at -O2, and unlike
 # poly1305's its operands are readable straight from the assembly. Both
 # come from one call, mont_mul's `ct_widemul(t[0], N0_INV)`, and both are
-# the ladder's middle products: `madd $3,$13` multiplies `srl
-# $3,$19,16`, a word's high half, by `li $13,0xbc4f`, N0_INV's low
-# half, and `madd $31,$24` multiplies `andi $31,$19,0xffff` by `li
-# $24,0xee00`, N0_INV's high half. gcc holds both halves of the constant,
-# so it puts `hl + (ll >> 16)` and `(t & 0xFFFF) + lh` in the
-# multiplier's accumulator instead of mul and addu. Every operand is 16
-# bits, the file's other 13 products stay on mul, and the
-# p256-scalar-widemul-native violation is the edit this entry catches.
+# the ladder's middle products: `madd $2,$10` multiplies `srl $2,$18,16`,
+# a word's high half, by `li $10,0xbc4f`, N0_INV's low half, and `madd
+# $24,$11` multiplies `andi $24,$18,0xffff` by `li $11,0xee00`, N0_INV's
+# high half. gcc holds both halves of the constant, so it adds both
+# products to `ll >> 16` in the multiplier's accumulator instead of mul
+# and addu. Every operand is 16 bits, the file's other 13 products stay on
+# mul, and the p256-scalar-widemul-native violation is the edit this entry
+# catches.
+#
+# mldsa_sign_steps.c reads two madd under the mips gcc at -Os, both in
+# mlds_hint_row and both on an address. `madd $6,$5` adds i * 96 to sk, the
+# start of row i of s2, and `madd $16,$5` adds i * 416 to sk, the start of
+# row i of t0. i is the row index, a public loop count. gcc emits them only
+# beside the stack-protector canary that Bootlin's gcc adds: under
+# -fno-stack-protector the file holds no widening multiply.
 #
 # rv32ic-gcc counts runtime names, since rv32ic has no multiply or divide
 # instruction: the `% 5` is five calls to __modsi3. softmul.c is at zero
@@ -12021,7 +12030,7 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # operand is a public length. Measured with Ubuntu 24.04's
 # mips-linux-gnu-gcc 12.4.0 under this spec's flags: CI run 36285635999
 # failed on the copy when the function divided once, and run 39160780495
-# read three.
+# read three. Bootlin's mips gcc 16.2 reads three too.
 # A host object's native copies (docs/decisions.md 87 and 89) have their
 # own branch ceilings, in the table below, which BRANCH_CEILING takes in
 # whole. The copy differs from the file under its own names in the
@@ -12111,7 +12120,7 @@ P256_WIDE_BRANCH_CEILING := \
   arm64/src/p256_arm64_verify.c:6 x86-64/src/p256_arm64_verify.c:0
 P256_SCALAR_BRANCH_CEILING := \
   m3/src/p256_scalar.c:15 mips32r2/src/p256_scalar.c:14 rv32imac/src/p256_scalar.c:14 m3-gcc/src/p256_scalar.c:12 \
-  mips32r2-gcc/src/p256_scalar.c:12 mips32r2-gcc-O2/src/p256_scalar.c:14 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
+  mips32r2-gcc/src/p256_scalar.c:18 mips32r2-gcc-O2/src/p256_scalar.c:20 rv32imac-gcc/src/p256_scalar.c:18 rv32ic-gcc/src/p256_scalar.c:18
 MLDSA_SIGN_BRANCH_CEILING := \
   m3/src/mldsa_signer.c:27 m3/src/mldsa_sign_round.c:5 m3/src/mldsa_sign_steps.c:32 m3/src/mldsa_sign_poly.c:16 \
   m3/src/mldsa_sign_pack.c:39 \
@@ -12121,16 +12130,16 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac/src/mldsa_sign_poly.c:13 rv32imac/src/mldsa_sign_pack.c:36 \
   m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:24 \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
-  mips32r2-gcc/src/mldsa_signer.c:27 mips32r2-gcc/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc/src/mldsa_sign_steps.c:24 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
-  mips32r2-gcc/src/mldsa_sign_pack.c:20 \
-  mips32r2-gcc-O2/src/mldsa_signer.c:27 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc-O2/src/mldsa_sign_steps.c:25 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
-  mips32r2-gcc-O2/src/mldsa_sign_pack.c:36 \
-  rv32imac-gcc/src/mldsa_signer.c:30 rv32imac-gcc/src/mldsa_sign_round.c:6 \
+  mips32r2-gcc/src/mldsa_signer.c:30 mips32r2-gcc/src/mldsa_sign_round.c:6 \
+  mips32r2-gcc/src/mldsa_sign_steps.c:27 mips32r2-gcc/src/mldsa_sign_poly.c:12 \
+  mips32r2-gcc/src/mldsa_sign_pack.c:24 \
+  mips32r2-gcc-O2/src/mldsa_signer.c:30 mips32r2-gcc-O2/src/mldsa_sign_round.c:6 \
+  mips32r2-gcc-O2/src/mldsa_sign_steps.c:27 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
+  mips32r2-gcc-O2/src/mldsa_sign_pack.c:40 \
+  rv32imac-gcc/src/mldsa_signer.c:26 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:27 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
-  rv32ic-gcc/src/mldsa_signer.c:30 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
+  rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
   rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:96 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:51 \
@@ -12145,9 +12154,9 @@ MLDSA_SIGN_BRANCH_CEILING := \
 # one ITE on rc: neither reads the set the packet selected.
 QUIC_PACKET_BRANCH_CEILING := \
   m3/src/quic_packet.c:62 mips32r2/src/quic_packet.c:43 rv32imac/src/quic_packet.c:47 m3-gcc/src/quic_packet.c:48 \
-  mips32r2-gcc/src/quic_packet.c:47 mips32r2-gcc-O2/src/quic_packet.c:53 rv32imac-gcc/src/quic_packet.c:56 \
+  mips32r2-gcc/src/quic_packet.c:53 mips32r2-gcc-O2/src/quic_packet.c:60 rv32imac-gcc/src/quic_packet.c:56 \
   rv32ic-gcc/src/quic_packet.c:56 arm64/src/quic_packet.c@host:38 x86-64/src/quic_packet.c@host:38
-WIDEMUL_CEILING_SPEC := mips32r2-gcc-O2/src/poly1305.c:2 mips32r2-gcc-O2/src/p256_scalar.c:2
+WIDEMUL_CEILING_SPEC := mips32r2-gcc-O2/src/p256_scalar.c:2 mips32r2-gcc/src/mldsa_sign_steps.c:2
 # The division count, read from the same assembly with the DIVIDE_OPS
 # tokens (docs/decisions.md 156). DIVIDE_CEILING is file:count and holds on
 # every spec; DIVIDE_CEILING_SPEC is spec/file:count and holds where it
@@ -12474,6 +12483,23 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # key_len, hash_len, out_len, info_len, label_len and ctx_len, salt against
 # NULL, and the loop counters. None reads a byte of a key, a PRK or a T(i).
 #
+# Every mips32r2-gcc and mips32r2-gcc-O2 entry, in BRANCH_CEILING and in
+# the lists it names, was measured again when CI's mips gcc moved
+# from Ubuntu 24.04's gcc 12.4 to Bootlin's gcc 16.2
+# (https://github.com/c4milo/chapulin/issues/240). Bootlin's gcc adds the
+# stack-protector canary to each function that holds an array, as its
+# riscv32 gcc does. Each canary is one beq or bne that compares the saved
+# guard word with __stack_chk_guard. For each file the count under
+# -fno-stack-protector, plus one for each call of __stack_chk_fail, equals
+# the recorded count. Under -fno-stack-protector three counts rose by one
+# over gcc 12.4's, and each new branch was read:
+#   - x25519.c's carry at -Os tests i == 15, the loop index, with a bne,
+#     where gcc 12.4 made a mask of the test;
+#   - sha256.c's and sha512.c's update bodies at -O2 test n against the
+#     block length once more, a length the caller chose.
+# rv32imac-gcc's and rv32ic-gcc's mldsa_signer.c fell from 30 to 26 when
+# RV32_TC_VERSION moved from Bootlin's gcc 14.3 to its gcc 16.2.
+#
 # The entries of the two 64-bit specs -- a host object's vector kernels,
 # its RSA on 64-bit words and in vector registers, and the copies of the
 # files above that it compiles for itself (WIDE64_HOST_COPIES) -- are read
@@ -12497,17 +12523,17 @@ BRANCH_CEILING := \
   m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:37 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:32 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
-  mips32r2-gcc/src/sha256.c:12 mips32r2-gcc/src/sha3.c:20 mips32r2-gcc/src/hkdf.c:18 \
-  mips32r2-gcc/src/chacha20.c:6 mips32r2-gcc/src/poly1305.c:15 mips32r2-gcc/src/aead.c:2 \
-  mips32r2-gcc/src/x25519.c:20 mips32r2-gcc/src/p256_field.c:13 mips32r2-gcc/src/mlkem.c:13 \
-  mips32r2-gcc/src/mlkem_poly.c:41 mips32r2-gcc/src/drbg.c:7 mips32r2-gcc/src/softmul.c:0 \
-  mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:9 mips32r2-gcc/src/aes_extern.c:0 \
-  mips32r2-gcc/src/gcm.c:13 mips32r2-gcc/src/rsa_sign.c:29 \
-  mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:19 mips32r2-gcc-O2/src/sha3.c:35 \
-  mips32r2-gcc-O2/src/hkdf.c:23 mips32r2-gcc-O2/src/chacha20.c:7 mips32r2-gcc-O2/src/poly1305.c:22 \
-  mips32r2-gcc-O2/src/aead.c:2 mips32r2-gcc-O2/src/x25519.c:28 mips32r2-gcc-O2/src/p256_field.c:24 \
-  mips32r2-gcc-O2/src/mlkem.c:17 \
-  mips32r2-gcc-O2/src/mlkem_poly.c:39 mips32r2-gcc-O2/src/drbg.c:8 mips32r2-gcc-O2/src/softmul.c:0 \
+  mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
+  mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
+  mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
+  mips32r2-gcc/src/mlkem_poly.c:39 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
+  mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
+  mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:32 \
+  mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
+  mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
+  mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
+  mips32r2-gcc-O2/src/mlkem.c:22 \
+  mips32r2-gcc-O2/src/mlkem_poly.c:42 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
   rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
@@ -12519,13 +12545,13 @@ BRANCH_CEILING := \
   rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:39 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \
-  rv32ic-gcc/src/rsa_sign.c:33 mips32r2-gcc-O2/src/aes.c:3 mips32r2-gcc-O2/src/quic_aes_soft.c:12 \
-  mips32r2-gcc-O2/src/aes_extern.c:0 mips32r2-gcc-O2/src/gcm.c:16 \
-  mips32r2-gcc-O2/src/rsa_sign.c:31 \
+  rv32ic-gcc/src/rsa_sign.c:33 mips32r2-gcc-O2/src/aes.c:4 mips32r2-gcc-O2/src/quic_aes_soft.c:15 \
+  mips32r2-gcc-O2/src/aes_extern.c:0 mips32r2-gcc-O2/src/gcm.c:24 \
+  mips32r2-gcc-O2/src/rsa_sign.c:34 \
   m3/src/sha512.c:21 m3/src/sha512_compress.c:4 mips32r2/src/sha512.c:18 mips32r2/src/sha512_compress.c:4 \
   rv32imac/src/sha512.c:20 rv32imac/src/sha512_compress.c:4 m3-gcc/src/sha512.c:11 \
-  m3-gcc/src/sha512_compress.c:4 mips32r2-gcc/src/sha512.c:11 mips32r2-gcc/src/sha512_compress.c:4 \
-  mips32r2-gcc-O2/src/sha512.c:21 mips32r2-gcc-O2/src/sha512_compress.c:4 rv32imac-gcc/src/sha512.c:14 \
+  m3-gcc/src/sha512_compress.c:4 mips32r2-gcc/src/sha512.c:14 mips32r2-gcc/src/sha512_compress.c:5 \
+  mips32r2-gcc-O2/src/sha512.c:25 mips32r2-gcc-O2/src/sha512_compress.c:5 rv32imac-gcc/src/sha512.c:14 \
   rv32imac-gcc/src/sha512_compress.c:5 rv32ic-gcc/src/sha512.c:14 rv32ic-gcc/src/sha512_compress.c:5 \
   m3/src/base64.c:0 mips32r2/src/base64.c:0 rv32imac/src/base64.c:0 m3-gcc/src/base64.c:0 mips32r2-gcc/src/base64.c:0 \
   mips32r2-gcc-O2/src/base64.c:0 rv32imac-gcc/src/base64.c:0 rv32ic-gcc/src/base64.c:0 \
@@ -12582,9 +12608,10 @@ BRANCH_CEILING := \
 # at -Os for mips32 and riscv32 calls libgcc instead: __ashldi3 for a
 # left shift, __lshrdi3 for a logical right shift and __ashrdi3 for an
 # arithmetic one. Each of the three was disassembled from the libgcc.a of
-# Ubuntu's gcc-mips-linux-gnu 12.4.0 and of the Bootlin riscv32 gcc
-# 14.3.0. Each has two conditional branches, and both read the distance
-# alone: one on a distance of zero and one on a distance of 32 or more.
+# the Bootlin mips32 and riscv32 gcc 16.2.0 (MIPS_TC_VERSION and
+# RV32_TC_VERSION). Each has two conditional branches, and both read the
+# distance alone: one on a distance of zero and one on a distance of 32 or
+# more.
 # Neither reads the value shifted. So a call is a branch on the distance,
 # in code the branch count above does not compile, and INV-16 allows it
 # only where the distance is public.
