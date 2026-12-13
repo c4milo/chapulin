@@ -6655,7 +6655,11 @@ operations, under Valgrind's Memcheck (docs/decisions.md 155, INV-60).
 The test marks each secret input undefined and marks each public output
 defined again before it compares the output with the expected bytes.
 Memcheck reports each conditional jump and each memory address that an
-undefined bit decides, and the run fails on the first report.
+undefined bit decides, and the run fails on the first report. The lane
+gives Valgrind `--vex-guest-max-insns=24`. With origin tracking, a block
+of 40 instructions of the NEON inverse NTT under clang 23 needs more spill
+slots than VEX holds, and Valgrind aborts. A shorter block changes no
+report (docs/decisions.md 313).
 
 What it checks:
 

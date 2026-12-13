@@ -25704,6 +25704,12 @@ does nothing more.
     - **Read entry 314's `mldsa_zetas_qinv.h` on NEON.** That table of twiddle factors times
       q^-1 landed beside this change. A NEON pass computes its factors in four to eight
       multiplies, under 1% of a transform, so the passes keep their own products.
+    - **Split the inverse NTT's strided pass for Valgrind.** Under `make ct-taint` on arm64,
+      Valgrind 3.27.1 aborted in `genSpill_ARM64` on a block of the pass that clang 23 wrote.
+      VEX translates up to 50 instructions into one block, and with `--track-origins=yes` a
+      block of 40 of these needs more than VEX's 4,096 bytes of spill slots. A pass split
+      into calls keeps its 16 vectors in memory between them, so the lane now gives
+      `--vex-guest-max-insns=24` instead. The length of a block changes no report.
 
     Not done:
 

@@ -8668,8 +8668,15 @@ CT_TAINT_DEF := -DCH_CT_TAINT
 # 217). Each run is one Valgrind process.
 CT_TAINT_CPU := 0x1 0x5 0x3 0x7 0x27 \
                 $(if $(X86_KERNEL_PROBE),0xf 0x1f 0x11f 0x31f 0xc01,0x67)
+# VEX translates at most 24 guest instructions into one block. With
+# --track-origins=yes, a block of 40 or more of the NEON inverse NTT's
+# instructions under clang 23 needs more spill slots than VEX's 4,096
+# bytes, and Valgrind aborts in genSpill_ARM64. The length of a block
+# changes no report, because Memcheck writes each shadow value to the
+# shadow guest state at the end of each block.
 CT_TAINT_VALGRIND_FLAGS := --tool=memcheck --error-exitcode=1 --track-origins=yes \
-                           --exit-on-first-error=no --leak-check=no -q
+                           --exit-on-first-error=no --leak-check=no -q \
+                           --vex-guest-max-insns=24
 # The JWS signers under the same marks (docs/decisions.md 223), in a binary
 # of their own: it builds with CH_JWS and a server role, and
 # bin/ct_taint_test builds without them.
@@ -11613,6 +11620,16 @@ WIDEMUL_SPECS := \
 #   streams the source holds, a test of that count for zero and a test of
 #   the nonces left against two. Each reads cpu, a nonce or a count, and
 #   none reads a secret.
+# ML-DSA-87's y once a round and RejBoundedPoly's entries on NEON
+#   (docs/decisions.md 313), each count read by its instruction. mlds_commit
+#   now forms w column by column and keeps y, so it holds the loop over the
+#   columns, the test of the first column and the sampler's verdict: two
+#   more under clang and gcc at -Os, three more at -O2. mlds_eta_entries
+#   holds its loop and its test of from against to, and
+#   mlds_eta_from_stream one fewer, so mldsa_sign_pack.c holds one more
+#   under clang and at -O2. Each branch reads a loop index, a public length
+#   or the verdict of a sampler of the public A. The gcc entries at -Os
+#   of mldsa_sign_pack.c did not move.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12008,15 +12025,15 @@ MLDSA_SIGN_BRANCH_CEILING := \
   m3-gcc/src/mldsa_sign_poly.c:12 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:27 mips32r2-gcc/src/mldsa_sign_round.c:5 \
   mips32r2-gcc/src/mldsa_sign_steps.c:24 mips32r2-gcc/src/mldsa_sign_poly.c:13 \
-  mips32r2-gcc/src/mldsa_sign_pack.c:21 \
+  mips32r2-gcc/src/mldsa_sign_pack.c:20 \
   mips32r2-gcc-O2/src/mldsa_signer.c:27 mips32r2-gcc-O2/src/mldsa_sign_round.c:5 \
-  mips32r2-gcc-O2/src/mldsa_sign_steps.c:22 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
-  mips32r2-gcc-O2/src/mldsa_sign_pack.c:35 \
+  mips32r2-gcc-O2/src/mldsa_sign_steps.c:25 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
+  mips32r2-gcc-O2/src/mldsa_sign_pack.c:36 \
   rv32imac-gcc/src/mldsa_signer.c:30 rv32imac-gcc/src/mldsa_sign_round.c:6 \
   rv32imac-gcc/src/mldsa_sign_steps.c:27 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
-  rv32imac-gcc/src/mldsa_sign_pack.c:28 \
+  rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:30 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
-  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:28 \
+  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:83 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:39 \
   x86-64/src/mldsa_signer.c@host:27 x86-64/src/mldsa_sign_round.c@host:2 \
