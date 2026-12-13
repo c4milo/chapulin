@@ -346,6 +346,7 @@ FAST_TARGETS = {"unit", "unit_ca", "x509strict", "x509strict_ecdsa", "x509_clien
                 "test/prove-status-check.sh",
                 "test/lint-p256-wide.sh", "test/lint-x25519-wide.sh",
                 "test/lint-bench-numbers.sh",
+                "test/lint-pins.sh",
                 "test/lint-frame-align.sh",
                 "test/lint-schedule-order.sh",
                 "test/lint-exact-fill.sh", "test/lint-invariants.sh",

@@ -4226,6 +4226,33 @@ last `ROLE=server` stub, as the entry said it would.
   the rule in `tools/stamp.py`: name more inputs, never fewer.
 - See `tools/stamp.py` and the Makefile's comment above `check`.
 
+### INV-95 — the README names the compilers CI tests, at the versions the pins select
+
+- **Claim.** The "Tested compilers" box in `README.md` names each
+  compiler CI builds and tests the library with, at the version that
+  `tools/toolchain.env` selects. It names no compiler version that no
+  pin selects. Another compiler, or another version of one, can turn a
+  masked select into a branch on a secret (docs/decisions.md 125), so a
+  user who reads the box builds with what the branch ceilings and
+  `make ct-taint` measured.
+- **Mechanism.** `COMPILER_TEXT` in `tools/toolchain-pins.py` gives
+  each pin the box depends on, the value it was written for, and the
+  text the box holds for that value. A compiler that a pin selects
+  without naming it, as `XCODE_VERSION` selects Apple clang 21 and
+  `RV32_TC_VERSION` selects gcc 14.3, stands beside its pin.
+  `UNPINNED_COMPILER_TEXT` holds the gcc packages of the runner images,
+  which no pin holds yet
+  ([issue 240](https://github.com/c4milo/chapulin/issues/240)).
+- **Check.** *lint.* `make lint-pins` fails when a pin differs from the
+  value in `COMPILER_TEXT`, when the box leaves out a text the table
+  gives, and when the box names a compiler version the table does not
+  give.
+- **Violation.** A PR moves a pin and leaves the box, or writes a
+  version into the box by hand. `inv95-pin-moves-without-readme` moves
+  `LLVM_MAJOR` to 24, `inv95-readme-compiler-not-pinned` writes Zig
+  0.15.2 into the box, and `test/lint-pins.sh` fails on both.
+- See `tools/toolchain-pins.py`.
+
 ### INV-40 — a build outside check links what its sources call
 
 - **Claim.** A program that a recipe or a script builds outside

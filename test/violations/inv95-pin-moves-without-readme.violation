@@ -1,0 +1,12 @@
+invariant: INV-95
+file: tools/toolchain.env
+catches: test/lint-pins.sh
+reason: LLVM_MAJOR moves to 24 while the README's "Tested compilers" box
+  still names clang 23, so the box tells a user to build with a clang CI
+  no longer runs. tools/toolchain-pins.py compares each pin with the
+  value COMPILER_TEXT was written for.
+
+--- old
+LLVM_MAJOR=23
+--- new
+LLVM_MAJOR=24

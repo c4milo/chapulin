@@ -38,6 +38,14 @@ from one earlier in the same unit, needs a check. A check is a `sha256sum
 are read one command line at a time, with its continuation lines joined,
 so a Dockerfile gives the fetch and the check a RUN instruction each.
 
+The fifth is the README's "Tested compilers" box, which tells a user the
+compilers CI tests (INV-95). It repeats versions this file holds, so a
+pin that moves leaves the box naming a compiler CI no longer runs.
+COMPILER_TEXT gives each pin the value it was written for and the text
+the box holds for that value. A pin whose value differs fails until the
+table and the box move with it, and every compiler version in the box
+must come from the table.
+
 Run through `make lint-pins`.
 """
 
@@ -435,6 +443,85 @@ def check_fetches(problems, pins):
     return count
 
 
+README = ROOT / "README.md"
+COMPILER_BOX = "### Tested compilers"
+
+# Each pin the box depends on: the value this table was written for, and the
+# text the box holds for that value. A compiler that a pin selects without
+# naming it, as Xcode selects Apple clang, is written here beside the pin.
+COMPILER_TEXT = {
+    "LLVM_MAJOR": ("23", ["clang 23"]),
+    "XCODE_VERSION": ("27.0", ["Xcode 27.0", "Apple clang 21"]),
+    "ARM_GNU_VERSION": ("16.2.rel1", ["Arm GNU Toolchain 16.2.rel1"]),
+    "RV32_TC_VERSION": (
+        "stable-2025.08-1",
+        ["Bootlin stable-2025.08-1", "gcc 14.3"],
+    ),
+    "ZIG_VERSION": ("0.16.0", ["Zig 0.16.0"]),
+}
+
+# Compilers the box names that no pin holds yet: the gcc packages of the
+# runner images. https://github.com/c4milo/chapulin/issues/240 pins them and
+# moves each to COMPILER_TEXT.
+UNPINNED_COMPILER_TEXT = ["gcc 15.2", "gcc 12.4"]
+
+# A compiler name and the version after it, as the box spells them.
+COMPILER_VERSION = re.compile(
+    r"\b(?:gcc|clang|Zig|Xcode|Toolchain) [0-9][\w.-]*|\bBootlin [\w.-]+"
+)
+
+
+def compiler_box():
+    """The lines of the README's box, from its heading to the next heading."""
+    lines = README.read_text().split("\n")
+    if COMPILER_BOX not in lines:
+        return None
+    start = lines.index(COMPILER_BOX) + 1
+    box = []
+    for line in lines[start:]:
+        if line.startswith("#"):
+            break
+        box.append(line)
+    return "\n".join(box)
+
+
+def check_compiler_box(problems, pins):
+    """The README's box names the compilers the pins select, and no other."""
+    box = compiler_box()
+    if box is None:
+        problems.append(
+            f"README.md has no '{COMPILER_BOX}' heading for the box INV-95 checks"
+        )
+        return 0
+    known = list(UNPINNED_COMPILER_TEXT)
+    for name, (value, texts) in COMPILER_TEXT.items():
+        known.extend(texts)
+        if pins.get(name) != value:
+            problems.append(
+                f"tools/toolchain.env sets {name}={pins.get(name)}, and COMPILER_TEXT in "
+                f"tools/toolchain-pins.py was written for {value}. Write the compiler "
+                f"that the new value selects in README.md's '{COMPILER_BOX}' box and in "
+                f"COMPILER_TEXT"
+            )
+        for text in texts:
+            if text not in box:
+                problems.append(
+                    f"README.md's '{COMPILER_BOX}' box does not name {text!r}, "
+                    f"which {name}={value} selects"
+                )
+    for text in UNPINNED_COMPILER_TEXT:
+        if text not in box:
+            problems.append(f"README.md's '{COMPILER_BOX}' box does not name {text!r}")
+    for match in COMPILER_VERSION.finditer(box):
+        found = match.group(0).rstrip(".,;:")
+        if not any(found in text for text in known):
+            problems.append(
+                f"README.md's '{COMPILER_BOX}' box names {found!r}, which no pin selects. "
+                f"Name a compiler CI tests, or pin it and add it to COMPILER_TEXT"
+            )
+    return len(COMPILER_TEXT)
+
+
 def main():
     pins = read_pins()
     problems = []
@@ -442,6 +529,7 @@ def main():
     check_hardcoded(problems, pins)
     check_jobs_load(problems, pins)
     downloads = check_fetches(problems, pins)
+    compilers = check_compiler_box(problems, pins)
 
     if problems:
         for p in problems:
@@ -457,7 +545,8 @@ def main():
     print(
         f"lint-pins: {len(pins)} versions from one file, {refs} action refs on a "
         f"commit SHA, every job that reads a pin runs load-pins first, "
-        f"{downloads} downloads each checked against a hash"
+        f"{downloads} downloads each checked against a hash, "
+        f"the README's compilers held to {compilers} pins"
     )
     return 0
 

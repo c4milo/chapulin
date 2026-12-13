@@ -409,6 +409,27 @@ Each job in `.github/workflows/check.yml` names the make targets it runs.
 The development machines run macOS on Apple silicon. For another
 platform, start with [`docs/porting.md`](docs/porting.md).
 
+### Tested compilers
+
+> [!IMPORTANT]
+> Build chapulin with a compiler that CI tests. Another compiler, or
+> another version of one, can turn a constant-time select into a branch
+> on a secret (docs/decisions.md 125).
+>
+> | Object | Compiler that CI tests |
+> | --- | --- |
+> | Host object, Linux x86-64 and arm64 | gcc 15.2 and clang 23 |
+> | Host object, macOS arm64 | Apple clang 21, from Xcode 27.0 |
+> | Device object, Cortex-M | Arm GNU Toolchain 16.2.rel1 |
+> | Device object, riscv32 | gcc 14.3, from Bootlin stable-2025.08-1 |
+> | Device object, mips32r2 | gcc 12.4 |
+> | Zig module | Zig 0.16.0 |
+>
+> clang 23 writes the fastest host object. For another compiler, read
+> [Check it on your target](docs/porting.md#check-it-on-your-target-because-the-compiler-can-undo-it)
+> in `docs/porting.md` before you ship. `make lint-pins` holds this box
+> to `tools/toolchain.env` (INV-95).
+
 ## Documentation
 
 | Document | What it covers |
