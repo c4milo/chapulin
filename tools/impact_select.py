@@ -74,6 +74,7 @@ WRAPPER_GATES = {
     "make lint-proof-cover": ["test/lint-proof-cover.sh"],
     "make lint-prove-status": ["test/prove-status-check.sh"],
     "make lint-bench-numbers": ["test/lint-bench-numbers.sh"],
+    "make lint-pins": ["test/lint-pins.sh"],
 }
 
 # Targets whose recipe stops unless a variable names what to run, and
@@ -1032,6 +1033,12 @@ def select_lints(out, changed, csources, lib):
         out.add("lint", "make lint-bench-numbers",
                 "the published memory numbers come from bench/",
                 ["test/lint-bench-numbers.sh"])
+    # tools/toolchain-pins.py holds README.md's "Tested compilers" box to
+    # the pins (INV-95); a pin edit already selects every gate.
+    if any(p in ("README.md", "tools/toolchain-pins.py") for p in changed):
+        out.add("lint", "make lint-pins",
+                "the README must name the compilers the pins select",
+                ["test/lint-pins.sh"])
     if "docs/verification.md" in changed:
         out.add("lint", "make proof-coverage",
                 "docs/verification.md must name every launched harness at its tier")
