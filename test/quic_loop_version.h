@@ -90,6 +90,10 @@ static void check_key_updates(void) {
     hdr[2] = 0x08;
     CHECK(ch_quic_key_update(quic_public(&server)) == CH_OK &&
           ch_quic_key_phase(quic_public(&server)) == 1);
+    // A key update starts no packet number space, so packet 7 stays sealed
+    // under the new keys too (docs/decisions.md 316).
+    CHECK(ch_quic_seal(quic_public(&server), CH_LEVEL_APPLICATION, CH_QUIC_VERSION_2, 7, 2, hdr,
+                       sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_EINVAL);
     CHECK(ch_quic_seal(quic_public(&server), CH_LEVEL_APPLICATION, CH_QUIC_VERSION_2, 8, 2, hdr,
                        sizeof hdr, pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
     CHECK(hdr[0] == 0x41);
@@ -110,16 +114,17 @@ static void check_key_updates(void) {
 // Everything above, over one connected pair: the Initial keys of
 // version_dcid in both directions, the Handshake and the 1-RTT keys, the
 // version 1 refusals, and the key updates last, because they move the
-// 1-RTT phase.
+// 1-RTT phase. Each space's packet numbers rise in this order, because a
+// seal refuses a number its space already sealed (docs/decisions.md 316).
 static void check_version_2_pair(void) {
     CHECK(ch_quic_initial_keys(quic_public(&client), version_dcid, sizeof version_dcid) == CH_OK);
     CHECK(ch_quic_initial_keys(quic_public(&server), version_dcid, sizeof version_dcid) == CH_OK);
-    check_keys_agree_in(CH_QUIC_VERSION_2);
     for (uint8_t level = CH_LEVEL_INITIAL; level <= CH_LEVEL_APPLICATION; level++) {
         check_packet(&client, &server, level, CH_QUIC_VERSION_2, 1);
         check_packet(&server, &client, level, CH_QUIC_VERSION_2, 2);
     }
     check_version_1_refused();
+    check_keys_agree_in(CH_QUIC_VERSION_2);
     check_forged_previous_discarded(&client, CH_QUIC_VERSION_2);
     check_forged_previous_discarded(&server, CH_QUIC_VERSION_2);
     seal_delayed_packet(&server, CH_QUIC_VERSION_2);

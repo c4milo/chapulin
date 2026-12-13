@@ -251,16 +251,19 @@ static int version_ok(const ch_quic_priv *q, uint8_t level, uint32_t version) {
     return level == CH_LEVEL_INITIAL && version == q->t.cfg.quic_original_version;
 }
 
-// One packet, at a level whose write bit q->levels_ready holds. The two
-// seal entries share it and differ only in the session state each admits
-// and in what ch_quic_seal_close wipes after it.
-static int seal_at_level(ch_quic_priv *q, uint8_t level, uint32_t version, uint64_t pn,
-                         size_t pn_len, const uint8_t *hdr, size_t hdr_len, const uint8_t *pt,
-                         size_t pt_len, uint8_t *out, size_t cap, size_t *out_len) {
-    if (level > CH_LEVEL_APPLICATION || !version_ok(q, level, version) ||
-        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0) {
-        return CH_EINVAL;
-    }
+// Whether a seal at level may take pn: at least q->next_pn[level] and below 2^62
+// (rfc9000.txt:3819-3830), from operand bits alone, as RFC 9001 §9.5 asks.
+static int pn_unused(const ch_quic_priv *q, uint8_t level, uint64_t pn) {
+    uint64_t n = q->next_pn[level];
+    uint64_t refused = (((~pn & n) | ((~pn | n) & (pn - n))) >> 63) | (pn >> 62);
+    CT_DECLASSIFY(&refused, sizeof refused);
+    return refused == 0;
+}
+
+// One packet under the keys level holds, after seal_at_level's checks.
+static int seal_with_keys(ch_quic_priv *q, uint8_t level, uint32_t version, uint64_t pn,
+                          size_t pn_len, const uint8_t *hdr, size_t hdr_len, const uint8_t *pt,
+                          size_t pt_len, uint8_t *out, size_t cap, size_t *out_len) {
     if (level == CH_LEVEL_HANDSHAKE) {
         return quic_packet_seal(CH_CFG_CPU(q->t.cfg), &q->handshake_tx, &q->handshake_hp_tx, level,
                                 0, pn, pn_len, hdr, hdr_len, pt, pt_len, out, cap, out_len);
@@ -287,6 +290,24 @@ static int seal_at_level(ch_quic_priv *q, uint8_t level, uint32_t version, uint6
                                out_len);
     if (rc == CH_OK) {
         q->initial_sealed++;
+    }
+    return rc;
+}
+
+// One packet at a level whose write bit is set, under a packet number its
+// space has not sealed. Both seal entries call it (docs/decisions.md 316).
+static int seal_at_level(ch_quic_priv *q, uint8_t level, uint32_t version, uint64_t pn,
+                         size_t pn_len, const uint8_t *hdr, size_t hdr_len, const uint8_t *pt,
+                         size_t pt_len, uint8_t *out, size_t cap, size_t *out_len) {
+    if (level > CH_LEVEL_APPLICATION || !version_ok(q, level, version) ||
+        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0 ||
+        !pn_unused(q, level, pn)) {
+        return CH_EINVAL;
+    }
+    int rc =
+        seal_with_keys(q, level, version, pn, pn_len, hdr, hdr_len, pt, pt_len, out, cap, out_len);
+    if (rc == CH_OK) {
+        q->next_pn[level] = pn + 1;
     }
     return rc;
 }

@@ -1,0 +1,13 @@
+invariant: INV-94
+file: src/quic.c
+catches: quic_driver_test
+reason: ch_quic_seal takes a packet number its space already sealed, so two packets go out
+  under one key and one nonce, the IV XOR the number. test/quic_pn_tests.h requires CH_EINVAL
+  with nothing written for a number sealed once, for a smaller one, and for 2^62.
+
+--- old
+    CT_DECLASSIFY(&refused, sizeof refused);
+    return refused == 0;
+--- new
+    (void)refused;
+    return 1;

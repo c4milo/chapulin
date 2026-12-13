@@ -25829,3 +25829,35 @@ does nothing more.
       signature took 387 µs and 421 µs before, and 369 µs and 375 µs after, against 204 µs.
       There `mlds_ball_from_stream` fell to 2% of a signature under both compilers. Key
       generation and verification moved by 1% or less.
+
+316. **A QUIC seal refuses a packet number its space already sealed.** colibri owns packet
+     numbers (docs/quic.md), and `ch_quic_seal` built its nonce from the IV and the `pn` the
+     caller gave, with no check. A caller that sealed one number twice under one key repeated
+     a nonce, and under ChaCha20-Poly1305 and AES-GCM that gives the XOR of the two plaintexts
+     and lets an attacker forge packets. An audit found the gap on 2026-12-12, and Camilo chose
+     the same day to enforce the rule in chapulin.
+
+    - **The rule.** RFC 9000 §12.3 makes each packet of a packet number space increase the
+      number by at least one, and a sender stops before 2^62 (rfc9000.txt:3819-3830). So a
+      caller that keeps the RFC never seals a number twice, and the check breaks no correct
+      program. `ch_quic.next_pn` holds the next number of each of the three spaces.
+      `ch_quic_seal` and `ch_quic_seal_close` refuse a lower number, and one of 2^62 or more,
+      with `CH_EINVAL` and nothing written. A seal that returns `CH_OK` writes `pn + 1`.
+    - **What keeps the number.** A Retry, a version change and a key update keep each space's
+      next number, because none of them starts a space: a client does not reset its packet
+      numbers after a Retry, and 1-RTT packets of every key phase share one space.
+    - **Timing.** RFC 9001 §9.5 makes `pn` secret on the seal path. `pn_unused` builds the
+      borrow of `pn - next` from the operand bits, as `quic_packet.c`'s `below_mask` does, and
+      shifts `pn` for the limit. The one branch is on the verdict, which is 1 for every call
+      of a caller that keeps the rule.
+    - **Cost.** 24 bytes in each `ch_quic`, and one subtraction and a few bitwise operations
+      in each seal. INV-94 states the rule and names its three mutants.
+
+    Rejected:
+
+    - **State the rule in docs/quic.md and check nothing.** A caller bug then repeats a nonce
+      in silence, and the library holds what it needs to refuse it.
+    - **Let chapulin choose each packet number.** That moves packet numbers out of colibri,
+      which owns them with ACKs and loss recovery, and changes the seal call for every caller.
+    - **Refuse only an equal number.** A number below the last one can still equal one sealed
+      earlier, and RFC 9000 forbids it in any case.

@@ -161,6 +161,13 @@ typedef struct ch_quic_priv {
     // An AES-GCM suite's key sets count their own packets, in quic_keys.sealed.
     uint64_t open_failures;
     uint64_t initial_sealed;
+    // The lowest packet number each seal takes next, one per packet number space, indexed by the
+    // CH_LEVEL_ value. RFC 9000 §12.3 makes each packet in a space increase the number by at
+    // least one (rfc9000.txt:3819-3821), and the nonce is the IV XOR the number, so a number sealed
+    // twice under one key repeats a nonce. The seal calls refuse a number below the entry, and a
+    // seal raises it to pn + 1. A Retry, a version change and a key update keep it, because none
+    // starts a new space (docs/decisions.md 316).
+    uint64_t next_pn[CH_LEVEL_APPLICATION + 1];
 } ch_quic_priv;
 
 // The struct in a caller's ch_quic storage (session_storage.h), converted once in each public call.

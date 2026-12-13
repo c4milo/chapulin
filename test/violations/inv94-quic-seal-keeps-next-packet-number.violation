@@ -1,0 +1,11 @@
+invariant: INV-94
+file: src/quic.c
+catches: quic_driver_test
+reason: A seal checks the packet number but never raises its space's next number, so every
+  number stays free and a second seal under the same one repeats the nonce.
+  test/quic_pn_tests.h seals one number twice and requires CH_EINVAL the second time.
+
+--- old
+        q->next_pn[level] = pn + 1;
+--- new
+        (void)pn;

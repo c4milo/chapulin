@@ -1,0 +1,11 @@
+invariant: INV-94
+file: src/quic.c
+catches: quic_driver_test
+reason: A seal takes 2^62 and above, the numbers RFC 9000 §12.3 forbids, and a number near
+  2^64 makes pn + 1 wrap to 0, which frees every number of the space again.
+  test/quic_pn_tests.h requires CH_EINVAL for 2^62 and for UINT64_MAX.
+
+--- old
+    uint64_t refused = (((~pn & n) | ((~pn | n) & (pn - n))) >> 63) | (pn >> 62);
+--- new
+    uint64_t refused = ((~pn & n) | ((~pn | n) & (pn - n))) >> 63;

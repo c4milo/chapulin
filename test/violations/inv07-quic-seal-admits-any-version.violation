@@ -10,7 +10,7 @@ reason: the two seal calls take a packet in any version, so a Handshake
 
 --- old
     if (level > CH_LEVEL_APPLICATION || !version_ok(q, level, version) ||
-        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0) {
+        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0 ||
 --- new
     if (level > CH_LEVEL_APPLICATION ||
-        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0) {
+        (q->levels_ready & CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE)) == 0 ||

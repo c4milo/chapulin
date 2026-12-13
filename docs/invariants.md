@@ -7041,6 +7041,36 @@ last `ROLE=server` stub, as the entry said it would.
   `inv93-peer-scheme-reads-the-group` fails `bin/webpki_session_test`.
 - See [decisions: Engineering](decisions.md#engineering), entry 282.
 
+### INV-94 — a QUIC seal never takes a packet number its space already sealed
+
+- **Claim.** `ch_quic_seal` and `ch_quic_seal_close` refuse a packet
+  number below the next number of its packet number space, and a number
+  of 2^62 or more. A refusal returns `CH_EINVAL` and writes nothing. So
+  no two packets of one space go out under the same number, and no key
+  seals two packets under one nonce, the IV XOR the number (RFC 9000
+  §12.3, RFC 9001 §5.3, docs/decisions.md 316).
+- **Mechanism.** `ch_quic.next_pn` holds the next number of each space,
+  indexed by the `CH_LEVEL_` value. `seal_at_level` in `quic.c` checks
+  the number with `pn_unused` before it seals, and writes `pn + 1` after
+  a seal that returned `CH_OK`. Init writes zero to the whole session.
+  `ch_quic_initial_keys`, `ch_quic_switch_version` and
+  `ch_quic_key_update` do not write the field, because none of them
+  starts a new space.
+- **Check.** *test.* `test/quic_pn_tests.h` in `bin/quic_driver_test`
+  seals a number twice, a smaller number, 2^62 - 1, 2^62 and
+  `UINT64_MAX`, and requires that a refusal writes nothing and counts no
+  packet. It holds the Initial space across a second
+  `ch_quic_initial_keys`, the Handshake space apart from the Initial
+  one, and `ch_quic_seal_close` to the same rule.
+  `test/quic_loop_version.h` refuses a 1-RTT number again after a key
+  update.
+- **Violation.** A PR drops the check, keeps the next number where it
+  was, or admits 2^62. `inv94-quic-seal-reuses-packet-number`,
+  `inv94-quic-seal-keeps-next-packet-number` and
+  `inv94-quic-seal-takes-packet-number-limit` fail
+  `bin/quic_driver_test`.
+- See [decisions: Engineering](decisions.md#engineering), entry 316.
+
 ## Timing
 
 ### INV-16 — constant time where secrets flow

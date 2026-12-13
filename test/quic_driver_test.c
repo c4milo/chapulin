@@ -395,6 +395,7 @@ static void test_server_hello_ends_level(void) {
 
 // The version rules, which read configure, build_server_hello and CHECK
 // above.
+#include "quic_pn_tests.h"
 #include "quic_version_tests.h"
 #include "session_report_tests.h"
 
@@ -418,6 +419,7 @@ int main(void) {
     test_close_after_failure();
     test_server_hello_ends_level();
     test_versions();
+    test_packet_numbers();
     if (failures == 0) {
         (void)printf("quic_driver: the driver stages, installs and refuses as quic.h states\n");
     }

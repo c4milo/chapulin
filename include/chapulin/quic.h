@@ -203,8 +203,7 @@ uint32_t ch_quic_negotiated_version(const ch_quic *q);
 //
 // Requires: q is initialized and live; CH_QUIC_LEVEL_BIT(level, CH_KEY_WRITE) is set in
 // q->levels_ready; hdr points at hdr_len readable bytes, pt at pt_len readable bytes, out
-// at cap writable bytes overlapping neither; pn is below 2^62, the range RFC 9000 §17.1
-// gives the field; out_len is not NULL.
+// at cap writable bytes overlapping neither; out_len is not NULL.
 //
 // Returns CH_OK, writes hdr_len + pt_len + 16 bytes into out and that same count into
 // *out_len. Returns CH_ECAP and writes nothing, leaving *out_len alone, when cap is below
@@ -212,13 +211,14 @@ uint32_t ch_quic_negotiated_version(const ch_quic *q);
 //
 // Returns CH_EINVAL, writes nothing and counts nothing when the session is dead, when level is
 // above CH_LEVEL_APPLICATION, when level does not admit version, when that send bit is clear
-// in q->levels_ready because the level's keys were never installed or were discarded, when
+// in q->levels_ready (keys never installed, or discarded), when pn is 2^62 or more or below
+// its space's next number (0, then the last pn sealed at that level plus one, kept over a
+// Retry, a version change and a key update; RFC 9000 §12.3, docs/decisions.md 316), when
 // pn_len is 0 or above 4, when hdr_len is below pn_len, or when pn_len + pt_len is below 4.
-// That last refusal is §5.4.2's rule
-// that the encoded packet number and the protected payload run at least 4 bytes past the
-// sample (rfc9001.txt:1283-1286), which keeps the 16-byte sample inside out; writing the
-// padding is the caller's, because the caller frames the packet. The boundary test is that
-// pn_len + pt_len == 4 seals and 3 refuses.
+// That last refusal is §5.4.2's rule that the encoded packet number and the protected payload run
+// at least 4 bytes past the sample (rfc9001.txt:1283-1286), which keeps the 16-byte sample inside
+// out; writing the padding is the caller's, because the caller frames the packet. The boundary test
+// is that pn_len + pt_len == 4 seals and 3 refuses.
 //
 // RFC 9001 §9.5 makes pn and pn_len secret bytes here (rfc9001.txt:2114-2116). The length
 // refusals above are the only reads of pn_len that decide a branch, they run before any

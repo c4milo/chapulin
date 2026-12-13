@@ -151,6 +151,7 @@ static void test_initial_level_after_switch(void) {
     CHECK(ch_quic_switch_version(quic_public(&q), CH_QUIC_VERSION_2) == CH_OK);
     const uint32_t both[2] = {CH_QUIC_VERSION_1, CH_QUIC_VERSION_2};
     for (size_t i = 0; i < 2; i++) {
+        hdr[4] = 1;
         CHECK(quic_initial_seal(CH_QUIC_ENDPOINT_SERVER, both[i], v2_dcid, sizeof v2_dcid, 1, 1,
                                 hdr, sizeof hdr, pt, sizeof pt, pkt, sizeof pkt,
                                 &pkt_len) == CH_OK);
@@ -158,13 +159,15 @@ static void test_initial_level_after_switch(void) {
                            0, 0, &key_set, &pn, &pt_len) == CH_OK);
         CHECK(pn == 1 && pt_len == sizeof pt && pkt[sizeof hdr] == 0x01);
         // The client's own Initial packet in the same version, which the
-        // server's entry opens. The header carries packet number 1 in its
-        // last byte, and each direction has its own key.
-        CHECK(ch_quic_seal(quic_public(&q), CH_LEVEL_INITIAL, both[i], 1, 1, hdr, sizeof hdr, pt,
-                           sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
+        // server's entry opens. The header carries packet number 1 + i in
+        // its last byte, because the two versions share one packet number
+        // space, and each direction has its own key.
+        hdr[4] = (uint8_t)(1 + i);
+        CHECK(ch_quic_seal(quic_public(&q), CH_LEVEL_INITIAL, both[i], 1 + i, 1, hdr, sizeof hdr,
+                           pt, sizeof pt, pkt, sizeof pkt, &pkt_len) == CH_OK);
         CHECK(quic_initial_open(CH_QUIC_ENDPOINT_SERVER, both[i], v2_dcid, sizeof v2_dcid, pkt,
                                 pkt_len, sizeof hdr - 1, 0, &pn, &pt_len) == CH_OK);
-        CHECK(pn == 1 && pt_len == sizeof pt && pkt[sizeof hdr] == 0x01);
+        CHECK(pn == 1 + i && pt_len == sizeof pt && pkt[sizeof hdr] == 0x01);
     }
     for (size_t i = 0; i < UNDERIVED_COUNT; i++) {
         CHECK(ch_quic_seal(quic_public(&q), CH_LEVEL_INITIAL, underived[i], 3, 1, hdr, sizeof hdr,
