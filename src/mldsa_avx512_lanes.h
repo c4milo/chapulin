@@ -240,7 +240,7 @@ void mld_avx512_ntt(mld_poly *p) {
     wide_forward_layers_128_to_32(w);
     wide_forward_layers_128_to_32(w + 16);
     for (unsigned k = 0; k < MLD_N / 32; k++) {
-        wide_forward_layers_16_to_1(w + 32 * k, k);
+        wide_forward_layers_16_to_1(w + (size_t)32 * k, k);
     }
     avx512_wipe_registers();
 }
@@ -320,7 +320,7 @@ static void wide_inverse_layers_32_to_128(int32_t *w) {
 void mld_avx512_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
     for (unsigned k = 0; k < MLD_N / 32; k++) {
-        wide_inverse_layers_1_to_16(w + 32 * k, k);
+        wide_inverse_layers_1_to_16(w + (size_t)32 * k, k);
     }
     wide_inverse_layers_32_to_128(w);
     wide_inverse_layers_32_to_128(w + 16);

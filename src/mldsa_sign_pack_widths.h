@@ -13,6 +13,33 @@
 
 #include "mldsa_poly.h"
 
+// The bits of field that fall in the low 64 of 128 bits, with field at bit at.
+static inline uint64_t field_low(uint64_t field, unsigned at) {
+    return at < 64 ? field << at : 0;
+}
+
+// The bits of field, bits bits wide, that fall in the high 64 of 128 bits, with field at bit at.
+// A field that starts below bit 64 and ends above it has its low bits in the low 64 and the rest
+// here.
+static inline uint64_t field_high(uint64_t field, unsigned at, unsigned bits) {
+    if (at >= 64) {
+        return field << (at - 64);
+    }
+    return at + bits > 64 ? field >> (64 - at) : 0;
+}
+
+// Writes the first bytes bytes of low and then of high to out, the low byte first.
+static inline void write_group(uint8_t *out, uint64_t low, uint64_t high, unsigned bytes) {
+#pragma GCC unroll 8
+    for (unsigned b = 0; b < bytes && b < 8; b++) {
+        out[b] = (uint8_t)(low >> (8 * b));
+    }
+#pragma GCC unroll 8
+    for (unsigned b = 8; b < bytes; b++) {
+        out[b] = (uint8_t)(high >> (8 * (b - 8)));
+    }
+}
+
 static inline void pack_width(uint8_t *out, const mld_poly *p, unsigned bits, int32_t offset) {
     unsigned group = bits == 20 ? 4 : 8;
     uint32_t value_mask = (1U << bits) - 1U;
@@ -26,28 +53,10 @@ static inline void pack_width(uint8_t *out, const mld_poly *p, unsigned bits, in
                 value = (uint32_t)offset - value;
             }
             uint64_t field = value & value_mask;
-            unsigned at = bits * k;
-            // A field that starts below bit 64 and ends above it has its low bits in low and
-            // the rest in high.
-            if (at < 64) {
-                low |= field << at;
-                if (at + bits > 64) {
-                    high |= field >> (64 - at);
-                }
-            } else {
-                high |= field << (at - 64);
-            }
+            low |= field_low(field, bits * k);
+            high |= field_high(field, bits * k, bits);
         }
-        uint8_t *group_out = out + i * bits / 8;
-        unsigned bytes = group * bits / 8;
-#pragma GCC unroll 8
-        for (unsigned b = 0; b < bytes && b < 8; b++) {
-            group_out[b] = (uint8_t)(low >> (8 * b));
-        }
-#pragma GCC unroll 8
-        for (unsigned b = 8; b < bytes; b++) {
-            group_out[b] = (uint8_t)(high >> (8 * (b - 8)));
-        }
+        write_group(out + i * bits / 8, low, high, group * bits / 8);
     }
 }
 

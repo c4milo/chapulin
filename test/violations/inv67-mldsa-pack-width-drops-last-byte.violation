@@ -8,6 +8,6 @@ reason: a host object's mlds_pack writes one byte fewer for each group of
   Algorithms 16 and 17.
 
 --- old
-        unsigned bytes = group * bits / 8;
+        write_group(out + i * bits / 8, low, high, group * bits / 8);
 --- new
-        unsigned bytes = group * bits / 8 - 1;
+        write_group(out + i * bits / 8, low, high, group * bits / 8 - 1);
