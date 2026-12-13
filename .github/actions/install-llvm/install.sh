@@ -24,6 +24,14 @@ echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/$c
 sudo apt-get -o Acquire::Retries=5 update -q
 sudo apt-get -o Acquire::Retries=5 install -y "clang-$MAJOR" "lld-$MAJOR"
 
+# clang reads the C library headers through the newest gcc under
+# /usr/lib/gcc. On 2026-12-13 clang's packages started to pull in a gcc 16
+# with no libstdc++, and the pinned clang then refused every build under -Werror
+# with -Wgcc-install-dir-libstdcxx. So the libstdc++ of that gcc goes in too.
+gcc_major=$(find /usr/lib/gcc -mindepth 2 -maxdepth 2 -type d -name '[0-9]*' -printf '%f\n' | sort -n | tail -1)
+[ -n "$gcc_major" ] || { echo "install-llvm: /usr/lib/gcc holds no gcc" >&2; exit 1; }
+sudo apt-get -o Acquire::Retries=5 install -y "libstdc++-$gcc_major-dev"
+
 packages=()
 if [ "$WITH_CLANG_TIDY" = true ]; then
   packages+=("clang-tidy-$MAJOR")
