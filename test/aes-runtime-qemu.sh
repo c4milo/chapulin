@@ -540,7 +540,9 @@ read -r -a mldsa_signer_host_srcs <<< "$(sed -n 34p <<< "$lists")"
     { echo "aes-runtime-qemu: make print-aes-runtime-qemu-srcs printed fewer than twenty-four lists" >&2; exit 1; }
 # avx512_wipe.c has a body for x86-64 alone. For arm64 it is a translation
 # unit with no declaration, which -Wpedantic refuses, so the arm64 builds
-# link these copies of the three lists they take, without it.
+# link these copies of the lists they take, without it. Since the
+# four-way Keccak on AVX-512VL (docs/decisions.md 311), ML-KEM's list holds
+# it too.
 arm64_quic_srcs=()
 arm64_tcp_srcs=()
 arm64_hash_count_srcs=()
@@ -551,6 +553,8 @@ for src in "${quic_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_quic_sr
 for src in "${tcp_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_tcp_srcs+=("$src"); done
 for src in "${hash_count_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_hash_count_srcs+=("$src"); done
 for src in "${runtime_test_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_runtime_test_srcs+=("$src"); done
+arm64_mlkem_hw_equiv_srcs=()
+for src in "${mlkem_hw_equiv_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_mlkem_hw_equiv_srcs+=("$src"); done
 # sha512_avx2.c compiles apart from every other source: where gcc compiles
 # for x86-64 the Makefile gives that file a flag no other file gets
 # (SHA512_AVX2_UNIT there, docs/decisions.md 128). So each list a binary
@@ -1101,7 +1105,7 @@ if [ -z "$only" ] || [ "$only" = keccak ]; then
         "src/sha3_hw.c and src/sha3.c disagree, a call left a lane it computed on the stack, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
         sha3_hw_equiv_test
     "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME \
-        -o "$arm64_out/mlkem_hw_equiv_test" test/mlkem_hw_equiv_test.c "${mlkem_hw_equiv_srcs[@]}" || exit 1
+        -o "$arm64_out/mlkem_hw_equiv_test" test/mlkem_hw_equiv_test.c "${arm64_mlkem_hw_equiv_srcs[@]}" || exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
         "ML-KEM's copies and src/mlkem.c disagree, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
         mlkem_hw_equiv_test
