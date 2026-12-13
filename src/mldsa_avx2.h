@@ -8,8 +8,9 @@
 // holds each entry to it on a CPU that has AVX2.
 //
 // A comes from rho, which pk carries in the clear, and from two indices,
-// so the four streams are public. keccak_avx2.h states why the four-way
-// Keccak takes public input alone.
+// so the four streams are public. keccak_avx2.h names its matrix entries,
+// which take public input alone, and keccak_avx2_shake256, which takes
+// secret input and wipes after it (docs/decisions.md 309).
 #ifndef CH_MLDSA_AVX2_H
 #define CH_MLDSA_AVX2_H
 
