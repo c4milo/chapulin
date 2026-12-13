@@ -243,7 +243,9 @@ Home: github.com/c4milo.
   `keccak_avx2.[ch]`, `keccak_avx512.c` and `mlkem_avx2.[ch]`
   (Keccak on four states at once in AVX2, or on AVX-512VL's VPTERNLOGQ
   and VPROLQ in `keccak_avx512.c` where the session's value also holds
-  CH_CPU_AVX512, docs/decisions.md 311, and `mlkem.c` compiled once
+  CH_CPU_AVX512, which also runs eight states at once, both forms on one
+  round in `keccak_avx512_round.h`, docs/decisions.md 311 and 318, and
+  `mlkem.c` compiled once
   more to sample the matrix on it and to keep its candidates eight
   groups at a time in AVX2 through `mlkem_rejection_table.h`, which
   `tools/mlkem_rejection_table.py` writes, to read ByteDecode12's
@@ -282,7 +284,9 @@ Home: github.com/c4milo.
   16-byte lanes of `mldsa_ball_lanes.h`, NEON or SSE2, in every session,
   and `mldsa_sign_pack.c` alone includes that header (docs/decisions.md
   315); a host object's `mlds_pack` has one copy for each width it packs,
-  with the width a constant (docs/decisions.md 317); a round squeezes the
+  with the width a constant, and packs each group into two 64-bit words
+  in `mldsa_sign_pack_widths.h` (docs/decisions.md 317 and 318); a round
+  squeezes the
   streams of y once, in `mlds_commit`, and `mlds_response` reads y from
   the round state (docs/decisions.md 313); each signature is verified with
   `mldsa87_verify` before it leaves; `mldsa_signer.c` stays under
@@ -303,9 +307,12 @@ Home: github.com/c4milo.
   object and eight on AVX2 in an x86-64 one (`target("avx2")` on its own
   functions alone), with `mldsa_avx2_lanes.h`, the AVX2 lanes'
   arithmetic, whose Montgomery product reads each twiddle factor times
-  q^-1 mod 2^32 from `mldsa_zetas_qinv.h` (docs/decisions.md 314), and
-  with `mldsa_neon_ntt.h`, the NEON arm's NTT and inverse NTT in two
-  passes of four layers, which `mldsa_vector.c` alone includes
+  q^-1 mod 2^32 from `mldsa_zetas_qinv.h` (docs/decisions.md 314), with
+  `mldsa_avx512_lanes.h`, the same four operations on sixteen lanes in
+  512-bit registers where the value also holds CH_CPU_AVX512, each entry
+  ending with `avx512_wipe_registers` (docs/decisions.md 318), and with
+  `mldsa_neon_ntt.h`, the NEON arm's NTT and inverse NTT in two
+  passes of four layers; `mldsa_vector.c` alone includes the three headers
   (docs/decisions.md 313); `mld_vector_runs(cpu, secret)` in `mldsa_vector.h`
   is the one test: on arm64 the verifier in every session and the signer
   under `CH_CPU_CONSTANT_TIME_MULTIPLY`, on x86-64 the verifier under
@@ -318,10 +325,11 @@ Home: github.com/c4milo.
   `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON, or on
   SSE2 through `mldsa_eta_sse2.h`, in every session of a host object
   (docs/decisions.md 313 and 317)) + `mldsa_avx2.[ch]`
-  (up to four entries of a row of ML-DSA-87's matrix A on
-  `keccak_avx2.c`'s four states, an x86-64 session whose caller sets
-  CH_CPU_AVX2: A comes from the public rho, so the four-way Keccak may
-  take it, docs/decisions.md 178; the sampler keeps their candidates
+  (the entries of a row of ML-DSA-87's matrix A, an x86-64 session whose
+  caller sets CH_CPU_AVX2: up to four on `keccak_avx2.c`'s four states,
+  or all seven on `keccak_avx512.c`'s eight states where the value also
+  holds CH_CPU_AVX512, docs/decisions.md 318; A comes from the public
+  rho, so a Keccak on several states may take it, docs/decisions.md 178; the sampler keeps their candidates
   eight groups a step on AVX2 through `mldsa_rejection_table.h`, which
   `tools/mldsa_rejection_table.py` writes, docs/decisions.md 314) +
   `keccak_neon.[ch]` with
@@ -854,7 +862,8 @@ Home: github.com/c4milo.
   verification under CH_CPU_AVX2, and a signature or a key generation
   under that bit and the multiply bit (docs/decisions.md 172 and 174).
   Under CH_CPU_AVX2 an x86-64 host object also samples A four entries at
-  a time on `mldsa_avx2.c`, for the verifier, the signer and key
+  a time on `mldsa_avx2.c`, or seven under CH_CPU_AVX512 too
+  (docs/decisions.md 318), for the verifier, the signer and key
   generation alike, and its two frames take ceilings of their own,
   `STACK_BUDGET_MLDSA_AVX2` and `STACK_BUDGET_MLDSA_ROW_AVX2`
   (docs/decisions.md 178). Its SHAKE calls take the same value through
@@ -873,8 +882,10 @@ Home: github.com/c4milo.
   `CH_CPU_CONSTANT_TIME_AES` runs AES-GCM's whole blocks on `gcm_vaes.c`
   (docs/decisions.md 90), and `CH_CPU_AVX512` beside those two runs each
   AES-GCM seal and open whole on `gcm_avx512_kernel.c` (docs/decisions.md
-  130). Beside `CH_CPU_AVX2`, `CH_CPU_AVX512` also runs the four-way
-  Keccak on `keccak_avx512.c` (docs/decisions.md 311). It picks nothing
+  130). Beside `CH_CPU_AVX2`, `CH_CPU_AVX512` also runs the four-way and
+  the eight-way Keccak on `keccak_avx512.c`, and ML-DSA-87's transforms
+  and products on `mldsa_avx512_lanes.h` (docs/decisions.md 311 and 318).
+  It picks nothing
   else, so a caller can leave it clear and keep the IFMA kernels. `CH_CPU_BMI2_ADX` beside the multiply bit runs
   a shared secret's X25519 on `x25519_adx.c` and P-256's point arithmetic
   on `p256_adx.h`'s copy, whose products are MULX's widening multiplies,
