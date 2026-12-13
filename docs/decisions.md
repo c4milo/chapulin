@@ -26038,3 +26038,58 @@ does nothing more.
       with AVX-512 masked in `OPENSSL_ia32cap`, and unmasked on the EPYC 7763, which has no
       AVX-512. gcc 16.2 comes from the `gcc:16.2` image, and after the change it took more
       time than gcc 15.2 on every row.
+
+320. **The AVX2 Keccak writes each round one row at a time, from one array to a second one.**
+     Lab run 49134887067 profiled ML-DSA-87 by function name on a Xeon 6975P-C under the value
+     0xc3f. `keccak_avx2_permute` took 32.6% of a signature under gcc 15 and 30.5% under clang
+     23, and gcc's copy took about 15% more time than clang's. Under that value a signature
+     under gcc took the time of OpenSSL 4.1.1 with AVX-512 masked, and every other row of that
+     run was ahead.
+
+    - **The form.** `round_x4` computes theta's five values of d, then writes each row of the
+      output from the five lanes that rho and pi move into it, with chi at once. So it keeps ten
+      values in registers, where sha3.c's form keeps 25 lanes before chi. AVX2 names 16
+      registers. The round reads `in` and writes `out`, because each row reads lanes of every
+      row of `in`. `keccak_avx2_permute` runs two rounds a step, from the caller's `keccak_x4`
+      to an array on its frame and back, so after 24 rounds the state is in the caller's
+      struct again, with no copy. The frame holds the one array, as before, and the wipes of
+      decision 309 cover it.
+    - **The code.** gcc 15 wrote 375 instructions for a round of the old form, 150 of them
+      moves between registers and the frame. It keeps the new round as a function of 222
+      instructions, whose memory operands are the lanes of `in` and `out` alone, and calls it
+      twice a step. clang 23 wrote 349 instructions for a round of the old form, and writes 533
+      for a step of two rounds of the new one.
+    - **Why it is the same function.** Each output lane is the old form's: the same d, the
+      same rotation, the same three lanes into chi. Only the order of the steps moved.
+      `bin/mlkem_avx2_equiv_test` and `bin/mldsa_avx2_equiv_test` hold the permutation to
+      `sha3.c`, and the ML-KEM and ML-DSA Wycheproof suites run on it. The AVX-512 forms of
+      `keccak_avx512_round.h` keep sha3.c's order: AVX-512 names 32 registers, so the 25
+      lanes fit.
+    - **Figures.** Medians of five rounds in µs under the value 0xc3f, which runs this form,
+      before and after, on the runners of lab run 49138975606. The OpenSSL 4.1.1 rows run its
+      AVX2 code: with AVX-512 masked in `OPENSSL_ia32cap`, and unmasked on the EPYC 7763, which
+      has no AVX-512:
+
+      | runner | build | ML-DSA-87 keygen | sign | verify | ML-KEM-768 keygen |
+      |---|---|---|---|---|---|
+      | Xeon 6975P-C | clang 23 | 79.4 → 77.7 | 264.0 → 253.0 | 70.7 → 67.2 | 11.9 → 11.4 |
+      | Xeon 6975P-C | gcc 15.2 | 86.6 → 79.5 | 285.7 → 268.1 | 77.2 → 71.1 | 12.2 → 11.4 |
+      | Xeon 6975P-C | gcc 16.2 | 93.2 → 85.8 | 295.1 → 278.4 | 80.4 → 74.5 | 13.1 → 12.3 |
+      | Xeon 6975P-C | OpenSSL 4.1.1 | 131.4 | 283.5 | 113.9 | 29.1 |
+      | Xeon Platinum 8573C | clang 23 | 101.8 → 99.4 | 340.8 → 321.2 | 91.1 → 85.8 | 15.6 → 14.2 |
+      | Xeon Platinum 8573C | gcc 15.2 | 109.5 → 102.0 | 367.9 → 342.1 | 98.2 → 91.5 | 15.4 → 14.5 |
+      | Xeon Platinum 8573C | gcc 16.2 | 114.0 → 110.7 | 380.2 → 355.3 | 100.8 → 95.8 | 17.3 → 15.4 |
+      | Xeon Platinum 8573C | OpenSSL 4.1.1 | 165.1 | 375.4 | 141.7 | 36.6 |
+      | AMD EPYC 9V45 | clang 23 | 73.1 → 71.6 | 227.3 → 228.0 | 63.9 → 62.8 | 11.2 → 11.2 |
+      | AMD EPYC 9V45 | gcc 15.2 | 80.4 → 76.6 | 264.2 → 258.3 | 73.3 → 70.9 | 11.5 → 11.4 |
+      | AMD EPYC 9V45 | gcc 16.2 | 84.0 → 83.4 | 272.5 → 270.5 | 76.0 → 75.5 | 12.2 → 12.1 |
+      | AMD EPYC 9V45 | OpenSSL 4.1.1 | 132.7 | 290.8 | 115.1 | 30.0 |
+      | AMD EPYC 7763 | clang 23 | 85.9 → 83.3 | 277.3 → 270.7 | 77.5 → 74.7 | 14.2 → 13.9 |
+      | AMD EPYC 7763 | gcc 15.2 | 95.3 → 89.6 | 316.2 → 304.7 | 88.9 → 84.5 | 14.5 → 13.9 |
+      | AMD EPYC 7763 | gcc 16.2 | 101.4 → 97.6 | 327.3 → 319.6 | 93.0 → 89.9 | 15.4 → 14.8 |
+      | AMD EPYC 7763 | OpenSSL 4.1.1 | 162.1 | 363.5 | 141.7 | 35.6 |
+
+      Under 0xf3f the AVX-512 forms run, which this change does not touch. There every figure
+      moved by 1.5% or less, but one: an ML-KEM-768 decapsulation under gcc 15.2 on the 6975P-C
+      took 2.7% more time. The clang signature on the EPYC 9V45 took 0.3% more time, within the
+      spread of its five rounds.

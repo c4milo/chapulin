@@ -8,6 +8,6 @@ reason: the four-way round rotates lane 19 by 56 with the other byte
   unguarded rather than caught.
 
 --- old
-    lanes b13 = lanes_rotate_left_8(a[19]);
+    lanes b13 = lanes_rotate_left_8(lanes_xor(in[19], d4));
 --- new
-    lanes b13 = lanes_rotate_left_56(a[19]);
+    lanes b13 = lanes_rotate_left_56(lanes_xor(in[19], d4));

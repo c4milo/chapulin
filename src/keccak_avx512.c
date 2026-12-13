@@ -6,8 +6,10 @@
 // same bit (docs/decisions.md 318). On any other target this file holds nothing: <stdint.h> is
 // there through the header, so it is a translation unit still.
 //
-// The round is keccak_avx2.c's, line for line, with three changes of instruction.
-// keccak_avx512_round.h holds it once, and this file includes it once for each form:
+// The round is sha3.c's keccak_round, line for line, with three changes of instruction from
+// the AVX2 lanes. keccak_avx2.c computes the same values one row at a time, because AVX2 has 16
+// registers (docs/decisions.md 320). keccak_avx512_round.h holds the round once, and this file
+// includes it once for each form:
 //
 //   - VPTERNLOGQ computes any function of three operands, bit by bit, as its immediate states.
 //     Under 0x96 it computes a ^ b ^ c, so two of them compute theta's exclusive OR of five

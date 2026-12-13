@@ -63,126 +63,93 @@ static inline lanes lanes_chi(lanes b0, lanes b1, lanes b2) {
     return lanes_xor(b0, _mm256_andnot_si256(b1, b2));
 }
 
-// sha3.c's keccak_round on four states, line for line: the same theta, the
-// same rotations and the same moves of rho and pi, the same chi and iota.
-// sha3.c states why each step is written out.
-static inline void round_x4(lanes a[25], lanes round_constant) {
-    lanes c0 = lanes_xor5(a[0], a[5], a[10], a[15], a[20]);
-    lanes c1 = lanes_xor5(a[1], a[6], a[11], a[16], a[21]);
-    lanes c2 = lanes_xor5(a[2], a[7], a[12], a[17], a[22]);
-    lanes c3 = lanes_xor5(a[3], a[8], a[13], a[18], a[23]);
-    lanes c4 = lanes_xor5(a[4], a[9], a[14], a[19], a[24]);
+// One row of the round's output: chi over the five lanes that rho and pi move
+// into row y (FIPS 202 §3.2.4). b0 to b4 are those lanes, each already
+// through theta and rho, and out points to lane 5y of the output.
+static inline void row_x4(lanes out[5], lanes b0, lanes b1, lanes b2, lanes b3, lanes b4) {
+    out[0] = lanes_chi(b0, b1, b2);
+    out[1] = lanes_chi(b1, b2, b3);
+    out[2] = lanes_chi(b2, b3, b4);
+    out[3] = lanes_chi(b3, b4, b0);
+    out[4] = lanes_chi(b4, b0, b1);
+}
+
+// sha3.c's keccak_round on four states, from the state in `in` to the state
+// in `out`: the same theta, the same rotations and the same moves of rho and
+// pi, the same chi and iota, and the same names b0 to b24. The round writes
+// one row of out at a time, from the five lanes of in that pi moves into it,
+// so it keeps five values of d and five lanes in registers, and not the 25
+// lanes of sha3.c's form before chi. AVX2 has 16 registers
+// (docs/decisions.md 320). in and out are two arrays, because each row reads
+// lanes of every row of in.
+static inline void round_x4(lanes out[25], const lanes in[25], lanes round_constant) {
+    lanes c0 = lanes_xor5(in[0], in[5], in[10], in[15], in[20]);
+    lanes c1 = lanes_xor5(in[1], in[6], in[11], in[16], in[21]);
+    lanes c2 = lanes_xor5(in[2], in[7], in[12], in[17], in[22]);
+    lanes c3 = lanes_xor5(in[3], in[8], in[13], in[18], in[23]);
+    lanes c4 = lanes_xor5(in[4], in[9], in[14], in[19], in[24]);
     lanes d0 = lanes_xor(c4, lanes_rotate_left(c1, 1));
     lanes d1 = lanes_xor(c0, lanes_rotate_left(c2, 1));
     lanes d2 = lanes_xor(c1, lanes_rotate_left(c3, 1));
     lanes d3 = lanes_xor(c2, lanes_rotate_left(c4, 1));
     lanes d4 = lanes_xor(c3, lanes_rotate_left(c0, 1));
 
-    a[0] = lanes_xor(a[0], d0);
-    a[5] = lanes_xor(a[5], d0);
-    a[10] = lanes_xor(a[10], d0);
-    a[15] = lanes_xor(a[15], d0);
-    a[20] = lanes_xor(a[20], d0);
-    a[1] = lanes_xor(a[1], d1);
-    a[6] = lanes_xor(a[6], d1);
-    a[11] = lanes_xor(a[11], d1);
-    a[16] = lanes_xor(a[16], d1);
-    a[21] = lanes_xor(a[21], d1);
-    a[2] = lanes_xor(a[2], d2);
-    a[7] = lanes_xor(a[7], d2);
-    a[12] = lanes_xor(a[12], d2);
-    a[17] = lanes_xor(a[17], d2);
-    a[22] = lanes_xor(a[22], d2);
-    a[3] = lanes_xor(a[3], d3);
-    a[8] = lanes_xor(a[8], d3);
-    a[13] = lanes_xor(a[13], d3);
-    a[18] = lanes_xor(a[18], d3);
-    a[23] = lanes_xor(a[23], d3);
-    a[4] = lanes_xor(a[4], d4);
-    a[9] = lanes_xor(a[9], d4);
-    a[14] = lanes_xor(a[14], d4);
-    a[19] = lanes_xor(a[19], d4);
-    a[24] = lanes_xor(a[24], d4);
+    lanes b0 = lanes_xor(in[0], d0);
+    lanes b1 = lanes_rotate_left(lanes_xor(in[6], d1), 44);
+    lanes b2 = lanes_rotate_left(lanes_xor(in[12], d2), 43);
+    lanes b3 = lanes_rotate_left(lanes_xor(in[18], d3), 21);
+    lanes b4 = lanes_rotate_left(lanes_xor(in[24], d4), 14);
+    row_x4(out, b0, b1, b2, b3, b4);
+    out[0] = lanes_xor(out[0], round_constant);
 
-    lanes b0 = a[0];
-    lanes b1 = lanes_rotate_left(a[6], 44);
-    lanes b2 = lanes_rotate_left(a[12], 43);
-    lanes b3 = lanes_rotate_left(a[18], 21);
-    lanes b4 = lanes_rotate_left(a[24], 14);
+    lanes b5 = lanes_rotate_left(lanes_xor(in[3], d3), 28);
+    lanes b6 = lanes_rotate_left(lanes_xor(in[9], d4), 20);
+    lanes b7 = lanes_rotate_left(lanes_xor(in[10], d0), 3);
+    lanes b8 = lanes_rotate_left(lanes_xor(in[16], d1), 45);
+    lanes b9 = lanes_rotate_left(lanes_xor(in[22], d2), 61);
+    row_x4(out + 5, b5, b6, b7, b8, b9);
 
-    lanes b5 = lanes_rotate_left(a[3], 28);
-    lanes b6 = lanes_rotate_left(a[9], 20);
-    lanes b7 = lanes_rotate_left(a[10], 3);
-    lanes b8 = lanes_rotate_left(a[16], 45);
-    lanes b9 = lanes_rotate_left(a[22], 61);
+    lanes b10 = lanes_rotate_left(lanes_xor(in[1], d1), 1);
+    lanes b11 = lanes_rotate_left(lanes_xor(in[7], d2), 6);
+    lanes b12 = lanes_rotate_left(lanes_xor(in[13], d3), 25);
+    lanes b13 = lanes_rotate_left_8(lanes_xor(in[19], d4));
+    lanes b14 = lanes_rotate_left(lanes_xor(in[20], d0), 18);
+    row_x4(out + 10, b10, b11, b12, b13, b14);
 
-    lanes b10 = lanes_rotate_left(a[1], 1);
-    lanes b11 = lanes_rotate_left(a[7], 6);
-    lanes b12 = lanes_rotate_left(a[13], 25);
-    lanes b13 = lanes_rotate_left_8(a[19]);
-    lanes b14 = lanes_rotate_left(a[20], 18);
+    lanes b15 = lanes_rotate_left(lanes_xor(in[4], d4), 27);
+    lanes b16 = lanes_rotate_left(lanes_xor(in[5], d0), 36);
+    lanes b17 = lanes_rotate_left(lanes_xor(in[11], d1), 10);
+    lanes b18 = lanes_rotate_left(lanes_xor(in[17], d2), 15);
+    lanes b19 = lanes_rotate_left_56(lanes_xor(in[23], d3));
+    row_x4(out + 15, b15, b16, b17, b18, b19);
 
-    lanes b15 = lanes_rotate_left(a[4], 27);
-    lanes b16 = lanes_rotate_left(a[5], 36);
-    lanes b17 = lanes_rotate_left(a[11], 10);
-    lanes b18 = lanes_rotate_left(a[17], 15);
-    lanes b19 = lanes_rotate_left_56(a[23]);
-
-    lanes b20 = lanes_rotate_left(a[2], 62);
-    lanes b21 = lanes_rotate_left(a[8], 55);
-    lanes b22 = lanes_rotate_left(a[14], 39);
-    lanes b23 = lanes_rotate_left(a[15], 41);
-    lanes b24 = lanes_rotate_left(a[21], 2);
-
-    a[0] = lanes_chi(b0, b1, b2);
-    a[1] = lanes_chi(b1, b2, b3);
-    a[2] = lanes_chi(b2, b3, b4);
-    a[3] = lanes_chi(b3, b4, b0);
-    a[4] = lanes_chi(b4, b0, b1);
-    a[5] = lanes_chi(b5, b6, b7);
-    a[6] = lanes_chi(b6, b7, b8);
-    a[7] = lanes_chi(b7, b8, b9);
-    a[8] = lanes_chi(b8, b9, b5);
-    a[9] = lanes_chi(b9, b5, b6);
-    a[10] = lanes_chi(b10, b11, b12);
-    a[11] = lanes_chi(b11, b12, b13);
-    a[12] = lanes_chi(b12, b13, b14);
-    a[13] = lanes_chi(b13, b14, b10);
-    a[14] = lanes_chi(b14, b10, b11);
-    a[15] = lanes_chi(b15, b16, b17);
-    a[16] = lanes_chi(b16, b17, b18);
-    a[17] = lanes_chi(b17, b18, b19);
-    a[18] = lanes_chi(b18, b19, b15);
-    a[19] = lanes_chi(b19, b15, b16);
-    a[20] = lanes_chi(b20, b21, b22);
-    a[21] = lanes_chi(b21, b22, b23);
-    a[22] = lanes_chi(b22, b23, b24);
-    a[23] = lanes_chi(b23, b24, b20);
-    a[24] = lanes_chi(b24, b20, b21);
-
-    a[0] = lanes_xor(a[0], round_constant);
+    lanes b20 = lanes_rotate_left(lanes_xor(in[2], d2), 62);
+    lanes b21 = lanes_rotate_left(lanes_xor(in[8], d3), 55);
+    lanes b22 = lanes_rotate_left(lanes_xor(in[14], d4), 39);
+    lanes b23 = lanes_rotate_left(lanes_xor(in[15], d0), 41);
+    lanes b24 = lanes_rotate_left(lanes_xor(in[21], d1), 2);
+    row_x4(out + 20, b20, b21, b22, b23, b24);
 }
 
 // The attribute makes the compiler align this function's frame to 32
-// bytes, for the reason chacha20_avx2.c's pass gives. The state is 25
-// vectors and AVX2 has 16 registers, so the rounds store and reload lanes
-// in 32-byte stack slots. Under clang 23 without the attribute, a call
-// took 441 ns on an EPYC 7763 with the frame at a multiple of 32, 675 ns
-// with it 16 bytes past one, and up to 1,228 ns with a slot across a page
-// boundary. gcc 13 aligns the frame without it (docs/decisions.md 124,
-// INV-49).
+// bytes, for the reason chacha20_avx2.c's pass gives. The rounds keep a
+// state of 25 vectors in a 32-byte aligned array on the stack. Under clang
+// 23 without the attribute, a call took 441 ns on an EPYC 7763 with the
+// frame at a multiple of 32, 675 ns with it 16 bytes past one, and up to
+// 1,228 ns with a slot across a page boundary. gcc 13 aligns the frame
+// without it (docs/decisions.md 124, INV-49).
+//
+// The rounds go from s to the array and back, two rounds a step, so after
+// the 24 rounds the state is in s again and no copy is needed. The lanes of
+// s are 32-byte aligned, and __m256i may alias them.
 __attribute__((force_align_arg_pointer)) void keccak_avx2_permute(keccak_x4 *s) {
     lanes a[25];
-    for (size_t i = 0; i < 25; i++) {
-        a[i] = _mm256_load_si256((const __m256i *)(const void *)s->lane[i]);
-    }
-    for (size_t round = 0; round < 24; round++) {
+    lanes *state = (lanes *)(void *)s->lane;
+    for (size_t round = 0; round < 24; round += 2) {
         // The cast keeps the constant's 64 bits, which is how gcc and clang
         // define the conversion of a value above LLONG_MAX.
-        round_x4(a, _mm256_set1_epi64x((long long)RC[round]));
-    }
-    for (size_t i = 0; i < 25; i++) {
-        _mm256_store_si256((__m256i *)(void *)s->lane[i], a[i]);
+        round_x4(a, state, _mm256_set1_epi64x((long long)RC[round]));
+        round_x4(state, a, _mm256_set1_epi64x((long long)RC[round + 1]));
     }
 }
 

@@ -10,7 +10,7 @@
 //   - LANES_ROTATE_LEFT(x, r), each 64-bit lane rotated left by r, on one VPROLQ;
 //   - LANES_CHI(b0, b1, b2), b0 ^ (~b1 & b2), on one VPTERNLOGQ.
 //
-// The round is keccak_avx2.c's, line for line. One text for both forms keeps the rotation
+// The round is sha3.c's keccak_round, line for line. One text for both forms keeps the rotation
 // counts and the order of the lanes in one place. This header has no include guard, because
 // the file includes it twice.
 static inline void KECCAK_ROUND(LANES a[25], LANES round_constant) {

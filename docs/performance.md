@@ -653,6 +653,16 @@ figures. On the Xeon Platinum 8573C a key generation took 8 to 13% less time und
 6% less under gcc 15.2. After the change, a profile by function name on that runner put the passes
 at 8.7% of a key generation under gcc 15.2 and 0xf3f, and the entries, which run on SSE2, at 7.7%.
 
+### The AVX2 Keccak by rows
+
+`keccak_avx2.c` writes each round of the four-way Keccak one row of the output at a time, from the
+state to a second array and back, so a round keeps ten values in AVX2's 16 registers (decision
+320). gcc 15.2 wrote 375 instructions for a round of the old form, 150 of them moves between
+registers and the stack. It writes 222 for the new one, whose memory operands are the lanes of the
+two arrays alone. Under the value 0xc3f an ML-DSA-87 signature took 2 to 7% less time under gcc 15.2
+on the four runner kinds, and up to 6% less under clang 23, and an ML-KEM-768 key generation took
+up to 9% less. Decision 320 gives the figures beside OpenSSL 4.1.1.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

@@ -8,6 +8,6 @@ reason: the round XORs the round constant into lane 0 twice, so iota
   unguarded rather than caught.
 
 --- old
-    a[0] = lanes_xor(a[0], round_constant);
+    out[0] = lanes_xor(out[0], round_constant);
 --- new
-    a[0] = lanes_xor(a[0], lanes_xor(round_constant, round_constant));
+    out[0] = lanes_xor(out[0], lanes_xor(round_constant, round_constant));

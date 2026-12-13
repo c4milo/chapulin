@@ -7803,7 +7803,9 @@ and neither compiler writes a frame for an entry or a pass.
 `keccak_avx2.c` runs Keccak-f[1600] on four states at once in AVX2, and
 `mlkem_avx2.c`, `mlkem.c` compiled once more, samples each row of
 ML-KEM's matrix on it for an x86-64 session whose `ch_cfg.cpu` holds
-`CH_CPU_AVX2` (decision 107). The input of its matrix entries is public:
+`CH_CPU_AVX2` (decision 107). Its round writes one row of the output at a
+time, from the state to a second array, and computes the values of
+`sha3.c`'s round (decision 320). The input of its matrix entries is public:
 the matrix's seed and indices. Its one entry on secret input,
 `keccak_avx2_shake256`, squeezes ML-DSA-87's streams of y, s1 and s2 four
 at a time under the same bit, and the copy's noise source squeezes

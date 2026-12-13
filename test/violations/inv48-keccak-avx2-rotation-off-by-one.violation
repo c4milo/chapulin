@@ -9,6 +9,6 @@ reason: the four-way round rotates lane 6 by 43 where FIPS 202's rho
   unguarded rather than caught.
 
 --- old
-    lanes b1 = lanes_rotate_left(a[6], 44);
+    lanes b1 = lanes_rotate_left(lanes_xor(in[6], d1), 44);
 --- new
-    lanes b1 = lanes_rotate_left(a[6], 43);
+    lanes b1 = lanes_rotate_left(lanes_xor(in[6], d1), 43);
