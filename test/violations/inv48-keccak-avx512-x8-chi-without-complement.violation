@@ -1,0 +1,15 @@
+invariant: INV-48
+file: src/keccak_avx512.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: the eight-way form's chi computes b0 ^ (b1 & b2) where FIPS 202's
+  chi computes b0 ^ (~b1 & b2), so a session with CH_CPU_AVX512 samples a
+  wrong A. bin/mldsa_avx2_equiv_test holds each entry of A to
+  mld_sample_ntt's under that bit (docs/decisions.md 318). It needs a CPU
+  with what CH_CPU_AVX512 names, or Intel SDE through SDE64; without
+  either this reports unguarded rather than caught.
+
+--- old
+    return _mm512_ternarylogic_epi64(b0, b1, b2, 0xd2);
+--- new
+    return _mm512_ternarylogic_epi64(b0, b1, b2, 0x6a);

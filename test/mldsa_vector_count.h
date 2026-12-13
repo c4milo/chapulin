@@ -10,13 +10,33 @@
 #ifndef CH_TEST_MLDSA_VECTOR_COUNT_H
 #define CH_TEST_MLDSA_VECTOR_COUNT_H
 
+#include <stdint.h>
+
+#include "cpu_cfg.h"
+
 // How many times the library called each entry of mldsa_vector.h.
 typedef struct {
     unsigned long ntt;
     unsigned long invntt;
     unsigned long pointwise;
     unsigned long pointwise_acc;
+    // The calls among them that went to mldsa_avx512.h's sixteen lanes, which an x86-64 host
+    // object runs where the value holds CH_CPU_AVX512 (docs/decisions.md 318).
+    unsigned long avx512;
 } mldsa_vector_calls;
+
+// The calls of want that go to the sixteen lanes under cpu: on x86-64 every one of them for a
+// value with CH_CPU_AVX512, and none for any other value (docs/decisions.md 318).
+static inline unsigned long mldsa_vector_avx512_calls(uint32_t cpu, mldsa_vector_calls want) {
+#ifdef __x86_64__
+    if ((cpu & CH_CPU_AVX512) != 0) {
+        return want.ntt + want.invntt + want.pointwise + want.pointwise_acc;
+    }
+#endif
+    (void)cpu;
+    (void)want;
+    return 0;
+}
 
 extern mldsa_vector_calls mldsa_vector_counted;
 

@@ -1,0 +1,43 @@
+// ML-DSA-87's NTT, inverse NTT and two NTT-domain products on sixteen 32-bit lanes in the
+// 512-bit registers, for an x86-64 host object (docs/decisions.md 318). mldsa_vector.c defines
+// them, in mldsa_avx512_lanes.h, which it alone includes. mldsa_vector.h's
+// mld_lanes_ calls run them in place of mldsa_vector.c's eight AVX2 lanes where the session's
+// ch_cfg.cpu holds CH_CPU_AVX512 beside the bits mld_vector_runs needs. On any other target the
+// header declares nothing.
+//
+// Each lane computes what the AVX2 lane computes: decision 314's Montgomery product with no
+// VPMULLD for a twiddle factor, the same reductions in the same places, and the same layers in
+// the same order. So every output equals mldsa_poly.c's loops', and bin/mldsa_vector_equiv_test
+// compares them coefficient for coefficient on a CPU with what CH_CPU_AVX512 names.
+//
+// The signer's operands are secret: s1, s2, t0, y and c. The instructions are adds,
+// subtractions, shifts, ANDs, 32x32 products, shuffles by constant indices and blends by
+// constant masks. None branches on a lane or reads a lane as an address, so the time of a call
+// does not depend on the coefficients. The 32x32 products are what CH_CPU_CONSTANT_TIME_MULTIPLY
+// states for the signer. Each entry ends with avx512_wipe_registers, because the compilers use
+// zmm16 to zmm31 and k1 to k7, which VZEROALL leaves (docs/decisions.md 120 and 121).
+#ifndef CH_MLDSA_AVX512_H
+#define CH_MLDSA_AVX512_H
+
+#include <stdint.h>
+
+#include "mldsa_poly.h"
+
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+
+// mld_poly_ntt's transform of p, the reduction at its start included.
+void mld_avx512_ntt(mld_poly *p);
+
+// mld_poly_invntt_tomont's transform of p, the reduction at its start and the multiply by
+// 41978 at its end included.
+void mld_avx512_invntt_tomont(mld_poly *p);
+
+// mld_poly_pointwise's product of a and b into r. r may be a or b.
+void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
+
+// mld_poly_pointwise_acc's sum: acc plus the product of a and b, into acc.
+void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+
+#endif // CH_CPU_RUNTIME && __x86_64__
+
+#endif

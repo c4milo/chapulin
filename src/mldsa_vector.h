@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include "cpu_cfg.h"
+#include "mldsa_avx512.h"
 #include "mldsa_poly.h"
 
 // MLD_VECTOR is 1 where the object holds the lanes: a host object
@@ -77,6 +78,66 @@ void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
 // mld_poly_pointwise_acc's sum into acc. acc may be a or b.
 void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+
+// The four calls the callers make where mld_vector_runs holds. On x86-64 each runs
+// mldsa_avx512.c's sixteen lanes where cpu also holds CH_CPU_AVX512, and mldsa_vector.c's eight
+// lanes otherwise (docs/decisions.md 318). On arm64 each runs mldsa_vector.c. The bit states
+// presence alone, as CH_CPU_AVX2 does: the signer's 32x32 products stay under the multiply
+// bit, which mld_vector_runs requires. One branch per call, on cpu, which is not secret.
+static inline int mld_lanes_avx512(uint32_t cpu) {
+#ifdef __x86_64__
+    return (cpu & CH_CPU_AVX512) != 0;
+#else
+    (void)cpu;
+    return 0;
+#endif
+}
+
+static inline void mld_lanes_ntt(uint32_t cpu, mld_poly *p) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_ntt(p);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_ntt(p);
+}
+
+static inline void mld_lanes_invntt_tomont(uint32_t cpu, mld_poly *p) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_invntt_tomont(p);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_invntt_tomont(p);
+}
+
+static inline void mld_lanes_pointwise(uint32_t cpu, mld_poly *r, const mld_poly *a,
+                                       const mld_poly *b) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_pointwise(r, a, b);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_pointwise(r, a, b);
+}
+
+static inline void mld_lanes_pointwise_acc(uint32_t cpu, mld_poly *acc, const mld_poly *a,
+                                           const mld_poly *b) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_pointwise_acc(acc, a, b);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_pointwise_acc(acc, a, b);
+}
 
 #endif // MLD_VECTOR
 

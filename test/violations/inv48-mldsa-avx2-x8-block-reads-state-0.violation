@@ -1,0 +1,15 @@
+invariant: INV-48
+file: src/mldsa_avx2.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: the eight-way sampler reads the block of state 0 for every entry,
+  so under CH_CPU_AVX512 the seven entries of a row are the same entry.
+  bin/mldsa_avx2_equiv_test holds each entry to mld_sample_ntt's under
+  that bit (docs/decisions.md 318). It needs a CPU with what
+  CH_CPU_AVX512 names, or Intel SDE through SDE64; without either this
+  reports unguarded rather than caught.
+
+--- old
+            keccak_avx512_block_x8(block, state, k);
+--- new
+            keccak_avx512_block_x8(block, state, 0);

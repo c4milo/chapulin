@@ -1,0 +1,18 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_lanes_avx512 ignores CH_CPU_AVX512 on x86-64, so no session
+  runs the transforms and products on the sixteen lanes. Every byte stays
+  right, and only the speed of decision 318 is lost, so no vector
+  notices. bin/mldsa_runtime_test counts the calls into the sixteen lanes
+  under each ch_cfg.cpu value and requires one for each call into the
+  lanes under that bit. Only an x86-64 compiler reads the line, so the
+  script builds the binary for x86-64 and runs it under qemu-x86_64.
+
+--- old
+#ifdef __x86_64__
+    return (cpu & CH_CPU_AVX512) != 0;
+--- new
+#ifdef __x86_64__
+    (void)cpu;
+    return 0;

@@ -36,10 +36,10 @@
 // without them.
 //
 // The same rows count the calls into mldsa_avx2.c's four-way sampler of
-// A (test/mldsa_avx2_count.h, docs/decisions.md 178). On x86-64 every row
-// of A runs there for a value that holds CH_CPU_AVX2, the signer's and
-// the verifier's alike, because A is public: two calls a row, which
-// sample four entries and then three. So key generation makes
+// A (test/mldsa_avx2_count.h, docs/decisions.md 178 and 318). On x86-64
+// every row of A runs there for a value that holds CH_CPU_AVX2, the
+// signer's and the verifier's alike, because A is public: one call a row,
+// which samples its seven entries. So key generation makes
 // AVX2_ROW_CALLS, a signature as many before its first round
 // (docs/decisions.md 191), and each verification as many, and a value
 // without the bit makes none. On arm64 no call runs there.
@@ -95,11 +95,11 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 // A s1, seven products, the first a pointwise product and six sums, and
 // one inverse transform.
 static const mldsa_vector_calls KEYGEN_CALLS = {MLD_L, MLD_K, MLD_K,
-                                                (unsigned long)MLD_K * (MLD_L - 1)};
+                                                (unsigned long)MLD_K * (MLD_L - 1), 0};
 
 // mlds_expand, once for each signature (docs/decisions.md 191): the NTT
 // of each of the seven polynomials of s1 and of the eight of s2 and of t0.
-static const mldsa_vector_calls EXPAND_CALLS = {MLD_L + 2UL * MLD_K, 0, 0, 0};
+static const mldsa_vector_calls EXPAND_CALLS = {MLD_L + 2UL * MLD_K, 0, 0, 0, 0};
 
 // One round of the rejection loop. mlds_commit: NTT(y), seven transforms,
 // the eight rows of A y as in key generation, and NTT(c). mlds_response:
@@ -111,23 +111,21 @@ static const mldsa_vector_calls ROUND_CALLS = {
     MLD_K + MLD_L + 2UL * MLD_K,
     MLD_K + MLD_L + 2UL * MLD_K,
     (unsigned long)MLD_K * (MLD_L - 1),
+    0,
 };
 
 // mldsa87_challenge, which mldsa87_verify runs whole: NTT(z), seven
 // transforms, and NTT(c), then for each of the eight rows the row of A z,
 // NTT(t1[i] 2^d), its product with NTT(c), and one inverse transform.
 static const mldsa_vector_calls CHALLENGE_CALLS = {
-    MLD_L + 1 + MLD_K,
-    MLD_K,
-    2UL * MLD_K,
-    (unsigned long)MLD_K * (MLD_L - 1),
+    MLD_L + 1 + MLD_K, MLD_K, 2UL * MLD_K, (unsigned long)MLD_K * (MLD_L - 1), 0,
 };
 
-static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0};
+static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0, 0};
 
 // The calls into the four-way sampler for the eight rows of A, and the
 // entries they sample.
-static const mldsa_avx2_calls AVX2_ROW_CALLS = {2UL * MLD_K, (unsigned long)MLD_K * MLD_L, 0, 0, 0};
+static const mldsa_avx2_calls AVX2_ROW_CALLS = {1UL * MLD_K, (unsigned long)MLD_K * MLD_L, 0, 0, 0};
 
 static int failures;
 
@@ -216,13 +214,14 @@ static mldsa_vector_calls expected(mldsa_vector_calls round, unsigned long round
     want.invntt = rounds * round.invntt + afters * after.invntt;
     want.pointwise = rounds * round.pointwise + afters * after.pointwise;
     want.pointwise_acc = rounds * round.pointwise_acc + afters * after.pointwise_acc;
+    want.avx512 = 0;
     return want;
 }
 
 // a plus b, count for count.
 static mldsa_vector_calls plus(mldsa_vector_calls a, mldsa_vector_calls b) {
     mldsa_vector_calls sum = {a.ntt + b.ntt, a.invntt + b.invntt, a.pointwise + b.pointwise,
-                              a.pointwise_acc + b.pointwise_acc};
+                              a.pointwise_acc + b.pointwise_acc, 0};
     return sum;
 }
 
@@ -249,14 +248,17 @@ static void check_round(const char *row, uint32_t cpu, unsigned long signer) {
 
 static void check_counts(const char *row, uint32_t cpu, mldsa_vector_calls want) {
     const mldsa_vector_calls *got = &mldsa_vector_counted;
+    want.avx512 = mldsa_vector_avx512_calls(cpu, want);
     if (got->ntt != want.ntt || got->invntt != want.invntt || got->pointwise != want.pointwise ||
-        got->pointwise_acc != want.pointwise_acc) {
+        got->pointwise_acc != want.pointwise_acc || got->avx512 != want.avx512) {
         failures++;
         (void)fprintf(stderr,
                       "mldsa runtime: %s under 0x%x made %lu, %lu, %lu and %lu calls into the "
-                      "lanes (ntt, invntt, pointwise, pointwise_acc), not %lu, %lu, %lu and %lu\n",
+                      "lanes (ntt, invntt, pointwise, pointwise_acc) and %lu into the sixteen "
+                      "lanes, not %lu, %lu, %lu, %lu and %lu\n",
                       row, (unsigned)cpu, got->ntt, got->invntt, got->pointwise, got->pointwise_acc,
-                      want.ntt, want.invntt, want.pointwise, want.pointwise_acc);
+                      got->avx512, want.ntt, want.invntt, want.pointwise, want.pointwise_acc,
+                      want.avx512);
     }
 }
 

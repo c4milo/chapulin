@@ -75,13 +75,29 @@ unsigned mld_sample_groups_avx2(mld_poly *p, unsigned j, const uint8_t *buf, siz
 // The block state k holds, run through mld_sample_groups_avx2 into e[k],
 // for each of the first count states whose entry does not yet hold 256
 // coefficients. Returns how many of the count entries then hold 256.
-static unsigned mld_sample_block(mld_poly e[MLD_AVX2_ENTRIES], unsigned have[MLD_AVX2_ENTRIES],
+static unsigned mld_sample_block(mld_poly *e, unsigned have[MLD_AVX2_X4_ENTRIES],
                                  const keccak_x4 *state, unsigned count) {
     uint8_t block[SHAKE128_RATE];
     unsigned sampled = 0;
     for (unsigned k = 0; k < count; k++) {
         if (have[k] < MLD_N) {
             keccak_avx2_block(block, state, k);
+            have[k] = mld_sample_groups_avx2(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
+        }
+        sampled += have[k] == MLD_N;
+    }
+    return sampled;
+}
+
+// mld_sample_block for the eight states of the eight-way Keccak.
+static unsigned mld_sample_block_x8(mld_poly e[MLD_AVX2_ENTRIES],
+                                    unsigned have[MLD_AVX2_X8_ENTRIES], const keccak_x8 *state,
+                                    unsigned count) {
+    uint8_t block[SHAKE128_RATE];
+    unsigned sampled = 0;
+    for (unsigned k = 0; k < count; k++) {
+        if (have[k] < MLD_N) {
+            keccak_avx512_block_x8(block, state, k);
             have[k] = mld_sample_groups_avx2(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
         }
         sampled += have[k] == MLD_N;
@@ -96,13 +112,15 @@ static unsigned mld_sample_block(mld_poly e[MLD_AVX2_ENTRIES], unsigned have[MLD
 // holds 256 coefficients or its stream has given MLD_SAMPLE_BLOCKS blocks.
 // So each entry is the one mld_sample_ntt samples. The streams are public,
 // so the loop's branches read nothing secret, and nothing here is wiped.
-int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
-                        unsigned first, unsigned count, uint32_t cpu) {
+// This is the four-way form, for count from 1 to 4, and e holds count
+// entries.
+static int mld_sample_x4(mld_poly *e, const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
+                         unsigned count, uint32_t cpu) {
     keccak_x4 state;
-    uint8_t x0[MLD_AVX2_ENTRIES];
-    uint8_t x1[MLD_AVX2_ENTRIES];
-    unsigned have[MLD_AVX2_ENTRIES] = {0};
-    for (unsigned k = 0; k < MLD_AVX2_ENTRIES; k++) {
+    uint8_t x0[MLD_AVX2_X4_ENTRIES];
+    uint8_t x1[MLD_AVX2_X4_ENTRIES];
+    unsigned have[MLD_AVX2_X4_ENTRIES] = {0};
+    for (unsigned k = 0; k < MLD_AVX2_X4_ENTRIES; k++) {
         x0[k] = (uint8_t)(first + (k < count ? k : count - 1));
         x1[k] = (uint8_t)i;
     }
@@ -113,6 +131,42 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
         sampled = mld_sample_block(e, have, &state, count);
     }
     return sampled == count;
+}
+
+// mld_sample_x4 on the eight-way Keccak, for count from 1 to 7. The eighth
+// state runs the last entry's stream again, which nothing reads.
+static int mld_sample_x8(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                         unsigned first, unsigned count) {
+    keccak_x8 state;
+    uint8_t x0[MLD_AVX2_X8_ENTRIES];
+    uint8_t x1[MLD_AVX2_X8_ENTRIES];
+    unsigned have[MLD_AVX2_X8_ENTRIES] = {0};
+    for (unsigned k = 0; k < MLD_AVX2_X8_ENTRIES; k++) {
+        x0[k] = (uint8_t)(first + (k < count ? k : count - 1));
+        x1[k] = (uint8_t)i;
+    }
+    keccak_avx512_shake128_start_x8(&state, rho, x0, x1);
+    unsigned sampled = mld_sample_block_x8(e, have, &state, count);
+    for (unsigned n = 1; n < MLD_SAMPLE_BLOCKS && sampled < count; n++) {
+        keccak_avx512_permute_x8(&state);
+        sampled = mld_sample_block_x8(e, have, &state, count);
+    }
+    return sampled == count;
+}
+
+// The eight-way Keccak where cpu holds CH_CPU_AVX512, and otherwise the
+// four-way Keccak on groups of four entries and then the rest.
+int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                        unsigned first, unsigned count, uint32_t cpu) {
+    if (keccak_avx2_runs_avx512(cpu)) {
+        return mld_sample_x8(e, rho, i, first, count);
+    }
+    int sampled = 1;
+    for (unsigned at = 0; at < count; at += MLD_AVX2_X4_ENTRIES) {
+        unsigned group = count - at < MLD_AVX2_X4_ENTRIES ? count - at : MLD_AVX2_X4_ENTRIES;
+        sampled &= mld_sample_x4(&e[at], rho, i, first + at, group, cpu);
+    }
+    return sampled;
 }
 
 #ifdef __clang__

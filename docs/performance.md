@@ -621,6 +621,29 @@ On x86-64 ML-KEM-768 also squeezes its noise streams on the four-way Keccak, up 
 (decision 312). That took another 6 to 11% off each operation on the Xeon 6975P-C, the EPYC 9V45
 and the EPYC 7763, under both compilers.
 
+### The eight-way Keccak and the sixteen lanes on AVX-512
+
+Under `CH_CPU_AVX512` beside `CH_CPU_AVX2`, ML-DSA-87 samples each row of A on an eight-way Keccak
+in 512-bit registers, and runs its NTT, inverse NTT and two products on sixteen 32-bit lanes
+(decision 318). The same change writes gcc's blocks of the eight-way Keccak and its `mlds_pack` as
+whole-word stores. The table gives medians in µs, before and after, from lab runs 49064367588
+(the EPYC 9V45) and 49065676721 (the others):
+
+| runner, `ch_cfg.cpu` | build | keygen | sign | verify |
+|---|---|---|---|---|
+| AMD EPYC 9V45, 0xf3f | clang 23 | 56.3 → 45.5 | 168.6 → 123.3 | 43.4 → 31.7 |
+| AMD EPYC 9V74, 0xf3f | clang 23 | 65.3 → 63.2 | 196.9 → 190.9 | 51.7 → 50.3 |
+| AMD EPYC 9V74, 0xf3f | gcc 13 | 84.4 → 67.8 | 232.2 → 213.8 | 59.9 → 55.8 |
+| AMD EPYC 9V74, 0xc3f | gcc 13 | 101.3 → 88.9 | 266.7 → 263.0 | 74.2 → 74.4 |
+| AMD EPYC 7763, 0xc3f | gcc 13 | 120.5 → 106.0 | 325.1 → 317.2 | 88.4 → 88.7 |
+| Neoverse N2, 0x3067 | gcc 13 | 182.9 → 169.8 | 549.1 → 533.3 | 139.4 → 139.4 |
+
+The EPYC 9V45 is a Zen 5 core, which executes a 512-bit instruction in one pass. The EPYC 9V74 is
+a Zen 4 core, which splits it into two 256-bit halves, so the sixteen lanes gain little there. The
+clang rows under 0xc3f and on the N2 moved by 1% or less. ML-KEM was not timed: it runs the
+four-way permutation, and clang 23 writes the same instructions for it as before, with the
+operands of one VPXORQ exchanged.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

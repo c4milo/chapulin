@@ -11,5 +11,7 @@ reason: the four-way sampler stops after four blocks of each stream. Four
 
 --- old
     for (unsigned n = 1; n < MLD_SAMPLE_BLOCKS && sampled < count; n++) {
+        keccak_avx2_permute_cpu(&state, cpu);
 --- new
     for (unsigned n = 1; n < 4 && sampled < count; n++) {
+        keccak_avx2_permute_cpu(&state, cpu);

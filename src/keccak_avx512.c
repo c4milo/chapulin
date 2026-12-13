@@ -1,25 +1,28 @@
 // keccak_avx512_permute: keccak_avx2.c's four-way Keccak-f[1600] on the forms of AVX-512F's
 // instructions that AVX-512VL gives the 256-bit registers. keccak_avx2.h's entries run it for a
 // session whose ch_cfg.cpu holds CH_CPU_AVX512, and keccak_avx2_permute for any other session
-// (docs/decisions.md 311). On any other target this file holds nothing: <stdint.h> is there
-// through the header, so it is a translation unit still.
+// (docs/decisions.md 311). keccak_avx512_permute_x8: the same round on eight states in the
+// 512-bit registers, which mldsa_avx2.c runs for the entries of ML-DSA-87's matrix A under the
+// same bit (docs/decisions.md 318). On any other target this file holds nothing: <stdint.h> is
+// there through the header, so it is a translation unit still.
 //
-// The round is keccak_avx2.c's, line for line, with three changes of instruction:
+// The round is keccak_avx2.c's, line for line, with three changes of instruction.
+// keccak_avx512_round.h holds it once, and this file includes it once for each form:
 //
 //   - VPTERNLOGQ computes any function of three operands, bit by bit, as its immediate states.
 //     Under 0x96 it computes a ^ b ^ c, so two of them compute theta's exclusive OR of five
 //     lanes, and under 0xd2 it computes b0 ^ (~b1 & b2), chi's step, in one.
 //   - VPROLQ rotates each 64-bit lane by an immediate, in place of a shift left, a shift right
 //     and an OR, and in place of VPSHUFB for the rotations by 8 and 56.
-//   - AVX-512VL gives 32 vector registers, where AVX2 gives 16, so the 25 lanes and the values
-//     of a round fit in them, and the compilers keep no lane in a stack slot.
+//   - AVX-512F gives 32 vector registers, where AVX2 gives 16, so the 25 lanes and the values
+//     of a round fit in them.
 //
 // The instructions read no lane's value as an index and branch on none. So the time of a call
 // does not depend on the lanes, as for keccak_avx2.c. The rounds write ymm16 to ymm31, which
 // VZEROALL does not clear, so keccak_avx2_shake256 ends with avx512_wipe_registers where it
-// ran this kernel. sha3.c stays the reference: bin/mlkem_avx2_equiv_test and
-// bin/mldsa_avx2_equiv_test hold the four streams to it on a CPU with what CH_CPU_AVX512
-// names, and the nightly runs them under Intel SDE.
+// ran the four-way form. The eight-way form takes public input alone. sha3.c stays the
+// reference: bin/mlkem_avx2_equiv_test and bin/mldsa_avx2_equiv_test hold the streams to it on
+// a CPU with what CH_CPU_AVX512 names, and the nightly runs them under Intel SDE.
 #include "keccak_avx2.h"
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
@@ -41,130 +44,54 @@
 
 // Lane i of the four states in one 256-bit register, state k's lane in 64-bit lane k, as in
 // keccak_avx2.c.
-typedef __m256i lanes;
-
-static inline lanes lanes_xor(lanes a, lanes b) {
-    return _mm256_xor_si256(a, b);
-}
-
-// a ^ b ^ c ^ d ^ e: VPTERNLOGQ under 0x96 writes, in each bit, the exclusive OR of the three
-// operands' bits.
-static inline lanes lanes_xor5(lanes a, lanes b, lanes c, lanes d, lanes e) {
+// The four-way form's operations, on the 256-bit registers.
+static inline __m256i x4_xor5(__m256i a, __m256i b, __m256i c, __m256i d, __m256i e) {
     return _mm256_ternarylogic_epi64(_mm256_ternarylogic_epi64(a, b, c, 0x96), d, e, 0x96);
 }
 
-// sha3.c's rotate_left on each lane: VPROLQ by r, which is 1 to 63 at every use. The
-// instruction takes r as an immediate, so this is a macro.
-#define LANES_ROTATE_LEFT(x, r) _mm256_rol_epi64((x), (r))
-
-// chi's step for one lane (FIPS 202 §3.2.4): b0 ^ (~b1 & b2). Bit 4a + 2b + c of the immediate
-// is the result for bits a, b and c of b0, b1 and b2, and 0xd2 sets bits 1, 4, 6 and 7: the
-// patterns 001, 100, 110 and 111, where the result is 1.
-static inline lanes lanes_chi(lanes b0, lanes b1, lanes b2) {
+static inline __m256i x4_chi(__m256i b0, __m256i b1, __m256i b2) {
     return _mm256_ternarylogic_epi64(b0, b1, b2, 0xd2);
 }
 
-// keccak_avx2.c's round_x4, line for line: the same theta, the same rotations and the same moves
-// of rho and pi, the same chi and iota. sha3.c states why each step is written out.
-static inline void round_x4(lanes a[25], lanes round_constant) {
-    lanes c0 = lanes_xor5(a[0], a[5], a[10], a[15], a[20]);
-    lanes c1 = lanes_xor5(a[1], a[6], a[11], a[16], a[21]);
-    lanes c2 = lanes_xor5(a[2], a[7], a[12], a[17], a[22]);
-    lanes c3 = lanes_xor5(a[3], a[8], a[13], a[18], a[23]);
-    lanes c4 = lanes_xor5(a[4], a[9], a[14], a[19], a[24]);
-    lanes d0 = lanes_xor(c4, LANES_ROTATE_LEFT(c1, 1));
-    lanes d1 = lanes_xor(c0, LANES_ROTATE_LEFT(c2, 1));
-    lanes d2 = lanes_xor(c1, LANES_ROTATE_LEFT(c3, 1));
-    lanes d3 = lanes_xor(c2, LANES_ROTATE_LEFT(c4, 1));
-    lanes d4 = lanes_xor(c3, LANES_ROTATE_LEFT(c0, 1));
+#define KECCAK_ROUND round_x4
+#define LANES __m256i
+#define LANES_XOR(a, b) _mm256_xor_si256((a), (b))
+#define LANES_XOR5(a, b, c, d, e) x4_xor5((a), (b), (c), (d), (e))
+#define LANES_ROTATE_LEFT(x, r) _mm256_rol_epi64((x), (r))
+#define LANES_CHI(b0, b1, b2) x4_chi((b0), (b1), (b2))
+#include "keccak_avx512_round.h"
+#undef KECCAK_ROUND
+#undef LANES
+#undef LANES_XOR
+#undef LANES_XOR5
+#undef LANES_ROTATE_LEFT
+#undef LANES_CHI
 
-    a[0] = lanes_xor(a[0], d0);
-    a[5] = lanes_xor(a[5], d0);
-    a[10] = lanes_xor(a[10], d0);
-    a[15] = lanes_xor(a[15], d0);
-    a[20] = lanes_xor(a[20], d0);
-    a[1] = lanes_xor(a[1], d1);
-    a[6] = lanes_xor(a[6], d1);
-    a[11] = lanes_xor(a[11], d1);
-    a[16] = lanes_xor(a[16], d1);
-    a[21] = lanes_xor(a[21], d1);
-    a[2] = lanes_xor(a[2], d2);
-    a[7] = lanes_xor(a[7], d2);
-    a[12] = lanes_xor(a[12], d2);
-    a[17] = lanes_xor(a[17], d2);
-    a[22] = lanes_xor(a[22], d2);
-    a[3] = lanes_xor(a[3], d3);
-    a[8] = lanes_xor(a[8], d3);
-    a[13] = lanes_xor(a[13], d3);
-    a[18] = lanes_xor(a[18], d3);
-    a[23] = lanes_xor(a[23], d3);
-    a[4] = lanes_xor(a[4], d4);
-    a[9] = lanes_xor(a[9], d4);
-    a[14] = lanes_xor(a[14], d4);
-    a[19] = lanes_xor(a[19], d4);
-    a[24] = lanes_xor(a[24], d4);
-
-    lanes b0 = a[0];
-    lanes b1 = LANES_ROTATE_LEFT(a[6], 44);
-    lanes b2 = LANES_ROTATE_LEFT(a[12], 43);
-    lanes b3 = LANES_ROTATE_LEFT(a[18], 21);
-    lanes b4 = LANES_ROTATE_LEFT(a[24], 14);
-
-    lanes b5 = LANES_ROTATE_LEFT(a[3], 28);
-    lanes b6 = LANES_ROTATE_LEFT(a[9], 20);
-    lanes b7 = LANES_ROTATE_LEFT(a[10], 3);
-    lanes b8 = LANES_ROTATE_LEFT(a[16], 45);
-    lanes b9 = LANES_ROTATE_LEFT(a[22], 61);
-
-    lanes b10 = LANES_ROTATE_LEFT(a[1], 1);
-    lanes b11 = LANES_ROTATE_LEFT(a[7], 6);
-    lanes b12 = LANES_ROTATE_LEFT(a[13], 25);
-    lanes b13 = LANES_ROTATE_LEFT(a[19], 8);
-    lanes b14 = LANES_ROTATE_LEFT(a[20], 18);
-
-    lanes b15 = LANES_ROTATE_LEFT(a[4], 27);
-    lanes b16 = LANES_ROTATE_LEFT(a[5], 36);
-    lanes b17 = LANES_ROTATE_LEFT(a[11], 10);
-    lanes b18 = LANES_ROTATE_LEFT(a[17], 15);
-    lanes b19 = LANES_ROTATE_LEFT(a[23], 56);
-
-    lanes b20 = LANES_ROTATE_LEFT(a[2], 62);
-    lanes b21 = LANES_ROTATE_LEFT(a[8], 55);
-    lanes b22 = LANES_ROTATE_LEFT(a[14], 39);
-    lanes b23 = LANES_ROTATE_LEFT(a[15], 41);
-    lanes b24 = LANES_ROTATE_LEFT(a[21], 2);
-
-    a[0] = lanes_chi(b0, b1, b2);
-    a[1] = lanes_chi(b1, b2, b3);
-    a[2] = lanes_chi(b2, b3, b4);
-    a[3] = lanes_chi(b3, b4, b0);
-    a[4] = lanes_chi(b4, b0, b1);
-    a[5] = lanes_chi(b5, b6, b7);
-    a[6] = lanes_chi(b6, b7, b8);
-    a[7] = lanes_chi(b7, b8, b9);
-    a[8] = lanes_chi(b8, b9, b5);
-    a[9] = lanes_chi(b9, b5, b6);
-    a[10] = lanes_chi(b10, b11, b12);
-    a[11] = lanes_chi(b11, b12, b13);
-    a[12] = lanes_chi(b12, b13, b14);
-    a[13] = lanes_chi(b13, b14, b10);
-    a[14] = lanes_chi(b14, b10, b11);
-    a[15] = lanes_chi(b15, b16, b17);
-    a[16] = lanes_chi(b16, b17, b18);
-    a[17] = lanes_chi(b17, b18, b19);
-    a[18] = lanes_chi(b18, b19, b15);
-    a[19] = lanes_chi(b19, b15, b16);
-    a[20] = lanes_chi(b20, b21, b22);
-    a[21] = lanes_chi(b21, b22, b23);
-    a[22] = lanes_chi(b22, b23, b24);
-    a[23] = lanes_chi(b23, b24, b20);
-    a[24] = lanes_chi(b24, b20, b21);
-
-    a[0] = lanes_xor(a[0], round_constant);
+// The eight-way form's operations, the same instructions on the 512-bit registers.
+static inline __m512i x8_xor5(__m512i a, __m512i b, __m512i c, __m512i d, __m512i e) {
+    return _mm512_ternarylogic_epi64(_mm512_ternarylogic_epi64(a, b, c, 0x96), d, e, 0x96);
 }
 
+static inline __m512i x8_chi(__m512i b0, __m512i b1, __m512i b2) {
+    return _mm512_ternarylogic_epi64(b0, b1, b2, 0xd2);
+}
+
+#define KECCAK_ROUND round_x8
+#define LANES __m512i
+#define LANES_XOR(a, b) _mm512_xor_si512((a), (b))
+#define LANES_XOR5(a, b, c, d, e) x8_xor5((a), (b), (c), (d), (e))
+#define LANES_ROTATE_LEFT(x, r) _mm512_rol_epi64((x), (r))
+#define LANES_CHI(b0, b1, b2) x8_chi((b0), (b1), (b2))
+#include "keccak_avx512_round.h"
+#undef KECCAK_ROUND
+#undef LANES
+#undef LANES_XOR
+#undef LANES_XOR5
+#undef LANES_ROTATE_LEFT
+#undef LANES_CHI
+
 void keccak_avx512_permute(keccak_x4 *s) {
-    lanes a[25];
+    __m256i a[25];
     for (size_t i = 0; i < 25; i++) {
         a[i] = _mm256_load_si256((const __m256i *)(const void *)s->lane[i]);
     }
@@ -175,6 +102,61 @@ void keccak_avx512_permute(keccak_x4 *s) {
     }
     for (size_t i = 0; i < 25; i++) {
         _mm256_store_si256((__m256i *)(void *)s->lane[i], a[i]);
+    }
+}
+
+void keccak_avx512_permute_x8(keccak_x8 *s) {
+    __m512i a[25];
+    for (size_t i = 0; i < 25; i++) {
+        a[i] = _mm512_load_si512((const void *)s->lane[i]);
+    }
+    for (size_t round = 0; round < 24; round++) {
+        round_x8(a, _mm512_set1_epi64((long long)RC[round]));
+    }
+    for (size_t i = 0; i < 25; i++) {
+        _mm512_store_si512((void *)s->lane[i], a[i]);
+    }
+}
+
+// The 64-bit word of bytes 0 to 7 of b, the least significant byte first (FIPS 202 §3.1.2),
+// named one by one so that a compiler reads them with one load (docs/performance.md).
+static uint64_t x8_lane_from_bytes(const uint8_t b[8]) {
+    return (uint64_t)b[0] | ((uint64_t)b[1] << 8) | ((uint64_t)b[2] << 16) |
+           ((uint64_t)b[3] << 24) | ((uint64_t)b[4] << 32) | ((uint64_t)b[5] << 40) |
+           ((uint64_t)b[6] << 48) | ((uint64_t)b[7] << 56);
+}
+
+void keccak_avx512_shake128_start_x8(keccak_x8 *s, const uint8_t seed[32], const uint8_t x0[8],
+                                     const uint8_t x1[8]) {
+    for (size_t i = 0; i < 25; i++) {
+        for (size_t k = 0; k < 8; k++) {
+            s->lane[i][k] = 0;
+        }
+    }
+    for (size_t k = 0; k < 8; k++) {
+        for (size_t i = 0; i < 4; i++) {
+            s->lane[i][k] = x8_lane_from_bytes(seed + 8 * i);
+        }
+        s->lane[4][k] = (uint64_t)x0[k] | ((uint64_t)x1[k] << 8) | ((uint64_t)0x1f << 16);
+        s->lane[20][k] = (uint64_t)0x80 << 56;
+    }
+    keccak_avx512_permute_x8(s);
+}
+
+void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsigned k) {
+    for (size_t i = 0; i < SHAKE128_RATE / 8; i++) {
+        uint64_t lane = s->lane[i][k];
+        // The eight bytes named one by one, so that gcc writes them with one store, as
+        // keccak_avx2.c's lanes_to_bytes does. A loop over them took gcc eight stores.
+        uint8_t *b = out + 8 * i;
+        b[0] = (uint8_t)lane;
+        b[1] = (uint8_t)(lane >> 8);
+        b[2] = (uint8_t)(lane >> 16);
+        b[3] = (uint8_t)(lane >> 24);
+        b[4] = (uint8_t)(lane >> 32);
+        b[5] = (uint8_t)(lane >> 40);
+        b[6] = (uint8_t)(lane >> 48);
+        b[7] = (uint8_t)(lane >> 56);
     }
 }
 

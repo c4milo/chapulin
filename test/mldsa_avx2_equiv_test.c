@@ -1,11 +1,13 @@
 // bin/mldsa_avx2_equiv_test: holds mldsa_avx2.c, an x86-64 host object's
-// four-way sampler of ML-DSA-87's matrix A, to mld_sample_ntt, the code
-// CBMC proves (docs/decisions.md 178). bin/mlkem_avx2_equiv_test holds the
-// four-way Keccak under it to sha3.c. The four-way Keccak has two forms,
-// keccak_avx2.c's and keccak_avx512.c's, which keccak_avx2.h picks on
-// CH_CPU_AVX512 (docs/decisions.md 311). Each check below runs under each
-// form the CPU runs: a value with CH_CPU_AVX2, and one with CH_CPU_AVX512
-// beside it where the CPU has what that bit names (test/x86_kernels_cpu.h).
+// sampler of ML-DSA-87's matrix A on several Keccak states, to
+// mld_sample_ntt, the code CBMC proves (docs/decisions.md 178).
+// bin/mlkem_avx2_equiv_test holds the four-way Keccak to sha3.c. The
+// four-way Keccak has two forms, keccak_avx2.c's and keccak_avx512.c's,
+// which keccak_avx2.h picks on CH_CPU_AVX512 (docs/decisions.md 311), and
+// the sampler runs keccak_avx512.c's eight-way Keccak under that bit
+// (docs/decisions.md 318). Each check below runs under each form the CPU
+// runs: a value with CH_CPU_AVX2, and one with CH_CPU_AVX512 beside it
+// where the CPU has what that bit names (test/x86_kernels_cpu.h).
 //
 // It compares each entry of mldsa_rejection_table.h with the rule the
 // header states, and mld_sample_groups_avx2, the rejection step, with
@@ -120,13 +122,13 @@ static void compare_row(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES], unsigned
     for (unsigned first = 0; first < MLD_L; first++) {
         unsigned most = MLD_L - first < MLD_AVX2_ENTRIES ? MLD_L - first : MLD_AVX2_ENTRIES;
         for (unsigned count = 1; count <= most; count++) {
-            mld_poly four[MLD_AVX2_ENTRIES];
-            int sampled = mld_sample_ntt_avx2(four, rho, i, first, count, cpu);
+            mld_poly room[MLD_AVX2_ENTRIES];
+            int sampled = mld_sample_ntt_avx2(room, rho, i, first, count, cpu);
             check(sampled == 1, "mld_sample_ntt_avx2's result");
             for (unsigned k = 0; k < count; k++) {
                 mld_poly want;
                 int want_sampled = mld_sample_ntt(&want, rho, (uint8_t)(first + k), (uint8_t)i);
-                check(want_sampled == 1 && memcmp(&want, &four[k], sizeof want) == 0,
+                check(want_sampled == 1 && memcmp(&want, &room[k], sizeof want) == 0,
                       "an entry of A");
             }
         }

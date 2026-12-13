@@ -174,7 +174,7 @@ RSA_IFMA_SDE_RUNS := rsa_ifma_equiv_test x86_kernels_test avx512_wipe_test chach
                      poly1305_equiv_test rsa_ifma_sign_equiv_test rsa_ifma_sign_equiv_test_384 \
                      rsa_ifma_sign_residue_test rsa_ifma_sign_residue_test_384 rsa_sign_equiv_test \
                      gcm_avx512_equiv_test quic_test_hw aead_avx512_equiv_test mlkem_avx2_equiv_test \
-                     mlkem_avx2_equiv_test_1024 mldsa_avx2_equiv_test
+                     mlkem_avx2_equiv_test_1024 mldsa_avx2_equiv_test mldsa_vector_equiv_test
 RSA_IFMA_SDE_VECTOR_HOST := rsa_test_host rsa_pkcs1_test_host
 RSA_IFMA_SDE_VECTOR_CPU := 0x10d
 RSA_IFMA_SDE_WYCHEPROOF_CPU := 0x31f
@@ -201,6 +201,9 @@ RSA_IFMA_SDE_PASS_webpki_loop_aes := webpki_loop: the server.s ch_srv_check pass
 RSA_IFMA_SDE_PASS_mlkem_avx2_equiv_test := mlkem avx2 equivalence: [0-9]* comparisons under 2 forms
 RSA_IFMA_SDE_PASS_mlkem_avx2_equiv_test_1024 := mlkem avx2 equivalence: [0-9]* comparisons under 2 forms
 RSA_IFMA_SDE_PASS_mldsa_avx2_equiv_test := mldsa avx2 equivalence: [0-9]* comparisons of the four-way sampler, the keys, the signatures and the verdicts under 2 forms
+# ML-DSA-87's transforms and products on sixteen lanes under CH_CPU_AVX512
+# (docs/decisions.md 318).
+RSA_IFMA_SDE_PASS_mldsa_vector_equiv_test := mldsa vector equivalence: [0-9]* transforms and products, the same coefficients on the sixteen lanes
 RSA_IFMA_SDE_EXPECT = sde_expect() { \
 	  pass=$$1; shift; rc=0; out=$$("$$@" 2>&1) || rc=$$?; printf '%s\n' "$$out"; \
 	  [ "$$rc" -eq 0 ] || return "$$rc"; \

@@ -1,0 +1,15 @@
+invariant: INV-48
+file: src/mldsa_avx2.c
+catches: test/mlkem-builds.sh
+reason: mld_sample_ntt_avx2 never takes the eight-way Keccak, so a session
+  with CH_CPU_AVX512 samples A on the four-way Keccak, two groups a row.
+  Every entry is the same, so the script compiles mldsa_avx2.c for x86-64
+  and requires it to call keccak_avx512_shake128_start_x8 and
+  keccak_avx512_permute_x8 (docs/decisions.md 318).
+
+--- old
+    if (keccak_avx2_runs_avx512(cpu)) {
+        return mld_sample_x8(e, rho, i, first, count);
+    }
+--- new
+    (void)mld_sample_x8;

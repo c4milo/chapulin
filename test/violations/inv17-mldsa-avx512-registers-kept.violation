@@ -1,0 +1,23 @@
+invariant: INV-17
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: mld_avx512_pointwise_acc ends with VZEROALL, where it had
+  avx512_wipe_registers. VZEROALL clears ymm0 to ymm15 alone, so zmm16 to
+  zmm31 and the upper halves the entry wrote can still hold products of
+  the signer's secret polynomials when the call returns. Every coefficient
+  is right. bin/mldsa_vector_equiv_test sets every bit of zmm0 to zmm31 and
+  k1 to k7, calls each sixteen-lane entry and stores the registers in one
+  block of assembly, and requires every stored word zero
+  (test/avx512_registers.h, docs/decisions.md 318). It needs a CPU with
+  what CH_CPU_AVX512 names, or Intel SDE through SDE64; without either
+  this reports unguarded rather than caught.
+
+--- old
+        wide_store(acc->coeffs + i, _mm512_add_epi32(sum, wide_montgomery_multiply(x, y)));
+    }
+    avx512_wipe_registers();
+--- new
+        wide_store(acc->coeffs + i, _mm512_add_epi32(sum, wide_montgomery_multiply(x, y)));
+    }
+    _mm256_zeroall();

@@ -69,7 +69,7 @@ The other 50 sources are in no such harness:
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64, with the transforms in `mldsa_neon_ntt.h`, and AVX2 intrinsics for x86-64, with the signer's round loops, and RejBoundedPoly's entries on SSE2 in `mldsa_eta_sse2.h` (decision 317), and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `mldsa_ball_lanes.h` | It runs SampleInBall's steps and its readout's loop over the coefficients on NEON or SSE2 intrinsics, and `mldsa_sign_pack.c` includes it in a host object alone. | `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's branching loop on chosen and random streams, under several `ch_cfg.cpu` values, and the `mldsa_sign_ball` harnesses prove the loops it stands for (decision 315). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
-| `keccak_avx512.c` | It runs the four-way Keccak's round in AVX-512VL intrinsics, and has a body on x86-64 alone. | On a CPU with AVX-512VL, and in the nightly under Intel SDE, both equivalence tests hold its streams to `sha3.c`'s proven code, and `bin/mldsa_avx2_equiv_test` reads every vector register and k1 to k7 back as zero after the entry for secret input ([The four-way Keccak](#the-four-way-keccak)). |
+| `keccak_avx512.c` | It runs the four-way Keccak's round in AVX-512VL intrinsics and the eight-way Keccak's in AVX-512F intrinsics, and has a body on x86-64 alone. | On a CPU with AVX-512VL, and in the nightly under Intel SDE, both equivalence tests hold its streams to `sha3.c`'s proven code, and `bin/mldsa_avx2_equiv_test` reads every vector register and k1 to k7 back as zero after the entry for secret input ([The four-way Keccak](#the-four-way-keccak)). |
 | `mlkem_avx2.c` | It is `mlkem.c` compiled once more beside a row sampler and a noise source that call `keccak_avx2.c`, so it has a body on x86-64 alone. | The `mlkem` harness proves `mlkem.c`'s text but for `mlk_matvec_row` and the noise source, which the copy supplies, and `bin/mlkem_avx2_equiv_test` holds the copy's keys, ciphertexts and secrets to `mlkem.c`'s and searches the stack below its calls for the noise streams ([The four-way Keccak](#the-four-way-keccak)). |
 | `keccak_neon.c` | It runs Keccak-f[1600] on two states at once in NEON intrinsics, plain and on FEAT_SHA3's instructions, and has a body on arm64 alone. | `bin/keccak_neon_equiv_test` holds both forms' two SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, the two forms to each other on random states, and the two SHAKE256 streams of `keccak_neon_shake256` to `sha3.c`, and searches the stack and v0 to v31 after it ([The two-way Keccak](#the-two-way-keccak)). |
 | `mlkem_neon.c` | It samples two entries of a row of ML-KEM's matrix on `keccak_neon.c`'s two states, so it has a body on arm64 alone. | The `mlkem_poly` harness proves `mlk_sample_groups`, the step it runs on each block, inside `mlk_sample_ntt`. `bin/keccak_neon_equiv_test` holds each entry it samples to `mlk_sample_ntt`'s for every row, first entry and transpose at ranks 3 and 4, on both forms (decision 198). |
@@ -1640,8 +1640,8 @@ The entries are grouped by area:
     past them, over every int32_t coefficient, and the range check of s1
     and s2 answers 1 only for coefficients in [-2, 2]
     (`mldsa_sign_pack`), and the same holds of the form a host object
-    compiles, one copy for each width on a 128-bit word
-    (`mldsa_sign_pack_widths`, decision 317);
+    compiles, one copy for each width on two 64-bit words
+    (`mldsa_sign_pack_widths`, decisions 317 and 318);
   - RejBoundedPoly's steps against `Spec/MlDsaEta.lean`'s model: each
     entry `eta_entry` writes holds the code of the value and the count of
     15s before it, `eta_choose` on 16-bit entries and `eta_choose_narrow`
@@ -6719,7 +6719,9 @@ What it does not check:
 - Code that Valgrind does not run. Its virtual CPU has no AVX-512, no
   VAES and no x86-64 SHA extensions, so the values that name them print
   SKIP, and `gcm_vaes.c`, the 512-bit kernels and `sha256_hw.c`'s x86-64
-  arm stay with their equivalence tests. Valgrind 3.27.1 decodes no
+  arm stay with their equivalence tests. ML-DSA-87's sixteen lanes, which
+  multiply s1, s2, t0, y and c, are among those kernels: the lane runs no
+  signature under `CH_CPU_AVX512` (decision 318). Valgrind 3.27.1 decodes no
   EOR3 on arm64, so the SHA-3 bit is not on the list, and `sha3_hw.c`
   and ML-KEM's copies over it stay with theirs. A device object, and
   every build for the Cortex-M3, mips32r2 or riscv32, runs under no
@@ -7679,7 +7681,13 @@ in every session (decision 317). Under the signer's bits an x86-64 host
 object also runs the round's coefficient loops on the AVX2 lanes:
 `mld_vector_center`, `mld_vector_freeze`, `mld_vector_low_check`,
 `mld_vector_hints`, `mld_vector_w1` and `mld_vector_unpack_mask`
-(`MLD_VECTOR_ROUND`, decision 317).
+(`MLD_VECTOR_ROUND`, decision 317). Where the value also holds
+`CH_CPU_AVX512`, an x86-64 host object runs the two transforms and the
+two products on sixteen 32-bit lanes in 512-bit registers:
+`mldsa_avx512_lanes.h`, which `mldsa_vector.c` alone includes, defines
+`mld_avx512_ntt`, `mld_avx512_invntt_tomont`, `mld_avx512_pointwise` and
+`mld_avx512_pointwise_acc`, and `mldsa_vector.h`'s `mld_lanes_` calls pick
+them (decision 318). Each ends with `avx512_wipe_registers`.
 `mldsa.c` calls the file in place of
 `mldsa_poly.c`'s loops on
 arm64 in every session, and on x86-64 in a session whose `ch_cfg.cpu`
@@ -7715,7 +7723,11 @@ an intrinsic, so no harness compiles the file, and these hold it
   offset against the bit loop of FIPS 204 Algorithms 16 and 17. Each lane formula is exact for every
   int32 input, so the test requires the same coefficients. On x86-64 it
   runs the lanes on a CPU with AVX2 alone, and it reads ymm0 to ymm15 back
-  as zero after each of the ten entries (`test/avx2_registers.h`). On
+  as zero after each of the ten entries (`test/avx2_registers.h`). On a
+  CPU with what `CH_CPU_AVX512` names it also runs the four sixteen-lane
+  entries as a fourth path against the same inputs, and reads zmm0 to
+  zmm31 and k1 to k7 back as zero after each (`test/avx512_registers.h`).
+  `CH_REQUIRE_AVX512=1` makes a CPU without them a failure. On
   every architecture it computes each entry of `mldsa_zetas_qinv.h`, the
   table of `MLD_ZETAS[k] q^-1 mod 2^32` that the AVX2 lanes read, from
   `MLD_ZETAS` and compares.
@@ -7734,12 +7746,20 @@ an intrinsic, so no harness compiles the file, and these hold it
   value, and none from a signature or a verification, and on x86-64 the
   same. On x86-64 it requires calls into the round's lanes from a
   signature under the signer's bits, and none under any other value or
-  from a verification. The test states the
+  from a verification. On x86-64 it requires one call into the sixteen
+  lanes for each call into the lanes under a value with `CH_CPU_AVX512`,
+  and none under any other value. The test states the
   bits apart from `mldsa_vector.h`.
 - `test/aes-runtime-qemu.sh mldsa-vector` builds both binaries for arm64
   and for x86-64 and runs them under qemu, so each machine runs the arm
   its own compiler does not read. The x86-64 equivalence runs on the max
-  model, which has AVX2.
+  model, which has AVX2 and no AVX-512, so it skips the sixteen lanes.
+- `test/avx512-run.sh bin/mldsa_vector_equiv_test` runs the sixteen lanes
+  on a CPU with what `CH_CPU_AVX512` names, or under Intel SDE in the
+  nightly's test-invariants job. The violations
+  `inv67-mldsa-avx512-twiddle-order` and
+  `inv17-mldsa-avx512-registers-kept` name it. Rosetta runs no AVX-512
+  instruction, so a Mac checks none of this.
 - `bin/mldsa_signer_test_host`, the host library signer's Wycheproof
   test and `bin/cnsa2_server_test` sign under a value with the multiply
   bit and one without it, and the host Wycheproof test runs the
@@ -7748,8 +7768,8 @@ an intrinsic, so no harness compiles the file, and these hold it
   values hold `CH_CPU_AVX2` and the multiply bit.
 - `make lint-wide-multiply` compiles the file for arm64 and x86-64 under
   the pinned clang and holds its divisions at zero and its conditional
-  branches at their ceilings, 13 and 8: every branch closes a loop whose
-  count is a constant.
+  branches at their ceilings: every branch closes a loop whose count is a
+  constant, or tests a width, a length or an address.
 - `make lint-trust-separation` requires `mldsa_vector.c` in the
   PROFILE=cnsa2 server object and bans it from the device objects that
   verify ML-DSA-87.
@@ -7761,7 +7781,9 @@ either. Decision 174 records that the two compilers it read write no
 vector register there. Decision 314 records that each pass of the AVX2
 transforms holds at most four registers of coefficients, and that the
 pinned clang and gcc write no coefficient to the frame, by a read of their
-assembly that no test repeats.
+assembly that no test repeats. Decision 318 records the same read of the
+sixteen lanes: each pass keeps its 32 coefficients in eight registers,
+and neither compiler writes a frame for an entry or a pass.
 
 ### The four-way Keccak
 
@@ -7779,7 +7801,10 @@ ymm15 (decision 309). Where the value also holds `CH_CPU_AVX512`, every
 caller runs the permutation on `keccak_avx512.c`, the same round on
 AVX-512VL's VPTERNLOGQ and VPROLQ, and the entry for secret input ends
 with `avx512_wipe_registers`, which writes zero to every vector register
-and k1 to k7 (decision 311). CBMC cannot unwind an intrinsic, and the
+and k1 to k7 (decision 311). Under the same bit `mldsa_avx2.c` samples
+the seven entries of a row of ML-DSA-87's A on `keccak_avx512.c`'s
+eight-way Keccak, the same round on the 512-bit registers, whose input is
+public (decision 318). CBMC cannot unwind an intrinsic, and the
 three files have a body on x86-64 alone, so no harness compiles them. The copy runs
 `mlk_sample_groups_avx2` on each block: eight groups a step on AVX2, then
 `mlk_sample_groups`, the loop the `mlkem_poly` proof covers inside
@@ -7869,8 +7894,11 @@ products (decision 232). These hold the rest (INV-48):
   SDE, and its clang AVX-512 lane runs `bin/mldsa_avx2_equiv_test` built
   with clang (`test/platforms.mk`). SDE shows nothing of the timing.
   `bin/x86_kernels_test` counts the permutations of each form under each
-  `ch_cfg.cpu` value, and `test/mlkem-builds.sh` requires `keccak_avx2.c`,
-  `mlkem_avx2.c` and `mldsa_avx2.c` to call `keccak_avx512_permute`.
+  `ch_cfg.cpu` value, and `test/mlkem-builds.sh` requires `keccak_avx2.c`
+  and `mlkem_avx2.c` to call `keccak_avx512_permute`, and `mldsa_avx2.c` to
+  call the eight-way start and permutation. `bin/mldsa_avx2_equiv_test`
+  holds each entry of A from the eight-way Keccak to `mld_sample_ntt`'s,
+  for every first entry and count a call takes (decision 318).
 - Under each form, `bin/mlkem_avx2_equiv_test` also runs the copy's key
   generation, encapsulation and decapsulation over a painted stack, and
   searches every byte offset below them for each 8-byte word of every

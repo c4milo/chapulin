@@ -33,7 +33,7 @@ _Static_assert(MLDSA87_SIG_LEN == MLD_SIG_HINT_AT + MLD_HINT_BYTES, "FIPS 204 Ta
 static void mld_ntt(uint32_t cpu, mld_poly *p) {
 #if MLD_VECTOR
     if (mld_vector_runs(cpu, 0)) {
-        mld_vector_ntt(p);
+        mld_lanes_ntt(cpu, p);
         return;
     }
 #else
@@ -45,7 +45,7 @@ static void mld_ntt(uint32_t cpu, mld_poly *p) {
 static void mld_invntt_tomont(uint32_t cpu, mld_poly *p) {
 #if MLD_VECTOR
     if (mld_vector_runs(cpu, 0)) {
-        mld_vector_invntt_tomont(p);
+        mld_lanes_invntt_tomont(cpu, p);
         return;
     }
 #else
@@ -57,7 +57,7 @@ static void mld_invntt_tomont(uint32_t cpu, mld_poly *p) {
 static void mld_pointwise(uint32_t cpu, mld_poly *r, const mld_poly *a, const mld_poly *b) {
 #if MLD_VECTOR
     if (mld_vector_runs(cpu, 0)) {
-        mld_vector_pointwise(r, a, b);
+        mld_lanes_pointwise(cpu, r, a, b);
         return;
     }
 #else
@@ -69,7 +69,7 @@ static void mld_pointwise(uint32_t cpu, mld_poly *r, const mld_poly *a, const ml
 static void mld_pointwise_acc(uint32_t cpu, mld_poly *acc, const mld_poly *a, const mld_poly *b) {
 #if MLD_VECTOR
     if (mld_vector_runs(cpu, 0)) {
-        mld_vector_pointwise_acc(acc, a, b);
+        mld_lanes_pointwise_acc(cpu, acc, a, b);
         return;
     }
 #else
@@ -114,8 +114,8 @@ static int mld_hints_well_formed(const uint8_t y[MLD_HINT_BYTES]) {
 
 #ifdef MLD_WIDE_ENTRIES
 // The sum mld_row_w1 computes over row i of A, with the row's entries
-// sampled several at a time (MLD_WIDE_ENTRIES): on the four-way Keccak
-// on x86-64 (mldsa_avx2.h) and on the two-way Keccak on arm64
+// sampled several at a time (MLD_WIDE_ENTRIES): on the eight-way or the
+// four-way Keccak on x86-64 (mldsa_avx2.h) and on the two-way Keccak on arm64
 // (mldsa_neon.h), into room. Returns 1, or 0 when an entry stops at its
 // sampling bound.
 static int mld_row_sum_wide(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_WIDE_ENTRIES],

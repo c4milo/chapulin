@@ -473,6 +473,10 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
     return eta_entries_sse2(entries, stream, bytes);
 }
 
+// After the pop as well: the sixteen lanes' entries carry the target attribute of AVX-512F
+// alone (docs/decisions.md 318).
+#include "mldsa_avx512_lanes.h"
+
 #endif // __ARM_NEON
 
 #endif // MLD_VECTOR

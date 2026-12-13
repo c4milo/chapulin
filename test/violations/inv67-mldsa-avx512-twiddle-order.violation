@@ -1,0 +1,17 @@
+invariant: INV-67
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: the sixteen lanes' forward transform gives the first two groups of
+  its layer of span 2 each other's twiddle factors. Every twiddle is still
+  one the loop reads in that layer, so the error shows only where the
+  coefficients differ between groups. bin/mldsa_vector_equiv_test compares
+  every coefficient of mld_avx512_ntt with both loops over random and
+  single-coefficient inputs (docs/decisions.md 318). It needs a CPU with
+  what CH_CPU_AVX512 names, or Intel SDE through SDE64; without either
+  this reports unguarded rather than caught.
+
+--- old
+wide_twiddle_pairs(64 + 8 * k, wide_order_of(0, 1, 2, 3, 4, 5, 6, 7))
+--- new
+wide_twiddle_pairs(64 + 8 * k, wide_order_of(1, 0, 2, 3, 4, 5, 6, 7))

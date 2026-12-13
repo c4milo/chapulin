@@ -1,0 +1,131 @@
+// The vector registers each entry of mldsa_vector.c leaves, for
+// bin/mldsa_vector_equiv_test alone, which includes this file after its
+// counters and rng_next. The AVX2 entries end with VZEROALL
+// (docs/decisions.md 174), and the sixteen lanes with avx512_wipe_registers
+// (docs/decisions.md 318).
+#ifndef CH_TEST_MLDSA_VECTOR_REGISTERS_H
+#define CH_TEST_MLDSA_VECTOR_REGISTERS_H
+
+#if MLD_VECTOR && defined(__x86_64__)
+#include "avx2_registers.h"
+#include "avx512_registers.h"
+
+// What each entry leaves in ymm0 to ymm15. The signer's lanes hold s1, s2,
+// t0, y and c there, so each entry ends with VZEROALL (docs/decisions.md
+// 174). The block of assembly runs first with no call, and its stores
+// must hold every bit set, so a zero after a call is the call's.
+static void avx2_registers_cases(void) {
+    static mld_poly r;
+    static mld_poly a;
+    static mld_poly b;
+    for (size_t i = 0; i < MLD_N; i++) {
+        uint64_t draw = rng_next();
+        r.coeffs[i] = (int32_t)(uint32_t)draw;
+        a.coeffs[i] = (int32_t)(uint32_t)(draw >> 32);
+        b.coeffs[i] = (int32_t)(uint32_t)rng_next();
+    }
+    static const struct {
+        const char *name;
+        avx2_function call;
+    } entries[] = {
+        {"mld_vector_ntt",           (avx2_function)mld_vector_ntt          },
+        {"mld_vector_invntt_tomont", (avx2_function)mld_vector_invntt_tomont},
+        {"mld_vector_pointwise",     (avx2_function)mld_vector_pointwise    },
+        {"mld_vector_pointwise_acc", (avx2_function)mld_vector_pointwise_acc},
+        {"mld_vector_center",        (avx2_function)mld_vector_center       },
+        {"mld_vector_freeze",        (avx2_function)mld_vector_freeze       },
+        {"mld_vector_low_check",     (avx2_function)mld_vector_low_check    },
+        {"mld_vector_hints",         (avx2_function)mld_vector_hints        },
+        {"mld_vector_w1",            (avx2_function)mld_vector_w1           },
+        {"mld_vector_unpack_mask",   (avx2_function)mld_vector_unpack_mask  },
+    };
+    static uint32_t hint_count;
+    size_t at = 0;
+    avx2_call c = {
+        NULL, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, (uintptr_t)&hint_count, 0, 0}
+    };
+    avx2_set_call_store(&c, 0);
+    compared++;
+    if (!avx2_registers_hold(UINT64_MAX, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa vector equivalence: registers: the block of assembly left ymm%zu "
+                      "word %zu unset, so it tests nothing\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS);
+        return;
+    }
+#ifdef TEST_ADDRESS_SANITIZER
+    printf("mldsa vector equivalence: SKIP the registers after the AVX2 entries: this binary "
+           "runs under AddressSanitizer, whose code at an entry's return writes a vector "
+           "register after VZEROALL\n");
+    return;
+#endif
+    for (size_t e = 0; e < sizeof entries / sizeof entries[0]; e++) {
+        c.call = entries[e].call;
+        avx2_set_call_store(&c, 0);
+        compared++;
+        if (!avx2_registers_hold(0, &at)) {
+            failures++;
+            (void)fprintf(stderr,
+                          "mldsa vector equivalence: registers: ymm%zu word %zu holds "
+                          "0x%016llx after %s\n",
+                          at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
+                          (unsigned long long)avx2_register_word(at), entries[e].name);
+        }
+    }
+}
+
+// Whether this run compares mldsa_avx512.h's sixteen lanes: where this CPU has what
+// CH_CPU_AVX512 names. Returns -1 where CH_REQUIRE_AVX512 is 1 and this CPU lacks it
+// (docs/decisions.md 318).
+static int avx512_run(void) {
+    if (x86_cpu_has_avx512()) {
+        return 1;
+    }
+    if (x86_avx512_required()) {
+        (void)fprintf(stderr, "mldsa vector equivalence: this CPU lacks what CH_CPU_AVX512 "
+                              "names, and CH_REQUIRE_AVX512 is 1\n");
+        return -1;
+    }
+    printf("mldsa vector equivalence: SKIP the sixteen lanes: this CPU lacks what CH_CPU_AVX512 "
+           "names\n");
+    return 0;
+}
+
+// After each entry of the sixteen lanes, zmm0 to zmm31 and k1 to k7 must read zero, which
+// avx512_wipe_registers writes: the signer's coefficients pass through them. The sanitizer
+// lane skips the read, as avx2_registers_cases does.
+static void avx512_registers_cases(void) {
+#ifdef TEST_ADDRESS_SANITIZER
+    printf("mldsa vector equivalence: SKIP the registers after the sixteen lanes: this binary "
+           "runs under AddressSanitizer\n");
+#else
+    static mld_poly r;
+    static mld_poly a;
+    static mld_poly b;
+    for (size_t i = 0; i < MLD_N; i++) {
+        r.coeffs[i] = (int32_t)(uint32_t)rng_next();
+        a.coeffs[i] = (int32_t)(uint32_t)rng_next();
+        b.coeffs[i] = (int32_t)(uint32_t)rng_next();
+    }
+    static const struct {
+        const char *name;
+        avx512_function call;
+    } entries[] = {
+        {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt          },
+        {"mld_avx512_invntt_tomont", (avx512_function)mld_avx512_invntt_tomont},
+        {"mld_avx512_pointwise",     (avx512_function)mld_avx512_pointwise    },
+        {"mld_avx512_pointwise_acc", (avx512_function)mld_avx512_pointwise_acc},
+    };
+    for (size_t e = 0; e < sizeof entries / sizeof entries[0]; e++) {
+        avx512_call c = {
+            entries[e].call, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, 0, 0, 0}
+        };
+        compared++;
+        failures += avx512_call_clears(c, entries[e].name);
+    }
+#endif
+}
+#endif
+
+#endif

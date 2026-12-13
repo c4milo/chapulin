@@ -10,6 +10,10 @@ reason: the four-way sampler hands each state rho || i || j, where FIPS
 
 --- old
         x1[k] = (uint8_t)i;
+    }
+    keccak_avx2_shake128_start(&state, rho, x0, x1, cpu);
 --- new
         x1[k] = x0[k];
         x0[k] = (uint8_t)i;
+    }
+    keccak_avx2_shake128_start(&state, rho, x0, x1, cpu);

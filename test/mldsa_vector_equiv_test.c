@@ -80,24 +80,44 @@ typedef void (*product_fn)(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
 // Each function on the verifier's loop (path 0), the signer's (path 1)
 // and, where the object holds them, the lanes (path 2).
-static const transform_fn NTTS[] = {mld_poly_ntt, mlds_poly_ntt,
+static const transform_fn NTTS[] = {
+    mld_poly_ntt,
+    mlds_poly_ntt,
 #if MLD_VECTOR
-                                    mld_vector_ntt
+    mld_vector_ntt,
+#endif
+#if MLD_VECTOR && defined(__x86_64__)
+    mld_avx512_ntt,
 #endif
 };
-static const transform_fn INVNTTS[] = {mld_poly_invntt_tomont, mlds_poly_invntt_tomont,
+static const transform_fn INVNTTS[] = {
+    mld_poly_invntt_tomont,
+    mlds_poly_invntt_tomont,
 #if MLD_VECTOR
-                                       mld_vector_invntt_tomont
+    mld_vector_invntt_tomont,
+#endif
+#if MLD_VECTOR && defined(__x86_64__)
+    mld_avx512_invntt_tomont,
 #endif
 };
-static const product_fn POINTWISES[] = {mld_poly_pointwise, mlds_poly_pointwise,
+static const product_fn POINTWISES[] = {
+    mld_poly_pointwise,
+    mlds_poly_pointwise,
 #if MLD_VECTOR
-                                        mld_vector_pointwise
+    mld_vector_pointwise,
+#endif
+#if MLD_VECTOR && defined(__x86_64__)
+    mld_avx512_pointwise,
 #endif
 };
-static const product_fn POINTWISE_ACCS[] = {mld_poly_pointwise_acc, mlds_poly_pointwise_acc,
+static const product_fn POINTWISE_ACCS[] = {
+    mld_poly_pointwise_acc,
+    mlds_poly_pointwise_acc,
 #if MLD_VECTOR
-                                            mld_vector_pointwise_acc
+    mld_vector_pointwise_acc,
+#endif
+#if MLD_VECTOR && defined(__x86_64__)
+    mld_avx512_pointwise_acc,
 #endif
 };
 
@@ -122,9 +142,11 @@ static void run(int path, enum operation op, mld_poly *out, const mld_poly *a, c
 }
 
 // The paths this run compares: 3 where the object holds the lanes and
-// this CPU runs them, and 2 elsewhere. main sets it.
+// this CPU runs them, 4 on x86-64 where this CPU also has what
+// CH_CPU_AVX512 names, and 2 elsewhere. main sets it.
 static int paths = 2;
-static const char *const PATH_NAMES[] = {"the verifier's loop", "the signer's loop", "the lanes"};
+static const char *const PATH_NAMES[] = {"the verifier's loop", "the signer's loop", "the lanes",
+                                         "the sixteen lanes"};
 
 // Runs op on every path from the same inputs and compares each result with
 // the verifier's loop. acc is the accumulator's value on entry, read by
@@ -304,74 +326,7 @@ static void product_random_cases(void) {
     }
 }
 
-#if MLD_VECTOR && defined(__x86_64__)
-#include "avx2_registers.h"
-
-// What each entry leaves in ymm0 to ymm15. The signer's lanes hold s1, s2,
-// t0, y and c there, so each entry ends with VZEROALL (docs/decisions.md
-// 174). The block of assembly runs first with no call, and its stores
-// must hold every bit set, so a zero after a call is the call's.
-static void avx2_registers_cases(void) {
-    static mld_poly r;
-    static mld_poly a;
-    static mld_poly b;
-    for (size_t i = 0; i < MLD_N; i++) {
-        uint64_t draw = rng_next();
-        r.coeffs[i] = (int32_t)(uint32_t)draw;
-        a.coeffs[i] = (int32_t)(uint32_t)(draw >> 32);
-        b.coeffs[i] = (int32_t)(uint32_t)rng_next();
-    }
-    static const struct {
-        const char *name;
-        avx2_function call;
-    } entries[] = {
-        {"mld_vector_ntt",           (avx2_function)mld_vector_ntt          },
-        {"mld_vector_invntt_tomont", (avx2_function)mld_vector_invntt_tomont},
-        {"mld_vector_pointwise",     (avx2_function)mld_vector_pointwise    },
-        {"mld_vector_pointwise_acc", (avx2_function)mld_vector_pointwise_acc},
-        {"mld_vector_center",        (avx2_function)mld_vector_center       },
-        {"mld_vector_freeze",        (avx2_function)mld_vector_freeze       },
-        {"mld_vector_low_check",     (avx2_function)mld_vector_low_check    },
-        {"mld_vector_hints",         (avx2_function)mld_vector_hints        },
-        {"mld_vector_w1",            (avx2_function)mld_vector_w1           },
-        {"mld_vector_unpack_mask",   (avx2_function)mld_vector_unpack_mask  },
-    };
-    static uint32_t hint_count;
-    size_t at = 0;
-    avx2_call c = {
-        NULL, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, (uintptr_t)&hint_count, 0, 0}
-    };
-    avx2_set_call_store(&c, 0);
-    compared++;
-    if (!avx2_registers_hold(UINT64_MAX, &at)) {
-        failures++;
-        (void)fprintf(stderr,
-                      "mldsa vector equivalence: registers: the block of assembly left ymm%zu "
-                      "word %zu unset, so it tests nothing\n",
-                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS);
-        return;
-    }
-#ifdef TEST_ADDRESS_SANITIZER
-    printf("mldsa vector equivalence: SKIP the registers after the AVX2 entries: this binary "
-           "runs under AddressSanitizer, whose code at an entry's return writes a vector "
-           "register after VZEROALL\n");
-    return;
-#endif
-    for (size_t e = 0; e < sizeof entries / sizeof entries[0]; e++) {
-        c.call = entries[e].call;
-        avx2_set_call_store(&c, 0);
-        compared++;
-        if (!avx2_registers_hold(0, &at)) {
-            failures++;
-            (void)fprintf(stderr,
-                          "mldsa vector equivalence: registers: ymm%zu word %zu holds "
-                          "0x%016llx after %s\n",
-                          at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
-                          (unsigned long long)avx2_register_word(at), entries[e].name);
-        }
-    }
-}
-#endif
+#include "mldsa_vector_registers.h"
 
 #include "mldsa_round_cases.h"
 
@@ -447,6 +402,14 @@ static void eta_cases(void) {
 }
 #endif
 
+// The paths a run that passed compared, for its last line.
+static const char *paths_named(int lanes) {
+    if (paths == 4) {
+        return "the sixteen lanes, the lanes and both loops";
+    }
+    return lanes ? "the lanes and both loops" : "both loops (this run has no lanes)";
+}
+
 int main(void) {
     int lanes = lanes_run();
     if (lanes < 0) {
@@ -456,6 +419,14 @@ int main(void) {
 #if MLD_VECTOR && defined(__x86_64__)
     if (lanes) {
         avx2_registers_cases();
+    }
+    int wide = lanes ? avx512_run() : 0;
+    if (wide < 0) {
+        return 1;
+    }
+    if (wide) {
+        paths = 4;
+        avx512_registers_cases();
     }
 #endif
     zetas_qinv_cases();
@@ -481,7 +452,6 @@ int main(void) {
     }
     (void)printf("mldsa vector equivalence: %lu transforms and products, the same coefficients on "
                  "%s\n",
-                 compared,
-                 lanes ? "the lanes and both loops" : "both loops (this run has no lanes)");
+                 compared, paths_named(lanes));
     return 0;
 }

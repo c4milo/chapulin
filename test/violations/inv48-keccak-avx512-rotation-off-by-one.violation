@@ -1,16 +1,16 @@
 invariant: INV-48
-file: src/keccak_avx512.c
+file: src/keccak_avx512_round.h
 catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
 builds: bin/mldsa_avx2_equiv_test
-reason: the AVX-512VL form rotates lane 6 by 45 where FIPS 202's rho
-  rotates it by 44, so a session with CH_CPU_AVX512 samples a wrong A and
-  squeezes wrong y, s1 and s2. bin/mldsa_avx2_equiv_test holds each entry
-  of A and each secret stream of that form to mld_sample_ntt's and
-  sha3.c's. It needs a CPU with what CH_CPU_AVX512 names, or Intel SDE
-  through SDE64; without either this reports unguarded rather than
-  caught.
+reason: the AVX-512 round rotates lane 6 by 45 where FIPS 202's rho
+  rotates it by 44, so a session with CH_CPU_AVX512 samples a wrong A on
+  the eight-way form and squeezes wrong y, s1 and s2 on the four-way
+  form. bin/mldsa_avx2_equiv_test holds each entry of A and each secret
+  stream of those forms to mld_sample_ntt's and sha3.c's. It needs a CPU
+  with what CH_CPU_AVX512 names, or Intel SDE through SDE64; without
+  either this reports unguarded rather than caught.
 
 --- old
-    lanes b1 = LANES_ROTATE_LEFT(a[6], 44);
+    LANES b1 = LANES_ROTATE_LEFT(a[6], 44);
 --- new
-    lanes b1 = LANES_ROTATE_LEFT(a[6], 45);
+    LANES b1 = LANES_ROTATE_LEFT(a[6], 45);

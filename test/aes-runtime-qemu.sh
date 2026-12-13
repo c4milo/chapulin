@@ -555,6 +555,9 @@ for src in "${hash_count_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_h
 for src in "${runtime_test_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_runtime_test_srcs+=("$src"); done
 arm64_mlkem_hw_equiv_srcs=()
 for src in "${mlkem_hw_equiv_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_mlkem_hw_equiv_srcs+=("$src"); done
+# ML-DSA-87's vector list holds it too since the sixteen lanes (docs/decisions.md 318).
+arm64_mldsa_vector_equiv_srcs=()
+for src in "${mldsa_vector_equiv_srcs[@]}"; do [ "$src" = src/avx512_wipe.c ] || arm64_mldsa_vector_equiv_srcs+=("$src"); done
 # sha512_avx2.c compiles apart from every other source: where gcc compiles
 # for x86-64 the Makefile gives that file a flag no other file gets
 # (SHA512_AVX2_UNIT there, docs/decisions.md 128). So each list a binary
@@ -688,7 +691,7 @@ if [ -z "$only" ] || [ "$only" = mldsa-vector ]; then
     expect max 0 "an ML-DSA-87 call ran on the AVX2 lanes where its ch_cfg.cpu value does not pick them, or off them where it does" \
         mldsa_runtime_test
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/mldsa_vector_equiv_test" \
-        test/mldsa_vector_equiv_test.c "${mldsa_vector_equiv_srcs[@]}" || exit 1
+        test/mldsa_vector_equiv_test.c "${arm64_mldsa_vector_equiv_srcs[@]}" || exit 1
     expect_arm64 max 0 "ML-DSA-87's lanes on NEON and the loops disagree" mldsa_vector_equiv_test
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -o "$arm64_out/mldsa_runtime_test" \
         test/mldsa_runtime_test.c "${mldsa_runtime_srcs[@]}" || exit 1

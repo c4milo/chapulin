@@ -886,7 +886,8 @@ launch fast full mldsa_coefficient 2 ""
 # mldsa_sign_keygen_row0 448, 8 s, 0.8 GB; mldsa_sign_encode 359, 12 s,
 # 0.4 GB; mldsa_sign_poly 244, 57 s, 2.9 GB; mldsa_sign_ntt 238, 190 s,
 # 2.0 GB; mldsa_sign_pack 265, 26 s, 1.6 GB; mldsa_sign_pack_widths, the
-# host form (docs/decisions.md 317), 473, 16 s, 0.5 GB on 2026-12-12;
+# host form on two 64-bit words (docs/decisions.md 317 and 318), 494, 30 s,
+# 1.3 GB on 2026-12-12 at a load near 70;
 # mldsa_sign_coefficient 61,
 # 21 s, 0.2 GB; mldsa_sign_coefficient_ct 60, 44 s, 0.1 GB. Each weight is
 # its peak. Since the commitment keeps y for the response

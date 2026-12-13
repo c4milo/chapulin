@@ -25911,3 +25911,75 @@ does nothing more.
       loop's, and the equivalence test requires the same coefficients.
     - **An early end of the round at the first failed check.** The time of a round would then
       show which check failed. The round keeps one branch, on its verdict.
+
+318. **An x86-64 host object samples ML-DSA-87's A on an eight-way Keccak and runs its transforms
+     and products on sixteen lanes under CH_CPU_AVX512.** Camilo ruled on 2026-12-12 that
+     chapulin must not be slower than OpenSSL 4 on post-quantum algorithms. After decision 317 a
+     signature with AVX-512 stayed 7% behind OpenSSL 4.1.1 under clang and 18% under gcc, and a
+     key generation under gcc 13%. A profile by function name put the four-way Keccak, the
+     inverse NTT, the NTT and the products at about 60% of a signature.
+
+    - **The eight-way Keccak.** `keccak_avx512.c` runs Keccak-f[1600] on eight states in 512-bit
+      registers, with VPTERNLOGQ for theta's sums and for chi and VPROLQ for the rotations.
+      `keccak_avx512_round.h` holds one round, which the four-way and the eight-way forms both
+      include. Under CH_CPU_AVX512 beside CH_CPU_AVX2, `mld_sample_ntt_avx2` samples the seven
+      entries of a row of A on one eight-way state, and leaves the eighth state unused. A row took
+      two calls before, four entries and three. A comes from the public rho, so the states and
+      the blocks need no wipe (decision 178). The signer's streams of y, s1 and s2 stay on the
+      four-way form, with the wipes of decision 309. This change does not measure them on eight
+      states.
+    - **The sixteen lanes.** `mldsa_avx512_lanes.h`, which `mldsa_vector.c` alone includes,
+      computes the NTT, the inverse NTT and the two products on sixteen 32-bit lanes. A
+      transform runs the three layers of span 128 to 32 in two passes over eight registers, and
+      the five layers of span 16 to 1 in eight passes over two registers, each register 16
+      coefficients. Each twiddle product is decision 314's: three
+      VPMULDQ with `b q^-1 mod 2^32` from `mldsa_zetas_qinv.h`, and no VPMULLD. A product of two
+      polynomials takes one VPMULLD, as the AVX2 lanes do. Each lane gives the scalar loop's
+      value for every input. `mldsa_vector.h`'s `mld_lanes_` calls pick the sixteen lanes where
+      the value holds CH_CPU_AVX512, inside the tests of decision 174, so the signer still
+      needs the multiply bit. Each entry ends with `avx512_wipe_registers`, and neither pinned
+      compiler writes a frame for an entry or a pass, by a read of their assembly.
+    - **gcc's stores.** gcc 13 and 15 kept a loop of eight one-byte stores for each lane of
+      `keccak_avx512_block_x8`, and a loop with shifts of a 128-bit word by a variable count in
+      `mlds_pack`, which also moved the word through the stack. The block now names its eight
+      bytes one by one, as `keccak_avx2.c` does. A host object's `mlds_pack` packs each group
+      into two 64-bit words, and `#pragma GCC unroll` unrolls its loops. clang wrote both as
+      straight-line code before. `mldsa_sign_pack_widths` proves the new form, which sits in
+      `mldsa_sign_pack_widths.h`.
+    - **Instruction counts under gcc 15.** Decision 317's pack on one 128-bit word raised
+      ML-DSA-87's counts under callgrind. Lab run 49067754560 counted the two words against
+      the bit loop at the first `ch_cfg.cpu` column:
+
+      | architecture | operation | before decision 317 | decision 317 | two words |
+      |---|---|---|---|---|
+      | arm64 | keygen | 3,681,752 | 3,745,401 | 3,536,729 |
+      | arm64 | sign | 31,684,037 | 31,875,478 | 31,371,731 |
+      | x86-64 | keygen | 4,995,335 | 4,816,826 | 4,634,392 |
+      | x86-64 | sign | 46,647,512 | 46,781,913 | 46,330,573 |
+
+      So the form stays on both architectures. clang for x86-64 makes vector loops of the
+      3-bit and 4-bit copies and tests `offset` once for each coefficient in them, so
+      `mldsa_sign_pack.c@host`'s branch ceiling on x86-64 rose from 46 to 56. A mask in place
+      of the test gave the same code.
+    - **Figures.** Medians of five rounds of 1,000 signatures, 2,000 key generations and 4,000
+      verifications in µs, before and after, on the lab runners of run 49065676721:
+
+      | runner, `ch_cfg.cpu` | build | keygen | sign | verify |
+      |---|---|---|---|---|
+      | AMD EPYC 9V45, 0xf3f | clang 23 | 56.3 → 45.5 | 168.6 → 123.3 | 43.4 → 31.7 |
+      | AMD EPYC 9V74, 0xf3f | clang 23 | 65.3 → 63.2 | 196.9 → 190.9 | 51.7 → 50.3 |
+      | AMD EPYC 9V74, 0xf3f | gcc 13 | 84.4 → 67.8 | 232.2 → 213.8 | 59.9 → 55.8 |
+      | AMD EPYC 7763, 0xc3f | gcc 13 | 120.5 → 106.0 | 325.1 → 317.2 | 88.4 → 88.7 |
+      | Neoverse N2, 0x3067 | gcc 13 | 182.9 → 169.8 | 549.1 → 533.3 | 139.4 → 139.4 |
+
+      The EPYC 9V45 row is from run 49064367588, before the change to gcc's stores, which
+      clang did not need. The EPYC 9V74, a Zen 4 core, splits each 512-bit instruction into two
+      halves, so the sixteen lanes gain little there. The clang rows under 0xc3f and on the N2
+      moved by 1% or less. Every equivalence test and the five AVX-512 mutants ran on the EPYC
+      9V74 and the 9V45. No lab runner was an Intel CPU, so the Xeon 6975P-C rows of decision
+      317 wait for the next bench run.
+
+    Rejected:
+
+    - **A transform on 512-bit lanes with VPMULLD for the twiddle products.** Decision 314
+      rejected it for the AVX2 lanes, and the same count holds here.

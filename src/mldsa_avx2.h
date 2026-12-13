@@ -1,16 +1,20 @@
-// FIPS 204 Algorithm 30, RejNTTPoly, for up to four entries of a row of
-// ML-DSA-87's matrix A at once, on four Keccak states side by side in AVX2
-// (keccak_avx2.c). An x86-64 host object holds it, and mldsa.c's
-// verification and mldsa_sign_steps.c's rows of signing and key generation
-// sample A on it for a session whose ch_cfg.cpu holds CH_CPU_AVX2
-// (docs/decisions.md 178). On any other target the header declares
-// nothing. mld_sample_ntt stays the reference: bin/mldsa_avx2_equiv_test
-// holds each entry to it on a CPU that has AVX2.
+// FIPS 204 Algorithm 30, RejNTTPoly, for the seven entries of a row of
+// ML-DSA-87's matrix A at once: on eight Keccak states side by side in the
+// 512-bit registers (keccak_avx512.c) for a session whose ch_cfg.cpu holds
+// CH_CPU_AVX512, and otherwise on four states side by side in AVX2
+// (keccak_avx2.c), four entries and then three. An x86-64 host object holds
+// it, and mldsa.c's verification and mldsa_sign_steps.c's rows of signing
+// and key generation sample A on it for a session whose ch_cfg.cpu holds
+// CH_CPU_AVX2 (docs/decisions.md 178 and 318). On any other target the
+// header declares nothing. mld_sample_ntt stays the reference:
+// bin/mldsa_avx2_equiv_test holds each entry to it on a CPU that has AVX2,
+// under each form the CPU runs.
 //
 // A comes from rho, which pk carries in the clear, and from two indices,
-// so the four streams are public. keccak_avx2.h names its matrix entries,
-// which take public input alone, and keccak_avx2_shake256, which takes
-// secret input and wipes after it (docs/decisions.md 309).
+// so the streams are public. keccak_avx2.h names the matrix entries of the
+// four-way and the eight-way Keccak, which take public input alone, and
+// keccak_avx2_shake256, which takes secret input and wipes after it
+// (docs/decisions.md 309 and 318).
 #ifndef CH_MLDSA_AVX2_H
 #define CH_MLDSA_AVX2_H
 
@@ -21,16 +25,22 @@
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 
-// The entries of a row that one call samples at most: one to a Keccak
-// state.
-#define MLD_AVX2_ENTRIES 4
+// The entries of a row that one call samples at most: the whole row. The
+// eight-way Keccak runs them in one group, and the four-way Keccak in two.
+#define MLD_AVX2_ENTRIES MLD_L
+
+// The states of the two forms of the Keccak.
+#define MLD_AVX2_X4_ENTRIES 4
+#define MLD_AVX2_X8_ENTRIES 8
 
 // Entries A[i][first] to A[i][first + count - 1] into e[0] to
 // e[count - 1], each the entry mld_sample_ntt samples, for count from 1 to
 // MLD_AVX2_ENTRIES and first + count at most MLD_L. Returns 1 when each
 // holds 256 coefficients, and 0 when one stops at MLD_SAMPLE_BLOCKS
 // blocks, as mld_sample_ntt does. cpu, the session's ch_cfg.cpu, picks the
-// form of the permutation (keccak_avx2.h's keccak_avx2_permute_cpu).
+// eight-way Keccak where it holds CH_CPU_AVX512 (keccak_avx2.h's
+// keccak_avx2_runs_avx512), and the four-way Keccak in its AVX2 form
+// otherwise.
 //
 // Requires: a value that holds CH_CPU_AVX2. The callers test that bit
 // first; on a CPU without AVX2 the first instruction faults.

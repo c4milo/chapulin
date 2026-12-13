@@ -109,4 +109,27 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
     mld_poly_pointwise_acc(acc, a, b);
 }
 
+#ifdef __x86_64__
+// The sixteen lanes' entries, each a count of its own beside the count of its kind.
+void mld_avx512_ntt(mld_poly *p) {
+    mldsa_vector_counted.avx512++;
+    mld_vector_ntt(p);
+}
+
+void mld_avx512_invntt_tomont(mld_poly *p) {
+    mldsa_vector_counted.avx512++;
+    mld_vector_invntt_tomont(p);
+}
+
+void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
+    mldsa_vector_counted.avx512++;
+    mld_vector_pointwise(r, a, b);
+}
+
+void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
+    mldsa_vector_counted.avx512++;
+    mld_vector_pointwise_acc(acc, a, b);
+}
+#endif
+
 #endif

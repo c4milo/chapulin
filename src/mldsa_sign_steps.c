@@ -128,8 +128,8 @@ uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prim
 #ifdef MLD_WIDE_ENTRIES
 // The sum mlds_matrix_row computes before its inverse NTT, with the
 // row's entries sampled several at a time (MLD_WIDE_ENTRIES): on the
-// four-way Keccak on x86-64 (mldsa_avx2.h) and on the two-way Keccak on
-// arm64 (mldsa_neon.h). Returns 1, or 0 when an entry stops at its
+// eight-way or the four-way Keccak on x86-64 (mldsa_avx2.h) and on the
+// two-way Keccak on arm64 (mldsa_neon.h). Returns 1, or 0 when an entry stops at its
 // sampling bound. The entries are public, so wide is not wiped.
 static int mlds_matrix_row_wide(uint32_t cpu, mld_poly *row, const uint8_t rho[MLD_RHO_BYTES],
                                 unsigned i, const mld_poly v_hat[MLD_L]) {
@@ -192,7 +192,8 @@ int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly *entry, const uint8_t 
 // Row i of A into row, each entry sampled in the NTT domain from rho.
 // Returns 1, or 0 when an entry stops at its sampling bound. Where the
 // object samples several entries at a time (MLD_WIDE_ENTRIES), on the
-// four-way Keccak on x86-64 for a cpu that holds CH_CPU_AVX2 and on the
+// eight-way or the four-way Keccak on x86-64 for a cpu that holds
+// CH_CPU_AVX2 and on the
 // two-way Keccak on arm64, the sampler writes into wide, and the call
 // copies the count it asked for: the sampler's array is MLD_WIDE_ENTRIES
 // entries long, and row may end before it does. Each entry is public, so

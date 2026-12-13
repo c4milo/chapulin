@@ -71,6 +71,32 @@ typedef struct {
 void keccak_avx2_permute(keccak_x4 *s);
 void keccak_avx512_permute(keccak_x4 *s);
 
+// Eight Keccak-f[1600] states: lane i of state k is lane[i][k], so the eight lanes i sit in one
+// 64-byte vector. keccak_avx512.c's eight-way form runs on them, on the 512-bit registers, for
+// the entries of ML-DSA-87's matrix A alone (mldsa_avx2.c, docs/decisions.md 318). Their input
+// is public, so no call wipes them.
+typedef struct {
+    _Alignas(64) uint64_t lane[25][8];
+} keccak_x8;
+
+// Keccak-f[1600] on all eight states, the round of keccak_avx512_permute on the 512-bit forms
+// of the same instructions.
+//
+// Requires: a CPU with AVX-512F, which a value with CH_CPU_AVX512 states; on a CPU without it
+// the first instruction faults.
+void keccak_avx512_permute_x8(keccak_x8 *s);
+
+// keccak_avx2_shake128_start for eight streams: state k absorbs seed || x0[k] || x1[k], and
+// keccak_avx512_permute_x8 runs once. The seed and the indices are public.
+//
+// Requires: a CPU with AVX-512F, as above.
+void keccak_avx512_shake128_start_x8(keccak_x8 *s, const uint8_t seed[32], const uint8_t x0[8],
+                                     const uint8_t x1[8]);
+
+// keccak_avx2_block for the eight states: the SHAKE128_RATE bytes state k holds, for k from 0
+// to 7.
+void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsigned k);
+
 // Whether a session of this value runs the AVX-512VL form: where cpu, the
 // session's ch_cfg.cpu, holds CH_CPU_AVX512. The bit states presence alone
 // and no timing, as CH_CPU_AVX2 does (cpu_cfg.h).
