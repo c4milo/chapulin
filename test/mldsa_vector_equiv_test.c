@@ -28,8 +28,8 @@
 // [-2^27, 2^27]; and each output written over an operand, the aliases
 // mldsa.c and the signer pass.
 //
-// A host object also holds mld_vector_eta_entries, RejBoundedPoly's entries on lanes, and an
-// x86-64 one mld_vector_eta_coefficients, its passes on AVX2 (docs/decisions.md 313 and 319).
+// A host object also holds mld_vector_eta_entries, RejBoundedPoly's entries on lanes, and
+// mld_vector_eta_coefficients, its passes on AVX2 or NEON (docs/decisions.md 313, 319 and 321).
 // The binary holds them to mldsa_sign_pack.c's loops, entry for entry and coefficient for
 // coefficient, over CASES random streams, streams of one byte value for all 256 values, streams
 // whose half-bytes are 15 at a rate of one in two, one in four and every one, and streams that
@@ -354,8 +354,9 @@ static int lanes_run(void) {
 #define ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
 
 #if MLD_VECTOR_ETA_PASSES
-// Whether this run compares mld_vector_eta_coefficients's passes, which run where the CPU has
-// AVX2 (docs/decisions.md 319).
+// Whether this run compares mld_vector_eta_coefficients's passes, which run on NEON, and on
+// x86-64 where the CPU has AVX2 (docs/decisions.md 319 and 321). mld_vector_eta_passes_run
+// holds for CH_CPU_PROBED | CH_CPU_AVX2 on both architectures.
 static int eta_passes;
 #endif
 

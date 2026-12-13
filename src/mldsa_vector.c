@@ -138,6 +138,16 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
     return vgetq_lane_u16(carry, 0);
 }
 
+// After the NEON entries, so the passes' helpers are this arm's alone.
+#include "mldsa_eta_neon.h"
+
+void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]) {
+    eta_coefficients_neon(p, entries);
+}
+
+// The round's six calls on these lanes (docs/decisions.md 322).
+#include "mldsa_round_neon.h"
+
 #else // __ARM_NEON: the AVX2 arm for x86-64 (docs/decisions.md 174 and 314)
 
 #include <immintrin.h>

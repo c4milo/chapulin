@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_eta_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the NEON read-out of RejBoundedPoly subtracts no mask for an empty
+  position, so a stream that keeps fewer than 256 values gives -3 there,
+  outside [-2, 2], where the loops give -2 (docs/decisions.md 321).
+  bin/mldsa_vector_equiv_test holds every coefficient to
+  mlds_eta_from_stream's loops, on streams of mostly 15s. Only an arm64
+  compiler reads the line, so the script builds the binary for arm64 and
+  runs it under qemu-aarch64.
+
+--- old
+                                   vreinterpretq_s8_u8(vceqzq_u8(code)));
+--- new
+                                   vdupq_n_s8(0));

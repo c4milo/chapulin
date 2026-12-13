@@ -102,7 +102,7 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
 #endif
 
 #if MLD_VECTOR_ROUND
-// The round's lanes of an x86-64 host object (docs/decisions.md 317), to
+// The round's lanes of a host object (docs/decisions.md 317 and 322), to
 // the contracts of the loops they replace: each reads and writes its
 // polynomials alone, the verdicts are 0 or 1, and the hints add at most
 // 256 to the count. bin/mldsa_vector_equiv_test holds each to its loop.

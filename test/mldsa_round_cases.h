@@ -1,13 +1,14 @@
 // The equivalence cases of the round's lanes, of mlds_pack and of
 // mldsa_zetas_qinv.h, which test/mldsa_vector_equiv_test.c alone includes,
-// after its counters, its generator and CASES (docs/decisions.md 317).
+// after its counters, its generator and CASES (docs/decisions.md 317 and
+// 322).
 #ifndef CH_TEST_MLDSA_ROUND_CASES_H
 #define CH_TEST_MLDSA_ROUND_CASES_H
 
 #if MLD_VECTOR_ROUND
-// The round's lanes against the signer's scalar loops (docs/decisions.md
-// 317): each call's coefficients, bytes, verdict and count must equal the
-// loop's.
+// The round's lanes, AVX2 or NEON, against the signer's scalar loops
+// (docs/decisions.md 317 and 322): each call's coefficients, bytes, verdict
+// and count must equal the loop's.
 static void compare_round(const char *what, int equal) {
     compared++;
     if (!equal) {

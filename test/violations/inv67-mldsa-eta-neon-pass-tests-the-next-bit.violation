@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_eta_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: a NEON pass of RejBoundedPoly on 16-bit entries tests the move's
+  next bit, so a kept entry moves by 2^bit where bit + 1 of its move is
+  set, and two entries can meet at one position (docs/decisions.md 176
+  and 321). bin/mldsa_vector_equiv_test holds every coefficient to
+  mlds_eta_from_stream's loops. Only an arm64 compiler reads the line, so
+  the script builds the binary for arm64 and runs it under qemu-aarch64.
+
+--- old
+    const uint16x8_t bit_mask = vdupq_n_u16((uint16_t)(1U << (MLD_VECTOR_ETA_MOVE_AT + bit)));
+--- new
+    const uint16x8_t bit_mask = vdupq_n_u16((uint16_t)(1U << (MLD_VECTOR_ETA_MOVE_AT + bit + 1U)));

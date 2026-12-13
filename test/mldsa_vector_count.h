@@ -45,24 +45,24 @@ extern mldsa_vector_calls mldsa_vector_counted;
 // file defines it as a count and a call to mlds_eta_entries's loop.
 extern unsigned long mldsa_eta_counted;
 
-// How many times the library called mld_vector_eta_coefficients, which an x86-64 host object
-// alone holds (MLD_VECTOR_ETA_PASSES, docs/decisions.md 319). The file defines it as a count
-// and a loop that moves each kept entry down by its move.
+// How many times the library called mld_vector_eta_coefficients, which a host object holds
+// (MLD_VECTOR_ETA_PASSES, docs/decisions.md 319 and 321). The file defines it as a count and a
+// loop that moves each kept entry down by its move.
 extern unsigned long mldsa_eta_passes_counted;
 
 // Whether the library made `entries` calls into mld_vector_eta_entries under cpu, and as many
-// into mld_vector_eta_coefficients in an x86-64 host object for a value with CH_CPU_AVX2, and
+// into mld_vector_eta_coefficients for a value under which mld_vector_eta_passes_run holds, and
 // none otherwise.
 int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries);
 
-// How many times the library called the round's lanes, which an x86-64
-// host object alone holds (MLD_VECTOR_ROUND, docs/decisions.md 317). The
-// file defines each as a count and the signer's scalar loop.
+// How many times the library called the round's lanes, which a host
+// object holds (MLD_VECTOR_ROUND, docs/decisions.md 317 and 322). The file
+// defines each as a count and the signer's scalar loop.
 extern unsigned long mldsa_round_counted;
 
 // Whether the round's lanes ran as a call with `signer` calls into the
-// signer's lanes expects: some on x86-64 when signer is not 0, and none
-// otherwise.
+// signer's lanes expects: some in a host object when signer is not 0, and
+// none otherwise.
 int mldsa_round_as_expected(unsigned long signer);
 
 #endif

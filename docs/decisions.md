@@ -26093,3 +26093,72 @@ does nothing more.
       moved by 1.5% or less, but one: an ML-KEM-768 decapsulation under gcc 15.2 on the 6975P-C
       took 2.7% more time. The clang signature on the EPYC 9V45 took 0.3% more time, within the
       spread of its five rounds.
+
+
+321. **An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session.**
+     Camilo ruled on 2026-12-12 that chapulin must not be slower than OpenSSL 4 on
+     post-quantum algorithms. Lab run 49136454027 profiled ML-DSA-87 by function name on an Arm
+     Neoverse N2 under the value 0x3067. There a key generation under gcc 15.2 took 168.0 µs
+     and OpenSSL 4.1.1's took 155. The passes of decisions 200 and 308 took 1,985 ns a
+     polynomial under gcc 15.2 and 1,874 ns under clang 23, and a key generation runs 15 of
+     them.
+
+    - **The form.** `mldsa_eta_neon.h`, which the NEON arm of `mldsa_vector.c` alone includes,
+      holds `eta_coefficients_neon`: decision 319's steps on 8 16-bit entries or 16 8-bit
+      entries a step, with the same ranges. The choice of each step is CMTST, AND, CMTST, BIC
+      and ORR. clang 23 wrote each CMTST as AND and CMEQ with zero, which took seven
+      instructions a step, so under clang an empty asm statement holds each mask in a
+      register. On arm64 `mld_vector_eta_passes_run` holds for every value with
+      CH_CPU_PROBED, which every session's value holds. `mlds_eta_from_stream` passes 0 and
+      runs `eta_compact`, the reference.
+    - **Why no bit.** The lanes test bits, AND, OR, shift and narrow, and multiply nothing, as
+      decision 313 found for the entries. So no bit states a timing for them.
+    - **Why it is the same function.** Each lane computes the scalar step's value.
+      `bin/mldsa_vector_equiv_test` runs `mlds_eta_from_stream_cpu` under CH_CPU_PROBED on
+      arm64 against `mlds_eta_from_stream`'s loops, on decision 319's streams. Three
+      violations skip the pass for bit 8 over positions 512 to 767, test the next bit of the
+      move, and drop the mask of an empty position. The qemu lane's `mldsa-vector` part
+      catches each.
+    - **Constant time.** No branch and no address depends on an entry, and each loop runs a
+      constant count. The stream, the entries and the coefficients stay in
+      `mlds_eta_from_stream_cpu`'s frame, which wipes them as before.
+    - **Figures.** On the N2 under 0x3067, lab run 49136454027 measured the passes before
+      the asm statement. They took 1,423 ns a polynomial under gcc 15.2 and 1,527 under clang
+      23, where the loops took 1,985 and 1,874. A key generation took 159.5 µs under gcc and
+      155.0 under clang, where it took 168.0 and 160.2, and OpenSSL 4.1.1's took 155. A
+      signature runs no RejBoundedPoly and did not move. On the M1 under Apple clang the passes
+      took 718 ns a polynomial, where the loops took 918, under 0xe7 and 0x67 alike.
+
+322. **An arm64 host object runs the signer's round loops on NEON under the multiply bit.** The
+     same profile put the inverse NTT, the hints and the centered reduction at 13.4%, 6.7% and
+     2.6% of a signature under gcc 15.2. Decision 317 runs the round's six loops on AVX2 in an
+     x86-64 host object, and an arm64 one ran them in C.
+
+    - **The form.** `mldsa_round_neon.h`, which the NEON arm of `mldsa_vector.c` alone
+      includes, defines the six calls on four 32-bit lanes, step for step as the AVX2 lanes
+      compute them. The freeze is `reduce32`, then q added under the mask of the sign. The
+      decomposition is shifts and sums. The hints of eight coefficients make one byte, from a
+      table of the eight bits. w1Encode narrows with XTN and packs with USRA, and the unpack of
+      y gathers each coefficient's three bytes with TBL and shifts each odd lane with USHL.
+      The OR and the sum of four lanes fold with EXT. clang 23 wrote the sum's two folds as
+      one ADDV, so an empty asm statement between them keeps the folds. `MLD_VECTOR_ROUND` is
+      1 in every host object.
+    - **Why the multiply bit.** `reduce32`'s MLS multiplies a coefficient of w - c s2 or of
+      w + c t0. So the signer calls the lanes where `mlds_lanes_run` holds, which on arm64 is
+      CH_CPU_CONSTANT_TIME_MULTIPLY, as for the products.
+    - **Why it is the same function.** `bin/mldsa_vector_equiv_test` runs decision 317's round
+      cases on arm64 too, and holds each output, verdict, hint count and byte to the scalar
+      loop. Three violations exchange two hint bits, skip a fold of the sum, and shift the
+      wrong lanes of the unpack. The qemu lane's `mldsa-vector` part catches each.
+    - **Constant time.** No branch and no address depends on a coefficient. Each verdict is an
+      OR of lanes and the hint count a sum, and the round's verdict stays the one branch on a
+      value that a secret decides.
+    - **Branch counts.** clang 23 writes 13 more loops in `mldsa_vector.c` for decision 321 and
+      6 for this one, so its ceiling on arm64 rose from 11 to 30. `mldsa_sign_steps.c@host`
+      rose from 83 to 96, by tests of the multiply bit around the round's calls, and
+      `mldsa_sign_pack.c@host` from 50 to 51, by the test of CH_CPU_PROBED.
+    - **Figures.** These are medians of seven rounds on the M1 under Apple clang, with
+      decision 321. A signature took 221 µs under 0xe7, where it took 248, and 344 µs under
+      0x67, where it took 359. A key generation took 69.6 and 123.5 µs, where it took 72.5 and
+      126.4. A verification did not move. GitHub's runners queued every job from 17:30Z on
+      2026-12-13, so no N2 figure of this decision exists yet.

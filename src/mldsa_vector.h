@@ -141,15 +141,17 @@ static inline void mld_lanes_pointwise_acc(uint32_t cpu, mld_poly *acc, const ml
 
 #endif // MLD_VECTOR
 
-// MLD_VECTOR_ROUND is 1 where the object holds the round's lanes below: an
-// x86-64 host object (docs/decisions.md 317). Each call computes, in each
-// lane, the value the signer's scalar loop computes for its coefficient
+// MLD_VECTOR_ROUND is 1 where the object holds the round's lanes below: a
+// host object, on AVX2 on x86-64 (docs/decisions.md 317) and on NEON on
+// arm64 (docs/decisions.md 322). Each call computes, in each lane, the
+// value the signer's scalar loop computes for its coefficient
 // (mldsa_sign_poly.h, mldsa_sign_pack.h), so its output equals the loop's.
-// The lanes add, subtract, shift, compare and mask, and multiply nothing.
-// The signer calls them where its products run on the lanes, so for a
-// session whose ch_cfg.cpu mld_vector_runs takes with secret 1. Each call
-// ends with VZEROALL, because its lanes hold w, c s2, c t0 or y.
-#if MLD_VECTOR && defined(__x86_64__)
+// The freeze multiplies as reduce32 does, and the other steps add,
+// subtract, shift, compare and mask. The signer calls them where its
+// products run on the lanes, so for a session whose ch_cfg.cpu
+// mld_vector_runs takes with secret 1. Each AVX2 call ends with VZEROALL,
+// because its lanes hold w, c s2, c t0 or y.
+#if MLD_VECTOR
 #define MLD_VECTOR_ROUND 1
 #else
 #define MLD_VECTOR_ROUND 0
@@ -209,11 +211,12 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 
 #endif // MLD_VECTOR_ETA
 
-// MLD_VECTOR_ETA_PASSES is 1 in an x86-64 host object, which holds
+// MLD_VECTOR_ETA_PASSES is 1 in a host object, which holds
 // mld_vector_eta_coefficients: the passes of RejBoundedPoly that
-// mldsa_sign_pack.c's eta_compact runs, and its read-out, on AVX2, for a
-// session whose ch_cfg.cpu holds CH_CPU_AVX2 (docs/decisions.md 319).
-#if MLD_VECTOR_ETA && defined(__x86_64__)
+// mldsa_sign_pack.c's eta_compact runs, and its read-out, on AVX2 for a
+// session whose ch_cfg.cpu holds CH_CPU_AVX2 (docs/decisions.md 319), and
+// on NEON for every session (docs/decisions.md 321).
+#if MLD_VECTOR_ETA
 #define MLD_VECTOR_ETA_PASSES 1
 #else
 #define MLD_VECTOR_ETA_PASSES 0
@@ -234,17 +237,26 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 #define MLD_VECTOR_ETA_MOVE_AT 3U
 #define MLD_VECTOR_ETA_WIDE_PASSES 5U
 
-// Whether a session runs mld_vector_eta_coefficients.
+// Whether a session runs mld_vector_eta_coefficients: on x86-64 a session
+// whose value holds CH_CPU_AVX2, and on arm64 every session, whose value
+// holds CH_CPU_PROBED. A call without the _cpu suffix passes 0 and runs
+// eta_compact, the reference. The NEON lanes multiply nothing, so no bit
+// states a timing for them.
 static inline int mld_vector_eta_passes_run(uint32_t cpu) {
+#ifdef __x86_64__
     return (cpu & CH_CPU_AVX2) != 0;
+#else
+    return (cpu & CH_CPU_PROBED) != 0;
+#endif
 }
 
 // The coefficients mlds_eta_from_stream writes for the entries of that
 // form, into p. The call overwrites the entries, and the caller wipes
-// them. It writes zero to ymm0 to ymm15 before it returns.
+// them. On x86-64 it writes zero to ymm0 to ymm15 before it returns.
 //
-// Requires: a CPU with AVX2. The caller tests mld_vector_eta_passes_run
-// first; on a CPU without AVX2 the first instruction faults.
+// Requires: on x86-64, a CPU with AVX2. The caller tests
+// mld_vector_eta_passes_run first; on a CPU without AVX2 the first
+// instruction faults.
 void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_ROOM]);
 
 #endif // MLD_VECTOR_ETA_PASSES

@@ -663,6 +663,17 @@ two arrays alone. Under the value 0xc3f an ML-DSA-87 signature took 2 to 7% less
 on the four runner kinds, and up to 6% less under clang 23, and an ML-KEM-768 key generation took
 up to 9% less. Decision 320 gives the figures beside OpenSSL 4.1.1.
 
+### RejBoundedPoly's passes and the round's loops on NEON
+
+An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session (decision
+321), and the signer's six round loops on NEON under the multiply bit (decision 322). Neither
+multiplies more than the loops did: the passes multiply nothing, and the round's lanes run
+`reduce32`'s product, as the C does. On the M1 under 0xe7 a key generation took 69.6 µs where it took 72.5,
+and a signature 221 µs where it took 248. Under 0x67 they took 123.5 and 344 µs, where they took
+126.4 and 359. On the N2 under 0x3067 the passes alone took a key generation from 168.0 to 159.5
+µs under gcc 15.2, and from 160.2 to 155.0 under clang 23. OpenSSL 4.1.1 took 155. Decisions 321
+and 322 give the rest.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

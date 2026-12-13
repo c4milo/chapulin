@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_eta_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the NEON passes of RejBoundedPoly skip the pass of bit 8 over
+  positions 512 to 767, so the pass of bit 9 reads entries there that did
+  not move, and a kept value lands in the wrong position
+  (docs/decisions.md 308 and 321). bin/mldsa_vector_equiv_test holds every
+  coefficient to mlds_eta_from_stream's loops, on streams that keep one
+  half-byte in eight. Only an arm64 compiler reads the line, so the script
+  builds the binary for arm64 and runs it under qemu-aarch64.
+
+--- old
+    eta_pass_narrow_lanes(narrow, 8, (size_t)2 * MLD_N, (size_t)3 * MLD_N);
+--- new

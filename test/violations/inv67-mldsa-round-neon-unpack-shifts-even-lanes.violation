@@ -1,0 +1,14 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the NEON unpack of y shifts lanes 2 and 3 by the shift of the
+  other, so coefficients 2 and 3 of each group of four each take 4 bits
+  of the other, and the signer computes z from a wrong y (docs/decisions.md 322). bin/mldsa_vector_equiv_test
+  holds every coefficient to mlds_unpack at 20 bits. Only an arm64
+  compiler reads the line, so the script builds the binary for arm64 and
+  runs it under qemu-aarch64.
+
+--- old
+    static const int32_t shift_of[4] = {0, -4, 0, -4};
+--- new
+    static const int32_t shift_of[4] = {0, -4, -4, 0};

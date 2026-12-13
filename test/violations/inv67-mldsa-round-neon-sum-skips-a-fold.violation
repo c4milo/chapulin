@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_round_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the sum of the NEON lanes skips its second fold, so the hint
+  count adds the counts of lanes 0 and 2 alone, and the round tests omega
+  against a count short of the hints (docs/decisions.md 322).
+  bin/mldsa_vector_equiv_test holds the count to the scalar loop. Only an
+  arm64 compiler reads the line, so the script builds the binary for
+  arm64 and runs it under qemu-aarch64.
+
+--- old
+    __asm__("" : "+w"(v));
+    v = vaddq_u32(v, vextq_u32(v, v, 1));
+--- new
+    __asm__("" : "+w"(v));
