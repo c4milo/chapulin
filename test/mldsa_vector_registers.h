@@ -99,7 +99,8 @@ static void avx512_registers_cases(void) {
 #ifdef TEST_ADDRESS_SANITIZER
     printf("mldsa vector equivalence: SKIP the registers after the sixteen lanes: this binary "
            "runs under AddressSanitizer\n");
-#else
+    return;
+#endif
     static mld_poly r;
     static mld_poly a;
     static mld_poly b;
@@ -124,7 +125,6 @@ static void avx512_registers_cases(void) {
         compared++;
         failures += avx512_call_clears(c, entries[e].name);
     }
-#endif
 }
 #endif
 
