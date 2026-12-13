@@ -38,6 +38,9 @@ apt-get install -y -q make python3 git ca-certificates curl xz-utils \
 archive=/src/bin/mipstc-docker.tar.xz
 if ! echo "${MIPS_TC_SHA256:?}  $archive" | sha256sum -c - >/dev/null 2>&1; then
     url="https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--glibc--${MIPS_TC_VERSION:?}.tar.xz"
+    # A fresh checkout has no bin/, and curl writes into no directory it
+    # did not find.
+    mkdir -p /src/bin
     curl -sSL -o "$archive" "$url"
     echo "${MIPS_TC_SHA256:?}  $archive" | sha256sum -c -
 fi
