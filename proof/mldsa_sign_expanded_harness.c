@@ -52,6 +52,32 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
     havoc_poly(acc);
 }
 
+#ifdef __x86_64__
+// The sixteen lanes of decision 318, which the dispatchers run under
+// CH_CPU_AVX512, to the same contracts. bin/mldsa_vector_equiv_test holds
+// each to its loop.
+void mld_avx512_ntt(mld_poly *p) {
+    havoc_poly(p);
+}
+
+void mld_avx512_invntt_tomont(mld_poly *p) {
+    havoc_poly(p);
+}
+
+void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
+    assert_poly_readable(a);
+    assert_poly_readable(b);
+    havoc_poly(r);
+}
+
+void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
+    assert_poly_readable(acc);
+    assert_poly_readable(a);
+    assert_poly_readable(b);
+    havoc_poly(acc);
+}
+#endif
+
 void mlds_poly_center(mld_poly *p) {
     havoc_range(p, -(MLD_Q - 1) / 2, (MLD_Q - 1) / 2);
 }
