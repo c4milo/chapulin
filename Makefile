@@ -12383,6 +12383,11 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # the canary and no byte of the array. Every other spec held its count:
 # each entry calls the wipe after every ladder, so no entry tests a path.
 #
+# m3-gcc's hkdf.c rose from 19 to 20 when ARM_GNU_VERSION moved from
+# 15.3.rel1 to 16.2.rel1. Each of the 20 branches was read: they test
+# key_len, hash_len, out_len, info_len, label_len and ctx_len, salt against
+# NULL, and the loop counters. None reads a byte of a key, a PRK or a T(i).
+#
 # The entries of the two 64-bit specs -- a host object's vector kernels,
 # its RSA on 64-bit words and in vector registers, and the copies of the
 # files above that it compiles for itself (WIDE64_HOST_COPIES) -- are read
@@ -12402,7 +12407,7 @@ BRANCH_CEILING := \
   rv32imac/src/mlkem.c:14 rv32imac/src/mlkem_poly.c:36 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:32 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
-  m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:19 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
+  m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
   m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:37 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:32 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \

@@ -464,7 +464,7 @@ names its compiler:
 - **Cortex-M3.** [`bench/insn-m3.sh`](../bench/insn-m3.sh) measures the
   same operations as thumbv7m instruction counts on QEMU's Cortex-M3,
   the core the m3 and freertos CI lanes execute, built with the pinned
-  Arm GNU Toolchain 15.3.rel1 gcc (`ARM_GNU_VERSION`) at `-O2`.
+  Arm GNU Toolchain 16.2.rel1 gcc (`ARM_GNU_VERSION`) at `-O2`.
 - **rv32imac.** [`bench/insn-rv32.sh`](../bench/insn-rv32.sh) measures
   them a third time as rv32imac instruction counts: the 32-bit
   little-endian build the riscv32 CI lane ships, compiled by the pinned
@@ -501,15 +501,15 @@ its commit, and a change that lowers one records it too.
 
 | work | mips32r2 insns | ms (500 MHz, 1 IPC) | Cortex-M3 insns | rv32imac insns |
 |---|---|---|---|---|
-| AEAD seal, per 1 KB record | 85 k | 0.17 | 70 k | 111 k |
+| AEAD seal, per 1 KB record | 85 k | 0.17 | 71 k | 111 k |
 | SHA-256, per 1 KB | 68 k | 0.14 | 58 k | 91 k |
 | x25519 scalar multiply | 35.0 M | 70 | 24.4 M | 38.2 M |
 | RSA-3072 PSS verify (default) | 11.7 M | 23 | 8.4 M | 13.3 M |
-| P-256 verify (`TRUST=raw-ecdsa`) | 46.0 M | 92 | 26.7 M | 42.6 M |
+| P-256 verify (`TRUST=raw-ecdsa`) | 46.0 M | 92 | 26.3 M | 42.6 M |
 | full pinned handshake crypto (`KEX=x25519`) | 82.4 M | 165 | 57.8 M | 90.6 M |
 | ML-KEM-768 keygen (`KEX=pq`) | 1.2 M | 2 | 1.0 M | 1.2 M |
 | ML-KEM-768 decapsulate (`KEX=pq`) | 1.6 M | 3 | 1.3 M | 1.6 M |
-| full hybrid handshake crypto (`KEX=pq`) | 86.6 M | 173 | 61.3 M | 94.7 M |
+| full hybrid handshake crypto (`KEX=pq`) | 86.6 M | 173 | 61.2 M | 94.7 M |
 
 ### The multiply decomposition
 
@@ -519,8 +519,8 @@ Measured against the same benchmark with the native multiply instead:
 
 - on mips32r2, AEAD seal costs 68% more, x25519 22% more, and the
   pinned handshake 18% more, or 25 ms at 500 MHz;
-- on the Cortex-M3, AEAD seal costs 87% more, x25519 103% more, and the
-  pinned handshake 75% more;
+- on the Cortex-M3, AEAD seal costs 85% more, x25519 89% more, and the
+  pinned handshake 66% more;
 - on rv32imac, AEAD seal costs 62% more, x25519 76% more, and the
   pinned handshake 57% more.
 
