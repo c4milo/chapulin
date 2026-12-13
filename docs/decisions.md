@@ -26160,8 +26160,11 @@ does nothing more.
     - **Figures.** These are medians of seven rounds on the M1 under Apple clang, with
       decision 321. A signature took 221 µs under 0xe7, where it took 248, and 344 µs under
       0x67, where it took 359. A key generation took 69.6 and 123.5 µs, where it took 72.5 and
-      126.4. A verification did not move. GitHub's runners queued every job from 17:30Z on
-      2026-12-13, so no N2 figure of this decision exists yet.
+      126.4. A verification did not move. On the N2 under 0x3067, lab run 49153394298
+      measured decisions 321 to 323 together. A signature took 488.6 µs under gcc 15.2 and
+      482.5 under clang 23, where it took 532.6 and 493.6 in lab run 49136454027. OpenSSL
+      4.1.1's took 498 to 501. Under clang only decisions 321 and 322 change the code that a
+      signature runs.
 
 323. **An arm64 host object that gcc compiled runs Keccak-f[1600] with deferred rotations.** The
      same profile put Keccak at 56.5% of a key generation and 36.7% of a signature under gcc
@@ -26202,5 +26205,8 @@ does nothing more.
     - **Figures.** A clang object and an x86-64 object compile the same Keccak as before,
       and on the M1 a permutation took 244 ns before and after. ML-KEM-768's hashes take no
       value and run `sha3.c`, so a gcc arm64 object runs them in the deferred form too.
-      GitHub's runners queued every job from 17:30Z on 2026-12-13, so no N2 figure of a whole
-      key generation or signature with this form exists yet.
+      On the N2 under 0x3067 and gcc 15.2, lab run 49153394298 measured decisions 321 to 323
+      together. A permutation took 228 ns. A key generation took 144.4 µs, a signature 488.6
+      and a verification 121.9, where they took 168.0, 532.6 and 134.1 in lab run 49136454027.
+      OpenSSL 4.1.1's took 155, 498 to 501 and 150. After the change, `keccak_f1600_deferred`
+      took 55.4% of a key generation and 34.7% of a signature.

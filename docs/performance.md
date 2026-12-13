@@ -668,20 +668,33 @@ up to 9% less. Decision 320 gives the figures beside OpenSSL 4.1.1.
 An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session (decision
 321), and the signer's six round loops on NEON under the multiply bit (decision 322). Neither
 multiplies more than the loops did: the passes multiply nothing, and the round's lanes run
-`reduce32`'s product, as the C does. On the M1 under 0xe7 a key generation took 69.6 µs where it took 72.5,
-and a signature 221 µs where it took 248. Under 0x67 they took 123.5 and 344 µs, where they took
-126.4 and 359. On the N2 under 0x3067 the passes alone took a key generation from 168.0 to 159.5
-µs under gcc 15.2, and from 160.2 to 155.0 under clang 23. OpenSSL 4.1.1 took 155. Decisions 321
-and 322 give the rest.
+`reduce32`'s product, as the C does. On the M1 under 0xe7 a key generation took 69.6 µs where it
+took 72.5, and a signature 221 µs where it took 248. Under 0x67 they took 123.5 and 344 µs, where
+they took 126.4 and 359. On the N2 under 0x3067 the passes alone took a key generation from 168.0 to
+159.5 µs under gcc 15.2, and from 160.2 to 155.0 under clang 23. OpenSSL 4.1.1 took 155. Decisions
+321 and 322 give the rest.
 
 ### Keccak with deferred rotations under gcc for arm64
 
 An arm64 host object that gcc compiled runs Keccak-f[1600] in the form of `sha3_deferred.h`, which
-holds each lane rotated right by a constant, so that A64's EOR and BIC take the rotations of rho
-and theta as operands (decision 323). Under clang the object keeps the plain form, because the M1
-runs a rotated operand at half the rate of a plain one. On the N2 a permutation took 222 ns under gcc 15.2, where decision
-241's ANDN form took 259 and the plain form 244. A clang object and an x86-64 object compile the
-same Keccak as before.
+holds each lane rotated right by a constant, so that A64's EOR and BIC take the rotations of rho and
+theta as operands (decision 323). Under clang the object keeps the plain form, because the M1 runs a
+rotated operand at 0.6 times the rate of a plain one. On the N2 a permutation took 222 ns under gcc
+15.2, where decision 241's ANDN form took 259 and the plain form 244. A clang object and an x86-64
+object compile the same Keccak as before.
+
+With decisions 321 to 323 together, ML-DSA-87 took these times on the N2 under 0x3067, in µs,
+medians of the rounds. The first figure of each pair is from lab run 49136454027, before the
+change, and the second from lab run 49153394298, after it. The two runs ran on different N2 runners.
+
+| compiler | key generation | signature | verification |
+|---|---|---|---|
+| gcc 15.2 | 168.0 → 144.4 | 532.6 → 488.6 | 134.1 → 121.9 |
+| clang 23 | 160.2 → 151.5 | 493.6 → 482.5 | 125.9 → 126.1 |
+| OpenSSL 4.1.1 | 155 | 494 to 507 | 150 |
+
+After the change, Keccak took 55 to 59% of a key generation and 35 to 40% of a signature under
+both compilers. The inverse NTT took 13 to 15% of a signature, and the products of A 11 to 12%.
 
 ### chapulin inside SUPERCOP
 
