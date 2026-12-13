@@ -58,6 +58,7 @@ jobs:
     # The core of bench.yml's record-arm64 job: an Arm Neoverse N2,
     # implementer 0x41 and part 0xd49. The job stops on another core, so a
     # run compares with bench/results-primitives-linux-arm64-n2-*.csv.
+    # SUPERCOP finds the pinned gcc there, as record-arm64 does.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 120
     steps:
@@ -75,6 +76,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/load-pins
+      - name: Install the pinned gcc and g++
+        uses: ./.github/actions/install-gcc
+        with:
+          version: ${{ env.GCC_DEB_VERSION }}
+          suite: ${{ env.GCC_SUITE }}
       - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
         run: bench/supercop.sh
         env:

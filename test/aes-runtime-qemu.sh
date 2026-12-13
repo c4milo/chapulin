@@ -386,8 +386,8 @@
 # pointer, clang by default, which links the same way. SHA3_DEVICE_CLANG
 # names the clang that builds bin/sha3_equiv_test as a device object for
 # x86-64 and for arm64, clang by default, which links the same way.
-# MIPS_CC names the gcc that builds it for mips32r2, mips-linux-gnu-gcc by
-# default, and QEMU_MIPS the emulator that runs it. The
+# MIPS_CC names the gcc that builds it for mips32r2 under -march=mips32r2,
+# mips-linux-gnu-gcc by default, and QEMU_MIPS the emulator that runs it. The
 # mips job in .github/workflows/check.yml runs this script on every push,
 # because the qemu-user package it installs carries both emulators, and
 # test/docker-aes-runtime-qemu.sh runs it in a container elsewhere.
@@ -442,8 +442,8 @@ if [ "$only" != x86-kernels ] && [ "$only" != mlkem-avx2 ] && [ "$only" != mldsa
     command -v "$arm64_qemu" > /dev/null || { echo "aes-runtime-qemu: $arm64_qemu is missing" >&2; exit 1; }
 fi
 # clang for arm64, the one compiler under which sha3_hw.c has a body, and
-# the one here that builds chacha20_sve2.c's copy: Ubuntu 24.04's arm64
-# gcc is gcc 13, which ships no <arm_neon_sve_bridge.h>.
+# the one here that builds chacha20_sve2.c's copy: gcc 13, Ubuntu
+# 24.04's arm64 gcc, ships no <arm_neon_sve_bridge.h>.
 keccak_cc=""
 if [ -z "$only" ] || [ "$only" = keccak ] || [ "$only" = keccak-neon ] || [ "$only" = sve2 ]; then
     keccak_cc=${KECCAK_ARM64_CC:-clang}
@@ -1245,7 +1245,7 @@ if [ -z "$only" ] || [ "$only" = sha3-device ]; then
         "$arm64_cc" "${flags[@]}" "$level" -o "$device_out/sha3_equiv_test_arm64_gcc$level" "${sha3_device_srcs[@]}" || exit 1
         "$sha3_device_clang" --target=aarch64-linux-gnu "${flags[@]}" "$level" \
             -o "$device_out/sha3_equiv_test_arm64_clang$level" "${sha3_device_srcs[@]}" || exit 1
-        "$mips_cc" "${flags[@]}" "$level" -o "$device_out/sha3_equiv_test_mips_gcc$level" "${sha3_device_srcs[@]}" || exit 1
+        "$mips_cc" "${flags[@]}" -march=mips32r2 "$level" -o "$device_out/sha3_equiv_test_mips_gcc$level" "${sha3_device_srcs[@]}" || exit 1
         for build in x86_gcc x86_clang; do
             expect_on "$x86_qemu" "$device_out" max 0 \
                 "built as a device object for x86-64 ($build, $level), a body of src/sha3.c wrote below the stack its entry wipes, a call left a value it computed from its input on the stack, or src/sha3.c disagrees with FIPS 202" \

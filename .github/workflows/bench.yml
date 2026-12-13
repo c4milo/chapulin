@@ -203,9 +203,11 @@ jobs:
     # whose core is an Arm Neoverse N2, implementer 0x41 and part 0xd49. The
     # job stops on another core, so a record compares with the last one on
     # the same model, and BENCH_MACHINE puts n2 in its CSVs' file names. Its
-    # gcc is 15, as CI's arm64 job's is: gcc 13, Ubuntu 24.04's, builds no
-    # SVE2 copy of the NEON ChaCha20 (docs/decisions.md 242). A release
-    # measures the tag's tree.
+    # gcc is the pinned one, as CI's arm64 job's is: gcc 13, Ubuntu 24.04's,
+    # builds no SVE2 copy of the NEON ChaCha20 (docs/decisions.md 242). The
+    # x86-64 jobs run on ubuntu-24.04, where the pinned gcc needs a newer
+    # binutils than the runner holds, so they time the runner's own gcc. A
+    # release measures the tag's tree.
     if: inputs.reports == ''
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 45
@@ -227,6 +229,11 @@ jobs:
           ref: ${{ inputs.release || github.ref }}
           persist-credentials: false
       - uses: ./.github/actions/load-pins
+      - name: Install the pinned gcc and g++
+        uses: ./.github/actions/install-gcc
+        with:
+          version: ${{ env.GCC_DEB_VERSION }}
+          suite: ${{ env.GCC_SUITE }}
       - name: Install clang (apt.llvm.org, pinned major)
         uses: ./.github/actions/install-llvm
         with:

@@ -49,6 +49,7 @@ if [ "${1:-}" != "--inside" ]; then
     # and the tag is a hash of them and of the pins.
     dockerfile=test/docker-check.Dockerfile
     context=("$dockerfile"
+        .github/actions/install-gcc/install.sh
         .github/actions/install-llvm/install.sh
         .github/actions/install-zig/install.sh
         .github/actions/install-cppcheck/install.sh

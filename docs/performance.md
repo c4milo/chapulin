@@ -468,7 +468,7 @@ names its compiler:
 - **rv32imac.** [`bench/insn-rv32.sh`](../bench/insn-rv32.sh) measures
   them a third time as rv32imac instruction counts: the 32-bit
   little-endian build the riscv32 CI lane ships, compiled by the pinned
-  Bootlin gcc 14.3.0 (`RV32_TC_VERSION`) at `-Os` and run under
+  Bootlin gcc 16.2.0 (`RV32_TC_VERSION`) at `-Os` and run under
   qemu-riscv32 user mode.
 
 The flash figures below come from clang 23 at `-Os` (`LLVM_MAJOR` in

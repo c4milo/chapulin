@@ -8733,7 +8733,8 @@ ct-taint-docker:
 # host byte order leaked into the wire path or the crypto, and lets the
 # vectors meet mips32r2 code generation. CROSS names the toolchain
 # prefix and RUNNER the emulator; the same command runs locally and on
-# CI:  make cross-check CROSS=mips-linux-gnu- RUNNER=qemu-mips
+# CI:  make cross-check CROSS="$HOME/mipstc/bin/mips-linux-" RUNNER=qemu-mips \
+#        CROSS_EXTRA=-march=mips32r2
 # Static binaries, so the emulator needs no target sysroot. The suites
 # run from bin/cross on purpose: handshake_sequence then skips the Lean-spec
 # comparison (the oracle is a host binary), keeping its direct ordering
@@ -11352,9 +11353,9 @@ BRANCH_OPS_RV := beq,bne,blt,bge,bgt,ble,c.beqz,c.bnez
 # firmware trees as the audience, and gcc does not keep the 16x16 pieces
 # apart where clang does (https://github.com/c4milo/chapulin/issues/86).
 # The five gcc specs are the three CI toolchains: the Arm GNU release
-# ARM_GNU_VERSION pins; Ubuntu 24.04's gcc-mips-linux-gnu, which runs
-# twice -- at -Os like every other spec, and at -O2, the one compiler and
-# level where a secret-bearing file is not at zero
+# ARM_GNU_VERSION pins; the Bootlin mips32 toolchain MIPS_TC_VERSION
+# pins, which runs twice -- at -Os like every other spec, and at -O2, the
+# one compiler and level where a secret-bearing file is not at zero
 # (https://github.com/c4milo/chapulin/issues/122); and the Bootlin
 # riscv32 toolchain RV32_TC_VERSION pins, which runs twice -- rv32imac,
 # and rv32ic, the core with no multiplier, where softmul.c compiles.

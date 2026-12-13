@@ -57,9 +57,9 @@
 # gcc, which measures how deep sha3.c's bodies write below their entries
 # and searches the stack each SHA-3 call leaves.
 # The mips job in .github/workflows/check.yml runs the same script on its
-# runner. tools/toolchain.env pins the container, and the container's apt
-# supplies gcc, clang, the mips cross gcc and qemu-user, as the runner's
-# does (Ubuntu 24.04 ships gcc 13.3, clang 18.1 and qemu 8.2.2).
+# runner. tools/toolchain.env pins the container, the gcc and the Bootlin
+# mips gcc. The container's apt supplies clang, the cross gcc and
+# qemu-user, as the runner's does.
 #
 # The container runs on the host's architecture, and the script compiles
 # for the other one with the cross gcc: x86_64-linux-gnu-gcc on an arm64
@@ -105,19 +105,50 @@ if [ "${1:-}" != "--inside" ]; then
         echo "SKIP the host object's qemu lane: docker not available" >&2
         exit 0
     }
-    exec docker run --rm -v "$PWD":/src -w /src "ubuntu@$UBUNTU_2404_DIGEST" \
+    exec docker run --rm \
+        -e "GCC_DEB_VERSION=$GCC_DEB_VERSION" -e "GCC_SUITE=$GCC_SUITE" \
+        -e "MIPS_TC_VERSION=$MIPS_TC_VERSION" -e "MIPS_TC_SHA256=$MIPS_TC_SHA256" \
+        -v "$PWD":/src -w /src "ubuntu@$UBUNTU_DIGEST" \
         bash /src/test/docker-aes-runtime-qemu.sh --inside "$@"
 fi
 shift
 
 # ---- inside the container from here on ----
 export DEBIAN_FRONTEND=noninteractive
+# The mips gcc is Bootlin's, as in the mips job, and it ships x86_64 host
+# binaries alone. On an arm64 host the container runs them through the
+# binfmt handler that Docker Desktop and OrbStack register for x86_64,
+# with the x86_64 C library and zlib from Ubuntu's archive.
+if [ "$(uname -m)" != x86_64 ]; then
+    dpkg --add-architecture amd64
+    sed -i 's/^Types: deb$/Types: deb\nArchitectures: arm64/' /etc/apt/sources.list.d/ubuntu.sources
+    cat > /etc/apt/sources.list.d/amd64.sources <<EOF
+Types: deb
+Architectures: amd64
+URIs: http://archive.ubuntu.com/ubuntu
+Suites: $(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)
+Components: main
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+fi
 apt-get update -q >/dev/null
 if [ "$(uname -m)" = x86_64 ]; then
     apt-get install -y -q make gcc libc6-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user clang \
-        gcc-mips-linux-gnu libc6-dev-mips-cross >/dev/null
+        ca-certificates curl libarchive-tools xz-utils >/dev/null
 else
     apt-get install -y -q make gcc libc6-dev gcc-x86-64-linux-gnu libc6-dev-amd64-cross qemu-user clang \
-        gcc-mips-linux-gnu libc6-dev-mips-cross >/dev/null
+        ca-certificates curl libarchive-tools xz-utils libc6:amd64 zlib1g:amd64 >/dev/null
 fi
-exec ./test/aes-runtime-qemu.sh "$@"
+# The host gcc, as .github/actions/install-gcc installs it in the mips job.
+VERSION="$GCC_DEB_VERSION" SUITE="$GCC_SUITE" bash .github/actions/install-gcc/install.sh >/dev/null
+# The mips toolchain, as test/docker-mips.sh unpacks it, from the same
+# tarball in bin/.
+archive=/src/bin/mipstc-docker.tar.xz
+if ! echo "${MIPS_TC_SHA256:?}  $archive" | sha256sum -c - >/dev/null 2>&1; then
+    url="https://toolchains.bootlin.com/downloads/releases/toolchains/mips32/tarballs/mips32--glibc--${MIPS_TC_VERSION:?}.tar.xz"
+    curl -sSL -o "$archive" "$url"
+    echo "${MIPS_TC_SHA256:?}  $archive" | sha256sum -c -
+fi
+mkdir -p /opt/mipstc
+bsdtar -xJf "$archive" -C /opt/mipstc --strip-components=1
+MIPS_CC=/opt/mipstc/bin/mips-linux-gcc exec ./test/aes-runtime-qemu.sh "$@"

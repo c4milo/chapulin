@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that tools/toolchain.env is the only place a tool version is written.
 
-Four failures, all silent without this check.
+Six failures, all silent without this check.
 
 The first is a workflow, a local action or a local lane's Dockerfile that
 hardcodes a version the pins file already carries. That is a second source
@@ -38,7 +38,14 @@ from one earlier in the same unit, needs a check. A check is a `sha256sum
 are read one command line at a time, with its continuation lines joined,
 so a Dockerfile gives the fetch and the check a RUN instruction each.
 
-The fifth is the README's "Tested compilers" box, which tells a user the
+The fifth is a job that compiles with the runner's own gcc. The host gcc
+is a pin too, GCC_DEB_VERSION, and ./.github/actions/install-gcc makes it
+the gcc, g++, cc and c++ of the steps after it. A job on ubuntu-26.04 or
+ubuntu-26.04-arm that runs make, or a script in bench/ or test/, without
+that action first builds with Ubuntu's gcc 15.2 and passes. So each such
+job runs the action before its first make or script step.
+
+The sixth is the README's "Tested compilers" box, which tells a user the
 compilers CI tests (INV-95). It repeats versions this file holds, so a
 pin that moves leaves the box naming a compiler CI no longer runs.
 COMPILER_TEXT gives each pin the value it was written for and the text
@@ -299,6 +306,41 @@ def check_jobs_load(problems, pins):
                 )
 
 
+# The action that installs the pinned host gcc, and the runners whose jobs
+# need it before they build.
+GCC_INSTALLER = "./.github/actions/install-gcc"
+INSTALLS_GCC = re.compile(r"^\s*(-\s+)?uses:\s*" + re.escape(GCC_INSTALLER) + r"\s*(#.*)?$")
+GCC_RUNNERS = re.compile(r"^\s*runs-on:\s*ubuntu-26\.04(-arm)?\s*(#.*)?$")
+# A step that builds: make as a command, or a script in bench/ or test/.
+BUILDS = re.compile(r"(?:^|[\s;&|(]|run:\s*[>|]?\s*)(?:make\b|(?:\./)?(?:bench|test)/[\w./-]+\.sh\b)")
+
+
+def check_jobs_gcc(problems):
+    """Every ubuntu-26.04 job that builds installs the pinned gcc first."""
+    count = 0
+    for wf in WORKFLOWS:
+        rel = wf.relative_to(ROOT)
+        for job, _, body in split_jobs(wf.read_text()):
+            lines = body.split("\n")
+            if not any(GCC_RUNNERS.match(l) for l in lines):
+                continue
+            builds = next(
+                (i for i, l in enumerate(lines)
+                 if not l.lstrip().startswith("#") and BUILDS.search(l)),
+                None,
+            )
+            if builds is None:
+                continue
+            count += 1
+            installer = next((i for i, l in enumerate(lines) if INSTALLS_GCC.match(l)), None)
+            if installer is None or installer > builds:
+                problems.append(
+                    f"{rel}: job {job!r} builds before {GCC_INSTALLER} runs, so "
+                    "it compiles with the runner's own gcc and not the pinned one"
+                )
+    return count
+
+
 # curl or wget as a command: first on the line, or after a key, a pipe, a
 # separator, a subshell or sudo. `apt-get install curl` names the package
 # and matches nothing here.
@@ -453,17 +495,21 @@ COMPILER_TEXT = {
     "LLVM_MAJOR": ("23", ["clang 23"]),
     "XCODE_VERSION": ("27.0", ["Xcode 27.0", "Apple clang 21"]),
     "ARM_GNU_VERSION": ("16.2.rel1", ["Arm GNU Toolchain 16.2.rel1"]),
+    "GCC_DEB_VERSION": ("16.2.0-3ubuntu1", ["gcc 16.2"]),
     "RV32_TC_VERSION": (
-        "stable-2025.08-1",
-        ["Bootlin stable-2025.08-1", "gcc 14.3"],
+        "bleeding-edge-2026.08-1",
+        ["Bootlin bleeding-edge-2026.08-1", "gcc 16.2"],
+    ),
+    "MIPS_TC_VERSION": (
+        "bleeding-edge-2026.08-1",
+        ["Bootlin bleeding-edge-2026.08-1", "gcc 16.2"],
     ),
     "ZIG_VERSION": ("0.16.0", ["Zig 0.16.0"]),
 }
 
-# Compilers the box names that no pin holds yet: the gcc packages of the
-# runner images. https://github.com/c4milo/chapulin/issues/240 pins them and
-# moves each to COMPILER_TEXT.
-UNPINNED_COMPILER_TEXT = ["gcc 15.2", "gcc 12.4"]
+# Compilers the box names that no pin holds. There are none: since
+# https://github.com/c4milo/chapulin/issues/240 a pin holds each gcc too.
+UNPINNED_COMPILER_TEXT = []
 
 # A compiler name and the version after it, as the box spells them.
 COMPILER_VERSION = re.compile(
@@ -528,6 +574,7 @@ def main():
     check_action_refs(problems)
     check_hardcoded(problems, pins)
     check_jobs_load(problems, pins)
+    builders = check_jobs_gcc(problems)
     downloads = check_fetches(problems, pins)
     compilers = check_compiler_box(problems, pins)
 
@@ -545,6 +592,7 @@ def main():
     print(
         f"lint-pins: {len(pins)} versions from one file, {refs} action refs on a "
         f"commit SHA, every job that reads a pin runs load-pins first, "
+        f"{builders} jobs build with the pinned gcc, "
         f"{downloads} downloads each checked against a hash, "
         f"the README's compilers held to {compilers} pins"
     )

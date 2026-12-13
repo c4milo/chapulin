@@ -1,7 +1,7 @@
 # check=skip=InvalidDefaultArgInFrom
 
 # The image test/docker-check.sh runs `make check` in: Ubuntu 26.04 on
-# x86-64, the system CI's check job runs on, with apt's gcc as cc and the
+# x86-64, the system CI's check job runs on, with the pinned gcc as cc and the
 # pinned tools that job installs for `make check`, in the job's order.
 #
 # test/docker-check.sh builds it. The script passes every version and
@@ -34,8 +34,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # What a runner's image already holds and `make check` or an install
 # script reads, and two packages for the taint lane: libc6-dbg, whose
 # symbols of the dynamic linker Valgrind reads, and bzip2, which unpacks
-# Valgrind's tarball. The x86-64 and arm64 jobs install both with apt. gcc and g++ are Ubuntu 26.04's default, the major CI
-# compiles with. The LLVM install script needs gnupg for the keyring,
+# Valgrind's tarball. The x86-64 and arm64 jobs install both with apt. The
+# next step replaces gcc and g++ as CI's jobs do. The LLVM install script needs gnupg for the keyring,
 # CBMC's package depends on bash-completion, and the install scripts call
 # sudo.
 RUN apt-get update -q \
@@ -46,6 +46,14 @@ RUN apt-get update -q \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /ci "$RUNNER_TEMP" \
     && touch "$GITHUB_ENV" "$GITHUB_PATH"
+
+# The pinned gcc and g++ as gcc, g++, cc and c++, as
+# .github/actions/install-gcc installs them in each CI job that runs make.
+COPY .github/actions/install-gcc/install.sh /ci/install-gcc.sh
+ARG GCC_DEB_VERSION
+ARG GCC_SUITE
+RUN VERSION="$GCC_DEB_VERSION" SUITE="$GCC_SUITE" bash /ci/install-gcc.sh \
+    && rm -rf /var/lib/apt/lists/*
 
 # A tar that unpacks under Rosetta. Ubuntu 26.04's GNU tar opens each
 # path inside a directory with the openat2 call, since its fix for

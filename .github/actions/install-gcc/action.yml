@@ -1,0 +1,25 @@
+# Installs the pinned host gcc and g++ and makes them the gcc, g++, cc and
+# c++ of every later step. The pin values come from the job's env via
+# ./.github/actions/load-pins: version is GCC_DEB_VERSION and suite is
+# GCC_SUITE. tools/toolchain.env states why the package comes from another
+# Ubuntu release, and why no hash pin follows it. make lint-pins
+# (tools/toolchain-pins.py) requires this action in each job on
+# ubuntu-26.04 or ubuntu-26.04-arm that runs make, before the first make
+# step.
+name: install-gcc
+description: Install the pinned gcc and g++ as the compilers of later steps
+inputs:
+  version:
+    description: The Ubuntu package version of gcc (GCC_DEB_VERSION)
+    required: true
+  suite:
+    description: The Ubuntu suite that carries the package (GCC_SUITE)
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SUITE: ${{ inputs.suite }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"

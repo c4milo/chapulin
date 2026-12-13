@@ -4246,9 +4246,10 @@ last `ROLE=server` stub, as the entry said it would.
   each pin the box depends on, the value it was written for, and the
   text the box holds for that value. A compiler that a pin selects
   without naming it, as `XCODE_VERSION` selects Apple clang 21 and
-  `RV32_TC_VERSION` selects gcc 14.3, stands beside its pin.
-  `UNPINNED_COMPILER_TEXT` holds the gcc packages of the runner images,
-  which no pin holds yet
+  `RV32_TC_VERSION` selects gcc 16.2, stands beside its pin.
+  `UNPINNED_COMPILER_TEXT` holds a compiler that no pin holds. It is
+  empty since `GCC_DEB_VERSION` and `MIPS_TC_VERSION` pin the host gcc
+  and the mips gcc
   ([issue 240](https://github.com/c4milo/chapulin/issues/240)).
 - **Check.** *lint.* `make lint-pins` fails when a pin differs from the
   value in `COMPILER_TEXT`, when the box leaves out a text the table
