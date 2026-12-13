@@ -26162,3 +26162,45 @@ does nothing more.
       0x67, where it took 359. A key generation took 69.6 and 123.5 µs, where it took 72.5 and
       126.4. A verification did not move. GitHub's runners queued every job from 17:30Z on
       2026-12-13, so no N2 figure of this decision exists yet.
+
+323. **An arm64 host object that gcc compiled runs Keccak-f[1600] with deferred rotations.** The
+     same profile put Keccak at 56.5% of a key generation and 36.7% of a signature under gcc
+     15.2. gcc's `keccak_rounds_andn` took 266 ns a permutation and clang's
+     `keccak_f1600_plain` 252 ns.
+
+    - **The form.** `sha3_deferred.h` holds lane L of the state rotated right by
+      `SHA3_DEFERRED_SHIFT[L]`. An A64 EOR, AND or BIC rotates its second operand by a constant
+      in the same instruction. So the rotations of rho, the rotation of theta's d and the
+      shifts become operands, where the plain form writes 24 rotations a round as RORs. The
+      shifts are a fixed point of the round, so one text of the round runs 24 times. A search
+      from lane 0 through the lanes each line of chi reads found them: each line of chi
+      rotates either the AND-NOT or its first lane. `keccak_f1600_deferred` rotates each lane
+      to its shift before the first round and back after the last.
+    - **Why gcc alone.** On the N2 a microbenchmark of 24 rounds took these times, in ns, best
+      of seven runs:
+
+      | form | gcc 15.2 | clang 23 |
+      |---|---|---|
+      | deferred | 222 | 228 |
+      | plain | 244 | 248 |
+      | ANDN | 259 | 260 |
+
+      On the M1 under Apple clang the deferred form took 335 to 348 ns, the plain form 245 and
+      the ANDN form 212. There an EOR with a rotated operand ran at 0.17 ns a step, where a
+      plain EOR ran at 0.105, with twice the latency. A macOS object is clang's, and the M1
+      must not slow, so `sha3.c` picks the form by compiler: gcc for arm64 runs the deferred
+      form, in place of decision 241's ANDN form, and clang keeps the plain form.
+    - **Why it is the same function.** The `sha3_round` harness proves the round equal to FIPS
+      202's on lanes at their shifts, for every state and every round constant, and the 24
+      rounds equal to Keccak-f[1600] from the state of zeros: 6,317 properties in 47 s at 1.0
+      GB. `bin/sha3_equiv_test` holds the form to the reference on every machine, and two
+      violations rotate a value of theta by another count and rotate a lane in at another
+      shift.
+    - **The wipe.** gcc keeps lanes in stack slots, as for the plain form, so each entry wipes
+      `SHA3_BELOW_LEN` bytes below the body that ran the permutation (decision 219), and
+      `bin/sha3_equiv_test_host` measures the depth under gcc for arm64.
+    - **Figures.** A clang object and an x86-64 object compile the same Keccak as before,
+      and on the M1 a permutation took 244 ns before and after. ML-KEM-768's hashes take no
+      value and run `sha3.c`, so a gcc arm64 object runs them in the deferred form too.
+      GitHub's runners queued every job from 17:30Z on 2026-12-13, so no N2 figure of a whole
+      key generation or signature with this form exists yet.

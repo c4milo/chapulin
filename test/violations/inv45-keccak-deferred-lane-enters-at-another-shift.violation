@@ -1,0 +1,13 @@
+invariant: INV-45
+file: src/sha3_deferred.h
+catches: sha3_equiv_test
+reason: keccak_f1600_deferred rotates lane 18 to a shift one bit short of
+  the shift its round reads, so the rounds compute on a lane that FIPS
+  202 does not hold. The equivalence test requires the reference's state
+  after each of the form's permutations, on every machine
+  (docs/decisions.md 323).
+
+--- old
+    a[18] = rotate_left(s[18], 4);
+--- new
+    a[18] = rotate_left(s[18], 3);

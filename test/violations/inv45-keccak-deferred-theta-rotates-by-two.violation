@@ -1,0 +1,12 @@
+invariant: INV-45
+file: src/sha3_deferred.h
+catches: sha3_equiv_test
+reason: the deferred form's theta rotates c4 by two bits in place of
+  one, so d3 is not FIPS 202's value. Every object compiles the form, and
+  the equivalence test requires the reference's state after each of its
+  permutations, on every machine (docs/decisions.md 323).
+
+--- old
+    uint64_t d3 = c2 ^ rotate_left(c4, 1);
+--- new
+    uint64_t d3 = c2 ^ rotate_left(c4, 2);

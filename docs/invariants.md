@@ -3200,21 +3200,26 @@ last `ROLE=server` stub, as the entry said it would.
   caller's state to a scratch state and back, 12 times (decision 216).
   `sha3_hw.c`'s x86-64 copy of `sha3.c` runs `sha3_andn.h`'s form, the
   same two states with FIPS 202's chi, which the compiler writes as ANDN
-  under the copy's target attribute (decision 217).
+  under the copy's target attribute (decision 217). An arm64 host object
+  that gcc compiled runs `sha3_deferred.h`'s form, which holds each lane
+  rotated right by a constant shift, so that A64's logic instructions
+  take the rotations of rho and theta as operands (decision 323).
 - **Check.** CBMC's `sha3_round` proves the round equal to
   `proof/sha3_reference.h`'s for every state and every constant, and the
   inverted lanes round, from one array to a second one, equal to it with
-  the six lanes inverted before and after, and the ANDN form's round,
-  from one array to a second one, equal to it. That
+  the six lanes inverted before and after, the ANDN form's round,
+  from one array to a second one, equal to it, and the deferred form's
+  round equal to it with each lane rotated by its shift before and
+  after. That
   reference is the standard's five step algorithms as loops, with the
   rho offsets and the round constants computed by the standard's rules
   and read from no table. The same harness compares the table with the
   reference's constants and evaluates each form's 24 rounds from the
   state of zeros against the reference's. `bin/sha3_equiv_test` holds
-  the three forms of the permutation on every machine, and
+  the four forms of the permutation on every machine, and
   both digests and both XOFs to the reference's sponge, which moves one
-  byte at a time, over 31,257 outputs: 3,602 states, each run through
-  `keccak_f1600`, through the three forms and through the inverted lanes
+  byte at a time, over 34,875 outputs: 3,602 states, each run through
+  `keccak_f1600`, through the four forms and through the inverted lanes
   form and the ANDN form with a scratch state the binary reads after the
   call, a message
   of every
@@ -3233,8 +3238,10 @@ last `ROLE=server` stub, as the entry said it would.
   where fewer remain; leaves one of the six lanes out of
   `invert_lanes`; hands the inverted lanes round one array as the
   state it reads and the state it writes; exchanges two neighbours in the
-  ANDN form's chi; or makes `sha3_hw.c`'s x86-64 copy run the inverted
-  lanes form. The fifteen `inv45-*` violations are these. Nine fail
+  ANDN form's chi; makes `sha3_hw.c`'s x86-64 copy run the inverted
+  lanes form; rotates a value of the deferred form's theta by another
+  count; or rotates a lane into the deferred form at another shift. The
+  seventeen `inv45-*` violations are these. Eleven fail
   `bin/sha3_equiv_test`, one `bin/sha3_test`, three the `sha3_round`
   proof, one the `sha3_stream` proof, and one `test/hash-builds.sh`,
   which requires ANDN and RORX and no NOT in the copy.
@@ -9311,8 +9318,9 @@ last `ROLE=server` stub, as the entry said it would.
   again. That part catches both, and so does `check-rosetta`.
   A device object and an arm64 host object that clang compiled run
   `keccak_f1600_plain`, whose round computes the state in place, and an
-  arm64 host object that gcc compiled runs `sha3_andn.h`'s form
-  (decision 241). Their compilers keep lanes
+  arm64 host object that gcc compiled runs `sha3_deferred.h`'s form,
+  which holds each lane rotated by a constant (decisions 241 and 323).
+  Their compilers keep lanes
   and values of theta in stack slots of their own. So in those objects
   each of `sha3.c`'s four entries that can run the permutation calls a
   body that is never inlined. When the body ran the permutation, the

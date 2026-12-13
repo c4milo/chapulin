@@ -785,9 +785,11 @@ launch fast:4 full sha512_host 2 "havoc_context.0:9,fill_nondet.0:129,ct_wipe.0:
 # proof/sha3_reference.h, whose shift register runs 167 steps at most.
 # sha3_round also holds sha3_inverted_lanes.h's round and its 24 rounds
 # (docs/decisions.md 195 and 216), and the ANDN form's round and its 24
-# rounds (docs/decisions.md 217). The plain permutation's loop takes 25,
-# and the loop of two rounds of each of the two other forms takes 13: it
-# runs 12 times and leaves at its end test (docs/decisions.md 218).
+# rounds (docs/decisions.md 217), and the deferred form's round and its
+# 24 rounds (docs/decisions.md 323). The plain and the deferred
+# permutations' loops take 25, and the loop of two rounds of each of the
+# two other forms takes 13: it runs 12 times and leaves at its end test
+# (docs/decisions.md 218).
 # The harnesses compile the object that runs keccak_f1600_plain, so the
 # entries that run the permutation wipe SHA3_BELOW_LEN, 1,024 bytes, of
 # the stack below their bodies (docs/decisions.md 219), and ct_wipe.0
@@ -796,10 +798,10 @@ launch fast:4 full sha512_host 2 "havoc_context.0:9,fill_nondet.0:129,ct_wipe.0:
 # Pro at a load average of 5 to 12):
 #   sha3          3,625 properties, 120 s, 2.4 GB
 #   sha3_stream   3,663 properties,  99 s, 2.0 GB
-#   sha3_round    3,930 properties,  43 s, 0.9 GB
+#   sha3_round    6,317 properties,  47 s, 1.0 GB
 launch fast:4 full sha3 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,block_xor.0:8,block_xor.1:22,block_xor.2:8,block_bytes.0:8,block_bytes.1:22,block_bytes.2:8,absorb_whole_blocks.0:3,squeeze.0:3,shake_init.0:26,ct_wipe.0:1025,fill_nondet.0:202" src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full sha3_stream 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,block_xor.0:8,block_xor.1:5,block_xor.2:8,block_bytes.0:8,block_bytes.1:5,block_bytes.2:8,absorb_whole_blocks.0:1,squeeze.0:2,fill_context.0:26,fill_nondet.0:33,ct_wipe.0:1025" src/ct.c proof/ct_wipe_stub.c
-launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,reference_f1600.0:25,reference_theta.0:6,reference_theta.1:6,reference_theta.2:6,reference_rho.0:25,reference_pi.0:6,reference_pi.1:6,reference_chi.0:6,reference_chi.1:6,reference_rc.0:9,reference_rc.1:256,reference_round_constant.0:8,ct_wipe.0:201,main.0:26,main.1:26,main.2:26,main.3:25,main.4:26" src/ct.c proof/ct_wipe_stub.c
+launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,keccak_f1600_deferred.0:25,reference_f1600.0:25,reference_theta.0:6,reference_theta.1:6,reference_theta.2:6,reference_rho.0:25,reference_pi.0:6,reference_pi.1:6,reference_chi.0:6,reference_chi.1:6,reference_rc.0:9,reference_rc.1:256,reference_round_constant.0:8,ct_wipe.0:201,main.0:26,main.1:26,main.2:26,main.3:25,main.4:26" src/ct.c proof/ct_wipe_stub.c
 # ML-KEM splits six ways: the KEM layer over contract stubs of the
 # polynomial layer; the polynomial layer minus its chained-product
 # functions; and one slow formula each for the NTT, the two halves of

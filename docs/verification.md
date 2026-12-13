@@ -348,19 +348,26 @@ The entries are grouped by area:
     round, from one array to a second one, leaves the reference round's
     state for every state and every round constant, its 24 rounds leave
     the reference's state from zeros, and its scratch state then holds
-    zeros (decision 217).
+    zeros (decision 217). And for the deferred form of
+    `sha3_deferred.h`, which an arm64 host object that gcc compiled
+    runs: on a state with lane L rotated right by
+    `SHA3_DEFERRED_SHIFT[L]`, its round leaves the reference round's
+    state with each lane rotated the same way, for every state and every
+    round constant, and its 24 rounds between the rotations in and out
+    leave the reference's state from zeros (decision 323).
 - **Bound:** one-call: messages ≤ 200 B, output ≤ 400 B. Streaming:
   chunks ≤ 32 B. The round: the full domain. The 24 rounds: one state.
 - **Tested instead:** that absorb, the padding and squeeze move the
   standard's bytes. `bin/sha3_equiv_test` holds every entry of `sha3.h`
-  to the reference's sponge, which moves one byte at a time, over 31,257
-  outputs, with the three forms of the permutation on every machine; `bin/sha3_test` runs the FIPS 202 vectors; and the spec
+  to the reference's sponge, which moves one byte at a time, over 34,875
+  outputs, with the four forms of the permutation on every machine; `bin/sha3_test` runs the FIPS 202 vectors; and the spec
   differential runs every mode against the Lean model. The same binary
   searches the stack below ten kinds of call, in every object. It looks
   for any value the call computed, and for its complement
   (`test/sha3_residue.h`, decisions 218 and 219). Where the object wipes
   below each call, which runs `keccak_f1600_plain` or, under gcc for
-  arm64, `sha3_andn.h`'s form (decision 241), it first calls each entry's
+  arm64, `sha3_deferred.h`'s form (decisions 241 and 323), it first calls
+  each entry's
   body by its own name
   with no wipe after it. It requires the depth the body writes within
   `SHA3_BELOW_LEN`, and at least one word of the set in the stack.

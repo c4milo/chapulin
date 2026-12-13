@@ -674,6 +674,15 @@ and a signature 221 µs where it took 248. Under 0x67 they took 123.5 and 344 µ
 µs under gcc 15.2, and from 160.2 to 155.0 under clang 23. OpenSSL 4.1.1 took 155. Decisions 321
 and 322 give the rest.
 
+### Keccak with deferred rotations under gcc for arm64
+
+An arm64 host object that gcc compiled runs Keccak-f[1600] in the form of `sha3_deferred.h`, which
+holds each lane rotated right by a constant, so that A64's EOR and BIC take the rotations of rho
+and theta as operands (decision 323). Under clang the object keeps the plain form, because the M1
+runs a rotated operand at half the rate of a plain one. On the N2 a permutation took 222 ns under gcc 15.2, where decision
+241's ANDN form took 259 and the plain form 244. A clang object and an x86-64 object compile the
+same Keccak as before.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)

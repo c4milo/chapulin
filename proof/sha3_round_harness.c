@@ -30,9 +30,16 @@
 // under target("bmi,bmi2"), which changes the instructions and not the
 // function the C computes.
 //
+// And the form of deferred rotations that an arm64 host object runs where
+// gcc compiled it (docs/decisions.md 323). Run on a state with each lane
+// rotated right by its shift, its round writes the standard's round's
+// state with each lane rotated right by its shift, for every state and
+// every round constant. Its 24 rounds leave Keccak-f[1600]'s state from
+// zeros.
+//
 // Together: each round is the standard's for every input, and each form
 // of the permutation applies it 24 times with the standard's constants
-// in the standard's order, so the three forms are the standard's.
+// in the standard's order, so the four forms are the standard's.
 #include "harness.h"
 
 #include "sha3.c"
@@ -40,6 +47,15 @@
 #include "proof/sha3_reference.h"
 
 uint64_t nondet_u64(void);
+
+// lane rotated right by shift, as the deferred form holds it, and back.
+static uint64_t held_lane(uint64_t lane, unsigned shift) {
+    return shift == 0 ? lane : rotate_left(lane, 64 - shift);
+}
+
+static uint64_t standard_lane(uint64_t held, unsigned shift) {
+    return shift == 0 ? held : rotate_left(held, shift);
+}
 
 int main(void) {
     uint64_t standard[25];
@@ -52,10 +68,13 @@ int main(void) {
     uint64_t before[25];
     uint64_t inverted[25];
     uint64_t andn[25];
+    uint64_t deferred[25];
     for (size_t i = 0; i < 25; i++) {
         before[i] = standard[i];
+        deferred[i] = held_lane(standard[i], SHA3_DEFERRED_SHIFT[i]);
     }
     keccak_round_andn(andn, before, round_constant);
+    keccak_round_deferred(deferred, round_constant);
     invert_lanes(before);
     reference_round(standard, round_constant);
     keccak_round(written, round_constant);
@@ -66,6 +85,8 @@ int main(void) {
         __CPROVER_assert(standard[i] == inverted[i],
                          "the inverted lanes round is FIPS 202's round on the inverted lanes");
         __CPROVER_assert(standard[i] == andn[i], "the ANDN form's round is FIPS 202's round");
+        __CPROVER_assert(standard[i] == standard_lane(deferred[i], SHA3_DEFERRED_SHIFT[i]),
+                         "the deferred form's round is FIPS 202's round on the shifted lanes");
     }
 
     uint64_t constants[24];
@@ -82,12 +103,14 @@ int main(void) {
     uint64_t scratch[25];
     uint64_t andn_zeros[25] = {0};
     uint64_t andn_scratch[25];
+    uint64_t deferred_zeros[25] = {0};
     reference_f1600(standard_zeros, constants);
     keccak_f1600_plain(plain_zeros);
     keccak_f1600_inverted(inverted_zeros);
     keccak_f1600(our_zeros);
     keccak_f1600_inverted_with(with_zeros, scratch);
     keccak_f1600_andn_with(andn_zeros, andn_scratch);
+    keccak_f1600_deferred(deferred_zeros);
     for (size_t i = 0; i < 25; i++) {
         __CPROVER_assert(standard_zeros[i] == plain_zeros[i],
                          "24 plain rounds from the state of zeros are Keccak-f[1600]");
@@ -102,6 +125,8 @@ int main(void) {
                          "24 ANDN form rounds from the state of zeros are Keccak-f[1600]");
         __CPROVER_assert(andn_scratch[i] == 0,
                          "the ANDN form's scratch state holds zeros after the 24 rounds");
+        __CPROVER_assert(standard_zeros[i] == deferred_zeros[i],
+                         "24 deferred form rounds from the state of zeros are Keccak-f[1600]");
     }
     return 0;
 }

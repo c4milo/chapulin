@@ -8,7 +8,7 @@
 // computed by the standard's rules, and a sponge that moves one byte at a
 // time. This binary gives both the same input:
 //
-//   - the permutation alone, in both of sha3.c's forms, on the state of
+//   - the permutation alone, in each of sha3.c's four forms, on the state of
 //     zeros, the state of ones, each of the 1,600 states with one bit
 //     set, and random states;
 //   - SHA3-256 and SHA3-512 of a message of every length from 0 to 420
@@ -23,12 +23,14 @@
 // call computed (test/sha3_residue.h). bin/sha3_equiv_test is a device
 // object's build, and bin/sha3_equiv_test_host a host object's. Both run
 // keccak_f1600_plain, except a host object for x86-64, which runs
-// sha3_inverted_lanes.h's form (docs/decisions.md 218). sha3.c wipes the
-// stack below each entry where it runs keccak_f1600_plain, and there the
-// binary also measures the depth that wipe has to cover
-// (docs/decisions.md 219). On an Apple silicon Mac, make check builds the
-// host test for x86-64 and runs it under Rosetta, where clang keeps rbp
-// as the frame pointer (test/rosetta-check.sh).
+// sha3_inverted_lanes.h's form (docs/decisions.md 218), and a host object
+// for arm64 that gcc compiled, which runs sha3_deferred.h's form
+// (docs/decisions.md 323). sha3.c wipes the stack below each entry where
+// it runs keccak_f1600_plain or the deferred form, and there the binary
+// also measures the depth that wipe has to cover (docs/decisions.md 219).
+// On an Apple silicon Mac, make check builds the host test for x86-64 and
+// runs it under Rosetta, where clang keeps rbp as the frame pointer
+// (test/rosetta-check.sh).
 //
 // This file includes sha3.c itself, so it can call the permutation,
 // which sha3.c keeps static. The random values come from the seeded
@@ -86,9 +88,10 @@ static void expect_same(const char *what, const void *ours, const void *referenc
 
 static uint64_t round_constants[24];
 
-// keccak_f1600 runs one of sha3.c's three forms, by the object's kind and
-// architecture (docs/decisions.md 195 and 217). All three compile here, so
-// each runs on every machine, against the reference and against each other.
+// keccak_f1600 runs one of sha3.c's four forms, by the object's kind, its
+// architecture and its compiler (docs/decisions.md 195, 217, 241 and 323).
+// All four compile here, so each runs on every machine, against the
+// reference and against each other.
 //
 // The inverted lanes form and the ANDN form write each second round into a
 // scratch state (docs/decisions.md 216 and 217). keccak_f1600_inverted_with
@@ -105,6 +108,7 @@ static void permutation(const char *what, const uint64_t state[25]) {
     uint64_t andn[25];
     uint64_t andn_with_scratch[25];
     uint64_t andn_scratch[25];
+    uint64_t deferred[25];
     uint64_t reference[25];
     memcpy(ours, state, sizeof ours);
     memcpy(plain, state, sizeof plain);
@@ -114,6 +118,7 @@ static void permutation(const char *what, const uint64_t state[25]) {
     memcpy(andn, state, sizeof andn);
     memcpy(andn_with_scratch, state, sizeof andn_with_scratch);
     memset(andn_scratch, 0x5a, sizeof andn_scratch);
+    memcpy(deferred, state, sizeof deferred);
     memcpy(reference, state, sizeof reference);
     keccak_f1600(ours);
     keccak_f1600_plain(plain);
@@ -121,6 +126,7 @@ static void permutation(const char *what, const uint64_t state[25]) {
     keccak_f1600_inverted_with(with_scratch, scratch);
     keccak_f1600_andn(andn);
     keccak_f1600_andn_with(andn_with_scratch, andn_scratch);
+    keccak_f1600_deferred(deferred);
     reference_f1600(reference, round_constants);
     expect_same(what, ours, reference, sizeof ours);
     expect_same(what, plain, reference, sizeof plain);
@@ -131,6 +137,7 @@ static void permutation(const char *what, const uint64_t state[25]) {
     expect_same(what, andn_with_scratch, reference, sizeof andn_with_scratch);
     expect_same("the ANDN form's scratch state after the permutation", andn_scratch, zeros,
                 sizeof andn_scratch);
+    expect_same(what, deferred, reference, sizeof deferred);
 }
 
 static void permutations(void) {
@@ -258,9 +265,10 @@ static void (*const volatile residue_sha3_256)(const uint8_t *, size_t, uint8_t 
 static void (*const volatile residue_sha3_512)(const uint8_t *, size_t, uint8_t *) = sha3_512;
 
 // The names test/sha3_residue.h calls and prints. An object that runs
-// keccak_f1600_plain wipes the stack below each entry (SHA3_WIPES_BELOW,
-// docs/decisions.md 219), so there the search also calls the bodies by
-// their own names and measures how far below its caller each writes.
+// keccak_f1600_plain or the deferred form wipes the stack below each
+// entry (SHA3_WIPES_BELOW, docs/decisions.md 219), so there the search
+// also calls the bodies by their own names and measures how far below
+// its caller each writes.
 #define SHA3_RESIDUE_ENTRY(name) (*residue_##name)
 #define SHA3_RESIDUE_SUFFIX ""
 #define SHA3_RESIDUE_TEST "sha3_equiv"
