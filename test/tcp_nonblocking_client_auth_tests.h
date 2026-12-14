@@ -16,6 +16,9 @@
 #include "pem_files.h"
 #include "x509_client_vectors.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf nonblocking_client_leaf;
+
 // The server reassembles the client's Certificate in its buffer: the
 // RSA-3072 leaf and its framing, past srv_buf's floor.
 static uint8_t client_auth_srv_buf[4096];
@@ -137,6 +140,7 @@ static void test_client_presents(ch_tcp_priv *client, ch_tcp_priv *server) {
     asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     scfg.srv.client_pins = clientv_leaf_rsa_pin;
     scfg.srv.client_pin_count = 1;
+    scfg.srv.client_leaf = &nonblocking_client_leaf;
     presenting_client(&ccfg);
     CHECK(run_presenting(client, server, &ccfg, &scfg));
     CHECK(sunk_records.records > 0);
@@ -147,6 +151,7 @@ static void test_client_presents(ch_tcp_priv *client, ch_tcp_priv *server) {
     scfg.srv.client_ca_key = clientv_ca_rsa;
     scfg.srv.client_ca_key_len = sizeof clientv_ca_rsa;
     scfg.srv.client_ca_algorithm = CH_CLIENT_CA_RSA_PSS;
+    scfg.srv.client_leaf = &nonblocking_client_leaf;
     presenting_client(&ccfg);
     CHECK(run_presenting(client, server, &ccfg, &scfg));
     check_client_matched(server, CH_CLIENT_MATCHED_CA_KEY);
@@ -168,6 +173,7 @@ static void test_client_presents(ch_tcp_priv *client, ch_tcp_priv *server) {
     scfg.srv.client_ca_key = clientv_ca_p256;
     scfg.srv.client_ca_key_len = sizeof clientv_ca_p256;
     scfg.srv.client_ca_algorithm = CH_CLIENT_CA_ECDSA_P256;
+    scfg.srv.client_leaf = &nonblocking_client_leaf;
     presenting_client(&ccfg);
     expect_refusal = 1;
     CHECK(!run_presenting(client, server, &ccfg, &scfg));
@@ -179,6 +185,7 @@ static void test_client_presents(ch_tcp_priv *client, ch_tcp_priv *server) {
     asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     scfg.srv.client_pins = other_pin;
     scfg.srv.client_pin_count = 1;
+    scfg.srv.client_leaf = &nonblocking_client_leaf;
     presenting_client(&ccfg);
     expect_refusal = 1;
     CHECK(!run_presenting(client, server, &ccfg, &scfg));

@@ -209,13 +209,17 @@ types (docs/decisions.md 168):
 
 - a server identity's `chain` is `[]const []const u8`, DER, end-entity
   first;
-- `Trust.web_pki.anchors` is `[]const TrustAnchor`, each `.{ .name,
-  .spki, .certificate, .rfc5280 }`, a root's subject Name and
+- `Trust.web_pki.anchors` is `*const Anchors`, which the session borrows,
+  so many sessions share one list (docs/decisions.md 324). `Anchors.init`
+  writes the C entries of a `[]const TrustAnchor` into a room of
+  `Anchors.Entry` that the program owns. Each `TrustAnchor` is `.{ .name,
+  .spki, .certificate, .rfc5280 }`: a root's subject Name and
   SubjectPublicKeyInfo, each the whole DER TLV, its whole DER certificate
   or `null`, the default (`ch_trust_anchor.certificate`, docs/decisions.md
   263), and `rfc5280`, `false` by default, which sets `CH_ANCHOR_RFC5280`
-  (`ch_trust_anchor.flags`, docs/decisions.md 296); `Anchors.from_pem`
-  sets each certificate, and leaves `rfc5280` false;
+  (`ch_trust_anchor.flags`, docs/decisions.md 296). `Anchors.from_pem`
+  sets each certificate, and leaves `rfc5280` false. `get(i)` gives entry
+  `i` back as a `TrustAnchor`;
 - `alpn` is `[]const []const u8`, the protocol names.
 
 A session type takes `Limits` at compile time, as it takes its receive
@@ -223,10 +227,13 @@ length:
 
 - `chain_max`, 8 by default and 255 at most, the certificates of each
   identity's chain, a client's own identity included;
-- `anchors_max`, 256 by default, the roots a client takes, or the roots a
-  server takes for its clients' chains;
 - `crls_max`, 16 by default, the CRLs a server takes for its clients'
-  chains.
+  chains;
+- `client_auth`, `false` by default: whether a server session holds
+  `srv.client_leaf`, the room of its client's leaf, 2,616 bytes in a host
+  object. A session type without it answers `error.Invalid` at `init` for
+  options that name `client_ca_key` or `client_pins`. The anchors of the
+  host arm need no room (docs/decisions.md 324).
 
 Pass `.{}` for the defaults. The session holds storage for
 that many entries and builds the C lists there in `init`, which answers
@@ -379,7 +386,8 @@ over.
 | `client_auth`, `.none` by default | `srv.client_auth`, a `ClientAuth`: whether the server asks its client for a certificate, and whether it requires one (docs/decisions.md 257) |
 | `client_ca_key`, null by default | `srv.client_ca_key`, `srv.client_ca_key_len`, and outside PROFILE=cnsa2 `srv.client_ca_algorithm`: the key of the clients' CA, a `ClientCaKey`, whose arm names the algorithm |
 | `client_pins`, empty by default | `srv.client_pins`, `srv.client_pin_count`: the pins of client keys, each a `ClientPin` |
-| `client_anchors`, empty by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, each a `TrustAnchor` whose `rfc5280` is false (docs/decisions.md 296) |
+| none: the session's `Limits.client_auth` | `srv.client_leaf`: the session's own room, set where the options name a CA key or pins |
+| `client_anchors`, null by default, TRUST=webpki alone | `srv.client_anchors`, `srv.client_anchor_count`: the roots that a client's chain must reach, an `*const Anchors` the session borrows, each entry's `rfc5280` false (docs/decisions.md 296 and 324) |
 | `client_crls`, empty by default, TRUST=webpki alone | `srv.client_crls`, `srv.client_crl_count`: the DER of each CRL, which `Crls.from_pem` gives (docs/decisions.md 262) |
 | `client_crl_scope`, `.none` by default, TRUST=webpki alone | `srv.client_crl_scope`, a `CrlScope`: the certificates of a client's chain that the CRLs judge |
 | `peer_chain`, empty by default, TRUST=webpki alone | `peer_chain`, `peer_chain_cap`, as for a client |
@@ -433,20 +441,21 @@ refuses.
 | `EcdsaP256Key` | `ch_p256_key_from_pem` | `private_key` and `public_key`, what `EcdsaP256Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
 | `RsaKey` | `ch_rsa_key_from_pem` | the key, which `RsaPssIdentity.private_key` points at, as bytes the API promises nothing about; `public_key()` is its modulus, which `RsaPssIdentity.public_key` takes; `init_from_pem` takes the `cpu` value and the leaf the key must match; `wipe` zeroes the key |
 | `MlDsa87Key` | `ch_mldsa_key_from_pem` | `private_key` and `public_key`, what `MlDsa87Identity` points at; `init_from_pem` takes the `cpu` value and the leaf the key must match |
-| `Anchors` | `ch_anchors_from_pem` | `anchors`, the `TrustAnchor` values the call filled, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` take |
+| `Anchors` | `ch_anchors_from_pem` | `entries`, the C entries the call wrote into the program's room, which `Trust.web_pki.anchors` and `ServerOptions.client_anchors` borrow |
 | `Crls` | `ch_crls_from_pem` | `crls`, the DER slices of the X509 CRL blocks the call filled, which `ServerOptions.client_crls` takes |
 
 `Chain.from_pem` and `Anchors.from_pem` take two rooms that the program
 places and sizes: a DER room, and a slice of `[]const u8` or of
-`TrustAnchor` with one entry for each block. The call fills them, and
+`Anchors.Entry` with one entry for each block. The call fills them, and
 refuses a file that does not fit them. A DER room of `pem.len / 4 * 3`
 bytes holds the DER of any file. A chain holds 255 certificates at most.
-`Anchors.from_pem` takes the session type's `Limits` first and refuses a
-bundle of more than `anchors_max` roots, which that session could not
-take. `Crls.from_pem` does the same with `crls_max` CRLs. `Chain`,
+`Anchors.from_pem` has the C call write straight into the program's room,
+so no `Limits` bounds a bundle. `Crls.from_pem` takes the session type's
+`Limits` first and refuses a file of more than `crls_max` CRLs. `Chain`,
 `EcdsaP256Key` and `RsaKey` exist in a TRUST=webpki client object too,
-for the client's own identity. Each call has the C call write its entries into an array on its
-own stack, because a bundle has no C cap and the API allocates nothing.
+for the client's own identity. `Chain.from_pem` and `Crls.from_pem` have
+the C call write its entries into an array on their own stack, because
+the API allocates nothing.
 The value's slices point into the DER room, so both rooms stay where
 `from_pem` filled them for as long as a session uses them.
 

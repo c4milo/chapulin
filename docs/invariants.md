@@ -4105,8 +4105,9 @@ last `ROLE=server` stub, as the entry said it would.
   at none; `inv36-zig-api-server-drops-client-crls` leaves
   `srv.client_crls` NULL beside its count;
   `inv36-zig-api-peer-chain-dropped` names no `peer_chain`, so
-  `peer_certificate` answers null; `inv36-zig-api-check-keeps-client-anchors`
-  makes `ServerOptions.check` refuse every server that asks;
+  `peer_certificate` answers null; `inv36-zig-api-check-keeps-client-pins`
+  makes `ServerOptions.check` refuse every server that pins its clients'
+  keys;
   `inv36-zig-api-record-chooser-not-installed` and
   `inv36-zig-api-quic-chooser-not-installed` leave `srv.choose_alpn`
   NULL beside a chooser; `inv36-zig-api-chosen-name-not-copied` hands C

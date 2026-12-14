@@ -97,9 +97,10 @@
 // WIDEMUL=native sets) and CH_AES_EXTERN_CONSTANT_TIME. CH_KEX_TWO_GROUPS and
 // CH_KEX_HYBRID are left out too: cfg.h computes both from
 // CH_TRUST_WEBPKI and CH_KEX_PQ, so a bit for either would repeat those
-// two. So is CH_SIGN_MLDSA, which adds ch_srv_cfg.mldsa87: every host
-// server object and the PROFILE=cnsa2 server set it, so the ROLE_SERVER,
-// CPU_RUNTIME and PROFILE_CNSA2 bits say whether an object holds the slot.
+// two. So is CH_SIGN_MLDSA, which adds ch_srv_cfg.mldsa87 and sets the
+// size of ch_client_leaf: every host server object and the PROFILE=cnsa2
+// server set it, so the ROLE_SERVER, CPU_RUNTIME and PROFILE_CNSA2 bits say
+// whether an object holds the slot and the longer room.
 // docs/decisions.md 56 gives the reason for each, entry 77
 // the reason RAND=session takes a bit where the other two patterns take
 // none, and entry 89 the same reason for a host object, whose bit no

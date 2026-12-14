@@ -3975,10 +3975,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   INV-86) is memory safe and free of UB over any configuration, any
   pins and any verdict of the calls it makes. Also:
   - `srv_client_device_unset` answers 1 exactly for a configuration
-    with no CA key, no key length, no algorithm, no pin and no pin
-    count;
+    with no CA key, no key length, no algorithm, no pin, no pin count
+    and no room of the client's leaf;
   - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
-    or both. A CA key is 64 B under ECDSA P-256, 256 to 384 B in whole
+    or both, beside a room of the client's leaf. A CA key is 64 B under ECDSA P-256, 256 to 384 B in whole
     words of 8 B with an odd last byte under RSA-PSS, or in a host server
     2,592 B under ML-DSA-87, beside a buffer that holds two entries at
     the algorithm's cap. Pins have a count of 1 or more. The rule reads
@@ -4037,9 +4037,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   docs/decisions.md 257, INV-86) is memory safe and free of UB over any
   configuration, any pins and any verdict of the calls it makes. Also:
   - `srv_client_device_unset` answers 1 exactly for a configuration
-    with no CA key, no key length, no pin and no pin count;
+    with no CA key, no key length, no pin, no pin count and no room of
+    the client's leaf;
   - `srv_client_device_config_ok` answers 1 exactly for a CA key, pins
-    or both. A CA key is 2,592 B beside a buffer that holds two entries
+    or both, beside a room of the client's leaf. A CA key is 2,592 B beside a buffer that holds two entries
     at `CH_X509_DEFAULT_MAX_MLDSA`: 15,656 B in a TCP object and 15,634 B
     in a QUIC one. Pins have a count of 1 or more;
   - `srv_client_device_schemes` writes mldsa87 alone;

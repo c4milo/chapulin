@@ -89,6 +89,9 @@ static size_t list_len;
 static ch_tls_priv session;
 static handshake_state h;
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf client_leaf_room;
+
 static void base_cfg(ch_cfg *cfg) {
     memset(cfg, 0, sizeof *cfg);
     cfg->srv.cookie_key = cookie_key;
@@ -96,6 +99,7 @@ static void base_cfg(ch_cfg *cfg) {
     cfg->buf_len = sizeof rxbuf;
     cfg->cpu = CH_CPU_PROBED;
     cfg->srv.client_auth = CH_CLIENT_AUTH_REQUIRED;
+    cfg->srv.client_leaf = &client_leaf_room;
 }
 
 // The SHA-256 of the SubjectPublicKeyInfo of key in shape: the value a pin
@@ -135,6 +139,9 @@ static void test_config_key(void) {
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
     cfg.buf_len = CLIENT_CHAIN_ROOM;
     CHECK(srv_client_auth_config_ok(&cfg) == 1);
+    // A CA key beside no room for the client's leaf (docs/decisions.md 324).
+    cfg.srv.client_leaf = NULL;
+    CHECK(srv_client_auth_config_ok(&cfg) == 0);
     // Pins alone ask for no room: no rule of a pin bounds the message.
     base_cfg(&cfg);
     cfg.buf_len = CH_MIN_RXBUF;
@@ -235,9 +242,9 @@ static int verify_chain(void) {
 }
 
 static int leaf_key_kept(void) {
-    return h.client_leaf.algorithm == X509_CLIENT_MLDSA87 &&
-           h.client_leaf.key_len == MLDSA87_PK_LEN &&
-           memcmp(h.client_leaf.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
+    return client_leaf_room.algorithm == X509_CLIENT_MLDSA87 &&
+           client_leaf_room.key_len == MLDSA87_PK_LEN &&
+           memcmp(client_leaf_room.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
 }
 
 // Pins: a stranger's key, then the leaf's key, then the leaf's pin with its

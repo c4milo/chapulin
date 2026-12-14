@@ -78,9 +78,11 @@ pub fn hostname() []const u8 {
     return std.mem.span(r2Row().hostname);
 }
 
-/// The anchor that carries the root's Name over another key.
+/// The anchor that carries the root's Name over another key, in the C array a session borrows.
 const anchors = if (has_webpki) struct {
-    const impostor = [_]chapulin.TrustAnchor{.{ .name = &corpus.webpki_corpus_name_root_p384, .spki = &corpus.webpki_corpus_spki_impostor_p384 }};
+    const impostor_list = [_]chapulin.TrustAnchor{.{ .name = &corpus.webpki_corpus_name_root_p384, .spki = &corpus.webpki_corpus_spki_impostor_p384 }};
+    var impostor_room: [1]chapulin.Anchors.Entry = undefined;
+    var impostor: chapulin.Anchors = .{};
 } else struct {};
 
 /// The values decoded from the PEM files, once, and the rooms they point
@@ -93,8 +95,10 @@ var chain_slices: [2][]const u8 = undefined;
 var pem_chain: chapulin.Chain = .{};
 var pem_key: chapulin.EcdsaP256Key = .{};
 var bundle_der: [pem.pem_fixture_bundle.len / 4 * 3]u8 = undefined;
-var bundle_entries: [6]chapulin.TrustAnchor = undefined;
+var bundle_entries: if (has_webpki) [6]chapulin.Anchors.Entry else void = undefined;
 var pem_anchors: if (has_webpki) chapulin.Anchors else void = if (has_webpki) .{} else {};
+/// The bundle's last root alone, a slice of pem_anchors: an Anchors value of fewer entries.
+var root_anchor: if (has_webpki) chapulin.Anchors else void = if (has_webpki) .{} else {};
 
 /// Decodes the r2 chain file and its key file, under the EC PARAMETERS
 /// block that `openssl ecparam -genkey` writes. Under TRUST=webpki it
@@ -112,8 +116,10 @@ fn decodeFiles() void {
     if (!std.mem.eql(u8, &pem_key.private_key, &corpus.webpki_corpus_server_priv) or
         !std.mem.eql(u8, &pem_key.public_key, &corpus.webpki_corpus_server_pub)) @panic("the r2 key file's key is not the corpus's");
     if (has_webpki) {
-        pem_anchors = chapulin.Anchors.from_pem(.{}, &pem.pem_fixture_bundle, &bundle_der, &bundle_entries) catch @panic("the bundle does not decode");
-        const root = pem_anchors.anchors[pem_anchors.anchors.len - 1];
+        pem_anchors = chapulin.Anchors.from_pem(&pem.pem_fixture_bundle, &bundle_der, &bundle_entries) catch @panic("the bundle does not decode");
+        root_anchor = .{ .entries = pem_anchors.entries[pem_anchors.entries.len - 1 ..] };
+        anchors.impostor = chapulin.Anchors.init(&anchors.impostor_list, &anchors.impostor_room) catch @panic("the impostor does not fit its room");
+        const root = pem_anchors.get(pem_anchors.entries.len - 1);
         if (!std.mem.eql(u8, root.name, &corpus.webpki_corpus_name_root_p384) or
             !std.mem.eql(u8, root.spki, &corpus.webpki_corpus_spki_root_p384)) @panic("the bundle's last root is not root_p384");
         // Another signature of the corpus root: it holds the root's key, not the corpus's bytes.
@@ -149,7 +155,7 @@ pub fn trust(anchor: Anchor, now_seconds: ?u64) chapulin.Trust {
     decodeFiles();
     return .{ .web_pki = .{
         .anchors = switch (anchor) {
-            .root => pem_anchors.anchors[pem_anchors.anchors.len - 1 ..],
+            .root => &root_anchor,
             .impostor => &anchors.impostor,
         },
         .server_name = hostname(),
@@ -192,9 +198,9 @@ pub fn r2Identity() chapulin.EcdsaP256Identity {
 
 /// The anchor a server that asks judges its client's r2 chain by:
 /// root_p384, the bundle's last root.
-pub fn clientAnchors() []const chapulin.TrustAnchor {
+pub fn clientAnchors() *const chapulin.Anchors {
     decodeFiles();
-    return pem_anchors.anchors[pem_anchors.anchors.len - 1 ..];
+    return &root_anchor;
 }
 
 /// The SHA-256 of the r2 leaf's SubjectPublicKeyInfo, which ch_client_auth

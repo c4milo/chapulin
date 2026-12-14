@@ -13,6 +13,9 @@
 #include "session_report.h"
 #include "x509_client_vectors.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf raw_client_leaf;
+
 static const ch_cert raw_client_chain[1] = {
     {clientv_leaf_p256, sizeof clientv_leaf_p256}
 };
@@ -70,6 +73,7 @@ static void test_quic_raw_client_presents(void) {
     raw_asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     scfg.srv.client_pins = clientv_leaf_p256_pin;
     scfg.srv.client_pin_count = 1;
+    scfg.srv.client_leaf = &raw_client_leaf;
     raw_presenting_client(&ccfg);
     CHECK(run_presenting(&ccfg, &scfg));
     CHECK(client_pushed.len > 0 && client_pushed.bytes[0] == HS_CERTIFICATE);
@@ -79,6 +83,7 @@ static void test_quic_raw_client_presents(void) {
     scfg.srv.client_ca_key = clientv_ca_p256;
     scfg.srv.client_ca_key_len = sizeof clientv_ca_p256;
     scfg.srv.client_ca_algorithm = CH_CLIENT_CA_ECDSA_P256;
+    scfg.srv.client_leaf = &raw_client_leaf;
     raw_presenting_client(&ccfg);
     CHECK(run_presenting(&ccfg, &scfg));
     check_raw_client_matched(CH_CLIENT_MATCHED_CA_KEY);
@@ -91,6 +96,7 @@ static void test_quic_raw_client_presents(void) {
     scfg.srv.client_ca_key = clientv_ca_rsa;
     scfg.srv.client_ca_key_len = sizeof clientv_ca_rsa;
     scfg.srv.client_ca_algorithm = CH_CLIENT_CA_RSA_PSS;
+    scfg.srv.client_leaf = &raw_client_leaf;
     raw_presenting_client(&ccfg);
     client_pushed.len = 0;
     CHECK(!run_quic(&ccfg, &scfg));
@@ -111,6 +117,7 @@ static void test_quic_raw_client_presents(void) {
     raw_asking_server(&scfg, CH_CLIENT_AUTH_REQUIRED);
     scfg.srv.client_pins = other_pin;
     scfg.srv.client_pin_count = 1;
+    scfg.srv.client_leaf = &raw_client_leaf;
     raw_presenting_client(&ccfg);
     CHECK(!run_presenting(&ccfg, &scfg));
     check_raw_server_refused(ALERT_BAD_CERTIFICATE);

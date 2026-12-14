@@ -14,6 +14,9 @@
 
 #include "x509_client_vectors.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf loop_device_client_leaf;
+
 static ch_cert device_client_chain[2];
 // Two pins: one that names no key, then the P-256 leaves' key.
 static uint8_t device_pins[2 * CH_SPKI_PIN_LEN];
@@ -47,6 +50,7 @@ static void name_ca_key(ch_cfg *scfg, uint8_t algorithm) {
     scfg->srv.client_ca_key = p256 ? clientv_ca_p256 : clientv_ca_rsa;
     scfg->srv.client_ca_key_len = p256 ? sizeof clientv_ca_p256 : sizeof clientv_ca_rsa;
     scfg->srv.client_ca_algorithm = algorithm;
+    scfg->srv.client_leaf = &loop_device_client_leaf;
 }
 
 static void name_pins(ch_cfg *scfg) {
@@ -54,6 +58,7 @@ static void name_pins(ch_cfg *scfg) {
     memcpy(device_pins + CH_SPKI_PIN_LEN, clientv_leaf_p256_pin, CH_SPKI_PIN_LEN);
     scfg->srv.client_pins = device_pins;
     scfg->srv.client_pin_count = 2;
+    scfg->srv.client_leaf = &loop_device_client_leaf;
 }
 
 // What the server reports of the client it connected: what matched, the
@@ -147,6 +152,7 @@ static void check_device_refuses(void) {
     device_server(&scfg, CH_CLIENT_AUTH_OPTIONAL);
     name_ca_key(&scfg, CH_CLIENT_CA_ECDSA_P256);
     scfg.srv.client_ca_key = clientv_leaf_p256_key;
+    scfg.srv.client_leaf = &loop_device_client_leaf;
     device_client(&ccfg);
     CHECK(!run(&ccfg, &scfg));
     CHECK(ch_tcp_state(tcp_public(&server)) == CH_ST_FAILED &&

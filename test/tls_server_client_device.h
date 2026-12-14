@@ -21,6 +21,9 @@
 
 #include "session_report.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf device_client_leaf;
+
 // The most pins this server holds, the length of a pin, the longest CA key
 // it takes, and the length of a P-256 point. Under the profile a pin and
 // the CA key are each a whole ML-DSA-87 key (srv_cfg.h). A host server
@@ -90,10 +93,12 @@ static void set_device_client_auth(ch_cfg *cfg) {
     if (device_pin_count != 0) {
         cfg->srv.client_pins = device_pins;
         cfg->srv.client_pin_count = device_pin_count;
+        cfg->srv.client_leaf = &device_client_leaf;
     }
     if (device_ca_key_len != 0) {
         cfg->srv.client_ca_key = device_ca_key;
         cfg->srv.client_ca_key_len = device_ca_key_len;
+        cfg->srv.client_leaf = &device_client_leaf;
 #ifndef CH_PROFILE_CNSA2
         cfg->srv.client_ca_algorithm = device_ca_key_len == DEVICE_P256_KEY_LEN
                                            ? CH_CLIENT_CA_ECDSA_P256

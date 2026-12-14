@@ -124,7 +124,7 @@ static int ca_key_ok(const ch_cfg *cfg) {
 int srv_client_device_unset(const ch_srv_cfg *srv) {
     return srv->client_ca_key == NULL && srv->client_ca_key_len == 0 &&
            srv->client_ca_algorithm == CH_CLIENT_CA_NONE && srv->client_pins == NULL &&
-           srv->client_pin_count == 0;
+           srv->client_pin_count == 0 && srv->client_leaf == NULL;
 }
 
 int srv_client_device_config_ok(const ch_cfg *cfg) {
@@ -133,8 +133,10 @@ int srv_client_device_config_ok(const ch_cfg *cfg) {
         // The arm of a server that asks names a CA key or a pin.
         return 0;
     }
-    // Pins and their count are both set or both clear.
-    return ca_key_ok(cfg) && (srv->client_pins == NULL) == (srv->client_pin_count == 0);
+    // Pins and their count are both set or both clear, and the arm keeps
+    // the client's leaf in the caller's room (docs/decisions.md 324).
+    return ca_key_ok(cfg) && (srv->client_pins == NULL) == (srv->client_pin_count == 0) &&
+           srv->client_leaf != NULL;
 }
 
 size_t srv_client_device_schemes(const ch_srv_cfg *srv,
@@ -194,7 +196,7 @@ static void keep_report(ch_tls_priv *t, const x509_client_leaf_read *leaf, uint8
 // signature under.
 static int take_pinned_leaf(handshake_state *h, const x509_client_leaf_read *leaf, size_t pin_index,
                             uint8_t *path_entries) {
-    if (!x509_client_read_key(leaf->spki, leaf->spki_len, &h->client_leaf)) {
+    if (!x509_client_read_key(leaf->spki, leaf->spki_len, h->t->cfg.srv.client_leaf)) {
         h->alert = ALERT_UNSUPPORTED_CERTIFICATE;
         return CH_EPROTO;
     }
@@ -212,9 +214,9 @@ static int take_ca_chain(handshake_state *h, const uint8_t *list, size_t list_le
     // The seed of a ca client's check (handshake_auth.c), which the
     // verifier keeps for a list it cannot frame.
     h->alert = ALERT_BAD_CERTIFICATE;
-    int rc =
-        x509_verify_client_leaf(srv->client_ca_algorithm, srv->client_ca_key,
-                                srv->client_ca_key_len, list, list_len, &h->client_leaf, &h->alert);
+    int rc = x509_verify_client_leaf(srv->client_ca_algorithm, srv->client_ca_key,
+                                     srv->client_ca_key_len, list, list_len,
+                                     h->t->cfg.srv.client_leaf, &h->alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -305,7 +307,7 @@ static int leaf_signature_verifies(const ch_cfg *cfg, const x509_client_leaf_inf
 int srv_client_device_verify_signature(handshake_state *h, const uint8_t *body, size_t body_len,
                                        const uint8_t *transcript_hash, size_t hash_len,
                                        uint16_t *scheme) {
-    const x509_client_leaf_info *leaf = &h->client_leaf;
+    const x509_client_leaf_info *leaf = h->t->cfg.srv.client_leaf;
     CH_ASSERT(leaf->algorithm >= X509_CLIENT_ECDSA_P256 && leaf->algorithm <= LEAF_ALGORITHM_LAST);
     // RFC 9846 §4.5.2: a SignatureScheme, then a signature behind its
     // 2-byte length, which fills the message.

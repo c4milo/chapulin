@@ -36,16 +36,17 @@ static uint16_t device_scheme;
 int srv_client_device_unset(const ch_srv_cfg *srv) {
     return srv->client_ca_key == NULL && srv->client_ca_key_len == 0 &&
            srv->client_ca_algorithm == CH_CLIENT_CA_NONE && srv->client_pins == NULL &&
-           srv->client_pin_count == 0;
+           srv->client_pin_count == 0 && srv->client_leaf == NULL;
 }
 
 // Any verdict, and 1 only for a configuration that names a CA key or a
-// pin: the part of the rule that the arm's other calls require.
+// pin, and a room for the client's leaf: the part of the rule that the
+// arm's other calls require.
 int srv_client_device_config_ok(const ch_cfg *cfg) {
     __CPROVER_assert(__CPROVER_r_ok(cfg, sizeof *cfg), "device config: cfg readable");
     device_config_calls++;
-    device_config_answer =
-        (cfg->srv.client_ca_key != NULL || cfg->srv.client_pins != NULL) && (nondet_u8() & 1);
+    device_config_answer = (cfg->srv.client_ca_key != NULL || cfg->srv.client_pins != NULL) &&
+                           cfg->srv.client_leaf != NULL && (nondet_u8() & 1);
     return device_config_answer;
 }
 
@@ -53,6 +54,7 @@ int srv_client_device_config_ok(const ch_cfg *cfg) {
 static void assert_device_arm(const ch_srv_cfg *srv) {
     __CPROVER_assert(srv->client_ca_key != NULL || srv->client_pins != NULL,
                      "device arm: a configuration that names a CA key or a pin");
+    __CPROVER_assert(srv->client_leaf != NULL, "device arm: a room for the client's leaf");
 #ifdef CH_TRUST_WEBPKI
     __CPROVER_assert(srv->client_anchors == NULL, "device arm: a server that names no anchor");
 #endif

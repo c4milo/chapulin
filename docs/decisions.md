@@ -14889,6 +14889,9 @@ does nothing more.
       `inv36-zig-api-drops-ticket-age` and
       `inv36-zig-api-ticket-dropped-without-tickets` moved to
       `chapulin_cfg.zig` with the code they edit.
+    - **Entry 324 amends this entry.** `Anchors` holds the C entries in a
+      room that the program owns, sessions borrow it, and `anchors_max` is
+      gone.
     - **Rejected:**
       - **Zig types in the PEM calls alone.** colibri's conversion
         would only have moved into its `config.zig`, and the API would
@@ -24875,6 +24878,7 @@ does nothing more.
       SUITE=aesgcm` is the largest. There `srv_handshake` measured 4,400 and 4,336 bytes, and
       `ch_handshake` 4,144 and 4,208. So `STACK_BUDGET_HANDSHAKE_MLDSA` gives the two files
       4,608 bytes in a server object that signs ML-DSA-87.
+      Entry 324 moved the key to a room the caller gives and removed this ceiling.
     - **The costs.** `bench/sram.sh` measured them on arm64. `ch_srv_accept` peaks at 115,584
       bytes through the ML-DSA-87 signer, from 113,376. With both signers pruned, the verify of
       a client's ML-DSA-87 chain is the deepest chain, at 18,752 bytes. bench/notes-sram.md
@@ -26210,3 +26214,48 @@ does nothing more.
       and a verification 121.9, where they took 168.0, 532.6 and 134.1 in lab run 49136454027.
       OpenSSL 4.1.1's took 155, 498 to 501 and 150. After the change, `keccak_f1600_deferred`
       took 55.4% of a key generation and 34.7% of a signature.
+
+324. **A server keeps its client's leaf in a room the caller gives, and Zig sessions share their
+     anchors.** Each session held two things it might never use
+     (https://github.com/c4milo/chapulin/issues/241). Every server's `handshake_state` held
+     the 2,616-byte key of a client's leaf in a host object, and 408 bytes in a device object.
+     Each Zig session held its own copy of the C anchor list, `anchors_max` entries of
+     `ch_trust_anchor`. Camilo ruled on 2026-12-13: keep mTLS in every server object, and
+     take no memory for it where the caller does not ask.
+
+    - **The room.** `ch_srv_cfg.client_leaf` points at a `ch_client_leaf`, which
+      `srv_cfg_types.h` declares, and `x509_client.h` names `x509_client_leaf_info`. The
+      device arm writes the key there, from the client's Certificate to its CertificateVerify.
+      Each session takes a room of its own, which outlives the session. Every init call
+      returns `CH_EINVAL` for a CA key or pins beside no room, and for a room beside neither.
+      The host arm, which walks to anchors, writes no leaf and takes no room.
+    - **No build value.** A build value would have taken the device arm out of an object.
+      The caller decides per session instead, so one object serves sessions with and without
+      client certificates.
+    - **The Zig API.** `Limits.client_auth`, `false` by default, gives a server session type
+      the room. A session type without it answers `error.Invalid` at `init` for options that
+      name `client_ca_key` or `client_pins`. `ServerOptions` is not generic over `Limits`, so
+      this check runs at `init` and not at compile time.
+    - **Anchors.** `Anchors` keeps `ch_trust_anchor` entries in a room of `Anchors.Entry`
+      that the program owns. `Anchors.init` writes a `[]const TrustAnchor` into it, and
+      `Anchors.from_pem` has the C call write into it directly. `Trust.web_pki.anchors` and
+      `ServerOptions.client_anchors` take `*const Anchors`, and the session points
+      `ch_cfg.anchors` at the entries. `Lists` holds no anchors, and `anchors_max` is gone.
+    - **What holds it.** `srv_client_device_config_tests.h`, `srv_client_mldsa_test.c` and
+      `srv_client_mldsa_host_test.c` test each refusal at its boundary. The device harnesses
+      prove the arm's rule with the room, and that the arm writes the room alone.
+      `unit_mutual.zig` and `loop_record_mutual.zig` test a session type with and without
+      `Limits.client_auth`.
+    - **The stack.** A blocking handshake held the state, and with it the leaf, on its frame.
+      Under Apple clang 21 `-O2` on arm64, `srv_handshake` fell from 3,584 bytes to 960 in a
+      server object. In the `ROLE=both TRUST=webpki SUITE=aesgcm` object it fell from 4,400 to
+      1,776, and `ch_handshake` from 4,144 to 1,520. Each fits the build's budget, so
+      `STACK_BUDGET_HANDSHAKE_MLDSA` (entry 297) is gone.
+    - **Figures.** The `SSL_new` session of the OpenSSL API fell from 11,440 bytes to 8,864.
+    - **Rejected:**
+      - **A build value that takes client certificates out of an object.** A host serves
+        sessions with and without them from one object.
+      - **The room on by default in Zig.** Each server session would pay 2,616 bytes that
+        most never use.
+      - **`Anchors` as Zig values that each session converts.** Each session then holds its
+        own copy of the C list, which is what this entry removes.

@@ -12,6 +12,9 @@
 
 #include "x509_client_vectors.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf quic_device_client_leaf;
+
 static ch_cert quic_device_chain[2];
 // Two pins: one that names no key, then the P-256 leaves' key.
 static uint8_t quic_device_pins[2 * CH_SPKI_PIN_LEN];
@@ -69,6 +72,7 @@ static void test_quic_client_device(void) {
     scfg.srv.client_ca_key = clientv_ca_p256;
     scfg.srv.client_ca_key_len = sizeof clientv_ca_p256;
     scfg.srv.client_ca_algorithm = CH_CLIENT_CA_ECDSA_P256;
+    scfg.srv.client_leaf = &quic_device_client_leaf;
     quic_device_client(&ccfg);
     CHECK(run_presenting(&ccfg, &scfg));
     check_quic_device_reported(CH_CLIENT_MATCHED_CA_KEY, 0, 2);
@@ -84,6 +88,7 @@ static void test_quic_client_device(void) {
     quic_device_server(&scfg, CH_CLIENT_AUTH_OPTIONAL);
     scfg.srv.client_pins = quic_device_pins;
     scfg.srv.client_pin_count = 2;
+    scfg.srv.client_leaf = &quic_device_client_leaf;
     quic_device_client(&ccfg);
     CHECK(run_presenting(&ccfg, &scfg));
     check_quic_device_reported(CH_CLIENT_MATCHED_PIN, 1, 1);
@@ -92,6 +97,7 @@ static void test_quic_client_device(void) {
     quic_device_server(&scfg, CH_CLIENT_AUTH_OPTIONAL);
     scfg.srv.client_pins = quic_device_pins;
     scfg.srv.client_pin_count = 1;
+    scfg.srv.client_leaf = &quic_device_client_leaf;
     quic_device_client(&ccfg);
     CHECK(!run_presenting(&ccfg, &scfg));
     check_server_refused(ALERT_BAD_CERTIFICATE);

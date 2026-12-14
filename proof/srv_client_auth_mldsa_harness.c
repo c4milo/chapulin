@@ -69,6 +69,8 @@ static uint8_t list[CH_PROOF_LIST_LEN];
 static size_t list_len;
 static ch_tls_priv session;
 static handshake_state state;
+// The room of the client's leaf, which the configuration names or not.
+static ch_client_leaf leaf_room;
 
 // What each stub saw and answered.
 static size_t read_calls;
@@ -128,7 +130,7 @@ static size_t first_pin(const ch_srv_cfg *srv) {
     for (size_t i = 0; i < srv->client_pin_count; i++) {
         int same = 1;
         for (size_t j = 0; j < MLDSA87_PK_LEN; j++) {
-            same &= pins[i * MLDSA87_PK_LEN + j] == state.client_leaf.key[j];
+            same &= pins[i * MLDSA87_PK_LEN + j] == leaf_room.key[j];
         }
         if (same) {
             return i;
@@ -146,7 +148,7 @@ int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_
                      "read key: after the reader took the list");
     __CPROVER_assert(spki == read_spki && spki_len == read_spki_len,
                      "read key: the SubjectPublicKeyInfo the reader gave");
-    __CPROVER_assert(out == &state.client_leaf, "read key: the handshake's leaf");
+    __CPROVER_assert(out == &leaf_room, "read key: the caller's room");
     __CPROVER_assert(session.cfg.srv.client_pins != NULL, "read key: only where a pin is set");
     key_calls++;
     key_answer = (int)(nondet_u8() & 1);
@@ -166,7 +168,7 @@ int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *key, size_t key_le
     __CPROVER_assert(key == srv->client_ca_key && key != NULL && key_len == srv->client_ca_key_len,
                      "chain: the configuration's CA key");
     __CPROVER_assert(in == list && in_len == list_len, "chain: the caller's list");
-    __CPROVER_assert(out == &state.client_leaf, "chain: the handshake's leaf");
+    __CPROVER_assert(out == &leaf_room, "chain: the caller's room");
     __CPROVER_assert(*alert == ALERT_BAD_CERTIFICATE, "chain: the caller seeds bad_certificate");
     chain_calls++;
     uint8_t pick = nondet_u8();
@@ -184,7 +186,7 @@ int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN]
                             const uint8_t *transcript_hash, size_t hash_len, const uint8_t *sig,
                             size_t sig_len) {
     __CPROVER_assert(cfg == &session.cfg, "verifier: the session's configuration");
-    __CPROVER_assert(key == state.client_leaf.key, "verifier: the leaf's key");
+    __CPROVER_assert(key == leaf_room.key, "verifier: the leaf's key");
     __CPROVER_assert(hash_len <= HKDF_HASH_MAX && __CPROVER_r_ok(transcript_hash, hash_len),
                      "verifier: the transcript hash is readable");
     __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig, sig_len), "verifier: signature readable");
@@ -207,6 +209,8 @@ static void havoc_session(void) {
     __CPROVER_havoc_object(pins);
     session.cfg.srv.client_ca_key = (nondet_u8() & 1) ? ca_key : NULL;
     session.cfg.srv.client_pins = (nondet_u8() & 1) ? pins : NULL;
+    __CPROVER_havoc_object(&leaf_room);
+    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_room : NULL;
     list_len = nondet_size_t();
     __CPROVER_assume(list_len <= sizeof list);
     read_calls = 0;
@@ -227,7 +231,7 @@ static void prove_unset(void) {
     havoc_session();
     const ch_srv_cfg *srv = &session.cfg.srv;
     int clear = srv->client_ca_key == NULL && srv->client_ca_key_len == 0 &&
-                srv->client_pins == NULL && srv->client_pin_count == 0;
+                srv->client_pins == NULL && srv->client_pin_count == 0 && srv->client_leaf == NULL;
     __CPROVER_assert(srv_client_device_unset(srv) == clear, "unset: exactly no field of the arm");
 }
 
@@ -240,8 +244,10 @@ static void prove_config(void) {
                            ? srv->client_ca_key_len == 0
                            : srv->client_ca_key_len == MLDSA87_PK_LEN && cfg->buf_len >= ROOM_MLDSA;
     int admitted = (srv->client_ca_key != NULL || srv->client_pins != NULL) && key_admitted &&
-                   (srv->client_pins == NULL) == (srv->client_pin_count == 0);
-    __CPROVER_assert(ok == admitted, "config: exactly a CA key, pins or both, each by its rule");
+                   (srv->client_pins == NULL) == (srv->client_pin_count == 0) &&
+                   srv->client_leaf != NULL;
+    __CPROVER_assert(ok == admitted,
+                     "config: exactly a CA key, pins or both, each by its rule, and a room");
 }
 
 static void prove_schemes(void) {
@@ -315,7 +321,7 @@ static void prove_chain(void) {
 
 static void prove_signature(void) {
     havoc_asking_session();
-    x509_client_leaf_info *leaf = &state.client_leaf;
+    x509_client_leaf_info *leaf = &leaf_room;
     __CPROVER_assume(leaf->algorithm == X509_CLIENT_MLDSA87 && leaf->key_len == MLDSA87_PK_LEN);
     static uint8_t body[CH_PROOF_BODY_LEN];
     __CPROVER_havoc_object(body);

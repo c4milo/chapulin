@@ -35,15 +35,15 @@ const has_rsa_identity = has_classic_server or has_client_rsa;
 pub fn Lists(comptime limits: chapulin.Limits) type {
     if (limits.chain_max == 0 or limits.chain_max > 255) @compileError("Limits.chain_max is 1 to 255, the range of chain_count");
     return struct {
-        /// A client's roots, ch_cfg.anchors, or a server's client anchors, srv.client_anchors:
-        /// a server session reads no ch_cfg.anchors (srv_cfg.h).
-        anchors: if (has_webpki) [limits.anchors_max]c.ch_trust_anchor else void,
         /// The options' ALPN list, or the one name a server's choose_alpn chose.
         alpn: if (has_alpn) [c.CH_ALPN_MAX]c.ch_alpn_protocol else void,
         ecdsa_chain: if (has_ecdsa_identity) [limits.chain_max]c.ch_cert else void,
         rsa_chain: if (has_rsa_identity) [limits.chain_max]c.ch_cert else void,
         mldsa_chain: if (has_mldsa_server or has_client_mldsa87) [limits.chain_max]c.ch_cert else void,
         crls: if (has_client_anchors) [limits.crls_max]c.ch_crl else void,
+        /// The room where the C device arm keeps the key of the client's leaf, srv.client_leaf,
+        /// in a session type whose Limits.client_auth is true (docs/decisions.md 324).
+        client_leaf: if (has_client_auth and limits.client_auth) c.ch_client_leaf else void,
     };
 }
 
@@ -55,8 +55,7 @@ pub fn client_cfg(options: *const chapulin.ClientOptions, comptime limits: chapu
     var cfg = std.mem.zeroes(c.ch_cfg);
     if (has_webpki) switch (options.trust) {
         .web_pki => |web| {
-            cfg.anchors = try fill(chapulin.TrustAnchor, c.ch_trust_anchor, &lists.anchors, web.anchors, trust_anchor_of);
-            cfg.anchor_count = web.anchors.len;
+            set_anchors(&cfg.anchors, &cfg.anchor_count, web.anchors);
             cfg.hostname = web.server_name.ptr;
             cfg.hostname_len = web.server_name.len;
             set_clock(&cfg, web.clock);
@@ -188,19 +187,37 @@ fn mldsa_identity_of(id: chapulin.MlDsa87Identity, room: []c.ch_cert) error{Inva
 }
 
 /// A server's request for its client's certificate: the key of the clients' CA and the pins of
-/// every server, and under TRUST=webpki the anchors, copied into lists.anchors, which a server
-/// session leaves unused, and the CRLs, copied into lists.crls.
+/// every server, with the room of lists.client_leaf beside either one, and under TRUST=webpki the
+/// anchors, which the session borrows, and the CRLs, copied into lists.crls. error.Invalid for a
+/// CA key or pins in a session type without the room.
 fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
     cfg.srv.client_auth = @intFromEnum(options.client_auth);
     if (options.client_ca_key) |ca_key| set_client_ca_key(cfg, ca_key);
     cfg.srv.client_pins = if (options.client_pins.len == 0) null else @ptrCast(options.client_pins.ptr);
     cfg.srv.client_pin_count = options.client_pins.len;
+    if (options.client_ca_key != null or options.client_pins.len != 0) {
+        if (limits.client_auth) cfg.srv.client_leaf = &lists.client_leaf else return error.Invalid;
+    }
     if (!has_client_anchors) return;
-    cfg.srv.client_anchors = try fill(chapulin.TrustAnchor, c.ch_trust_anchor, &lists.anchors, options.client_anchors, trust_anchor_of);
-    cfg.srv.client_anchor_count = options.client_anchors.len;
+    if (options.client_anchors) |anchors| set_anchors(&cfg.srv.client_anchors, &cfg.srv.client_anchor_count, anchors);
     cfg.srv.client_crls = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
     cfg.srv.client_crl_count = options.client_crls.len;
     cfg.srv.client_crl_scope = @intFromEnum(options.client_crl_scope);
+}
+
+/// Clears every field of options' request for the client's certificate, which ServerOptions.check
+/// leaves out: ch_srv_check reads none of them (srv_cfg.h).
+pub fn clear_client_request(options: *chapulin.ServerOptions) void {
+    if (has_client_auth) {
+        options.client_auth = .none;
+        options.client_ca_key = null;
+        options.client_pins = &.{};
+    }
+    if (has_client_anchors) {
+        options.client_anchors = null;
+        options.client_crls = &.{};
+        options.client_crl_scope = .none;
+    }
 }
 
 /// The key of the clients' CA, and outside PROFILE=cnsa2 the algorithm its variant names.
@@ -233,11 +250,11 @@ fn fill(comptime Item: type, comptime Entry: type, room: []Entry, items: []const
     return if (items.len == 0) null else room.ptr;
 }
 
-fn trust_anchor_of(anchor: chapulin.TrustAnchor) c.ch_trust_anchor {
-    const certificate: ?[*]const u8 = if (anchor.certificate) |cert| cert.ptr else null;
-    const certificate_len: usize = if (anchor.certificate) |cert| cert.len else 0;
-    const flags: u32 = if (anchor.rfc5280) c.CH_ANCHOR_RFC5280 else 0;
-    return .{ .name = anchor.name.ptr, .name_len = anchor.name.len, .spki = anchor.spki.ptr, .spki_len = anchor.spki.len, .certificate = certificate, .certificate_len = certificate_len, .flags = flags };
+/// The C array an Anchors value holds, which the session borrows. An empty one is null, as
+/// ch_cfg takes it.
+fn set_anchors(array: *[*c]const c.ch_trust_anchor, count: *usize, anchors: *const chapulin.Anchors) void {
+    array.* = if (anchors.entries.len == 0) null else &anchors.entries[0].anchor;
+    count.* = anchors.entries.len;
 }
 
 fn alpn_protocol_of(name: []const u8) c.ch_alpn_protocol {

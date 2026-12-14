@@ -34,6 +34,7 @@
 #include <stdint.h>
 
 #include "public_sizes.h"
+#include "srv_cfg_types.h"
 #include "x509.h"
 
 // x509_der.h defines X509_CLIENT_ALGORITHMS outside the profile, and
@@ -54,20 +55,15 @@
 #else
 #define X509_CLIENT_KEY_MAX 384
 #endif
+_Static_assert(X509_CLIENT_KEY_MAX == CH_CLIENT_KEY_MAX, "the caller's room holds the longest key");
 
-// The leaf of a client's chain. key and key_len are the leaf's key as
-// x509.h's x509_leaf_info holds one, and algorithm is the
+// The leaf of a client's chain, in the room the caller gives
+// (srv_cfg_types.h's ch_client_leaf). key and key_len are the leaf's key
+// as x509.h's x509_leaf_info holds one, and algorithm is the
 // X509_CLIENT_ value the chain verified under. ca_slot, epoch and
 // epoch_ok are fields that x509.c's text writes. A client's chain has one
 // CA key and no revocation epoch, so no caller reads them.
-typedef struct {
-    uint8_t key[X509_CLIENT_KEY_MAX];
-    size_t key_len;
-    uint8_t ca_slot;
-    uint32_t epoch;
-    uint8_t epoch_ok;
-    uint8_t algorithm;
-} x509_client_leaf_info;
+typedef ch_client_leaf x509_client_leaf_info;
 
 // x509.c's x509_verify_leaf, for one algorithm and a client's leaf: x509_verify_client_leaf's.
 #ifdef X509_CLIENT_MLDSA

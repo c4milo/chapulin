@@ -81,6 +81,9 @@ static size_t list_len;
 static ch_tls_priv session;
 static handshake_state h;
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf client_leaf_room;
+
 static void base_cfg(ch_cfg *cfg) {
     memset(cfg, 0, sizeof *cfg);
     cfg->srv.cookie_key = cookie_key;
@@ -88,6 +91,7 @@ static void base_cfg(ch_cfg *cfg) {
     cfg->buf_len = sizeof rxbuf;
     cfg->cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_AES;
     cfg->srv.client_auth = CH_CLIENT_AUTH_REQUIRED;
+    cfg->srv.client_leaf = &client_leaf_room;
 }
 
 static void test_config_key(void) {
@@ -111,9 +115,11 @@ static void test_config_key(void) {
     CHECK(srv_client_auth_config_ok(&cfg) == 1);
     cfg.srv.client_ca_key_len = MLDSA87_PK_LEN;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
-    // A server that asks for none names no field of the arm.
+    // A server that asks for none names no field of the arm, and no room.
     base_cfg(&cfg);
     cfg.srv.client_auth = CH_CLIENT_AUTH_NONE;
+    CHECK(srv_client_auth_config_ok(&cfg) == 0);
+    cfg.srv.client_leaf = NULL;
     CHECK(srv_client_auth_config_ok(&cfg) == 1);
     cfg.srv.client_ca_key = root.pk;
     cfg.srv.client_ca_key_len = MLDSA87_PK_LEN;
@@ -134,6 +140,12 @@ static void test_config_pins(void) {
     cfg.srv.client_pin_count = 1;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
     cfg.srv.client_auth = CH_CLIENT_AUTH_NONE;
+    CHECK(srv_client_auth_config_ok(&cfg) == 0);
+    // Pins beside no room for the client's leaf (docs/decisions.md 324).
+    base_cfg(&cfg);
+    cfg.srv.client_pins = pins;
+    cfg.srv.client_pin_count = 1;
+    cfg.srv.client_leaf = NULL;
     CHECK(srv_client_auth_config_ok(&cfg) == 0);
 }
 
@@ -201,8 +213,8 @@ static int verify_chain(void) {
 }
 
 static int leaf_key_kept(void) {
-    return h.client_leaf.key_len == MLDSA87_PK_LEN &&
-           memcmp(h.client_leaf.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
+    return client_leaf_room.key_len == MLDSA87_PK_LEN &&
+           memcmp(client_leaf_room.key, leaf_key.pk, MLDSA87_PK_LEN) == 0;
 }
 
 // Pins: a stranger's key, then the leaf's key, then the leaf's key with

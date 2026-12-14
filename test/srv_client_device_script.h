@@ -210,6 +210,9 @@ static script under_pins(uint8_t algorithm, const uint8_t *pins, size_t pin_coun
 
 // The server: the RSA identity whose modulus the client pins, tickets on,
 // and the device arm of s under mode.
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf script_client_leaf;
+
 static void server_config(ch_cfg *cfg, const script *s, uint8_t mode) {
     test_cfg_clear(cfg);
     cfg->buf = srv_buf;
@@ -231,6 +234,9 @@ static void server_config(ch_cfg *cfg, const script *s, uint8_t mode) {
     cfg->srv.client_ca_algorithm = s->ca_algorithm;
     cfg->srv.client_pins = s->pins;
     cfg->srv.client_pin_count = s->pin_count;
+    if (s->ca_key != NULL || s->pins != NULL) {
+        cfg->srv.client_leaf = &script_client_leaf;
+    }
 }
 
 static void client_config(ch_cfg *cfg) {

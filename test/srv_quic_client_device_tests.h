@@ -24,6 +24,9 @@
 #include "widemul.h"
 #include "x509_client_vectors.h"
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf device_quic_client_leaf;
+
 // The buffer a server with an RSA CA key needs: the 8-byte head of a
 // Certificate message and two entries at 1,536 bytes behind 5 bytes each.
 #define DEVICE_QUIC_BUF_RSA 3090
@@ -64,6 +67,7 @@ static void device_quic_ca_key(ch_cfg *cfg, uint8_t algorithm) {
     cfg->srv.client_ca_key = p256 ? clientv_ca_p256 : clientv_ca_rsa;
     cfg->srv.client_ca_key_len = p256 ? sizeof clientv_ca_p256 : sizeof clientv_ca_rsa;
     cfg->srv.client_ca_algorithm = algorithm;
+    cfg->srv.client_leaf = &device_quic_client_leaf;
 }
 
 static void device_quic_pin(ch_cfg *cfg, size_t pin_count) {
@@ -71,6 +75,7 @@ static void device_quic_pin(ch_cfg *cfg, size_t pin_count) {
     memcpy(device_quic_pins + CH_SPKI_PIN_LEN, clientv_leaf_p256_pin, CH_SPKI_PIN_LEN);
     cfg->srv.client_pins = device_quic_pins;
     cfg->srv.client_pin_count = pin_count;
+    cfg->srv.client_leaf = &device_quic_client_leaf;
 }
 
 // The hello, and the server's flight after it. Returns 1 when the server

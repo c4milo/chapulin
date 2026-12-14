@@ -1,7 +1,8 @@
 // The configurations of the device arm that every init call refuses, each
 // beside one it takes (srv_cfg.h): the lengths of a CA key at their
 // bounds, its algorithm, the buffer that holds its longest chain, the
-// pins and their count, and a field beside a server that asks nothing.
+// pins and their count, the room of the client's leaf, and a field beside a
+// server that asks nothing.
 //
 // Included by test/srv_client_device_test.c alone, after its script.
 #ifndef CH_TEST_SRV_CLIENT_DEVICE_CONFIG_TESTS_H
@@ -125,6 +126,10 @@ static void test_arm_fields(void) {
     changed = cfg;
     changed.srv.client_auth = 3;
     CHECK(!init_takes(&changed));
+    // The arm keeps the client's leaf in the caller's room (docs/decisions.md 324).
+    changed = cfg;
+    changed.srv.client_leaf = NULL;
+    CHECK(!init_takes(&changed));
     // Both pin fields clear leave no arm, and a CA key then names one.
     changed = cfg;
     changed.srv.client_pins = NULL;
@@ -144,6 +149,8 @@ static void test_arm_fields(void) {
     changed = cfg;
     changed.srv.client_pins = NULL;
     changed.srv.client_pin_count = 0;
+    CHECK(srv_client_device_unset(&changed.srv) == 0);
+    changed.srv.client_leaf = NULL;
     CHECK(srv_client_device_unset(&changed.srv) == 1);
     CHECK(srv_client_device_config_ok(&changed) == 0);
     CHECK(srv_client_device_config_ok(&cfg) == 1);
@@ -171,6 +178,10 @@ static void test_fields_beside_none(void) {
     CHECK(!init_takes(&changed));
     changed = cfg;
     changed.srv.client_pin_count = 2;
+    CHECK(!init_takes(&changed));
+    static ch_client_leaf unused_leaf;
+    changed = cfg;
+    changed.srv.client_leaf = &unused_leaf;
     CHECK(!init_takes(&changed));
     // A whole arm beside a server that asks nothing.
     s = under_ca_key(CH_CLIENT_CA_ECDSA_P256);

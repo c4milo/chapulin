@@ -1526,9 +1526,9 @@ frame holds a copy of 2a (`docs/decisions.md` 106), and `rsa_mont64_blocks_squar
 blocks of four words that clang for arm64 runs (118). Under Apple clang 21 at -O2 on arm64 they are
 1,152, 4,368, 3,408, 912 and 896, so 10,736, at the bound of RSA-3072, and 1,408, 5,776, 4,496,
 1,168 and 1,152, so 14,000, at the bound of RSA-4096. That chain is the deepest of a host server
-object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 23,040 bytes
-through it with the ML-DSA-87 CertificateVerify pruned, and at 115,584 bytes through the ML-DSA-87
-signer, where the encapsulation's chain takes 13,408 (`docs/performance.md`, "What the larger builds
+object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 20,416 bytes
+through it with the ML-DSA-87 CertificateVerify pruned, and at 112,384 bytes through the ML-DSA-87
+signer, where the encapsulation's chain takes 10,256 (`docs/performance.md`, "What the larger builds
 pay for").
 
 Two of those three peaks are above `STACK_BUDGET`, which is 2,560 bytes for a
@@ -2294,6 +2294,7 @@ cfg.srv.client_ca_key_len = sizeof clients_ca_key;
 cfg.srv.client_ca_algorithm = CH_CLIENT_CA_ECDSA_P256; // or CH_CLIENT_CA_RSA_PSS
 cfg.srv.client_pins = client_pins;                    // CH_SPKI_PIN_LEN bytes each, back to back
 cfg.srv.client_pin_count = client_pin_count;
+cfg.srv.client_leaf = &client_leaf;                   // a static ch_client_leaf for each session
 ```
 
 - **The key of the clients' CA.** It has the form that `ch_cfg.server_pubkey`
@@ -2316,6 +2317,13 @@ cfg.srv.client_pin_count = client_pin_count;
   every pin.
 - **Both.** The server takes a client that passes either one. It compares the
   pins first. A pin then admits one client that the CA did not certify.
+- **The room of the client's leaf.** `client_leaf` points at a
+  `ch_client_leaf`, where the server keeps the leaf's key from the client's
+  Certificate to its CertificateVerify. It is 2,616 bytes in a host server
+  object and 408 in a device server object. Each session takes its own, which
+  outlives the session. Every init call returns `CH_EINVAL` for a CA key or
+  pins beside no room, and for a room beside neither. A server that never asks
+  for a client's certificate keeps no room (`docs/decisions.md` entry 324).
 
 `cfg.buf` holds the client's whole Certificate message, as it holds every
 handshake message. Beside a CA key, every init call requires the room for the
@@ -2404,9 +2412,8 @@ The server verifies an ML-DSA-87 CertificateVerify through
 client's context string and an empty ML-DSA context. `ch_client_auth_info`
 holds the key's `spki_sha256`, as for the other two algorithms.
 
-The handshake state holds the leaf's key, so it grows by 2,208 bytes in a host
-server object. A blocking handshake keeps that state on its frame, and the
-Makefile gives `srv_handshake.c` a stack ceiling of 4,608 bytes there.
+The room of the client's leaf holds the leaf's key, so it is 2,208 bytes
+larger in a host server object than in a device one.
 
 #### The device arm under PROFILE=cnsa2
 
@@ -2419,6 +2426,7 @@ cfg.srv.client_ca_key = clients_ca_key;        // 2,592 bytes, an ML-DSA-87 key
 cfg.srv.client_ca_key_len = sizeof clients_ca_key;
 cfg.srv.client_pins = client_pins;             // 2,592 bytes each, back to back
 cfg.srv.client_pin_count = client_pin_count;
+cfg.srv.client_leaf = &client_leaf;            // a static ch_client_leaf for each session
 ```
 
 - **The key of the clients' CA.** It has the form that `ch_cfg.server_pubkey`
@@ -3495,7 +3503,7 @@ none of it, because the signer's frames do not fit a device's stack.
 - **Keys.** `ch_mldsa_key_from_pem` writes the slot's keys, and
   `ch_srv_check` signs and verifies once at boot with each set slot.
 - **Memory.** The signer sets `ch_srv_accept`'s peak whether or not the
-  slot is set: 115,584 bytes in the arm64 host object, against 12,752
+  slot is set: 112,384 bytes in the arm64 host object, against 12,752
   before the slot, measured by `bench/sram.sh`
   ([performance.md](performance.md)). Since decision 191 the signer's
   frame holds A and the NTTs of the key, 100,048 bytes, so a thread that
@@ -3531,8 +3539,8 @@ under the profile.
   ChaCha20-Poly1305 ticket is refused on its first byte.
 - **CPU.** Every init call and `ch_srv_check` refuse a `ch_cfg.cpu`
   without `CH_CPU_CONSTANT_TIME_AES`.
-- **Memory.** A `ch_tls` of 3,752 bytes, a receive floor of 2,179 bytes (2,698 over QUIC), and a
-  `ch_srv_accept` peak of 114,816 bytes through the signer, measured by `bench/sram.sh`
+- **Memory.** A `ch_tls` of 3,760 bytes, a receive floor of 2,179 bytes (2,698 over QUIC), and a
+  `ch_srv_accept` peak of 111,616 bytes through the signer, measured by `bench/sram.sh`
   ([performance.md](performance.md)).
 
 ## What is still open

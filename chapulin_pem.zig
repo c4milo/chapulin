@@ -165,13 +165,26 @@ pub const MlDsa87Key = if (has_mldsa_key) struct {
     }
 } else @compileError("MlDsa87Key needs a host server object, PROFILE=cnsa2 with ROLE=server, or TRUST=raw-mldsa or TRUST=ca-mldsa");
 
-/// A client's trust anchors, decoded from a CA bundle by ch_anchors_from_pem into the caller's
-/// rooms. anchors is the start of the caller's room that the call filled. Each anchor points into
-/// the caller's DER room. So both rooms stay where from_pem filled them for as long as a session
-/// uses anchors.
+/// Trust anchors, as the C array each session borrows: ch_cfg.anchors or srv.client_anchors
+/// (docs/decisions.md 324). A program builds one value for a configuration, and every session of
+/// that configuration points at it, so a pool of sessions holds one array. The entries live in
+/// the caller's room, and each anchor points into the caller's bytes: the DER room of from_pem,
+/// or the slices init took. So the room and those bytes stay where they are for as long as a
+/// session uses the value.
 pub const Anchors = if (has_webpki) struct {
-    /// The anchors, in the bundle's order, as Trust.web_pki.anchors takes them.
-    anchors: []const chapulin.TrustAnchor = &.{},
+    /// The entries the value holds, the start of the caller's room.
+    entries: []const Entry = &.{},
+
+    /// The storage of one anchor. The caller sizes its room by it and reads no field.
+    pub const Entry = extern struct { anchor: c.ch_trust_anchor = std.mem.zeroes(c.ch_trust_anchor) };
+
+    /// Each anchor of the list into room, in the list's order. error.Invalid for more anchors
+    /// than room.len.
+    pub fn init(anchors: []const chapulin.TrustAnchor, room: []Entry) error{Invalid}!@This() {
+        if (anchors.len > room.len) return error.Invalid;
+        for (anchors, room[0..anchors.len]) |anchor, *entry| entry.anchor = entry_of(anchor);
+        return .{ .entries = room[0..anchors.len] };
+    }
 
     /// ch_anchors_from_pem: one or more CERTIFICATE blocks, with the text lines around them
     /// skipped, each read for its subject Name and SubjectPublicKeyInfo, into der and room.
@@ -179,21 +192,30 @@ pub const Anchors = if (has_webpki) struct {
     /// an issuer's (docs/decisions.md 263).
     /// A BEGIN line of any other label refuses the file (pem_files.h).
     /// error.Invalid for a file pem_files.h refuses, for DER over der.len bytes, and for more
-    /// blocks than room.len or limits.anchors_max. limits is the session type's, so a bundle
-    /// that its session could not take is refused here. The C call writes its entries into an
-    /// array of limits.anchors_max on this call's stack, because a bundle has no C cap and the
-    /// API allocates nothing (docs/decisions.md 168).
-    pub fn from_pem(comptime limits: chapulin.Limits, pem: []const u8, der: []u8, room: []chapulin.TrustAnchor) error{Invalid}!@This() {
-        var entries: [limits.anchors_max]c.ch_trust_anchor = undefined;
+    /// blocks than room.len. The C call writes its entries into room itself.
+    pub fn from_pem(pem: []const u8, der: []u8, room: []Entry) error{Invalid}!@This() {
         var count: usize = 0;
-        try chapulin.from_code(error{Invalid}, c.ch_anchors_from_pem(pem.ptr, pem.len, der.ptr, der.len, &entries, @min(room.len, entries.len), &count));
-        for (entries[0..count], room[0..count]) |entry, *anchor| anchor.* = .{
+        const array: [*c]c.ch_trust_anchor = if (room.len == 0) null else &room[0].anchor;
+        try chapulin.from_code(error{Invalid}, c.ch_anchors_from_pem(pem.ptr, pem.len, der.ptr, der.len, array, room.len, &count));
+        return .{ .entries = room[0..count] };
+    }
+
+    /// The anchor at index, which is below entries.len.
+    pub fn get(self: *const @This(), index: usize) chapulin.TrustAnchor {
+        const entry = &self.entries[index].anchor;
+        return .{
             .name = entry.name[0..entry.name_len],
             .spki = entry.spki[0..entry.spki_len],
             .certificate = if (entry.certificate_len == 0) null else entry.certificate[0..entry.certificate_len],
             .rfc5280 = (entry.flags & c.CH_ANCHOR_RFC5280) != 0,
         };
-        return .{ .anchors = room[0..count] };
+    }
+
+    fn entry_of(anchor: chapulin.TrustAnchor) c.ch_trust_anchor {
+        const certificate: ?[*]const u8 = if (anchor.certificate) |cert| cert.ptr else null;
+        const certificate_len: usize = if (anchor.certificate) |cert| cert.len else 0;
+        const flags: u32 = if (anchor.rfc5280) c.CH_ANCHOR_RFC5280 else 0;
+        return .{ .name = anchor.name.ptr, .name_len = anchor.name.len, .spki = anchor.spki.ptr, .spki_len = anchor.spki.len, .certificate = certificate, .certificate_len = certificate_len, .flags = flags };
     }
 } else @compileError("Anchors needs TRUST=webpki");
 
@@ -209,7 +231,7 @@ pub const Crls = if (has_crls) struct {
     /// each one a CRL the server applies (webpki_crl.h). A BEGIN line of any other label refuses
     /// the file (pem_files.h). error.Invalid for a file pem_files.h refuses, for DER over der.len
     /// bytes, and for more blocks than slices.len or limits.crls_max. limits is the session
-    /// type's, as for Anchors.from_pem, and the C call writes its entries into an array of
+    /// type's, and the C call writes its entries into an array of
     /// limits.crls_max on this call's stack.
     pub fn from_pem(comptime limits: chapulin.Limits, pem: []const u8, der: []u8, slices: [][]const u8) error{Invalid}!@This() {
         var entries: [limits.crls_max]c.ch_crl = undefined;

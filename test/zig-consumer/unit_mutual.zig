@@ -27,6 +27,9 @@ const has_client_mldsa = has_client_auth and !@hasField(c.ch_srv_cfg, "client_ca
 
 /// The C arrays the ch_cfg builder fills at the default Limits.
 var lists: chapulin.testing.Lists(.{}) = undefined;
+/// The same arrays with the room of the client's leaf, which a CA key or pins take.
+const auth_limits: chapulin.Limits = .{ .client_auth = true };
+var auth_lists: if (has_client_auth) chapulin.testing.Lists(auth_limits) else void = undefined;
 
 /// Fails naming the first ch_cfg field whose value differs, nested ones included, as unit.zig's
 /// expectFields does.
@@ -161,7 +164,9 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
         .client_ca_key = .{ .ecdsa_p256 = &point },
         .client_pins = &two_pins,
     };
-    var got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    // A session type without the room of the client's leaf refuses a CA key or pins.
+    try expectError(error.Invalid, chapulin.testing.server_cfg(&values, .{}, &lists));
+    var got = try chapulin.testing.server_cfg(&values, auth_limits, &auth_lists);
     var want = std.mem.zeroes(c.ch_cfg);
     want.srv.cookie_key = &cookie_key;
     want.srv.client_auth = c.CH_CLIENT_AUTH_REQUIRED;
@@ -170,6 +175,7 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     want.srv.client_ca_algorithm = c.CH_CLIENT_CA_ECDSA_P256;
     want.srv.client_pins = @ptrCast(&two_pins);
     want.srv.client_pin_count = 2;
+    want.srv.client_leaf = &auth_lists.client_leaf;
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
     // The pins sit back to back, as srv.client_pins reads them.
@@ -177,7 +183,7 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     // An RSA modulus names the other algorithm and its own length, and no pin is no pointer.
     values.client_ca_key = .{ .rsa_pss = &modulus };
     values.client_pins = &.{};
-    got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    got = try chapulin.testing.server_cfg(&values, auth_limits, &auth_lists);
     want.srv.client_ca_key = &modulus;
     want.srv.client_ca_key_len = modulus.len;
     want.srv.client_ca_algorithm = c.CH_CLIENT_CA_RSA_PSS;
@@ -189,15 +195,16 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     if (@hasDecl(c, "CH_CLIENT_CA_MLDSA87")) {
         const mldsa_key = [_]u8{0x47} ** 2592;
         values.client_ca_key = .{ .mldsa87 = &mldsa_key };
-        got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+        got = try chapulin.testing.server_cfg(&values, auth_limits, &auth_lists);
         want.srv.client_ca_key = &mldsa_key;
         want.srv.client_ca_key_len = 2592;
         want.srv.client_ca_algorithm = c.CH_CLIENT_CA_MLDSA87;
         try expectFields(c.ch_cfg, want, got);
     }
-    // No key leaves the three fields of the key clear.
+    // No key leaves the three fields of the key clear, and no room beside no pin either.
     values.client_ca_key = null;
     got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    try expectEqual(@as(?*c.ch_client_leaf, null), got.srv.client_leaf);
     try expectEqual(@as([*c]const u8, null), got.srv.client_ca_key);
     try expectEqual(@as(usize, 0), got.srv.client_ca_key_len);
     try expectEqual(@as(u8, c.CH_CLIENT_CA_NONE), got.srv.client_ca_algorithm);
@@ -217,7 +224,8 @@ test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pi
         .client_ca_key = .{ .mldsa87 = &ca_key },
         .client_pins = &two_pins,
     };
-    var got = try chapulin.testing.server_cfg(&values, .{}, &lists);
+    try expectError(error.Invalid, chapulin.testing.server_cfg(&values, .{}, &lists));
+    var got = try chapulin.testing.server_cfg(&values, auth_limits, &auth_lists);
     var want = std.mem.zeroes(c.ch_cfg);
     want.srv.cookie_key = &cookie_key;
     want.srv.client_auth = c.CH_CLIENT_AUTH_OPTIONAL;
@@ -225,6 +233,7 @@ test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pi
     want.srv.client_ca_key_len = 2592;
     want.srv.client_pins = @ptrCast(&two_pins);
     want.srv.client_pin_count = 2;
+    want.srv.client_leaf = &auth_lists.client_leaf;
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
     // A pin is the whole key, and the pins sit back to back, as srv.client_pins reads them.
@@ -237,6 +246,7 @@ test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pi
     try expectEqual(@as(usize, 0), got.srv.client_ca_key_len);
     try expectEqual(@as([*c]const u8, null), got.srv.client_pins);
     try expectEqual(@as(usize, 0), got.srv.client_pin_count);
+    try expectEqual(@as(?*c.ch_client_leaf, null), got.srv.client_leaf);
     // The report holds no hash: the profile's pin is the key itself.
     try expectEqual(void, @FieldType(chapulin.ClientAuthInfo, "spki_sha256"));
     try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
@@ -246,12 +256,14 @@ test "the Server values' ch_cfg under TRUST=webpki: the request for a client's c
     if (!has_client_anchors) return error.SkipZigTest;
     const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = "name one", .spki = "key one" }, .{ .name = "name two", .spki = "key two" } };
+    var anchor_room: [2]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &anchor_room);
     const crls = [_][]const u8{ "first crl", "second crl" };
     var room: [64]u8 = undefined;
     var values: chapulin.ServerOptions = .{
         .cookie_key = &cookie_key,
         .client_auth = .optional,
-        .client_anchors = &anchors,
+        .client_anchors = &bundle,
         .client_crls = &crls,
         .client_crl_scope = .chain,
         .peer_chain = &room,
@@ -260,7 +272,8 @@ test "the Server values' ch_cfg under TRUST=webpki: the request for a client's c
     var want = std.mem.zeroes(c.ch_cfg);
     want.srv.cookie_key = &cookie_key;
     want.srv.client_auth = c.CH_CLIENT_AUTH_OPTIONAL;
-    want.srv.client_anchors = &lists.anchors;
+    // The session borrows the caller's array of anchors (docs/decisions.md 324).
+    want.srv.client_anchors = &anchor_room[0].anchor;
     want.srv.client_anchor_count = 2;
     want.srv.client_crls = &lists.crls;
     want.srv.client_crl_count = 2;
@@ -269,9 +282,9 @@ test "the Server values' ch_cfg under TRUST=webpki: the request for a client's c
     want.peer_chain_cap = room.len;
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
-    for (anchors, lists.anchors[0..2]) |anchor, entry| {
-        try expectEqual(@as([*c]const u8, anchor.name.ptr), entry.name);
-        try expectEqual(anchor.spki.len, entry.spki_len);
+    for (anchors, anchor_room) |anchor, entry| {
+        try expectEqual(@as([*c]const u8, anchor.name.ptr), entry.anchor.name);
+        try expectEqual(anchor.spki.len, entry.anchor.spki_len);
     }
     for (crls, lists.crls[0..2]) |der, entry| {
         try expectEqual(@as([*c]const u8, der.ptr), entry.der);

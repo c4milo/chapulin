@@ -103,7 +103,7 @@ int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_
                      "read key: after the reader took the list");
     __CPROVER_assert(spki == read_spki && spki_len == read_spki_len,
                      "read key: the SubjectPublicKeyInfo the reader gave");
-    __CPROVER_assert(out == &state.client_leaf, "read key: the handshake's leaf");
+    __CPROVER_assert(out == &leaf_room, "read key: the caller's room");
     key_calls++;
     key_answer = (int)(nondet_u8() & 1);
     if (key_answer) {
@@ -125,7 +125,7 @@ int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *key, size_t key_le
     __CPROVER_assert(key == srv->client_ca_key && key != NULL && key_len == srv->client_ca_key_len,
                      "chain: the configuration's CA key");
     __CPROVER_assert(in == list && in_len == list_len, "chain: the caller's list");
-    __CPROVER_assert(out == &state.client_leaf, "chain: the handshake's leaf");
+    __CPROVER_assert(out == &leaf_room, "chain: the caller's room");
     __CPROVER_assert(*alert == ALERT_BAD_CERTIFICATE, "chain: the caller seeds bad_certificate");
     chain_calls++;
     uint8_t pick = nondet_u8();
@@ -151,7 +151,7 @@ void srv_hash_client_signed_content(uint32_t cpu, const uint8_t *transcript_hash
 
 // Each verifier: the leaf's key and a signature that is readable.
 static int verifier_stub(const uint8_t *key, const uint8_t *sig, size_t sig_len) {
-    __CPROVER_assert(key == state.client_leaf.key, "verifier: the leaf's key");
+    __CPROVER_assert(key == leaf_room.key, "verifier: the leaf's key");
     __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig, sig_len), "verifier: signature readable");
     verified_sig = sig;
     verified_sig_len = sig_len;
@@ -168,8 +168,7 @@ static void assert_digest(const uint8_t *msg_hash) {
 
 int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const uint8_t *sig_der,
                       size_t sig_len) {
-    __CPROVER_assert(state.client_leaf.algorithm == X509_CLIENT_ECDSA_P256 &&
-                         state.client_leaf.key_len == 64,
+    __CPROVER_assert(leaf_room.algorithm == X509_CLIENT_ECDSA_P256 && leaf_room.key_len == 64,
                      "ecdsa: a P-256 leaf of 64 bytes");
     assert_digest(msg_hash);
     ecdsa_calls++;
@@ -178,8 +177,7 @@ int p256_ecdsa_verify(const uint8_t pub[64], const uint8_t msg_hash[32], const u
 
 int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
                    size_t sig_len) {
-    __CPROVER_assert(state.client_leaf.algorithm == X509_CLIENT_RSA_PSS &&
-                         n_len == state.client_leaf.key_len,
+    __CPROVER_assert(leaf_room.algorithm == X509_CLIENT_RSA_PSS && n_len == leaf_room.key_len,
                      "rsa: an RSA leaf and its modulus length");
     assert_digest(msg_hash);
     rsa_calls++;
@@ -209,8 +207,8 @@ int srv_mldsa_verify_client(const ch_cfg *cfg, const uint8_t key[MLDSA87_PK_LEN]
                             const uint8_t *transcript_hash, size_t hash_len, const uint8_t *sig,
                             size_t sig_len) {
     __CPROVER_assert(cfg == &session.cfg, "mldsa: the session's configuration");
-    __CPROVER_assert(state.client_leaf.algorithm == X509_CLIENT_MLDSA87 &&
-                         state.client_leaf.key_len == MLDSA87_PK_LEN,
+    __CPROVER_assert(leaf_room.algorithm == X509_CLIENT_MLDSA87 &&
+                         leaf_room.key_len == MLDSA87_PK_LEN,
                      "mldsa: an ML-DSA-87 leaf of 2,592 bytes");
     __CPROVER_assert(hash_calls == 0, "mldsa: no digest of the signed content");
     __CPROVER_assert(hash_len <= HKDF_HASH_MAX && __CPROVER_r_ok(transcript_hash, hash_len),

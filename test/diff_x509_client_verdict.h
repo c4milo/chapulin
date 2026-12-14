@@ -123,10 +123,13 @@ static int refusal_matches(const char *name, int rc, uint8_t alert) {
     return 0;
 }
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf verdict_leaf;
+
 // The reply of an accepted list, from what the C wrote: the key in the
-// handshake state, and the session's report.
-static void want_verdict(const ch_tls_priv *t, const handshake_state *h, uint8_t path_entries) {
-    const x509_client_leaf_info *leaf = &h->client_leaf;
+// room of the client's leaf, and the session's report.
+static void want_verdict(const ch_tls_priv *t, uint8_t path_entries) {
+    const x509_client_leaf_info *leaf = t->cfg.srv.client_leaf;
     size_t at = 0;
     if (t->client_matched == CH_CLIENT_MATCHED_PIN) {
         if (path_entries != 1) {
@@ -159,6 +162,7 @@ static void row_verify(const ca_choice *ca) {
     h.t = &t;
     t.cfg.srv.client_pins = pin_count > 0 ? pins : NULL;
     t.cfg.srv.client_pin_count = pin_count;
+    t.cfg.srv.client_leaf = &verdict_leaf;
     if (ca != NULL) {
         t.cfg.srv.client_ca_key = ca->key;
         t.cfg.srv.client_ca_key_len = ca->key_len;
@@ -171,7 +175,7 @@ static void row_verify(const ca_choice *ca) {
     comparisons++;
     if (rc == CH_OK) {
         accepted++;
-        want_verdict(&t, &h, path_entries);
+        want_verdict(&t, path_entries);
         if (strcmp(got, want) != 0) {
             mismatch(want);
         }

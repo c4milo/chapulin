@@ -201,4 +201,33 @@ typedef struct {
 #define CH_SRV_TICKET_KEY_LEN 32
 
 #endif // CH_ROLE_SERVER
+
+#if defined(CH_ROLE_SERVER) || defined(CH_X509_CLIENT_TEST)
+#include <stddef.h>
+#include <stdint.h>
+
+// The longest key of a client's leaf: an ML-DSA-87 public key in a server
+// that signs ML-DSA-87, or else an RSA modulus of 3,072 bits. x509_client.h
+// holds the longest key its readers write to this value.
+#if defined(CH_SIGN_MLDSA) || (defined(CH_X509_CLIENT_TEST) && defined(CH_PROFILE_CNSA2))
+#define CH_CLIENT_KEY_MAX 2592
+#else
+#define CH_CLIENT_KEY_MAX 384
+#endif
+
+// The room where a server keeps the key of its client's leaf, from the
+// client's Certificate to its CertificateVerify (ch_srv_cfg.client_leaf,
+// docs/decisions.md 324). The device arm writes it, and it holds a public
+// key alone. The fields belong to x509_client.h, which names this type
+// x509_client_leaf_info. A caller sizes its storage by the type and
+// writes no field.
+typedef struct {
+    uint8_t key[CH_CLIENT_KEY_MAX];
+    size_t key_len;
+    uint8_t ca_slot;
+    uint32_t epoch;
+    uint8_t epoch_ok;
+    uint8_t algorithm;
+} ch_client_leaf;
+#endif
 #endif

@@ -41,7 +41,8 @@
 #endif
 
 // Whether srv sets no field of the device arm: no CA key, no key length, no
-// algorithm outside the profile, no pin and no pin count. Returns 1 or 0.
+// algorithm outside the profile, no pin, no pin count and no client_leaf
+// room. Returns 1 or 0.
 int srv_client_device_unset(const ch_srv_cfg *srv);
 
 // Whether cfg's device arm holds one of the configurations srv_cfg.h
@@ -56,6 +57,8 @@ int srv_client_device_unset(const ch_srv_cfg *srv);
 //     TCP object the record that completes it. Under the profile a CA key is
 //     MLDSA87_PK_LEN bytes, and there is no algorithm.
 //   - Pins have a count of 1 or more, and no pins have a count of 0.
+//   - srv.client_leaf is a room, where the arm keeps the client's leaf
+//     (docs/decisions.md 324).
 //
 // Returns 1 or 0. It reads no byte of a pin, and of the key its last byte
 // alone, which the profile's rule does not read.
@@ -74,7 +77,7 @@ size_t srv_client_device_schemes(const ch_srv_cfg *srv,
 // Checks list, the CertificateEntry list of a client's Certificate message,
 // against the pins and the CA key of the session's configuration.
 //
-// On CH_OK h->client_leaf holds the leaf's key and its algorithm, for
+// On CH_OK ch_srv_cfg.client_leaf holds the leaf's key and its algorithm, for
 // srv_client_device_verify_signature. The session holds what matched,
 // CH_CLIENT_MATCHED_PIN or CH_CLIENT_MATCHED_CA_KEY, the pin's index, and
 // outside the profile the SHA-256 of the leaf's SubjectPublicKeyInfo.

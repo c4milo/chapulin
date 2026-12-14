@@ -28,7 +28,8 @@ const tcp = chapulin.tcp;
 /// own here; a server with many handshakes in flight keeps a pool of them.
 const receive_len = 20_480;
 pub var client: tcp.Client(.{}) = undefined;
-pub var server: tcp.Server(.{}) = undefined;
+/// The server holds the room of a client's leaf, which loop_record_mutual.zig's pins take.
+pub var server: tcp.Server(.{ .client_auth = true }) = undefined;
 var client_handshake: [receive_len]u8 = undefined;
 var server_handshake: [receive_len]u8 = undefined;
 var sni_buf: [255]u8 = undefined;

@@ -216,3 +216,32 @@ encapsulation, at 13,408 bytes, and the row after it prunes
 at 9,520 bytes. The row that pruned `srv_kex_share` without the
 verifier, 7,312 bytes, is gone. The device rows did not move: a device
 object signs no ML-DSA-87 and takes no ML-DSA-87 client key.
+
+## The room of a client's leaf leaves the handshake state
+
+Since decision 324 the caller gives the room of a client's leaf in
+`ch_srv_cfg.client_leaf`, and `handshake_state` holds no leaf. A
+blocking server holds the handshake state on the frame of
+`srv_handshake`, so each server stack row fell. The session struct of
+each server row grew by 8 bytes, the pointer.
+
+The CSV on eada7236 was stale in seven rows. A run of bench/sram.sh on
+that tree, before the change, gave 115,008 bytes for `ch_srv_accept`,
+115,168 under `SUITE=aesgcm`, 114,240 under `PROFILE=cnsa2`, 18,768 and
+12,880 for the two rows after the RSA signer's, 18,848 for the profile
+without its signer, and 13,728 for the webpki client without its
+CertificateVerify. Against that run, on arm64:
+
+- each host server row fell by 2,624 bytes: `ch_srv_accept` to
+  112,384, under `SUITE=aesgcm` to 112,560, and under `PROFILE=cnsa2`
+  to 111,616;
+- with the ML-DSA-87 CertificateVerify pruned, 23,040 to 20,416 bytes;
+- the verify of a client's ML-DSA-87 chain, 18,768 to 16,144 bytes,
+  and 18,848 to 16,224 under `PROFILE=cnsa2`;
+- the encapsulation, 12,880 to 10,256 bytes, and the verify of a
+  client's RSA chain, 9,520 to 6,896;
+- the device object fell by 400 bytes, 10,128 to 9,728, and its RSA
+  signer's chain 6,624 to 6,224.
+
+The client rows did not move. Each chain runs through the same calls
+as before.

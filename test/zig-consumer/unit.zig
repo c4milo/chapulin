@@ -120,20 +120,23 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     if (!has_client or !has_webpki) return error.SkipZigTest;
     // The second anchor carries a certificate and holds RFC 5280's rules: toCfg passes the caller's bytes and its flag, and judges none.
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = &anchor_name, .spki = &anchor_spki }, .{ .name = &anchor_name, .spki = &anchor_spki, .certificate = &anchor_name, .rfc5280 = true } };
+    var room: [2]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &room);
     const alpn = [_][]const u8{ alpn_names[0], alpn_names[1] };
     const ticket = try sampleTicket();
     const age_ms: u64 = (1 << 32) + 1234;
     const seconds: u64 = 1782864000;
     const clock = clockAt(&seconds);
     const got = (try cfgOf(chapulin.ClientOptions{
-        .trust = .{ .web_pki = .{ .anchors = &anchors, .server_name = "s3.example.test", .clock = clock, .pins = &pins } },
+        .trust = .{ .web_pki = .{ .anchors = &bundle, .server_name = "s3.example.test", .clock = clock, .pins = &pins } },
         .alpn = &alpn,
         .ticket = &ticket,
         .ticket_age_ms = age_ms,
         .require_pq = true,
     }));
     var want = std.mem.zeroes(c.ch_cfg);
-    want.anchors = &lists.anchors;
+    // The session borrows the caller's array, and copies no anchor (docs/decisions.md 324).
+    want.anchors = &room[0].anchor;
     want.anchor_count = 2;
     want.hostname = "s3.example.test";
     want.hostname_len = "s3.example.test".len;
@@ -150,17 +153,20 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
     try expectEqual(age_ms, got.ticket_age_ms);
     try expectEqual(@as(u32, 7200), got.ticket.*.ticket.lifetime_s);
     try expectEqual(@as(u32, 9), got.ticket.*.ticket.epoch);
-    // The lists hold each value's C form, pointing at the caller's bytes.
-    try expectEqual(@as([*c]const u8, &anchor_name), lists.anchors[0].name);
-    try expectEqual(anchor_name.len, lists.anchors[0].name_len);
-    try expectEqual(@as([*c]const u8, &anchor_spki), lists.anchors[0].spki);
-    try expectEqual(anchor_spki.len, lists.anchors[0].spki_len);
-    try expectEqual(@as([*c]const u8, null), lists.anchors[0].certificate);
-    try expectEqual(@as(usize, 0), lists.anchors[0].certificate_len);
-    try expectEqual(@as([*c]const u8, &anchor_name), lists.anchors[1].certificate);
-    try expectEqual(anchor_name.len, lists.anchors[1].certificate_len);
-    try expectEqual(@as(u32, 0), lists.anchors[0].flags);
-    try expectEqual(@as(u32, c.CH_ANCHOR_RFC5280), lists.anchors[1].flags);
+    // The array holds each anchor's C form, pointing at the caller's bytes.
+    try expectEqual(@as([*c]const u8, &anchor_name), room[0].anchor.name);
+    try expectEqual(anchor_name.len, room[0].anchor.name_len);
+    try expectEqual(@as([*c]const u8, &anchor_spki), room[0].anchor.spki);
+    try expectEqual(anchor_spki.len, room[0].anchor.spki_len);
+    try expectEqual(@as([*c]const u8, null), room[0].anchor.certificate);
+    try expectEqual(@as(usize, 0), room[0].anchor.certificate_len);
+    try expectEqual(@as([*c]const u8, &anchor_name), room[1].anchor.certificate);
+    try expectEqual(anchor_name.len, room[1].anchor.certificate_len);
+    try expectEqual(@as(u32, 0), room[0].anchor.flags);
+    try expectEqual(@as(u32, c.CH_ANCHOR_RFC5280), room[1].anchor.flags);
+    // get gives each anchor back as the caller gave it.
+    try expectEqual(anchors[1].certificate.?.ptr, bundle.get(1).certificate.?.ptr);
+    try expect(bundle.get(1).rfc5280 and !bundle.get(0).rfc5280);
     for (alpn_names, lists.alpn[0..2]) |name, entry| {
         try expectEqual(@as([*c]const u8, name.ptr), entry.name);
         try expectEqual(name.len, entry.name_len);
@@ -170,19 +176,20 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
 test "the Client values\' ch_cfg under TRUST=webpki: a list over its cap is refused" {
     if (!has_client or !has_webpki) return error.SkipZigTest;
     const one: chapulin.TrustAnchor = .{ .name = &anchor_name, .spki = &anchor_spki };
-    const many = [_]chapulin.TrustAnchor{one} ** (chapulin.Limits{}).anchors_max ++ [_]chapulin.TrustAnchor{one};
+    const two = [_]chapulin.TrustAnchor{ one, one };
+    var room: [1]chapulin.Anchors.Entry = undefined;
+    // The room caps the anchors: the last list it takes, and the first it refuses.
+    try expectError(error.Invalid, chapulin.Anchors.init(&two, &room));
+    const bundle = try chapulin.Anchors.init(two[0..1], &room);
     const web = struct {
-        fn values(anchors: []const chapulin.TrustAnchor, alpn: []const []const u8) chapulin.ClientOptions {
+        fn values(anchors: *const chapulin.Anchors, alpn: []const []const u8) chapulin.ClientOptions {
             return .{ .trust = .{ .web_pki = .{ .anchors = anchors, .server_name = "s3.example.test", .clock = clockAt(&no_seconds) } }, .alpn = alpn };
         }
         const no_seconds: u64 = 0;
     };
-    // The last list each cap takes, and the first it refuses.
-    _ = try cfgOf(web.values(many[1..], &.{}));
-    try expectError(error.Invalid, cfgOf(web.values(&many, &.{})));
     const names = [_][]const u8{"h2"} ** (c.CH_ALPN_MAX + 1);
-    _ = try cfgOf(web.values(many[0..1], names[1..]));
-    try expectError(error.Invalid, cfgOf(web.values(many[0..1], &names)));
+    _ = try cfgOf(web.values(&bundle, names[1..]));
+    try expectError(error.Invalid, cfgOf(web.values(&bundle, &names)));
 }
 
 test "the Client values\' ch_cfg under TRUST=webpki: pins alone, with and without a server name" {
@@ -474,8 +481,10 @@ test "RAND=session: init refuses a value with no random, and a session draws fro
     // certificate arrives here.
     const placeholder = [_]u8{ 0x30, 0x00 };
     const anchors = [_]chapulin.TrustAnchor{.{ .name = &placeholder, .spki = &placeholder }};
+    var room: [1]chapulin.Anchors.Entry = undefined;
+    const bundle = try chapulin.Anchors.init(&anchors, &room);
     const seconds: u64 = 1789000000;
-    var values: chapulin.ClientOptions = .{ .trust = .{ .web_pki = .{ .anchors = &anchors, .server_name = "dns.example", .clock = clockAt(&seconds) } } };
+    var values: chapulin.ClientOptions = .{ .trust = .{ .web_pki = .{ .anchors = &bundle, .server_name = "dns.example", .clock = clockAt(&seconds) } } };
     // A host object's init refuses a value without CH_CPU_PROBED, so the
     // value states the probe's bit, and the first refusal is the random's.
     if (comptime has_cpu) values.cpu = .{};
@@ -555,15 +564,15 @@ test "the PEM files: a refusal is error.Invalid, a room is the caller's, and a r
         }
     }
     if (has_webpki) {
-        var entries: [1]chapulin.TrustAnchor = undefined;
-        try expectError(error.Invalid, chapulin.Anchors.from_pem(.{}, "# a comment, and no block\n", &der, &entries));
-        const anchors = try chapulin.Anchors.from_pem(.{}, one, &der, &entries);
-        try expectEqual(@as(usize, 1), anchors.anchors.len);
+        var entries: [1]chapulin.Anchors.Entry = undefined;
+        try expectError(error.Invalid, chapulin.Anchors.from_pem("# a comment, and no block\n", &der, &entries));
+        const anchors = try chapulin.Anchors.from_pem(one, &der, &entries);
+        try expectEqual(@as(usize, 1), anchors.entries.len);
         // A bundle's root holds the web profile until the caller sets the flag.
-        try expect(!anchors.anchors[0].rfc5280);
-        try expectError(error.Invalid, chapulin.Anchors.from_pem(.{}, one, der[0..26], &entries));
-        // A bundle over the session type's anchors_max is refused, as a session would refuse it.
-        try expectError(error.Invalid, chapulin.Anchors.from_pem(.{ .anchors_max = 0 }, one, &der, &entries));
+        try expect(!anchors.get(0).rfc5280);
+        try expectError(error.Invalid, chapulin.Anchors.from_pem(one, der[0..26], &entries));
+        // A bundle over the room is refused.
+        try expectError(error.Invalid, chapulin.Anchors.from_pem(one, &der, entries[0..0]));
     }
 }
 

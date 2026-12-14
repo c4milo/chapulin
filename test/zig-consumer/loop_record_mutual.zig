@@ -22,6 +22,7 @@ pub const runs = @hasField(c.ch_srv_cfg, "client_anchors");
 
 const receive_len = 20_480;
 var client_handshake: [receive_len]u8 = undefined;
+var roomless_server: chapulin.tcp.Server(.{}) = undefined;
 var server_handshake: [receive_len]u8 = undefined;
 var sni_buf: [255]u8 = undefined;
 /// Each side's peer_chain, at least its handshake buffer's length
@@ -91,7 +92,7 @@ fn closeBoth() void {
 /// holds the other's path in its room.
 fn presented() !void {
     const server_values = askingServer(.required);
-    // check reads no field of the request, and its own lists hold no anchor.
+    // check reads no field of the request.
     try server_values.check();
     try handshake(server_values, presentingClient());
     try check(record.client.state() == .connected and record.server.state() == .connected, "a client that presents did not connect");
@@ -114,8 +115,12 @@ fn presented() !void {
 fn presentedUnderPin() !void {
     const pins = [_]chapulin.SpkiPin{ @splat(0x77), fixture.leafSpkiSha256() };
     var server_values = askingServer(.required);
-    server_values.client_anchors = &.{};
+    server_values.client_anchors = null;
     server_values.client_pins = &pins;
+    // check reads no pin, and its own lists hold no room for the client's leaf.
+    try server_values.check();
+    // A server type without the room of the client's leaf refuses the pins (docs/decisions.md 324).
+    try check(roomless_server.init(&server_values, &sni_buf, &server_handshake) == error.Invalid, "a server with no room for the client's leaf took pins");
     try handshake(server_values, presentingClient());
     try check(record.client.state() == .connected and record.server.state() == .connected, "a client that a pin names did not connect");
     const who = record.server.client_auth() orelse return check(false, "the server reports no client");

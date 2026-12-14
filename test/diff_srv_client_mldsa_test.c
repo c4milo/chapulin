@@ -34,6 +34,7 @@
 #include "session_report.h"
 #include "srv_client_auth_device.h"
 #include "test_random.h" // ch_rand_bytes, which the object imports
+#include "x509_client.h"
 
 #ifndef CH_PROFILE_CNSA2
 #error "test/diff_srv_client_mldsa_test.c runs the server of PROFILE=cnsa2"
@@ -136,10 +137,13 @@ static int refusal_matches(const char *name, int rc, uint8_t alert) {
     return 0;
 }
 
+// The room where the server keeps the key of its client's leaf (srv_cfg.h).
+static ch_client_leaf verdict_leaf;
+
 // The reply of an accepted list, from what the C wrote: the key in the
-// handshake state, and the session's report.
-static void want_verdict(const ch_tls_priv *t, const handshake_state *h, uint8_t entries) {
-    const x509_client_leaf_info *leaf = &h->client_leaf;
+// room of the client's leaf, and the session's report.
+static void want_verdict(const ch_tls_priv *t, uint8_t entries) {
+    const x509_client_leaf_info *leaf = t->cfg.srv.client_leaf;
     if (leaf->key_len != MLDSA87_PK_LEN || leaf->algorithm != X509_CLIENT_MLDSA87) {
         die("x509client_verify_mldsa: an accepted leaf with no ML-DSA-87 key");
     }
@@ -172,6 +176,7 @@ static void row(const uint8_t *ca) {
     h.t = &t;
     t.cfg.srv.client_pins = pin_count > 0 ? pins : NULL;
     t.cfg.srv.client_pin_count = pin_count;
+    t.cfg.srv.client_leaf = &verdict_leaf;
     t.cfg.srv.client_ca_key = ca;
     t.cfg.srv.client_ca_key_len = ca == NULL ? 0 : MLDSA87_PK_LEN;
     uint8_t entries = 0;
@@ -180,7 +185,7 @@ static void row(const uint8_t *ca) {
     query(cmd, got, sizeof got);
     comparisons++;
     if (rc == CH_OK) {
-        want_verdict(&t, &h, entries);
+        want_verdict(&t, entries);
         if (strcmp(got, want) != 0) {
             mismatch(want);
         }

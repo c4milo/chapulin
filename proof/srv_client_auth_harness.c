@@ -77,6 +77,8 @@ uint16_t nondet_u16(void);
 // The session, its state, and the message hsr_next_msg hands over.
 static ch_tls_priv session;
 static handshake_state state;
+// The room of the client's leaf, which the configuration names or not.
+static ch_client_leaf leaf_room;
 static uint8_t message[CH_PROOF_MSG_LEN];
 static size_t message_len;
 // A CA key and a pin of the device arm. No byte of either is read here.
@@ -220,6 +222,7 @@ static void havoc_session(void) {
     session.client_certified = 0;
     session.cfg.srv.client_ca_key = (nondet_u8() & 1) ? ca_key : NULL;
     session.cfg.srv.client_pins = (nondet_u8() & 1) ? pins : NULL;
+    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_room : NULL;
     havoc_host_arm();
     __CPROVER_assume(session.hash_len == SHA256_LEN);
     fill_nondet(message, sizeof message);

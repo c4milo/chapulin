@@ -136,12 +136,13 @@ pub const TrustAnchor = if (has_webpki) struct {
 pub const Limits = struct {
     /// Certificates in each identity's chain, a server's or a client's: 1 to 255, chain_count's.
     chain_max: usize = 8,
-    /// Roots a TRUST=webpki client takes, or the anchors a server judges its clients by, and the
-    /// most Anchors.from_pem decodes.
-    anchors_max: usize = 256,
     /// Certificate revocation lists a TRUST=webpki server checks its clients against, and the
     /// most Crls.from_pem decodes.
     crls_max: usize = 16,
+    /// Whether a server session holds srv.client_leaf, the room of its client's leaf: 2,616
+    /// bytes in a host object. Without it init answers error.Invalid for a ServerOptions that
+    /// names client_ca_key or client_pins (docs/decisions.md 324).
+    client_auth: bool = false,
 };
 
 /// The SHA-256 of a DER SubjectPublicKeyInfo. A slice of them is ch_cfg.spki_pins as it is.
@@ -151,8 +152,9 @@ pub const SpkiPin = [c.CH_SPKI_PIN_LEN]u8;
 /// mode's. Every slice is borrowed and must outlive the session.
 pub const Trust = if (has_webpki) union(enum) {
     web_pki: struct {
-        /// Roots the chain may end at: anchors, anchor_count, at most Limits.anchors_max.
-        anchors: []const TrustAnchor,
+        /// Roots the chain may end at, which the session borrows: anchors, anchor_count
+        /// (docs/decisions.md 324).
+        anchors: *const Anchors,
         /// The name the leaf must carry, also sent as server_name: hostname, hostname_len.
         server_name: []const u8,
         /// The caller's clock, which each init calls once: now_seconds, clock_io.
@@ -315,15 +317,16 @@ const ServerValues = struct {
     /// What the caller states about its CPU, in a host object alone, as ClientOptions.cpu is.
     cpu: if (has_cpu) ?Cpu else void = if (has_cpu) null else {},
     /// Whether this server asks its client for a certificate: srv.client_auth. A server that asks
-    /// names a CA key, pins or both, or under TRUST=webpki anchors in their place (srv_cfg.h).
+    /// names a CA key, pins or both, or under TRUST=webpki anchors in their place (srv_cfg.h). A CA
+    /// key or pins need a session type whose Limits.client_auth is true.
     client_auth: if (has_client_auth) ClientAuth else void = if (has_client_auth) .none else {},
     /// The key of the clients' CA: srv.client_ca_key, client_ca_key_len, client_ca_algorithm.
     client_ca_key: if (has_client_auth) ?ClientCaKey else void = if (has_client_auth) null else {},
     /// Pins of client keys, back to back, as ClientPin says: srv.client_pins, client_pin_count.
     client_pins: if (has_client_auth) []const ClientPin else void = if (has_client_auth) &.{} else {},
-    /// The roots a client's chain may end at, under TRUST=webpki alone, at most
-    /// Limits.anchors_max: srv.client_anchors, client_anchor_count.
-    client_anchors: if (has_client_anchors) []const TrustAnchor else void = if (has_client_anchors) &.{} else {},
+    /// The roots a client's chain may end at, under TRUST=webpki alone, which the session
+    /// borrows: srv.client_anchors, client_anchor_count.
+    client_anchors: if (has_client_anchors) ?*const Anchors else void = if (has_client_anchors) null else {},
     /// The DER CRLs a client's path is checked against, at most Limits.crls_max:
     /// srv.client_crls, client_crl_count. Crls.from_pem decodes a PEM file of them.
     client_crls: if (has_client_anchors) []const []const u8 else void = if (has_client_anchors) &.{} else {},
@@ -343,14 +346,11 @@ const ServerValues = struct {
     pub fn check(options: *const ServerValues) error{Invalid}!void {
         // Its lists live for this call alone, on its stack, at the C cap of 255 certificates.
         // ch_srv_check reads no field of a request for the client's certificate (srv_cfg.h), so
-        // the client's anchors and CRLs are left out.
-        const limits: Limits = .{ .chain_max = 255, .anchors_max = 0, .crls_max = 0 };
+        // the request is left out.
+        const limits: Limits = .{ .chain_max = 255, .crls_max = 0 };
         var lists: cfg_of.Lists(limits) = undefined;
         var checked = options.*;
-        if (has_client_anchors) {
-            checked.client_anchors = &.{};
-            checked.client_crls = &.{};
-        }
+        cfg_of.clear_client_request(&checked);
         var cfg = try cfg_of.server_cfg(&checked, limits, &lists);
         var source: RandomSource = undefined;
         cfg_of.attach_random(&cfg, &source, options.random);

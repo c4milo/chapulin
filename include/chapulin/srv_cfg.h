@@ -306,6 +306,12 @@ typedef struct {
     size_t client_pin_count;
 #endif
 
+    // The room where the device arm keeps the key of the client's leaf
+    // (srv_cfg_types.h). Each session takes a room of its own, which outlives
+    // it. Every init call returns CH_EINVAL for no room beside a CA key or
+    // pins, and for a room beside neither (docs/decisions.md 324).
+    ch_client_leaf *client_leaf;
+
 #ifdef CH_TRUST_WEBPKI
     // The host arm of a server that asks (client_auth, above): the
     // anchors of this server's clients. A server that names them verifies

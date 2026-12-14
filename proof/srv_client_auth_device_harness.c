@@ -87,6 +87,8 @@ static uint8_t list[CH_PROOF_LIST_LEN];
 static size_t list_len;
 static ch_tls_priv session;
 static handshake_state state;
+// The room of the client's leaf, which the configuration names or not.
+static ch_client_leaf leaf_room;
 
 #include "srv_client_auth_device_stubs.h"
 
@@ -102,6 +104,8 @@ static void havoc_session(void) {
     fill_nondet(pins, sizeof pins);
     session.cfg.srv.client_ca_key = (nondet_u8() & 1) ? ca_key : NULL;
     session.cfg.srv.client_pins = (nondet_u8() & 1) ? pins : NULL;
+    __CPROVER_havoc_object(&leaf_room);
+    session.cfg.srv.client_leaf = (nondet_u8() & 1) ? &leaf_room : NULL;
     list_len = nondet_size_t();
     __CPROVER_assume(list_len <= sizeof list);
     read_calls = 0;
@@ -126,7 +130,7 @@ static void prove_unset(void) {
     const ch_srv_cfg *srv = &session.cfg.srv;
     int clear = srv->client_ca_key == NULL && srv->client_ca_key_len == 0 &&
                 srv->client_ca_algorithm == CH_CLIENT_CA_NONE && srv->client_pins == NULL &&
-                srv->client_pin_count == 0;
+                srv->client_pin_count == 0 && srv->client_leaf == NULL;
     __CPROVER_assert(srv_client_device_unset(srv) == clear, "unset: exactly no field of the arm");
 }
 
@@ -154,10 +158,11 @@ static void prove_config(void) {
     const ch_cfg *cfg = &session.cfg;
     const ch_srv_cfg *srv = &cfg->srv;
     int ok = srv_client_device_config_ok(cfg);
-    int admitted = (srv->client_ca_key != NULL || srv->client_pins != NULL) &&
-                   ca_key_admitted(cfg) &&
-                   (srv->client_pins == NULL) == (srv->client_pin_count == 0);
-    __CPROVER_assert(ok == admitted, "config: exactly a CA key, pins or both, each by its rule");
+    int admitted =
+        (srv->client_ca_key != NULL || srv->client_pins != NULL) && ca_key_admitted(cfg) &&
+        (srv->client_pins == NULL) == (srv->client_pin_count == 0) && srv->client_leaf != NULL;
+    __CPROVER_assert(ok == admitted,
+                     "config: exactly a CA key, pins or both, each by its rule, and a room");
 }
 
 static void prove_schemes(void) {
@@ -284,7 +289,7 @@ static void prove_chain(void) {
 static void prove_signature(void) {
     havoc_asking_session();
     const ch_srv_cfg *srv = &session.cfg.srv;
-    x509_client_leaf_info *leaf = &state.client_leaf;
+    x509_client_leaf_info *leaf = &leaf_room;
     __CPROVER_assume(leaf->algorithm >= X509_CLIENT_ECDSA_P256 &&
                      leaf->algorithm <= LEAF_ALGORITHM_MAX);
     static uint8_t body[CH_PROOF_BODY_LEN];

@@ -87,7 +87,7 @@ int srv_send_certificate_request(handshake_state *h, const selection *sel);
 // webpki_verify_client_chain judges the chain against
 // cfg.srv.client_anchors at the session's instant, and h->leaf then holds
 // the leaf's key. On the device arm srv_client_device_verify_chain checks
-// the list against the pins and the CA key, and h->client_leaf then holds
+// the list against the pins and the CA key, and ch_srv_cfg.client_leaf then holds
 // the leaf's key. On CH_OK the session holds what matched, its index and
 // the hash of the leaf's SubjectPublicKeyInfo, cfg.peer_chain holds the
 // path when the caller of a TRUST=webpki object gave a room, *presented

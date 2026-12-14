@@ -1,0 +1,11 @@
+invariant: INV-36
+file: chapulin_cfg.zig
+catches: test/zig-build-check.sh
+reason: ServerOptions.check keeps the pins of client keys, and its own lists
+  hold no room for the client's leaf, so it refuses every server that pins
+  its clients' keys, although ch_srv_check reads none of those fields.
+
+--- old
+        options.client_pins = &.{};
+--- new
+        // The pins stay.

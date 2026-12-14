@@ -532,7 +532,7 @@ A block that `realloc` grows counts once, at its last size:
 | A root file | 13 | 3,298: 541 for its DER and 224 for its four arrays of anchors. The call frees 697 for the file, 56 for the decoded anchors and 1,780 for an `X509` of the certificate, as OpenSSL's loader reads one |
 | A chain file of one P-256 certificate | 9 | 7,302: 746 for the file, which the call frees, 561 for its DER, 4,080 for the list of its certificates, and 1,915 for the server's own certificate with its extensions, its two names, its serial number and the stack of its extensions |
 | Its key file | 1 | 242: the file, which the call frees |
-| `SSL_new` | 1 | 45,286: 11,440 for the session, 17,408 for its input and 16,438 for its output |
+| `SSL_new` | 1 | 42,710: 8,864 for the session, 17,408 for its input and 16,438 for its output |
 | The handshake | 1, freed when the handshake ends | 16,645 |
 | A client's room for the server's certificates | 1, freed when the handshake ends | 16,645 |
 | The server's certificates, for one of 510 bytes | 9 | 2,003: 32 for the list, 56 for the stack `SSL_get_peer_cert_chain` gives, 1,536 for the certificate with its fields and its extensions, 99 and 172 for its two names, 20 for its serial number, and 88 for the stack of its extensions |
