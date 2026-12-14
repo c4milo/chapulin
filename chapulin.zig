@@ -111,8 +111,8 @@ fn code_of(comptime err: AnyError) c_int {
 /// API leaves out maps its result with from_code(Error, code).
 pub fn from_code(comptime E: type, code: c_int) E!void {
     if (code == c.CH_OK) return;
-    inline for (@typeInfo(E).error_set.?) |member| {
-        if (code == comptime code_of(@field(Error, member.name))) return @field(E, member.name);
+    inline for (@typeInfo(E).error_set.error_names.?) |name| {
+        if (code == comptime code_of(@field(Error, name))) return @field(E, name);
     }
     @panic("chapulin: a C call returned a code its header does not name");
 }
@@ -467,7 +467,7 @@ pub const AlertDescription = enum(u8) {
 
 /// The description a C alert byte names, null for 0, which no failure sends as a fatal alert.
 pub fn alert_of(code: u8) ?AlertDescription {
-    return if (code == 0) null else @enumFromInt(code);
+    return if (code == 0) null else @fromBackingInt(@intCast(code));
 }
 
 /// ch_build_matches over this object's build record,

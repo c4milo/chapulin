@@ -328,8 +328,7 @@ const declarations = [_]Declaration{
 ///   fails.
 /// - the target's CPU features. Zig compiles for the target the dependent
 ///   passes, which is the machine it builds on unless it says otherwise,
-///   with evex512 added for an x86-64 host object (withEvex512), and make
-///   compiles for its cc's default CPU.
+///   and make compiles for its cc's default CPU.
 const cflags = [_][]const u8{
     "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wvla", "-fno-strict-aliasing",
 };
@@ -395,7 +394,7 @@ fn addLocalizer(b: *std.Build) *std.Build.Step.Compile {
         .root_module = b.createModule(.{
             .root_source_file = b.path("tools/localize_symbols.zig"),
             .target = b.graph.host,
-            .optimize = .ReleaseSafe,
+            .optimize = .safe,
         }),
     });
     b.step("localize-symbols", "Install the localizer to bin/").dependOn(&b.addInstallArtifact(localizer, .{}).step);
@@ -439,7 +438,7 @@ fn addPair(b: *std.Build, config: Config, target_option: std.Build.ResolvedTarge
 /// configuration is refused as the Makefile refuses it, the object of a pair as one of its own.
 fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTarget, localizer: *std.Build.Step.Compile) Built {
     refuseUnbuildable(config);
-    const target = withEvex512(b, config, target_option);
+    const target = target_option;
     refuseSpeedOnHost(config, target.result);
     const plan = computePlan(b, config, target.result);
     // The flags the sources compile with. The module below is translated
@@ -454,7 +453,7 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     // lib does not ask for either.
     const module = b.createModule(.{
         .target = target,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
         .link_libc = true,
         .strip = true,
         .sanitize_c = .off,
@@ -481,7 +480,7 @@ fn addObject(b: *std.Build, config: Config, target_option: std.Build.ResolvedTar
     const translate = b.addTranslateC(.{
         .root_source_file = b.addWriteFiles().add("chapulin.h", includes(b, plan.headers)),
         .target = target,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
     });
     translate.addIncludePath(b.path("include"));
     translate.addIncludePath(b.path("include/chapulin"));
@@ -669,28 +668,6 @@ fn hostTarget(target: std.Target) bool {
 fn hostObject(config: Config, target: std.Target) bool {
     const passed = if (config.host_target) |text| text.len != 0 else hostTarget(target);
     return passed and !deviceClient(config);
-}
-
-/// The target the object compiles for: target, with the CPU feature
-/// evex512 added where config builds an x86-64 host object. rsa_ifma.c's
-/// functions take and return 512-bit
-/// vectors under a target attribute that turns on AVX-512F and AVX-512
-/// IFMA (docs/decisions.md 119). Zig passes clang every feature of the
-/// target CPU, on or off, and for a CPU without AVX-512, such as baseline
-/// or znver3, that list turns evex512 off. The attribute does not turn it
-/// back on, so clang refuses every 512-bit argument and return value.
-/// evex512 alone turns on no instruction: it lets the AVX-512 instructions
-/// some other feature turns on use the 512-bit registers. So, as in make's
-/// object, only the functions under the attribute hold AVX-512
-/// instructions. A -mevex512 flag fails every file under -Werror, because
-/// clang calls it deprecated, and neither clang nor gcc takes evex512 in a
-/// target attribute.
-fn withEvex512(b: *std.Build, config: Config, target: std.Build.ResolvedTarget) std.Build.ResolvedTarget {
-    if (target.result.cpu.arch != .x86_64 or !hostObject(config, target.result)) return target;
-    if (target.result.cpu.has(.x86, .evex512)) return target;
-    var query = target.query;
-    query.cpu_features_add.addFeature(@intFromEnum(std.Target.x86.Feature.evex512));
-    return b.resolveTargetQuery(query);
 }
 
 /// The PROFILE=cnsa2 server (docs/decisions.md 162), a host object alone.
@@ -1126,7 +1103,7 @@ fn roleAxis(b: *std.Build, config: Config, transport: *Axis) Axis {
 /// the build record's symbol is named for its type (docs/decisions.md 61,
 /// 72, 75 and 131).
 fn symbolNames(b: *std.Build, transport: Transport, names: Names) Names {
-    const suffix = b.dupe(@tagName(transport));
+    const suffix = b.allocator.dupe(u8, @tagName(transport)) catch @panic("OOM");
     std.mem.replaceScalar(u8, suffix, '-', '_');
     const out = b.allocator.alloc([]const u8, names.len) catch @panic("OOM");
     for (names, out) |name, *symbol| {

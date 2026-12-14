@@ -587,9 +587,9 @@ Home: github.com/c4milo.
   makes under the object's defines as its `chapulin.c`. The Makefile
   stays the source of truth, and `make lint-zig-build` fails when the
   two builds disagree or the module does not describe the object
-  (docs/decisions.md 69, 70 and 73). `build.zig` adds the CPU feature
-  evex512 to an x86-64 host object's target, which turns on no
-  instruction and lets `rsa_ifma.c` compile for a CPU without AVX-512
+  (docs/decisions.md 69, 70 and 73). `rsa_ifma.c` compiles for an
+  x86-64 CPU without AVX-512 with no CPU feature added: LLVM 22, under
+  Zig 0.17, gives a target attribute's AVX-512 its 512-bit registers
   (docs/decisions.md 119).
   One pair sits off that chain rather than in it: `x509_ca.[ch]`
   (provisioning — one PEM certificate to the key bytes

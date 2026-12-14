@@ -37,7 +37,7 @@ pub const Hash = if (has_dnssec) struct {
     /// is not 64.
     pub fn init(algorithm: Algorithm, key: []const u8, sig: []const u8) error{Invalid}!@This() {
         var self: @This() = .{};
-        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, @intFromEnum(algorithm), key.ptr, key.len, sig.ptr, sig.len));
+        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, @backingInt(algorithm), key.ptr, key.len, sig.ptr, sig.len));
         return self;
     }
 
@@ -45,7 +45,7 @@ pub const Hash = if (has_dnssec) struct {
     /// DigestType has a hash, so the C call's refusal does not arise.
     pub fn init_digest(digest_type: DigestType) @This() {
         var self: @This() = .{};
-        chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, @intFromEnum(digest_type))) catch unreachable;
+        chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, @backingInt(digest_type))) catch unreachable;
         return self;
     }
 
@@ -67,5 +67,5 @@ pub const Hash = if (has_dnssec) struct {
 pub const verify = if (has_dnssec) verify_of else @compileError("chapulin.dnssec.verify needs DNSSEC=on");
 
 fn verify_of(algorithm: Algorithm, key: []const u8, digest: []const u8, sig: []const u8) error{ Auth, Invalid }!void {
-    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(@intFromEnum(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
+    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(@backingInt(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
 }

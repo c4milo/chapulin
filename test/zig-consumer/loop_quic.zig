@@ -55,7 +55,7 @@ fn chooseV2(context: ?*anyopaque) quic.Version {
 }
 
 fn sent(level: quic.Level) []const u8 {
-    const i = @intFromEnum(level);
+    const i = @backingInt(level);
     return buffers[i][0..outgoing.written[i]];
 }
 
@@ -163,7 +163,7 @@ fn retryAndTokens() !void {
     var tag: [c.GCM_TAG]u8 = undefined;
     // 0x0a0a0a0a is a version RFC 9000 section 15 reserves, whose keys no
     // object derives.
-    try check(quic.retry_tag(@enumFromInt(0x0a0a0a0a), pseudo, &tag) == error.Invalid, "retry_tag took a version this object does not derive");
+    try check(quic.retry_tag(@fromBackingInt(@intCast(0x0a0a0a0a)), pseudo, &tag) == error.Invalid, "retry_tag took a version this object does not derive");
     try quic.retry_tag(.v2, pseudo, &tag);
     try check(!client.retry_ok(.v2, pseudo, &tag), "retry_ok took a Retry in a version other than the original");
     try quic.retry_tag(.v1, pseudo, &tag);
@@ -172,10 +172,10 @@ fn retryAndTokens() !void {
     tag[0] ^= 1;
     try check(!client.retry_ok(.v1, pseudo, &tag), "retry_ok took a changed tag");
 
-    const key = [_]u8{0x71} ** c.CH_QUIC_TOKEN_KEY_LEN;
+    const key: [c.CH_QUIC_TOKEN_KEY_LEN]u8 = @splat(0x71);
     const address = [_]u8{ 192, 0, 2, 1, 0x11, 0x51 };
     const cids = try quic.RetryConnectionIds.init(&dcid, "");
-    const longest = [_]u8{0x7a} ** (c.CH_QUIC_DCID_MAX + 1);
+    const longest: [c.CH_QUIC_DCID_MAX + 1]u8 = @splat(0x7a);
     const both = try quic.RetryConnectionIds.init(longest[0..c.CH_QUIC_DCID_MAX], longest[0..c.CH_QUIC_DCID_MAX]);
     try check(both.original_dcid_len == c.CH_QUIC_DCID_MAX and both.retry_scid_len == c.CH_QUIC_DCID_MAX, "RetryConnectionIds refused two IDs of CH_QUIC_DCID_MAX bytes");
     try check(quic.RetryConnectionIds.init(&longest, "") == error.Invalid and quic.RetryConnectionIds.init("", &longest) == error.Invalid, "RetryConnectionIds took an ID over CH_QUIC_DCID_MAX bytes");
@@ -189,7 +189,7 @@ fn retryAndTokens() !void {
     token[n - 1] ^= 1;
     try check(try quic.token_check(&key, .v1, token[0..n], &address, 110, 60) == .invalid, "a changed token was not invalid");
     try check(quic.token_check(&key, .v1, token[0..n], "", 110, 60) == error.Invalid, "an empty address was taken");
-    try check(quic.token_mint(&key, @enumFromInt(0), &address, &cids, 100, &token) == error.Invalid, "a token minted under no version");
+    try check(quic.token_mint(&key, @fromBackingInt(@intCast(0)), &address, &cids, 100, &token) == error.Invalid, "a token minted under no version");
 }
 
 fn take_ticket() !chapulin.Ticket {

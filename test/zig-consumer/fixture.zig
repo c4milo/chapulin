@@ -178,8 +178,8 @@ fn splitChain() void {
     if (off != message.len) @panic("the r2 Certificate message does not frame two entries");
 }
 
-pub const cookie_key = [_]u8{7} ** c.CH_SRV_COOKIE_KEY_LEN;
-pub const ticket_key = [_]u8{0x61} ** c.CH_SRV_TICKET_KEY_LEN;
+pub const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(7);
+pub const ticket_key: [c.CH_SRV_TICKET_KEY_LEN]u8 = @splat(0x61);
 
 /// The r2 identity: the chain decoded from its file and its key. The
 /// server presents it, and a client that a server asks for a certificate
@@ -236,7 +236,7 @@ pub fn stored(taken: *const chapulin.Ticket) !chapulin.Ticket {
         .{ .identity = identity, .psk = psk, .age_add = t.age_add, .lifetime_seconds = t.lifetime_s, .epoch = t.epoch, .binding = &t.binding }
     else
         .{ .identity = identity, .psk = psk, .age_add = t.age_add, .lifetime_seconds = t.lifetime_s, .epoch = t.epoch, .trust_hash = &t.trust_hash };
-    if (has_quic) fields.quic_version = @as(chapulin.quic.Version, @enumFromInt(t.quic_version));
+    if (has_quic) fields.quic_version = @as(chapulin.quic.Version, @fromBackingInt(@intCast(t.quic_version)));
     return chapulin.Ticket.from_fields(&fields);
 }
 

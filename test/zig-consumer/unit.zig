@@ -60,13 +60,14 @@ fn clockAt(seconds: *const u64) chapulin.Clock {
 }
 
 fn expectFields(comptime T: type, want: T, got: T) !void {
-    inline for (@typeInfo(T).@"struct".fields) |field| {
-        const w = @field(want, field.name);
-        const g = @field(got, field.name);
-        if (@typeInfo(field.type) == .@"struct") {
-            try expectFields(field.type, w, g);
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |field_name, field_type| {
+        const w = @field(want, field_name);
+        const g = @field(got, field_name);
+        if (@typeInfo(field_type) == .@"struct") {
+            try expectFields(field_type, w, g);
         } else if (!std.meta.eql(w, g)) {
-            std.debug.print("ch_cfg.{s} differs\n", .{field.name});
+            std.debug.print("ch_cfg.{s} differs\n", .{field_name});
             return error.TestExpectedEqual;
         }
     }
@@ -100,8 +101,8 @@ const alpn_names = [_][]const u8{ "h2", "http/1.1" };
 /// A ticket whose every field holds a value no default gives it, version 2
 /// among them in a QUIC object.
 fn sampleTicket() !chapulin.Ticket {
-    const psk = [_]u8{0x5a} ** c.SHA256_LEN;
-    const binding = [_]u8{0x6b} ** c.SHA256_LEN;
+    const psk: [c.SHA256_LEN]u8 = @splat(0x5a);
+    const binding: [c.SHA256_LEN]u8 = @splat(0x6b);
     var fields: chapulin.Ticket.Fields = if (has_webpki)
         .{ .identity = "identity", .psk = &psk, .age_add = 0xfedc_ba98, .lifetime_seconds = 7200, .epoch = 9, .binding = &binding }
     else
@@ -170,7 +171,7 @@ test "the Client values\' ch_cfg under TRUST=webpki: anchors, hostname, clock, p
 test "the Client values\' ch_cfg under TRUST=webpki: a list over its cap is refused" {
     if (!has_client or !has_webpki) return error.SkipZigTest;
     const one: chapulin.TrustAnchor = .{ .name = &anchor_name, .spki = &anchor_spki };
-    const many = [_]chapulin.TrustAnchor{one} ** (chapulin.Limits{}).anchors_max ++ [_]chapulin.TrustAnchor{one};
+    const many = @as([(chapulin.Limits{}).anchors_max]chapulin.TrustAnchor, @splat(one)) ++ [_]chapulin.TrustAnchor{one};
     const web = struct {
         fn values(anchors: []const chapulin.TrustAnchor, alpn: []const []const u8) chapulin.ClientOptions {
             return .{ .trust = .{ .web_pki = .{ .anchors = anchors, .server_name = "s3.example.test", .clock = clockAt(&no_seconds) } }, .alpn = alpn };
@@ -180,7 +181,7 @@ test "the Client values\' ch_cfg under TRUST=webpki: a list over its cap is refu
     // The last list each cap takes, and the first it refuses.
     _ = try cfgOf(web.values(many[1..], &.{}));
     try expectError(error.Invalid, cfgOf(web.values(&many, &.{})));
-    const names = [_][]const u8{"h2"} ** (c.CH_ALPN_MAX + 1);
+    const names: [c.CH_ALPN_MAX + 1][]const u8 = @splat("h2");
     _ = try cfgOf(web.values(many[0..1], names[1..]));
     try expectError(error.Invalid, cfgOf(web.values(many[0..1], &names)));
 }
@@ -249,13 +250,13 @@ test "the Client values\' ch_cfg and Server.toCfg in a host object: CH_CPU_PROBE
     };
     for (descriptions, codes) |description, code| {
         if (has_client) {
-            const key = [_]u8{0x11} ** 64;
+            const key: [64]u8 = @splat(0x11);
             const trust: chapulin.Trust = if (has_webpki) .{ .pins = .{ .pins = &pins } } else .{ .pinned = .{ .server_pubkey = &key } };
             const values: chapulin.ClientOptions = .{ .trust = trust, .cpu = description };
             try expectEqual(code, (try cfgOf(values)).cpu);
         }
         if (has_server) {
-            const key = [_]u8{7} ** c.CH_SRV_COOKIE_KEY_LEN;
+            const key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(7);
             const values: chapulin.ServerOptions = .{ .cookie_key = &key, .cpu = description };
             try expectEqual(code, (try cfgOf(values)).cpu);
         }
@@ -264,8 +265,8 @@ test "the Client values\' ch_cfg and Server.toCfg in a host object: CH_CPU_PROBE
 
 test "the Client values\' ch_cfg under a raw or ca mode: both pins, and a ticket beside them" {
     if (!has_client or has_webpki) return error.SkipZigTest;
-    const key = [_]u8{0x11} ** 64;
-    const next = [_]u8{0x22} ** 64;
+    const key: [64]u8 = @splat(0x11);
+    const next: [64]u8 = @splat(0x22);
     var want = std.mem.zeroes(c.ch_cfg);
     want.server_pubkey = &key;
     want.server_pubkey_len = key.len;
@@ -285,9 +286,9 @@ test "the Client values\' ch_cfg under a raw or ca mode: both pins, and a ticket
 test "the Server values\' ch_cfg: the ML-DSA-87 identity and its chain's u8" {
     if (!has_mldsa_server) return error.SkipZigTest;
     const chain = [_][]const u8{"leaf"};
-    const public_key = [_]u8{0x31} ** 2592;
-    const private_key = [_]u8{0x32} ** 4896;
-    const cookie_key = [_]u8{0x34} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const public_key: [2592]u8 = @splat(0x31);
+    const private_key: [4896]u8 = @splat(0x32);
+    const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x34);
     var values: chapulin.ServerOptions = .{
         .mldsa87 = .{ .chain = &chain, .public_key = &public_key, .private_key = &private_key },
         .cookie_key = &cookie_key,
@@ -298,7 +299,7 @@ test "the Server values\' ch_cfg: the ML-DSA-87 identity and its chain's u8" {
     try expectFields(c.ch_cfg, want, try cfgOf(values));
     try expectEqual(@as([*c]const u8, chain[0].ptr), lists.mldsa_chain[0].der);
     // Limits.chain_max certificates fit, and one more does not.
-    const long = [_][]const u8{"x"} ** ((chapulin.Limits{}).chain_max + 1);
+    const long: [(chapulin.Limits{}).chain_max + 1][]const u8 = @splat("x");
     values.mldsa87.?.chain = long[1..];
     _ = try cfgOf(values);
     values.mldsa87.?.chain = &long;
@@ -308,13 +309,13 @@ test "the Server values\' ch_cfg: the ML-DSA-87 identity and its chain's u8" {
 test "the Server values\' ch_cfg: both identities, the keys, the clock, ALPN, the SNI rule and the suite order" {
     if (!has_classic_server) return error.SkipZigTest;
     const chain = [_][]const u8{ "leaf", "intermediate" };
-    const point = [_]u8{0x31} ** 64;
-    const scalar = [_]u8{0x32} ** 32;
-    const modulus = [_]u8{0x33} ** 256;
+    const point: [64]u8 = @splat(0x31);
+    const scalar: [32]u8 = @splat(0x32);
+    const modulus: [256]u8 = @splat(0x33);
     const rsa_key = std.mem.zeroes(chapulin.RsaKey);
-    const cookie_key = [_]u8{0x34} ** c.CH_SRV_COOKIE_KEY_LEN;
-    const ticket_key = [_]u8{0x35} ** c.CH_SRV_TICKET_KEY_LEN;
-    const ticket_key_previous = [_]u8{0x36} ** c.CH_SRV_TICKET_KEY_LEN;
+    const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x34);
+    const ticket_key: [c.CH_SRV_TICKET_KEY_LEN]u8 = @splat(0x35);
+    const ticket_key_previous: [c.CH_SRV_TICKET_KEY_LEN]u8 = @splat(0x36);
     const alpn = [_][]const u8{alpn_names[1]};
     const seconds: u64 = 1700000000;
     const clock = clockAt(&seconds);
@@ -357,7 +358,7 @@ test "the Server values\' ch_cfg: both identities, the keys, the clock, ALPN, th
     try expectEqual(@as([*c]const u8, chain[1].ptr), lists.rsa_chain[0].der);
 
     // Limits.chain_max certificates fit the default lists, and one more does not.
-    const long = [_][]const u8{"x"} ** 256;
+    const long: [256][]const u8 = @splat("x");
     const chain_max = (chapulin.Limits{}).chain_max;
     values.ecdsa_p256.?.chain = long[0..chain_max];
     try expectEqual(@as(u8, chain_max), (try cfgOf(values)).srv.ecdsa_p256.chain_count);
@@ -370,7 +371,7 @@ test "the Server values\' ch_cfg: both identities, the keys, the clock, ALPN, th
 
 test "the Client values\' ch_cfg and Server.toCfg under TRANSPORT=quic-nonblocking: the original version, and 0 for none" {
     if (!has_quic) return error.SkipZigTest;
-    const key = [_]u8{0x11} ** 64;
+    const key: [64]u8 = @splat(0x11);
     if (has_client) {
         var values: chapulin.ClientOptions = .{ .trust = if (has_webpki) .{ .pins = .{ .pins = &pins } } else .{ .pinned = .{ .server_pubkey = &key } } };
         try expectEqual(@as(u32, 0), (try cfgOf(values)).quic_original_version);
@@ -380,7 +381,7 @@ test "the Client values\' ch_cfg and Server.toCfg under TRANSPORT=quic-nonblocki
         try expectEqual(@as(u32, c.CH_QUIC_VERSION_2), (try cfgOf(values)).quic_original_version);
     }
     if (has_server) {
-        const cookie_key = [_]u8{0x34} ** c.CH_SRV_COOKIE_KEY_LEN;
+        const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x34);
         var values: chapulin.ServerOptions = .{ .cookie_key = &cookie_key };
         try expectEqual(@as(u32, 0), (try cfgOf(values)).quic_original_version);
         values.quic_version = .v1;
@@ -389,9 +390,9 @@ test "the Client values\' ch_cfg and Server.toCfg under TRANSPORT=quic-nonblocki
 }
 
 test "Ticket.from_fields: the identity cap and the hash lengths" {
-    const id_max = [_]u8{0x41} ** (c.CH_TICKET_ID_MAX + 1);
-    const psk = [_]u8{0x42} ** 48;
-    const binding = [_]u8{0} ** c.SHA256_LEN;
+    const id_max: [c.CH_TICKET_ID_MAX + 1]u8 = @splat(0x41);
+    const psk: [48]u8 = @splat(0x42);
+    const binding: [c.SHA256_LEN]u8 = @splat(0);
     const Fields = chapulin.Ticket.Fields;
     var fields: Fields = if (has_webpki)
         .{ .identity = id_max[0..c.CH_TICKET_ID_MAX], .psk = psk[0..32], .age_add = 1, .lifetime_seconds = 2, .binding = &binding }
@@ -417,8 +418,8 @@ test "Ticket.from_fields: the identity cap and the hash lengths" {
 
 test "Ticket.from_fields and from_on_ticket under TRANSPORT=quic-nonblocking: the ticket's version, and 0 for none" {
     if (!has_quic) return error.SkipZigTest;
-    const psk = [_]u8{0x42} ** c.SHA256_LEN;
-    const binding = [_]u8{0} ** c.SHA256_LEN;
+    const psk: [c.SHA256_LEN]u8 = @splat(0x42);
+    const binding: [c.SHA256_LEN]u8 = @splat(0);
     var fields: chapulin.Ticket.Fields = if (has_webpki)
         .{ .identity = "id", .psk = &psk, .age_add = 1, .lifetime_seconds = 2, .binding = &binding }
     else
@@ -589,7 +590,7 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
     try std.testing.expectEqualSlices(u8, &want512, h512.final(&out512));
 
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
-    const kp = try Ecdsa.KeyPair.generateDeterministic([_]u8{0x42} ** Ecdsa.KeyPair.seed_length);
+    const kp = try Ecdsa.KeyPair.generateDeterministic(@as([Ecdsa.KeyPair.seed_length]u8, @splat(0x42)));
     const sig = (try kp.sign(msg, null)).toBytes();
     const key = kp.public_key.toUncompressedSec1();
     try dnssec.verify(.ecdsap256sha256, key[1..], &want256, &sig);
@@ -608,7 +609,7 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
 
     // P-384: std.crypto signs over SHA-384.
     const Ecdsa384 = std.crypto.sign.ecdsa.EcdsaP384Sha384;
-    const kp384 = try Ecdsa384.KeyPair.generateDeterministic([_]u8{0x33} ** Ecdsa384.KeyPair.seed_length);
+    const kp384 = try Ecdsa384.KeyPair.generateDeterministic(@as([Ecdsa384.KeyPair.seed_length]u8, @splat(0x33)));
     const sig384 = (try kp384.sign(msg, null)).toBytes();
     const key384 = kp384.public_key.toUncompressedSec1();
     var h384 = try dnssec.Hash.init(.ecdsap384sha384, &.{}, &.{});
@@ -618,7 +619,7 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
 
     // Ed25519: std.crypto signs, and the hash takes R and the key at init.
     const Ed25519 = std.crypto.sign.Ed25519;
-    const ed = try Ed25519.KeyPair.generateDeterministic([_]u8{0x24} ** Ed25519.KeyPair.seed_length);
+    const ed = try Ed25519.KeyPair.generateDeterministic(@as([Ed25519.KeyPair.seed_length]u8, @splat(0x24)));
     const ed_sig = (try ed.sign(msg, null)).toBytes();
     const ed_key = ed.public_key.toBytes();
     var hed = try dnssec.Hash.init(.ed25519, &ed_key, &ed_sig);
@@ -652,7 +653,7 @@ test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" 
 
     // ES256: std.crypto signs over SHA-256, and the signature is R then S.
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
-    const kp = try Ecdsa.KeyPair.generateDeterministic([_]u8{0x51} ** Ecdsa.KeyPair.seed_length);
+    const kp = try Ecdsa.KeyPair.generateDeterministic(@as([Ecdsa.KeyPair.seed_length]u8, @splat(0x51)));
     const sig = (try kp.sign(input, null)).toBytes();
     const key = kp.public_key.toUncompressedSec1();
     try jws.verify(&.{ .algorithm = .es256, .key = key[1..], .input = input, .signature = &sig });
@@ -678,7 +679,7 @@ test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" 
 
     // EdDSA: std.crypto signs the input itself.
     const Ed25519 = std.crypto.sign.Ed25519;
-    const ed = try Ed25519.KeyPair.generateDeterministic([_]u8{0x52} ** Ed25519.KeyPair.seed_length);
+    const ed = try Ed25519.KeyPair.generateDeterministic(@as([Ed25519.KeyPair.seed_length]u8, @splat(0x52)));
     const ed_sig = (try ed.sign(input, null)).toBytes();
     const ed_key = ed.public_key.toBytes();
     try jws.verify(&.{ .algorithm = .eddsa, .key = &ed_key, .input = input, .signature = &ed_sig });
@@ -702,13 +703,13 @@ test "JWS=on ROLE=both: tokens jws.sign writes verify under std.crypto's keys" {
     if (!@hasDecl(c, "ch_jws_sign")) return error.SkipZigTest;
     const jws = chapulin.jws;
     const input = "eyJhbGciOiJFZERTQSJ9.c2lnbmVkIGJ5IHRoZSBaaWcgQVBJ";
-    const noise = [_]u8{0x5c} ** c.CH_JWS_NOISE_LEN;
+    const noise: [c.CH_JWS_NOISE_LEN]u8 = @splat(0x5c);
     const cpu: chapulin.Cpu = .{ .constant_time_multiply = true };
     var room: [c.CH_JWS_SIG_LEN_MAX]u8 = undefined;
 
     // EdDSA: Ed25519 is deterministic, so the signature is std.crypto's own bytes.
     const Ed25519 = std.crypto.sign.Ed25519;
-    const seed = [_]u8{0x61} ** Ed25519.KeyPair.seed_length;
+    const seed: [Ed25519.KeyPair.seed_length]u8 = @splat(0x61);
     const ed = try Ed25519.KeyPair.generateDeterministic(seed);
     const ed_sig = try jws.sign(&room, &.{ .cpu = cpu, .key = .{ .eddsa = &seed }, .noise = &noise, .input = input });
     try std.testing.expectEqualSlices(u8, &(try ed.sign(input, null)).toBytes(), ed_sig);
@@ -718,7 +719,7 @@ test "JWS=on ROLE=both: tokens jws.sign writes verify under std.crypto's keys" {
     // ES256: the noise makes it another signature each time, and each one verifies under the key
     // std.crypto computes from the same scalar.
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
-    const kp = try Ecdsa.KeyPair.generateDeterministic([_]u8{0x62} ** Ecdsa.KeyPair.seed_length);
+    const kp = try Ecdsa.KeyPair.generateDeterministic(@as([Ecdsa.KeyPair.seed_length]u8, @splat(0x62)));
     const scalar = kp.secret_key.toBytes();
     const es_sig = try jws.sign(&room, &.{ .cpu = cpu, .key = .{ .es256 = &scalar }, .noise = &noise, .input = input });
     try std.testing.expectEqual(@as(usize, 64), es_sig.len);
@@ -811,8 +812,8 @@ test "SCRAM=on: the parts match std.crypto, and a SCRAM-SHA-256 proof checks" {
 /// portable code, as Cpu{} does.
 fn hashCpu() chapulin.Cpu {
     const builtin = @import("builtin");
-    const features = builtin.cpu.features;
-    if (builtin.cpu.arch == .x86_64) {
+    const features = builtin.target.cpu.features;
+    if (builtin.target.cpu.arch == .x86_64) {
         const x86 = std.Target.x86;
         return .{
             .constant_time_sha256 = x86.featureSetHas(features, .sha),
@@ -1075,7 +1076,7 @@ test "X509_FIELDS=on: a key's parts and the two key identifiers are read, and br
     // one of 31 does not.
     try expectError(error.Proto, key.check());
     const ed25519_id = [_]u8{ 0x2b, 0x65, 0x70 };
-    const ed25519_key = [_]u8{0x5c} ** 32;
+    const ed25519_key: [32]u8 = @splat(0x5c);
     try (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = &ed25519_key }).check();
     try expectError(error.Proto, (x509.PublicKey{ .algorithm = &ed25519_id, .parameters = &.{}, .key = ed25519_key[1..] }).check());
     // The RSA reader: SEQUENCE { INTEGER 0x00c5, INTEGER 0x010001 } gives each INTEGER's content,

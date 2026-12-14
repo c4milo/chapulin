@@ -191,7 +191,7 @@ fn mldsa_identity_of(id: chapulin.MlDsa87Identity, room: []c.ch_cert) error{Inva
 /// every server, and under TRUST=webpki the anchors, copied into lists.anchors, which a server
 /// session leaves unused, and the CRLs, copied into lists.crls.
 fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, comptime limits: chapulin.Limits, lists: *Lists(limits)) error{Invalid}!void {
-    cfg.srv.client_auth = @intFromEnum(options.client_auth);
+    cfg.srv.client_auth = @backingInt(options.client_auth);
     if (options.client_ca_key) |ca_key| set_client_ca_key(cfg, ca_key);
     cfg.srv.client_pins = if (options.client_pins.len == 0) null else @ptrCast(options.client_pins.ptr);
     cfg.srv.client_pin_count = options.client_pins.len;
@@ -200,7 +200,7 @@ fn set_client_auth(cfg: *c.ch_cfg, options: *const chapulin.ServerOptions, compt
     cfg.srv.client_anchor_count = options.client_anchors.len;
     cfg.srv.client_crls = try fill([]const u8, c.ch_crl, &lists.crls, options.client_crls, crl_of);
     cfg.srv.client_crl_count = options.client_crls.len;
-    cfg.srv.client_crl_scope = @intFromEnum(options.client_crl_scope);
+    cfg.srv.client_crl_scope = @backingInt(options.client_crl_scope);
 }
 
 /// The key of the clients' CA, and outside PROFILE=cnsa2 the algorithm its variant names.
@@ -267,7 +267,7 @@ fn set_pins(cfg: *c.ch_cfg, pins: []const chapulin.SpkiPin) void {
 /// ticket's version.
 pub fn version_code(version: if (has_quic) ?chapulin.quic.Version else void) u32 {
     if (!has_quic) return 0;
-    return if (version) |v| @intFromEnum(v) else 0;
+    return if (version) |v| @backingInt(v) else 0;
 }
 
 /// Under RAND=session, stores random in source and points cfg at it: rand_io is source, and

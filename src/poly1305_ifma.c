@@ -23,9 +23,8 @@
 // Every function from here to the pop at the end of this file carries the
 // target attribute that turns AVX-512F and AVX-512 IFMA on, and no function
 // outside it does, as in poly1305_avx2.c: poly1305_scalar.h's carry above
-// compiles without it. The object is compiled with no instruction flag,
-// and build.zig adds only the evex512 feature, which turns on no
-// instruction. So only these functions hold AVX-512 instructions, and
+// compiles without it. The object is compiled with no instruction flag.
+// So only these functions hold AVX-512 instructions, and
 // poly1305.c calls them only for an update that
 // widemul_poly1305_update_cpu started for a session whose ch_cfg.cpu holds
 // CH_CPU_AVX512_IFMA beside the multiply bit.

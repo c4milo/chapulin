@@ -45,7 +45,7 @@ size or a ticket's age, the API calls the C function that computes it
 
 ## Adding the dependency
 
-Zig 0.16.0. The package's options are the Makefile's variables
+Zig 0.17.1. The package's options are the Makefile's variables
 (docs/building.md), `HOST_TARGET` among them: a check sets it empty to
 build the device object for a host target, as it sets make's
 (docs/decisions.md 89), and a program leaves it unset:
@@ -507,11 +507,11 @@ A host object, which the package builds for a `TRUST=webpki` client,
 caller's description of its CPU in `ch_cfg.cpu` (`cpu_cfg.h`,
 docs/decisions.md 89). `ClientOptions.cpu` and `ServerOptions.cpu` are `?Cpu`, null by
 default; in any other object they are `void`, and `Cpu` is a
-`@compileError`. For an x86-64 host object the package adds the CPU
-feature evex512 to the target, whatever CPU the program builds for:
-`rsa_ifma.c`'s functions take and return 512-bit vectors, and Zig turns
-evex512 off for a CPU without AVX-512. evex512 alone turns on no
-instruction, so the object holds AVX-512 instructions in the functions of
+`@compileError`. The package compiles an x86-64 host object for the CPU
+the program builds for, with no feature added. `rsa_ifma.c`'s functions
+take and return 512-bit vectors, which LLVM 22, under Zig 0.17, allows
+under their target attribute for any CPU. So the object holds AVX-512
+instructions in the functions of
 the AVX-512 kernels alone, `rsa_ifma.c`, `rsa_ifma_sign.c`,
 `chacha20_avx512.c` and `poly1305_ifma.c`, under their target attributes,
 and in `avx512_wipe.c`'s block of assembly, as make's does
@@ -1290,10 +1290,7 @@ seeded `std.Random` per side, and whose program defines no
 Both runs also build colibri's HTTP/2 object with `build.zig` alone for
 `x86_64-linux-gnu` at `-Dcpu=baseline`, a CPU without AVX-512, on every
 machine, and require only that the build succeeds: make builds only for
-its own compiler's target, so nothing compares the object. On an arm64
-machine it is the one build that needs the evex512 feature above, and
-`inv36-zig-x86-64-host-drops-evex512`, which takes the feature off,
-fails it.
+its own compiler's target, so nothing compares the object.
 
 Thirty mutants in `test/violations/` break the API, the module, the
 public headers or the reverse check in `matches.zig`, and the script

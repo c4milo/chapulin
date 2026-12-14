@@ -35,7 +35,7 @@ pub const verify = if (has_jws) verify_of else @compileError("chapulin.jws.verif
 
 fn verify_of(options: *const VerifyOptions) error{ Auth, Invalid }!void {
     return chapulin.from_code(error{ Auth, Invalid }, c.ch_jws_verify(
-        @intFromEnum(options.algorithm),
+        @backingInt(options.algorithm),
         options.key.ptr,
         options.key.len,
         options.input.ptr,
@@ -81,7 +81,7 @@ fn sign_of(out: []u8, options: *const SignOptions) error{ Cap, Invalid }![]u8 {
     };
     try chapulin.from_code(error{ Cap, Invalid }, c.ch_jws_sign(
         chapulin.cpu_bits(options.cpu),
-        @intFromEnum(@as(Algorithm, options.key)),
+        @backingInt(@as(Algorithm, options.key)),
         key.ptr,
         key.len,
         options.noise,

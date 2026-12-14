@@ -267,7 +267,7 @@ pub const GeneralNames = if (has_fields) struct {
     pub fn next(names: *GeneralNames) error{Proto}!?GeneralName {
         var name: c.ch_x509_general_name = undefined;
         if (!try took(c.ch_x509_general_name_next(&names.rest, &name))) return null;
-        return .{ .tag = @enumFromInt(name.tag), .value = slice_of(name.value) };
+        return .{ .tag = @fromBackingInt(@intCast(name.tag)), .value = slice_of(name.value) };
     }
 } else @compileError("chapulin.x509.GeneralNames needs X509_FIELDS=on");
 

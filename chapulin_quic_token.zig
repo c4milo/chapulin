@@ -56,7 +56,7 @@ pub const TokenCheck = if (has_server) union(enum) {
 /// error.Invalid for a version the object derives no keys for.
 pub const retry_tag = if (has_server) retry_tag_of else @compileError("quic.retry_tag needs a QUIC server role");
 fn retry_tag_of(version: Version, pseudo: []const u8, tag: *[c.CH_QUIC_RETRY_TAG_LEN]u8) error{Invalid}!void {
-    return chapulin.from_code(error{Invalid}, c.ch_srv_quic_retry_tag(@intFromEnum(version), pseudo.ptr, pseudo.len, tag));
+    return chapulin.from_code(error{Invalid}, c.ch_srv_quic_retry_tag(@backingInt(version), pseudo.ptr, pseudo.len, tag));
 }
 
 /// ch_srv_quic_token_mint: a Retry token for the client at address, bound
@@ -64,7 +64,7 @@ fn retry_tag_of(version: Version, pseudo: []const u8, tag: *[c.CH_QUIC_RETRY_TAG
 pub const token_mint = if (has_server) token_mint_of else @compileError("quic.token_mint needs a QUIC server role");
 fn token_mint_of(key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, address: []const u8, ids: *const RetryConnectionIds, issued_seconds: u64, out: []u8) TokenMintError!usize {
     var n: usize = 0;
-    try chapulin.from_code(TokenMintError, c.ch_srv_quic_token_mint(key, @intFromEnum(version), address.ptr, address.len, @ptrCast(ids), issued_seconds, out.ptr, out.len, &n));
+    try chapulin.from_code(TokenMintError, c.ch_srv_quic_token_mint(key, @backingInt(version), address.ptr, address.len, @ptrCast(ids), issued_seconds, out.ptr, out.len, &n));
     return n;
 }
 
@@ -74,7 +74,7 @@ fn token_mint_of(key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, addr
 pub const token_check = if (has_server) token_check_of else @compileError("quic.token_check needs a QUIC server role");
 fn token_check_of(key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, token: []const u8, address: []const u8, now_seconds: u64, lifetime_seconds: u64) error{Invalid}!TokenCheck {
     var ids: RetryConnectionIds = .{};
-    const rc = c.ch_srv_quic_token_check(key, @intFromEnum(version), token.ptr, token.len, address.ptr, address.len, now_seconds, lifetime_seconds, @ptrCast(&ids));
+    const rc = c.ch_srv_quic_token_check(key, @backingInt(version), token.ptr, token.len, address.ptr, address.len, now_seconds, lifetime_seconds, @ptrCast(&ids));
     if (rc == c.CH_EPROTO) return .not_retry;
     if (rc == c.CH_EAUTH) return .invalid;
     try chapulin.from_code(error{Invalid}, rc);
