@@ -43,6 +43,13 @@ jobs:
         with:
           version: ${{ env.VALGRIND_VERSION }}
           sha256: ${{ env.VALGRIND_SHA256 }}
+      - name: Install libc6-dbg, which Valgrind needs to start
+        # Without the debug symbols of ld.so, Valgrind stops at startup on
+        # Ubuntu, and do-part then skips TIMECOP's build of cpucycles.
+        if: inputs.timecop
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libc6-dbg
       - name: Put Valgrind and its headers where SUPERCOP looks
         # do-part runs valgrind from PATH, and SUPERCOP's try program and
         # chapulin's ct.h include <valgrind/memcheck.h> with no -I of
@@ -109,6 +116,13 @@ jobs:
         with:
           version: ${{ env.VALGRIND_VERSION }}
           sha256: ${{ env.VALGRIND_SHA256 }}
+      - name: Install libc6-dbg, which Valgrind needs to start
+        # Without the debug symbols of ld.so, Valgrind stops at startup on
+        # Ubuntu, and do-part then skips TIMECOP's build of cpucycles.
+        if: inputs.timecop
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libc6-dbg
       - name: Put Valgrind and its headers where SUPERCOP looks
         # do-part runs valgrind from PATH, and SUPERCOP's try program and
         # chapulin's ct.h include <valgrind/memcheck.h> with no -I of

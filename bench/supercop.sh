@@ -146,8 +146,13 @@ RESULTS=$WORK/results
 mkdir -p "$WORK"
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
-if [ -n "${TIMECOP:-}" ] && ! command -v valgrind >/dev/null 2>&1; then
-    echo "FAIL supercop bench: TIMECOP needs valgrind on PATH" >&2
+# do-part runs "valgrind pwd" to decide whether to build TIMECOP's
+# cpucycles. Where that fails, every try-timecop fails to compile, and
+# SUPERCOP builds no implementation at all. So the script runs the same
+# command first and shows its error.
+if [ -n "${TIMECOP:-}" ] && ! valgrind pwd >/dev/null 2>"$RESULTS/valgrind.log"; then
+    echo "FAIL supercop bench: TIMECOP needs valgrind on PATH, and \"valgrind pwd\" failed:" >&2
+    cat "$RESULTS/valgrind.log" >&2
     exit 1
 fi
 
