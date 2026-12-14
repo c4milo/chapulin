@@ -26296,9 +26296,17 @@ does nothing more.
     - **The adapter.** It marks the public parts of each secret key public with SUPERCOP's
       `crypto_declassify`: ek and H(ek) in dk, rho and tr in the ML-DSA-87 key, and its own copy
       of pk. Outside TIMECOP the call does nothing.
-    - **The other rows.** The rows of mlkem-native and mldsa-native failed, with reports in their
-      rejection samplers. This tree read those reports no further, and its mldsa-native adapter
-      connects none of that library's declassify hooks to `crypto_declassify`.
+    - **The other rows.** The rows of mlkem-native and mldsa-native failed, each with a first
+      report in a rejection sampler. mldsa-native's was in `mld_rej_eta`, which samples s1 and s2
+      from the secret seed. That library holds the verdict of each rejection step to be public,
+      and marks it with hooks that its switch `MLD_CONFIG_CT_TESTING_ENABLED` compiles. The
+      adapter left the switch clear. Under TIMECOP `bench/supercop.sh` now sets it, and in lab run
+      49395659257 both mldsa-native rows passed under each of the 8 compiler lines on both
+      runners. chapulin needs no mark there: its sampler keeps each candidate by mask over a fixed
+      byte count (decisions 176 and 200). mlkem-native's rows are SUPERCOP's own files, and this
+      tree changes none of them. Their first report is in `mlk_rej_uniform` under `gen_matrix`,
+      in key generation. That sampler builds A from rho, which ek publishes. This tree read
+      mlkem-native's source no further.
 
     Rejected:
 
