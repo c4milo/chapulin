@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crypto_declassify.h"
 #include "crypto_kem.h"
 #include "randombytes.h"
 
@@ -52,8 +53,12 @@ int crypto_kem_enc(unsigned char *c, unsigned char *k, const unsigned char *pk) 
 }
 
 // FIPS 203 Algorithm 21, which returns the implicit rejection key for a
-// ciphertext that does not match.
+// ciphertext that does not match. dk holds ek and H(ek) after the K-PKE
+// decryption key. Both are public, but SUPERCOP's TIMECOP marks all of
+// sk as secret, so they are marked public here before the call samples
+// the matrix from the rho of ek. Outside TIMECOP the call does nothing.
 int crypto_kem_dec(unsigned char *k, const unsigned char *c, const unsigned char *sk) {
+    crypto_declassify(sk + MLKEM_DK_EK_AT, MLKEM_EK_LEN + 32);
     mlkem_decaps_cpu(supercop_cpu, widemul_of_cpu(supercop_cpu), k, c, sk);
     return 0;
 }

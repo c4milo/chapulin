@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crypto_declassify.h"
 #include "crypto_sign.h"
 #include "randombytes.h"
 
@@ -59,8 +60,12 @@ static void keep_key_pair(const uint8_t *sk, const uint8_t *pk) {
     }
 }
 
-// The kept pk whose rho and tr are those of sk, or NULL.
+// The kept pk whose rho and tr are those of sk, or NULL. SUPERCOP's
+// TIMECOP marks all of sk as secret, so rho and tr are marked public
+// before the search compares them. Outside TIMECOP the call does nothing.
 static const uint8_t *kept_pk_of(const uint8_t *sk) {
+    crypto_declassify(sk, RHO_LEN);
+    crypto_declassify(sk + TR_AT, TR_LEN);
     for (unsigned i = 0; i < kept_count; i++) {
         if (memcmp(kept_pk[i], sk, RHO_LEN) == 0 && memcmp(kept_tr[i], sk + TR_AT, TR_LEN) == 0) {
             return kept_pk[i];

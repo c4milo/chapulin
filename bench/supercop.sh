@@ -36,8 +36,22 @@
 # implementations it names, such as "crypto_kem/mlkem768/chapulin".
 # BENCH_CPU states the ch_cfg.cpu value, as it does for
 # bench/primitives.sh. --build times nothing (below).
+#
+# TIMECOP, a loop count such as 1, turns on SUPERCOP's TIMECOP check, which
+# reads it too. SUPERCOP then runs its try program under Valgrind's
+# Memcheck with every byte from randombytes marked secret, and reports a
+# branch or an address that a secret decides. The run needs valgrind on
+# PATH and its headers on the compiler's search path. chapulin's sources
+# then compile with CH_CT_TAINT, so each CT_DECLASSIFY marks its bytes
+# public, as it does in make ct-taint. Each row gives the TIMECOP verdict
+# of each compiler that SUPERCOP tried.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# SUPERCOP runs TIMECOP when the variable is set, even to the empty
+# string, so an empty value is removed.
+if [ -z "${TIMECOP:-}" ]; then
+    unset TIMECOP
+fi
 
 BENCH_NAME=supercop
 # The length of the message each signature row signs: the length in
@@ -88,6 +102,9 @@ install_chapulin() { # $1 = implementation directory; $2 = adapter directory; th
     shift 2
     mkdir -p "$dir/chapulin"
     cp "$adapter"/* bench/supercop/cpu_value.h bench/supercop/chapulin_build.h "$dir/"
+    if [ -n "${TIMECOP:-}" ]; then
+        printf '#define CH_CT_TAINT 1\n' >>"$dir/chapulin_build.h"
+    fi
     cp src/*.h include/chapulin/*.h "$dir/chapulin/"
     for src in "$@"; do
         base=$(basename "$src" .c)
@@ -129,6 +146,10 @@ RESULTS=$WORK/results
 mkdir -p "$WORK"
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
+if [ -n "${TIMECOP:-}" ] && ! command -v valgrind >/dev/null 2>&1; then
+    echo "FAIL supercop bench: TIMECOP needs valgrind on PATH" >&2
+    exit 1
+fi
 
 # The adapters state the value that cpu_value states (cpu_value.h). A
 # program over the adapters' probe prints it, and the two must agree.
@@ -290,9 +311,19 @@ done
 # One row for each implementation that SUPERCOP timed. A data line is
 # "version host abi date operation primitive/class" and then the words of
 # one measure line or one try line. The row takes the constbranchindex
-# class where SUPERCOP timed it.
+# class where SUPERCOP timed it. Under TIMECOP each compiler that SUPERCOP
+# tried adds a timecop_pass line, or a timecop_fail or timecop_error line
+# that ends "error" and the exit status, and then Valgrind's output. The
+# timecop column counts those verdicts, and the first lines of Valgrind's
+# output follow the table for each implementation that did not pass.
 summarize() { # the .data files
     awk -v message_len="$SIGN_MESSAGE_LEN" '
+    function timecop_word(key) {
+        if (!(key in tc_runs)) return "-"
+        if (key in tc_fail) return "fail " tc_fail[key] "/" tc_runs[key]
+        if (key in tc_error) return "error " tc_error[key] "/" tc_runs[key]
+        return "pass " tc_runs[key] "/" tc_runs[key]
+    }
     function median3(list,    n, a, i, j, t) {
         n = split(list, a, " ")
         for (i = 1; i <= n; i++)
@@ -312,6 +343,20 @@ summarize() { # the .data files
         next
     }
     $7 == "compiler" { compiler[key] = $8; next }
+    $7 == "timecop_pass" { tc_runs[key]++; next }
+    ($7 == "timecop_fail" || $7 == "timecop_error") && $10 == "error" && NF == 11 {
+        tc_runs[key]++
+        if ($7 == "timecop_fail") tc_fail[key]++; else tc_error[key]++
+        next
+    }
+    $7 == "timecop_fail" || $7 == "timecop_error" {
+        if (tc_lines[file]++ < 20) {
+            line = $9 ":"
+            for (i = 10; i <= NF; i++) line = line " " $i
+            report[file] = report[file] "\n  " line
+        }
+        next
+    }
     $7 == "cpucycles_implementation" { counter = $8; next }
     $7 == "cpucycles_persecond" { persecond = $8; next }
     $7 == "keypair_cycles" { keypair[key] = keypair[key] " " $9; next }
@@ -321,19 +366,20 @@ summarize() { # the .data files
     $7 == "open_cycles" && $8 == message_len { second[key] = second[key] " " $9; next }
     END {
         printf "cycles from %s, %s per second\n", counter, persecond
-        printf "%-21s %-15s %-17s %-8s %10s %10s %10s  %s\n", "primitive", "implementation", "class",
-            "checksum", "keypair", "enc/sign", "dec/open", "compiler"
+        printf "%-21s %-15s %-17s %-8s %-10s %10s %10s %10s  %s\n", "primitive", "implementation",
+            "class", "checksum", "timecop", "keypair", "enc/sign", "dec/open", "compiler"
         for (key in classes) {
             split(key, k, SUBSEP)
             if (k[2] == "timingleaks" && ((k[1] SUBSEP "constbranchindex") in classes)) continue
             name = substr(impl[key], length(primitive[key]) + 2)
-            printf "%-21s %-15s %-17s %-8s %10s %10s %10s  %s\n", primitive[key], name, k[2],
-                verdict[k[1]], median3(keypair[key]), median3(first[key]), median3(second[key]),
-                compiler[key] | "sort"
+            printf "%-21s %-15s %-17s %-8s %-10s %10s %10s %10s  %s\n", primitive[key], name, k[2],
+                verdict[k[1]], timecop_word(key), median3(keypair[key]), median3(first[key]),
+                median3(second[key]), compiler[key] | "sort"
         }
         close("sort")
         for (f in sums) printf "checksums of %s: %s\n", implementation[f], sums[f] | "sort"
         close("sort")
+        for (f in report) printf "timecop output of %s, first lines:%s\n", implementation[f], report[f]
     }' "$@"
 }
 

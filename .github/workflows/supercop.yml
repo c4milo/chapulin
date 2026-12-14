@@ -8,9 +8,16 @@ name: supercop
 # own tools. A person starts it by hand. A timing belongs to the machine
 # that ran it, so a run is a measurement to read, not a check that passes
 # or fails. No job commits to main: each prints its table on the run page
-# and keeps SUPERCOP's data as an artifact.
+# and keeps SUPERCOP's data as an artifact. The timecop input turns on
+# SUPERCOP's TIMECOP check under the pinned Valgrind, which adds a timecop
+# column to the table.
 on:
   workflow_dispatch:
+    inputs:
+      timecop:
+        description: Run SUPERCOP's TIMECOP check under Valgrind
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -20,7 +27,7 @@ jobs:
     # The runner's own gcc and clang: SUPERCOP compiles each implementation
     # under every compiler and flag set it finds, and times the fastest.
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - name: Name the CPU this runner drew
         run: |
@@ -30,10 +37,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/load-pins
+      - name: Install Valgrind (pinned)
+        if: inputs.timecop
+        uses: ./.github/actions/install-valgrind
+        with:
+          version: ${{ env.VALGRIND_VERSION }}
+          sha256: ${{ env.VALGRIND_SHA256 }}
+      - name: Put Valgrind and its headers where SUPERCOP looks
+        # do-part runs valgrind from PATH, and SUPERCOP's try program and
+        # chapulin's ct.h include <valgrind/memcheck.h> with no -I of
+        # their own, so CPATH names the headers' directory.
+        if: inputs.timecop
+        run: |
+          dirname "$VALGRIND" >> "$GITHUB_PATH"
+          echo "CPATH=$VALGRIND_INCLUDE" >> "$GITHUB_ENV"
       - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
         run: bench/supercop.sh
         env:
           SUPERCOP_WORK: ${{ runner.temp }}/supercop
+          TIMECOP: ${{ inputs.timecop && '1' || '' }}
       - name: Print the table on the run page
         if: always()
         run: |
@@ -60,7 +82,7 @@ jobs:
     # run compares with bench/results-primitives-linux-arm64-n2-*.csv.
     # SUPERCOP finds the pinned gcc there, as record-arm64 does.
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - name: Check the CPU this runner drew
         run: |
@@ -81,10 +103,25 @@ jobs:
         with:
           version: ${{ env.GCC_DEB_VERSION }}
           suite: ${{ env.GCC_SUITE }}
+      - name: Install Valgrind (pinned)
+        if: inputs.timecop
+        uses: ./.github/actions/install-valgrind
+        with:
+          version: ${{ env.VALGRIND_VERSION }}
+          sha256: ${{ env.VALGRIND_SHA256 }}
+      - name: Put Valgrind and its headers where SUPERCOP looks
+        # do-part runs valgrind from PATH, and SUPERCOP's try program and
+        # chapulin's ct.h include <valgrind/memcheck.h> with no -I of
+        # their own, so CPATH names the headers' directory.
+        if: inputs.timecop
+        run: |
+          dirname "$VALGRIND" >> "$GITHUB_PATH"
+          echo "CPATH=$VALGRIND_INCLUDE" >> "$GITHUB_ENV"
       - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
         run: bench/supercop.sh
         env:
           SUPERCOP_WORK: ${{ runner.temp }}/supercop
+          TIMECOP: ${{ inputs.timecop && '1' || '' }}
       - name: Print the table on the run page
         if: always()
         run: |
