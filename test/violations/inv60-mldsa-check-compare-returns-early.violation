@@ -1,0 +1,18 @@
+invariant: INV-60
+file: src/mldsa.c
+catches: test/ct-taint.sh
+reason: the verifier compares its c-tilde with the signature's a byte at
+  a time and returns at the first byte that differs. The signer checks
+  each signature with this verifier, and that c-tilde comes from mu and
+  so from the message, which the signer keeps secret (docs/decisions.md
+  325). Memcheck reports the jump in the ML-DSA-87 case of every value.
+
+--- old
+    return ct_memeq(c_tilde, sig, MLDSA87_CTILDE_LEN) == 1;
+--- new
+    for (unsigned b = 0; b < MLDSA87_CTILDE_LEN; b++) {
+        if (c_tilde[b] != sig[b]) {
+            return 0;
+        }
+    }
+    return 1;

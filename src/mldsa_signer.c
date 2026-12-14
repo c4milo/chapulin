@@ -29,6 +29,8 @@ static int keygen(uint32_t cpu, uint8_t sk[MLDSA87_SK_LEN], uint8_t pk[MLDSA87_P
     mld_absorb(cpu, &h, seed, MLDSA87_SEED_LEN);
     mld_absorb(cpu, &h, dims, sizeof dims);
     mld_squeeze(cpu, &h, st.seeds, sizeof st.seeds);
+    // rho, which pk publishes and from which A comes.
+    CT_DECLASSIFY(st.seeds, MLD_RHO_BYTES);
     for (unsigned b = 0; b < MLD_RHO_BYTES; b++) {
         sk[b] = st.seeds[b];
         pk[b] = st.seeds[b];
@@ -46,6 +48,8 @@ static int keygen(uint32_t cpu, uint8_t sk[MLDSA87_SK_LEN], uint8_t pk[MLDSA87_P
     for (unsigned i = 0; i < MLD_K; i++) {
         ok &= mlds_keygen_row(&st, sk, pk, i);
     }
+    // pk, rho and t1, the half of the key pair that the protocol publishes.
+    CT_DECLASSIFY(pk, MLDSA87_PK_LEN);
     shake256_init(&h);
     mld_absorb(cpu, &h, pk, MLDSA87_PK_LEN);
     mld_squeeze(cpu, &h, sk + MLDS_SK_TR_AT, 64);
@@ -216,7 +220,12 @@ static unsigned sign_checked(uint32_t cpu, uint8_t sig[MLDSA87_SIG_LEN], const u
     mld_absorb(cpu, &h, msg, msg_len);
     mld_squeeze(cpu, &h, mu, sizeof mu);
     unsigned rounds = signature_rounds(cpu, sig, sk, mu, rnd);
-    if (rounds == 0 || !verify_with(cpu, pk, pk_len, msg, msg_len, ctx, ctx_len, sig)) {
+    int verified = rounds != 0 && verify_with(cpu, pk, pk_len, msg, msg_len, ctx, ctx_len, sig);
+    // The check's verdict, which the caller sees: the signature leaves only if it verifies. The
+    // verdict comes from mu and so from the message. It is 0 only where pk is another key's or a
+    // fault changed the signature.
+    CT_DECLASSIFY(&verified, sizeof verified);
+    if (!verified) {
         ct_wipe(sig, MLDSA87_SIG_LEN);
         return 0;
     }

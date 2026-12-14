@@ -1,0 +1,16 @@
+invariant: INV-60
+file: src/mldsa_signer.c
+catches: test/ct-taint.sh
+reason: key generation returns at the first row whose samplers did not
+  reach their count, so its time tells which row failed. The verdict of
+  a row holds the verdict of RejBoundedPoly on s2, which the secret half
+  of the seed decides, and the return branches on it before the caller
+  declassifies the combined answer (docs/decisions.md 325). Memcheck
+  reports the jump in the ML-DSA-87 case of every value.
+
+--- old
+        ok &= mlds_keygen_row(&st, sk, pk, i);
+--- new
+        if (!mlds_keygen_row(&st, sk, pk, i)) {
+            return 0;
+        }

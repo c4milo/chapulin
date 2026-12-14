@@ -7,9 +7,9 @@ reason: a signature that fails the check under pk stays in the caller's
   that refusal.
 
 --- old
-    if (rounds == 0 || !verify_with(cpu, pk, pk_len, msg, msg_len, ctx, ctx_len, sig)) {
+    if (!verified) {
         ct_wipe(sig, MLDSA87_SIG_LEN);
         return 0;
 --- new
-    if (rounds == 0 || !verify_with(cpu, pk, pk_len, msg, msg_len, ctx, ctx_len, sig)) {
+    if (!verified) {
         return 0;

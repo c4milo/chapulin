@@ -211,9 +211,11 @@ static void case_mlkem(uint32_t cpu, uint8_t widemul) {
     check(memcmp(reject, ss, MLKEM_SS_LEN) != 0, "ml-kem implicit rejection");
 }
 
-// ML-DSA-87 signing with a secret key and a secret rnd, on the frame the object signs on: in a
-// host object, A and the NTTs of s1, s2 and t0 once for each signature, which every round then
-// reads (docs/decisions.md 191). Key generation runs before the marks, so its seed is not marked.
+// ML-DSA-87 key generation from a secret seed, then signing of a secret message with the secret
+// key and a secret rnd, on the frame the object signs on: in a host object, A and the NTTs of s1,
+// s2 and t0 once for each signature, which every round then reads (docs/decisions.md 191). Key
+// generation marks rho and pk public itself, and the signer the verdict of its check, which reads
+// the message (docs/decisions.md 325).
 static void case_mldsa(uint32_t cpu) {
     static uint8_t sk[MLDSA87_SK_LEN];
     static uint8_t pk[MLDSA87_PK_LEN];
@@ -224,18 +226,23 @@ static void case_mldsa(uint32_t cpu) {
         seed[i] = (uint8_t)(0x3c + 7 * i);
         rnd[i] = (uint8_t)(0xc3 + 11 * i);
     }
+    CT_SECRET(seed, sizeof seed);
     check(mldsa87_keygen_cpu(cpu, sk, pk, seed) == 1, "ml-dsa key generation");
-    // Secret: K, at bytes 32 to 63 of sk, and s1, s2 and t0 after tr. rho, the first 32 bytes,
-    // stays public, because pk carries it, and so does tr, the hash of pk.
+    // Secret again, whatever key generation marked: K, at bytes 32 to 63 of sk, and s1, s2 and t0
+    // after tr. rho, the first 32 bytes, stays public, because pk carries it, and so does tr, the
+    // hash of pk.
     CT_SECRET(sk + 32, 32);
     CT_SECRET(sk + 128, MLDSA87_SK_LEN - 128);
     CT_SECRET(rnd, sizeof rnd);
-    static const uint8_t msg[] = "CertificateVerify";
+    uint8_t msg[] = "CertificateVerify";
+    CT_SECRET(msg, sizeof msg);
     int signed_ok =
         mldsa87_sign_cpu(cpu, sig, sk, sizeof sk, pk, sizeof pk, msg, sizeof msg, NULL, 0, rnd);
-    // Public: the signature travels in CertificateVerify, and the verdict is the caller's.
+    // Public: the signature travels in CertificateVerify, and the verdict is the caller's. The
+    // message is public to the check below, whose verifier reads public inputs alone.
     CT_PUBLIC(&signed_ok, sizeof signed_ok);
     CT_PUBLIC(sig, sizeof sig);
+    CT_PUBLIC(msg, sizeof msg);
     check(signed_ok == 1 &&
               mldsa87_verify(pk, sizeof pk, msg, sizeof msg, NULL, 0, sig, sizeof sig) == 1,
           "ml-dsa signature");

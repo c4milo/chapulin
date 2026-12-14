@@ -26259,3 +26259,50 @@ does nothing more.
         most never use.
       - **`Anchors` as Zig values that each session converts.** Each session then holds its
         own copy of the C list, which is what this entry removes.
+
+325. **SUPERCOP's TIMECOP checks constant time from outside, and the signer keeps the message
+     secret.** Camilo asked on 2026-12-14 to add TIMECOP to the SUPERCOP run, and asked the same
+     day whether the message an ML-DSA-87 key signs is secret too. It is. TIMECOP is SUPERCOP's
+     own check. It runs SUPERCOP's try program under Valgrind's Memcheck, and marks each byte
+     from randombytes, each secret key and each signed message undefined.
+
+    - **The pass.** `.github/workflows/supercop.yml` runs `bench/supercop.sh` twice. The first run
+      times, as decision 310 states. The second run sets `TIMECOP`, runs the check, and writes its
+      table to `$SUPERCOP_WORK/timecop`. chapulin's sources compile with `CH_CT_TAINT` in the
+      second run alone, so the object that the first run times holds no client request.
+    - **The targets.** SUPERCOP's compilers use -march=native or -mcpu=native. On a Xeon 6975P-C
+      that turns on AVX-512, and on the N2 it turns on SVE. Valgrind 3.27.1 runs neither, and it
+      died of SIGILL in SUPERCOP's own cycle counter before a primitive ran. So the second run
+      gives each compiler line -march=x86-64-v3 or -march=armv8.2-a+crypto in their place. It sets
+      `VALGRIND_OPTS` to `--vex-guest-max-insns=24`, because do-part passes no option (decision
+      313). The kernels that need more than those targets stay unchecked, as in `make ct-taint`.
+    - **What it found.** In lab run 49291713029, ML-KEM-768 passed under each of the 8 compiler
+      lines on both runners. ML-DSA-87 failed under each, and its reports had two origins. From
+      the seed of a key pair: key generation sampled A from rho, and nothing marked rho public.
+      From the message: `sign_checked` branched on the verdict of the check of each signature,
+      and that verdict reads mu. No report had its origin in the secret key or in rnd.
+    - **Why `make ct-taint` saw neither.** Its ML-DSA-87 case generated the key before it marked
+      a secret, and its message was public.
+    - **The change.** `keygen` marks rho public after the squeeze and pk after the rows, because
+      the protocol publishes both. `sign_checked` marks the verdict of its check public. The
+      caller sees that verdict, and it is 1 unless a fault changed the signature. The case of
+      `make ct-taint` marks the seed and the message secret. So the gate holds the signer, and
+      the verifier that its check runs, to no branch and no address on the message.
+      `mldsa87_verify` keeps its contract for a peer's signature: public inputs (decision 154).
+    - **Why the message is secret.** The signer signs the CertificateVerify content. Its
+      transcript hash covers encrypted handshake messages, and the content travels encrypted.
+      SUPERCOP and mldsa-native treat a message as secret. The signer absorbs the message into
+      SHAKE256 and reads it nowhere else, so the rule costs no instruction.
+    - **The adapter.** It marks the public parts of each secret key public with SUPERCOP's
+      `crypto_declassify`: ek and H(ek) in dk, rho and tr in the ML-DSA-87 key, and its own copy
+      of pk. Outside TIMECOP the call does nothing.
+    - **The other rows.** The rows of mlkem-native and mldsa-native failed, with reports in their
+      rejection samplers. This tree read those reports no further, and its mldsa-native adapter
+      connects none of that library's declassify hooks to `crypto_declassify`.
+
+    Rejected:
+
+    - **One pass on the Valgrind targets.** Its cycles would not compare with eBACS's
+      -march=native builds, or with the runs before it.
+    - **Leave the verdict's branch reported.** `CT_DECLASSIFY` exists for a verdict that the
+      caller sees, and a row that fails for a public verdict hides a later report.

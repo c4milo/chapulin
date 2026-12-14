@@ -6660,9 +6660,9 @@ derived from a secret. These checks hold that:
   times key generation for one seed against fresh seeds, and one round
   of signing for one key and rnd against 255 other pairs of 16 keys, each
   pair chosen to sign in one round.
-- The taint lane does not run the signer yet. It reads the code a host
-  object runs, and no object holds the signer until the server role
-  packages it.
+- The taint lane runs key generation from a secret seed, and the
+  signature of a secret message under a secret key and rnd (INV-60,
+  docs/decisions.md 325).
 
 #### The taint lane
 
@@ -6687,8 +6687,10 @@ What it checks:
   both signers, the hedged one among them; RSA-PSS signing on the ladder
   and on the Chinese remainder theorem; ML-KEM-768 key generation,
   encapsulation and decapsulation, with a ciphertext that matches and
-  one that the implicit rejection refuses; ChaCha20-Poly1305 and
-  AES-128-GCM and AES-256-GCM under a traffic key, the seal and the open
+  one that the implicit rejection refuses; ML-DSA-87 key generation
+  from a secret seed, and the signature of a secret message;
+  ChaCha20-Poly1305 and AES-128-GCM and AES-256-GCM under a traffic key,
+  the seal and the open
   and a refused tag; HMAC, HKDF and the key schedule over SHA-256 and
   SHA-384; SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-512 and SHAKE256
   on a secret message; `ct_memeq`; and `base64_class` over each byte of
@@ -6708,8 +6710,13 @@ What it checks:
   `gcm.c`; the range verdicts of `p256_ecdh.c`; the key test, the nonce
   verdict, the noise assertion, the check verdict, and r and s once that
   verdict passed, of `p256_sign.c`; the salt assertion and the 64-bit signer's
-  key test in `rsa_sign.c`; the check verdict of `rsa_sign64.c`; and rho
-  in `mlkem.c`'s key generation, which ek publishes.
+  key test in `rsa_sign.c`; the check verdict of `rsa_sign64.c`; rho
+  in `mlkem.c`'s key generation, which ek publishes; and in the
+  ML-DSA-87 signer rho and pk in key generation, each sampler's verdict
+  at its bound, the range verdict of a key, the rnd assertion, each
+  round's verdict, the hints and the signature of the round that passed,
+  and the verdict of the check of each signature, which reads the
+  message (docs/decisions.md 325).
 
 What it does not check:
 

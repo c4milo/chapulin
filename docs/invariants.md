@@ -7808,11 +7808,13 @@ last `ROLE=server` stub, as the entry said it would.
   that picks another path on the machine. The secrets are each private
   key and its CRT integers, each key-exchange scalar and seed, each
   nonce input, salt and noise, each traffic key and HMAC key, each
-  plaintext, each byte of a key file, and an ML-DSA-87 key's K, s1, s2
-  and t0 with the rnd of its signature. The operations are X25519 on
+  plaintext, each byte of a key file, and an ML-DSA-87 key's seed, K,
+  s1, s2 and t0 with the rnd and the message of its signature. The
+  operations are X25519 on
   both fields, P-256 key generation and ECDH, both P-256 signers, both
   RSA-PSS signers, ML-KEM-768 key generation, encapsulation and
-  decapsulation, ML-DSA-87 signing (decision 191), ChaCha20-Poly1305
+  decapsulation, ML-DSA-87 key generation and signing (decisions 191
+  and 325), ChaCha20-Poly1305
   and AES-GCM under a traffic key, HMAC,
   HKDF and the key schedule over SHA-256 and SHA-384, SHA-256, SHA-384,
   SHA-512, SHA3-256, SHA3-512 and SHAKE256 on secret input, `ct_memeq`,
@@ -7855,6 +7857,10 @@ last `ROLE=server` stub, as the entry said it would.
   signature's DER before the checks' verdict again.
   `inv60-mldsa-expand-range-branches` makes a host object's
   `mlds_expand` return at the first polynomial of s1 out of range.
+  `inv60-mldsa-keygen-row-verdict-branches` makes ML-DSA-87 key
+  generation return at the first row whose samplers fell short.
+  `inv60-mldsa-check-compare-returns-early` makes the verifier that the
+  signer's check runs return at the first byte of c-tilde that differs.
   `test/ct-taint.sh` fails on each.
 - **Violation.** A PR replaces a mask with an `if` on a secret bit, and
   the compiler writes a jump for it. Or a PR looks up a secret byte in a

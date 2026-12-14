@@ -738,6 +738,15 @@ artifact. This page records no SUPERCOP figure: the table beside OpenSSL is the 
 the script is a check of it from outside. On macOS the script needs GNU coreutils, because
 SUPERCOP's cpuid step reads the columns of GNU od.
 
+With `TIMECOP` set, the script runs SUPERCOP's TIMECOP check in place of a timing run (decision
+325). SUPERCOP then runs its try program under Valgrind's Memcheck. It marks each byte from
+randombytes, each secret key and each signed message secret, and reports each branch and each
+address that a secret decides. Valgrind runs no AVX-512 and no SVE, so that run compiles each
+implementation for -march=x86-64-v3 or -march=armv8.2-a+crypto. Its cycles do not compare with
+those of a timing run. Its table has a timecop column: how many compiler lines passed, failed or
+ended in an error. The workflow runs the timing pass first and the TIMECOP pass second, and prints
+both tables.
+
 ### Where a record's time goes
 
 [`bench/record.sh`](../bench/record.sh) (`make bench-record`) times the protection of one TLS

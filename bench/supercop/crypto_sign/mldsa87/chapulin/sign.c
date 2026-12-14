@@ -53,6 +53,9 @@ static unsigned kept_next;
 
 static void keep_key_pair(const uint8_t *sk, const uint8_t *pk) {
     memcpy(kept_pk[kept_next], pk, MLDSA87_PK_LEN);
+    // pk is public. SUPERCOP's TIMECOP marks its own pk public after the call, and not this copy.
+    // Outside TIMECOP the call does nothing.
+    crypto_declassify(kept_pk[kept_next], MLDSA87_PK_LEN);
     memcpy(kept_tr[kept_next], sk + TR_AT, TR_LEN);
     kept_next = (kept_next + 1) % KEPT_KEYS;
     if (kept_count < KEPT_KEYS) {

@@ -7,9 +7,11 @@
 // index no memory with one.
 //
 // What the constant-time claim covers. The time and the addresses of key
-// generation do not depend on the seed. The time and the addresses of one
-// round of the rejection loop do not depend on the key, on rnd or on the
-// round's y and c. What shows is the count of rounds: FIPS 204 section
+// generation do not depend on the seed, except through rho: pk publishes
+// rho, and the sampler of A branches on it. The time and the addresses of
+// one round of the rejection loop do not depend on the key, on rnd, on the
+// bytes of the message or on the round's y and c (docs/decisions.md 325).
+// What shows is the count of rounds: FIPS 204 section
 // 3.6.3 and Appendix C treat it as public, because it depends on the
 // key, the message and rnd through a hash alone. The signature is public,
 // and its encoding reads the hint positions of the round that passed.
@@ -25,7 +27,8 @@
 // The check before a signature leaves (docs/decisions.md 159).
 // mldsa87_sign verifies each signature with mldsa87_verify under the
 // caller's public key before it returns. On a failure it writes zero to
-// sig and returns 0, so a fault in signing gives no signature.
+// sig and returns 0, so a fault in signing gives no signature. The verdict
+// of the check is public, because the caller sees it.
 //
 // The PROFILE=cnsa2 server object packages mldsa_signer.c and its four
 // files (docs/decisions.md 162). No other library object holds them, and

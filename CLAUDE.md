@@ -274,7 +274,8 @@ Home: github.com/c4milo.
   with `mldsa_sign_round.[ch]`, `mldsa_sign_steps.[ch]`,
   `mldsa_sign_poly.[ch]` and `mldsa_sign_pack.[ch]` (ML-DSA-87 key
   generation from the 32-byte seed and hedged signing, FIPS 204
-  Algorithms 2, 6 and 7, constant time over s1, s2, t0, K, rnd, y and c:
+  Algorithms 2, 6 and 7, constant time over s1, s2, t0, K, rnd, y and c,
+  and over the bytes of the message, docs/decisions.md 325:
   every product on ct.h's `ct_widemul_s`, both rejection samplers masked
   over a fixed byte count, and the round's verdict the one branch on a
   secret-derived value; a host object runs RejBoundedPoly's passes in
@@ -1553,4 +1554,6 @@ Home: github.com/c4milo.
   patterns chapulin refuses.
   `bench/supercop.sh` runs ML-KEM-768 and ML-DSA-87 inside SUPERCOP,
   beside other implementations, as a check from outside
-  (docs/decisions.md 310).
+  (docs/decisions.md 310). With `TIMECOP` set it runs SUPERCOP's TIMECOP
+  check, which marks each seed, each secret key and each signed message
+  secret under Valgrind (docs/decisions.md 325).
