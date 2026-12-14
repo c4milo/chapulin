@@ -4142,12 +4142,11 @@ last `ROLE=server` stub, as the entry said it would.
   `inv36-host-test-skips-the-vector-probe` and
   `inv36-zig-host-test-takes-big-endian` by `test/host-builds.sh`, and
   `inv36-zig-host-define-on-device-client` by `test/zig-build-check.sh`.
-  `build.zig` also adds the CPU feature evex512 to an x86-64 host
-  object's target, without which `rsa_ifma.c` does not compile for a CPU
-  that lacks AVX-512 (decision 119). `test/zig-build-check.sh` builds
-  colibri's HTTP/2 object for x86-64's baseline CPU on every machine,
-  and catches `inv36-zig-x86-64-host-drops-evex512`, which takes the
-  feature off.
+  `rsa_ifma.c` compiles for an x86-64 CPU that lacks AVX-512 with no
+  CPU feature added, since LLVM 22 under Zig 0.17 has no evex512
+  (decision 119). `test/zig-build-check.sh` builds colibri's HTTP/2
+  object for x86-64's baseline CPU on every machine, and fails when that
+  build fails.
   The slot's `std.crypto.secureZero` has no mutant of its own. Storing
   null leaves an optional's payload undefined, and what Zig 0.16.0
   writes there depends on the backend: LLVM wrote zeros in every mode

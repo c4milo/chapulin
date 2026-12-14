@@ -8888,8 +8888,9 @@ does nothing more.
       the conversions' words with VPGATHERQQ. The target attribute
       `avx512f,avx512ifma` turns the instructions on for the file's own
       functions, by the push and pop `chacha20_avx2.c` uses, and make
-      compiles the object with no instruction flag. `build.zig` adds the
-      CPU feature evex512 to an x86-64 host object's target. Zig passes
+      compiles the object with no instruction flag. Under Zig 0.16,
+      `build.zig` added the CPU feature evex512 to an x86-64 host
+      object's target. Zig passes
       clang every feature of the target CPU, on or off, and for a CPU
       without AVX-512, x86-64's baseline and znver3 among them, that list
       turns evex512 off. The attribute does not turn it back on, so clang
@@ -8901,8 +8902,11 @@ does nothing more.
       `almost_montgomery_product` and `rsa_ifma_public` alone. A
       `-mevex512` flag fails every file under `-Werror`, because clang
       calls it deprecated, and neither clang nor gcc takes evex512 in a
-      target attribute. `test/zig-build-check.sh` builds that object for
-      x86-64's baseline CPU on every machine.
+      target attribute. Zig 0.17 moved to LLVM 22, which has no evex512
+      feature: AVX-512F there gives the 512-bit registers, through the
+      target attribute too. So `build.zig` adds nothing since the move.
+      `test/zig-build-check.sh` builds that object for x86-64's baseline
+      CPU on every machine, and requires the build to succeed.
     - **Who calls it.** `rsa.h` and `rsa_pkcs1.h` declare `rsa_vp1_cpu`,
       `rsa_pss_verify_cpu` and `rsa_pkcs1_verify_cpu` in a host object.
       Each takes a session's `ch_cfg.cpu` first and gives its plain
@@ -9076,9 +9080,9 @@ does nothing more.
       Thirty-one violations break the kernel, its dispatch, its build or
       a caller, and a test or a proof catches each (INV-41, and INV-16
       for a device object that lists the file). A thirty-second,
-      `inv36-zig-x86-64-host-drops-evex512`, takes evex512 off
-      `build.zig`'s target, and `test/zig-build-check.sh` catches it
-      (INV-36).
+      `inv36-zig-x86-64-host-drops-evex512`, took evex512 off
+      `build.zig`'s target, and `test/zig-build-check.sh` caught it
+      (INV-36). It went with the feature, under Zig 0.17.
 
       Run 37944974426 (Gain above) was the first to run this kernel on
       the instructions. On both EPYC 9V74 runners and the Xeon Platinum

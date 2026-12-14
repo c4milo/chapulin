@@ -316,7 +316,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
 
         /// ch_tcp_state.
         pub fn state(self: *const Self) chapulin.State {
-            return @enumFromInt(c.ch_tcp_state(&self.tcp));
+            return @fromBackingInt(@intCast(c.ch_tcp_state(&self.tcp)));
         }
 
         /// ch_alert_sent: the fatal alert this side's failure chose, null
@@ -422,7 +422,7 @@ fn Session(comptime side: Side, comptime limits: chapulin.Limits) type {
         /// write key seals no more records; the session failed then.
         pub fn fail(self: *Self, description: chapulin.AlertDescription, output: []u8) FailError!usize {
             var n: usize = 0;
-            try chapulin.from_code(FailError, c.ch_fail_out(self.tls(), @intFromEnum(description), output.ptr, output.len, &n));
+            try chapulin.from_code(FailError, c.ch_fail_out(self.tls(), @backingInt(description), output.ptr, output.len, &n));
             return n;
         }
 

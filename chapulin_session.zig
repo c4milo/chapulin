@@ -25,13 +25,13 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
         /// ch_tls.group, null while 0.
         pub fn group(self: *const Self) ?chapulin.Group {
             const code = c.ch_group(tls_of(self));
-            return if (code == 0) null else @enumFromInt(code);
+            return if (code == 0) null else @fromBackingInt(@intCast(code));
         }
 
         /// ch_tls.suite, null while 0.
         pub fn suite(self: *const Self) ?chapulin.Suite {
             const code = c.ch_suite(tls_of(self));
-            return if (code == 0) null else @enumFromInt(code);
+            return if (code == 0) null else @fromBackingInt(@intCast(code));
         }
 
         /// ch_tls.psk_selected: a PSK authenticated the handshake.
@@ -41,14 +41,14 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
 
         /// ch_tls.server_cert_type.
         pub fn server_cert_type(self: *const Self) chapulin.CertType {
-            return @enumFromInt(c.ch_server_cert_type(tls_of(self)));
+            return @fromBackingInt(@intCast(c.ch_server_cert_type(tls_of(self))));
         }
 
         /// ch_tls.peer_scheme, null while 0: before the peer's CertificateVerify verified,
         /// and in a session that a PSK authenticated.
         pub fn peer_scheme(self: *const Self) ?chapulin.Scheme {
             const code = c.ch_peer_scheme(tls_of(self));
-            return if (code == 0) null else @enumFromInt(code);
+            return if (code == 0) null else @fromBackingInt(@intCast(code));
         }
 
         /// The server_name the client sent: sni_buf[0..ch_tls.sni_len], null when 0.
@@ -78,7 +78,7 @@ pub fn Shared(comptime Self: type, comptime tls_of: fn (*const Self) *c.ch_tls, 
             var info: c.ch_client_auth_info = undefined;
             chapulin.from_code(error{Invalid}, c.ch_client_auth(tls_of(self), &info)) catch return null;
             const spki_sha256 = if (@hasField(c.ch_client_auth_info, "spki_sha256")) info.spki_sha256 else {};
-            return .{ .matched = @enumFromInt(info.matched), .anchor_index = info.anchor_index, .pin_index = info.pin_index, .spki_sha256 = spki_sha256 };
+            return .{ .matched = @fromBackingInt(@intCast(info.matched)), .anchor_index = info.anchor_index, .pin_index = info.pin_index, .spki_sha256 = spki_sha256 };
         }
 
         /// srv.choose_alpn, installed only when the options carry a chooser. It calls the

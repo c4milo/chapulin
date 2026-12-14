@@ -31,22 +31,23 @@ var lists: chapulin.testing.Lists(.{}) = undefined;
 /// Fails naming the first ch_cfg field whose value differs, nested ones included, as unit.zig's
 /// expectFields does.
 fn expectFields(comptime T: type, want: T, got: T) !void {
-    inline for (@typeInfo(T).@"struct".fields) |field| {
-        const w = @field(want, field.name);
-        const g = @field(got, field.name);
-        if (@typeInfo(field.type) == .@"struct") {
-            try expectFields(field.type, w, g);
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |field_name, field_type| {
+        const w = @field(want, field_name);
+        const g = @field(got, field_name);
+        if (@typeInfo(field_type) == .@"struct") {
+            try expectFields(field_type, w, g);
         } else if (!std.meta.eql(w, g)) {
-            std.debug.print("ch_cfg.{s} differs\n", .{field.name});
+            std.debug.print("ch_cfg.{s} differs\n", .{field_name});
             return error.TestExpectedEqual;
         }
     }
 }
 
 const chain = [_][]const u8{ "leaf", "intermediate" };
-const point = [_]u8{0x41} ** 64;
-const scalar = [_]u8{0x42} ** 32;
-const modulus = [_]u8{0x43} ** 256;
+const point: [64]u8 = @splat(0x41);
+const scalar: [32]u8 = @splat(0x42);
+const modulus: [256]u8 = @splat(0x43);
 const pins = [_]chapulin.SpkiPin{@splat(0xa1)};
 
 test "the Client values' ch_cfg under TRUST=webpki: both of the client's identities and the peer chain's room" {
@@ -75,7 +76,7 @@ test "the Client values' ch_cfg under TRUST=webpki: both of the client's identit
     }
     try expectEqual(@as([*c]const u8, chain[1].ptr), lists.rsa_chain[0].der);
     // A chain past Limits.chain_max is refused, as a server's is.
-    const long = [_][]const u8{"x"} ** 9;
+    const long: [9][]const u8 = @splat("x");
     values.rsa_pss = null;
     values.ecdsa_p256.?.chain = &long;
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
@@ -102,15 +103,15 @@ test "the Client values' ch_cfg in a raw or ca client: the one identity of its T
     if (@hasField(c.ch_cfg, "cpu")) want.cpu = got.cpu;
     try expectFields(c.ch_cfg, want, got);
     // A chain past Limits.chain_max is refused, as under TRUST=webpki.
-    const long = [_][]const u8{"x"} ** 9;
+    const long: [9][]const u8 = @splat("x");
     if (has_client_ecdsa) values.ecdsa_p256.?.chain = &long else values.rsa_pss.?.chain = &long;
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
 }
 
 test "the Client values' ch_cfg in a raw-mldsa or ca-mldsa client: the ML-DSA-87 identity" {
     if (!has_client or !has_client_mldsa87) return error.SkipZigTest;
-    const secret_key = [_]u8{0x46} ** 4896;
-    const public_key = [_]u8{0x47} ** 2592;
+    const secret_key: [4896]u8 = @splat(0x46);
+    const public_key: [2592]u8 = @splat(0x47);
     var values: chapulin.ClientOptions = .{ .trust = .{ .pinned = .{ .server_pubkey = &public_key } } };
     try expect(!chapulin.testing.client_presents(&values));
     values.mldsa87 = .{ .chain = &chain, .public_key = &public_key, .private_key = &secret_key };
@@ -126,14 +127,14 @@ test "the Client values' ch_cfg in a raw-mldsa or ca-mldsa client: the ML-DSA-87
         try expectEqual(der.len, entry.len);
     }
     // A chain past Limits.chain_max is refused, as in the other clients.
-    const long = [_][]const u8{"x"} ** 9;
+    const long: [9][]const u8 = @splat("x");
     values.mldsa87.?.chain = &long;
     try expectError(error.Invalid, chapulin.testing.client_cfg(&values, .{}, &lists));
 }
 
 test "RsaKey.init in a device object: the modulus and the private exponent, d right-aligned to n" {
     if (!has_device_rsa_key) return error.SkipZigTest;
-    const d = [_]u8{0x44} ** 255;
+    const d: [255]u8 = @splat(0x44);
     var key: chapulin.RsaKey = .{};
     try key.init(&modulus, &d);
     try expect(std.mem.eql(u8, key.public_key(), &modulus));
@@ -141,7 +142,7 @@ test "RsaKey.init in a device object: the modulus and the private exponent, d ri
     try expect(std.mem.eql(u8, key.c_key().d[1..256], &d));
     try expect(std.mem.allEqual(u8, key.c_key().d[256..], 0));
     // The room's whole length is taken, one byte past it is not, and a d longer than n is not.
-    const room = [_]u8{0x45} ** c.CH_RSA_MODULUS_MAX;
+    const room: [c.CH_RSA_MODULUS_MAX]u8 = @splat(0x45);
     try key.init(&room, &d);
     try expectEqual(room.len, key.public_key().len);
     try expectError(error.Invalid, key.init(&(room ++ [_]u8{0x45}), &d));
@@ -153,7 +154,7 @@ test "RsaKey.init in a device object: the modulus and the private exponent, d ri
 
 test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' CA and the pins of client keys" {
     if (!has_client_auth or has_client_mldsa) return error.SkipZigTest;
-    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x44);
     const two_pins = [_]chapulin.SpkiPin{ @splat(0xa1), @splat(0xa2) };
     var values: chapulin.ServerOptions = .{
         .cookie_key = &cookie_key,
@@ -187,7 +188,7 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     // A host server's ML-DSA-87 key names the third algorithm and its 2,592 bytes
     // (docs/decisions.md 297).
     if (@hasDecl(c, "CH_CLIENT_CA_MLDSA87")) {
-        const mldsa_key = [_]u8{0x47} ** 2592;
+        const mldsa_key: [2592]u8 = @splat(0x47);
         values.client_ca_key = .{ .mldsa87 = &mldsa_key };
         got = try chapulin.testing.server_cfg(&values, .{}, &lists);
         want.srv.client_ca_key = &mldsa_key;
@@ -201,15 +202,15 @@ test "the Server values' ch_cfg outside PROFILE=cnsa2: the key of the clients' C
     try expectEqual(@as([*c]const u8, null), got.srv.client_ca_key);
     try expectEqual(@as(usize, 0), got.srv.client_ca_key_len);
     try expectEqual(@as(u8, c.CH_CLIENT_CA_NONE), got.srv.client_ca_algorithm);
-    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_ANCHOR), @intFromEnum(chapulin.ClientMatch.anchor));
-    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_CA_KEY), @intFromEnum(chapulin.ClientMatch.ca_key));
-    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_ANCHOR), @backingInt(chapulin.ClientMatch.anchor));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_CA_KEY), @backingInt(chapulin.ClientMatch.ca_key));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @backingInt(chapulin.ClientMatch.pin));
 }
 
 test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pin are whole ML-DSA-87 keys" {
     if (!has_client_mldsa) return error.SkipZigTest;
-    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
-    const ca_key = [_]u8{0x46} ** 2592;
+    const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x44);
+    const ca_key: [2592]u8 = @splat(0x46);
     const two_pins = [_]chapulin.ClientPin{ @splat(0xa1), @splat(0xa2) };
     var values: chapulin.ServerOptions = .{
         .cookie_key = &cookie_key,
@@ -239,12 +240,12 @@ test "the Server values' ch_cfg under PROFILE=cnsa2: the clients' CA and each pi
     try expectEqual(@as(usize, 0), got.srv.client_pin_count);
     // The report holds no hash: the profile's pin is the key itself.
     try expectEqual(void, @FieldType(chapulin.ClientAuthInfo, "spki_sha256"));
-    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @intFromEnum(chapulin.ClientMatch.pin));
+    try expectEqual(@as(u8, c.CH_CLIENT_MATCHED_PIN), @backingInt(chapulin.ClientMatch.pin));
 }
 
 test "the Server values' ch_cfg under TRUST=webpki: the request for a client's certificate, its CRLs and the peer chain's room" {
     if (!has_client_anchors) return error.SkipZigTest;
-    const cookie_key = [_]u8{0x44} ** c.CH_SRV_COOKIE_KEY_LEN;
+    const cookie_key: [c.CH_SRV_COOKIE_KEY_LEN]u8 = @splat(0x44);
     const anchors = [_]chapulin.TrustAnchor{ .{ .name = "name one", .spki = "key one" }, .{ .name = "name two", .spki = "key two" } };
     const crls = [_][]const u8{ "first crl", "second crl" };
     var room: [64]u8 = undefined;
@@ -277,10 +278,10 @@ test "the Server values' ch_cfg under TRUST=webpki: the request for a client's c
         try expectEqual(@as([*c]const u8, der.ptr), entry.der);
         try expectEqual(der.len, entry.len);
     }
-    try expectEqual(@as(u8, c.CH_CLIENT_AUTH_REQUIRED), @intFromEnum(chapulin.ClientAuth.required));
-    try expectEqual(@as(u8, c.CH_CRL_SCOPE_LEAF), @intFromEnum(chapulin.CrlScope.leaf));
+    try expectEqual(@as(u8, c.CH_CLIENT_AUTH_REQUIRED), @backingInt(chapulin.ClientAuth.required));
+    try expectEqual(@as(u8, c.CH_CRL_SCOPE_LEAF), @backingInt(chapulin.CrlScope.leaf));
     // Limits.crls_max CRLs fit the default lists, and one more does not.
-    const long = [_][]const u8{"crl"} ** 17;
+    const long: [17][]const u8 = @splat("crl");
     const crls_max = (chapulin.Limits{}).crls_max;
     values.client_crls = long[0..crls_max];
     try expectEqual(crls_max, (try chapulin.testing.server_cfg(&values, .{}, &lists)).srv.client_crl_count);

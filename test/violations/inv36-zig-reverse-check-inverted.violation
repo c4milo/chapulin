@@ -8,6 +8,6 @@ reason: matches.zig's reverse check refuses the functions the object does
   matches.zig from compiling.
 
 --- old
-        if (!provided(decl.name)) @compileError("chapulin.c declares " ++ decl.name ++ ", which the object neither exports nor imports");
+        if (!provided(name)) @compileError("chapulin.c declares " ++ name ++ ", which the object neither exports nor imports");
 --- new
-        if (provided(decl.name)) @compileError("chapulin.c declares " ++ decl.name ++ ", which the object neither exports nor imports");
+        if (provided(name)) @compileError("chapulin.c declares " ++ name ++ ", which the object neither exports nor imports");

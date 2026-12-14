@@ -407,7 +407,7 @@ fn callerFails() !void {
     try handshake(serverValues(), clientValues());
     to_server = .{};
     for ([_]u8{ 0, 90, 1, 255 }) |description| {
-        try check(client.fail(@enumFromInt(description), to_server.free()) == error.Invalid, "fail took a description that is not an error alert");
+        try check(client.fail(@fromBackingInt(@intCast(description)), to_server.free()) == error.Invalid, "fail took a description that is not an error alert");
     }
     try check(client.state() == .connected and client.alert_sent() == null, "a refused fail changed the session");
     const n = try client.fail(.record_overflow, to_server.free());

@@ -37,7 +37,7 @@ var server_out: quic.Outgoing = undefined;
 var client_out: quic.Outgoing = undefined;
 
 fn sent(out: *const quic.Outgoing, level: quic.Level) []u8 {
-    const i = @intFromEnum(level);
+    const i = @backingInt(level);
     return out.buffers[i][0..out.written[i]];
 }
 
@@ -85,8 +85,8 @@ fn presented() !void {
     try check(client.crypto_in(.initial, sent(&server_out, .initial)) == error.Invalid and client.state() == .start, "crypto_in took bytes for a client that presents");
     try client.crypto_in_flight(.initial, sent(&server_out, .initial), &client_out);
     try client.crypto_in_flight(.handshake, sent(&server_out, .handshake), &client_out);
-    try check(client_out.written[@intFromEnum(quic.Level.handshake)] > 0, "the client's flight did not go through its Outgoing");
-    const level = @intFromEnum(quic.Level.handshake);
+    try check(client_out.written[@backingInt(quic.Level.handshake)] > 0, "the client's flight did not go through its Outgoing");
+    const level = @backingInt(quic.Level.handshake);
     const finished = try client.crypto_out(.handshake, client_buffers[level][client_out.written[level]..]);
     client_out.written[level] += finished;
     try check(client.state() == .connected, "a client that presents did not connect");

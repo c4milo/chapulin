@@ -9692,9 +9692,9 @@ The build rests on these:
   x86-64 `check` job.
 - `test/zig-build-check.sh`, in `make check`, builds colibri's HTTP/2
   object with `build.zig` for x86-64's baseline CPU, which has no
-  AVX-512, on every machine. The file compiles there only because
-  `build.zig` adds the evex512 feature to an x86-64 host object's
-  target (decision 119).
+  AVX-512, on every machine. The file compiles there with no CPU
+  feature added: LLVM 22, under Zig 0.17, has no evex512 (decision
+  119).
 
 Twenty-six violations break the kernel, its dispatch or its build, and
 each is caught. `bin/rsa_ifma_model_test` catches fifteen on every
@@ -9738,8 +9738,6 @@ catches `inv41-rsa-ifma-normalize-generate-from-bit-six`, whose
 it in place of bit 7. Five more hand a verifier 0 in place
 of a session's value, and `test/docker-aes-runtime-qemu.sh
 rsa-ifma-callers` catches each ([The x86-64 kernels](#the-x86-64-kernels)).
-`test/zig-build-check.sh` catches `inv36-zig-x86-64-host-drops-evex512`,
-which takes evex512 off `build.zig`'s x86-64 target.
 
 What none of this shows:
 

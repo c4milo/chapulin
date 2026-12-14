@@ -205,9 +205,8 @@ roster=(
 # cc's target, so these rows compare nothing and require only that the
 # Zig build succeeds. The one row builds colibri's HTTP/2 host object for
 # x86-64's baseline CPU, which has no AVX-512: rsa_ifma.c compiles there
-# only because build.zig adds the evex512 feature to an x86-64 host
-# object's target (docs/decisions.md 119), and an arm64 machine runs the
-# row too.
+# under its target attribute alone (docs/decisions.md 119), and an arm64
+# machine runs the row too.
 cross=(
     "h2-x86-64-baseline|RAND=extern TRANSPORT=tcp-nonblocking ROLE=both TRUST=webpki EXPORTER=on|-Dtarget=x86_64-linux-gnu -Dcpu=baseline"
 )
