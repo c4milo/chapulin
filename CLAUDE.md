@@ -208,7 +208,11 @@ Home: github.com/c4milo.
   reads) and with `sha3_inverted_lanes.h` (Keccak-f[1600] with six lanes
   kept inverted between rounds, each round read from one state and written
   to a second one, which `sha3.c` alone includes and an x86-64 host object
-  runs, docs/decisions.md 195 and 216) and with
+  runs, docs/decisions.md 195 and 216) and with `sha3_deferred.h`
+  (Keccak-f[1600] with each lane held rotated right by a fixed count, so
+  an A64 EOR, AND or BIC rotates its second operand in place of a ROR,
+  which `sha3.c` alone includes and an arm64 host object that gcc compiled
+  runs, docs/decisions.md 323) and with
   `sha3_hw.c` (Keccak-f[1600] on FEAT_SHA3, an arm64 host object that
   clang compiles, a session whose caller sets CH_CPU_CONSTANT_TIME_SHA3;
   on x86-64 `sha3.c` compiled once more over `sha3_andn.h`, FIPS 202's chi
@@ -241,7 +245,9 @@ Home: github.com/c4milo.
   binomial step of the noise on eight 16-bit lanes, NEON or SSE2, every
   session of a host object), with
   `keccak_avx2.[ch]`, `keccak_avx512.c` and `mlkem_avx2.[ch]`
-  (Keccak on four states at once in AVX2, or on AVX-512VL's VPTERNLOGQ
+  (Keccak on four states at once in AVX2, whose round writes one row of
+  the output at a time, from one array to a second one, docs/decisions.md
+  320, or on AVX-512VL's VPTERNLOGQ
   and VPROLQ in `keccak_avx512.c` where the session's value also holds
   CH_CPU_AVX512, which also runs eight states at once, both forms on one
   round in `keccak_avx512_round.h`, docs/decisions.md 311 and 318, and
@@ -318,14 +324,21 @@ Home: github.com/c4milo.
   is the one test: on arm64 the verifier in every session and the signer
   under `CH_CPU_CONSTANT_TIME_MULTIPLY`, on x86-64 the verifier under
   `CH_CPU_AVX2` and the signer under both bits; each AVX2 entry ends
-  with VZEROALL (docs/decisions.md 172 and 174); where
-  `MLD_VECTOR_ROUND` is 1, in an x86-64 host object, the signer under
-  both bits also runs six loops of a round on the AVX2 lanes: the
+  with VZEROALL (docs/decisions.md 172 and 174);
+  `MLD_VECTOR_ROUND` is 1 in every host object, and the signer also runs
+  six loops of a round on the lanes, under both bits on AVX2 in an x86-64
+  host object and under the multiply bit on NEON through
+  `mldsa_round_neon.h` in an arm64 one: the
   centered reduction, the freeze, the check of the low bits of w - cs2,
-  the hints, w1Encode and the unpack of y (docs/decisions.md 317);
+  the hints, w1Encode and the unpack of y (docs/decisions.md 317 and 322);
   `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON, or on
   SSE2 through `mldsa_eta_sse2.h`, in every session of a host object
-  (docs/decisions.md 313 and 317)) + `mldsa_avx2.[ch]`
+  (docs/decisions.md 313 and 317); `mld_vector_eta_coefficients` runs
+  RejBoundedPoly's passes and read-out where `mld_vector_eta_passes_run`
+  holds: on AVX2 through `mldsa_eta_avx2.h` under CH_CPU_AVX2 in an x86-64
+  host object, where it ends with VZEROALL, and on NEON through
+  `mldsa_eta_neon.h` in every session of an arm64 one (docs/decisions.md
+  319 and 321)) + `mldsa_avx2.[ch]`
   (the entries of a row of ML-DSA-87's matrix A, an x86-64 session whose
   caller sets CH_CPU_AVX2: up to four on `keccak_avx2.c`'s four states,
   or all seven on `keccak_avx512.c`'s eight states where the value also
@@ -1041,8 +1054,8 @@ Home: github.com/c4milo.
   `bin/sha3_equiv_test_host` search the stack below each call of `sha3.c`,
   in a device object and in a host object. Where `sha3.c` runs
   `keccak_f1600_plain`, in a device object and an arm64 host object that
-  clang compiled, or `sha3_andn.h`'s form, in an arm64 host object that
-  gcc compiled (docs/decisions.md 241), each
+  clang compiled, or `sha3_deferred.h`'s form, in an arm64 host object that
+  gcc compiled (docs/decisions.md 241 and 323), each
   entry calls a body that is never inlined and, when the body ran the
   permutation, wipes `SHA3_BELOW_LEN` bytes, 1,024, of the stack below it,
   in `sha512.c`'s form. The test measures each body's depth against that
