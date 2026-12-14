@@ -1,5 +1,7 @@
 #include "sha3.h"
 
+#include <string.h>
+
 #include "ct.h"
 #include "keccak_round_constants.h"
 
@@ -289,10 +291,8 @@ static uint8_t byte_at(const uint64_t lane[25], size_t at) {
     return (uint8_t)(lane[at / 8] >> (8 * (at % 8)));
 }
 
-// Eight bytes as one lane, and one lane as eight bytes. A compiler makes
-// one load or one store of the eight where the target allows it. Both
-// name each byte: written as a loop over the eight, the store stayed a
-// loop under gcc 13 at -O2, one byte stored per iteration.
+// Eight bytes as one lane and back, each byte named, so a compiler makes one load or one store.
+// lane_to_bytes copies a local array to b: gcc 16 kept eight stores at b (docs/decisions.md 326).
 static uint64_t lane_from_bytes(const uint8_t b[8]) {
     return (uint64_t)b[0] | ((uint64_t)b[1] << 8) | ((uint64_t)b[2] << 16) |
            ((uint64_t)b[3] << 24) | ((uint64_t)b[4] << 32) | ((uint64_t)b[5] << 40) |
@@ -300,20 +300,15 @@ static uint64_t lane_from_bytes(const uint8_t b[8]) {
 }
 
 static void lane_to_bytes(uint8_t b[8], uint64_t lane) {
-    b[0] = (uint8_t)lane;
-    b[1] = (uint8_t)(lane >> 8);
-    b[2] = (uint8_t)(lane >> 16);
-    b[3] = (uint8_t)(lane >> 24);
-    b[4] = (uint8_t)(lane >> 32);
-    b[5] = (uint8_t)(lane >> 40);
-    b[6] = (uint8_t)(lane >> 48);
-    b[7] = (uint8_t)(lane >> 56);
+    uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
+                        (uint8_t)(lane >> 24), (uint8_t)(lane >> 32), (uint8_t)(lane >> 40),
+                        (uint8_t)(lane >> 48), (uint8_t)(lane >> 56)};
+    memcpy(b, bytes, sizeof bytes);
 }
 
-// XORs the n bytes at in into the block from byte position pos on, for
-// pos + n at most the rate: one byte at a time up to a lane's first
-// byte, then eight bytes at a time, then the bytes that do not fill a
-// lane. The first and the last step move at most seven bytes each.
+// XORs the n bytes at in into the block from byte position pos on, for pos + n at most the rate:
+// one byte at a time up to a lane's first byte, then eight bytes at a time, then the bytes that do
+// not fill a lane. The first and the last step move at most seven bytes each.
 static void block_xor(uint64_t lane[25], size_t pos, const uint8_t *in, size_t n) {
     size_t i = 0;
     for (; i < n && (pos + i) % 8 != 0; i++) {
@@ -327,9 +322,14 @@ static void block_xor(uint64_t lane[25], size_t pos, const uint8_t *in, size_t n
     }
 }
 
-// Writes n bytes of the block at out, from byte position pos on, in the
-// same three steps. The eight-byte step names the lane before the call
-// that writes it out, for the reason keccak_round gives for theta.
+// Writes n bytes of the block at out, from byte position pos on, in the same three steps. The
+// eight-byte step names the lane before the call that writes it out, for the reason keccak_round
+// gives for theta. A host object inlines it into squeeze (docs/decisions.md 326).
+#ifdef CH_CPU_RUNTIME
+static inline void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n);
+#else
+static void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n);
+#endif
 static void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n) {
     size_t i = 0;
     for (; i < n && (pos + i) % 8 != 0; i++) {

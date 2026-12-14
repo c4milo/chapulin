@@ -794,12 +794,14 @@ launch fast:4 full sha512_host 2 "havoc_context.0:9,fill_nondet.0:129,ct_wipe.0:
 # entries that run the permutation wipe SHA3_BELOW_LEN, 1,024 bytes, of
 # the stack below their bodies (docs/decisions.md 219), and ct_wipe.0
 # takes 1,025 in sha3 and sha3_stream: the stub's loop runs once a byte.
-# Measured (cbmc 6.11.0, kissat, /usr/bin/time -l, user time on an M1
-# Pro at a load average of 5 to 12):
-#   sha3          3,625 properties, 120 s, 2.4 GB
-#   sha3_stream   3,663 properties,  99 s, 2.0 GB
-#   sha3_round    6,317 properties,  47 s, 1.0 GB
-launch fast:4 full sha3 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,block_xor.0:8,block_xor.1:22,block_xor.2:8,block_bytes.0:8,block_bytes.1:22,block_bytes.2:8,absorb_whole_blocks.0:3,squeeze.0:3,shake_init.0:26,ct_wipe.0:1025,fill_nondet.0:202" src/ct.c proof/ct_wipe_stub.c
+# lane_to_bytes's local array is one object for each copy of its call, so
+# sha3 numbers 512 objects with --object-bits 9 (docs/decisions.md 326).
+# Measured on 2026-12-14 (cbmc 6.11.0, kissat, PROVE_ONLY, wall time on an
+# M1 Pro, cbmc's and kissat's resident memory summed every 2 s):
+#   sha3          5,927 properties, 126 s, 1.2 GB
+#   sha3_stream   5,983 properties, 101 s, 0.9 GB
+#   sha3_round    6,221 properties,  51 s, 0.9 GB
+launch fast:4 full sha3 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,block_xor.0:8,block_xor.1:22,block_xor.2:8,block_bytes.0:8,block_bytes.1:22,block_bytes.2:8,absorb_whole_blocks.0:3,squeeze.0:3,shake_init.0:26,ct_wipe.0:1025,fill_nondet.0:202" --object-bits 9 src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full sha3_stream 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,block_xor.0:8,block_xor.1:5,block_xor.2:8,block_bytes.0:8,block_bytes.1:5,block_bytes.2:8,absorb_whole_blocks.0:1,squeeze.0:2,fill_context.0:26,fill_nondet.0:33,ct_wipe.0:1025" src/ct.c proof/ct_wipe_stub.c
 launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0:13,keccak_rounds_andn.0:13,keccak_f1600_deferred.0:25,reference_f1600.0:25,reference_theta.0:6,reference_theta.1:6,reference_theta.2:6,reference_rho.0:25,reference_pi.0:6,reference_pi.1:6,reference_chi.0:6,reference_chi.1:6,reference_rc.0:9,reference_rc.1:256,reference_round_constant.0:8,ct_wipe.0:201,main.0:26,main.1:26,main.2:26,main.3:25,main.4:26" src/ct.c proof/ct_wipe_stub.c
 # ML-KEM splits six ways: the KEM layer over contract stubs of the

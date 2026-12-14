@@ -30,6 +30,7 @@
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 
 #include <immintrin.h>
+#include <string.h>
 
 #include "keccak_round_constants.h"
 
@@ -148,17 +149,13 @@ void keccak_avx512_shake128_start_x8(keccak_x8 *s, const uint8_t seed[32], const
 void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsigned k) {
     for (size_t i = 0; i < SHAKE128_RATE / 8; i++) {
         uint64_t lane = s->lane[i][k];
-        // The eight bytes named one by one, so that gcc writes them with one store, as
-        // keccak_avx2.c's lanes_to_bytes does. A loop over them took gcc eight stores.
-        uint8_t *b = out + 8 * i;
-        b[0] = (uint8_t)lane;
-        b[1] = (uint8_t)(lane >> 8);
-        b[2] = (uint8_t)(lane >> 16);
-        b[3] = (uint8_t)(lane >> 24);
-        b[4] = (uint8_t)(lane >> 32);
-        b[5] = (uint8_t)(lane >> 40);
-        b[6] = (uint8_t)(lane >> 48);
-        b[7] = (uint8_t)(lane >> 56);
+        // The eight bytes named one by one in a local array that a copy writes out, so that gcc
+        // writes them with one store, as keccak_avx2.c's lanes_to_bytes does. A loop over them
+        // took gcc eight stores, and so did the bytes named at out under gcc 16.
+        uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
+                            (uint8_t)(lane >> 24), (uint8_t)(lane >> 32), (uint8_t)(lane >> 40),
+                            (uint8_t)(lane >> 48), (uint8_t)(lane >> 56)};
+        memcpy(out + 8 * i, bytes, sizeof bytes);
     }
 }
 

@@ -26314,3 +26314,62 @@ does nothing more.
       -march=native builds, or with the runs before it.
     - **Leave the verdict's branch reported.** `CT_DECLASSIFY` exists for a verdict that the
       caller sees, and a row that fails for a public verdict hides a later report.
+
+326. **Each squeezed lane goes to its bytes through a local array.** CI moved to gcc 16.2 on
+     2026-12-14 (https://github.com/c4milo/chapulin/issues/240), and Camilo ruled: bump, then
+     close the gap. In lab run 49282988923 on an EPYC 7763, SHAKE128 and SHAKE256 squeezes ran
+     4.3% to 6.2% slower under gcc 16.2 than under gcc 15.2 at -march=x86-64. ML-DSA-87 ran 4.2%
+     to 7.7% slower, and ML-KEM-768 key generation 4.2%.
+
+    - **The cause.** The permutations compile to the same instructions under both compilers. The
+      stores of the squeezed bytes do not. `block_bytes` in `sha3.c`, `lanes_to_bytes` in
+      `keccak_avx2.c` and `keccak_avx512_block_x8` named each of a lane's eight bytes at the
+      output in a loop over lanes. gcc 15 wrote each lane with one 64-bit store. gcc 16 wrote
+      eight byte stores: its SLP pass no longer joins them, and its store-merging pass does not
+      join them after ivopts rewrites the addresses. The same stores outside a loop still join.
+    - **The change.** Each function names the eight bytes in a local array, from the low byte
+      up, and copies the array to the output with `memcpy`. A byte still comes from a shift of
+      the lane, so no form reads the host's endianness, and a device object keeps that rule.
+      Under both gccs each lane is one `movq`, and the array has no stack slot.
+    - **The inline hint.** With the copy, clang for arm64 stopped inlining `block_bytes` into
+      `squeeze`. A host object now declares `block_bytes` inline, and clang's arm64 code for
+      `sha3.c` and `sha3_hw.c` is the same, instruction for instruction, as before the change. A
+      device object takes no hint: under it, clang for the Cortex-M3 at -Os inlined the call and
+      `sha3.c`'s branch count rose from 43 to 48.
+    - **Figures.** Lab run 49385220850 timed the tree before and after the change in one job on
+      each runner, the median of five processes for ML-DSA-87 and ML-KEM-768 at 0xc3f. Under gcc
+      16.2 the change took ML-DSA-87 key generation 6.0% to 7.5% faster, signatures 3.6% to 4.8%
+      and verification 6.1% to 7.6%. It took each ML-KEM-768 call 3.2% to 5.2% faster. A SHAKE
+      squeeze of 1,024 bytes or more ran 4.0% to 9.3% faster. Under gcc 15.2 and clang 23 each of
+      those rows moved by 1.2% or less, but for one ML-KEM key generation under gcc 15.2.
+      The runners were an EPYC 7763 and an EPYC 9V74, two draws each, a Xeon Platinum 8573C and
+      a Xeon 6975P-C.
+
+      | gcc 16.2, µs | EPYC 7763 | EPYC 9V74 | 8573C | 6975P-C |
+      |---|---|---|---|---|
+      | ML-DSA-87 sign, 0xc3f | 321.9 → 307.0 | 269.4 → 256.3 | 358.3 → 345.4 | 281.5 → 269.8 |
+      | ML-DSA-87 sign, 0xf3f | | 233.0 → 220.6 | 264.0 → 247.1 | 210.3 → 199.0 |
+      | ML-DSA-87 verify, 0xc3f | 90.3 → 84.4 | 76.4 → 71.0 | 97.0 → 91.0 | 75.5 → 70.8 |
+      | ML-KEM-768 decaps, 0xc3f | 17.2 → 16.5 | 14.4 → 13.8 | 18.2 → 17.6 | 14.3 → 13.7 |
+
+    - **The N2.** Lab run 49413724418 timed the same two trees on three Neoverse N2 draws at
+      0x3067. Under gcc 16.2 each ML-DSA-87 and ML-KEM-768 row moved by -0.4% to +0.5%, and each
+      SHAKE squeeze by -1.0% to -0.2%. Under gcc 15.2 each row moved by 0.3% or less, and under
+      clang by 0.1% or less. gcc 16 already joined the stores on arm64.
+
+    - **Beside OpenSSL 4.1.1.** On the 6975P-C a signature at 0xf3f took 199.0 µs, and
+      OpenSSL's took 198.4. On the EPYC 9V74 it took 220.6 and 219.5 µs, and OpenSSL's took 219.0
+      and 220.1. Each pair is inside the noise of one draw. Every other ML-DSA-87 and ML-KEM-768
+      row was ahead.
+    - **What the stack search showed.** Without the hint, `bin/sha3_hw_equiv_test` found a lane
+      on macOS. `residue_snapshot`'s frame is larger than a page, so its prologue calls
+      `___chkstk_darwin`, which stores x10 and x11 at the top of the area the search reads. The
+      out-of-line `block_bytes` left the last lane in x11. So the search read a register, not a
+      stack slot the call left.
+
+    Rejected:
+
+    - **A `memcpy` of the lane itself.** It reads the host's endianness, which a device object
+      may not assume.
+    - **`-fno-ivopts` or another flag for `sha3.c`.** A flag for one file is a ruling of its own,
+      and the array gives the same store under every compiler measured.

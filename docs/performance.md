@@ -1169,7 +1169,7 @@ property, never a cost to trade (`ct.[ch]`).
 ### Patterns of a fast primitive
 
 pepegrillo's [performance_hardware.md](https://github.com/c4milo/pepegrillo/blob/main/docs/performance/performance_hardware.md)
-gives the patterns of any fast loop. A new primitive or kernel here follows them, and the six
+gives the patterns of any fast loop. A new primitive or kernel here follows them, and the nine
 patterns below, before its first measurement.
 
 1. Count every operation of a formula: its additions, subtractions and halvings as well as its
@@ -1214,6 +1214,11 @@ patterns below, before its first measurement.
    check, the hints, w1Encode and y's unpack, took a third of it once its NTTs ran on AVX2.
    On the lanes a signature on a Xeon 6975P-C took 215 µs under clang, where it took 267 µs
    (decision 317).
+9. Read each compiler's stores of a value that leaves as bytes. A store that names each byte at
+   its address in a loop is one 64-bit store only where the compiler joins the bytes. gcc 15
+   joined them in `sha3.c`'s squeeze and gcc 16 did not, so a lane took eight byte stores. Name
+   the bytes in a local array and copy the array, which every compiler measured writes as one
+   store (decision 326).
 
 This tree refuses these patterns, whatever they save:
 

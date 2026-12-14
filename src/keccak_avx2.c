@@ -4,6 +4,7 @@
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 
 #include <immintrin.h>
+#include <string.h>
 
 #include "avx512_wipe.h"
 #include "ct.h"
@@ -199,19 +200,16 @@ void keccak_avx2_shake128_start(keccak_x4 *s, const uint8_t seed[32], const uint
 }
 
 // Lanes 0 to count - 1 of state k as their eight bytes each, named one by
-// one so that a compiler writes them with one store (docs/performance.md).
+// one in a local array that a copy writes out, so that a compiler writes
+// them with one store (docs/performance.md). Named one by one at out, they
+// took gcc 16 eight byte stores for each lane (docs/decisions.md 326).
 static void lanes_to_bytes(uint8_t *out, const keccak_x4 *s, unsigned k, size_t count) {
     for (size_t i = 0; i < count; i++) {
         uint64_t lane = s->lane[i][k];
-        uint8_t *b = out + 8 * i;
-        b[0] = (uint8_t)lane;
-        b[1] = (uint8_t)(lane >> 8);
-        b[2] = (uint8_t)(lane >> 16);
-        b[3] = (uint8_t)(lane >> 24);
-        b[4] = (uint8_t)(lane >> 32);
-        b[5] = (uint8_t)(lane >> 40);
-        b[6] = (uint8_t)(lane >> 48);
-        b[7] = (uint8_t)(lane >> 56);
+        uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
+                            (uint8_t)(lane >> 24), (uint8_t)(lane >> 32), (uint8_t)(lane >> 40),
+                            (uint8_t)(lane >> 48), (uint8_t)(lane >> 56)};
+        memcpy(out + 8 * i, bytes, sizeof bytes);
     }
 }
 
