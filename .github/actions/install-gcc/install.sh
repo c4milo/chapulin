@@ -25,6 +25,14 @@ case "$(dpkg --print-architecture)" in
 amd64) mirror=http://archive.ubuntu.com/ubuntu ;;
 *) mirror=http://ports.ubuntu.com/ubuntu-ports ;;
 esac
+# The GitHub runners list their apt mirrors in /etc/apt/apt-mirrors.txt,
+# and the first mirror of the list sits in the runner's own cloud. Once
+# archive.ubuntu.com sent the 80 MB of the packages at 508 kB/s, and the
+# step took 3.1 minutes. So the script takes the runner's list where it
+# exists. apt tries the next mirror of the list when one fails.
+if [ -f /etc/apt/apt-mirrors.txt ]; then
+  mirror="mirror+file:/etc/apt/apt-mirrors.txt"
+fi
 
 "${sudo[@]}" tee /etc/apt/sources.list.d/gcc-suite.sources > /dev/null <<EOF
 Types: deb

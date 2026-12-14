@@ -556,10 +556,12 @@ jobs:
   check:
     runs-on: ubuntu-26.04
     # The PR-lane budget. `make check` costs a minute on a development
-    # machine and took 11.6 here, because CI keeps no stamps and so skips
-    # no lint. If this job starts approaching the cap, move work to the
-    # nightly workflow rather than raising it.
-    timeout-minutes: 45
+    # machine. Here CI keeps no stamps and so skips no lint. Under gcc 16.2
+    # it took 40.0 minutes on a runner without AVX-512, and the installs
+    # before it took 3 to 6 more, so the job takes 60 minutes at most. If
+    # this job starts to approach the cap, move work to the nightly
+    # workflow rather than raise the cap again.
+    timeout-minutes: 60
     env:
       # Only the install paths live here. Every version comes from
       # tools/toolchain.env, which the Makefile includes and the load-pins
