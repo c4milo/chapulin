@@ -106,7 +106,7 @@ pub fn build(b: *std.Build) void {
 /// The module of NAME.zig, with each dependency's module "chapulin"
 /// imported under its name. That module carries the dependency's object,
 /// so the program links it with no addObjectFile of its own.
-fn module(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, imports: []const Import) *std.Build.Module {
+fn module(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, imports: []const Import) *std.Build.Module {
     const out = b.createModule(.{
         .root_source_file = b.path(b.fmt("{s}.zig", .{name})),
         .target = target,
@@ -117,7 +117,7 @@ fn module(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, opt
 }
 
 /// Installs NAME.zig as bin/NAME and returns the program's root module.
-fn program(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, imports: []const Import) *std.Build.Module {
+fn program(b: *std.Build, name: []const u8, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, imports: []const Import) *std.Build.Module {
     const root = module(b, name, target, optimize, imports);
     b.installArtifact(b.addExecutable(.{ .name = name, .root_module = root }));
     return root;
@@ -131,9 +131,10 @@ fn options(target: std.Build.ResolvedTarget, row: []const u8) Options {
         const equals = std.mem.indexOfScalar(u8, word, '=') orelse std.process.fatal("{s} is not NAME=VALUE", .{word});
         const name = word[0..equals];
         var known = false;
-        inline for (@typeInfo(Options).@"struct".fields) |field| {
-            if (field.type == ?[]const u8 and std.mem.eql(u8, field.name, name)) {
-                @field(out, field.name) = word[equals + 1 ..];
+        const info = @typeInfo(Options).@"struct";
+        inline for (info.field_names, info.field_types) |field_name, field_type| {
+            if (field_type == ?[]const u8 and std.mem.eql(u8, field_name, name)) {
+                @field(out, field_name) = word[equals + 1 ..];
                 known = true;
             }
         }

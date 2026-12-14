@@ -26,9 +26,9 @@ comptime {
     // that define it (INV-36). chapulin.c holds a few thousand
     // declarations, and the quota covers a walk over all of them.
     @setEvalBranchQuota(100_000);
-    for (std.meta.declarations(c)) |decl| {
-        if (!isFunction(decl.name)) continue;
-        if (!provided(decl.name)) @compileError("chapulin.c declares " ++ decl.name ++ ", which the object neither exports nor imports");
+    for (std.meta.declarations(c)) |name| {
+        if (!isFunction(name)) continue;
+        if (!provided(name)) @compileError("chapulin.c declares " ++ name ++ ", which the object neither exports nor imports");
     }
     // A public header names the lengths and caps a caller sizes its
     // storage by, and tools/public-constants.py lists the ones this

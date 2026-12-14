@@ -504,7 +504,7 @@ COMPILER_TEXT = {
         "bleeding-edge-2026.08-1",
         ["Bootlin bleeding-edge-2026.08-1", "gcc 16.2"],
     ),
-    "ZIG_VERSION": ("0.16.0", ["Zig 0.16.0"]),
+    "ZIG_VERSION": ("0.17.1", ["Zig 0.17.1"]),
 }
 
 # Compilers the box names that no pin holds. There are none: since

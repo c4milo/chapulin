@@ -177,7 +177,7 @@ pub const hmac = if (has_hash) hmac_of else @compileError("chapulin.hash.hmac ne
 fn hmac_of(cpu: chapulin.Cpu, out: []u8, options: *const HmacOptions) error{Invalid}!void {
     return chapulin.from_code(error{Invalid}, c.ch_hmac(
         chapulin.cpu_bits(cpu),
-        @intFromEnum(options.algorithm),
+        @backingInt(options.algorithm),
         options.key.ptr,
         options.key.len,
         options.message.ptr,
@@ -200,7 +200,7 @@ pub const hkdf_extract = if (has_hash) hkdf_extract_of else @compileError("chapu
 fn hkdf_extract_of(cpu: chapulin.Cpu, prk: []u8, options: *const HkdfExtractOptions) error{Invalid}!void {
     return chapulin.from_code(error{Invalid}, c.ch_hkdf_extract(
         chapulin.cpu_bits(cpu),
-        @intFromEnum(options.algorithm),
+        @backingInt(options.algorithm),
         options.salt.ptr,
         options.salt.len,
         options.ikm.ptr,
@@ -224,7 +224,7 @@ pub const hkdf_expand = if (has_hash) hkdf_expand_of else @compileError("chapuli
 fn hkdf_expand_of(cpu: chapulin.Cpu, out: []u8, options: *const HkdfExpandOptions) error{Invalid}!void {
     return chapulin.from_code(error{Invalid}, c.ch_hkdf_expand(
         chapulin.cpu_bits(cpu),
-        @intFromEnum(options.algorithm),
+        @backingInt(options.algorithm),
         options.prk.ptr,
         options.prk.len,
         options.info.ptr,

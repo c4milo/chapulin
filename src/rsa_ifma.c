@@ -44,8 +44,7 @@
 // function outside it does, as in chacha20_avx2.c. clang applies it
 // through one attribute push; gcc's target pragma sets it for each
 // function defined after it, until the pop. make compiles the object with
-// no instruction flag, and build.zig adds only the evex512 feature, which
-// turns on no instruction (build.zig's withEvex512). So only these
+// no instruction flag, and build.zig adds no CPU feature. So only these
 // functions hold AVX-512 instructions, and rsa_mont.c calls
 // rsa_ifma_public only where the caller's CH_CPU_AVX512_IFMA bit says the
 // CPU has them.

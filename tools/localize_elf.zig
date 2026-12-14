@@ -55,7 +55,7 @@ const r_mips_call_lo16 = 31;
 /// The field offsets and sizes of one ELF class, its byte order, and
 /// whether the machine is MIPS.
 const Layout = struct {
-    endian: std.builtin.Endian,
+    endian: std.lang.Endian,
     elf64: bool,
     mips: bool,
 
@@ -156,7 +156,7 @@ fn readLayout(bytes: []const u8, report: *rules.Report) !Layout {
         2 => true,
         else => return report.refuse("EI_CLASS is {d}, which is neither ELFCLASS32 nor ELFCLASS64", .{bytes[4]}),
     };
-    const endian: std.builtin.Endian = switch (bytes[5]) {
+    const endian: std.lang.Endian = switch (bytes[5]) {
         1 => .little,
         2 => .big,
         else => return report.refuse("EI_DATA is {d}, which names no byte order", .{bytes[5]}),
