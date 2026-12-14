@@ -44,7 +44,16 @@
 # PATH and its headers on the compiler's search path. chapulin's sources
 # then compile with CH_CT_TAINT, so each CT_DECLASSIFY marks its bytes
 # public, as it does in make ct-taint. Each row gives the TIMECOP verdict
-# of each compiler that SUPERCOP tried.
+# of each compiler that SUPERCOP tried, and the table goes to
+# $SUPERCOP_WORK/timecop, so a run without TIMECOP keeps its own.
+#
+# Valgrind 3.27.1 runs no AVX-512 and no SVE, and SUPERCOP's compilers
+# target the build machine with -march=native or -mcpu=native. So under
+# TIMECOP the script gives each compiler line TIMECOP_TARGET in their
+# place: -march=x86-64-v3 or -march=armv8.2-a+crypto. The kernels that
+# need more stay unchecked, as in make ct-taint. The cycles of that run
+# come from those targets, so they do not compare with a run without
+# TIMECOP.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # SUPERCOP runs TIMECOP when the variable is set, even to the empty
@@ -65,10 +74,12 @@ case "$(uname -m)" in
 arm64 | aarch64)
     ARCH=arm64
     ABI=aarch64
+    TIMECOP_TARGET=-march=armv8.2-a+crypto
     ;;
 x86_64 | amd64)
     ARCH=x86_64
     ABI=amd64
+    TIMECOP_TARGET=-march=x86-64-v3
     ;;
 *)
     echo "FAIL supercop bench: chapulin's host object runs on arm64 and x86-64, not $(uname -m)" >&2
@@ -143,6 +154,14 @@ TARBALL=$WORK/supercop-$SUPERCOP_VERSION.tar.xz
 TREE=$WORK/supercop-$SUPERCOP_VERSION
 MLDSA_NATIVE=$WORK/mldsa-native-$MLDSA_NATIVE_COMMIT
 RESULTS=$WORK/results
+if [ -n "${TIMECOP:-}" ]; then
+    RESULTS=$WORK/timecop
+    # VEX translates at most 24 guest instructions into one block, as in
+    # make ct-taint: a longer block of clang's NEON inverse NTT needs more
+    # spill slots than VEX has (docs/decisions.md 313). do-part passes
+    # no such option, and Valgrind reads VALGRIND_OPTS.
+    export VALGRIND_OPTS="--vex-guest-max-insns=24${VALGRIND_OPTS:+ $VALGRIND_OPTS}"
+fi
 mkdir -p "$WORK"
 rm -rf "$RESULTS"
 mkdir -p "$RESULTS"
@@ -190,6 +209,13 @@ fi
 # A fresh tree each run: do-part writes its build into the tree.
 rm -rf "$TREE"
 tar -xJf "$TARBALL" -C "$WORK"
+# Under TIMECOP each C compiler line targets what Valgrind runs (above).
+# Two lines that become one are kept once.
+if [ -n "${TIMECOP:-}" ]; then
+    sed -e "s/-march=native/$TIMECOP_TARGET/" -e "s/-mcpu=native/$TIMECOP_TARGET/" \
+        "$TREE/okcompilers/c" | awk '!seen[$0]++' >"$TREE/okcompilers/c.timecop"
+    mv "$TREE/okcompilers/c.timecop" "$TREE/okcompilers/c"
+fi
 
 # Writes mldsa-native into an implementation directory: its own files in
 # an mldsa directory and the adapter beside them. $2 says whether the
@@ -399,6 +425,9 @@ fi
     echo "SUPERCOP $SUPERCOP_VERSION on ${CPU_NAME:-$(uname -m)} ($ABI), $(uname -s) $(uname -r)"
     echo "ch_cfg.cpu $CPU: $(cpu_names "$CPU")"
     echo "mldsa-native $MLDSA_NATIVE_COMMIT; signatures of $SIGN_MESSAGE_LEN-byte messages"
+    if [ -n "${TIMECOP:-}" ]; then
+        echo "TIMECOP $TIMECOP; each compiler with $TIMECOP_TARGET for -march=native and -mcpu=native"
+    fi
     echo "load average (1, 5, 15 min) before: $LOAD_BEFORE; after: $(load_average)"
     summarize "$RESULTS"/*.data
     # An implementation that compiled under no compiler, or failed its

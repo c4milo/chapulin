@@ -8,9 +8,9 @@ name: supercop
 # own tools. A person starts it by hand. A timing belongs to the machine
 # that ran it, so a run is a measurement to read, not a check that passes
 # or fails. No job commits to main: each prints its table on the run page
-# and keeps SUPERCOP's data as an artifact. The timecop input turns on
-# SUPERCOP's TIMECOP check under the pinned Valgrind, which adds a timecop
-# column to the table.
+# and keeps SUPERCOP's data as an artifact. The timecop input adds a
+# second pass after the timing pass: SUPERCOP's TIMECOP check under the
+# pinned Valgrind, with a table of its own.
 on:
   workflow_dispatch:
     inputs:
@@ -37,6 +37,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/load-pins
+      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+        run: bench/supercop.sh
+        env:
+          SUPERCOP_WORK: ${{ runner.temp }}/supercop
       - name: Install Valgrind (pinned)
         if: inputs.timecop
         uses: ./.github/actions/install-valgrind
@@ -58,30 +62,35 @@ jobs:
         run: |
           dirname "$VALGRIND" >> "$GITHUB_PATH"
           echo "CPATH=$VALGRIND_INCLUDE" >> "$GITHUB_ENV"
-      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+      - name: Run SUPERCOP's TIMECOP check
+        if: inputs.timecop
         run: bench/supercop.sh
         env:
           SUPERCOP_WORK: ${{ runner.temp }}/supercop
-          TIMECOP: ${{ inputs.timecop && '1' || '' }}
-      - name: Print the table on the run page
+          TIMECOP: 1
+      - name: Print the tables on the run page
         if: always()
         run: |
-          summary=$RUNNER_TEMP/supercop/results/summary.txt
-          if [ ! -f "$summary" ]; then
-            echo "the script wrote no table"
-            exit 0
-          fi
-          {
-            echo '```'
-            cat "$summary"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          for pass in results timecop; do
+            summary=$RUNNER_TEMP/supercop/$pass/summary.txt
+            if [ ! -f "$summary" ]; then
+              echo "the script wrote no table in $pass"
+              continue
+            fi
+            {
+              echo '```'
+              cat "$summary"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Keep SUPERCOP's data
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supercop-linux-x86_64
-          path: ${{ runner.temp }}/supercop/results
+          path: |
+            ${{ runner.temp }}/supercop/results
+            ${{ runner.temp }}/supercop/timecop
 
   arm64-n2:
     # The core of bench.yml's record-arm64 job: an Arm Neoverse N2,
@@ -110,6 +119,10 @@ jobs:
         with:
           version: ${{ env.GCC_DEB_VERSION }}
           suite: ${{ env.GCC_SUITE }}
+      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+        run: bench/supercop.sh
+        env:
+          SUPERCOP_WORK: ${{ runner.temp }}/supercop
       - name: Install Valgrind (pinned)
         if: inputs.timecop
         uses: ./.github/actions/install-valgrind
@@ -131,27 +144,32 @@ jobs:
         run: |
           dirname "$VALGRIND" >> "$GITHUB_PATH"
           echo "CPATH=$VALGRIND_INCLUDE" >> "$GITHUB_ENV"
-      - name: Time ML-KEM-768 and ML-DSA-87 inside SUPERCOP
+      - name: Run SUPERCOP's TIMECOP check
+        if: inputs.timecop
         run: bench/supercop.sh
         env:
           SUPERCOP_WORK: ${{ runner.temp }}/supercop
-          TIMECOP: ${{ inputs.timecop && '1' || '' }}
-      - name: Print the table on the run page
+          TIMECOP: 1
+      - name: Print the tables on the run page
         if: always()
         run: |
-          summary=$RUNNER_TEMP/supercop/results/summary.txt
-          if [ ! -f "$summary" ]; then
-            echo "the script wrote no table"
-            exit 0
-          fi
-          {
-            echo '```'
-            cat "$summary"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          for pass in results timecop; do
+            summary=$RUNNER_TEMP/supercop/$pass/summary.txt
+            if [ ! -f "$summary" ]; then
+              echo "the script wrote no table in $pass"
+              continue
+            fi
+            {
+              echo '```'
+              cat "$summary"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Keep SUPERCOP's data
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supercop-linux-arm64-n2
-          path: ${{ runner.temp }}/supercop/results
+          path: |
+            ${{ runner.temp }}/supercop/results
+            ${{ runner.temp }}/supercop/timecop
