@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1020" width="960" height="1020" role="img" aria-labelledby="t d">
+<title id="t">chapulin's speed beside OpenSSL over time on the ARM Neoverse-N2</title>
+<desc id="d">Each panel is one row of docs/performance-openssl.md's table beside OpenSSL. A line is chapulin's speed in multiples of OpenSSL's at each recording. arm64 gcc: runs on 8 days, from 2026-11-18 to 2026-12-14. arm64 clang: runs on 8 days, from 2026-11-18 to 2026-12-14.</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --first:#2a78d6; --second:#eb6834; --unit:#52514e; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --first:#3987e5; --second:#d95926; --unit:#c3c2b7; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 17px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 11.5px; font-weight: 600; }
+.val { font-size: 10px; font-weight: 600; }
+.legend { font-size: 12.5px; fill: var(--ink2); }
+</style>
+<rect width="960" height="1020" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">chapulin's speed beside OpenSSL at each recording</text>
+<text class="sub" x="24" y="56">ARM Neoverse-N2, from 2026-11-18 to 2026-12-14. A point above the dashed line at 1 is a run where chapulin was faster.</text>
+<text class="sub" x="24" y="74">Each panel has its own scale. A line draws the last run of each day, and the number at its right is the last run's speed.</text>
+<rect x="24" y="92" width="12" height="12" rx="2" fill="var(--first)"/>
+<text class="legend" x="42" y="102">arm64 gcc, runs on 8 days</text>
+<rect x="241" y="92" width="12" height="12" rx="2" fill="var(--second)"/>
+<text class="legend" x="259" y="102">arm64 clang, runs on 8 days</text>
+<text class="panel" x="24.0" y="144">SHA-256, 16 KiB</text>
+<rect x="24.0" y="152" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="169.3" x2="272.0" y2="169.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,191.8 33.2,183.5 42.4,183.2 125.0,183.5 180.1,182.8 226.1,183.2 253.6,183.9 272.0,183.9" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="183.9" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="164.0" style="fill:var(--first)">0.96×</text>
+<polyline points="24.0,191.8 33.2,173.8 42.4,173.8 125.0,173.8 180.1,173.5 226.1,173.5 253.6,174.2 272.0,174.5" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="174.5" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="178.0" style="fill:var(--second)">0.98×</text>
+<text class="panel" x="334.0" y="144">SHA-256, 64 bytes</text>
+<rect x="334.0" y="152" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="204.5" x2="582.0" y2="204.5" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,157.8 343.2,168.1 352.4,169.7 435.0,170.3 490.1,168.9 536.1,169.4 563.6,180.4 582.0,180.4" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="180.4" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="164.0" style="fill:var(--first)">1.35×</text>
+<polyline points="334.0,159.2 343.2,165.6 352.4,167.2 435.0,166.4 490.1,167.0 536.1,166.1 563.6,177.5 582.0,177.4" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="177.4" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="178.0" style="fill:var(--second)">1.39×</text>
+<text class="panel" x="644.0" y="144">SHA-384, 16 KiB</text>
+<rect x="644.0" y="152" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="169.3" x2="892.0" y2="169.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,191.8 653.2,191.5 662.4,191.5 745.0,191.5 800.1,191.1 846.1,191.5 873.6,191.8 892.0,191.8" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="191.8" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="164.0" style="fill:var(--first)">0.94×</text>
+<polyline points="644.0,185.2 653.2,185.6 662.4,185.6 745.0,185.6 800.1,185.9 846.1,187.0 873.6,187.7 892.0,187.7" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="187.7" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="178.0" style="fill:var(--second)">0.95×</text>
+<text class="panel" x="24.0" y="240">SHA-384, 64 bytes</text>
+<rect x="24.0" y="248" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="299.7" x2="272.0" y2="299.7" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,264.0 33.2,271.5 42.4,271.6 125.0,272.9 180.1,272.7 226.1,272.8 253.6,284.2 272.0,284.4" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="284.4" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="260.0" style="fill:var(--first)">1.18×</text>
+<polyline points="24.0,254.6 33.2,260.2 42.4,260.4 125.0,261.4 180.1,261.1 226.1,261.5 253.6,274.1 272.0,274.1" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="274.1" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="274.0" style="fill:var(--second)">1.30×</text>
+<text class="panel" x="334.0" y="240">SHA3-256, 16 KiB</text>
+<rect x="334.0" y="248" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="259.3" x2="582.0" y2="259.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,287.0 343.2,266.9 352.4,266.9 435.0,266.9 490.1,266.8 536.1,266.9 563.6,266.9 582.0,252.9" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="252.9" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="260.0" style="fill:var(--first)">1.07×</text>
+<polyline points="334.0,301.5 343.2,262.0 352.4,262.0 435.0,262.0 490.1,262.0 536.1,261.9 563.6,262.0 582.0,262.0" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="262.0" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="274.0" style="fill:var(--second)">0.97×</text>
+<text class="panel" x="644.0" y="240">SHA3-256, 64 bytes</text>
+<rect x="644.0" y="248" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="282.8" x2="892.0" y2="282.8" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,286.6 653.2,264.2 662.4,264.2 745.0,265.1 800.1,265.0 846.1,265.0 873.6,269.4 892.0,254.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="254.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="260.0" style="fill:var(--first)">1.31×</text>
+<polyline points="644.0,300.3 653.2,257.3 662.4,257.2 745.0,258.2 800.1,258.1 846.1,258.4 873.6,263.0 892.0,263.0" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="263.0" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="274.0" style="fill:var(--second)">1.22×</text>
+<text class="panel" x="24.0" y="336">X25519 key generation</text>
+<rect x="24.0" y="344" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="397.3" x2="272.0" y2="397.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,365.9 33.2,362.4 42.4,362.5 125.0,362.5 180.1,362.5 226.1,362.4 253.6,363.0 272.0,363.1" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="363.1" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="356.0" style="fill:var(--first)">1.62×</text>
+<polyline points="24.0,349.1 33.2,349.7 42.4,349.6 125.0,349.7 180.1,349.7 226.1,350.3 253.6,350.9 272.0,350.6" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="350.6" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="370.0" style="fill:var(--second)">1.85×</text>
+<text class="panel" x="334.0" y="336">X25519 shared secret</text>
+<rect x="334.0" y="344" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="369.3" x2="582.0" y2="369.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,358.8 343.2,362.5 352.4,362.5 435.0,364.7 490.1,364.4 536.1,365.3 563.6,365.3 582.0,365.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="365.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="356.0" style="fill:var(--first)">1.01×</text>
+<polyline points="334.0,383.2 343.2,383.2 352.4,381.5 435.0,383.8 490.1,385.2 536.1,386.6 563.6,386.6 582.0,386.1" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="386.1" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="370.0" style="fill:var(--second)">0.94×</text>
+<text class="panel" x="644.0" y="336">P-256 key generation</text>
+<rect x="644.0" y="344" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="353.1" x2="892.0" y2="353.1" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,382.5 653.2,387.0 662.4,385.4 745.0,384.8 800.1,385.2 846.1,386.5 873.6,392.9 892.0,391.6" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="391.6" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="356.0" style="fill:var(--first)">0.79×</text>
+<polyline points="644.0,357.7 653.2,360.6 662.4,360.6 745.0,360.0 800.1,360.2 846.1,362.2 873.6,369.3 892.0,367.5" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="367.5" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="370.0" style="fill:var(--second)">0.92×</text>
+<text class="panel" x="24.0" y="432">P-256 shared secret</text>
+<rect x="24.0" y="440" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="469.7" x2="272.0" y2="469.7" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,487.1 33.2,484.0 42.4,484.0 125.0,483.8 180.1,483.6 226.1,483.8 253.6,483.8 272.0,484.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="484.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="452.0" style="fill:var(--first)">0.93×</text>
+<polyline points="24.0,450.7 33.2,451.1 42.4,451.1 125.0,451.1 180.1,450.9 226.1,450.9 253.6,451.1 272.0,451.1" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="451.1" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="466.0" style="fill:var(--second)">1.09×</text>
+<text class="panel" x="334.0" y="432">ECDSA P-256 sign</text>
+<rect x="334.0" y="440" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="476.9" x2="582.0" y2="476.9" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,482.3 343.2,486.8 352.4,485.7 435.0,485.1 490.1,485.0 536.1,487.2 563.6,486.4 582.0,487.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="487.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="452.0" style="fill:var(--first)">0.95×</text>
+<polyline points="334.0,450.6 343.2,452.5 352.4,452.3 435.0,454.6 490.1,452.5 536.1,455.5 563.6,454.6 582.0,456.4" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="456.4" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="466.0" style="fill:var(--second)">1.11×</text>
+<text class="panel" x="644.0" y="432">ECDSA P-256 verify</text>
+<rect x="644.0" y="440" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="489.7" x2="892.0" y2="489.7" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,474.3 653.2,473.4 662.4,473.4 745.0,473.2 800.1,473.0 846.1,473.2 873.6,473.3 892.0,473.4" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="473.4" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="452.0" style="fill:var(--first)">1.13×</text>
+<polyline points="644.0,448.3 653.2,449.1 662.4,449.1 745.0,448.8 800.1,448.7 846.1,448.8 873.6,449.0 892.0,448.8" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="448.8" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="466.0" style="fill:var(--second)">1.33×</text>
+<text class="panel" x="24.0" y="528">ECDSA P-384 verify</text>
+<rect x="24.0" y="536" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="589.3" x2="272.0" y2="589.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,545.6 33.2,546.3 42.4,546.4 125.0,545.2 180.1,545.2 226.1,545.2 253.6,545.2 272.0,545.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="545.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="548.0" style="fill:var(--first)">1.81×</text>
+<polyline points="24.0,543.0 33.2,542.4 42.4,542.7 125.0,541.1 180.1,541.6 226.1,542.0 253.6,542.9 272.0,542.6" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="542.6" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="562.0" style="fill:var(--second)">1.86×</text>
+<text class="panel" x="334.0" y="528">RSA-2048 PKCS#1 v1.5 verify</text>
+<rect x="334.0" y="536" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="542.9" x2="582.0" y2="542.9" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,584.7 343.2,587.1 352.4,587.1 435.0,587.2 490.1,587.2 536.1,587.2 563.6,587.3 582.0,587.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="587.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="548.0" style="fill:var(--first)">0.68×</text>
+<polyline points="334.0,552.1 343.2,552.8 352.4,552.8 435.0,552.9 490.1,552.9 536.1,552.8 563.6,552.8 582.0,552.8" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="552.8" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="562.0" style="fill:var(--second)">0.93×</text>
+<text class="panel" x="644.0" y="528">RSA-3072 PKCS#1 v1.5 verify</text>
+<rect x="644.0" y="536" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="542.7" x2="892.0" y2="542.7" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,584.8 653.2,587.2 662.4,587.2 745.0,587.6 800.1,587.4 846.1,587.6 873.6,587.3 892.0,587.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="587.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="548.0" style="fill:var(--first)">0.67×</text>
+<polyline points="644.0,546.8 653.2,547.2 662.4,547.1 745.0,547.6 800.1,547.6 846.1,547.5 873.6,547.2 892.0,547.2" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="547.2" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="562.0" style="fill:var(--second)">0.97×</text>
+<text class="panel" x="24.0" y="624">ML-KEM-768 key generation</text>
+<rect x="24.0" y="632" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="684.0" x2="272.0" y2="684.0" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,661.8 33.2,650.7 42.4,650.8 125.0,655.3 180.1,655.1 226.1,655.2 253.6,657.7 272.0,641.7" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="641.7" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="644.0" style="fill:var(--first)">1.52×</text>
+<polyline points="24.0,655.4 33.2,638.3 42.4,638.3 125.0,643.3 180.1,643.5 226.1,643.8 253.6,647.7 272.0,640.3" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="640.3" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="658.0" style="fill:var(--second)">1.54×</text>
+<text class="panel" x="334.0" y="624">ML-KEM-768 encapsulation</text>
+<rect x="334.0" y="632" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="666.6" x2="582.0" y2="666.6" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,686.1 343.2,644.8 352.4,644.9 435.0,646.7 490.1,646.7 536.1,646.7 563.6,649.1 582.0,639.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="639.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="644.0" style="fill:var(--first)">1.48×</text>
+<polyline points="334.0,684.1 343.2,636.4 352.4,636.6 435.0,638.9 490.1,639.0 536.1,639.0 563.6,641.6 582.0,637.7" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="637.7" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="658.0" style="fill:var(--second)">1.50×</text>
+<text class="panel" x="644.0" y="624">ML-KEM-768 decapsulation</text>
+<rect x="644.0" y="632" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="667.0" x2="892.0" y2="667.0" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,679.5 653.2,661.7 662.4,661.7 745.0,672.8 800.1,672.7 846.1,672.7 873.6,673.4 892.0,652.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="652.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="644.0" style="fill:var(--first)">1.08×</text>
+<polyline points="644.0,666.2 653.2,642.4 662.4,642.6 745.0,654.7 800.1,654.3 846.1,654.5 873.6,655.2 892.0,647.5" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="647.5" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="658.0" style="fill:var(--second)">1.11×</text>
+<text class="panel" x="24.0" y="720">ML-DSA-87 key generation</text>
+<rect x="24.0" y="728" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="740.1" x2="272.0" y2="740.1" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,741.7 33.2,737.6 42.4,737.6 125.0,737.7 180.1,737.5 226.1,737.6 253.6,770.4 272.0,733.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="733.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="740.0" style="fill:var(--first)">1.07×</text>
+<polyline points="24.0,754.0 33.2,754.3 42.4,754.3 125.0,754.3 180.1,754.2 226.1,754.3 253.6,781.4 272.0,737.6" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="737.6" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="754.0" style="fill:var(--second)">1.03×</text>
+<text class="panel" x="334.0" y="720">ML-DSA-87 sign</text>
+<rect x="334.0" y="728" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="750.5" x2="582.0" y2="750.5" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,749.8 343.2,745.0 352.4,744.0 435.0,744.2 490.1,744.9 536.1,745.2 563.6,782.3 582.0,750.3" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="750.3" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="740.0" style="fill:var(--first)">1.00×</text>
+<polyline points="334.0,735.2 343.2,735.2 352.4,733.1 435.0,732.2 490.1,733.1 536.1,733.3 563.6,777.0 582.0,746.7" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="746.7" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="754.0" style="fill:var(--second)">1.06×</text>
+<text class="panel" x="644.0" y="720">ML-DSA-87 verify</text>
+<rect x="644.0" y="728" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="779.3" x2="892.0" y2="779.3" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,750.3 653.2,746.0 662.4,746.0 745.0,745.5 800.1,745.5 846.1,745.5 873.6,781.5 892.0,767.1" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="767.1" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="740.0" style="fill:var(--first)">1.23×</text>
+<polyline points="644.0,733.0 653.2,740.2 662.4,740.3 745.0,739.9 800.1,739.9 846.1,740.0 873.6,778.2 892.0,769.3" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="769.3" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="754.0" style="fill:var(--second)">1.19×</text>
+<text class="panel" x="24.0" y="816">AES-128-GCM, the key set and one 16 KiB record sealed</text>
+<rect x="24.0" y="824" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="858.6" x2="272.0" y2="858.6" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,844.9 33.2,858.6 42.4,848.5 125.0,850.6 180.1,846.9 226.1,848.1 253.6,846.9 272.0,846.9" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="846.9" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="836.0" style="fill:var(--first)">1.03×</text>
+<polyline points="24.0,848.5 33.2,859.9 42.4,849.3 125.0,847.3 180.1,850.2 226.1,850.6 253.6,848.1 272.0,850.2" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="850.2" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="850.0" style="fill:var(--second)">1.02×</text>
+<text class="panel" x="334.0" y="816">AES-128-GCM, the key set and one 16 KiB record opened</text>
+<rect x="334.0" y="824" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="862.8" x2="582.0" y2="862.8" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,843.2 343.2,851.5 352.4,842.6 435.0,843.2 490.1,842.9 536.1,843.2 563.6,843.6 582.0,843.2" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="843.2" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="836.0" style="fill:var(--first)">1.06×</text>
+<polyline points="334.0,843.9 343.2,854.9 352.4,845.3 435.0,842.9 490.1,847.7 536.1,843.9 563.6,842.2 582.0,846.0" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="846.0" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="850.0" style="fill:var(--second)">1.05×</text>
+<text class="panel" x="644.0" y="816">AES-256-GCM, the key set and one 16 KiB record sealed</text>
+<rect x="644.0" y="824" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="860.0" x2="892.0" y2="860.0" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,846.4 653.2,858.8 662.4,844.8 745.0,848.4 800.1,846.4 846.1,846.4 873.6,845.6 892.0,845.6" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="845.6" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="836.0" style="fill:var(--first)">1.04×</text>
+<polyline points="644.0,849.6 653.2,858.0 662.4,852.8 745.0,848.4 800.1,849.6 846.1,849.6 873.6,846.8 892.0,849.2" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="849.2" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="850.0" style="fill:var(--second)">1.03×</text>
+<text class="panel" x="24.0" y="912">AES-256-GCM, the key set and one 16 KiB record opened</text>
+<rect x="24.0" y="920" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="24.0" y1="954.9" x2="272.0" y2="954.9" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="24.0,942.6 33.2,951.5 42.4,942.2 125.0,943.5 180.1,941.8 226.1,942.2 253.6,943.9 272.0,943.5" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="272.0" cy="943.5" r="2.2" fill="var(--first)"/>
+<text class="val" x="276.0" y="932.0" style="fill:var(--first)">1.03×</text>
+<polyline points="24.0,943.0 33.2,953.2 42.4,943.0 125.0,943.5 180.1,943.9 226.1,944.3 253.6,942.6 272.0,944.7" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="272.0" cy="944.7" r="2.2" fill="var(--second)"/>
+<text class="val" x="276.0" y="946.0" style="fill:var(--second)">1.02×</text>
+<text class="panel" x="334.0" y="912">ChaCha20-Poly1305, 16 KiB encrypted and hashed, no tag</text>
+<rect x="334.0" y="920" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="334.0" y1="935.4" x2="582.0" y2="935.4" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="334.0,971.3 343.2,926.9 352.4,926.9 435.0,927.1 490.1,927.2 536.1,928.0 563.6,928.2 582.0,928.2" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="582.0" cy="928.2" r="2.2" fill="var(--first)"/>
+<text class="val" x="586.0" y="932.0" style="fill:var(--first)">1.05×</text>
+<polyline points="334.0,968.7 343.2,929.4 352.4,929.2 435.0,929.3 490.1,929.2 536.1,929.9 563.6,929.9 582.0,929.9" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="582.0" cy="929.9" r="2.2" fill="var(--second)"/>
+<text class="val" x="586.0" y="946.0" style="fill:var(--second)">1.04×</text>
+<text class="panel" x="644.0" y="912">ChaCha20-Poly1305, 16 KiB hashed and decrypted, no tag</text>
+<rect x="644.0" y="920" width="248.0" height="56" fill="none" stroke="var(--grid)"/>
+<line x1="644.0" y1="935.2" x2="892.0" y2="935.2" stroke="var(--unit)" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="644.0,971.3 653.2,927.1 662.4,927.2 745.0,926.9 800.1,926.9 846.1,927.6 873.6,928.0 892.0,928.0" fill="none" stroke="var(--first)" stroke-width="1.5"/>
+<circle cx="892.0" cy="928.0" r="2.2" fill="var(--first)"/>
+<text class="val" x="896.0" y="932.0" style="fill:var(--first)">1.05×</text>
+<polyline points="644.0,968.4 653.2,929.2 662.4,929.2 745.0,929.2 800.1,928.9 846.1,929.8 873.6,929.9 892.0,929.9" fill="none" stroke="var(--second)" stroke-width="1.5"/>
+<circle cx="892.0" cy="929.9" r="2.2" fill="var(--second)"/>
+<text class="val" x="896.0" y="946.0" style="fill:var(--second)">1.04×</text>
+</svg>
