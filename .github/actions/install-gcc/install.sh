@@ -54,7 +54,15 @@ EOF
 apt=("${sudo[@]}" apt-get -y -q --no-install-recommends
   -o Acquire::Retries=3 -o Acquire::http::Timeout=30
   -o APT::Architecture-Variants=)
-"${apt[@]}" update
+# apt-get update fails when one source fails, and the runners carry sources
+# outside Ubuntu's archive: packages.microsoft.com once answered 403. The
+# install below reads the lists of Ubuntu's archive alone, and it fails when
+# they are missing. So the script tries a failed update once more and then
+# continues.
+if ! "${apt[@]}" update; then
+  sleep 10
+  "${apt[@]}" update || echo "install-gcc: apt-get update failed, and the install reads the lists it has" >&2
+fi
 for attempt in 1 2 3; do
   if timeout 300 "${apt[@]}" install --download-only "gcc-$major=$VERSION" "g++-$major=$VERSION"; then
     break
