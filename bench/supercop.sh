@@ -43,9 +43,11 @@
 # branch or an address that a secret decides. The run needs valgrind on
 # PATH and its headers on the compiler's search path. chapulin's sources
 # then compile with CH_CT_TAINT, so each CT_DECLASSIFY marks its bytes
-# public, as it does in make ct-taint. Each row gives the TIMECOP verdict
-# of each compiler that SUPERCOP tried, and the table goes to
-# $SUPERCOP_WORK/timecop, so a run without TIMECOP keeps its own.
+# public, as it does in make ct-taint. mldsa-native then compiles with
+# MLD_CONFIG_CT_TESTING_ENABLED, its own switch for the same marks. Each
+# row gives the TIMECOP verdict of each compiler that SUPERCOP tried, and
+# the table goes to $SUPERCOP_WORK/timecop, so a run without TIMECOP keeps
+# its own.
 #
 # Valgrind 3.27.1 runs no AVX-512 and no SVE, and SUPERCOP's compilers
 # target the build machine with -march=native or -mcpu=native. So under
@@ -219,7 +221,11 @@ fi
 
 # Writes mldsa-native into an implementation directory: its own files in
 # an mldsa directory and the adapter beside them. $2 says whether the
-# native backends are on.
+# native backends are on. Under TIMECOP the library's own switch,
+# MLD_CONFIG_CT_TESTING_ENABLED, is on too. The library then marks with
+# Valgrind's requests the values it holds to be public: rho, pk, a
+# signature, and the verdict of each rejection step. A run without TIMECOP
+# compiles no mark.
 install_mldsa_native() { # $1 = implementation directory; $2 = native or c
     local dir=$1
     mkdir -p "$dir/mldsa"
@@ -230,6 +236,9 @@ install_mldsa_native() { # $1 = implementation directory; $2 = native or c
             >"$dir/supercop_mldn_backend.h"
     else
         printf '/* The portable C code alone. */\n' >"$dir/supercop_mldn_backend.h"
+    fi
+    if [ -n "${TIMECOP:-}" ]; then
+        printf '#define MLD_CONFIG_CT_TESTING_ENABLED\n' >>"$dir/supercop_mldn_backend.h"
     fi
     touch "$dir/goal-constbranch" "$dir/goal-constindex"
 }

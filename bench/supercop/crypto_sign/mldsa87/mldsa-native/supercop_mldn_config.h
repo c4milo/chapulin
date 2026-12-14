@@ -4,8 +4,10 @@
  * randombytes. bench/supercop.sh writes supercop_mldn_backend.h beside
  * this file. That header turns on mldsa-native's native backends in the
  * implementation mldsa-native and leaves them off in mldsa-native-c.
- * mldsa_native_config.h, mldsa-native's own file, sets every other option
- * to its default.
+ * Under TIMECOP it turns on MLD_CONFIG_CT_TESTING_ENABLED in both, so
+ * the library marks its public values for Valgrind (docs/decisions.md
+ * 325). mldsa_native_config.h, mldsa-native's own file, sets every other
+ * option to its default.
  */
 #ifndef SUPERCOP_MLDN_CONFIG_H
 #define SUPERCOP_MLDN_CONFIG_H
