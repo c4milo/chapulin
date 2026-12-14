@@ -11,6 +11,9 @@ reason: sha512_compress_blocks keeps an array of eighty words beside its
   STACK_BUDGET_SHA512_COMPRESS_BLOCKS, below that length, and the
   frame-budget check of the TRUST=webpki object, a host object where the
   compiler targets one, fails on it.
+# The edit reads schedule back, so the frame's depth is the one fault
+# that gcc 16 reports: it also refuses an array that a function only
+# writes (-Wunused-but-set-variable).
 
 --- old
     uint64_t ring[16];
@@ -19,4 +22,5 @@ reason: sha512_compress_blocks keeps an array of eighty words beside its
     uint64_t ring[16];
     volatile uint64_t schedule[80];
     schedule[blocks % 80] = state[0];
+    (void)schedule[blocks % 80];
     working_variables v;
