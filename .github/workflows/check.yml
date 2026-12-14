@@ -158,10 +158,12 @@ jobs:
     # Bootlin's, pinned in tools/toolchain.env by the publisher's sha256
     # and cached by version, as the riscv32 job's is. Its default ISA is
     # MIPS32 release 1, so CROSS_EXTRA gives each build of the lane
-    # -march=mips32r2. The qemu lane took 22 minutes on the runner, and its
-    # container adds the apt installs, so the job takes 45 minutes at most.
+    # -march=mips32r2. The qemu lane took 15 and 31 minutes on two AMD EPYC
+    # runners. On an Intel Xeon 6975P-C runner, bin/x25519_adx_equiv_test
+    # alone took 62 minutes under qemu-x86_64. So the job takes 120 minutes
+    # at most, as the prove job does.
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
