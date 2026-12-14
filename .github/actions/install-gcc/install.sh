@@ -46,11 +46,11 @@ EOF
 # The download runs under a time limit, as in .github/actions/apt-install:
 # a mirror once sent files at a few kB/s. The limit never stops dpkg.
 #
-# The x86-64 runners turn on apt's amd64v3 variant, whose builds hold
-# x86-64-v3 instructions. A static test binary linked against the amd64v3
-# build of gcc 16 died of SIGILL on qemu's x86-64 model without BMI1. An
-# empty APT::Architecture-Variants makes apt take the amd64 build, which
-# runs on every x86-64 CPU.
+# The x86-64 runners turn on apt's amd64v3 variant. Its gcc compiles for
+# -march=x86-64-v3 by default, so every object it builds holds BMI and AVX2
+# instructions, inside the kernels and outside them. An empty
+# APT::Architecture-Variants makes apt take the amd64 build, whose default
+# is -march=x86-64.
 apt=("${sudo[@]}" apt-get -y -q --no-install-recommends
   -o Acquire::Retries=3 -o Acquire::http::Timeout=30
   -o APT::Architecture-Variants=)

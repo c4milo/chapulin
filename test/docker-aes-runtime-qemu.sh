@@ -56,10 +56,11 @@
 # it, for x86-64 and arm64 under gcc and clang and for mips32r2 under
 # gcc, which measures how deep sha3.c's bodies write below their entries
 # and searches the stack each SHA-3 call leaves.
-# The mips job in .github/workflows/check.yml runs the same script on its
-# runner. tools/toolchain.env pins the container, the gcc and the Bootlin
-# mips gcc. The container's apt supplies clang, the cross gcc and
-# qemu-user, as the runner's does.
+# The mips job in .github/workflows/check.yml runs this script with no
+# argument. The x86-64 runner's libc.a is the amd64v3 build, which holds
+# BMI and AVX2 instructions, and the container's is the amd64 build.
+# tools/toolchain.env pins the container, the gcc and the Bootlin mips gcc.
+# The container's apt supplies clang, the cross gcc and qemu-user.
 #
 # The container runs on the host's architecture, and the script compiles
 # for the other one with the cross gcc: x86_64-linux-gnu-gcc on an arm64

@@ -152,16 +152,16 @@ jobs:
   # byte-exact suite (RFC 8448 traces, Wycheproof, unit vectors) must
   # pass on the target's byte order and code generation, not only on
   # the x86-64 the other jobs run. The job also runs the host object's
-  # rows without the AES bit under qemu-x86_64, which the same qemu-user
-  # package carries.
+  # rows without the AES bit under qemu-x86_64, in a container.
   mips:
     # Ubuntu packages no MIPS cross gcc after 24.04, so the mips gcc is
     # Bootlin's, pinned in tools/toolchain.env by the publisher's sha256
     # and cached by version, as the riscv32 job's is. Its default ISA is
     # MIPS32 release 1, so CROSS_EXTRA gives each build of the lane
-    # -march=mips32r2.
+    # -march=mips32r2. The qemu lane took 22 minutes on the runner, and its
+    # container adds the apt installs, so the job takes 45 minutes at most.
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
@@ -170,13 +170,9 @@ jobs:
         with:
           version: ${{ env.GCC_DEB_VERSION }}
           suite: ${{ env.GCC_SUITE }}
-      # The aarch64 cross gcc builds the arm64 half of the host object's
-      # qemu lane below, which qemu-user's qemu-aarch64 runs, and clang
-      # builds that half's rows for the SHA-3 bit, because sha3_hw.c has a
-      # body under clang alone (docs/decisions.md 99).
       - uses: ./.github/actions/apt-install
         with:
-          packages: qemu-user gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang
+          packages: qemu-user
       - name: Install the Bootlin mips toolchain (pinned)
         uses: ./.github/actions/install-mips
         with:
@@ -204,9 +200,12 @@ jobs:
         # then builds for arm64 with the cross gcc and does the same for
         # the SHA-512 bit under qemu-aarch64, on the cortex-a72 model,
         # which has no FEAT_SHA512, and on max
-        # (docs/decisions.md 81, 89, 90 and 93). MIPS_CC names the mips
-        # gcc that builds the script's mips32r2 rows.
-        run: MIPS_CC="$HOME/mipstc/bin/mips-linux-gcc" make aes-runtime-qemu
+        # (docs/decisions.md 81, 89, 90 and 93). The script runs in the
+        # pinned ubuntu container, through test/docker-aes-runtime-qemu.sh.
+        # The runner's libc.a is the amd64v3 build, which holds BMI and AVX2
+        # instructions, so a static binary linked against it dies on a
+        # model without them. The container's libc is the amd64 build.
+        run: ./test/docker-aes-runtime-qemu.sh
 
   arm64:
     # linux arm64 as a supported platform: the whole deterministic

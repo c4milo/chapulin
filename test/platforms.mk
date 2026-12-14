@@ -330,9 +330,9 @@ x86-64-kernels-cpu:
 # CH_CPU_CONSTANT_TIME_SHA256 on a model without the SHA extensions, and
 # runs bin/sha2_equiv_test on the model that has them. Linux only, with
 # qemu-user; X86_CC names a cross compiler on a host of another
-# architecture (docs/decisions.md 81, 89 and 93). CI's
-# mips job runs it, and test/docker-aes-runtime-qemu.sh runs it in a
-# container on any host with docker.
+# architecture (docs/decisions.md 81, 89 and 93).
+# test/docker-aes-runtime-qemu.sh runs it in a container on any host with
+# docker, and CI's mips job runs it that way.
 .PHONY: aes-runtime-qemu
 aes-runtime-qemu:
 	./test/aes-runtime-qemu.sh
