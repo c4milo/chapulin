@@ -202,7 +202,7 @@ static const uint16_t hspd_content_schemes[] = {CH_PIN_SIGALG};
 // client verifies with in every trust mode.
 static void hspd_content_row(uint16_t scheme, const uint8_t *hash, size_t hash_len) {
     uint8_t digest[SHA384_LEN];
-    hsa_hash_signed_content(scheme, hash, hash_len, digest);
+    hsa_hash_signed_content(0, scheme, hash, hash_len, digest);
     size_t digest_len = scheme == SIGALG_ECDSA_P384_SHA384 ? SHA384_LEN : SHA256_LEN;
 
     char hash_hex[2 * HKDF_HASH_MAX + 1];

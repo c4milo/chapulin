@@ -523,8 +523,8 @@ launch slow:5 noovf x25519_sqr 65 ""
 # below proves that flight. Measured the same way on 2026-12-06, on 4
 # x86-64 cores with hsf_present's proofs beside it: psk 2377 properties in
 # 236 s at 3.25 GB, pin 2379 in 84 s at 2.39 GB.
-launch slow full handshake_psk 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
-launch slow full handshake_pin 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow full handshake_psk 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_auth_content.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+launch slow full handshake_pin 100 "fill_nondet.0:618,fill_buf_nondet.0:97,ct_wipe.0:449" src/handshake_auth.c src/handshake_auth_content.c src/handshake_flight.c src/handshake_flight_last.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # hsf_present: the last flight of a client that presents a chain, which
 # the handshake harnesses leave out (docs/decisions.md 257). The TCP line
 # proves hsf_present_records' records and the QUIC line hsf_present's

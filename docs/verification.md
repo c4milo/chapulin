@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-174 of the 224 C sources in `src/` are compiled into a
+175 of the 225 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -9151,7 +9151,10 @@ bytes (decision 149). So do `srv_cookie_mint` and `srv_cookie_open`,
 for the HMAC of a HelloRetryRequest cookie (decision 334). So do
 `rsa_pss_verify_cpu` and the two RSA-PSS signers, for MGF1's hashes and
 for H' or H (decision 334). So do `webpki_verify_signed` and `x509.c`'s
-copies, for the hash of a certificate's signed bytes (decision 334).
+copies, for the hash of a certificate's signed bytes (decision 334). So
+do `hsa_hash_signed_content` and `hsa_hash_client_signed_content`, for
+the digest of a CertificateVerify's content in either direction
+(decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

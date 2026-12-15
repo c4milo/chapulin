@@ -7703,8 +7703,10 @@ last `ROLE=server` stub, as the entry said it would.
   `webpki_sigalg_host`, `x509_client` and `srv_client_auth_device_host`
   proofs hold the value at each call. Each copy of `x509.c` hands the
   value to the verifier of each signature, which the three
-  `x509_verify_one` proofs hold (decision 334).
-  Forty-one violations break those rules.
+  `x509_verify_one` proofs hold (decision 334). A session hands its
+  value to the digest of each CertificateVerify's content, in either
+  direction (decision 334).
+  Forty-five violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7747,6 +7749,13 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-x509-verify-one-rsa-ignores-cpu` and
   `inv16-x509-verify-one-mldsa-ignores-cpu` each hand a copy's verifier
   0, and the x509_verify_one harness of the copy catches it.
+  Four break the digest of a CertificateVerify's content (decision 334).
+  `inv16-certificate-verify-content-on-portable` and
+  `inv16-certificate-verify-content-sha384-on-portable` each run one
+  hash on the portable code, and
+  `inv16-certificate-verify-content-drops-cpu` and
+  `inv16-client-certificate-verify-content-drops-cpu` each hand one
+  direction's content 0. `bin/hash_runtime_test` catches the four.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).

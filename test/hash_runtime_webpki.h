@@ -3,10 +3,10 @@
 // session's value (docs/decisions.md 132). They are the configuration
 // hash, a ticket's binding, and the check of a presented ticket, which
 // runs both. Two more rows hash a certificate's signed bytes in
-// webpki_verify_signed, with SHA-256 and with SHA-384
-// (docs/decisions.md 334). test/hash_runtime_test.c includes this file
-// after the names its rows read: input, key, transcript_hash, output, fill
-// and CHECK.
+// webpki_verify_signed, with SHA-256 and with SHA-384, and three hash a
+// CertificateVerify's content (docs/decisions.md 334).
+// test/hash_runtime_test.c includes this file after the names its rows
+// read: input, key, transcript_hash, row_hash_len, output, fill and CHECK.
 //
 // The configuration names a hostname in capitals, three anchors whose
 // keys run past one SHA-256 block, and two SPKI pins. It presents a
@@ -17,6 +17,8 @@
 #define CH_TEST_HASH_RUNTIME_WEBPKI_H
 #ifdef CH_TRUST_WEBPKI
 
+#include "handshake_auth.h"
+#include "handshake_message.h"
 #include "webpki.h"
 #include "webpki_ticket.h"
 
@@ -104,6 +106,24 @@ static void row_webpki_signed_sha256(uint32_t cpu) {
 
 static void row_webpki_signed_sha384(uint32_t cpu) {
     webpki_row_signed(cpu, WEBPKI_SIG_ECDSA_SHA384);
+}
+
+// handshake_auth_content.c's digests of a CertificateVerify's content
+// over a transcript hash of row_hash_len bytes: a server's content under
+// ecdsa_secp256r1_sha256's SHA-256 and under ecdsa_secp384r1_sha384's
+// SHA-384, and a client's under SHA-256. The digest is SHA-256 or SHA-384
+// at either transcript hash length.
+static void row_signed_content_sha256(uint32_t cpu) {
+    hsa_hash_signed_content(cpu, SIGALG_ECDSA_P256_SHA256, transcript_hash, row_hash_len, output);
+}
+
+static void row_signed_content_sha384(uint32_t cpu) {
+    hsa_hash_signed_content(cpu, SIGALG_ECDSA_P384_SHA384, transcript_hash, row_hash_len, output);
+}
+
+static void row_client_signed_content(uint32_t cpu) {
+    hsa_hash_client_signed_content(cpu, SIGALG_ECDSA_P256_SHA256, transcript_hash, row_hash_len,
+                                   output);
 }
 
 #else

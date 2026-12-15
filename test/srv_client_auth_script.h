@@ -240,9 +240,9 @@ static size_t build_certificate_verify(uint8_t *out, size_t cap, const script *s
     size_t sig_len = 0;
     (void)hsr_transcript_hash(&cli_h, hash_len, hash);
     if (s->server_context) {
-        hsa_hash_signed_content(SIGALG_ECDSA_P256_SHA256, hash, hash_len, digest);
+        hsa_hash_signed_content(0, SIGALG_ECDSA_P256_SHA256, hash, hash_len, digest);
     } else {
-        hsa_hash_client_signed_content(SIGALG_ECDSA_P256_SHA256, hash, hash_len, digest);
+        hsa_hash_client_signed_content(0, SIGALG_ECDSA_P256_SHA256, hash, hash_len, digest);
     }
     if (p256_sign(TEST_WIDEMUL, webpki_corpus_server_priv, digest, sig, sizeof sig, &sig_len) !=
         1) {

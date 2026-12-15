@@ -104,6 +104,7 @@
         "src/handshake.c",
         "src/handshake.h",
         "src/handshake_auth.c",
+        "src/handshake_auth_content.c",
         "src/handshake_auth.h",
         "src/handshake_client_auth.c",
         "src/handshake_client_auth.h",

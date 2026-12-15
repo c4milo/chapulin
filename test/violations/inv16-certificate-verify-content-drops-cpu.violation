@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/handshake_auth_content.c
+catches: hash_runtime_test
+reason: hsa_hash_signed_content hashes a server's CertificateVerify
+  content under 0 in place of the caller's cpu value, so a host object
+  runs it on the portable code under every ch_cfg.cpu value
+  (docs/decisions.md 334). Both paths compute the same digest, so no
+  vector fails. bin/hash_runtime_test's two rows for
+  hsa_hash_signed_content count the calls on the wrong path.
+
+--- old
+    hash_signed_content(cpu, server_context, scheme, hash, hash_len, out);
+--- new
+    (void)cpu;
+    hash_signed_content(0, server_context, scheme, hash, hash_len, out);

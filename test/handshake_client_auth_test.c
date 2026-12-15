@@ -277,7 +277,7 @@ static void check_verify_message(const ch_cfg *cfg, uint16_t sigalg) {
           out[5] == (uint8_t)sigalg);
     for (int changed = 0; changed < 2; changed++) {
         hash[1] = (uint8_t)changed;
-        hsa_hash_client_signed_content(sigalg, hash, sizeof hash, digest);
+        hsa_hash_client_signed_content(0, sigalg, hash, sizeof hash, digest);
         const ch_identity *id = hca_identity(cfg, sigalg);
         int verified = sigalg == SIGALG_ECDSA_P256_SHA256
                            ? p256_ecdsa_verify(id->pub, digest, out + 8, sig_len)

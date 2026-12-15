@@ -363,7 +363,7 @@ static int sign_transcript(const ch_cfg *cfg, uint16_t sigalg, const ch_identity
                            const uint8_t *transcript_hash, size_t hash_len, uint8_t *sig,
                            size_t cap, size_t *sig_len) {
     uint8_t digest[SHA256_LEN];
-    hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
+    hsa_hash_client_signed_content(CH_CFG_CPU(*cfg), sigalg, transcript_hash, hash_len, digest);
     int signed_ok = sign_digest(cfg, sigalg, id, digest, sig, cap, sig_len);
     // The digest is over a content that holds the transcript hash, which
     // is derived from secrets.

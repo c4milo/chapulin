@@ -378,23 +378,28 @@ static const row fixed_rows[] = {
 
 // The rows that run the hash row_hash_len names.
 static const row hash_rows[] = {
-    {"hmac_cpu",                row_hmac              },
-    {"hkdf_extract_cpu",        row_hkdf_extract      },
-    {"hkdf_expand_cpu",         row_hkdf_expand       },
-    {"hkdf_expand_label_cpu",   row_hkdf_expand_label },
-    {"ks_early_cpu",            row_ks_early          },
-    {"ks_verify_data_cpu",      row_ks_verify_data    },
-    {"ks_handshake_cpu",        row_ks_handshake      },
-    {"ks_master_cpu",           row_ks_master         },
-    {"ks_res_master_cpu",       row_ks_res_master     },
-    {"ks_res_psk_cpu",          row_ks_res_psk        },
+    {"hmac_cpu",                              row_hmac                 },
+    {"hkdf_extract_cpu",                      row_hkdf_extract         },
+    {"hkdf_expand_cpu",                       row_hkdf_expand          },
+    {"hkdf_expand_label_cpu",                 row_hkdf_expand_label    },
+    {"ks_early_cpu",                          row_ks_early             },
+    {"ks_verify_data_cpu",                    row_ks_verify_data       },
+    {"ks_handshake_cpu",                      row_ks_handshake         },
+    {"ks_master_cpu",                         row_ks_master            },
+    {"ks_res_master_cpu",                     row_ks_res_master        },
+    {"ks_res_psk_cpu",                        row_ks_res_psk           },
 #ifdef CH_EXPORTER
-    {"ks_exp_master_cpu",       row_ks_exp_master     },
-    {"ks_exporter_cpu",         row_ks_exporter       },
+    {"ks_exp_master_cpu",                     row_ks_exp_master        },
+    {"ks_exporter_cpu",                       row_ks_exporter          },
 #endif
-    {"the transcript",          row_transcript        },
+    {"the transcript",                        row_transcript           },
 #ifdef CH_ROLE_SERVER
-    {"srv_hash_signed_content", row_srv_signed_content},
+    {"srv_hash_signed_content",               row_srv_signed_content   },
+#endif
+#ifdef CH_TRUST_WEBPKI
+    {"hsa_hash_signed_content under SHA-256", row_signed_content_sha256},
+    {"hsa_hash_signed_content under SHA-384", row_signed_content_sha384},
+    {"hsa_hash_client_signed_content",        row_client_signed_content},
 #endif
 };
 

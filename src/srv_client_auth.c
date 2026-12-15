@@ -353,7 +353,7 @@ static int verify_host_signature(handshake_state *h, const uint8_t *body, size_t
         return CH_EAUTH;
     }
     uint8_t signed_hash[SHA384_LEN];
-    hsa_hash_client_signed_content(*scheme, hash, hash_len, signed_hash);
+    hsa_hash_client_signed_content(CH_CFG_CPU(h->t->cfg), *scheme, hash, hash_len, signed_hash);
     if (!hsa_verify_leaf_signature(CH_CFG_CPU(h->t->cfg), &h->leaf, signed_hash, sig, sig_len)) {
         h->alert = ALERT_DECRYPT_ERROR;
         return CH_EAUTH;

@@ -1,0 +1,14 @@
+invariant: INV-16
+file: src/handshake_auth_content.c
+catches: hash_runtime_test
+reason: a TRUST=webpki host object ends the SHA-384 of a P-384 leaf's
+  CertificateVerify content on sha512.c whatever the session's
+  ch_cfg.cpu states (docs/decisions.md 334). Both paths compute the same
+  digest, so each signature verifies and no vector fails.
+  bin/hash_runtime_test's row for hsa_hash_signed_content under SHA-384
+  counts the call on the wrong path.
+
+--- old
+        SHA384_FINAL_CPU(cpu, &s384, out);
+--- new
+        sha384_final(&s384, out);

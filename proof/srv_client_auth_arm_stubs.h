@@ -263,8 +263,9 @@ uint16_t hsa_leaf_scheme(uint8_t alg) {
     return leaf_scheme_answer;
 }
 
-void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
-                                    uint8_t *out) {
+void hsa_hash_client_signed_content(uint32_t cpu, uint16_t scheme, const uint8_t *hash,
+                                    size_t hash_len, uint8_t *out) {
+    __CPROVER_assert(cpu == 0, "content: a device object passes 0");
     __CPROVER_assert(scheme == leaf_scheme_answer, "content: the scheme the leaf's key produces");
     __CPROVER_assert(hash_len <= HKDF_HASH_MAX && __CPROVER_r_ok(hash, hash_len),
                      "content: the transcript hash is readable");

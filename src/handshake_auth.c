@@ -28,92 +28,14 @@
 #endif
 #ifdef CH_TRUST_WEBPKI
 // A webpki object selects no PIN, so it carries every verifier a leaf
-// key can need, and the SHA-512 core a P-384 leaf's SHA-384 signed
-// content needs (docs/webpki.md, "Algorithms").
+// key can need, and sha512.h gives the length of a P-384 leaf's SHA-384
+// digest (docs/webpki.md, "Algorithms").
 #include "p256.h"
 #include "p384.h"
 #include "peer_chain.h"
 #include "sha512.h"
 #include "webpki.h"
 #include "webpki_pin.h"
-#endif
-
-// The signed content of RFC 9846 §4.5.2: 64 spaces, the context string,
-// a NUL byte, and the transcript hash. The signature scheme names the
-// hash that covers it, SHA-384 for ecdsa_secp384r1_sha384 and SHA-256
-// for the other two, while the transcript hash is hash_len bytes, 48
-// under TLS_AES_256_GCM_SHA384 and 32 under the other suites, because
-// the cipher suite fixes that one. The two hashes are chosen apart, by
-// two negotiated values, here and nowhere else in the client. Every
-// trust mode calls this one copy.
-//
-// ctx is one of the two context strings of RFC 9846 §4.5.2, with the NUL
-// byte that follows it in the content. The two have one length,
-// CONTEXT_LEN, so the content has one layout in either direction.
-#define CONTEXT_LEN sizeof "TLS 1.3, server CertificateVerify"
-static const char server_context[] = "TLS 1.3, server CertificateVerify";
-#ifdef CH_CLIENT_PRESENTS
-static const char client_context[] = "TLS 1.3, client CertificateVerify";
-_Static_assert(sizeof client_context == CONTEXT_LEN, "the two context strings have one length");
-#endif
-
-static void hash_signed_content(const char *ctx, uint16_t scheme, const uint8_t *hash,
-                                size_t hash_len, uint8_t *out) {
-    uint8_t pad[64];
-    memset(pad, ' ', sizeof pad);
-#ifdef CH_TRUST_WEBPKI
-    if (scheme == SIGALG_ECDSA_P384_SHA384) {
-        sha512 s384;
-        sha384_init(&s384);
-        sha512_update(&s384, pad, sizeof pad);
-        sha512_update(&s384, (const uint8_t *)ctx, CONTEXT_LEN); // the length keeps the NUL
-        sha512_update(&s384, hash, hash_len);
-        sha384_final(&s384, out);
-        return;
-    }
-#else
-    // A raw or ca build accepts its one pinned scheme, and that scheme
-    // names SHA-256, so only a webpki build reads scheme.
-    (void)scheme;
-#endif
-    sha256 s;
-    sha256_init(&s);
-    sha256_update(&s, pad, sizeof pad);
-    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN);
-    sha256_update(&s, hash, hash_len);
-    sha256_final(&s, out);
-}
-
-void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out) {
-    hash_signed_content(server_context, scheme, hash, hash_len, out);
-}
-
-#ifdef CH_PIN_MLDSA
-// The signed content under ctx, one of the two context strings, whole.
-static size_t signed_content(const char *ctx, const uint8_t *hash, size_t hash_len,
-                             uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
-    wbuf w;
-    wb_init(&w, out, HSA_SIGNED_CONTENT_MAX);
-    for (int i = 0; i < 64; i++) {
-        wb_u8(&w, ' ');
-    }
-    wb_bytes(&w, (const uint8_t *)ctx, CONTEXT_LEN); // the length keeps the NUL
-    wb_bytes(&w, hash, hash_len);
-    CH_ASSERT(!w.err);
-    return w.len;
-}
-
-size_t hsa_signed_content(const uint8_t *hash, size_t hash_len,
-                          uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
-    return signed_content(server_context, hash, hash_len, out);
-}
-
-#ifdef CH_CLIENT_SLOT_MLDSA87
-size_t hsa_client_signed_content(const uint8_t *hash, size_t hash_len,
-                                 uint8_t out[HSA_SIGNED_CONTENT_MAX]) {
-    return signed_content(client_context, hash, hash_len, out);
-}
-#endif
 #endif
 
 #ifdef CH_TRUST_WEBPKI
@@ -146,15 +68,6 @@ static int verify_leaf_signature(uint32_t cpu, const webpki_leaf_info *leaf,
         return p384_ecdsa_verify(leaf->key, signed_hash, sig, sig_len);
     }
     return RSA_PSS_VERIFY_CPU(cpu, leaf->key, leaf->key_len, signed_hash, sig, sig_len);
-}
-#endif
-
-#if defined(CH_CLIENT_PRESENTS) && !defined(CH_CLIENT_SLOT_MLDSA87)
-// The digest a client signs, and a server checks, in a client's
-// CertificateVerify (handshake_auth.h).
-void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
-                                    uint8_t *out) {
-    hash_signed_content(client_context, scheme, hash, hash_len, out);
 }
 #endif
 
@@ -210,7 +123,7 @@ static int check_certificate_verify(handshake_state *h, const uint8_t *hash, siz
         return CH_EAUTH;
     }
     uint8_t signed_hash[SHA384_LEN];
-    hsa_hash_signed_content(scheme, hash, hash_len, signed_hash);
+    hsa_hash_signed_content(CH_CFG_CPU(h->t->cfg), scheme, hash, hash_len, signed_hash);
     int sig_ok = verify_leaf_signature(CH_CFG_CPU(h->t->cfg), &h->leaf, signed_hash, sig, sig_len);
 #else
 #ifdef CH_PIN_MLDSA
@@ -219,7 +132,7 @@ static int check_certificate_verify(handshake_state *h, const uint8_t *hash, siz
     size_t content_len = hsa_signed_content(hash, hash_len, content);
 #else
     uint8_t signed_hash[SHA256_LEN];
-    hsa_hash_signed_content(CH_PIN_SIGALG, hash, hash_len, signed_hash);
+    hsa_hash_signed_content(CH_CFG_CPU(h->t->cfg), CH_PIN_SIGALG, hash, hash_len, signed_hash);
 #endif
 #ifdef CH_TRUST_CA
     // The chain's leaf key signs the handshake; the pins already

@@ -1,5 +1,5 @@
 invariant: INV-14
-file: src/handshake_auth.c
+file: src/handshake_auth_content.c
 catches: diff
 builds: bin/diff
 reason: the client drops the zero byte between the context string and the
@@ -9,6 +9,6 @@ reason: the client drops the zero byte between the context string and the
   compares that digest with hsa_hash_signed_content's.
 
 --- old
-    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN);
+    SHA256_UPDATE_CPU(cpu, &s, (const uint8_t *)ctx, CONTEXT_LEN);
 --- new
-    sha256_update(&s, (const uint8_t *)ctx, CONTEXT_LEN - 1);
+    SHA256_UPDATE_CPU(cpu, &s, (const uint8_t *)ctx, CONTEXT_LEN - 1);

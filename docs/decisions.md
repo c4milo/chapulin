@@ -26854,3 +26854,14 @@ does nothing more.
       each copy's call to the caller's value. `bench/sram.sh` measured a server's peak through
       a client's ML-DSA-87 chain 32 bytes lower, because the copy now calls
       `mldsa87_verify_cpu` with no wrapper between. The peak through an RSA chain rose by 16.
+    - **A CertificateVerify's content.** `handshake_auth.c` hashed the content of either
+      direction on the portable code under every value. A client hashed it to check its
+      server's signature and to sign its own, and a server to check its client's. Now
+      `hsa_hash_signed_content` and `hsa_hash_client_signed_content` take the value first,
+      and their three callers pass `CH_CFG_CPU` of the session's configuration. A raw or ca
+      client is a device object, so it passes 0. `handshake_auth.c` held 500 lines, the
+      limit, so the content code moved to `handshake_auth_content.c`, which every object
+      holds beside it. `bin/hash_runtime_test` has a row for each direction under SHA-256,
+      and one for the SHA-384 of a P-384 leaf's content. `bench/sram.sh` measured three
+      peaks of an ML-DSA-87 client through the verify of its server's signature 16 to 32
+      bytes lower.

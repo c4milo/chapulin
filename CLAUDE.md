@@ -575,7 +575,9 @@ Home: github.com/c4milo.
   secrets) +
   `handshake_auth.[ch]` (server authentication: the Certificate and
   CertificateVerify flight, the CA build's revocation epoch, and the
-  webpki build's chain walk and hostname check) +
+  webpki build's chain walk and hostname check) with
+  `handshake_auth_content.c` (the content of a CertificateVerify in
+  either direction, and its digest) +
   `handshake_client_auth.[ch]` (a client's own certificate: the rule
   of its slots, two under TRUST=webpki and the one of its TRUST value's
   algorithm in a raw or ca client, the scheme a
@@ -954,10 +956,9 @@ Home: github.com/c4milo.
   It writes zero to ymm0 to ymm15 before it returns and clears no
   general register, and its caller wipes the stack below it
   (docs/decisions.md 128). A TRUST=webpki object holds both files in
-  every build, because it hashes each certificate's signed bytes under
-  the session's value (docs/decisions.md 334). A session's one other
-  SHA-384 call, over a CertificateVerify's input, takes no value and
-  runs the plain C in every host object.
+  every build, because it hashes each certificate's signed bytes, and a
+  P-384 leaf's CertificateVerify content, under the session's value
+  (docs/decisions.md 334).
   Beside the multiply bit, `CH_CPU_AVX2` also
   runs a Poly1305 update of 512 bytes or more on `poly1305_avx2.c`
   (docs/decisions.md 110). `CH_CPU_AVX512_IFMA` runs RSA verification's
@@ -1002,7 +1003,9 @@ Home: github.com/c4milo.
   `rsa_sign64_pss` to those of an encoding (docs/decisions.md 334).
   `webpki_verify_signed`, `x509_verify_leaf` and its three copies take
   it for the hash of each certificate's signed bytes and the verifier of
-  its signature, and a ca client passes 0.
+  its signature, and a ca client passes 0. `hsa_hash_signed_content` and
+  `hsa_hash_client_signed_content` take it for a CertificateVerify's
+  content.
   The encoding of both signers is `rsa_pss_encode.[ch]`, so `rsa_sign.c`
   compiles to one object in a host object and in a device object.
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,

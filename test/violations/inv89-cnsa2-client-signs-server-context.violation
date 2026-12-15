@@ -1,5 +1,5 @@
 invariant: INV-89
-file: src/handshake_auth.c
+file: src/handshake_auth_content.c
 catches: cnsa2_test_mldsa
 reason: The ML-DSA-87 client signs the content with the server's context
   string. RFC 9846 section 4.5.2 gives each direction its own string, so a

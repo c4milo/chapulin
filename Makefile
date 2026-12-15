@@ -472,7 +472,7 @@ SH_SRCS := $(shell git ls-files '*.sh' '.githooks/*' 2>/dev/null)
 
 SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/p256.c src/rsa.c src/rsa_mont.c \
         src/pem.c src/base64.c src/x509.c src/x509_der.c src/x509_ca.c src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_ext.c src/buf.c src/record.c src/keysched.c src/io.c src/handshake_message.c src/handshake_parser.c src/handshake_parser_ee.c src/handshake_record.c src/session.c \
-        src/handshake_auth.c src/handshake_client_auth.c src/handshake_flight.c src/handshake_flight_last.c src/handshake.c src/handshake_post.c src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/softmul.c src/build.c
+        src/handshake_auth.c src/handshake_auth_content.c src/handshake_client_auth.c src/handshake_flight.c src/handshake_flight_last.c src/handshake.c src/handshake_post.c src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/softmul.c src/build.c
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
@@ -829,7 +829,7 @@ SRV_SRCS := src/srv_ticket.c src/srv_parser.c src/srv_parser_ext.c src/srv_messa
 # CH_ROLE_SERVER.
 # handshake_flight.c holds the client's flight handlers, which both
 # transports compile and a server does not.
-CLIENT_REPLACED := src/handshake.c src/handshake_auth.c src/handshake_client_auth.c src/handshake_parser.c \
+CLIENT_REPLACED := src/handshake.c src/handshake_auth.c src/handshake_auth_content.c src/handshake_client_auth.c src/handshake_parser.c \
                    src/handshake_parser_ee.c src/handshake_message.c src/handshake_flight.c \
                    src/handshake_flight_last.c
 # softmul.c is excluded on purpose. It has to define __mulsi3 and
@@ -3047,7 +3047,7 @@ lint-trust-separation-run:
 	done; \
 	srv_files=$$(git ls-files 'src/srv*.c' | tr '\n' ' '); \
 	[ -n "$$srv_files" ] || { echo "lint-trust-separation: git tracks no srv*.c file in src/, so the role rows would check nothing"; rc=1; }; \
-	client_only="src/handshake.c src/handshake_auth.c src/handshake_parser.c src/handshake_parser_ee.c src/handshake_message.c"; \
+	client_only="src/handshake.c src/handshake_auth.c src/handshake_auth_content.c src/handshake_parser.c src/handshake_parser_ee.c src/handshake_message.c"; \
 	role_crypto="src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c src/p256_ecdh.c src/p256_scalar.c src/p256_point.c src/p256_field.c"; \
 	srv_shared=$$(printf '%s\n' $$srv_files | grep -vxF -e src/srv_handshake.c -e src/srv_quic.c -e src/srv_tcp_nonblocking.c | tr '\n' ' '); \
 	check "ROLE=client TRUST=raw-rsa TRANSPORT=tcp-blocking" "$$client_only src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa_sign.c src/rsa_pss_encode.c" "$$srv_files $(CLIENT_SIGN_ECDSA_SRCS)" "" "-DCH_ROLE_SERVER"; \
@@ -4070,7 +4070,7 @@ bin/mldsa_signer_test_ct_widemul: test/mldsa_signer_test.c $(MLDSA_SIGNER_TEST_S
 # of the INV-26 mutants the compiler refuses. It links both of a raw
 # client's signers, as CLIENT_SRCS does.
 QUIC_DRIVER_SRCS := $(QUIC_SRCS) src/session_report.c src/handshake_message.c src/handshake_parser.c src/handshake_parser_ee.c \
-                    src/handshake_record.c src/handshake_auth.c src/handshake_client_auth.c src/handshake_post.c src/handshake_flight.c \
+                    src/handshake_record.c src/handshake_auth.c src/handshake_auth_content.c src/handshake_client_auth.c src/handshake_post.c src/handshake_flight.c \
                     src/handshake_flight_last.c src/keysched.c src/x25519.c \
                     src/rsa.c src/rsa_mont.c src/hkdf.c src/sha256.c src/chacha20.c src/poly1305.c src/aead.c src/buf.c src/ct.c src/ct_wipe.c \
                     $(CLIENT_SIGN_SRCS)
@@ -4872,8 +4872,9 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # too: the hashes of an RSA-PSS decode and of an encoding follow the
 # SHA-256 bit (test/hash_runtime_rsa.h, docs/decisions.md 334). It links
 # webpki_sigalg.c with the verifiers it calls, whose hash of a
-# certificate's signed bytes follows the bit of its hash
-# (test/hash_runtime_webpki.h).
+# certificate's signed bytes follows the bit of its hash, and
+# handshake_auth_content.c, whose digest of a CertificateVerify's content
+# follows it too (test/hash_runtime_webpki.h).
 HASH_RUNTIME_COUNTED := src/sha256.c src/sha256_hw.c src/sha512.c $(call sha512_avx2_apart,$(SHA512_HW_SRCS)) \
                         src/sha512_compress_blocks.c
 HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
@@ -4882,7 +4883,7 @@ HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_c
                           src/sha512_compress.c src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c \
                           src/buf.c src/ct.c src/ct_wipe.c))
 HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c \
-                          src/x25519_wide.c src/webpki_sigalg.c src/x509_der.c \
+                          src/x25519_wide.c src/webpki_sigalg.c src/x509_der.c src/handshake_auth_content.c \
                           $(filter-out $(HASH_RUNTIME_TEST_SRCS),$(call host_srcs,src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c \
                           src/rsa_pkcs1.c src/p256.c src/p384.c src/p384_field.c))
 bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS) src/sha256.c \
@@ -9890,7 +9891,7 @@ endif
 	# webpki_session_test.c's hybrid arm too. Measured with clang-tidy
 	# 23.1.1: 2.9 s.
 	@$(call TIDY_EACH,src/tls.c src/tls_entry.c src/session_report.c src/handshake_parser.c src/handshake_parser_ee.c \
-	  src/handshake_message.c src/handshake_auth.c src/handshake.c src/handshake_record.c src/handshake_flight.c src/handshake_flight_last.c \
+	  src/handshake_message.c src/handshake_auth.c src/handshake_auth_content.c src/handshake.c src/handshake_record.c src/handshake_flight.c src/handshake_flight_last.c \
 	  src/handshake_groups.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c \
 	  src/peer_chain.c src/handshake_client_auth.c test/webpki_session_test.c test/webpki_chain_test.c test/webpki_auth_test.c \
 	  test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c test/handshake_strict_test.c \
@@ -9936,10 +9937,10 @@ endif
 	# The profile's two ML-DSA-87 trust modes (docs/decisions.md 157): the
 	# sources whose arms CH_PIN_MLDSA picks and the test mains that run
 	# them, raw and CA, and the CA mode over QUIC.
-	@$(call TIDY_EACH,src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/handshake_message.c src/handshake_parser.c src/x509.c src/x509_der.c \
+	@$(call TIDY_EACH,src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/handshake_auth_content.c src/handshake_message.c src/handshake_parser.c src/x509.c src/x509_der.c \
 	  test/cnsa2_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_PIN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
-	@$(call TIDY_EACH,src/handshake_auth.c src/x509_ca.c test/cnsa2_test.c test/x509_mldsa_test.c, \
+	@$(call TIDY_EACH,src/handshake_auth.c src/handshake_auth_content.c src/x509_ca.c test/cnsa2_test.c test/x509_mldsa_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) $(CNSA2_DEF) -DCH_TRUST_CA -DCH_PIN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# bin/diff_x509_mldsa's main, with the copy for the chain a client
 	# sends, which CH_X509_CLIENT_TEST gives it (docs/decisions.md 257).
@@ -10141,7 +10142,7 @@ endif
 	# so do the arms of the files beside it, the device arm's copy of the
 	# client's path, and the check of the CRLs (docs/decisions.md 262).
 	# The three passes are the three transports' drivers.
-	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c \
+	@$(call TIDY_EACH,$(SRV_CLIENT_AUTH_ARM_SRCS) src/srv_handshake.c src/srv_resume.c src/srv.c src/srv_message.c src/handshake_auth.c src/handshake_auth_content.c \
 	  src/peer_chain.c src/webpki.c src/webpki_crl.c src/webpki_crl_check.c src/pem_files.c test/srv_client_auth_test.c \
 	  test/webpki_crl_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I.)
@@ -10393,7 +10394,7 @@ CNSA2_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake
 # mode's configuration, which --force reads with the raw arms as well.
 # One run states the profile's defines, and one states the hybrid's
 # CH_KEX_PQ, which the modes take outside the profile.
-MLDSA_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/x509.c src/x509_der.c src/x509_ca.c src/quic_config.c test/cnsa2_test.c \
+MLDSA_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake_auth.c src/handshake_auth_content.c src/x509.c src/x509_der.c src/x509_ca.c src/quic_config.c test/cnsa2_test.c \
   test/cnsa2_quic_test.c test/x509_mldsa_test.c test/diff_x509_mldsa_test.c
 CPPCHECK_C = $(filter-out $(WIDEMUL_NATIVE_COPY_C) test/cnsa2_test.c test/cnsa2_quic_test.c \
   test/x509_mldsa_test.c test/diff_x509_mldsa_test.c test/x509_client_mldsa_test.c,$(LINT_C))
@@ -10877,7 +10878,7 @@ lint-impact:
 WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hkdf.c:0 src/chacha20.c:0 src/poly1305.c:0 src/aead.c:0 \
                    src/x25519.c:0 src/p256_field.c:0 src/mlkem.c:0 src/mlkem_poly.c:0 src/buf.c:0 src/record.c:0 src/keysched.c:0 src/io.c:0 \
                    src/session.c:0 src/handshake_message.c:0 src/handshake_parser.c:0 src/handshake_parser_ee.c:0 src/handshake_record.c:0 \
-                   src/handshake_auth.c:0 src/handshake_flight.c:0 src/handshake_flight_last.c:0 src/handshake.c:0 src/handshake_post.c:0 \
+                   src/handshake_auth.c:0 src/handshake_auth_content.c:0 src/handshake_flight.c:0 src/handshake_flight_last.c:0 src/handshake.c:0 src/handshake_post.c:0 \
                    src/tls.c:0 src/tls_entry.c:0 src/session_report.c:0 src/tls_write.c:0 src/drbg.c:0 src/softmul.c:0 src/tcp_nonblocking.c:0 src/tcp_entry.c:0 src/tcp_nonblocking_frame.c:0 src/tcp_read.c:0 src/tcp_seal.c:0 \
                    src/tcp_nonblocking_step.c:0 \
                    src/quic_keys.c:0 src/quic_packet.c:0 src/quic_config.c:0 src/quic_step.c:0 src/quic.c:0 src/quic_entry.c:0 \

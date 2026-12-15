@@ -104,6 +104,7 @@ int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], c
 }
 
 #include "handshake_auth.c"
+#include "handshake_auth_content.c"
 
 // The message the arm reads. hsr_next_msg's own harness is
 // handshake_record; here it yields any type, any length up to the
@@ -164,7 +165,7 @@ static void prove_client_calls(void) {
     size_t hash_len = (nondet_u8() & 1) ? SHA256_LEN : HKDF_HASH_MAX;
     uint8_t digest[SHA384_LEN];
     sha384_finals = 0;
-    hsa_hash_client_signed_content(scheme, hash, hash_len, digest);
+    hsa_hash_client_signed_content(0, scheme, hash, hash_len, digest);
     __CPROVER_assert(sha384_finals == (family == WEBPKI_KEY_P384 ? 1U : 0U),
                      "client verify: SHA-384 signs a P-384 leaf's content and no other");
 

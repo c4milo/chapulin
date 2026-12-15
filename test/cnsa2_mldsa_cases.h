@@ -336,7 +336,7 @@ static void test_mldsa_signed_content(void) {
         CHECK(n == 64 + 34 + lens[i]);
         uint8_t want[SHA256_LEN];
         uint8_t got[SHA256_LEN];
-        hsa_hash_signed_content(SIGALG_RSA_PSS_RSAE_SHA256, hash, lens[i], want);
+        hsa_hash_signed_content(0, SIGALG_RSA_PSS_RSAE_SHA256, hash, lens[i], want);
         sha256_of(content, n, got);
         CHECK(memcmp(want, got, sizeof got) == 0);
     }

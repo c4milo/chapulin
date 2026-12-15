@@ -70,7 +70,7 @@ static int send_client_certificate_verify(void) {
     size_t sig_len = 0;
     uint8_t msg[8 + P256_SIG_MAX];
     (void)hsr_transcript_hash(&server.hs, server.t.hash_len, hash);
-    hsa_hash_client_signed_content(SIGALG_ECDSA_P256_SHA256, hash, server.t.hash_len, digest);
+    hsa_hash_client_signed_content(0, SIGALG_ECDSA_P256_SHA256, hash, server.t.hash_len, digest);
     CHECK(p256_sign(TEST_WIDEMUL, webpki_corpus_server_priv, digest, sig, sizeof sig, &sig_len) ==
           1);
     wbuf w;

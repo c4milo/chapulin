@@ -6,6 +6,6 @@ reason: The client signs the content with the server's context string. RFC 9846
   checks the client's string refuses the signature.
 
 --- old
-    hsa_hash_client_signed_content(sigalg, transcript_hash, hash_len, digest);
+    hsa_hash_client_signed_content(CH_CFG_CPU(*cfg), sigalg, transcript_hash, hash_len, digest);
 --- new
-    hsa_hash_signed_content(sigalg, transcript_hash, hash_len, digest);
+    hsa_hash_signed_content(CH_CFG_CPU(*cfg), sigalg, transcript_hash, hash_len, digest);

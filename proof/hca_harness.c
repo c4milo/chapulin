@@ -132,8 +132,9 @@ int p256_sign_key_ok(const uint8_t priv[P256_PRIV_LEN]) {
 
 // handshake_auth.c's digest of RFC 9846 §4.5.2's content, which
 // handshake_auth_harness.c proves.
-void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
-                                    uint8_t *out) {
+void hsa_hash_client_signed_content(uint32_t cpu, uint16_t scheme, const uint8_t *hash,
+                                    size_t hash_len, uint8_t *out) {
+    __CPROVER_assert(cpu == 0, "hsa_hash_client_signed_content: a device object passes 0");
     __CPROVER_assert(scheme == SIGALG_ECDSA_P256_SHA256 || scheme == SIGALG_RSA_PSS_RSAE_SHA256,
                      "hsa_hash_client_signed_content: a scheme of this client");
     __CPROVER_assert(__CPROVER_r_ok(hash, hash_len), "hsa_hash_client_signed_content: readable");

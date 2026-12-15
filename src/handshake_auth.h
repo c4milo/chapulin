@@ -3,9 +3,10 @@
 // handshake.c, which owns the state machine that calls this; the two
 // entry points below are the only ones it needs. The rest stays
 // private here, except hsa_hash_signed_content, which the differential
-// calls, and hsa_signed_content, which bin/cnsa2_test calls. A CH_TRANSPORT_QUIC_NONBLOCKING build
-// declares a third, because its driver reads one handshake message per call and the flight is two
-// messages.
+// calls, and hsa_signed_content, which bin/cnsa2_test calls.
+// handshake_auth_content.c defines those two and their client twins. A
+// CH_TRANSPORT_QUIC_NONBLOCKING build declares a third, because its driver reads one handshake
+// message per call and the flight is two messages.
 #ifndef CH_HANDSHAKE_AUTH_H
 #define CH_HANDSHAKE_AUTH_H
 
@@ -98,14 +99,18 @@ size_t hsa_write_empty_certificate(handshake_state *h, uint8_t out[HSA_EMPTY_CER
 // SHA-256 for rsa_pss_rsae_sha256 and ecdsa_secp256r1_sha256.
 // check_certificate_verify calls it in every trust mode.
 // test/diff_handshake_certificate.h compares its digest with the
-// spec's `hs_verify_content` content hashed under the same scheme.
+// spec's `hs_verify_content` content hashed under the same scheme. cpu
+// is the session's ch_cfg.cpu, and the hash runs where it puts the
+// session's hash of that name (docs/decisions.md 334). A device object
+// passes 0, and no code there reads it.
 //
 // Requires hash pointing at hash_len readable bytes, hash_len from
 // SHA256_LEN to HKDF_HASH_MAX, scheme naming a scheme the build
 // accepts, and out pointing at SHA384_LEN writable bytes under
 // ecdsa_secp384r1_sha384 and SHA256_LEN under the other two. Writes the
 // digest and cannot fail.
-void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len, uint8_t *out);
+void hsa_hash_signed_content(uint32_t cpu, uint16_t scheme, const uint8_t *hash, size_t hash_len,
+                             uint8_t *out);
 
 #if defined(CH_CLIENT_PRESENTS) && !defined(CH_CLIENT_SLOT_MLDSA87)
 // hsa_hash_client_signed_content is hsa_hash_signed_content with the
@@ -114,8 +119,8 @@ void hsa_hash_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_l
 // a chain signs this digest (handshake_client_auth.c), and a TRUST=webpki
 // server that asked for it checks it (srv_client_auth.c,
 // docs/decisions.md 257).
-void hsa_hash_client_signed_content(uint16_t scheme, const uint8_t *hash, size_t hash_len,
-                                    uint8_t *out);
+void hsa_hash_client_signed_content(uint32_t cpu, uint16_t scheme, const uint8_t *hash,
+                                    size_t hash_len, uint8_t *out);
 #endif
 
 #if defined(CH_TRUST_WEBPKI) && defined(CH_ROLE_SERVER)

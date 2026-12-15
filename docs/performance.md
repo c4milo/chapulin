@@ -289,7 +289,7 @@ With the client's CertificateVerify pruned
 ML-KEM-1024's decapsulation, at 14,528 bytes in the raw mode and 17,152 in the
 CA mode. With ML-KEM's two calls pruned as well
 (`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`)
-it is the ML-DSA-87 verify, at 14,096 bytes in the raw mode and 16,800 in the
+it is the ML-DSA-87 verify, at 14,064 bytes in the raw mode and 16,784 in the
 CA mode. The profile's 133-byte retry cookie
 (`HSP_COOKIE_MAX`, [`docs/decisions.md`](decisions.md) 162) adds 8
 bytes to each struct with the alignment after it.
@@ -301,7 +301,7 @@ in both modes, the size of the default build's. The receive floors are
 the profile's. `ch_connect` peaks through the same signer, at 28,768 bytes
 in the raw mode and 31,392 in the CA mode. With the client's
 CertificateVerify pruned (`STACK_PRUNE=hca_write_certificate_verify`)
-the deepest chain is the verify of the server's signature, at 13,936 bytes
+the deepest chain is the verify of the server's signature, at 13,904 bytes
 in the raw mode and 16,656 in the CA mode. ML-KEM-768's decapsulation lies
 under it.
 
