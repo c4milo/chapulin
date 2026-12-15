@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/handshake_client_auth.c
+catches: hash_runtime_handshake_test
+reason: a client hashes the content of its own CertificateVerify under 0
+  in place of the session's ch_cfg.cpu, so a host object signs a digest
+  of the portable hash under every value (docs/decisions.md 334).
+  bin/hash_runtime_handshake_test requires every SHA-256 call of a
+  client that presents a certificate on the path that the value names.
+
+--- old
+    hsa_hash_client_signed_content(CH_CFG_CPU(*cfg), sigalg, transcript_hash, hash_len, digest);
+--- new
+    hsa_hash_client_signed_content(0, sigalg, transcript_hash, hash_len, digest);

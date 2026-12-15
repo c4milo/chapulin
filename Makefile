@@ -5472,6 +5472,19 @@ bin/webpki_loop_aes: test/webpki_loop_test.c test/webpki_loop_suites.h test/webp
 	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI \
 	  -DTEST_WEBPKI_TICKET_COUNTED $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/webpki_loop_test.c \
 	  $(filter-out src/webpki_ticket.c,$(WEBPKI_LOOP_AES_SRCS)) test/webpki_ticket_count.c
+# Whole handshakes under each value that picks a SHA-2 path
+# (docs/decisions.md 334): the same pairing in the same host object, with
+# test/hash_runtime_count.c and test/hash_runtime_compress_count.c in place
+# of the SHA-2 files, as bin/hash_runtime_test links them. A caller that
+# hands a session's hash another value than the session's shows as a call
+# on the other path (test/hash_runtime_handshake_test.c).
+HASH_RUNTIME_HANDSHAKE_SRCS = $(filter-out $(HASH_RUNTIME_COUNTED) src/sha512_compress.c,$(WEBPKI_LOOP_AES_SRCS))
+bin/hash_runtime_handshake_test: test/hash_runtime_handshake_test.c $(HASH_RUNTIME_HANDSHAKE_SRCS) \
+                                 test/hash_runtime_count.c test/hash_runtime_compress_count.c $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI \
+	  $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/hash_runtime_handshake_test.c \
+	  $(HASH_RUNTIME_HANDSHAKE_SRCS) test/hash_runtime_count.c test/hash_runtime_compress_count.c
 # The same loop on the AES=extern suite object, the rows bin/webpki_loop_aes
 # runs. Both ends run the same hook, so a loop alone cannot tell a wrong
 # cipher from a right one; the vectors and the Wycheproof and e2e tests are
@@ -6158,7 +6171,7 @@ HOST_BINS := $(if $(HOST_TARGET),bin/tcp_blocking_loop_host bin/tcp_nonblocking_
                                  bin/mldsa_vector_equiv_test bin/mldsa_runtime_test \
                                  bin/mldsa_avx2_equiv_test bin/keccak_neon_equiv_test \
                                  bin/mlkem_hw_equiv_test_1024 bin/mlkem_avx2_equiv_test_1024 \
-                                 bin/hash_runtime_exporter_test \
+                                 bin/hash_runtime_exporter_test bin/hash_runtime_handshake_test \
                                  bin/rsa_equiv_test bin/rsa_equiv_test_compare bin/rsa_equiv_test_sum \
                                  bin/rsa_equiv_test_blocks \
                                  bin/rsa_mont64_adx_test \

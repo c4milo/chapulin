@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/srv_client_auth.c
+catches: hash_runtime_handshake_test
+reason: a server hashes its client's CertificateVerify content under 0
+  in place of the session's ch_cfg.cpu, so a host object checks a digest
+  of the portable hash under every value (docs/decisions.md 334).
+  bin/hash_runtime_handshake_test requires every SHA-256 call of a
+  server that requires a certificate on the path that the value names.
+
+--- old
+    hsa_hash_client_signed_content(CH_CFG_CPU(h->t->cfg), *scheme, hash, hash_len, signed_hash);
+--- new
+    hsa_hash_client_signed_content(0, *scheme, hash, hash_len, signed_hash);

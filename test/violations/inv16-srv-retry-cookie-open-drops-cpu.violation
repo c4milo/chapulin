@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/srv_flight.c
+catches: hash_runtime_handshake_test
+reason: a server opens the cookie of a second ClientHello under 0 in
+  place of the session's ch_cfg.cpu, so a host object runs the cookie's
+  MAC on sha256.c under every value (docs/decisions.md 334).
+  bin/hash_runtime_handshake_test requires every SHA-256 call of a retry
+  on the path that the value names.
+
+--- old
+    if (srv_cookie_open(CH_CFG_CPU(h->t->cfg), h->t->cfg.srv.cookie_key, ch->cookie, ch->cookie_len,
+--- new
+    if (srv_cookie_open(0, h->t->cfg.srv.cookie_key, ch->cookie, ch->cookie_len,

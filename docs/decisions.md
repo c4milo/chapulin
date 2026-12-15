@@ -26885,3 +26885,11 @@ does nothing more.
       and no code there reads it. No counting binary links a `ROLE=both` client, so the new
       `hspost_trust_host` proof compiles both callers as that host object does. It requires
       the path that the value names at each hash call.
+    - **The whole handshake.** A row or a proof holds one call to the rule, and not the
+      caller that hands it a value. Five mutants that hand a hash 0 at its caller passed every
+      check. Camilo ruled on 2026-12-15 to build a guard over whole handshakes.
+      `bin/hash_runtime_handshake_test` links the counting stand-ins of
+      `bin/hash_runtime_test` into the `ROLE=both` `TRUST=webpki` `SUITE=aesgcm` host
+      object. It runs five handshakes under eight values at both ends, and requires each
+      SHA-2 call on the path that the value names. The five mutants now fail it. SHA-3 stays
+      outside the guard, because decision 217 leaves ML-KEM's hashes on `sha3.c` on x86-64.

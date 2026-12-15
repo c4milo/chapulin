@@ -9284,6 +9284,18 @@ skips what the CPU has no instructions for, or fails under
   SHA-512 calls and the SHA-512 bit, and write the same bytes. An x86-64 binary requires every SHA-512 call on `sha512_hw.c`
   where the value holds `CH_CPU_AVX2` and on `sha512.c` where it does
   not.
+- `bin/hash_runtime_handshake_test`, in `make check`, links the same
+  stand-ins into the `ROLE=both` `TRUST=webpki` `SUITE=aesgcm` host
+  object and runs whole handshakes between this tree's client and
+  server: a full one and its resumption, a HelloRetryRequest, a client
+  certificate, and pins alone. Each runs under the eight values that
+  the AES bit, the SHA-256 bit and the SHA-512 path's bit make, at both
+  ends. Every SHA-256 call must run on the path the SHA-256 bit names,
+  and no SHA-512 call on the other path from the one its bit names. So
+  a caller that hands a session's hash another value fails, which no
+  row of the two binaries above shows (decision 334). An x86-64 CPU
+  without AVX2 skips the values that hold it. SHA-3 is outside the
+  check, because ML-KEM's hashes take no value on x86-64 (decision 217).
 - `test/hash-builds.sh`, in `make check`, compiles the hash sources for
   x86-64 and arm64 with no instruction flag under the pinned clang. It
   requires SHA-256 instructions in `sha256_hw.c`, SHA-512 instructions

@@ -1084,7 +1084,9 @@ Home: github.com/c4milo.
   targets x86-64. `bin/hash_runtime_test` counts which calls run a
   hash's instructions, or on x86-64 `sha512_hw.c`, under each value, and
   requires that a host object's `sha512.c` never calls
-  `sha512_compress.c`'s function. `bin/x86_kernels_test` counts the
+  `sha512_compress.c`'s function. `bin/hash_runtime_handshake_test`
+  counts the same calls in five whole handshakes, the callers included
+  (docs/decisions.md 334). `bin/x86_kernels_test` counts the
   compression calls each `ch_cfg.cpu` value sends to the AVX2 kernel. No
   digest shows the order of the kernel's instructions, so
   `make lint-schedule-order` reads it from assembly: a quarter of a

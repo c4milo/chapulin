@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/handshake_auth.c
+catches: hash_runtime_handshake_test
+reason: a TRUST=webpki client hashes its server's CertificateVerify
+  content under 0 in place of the session's ch_cfg.cpu, so the digest
+  runs on the portable hash under every value (docs/decisions.md 334).
+  bin/hash_runtime_test's rows call the content's hash with a value of
+  their own, so only a whole handshake shows the caller.
+  bin/hash_runtime_handshake_test requires each call on the path that
+  the value names.
+
+--- old
+    hsa_hash_signed_content(CH_CFG_CPU(h->t->cfg), scheme, hash, hash_len, signed_hash);
+--- new
+    hsa_hash_signed_content(0, scheme, hash, hash_len, signed_hash);

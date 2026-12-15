@@ -7707,7 +7707,9 @@ last `ROLE=server` stub, as the entry said it would.
   value to the digest of each CertificateVerify's content, in either
   direction, to the SHA-256 of each key that a pin compares, and to the
   SHA-256 of a raw or ca ticket's trust (decision 334).
-  Fifty-six violations break those rules.
+  `bin/hash_runtime_handshake_test` holds every SHA-2 call of five whole
+  handshakes to the path that the value names, the callers included.
+  Sixty-one violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7777,6 +7779,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-ticket-trust-psk-drops-cpu` and
   `inv16-ticket-trust-pin-drops-cpu` each hand one hash of
   `ticket_trust` 0. The hspost_trust_host harness catches the four.
+  Five hand a hash 0 at its caller, and
+  `bin/hash_runtime_handshake_test` catches them.
+  `inv16-srv-retry-cookie-mint-drops-cpu` and
+  `inv16-srv-retry-cookie-open-drops-cpu` do it to the cookie of a
+  HelloRetryRequest, `inv16-webpki-certificate-verify-caller-drops-cpu`
+  to a webpki client's check of its server's signature,
+  `inv16-client-certificate-verify-signer-drops-cpu` to a client's own
+  signature, and `inv16-srv-client-certificate-verify-drops-cpu` to a
+  server's check of its client's signature.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).
