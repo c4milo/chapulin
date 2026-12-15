@@ -54,7 +54,9 @@ Other targets:
   that check DNSSEC signatures of algorithms 8, 10, 13, 14 and 15
   (`dnssec.h`, decision 169): a hash of the signed data, or a plain
   SHA-1, SHA-256 or SHA-384 for NSEC3 and DS digests, and
-  `ch_dnssec_verify`. It takes a host `TRUST=webpki` object alone,
+  `ch_dnssec_verify`. The two calls that start a hash and
+  `ch_dnssec_verify` take the caller's cpu value (decision 329). It
+  takes a host `TRUST=webpki` object alone,
   on either transport, and each call carries the transport in its
   symbol name. `JWS=on` adds three calls for a JWT login token
   (`jws.h`, decision 221): `ch_jws_verify`, which checks a JSON Web

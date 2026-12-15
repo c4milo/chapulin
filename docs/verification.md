@@ -1907,8 +1907,11 @@ The entries are grouped by area:
 - **Harness:** `dnssec` (fast)
 - **Build:** a host object with `CH_DNSSEC`.
 - **Proves:** `ch_dnssec_verify` (`dnssec.c`) is memory safe and free of UB
-  over any algorithm byte and any key field, digest and signature up to
-  the bound. Also:
+  over any cpu value, any algorithm byte and any key field, digest and
+  signature up to the bound. Also:
+  - a cpu value that `cpu_value_ok` refuses gives `CH_EINVAL`, and runs
+    no verifier. The RSA and P-256 verifiers each get the caller's cpu
+    value (decision 329);
   - it answers `CH_OK`, `CH_EAUTH` or `CH_EINVAL`, and `CH_OK` only for
     algorithms 8, 10, 13, 14 and 15 with their hash's digest length;
   - it reads RFC 3110 section 2's key field in both length forms: the
@@ -1925,7 +1928,38 @@ The entries are grouped by area:
 - **Not proved:** the verifiers, which are contract stubs here; the
   harnesses above and the `p256` harnesses prove them, and
   `bin/dnssec_test` runs the whole check against OpenSSL's keys and
-  signatures.
+  signatures, under the portable value and under the host's hash bits.
+
+#### dnssec_hash
+
+- **Harness:** `dnssec_hash` (fast)
+- **Build:** a host object with `CH_DNSSEC`.
+- **Proves:** `ch_dnssec_hash_init`, `ch_dnssec_digest_init`,
+  `ch_dnssec_hash_update` and `ch_dnssec_hash_final` (`dnssec.c`) are
+  memory safe and free of UB over any cpu value, any algorithm byte or
+  digest type, any earlier contents of the caller's storage, and any
+  key, signature and input up to the bound. Also:
+  - `ch_dnssec_hash_init` answers `CH_OK` exactly for a cpu value that
+    `cpu_value_ok` takes with algorithm 8, 10, 13 or 14, or with
+    algorithm 15, a 32-byte key and a 64-byte signature.
+    `ch_dnssec_digest_init` answers `CH_OK` exactly for such a value
+    with digest type 1, 2 or 4. Each answers `CH_EINVAL` for anything
+    else;
+  - a refused init runs no update and no final, and leaves a state whose
+    cpu value the assertion of the update and of the final refuses;
+  - a hash runs each update and its final on the path that the cpu value
+    of its init names, algorithm 15's two updates at init among them,
+    and calls no function of another hash. SHA-1 has one path (decision
+    329);
+  - the final writes the digest of the hash, returns its length, and
+    leaves the caller's whole state zero.
+- **Bound:** a key of up to 33 bytes, a signature of up to 65 and an
+  input of up to 4.
+- **Not proved:** the hashes, which are contract stubs here. The `sha1`,
+  `sha256` and `sha512` harnesses prove the portable calls,
+  `bin/sha2_equiv_test` holds the copies on the instructions to them,
+  and `bin/dnssec_test` holds each hash to FIPS 180-4's examples under
+  the portable value and under the host's hash bits.
 
 #### jws
 
@@ -10453,7 +10487,8 @@ valid, 64 invalid, and 29 that Wycheproof leaves to the implementation.
 Each case runs through the public calls a validator
 makes, `ch_dnssec_hash_init` with the key and the signature, an update
 with the message, `ch_dnssec_hash_final` and `ch_dnssec_verify`, in a
-host object with `CH_DNSSEC`. Every valid case verifies and no invalid
+host object with `CH_DNSSEC`, under the portable cpu value and under the
+host's hash bits (decision 329). Every valid case verifies and no invalid
 one does (decision 169). The 29 are 8 signatures under a small-order key
 and 21 under a key outside the subgroup of prime order, and the check
 refuses each (decision 227). `test/gen_wycheproof_ed25519.py` stops on

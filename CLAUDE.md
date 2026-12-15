@@ -228,7 +228,8 @@ Home: github.com/c4milo.
   holds in `sha512_compress.c`'s place and runs with no bit, and the
   round constants a host object's compression functions read), with
   `sha512_hw.c` (both hashes under a bit, a host object with
-  SUITE=aesgcm, HASH=on or JWS=on: on FEAT_SHA512 in an arm64 session whose caller sets
+  SUITE=aesgcm, HASH=on, JWS=on or DNSSEC=on: on FEAT_SHA512 in an arm64 session whose
+  caller sets
   CH_CPU_CONSTANT_TIME_SHA512, and on x86-64 `sha512.c` compiled once
   more over `sha512_avx2.c`, in a session whose caller sets CH_CPU_AVX2)
   and with `sha512_avx2.[ch]` (the compression function with its message
@@ -656,7 +657,11 @@ Home: github.com/c4milo.
   RRSIG signature of algorithm 8, 10, 13, 14 or 15 against a DNSKEY's key
   field, three `ch_dnssec_hash_` calls hash the signed data, and
   `ch_dnssec_digest_init` starts a plain SHA-1, SHA-256 or SHA-384 for
-  NSEC3 and DS digests. `sha1.[ch]` holds SHA-1 for those hashes alone,
+  NSEC3 and DS digests. The two init calls and `ch_dnssec_verify` take the
+  caller's cpu value, which picks the paths of SHA-256, SHA-384 and
+  SHA-512, of algorithm 13's field and of the RSA operation at the
+  exponent 65537, as a session's does (docs/decisions.md 329).
+  `sha1.[ch]` holds SHA-1 for those hashes alone,
   with `dnssec.c` its one caller, and the RSA/SHA-1 algorithms 5 and 7
   stay refused. The
   Ed25519 check of algorithm 15 runs on the wide field's Edwards points,
@@ -934,7 +939,7 @@ Home: github.com/c4milo.
   It writes zero to ymm0 to ymm15 before it returns and clears no
   general register, and its caller wipes the stack below it
   (docs/decisions.md 128). A TRUST=webpki object without the suite,
-  HASH=on and JWS=on holds neither file. A session's two other SHA-384 calls, over a
+  HASH=on, JWS=on and DNSSEC=on holds neither file. A session's two other SHA-384 calls, over a
   certificate's signed bytes and a CertificateVerify's input, take no
   value and run the plain C in every host object.
   Beside the multiply bit, `CH_CPU_AVX2` also

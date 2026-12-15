@@ -2345,14 +2345,14 @@ endif
 # object holds the portable hash alone. It holds sha512_hw.c and
 # sha512_avx2.c only with SUITE=aesgcm, whose key schedule and transcript
 # run SHA-384 under a session's value, or with HASH=on, whose SHA-384 and
-# SHA-512 calls take a value (docs/decisions.md 246), or with JWS=on,
-# whose EdDSA hashes with SHA-512 under the caller's value
-# (docs/decisions.md 329). A TRUST=webpki object without one of the three
-# hashes certificates with sha512.c through calls that take no value, so
+# SHA-512 calls take a value (docs/decisions.md 246), or with JWS=on or
+# DNSSEC=on, whose calls hash with SHA-384 and SHA-512 under the caller's
+# value (docs/decisions.md 329). A TRUST=webpki object without one of the
+# four hashes certificates with sha512.c through calls that take no value, so
 # no call in it would run either file, and it leaves both out: its
 # SHA-384 is sha512.c over sha512_compress_blocks.c on every CPU.
 ifneq ($(CPU_RUNTIME_DEF),)
-LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH)$(PUBLIC_JWS),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))
+LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH)$(PUBLIC_JWS)$(PUBLIC_DNSSEC),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))
 endif
 # The most plaintext one outgoing TLS record carries, cfg.h's CH_TX_PT.
 # Empty, the default, leaves cfg.h's 512, which keeps a device's ch_tls
@@ -2726,8 +2726,8 @@ print-aes-runtime-qemu-srcs:
 # object, over TCP and over QUIC, beside the three files they stand
 # beside, so a device object carries the portable hash alone. They hold
 # sha512_hw.c, and sha512_avx2.c, the kernel its x86-64 arm compresses on,
-# to the host object with SUITE=aesgcm, HASH=on or JWS=on: a host object
-# without one of the three packages sha512.c for its certificates and
+# to the host object with SUITE=aesgcm, HASH=on, JWS=on or DNSSEC=on: a
+# host object without one of the four packages sha512.c for its certificates and
 # neither of the two (docs/decisions.md 93, 128, 246 and 329). The SHA-512
 # rows hold sha512_compress_blocks.c,
 # the compression function a host object runs in every session, to the
@@ -2954,6 +2954,8 @@ lint-trust-separation-run:
 	  "src/sha512.c src/hash.c $$sha512_hw $$hash_hw" "" "-DCH_CPU_RUNTIME -DCH_HASH" "-DCH_SUITE_AES_GCM"; \
 	check "TRANSPORT=quic-nonblocking TRUST=webpki JWS=on EXPORTER=off HOST_TARGET=yes" \
 	  "src/sha512.c src/jws.c $$sha512_hw $$hash_hw" "" "-DCH_CPU_RUNTIME -DCH_JWS" "-DCH_SUITE_AES_GCM"; \
+	check "TRANSPORT=quic-nonblocking TRUST=webpki DNSSEC=on EXPORTER=off HOST_TARGET=yes" \
+	  "src/sha512.c src/dnssec.c $$sha512_hw $$hash_hw" "" "-DCH_CPU_RUNTIME -DCH_DNSSEC" "-DCH_SUITE_AES_GCM"; \
 	sha512_both="src/sha512_compress.c src/sha512_compress_blocks.c"; \
 	check "TRUST=raw-rsa" "" "src/sha512.c $$sha512_both" "" "-DCH_CPU_RUNTIME"; \
 	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha512.c src/sha512_compress_blocks.c" "src/sha512_compress.c" \
@@ -4355,10 +4357,13 @@ bin/rsa_equiv_test: $(RSA_EQUIV_TEST_UNITS) $(RSA_EQUIV_TEST_SRCS) $(HDRS) $(TES
 # Python's pow (test/gen_rsa_exp_vectors.py) and against rsa_mont64_public
 # at 65537. It builds as a host object with CH_DNSSEC at the 512-byte bound.
 # dnssec.c's check against OpenSSL's keys and signatures
-# (test/gen_dnssec_vectors.py) and at every refusal dnssec.h states.
+# (test/gen_dnssec_vectors.py) and at every refusal dnssec.h states, with
+# SHA-256 and SHA-512 on the hash instructions, which a cpu value picks
+# (docs/decisions.md 329).
 DNSSEC_TEST_SRCS := src/dnssec.c src/rsa_pkcs1.c src/rsa.c $(RSA_EQUIV_TEST_SRCS) src/p256.c $(P256_WIDE_SRCS) \
                     src/p256_scalar.c src/p256_field.c src/p256_point.c src/buf.c src/sha256.c src/sha512.c \
-                    src/sha512_compress_blocks.c src/x25519_wide.c src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/sha1.c
+                    src/sha512_compress_blocks.c src/x25519_wide.c src/p384.c src/p384_field.c $(P384_WIDE_SRCS) src/sha1.c \
+                    $(call hash_hw_of,src/sha256.c src/sha512.c)
 bin/dnssec_test: test/dnssec_test.c test/dnssec_vectors.h test/dnssec_rfc_vectors.h test/ed25519_mixed_order_vectors.h \
                  $(DNSSEC_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -8092,7 +8097,8 @@ wycheproof-run-mlkem1024-two-ranks-host:
 # Wycheproof's ed25519_test.json through the public calls
 # (https://github.com/c4milo/chapulin/issues/189). It builds as a host
 # object with CH_DNSSEC, as bin/dnssec_test does, so a compiler that fails
-# the host test skips it.
+# the host test skips it. The stamp preprocesses the kernel's source in
+# place of its object, as wycheproof-hash's does.
 WYCHEPROOF_ED25519 = $(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_TRUST_WEBPKI $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
   -Ibin test/wycheproof_ed25519_test.c $(sort $(DNSSEC_TEST_SRCS))
 wycheproof-ed25519:
@@ -8101,9 +8107,10 @@ ifeq ($(HOST_TARGET),)
 	@echo "SKIP the Wycheproof Ed25519 test: $(CC) fails the host test"
 else
 	@python3 tools/stamp.py wycheproof-ed25519 $(WYCHEPROOF_STAMP_INPUTS) \
-	  --output '$(WYCHEPROOF_ED25519) -E' -- $(MAKE) --no-print-directory wycheproof-run-ed25519
+	  --output '$(call sha512_avx2_named,$(WYCHEPROOF_ED25519)) -E' \
+	  -- $(MAKE) --no-print-directory wycheproof-run-ed25519
 endif
-wycheproof-run-ed25519:
+wycheproof-run-ed25519: $(SHA512_AVX2_UNIT)
 	@$(WYCHEPROOF_ED25519) -o bin/wycheproof_ed25519_test && ./bin/wycheproof_ed25519_test
 # ch_jws_verify, held to Wycheproof's raw ECDSA P-256 suite, its three
 # RSASSA-PKCS1-v1_5 SHA-256 suites, its Ed25519 suite and the tokens of its

@@ -6,9 +6,17 @@
 // exports the five calls below.
 //
 // Every input is public: a zone signs its records for everyone to read.
-// So the arithmetic is variable time, as the TLS verifiers' is, and the
-// RSA operation runs on rsa_mont64.c's words in every session, with no
-// AVX-512 IFMA or AVX2 kernel. The hashes run the portable code.
+// So the arithmetic is variable time, as the TLS verifiers' is.
+//
+// Each call that starts a hash or checks a signature takes cpu, the
+// caller's description of its CPU in cpu_cfg.h's bits, as ch_cfg.cpu
+// holds it for a session. It picks the paths a session picks: SHA-256,
+// SHA-384 and SHA-512 on the hash instructions, algorithm 13's field on
+// BMI2 and ADX, and the RSA operation on the AVX-512 IFMA or the AVX2
+// kernel, for the exponent 65537 and a modulus that kernel takes. SHA-1,
+// algorithm 14's check and algorithm 15's check have one path each. Each
+// call refuses a value without CH_CPU_PROBED or with a bit the object
+// does not define (docs/decisions.md 329).
 //
 // One image may link one object of each transport, so each call carries
 // the object's transport in its symbol name, as ch_srv_check does
@@ -92,29 +100,38 @@ typedef struct ch_dnssec_hash {
 // signature field, which ch_dnssec_verify takes too. Algorithm 15 hashes
 // the signature's first 32 bytes, R, and then the key, A, before the
 // signed data (RFC 8032 section 5.1.7); every other algorithm reads
-// neither. Returns CH_OK, or CH_EINVAL for an algorithm the calls do not
-// take, or for algorithm 15 a key that is not 32 bytes or a signature
-// that is not 64, and then h stays unusable.
-int CH_MUST_USE ch_dnssec_hash_init(ch_dnssec_hash *h, uint8_t algorithm, const uint8_t *key,
-                                    size_t key_len, const uint8_t *sig, size_t sig_len);
+// neither. h keeps cpu, and its update and final calls hash where cpu
+// says. Returns CH_OK, or CH_EINVAL for a cpu value the object refuses,
+// for an algorithm the calls do not take, or for algorithm 15 a key that
+// is not 32 bytes or a signature that is not 64. An update or a final on
+// an h that an init call refused fails an assertion.
+int CH_MUST_USE ch_dnssec_hash_init(ch_dnssec_hash *h, uint32_t cpu, uint8_t algorithm,
+                                    const uint8_t *key, size_t key_len, const uint8_t *sig,
+                                    size_t sig_len);
 
 // Starts h as a plain hash of digest_type, for a DS digest (RFC 4034
 // section 5.1.4) or an NSEC3 owner-name hash (RFC 5155 section 5), which
-// iterates by starting h again for each round. Returns CH_OK, or CH_EINVAL
-// for a type other than the three above, and then h stays unusable.
-int CH_MUST_USE ch_dnssec_digest_init(ch_dnssec_hash *h, uint8_t digest_type);
+// iterates by starting h again for each round. h keeps cpu, as for
+// ch_dnssec_hash_init. Returns CH_OK, or CH_EINVAL for a cpu value the
+// object refuses or for a type other than the three above, and then h is
+// one that an init call refused.
+int CH_MUST_USE ch_dnssec_digest_init(ch_dnssec_hash *h, uint32_t cpu, uint8_t digest_type);
 
 // Adds the n bytes at p. Requires an h that ch_dnssec_hash_init or
-// ch_dnssec_digest_init started.
+// ch_dnssec_digest_init started and no final has ended; an assertion
+// holds it.
 void ch_dnssec_hash_update(ch_dnssec_hash *h, const uint8_t *p, size_t n);
 
 // Writes the digest to digest and returns its length: 20 bytes for digest
 // type 1, 32 for algorithms 8 and 13 and type 2, 48 for 14 and type 4,
 // and 64 for 10 and 15. Requires an h that one of the two init
-// calls started; h is wiped afterwards.
+// calls started and no final has ended; an assertion holds it. h is wiped
+// afterwards.
 size_t ch_dnssec_hash_final(ch_dnssec_hash *h, uint8_t digest[CH_DNSSEC_DIGEST_MAX]);
 
-// Checks sig against key under algorithm. key is the DNSKEY RDATA's
+// Checks sig against key under algorithm. cpu describes the CPU, as for
+// ch_dnssec_hash_init, and the verdict is the same under every value the
+// call takes. key is the DNSKEY RDATA's
 // public key field: RFC 3110 section 2's exponent length, exponent and
 // modulus for algorithms 8 and 10, and the 64 bytes of X then Y for
 // algorithm 13 (RFC 6605 section 4), the 96 bytes of X then Y for 14, and
@@ -127,17 +144,18 @@ size_t ch_dnssec_hash_final(ch_dnssec_hash *h, uint8_t digest[CH_DNSSEC_DIGEST_M
 // the subgroup of prime order too (ed25519_verify.h).
 //
 // Returns CH_OK for a valid signature. Returns CH_EAUTH for a signature
-// the key does not verify, and CH_EINVAL for an algorithm the call does
-// not check, a digest of the wrong length, or a key it refuses: an RSA
-// exponent that is even, below 3, longer than CH_DNSSEC_RSA_EXPONENT_MAX
-// bytes or begins with a zero byte, and a modulus that begins with a zero
-// byte, is even, or is shorter than CH_DNSSEC_RSA_MODULUS_MIN or longer
-// than 512 bytes, the RSA-4096 a TRUST=webpki object takes. A modulus too short to hold the encoded
+// the key does not verify, and CH_EINVAL for a cpu value the object
+// refuses, an algorithm the call does not check, a digest of the wrong
+// length, or a key it refuses: an RSA exponent that is even, below 3,
+// longer than CH_DNSSEC_RSA_EXPONENT_MAX bytes or begins with a zero byte,
+// and a modulus that begins with a zero byte, is even, or is shorter than
+// CH_DNSSEC_RSA_MODULUS_MIN or longer than 512 bytes, the RSA-4096 a
+// TRUST=webpki object takes. A modulus too short to hold the encoded
 // digest, such as a 64-byte one under algorithm 10, verifies nothing and
 // gives CH_EAUTH.
-int CH_MUST_USE ch_dnssec_verify(uint8_t algorithm, const uint8_t *key, size_t key_len,
-                                 const uint8_t *digest, size_t digest_len, const uint8_t *sig,
-                                 size_t sig_len);
+int CH_MUST_USE ch_dnssec_verify(uint32_t cpu, uint8_t algorithm, const uint8_t *key,
+                                 size_t key_len, const uint8_t *digest, size_t digest_len,
+                                 const uint8_t *sig, size_t sig_len);
 #endif
 
 #endif

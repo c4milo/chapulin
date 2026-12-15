@@ -5,7 +5,9 @@
 // case must verify and an invalid one must not. A case that Wycheproof
 // leaves to the implementation has a small-order key or a key outside the
 // subgroup of prime order, and must not verify either
-// (test/gen_wycheproof_ed25519.py, docs/decisions.md 227). The header is
+// (test/gen_wycheproof_ed25519.py, docs/decisions.md 227). Each case runs
+// under the portable cpu value and under the host's hash bits
+// (docs/decisions.md 329). The header is
 // bin/wycheproof_ed25519_vectors.h, which make wycheproof writes.
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +15,7 @@
 
 #include "ch_assert.h"
 #include "dnssec.h"
+#include "hash_host_cpu.h"
 #include "wycheproof_ed25519_vectors.h"
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
@@ -20,11 +23,15 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     abort();
 }
 
+// The cpu value each call below takes: main runs every case under each
+// value of hash_host_cpu_values.
+static uint32_t dnssec_cpu = CH_CPU_PROBED;
+
 // CH_OK when the public calls accept the case, and the first refusal
 // otherwise.
 static int check(size_t i) {
     ch_dnssec_hash h;
-    int rc = ch_dnssec_hash_init(&h, CH_DNSSEC_ALG_ED25519, wp_ed25519[i].key, 32,
+    int rc = ch_dnssec_hash_init(&h, dnssec_cpu, CH_DNSSEC_ALG_ED25519, wp_ed25519[i].key, 32,
                                  wp_ed25519[i].sig, wp_ed25519[i].sig_len);
     if (rc != CH_OK) {
         return rc;
@@ -32,11 +39,12 @@ static int check(size_t i) {
     ch_dnssec_hash_update(&h, wp_ed25519[i].msg, wp_ed25519[i].msg_len);
     uint8_t digest[CH_DNSSEC_DIGEST_MAX];
     size_t n = ch_dnssec_hash_final(&h, digest);
-    return ch_dnssec_verify(CH_DNSSEC_ALG_ED25519, wp_ed25519[i].key, 32, digest, n,
+    return ch_dnssec_verify(dnssec_cpu, CH_DNSSEC_ALG_ED25519, wp_ed25519[i].key, 32, digest, n,
                             wp_ed25519[i].sig, wp_ed25519[i].sig_len);
 }
 
-int main(void) {
+// Every case under dnssec_cpu. Returns 0 when each verdict matches.
+static int run(void) {
     size_t count = sizeof wp_ed25519 / sizeof wp_ed25519[0];
     size_t failures = 0;
     size_t valid = 0;
@@ -56,8 +64,19 @@ int main(void) {
     if (failures != 0) {
         return 1;
     }
-    printf("Wycheproof Ed25519: %zu cases, %zu valid, %zu invalid and %zu left to the "
-           "implementation, which the key's order refuses; every verdict matches\n",
-           count, valid, count - valid - left, left);
+    printf("Wycheproof Ed25519 under cpu 0x%x: %zu cases, %zu valid, %zu invalid and %zu left "
+           "to the implementation, which the key's order refuses; every verdict matches\n",
+           (unsigned)dnssec_cpu, count, valid, count - valid - left, left);
     return 0;
+}
+
+int main(void) {
+    uint32_t values[HASH_HOST_CPU_VALUES];
+    size_t value_count = hash_host_cpu_values(values);
+    int rc = 0;
+    for (size_t i = 0; i < value_count; i++) {
+        dnssec_cpu = values[i];
+        rc |= run();
+    }
+    return rc;
 }

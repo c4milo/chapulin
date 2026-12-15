@@ -29,7 +29,8 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 static int failures;
 
 // The cpu value each ch_jws_verify call below takes. main sets it to each
-// value of cpu_values in turn and runs every check of a signature under it.
+// value of hash_host_cpu_values in turn and runs every check of a signature
+// under it.
 static uint32_t jws_cpu = CH_CPU_PROBED;
 
 static void expect(int got, int want, const char *what) {
@@ -409,20 +410,6 @@ static void base64url_refusals(void) {
     }
 }
 
-// The cpu values that pick each path of the check on this CPU: the
-// portable paths; the hash instructions with, on x86-64, BMI2 and ADX for
-// ES256 and AVX2 for RS256; and AVX-512 IFMA for RS256 where the CPU has
-// it. Returns the count written to values.
-static size_t cpu_values(uint32_t values[3]) {
-    size_t count = 0;
-    values[count++] = CH_CPU_PROBED;
-    values[count++] = hash_host_cpu();
-    if (x86_cpu_has_avx512_ifma()) {
-        values[count++] = hash_host_cpu() | CH_CPU_AVX512_IFMA;
-    }
-    return count;
-}
-
 // Each value test_cpu.h lists that the object refuses is refused, before
 // the call reads the key: the key and signature here verify.
 static void refused_cpu_values(void) {
@@ -439,8 +426,8 @@ static void refused_cpu_values(void) {
 }
 
 int main(void) {
-    uint32_t values[3];
-    size_t value_count = cpu_values(values);
+    uint32_t values[HASH_HOST_CPU_VALUES];
+    size_t value_count = hash_host_cpu_values(values);
     for (size_t i = 0; i < value_count; i++) {
         jws_cpu = values[i];
         tokens();

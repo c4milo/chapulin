@@ -582,7 +582,7 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
     const msg = "chapulin dnssec through the Zig API";
     var out: [c.CH_DNSSEC_DIGEST_MAX]u8 = undefined;
 
-    var h256 = try dnssec.Hash.init(.ecdsap256sha256, &.{}, &.{});
+    var h256 = try dnssec.Hash.init(.{}, .ecdsap256sha256, &.{}, &.{});
     h256.update(msg[0..5]);
     h256.update(msg[5..]);
     var want256: [32]u8 = undefined;
@@ -590,7 +590,7 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
     const digest = h256.final(&out);
     try std.testing.expectEqualSlices(u8, &want256, digest);
 
-    var h512 = try dnssec.Hash.init(.rsasha512, &.{}, &.{});
+    var h512 = try dnssec.Hash.init(.{}, .rsasha512, &.{}, &.{});
     h512.update(msg);
     var want512: [64]u8 = undefined;
     std.crypto.hash.sha2.Sha512.hash(msg, &want512, .{});
@@ -601,14 +601,14 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
     const kp = try Ecdsa.KeyPair.generateDeterministic([_]u8{0x42} ** Ecdsa.KeyPair.seed_length);
     const sig = (try kp.sign(msg, null)).toBytes();
     const key = kp.public_key.toUncompressedSec1();
-    try dnssec.verify(.ecdsap256sha256, key[1..], &want256, &sig);
+    try dnssec.verify(.{}, .ecdsap256sha256, key[1..], &want256, &sig);
     var bad = sig;
     bad[63] ^= 1;
-    try expectError(error.Auth, dnssec.verify(.ecdsap256sha256, key[1..], &want256, &bad));
-    try expectError(error.Invalid, dnssec.verify(.ecdsap256sha256, key[1..], &want512, &sig));
+    try expectError(error.Auth, dnssec.verify(.{}, .ecdsap256sha256, key[1..], &want256, &bad));
+    try expectError(error.Invalid, dnssec.verify(.{}, .ecdsap256sha256, key[1..], &want512, &sig));
 
     // The digest types, for DS records and NSEC3 owner names.
-    var h1 = dnssec.Hash.init_digest(.sha1);
+    var h1 = try dnssec.Hash.init_digest(.{}, .sha1);
     h1.update(msg);
     var want1: [20]u8 = undefined;
     std.crypto.hash.Sha1.hash(msg, &want1, .{});
@@ -620,25 +620,25 @@ test "DNSSEC=on: the hashes match std.crypto, and P-256, P-384 and Ed25519 signa
     const kp384 = try Ecdsa384.KeyPair.generateDeterministic([_]u8{0x33} ** Ecdsa384.KeyPair.seed_length);
     const sig384 = (try kp384.sign(msg, null)).toBytes();
     const key384 = kp384.public_key.toUncompressedSec1();
-    var h384 = try dnssec.Hash.init(.ecdsap384sha384, &.{}, &.{});
+    var h384 = try dnssec.Hash.init(.{}, .ecdsap384sha384, &.{}, &.{});
     h384.update(msg);
     var out384: [c.CH_DNSSEC_DIGEST_MAX]u8 = undefined;
-    try dnssec.verify(.ecdsap384sha384, key384[1..], h384.final(&out384), &sig384);
+    try dnssec.verify(.{}, .ecdsap384sha384, key384[1..], h384.final(&out384), &sig384);
 
     // Ed25519: std.crypto signs, and the hash takes R and the key at init.
     const Ed25519 = std.crypto.sign.Ed25519;
     const ed = try Ed25519.KeyPair.generateDeterministic([_]u8{0x24} ** Ed25519.KeyPair.seed_length);
     const ed_sig = (try ed.sign(msg, null)).toBytes();
     const ed_key = ed.public_key.toBytes();
-    var hed = try dnssec.Hash.init(.ed25519, &ed_key, &ed_sig);
+    var hed = try dnssec.Hash.init(.{}, .ed25519, &ed_key, &ed_sig);
     hed.update(msg);
     var outed: [c.CH_DNSSEC_DIGEST_MAX]u8 = undefined;
     const hram = hed.final(&outed);
-    try dnssec.verify(.ed25519, &ed_key, hram, &ed_sig);
+    try dnssec.verify(.{}, .ed25519, &ed_key, hram, &ed_sig);
     var ed_bad = ed_sig;
     ed_bad[0] ^= 1;
-    try expectError(error.Auth, dnssec.verify(.ed25519, &ed_key, hram, &ed_bad));
-    try expectError(error.Invalid, dnssec.Hash.init(.ed25519, ed_key[0..31], &ed_sig));
+    try expectError(error.Auth, dnssec.verify(.{}, .ed25519, &ed_key, hram, &ed_bad));
+    try expectError(error.Invalid, dnssec.Hash.init(.{}, .ed25519, ed_key[0..31], &ed_sig));
 }
 
 test "JWS=on: tokens std.crypto signs verify, and base64url matches std.base64" {
