@@ -158,29 +158,31 @@ static void encode_point(uint8_t out[X25519_LEN], const edwards_point *p) {
     ct_wipe(x_bytes, sizeof x_bytes);
 }
 
-// SHA-512 of up to three parts, in order. An empty part adds no bytes.
-static void hash_parts(uint8_t out[SHA512_LEN], const uint8_t *first, size_t first_len,
-                       const uint8_t *second, size_t second_len, const uint8_t *third,
-                       size_t third_len) {
+// SHA-512 of up to three parts, in order, where cpu says a session's
+// SHA-512 runs. An empty part adds no bytes.
+static void hash_parts(uint32_t cpu, uint8_t out[SHA512_LEN], const uint8_t *first,
+                       size_t first_len, const uint8_t *second, size_t second_len,
+                       const uint8_t *third, size_t third_len) {
     sha512 s;
     sha512_init(&s);
-    sha512_update(&s, first, first_len);
+    sha512_update_cpu(cpu, &s, first, first_len);
     if (second_len != 0) {
-        sha512_update(&s, second, second_len);
+        sha512_update_cpu(cpu, &s, second, second_len);
     }
     if (third_len != 0) {
-        sha512_update(&s, third, third_len);
+        sha512_update_cpu(cpu, &s, third, third_len);
     }
-    sha512_final(&s, out);
+    sha512_final_cpu(cpu, &s, out);
     ct_wipe(&s, sizeof s);
 }
 
-int ed25519_sign(const uint8_t seed[32], const uint8_t *msg, size_t msg_len, uint8_t sig[64]) {
+int ed25519_sign(uint32_t cpu, const uint8_t seed[32], const uint8_t *msg, size_t msg_len,
+                 uint8_t sig[64]) {
     // RFC 8032 section 5.1.5: the seed's hash gives the scalar a, with
     // three bits cleared and one set, and the prefix.
     uint8_t h[SHA512_LEN];
     uint8_t a[X25519_LEN];
-    hash_parts(h, seed, 32, NULL, 0, NULL, 0);
+    hash_parts(cpu, h, seed, 32, NULL, 0, NULL, 0);
     for (size_t i = 0; i < X25519_LEN; i++) {
         a[i] = h[i];
     }
@@ -199,7 +201,7 @@ int ed25519_sign(const uint8_t seed[32], const uint8_t *msg, size_t msg_len, uin
     uint64_t r[4];
     uint8_t r_bytes[X25519_LEN];
     uint8_t candidate[64];
-    hash_parts(digest, h + X25519_LEN, X25519_LEN, msg, msg_len, NULL, 0);
+    hash_parts(cpu, digest, h + X25519_LEN, X25519_LEN, msg, msg_len, NULL, 0);
     scalar_reduce(r, digest);
     for (size_t i = 0; i < 4; i++) {
         store_le64(r_bytes + 8 * i, r[i]);
@@ -216,7 +218,7 @@ int ed25519_sign(const uint8_t seed[32], const uint8_t *msg, size_t msg_len, uin
     uint8_t hram[SHA512_LEN];
     uint64_t k[4];
     uint64_t s[4];
-    hash_parts(hram, candidate, X25519_LEN, key, X25519_LEN, msg, msg_len);
+    hash_parts(cpu, hram, candidate, X25519_LEN, key, X25519_LEN, msg, msg_len);
     reduce_mod_l(k, hram);
     scalar_muladd(s, r, k, a);
     for (size_t i = 0; i < 4; i++) {

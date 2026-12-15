@@ -26412,9 +26412,9 @@ does nothing more.
     - **DNSSEC.** A DNSSEC key with that exponent and such a modulus now runs `rsa_vp1`, where it
       ran `rsa_mont64_public_exp`. The verdict is the same. `test/dnssec_vectors.h` gains a key
       of 2048 bits with the exponent 65537, the one vector there that takes this path.
-    - **EdDSA.** The check has one path under every value. `ed25519_verify_hram` has one path on
-      the wide field, and the hash is `sha512.c`'s. So this change does not answer whether a
-      faster EdDSA check exists.
+    - **EdDSA.** `ed25519_verify_hram` has one path on the wide field. This entry left the hash
+      on `sha512.c` under every value, and decision 329 changed that. So this change does not
+      answer whether a faster EdDSA check exists.
     - **Proof and tests.** The `jws` harness takes a nondet cpu value. It proves that a refused
       value runs no verifier and no hash, that the RSA and P-256 verifiers each get the caller's
       value, and that the SHA-256 bit runs SHA-256 on the instructions. The `rsa_pkcs1_exponent` harness takes a
@@ -26438,12 +26438,6 @@ does nothing more.
       were, and adds two functions that do nothing more than the argument does.
     - **A cpu value that one init call stores for the process.** Decision 89 rules that the
       caller passes its description in, and that chapulin writes no CPU state.
-    - **SHA-512 on the hash instructions for EdDSA.** A JWS object holds `sha512_hw.c` and
-      `sha512_avx2.c` only with `SUITE=aesgcm` or `HASH=on`, so each other JWS object would gain
-      both files. The hash is a small part of the check. On an Apple M1 Pro on 2026-12-14, at a
-      load average of 14, one check of a 92-byte input took 76.3 µs on `sha512.c` and 76.1 µs
-      on the instructions. SHA-512 alone over 1,088 bytes took 2.15 µs and 0.88 µs. No x86-64
-      CPU ran the measurement.
 
 328. **An x86-64 host object writes each word of a ChaCha20 block through a local array; HKDF
      and Poly1305 stay slower under gcc 16.** These are the rows that gcc 16.2 still made slower
@@ -26507,3 +26501,50 @@ does nothing more.
       2% slower on Zen 3 and 6.7% slower on Sapphire Rapids. No single pass makes the
       difference, and no C form moved it. Poly1305 and ChaCha20-Poly1305 at 0x1 stay 5% to 6%
       slower. At 0xc3f they run the vector paths, which did not move.
+
+329. **A public call's cpu value picks each path under it.** Decision 327 gave `ch_jws_verify` the
+     caller's cpu value and left two hashes outside it. EdDSA's SHA-512 ran `sha512.c` under every
+     value. `ch_jws_sign` hashed its input with the portable SHA-256, so the signer and the check
+     hashed one token on two paths. Camilo read that report on 2026-12-14 and ruled: "In general,
+     let's be consistent!"
+
+    - **The rule.** A public call that computes a hash, or that checks or writes a signature,
+      takes the caller's cpu value. Each hash and each kernel under the call runs where the value
+      says a session's runs. A step keeps one path only where the tree holds one implementation
+      of it, as `ed25519_verify_hram` and SHA-1 do. A small measured gain is no reason for an
+      exception. A caller must not need a table of the algorithms that honor the value.
+    - **`ch_jws_verify`.** EdDSA hashes R, the key and the input through `sha512_update_cpu` and
+      `sha512_final_cpu`.
+    - **`ch_jws_sign`.** RS256 and ES256 hash the input through SHA-256's `_cpu` entries, as the
+      check does. `ed25519_sign` takes the value first, and its three SHA-512 hashes run through
+      the `_cpu` entries. Two of them read the seed and the prefix, which are secret.
+      `sha512_hw.c` is `sha512.c`'s own text over another compression function. So it wipes the
+      context, and the stack below each compression call, as `sha512.c` does. A session's
+      HMAC-SHA-384 already hashes its keys there (decisions 93 and 128).
+    - **The object.** A `JWS=on` object holds `sha512_hw.c` and `sha512_avx2.c`, as an object
+      with `SUITE=aesgcm` or `HASH=on` does. The Makefile and `build.zig` add both, and
+      `lint-trust-separation` has a row for it. An arm64 QUIC client object with `JWS=on`, from
+      Apple clang 21, grew from 528,895 to 532,035 bytes of text.
+    - **Proof and tests.** The `jws` harness counts each SHA-256 and each SHA-512 call on each
+      path. It proves that EdDSA runs every SHA-512 call on the instructions under the bit that
+      `sha512.h` reads, and none without it. The `jws_sign` harness proves that each signer gets
+      the caller's value, and counts the SHA-256 calls of RS256 and ES256 the same way.
+      `bin/jws_sign_test` runs each signer alone and beside the host's hash bits. EdDSA writes
+      RFC 8032's five signatures under both values. No harness reads the hashes inside
+      `ed25519_sign`, so `bin/hash_runtime_test` has a row for it. The row counts its SHA-512
+      calls on each path under 257 values, and `inv16-ed25519-sign-final-on-portable` fails it.
+      `make ct-taint` runs the signers under 0x67 on arm64 and under 0xf on x86-64, which hold
+      the bit that picks `sha512_hw.c`.
+    - **What still breaks the rule.** `ch_dnssec_hash_init`, `ch_dnssec_digest_init` and
+      `ch_dnssec_verify` take no value. Neither do SCRAM's `ch_sha256`, `ch_hmac_sha256`,
+      `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point`. Each gets a change of its own.
+
+    Rejected:
+
+    - **EdDSA's hash on `sha512.c` under every value**, which decision 327 chose. Its reasons
+      were the two files that a JWS object gains and a small gain. On an Apple M1 Pro on
+      2026-12-14, at a load average of 14, one check of a 92-byte input took 76.3 µs on
+      `sha512.c` and 76.1 µs on the instructions. SHA-512 alone over 1,088 bytes took 2.15 µs
+      and 0.88 µs. No x86-64 CPU ran the measurement. The rule above does not weigh the gain.
+    - **A signer that hashes on one path while the check picks between two.** The two calls take
+      the same value from one caller, and each hash there has the same two implementations.

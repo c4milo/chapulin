@@ -941,7 +941,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/test_random.h test/test_widemul.h test/test_aead.h test/test_hash.h test/x86_kernels_cpu.h \
          test/mldsa_vector_count.h test/mldsa_signer_frames.h \
          test/hash_instructions_cpu.h test/sve2_cpu.h test/hash_runtime_count.h test/hash_runtime_quic.h test/hash_runtime_sha3.h test/hash_runtime_hashes.h \
-         test/hash_runtime_srv.h test/hash_runtime_webpki.h test/sha2_equiv_copies.h \
+         test/hash_runtime_srv.h test/hash_runtime_webpki.h test/hash_runtime_signers.h test/sha2_equiv_copies.h \
          test/sha2_equiv_residue.h test/sha2_equiv_sha512.h test/sha2_equiv_copies384.h \
          test/sha2_equiv_residue512.h test/sha2_equiv_residue512_first_arm.h \
          test/sha2_equiv_residue512_avx2.h test/avx2_registers.h test/mldsa_round_cases.h test/mldsa_vector_registers.h test/sha2_equiv_length512.h \
@@ -2345,13 +2345,14 @@ endif
 # object holds the portable hash alone. It holds sha512_hw.c and
 # sha512_avx2.c only with SUITE=aesgcm, whose key schedule and transcript
 # run SHA-384 under a session's value, or with HASH=on, whose SHA-384 and
-# SHA-512 calls take a value (docs/decisions.md 246). A TRUST=webpki
-# object without either hashes certificates with sha512.c through calls
-# that take no value, so no call in it would run either file, and it
-# leaves both out: its SHA-384 is sha512.c over sha512_compress_blocks.c
-# on every CPU.
+# SHA-512 calls take a value (docs/decisions.md 246), or with JWS=on,
+# whose EdDSA hashes with SHA-512 under the caller's value
+# (docs/decisions.md 329). A TRUST=webpki object without one of the three
+# hashes certificates with sha512.c through calls that take no value, so
+# no call in it would run either file, and it leaves both out: its
+# SHA-384 is sha512.c over sha512_compress_blocks.c on every CPU.
 ifneq ($(CPU_RUNTIME_DEF),)
-LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))
+LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH)$(PUBLIC_JWS),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))
 endif
 # The most plaintext one outgoing TLS record carries, cfg.h's CH_TX_PT.
 # Empty, the default, leaves cfg.h's 512, which keeps a device's ch_tls
@@ -2725,9 +2726,10 @@ print-aes-runtime-qemu-srcs:
 # object, over TCP and over QUIC, beside the three files they stand
 # beside, so a device object carries the portable hash alone. They hold
 # sha512_hw.c, and sha512_avx2.c, the kernel its x86-64 arm compresses on,
-# to the host object with SUITE=aesgcm or HASH=on: a host object without
-# either packages sha512.c for its certificates and neither of the two
-# (docs/decisions.md 93, 128 and 246). The SHA-512 rows hold sha512_compress_blocks.c,
+# to the host object with SUITE=aesgcm, HASH=on or JWS=on: a host object
+# without one of the three packages sha512.c for its certificates and
+# neither of the two (docs/decisions.md 93, 128, 246 and 329). The SHA-512
+# rows hold sha512_compress_blocks.c,
 # the compression function a host object runs in every session, to the
 # host object beside sha512.c, and sha512_compress.c, the reference, to
 # the device object beside it, so no object packages both and none
@@ -2950,6 +2952,8 @@ lint-trust-separation-run:
 	  "-DCH_SUITE_AES_GCM" "-DCH_CPU_RUNTIME"; \
 	check "TRANSPORT=quic-nonblocking TRUST=webpki HASH=on EXPORTER=off HOST_TARGET=yes" \
 	  "src/sha512.c src/hash.c $$sha512_hw $$hash_hw" "" "-DCH_CPU_RUNTIME -DCH_HASH" "-DCH_SUITE_AES_GCM"; \
+	check "TRANSPORT=quic-nonblocking TRUST=webpki JWS=on EXPORTER=off HOST_TARGET=yes" \
+	  "src/sha512.c src/jws.c $$sha512_hw $$hash_hw" "" "-DCH_CPU_RUNTIME -DCH_JWS" "-DCH_SUITE_AES_GCM"; \
 	sha512_both="src/sha512_compress.c src/sha512_compress_blocks.c"; \
 	check "TRUST=raw-rsa" "" "src/sha512.c $$sha512_both" "" "-DCH_CPU_RUNTIME"; \
 	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha512.c src/sha512_compress_blocks.c" "src/sha512_compress.c" \
@@ -4365,12 +4369,13 @@ bin/dnssec_test: test/dnssec_test.c test/dnssec_vectors.h test/dnssec_rfc_vector
 # (test/gen_jws_rfc_vectors.py), and at every refusal jws.h states, with base64_codec.c's base64url
 # against RFC 4648's vectors (docs/decisions.md 221). It builds as a host
 # object with CH_JWS at the 512-byte bound, on the verifiers
-# bin/dnssec_test holds, and with SHA-256 on the hash instructions, which a
-# cpu value picks (https://github.com/c4milo/chapulin/issues/237).
+# bin/dnssec_test holds, and with SHA-256 and SHA-512 on the hash
+# instructions, which a cpu value picks
+# (https://github.com/c4milo/chapulin/issues/237, docs/decisions.md 329).
 JWS_TEST_SRCS := src/jws.c src/base64.c src/base64_codec.c src/rsa_pkcs1.c src/rsa.c $(RSA_EQUIV_TEST_SRCS) \
                  src/p256.c $(P256_WIDE_SRCS) src/p256_scalar.c src/p256_field.c src/p256_point.c src/buf.c \
                  src/sha256.c src/sha512.c src/sha512_compress_blocks.c src/x25519_wide.c \
-                 $(call hash_hw_of,src/sha256.c)
+                 $(call hash_hw_of,src/sha256.c src/sha512.c)
 bin/jws_test: test/jws_test.c test/jws_vectors.h test/jws_rfc_vectors.h test/ed25519_mixed_order_vectors.h \
               $(JWS_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -4847,7 +4852,9 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # have a row. It links srv_auth.c, whose signed content's SHA-256 follows
 # the SHA-256 bit, and srv_parser.c, whose ClientHello digest follows it
 # too (test/hash_runtime_srv.h). Both link the P-256 signer,
-# whose nonce's HMACs follow the SHA-256 bit (p256_sign_cpu).
+# whose nonce's HMACs follow the SHA-256 bit (p256_sign_cpu). The first
+# is a JWS=on object too, and links x25519_wide.c for ed25519_sign, whose
+# three hashes follow the SHA-512 bit (docs/decisions.md 329).
 HASH_RUNTIME_COUNTED := src/sha256.c src/sha256_hw.c src/sha512.c $(call sha512_avx2_apart,$(SHA512_HW_SRCS)) \
                         src/sha512_compress_blocks.c
 HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
@@ -4855,11 +4862,12 @@ HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_c
                           src/gcm.c src/aead.c src/chacha20.c src/poly1305.c src/hkdf.c src/keysched.c src/sha256.c src/sha512.c \
                           src/sha512_compress.c src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c \
                           src/buf.c src/ct.c src/ct_wipe.c))
-HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c
+HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c \
+                          src/x25519_wide.c
 bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS) src/sha256.c \
                        src/sha512.c src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(HOST_CFLAGS) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	$(CC) $(HOST_CFLAGS) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -DCH_JWS $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS)
 HASH_RUNTIME_SRV_SRCS := src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c
 bin/hash_runtime_exporter_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) src/sha256.c src/sha512.c \
@@ -8101,7 +8109,8 @@ wycheproof-run-ed25519:
 # RSASSA-PKCS1-v1_5 SHA-256 suites, its Ed25519 suite and the tokens of its
 # JWS suite (test/gen_wycheproof_jws.py, docs/decisions.md 221). It builds
 # as a host object with CH_JWS, as bin/jws_test does, so a compiler that
-# fails the host test skips it.
+# fails the host test skips it. The stamp preprocesses the kernel's source
+# in place of its object, as wycheproof-hash's does.
 WYCHEPROOF_JWS = $(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
   -Ibin test/wycheproof_jws_test.c $(sort $(JWS_TEST_SRCS))
 .PHONY: wycheproof-jws wycheproof-run-jws
@@ -8111,9 +8120,10 @@ ifeq ($(HOST_TARGET),)
 	@echo "SKIP the Wycheproof JWS test: $(CC) fails the host test"
 else
 	@python3 tools/stamp.py wycheproof-jws $(WYCHEPROOF_STAMP_INPUTS) \
-	  --output '$(WYCHEPROOF_JWS) -E' -- $(MAKE) --no-print-directory wycheproof-run-jws
+	  --output '$(call sha512_avx2_named,$(WYCHEPROOF_JWS)) -E' \
+	  -- $(MAKE) --no-print-directory wycheproof-run-jws
 endif
-wycheproof-run-jws:
+wycheproof-run-jws: $(SHA512_AVX2_UNIT)
 	@$(WYCHEPROOF_JWS) -o bin/wycheproof_jws_test && ./bin/wycheproof_jws_test
 # ch_jws_sign, held to the SHA-256 groups of Wycheproof's five
 # RSASSA-PKCS1-v1_5 signature generation suites and to the private keys of
@@ -8137,9 +8147,10 @@ ifeq ($(HOST_TARGET),)
 	@echo "SKIP the Wycheproof JWS signer test: $(CC) fails the host test"
 else
 	@python3 tools/stamp.py wycheproof-jws-sign $(WYCHEPROOF_STAMP_INPUTS) \
-	  --output '$(WYCHEPROOF_JWS_SIGN) -E' -- $(MAKE) --no-print-directory wycheproof-run-jws-sign
+	  --output '$(call sha512_avx2_named,$(WYCHEPROOF_JWS_SIGN)) -E' \
+	  -- $(MAKE) --no-print-directory wycheproof-run-jws-sign
 endif
-wycheproof-run-jws-sign:
+wycheproof-run-jws-sign: $(SHA512_AVX2_UNIT)
 	@set -e; $(WYCHEPROOF_JWS_SIGN) -o bin/wycheproof_jws_sign_test; \
 	for bits in $(JWS_SIGN_WYCHEPROOF_CPU); do \
 	  ./bin/wycheproof_jws_sign_test $$bits; \
@@ -9838,7 +9849,7 @@ ifneq ($(TIDY_X86_HOSTED),)
 endif
 	@set -e; [ -z "$(HOST_BINS)" ] || \
 	  $(call TIDY_EACH,test/hash_runtime_test.c src/record.c src/quic_keys.c src/webpki_ticket.c, \
-	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI \
+	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -DCH_JWS \
 	  $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	# The pass above defines no trust mode, so it reads none of the
 	# TRUST=webpki arms. This pass parses the sources that carry them or

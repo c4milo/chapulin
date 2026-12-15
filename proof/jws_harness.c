@@ -3,10 +3,12 @@
 // up to the harness's bounds. And that it keeps what jws.h states:
 // - it answers CH_EINVAL for a cpu value cpu.h refuses, and runs no
 //   verifier and no hash then;
-// - the RSA and P-256 verifiers each get the caller's cpu value, and the
-//   SHA-256 bit picks SHA-256 on the instructions, so the value picks the
-//   paths a session's would
-//   (https://github.com/c4milo/chapulin/issues/237);
+// - the RSA and P-256 verifiers each get the caller's cpu value, the
+//   SHA-256 bit picks SHA-256 on the instructions for RS256 and ES256,
+//   and sha512.h's bit picks SHA-512 there for EdDSA, so the value picks
+//   each path a session's would
+//   (https://github.com/c4milo/chapulin/issues/237, docs/decisions.md
+//   329);
 // - it answers CH_OK, CH_EAUTH or CH_EINVAL, and CH_OK only for
 //   CH_JWS_RS256, CH_JWS_ES256 and CH_JWS_EDDSA, and only when the one
 //   verifier it called answered 1;
@@ -32,9 +34,7 @@
 // x25519_wide_ed25519 harnesses prove the verifiers, and bin/jws_test
 // runs them against OpenSSL's tokens under each cpu value. SHA-256 and
 // SHA-512 are harness.h's contract stubs and the stubs below, which hold
-// each call to a readable input and answer any digest. EdDSA's SHA-512
-// is sha512.c's under every value, so the harness holds no stub of
-// sha512_hw.c. buf.c is real.
+// each call to a readable input and answer any digest. buf.c is real.
 //
 // Bounds. KEY_MAX is 267 bytes: the shortest modulus the RSA check takes,
 // 256 bytes, behind a length form of up to 3 bytes and an exponent of up
@@ -49,13 +49,17 @@
 #include "jws.h"
 #include "rsa.h"
 #include "sha256.h"
+#include "sha512.h"
 
 #define KEY_MAX 267
 #define INPUT_MAX 8
 #define SIG_MAX 66
 
 // harness.h's SHA-384 stub holds sha512_update. These two complete
-// SHA-512 under the same contract.
+// SHA-512 under the same contract. sha512_final counts its call, so the
+// proof sees a digest that sha512.c wrote.
+static int sha512_portable_calls;
+
 void sha512_init(sha512 *s) {
     __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha512_init: ctx writable");
     fill_nondet((uint8_t *)s, sizeof *s);
@@ -65,12 +69,28 @@ void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
     __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha512_final: ctx writable");
     __CPROVER_assert(__CPROVER_w_ok(out, SHA512_LEN), "sha512_final: output writable");
     fill_nondet(out, SHA512_LEN);
+    sha512_portable_calls++;
 }
 
-// SHA-256's calls on the hash instructions, which a cpu value picks
-// (sha256.h), under the contract of the calls they are named for. Each
-// counts its call, so the proof sees which path the value picked.
+// SHA-256's and SHA-512's calls on the hash instructions, which a cpu
+// value picks (sha256.h, sha512.h), under the contract of the calls they
+// are named for. Each counts its call, so the proof sees which path the
+// value picked.
 static int hw_calls;
+static int sha512_hw_calls;
+
+void sha512_update_hw(sha512 *s, const uint8_t *in, size_t n) {
+    __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha512_update_hw: input readable");
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha512_update_hw: ctx writable");
+    fill_nondet((uint8_t *)s, sizeof *s);
+    sha512_hw_calls++;
+}
+void sha512_final_hw(sha512 *s, uint8_t out[SHA512_LEN]) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha512_final_hw: ctx writable");
+    __CPROVER_assert(__CPROVER_w_ok(out, SHA512_LEN), "sha512_final_hw: output writable");
+    fill_nondet(out, SHA512_LEN);
+    sha512_hw_calls++;
+}
 
 void sha256_update_hw(sha256 *s, const uint8_t *in, size_t n) {
     __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_update_hw: input readable");
@@ -153,15 +173,26 @@ int main(void) {
 
     int calls = rsa_calls + p256_calls + ed25519_calls;
     if (!cpu_value_ok(caller_cpu)) {
-        __CPROVER_assert(rc == CH_EINVAL && calls == 0 && hw_calls == 0,
+        __CPROVER_assert(rc == CH_EINVAL && calls == 0 && hw_calls == 0 && sha512_hw_calls == 0,
                          "a refused cpu value runs no verifier and no hash");
+    }
+    if (!sha512_on_instructions(caller_cpu) || algorithm != CH_JWS_EDDSA) {
+        __CPROVER_assert(sha512_hw_calls == 0,
+                         "the portable SHA-512 without its bit, and no SHA-512 but for EdDSA");
+    }
+    if (ed25519_calls == 1 && sha512_on_instructions(caller_cpu)) {
+        // R, the key, the input where it has a byte, and the digest.
+        __CPROVER_assert(sha512_hw_calls == 3 + (input_len != 0) && sha512_portable_calls == 0,
+                         "SHA-512's bit runs each call of EdDSA's SHA-512 on the instructions");
     }
     if (!sha256_on_instructions(caller_cpu) || algorithm == CH_JWS_EDDSA) {
         __CPROVER_assert(hw_calls == 0,
                          "the portable SHA-256 without its bit, and no SHA-256 for EdDSA");
     }
     if (calls == 1 && algorithm != CH_JWS_EDDSA && sha256_on_instructions(caller_cpu)) {
-        __CPROVER_assert(hw_calls != 0, "the SHA-256 bit runs SHA-256 on the instructions");
+        // The input where it has a byte, and the digest.
+        __CPROVER_assert(hw_calls == 1 + (input_len != 0),
+                         "the SHA-256 bit runs each call of SHA-256 on the instructions");
     }
     __CPROVER_assert(rc == CH_OK || rc == CH_EAUTH || rc == CH_EINVAL, "one of its three codes");
     __CPROVER_assert(calls <= 1, "one verifier at most");

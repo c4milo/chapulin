@@ -78,11 +78,10 @@ static int verify_es256(uint32_t cpu, const uint8_t *key, size_t key_len, const 
 
 // RFC 8037 section 3.1: Ed25519 over the JWS Signing Input itself. RFC
 // 8032 section 5.1.7 hashes R, then the key A, then the message. The hash
-// is sha512.c's under every cpu value: a JWS object holds sha512_hw.c only
-// with SUITE=aesgcm or HASH=on, and the hash is under 1 percent of this
-// check (docs/decisions.md 327).
-static int verify_eddsa(const uint8_t *key, size_t key_len, const uint8_t *input, size_t input_len,
-                        const uint8_t *sig, size_t sig_len) {
+// runs where cpu says a session's SHA-512 runs, as each hash of this file
+// does (docs/decisions.md 329).
+static int verify_eddsa(uint32_t cpu, const uint8_t *key, size_t key_len, const uint8_t *input,
+                        size_t input_len, const uint8_t *sig, size_t sig_len) {
     if (key_len != ED25519_KEY_LEN) {
         return CH_EINVAL;
     }
@@ -91,13 +90,13 @@ static int verify_eddsa(const uint8_t *key, size_t key_len, const uint8_t *input
     }
     sha512 s;
     sha512_init(&s);
-    sha512_update(&s, sig, 32); // R
-    sha512_update(&s, key, ED25519_KEY_LEN);
+    sha512_update_cpu(cpu, &s, sig, 32); // R
+    sha512_update_cpu(cpu, &s, key, ED25519_KEY_LEN);
     if (input_len != 0) {
-        sha512_update(&s, input, input_len);
+        sha512_update_cpu(cpu, &s, input, input_len);
     }
     uint8_t hram[SHA512_LEN];
-    sha512_final(&s, hram);
+    sha512_final_cpu(cpu, &s, hram);
     return ed25519_verify_hram(key, hram, sig) ? CH_OK : CH_EAUTH;
 }
 
@@ -112,7 +111,7 @@ int ch_jws_verify(uint32_t cpu, uint8_t algorithm, const uint8_t *key, size_t ke
     case CH_JWS_ES256:
         return verify_es256(cpu, key, key_len, input, input_len, sig, sig_len);
     case CH_JWS_EDDSA:
-        return verify_eddsa(key, key_len, input, input_len, sig, sig_len);
+        return verify_eddsa(cpu, key, key_len, input, input_len, sig, sig_len);
     default:
         return CH_EINVAL;
     }

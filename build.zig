@@ -911,8 +911,10 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     // whose key schedule and transcript run SHA-384 under a session's
     // value, SHA-512 on arm64's SHA-512 instructions stands beside
     // sha512.c too (docs/decisions.md 93), and so it does with HASH=on,
-    // whose SHA-384 and SHA-512 calls take a value (docs/decisions.md 246).
-    if (host) lib_srcs = concat(b, &.{ lib_srcs, hashHwSources(b, lib_srcs, config.suite == .aesgcm or config.hash == .on) });
+    // whose SHA-384 and SHA-512 calls take a value (docs/decisions.md 246),
+    // and with JWS=on, whose EdDSA hashes with SHA-512 under the caller's
+    // value (docs/decisions.md 329).
+    if (host) lib_srcs = concat(b, &.{ lib_srcs, hashHwSources(b, lib_srcs, config.suite == .aesgcm or config.hash == .on or config.jws == .on) });
     if (config.tx_record) |text| defs = concat(b, &.{ defs, &.{b.fmt("-DCH_TX_PT={s}", .{text})} });
     if (config.rand == .drbg) {
         defs = concat(b, &.{ defs, &.{"-DCH_RAND_DRBG"} });
@@ -1184,7 +1186,7 @@ fn nativeCopies(b: *std.Build, list: Names) Names {
 /// holds beside the hash files of list, in the Makefile's order. It holds
 /// sha512_hw.c, and after it sha512_avx2.c, the kernel that file's x86-64
 /// arm compresses on (docs/decisions.md 128), only where suite says the
-/// object runs SHA-384 under a session's value: SUITE=aesgcm or HASH=on. Keccak on the SHA-3
+/// object runs SHA-384 or SHA-512 under a caller's value: SUITE=aesgcm, HASH=on or JWS=on. Keccak on the SHA-3
 /// instructions and ML-KEM's two copies over it stand beside sha3.c,
 /// mlkem.c and mlkem_poly.c the same way.
 fn hashHwSources(b: *std.Build, list: Names, suite: bool) Names {

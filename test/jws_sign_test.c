@@ -13,6 +13,7 @@
 
 #include "ch_assert.h"
 #include "cpu_cfg.h"
+#include "hash_host_cpu.h"
 #include "jws.h"
 #include "jws_rfc_vectors.h"
 #include "rsa_key.h"
@@ -37,9 +38,18 @@ static void expect(int got, int want, const char *what) {
 
 // The values of ch_cfg.cpu that pick each signer: the ladder and the
 // 32-bit P-256 files without the multiply bit, and the CRT signer and
-// the wide P-256 files with it.
-static const uint32_t cpus[] = {CH_CPU_PROBED, CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY};
-#define CPU_COUNT (sizeof cpus / sizeof cpus[0])
+// the wide P-256 files with it. Each stands once alone and once beside
+// this CPU's hash bits, under which the signer hashes on the hash
+// instructions (docs/decisions.md 329). main writes the four.
+#define CPU_COUNT 4
+static uint32_t cpus[CPU_COUNT];
+
+static void load_cpus(void) {
+    cpus[0] = CH_CPU_PROBED;
+    cpus[1] = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY;
+    cpus[2] = hash_host_cpu();
+    cpus[3] = hash_host_cpu() | CH_CPU_CONSTANT_TIME_MULTIPLY;
+}
 
 static ch_rsa_priv a2_key;
 
@@ -132,9 +142,9 @@ static void es256(void) {
 // so each of RFC 8032 section 7.1's five must come out byte for byte, and
 // verify under the RFC's public key. The signer runs on the wide field
 // alone, so a cpu value without the multiply bit is refused. EdDSA reads
-// no noise.
-static void eddsa(void) {
-    uint32_t cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY;
+// no noise. It hashes with SHA-512 where the value says, so the five run
+// under the multiply bit alone and beside this CPU's hash bits.
+static void eddsa_signatures(uint32_t cpu) {
     for (size_t i = 0; i < sizeof rfc8032_vectors / sizeof rfc8032_vectors[0]; i++) {
         uint8_t sig[65];
         size_t sig_len = 0;
@@ -150,6 +160,12 @@ static void eddsa(void) {
                              rfc8032_vectors[i].message, rfc8032_vectors[i].message_len, sig, 64),
                CH_OK, "the EdDSA signature verifies under the RFC's public key");
     }
+}
+
+static void eddsa(void) {
+    uint32_t cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY;
+    eddsa_signatures(cpu);
+    eddsa_signatures(hash_host_cpu() | CH_CPU_CONSTANT_TIME_MULTIPLY);
     uint8_t sig[64];
     size_t sig_len = 99;
     memset(sig, 0x5a, sizeof sig);
@@ -238,6 +254,7 @@ static void refusals(void) {
 }
 
 int main(void) {
+    load_cpus();
     load_a2_key();
     rs256();
     es256();
@@ -247,8 +264,8 @@ int main(void) {
         return 1;
     }
     printf("jws_sign: RS256 writes RFC 7515 A.2's signature and ES256 signatures verify, under "
-           "%zu cpu values, EdDSA writes RFC 8032's five signatures, and every refusal jws.h "
-           "states holds\n",
+           "%d cpu values, EdDSA writes RFC 8032's five signatures under 2, and every refusal "
+           "jws.h states holds\n",
            CPU_COUNT);
     return 0;
 }

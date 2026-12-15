@@ -23,10 +23,15 @@
 // L adds, subtracts and shifts, and selects by mask. No branch and no
 // memory index reads a secret, and the call wipes each copy it makes.
 //
+// cpu is the caller's ch_cfg.cpu value. The three SHA-512 hashes run where
+// it says a session's SHA-512 runs (sha512.h), as a session's HMAC over a
+// secret does (docs/decisions.md 329).
+//
 // Before it writes sig, the call verifies the signature under the public
 // key it computed, with ed25519_verify_hram. Returns 1 with sig written.
 // Returns 0 when that check failed, and then sig holds zeros.
-int ed25519_sign(const uint8_t seed[32], const uint8_t *msg, size_t msg_len, uint8_t sig[64]);
+int ed25519_sign(uint32_t cpu, const uint8_t seed[32], const uint8_t *msg, size_t msg_len,
+                 uint8_t sig[64]);
 #endif
 
 #endif

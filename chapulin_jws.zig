@@ -17,8 +17,8 @@ pub const Algorithm = if (has_jws) enum(u8) {
 
 /// What verify takes. A caller names each field, so no two slices change places.
 pub const VerifyOptions = if (has_jws) struct {
-    /// The caller's description of its CPU, which picks the paths of SHA-256 and of the RS256
-    /// and ES256 verifiers, as a session's does. EdDSA has one path under every value.
+    /// The caller's description of its CPU, which picks the paths of SHA-256, of eddsa's SHA-512
+    /// and of the RS256 and ES256 verifiers, as a session's does.
     cpu: chapulin.Cpu,
     /// The algorithm of the key's own configuration, never the token header's word alone.
     algorithm: Algorithm,
@@ -61,8 +61,8 @@ pub const PrivateKey = if (has_sign) union(Algorithm) {
 
 /// What sign takes. A caller names each field, so no two values change places.
 pub const SignOptions = if (has_sign) struct {
-    /// The caller's description of its CPU, which picks the multiply the signer runs. eddsa
-    /// needs constant_time_multiply.
+    /// The caller's description of its CPU, which picks the multiply the signer runs and the
+    /// path of each hash, as it does for verify. eddsa needs constant_time_multiply.
     cpu: chapulin.Cpu,
     /// The key, whose tag is the algorithm.
     key: PrivateKey,
