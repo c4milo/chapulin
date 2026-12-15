@@ -3809,9 +3809,10 @@ last `ROLE=server` stub, as the entry said it would.
   no address from a word (INV-16), and it wipes the stack each
   compression call used (INV-17). For x86-64 `sha512_hw.c` is that
   first arm compiled once more, under the `_hw` names `hash_hw.h` gives
-  and over `sha512_avx2.c`'s kernel in the plain C's place, and the
-  Makefile and `build.zig` put both files in a host object with
-  `SUITE=aesgcm` alone. The kernel is the same §6.4.2 with its schedule
+  and over `sha512_avx2.c`'s kernel in the plain C's place. The
+  Makefile and `build.zig` put both files only in a host object with
+  `SUITE=aesgcm`, `HASH=on` or `JWS=on` (decisions 246 and 330). The
+  kernel is the same §6.4.2 with its schedule
   in 256-bit registers, four words a step, and its rounds in general
   registers (decision 128).
 - **Check.** CBMC proves the framing and the compression function free
@@ -7668,7 +7669,10 @@ last `ROLE=server` stub, as the entry said it would.
   client hands its value to the hash
   of its configuration and to the binding of each ticket it receives or
   presents (decision 132). The binding's key is the ticket's PSK.
-  Twenty-three violations break those rules.
+  `ed25519_sign`, the signer of `ch_jws_sign`'s EdDSA, hands its
+  caller's value to its three SHA-512 hashes, which read the seed
+  (decision 330).
+  Twenty-four violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7679,8 +7683,9 @@ last `ROLE=server` stub, as the entry said it would.
   HMACs 0 in place of the session's value,
   `inv16-srv-signed-content-on-portable` hashes the signed content on
   `sha256.c`, and `inv16-srv-client-hello-digest-on-portable` computes
-  the frozen digest on `sha256.c`. The counting tests catch those
-  nine.
+  the frozen digest on `sha256.c`, and
+  `inv16-ed25519-sign-final-on-portable` ends each hash of
+  `ed25519_sign` on `sha512.c`. The counting tests catch those ten.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).
@@ -9507,8 +9512,8 @@ last `ROLE=server` stub, as the entry said it would.
   each call of its one function, so that frame has to lie inside them
   (measured 224 with Apple clang 21 and clang 23 and 160 with gcc 13.3
   on arm64, and 152 with clang 23 and 176 with gcc 13.3 on x86-64;
-  decision 127). `sha512_avx2.c`, which an x86-64 host object with
-  `SUITE=aesgcm` alone holds, gets the same 384 for the same reason
+  decision 127). `sha512_avx2.c`, which only an x86-64 host object with
+  `SUITE=aesgcm`, `HASH=on` or `JWS=on` holds, gets the same 384 for the same reason
   (measured 192 with gcc 13.3 and 248 with clang 18 and clang 23;
   decision 128).
   ML-KEM's own sources, `KEX_HYBRID_SRCS`, get 4,608

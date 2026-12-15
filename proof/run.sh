@@ -3546,7 +3546,13 @@ launch fast full x25519_wide_ed25519_mod_l 9 "" src/ct.c proof/ct_wipe_stub.c -D
 # scalar_muladd keeps the sum below L.
 launch fast full x25519_wide_ed25519_sign 9 "ct_wipe.0:41" src/ct.c proof/ct_wipe_stub.c src/sha512.c src/sha512_compress_blocks.c -DCH_CPU_RUNTIME -DCH_TRUST_WEBPKI -DCH_JWS
 # jws_sign.c, the JWS signer's dispatcher, over contract stubs of the
-# three signers and SHA-256 (docs/decisions.md 223).
+# three signers and SHA-256 (docs/decisions.md 223). With the caller's cpu
+# value at each signer and the count of the SHA-256 calls on each path
+# (decision 330), on 2026-12-14 on arm64 macOS with cbmc 6.11.0
+# (PROVE_ONLY=jws_sign PROVE_NO_CACHE=1, /usr/bin/time -l): 257
+# properties, 4 s, 0.42 GB. With one update or the final of that hash on
+# sha256.c, or a value without the hash bits at ed25519_sign, one property
+# fails.
 launch fast full jws_sign 66 "fill_nondet.0:113,sign_rs256.0:73,ct_wipe.0:513" -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/jws_sign.c src/ct.c proof/ct_wipe_stub.c
 # The radix-2^64 field, x25519_adx.c (docs/decisions.md 165), over its
 # model, test/x25519_adx_model.h: CBMC reads no assembly, so each line
@@ -3991,7 +3997,9 @@ launch fast full dnssec 10 "fill_nondet.0:97" -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_
 # cbmc 6.11.0 (PROVE_ONLY=jws PROVE_NO_CACHE=1, /usr/bin/time -l): 1,023
 # properties, 2 s, 0.10 GB. Without the test of the cpu value, or with 0
 # in place of the value for any verifier or for SHA-256, one property
-# fails.
+# fails. With the count of EdDSA's SHA-512 calls on each path (decision
+# 330), the same day and machine: 1,028 properties, 2 s, 0.11 GB. With
+# one update or the final of that hash on sha512.c, one property fails.
 # With the ES256 test of the signature's length removed, or the RS256
 # floor, one property fails.
 launch fast full jws 10 "fill_nondet.0:268" -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI src/jws.c src/buf.c src/base64_codec.c src/base64.c src/ct.c proof/ct_wipe_stub.c

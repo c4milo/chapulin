@@ -1936,9 +1936,11 @@ The entries are grouped by area:
   signature up to the bound. Also:
   - a cpu value that `cpu_value_ok` refuses gives `CH_EINVAL`, and runs
     no verifier and no hash;
-  - the RSA and P-256 verifiers each get the caller's cpu value, a
+  - the RSA and P-256 verifiers each get the caller's cpu value. A
     value without the SHA-256 bit runs the portable SHA-256, and the
-    bit runs SHA-256 on the instructions (decision 327);
+    bit runs each SHA-256 call on the instructions. The bit that
+    `sha512.h` reads does the same for each call of EdDSA's SHA-512
+    (decisions 327 and 330);
   - it answers `CH_OK`, `CH_EAUTH` or `CH_EINVAL`. It answers `CH_OK`
     only for `CH_JWS_RS256`, `CH_JWS_ES256` and `CH_JWS_EDDSA`, and only
     when the one verifier it called accepted;
@@ -1973,6 +1975,10 @@ The entries are grouped by area:
   - it runs one signer at most, the algorithm's own, with a key of that
     algorithm's length and with noise where the algorithm reads it;
   - EdDSA runs only under `CH_CPU_CONSTANT_TIME_MULTIPLY`;
+  - each signer gets the caller's cpu value. A value without the SHA-256
+    bit hashes the input of RS256 and ES256 with the portable SHA-256,
+    and the bit runs each of those calls on the instructions (decision
+    330);
   - `CH_OK` comes only after a signer accepted, with a signature that
     fits the room, and a refusal reports no length and writes no byte
     past the room.
@@ -1982,7 +1988,11 @@ The entries are grouped by area:
   in 7 minutes.
 - **Not proved:** the signatures, which contract stubs answer here.
   `bin/jws_sign_test` holds RS256 to RFC 7515 A.2's signature and EdDSA
-  to RFC 8032's five, and verifies each ES256 signature.
+  to RFC 8032's five, and verifies each ES256 signature. It runs each
+  signer alone and beside the host's hash bits, so EdDSA's three SHA-512
+  hashes run on `sha512.c` and on `sha512_hw.c`. `bin/hash_runtime_test`
+  counts the calls that `ed25519_sign` makes into each path under 257
+  cpu values.
   `bin/wycheproof_jws_sign_test` holds RS256 to 31 of Wycheproof's
   signatures at 2048, 3072 and 4096 bits.
 

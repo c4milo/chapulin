@@ -114,11 +114,11 @@ int CH_MUST_USE ch_base64url_decode(const uint8_t *text, size_t text_len, uint8_
 // Checks sig, a JWS signature, over input under key with algorithm (RFC
 // 7515 section 5.2). cpu describes the CPU, as for ch_jws_sign, and the
 // call refuses the same values. It picks the paths a session picks from
-// ch_cfg.cpu: SHA-256 on the hash instructions, ES256's field on BMI2
-// and ADX, and RS256's public operation on the AVX-512 IFMA or the AVX2
-// kernel, for the exponent 65537 and a modulus that kernel takes. EdDSA
-// has one path under every value, and its SHA-512 is the portable code.
-// The verdict is the same under every value the call takes. input is
+// ch_cfg.cpu: SHA-256, and EdDSA's SHA-512, on the hash instructions,
+// ES256's field on BMI2 and ADX, and RS256's public operation on the
+// AVX-512 IFMA or the AVX2 kernel, for the exponent 65537 and a modulus
+// that kernel takes. The verdict is the same under every value the call
+// takes. input is
 // the JWS Signing Input: the base64url header, '.', and the base64url
 // payload, as the token carries them. sig is the signature after
 // ch_base64url_decode. key is a public key in the algorithm's form:
@@ -202,10 +202,11 @@ int CH_MUST_USE ch_jws_verify(uint32_t cpu, uint8_t algorithm, const uint8_t *ke
 //
 // cpu describes the CPU, as for ch_p256_key_from_pem (pem_files.h), and
 // the call refuses the same values. It picks the multiply that the
-// signer runs. Each signer checks its signature before the call writes
-// it: ES256 checks the nonce's point and the signature's equation
-// (docs/decisions.md 153), and RS256 and EdDSA verify the signature under
-// the public key.
+// signer runs, and the hash instructions that the signer's SHA-256 and
+// EdDSA's SHA-512 run on, as it does for ch_jws_verify. Each signer
+// checks its signature before the call writes it: ES256 checks the
+// nonce's point and the signature's equation (docs/decisions.md 153), and
+// RS256 and EdDSA verify the signature under the public key.
 //
 // Returns CH_OK. Returns CH_ECAP, with nothing written, when sig_cap is
 // below the signature's length. Returns CH_EINVAL, with nothing written,

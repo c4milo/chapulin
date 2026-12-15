@@ -6,6 +6,9 @@
 // - it runs one signer at most, the algorithm's own, and only with a key
 //   of the algorithm's length and noise where the algorithm reads it;
 // - EdDSA runs only under CH_CPU_CONSTANT_TIME_MULTIPLY;
+// - each signer gets the caller's cpu value, and the SHA-256 bit picks
+//   SHA-256 on the instructions for the input that RS256 and ES256 sign
+//   (docs/decisions.md 330);
 // - on CH_OK it wrote the signature's length to *sig_len and no byte past
 //   the room; on any other answer *sig_len and the room are as they were.
 //
@@ -13,7 +16,8 @@
 // bytes and answer either verdict. Their own harnesses and tests prove
 // them: p256_sign, rsa_sign and rsa_sign64 for the arithmetic,
 // x25519_wide_ed25519_sign for the scalars modulo L, and bin/jws_sign_test
-// for RFC 7515's and RFC 8032's signatures. SHA-256 is harness.h's stub.
+// for RFC 7515's and RFC 8032's signatures. SHA-256 is harness.h's stub,
+// and the two stubs below of its calls on the hash instructions.
 //
 // Bounds. An RSA modulus of up to 72 bytes and a room of up to 80: the
 // dispatcher's tests and copies read the lengths and no byte of a key, so
@@ -27,6 +31,7 @@
 #include "jws.h"
 #include "p256_sign.h"
 #include "rsa_pkcs1.h"
+#include "sha256.h"
 
 #define INPUT_MAX 4
 #define ROOM_MAX 80
@@ -34,11 +39,31 @@
 
 static int signer_calls;
 static int verdict;
+// The caller's cpu value, which each signer's stub checks it was given.
+static uint32_t caller_cpu;
+
+// SHA-256's calls on the hash instructions, which a cpu value picks
+// (sha256.h), under the contract of the calls they are named for. Each
+// counts its call, so the proof sees which path the value picked.
+static int hw_calls;
+
+void sha256_update_hw(sha256 *s, const uint8_t *in, size_t n) {
+    __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_update_hw: input readable");
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256_update_hw: ctx writable");
+    fill_nondet((uint8_t *)s, sizeof *s);
+    hw_calls++;
+}
+void sha256_final_hw(sha256 *s, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256_final_hw: ctx writable");
+    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256_final_hw: output writable");
+    fill_nondet(out, SHA256_LEN);
+    hw_calls++;
+}
 
 int p256_sign_hedged_raw_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
                              const uint8_t msg_hash[32], const uint8_t noise[P256_NOISE_LEN],
                              uint8_t sig[64]) {
-    (void)cpu;
+    __CPROVER_assert(cpu == caller_cpu, "es256: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(priv, 32) && __CPROVER_r_ok(msg_hash, 32) &&
                          __CPROVER_r_ok(noise, P256_NOISE_LEN) && __CPROVER_w_ok(sig, 64),
                      "es256: key, digest, noise readable and room writable");
@@ -50,7 +75,7 @@ int p256_sign_hedged_raw_cpu(uint32_t cpu, const uint8_t priv[P256_PRIV_LEN],
 
 int rsa_pkcs1_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t digest[32],
                    const uint8_t blind[RSA_BLIND_LEN], uint8_t *sig) {
-    (void)cpu;
+    __CPROVER_assert(cpu == caller_cpu, "rs256: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(k, sizeof *k) && __CPROVER_r_ok(digest, 32) &&
                          __CPROVER_r_ok(blind, RSA_BLIND_LEN) && k->n_len <= CH_RSA_MODULUS_MAX &&
                          __CPROVER_w_ok(sig, k->n_len),
@@ -61,7 +86,9 @@ int rsa_pkcs1_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t digest[32],
     return verdict;
 }
 
-int ed25519_sign(const uint8_t seed[32], const uint8_t *msg, size_t msg_len, uint8_t sig[64]) {
+int ed25519_sign(uint32_t cpu, const uint8_t seed[32], const uint8_t *msg, size_t msg_len,
+                 uint8_t sig[64]) {
+    __CPROVER_assert(cpu == caller_cpu, "eddsa: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(seed, 32) && (msg_len == 0 || __CPROVER_r_ok(msg, msg_len)) &&
                          __CPROVER_w_ok(sig, 64),
                      "eddsa: seed and message readable and room writable");
@@ -84,6 +111,7 @@ int main(void) {
     rsa.n_len = nondet_size_t();
     __CPROVER_assume(rsa.n_len <= MODULUS_MAX);
     uint32_t cpu = nondet_u32();
+    caller_cpu = cpu;
     uint8_t algorithm = nondet_u8();
     size_t input_len = nondet_size_t();
     size_t sig_cap = nondet_size_t();
@@ -103,8 +131,17 @@ int main(void) {
     __CPROVER_assert(signer_calls <= 1, "one signer at most");
     __CPROVER_assert(sig[sig_cap] == after, "no byte past the room is written");
     if (!cpu_value_ok(cpu)) {
-        __CPROVER_assert(rc == CH_EINVAL && signer_calls == 0,
-                         "a refused cpu value runs no signer");
+        __CPROVER_assert(rc == CH_EINVAL && signer_calls == 0 && hw_calls == 0,
+                         "a refused cpu value runs no signer and no hash");
+    }
+    if (!sha256_on_instructions(cpu) || algorithm == CH_JWS_EDDSA) {
+        __CPROVER_assert(hw_calls == 0,
+                         "the portable SHA-256 without its bit, and no SHA-256 for EdDSA");
+    }
+    if (signer_calls == 1 && algorithm != CH_JWS_EDDSA && sha256_on_instructions(cpu)) {
+        // The input where it has a byte, and the digest.
+        __CPROVER_assert(hw_calls == 1 + (input_len != 0),
+                         "the SHA-256 bit runs each call of SHA-256 on the instructions");
     }
     if (algorithm == CH_JWS_EDDSA && signer_calls != 0) {
         __CPROVER_assert((cpu & CH_CPU_CONSTANT_TIME_MULTIPLY) != 0 && priv_len == 32,

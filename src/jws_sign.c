@@ -24,15 +24,17 @@ _Static_assert(CH_JWS_NOISE_LEN >= RSA_BLIND_LEN, "the noise holds the RSA expon
 #define ED25519_SEED_LEN 32
 #define ED25519_SIG_LEN 64
 
-// SHA-256 of the JWS Signing Input, which RS256 and ES256 sign. The input
-// is the token's public text, so the state is not wiped.
-static void hash_input(const uint8_t *input, size_t input_len, uint8_t digest[SHA256_LEN]) {
+// SHA-256 of the JWS Signing Input, which RS256 and ES256 sign, where cpu
+// says a session's SHA-256 runs, as jws.c's check hashes it. The input is
+// the token's public text, so the state is not wiped.
+static void hash_input(uint32_t cpu, const uint8_t *input, size_t input_len,
+                       uint8_t digest[SHA256_LEN]) {
     sha256 s;
     sha256_init(&s);
     if (input_len != 0) {
-        sha256_update(&s, input, input_len);
+        sha256_update_cpu(cpu, &s, input, input_len);
     }
-    sha256_final(&s, digest);
+    sha256_final_cpu(cpu, &s, digest);
 }
 
 // RFC 7518 section 3.4. priv is the 32-byte scalar, and the signer's key
@@ -47,7 +49,7 @@ static int sign_es256(uint32_t cpu, const void *priv, size_t priv_len, const uin
         return CH_ECAP;
     }
     uint8_t digest[SHA256_LEN];
-    hash_input(input, input_len, digest);
+    hash_input(cpu, input, input_len, digest);
     uint8_t candidate[ES256_SIG_LEN];
     if (!p256_sign_hedged_raw_cpu(cpu, priv, digest, noise, candidate)) {
         return CH_EINVAL;
@@ -78,7 +80,7 @@ static int sign_rs256(uint32_t cpu, const void *priv, size_t priv_len, const uin
         return CH_ECAP;
     }
     uint8_t digest[SHA256_LEN];
-    hash_input(input, input_len, digest);
+    hash_input(cpu, input, input_len, digest);
     uint8_t candidate[CH_RSA_MODULUS_MAX];
     int rc = CH_EINVAL;
     if (rsa_pkcs1_sign(cpu, key, digest, noise, candidate)) {
@@ -107,7 +109,7 @@ static int sign_eddsa(uint32_t cpu, const void *priv, size_t priv_len, const uin
     }
     uint8_t candidate[ED25519_SIG_LEN];
     int rc = CH_EINVAL;
-    if (ed25519_sign(priv, input, input_len, candidate)) {
+    if (ed25519_sign(cpu, priv, input, input_len, candidate)) {
         for (size_t i = 0; i < sizeof candidate; i++) {
             sig[i] = candidate[i];
         }

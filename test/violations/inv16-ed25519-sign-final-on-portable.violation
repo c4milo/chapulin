@@ -1,0 +1,18 @@
+invariant: INV-16
+file: src/x25519_wide_ed25519_sign.h
+catches: hash_runtime_test
+reason: hash_parts ends each of ed25519_sign's three hashes on sha512.c,
+  whatever the caller's cpu value says, so a caller that stated the
+  SHA-512 instructions hashes the seed and the prefix partly on the
+  portable code (docs/decisions.md 330). Every signature is the same,
+  because sha512_hw.c is sha512.c's text over another compression
+  function and the two paths keep one state, so no vector fails.
+  bin/hash_runtime_test counts the calls ed25519_sign makes into each
+  path under every ch_cfg.cpu value.
+
+--- old
+    sha512_final_cpu(cpu, &s, out);
+    ct_wipe(&s, sizeof s);
+--- new
+    sha512_final(&s, out);
+    ct_wipe(&s, sizeof s);

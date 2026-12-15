@@ -228,7 +228,7 @@ Home: github.com/c4milo.
   holds in `sha512_compress.c`'s place and runs with no bit, and the
   round constants a host object's compression functions read), with
   `sha512_hw.c` (both hashes under a bit, a host object with
-  SUITE=aesgcm: on FEAT_SHA512 in an arm64 session whose caller sets
+  SUITE=aesgcm, HASH=on or JWS=on: on FEAT_SHA512 in an arm64 session whose caller sets
   CH_CPU_CONSTANT_TIME_SHA512, and on x86-64 `sha512.c` compiled once
   more over `sha512_avx2.c`, in a session whose caller sets CH_CPU_AVX2)
   and with `sha512_avx2.[ch]` (the compression function with its message
@@ -677,13 +677,14 @@ Home: github.com/c4milo.
   no token header and no JWK. An RS256 key has RFC 3110's form, which
   `rsa_key_field.h` reads for both files, and a modulus of 256 to 512
   bytes. It takes the caller's cpu value first, which picks the paths
-  of SHA-256, of ES256's field and of RS256's public operation at the
-  exponent 65537, as a session's does. EdDSA has one path under every
-  value (docs/decisions.md 327).
+  of SHA-256, of EdDSA's SHA-512, of ES256's field and of RS256's public
+  operation at the exponent 65537, as a session's does
+  (docs/decisions.md 327 and 330).
   `jws_sign.c` holds `ch_jws_sign` in an object with a server role
   (docs/decisions.md 223): ES256 and RS256 on a server's signers, and
   Ed25519 on the wide field in `x25519_wide_ed25519_sign.h`, whose
-  arithmetic modulo L selects by mask. A sixth pair is `scram.[ch]`
+  arithmetic modulo L selects by mask. Each hash of the signer runs
+  under the caller's cpu value, as the check's does. A sixth pair is `scram.[ch]`
   (SCRAM=on, docs/decisions.md 222): `ch_sha256`, `ch_hmac_sha256`,
   `ch_pbkdf2_hmac_sha256` over `pbkdf2.[ch]`, `ch_ct_compare` and base64.
   `x509_end_point.c` defines `ch_tls_server_end_point`, RFC 5929's hash of
@@ -941,8 +942,8 @@ Home: github.com/c4milo.
   masks, the kinds `chacha20_avx2.c` runs on a key under the same bit.
   It writes zero to ymm0 to ymm15 before it returns and clears no
   general register, and its caller wipes the stack below it
-  (docs/decisions.md 128). A TRUST=webpki object without the suite holds
-  neither file. A session's two other SHA-384 calls, over a
+  (docs/decisions.md 128). A TRUST=webpki object without the suite,
+  HASH=on and JWS=on holds neither file. A session's two other SHA-384 calls, over a
   certificate's signed bytes and a CertificateVerify's input, take no
   value and run the plain C in every host object.
   Beside the multiply bit, `CH_CPU_AVX2` also
