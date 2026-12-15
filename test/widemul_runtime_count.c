@@ -38,7 +38,7 @@ uint32_t p256_point_on_curve_decomposed_counted(const uint8_t x[P256_FE_LEN],
                                                 const uint8_t y[P256_FE_LEN]);
 void p256_scalar_mul_decomposed_counted(p256_scalar *o, const p256_scalar *a, const p256_scalar *b);
 void p256_scalar_inverse_decomposed_counted(p256_scalar *o, const p256_scalar *a);
-int rsa_pss_sign_decomposed_counted(const ch_rsa_priv *k, const uint8_t msg_hash[32],
+int rsa_pss_sign_decomposed_counted(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                                     const uint8_t salt[RSA_PSS_SALT_LEN],
                                     const uint8_t blind[RSA_BLIND_LEN], uint8_t *sig, size_t cap,
                                     size_t *sig_len);
@@ -169,11 +169,11 @@ void p256_scalar_inverse(p256_scalar *o, const p256_scalar *a) {
     p256_scalar_inverse_decomposed_counted(o, a);
 }
 
-int rsa_pss_sign(const ch_rsa_priv *k, const uint8_t msg_hash[32],
+int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                  const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                  uint8_t *sig, size_t cap, size_t *sig_len) {
     widemul_decomposed_calls++;
-    return rsa_pss_sign_decomposed_counted(k, msg_hash, salt, blind, sig, cap, sig_len);
+    return rsa_pss_sign_decomposed_counted(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
 }
 
 void rsa_sp1(const ch_rsa_priv *k, const uint8_t *em, const uint8_t blind[RSA_BLIND_LEN],

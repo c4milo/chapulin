@@ -12,14 +12,14 @@
 //   value: sha256_hw.c's under CH_CPU_CONSTANT_TIME_SHA256 and sha256.c's
 //   without it (docs/decisions.md 330). A refusal runs no hash.
 //
-// SHA-256 is a contract stub of this harness, on both paths, which holds
-// each call to a readable input and a writable state, records its path
-// and answers any digest. So the proof covers every value the hash could
-// return, and proves nothing about the value of the key: bin/scram_test
-// holds that to RFC 7914's vectors and to RFC 7677's exchange, under each
-// cpu value of the host. The stub writes the state's eight
-// words through their own type. harness.h's stub fills the state a byte
-// at a time, and the some 40 hash calls of one run then gave cbmc no
+// SHA-256 is proof/sha256_path_stubs.h's contract stub, on both paths,
+// which holds each call to a readable input and a writable state, records
+// its path and answers any digest. So the proof covers every value the hash
+// could return, and proves nothing about the value of the key:
+// bin/scram_test holds that to RFC 7914's vectors and to RFC 7677's
+// exchange, under each cpu value of the host. The stub writes the state's
+// eight words through their own type. harness.h's stub fills the state a
+// byte at a time, and the some 40 hash calls of one run then gave cbmc no
 // formula in 9 minutes (docs/proofs.md). ct_wipe is
 // proof/ct_wipe_stub.c's loop.
 //
@@ -31,64 +31,9 @@
 // it.
 #include "harness.h"
 
+#include "sha256_path_stubs.h"
+
 #include "pbkdf2.c"
-
-static void state_havoc(sha256 *s) {
-    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256: state writable");
-    for (size_t i = 0; i < 8; i++) {
-        s->h[i] = nondet_u32();
-    }
-}
-
-// The path every update and final took: 1 when all took the instructions,
-// 0 when all took the portable code, 2 when the calls differed, and -1
-// before any call.
-static int hash_path = -1;
-
-static void took(int on_instructions) {
-    if (hash_path == -1) {
-        hash_path = on_instructions;
-    } else if (hash_path != on_instructions) {
-        hash_path = 2;
-    }
-}
-
-void sha256_init(sha256 *s) {
-    state_havoc(s);
-    s->total_bytes = 0;
-    s->fill = 0;
-}
-
-static void updated(sha256 *s, const uint8_t *in, size_t n, int on_instructions) {
-    __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_update: input readable");
-    state_havoc(s);
-    took(on_instructions);
-}
-
-static void ended(sha256 *s, uint8_t out[SHA256_LEN], int on_instructions) {
-    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256_final: output writable");
-    state_havoc(s);
-    for (size_t i = 0; i < SHA256_LEN; i++) {
-        out[i] = nondet_u8();
-    }
-    took(on_instructions);
-}
-
-void sha256_update(sha256 *s, const uint8_t *in, size_t n) {
-    updated(s, in, n, 0);
-}
-
-void sha256_update_hw(sha256 *s, const uint8_t *in, size_t n) {
-    updated(s, in, n, 1);
-}
-
-void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
-    ended(s, out, 0);
-}
-
-void sha256_final_hw(sha256 *s, uint8_t out[SHA256_LEN]) {
-    ended(s, out, 1);
-}
 
 #define PASSWORD_MAX 66
 #define SALT_MAX 3
@@ -120,7 +65,7 @@ static void runs(void) {
                      "CH_EINVAL exactly for a count of 0 or an output of 0 bytes");
     __CPROVER_assert(out[out_len] == after, "no byte past the output is written");
     __CPROVER_assert(
-        hash_path == (rc == CH_OK ? sha256_on_instructions(cpu) : -1),
+        hash_path == (rc == CH_OK ? sha256_on_instructions(cpu) : HASH_PATH_NONE),
         "each hash call runs on the path the cpu value names, and a refusal runs none");
 }
 
@@ -134,7 +79,7 @@ static void refuses(void) {
     __CPROVER_assert(pbkdf2_hmac_sha256(cpu, NULL, 0, NULL, 0, iteration_count, NULL, out_len) ==
                          CH_EINVAL,
                      "a count of 0, and an output of 0 bytes or above the bound, are refused");
-    __CPROVER_assert(hash_path == -1, "a refusal runs no hash");
+    __CPROVER_assert(hash_path == HASH_PATH_NONE, "a refusal runs no hash");
 }
 
 int main(void) {

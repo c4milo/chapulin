@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-173 of the 223 C sources in `src/` are compiled into a
+174 of the 224 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -1694,11 +1694,20 @@ The entries are grouped by area:
 
 #### rsa
 
-- **Harnesses:** `rsa` (fast), `rsa_mul` (fast), `rsa_webpki` (fast), `rsa_mul_webpki` (fast)
+- **Harnesses:** `rsa` (fast), `rsa_mul` (fast), `rsa_webpki` (fast), `rsa_mul_webpki` (fast), `rsa_host` (fast)
 - **Proves:** the PSS decode and word marshalling stay safe with the
   RSAVP1 result replaced by arbitrary bytes. `rsa_webpki` and
   `rsa_mul_webpki` are the same two harnesses at the `CH_TRUST_WEBPKI`
   bound, `CH_RSA_MODULUS_MAX` of 512.
+  - `rsa_host` builds `rsa.c` as a host object compiles it, over
+    `proof/sha256_path_stubs.h`, whose SHA-256 records the path of each
+    call and answers any digest. `rsa_pss_verify_cpu` runs each hash
+    call of the decode, MGF1's and H', on `sha256_hw.c`'s code where its
+    cpu value holds `CH_CPU_CONSTANT_TIME_SHA256`, and on `sha256.c`'s
+    where it does not, for any 32-bit value. `rsa_pss_verify` runs each
+    on `sha256.c`'s code. A call that answers 1 ran the hashes
+    (`docs/decisions.md` 334). It runs one call, at the first of the
+    three alignments. The public operation is a stub under both names.
 - **Bound:** 384 B modulus, and 512 B under `CH_TRUST_WEBPKI`. Every byte
   is hostile except the top one, which each call pins to one of the
   three alignment shapes the decode takes; a symbolic top bit was
@@ -3106,7 +3115,7 @@ The entries are grouped by area:
   which holds them to d + r (p - 1) computed a byte at a time and signs
   under five blinds to the same bytes.
   `rsa_sign64_pss` is `rsa_sign.c`'s text, which [rsa_sign](#rsa_sign)
-  proves.
+  proves, and its encoding is [rsa_pss_encode](#rsa_pss_encode)'s.
 - **Not proved:** any value, that `table_select` reads every entry
   whatever its index is, and that a compiler emits no branch for its
   mask. The values rest on [tests](#the-host-objects-rsa-arithmetic) and
@@ -3130,12 +3139,9 @@ The entries are grouped by area:
     assumes;
   - the ladder's exponent word index stays inside the blinded exponent
     for every bit position the loop reads;
-  - the PSS encoder writes inside the encoded message at the largest one
-    it builds, over any salt its caller hands it but the all-zero one,
-    which it asserts against, with SHA-256 stubbed to its contract;
   - a carry lemma covers the CIOS accumulation for any uint32 operands.
 - **Bound:** 384 B modulus (96 words), full-range words, exponent bit
-  positions 0..32*(n_len/4 + 3)-1, encoded message at `CH_RSA_MODULUS_MAX`.
+  positions 0..32*(n_len/4 + 3)-1.
 - **Not driven:** `mont_mul` whole, `mont_r2`, and `rsa_sp1` above them.
   A symbolic modexp does not leave symbolic execution, and `mont_r2`'s
   shift loop runs 6,144 times, so their arithmetic rests on the carry
@@ -3144,6 +3150,25 @@ The entries are grouped by area:
 - **Not proved:** the timing claim `rsa_sign.h` makes. `make
   lint-wide-multiply` holds that, by counting the wide multiplies and the
   conditional branches the file compiles to.
+
+#### rsa_pss_encode
+
+- **Harnesses:** `rsa_pss_encode` (fast), `rsa_pss_encode_host` (fast)
+- **Proves:**
+  - the PSS encoder writes inside the encoded message at the largest one
+    it builds, over any salt its caller hands it but the all-zero one,
+    which it asserts against, with SHA-256 stubbed to its contract;
+  - `rsa_pss_encode_host` builds the file as a host object compiles it,
+    over `proof/sha256_path_stubs.h`: the encoder runs each hash call,
+    H's and MGF1's, on `sha256_hw.c`'s code where its cpu value holds
+    `CH_CPU_CONSTANT_TIME_SHA256`, and on `sha256.c`'s where it does
+    not, for any 32-bit value (`docs/decisions.md` 334). It drives no
+    signer's entry, for the reason [rsa_sign](#rsa_sign) gives.
+    `bin/hash_runtime_test` counts the hash calls of each signer's entry
+    on each path.
+- **Bound:** encoded message at `CH_RSA_MODULUS_MAX`.
+- **Not proved:** that the encoding is RFC 8017's. The signing vectors in
+  `test/rsa_sign_test.c` and the Wycheproof signing suite hold it.
 
 #### rsa_sign_blind
 
@@ -9097,7 +9122,7 @@ caller's bits, and one branch per call picks a path:
 A call that takes no value runs no hash instruction. Its SHA-256 runs
 `sha256.c`, and its SHA-384 `sha512.c`, which in a host object is the
 first arm of [SHA-512 in a host object](#sha-512-in-a-host-object). The
-DRBG, the certificate verifiers, the RSA signer, `p256_sign` and an SPKI
+DRBG, the certificate verifiers, `rsa_pss_verify`, `p256_sign` and an SPKI
 pin's hash make such calls, and each starts and ends its context on that
 path. `p256_sign_cpu`, and `p256_sign_hedged_cpu`, which a server signs a
 CertificateVerify through, take the session's value and hand it to
@@ -9107,7 +9132,9 @@ server's `srv_hash_signed_content` takes the value as well, for the
 SHA-256 of the CertificateVerify signed content (decision 145). So does
 `srv_parse_client_hello`, for the SHA-256 of a ClientHello's frozen
 bytes (decision 149). So do `srv_cookie_mint` and `srv_cookie_open`,
-for the HMAC of a HelloRetryRequest cookie (decision 334).
+for the HMAC of a HelloRetryRequest cookie (decision 334). So do
+`rsa_pss_verify_cpu` and the two RSA-PSS signers, for MGF1's hashes and
+for H' or H (decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

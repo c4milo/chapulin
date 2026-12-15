@@ -350,6 +350,8 @@
         "src/rsa_mont_division.h",
         "src/rsa_pkcs1.c",
         "src/rsa_pkcs1.h",
+        "src/rsa_pss_encode.c",
+        "src/rsa_pss_encode.h",
         "src/rsa_sign.c",
         "src/rsa_sign.h",
         "src/rsa_sign64.c",

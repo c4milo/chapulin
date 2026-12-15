@@ -62,9 +62,10 @@ int p256_ecdsa_verify_cpu(uint32_t cpu, const uint8_t pub[64], const uint8_t msg
     srv_stub_called("p256_ecdsa_verify_cpu");
 }
 
-int rsa_pss_sign(const ch_rsa_priv *k, const uint8_t msg_hash[32],
+int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                  const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                  uint8_t *sig, size_t cap, size_t *sig_len) {
+    (void)cpu;
     (void)k;
     (void)msg_hash;
     (void)salt;

@@ -995,8 +995,12 @@ Home: github.com/c4milo.
   value does not pick `sha512_hw.c` (docs/decisions.md 93 and 127).
   A hash that a session computes follows the session's value, and a
   function below a session takes the value first. `srv_cookie_mint` and
-  `srv_cookie_open` take it for the HMAC of a HelloRetryRequest cookie
-  (docs/decisions.md 334).
+  `srv_cookie_open` take it for the HMAC of a HelloRetryRequest cookie.
+  `rsa_pss_verify_cpu` hands it to the hashes of a PSS decode, and
+  `rsa_pss_sign`, which takes it first in every object, and
+  `rsa_sign64_pss` to those of an encoding (docs/decisions.md 334).
+  The encoding of both signers is `rsa_pss_encode.[ch]`, so `rsa_sign.c`
+  compiles to one object in a host object and in a device object.
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,
   hands the session's value to each HMAC of its nonce, which RFC 6979
   derives with 32 drawn bytes of noise (draft-irtf-cfrg-det-sigs-with-noise),

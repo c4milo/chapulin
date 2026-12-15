@@ -1044,6 +1044,14 @@ launch fast full record_suite 250 "ct_wipe.0:257,fill_nondet.0:257" src/ct.c pro
 launch slow:3 full x25519_step 17 ""
 launch fast:3 full x25519_tail 17 ""
 launch fast full rsa 385 "fill_nondet.0:385,ct_memeq.0:33,greater_or_equal.0:385,modulus_bits.0:385,modulus_bits.1:9,mgf1.0:12,emsa_pss_verify.0:352,emsa_pss_verify.1:320,encoded_message_verifies.0:385" --object-bits 11 --max-field-sensitivity-array-size 385 src/ct.c proof/ct_wipe_stub.c
+# rsa_host: rsa.c as a host object compiles it, over
+# proof/sha256_path_stubs.h. Each hash call of a decode runs on the path the
+# caller's cpu value names, and rsa_pss_verify's on sha256.c
+# (docs/decisions.md 334). One call at rsa's first alignment, so the bounds
+# are rsa's. Measured on 2026-12-15 (cbmc 6.11.0, kissat,
+# PROVE_ONLY=rsa_host PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro): 302
+# properties, 13 s, 204 MB.
+launch fast full rsa_host 385 "fill_nondet.0:385,ct_memeq.0:33,greater_or_equal.0:385,modulus_bits.0:385,modulus_bits.1:9,mgf1.0:12,emsa_pss_verify.0:352,emsa_pss_verify.1:320,encoded_message_verifies.0:385" --object-bits 11 --max-field-sensitivity-array-size 385 src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # rsa_webpki is the same harness with CH_TRUST_WEBPKI set, so
 # CH_RSA_MODULUS_MAX is 512 (RSA-4096, the bound the webpki build
 # accepts): every bound above grows from the 384-byte width to the
@@ -3828,17 +3836,29 @@ launch fast full rsa_mul 20 "fill_nondet.0:385,from_bytes.0:97,main.0:97,to_byte
 # 2.1 s, 73 MB.
 launch fast full rsa_mul_webpki 20 "fill_nondet.0:513,from_bytes.0:129,main.0:129,to_bytes.0:129"
 # The signer: the marshalling and every word helper at 96 words, the mask,
-# the key test, the exponent index and the PSS encoder whole over a
-# stubbed SHA-256, plus the CIOS carry lemma. One global unwind of 385
-# covers all of it -- the longest loop is fill_nondet over the 384-byte
-# encoded message -- so the line carries no unwindset. Measured (cbmc
+# the key test and the exponent index, plus the CIOS carry lemma. One
+# global unwind of 385 covers all of it, so the line carries no unwindset.
+# Until docs/decisions.md 334 the harness drove the PSS encoder too, which
+# rsa_pss_encode below now proves, and the longest loop was fill_nondet
+# over the 384-byte encoded message. Measured (cbmc
 # 6.11.0, kissat, /usr/bin/time -l, with other jobs on the machine): 759
 # properties, 7 s, 194 MB, and 761 properties, 8 s, 205 MB with the key
 # test, where an assert of 0 on the arm that admits a key fails. With the
 # salt an argument the encoder takes rather than a draw it makes, so the
 # harness holds no ch_rand_bytes stub (docs/decisions.md 77), PROVE_ONLY=rsa_sign
-# PROVE_NO_CACHE=1 /usr/bin/time -l: 755 properties, 8 s, 206 MB.
+# PROVE_NO_CACHE=1 /usr/bin/time -l: 755 properties, 8 s, 206 MB. Without
+# the encoder, on 2026-12-15 the same way with other jobs on the machine:
+# 577 properties, 16 s, 207 MB.
 launch fast full rsa_sign 385 "" src/ct.c proof/ct_wipe_stub.c
+# rsa_pss_encode: the PSS encoder whole over a stubbed SHA-256, at the
+# 384-byte encoded message, which fill_nondet's loop and MGF1's mask walk.
+# rsa_pss_encode_host: the encoder as a host object compiles it, over
+# proof/sha256_path_stubs.h. Each hash call of an encoding runs on the path
+# the signer's cpu value names (docs/decisions.md 334). Measured on
+# 2026-12-15 the same way: 262 properties, 8 s, 69 MB, and 274 properties,
+# 3 s, 48 MB.
+launch fast full rsa_pss_encode 385 "" src/ct.c proof/ct_wipe_stub.c
+launch fast full rsa_pss_encode_host 385 "" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # rsa_sign_blind: the ladder's exponent blinding (docs/decisions.md 186).
 # The helpers at EXPONENT_WORDS_MAX, blinded_exponent at WORDS_MAX, and
 # its two steps' values at one word against 64-bit and 128-bit sums.

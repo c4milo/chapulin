@@ -488,11 +488,11 @@ int rsa_sign64_sp1(uint32_t cpu, const ch_rsa_priv *k, const uint8_t *em,
     return verified;
 }
 
-// The entry, rsa_sign64_pss. rsa_sign.c holds the test of cap and the PSS
-// encoder of both signers, so the two cannot differ: under CH_RSA_SIGN64
-// it compiles those alone, around rsa_sign64_key_ok and rsa_sign64_sp1,
-// and the rename gives its entry this file's name. The entry takes the
-// session's ch_cfg.cpu first there, which it hands to rsa_sign64_sp1.
+// The entry, rsa_sign64_pss. rsa_sign.c holds the test of cap and the
+// call of the PSS encoder for both signers, so the two cannot differ:
+// under CH_RSA_SIGN64 it compiles those alone, around rsa_sign64_key_ok
+// and rsa_sign64_sp1, and the rename gives its entry this file's name. The
+// entry hands the session's ch_cfg.cpu to rsa_pss_encode and rsa_sign64_sp1.
 #define CH_RSA_SIGN64 1
 #define rsa_pss_sign_cpu rsa_sign64_pss
 #include "rsa_sign.c"

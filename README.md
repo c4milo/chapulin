@@ -27,7 +27,7 @@ protects you from the bad guys.
 | PEM files | Decodes certificate chains, P-256, RSA and ML-DSA-87 keys, CA bundles and CA certificates from bytes your program reads |
 | OpenSSL programs | A layer outside the library gives a program OpenSSL 3's and 4's libssl calls on arm64 and x86-64 ([`docs/openssl.md`](docs/openssl.md)). The layer allocates, and the library does not. |
 | Memory, default build | 4328 B static working set on a 32-bit device, receive buffer included; 12688 B peak stack, measured on arm64; 53.8 kB of flash |
-| Memory, `KEX=x25519` build | 3144 B static working set on a 32-bit device, receive buffer included; 6400 B peak stack, measured on arm64; 40.9 kB of flash |
+| Memory, `KEX=x25519` build | 3144 B static working set on a 32-bit device, receive buffer included; 5680 B peak stack, measured on arm64; 40.9 kB of flash |
 | Dependencies | C11 and libc. No `malloc` anywhere. |
 | License | Apache-2.0 |
 

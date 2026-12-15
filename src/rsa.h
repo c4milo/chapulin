@@ -52,12 +52,17 @@ void rsa_vp1(const uint8_t *n, size_t n_len, const uint8_t *sig, uint8_t *em);
 // call holds no session, so a caller that holds one passes its value in
 // an argument, as sha256.h's entries take it.
 //
+// rsa_pss_verify_cpu also runs the hashes of the PSS decode, MGF1's and
+// H', where cpu puts a session's SHA-256. rsa_pss_verify runs them on
+// sha256.c (docs/decisions.md 334).
+//
 // Requires: what the plain call requires; where cpu holds
 // CH_CPU_AVX512_IFMA, a CPU with AVX-512F and AVX-512 IFMA whose operating
 // system saves the 512-bit registers; and where it holds CH_CPU_AVX2, a
 // CPU with AVX2 whose operating system saves the 256-bit registers. The
 // session's caller states both. On a CPU without them the first such
-// instruction faults.
+// instruction faults. Under CH_CPU_CONSTANT_TIME_SHA256, rsa_pss_verify_cpu
+// requires what sha256.h's entries require.
 void rsa_vp1_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8_t *sig, uint8_t *em);
 int rsa_pss_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8_t msg_hash[32],
                        const uint8_t *sig, size_t sig_len);

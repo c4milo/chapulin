@@ -49,9 +49,12 @@
 // and its KeyUpdate, which read the direction's cpu, under each suite; in
 // a QUIC build a level's keys, their update and an Initial packet
 // (test/hash_runtime_quic.h); and in a TRUST=webpki build webpki_ticket.h's
-// three calls (test/hash_runtime_webpki.h). The Makefile builds the file
-// twice: as a QUIC TRUST=webpki object with the suites, and as a TCP
-// server object with the exporter, whose two entries a QUIC object lacks.
+// three calls (test/hash_runtime_webpki.h) and rsa_pss_verify_cpu, whose
+// decode hashes on SHA-256 (test/hash_runtime_rsa.h). That build also runs
+// the two RSA-PSS signers under one value and rsa_pss_verify, which takes no
+// value, apart from the rows. The Makefile builds the file twice: as a QUIC
+// TRUST=webpki object with the suites, and as a TCP server object with the
+// exporter, whose two entries a QUIC object lacks.
 //
 // One row computes more than hashes: the Initial packet's seal runs
 // AES-128-GCM, on the path the value's AES and VAES bits pick. That row
@@ -333,6 +336,7 @@ static void row_record_direction(uint32_t cpu_value) {
 }
 
 #include "hash_runtime_quic.h"
+#include "hash_runtime_rsa.h"
 #include "hash_runtime_signers.h"
 #include "hash_runtime_srv.h"
 #include "hash_runtime_webpki.h"
@@ -365,6 +369,7 @@ static const row fixed_rows[] = {
     {"webpki_ticket_config_hash",              row_webpki_ticket_config_hash},
     {"webpki_ticket_binding",                  row_webpki_ticket_binding    },
     {"webpki_resumption_ok",                   row_webpki_resumption_ok     },
+    {"rsa_pss_verify_cpu",                     row_rsa_pss_verify           },
 #endif
 };
 
@@ -450,6 +455,7 @@ int main(void) {
     fill(pseudorandom_key, sizeof pseudorandom_key, 0x44);
     fill(transcript_hash, sizeof transcript_hash, 0x55);
     setup_webpki_rows();
+    setup_rsa_rows();
     check_plain_names();
     // The eight bits beside CH_CPU_PROBED are 0x02 to 0x100, so the 256
     // values are the probe's bit and each of 0 to 255 shifted up one.
@@ -457,6 +463,7 @@ int main(void) {
         check_value(CH_CPU_PROBED | (bits << 1));
     }
     check_value(0);
+    check_rsa_calls_apart();
     unsigned values = check_sha3_values();
     // A host object compresses on sha512_compress_blocks.c, and never on
     // sha512_compress.c's function, the reference (docs/decisions.md 127).

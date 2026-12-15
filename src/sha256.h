@@ -96,4 +96,19 @@ static inline void sha256_of_cpu(uint32_t cpu, const uint8_t *in, size_t n,
 #endif
 #endif
 
+// The three calls as a source compiled into both objects makes them for a session, with its
+// ch_cfg.cpu first, in hkdf.h's form. A host object passes the value to the entry above. A
+// device object holds one SHA-256, so it calls the portable call and never evaluates cpu, and
+// the object's compiled code is the call it made before these names existed
+// (docs/decisions.md 334).
+#ifdef CH_CPU_RUNTIME
+#define SHA256_UPDATE_CPU(cpu, ...) sha256_update_cpu((cpu), __VA_ARGS__)
+#define SHA256_FINAL_CPU(cpu, ...) sha256_final_cpu((cpu), __VA_ARGS__)
+#define SHA256_OF_CPU(cpu, ...) sha256_of_cpu((cpu), __VA_ARGS__)
+#else
+#define SHA256_UPDATE_CPU(cpu, ...) sha256_update(__VA_ARGS__)
+#define SHA256_FINAL_CPU(cpu, ...) sha256_final(__VA_ARGS__)
+#define SHA256_OF_CPU(cpu, ...) sha256_of(__VA_ARGS__)
+#endif
+
 #endif

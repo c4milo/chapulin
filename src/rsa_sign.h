@@ -130,7 +130,12 @@ static inline int rsa_pss_sign_key_ok(const ch_rsa_priv *k) {
 // test can see it; the function tests no value of it either, since a test
 // would branch on a secret. The salt's test covers a source that wrote
 // nothing.
-int rsa_pss_sign(const ch_rsa_priv *k, const uint8_t msg_hash[32],
+//
+// cpu is the caller's cpu value: a session's ch_cfg.cpu, as cpu.h's
+// CH_CFG_CPU gives it. In a host object the hashes of the encoding, H and
+// MGF1's, run where cpu puts a session's SHA-256 (docs/decisions.md 334).
+// The ladder reads no other bit of it. A device object reads no value.
+int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                  const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                  uint8_t *sig, size_t cap, size_t *sig_len);
 

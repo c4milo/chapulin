@@ -1,0 +1,19 @@
+invariant: INV-16
+file: src/widemul.h
+catches: hash_runtime_test
+reason: a host session that does not state its multiply signs RSA-PSS on
+  the ladder, and the ladder's encoding then hashes on sha256.c whatever
+  the session's ch_cfg.cpu states (docs/decisions.md 334). The 64-bit
+  signer still follows the value, so a session with the multiply bit
+  shows nothing. bin/hash_runtime_test runs widemul_rsa_pss_sign_cpu on
+  the ladder under the SHA-256 bit and counts the calls on the wrong
+  path.
+
+--- old
+        return rsa_sign64_pss(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
+    }
+    return rsa_pss_sign(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
+--- new
+        return rsa_sign64_pss(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
+    }
+    return rsa_pss_sign(0, k, msg_hash, salt, blind, sig, cap, sig_len);

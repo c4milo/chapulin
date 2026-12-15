@@ -50,8 +50,10 @@ static size_t modulus_bits(const uint8_t *n, size_t n_len) {
 
 // MGF1 (RFC 8017 B.2.1) with SHA-256: mask[0..len) is the leftmost len
 // bytes of Hash(seed || counter) blocks, counter a 4-byte big-endian
-// index that starts at 0.
-static void mgf1(const uint8_t *seed, size_t seed_len, uint8_t *mask, size_t len) {
+// index that starts at 0. cpu is the caller's cpu value, which picks the
+// path of each hash in a host object (docs/decisions.md 334).
+static void mgf1(uint32_t cpu, const uint8_t *seed, size_t seed_len, uint8_t *mask, size_t len) {
+    (void)cpu; // a device object's SHA-256 takes no description of the CPU (sha256.h)
     size_t off = 0;
     uint32_t counter = 0;
     while (off < len) {
@@ -60,9 +62,9 @@ static void mgf1(const uint8_t *seed, size_t seed_len, uint8_t *mask, size_t len
         uint8_t digest[SHA256_LEN];
         sha256 h;
         sha256_init(&h);
-        sha256_update(&h, seed, seed_len);
-        sha256_update(&h, counter_bytes, sizeof counter_bytes);
-        sha256_final(&h, digest);
+        SHA256_UPDATE_CPU(cpu, &h, seed, seed_len);
+        SHA256_UPDATE_CPU(cpu, &h, counter_bytes, sizeof counter_bytes);
+        SHA256_FINAL_CPU(cpu, &h, digest);
         size_t take = len - off < SHA256_LEN ? len - off : SHA256_LEN;
         memcpy(mask + off, digest, take);
         off += take;
@@ -72,8 +74,10 @@ static void mgf1(const uint8_t *seed, size_t seed_len, uint8_t *mask, size_t len
 
 // EMSA-PSS-VERIFY (RFC 8017 9.1.2) over the emLen-byte EM with emBits as
 // the maximal bit length. Returns 1 on a match, 0 on any decode failure.
-static int emsa_pss_verify(const uint8_t msg_hash[32], const uint8_t *em, size_t em_len,
-                           size_t em_bits) {
+// cpu picks the path of MGF1's hashes and of H', as mgf1 reads it.
+static int emsa_pss_verify(uint32_t cpu, const uint8_t msg_hash[32], const uint8_t *em,
+                           size_t em_len, size_t em_bits) {
+    (void)cpu; // as in mgf1
     if (em_len < HLEN + SLEN + 2 || em[em_len - 1] != 0xbc) {
         return 0;
     }
@@ -90,7 +94,7 @@ static int emsa_pss_verify(const uint8_t msg_hash[32], const uint8_t *em, size_t
 
     // DB = maskedDB XOR MGF1(H); then clear the same leftmost bits.
     uint8_t db[CH_RSA_MODULUS_MAX];
-    mgf1(hh, HLEN, db, db_len);
+    mgf1(cpu, hh, HLEN, db, db_len);
     for (size_t i = 0; i < db_len; i++) {
         db[i] ^= masked_db[i];
     }
@@ -113,10 +117,10 @@ static int emsa_pss_verify(const uint8_t msg_hash[32], const uint8_t *em, size_t
     uint8_t h_prime[SHA256_LEN];
     sha256 h;
     sha256_init(&h);
-    sha256_update(&h, zeros8, sizeof zeros8);
-    sha256_update(&h, msg_hash, HLEN);
-    sha256_update(&h, salt, SLEN);
-    sha256_final(&h, h_prime);
+    SHA256_UPDATE_CPU(cpu, &h, zeros8, sizeof zeros8);
+    SHA256_UPDATE_CPU(cpu, &h, msg_hash, HLEN);
+    SHA256_UPDATE_CPU(cpu, &h, salt, SLEN);
+    SHA256_FINAL_CPU(cpu, &h, h_prime);
     return (int)ct_memeq(h_prime, hh, HLEN);
 }
 
@@ -140,9 +144,10 @@ static int inputs_admitted(const uint8_t *n, size_t n_len, const uint8_t *sig, s
 }
 
 // 1 when em, the n_len bytes RSAVP1 recovered, is a PSS encoding of
-// msg_hash under the modulus n.
-static int encoded_message_verifies(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32],
-                                    const uint8_t *em) {
+// msg_hash under the modulus n. cpu is the caller's cpu value, or 0 for a
+// caller that holds none.
+static int encoded_message_verifies(uint32_t cpu, const uint8_t *n, size_t n_len,
+                                    const uint8_t msg_hash[32], const uint8_t *em) {
     // emBits = modBits - 1; emLen = ceil(emBits / 8). For an openssl
     // modulus the top bit is set, so emLen == n_len, but compute both
     // generally and require the I2OSP-dropped leading bytes to be zero.
@@ -154,11 +159,12 @@ static int encoded_message_verifies(const uint8_t *n, size_t n_len, const uint8_
             return 0; // integer too large for emLen
         }
     }
-    return emsa_pss_verify(msg_hash, em + off, em_len, em_bits);
+    return emsa_pss_verify(cpu, msg_hash, em + off, em_len, em_bits);
 }
 
-// rsa_pss_verify and rsa_pss_verify_cpu share every check and differ in
-// the one call that computes RSAVP1.
+// rsa_pss_verify and rsa_pss_verify_cpu share every check. They differ in
+// the call that computes RSAVP1, and in the value that picks the path of
+// the encoding's hashes: 0 for the first, which holds no value.
 int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
                    size_t sig_len) {
     if (!inputs_admitted(n, n_len, sig, sig_len)) {
@@ -166,7 +172,7 @@ int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], c
     }
     uint8_t em[CH_RSA_MODULUS_MAX];
     rsa_vp1(n, n_len, sig, em);
-    return encoded_message_verifies(n, n_len, msg_hash, em);
+    return encoded_message_verifies(0, n, n_len, msg_hash, em);
 }
 
 #ifdef CH_CPU_RUNTIME
@@ -177,6 +183,6 @@ int rsa_pss_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8
     }
     uint8_t em[CH_RSA_MODULUS_MAX];
     rsa_vp1_cpu(cpu, n, n_len, sig, em);
-    return encoded_message_verifies(n, n_len, msg_hash, em);
+    return encoded_message_verifies(cpu, n, n_len, msg_hash, em);
 }
 #endif

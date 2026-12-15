@@ -136,7 +136,7 @@ static void check_pss_salt_from_source(void) {
         CHECK(server_source.draw_len[0] == RSA_PSS_SALT_LEN + RSA_BLIND_LEN);
         uint8_t expected[SRV_SIG_MAX];
         size_t expected_len = 0;
-        CHECK(rsa_pss_sign(&salt_key, digest, server_source.log,
+        CHECK(rsa_pss_sign(0, &salt_key, digest, server_source.log,
                            server_source.log + RSA_PSS_SALT_LEN, expected, sizeof expected,
                            &expected_len) == 1);
         CHECK(expected_len == sig_len && memcmp(expected, sigs[k], sig_len) == 0);

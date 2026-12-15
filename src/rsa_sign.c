@@ -12,29 +12,29 @@
 // What that produces, read from the assembly make lint-wide-multiply
 // compiles: mont_mul, which handles every secret intermediate, emits five
 // loop back-edges and nothing else on each of the three clang targets.
-// The file branches on three values that are not loop counters, and all
-// three are public: mgf1 takes the smaller of the remaining mask length
-// and 32, mont_r2 subtracts the modulus, which is public and is the only
-// caller of cond_sub, and rsa_pss_sign asserts that the salt its caller
-// drew is not all zero, which the signature publishes anyway.
+// The file branches on one value that is not a loop counter, and it is
+// public: mont_r2 subtracts the modulus, which is public and is the only
+// caller of cond_sub.
+//
+// The encoding is rsa_pss_encode.c's, whose hashes follow the caller's cpu
+// value. This file passes the value on and reads it nowhere, so it compiles
+// to the same object in a host object and in a device object
+// (test/widemul-builds.sh, docs/decisions.md 334).
 #include "rsa_sign.h"
 
 #include <string.h>
 
 #include "ch_assert.h"
 #include "ct.h"
-#include "sha256.h"
-
-#define HLEN 32               // SHA-256 output
-#define SLEN RSA_PSS_SALT_LEN // salt length, fixed by rsa_pss_rsae_sha256
+#include "rsa_pss_encode.h"
 
 // A device object compiles this file once, with the ladder below. A host
 // object compiles it a second time inside rsa_sign64.c, which defines
 // CH_RSA_SIGN64 and renames the entry: that copy holds no exponentiation
 // of its own and calls rsa_sign64.c's (docs/decisions.md 95). The test
-// of cap and the PSS encoder sit after the ladder, so one line decides
-// each whichever signer runs, and the entry names each signer's key test
-// and private operation where it calls them.
+// of cap and the call of the PSS encoder sit after the ladder, so one line
+// decides each whichever signer runs, and the entry names each signer's
+// key test and private operation where it calls them.
 #ifdef CH_RSA_SIGN64
 #include "rsa_sign64.h"
 #else
@@ -359,86 +359,16 @@ void rsa_sp1(const ch_rsa_priv *k, const uint8_t *em, const uint8_t blind[RSA_BL
 }
 #endif // CH_RSA_SIGN64
 
-// MGF1 (RFC 8017 B.2.1) with SHA-256: mask[0..len) is the leftmost len
-// bytes of Hash(seed || counter) blocks, counter a 4-byte big-endian
-// index that starts at 0. The verifier holds its own copy of this, static
-// to that file; the two arms of the build are separate objects.
-static void mgf1(const uint8_t *seed, size_t seed_len, uint8_t *mask, size_t len) {
-    size_t off = 0;
-    uint32_t counter = 0;
-    while (off < len) {
-        uint8_t counter_bytes[4] = {(uint8_t)(counter >> 24), (uint8_t)(counter >> 16),
-                                    (uint8_t)(counter >> 8), (uint8_t)counter};
-        uint8_t digest[SHA256_LEN];
-        sha256 h;
-        sha256_init(&h);
-        sha256_update(&h, seed, seed_len);
-        sha256_update(&h, counter_bytes, sizeof counter_bytes);
-        sha256_final(&h, digest);
-        size_t take = len - off < SHA256_LEN ? len - off : SHA256_LEN;
-        memcpy(mask + off, digest, take);
-        off += take;
-        counter++;
-    }
-}
-
-// EMSA-PSS-ENCODE (RFC 8017 9.1.1) into the em_len-byte em, with the
-// SLEN-byte salt the caller drew. rsa_pss_sign has already established
-// em_len >= HLEN + SLEN + 2. Every byte here ends up inside the
-// signature, so none of it is secret and none of it steers anything.
-static void emsa_pss_encode(const uint8_t msg_hash[32], const uint8_t salt[SLEN], uint8_t *em,
-                            size_t em_len) {
-    // INV-4's check on the salt draw, which the caller makes (srv_auth.c).
-    // A source that returns without writing leaves the salt zero, every
-    // signature over one message becomes the same bytes, and nothing
-    // downstream notices. A real draw is all-zero with probability 2^-256,
-    // so this checks the integrator's source against rand.h's contract,
-    // which is what CH_ASSERT is for.
-    {
-        static const uint8_t unwritten[SLEN] = {0};
-        CH_ASSERT(!ct_memeq_public(salt, unwritten, SLEN));
-    }
-
-    // H = Hash(0x00 * 8 || msg_hash || salt) sits between DB and the
-    // trailer byte.
-    static const uint8_t zeros8[8] = {0};
-    size_t db_len = em_len - HLEN - 1;
-    uint8_t *hh = em + db_len;
-    sha256 h;
-    sha256_init(&h);
-    sha256_update(&h, zeros8, sizeof zeros8);
-    sha256_update(&h, msg_hash, HLEN);
-    sha256_update(&h, salt, SLEN);
-    sha256_final(&h, hh);
-    em[em_len - 1] = 0xbc;
-
-    // DB = PS (zeros) || 0x01 || salt, masked with MGF1(H).
-    size_t ps_len = em_len - SLEN - HLEN - 2;
-    memset(em, 0, ps_len);
-    em[ps_len] = 0x01;
-    memcpy(em + ps_len + 1, salt, SLEN);
-    uint8_t mask[CH_RSA_MODULUS_MAX];
-    mgf1(hh, HLEN, mask, db_len);
-    for (size_t i = 0; i < db_len; i++) {
-        em[i] ^= mask[i];
-    }
-
-    // emBits is 8 * em_len - 1 here, so exactly one leading bit is
-    // cleared. That keeps EM below 2^(8*em_len - 1), which is at or below
-    // the modulus, so RSASP1's input is in range by construction.
-    em[0] &= 0x7f;
-}
-
-// The entry. The 64-bit signer's takes the session's ch_cfg.cpu first,
-// which its private operation reads, under a name of its own, which
-// rsa_sign64.c renames rsa_sign64_pss (rsa_sign64.h); the ladder's takes
-// none.
+// The entry. Each signer's takes the caller's cpu value first, which
+// picks the path of the encoding's hashes. The 64-bit signer's private
+// operation reads it too, and its entry has a name of its own, which
+// rsa_sign64.c renames rsa_sign64_pss (rsa_sign64.h).
 #ifdef CH_RSA_SIGN64
 int rsa_pss_sign_cpu(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                      const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                      uint8_t *sig, size_t cap, size_t *sig_len)
 #else
-int rsa_pss_sign(const ch_rsa_priv *k, const uint8_t msg_hash[32],
+int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                  const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                  uint8_t *sig, size_t cap, size_t *sig_len)
 #endif
@@ -464,7 +394,7 @@ int rsa_pss_sign(const ch_rsa_priv *k, const uint8_t msg_hash[32],
     }
 
     uint8_t em[CH_RSA_MODULUS_MAX];
-    emsa_pss_encode(msg_hash, salt, em, k->n_len);
+    rsa_pss_encode(cpu, msg_hash, salt, em, k->n_len);
 #ifdef CH_RSA_SIGN64
     // The 64-bit signer returns 0 for a signature that failed its check,
     // and has written no byte of it. The ladder has no check to fail.

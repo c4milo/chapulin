@@ -123,8 +123,8 @@ int main(void) {
     // early-return) and at the maximal emLen, over arbitrary bytes.
     uint8_t em[CH_RSA_MODULUS_MAX];
     fill_nondet(em, n_len);
-    (void)emsa_pss_verify(hash, em, n_len, 8 * n_len - 1);
-    (void)emsa_pss_verify(hash, em, 66, 66 * 8 - 1);
-    (void)emsa_pss_verify(hash, em, 65, 65 * 8 - 1);
+    (void)emsa_pss_verify(nondet_u32(), hash, em, n_len, 8 * n_len - 1);
+    (void)emsa_pss_verify(nondet_u32(), hash, em, 66, 66 * 8 - 1);
+    (void)emsa_pss_verify(nondet_u32(), hash, em, 65, 65 * 8 - 1);
     return 0;
 }

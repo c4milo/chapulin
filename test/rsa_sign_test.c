@@ -164,7 +164,8 @@ static void run_blinds(const vector *v) {
     for (size_t b = 0; b < sizeof blinds / sizeof blinds[0]; b++) {
         uint8_t sig[CH_RSA_MODULUS_MAX];
         size_t sig_len = 0;
-        CHECK(rsa_pss_sign(&g_key, msg_hash, v->salt, blinds[b], sig, sizeof sig, &sig_len) == 1);
+        CHECK(rsa_pss_sign(0, &g_key, msg_hash, v->salt, blinds[b], sig, sizeof sig, &sig_len) ==
+              1);
         CHECK(sig_len == v->n_len && memcmp(sig, v->sig, v->n_len) == 0);
     }
     (void)fprintf(stderr, "ok %s under five blinds\n", v->name);

@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/rsa.c
+catches: hash_runtime_test
+reason: rsa_pss_verify_cpu runs the hashes of the PSS decode on sha256.c
+  whatever the session's ch_cfg.cpu states (docs/decisions.md 334).
+  Both paths compute the same digests, so each signature verifies and
+  no vector fails. bin/hash_runtime_test's row for rsa_pss_verify_cpu
+  counts the calls on the wrong path.
+
+--- old
+    rsa_vp1_cpu(cpu, n, n_len, sig, em);
+    return encoded_message_verifies(cpu, n, n_len, msg_hash, em);
+--- new
+    rsa_vp1_cpu(cpu, n, n_len, sig, em);
+    return encoded_message_verifies(0, n, n_len, msg_hash, em);

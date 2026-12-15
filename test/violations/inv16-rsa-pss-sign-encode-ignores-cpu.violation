@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/rsa_sign.c
+catches: hash_runtime_test
+reason: both RSA-PSS signers run the hashes of the encoding on sha256.c
+  whatever the session's ch_cfg.cpu states (docs/decisions.md 334).
+  Both paths compute the same encoded message, so each signature is the
+  vector's and no test of a signature fails. bin/hash_runtime_test runs
+  each signer under the SHA-256 bit and counts the calls on the wrong
+  path.
+
+--- old
+    rsa_pss_encode(cpu, msg_hash, salt, em, k->n_len);
+--- new
+    (void)cpu;
+    rsa_pss_encode(0, msg_hash, salt, em, k->n_len);

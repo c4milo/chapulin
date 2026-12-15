@@ -476,7 +476,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_pss_encode.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -882,7 +882,7 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_model_test.c test/rsa_avx2_equiv_test.c test/rsa_avx2_model.c \
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
-LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
+LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/rsa_pss_encode.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
           test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/poly1305_wipe_test.c test/x25519_wipe_test.c test/p256_ecdh_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c $(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)) test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
@@ -1061,7 +1061,7 @@ WEBPKI_SRCS := src/webpki_time.c src/webpki_name.c src/webpki_spki.c src/webpki_
 # asks it for a certificate (docs/decisions.md 257): the two signers a
 # server holds. A host object adds the 64-bit RSA signer below, as it does
 # for every object that holds rsa_sign.c.
-WEBPKI_SIGN_SRCS := src/p256_sign.c src/rsa_sign.c
+WEBPKI_SIGN_SRCS := src/p256_sign.c src/rsa_sign.c src/rsa_pss_encode.c
 # ch_x509_extension_value_check and the checks of each extension's value
 # under it (docs/decisions.md 264). Each compiles to nothing outside a
 # CH_TRUST_WEBPKI build, and its public call to nothing outside a
@@ -1110,7 +1110,7 @@ P256_ECDH_SRCS := src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_fi
 # What a raw or ca client signs its CertificateVerify with: the signer of its
 # TRUST value's algorithm alone (docs/decisions.md 257), with the
 # constant-time P-256 arithmetic p256_sign.c computes over.
-CLIENT_SIGN_RSA_SRCS := src/rsa_sign.c
+CLIENT_SIGN_RSA_SRCS := src/rsa_sign.c src/rsa_pss_encode.c
 CLIENT_SIGN_ECDSA_SRCS := src/p256_sign.c $(P256_ECDH_SRCS)
 # A test binary that builds a raw or ca client from $(SRCS) links both
 # signers, as test binaries compile both pinned algorithms, so a binary of
@@ -1345,13 +1345,13 @@ ROLE_FILTER := $(CLIENT_REPLACED)
 # The PEM readers and files are ch_chain_from_pem's and
 # ch_p256_key_from_pem's (pem_files.h). TRUST=none filters the readers
 # out of SRCS with the raw modes, so this adds them back.
-ROLE_ADD    := $(SRV_SRCS) src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS) $(PEM_READER_SRCS) $(PEM_FILES_SRCS)
+ROLE_ADD    := $(SRV_SRCS) src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c $(P256_ECDH_SRCS) $(PEM_READER_SRCS) $(PEM_FILES_SRCS)
 # PROFILE=cnsa2's server signs ML-DSA-87 alone and selects ML-KEM-1024
 # alone (docs/decisions.md 162). It holds neither signer above nor the
 # P-256 key exchange, and it holds ML-DSA-87's signer and verifier, the
 # verifier for ch_srv_check's self-test and for the signer's own check.
 ifeq ($(PROFILE),cnsa2)
-ROLE_ADD    := $(filter-out src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS),$(ROLE_ADD)) $(MLDSA_SRCS) \
+ROLE_ADD    := $(filter-out src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c $(P256_ECDH_SRCS),$(ROLE_ADD)) $(MLDSA_SRCS) \
                $(MLDSA_SIGN_SRCS)
 endif
 ifeq ($(TRANSPORT),quic-nonblocking)
@@ -1450,7 +1450,7 @@ ROLE_DEF    := -DCH_ROLE_SERVER -DCH_ROLE_BOTH
 # Nothing is replaced: ROLE=server filters $(CLIENT_REPLACED) because its
 # srv_*.c files stand in for those drivers, and here both sets compile.
 ROLE_FILTER :=
-ROLE_ADD    := $(SRV_SRCS) src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS) $(PEM_READER_SRCS) $(PEM_FILES_SRCS)
+ROLE_ADD    := $(SRV_SRCS) src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c $(P256_ECDH_SRCS) $(PEM_READER_SRCS) $(PEM_FILES_SRCS)
 ifeq ($(TRANSPORT),quic-nonblocking)
 ROLE_ADD    := $(filter-out src/srv_handshake.c,$(ROLE_ADD)) src/srv_quic.c src/quic_token.c
 PUBLIC_ROLE := $(PUBLIC_TRANSPORT) ch_srv_quic_init ch_srv_quic_crypto_in \
@@ -2513,7 +2513,7 @@ BENCH_PRIMITIVE_SRCS := bench/primitives.c bench/primitives_symmetric.c bench/pr
   src/drbg.c src/ct.c src/ct_wipe.c src/buf.c src/sha256.c src/sha512.c src/sha512_compress.c \
   src/sha3.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/mlkem.c \
   src/mlkem_poly.c src/p256.c src/p384.c src/p384_field.c src/rsa.c src/rsa_mont.c src/rsa_pkcs1.c \
-  src/rsa_sign.c src/p256_ecdh.c src/p256_sign.c src/p256_scalar.c src/p256_point.c \
+  src/rsa_sign.c src/rsa_pss_encode.c src/p256_ecdh.c src/p256_sign.c src/p256_scalar.c src/p256_point.c \
   src/p256_field.c src/mldsa.c src/mldsa_poly.c src/mldsa_signer.c src/mldsa_sign_round.c \
   src/mldsa_sign_steps.c src/mldsa_sign_poly.c src/mldsa_sign_pack.c
 .PHONY: print-bench-primitive-srcs
@@ -2890,12 +2890,12 @@ lint-trust-separation-run:
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=yes" "the profile's server is a host object, which takes no AES value" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=" "the profile's server is a host object alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/srv_client_auth.c src/srv_client_auth_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
-	cnsa2_srv_ban="src/rsa.c src/rsa_mont.c src/rsa_sign.c src/p256.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/x25519.c src/x25519_wide.c src/x25519_adx.c src/quic_aes_soft.c src/aes_extern.c src/x509.c src/x509_ca.c"; \
+	cnsa2_srv_ban="src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c src/p256.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/x25519.c src/x25519_wide.c src/x25519_adx.c src/quic_aes_soft.c src/aes_extern.c src/x509.c src/x509_ca.c"; \
 	cnsa2_srv_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_ROLE_SERVER -DCH_SIGN_MLDSA -DCH_CPU_RUNTIME"; \
 	check "PROFILE=cnsa2 ROLE=server TRUST=none HOST_TARGET=yes" "$$cnsa2_srv_want src/srv_handshake.c" "$$cnsa2_srv_ban" \
 	  "$$cnsa2_srv_def" "-DCH_ROLE_BOTH -DCH_AES_EXTERN -DCH_KEX_PQ -DCH_PIN_MLDSA"; \
 	check "PROFILE=cnsa2 ROLE=server TRUST=none HOST_TARGET=yes TRANSPORT=quic-nonblocking" "$$cnsa2_srv_want src/srv_quic.c" \
-	  "src/rsa.c src/rsa_sign.c src/p256.c src/p256_sign.c src/x25519.c src/aes_extern.c" "$$cnsa2_srv_def -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_ROLE_BOTH"; \
+	  "src/rsa.c src/rsa_sign.c src/rsa_pss_encode.c src/p256.c src/p256_sign.c src/x25519.c src/aes_extern.c" "$$cnsa2_srv_def -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_ROLE_BOTH"; \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=raw-rsa" "the profile runs AES-256 on AES=extern alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=raw-rsa AES=extern KEX=pq" "the profile fixes the key exchange" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=raw-rsa AES=extern SUITE=aesgcm" "the profile fixes the cipher suite" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
@@ -2921,10 +2921,10 @@ lint-trust-separation-run:
 	check "TRUST=raw-rsa" "src/rsa_mont.c" "$(RSA_MONT64_SRCS)" "" "-DCH_CPU_RUNTIME"; \
 	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/p384.c src/p384_field.c $(P384_WIDE_SRCS)" "" "-DCH_CPU_RUNTIME" ""; \
 	check "ROLE=client TRUST=webpki HOST_TARGET=" "src/p384.c src/p384_field.c" "$(P384_WIDE_SRCS)" "" "-DCH_CPU_RUNTIME"; \
-	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/rsa_mont.c $(RSA_MONT64_SRCS) src/rsa_sign.c $(RSA_SIGN64_SRCS) src/p256_sign.c" "" "-DCH_CPU_RUNTIME" ""; \
-	check "ROLE=server TRUST=none HOST_TARGET=yes" "src/rsa_mont.c $(RSA_MONT64_SRCS) src/rsa_sign.c $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME" ""; \
-	check "ROLE=client TRUST=webpki HOST_TARGET=" "src/rsa_mont.c src/rsa_sign.c src/p256_sign.c" "$(RSA_MONT64_SRCS) $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME"; \
-	check "ROLE=server TRUST=none HOST_TARGET=" "src/rsa_mont.c src/rsa_sign.c" "$(RSA_MONT64_SRCS) $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME"; \
+	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/rsa_mont.c $(RSA_MONT64_SRCS) src/rsa_sign.c src/rsa_pss_encode.c $(RSA_SIGN64_SRCS) src/p256_sign.c" "" "-DCH_CPU_RUNTIME" ""; \
+	check "ROLE=server TRUST=none HOST_TARGET=yes" "src/rsa_mont.c $(RSA_MONT64_SRCS) src/rsa_sign.c src/rsa_pss_encode.c $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME" ""; \
+	check "ROLE=client TRUST=webpki HOST_TARGET=" "src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c" "$(RSA_MONT64_SRCS) $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME"; \
+	check "ROLE=server TRUST=none HOST_TARGET=" "src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c" "$(RSA_MONT64_SRCS) $(RSA_SIGN64_SRCS)" "" "-DCH_CPU_RUNTIME"; \
 	check "TRUST=raw-rsa X86_64_TARGET=yes" "src/chacha20.c" \
 	  "src/chacha20_vector.c src/chacha20_sve2.c src/chacha20_avx2.c src/chacha20_avx512.c src/poly1305_vector.c src/poly1305_avx2.c src/avx512_wipe.c" "" \
 	  "-DCH_CHACHA_VECTOR"; \
@@ -3052,9 +3052,9 @@ lint-trust-separation-run:
 	srv_files=$$(git ls-files 'src/srv*.c' | tr '\n' ' '); \
 	[ -n "$$srv_files" ] || { echo "lint-trust-separation: git tracks no srv*.c file in src/, so the role rows would check nothing"; rc=1; }; \
 	client_only="src/handshake.c src/handshake_auth.c src/handshake_parser.c src/handshake_parser_ee.c src/handshake_message.c"; \
-	role_crypto="src/rsa_sign.c src/p256_sign.c src/p256_ecdh.c src/p256_scalar.c src/p256_point.c src/p256_field.c"; \
+	role_crypto="src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c src/p256_ecdh.c src/p256_scalar.c src/p256_point.c src/p256_field.c"; \
 	srv_shared=$$(printf '%s\n' $$srv_files | grep -vxF -e src/srv_handshake.c -e src/srv_quic.c -e src/srv_tcp_nonblocking.c | tr '\n' ' '); \
-	check "ROLE=client TRUST=raw-rsa TRANSPORT=tcp-blocking" "$$client_only src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa_sign.c" "$$srv_files $(CLIENT_SIGN_ECDSA_SRCS)" "" "-DCH_ROLE_SERVER"; \
+	check "ROLE=client TRUST=raw-rsa TRANSPORT=tcp-blocking" "$$client_only src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa_sign.c src/rsa_pss_encode.c" "$$srv_files $(CLIENT_SIGN_ECDSA_SRCS)" "" "-DCH_ROLE_SERVER"; \
 	check "ROLE=both TRUST=webpki TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/handshake.c src/handshake_groups.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER -DCH_ROLE_BOTH" "-DCH_KEX_PQ"; \
 	check "ROLE=server TRUST=none TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa.c src/rsa_mont.c src/p256.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$client_only src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER" "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
 	quic_srv=$$(printf '%s\n' $$quic_always | grep -vxF -e src/quic_step.c | tr '\n' ' '); \
@@ -3829,7 +3829,7 @@ bin/rsa_test: test/rsa_test.c $(RSA_TEST_SRCS) $(HDRS) $(TESTH)
 # 384-byte bound the ROLE=server object that now packages rsa_sign.c
 # builds it at. It links rsa.c for the verifier the round trip checks
 # against, which is the same pairing bin/rsa_pkcs1_test uses.
-RSA_SIGN_TEST_SRCS := src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c src/ct.c src/ct_wipe.c
+RSA_SIGN_TEST_SRCS := src/rsa_sign.c src/rsa_pss_encode.c src/rsa.c src/rsa_mont.c src/sha256.c src/ct.c src/ct_wipe.c
 # bin/rsa_sign_test alone takes -DCH_RSA_SIGN_TEST, which declares the
 # ladder's test entry, so its run_exponent reads the blinded exponent
 # (docs/decisions.md 186). Every other build of the file skips that check.
@@ -4399,7 +4399,7 @@ bin/jws_test: test/jws_test.c test/jws_vectors.h test/jws_rfc_vectors.h test/ed2
 # states (docs/decisions.md 223). It builds as a host object with CH_JWS
 # and a server role, on the signers a server runs.
 JWS_SIGN_TEST_SRCS := $(JWS_TEST_SRCS) src/jws_sign.c src/p256_sign.c src/hkdf.c $(call hash_hw_of,src/sha256.c src/hkdf.c) \
-                      src/rsa_sign.c $(RSA_SIGN64_SRCS) $(AVX512_WIPE_SRCS)
+                      src/rsa_sign.c src/rsa_pss_encode.c $(RSA_SIGN64_SRCS) $(AVX512_WIPE_SRCS)
 bin/jws_sign_test: test/jws_sign_test.c test/jws_rfc_vectors.h test/jws_vectors.h $(JWS_SIGN_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
@@ -4589,9 +4589,9 @@ bin/avx512_wipe_test: test/avx512_wipe_test.c src/avx512_wipe.c $(HDRS) $(TESTH)
 # its wipes cover what it held, and test/rsa_sign_equiv_pieces.c compiles
 # rsa_sign64.c once more under second names, so that the check can call
 # that file's static reduction and recombination on their own.
-RSA_SIGN_EQUIV_TEST_SRCS := test/rsa_sign_equiv_pieces.c test/stack_residue.c src/rsa_sign.c \
+RSA_SIGN_EQUIV_TEST_SRCS := test/rsa_sign_equiv_pieces.c test/stack_residue.c src/rsa_sign.c src/rsa_pss_encode.c \
                             $(RSA_SIGN64_SRCS) $(AVX512_WIPE_SRCS) src/rsa_mont.c $(RSA_MONT64_SRCS) src/sha256.c \
-                            src/ct.c src/ct_wipe.c
+                            $(call hash_hw_of,src/sha256.c) src/ct.c src/ct_wipe.c
 bin/rsa_sign_equiv_test: test/rsa_sign_equiv_test.c $(RSA_SIGN_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/rsa_sign_equiv_test.c $(RSA_SIGN_EQUIV_TEST_SRCS)
@@ -4616,8 +4616,8 @@ bin/rsa_sign_equiv_test_loops: test/rsa_sign_equiv_test.c $(RSA_SIGN_EQUIV_TEST_
 # the instructions: they have a body on x86-64 alone, and on a CPU
 # without AVX-512 IFMA they skip unless CH_REQUIRE_AVX512_IFMA is 1.
 RSA_IFMA_SIGN_TEST_UNITS := test/rsa_ifma_sign_test.c test/rsa_ifma_sign_entries.c
-RSA_IFMA_SIGN_TEST_SRCS := src/rsa_sign64.c src/rsa_sign64_wipe.c src/rsa_mont64_adx.c src/rsa_sign.c src/rsa_mont.c $(RSA_MONT64_SRCS) src/sha256.c \
-                           src/ct.c src/ct_wipe.c
+RSA_IFMA_SIGN_TEST_SRCS := src/rsa_sign64.c src/rsa_sign64_wipe.c src/rsa_mont64_adx.c src/rsa_sign.c src/rsa_pss_encode.c src/rsa_mont.c $(RSA_MONT64_SRCS) src/sha256.c \
+                           $(call hash_hw_of,src/sha256.c) src/ct.c src/ct_wipe.c
 bin/rsa_ifma_sign_model_test: $(RSA_IFMA_SIGN_TEST_UNITS) src/rsa_ifma_sign.c $(RSA_IFMA_SIGN_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_RSA_IFMA_MODEL $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
@@ -4870,7 +4870,10 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # docs/decisions.md 334). Both link the P-256 signer,
 # whose nonce's HMACs follow the SHA-256 bit (p256_sign_cpu). The first
 # is a JWS=on object too, and links x25519_wide.c for ed25519_sign, whose
-# three hashes follow the SHA-512 bit (docs/decisions.md 330).
+# three hashes follow the SHA-512 bit (docs/decisions.md 330). It links
+# rsa.c, rsa_sign.c and rsa_pss_encode.c with the host object's RSA files
+# too: the hashes of an RSA-PSS decode and of an encoding follow the
+# SHA-256 bit (test/hash_runtime_rsa.h, docs/decisions.md 334).
 HASH_RUNTIME_COUNTED := src/sha256.c src/sha256_hw.c src/sha512.c $(call sha512_avx2_apart,$(SHA512_HW_SRCS)) \
                         src/sha512_compress_blocks.c
 HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
@@ -4879,7 +4882,8 @@ HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_c
                           src/sha512_compress.c src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c \
                           src/buf.c src/ct.c src/ct_wipe.c))
 HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c \
-                          src/x25519_wide.c
+                          src/x25519_wide.c \
+                          $(filter-out $(HASH_RUNTIME_TEST_SRCS),$(call host_srcs,src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c))
 bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS) src/sha256.c \
                        src/sha512.c src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -4928,7 +4932,7 @@ X86_KERNELS_TEST_SRCS := $(filter-out src/chacha20_avx2.c src/chacha20_avx512.c 
                            $(call host_srcs,src/record.c \
                            src/quic_packet.c src/quic_keys.c src/quic_initial.c src/aes.c $(AES_HW_SRCS) src/quic_aes_soft.c src/gcm.c src/aead.c \
                            src/chacha20.c src/poly1305.c src/hkdf.c src/sha256.c src/sha512.c src/sha512_compress.c src/buf.c src/ct.c src/ct_wipe.c \
-                           src/mlkem.c src/mlkem_poly.c src/sha3.c src/rsa.c src/rsa_pkcs1.c src/rsa_mont.c src/rsa_sign.c)) \
+                           src/mlkem.c src/mlkem_poly.c src/sha3.c src/rsa.c src/rsa_pkcs1.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c)) \
                          test/rsa_ifma_count.c test/rsa_ifma_sign_count.c test/rsa_avx2_count.c \
                          test/rsa_mont64_adx_count.c test/hash_runtime_compress_count.c
 bin/x86_kernels_test: test/x86_kernels_test.c test/x86_kernels_count.c $(X86_KERNELS_TEST_SRCS) \
@@ -4978,7 +4982,7 @@ SRV_BELOW := src/buf.c src/ct.c src/ct_wipe.c src/session.c src/session_report.c
 # over, and the two verifiers its boot-time check calls. Every binary
 # that links srv_auth.c links these, and so does the ROLE=server object
 # through ROLE_ADD.
-SRV_SIGNERS := src/rsa_sign.c src/rsa.c src/rsa_mont.c src/p256_sign.c src/p256_scalar.c src/p256_point.c \
+SRV_SIGNERS := src/rsa_sign.c src/rsa_pss_encode.c src/rsa.c src/rsa_mont.c src/p256_sign.c src/p256_scalar.c src/p256_point.c \
                src/p256_field.c src/p256.c
 bin/srv_auth_test: test/srv_auth_test.c $(SRV_SRCS) $(SRV_BELOW) $(SRV_SIGNERS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5137,7 +5141,7 @@ SRV_QUIC_SRCS := src/srv_quic.c src/srv_flight.c src/srv_out.c src/srv_message.c
                  src/srv_parser.c src/srv_parser_ext.c src/srv.c src/handshake_message.c src/handshake_record.c \
                  src/quic_fail.c src/quic.c src/quic_entry.c src/session_report.c src/quic_keys.c src/quic_packet.c src/quic_initial.c src/quic_retry.c \
                  src/aes.c src/quic_aes_soft.c src/gcm.c src/quic_config.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c \
-                 src/hkdf.c src/keysched.c src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/rsa_sign.c \
+                 src/hkdf.c src/keysched.c src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/rsa_sign.c src/rsa_pss_encode.c \
                  src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c \
                  src/quic_token.c $(X509_CLIENT_SRCS) src/x509_der.c src/x509_pem.c
 bin/srv_quic_test: test/srv_quic_test.c $(SRV_QUIC_SRCS) $(HDRS) $(TESTH)
@@ -5285,7 +5289,7 @@ bin/aes_runtime_test: test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_r
 # tcp_nonblocking_step.c, which is the client's table.
 SRV_TCP_NONBLOCKING_SRCS := $(filter-out src/srv_handshake.c,$(SRV_SRCS)) src/srv_tcp_nonblocking.c src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/handshake_post.c $(KEX_HYBRID_SRCS) \
                 src/handshake_message.c src/handshake_record.c src/record.c src/session.c src/buf.c src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/keysched.c \
-                src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/io.c src/rsa_sign.c src/p256_sign.c src/p256_ecdh.c \
+                src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/io.c src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c src/p256_ecdh.c \
                 src/p256_scalar.c src/p256_point.c src/p256_field.c src/p256.c src/rsa.c src/rsa_mont.c src/x509_der.c src/x509_pem.c
 bin/srv_tcp_nonblocking_test: test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCKING_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5303,7 +5307,7 @@ bin/srv_tcp_nonblocking_test: test/srv_tcp_nonblocking_test.c $(SRV_TCP_NONBLOCK
 # reaches.
 TCP_NONBLOCKING_LOOP_SRCS := $(filter-out src/handshake.c,$(SRCS)) src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/tcp_nonblocking_step.c \
                  $(filter-out src/srv_handshake.c,$(SRV_SRCS)) src/srv_tcp_nonblocking.c $(KEX_HYBRID_SRCS) \
-                 src/rsa_sign.c src/p256_sign.c $(P256_ECDH_SRCS) src/x509_pem.c src/pem_blocks.c src/pem_files.c
+                 src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c $(P256_ECDH_SRCS) src/x509_pem.c src/pem_blocks.c src/pem_files.c
 bin/tcp_nonblocking_loop_test: test/tcp_nonblocking_loop_test.c $(TCP_NONBLOCKING_LOOP_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING $(EXPORTER_DEF) -DCH_KEYLOG \
@@ -5338,7 +5342,7 @@ bin/tcp_nonblocking_loop_session: test/tcp_nonblocking_loop_test.c $(TCP_NONBLOC
 # record boundary (INV-39), which bin/tcp_nonblocking_loop_test holds for
 # the other transport. The list is $(SRCS) and the server's sources, the
 # way that test's list is.
-TCP_BLOCKING_LOOP_SRCS := $(SRCS) $(SRV_SRCS) $(KEX_HYBRID_SRCS) src/rsa_sign.c src/p256_sign.c \
+TCP_BLOCKING_LOOP_SRCS := $(SRCS) $(SRV_SRCS) $(KEX_HYBRID_SRCS) src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c \
                           $(P256_ECDH_SRCS) src/x509_pem.c
 bin/tcp_blocking_loop_test: test/tcp_blocking_loop_test.c $(TCP_BLOCKING_LOOP_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5646,7 +5650,7 @@ bin/webpki_chain_test: test/webpki_chain_test.c $(WEBPKI_CHAIN_TEST_SRC) $(HDRS)
 # its rows read which copy computed a key's point under each cpu value.
 # It links the sources those copies call too, PEM_FILES_COUNT_SRCS.
 PEM_FILES_TEST_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) \
-                         $(WEBPKI_CHAIN_TEST_SRC) src/rsa_sign.c src/webpki_crl.c)
+                         $(WEBPKI_CHAIN_TEST_SRC) src/rsa_sign.c src/rsa_pss_encode.c src/webpki_crl.c)
 PEM_FILES_TEST_DEFS := -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_WEBPKI $(RSA_WIDE_DEF)
 bin/pem_files_test: test/pem_files_test.c test/stack_residue.c $(PEM_FILES_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5661,7 +5665,7 @@ PEM_FILES_HOST_SRCS := $(sort $(PEM_FILES_TEST_SRCS) $(PEM_FILES_COUNT_SRCS))
 # packaged object takes the define yet.
 PEM_FILES_MLDSA_TEST_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) \
                                $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c src/sha3.c src/ct.c src/ct_wipe.c src/buf.c \
-                               src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c)
+                               src/rsa_sign.c src/rsa_pss_encode.c src/rsa.c src/rsa_mont.c src/sha256.c)
 bin/pem_files_mldsa_test: test/pem_files_mldsa_test.c test/stack_residue.c $(PEM_FILES_MLDSA_TEST_SRCS) \
                           $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -5674,7 +5678,7 @@ bin/pem_files_mldsa_test: test/pem_files_mldsa_test.c test/stack_residue.c $(PEM
 # 512, whose key holds the five CRT values too, and which signs on
 # rsa_sign64.c under the multiply bit.
 PEM_FILES_RSA_TEST_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) \
-                             src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c src/ct.c src/ct_wipe.c src/buf.c)
+                             src/rsa_sign.c src/rsa_pss_encode.c src/rsa.c src/rsa_mont.c src/sha256.c src/ct.c src/ct_wipe.c src/buf.c)
 bin/pem_files_rsa_test: test/pem_files_rsa_test.c test/stack_residue.c $(PEM_FILES_RSA_TEST_SRCS) \
                         $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -6045,7 +6049,7 @@ WIDEMUL_COUNT_SRCS := src/aead.c src/chacha20.c $(WIDEMUL_COUNT_CHACHA) src/hkdf
                       src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_vector.c src/keccak_avx2.c \
                       src/keccak_avx512.c src/mlkem_avx2.c \
                       src/keccak_neon.c src/mlkem_neon.c src/sha3.c src/p256.c src/p256_ecdh.c src/p256_sign.c src/rsa.c src/rsa_mont.c $(RSA_MONT64_SRCS) \
-                      $(WIDEMUL_COUNT_FIELDS)
+                      src/rsa_pss_encode.c $(WIDEMUL_COUNT_FIELDS)
 WIDEMUL_RUNTIME_TEST_SRCS := test/widemul_runtime_test.c test/widemul_runtime_count.c $(WIDEMUL_COUNT_UNITS) \
                              $(WIDEMUL_COUNT_SRCS)
 bin/widemul_runtime_test: test/widemul_runtime_test.c test/widemul_runtime_count.c $(WIDEMUL_COUNT_UNITS) \
@@ -7480,7 +7484,7 @@ bin/diff_p521: test/diff_p521_test.c $(DIFF_P521_SRCS) $(HDRS) $(TESTH)
 # role and TRUST=webpki, and bin/diff compiles neither. It builds as such
 # a device object's sources (docs/decisions.md 131).
 DIFF_PEM_FILES_SRCS := $(sort $(PEM_READER_SRCS) $(PEM_FILES_SRCS) $(P256_ECDH_SRCS) src/buf.c src/ct.c src/ct_wipe.c \
-                       src/rsa_sign.c src/rsa.c src/rsa_mont.c src/sha256.c $(WEBPKI_CERT_SRC) src/webpki_crl.c)
+                       src/rsa_sign.c src/rsa_pss_encode.c src/rsa.c src/rsa_mont.c src/sha256.c $(WEBPKI_CERT_SRC) src/webpki_crl.c)
 bin/diff_pem_files: test/diff_pem_files_test.c $(DIFF_PEM_FILES_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(PEM_FILES_TEST_DEFS) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_pem_files_test.c \
@@ -7502,8 +7506,8 @@ bin/diff_x509_client: test/diff_x509_client_test.c $(SRV_CLIENT_DEVICE_SRCS) $(H
 # holds no 64-bit signer; test/diff_rsa_sign_test.c says why the spec
 # needs no second model. It builds at the 512-byte bound, so RSA-4096
 # signs.
-DIFF_RSA_SIGN_SRCS := src/rsa_sign.c $(RSA_SIGN64_SRCS) $(AVX512_WIPE_SRCS) src/rsa_mont.c $(RSA_MONT64_SRCS) src/sha256.c \
-                      src/ct.c src/ct_wipe.c
+DIFF_RSA_SIGN_SRCS := src/rsa_sign.c src/rsa_pss_encode.c $(RSA_SIGN64_SRCS) $(AVX512_WIPE_SRCS) src/rsa_mont.c $(RSA_MONT64_SRCS) src/sha256.c \
+                      $(call hash_hw_of,src/sha256.c) src/ct.c src/ct_wipe.c
 bin/diff_rsa_sign64: test/diff_rsa_sign_test.c $(DIFF_RSA_SIGN_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/diff_rsa_sign_test.c $(DIFF_RSA_SIGN_SRCS)
@@ -7996,7 +8000,7 @@ WYCHEPROOF_TEST_DEFS := $(AES_256_TEST_DEF) -DCH_HASH_SHA384
 WYCHEPROOF_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/sha256.c src/p256.c src/rsa.c src/rsa_mont.c \
   $(P521_ECDH_SRCS) \
   src/mlkem.c src/mlkem_poly.c src/sha3.c src/buf.c src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c \
-  src/rsa_pkcs1.c src/rsa_sign.c src/aes.c src/gcm.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c \
+  src/rsa_pkcs1.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/gcm.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c \
   src/p256_scalar.c src/p256_field.c src/mldsa.c src/mldsa_poly.c
 WYCHEPROOF_STAMP_INPUTS = $(STAMP_MAKEFILES) --output '$(CC) --version' --output 'uname -srm'
 # Each test's compile line without its output, so the stamp's -E run and
@@ -8680,7 +8684,7 @@ san-selftest:
 # <valgrind/memcheck.h>; CI's install-valgrind action sets both.
 CT_TAINT_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/keysched.c src/sha256.c src/sha512.c \
                  src/sha512_compress.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/buf.c src/ct.c src/ct_wipe.c src/p256_sign.c \
-                 src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c src/rsa_sign.c src/rsa_mont.c src/aes.c \
+                 src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c src/rsa_sign.c src/rsa_pss_encode.c src/rsa_mont.c src/aes.c \
                  src/gcm.c src/base64.c $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c $(P521_ECDH_SRCS)
 CT_TAINT_TEST_SRCS = test/ct_taint_keys.c test/ct_taint_p521.c $(call host_srcs,$(CT_TAINT_SRCS)) $(AES_HW_SRCS)
 # The recipe links the binary again on every run, so a run under another
@@ -9957,7 +9961,7 @@ endif
 	# The ladder's test entry, which CH_RSA_SIGN_TEST declares, and the
 	# test main that reads the blinded exponent through it
 	# (docs/decisions.md 186). bin/rsa_sign_test alone takes the define.
-	@$(call TIDY_EACH,src/rsa_sign.c test/rsa_sign_test.c, \
+	@$(call TIDY_EACH,src/rsa_sign.c src/rsa_pss_encode.c test/rsa_sign_test.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_RSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest)
 	@$(call TIDY_EACH,src/x509_pem.c src/pem_files.c, \
 	  -std=c11 -D_DEFAULT_SOURCE $(HOST_RAND_DEF) -DCH_ROLE_SERVER -DCH_SIGN_MLDSA -Isrc -Iinclude/chapulin -Iinclude -I.)
@@ -10880,7 +10884,7 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
                    src/srv_parser.c:0 src/srv_parser_ext.c:0 src/srv_message.c:0 src/srv_cookie.c:0 \
                    src/srv_ticket.c:0 src/srv_resume.c:0 src/srv_kex.c:0 src/srv_alpn.c:0 src/srv_client_auth.c:0 \
                    src/srv_client_auth_device.c:0 src/srv_client_auth_mldsa.c:0 \
-                   src/srv_auth.c:0 src/srv_mldsa.c:0 src/srv_out.c:0 src/srv_flight.c:0 src/srv_handshake.c:0 src/srv.c:0 src/rsa_sign.c:0 \
+                   src/srv_auth.c:0 src/srv_mldsa.c:0 src/srv_out.c:0 src/srv_flight.c:0 src/srv_handshake.c:0 src/srv.c:0 src/rsa_sign.c:0 src/rsa_pss_encode.c:0 \
                    src/p256_scalar.c:0 src/p256_point.c:0 src/p256_sign.c:0 src/p256_ecdh.c:0 src/webpki_ticket.c:0 \
                    src/sha512.c:0 src/sha512_compress.c:0 src/handshake_groups.c:0 src/handshake_client_auth.c:0 \
                    src/pem.c:0 src/base64.c:0 src/x509_pem.c:0 src/pem_files.c:0 $(addsuffix :0,$(MLDSA_SIGN_SRCS))
@@ -11079,7 +11083,7 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
 # host object compiles sha512_compress_blocks.c in its place, which
 # WIDE64_CEILING holds.
 WIDE64_HOST_COPIES := src/x25519.c src/mlkem_poly.c src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/chacha20.c \
-                      src/poly1305.c src/aead.c src/mlkem.c src/drbg.c src/rsa_sign.c src/aes.c src/gcm.c src/p256_field.c \
+                      src/poly1305.c src/aead.c src/mlkem.c src/drbg.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/gcm.c src/p256_field.c \
                       src/p256_scalar.c src/sha512.c src/quic_packet.c src/base64.c $(MLDSA_SIGN_SRCS)
 WIDE64_REBUILT := src/rsa_ifma.c@512:0 src/rsa_ifma_sign.c@512:0 src/rsa_avx2.c@512:0 src/rsa_sign64.c@512:0 \
                   $(addsuffix @host:0,$(WIDE64_HOST_COPIES))
@@ -11327,15 +11331,16 @@ WIDEMUL_OPS_RV32I := __muldi3,__udiv,__div,__umod,__mod
 # holds is that the count does not grow: a branch a compiler puts on a
 # word lands on top of the recorded ones.
 #
-# rsa_sign.c's count is loop control over word counts, plus three sites
-# that are not loop control and are all on public values: MGF1 takes the
-# smaller of the remaining mask length and 32; mont_r2's conditional
+# rsa_sign.c's count is loop control over word counts, plus one site that
+# is not loop control and is on a public value: mont_r2's conditional
 # subtract runs on the modulus, which is public, and is the only caller
-# of cond_sub; and rsa_pss_sign asserts that the drawn salt is not all
-# zero (INV-4), which the signature publishes anyway. mont_mul, which
-# handles every secret intermediate, emits five loop back-edges and
-# nothing else under each of the three clang specs, read at -Os from the
-# assembly the gate itself compiles.
+# of cond_sub. mont_mul, which handles every secret intermediate, emits
+# five loop back-edges and nothing else under each of the three clang
+# specs, read at -Os from the assembly the gate itself compiles.
+# rsa_pss_encode.c's count is on public values alone: MGF1's loop and its
+# choice of the smaller of the remaining mask length and 32, the loop that
+# masks DB, and the assertion that the drawn salt is not all zero (INV-4),
+# which the signature publishes anyway (docs/decisions.md 334).
 # test/violations/inv16-poly1305-final-sign-branch.violation writes
 # poly1305_final's select as an if on the last word's sign, and the
 # count rises by one under every compiler in the table.
@@ -11938,7 +11943,7 @@ WIDEMUL_SPECS := \
 #   keeps the 7 and picks with a csel which array it loads each word
 #   from, so inv-16-rsa-blocks-last-subtraction holds it
 #   (test/violations/inv16-rsa-mont64-blocks-reduce-mask-not-read-back.violation).
-# rsa_sign64.c, 42 and 40; rsa_sign64.c@512, 46 and 42: the CH_ASSERTs on a
+# rsa_sign64.c, 31 and 32; rsa_sign64.c@512, 35 and 32: the CH_ASSERTs on a
 #   key's and a prime's public lengths; rsa_sign64_power's loops over the
 #   exponent's digits, the four squarings and the sixteen entries a read of
 #   the table visits, and its loop over an entry's words, which clang runs
@@ -11946,8 +11951,10 @@ WIDEMUL_SPECS := \
 #   of four; rsa_sign64_key_ok's tests of the modulus's length and of two
 #   of its bits and its loop that compares the product with the modulus;
 #   rsa_sign64_sp1's loops and its test of whether the signature passed its
-#   check, which the caller sees; and rsa_sign64_pss's test of cap, its
-#   salt assertion, mgf1's loops and the verdict. The digit that picks a
+#   check, which the caller sees; and rsa_sign64_pss's test of cap and the
+#   verdict. The encoding's branches are rsa_pss_encode.c's, below. Each
+#   entry fell by 11 or 10 when the encoder left the file
+#   (docs/decisions.md 334). The digit that picks a
 #   table entry is a mask and no branch. A count does not hold that by
 #   itself: a read that stops at the entry it wants compiles to the same
 #   counts, so inv-16-rsa-table-read holds it
@@ -11966,13 +11973,19 @@ WIDEMUL_SPECS := \
 #   square's test that skips its cross-product loop under 3 words. No
 #   branch reads a word of an operand or of the product (docs/decisions.md
 #   183).
-# rsa_sign.c@host, 55 and 47: the CH_ASSERT on the key's length, the loops
+# rsa_sign.c@host, 73 and 63: the CH_ASSERT on the key's length, the loops
 #   over words in rsa_sp1 and mont_mul, with clang's tests of the count's
 #   low bits beside them, and rsa_pss_sign's tests of the modulus's length
-#   and of two of its bits, of cap, and of the salt assertion. On x86-64
+#   and of two of its bits and of cap. On x86-64
 #   one branch reads data: mont_r2's subtraction of the modulus, a mask in
 #   the C, is a jump on the trial subtraction's borrow for the last word of
 #   an odd count. The modulus is public, and so is R^2 modulo it.
+# rsa_pss_encode.c@host, 13 and 12: the salt assertion, the two tests of
+#   the cpu value's SHA-256 bit, before H's calls and in MGF1's loop
+#   (docs/decisions.md 334), MGF1's loop and its compare of the remaining
+#   length with 32, and the loops that mask DB, which clang runs in vector
+#   passes with tests of db_len against each pass's width. No branch reads
+#   a byte of the salt, the digest or the encoded message.
 # rsa_ifma.c, 0 and 41; rsa_ifma.c@512, 0 and 45; rsa_avx2.c, 0 and 52;
 #   rsa_avx2.c@512, 0 and 92: the public operation, whose every input is
 #   public. They test word, digit, group and register counts, a digit's or
@@ -12304,7 +12317,7 @@ DIVIDE_CEILING_SPEC := mips32r2-gcc-O2/src/tls_write.c:3
 # counts for the reason it gives. No other spec has a counted instruction
 # on those lines.
 BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/mlkem.c \
-               src/mlkem_poly.c src/drbg.c src/softmul.c src/rsa_sign.c src/aes.c src/quic_aes_soft.c src/quic_packet.c \
+               src/mlkem_poly.c src/drbg.c src/softmul.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/quic_aes_soft.c src/quic_packet.c \
                src/aes_extern.c src/gcm.c src/p256_field.c src/x25519_wide.c src/x25519_adx.c src/rsa_mont64_adx.c src/chacha20_vector.c src/chacha20_sve2.c src/chacha20_avx2.c src/chacha20_avx512.c \
                src/poly1305_vector.c \
                src/sha512.c \
@@ -12472,6 +12485,11 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # 27 to 33. The local arm-none-eabi-gcc 16 was read: each new branch closes
 # a loop of the blinding. Its first form of the borrow gave an IT block on
 # a word of 65537 d - 1, and the borrow is now bitwise logic.
+# The entries fell when the PSS encoder moved to rsa_pss_encode.c
+# (docs/decisions.md 334): m3 to 32, mips32r2 to 31, rv32imac to 28,
+# m3-gcc to 28, arm64's host build to 73 and x86-64's to 63. Each of the
+# new file's branches was read on the three clang specs, on m3-gcc and on
+# the two host builds.
 #
 # sha256.c's entries moved when sha256_update, sha256_final and sha256_of
 # began to call bodies that are never inlined and then wipe the stack below
@@ -12545,20 +12563,20 @@ BRANCH_CEILING := \
   m3/src/ct.c:2 m3/src/ct_wipe.c:7 m3/src/sha256.c:17 m3/src/sha3.c:43 m3/src/hkdf.c:19 m3/src/chacha20.c:9 m3/src/poly1305.c:20 \
   m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:43 m3/src/drbg.c:9 \
   m3/src/softmul.c:0 m3/src/aes.c:3 m3/src/quic_aes_soft.c:12 m3/src/aes_extern.c:0 \
-  m3/src/gcm.c:22 m3/src/rsa_sign.c:36 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
+  m3/src/gcm.c:22 m3/src/rsa_sign.c:32 m3/src/rsa_pss_encode.c:5 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
   mips32r2/src/hkdf.c:16 mips32r2/src/chacha20.c:7 mips32r2/src/poly1305.c:19 mips32r2/src/aead.c:2 \
   mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:13 mips32r2/src/mlkem_poly.c:36 \
   mips32r2/src/drbg.c:8 mips32r2/src/softmul.c:0 mips32r2/src/aes.c:2 mips32r2/src/quic_aes_soft.c:12 \
-  mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:34 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
+  mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:31 mips32r2/src/rsa_pss_encode.c:4 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
   rv32imac/src/sha256.c:17 rv32imac/src/sha3.c:36 rv32imac/src/hkdf.c:18 rv32imac/src/chacha20.c:8 \
   rv32imac/src/poly1305.c:19 rv32imac/src/aead.c:2 rv32imac/src/x25519.c:31 rv32imac/src/p256_field.c:21 \
   rv32imac/src/mlkem.c:14 rv32imac/src/mlkem_poly.c:36 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
-  rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:32 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
+  rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
   m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:37 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
-  m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:32 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
+  m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
   mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
   mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
@@ -12605,8 +12623,8 @@ BRANCH_CEILING := \
   arm64/src/rsa_mont64.c:97 x86-64/src/rsa_mont64.c:132 \
   arm64/src/rsa_mont64_blocks.c:21 x86-64/src/rsa_mont64_blocks.c:0 \
   arm64/src/rsa_mont64_addcarry.c:11 x86-64/src/rsa_mont64_addcarry.c:23 \
-  arm64/src/rsa_sign64.c:42 x86-64/src/rsa_sign64.c:42 \
-  arm64/src/rsa_sign64.c@512:46 x86-64/src/rsa_sign64.c@512:42 \
+  arm64/src/rsa_sign64.c:31 x86-64/src/rsa_sign64.c:32 \
+  arm64/src/rsa_sign64.c@512:35 x86-64/src/rsa_sign64.c@512:32 \
   arm64/src/rsa_sign64_wipe.c:0 x86-64/src/rsa_sign64_wipe.c:0 \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
@@ -12627,7 +12645,7 @@ BRANCH_CEILING := \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
   arm64/src/hkdf.c@host:24 x86-64/src/hkdf.c@host:24 arm64/src/chacha20.c@host:2 x86-64/src/chacha20.c@host:3 \
   arm64/src/poly1305.c@host:23 x86-64/src/poly1305.c@host:20 arm64/src/aead.c@host:4 x86-64/src/aead.c@host:19 \
-  arm64/src/mlkem.c@host:11 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:79 x86-64/src/rsa_sign.c@host:67 \
+  arm64/src/mlkem.c@host:11 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:73 x86-64/src/rsa_sign.c@host:63 arm64/src/rsa_pss_encode.c@host:13 x86-64/src/rsa_pss_encode.c@host:12 \
   arm64/src/drbg.c@host:5 x86-64/src/drbg.c@host:5 \
   arm64/src/aes.c@host:20 x86-64/src/aes.c@host:19 arm64/src/gcm.c@host:34 x86-64/src/gcm.c@host:47 \
   arm64/src/p256_field.c@host:4 x86-64/src/p256_field.c@host:4 \

@@ -1,5 +1,6 @@
 // Proves rsa_sign.c's memory safety and absence of UB over unconstrained
-// inputs, in six pieces, with full checks.
+// inputs, in five pieces, with full checks. The PSS encoder is
+// rsa_pss_encode.c's, which proof/rsa_pss_encode_harness.c proves.
 //
 // Marshalling and the word helpers, at the real bound. words_from_bytes
 // and words_to_bytes, and then sub_borrow, sub_masked, below, cond_sub
@@ -52,14 +53,9 @@
 //   2m at loop exit. That is a CIOS invariant, and it rests on the
 //   vectors in test/rsa_sign_test.c and the Wycheproof signing suite, not
 //   on a proof.
-// The PSS encoder hashes, and the encoder is a piece this harness drives
-// whole; sha256.c has its own proof, so the stub stands in for it.
-#define CH_PROOF_STUB_SHA256
 #include "harness.h"
 
 #include <stdint.h>
-
-#include "sha256.h"
 
 uint32_t nondet_u32(void);
 
@@ -155,37 +151,12 @@ static void prove_exponent_index(void) {
     __CPROVER_assert((i & 31) < 32, "the shift stays inside a word");
 }
 
-// The encoder whole, at the largest encoded message it writes. Every
-// length it computes comes from em_len, so the maximal one is the
-// binding case for the MGF1 mask, the PS run and the salt copy. The
-// salt is the caller's draw (srv_auth.c's sign_rsa_pss): unconstrained
-// bytes, less the all-zero draw. rsa_sign.c asserts against that one
-// because it is what a source that returns without writing leaves
-// behind (INV-4), and rand.h's contract is that the source writes n
-// random bytes, so this harness honours the contract rather than firing
-// the assertion.
-static void prove_encoder(void) {
-    uint8_t msg_hash[32];
-    uint8_t salt[SLEN];
-    uint8_t em[CH_RSA_MODULUS_MAX];
-    fill_nondet(msg_hash, sizeof msg_hash);
-    fill_nondet(salt, sizeof salt);
-    uint8_t any = 0;
-    for (size_t i = 0; i < sizeof salt; i++) {
-        any |= salt[i];
-    }
-    __CPROVER_assume(any != 0);
-    fill_nondet(em, sizeof em);
-    emsa_pss_encode(msg_hash, salt, em, CH_RSA_MODULUS_MAX);
-}
-
 int main(void) {
     prove_marshalling();
     prove_word_helpers();
     prove_masks();
     prove_key_ok();
     prove_exponent_index();
-    prove_encoder();
 
     // Multiply pass, then its tail: v = t[k] + c spills at most one bit
     // into t[k+1].

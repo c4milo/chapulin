@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/rsa.c
+catches: proof/prove-one.sh rsa_host
+reason: the PSS decode runs MGF1's hashes on sha256.c whatever the
+  caller's cpu value states, and H' where the value puts it
+  (docs/decisions.md 334). Both paths compute the same mask, so no
+  signature in a test shows it. The rsa_host harness asserts that each
+  hash call of a decode runs on the one path the value names. Each run
+  is a proof, so this belongs to the nightly's
+  test-invariants-proof-backed job.
+
+--- old
+    mgf1(cpu, hh, HLEN, db, db_len);
+--- new
+    mgf1(0, hh, HLEN, db, db_len);

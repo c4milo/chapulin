@@ -2496,8 +2496,8 @@ last `ROLE=server` stub, as the entry said it would.
   digit a step, squaring four times and multiplying by the table entry
   the digit names, and joins the halves by Garner's formula, which
   `rsa_mont64.c`'s sum, difference and plain product compute. It
-  compiles `rsa_sign.c`'s PSS encoder around that, so the two signers
-  encode alike. A host object holds both signers, and `widemul.h` picks
+  compiles `rsa_sign.c`'s entry around that, and both entries call
+  `rsa_pss_encode.c`'s PSS encoder, so the two signers encode alike. A host object holds both signers, and `widemul.h` picks
   one for a session from its multiply bit (INV-16).
   The kernel takes n = ceil((64k + 2) / 52) digits for k words, so that
   4m < R' = 2^(52n). Each round of its almost-Montgomery product adds
@@ -7681,7 +7681,10 @@ last `ROLE=server` stub, as the entry said it would.
   of each ClientHello's frozen digest (decision 149). It hands its value
   to the HMAC of each HelloRetryRequest cookie that it mints or opens,
   which the `srv_cookie_host` and `srv_cookie_cnsa2` proofs hold
-  (decision 334). A `TRUST=webpki`
+  (decision 334). `rsa_pss_verify_cpu` and both RSA-PSS signers hand
+  their caller's value to MGF1's hashes and to H' or H, which the
+  `rsa_host` and `rsa_pss_encode_host` proofs hold. `rsa_pss_verify`, which
+  takes no value, runs them on `sha256.c` (decision 334). A `TRUST=webpki`
   client hands its value to the hash
   of its configuration and to the binding of each ticket it receives or
   presents (decision 132). The binding's key is the ticket's PSK.
@@ -7694,7 +7697,7 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` hand their
   caller's value to each hash they run, which the `pbkdf2` and
   `x509_end_point` proofs hold (decision 330).
-  Twenty-six violations break those rules.
+  Thirty-two violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7712,6 +7715,18 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-srv-cookie-cnsa2-mac-on-portable` runs the HMAC of a
   `PROFILE=cnsa2` server's cookie on `sha512.c`, and the
   srv_cookie_cnsa2 harness catches it (decision 334).
+  Six break the RSA-PSS calls (decision 334).
+  `inv16-rsa-pss-verify-hashes-ignore-cpu` hands the decode 0 in place
+  of the caller's value, `inv16-rsa-pss-sign-encode-ignores-cpu` does
+  the same to the encoding of both signers, and
+  `inv16-rsa-pss-sign-ladder-ignores-cpu` to the ladder alone.
+  `inv16-rsa-pss-verify-plain-on-instructions` runs the hashes of
+  `rsa_pss_verify`, which takes no value, on the instructions.
+  `bin/hash_runtime_test` catches those four.
+  `inv16-rsa-pss-verify-mgf1-ignores-cpu` and
+  `inv16-rsa-pss-sign-mgf1-ignores-cpu` each leave MGF1 alone on
+  `sha256.c`, and the rsa_host and rsa_pss_encode_host harnesses catch
+  them.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).

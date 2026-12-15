@@ -120,9 +120,9 @@ int rsa_sign64_key_ok(const ch_rsa_priv *k);
 // rsa_pss_sign (rsa_sign.h) on this file's private operation, under the
 // same contract, with one more way to return 0: a signature that failed
 // its check, after which sig holds what it held before. cpu is the
-// session's ch_cfg.cpu, which rsa_sign64_sp1 reads. rsa_sign64.c compiles
-// it from rsa_sign.c, so the test of cap and the PSS encoder are that
-// file's for both signers.
+// session's ch_cfg.cpu, which rsa_sign64_sp1 and rsa_pss_encode read.
+// rsa_sign64.c compiles it from rsa_sign.c, so the test of cap and the call
+// of the PSS encoder are that file's for both signers.
 int rsa_sign64_pss(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
                    const uint8_t salt[RSA_PSS_SALT_LEN], const uint8_t blind[RSA_BLIND_LEN],
                    uint8_t *sig, size_t cap, size_t *sig_len);

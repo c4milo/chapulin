@@ -182,7 +182,9 @@ static inline void widemul_mlk_poly_tomsg(uint8_t widemul, uint8_t msg[32], cons
 // ch_cfg.cpu is cpu, which the 64-bit signer reads: on x86-64 a value
 // with CH_CPU_AVX512_IFMA runs its exponentiations on AVX-512 IFMA, whose
 // 52-bit products the multiply bit's statement covers (rsa_sign64.h,
-// docs/decisions.md 120). The ladder takes no value.
+// docs/decisions.md 120). Each signer runs the hashes of the encoding where
+// cpu puts a session's SHA-256, and the ladder reads no other bit
+// (docs/decisions.md 334).
 static inline int widemul_rsa_pss_sign_cpu(uint32_t cpu, uint8_t widemul, const ch_rsa_priv *k,
                                            const uint8_t msg_hash[32],
                                            const uint8_t salt[RSA_PSS_SALT_LEN],
@@ -191,7 +193,7 @@ static inline int widemul_rsa_pss_sign_cpu(uint32_t cpu, uint8_t widemul, const 
     if (widemul_native(widemul)) {
         return rsa_sign64_pss(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
     }
-    return rsa_pss_sign(k, msg_hash, salt, blind, sig, cap, sig_len);
+    return rsa_pss_sign(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
 }
 
 // The private operation: 1 when sig was written. The 64-bit signer
@@ -280,9 +282,8 @@ static inline int widemul_rsa_pss_sign_cpu(uint32_t cpu, uint8_t widemul, const 
                                            const uint8_t salt[RSA_PSS_SALT_LEN],
                                            const uint8_t blind[RSA_BLIND_LEN], uint8_t *sig,
                                            size_t cap, size_t *sig_len) {
-    (void)cpu;
     (void)widemul;
-    return rsa_pss_sign(k, msg_hash, salt, blind, sig, cap, sig_len);
+    return rsa_pss_sign(cpu, k, msg_hash, salt, blind, sig, cap, sig_len);
 }
 
 static inline int widemul_rsa_sp1_cpu(uint32_t cpu, uint8_t widemul, const ch_rsa_priv *k,

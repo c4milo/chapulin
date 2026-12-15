@@ -201,7 +201,7 @@ static void check_rsa_signer(uint32_t cpu) {
     static const uint8_t blind[RSA_BLIND_LEN] = {0x3c, 0x01, [8] = 0x99, [15] = 0x80};
     if (want_len == 0) {
         test_rsa_sign_key_load(&key, &from);
-        CHECK(rsa_pss_sign(&key, digest, salt, salt, want, sizeof want, &want_len) == 1);
+        CHECK(rsa_pss_sign(0, &key, digest, salt, salt, want, sizeof want, &want_len) == 1);
     }
     uint8_t sig[CH_RSA_MODULUS_MAX];
     size_t sig_len = 0;

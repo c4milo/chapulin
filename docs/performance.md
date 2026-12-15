@@ -132,12 +132,12 @@ authentication.
 
 | call | arm64 |
 |---|---|
-| peak stack, `ch_connect` (`KEX=x25519`, `TRUST=raw-rsa`) | 6400 |
+| peak stack, `ch_connect` (`KEX=x25519`, `TRUST=raw-rsa`) | 5680 |
 | peak stack, `ch_connect` (`TRUST=raw-ecdsa`) | 4336 |
 | peak stack, `ch_connect` (PSK) | 3808 |
-| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 6832 / 4448 |
-| peak stack, `ch_connect` (`TRUST=webpki`) | 27200 |
-| peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 27360 |
+| peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 6112 / 4448 |
+| peak stack, `ch_connect` (`TRUST=webpki`) | 26400 |
+| peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 26560 |
 | peak stack, `ch_connect` (`KEX=pq`) | 12688 |
 | peak stack, `ch_read` (worst case: KeyUpdate rekey) | 2240 |
 | peak stack, `ch_write` / `ch_close` | 1968 / 1200 |
@@ -179,7 +179,7 @@ P-256 scalar and point a retry to secp256r1 draws
 larger TX staging array for the `server_name` and ALPN extensions and
 for both key shares, the 1,216-byte hybrid one and a 32-byte x25519 one
 ([`docs/decisions.md`](decisions.md) 51), and for the third group it
-lists, secp256r1 (63). Its `ch_connect` peaks at 27,200 bytes in the
+lists, secp256r1 (63). Its `ch_connect` peaks at 26,400 bytes in the
 host object this host builds, through `rsa_sign64.c`'s RSA-PSS signer. A
 client that presents a chain signs its CertificateVerify with that signer
 ([`docs/decisions.md`](decisions.md) 257). The peak counts whether or not
@@ -198,7 +198,7 @@ A device object holds neither the 64-bit signer nor the copies over the
 SHA-3 instructions. With ML-KEM pruned
 (`STACK_MAKE='TRUST=webpki HOST_TARGET='
 STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) its deepest chain is
-`rsa_sign.c`'s ladder, at 8,368 bytes. With the CertificateVerify pruned
+`rsa_sign.c`'s ladder, at 7,520 bytes. With the CertificateVerify pruned
 too
 (`STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank,hca_write_certificate_verify`)
 it is the chain walk into an RSA-4096 verify on 32-bit words, at 7,504
@@ -217,7 +217,7 @@ NTTs of the key for the whole signature, 100,048 bytes (191). The peak
 counts whether or not a deployment sets the `mldsa87` slot. With the ML-DSA-87 CertificateVerify,
 whose own frame stages the 4,627-byte signature, pruned from the call
 graph (`STACK_PRUNE=srv_mldsa_send_certificate_verify`) the deepest chain is
-`rsa_sign64.c`'s RSA-PSS signer, at 20,416 bytes, which holds a modulus
+`rsa_sign64.c`'s RSA-PSS signer, at 19,744 bytes, which holds a modulus
 record for each prime, the signature it checks and a table of sixteen
 powers ([`docs/decisions.md`](decisions.md) 95) and the two blinded
 exponents (187). The deepest frame on that
@@ -243,7 +243,7 @@ wide operation, `p256_wide_wipe_below` writes zero over the stack below
 it, in a frame of 3,120 bytes. A device object holds neither the 64-bit signer nor the
 wide field: its `ch_srv_accept` peaks at 9,728 bytes, through the
 encapsulation (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`).
-There the signer's deepest chain is `rsa_sign.c`'s ladder, at 6,224
+There the signer's deepest chain is `rsa_sign.c`'s ladder, at 5,504
 bytes (`STACK_PRUNE=srv_kex_share`).
 
 **`SUITE=aesgcm`.** `bench/sram.sh` measures a `SUITE=aesgcm` build as the
@@ -431,11 +431,11 @@ writes zero over an array of 1,536 bytes (`P256_ECDH_BELOW_LEN`).
 
 The RSA key call (decision 184) decodes into a room of
 `CH_PEM_RSA_KEY_DER_MAX` bytes in its own frame, and then signs once.
-On arm64 it peaks at 20,720 bytes in `ROLE=server TRUST=none`. Its
+On arm64 it peaks at 20,048 bytes in `ROLE=server TRUST=none`. Its
 deepest chain is the 64-bit signer's wipe below each private call, an
 array of 16,384 bytes (decision 181). The call signs on that signer
 under `CH_CPU_CONSTANT_TIME_MULTIPLY` alone. A device object holds the
-ladder alone, and there the call peaks at 7,600 bytes, through the
+ladder alone, and there the call peaks at 7,360 bytes, through the
 verification of its signature
 (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`).
 

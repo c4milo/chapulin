@@ -128,13 +128,13 @@ const webpki_srcs = [_][]const u8{
 };
 /// WEBPKI_SIGN_SRCS: the two signers a TRUST=webpki client signs its
 /// CertificateVerify with (docs/decisions.md 257).
-const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c" };
+const webpki_sign_srcs = [_][]const u8{ "p256_sign.c", "rsa_sign.c", "rsa_pss_encode.c" };
 const webpki_chain_srcs = [_][]const u8{ "sha512.c", "sha512_compress.c", "p384.c", "p384_field.c", "rsa_pkcs1.c", "dnssec.c", "sha1.c", "jws.c", "jws_sign.c", "base64_codec.c", "scram.c", "pbkdf2.c", "x509_end_point.c", "hash.c", "x509_fields.c", "x509_fields_text.c", "x509_fields_values.c", "x509_fields_content.c", "x509_fields_calls.c", "x509_extension_check.c", "x509_extension_names.c", "x509_extension_or_address.c", "x509_extension_policies.c", "x509_extension_resources.c", "x509_public_key_check.c", "x509_fields_time.c", "x509_fields_arcs.c" };
 const p256_ecdh_srcs = [_][]const u8{ "p256_ecdh.c", "p256_point.c", "p256_scalar.c", "p256_field.c" };
 /// CLIENT_SIGN_RSA_SRCS and CLIENT_SIGN_ECDSA_SRCS: what a raw or ca client
 /// signs its CertificateVerify with, the signer of its TRUST value's
 /// algorithm alone (docs/decisions.md 257).
-const client_sign_rsa_srcs = [_][]const u8{"rsa_sign.c"};
+const client_sign_rsa_srcs = [_][]const u8{ "rsa_sign.c", "rsa_pss_encode.c" };
 const client_sign_ecdsa_srcs = [_][]const u8{"p256_sign.c"} ++ p256_ecdh_srcs;
 /// P521_ECDH_SRCS: secp521r1's key exchange, which a host server object
 /// outside PROFILE=cnsa2 holds (docs/decisions.md 261).
@@ -185,7 +185,7 @@ const pem_reader_srcs = [_][]const u8{ "pem.c", "base64.c", "x509_der.c" };
 /// ca modes filters out.
 const certificate_srcs = pem_reader_srcs ++ [_][]const u8{ "x509.c", "x509_ca.c" };
 /// ROLE_ADD before a transport swaps the server's driver.
-const server_add = srv_srcs ++ [_][]const u8{ "rsa_sign.c", "p256_sign.c" } ++ p256_ecdh_srcs ++
+const server_add = srv_srcs ++ [_][]const u8{ "rsa_sign.c", "rsa_pss_encode.c", "p256_sign.c" } ++ p256_ecdh_srcs ++
     pem_reader_srcs ++ pem_files_srcs;
 
 // PUBLIC_TRANSPORT and PUBLIC_ROLE's lists.
@@ -1094,7 +1094,7 @@ fn roleAxis(b: *std.Build, config: Config, transport: *Axis) Axis {
     // alone, so it holds neither signer nor the P-256 key exchange, and it
     // holds ML-DSA-87's signer and verifier (docs/decisions.md 162).
     const base_add: Names = if (cnsa2Server(config))
-        concat(b, &.{ without(b, &server_add, concat(b, &.{ &.{ "rsa_sign.c", "p256_sign.c" }, &p256_ecdh_srcs })), &mldsa_srcs, &mldsa_sign_srcs })
+        concat(b, &.{ without(b, &server_add, concat(b, &.{ &.{ "rsa_sign.c", "rsa_pss_encode.c", "p256_sign.c" }, &p256_ecdh_srcs })), &mldsa_srcs, &mldsa_sign_srcs })
     else
         &server_add;
     const driver_swapped = without(b, base_add, &.{"srv_handshake.c"});

@@ -321,7 +321,7 @@ static int sign_digest(const script *s, const uint8_t digest[SHA256_LEN], uint8_
         // Fixed bytes in the place of drawn ones: a test signature repeats.
         static const uint8_t salt[RSA_PSS_SALT_LEN] = {0x5a};
         static const uint8_t blind[RSA_BLIND_LEN] = {0x3c};
-        return rsa_pss_sign(&leaf_rsa_priv, digest, salt, blind, sig, cap, sig_len);
+        return rsa_pss_sign(0, &leaf_rsa_priv, digest, salt, blind, sig, cap, sig_len);
     }
     const uint8_t *priv = s->key == KEY_OTHER_P256 ? other_p256_priv : leaf_p256_priv;
     return TEST_P256_SIGN(priv, digest, sig, cap, sig_len);

@@ -1,0 +1,16 @@
+invariant: INV-16
+file: src/rsa.c
+catches: hash_runtime_test
+reason: rsa_pss_verify, which takes no value, runs the hashes of the PSS
+  decode on the SHA-256 instructions in a host object. A call with no
+  value has no statement that the CPU holds them, and on a CPU without
+  them the first one faults (docs/decisions.md 93 and 334).
+  bin/hash_runtime_test calls rsa_pss_verify apart from its rows and
+  requires each hash call on sha256.c.
+
+--- old
+    rsa_vp1(n, n_len, sig, em);
+    return encoded_message_verifies(0, n, n_len, msg_hash, em);
+--- new
+    rsa_vp1(n, n_len, sig, em);
+    return encoded_message_verifies(~(uint32_t)0, n, n_len, msg_hash, em);

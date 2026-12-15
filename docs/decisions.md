@@ -26807,3 +26807,26 @@ does nothing more.
       proof is the `srv_cookie` harness in a host object. It and `srv_cookie_cnsa2` prove that
       a call which computed a MAC under the hash's bit ran the HMAC on the instructions, and
       that no call ran it there without the bit.
+    - **RSA-PSS.** A PSS decode and a PSS encoding each hash with SHA-256: MGF1's blocks, and
+      H' or H. `rsa_pss_verify_cpu` hands its value to the hashes of the decode.
+      `rsa_pss_verify`, which takes no value, runs them on `sha256.c`. `rsa_pss_sign` takes
+      the value first in every object, as `p256_sign` takes `widemul`, and `rsa_sign64_pss`
+      hands its value to the same encoder. `widemul.h` passes the session's value to either
+      signer. A device object passes 0, and no code there reads it. `sha256.h` ends with
+      `SHA256_UPDATE_CPU`, `SHA256_FINAL_CPU` and `SHA256_OF_CPU`, in `hkdf.h`'s form, for a
+      source that both objects compile. `bin/hash_runtime_test` has a row for the verifier
+      under 257 values. It runs each signer under the SHA-256 bit, and `rsa_pss_verify` with
+      no value. The new `rsa_host` and `rsa_pss_encode_host` proofs hold each hash call of a
+      decode and of an encoding to the one path that the value names.
+    - **The encoder in a file of its own.** `test/widemul-builds.sh` requires that `rsa_sign.c`
+      compiles to one object with `-DCH_CPU_RUNTIME` and without it (decisions 87 and 89). So
+      the ladder that a host object runs for a session without the multiply bit is the one
+      that `lint-wide-multiply` measures for a device object. The encoder's hashes follow the
+      value, so its code differs between the two objects, and the encoder sat in `rsa_sign.c`.
+      Camilo ruled "New file for the encoding" on 2026-12-15. `rsa_pss_encode.c` holds the
+      encoding of both signers, and `rsa_sign.c` passes the value on and reads it nowhere. A
+      device object holds the new file beside `rsa_sign.c` and runs one more call. The other
+      choice kept the ladder's encoding on `sha256.c` under every value, an exception to the
+      rule above. The stack fell too. Under Apple clang at -O2, `rsa_pss_sign`'s frame fell
+      from 1,184 to 464 bytes, because the encoder's frame now ends before the ladder starts.
+      `bench/sram.sh` measured the peak of a raw-rsa `ch_connect` at 5,680 bytes, from 6,400.
