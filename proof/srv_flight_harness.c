@@ -3,22 +3,20 @@
 // every refusal leaves h->alert holding a description somebody wrote.
 //
 // The layering is proof/srv_accept_harness.c's, turned around. There the
-// driver was real and these fifteen were contract stubs; here they are
-// real and everything they call is one: the parser, the nine builders,
-// the cookie, srv_auth.h's, srv_resume.h's and srv_kex.h's entries, the
-// record reader, the key schedule, the record keys and srv_out.h's five
-// calls, which seal and send (proof/srv_out_stubs.h). Each stub asserts
-// what its header requires of a caller and havocs what its header says
-// it writes. ct.c is real, because the wipes and the two constant-time
-// comparisons are this file's own steps.
+// driver was real and these fifteen were contract stubs; here they are real
+// and everything they call is one: the parser, the nine builders, the cookie,
+// srv_auth.h's, srv_resume.h's and srv_kex.h's entries, the record reader, the
+// key schedule, the record keys and srv_out.h's five calls, which seal and
+// send (proof/srv_out_stubs.h). Each stub asserts what its header requires of
+// a caller and havocs what its header says it writes. ct.c is real, because
+// the wipes and the two constant-time comparisons are this file's own steps.
 //
 // What the alert assertion means. The chain that holds srv_flight.h's failure
 // rule runs through the callees whose headers promise the same thing:
 // hsr_next_msg, srv_parse_client_hello, srv_select_auth,
 // srv_sign_certificate_verify and srv_out.h's calls each write the
-// description they chose. So the
-// stubs write one on every refusal, and the assertion below reads a byte no
-// handler and no stub writes.
+// description they chose. So the stubs write one on every refusal, and the
+// assertion below reads a byte no handler and no stub writes.
 //
 // Three bounds are the harness's, not the build's: CHAIN_MAX entries in a
 // chain, DER_MAX bytes in a certificate and LIMIT_MAX for the peer's record
@@ -303,9 +301,10 @@ size_t srv_build_finished(uint8_t *out, size_t cap, const uint8_t *verify_data, 
     return cap >= 4 + hash_len ? 4 + hash_len : 0;
 }
 
-size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite, uint16_t group,
-                       const uint8_t *ch1_hash, size_t hash_len, const uint8_t frozen[SHA256_LEN],
-                       uint8_t *out, size_t cap) {
+size_t srv_cookie_mint(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
+                       uint16_t group, const uint8_t *ch1_hash, size_t hash_len,
+                       const uint8_t frozen[SHA256_LEN], uint8_t *out, size_t cap) {
+    (void)cpu;
     (void)suite;
     (void)group;
     __CPROVER_assert(__CPROVER_r_ok(key, CH_SRV_COOKIE_KEY_LEN), "mint: key readable");
@@ -321,9 +320,10 @@ size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
     return n;
 }
 
-int srv_cookie_open(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie, size_t n,
-                    uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
+int srv_cookie_open(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie,
+                    size_t n, uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
                     uint8_t frozen[SHA256_LEN]) {
+    (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(key, CH_SRV_COOKIE_KEY_LEN), "open: key readable");
     __CPROVER_assert(n == 0 || __CPROVER_r_ok(cookie, n), "open: cookie readable");
     __CPROVER_assert(__CPROVER_w_ok(ch1_hash, SRV_COOKIE_HASH_MAX), "open: hash writable");

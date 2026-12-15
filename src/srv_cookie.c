@@ -20,12 +20,19 @@
 #define SRV_COOKIE_HEAD 5
 
 // The cookie's MAC, SRV_COOKIE_MAC_LEN bytes over n bytes at msg: HMAC-SHA-256,
-// and HMAC-SHA-384 in a PROFILE=cnsa2 server (srv_cookie.h).
-static void cookie_mac(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *msg, size_t n,
-                       uint8_t mac[SRV_COOKIE_MAC_LEN]) {
+// and HMAC-SHA-384 in a PROFILE=cnsa2 server (srv_cookie.h). cpu is the
+// session's ch_cfg.cpu. In a host object the MAC runs where cpu puts the
+// session's hash of that name (docs/decisions.md 334). The profile's server
+// is a host object alone (profile_cfg.h). A device object holds one HMAC
+// and reads no value.
+static void cookie_mac(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *msg,
+                       size_t n, uint8_t mac[SRV_COOKIE_MAC_LEN]) {
 #ifdef CH_PROFILE_CNSA2
-    hmac_sha384(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+    hmac_cpu(cpu, SHA384_LEN, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+#elif defined(CH_CPU_RUNTIME)
+    hmac_sha256_cpu(cpu, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
 #else
+    (void)cpu;
     hmac_sha256(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
 #endif
 }
@@ -42,9 +49,9 @@ static void cookie_mac(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *
 // of that answer refused its own cookie, and with it every retried
 // ClientHello from a client that offers no ChaCha20.
 
-size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite, uint16_t group,
-                       const uint8_t *ch1_hash, size_t hash_len, const uint8_t frozen[SHA256_LEN],
-                       uint8_t *out, size_t cap) {
+size_t srv_cookie_mint(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
+                       uint16_t group, const uint8_t *ch1_hash, size_t hash_len,
+                       const uint8_t frozen[SHA256_LEN], uint8_t *out, size_t cap) {
     if (hash_len < SHA256_LEN || hash_len > SRV_COOKIE_HASH_MAX) {
         return 0;
     }
@@ -69,7 +76,7 @@ size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
     // field, so nothing wipes it.
     const uint8_t *body = out;
     uint8_t mac[SRV_COOKIE_MAC_LEN];
-    cookie_mac(key, body, w.len, mac);
+    cookie_mac(cpu, key, body, w.len, mac);
     wb_bytes(&w, mac, sizeof mac);
 
     // The cap check above is what keeps the writer inside the caller's
@@ -78,8 +85,8 @@ size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
     return w.err ? 0 : w.len;
 }
 
-int srv_cookie_open(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie, size_t n,
-                    uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
+int srv_cookie_open(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie,
+                    size_t n, uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
                     uint8_t frozen[SHA256_LEN]) {
     rbuf r;
     rb_init(&r, cookie, n);
@@ -115,7 +122,7 @@ int srv_cookie_open(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *coo
     // MAC over a body the client chose, so it is wiped rather than left on
     // the stack.
     uint8_t want_mac[SRV_COOKIE_MAC_LEN];
-    cookie_mac(key, cookie, n - SRV_COOKIE_MAC_LEN, want_mac);
+    cookie_mac(cpu, key, cookie, n - SRV_COOKIE_MAC_LEN, want_mac);
     uint32_t equal = ct_memeq(mac, want_mac, SRV_COOKIE_MAC_LEN);
     ct_wipe(want_mac, sizeof want_mac);
     if (equal == 0) {

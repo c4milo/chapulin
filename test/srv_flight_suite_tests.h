@@ -115,15 +115,15 @@ static void test_flight_cookie_suite_length(void) {
     uint8_t frozen_out[SHA256_LEN];
 
     memset(cookie, 0, sizeof cookie);
-    size_t n = srv_cookie_mint(cookie_key, SUITE_AES_128_GCM_SHA256, CH_GROUP_X25519, ch1_hash,
+    size_t n = srv_cookie_mint(0, cookie_key, SUITE_AES_128_GCM_SHA256, CH_GROUP_X25519, ch1_hash,
                                SHA256_LEN, frozen, cookie, sizeof cookie);
     CHECK(n == 5 + 3 * SHA256_LEN);
-    CHECK(srv_cookie_open(cookie_key, cookie, n, &suite, &group, hash_out, &hash_len, frozen_out) ==
-          CH_OK);
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n, &suite, &group, hash_out, &hash_len,
+                          frozen_out) == CH_OK);
     CHECK(suite == SUITE_AES_128_GCM_SHA256 && hash_len == SHA256_LEN);
-    CHECK(srv_cookie_open(cookie_key, cookie, n - 1, &suite, &group, hash_out, &hash_len,
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n - 1, &suite, &group, hash_out, &hash_len,
                           frozen_out) == CH_EPROTO);
-    CHECK(srv_cookie_open(cookie_key, cookie, n + 1, &suite, &group, hash_out, &hash_len,
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n + 1, &suite, &group, hash_out, &hash_len,
                           frozen_out) == CH_EPROTO);
 }
 

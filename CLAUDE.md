@@ -993,6 +993,10 @@ Home: github.com/c4milo.
   compresses whole blocks on `sha512_compress_blocks.c` and wipes the
   stack below each compression call, as it does for every session whose
   value does not pick `sha512_hw.c` (docs/decisions.md 93 and 127).
+  A hash that a session computes follows the session's value, and a
+  function below a session takes the value first. `srv_cookie_mint` and
+  `srv_cookie_open` take it for the HMAC of a HelloRetryRequest cookie
+  (docs/decisions.md 334).
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,
   hands the session's value to each HMAC of its nonce, which RFC 6979
   derives with 32 drawn bytes of noise (draft-irtf-cfrg-det-sigs-with-noise),

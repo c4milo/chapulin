@@ -7678,7 +7678,10 @@ last `ROLE=server` stub, as the entry said it would.
   and `p256_sign_cpu` hand the session's value to each HMAC of the
   nonce (decisions 102 and 153). A server hands its value to the SHA-256 of its
   CertificateVerify signed content (decision 145), and to the SHA-256
-  of each ClientHello's frozen digest (decision 149). A `TRUST=webpki`
+  of each ClientHello's frozen digest (decision 149). It hands its value
+  to the HMAC of each HelloRetryRequest cookie that it mints or opens,
+  which the `srv_cookie_host` and `srv_cookie_cnsa2` proofs hold
+  (decision 334). A `TRUST=webpki`
   client hands its value to the hash
   of its configuration and to the binding of each ticket it receives or
   presents (decision 132). The binding's key is the ticket's PSK.
@@ -7691,7 +7694,7 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` hand their
   caller's value to each hash they run, which the `pbkdf2` and
   `x509_end_point` proofs hold (decision 330).
-  Twenty-four violations break those rules.
+  Twenty-six violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7701,10 +7704,14 @@ last `ROLE=server` stub, as the entry said it would.
   and `inv16-p256-sign-hedged-nonce-on-portable` each hand a nonce's
   HMACs 0 in place of the session's value,
   `inv16-srv-signed-content-on-portable` hashes the signed content on
-  `sha256.c`, and `inv16-srv-client-hello-digest-on-portable` computes
-  the frozen digest on `sha256.c`, and
-  `inv16-ed25519-sign-final-on-portable` ends each hash of
-  `ed25519_sign` on `sha512.c`. The counting tests catch those ten.
+  `sha256.c`, `inv16-srv-client-hello-digest-on-portable` computes
+  the frozen digest on `sha256.c`,
+  `inv16-srv-cookie-mac-on-portable` runs a cookie's HMAC on `sha256.c`,
+  and `inv16-ed25519-sign-final-on-portable` ends each hash of
+  `ed25519_sign` on `sha512.c`. The counting tests catch those eleven.
+  `inv16-srv-cookie-cnsa2-mac-on-portable` runs the HMAC of a
+  `PROFILE=cnsa2` server's cookie on `sha512.c`, and the
+  srv_cookie_cnsa2 harness catches it (decision 334).
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).

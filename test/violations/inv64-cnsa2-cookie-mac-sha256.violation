@@ -7,6 +7,6 @@ reason: the profile's server keys its HelloRetryRequest cookie with
   and requires the cookie's last 48 bytes to be that MAC.
 
 --- old
-    hmac_sha384(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+    hmac_cpu(cpu, SHA384_LEN, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
 --- new
-    hmac_sha256(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+    hmac_cpu(cpu, SHA256_LEN, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);

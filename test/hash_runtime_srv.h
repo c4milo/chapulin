@@ -1,18 +1,20 @@
-// The two rows of bin/hash_runtime_exporter_test that a server role alone
+// The three rows of bin/hash_runtime_exporter_test that a server role alone
 // holds. Each takes the session's ch_cfg.cpu:
 //
 //   - srv_hash_signed_content, the SHA-256 of a server's CertificateVerify
 //     signed content (srv_auth.h);
 //   - srv_parse_client_hello, whose frozen digest is a SHA-256 of the
-//     ClientHello (srv_parser.h, docs/decisions.md 149).
+//     ClientHello (srv_parser.h, docs/decisions.md 149);
+//   - srv_cookie_mint and srv_cookie_open, whose MAC over a HelloRetryRequest
+//     cookie is an HMAC-SHA-256 (srv_cookie.h, docs/decisions.md 334).
 //
 // test/hash_runtime_test.c includes this file after the names the rows
-// read: transcript_hash, output, row_hash_len and CHECK.
+// read: input, key, transcript_hash, output, row_hash_len and CHECK.
 //
-// The Makefile links srv_auth.c, srv_parser.c and srv_parser_ext.c into
-// that binary with -DCH_ROLE_SERVER and none of the signers and verifiers
-// srv_auth.c calls. The rows call none of them, so this file defines each
-// one as a call that ends the test.
+// The Makefile links srv_auth.c, srv_cookie.c, srv_parser.c and
+// srv_parser_ext.c into that binary with -DCH_ROLE_SERVER and none of the
+// signers and verifiers srv_auth.c calls. The rows call none of them, so
+// this file defines each one as a call that ends the test.
 // The binary then links. A call of a stub reports its name and aborts.
 // Outside a server role this file holds nothing.
 #ifndef CH_TEST_HASH_RUNTIME_SRV_H
@@ -25,6 +27,7 @@
 #include "rsa_sign.h"
 #include "rsa_sign64.h"
 #include "srv_auth.h"
+#include "srv_cookie.h"
 #include "srv_message.h"
 #include "srv_parser.h"
 
@@ -147,6 +150,23 @@ static void row_srv_parse_client_hello(uint32_t cpu) {
     CHECK(srv_parse_client_hello(cpu, srv_row_hello, sizeof srv_row_hello, &ch, NULL, 0, &alert) ==
           CH_OK);
     memcpy(output, ch.frozen, sizeof ch.frozen);
+}
+
+// One HelloRetryRequest cookie, minted and then opened under cpu. Each call
+// computes one HMAC-SHA-256 over the body, at either transcript hash length.
+// The row requires that the cookie opens, so a refusal before the second MAC
+// fails the row too. The output is the cookie, whose last bytes are the MAC.
+static void row_srv_cookie(uint32_t cpu) {
+    size_t n = srv_cookie_mint(cpu, key, SUITE_CHACHA20_POLY1305_SHA256, CH_GROUP_X25519,
+                               transcript_hash, SHA256_LEN, input, output, SRV_COOKIE_MAX);
+    CHECK(n == 5 + 3 * SHA256_LEN);
+    uint16_t suite = 0;
+    uint16_t group = 0;
+    size_t hash_len = 0;
+    uint8_t ch1_hash[SRV_COOKIE_HASH_MAX];
+    uint8_t frozen[SHA256_LEN];
+    CHECK(srv_cookie_open(cpu, key, output, n, &suite, &group, ch1_hash, &hash_len, frozen) ==
+          CH_OK);
 }
 
 #endif

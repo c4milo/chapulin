@@ -4303,7 +4303,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     `srv_kex_secret` writes the encapsulation's secret as the whole input
     keying material and wipes it.
   - `srv_cookie_cnsa2`: `srv_cookie_harness.c`'s properties for the
-    133-byte cookie under its 48-byte HMAC-SHA-384.
+    133-byte cookie under its 48-byte HMAC-SHA-384, over any 32-bit cpu
+    value. A call that computed a MAC under the bit of SHA-384 ran the
+    HMAC on `sha512_hw.c`, and no call ran it there without the bit
+    (`docs/decisions.md` 334).
   - `srv_ticket_cnsa2`: `srv_ticket_harness.c`'s properties for the
     AES-256-GCM ticket, version byte 3 included.
   - `srv_parser_ext_cnsa2`: every reader's memory safety and verdicts under
@@ -4321,7 +4324,7 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
 
 #### srv_cookie
 
-- **Harness:** `srv_cookie` (fast)
+- **Harnesses:** `srv_cookie` (fast), `srv_cookie_host` (fast)
 - **Proves:**
   - `srv_cookie_mint` writes only inside the caller's buffer and returns
     zero or a length that fits the capacity and equals the format's own;
@@ -4331,13 +4334,22 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   - `srv_cookie_open` reads only inside the bytes the client echoed and
     answers one of its two verdicts, and a `CH_OK` answer reports a hash
     length the caller's buffer holds, over a cookie whose length is the
-    one its suite fixes.
+    one its suite fixes;
+  - `srv_cookie_host` builds the same harness in a host object, over any
+    32-bit cpu value. A mint that wrote a cookie and an open that
+    answered `CH_OK` under `CH_CPU_CONSTANT_TIME_SHA256` ran the HMAC on
+    the instructions, and no call ran it there without the bit
+    (`docs/decisions.md` 334). `srv_cookie` builds a device object, which
+    holds one HMAC and reads no value.
 - **Bound:** cookies ≤ 118 B, one past `SRV_COOKIE_MAX`; transcript
   hashes ≤ `SRV_COOKIE_HASH_MAX` (48 B).
 - **Not proved:** the round trip, that a minted cookie opens back to
   what it carried. SHA-256 is the contract stub, so the MAC comparison
   is unconstrained. `test/srv_cookie_tests.h` tests the round trip and a
-  tamper sweep.
+  tamper sweep. The HMAC on the instructions is a stub that runs the
+  portable call, so no harness reads `hkdf_hw.c`.
+  `bin/hash_runtime_exporter_test` counts the calls of one mint and one
+  open on each path under 257 values.
 
 #### srv_ticket
 
@@ -9085,9 +9097,8 @@ caller's bits, and one branch per call picks a path:
 A call that takes no value runs no hash instruction. Its SHA-256 runs
 `sha256.c`, and its SHA-384 `sha512.c`, which in a host object is the
 first arm of [SHA-512 in a host object](#sha-512-in-a-host-object). The
-DRBG, the certificate verifiers, the RSA signer, `p256_sign`, the cookie
-and token MACs, an SPKI pin's hash and the webpki ticket binding make
-such calls, and each starts and ends its context on that
+DRBG, the certificate verifiers, the RSA signer, `p256_sign` and an SPKI
+pin's hash make such calls, and each starts and ends its context on that
 path. `p256_sign_cpu`, and `p256_sign_hedged_cpu`, which a server signs a
 CertificateVerify through, take the session's value and hand it to
 `sha256.h`'s entries for each SHA-256 of the nonce's HMACs (decisions
@@ -9095,7 +9106,8 @@ CertificateVerify through, take the session's value and hand it to
 server's `srv_hash_signed_content` takes the value as well, for the
 SHA-256 of the CertificateVerify signed content (decision 145). So does
 `srv_parse_client_hello`, for the SHA-256 of a ClientHello's frozen
-bytes (decision 149).
+bytes (decision 149). So do `srv_cookie_mint` and `srv_cookie_open`,
+for the HMAC of a HelloRetryRequest cookie (decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

@@ -26787,3 +26787,23 @@ does nothing more.
       violations were caught there in 17 minutes together, the copies and builds included.
     - **Not chosen.** A time limit for each qemu binary. A violation whose part reaches the limit
       counts as caught, so a catch target that stops would hide.
+
+334. **A session's own hash calls follow its cpu value.** Decision 330 held each public call to the
+     caller's cpu value. A script read each hash call of `src/*.c` on 2026-12-14. In a host object,
+     five groups of calls inside a session ran the portable hash under every value. Decision 93
+     listed them as calls that take no configuration, and gave no reason. Camilo ruled that day
+     that decision 330's rule covers them.
+
+    - **The rule.** A hash that a session computes runs where the session's `ch_cfg.cpu` puts
+      the session's hash of that name. A function below a session takes the value as its first
+      argument, and hands it to the `_cpu` entries of `sha256.h`, `sha512.h` or `hkdf.h`. A
+      device object's code for the call stays the code it had.
+    - **The HelloRetryRequest cookie.** `srv_cookie_mint` and `srv_cookie_open` take the value
+      first, and `srv_flight.c` passes `CH_CFG_CPU` of the session's configuration. The MAC
+      runs through `hmac_sha256_cpu`. In a `PROFILE=cnsa2` server, which is a host object
+      alone, it runs through `hmac_cpu` at the SHA-384 length. Both paths compute one MAC, so
+      a cookie minted under one value opens under another. `bin/hash_runtime_exporter_test`
+      has a row that mints and opens one cookie under 257 values. The new `srv_cookie_host`
+      proof is the `srv_cookie` harness in a host object. It and `srv_cookie_cnsa2` prove that
+      a call which computed a MAC under the hash's bit ran the HMAC on the instructions, and
+      that no call ran it there without the bit.

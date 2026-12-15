@@ -95,6 +95,11 @@ _Static_assert(CH_SRV_COOKIE_KEY_LEN == SHA256_LEN, "the cookie key is one SHA-2
 // so the second ClientHello can be checked against the first without
 // storing the first.
 //
+// cpu is the session's ch_cfg.cpu, as cpu.h's CH_CFG_CPU gives it. In a
+// host object the MAC runs where cpu puts the session's hash of that name
+// (docs/decisions.md 334). Both paths compute one MAC, so a cookie minted
+// under one value opens under another. A device object reads no value.
+//
 // Requires key pointing at CH_SRV_COOKIE_KEY_LEN readable bytes;
 // ch1_hash pointing at hash_len readable bytes, the transcript hash of
 // the first ClientHello; hash_len equal to the selected suite's hash
@@ -108,9 +113,9 @@ _Static_assert(CH_SRV_COOKIE_KEY_LEN == SHA256_LEN, "the cookie key is one SHA-2
 // randomness: two retries of one ClientHello mint the same bytes, which
 // costs nothing, because the cookie authenticates a message the client
 // already sent.
-size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite, uint16_t group,
-                       const uint8_t *ch1_hash, size_t hash_len, const uint8_t frozen[SHA256_LEN],
-                       uint8_t *out, size_t cap);
+size_t srv_cookie_mint(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
+                       uint16_t group, const uint8_t *ch1_hash, size_t hash_len,
+                       const uint8_t frozen[SHA256_LEN], uint8_t *out, size_t cap);
 
 // Opens one cookie the client echoed: checks the MAC, then reports what
 // the body carried.
@@ -120,7 +125,8 @@ size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
 // cookie must have. A cookie whose length does not match the suite it
 // names is refused before the MAC runs, so no read goes past n. The MAC
 // is then computed over the body and compared with ct_memeq over all
-// SRV_COOKIE_MAC_LEN bytes.
+// SRV_COOKIE_MAC_LEN bytes. cpu is the session's ch_cfg.cpu, and picks the
+// MAC's path as it does at the mint.
 //
 // Requires key pointing at CH_SRV_COOKIE_KEY_LEN readable bytes; cookie
 // pointing at n readable bytes, the bytes client_hello.cookie names;
@@ -142,8 +148,8 @@ size_t srv_cookie_mint(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], uint16_t suite,
 // decrypt_error: nothing here verifies a signature, a Finished or a PSK
 // binder, which are the three failures §6.2 gives that description
 // (rfc9846.txt:3968-3970).
-int srv_cookie_open(const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie, size_t n,
-                    uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
+int srv_cookie_open(uint32_t cpu, const uint8_t key[CH_SRV_COOKIE_KEY_LEN], const uint8_t *cookie,
+                    size_t n, uint16_t *suite, uint16_t *group, uint8_t *ch1_hash, size_t *hash_len,
                     uint8_t frozen[SHA256_LEN]);
 
 #endif // CH_ROLE_SERVER

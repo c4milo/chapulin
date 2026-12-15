@@ -2705,10 +2705,23 @@ launch fast full srv_message 130 "fill_nondet.0:118" src/buf.c -DCH_ROLE_SERVER
 # properties, 28 s.
 launch fast full srv_message_certificate_request 130 "" src/buf.c -DCH_ROLE_SERVER
 launch fast full srv_cookie 130 "fill_nondet.0:119" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER
+# srv_cookie_host: the same harness in a host object (-DCH_CPU_RUNTIME),
+# over any 32-bit cpu value. The stub of the HMAC on the SHA-256
+# instructions runs the portable call and asserts the bit. Each proof
+# asserts that a call that computed a MAC under the bit ran the stub
+# (docs/decisions.md 334). The unwindset is srv_cookie's: the host arm adds
+# no loop. Measured on 2026-12-15 (cbmc 6.11.0, kissat,
+# PROVE_ONLY=srv_cookie_host PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro):
+# 799 properties, 3 s, 87 MB. inv16-srv-cookie-mac-on-portable fails it,
+# and so does a MAC whose HMAC runs on the instructions under each value.
+launch fast full srv_cookie_host 130 "fill_nondet.0:119" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER -DCH_CPU_RUNTIME
 # The same harness for the PROFILE=cnsa2 cookie: HMAC-SHA-384, a 48-byte MAC
 # and a 133-byte cookie, with SHA-384 the contract stub beside SHA-256's.
 # fill_nondet and ct_wipe cover the 208-byte SHA-384 context, the
-# largest object it runs over.
+# largest object it runs over. The profile's server is a host object, so
+# the harness holds the MAC to the cpu value as srv_cookie_host does, over
+# a stub of hmac_hw. inv16-srv-cookie-cnsa2-mac-on-portable fails it.
+# Measured the same way on 2026-12-15: 865 properties, 5 s, 135 MB.
 launch fast full srv_cookie_cnsa2 130 "fill_nondet.0:209,ct_wipe.0:209" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
 # srv_select_suite: suite.h's srv_first_offered_suite, the walk
 # srv_select runs over the server's order, in the -DCH_SUITE_AES_GCM

@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/srv_cookie.c
+catches: hash_runtime_exporter_test
+reason: a host object's HelloRetryRequest cookie runs its HMAC on
+  sha256.c whatever the session's ch_cfg.cpu states
+  (docs/decisions.md 334). Both paths compute the same MAC, so each
+  cookie opens and no vector fails.
+  bin/hash_runtime_exporter_test's row for srv_cookie_mint and
+  srv_cookie_open counts the calls on the wrong path.
+
+--- old
+    hmac_sha256_cpu(cpu, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+--- new
+    (void)cpu;
+    hmac_sha256(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);

@@ -1,0 +1,16 @@
+invariant: INV-16
+file: src/srv_cookie.c
+catches: proof/prove-one.sh srv_cookie_cnsa2
+reason: a PROFILE=cnsa2 server's HelloRetryRequest cookie runs its
+  HMAC-SHA-384 on sha512.c whatever the session's ch_cfg.cpu states
+  (docs/decisions.md 334). Both paths compute the same MAC, so no
+  cookie in a test shows it. The srv_cookie_cnsa2 harness asserts that
+  a call which computed a MAC under the SHA-384 bit ran the HMAC on
+  sha512_hw.c. Each run is a proof, so this belongs to the nightly's
+  test-invariants-proof-backed job.
+
+--- old
+    hmac_cpu(cpu, SHA384_LEN, key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);
+--- new
+    (void)cpu;
+    hmac_sha384(key, CH_SRV_COOKIE_KEY_LEN, msg, n, mac);

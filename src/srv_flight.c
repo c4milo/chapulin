@@ -146,8 +146,9 @@ int srv_send_hello_retry_request(handshake_state *h, const client_hello *ch, con
     ch_tls_priv *t = h->t;
     uint8_t ch1[SRV_COOKIE_HASH_MAX];
     (void)hsr_transcript_hash(h, sel->hash_len, ch1);
-    size_t cookie_len = srv_cookie_mint(t->cfg.srv.cookie_key, sel->suite, sel->group, ch1,
-                                        sel->hash_len, ch->frozen, h->cookie, sizeof h->cookie);
+    size_t cookie_len =
+        srv_cookie_mint(CH_CFG_CPU(t->cfg), t->cfg.srv.cookie_key, sel->suite, sel->group, ch1,
+                        sel->hash_len, ch->frozen, h->cookie, sizeof h->cookie);
     if (cookie_len == 0) {
         h->alert = ALERT_INTERNAL_ERROR;
         return CH_ECAP;
@@ -205,12 +206,11 @@ int srv_check_retry_hello(handshake_state *h, const client_hello *ch, selection 
     size_t hash_len = 0;
     uint8_t ch1_hash[SRV_COOKIE_HASH_MAX];
     uint8_t frozen[SHA256_LEN];
-    if (srv_cookie_open(h->t->cfg.srv.cookie_key, ch->cookie, ch->cookie_len, &suite, &group,
-                        ch1_hash, &hash_len, frozen) != CH_OK) {
+    if (srv_cookie_open(CH_CFG_CPU(h->t->cfg), h->t->cfg.srv.cookie_key, ch->cookie, ch->cookie_len,
+                        &suite, &group, ch1_hash, &hash_len, frozen) != CH_OK) {
         return CH_EPROTO;
     }
-    // Compared over all SHA256_LEN bytes, so a client cannot search for a
-    // match one byte per round trip.
+    // Compared over all SHA256_LEN bytes, so no client finds a match one byte per round trip.
     if (!ct_memeq(frozen, ch->frozen, sizeof frozen)) {
         return CH_EPROTO;
     }

@@ -21,7 +21,7 @@ static void test_flight_retry_foreign_cookie(void) {
     retry_round(&sel);
     static const uint8_t other_ch1[SRV_COOKIE_HASH_MAX] = {0x5a, 0xa5};
     static uint8_t foreign[HSP_COOKIE_MAX];
-    size_t n = srv_cookie_mint(cookie_key, sel.suite, sel.group, other_ch1, sel.hash_len,
+    size_t n = srv_cookie_mint(0, cookie_key, sel.suite, sel.group, other_ch1, sel.hash_len,
                                flight_hello.frozen, foreign, sizeof foreign);
     CHECK(n == hs.cookie_len && memcmp(foreign, hs.cookie, n) != 0);
     flight_hello.shares = SRV_GROUP_X25519;

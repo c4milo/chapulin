@@ -4865,8 +4865,9 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # The second is a TCP server object with the suites and the
 # exporter, which a QUIC object does not hold, so the two exporter entries
 # have a row. It links srv_auth.c, whose signed content's SHA-256 follows
-# the SHA-256 bit, and srv_parser.c, whose ClientHello digest follows it
-# too (test/hash_runtime_srv.h). Both link the P-256 signer,
+# the SHA-256 bit, srv_parser.c, whose ClientHello digest follows it too,
+# and srv_cookie.c, whose MAC follows it (test/hash_runtime_srv.h,
+# docs/decisions.md 334). Both link the P-256 signer,
 # whose nonce's HMACs follow the SHA-256 bit (p256_sign_cpu). The first
 # is a JWS=on object too, and links x25519_wide.c for ed25519_sign, whose
 # three hashes follow the SHA-512 bit (docs/decisions.md 330).
@@ -4884,7 +4885,7 @@ bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -DCH_JWS $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS)
-HASH_RUNTIME_SRV_SRCS := src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c
+HASH_RUNTIME_SRV_SRCS := src/srv_auth.c src/srv_cookie.c src/srv_parser.c src/srv_parser_ext.c
 bin/hash_runtime_exporter_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) src/sha256.c src/sha512.c \
                                 src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HASH_RUNTIME_SRV_SRCS) \
                                 $(HDRS) $(TESTH)

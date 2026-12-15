@@ -264,7 +264,7 @@ static void test_cookie(void) {
     memset(frozen, 0x22, sizeof frozen);
     uint8_t cookie[SRV_COOKIE_MAX + 1];
     CHECK(SRV_COOKIE_MAX == 133 && HSP_COOKIE_MAX == 133);
-    size_t n = srv_cookie_mint(cookie_key, SUITE_AES_256_GCM_SHA384, CH_GROUP_MLKEM1024, ch1,
+    size_t n = srv_cookie_mint(0, cookie_key, SUITE_AES_256_GCM_SHA384, CH_GROUP_MLKEM1024, ch1,
                                sizeof ch1, frozen, cookie, sizeof cookie);
     CHECK(n == 133);
     // The MAC is HMAC-SHA-384 over every byte before it.
@@ -276,23 +276,23 @@ static void test_cookie(void) {
     uint8_t got_hash[SRV_COOKIE_HASH_MAX];
     size_t hash_len = 0;
     uint8_t got_frozen[SHA256_LEN];
-    CHECK(srv_cookie_open(cookie_key, cookie, n, &suite, &group, got_hash, &hash_len, got_frozen) ==
-          CH_OK);
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n, &suite, &group, got_hash, &hash_len,
+                          got_frozen) == CH_OK);
     CHECK(suite == SUITE_AES_256_GCM_SHA384 && group == CH_GROUP_MLKEM1024 &&
           hash_len == SHA384_LEN);
     // One byte short and one byte long are refused before the MAC runs.
-    CHECK(srv_cookie_open(cookie_key, cookie, n - 1, &suite, &group, got_hash, &hash_len,
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n - 1, &suite, &group, got_hash, &hash_len,
                           got_frozen) == CH_EPROTO);
     cookie[n] = 0;
-    CHECK(srv_cookie_open(cookie_key, cookie, n + 1, &suite, &group, got_hash, &hash_len,
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n + 1, &suite, &group, got_hash, &hash_len,
                           got_frozen) == CH_EPROTO);
     // The last MAC byte changed.
     cookie[n - 1] ^= 1;
-    CHECK(srv_cookie_open(cookie_key, cookie, n, &suite, &group, got_hash, &hash_len, got_frozen) ==
-          CH_EPROTO);
+    CHECK(srv_cookie_open(0, cookie_key, cookie, n, &suite, &group, got_hash, &hash_len,
+                          got_frozen) == CH_EPROTO);
     // A cap one byte short of the cookie writes nothing.
-    CHECK(srv_cookie_mint(cookie_key, SUITE_AES_256_GCM_SHA384, CH_GROUP_MLKEM1024, ch1, sizeof ch1,
-                          frozen, cookie, 132) == 0);
+    CHECK(srv_cookie_mint(0, cookie_key, SUITE_AES_256_GCM_SHA384, CH_GROUP_MLKEM1024, ch1,
+                          sizeof ch1, frozen, cookie, 132) == 0);
 }
 
 static void test_ticket(void) {

@@ -44,7 +44,8 @@
 // SHA-512 (test/hash_runtime_signers.h); transcript.h's two; in a server role
 // srv_hash_signed_content, the SHA-256 of a CertificateVerify's signed
 // content, and srv_parse_client_hello, whose frozen digest is a SHA-256
-// of the ClientHello (test/hash_runtime_srv.h); a record direction's keying
+// of the ClientHello, and srv_cookie_mint with srv_cookie_open, whose MAC is
+// an HMAC-SHA-256 (test/hash_runtime_srv.h); a record direction's keying
 // and its KeyUpdate, which read the direction's cpu, under each suite; in
 // a QUIC build a level's keys, their update and an Initial packet
 // (test/hash_runtime_quic.h); and in a TRUST=webpki build webpki_ticket.h's
@@ -355,6 +356,7 @@ static const row fixed_rows[] = {
 #endif
 #ifdef CH_ROLE_SERVER
     {"srv_parse_client_hello",                 row_srv_parse_client_hello   },
+    {"srv_cookie_mint and srv_cookie_open",    row_srv_cookie               },
 #endif
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     {"quic_initial_seal",                      row_quic_initial             },
