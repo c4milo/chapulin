@@ -26,6 +26,13 @@
 // connection state. docs/quic_server.md, "The Retry token", states what the
 // caller still owns.
 //
+// Each call takes cpu first, the value a session's ch_cfg.cpu takes
+// (cpu_cfg.h, docs/decisions.md 330). In a host object the tag's
+// HMAC-SHA-256 runs on the SHA-256 instructions where cpu holds
+// CH_CPU_CONSTANT_TIME_SHA256. Without that bit it runs on the portable
+// code. Both paths compute the same tag, so a token minted under one value
+// checks under another. A device object holds one HMAC and takes 0 alone.
+//
 // The token layout, byte by byte. o is original_dcid_len and r is
 // retry_scid_len, each 0 to CH_QUIC_DCID_MAX.
 //
@@ -127,11 +134,12 @@ typedef struct {
 // *out_len: 43 + cids->original_dcid_len + cids->retry_scid_len, which is at
 // most CH_QUIC_TOKEN_MAX.
 //
-// Returns CH_EINVAL and writes nothing when address_len is 0 or above
-// CH_QUIC_TOKEN_ADDRESS_MAX, when either length in cids is above
-// CH_QUIC_DCID_MAX, or when this build derives no keys for version
-// (quic_version.h), 0 among them. A token bound to no address would
-// validate every address, so the empty one is refused rather than minted.
+// Returns CH_EINVAL and writes nothing for a cpu value this object refuses,
+// when address_len is 0 or above CH_QUIC_TOKEN_ADDRESS_MAX, when either
+// length in cids is above CH_QUIC_DCID_MAX, or when this build derives no
+// keys for version (quic_version.h), 0 among them. A token bound to no
+// address would validate every address, so the empty one is refused rather
+// than minted.
 //
 // Returns CH_ECAP and writes nothing when cap is below the token's length.
 // A cap of CH_QUIC_TOKEN_MAX never returns it.
@@ -140,8 +148,8 @@ typedef struct {
 // simulation replays a token exactly. RFC 9000 §8.1.4 requires a token to be
 // difficult to guess (rfc9000.txt:2429), and the tag is what makes it so: a
 // client without the key cannot compute the 32 bytes that end the token.
-int CH_MUST_USE ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
-                                       const uint8_t *address, size_t address_len,
+int CH_MUST_USE ch_srv_quic_token_mint(uint32_t cpu, const uint8_t key[CH_QUIC_TOKEN_KEY_LEN],
+                                       uint32_t version, const uint8_t *address, size_t address_len,
                                        const ch_quic_retry_cids *cids, uint64_t issued_seconds,
                                        uint8_t *out, size_t cap, size_t *out_len);
 
@@ -174,9 +182,10 @@ int CH_MUST_USE ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN],
 //
 // Every other return writes nothing to *cids.
 //
-// Returns CH_EINVAL when address_len is 0 or above CH_QUIC_TOKEN_ADDRESS_MAX,
-// or when this build derives no keys for version (quic_version.h), 0 among
-// them. That is the caller's error, and the token is not read.
+// Returns CH_EINVAL for a cpu value this object refuses, when address_len is
+// 0 or above CH_QUIC_TOKEN_ADDRESS_MAX, or when this build derives no keys
+// for version (quic_version.h), 0 among them. That is the caller's error,
+// and the token is not read.
 //
 // Returns CH_EPROTO when n is 0 or the first byte is not
 // QUIC_TOKEN_TYPE_RETRY, QUIC_TOKEN_TYPE_NEW_TOKEN included: the token is not
@@ -195,10 +204,11 @@ int CH_MUST_USE ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN],
 // received a Retry accepts no second one (rfc9000.txt:2295-2301), and RFC
 // 9369 section 4.1 lets it drop the packet of a client that switched
 // versions (rfc9369.txt:224-227).
-int CH_MUST_USE ch_srv_quic_token_check(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
-                                        const uint8_t *token, size_t n, const uint8_t *address,
-                                        size_t address_len, uint64_t now_seconds,
-                                        uint64_t lifetime_seconds, ch_quic_retry_cids *cids);
+int CH_MUST_USE ch_srv_quic_token_check(uint32_t cpu, const uint8_t key[CH_QUIC_TOKEN_KEY_LEN],
+                                        uint32_t version, const uint8_t *token, size_t n,
+                                        const uint8_t *address, size_t address_len,
+                                        uint64_t now_seconds, uint64_t lifetime_seconds,
+                                        ch_quic_retry_cids *cids);
 
 #endif // CH_ROLE_SERVER && CH_TRANSPORT_QUIC_NONBLOCKING
 #endif

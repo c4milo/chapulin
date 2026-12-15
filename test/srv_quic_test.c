@@ -346,6 +346,7 @@ static void test_client_hello_ends_level(const ch_cfg *cfg, const uint8_t *hello
 }
 
 // The Retry token's cases and ngtcp2's retry round, which need CHECK above.
+#include "quic_token_cpu_tests.h"
 #include "quic_token_tests.h"
 #include "srv_quic_retry_tests.h"
 
@@ -443,6 +444,7 @@ int main(void) {
     test_both_roles_take_their_own_labels(&cfg);
 #endif
     test_quic_token();
+    test_token_cpu_values();
     test_ngtcp2_retry();
     test_retry_extension_count();
     test_server_init_versions(&cfg);

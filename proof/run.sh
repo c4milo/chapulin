@@ -2766,7 +2766,22 @@ launch fast full srv_ticket_cnsa2 130 "fill_nondet.0:260,ct_wipe.0:260" src/buf.
 # refused unless quic_version_derived admits it (docs/decisions.md 79): 916
 # properties, 30 s, 1.04 GB, measured the same way on 2026-09-29; a check
 # that drops the version from the refusal fails both CH_EINVAL assertions.
+# With the cpu value first, refused unless cpu_value_ok admits it
+# (docs/decisions.md 330): 916 properties, 38 s, 1.04 GB, measured the same
+# way on 2026-12-14 on an M1 Pro. A check that drops the cpu value from the
+# refusal fails both CH_EINVAL assertions.
 launch fast full quic_token 130 "fill_nondet.0:113,prove_mint.1:21,prove_mint.2:21,prove_check.1:21,prove_check.2:21" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING
+# quic_token_host: the same harness in a host object (-DCH_CPU_RUNTIME),
+# over any 32-bit cpu value. The stub of the HMAC on the SHA-256
+# instructions runs the portable call and asserts the bit. Each proof
+# asserts that a CH_OK answer under the bit ran the stub
+# (docs/decisions.md 330). The unwindset is quic_token's: the host arm
+# adds no loop. Measured on 2026-12-14 (cbmc 6.11.0, kissat,
+# PROVE_ONLY=quic_token_host PROVE_NO_CACHE=1 /usr/bin/time -l, M1 Pro):
+# 918 properties, 35 s, 1.17 GB. inv16-quic-token-tag-on-portable fails
+# it, and so does a tag whose HMAC runs on the instructions under each
+# value.
+launch fast full quic_token_host 130 "fill_nondet.0:113,prove_mint.1:21,prove_mint.2:21,prove_check.1:21,prove_check.2:21" src/buf.c src/ct.c proof/ct_wipe_stub.c src/hkdf.c -DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_CPU_RUNTIME
 # The ROLE=server ClientHello parser, split in two at srv_read_extension,
 # the one entry between its files. This line is the readers half: every
 # reader in srv_parser_ext.c over an unconstrained extension body, any

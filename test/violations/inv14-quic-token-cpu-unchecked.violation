@@ -1,0 +1,16 @@
+invariant: INV-14
+file: src/quic_token.c
+catches: srv_quic_test
+reason: both Retry token calls stop checking their cpu value, so a device
+  object, which defines no bit, takes any value, and a host object takes
+  a value without CH_CPU_PROBED or with a bit it does not define. The
+  ruling holds each public call that computes a hash to init's rule
+  (docs/decisions.md 330). test/quic_token_cpu_tests.h passes 1 and the
+  top bit to a device object, and requires CH_EINVAL from both calls with
+  nothing written.
+
+--- old
+    return cpu_value_ok(cpu) && address_len > 0 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&
+--- new
+    (void)cpu;
+    return address_len > 0 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&

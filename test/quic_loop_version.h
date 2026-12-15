@@ -313,18 +313,19 @@ static void test_retry_then_switch(void) {
     cids.original_dcid_len = sizeof version_dcid;
     memcpy(cids.retry_scid, retry_scid, sizeof retry_scid);
     cids.retry_scid_len = sizeof retry_scid;
-    CHECK(ch_srv_quic_token_mint(token_key, CH_QUIC_VERSION_1, address, sizeof address, &cids,
-                                 LOOP_NOW, token, sizeof token, &token_len) == CH_OK);
+    CHECK(ch_srv_quic_token_mint(TEST_SESSION_CPU, token_key, CH_QUIC_VERSION_1, address,
+                                 sizeof address, &cids, LOOP_NOW, token, sizeof token,
+                                 &token_len) == CH_OK);
     size_t pseudo_len = retry_pseudo(pseudo, retry_scid, sizeof retry_scid, token, token_len);
     CHECK(ch_srv_quic_retry_tag(CH_QUIC_VERSION_1, pseudo, pseudo_len, tag) == CH_OK);
     CHECK(ch_quic_retry_ok(quic_public(&client), CH_QUIC_VERSION_1, pseudo, pseudo_len, tag) == 1);
     CHECK(ch_quic_retry_ok(quic_public(&client), CH_QUIC_VERSION_2, pseudo, pseudo_len, tag) == 0);
 
     ch_quic_retry_cids got;
-    CHECK(ch_srv_quic_token_check(token_key, CH_QUIC_VERSION_2, token, token_len, address,
-                                  sizeof address, LOOP_NOW + 1, 10, &got) == CH_EAUTH);
-    CHECK(ch_srv_quic_token_check(token_key, CH_QUIC_VERSION_1, token, token_len, address,
-                                  sizeof address, LOOP_NOW + 1, 10, &got) == CH_OK);
+    CHECK(ch_srv_quic_token_check(TEST_SESSION_CPU, token_key, CH_QUIC_VERSION_2, token, token_len,
+                                  address, sizeof address, LOOP_NOW + 1, 10, &got) == CH_EAUTH);
+    CHECK(ch_srv_quic_token_check(TEST_SESSION_CPU, token_key, CH_QUIC_VERSION_1, token, token_len,
+                                  address, sizeof address, LOOP_NOW + 1, 10, &got) == CH_OK);
     CHECK(got.original_dcid_len == sizeof version_dcid &&
           memcmp(got.original_dcid, version_dcid, sizeof version_dcid) == 0);
     choose_calls = 0;

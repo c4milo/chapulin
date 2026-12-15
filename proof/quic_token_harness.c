@@ -4,9 +4,9 @@
 // four codes for the reason quic_token.h gives.
 //
 // The properties, over unconstrained inputs at the module's real bound: any
-// key, any QUIC version, any address length at all, any connection ID
-// length a uint8_t holds, any instant, any lifetime, any capacity up to
-// CH_QUIC_TOKEN_MAX, and any token of up to one byte past
+// 32-bit cpu value, any key, any QUIC version, any address length at all,
+// any connection ID length a uint8_t holds, any instant, any lifetime, any
+// capacity up to CH_QUIC_TOKEN_MAX, and any token of up to one byte past
 // CH_QUIC_TOKEN_MAX. Memory safety and absence
 // of UB on both calls, which is what the automatic checks discharge; the
 // CH_ASSERTs in quic_token.c never fire. For the mint: a CH_OK answer writes
@@ -14,14 +14,24 @@
 // layout puts them, at the length the connection IDs fix; a refusal writes
 // neither the buffer nor *out_len; and CH_QUIC_TOKEN_MAX always suffices. For
 // the check: every answer but CH_OK leaves *cids as it was; CH_EINVAL answers
-// exactly the address lengths outside 1 to CH_QUIC_TOKEN_ADDRESS_MAX and the
-// versions quic_version_derived refuses, as it does at the mint;
+// exactly the cpu values cpu_value_ok refuses, the address lengths outside 1
+// to CH_QUIC_TOKEN_ADDRESS_MAX and the versions quic_version_derived
+// refuses, as it does at the mint;
 // CH_EPROTO answers only a token that is empty or whose first byte is not
 // QUIC_TOKEN_TYPE_RETRY, and CH_EAUTH only one whose first byte is; and a
 // CH_OK answer means a Retry token whose length its two length bytes fix,
 // each at most CH_QUIC_DCID_MAX, whose issue instant is at most the lifetime
 // before now and not after it, and whose connection IDs are the bytes *cids
 // now holds.
+//
+// proof/run.sh launches it twice. quic_token is the device arm, where
+// cpu_value_ok takes 0 alone and the object holds one HMAC. quic_token_host
+// is the same harness with -DCH_CPU_RUNTIME, the host arm, where the tag's
+// HMAC runs on the path the cpu value names (docs/decisions.md 330). The
+// host arm's HMAC on the SHA-256 instructions is a contract stub below,
+// which runs the portable call it stands for. The stub asserts that the
+// call's cpu value holds CH_CPU_CONSTANT_TIME_SHA256. After a CH_OK answer
+// under that bit, each of the two proofs asserts that the stub ran.
 //
 // What it does not prove, and why. SHA-256 is the contract stub in harness.h,
 // so hmac_sha256 runs over a digest CBMC picks freshly each call. That makes
@@ -48,6 +58,46 @@ uint64_t nondet_u64(void);
 // The token's bytes before the first connection ID: the type byte, the
 // eight bytes of the instant and the first length byte.
 #define HEAD 10
+
+#ifdef CH_CPU_RUNTIME
+// The cpu value of the call under proof, and whether the HMAC on the
+// instructions ran in it.
+static uint32_t harness_cpu;
+static int hmac_ran;
+
+// hkdf_hw.c holds intrinsics, which CBMC cannot read. hmac_sha256_hw has
+// hmac_sha256's contract (hkdf.h), so the stub runs that call, over
+// harness.h's SHA-256 stubs.
+void hmac_sha256_hw(const uint8_t *hmac_key, size_t hmac_key_len, const uint8_t *msg,
+                    size_t msg_len, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(sha256_on_instructions(harness_cpu), "hmac_hw: only under the bit");
+    hmac_ran = 1;
+    hmac_sha256(hmac_key, hmac_key_len, msg, msg_len, out);
+}
+#endif
+
+// A cpu value for one call: any 32-bit value. The host arm records it for the
+// stub, and clears the stub's record.
+static uint32_t havoc_cpu(void) {
+    uint32_t cpu = nondet_u32();
+#ifdef CH_CPU_RUNTIME
+    harness_cpu = cpu;
+    hmac_ran = 0;
+#endif
+    return cpu;
+}
+
+// For a call that answered CH_OK, and so computed a tag: in the host arm the
+// HMAC ran on the instructions where cpu holds the bit. The stub asserts that
+// it ran nowhere else.
+static void assert_tag_path(uint32_t cpu) {
+#ifdef CH_CPU_RUNTIME
+    __CPROVER_assert(!sha256_on_instructions(cpu) || hmac_ran,
+                     "under the bit the tag's HMAC runs on the instructions");
+#else
+    (void)cpu;
+#endif
+}
 
 static uint8_t key[CH_QUIC_TOKEN_KEY_LEN];
 static uint8_t address[ADDRESS_BUF];
@@ -81,6 +131,7 @@ static void prove_mint(void) {
     ch_quic_retry_cids cids;
     havoc_cids(&cids);
 
+    uint32_t cpu = havoc_cpu();
     uint32_t version = nondet_u32();
     size_t address_len = nondet_size_t();
     size_t cap = nondet_size_t();
@@ -89,13 +140,14 @@ static void prove_mint(void) {
     size_t out_len = nondet_size_t();
     size_t out_len_before = out_len;
 
-    int rc = ch_srv_quic_token_mint(key, version, address, address_len, &cids, issued, minted, cap,
-                                    &out_len);
+    int rc = ch_srv_quic_token_mint(cpu, key, version, address, address_len, &cids, issued, minted,
+                                    cap, &out_len);
 
     __CPROVER_assert(rc == CH_OK || rc == CH_EINVAL || rc == CH_ECAP,
                      "mint answers one of its three codes");
-    int args_ok = address_len >= 1 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&
-                  quic_version_derived(version) && cids.original_dcid_len <= CH_QUIC_DCID_MAX &&
+    int args_ok = cpu_value_ok(cpu) && address_len >= 1 &&
+                  address_len <= CH_QUIC_TOKEN_ADDRESS_MAX && quic_version_derived(version) &&
+                  cids.original_dcid_len <= CH_QUIC_DCID_MAX &&
                   cids.retry_scid_len <= CH_QUIC_DCID_MAX;
     size_t total = (size_t)43 + cids.original_dcid_len + cids.retry_scid_len;
     __CPROVER_assert((rc == CH_EINVAL) == !args_ok, "CH_EINVAL answers exactly the bad arguments");
@@ -113,6 +165,7 @@ static void prove_mint(void) {
         return;
     }
 
+    assert_tag_path(cpu);
     __CPROVER_assert(out_len == total && out_len <= cap,
                      "a minted token fits cap and is as long as its connection IDs make it");
     __CPROVER_assert(minted[0] == QUIC_TOKEN_TYPE_RETRY, "the first byte is the Retry type");
@@ -140,20 +193,21 @@ static void prove_check(void) {
 
     size_t n = nondet_size_t();
     __CPROVER_assume(n <= sizeof token);
+    uint32_t cpu = havoc_cpu();
     uint32_t version = nondet_u32();
     size_t address_len = nondet_size_t();
     uint64_t now = nondet_u64();
     uint64_t lifetime = nondet_u64();
 
-    int rc =
-        ch_srv_quic_token_check(key, version, token, n, address, address_len, now, lifetime, &got);
+    int rc = ch_srv_quic_token_check(cpu, key, version, token, n, address, address_len, now,
+                                     lifetime, &got);
 
     __CPROVER_assert(rc == CH_OK || rc == CH_EINVAL || rc == CH_EPROTO || rc == CH_EAUTH,
                      "check answers one of its four codes");
-    int args_ok = address_len >= 1 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&
-                  quic_version_derived(version);
+    int args_ok = cpu_value_ok(cpu) && address_len >= 1 &&
+                  address_len <= CH_QUIC_TOKEN_ADDRESS_MAX && quic_version_derived(version);
     __CPROVER_assert((rc == CH_EINVAL) == !args_ok,
-                     "CH_EINVAL answers exactly the bad address lengths and versions");
+                     "CH_EINVAL answers exactly the bad cpu values, address lengths and versions");
     int retry = n > 0 && token[0] == QUIC_TOKEN_TYPE_RETRY;
     if (rc == CH_EPROTO) {
         __CPROVER_assert(!retry, "CH_EPROTO answers only a token that is not a Retry token");
@@ -174,6 +228,7 @@ static void prove_check(void) {
     }
 
     __CPROVER_assert(retry, "CH_OK answers only a Retry token");
+    assert_tag_path(cpu);
     size_t o = got.original_dcid_len;
     size_t r = got.retry_scid_len;
     __CPROVER_assert(o <= CH_QUIC_DCID_MAX && r <= CH_QUIC_DCID_MAX,

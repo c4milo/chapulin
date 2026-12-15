@@ -5068,7 +5068,9 @@ last `ROLE=server` stub, as the entry said it would.
   `CH_CPU_CONSTANT_TIME_AES` (decisions.md 81 and 89).
   `ch_p256_key_from_pem` takes a `cpu` value and refuses one by the same
   rule, `cpu.h`'s `cpu_value_ok`. A device object defines no bit, so it
-  takes 0 alone (docs/decisions.md 131).
+  takes 0 alone (docs/decisions.md 131). `ch_srv_quic_token_mint` and
+  `ch_srv_quic_token_check` take a `cpu` value under the same rule, and
+  a refusal writes nothing (docs/decisions.md 330).
   Both TCP roles, on both TCP transports, refuse with unexpected_message
   a change_cipher_spec record whose body is not the single byte 0x01,
   the fifth valid one in one handshake (`HSR_CCS_MAX`), and the
@@ -5421,6 +5423,11 @@ last `ROLE=server` stub, as the entry said it would.
   values in the host binary, and to 0 alone in the device binary.
   `inv14-pem-key-cpu-unchecked` drops the check, and bin/pem_files_test
   catches it.
+  test/quic_token_cpu_tests.h holds the Retry token calls to the same
+  values in bin/quic_loop_host, and to 0 alone in bin/srv_quic_test.
+  `inv14-quic-token-cpu-unchecked` drops the check, and bin/srv_quic_test
+  catches it. The quic_token and quic_token_host harnesses prove
+  CH_EINVAL exact over every 32-bit value.
   test/srv_tcp_nonblocking_ccs_tests.h and
   test/tcp_nonblocking_ccs_tests.h feed each record kind to the
   tcp-nonblocking server and client. `inv14-tcp-nonblocking-ccs-unjudged`
@@ -7735,6 +7742,9 @@ last `ROLE=server` stub, as the entry said it would.
   `webpki_ticket.c` on `sha256.c`, and `bin/hash_runtime_test` catches
   them. `inv16-webpki-ticket-final-on-portable` ends a host object's
   hash on `sha256.c`, and the webpki_ticket_host harness catches it.
+  `inv16-quic-token-tag-on-portable` leaves the HMAC of a Retry token's
+  tag on `sha256.c` in a host object, and the quic_token_host harness
+  catches it (decision 330).
   `inv16-webpki-connect-ticket-hash-without-session-cpu`,
   `inv16-webpki-record-init-ticket-hash-without-session-cpu`,
   `inv16-quic-ticket-hash-without-session-cpu` and

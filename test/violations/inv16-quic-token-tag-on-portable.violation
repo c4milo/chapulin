@@ -1,0 +1,16 @@
+invariant: INV-16
+file: src/quic_token.c
+catches: proof/prove-one.sh quic_token_host
+reason: a host object's Retry token tag runs its HMAC on sha256.c whatever
+  the caller's cpu value states (docs/decisions.md 330). Both paths
+  compute the same tag, so no token in a test shows it. The
+  quic_token_host harness asserts that a call which answers CH_OK under
+  CH_CPU_CONSTANT_TIME_SHA256 ran the HMAC on the instructions. Each run
+  is a proof of about a minute, so this belongs to the nightly's
+  test-invariants-proof-backed job.
+
+--- old
+    hmac_sha256_cpu(cpu, key, CH_QUIC_TOKEN_KEY_LEN, input, w.len, tag);
+--- new
+    (void)cpu;
+    hmac_sha256(key, CH_QUIC_TOKEN_KEY_LEN, input, w.len, tag);
