@@ -7578,8 +7578,10 @@ bin/diff_rsa_exp: test/diff_rsa_exp_test.c $(RSA_EQUIV_TEST_SRCS) $(HDRS) $(TEST
 # spec/lean/Spec/Ed25519ModL.lean, and the signer's scalar_reduce and
 # scalar_muladd against spec/lean/Spec/Ed25519Sign.lean. The unit includes
 # x25519_wide.c, as bin/diff_x25519_wide's does, for its static functions.
-# CH_JWS adds the signer's header to that file, which hashes with SHA-512.
-DIFF_ED25519_SRCS := src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress_blocks.c
+# CH_JWS adds the signer's header to that file, which hashes with SHA-512
+# through sha512.h's entries, so the list holds sha512_hw.c (hash_hw_of).
+DIFF_ED25519_SRCS := src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress_blocks.c \
+                     $(call hash_hw_of,src/sha512.c)
 bin/diff_ed25519: test/diff_ed25519_test.c src/x25519.c src/x25519_wide.c $(DIFF_ED25519_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_JWS -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
