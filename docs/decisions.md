@@ -26865,3 +26865,14 @@ does nothing more.
       and one for the SHA-384 of a P-384 leaf's content. `bench/sram.sh` measured three
       peaks of an ML-DSA-87 client through the verify of its server's signature 16 to 32
       bytes lower.
+    - **The hash of a key that a pin compares.** Three calls hashed a SubjectPublicKeyInfo
+      on the portable code under every value. They are `webpki_spki_pinned` in a
+      `TRUST=webpki` client, `webpki_verify_client_chain` in a webpki server, and
+      `x509_client_read_leaf` on a server's device arm. The first reads the value from its
+      `ch_cfg`, and the second from `trust->cpu`. The third takes it first in every object,
+      and its two callers pass `CH_CFG_CPU` of the session's configuration. The reader of
+      `PROFILE=cnsa2` hashes nothing, because its pin is the whole key, so there the value
+      has no reader. `bin/hash_runtime_exporter_test` has a row for the reader. The
+      `webpki_pin_host` and `webpki_client_chain_host` proofs compile the two webpki
+      harnesses as a host object does, and require the value at each hash call, because
+      no counting binary links the walk.

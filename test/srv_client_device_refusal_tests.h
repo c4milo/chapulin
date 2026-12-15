@@ -101,7 +101,7 @@ static int odd_key_leaf_ready(void) {
     list[sizeof list - 1] = 0;
     x509_client_leaf_read leaf;
     uint8_t alert = 0;
-    if (!changed || x509_client_read_leaf(list, sizeof list, &leaf, &alert) != CH_OK) {
+    if (!changed || x509_client_read_leaf(0, list, sizeof list, &leaf, &alert) != CH_OK) {
         return 0;
     }
     memcpy(odd_key_pin, leaf.spki_sha256, sizeof odd_key_pin);

@@ -4091,9 +4091,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     reports that pin, the first that holds the hash, and one entry. Or
     no pin holds the hash and `x509_verify_client_leaf` took the list
     under the configuration's CA key and algorithm: the session then
-    reports the CA key and 1 or 2 entries. The verifier gets the
-    session's `ch_cfg.cpu` in `srv_client_auth_device_host`, and 0 in
-    the device object (`docs/decisions.md` 334). A list that the reader
+    reports the CA key and 1 or 2 entries. The reader and the verifier
+    get the session's `ch_cfg.cpu` in `srv_client_auth_device_host`, and
+    0 in the device object (`docs/decisions.md` 334). A list that the reader
     refuses is compared with no pin and is given to no verifier. Every
     error leaves what the session reports;
   - `srv_client_device_verify_signature` answers `CH_OK` only for a
@@ -4149,9 +4149,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     whole key: the session then reports that pin, the first that is the
     key, and one entry. Or no pin is the key and `x509_verify_client_leaf`
     took the list under the configuration's CA key: the session then
-    reports the CA key and 1 or 2 entries. The verifier gets the
-    session's `ch_cfg.cpu` (`docs/decisions.md` 334). A list that the
-    reader refuses is compared with no pin and is given to no verifier.
+    reports the CA key and 1 or 2 entries. The reader and the verifier
+    get the session's `ch_cfg.cpu` (`docs/decisions.md` 334). A list that
+    the reader refuses is compared with no pin and is given to no verifier.
     Every error leaves what the session reports;
   - `srv_client_device_verify_signature` answers `CH_OK` only for a
     body that is one scheme and a signature that fills the rest, whose
@@ -5948,7 +5948,10 @@ harness proves.
 
 #### webpki_client_chain
 
-- **Harness:** `webpki_client_chain` (fast)
+- **Harnesses:** `webpki_client_chain` (fast), `webpki_client_chain_host` (fast)
+- **Build:** `TRUST=webpki` with `CH_WEBPKI_CLIENT_CHAIN_TEST`.
+  `webpki_client_chain_host` compiles the same harness with
+  `-DCH_CPU_RUNTIME`, as a host object compiles the file.
 - **Proves:** `webpki_verify_client_chain`, the walk a server runs over
   the chain a client sent (docs/decisions.md 257), over the same lists
   and anchors as [webpki_chain](#webpki_chain), whose file and stubs it
@@ -5961,7 +5964,10 @@ harness proves.
   - the walk never calls the hostname match;
   - on `CH_OK` it hashed the leaf's SubjectPublicKeyInfo, whole and
     once, into the caller's 32 bytes, and on a refusal it hashed nothing.
-    Three stubs stand for SHA-256.
+    Three stubs stand for SHA-256;
+  - in `webpki_client_chain_host`, the update and the final of that hash
+    get `trust->cpu` through their `_cpu` entries (`docs/decisions.md`
+    334).
 - **Bound:** as [webpki_chain](#webpki_chain).
 - **Not proved:** which chains it accepts, for `webpki_chain`'s reason.
   `Spec.Webpki.verifyClientChain_ok` states that an accepted chain has a
@@ -6003,7 +6009,9 @@ harness proves.
 
 #### webpki_pin
 
-- **Harness:** `webpki_pin` (fast)
+- **Harnesses:** `webpki_pin` (fast), `webpki_pin_host` (fast)
+- **Build:** `TRUST=webpki`. `webpki_pin_host` compiles the same harness
+  with `-DCH_CPU_RUNTIME`, as a host object compiles the file.
 - **Proves:** the SPKI pin calls of `webpki_pin.c` are memory-safe and
   UB-free over any input at their real bounds, and hold
   `webpki_pin.h`'s contracts:
@@ -6029,6 +6037,8 @@ harness proves.
     `cfg->anchors[anchor_index]`, and nothing else. A leaf the walk
     cannot write, a path over `CH_WEBPKI_CHAIN_MAX`, or an anchor index
     past `anchor_count` answers 0.
+  - In `webpki_pin_host`, each hash gets the configuration's
+    `ch_cfg.cpu` through `sha256_of_cpu` (`docs/decisions.md` 334).
 
   `webpki_read_spki`, `webpki_parse_certificate` and SHA-256 are stubs,
   as in [webpki_chain](#webpki_chain); `webpki_read_entry`, the `rbuf`
@@ -9139,7 +9149,7 @@ caller's bits, and one branch per call picks a path:
 A call that takes no value runs no hash instruction. Its SHA-256 runs
 `sha256.c`, and its SHA-384 `sha512.c`, which in a host object is the
 first arm of [SHA-512 in a host object](#sha-512-in-a-host-object). The
-DRBG, `rsa_pss_verify`, `p256_sign` and an SPKI pin's hash make such
+DRBG, `rsa_pss_verify` and `p256_sign` make such
 calls, and each starts and ends its context on that path. `p256_sign_cpu`, and `p256_sign_hedged_cpu`, which a server signs a
 CertificateVerify through, take the session's value and hand it to
 `sha256.h`'s entries for each SHA-256 of the nonce's HMACs (decisions
@@ -9154,7 +9164,9 @@ for H' or H (decision 334). So do `webpki_verify_signed` and `x509.c`'s
 copies, for the hash of a certificate's signed bytes (decision 334). So
 do `hsa_hash_signed_content` and `hsa_hash_client_signed_content`, for
 the digest of a CertificateVerify's content in either direction
-(decision 334).
+(decision 334). So do `webpki_spki_pinned`, `webpki_verify_client_chain`
+and `x509_client_read_leaf`, for the SHA-256 of a key that a pin
+compares (decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

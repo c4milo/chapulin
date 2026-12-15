@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/srv_client_auth_device.c
+catches: proof/prove-one.sh srv_client_auth_device_host
+reason: a host server's device arm hands the reader of its client's leaf
+  0 in place of the session's ch_cfg.cpu, so the SHA-256 of the leaf's
+  key for a pin runs on sha256.c under every value (docs/decisions.md
+  334). The srv_client_auth_device_host proof requires that the reader
+  gets the session's value.
+
+--- old
+    int rc = x509_client_read_leaf(CH_CFG_CPU(h->t->cfg), list, list_len, &leaf, &h->alert);
+--- new
+    int rc = x509_client_read_leaf(0, list, list_len, &leaf, &h->alert);

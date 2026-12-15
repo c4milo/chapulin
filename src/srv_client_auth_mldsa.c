@@ -157,7 +157,7 @@ int srv_client_device_verify_chain(handshake_state *h, const uint8_t *list, size
     // before the pins and the CA key.
     x509_client_leaf_read leaf;
     h->alert = ALERT_BAD_CERTIFICATE;
-    int rc = x509_client_read_leaf(list, list_len, &leaf, &h->alert);
+    int rc = x509_client_read_leaf(CH_CFG_CPU(h->t->cfg), list, list_len, &leaf, &h->alert);
     if (rc != CH_OK) {
         return rc;
     }

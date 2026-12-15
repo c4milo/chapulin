@@ -6,6 +6,6 @@ reason: The reader hashes the leaf certificate in place of its
   key, and no pin a tool made matches.
 
 --- old
-    sha256_of(out->spki, out->spki_len, out->spki_sha256);
+    SHA256_OF_CPU(cpu, out->spki, out->spki_len, out->spki_sha256);
 --- new
-    sha256_of(leaf, leaf_len, out->spki_sha256);
+    SHA256_OF_CPU(cpu, leaf, leaf_len, out->spki_sha256);

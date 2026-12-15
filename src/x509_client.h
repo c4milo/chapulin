@@ -133,8 +133,12 @@ typedef struct {
 // frames no entry, for an entry whose bytes the list does not hold, and
 // for a leaf that does not read as far as its key, and with
 // ALERT_UNSUPPORTED_EXTENSION for an entry with extensions.
-int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf_read *out,
-                          uint8_t *alert);
+//
+// cpu is the session's ch_cfg.cpu, and the SHA-256 runs where it puts the
+// session's SHA-256 (docs/decisions.md 334). A device object passes 0,
+// and the reader of the profile hashes nothing, so no code there reads it.
+int x509_client_read_leaf(uint32_t cpu, const uint8_t *list, size_t list_len,
+                          x509_client_leaf_read *out, uint8_t *alert);
 
 // Reads the key of spki, a whole SubjectPublicKeyInfo TLV, as a key a
 // client signs with, as x509_der.h's readers take one. Outside the profile

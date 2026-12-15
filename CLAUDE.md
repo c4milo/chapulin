@@ -1005,7 +1005,9 @@ Home: github.com/c4milo.
   it for the hash of each certificate's signed bytes and the verifier of
   its signature, and a ca client passes 0. `hsa_hash_signed_content` and
   `hsa_hash_client_signed_content` take it for a CertificateVerify's
-  content.
+  content, and `x509_client_read_leaf` for the hash of a client's leaf
+  key. `webpki_spki_pinned` reads it from its configuration, and
+  `webpki_verify_client_chain` from `trust->cpu`.
   The encoding of both signers is `rsa_pss_encode.[ch]`, so `rsa_sign.c`
   compiles to one object in a host object and in a device object.
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,

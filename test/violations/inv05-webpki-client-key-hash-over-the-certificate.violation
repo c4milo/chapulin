@@ -9,6 +9,6 @@ reason: the walk over a client's chain hashes the leaf's TBSCertificate in
   webpki_client_chain harness requires the same bytes.
 
 --- old
-    sha256_update(&s, leaf.spki_tlv, leaf.spki_tlv_len);
+    SHA256_UPDATE_CPU(trust->cpu, &s, leaf.spki_tlv, leaf.spki_tlv_len);
 --- new
-    sha256_update(&s, leaf.tbs, leaf.tbs_len);
+    SHA256_UPDATE_CPU(trust->cpu, &s, leaf.tbs, leaf.tbs_len);

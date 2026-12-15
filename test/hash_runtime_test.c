@@ -362,6 +362,7 @@ static const row fixed_rows[] = {
     {"srv_parse_client_hello",                 row_srv_parse_client_hello   },
     {"srv_cookie_mint and srv_cookie_open",    row_srv_cookie               },
     {"x509_verify_client_leaf",                row_x509_client_chain        },
+    {"x509_client_read_leaf",                  row_x509_client_read_leaf    },
 #endif
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     {"quic_initial_seal",                      row_quic_initial             },

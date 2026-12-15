@@ -330,36 +330,7 @@ uint64_t webpki_pack_seconds(uint64_t now_seconds) {
 }
 
 #ifdef CH_PROOF_CLIENT_CHAIN
-// SHA-256's three calls, as the sha256 harness proves them: the update
-// reads n bytes at p, and the final writes SHA256_LEN bytes. The stubs
-// record what was hashed and where the digest went.
-static size_t hash_updates;
-static size_t hash_finals;
-static const uint8_t *hashed;
-static size_t hashed_len;
-static const uint8_t *digest_at;
-
-void sha256_init(sha256 *s) {
-    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
-}
-
-void sha256_update(sha256 *s, const uint8_t *p, size_t n) {
-    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
-    __CPROVER_assert(n == 0 || __CPROVER_r_ok(p, n), "sha256 stub: the input is readable");
-    hash_updates++;
-    hashed = p;
-    hashed_len = n;
-}
-
-void sha256_final(sha256 *s, uint8_t out[SHA256_LEN]) {
-    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256 stub: the state is writable");
-    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256 stub: the digest is writable");
-    hash_finals++;
-    digest_at = out;
-    for (size_t i = 0; i < SHA256_LEN; i++) {
-        out[i] = nondet_u8();
-    }
-}
+#include "webpki_client_chain_stubs.h"
 #endif
 
 #include "webpki.c"
@@ -419,6 +390,9 @@ int main(void) {
     webpki_leaf_info out;
 #ifdef CH_PROOF_CLIENT_CHAIN
     const webpki_client_trust trust = {anchors, anchor_count, nondet_u32()};
+#ifdef CH_CPU_RUNTIME
+    trust_cpu = trust.cpu;
+#endif
     uint8_t spki_hash[CH_SPKI_PIN_LEN];
     hash_updates = 0;
     hash_finals = 0;

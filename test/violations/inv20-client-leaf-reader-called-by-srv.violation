@@ -12,5 +12,5 @@ int ch_srv_check(const ch_cfg *cfg) {
     uint8_t live = srv_identity_live(cfg);
 --- new
 int ch_srv_check(const ch_cfg *cfg) {
-    (void)x509_client_read_leaf(NULL, 0, NULL, NULL);
+    (void)x509_client_read_leaf(0, NULL, 0, NULL, NULL);
     uint8_t live = srv_identity_live(cfg);

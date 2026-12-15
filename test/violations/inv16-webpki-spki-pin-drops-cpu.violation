@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki_pin.c
+catches: proof/prove-one.sh webpki_pin_host
+reason: webpki_spki_pinned hashes a key under 0 in place of the
+  configuration's ch_cfg.cpu, so a host object runs each pin compare's
+  SHA-256 on sha256.c under every value (docs/decisions.md 334). The
+  webpki_pin_host proof requires that the hash gets the configuration's
+  value.
+
+--- old
+    SHA256_OF_CPU(CH_CFG_CPU(*cfg), spki, spki_len, digest);
+--- new
+    SHA256_OF_CPU(0, spki, spki_len, digest);

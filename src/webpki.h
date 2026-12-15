@@ -257,8 +257,9 @@ typedef struct {
 // Returns CH_OK with out filled as webpki_verify_chain fills it, where
 // out->anchor_index is an index in trust->anchors, and with spki_hash the
 // SHA-256 of the leaf's whole SubjectPublicKeyInfo TLV, the bytes an SPKI
-// pin hashes (webpki_pin.h). Otherwise the error and the alert of
-// webpki_verify_chain's table, and spki_hash is not written.
+// pin hashes (webpki_pin.h), computed under trust->cpu. Otherwise the
+// error and the alert of webpki_verify_chain's table, and spki_hash is not
+// written.
 int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
                                const webpki_client_trust *trust, uint64_t now_seconds,
                                webpki_leaf_info *out, uint8_t spki_hash[CH_SPKI_PIN_LEN],

@@ -19,7 +19,7 @@ static x509_client_leaf_info leaf_key;
 static int read_list(void) {
     alert = ALERT_DECODE_ERROR;
     memset(&leaf_read, 0xa5, sizeof leaf_read);
-    return x509_client_read_leaf(list, list_len, &leaf_read, &alert);
+    return x509_client_read_leaf(0, list, list_len, &leaf_read, &alert);
 }
 
 static int read_one(const uint8_t *cert, size_t n) {

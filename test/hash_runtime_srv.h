@@ -1,4 +1,4 @@
-// The four rows of bin/hash_runtime_exporter_test that a server role alone
+// The five rows of bin/hash_runtime_exporter_test that a server role alone
 // holds. Each takes the session's ch_cfg.cpu:
 //
 //   - srv_hash_signed_content, the SHA-256 of a server's CertificateVerify
@@ -8,7 +8,9 @@
 //   - srv_cookie_mint and srv_cookie_open, whose MAC over a HelloRetryRequest
 //     cookie is an HMAC-SHA-256 (srv_cookie.h, docs/decisions.md 334);
 //   - x509_verify_client_leaf, which hashes each certificate of a client's
-//     chain with SHA-256 (x509_client.h, docs/decisions.md 334).
+//     chain with SHA-256 (x509_client.h, docs/decisions.md 334);
+//   - x509_client_read_leaf, which hashes the SubjectPublicKeyInfo of a
+//     client's leaf with SHA-256 for a pin (x509_client.h).
 //
 // test/hash_runtime_test.c includes this file after the names the rows
 // read: input, key, transcript_hash, output, row_hash_len and CHECK.
@@ -202,6 +204,20 @@ static void row_x509_client_chain(uint32_t cpu) {
     CHECK(rc == CH_EAUTH && alert == ALERT_UNKNOWN_CA);
     output[0] = (uint8_t)rc;
     output[1] = alert;
+}
+
+// The same chain read as far as its leaf's key, for a pin. The reader
+// hashes the leaf's SubjectPublicKeyInfo once. The output is the digest.
+static void row_x509_client_read_leaf(uint32_t cpu) {
+    static uint8_t list[2 * (5 + 512)];
+    size_t list_len = 0;
+    srv_row_entry(list, &list_len, clientv_leaf_via_int_p256, sizeof clientv_leaf_via_int_p256);
+    srv_row_entry(list, &list_len, clientv_int_p256, sizeof clientv_int_p256);
+    x509_client_leaf_read leaf;
+    uint8_t alert = ALERT_BAD_CERTIFICATE;
+    CHECK(x509_client_read_leaf(cpu, list, list_len, &leaf, &alert) == CH_OK);
+    CHECK(leaf.entries == 2);
+    memcpy(output, leaf.spki_sha256, SHA256_LEN);
 }
 
 #endif

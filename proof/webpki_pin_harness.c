@@ -82,7 +82,17 @@ static size_t hashed_len[HASH_RECORDS];
 static size_t hash_count;
 static uint8_t last_digest[SHA256_LEN];
 
+#ifdef CH_CPU_RUNTIME
+// In a host object the hash takes the session's value, the cpu field of
+// the configuration that main hands each call (docs/decisions.md 334). No
+// stub stands for sha256_of here, so a call of it records nothing.
+static const ch_cfg *pin_cfg;
+
+void sha256_of_cpu(uint32_t cpu, const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(cpu == pin_cfg->cpu, "sha256_of: the configuration's ch_cfg.cpu");
+#else
 void sha256_of(const uint8_t *in, size_t n, uint8_t out[SHA256_LEN]) {
+#endif
     __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_of: input readable");
     __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256_of: output writable");
     __CPROVER_assert(hash_count < HASH_RECORDS, "sha256_of: at most the path and its anchor");
@@ -316,6 +326,9 @@ int main(void) {
     __CPROVER_havoc_object(&cfg);
     cfg.spki_pins = pins;
     cfg.spki_pin_count = pin_count;
+#ifdef CH_CPU_RUNTIME
+    pin_cfg = &cfg;
+#endif
     prove_raw_key(&cfg, pins);
     // Fresh operands for the second call: other pins, another count.
     fill_nondet(pins, sizeof pins);

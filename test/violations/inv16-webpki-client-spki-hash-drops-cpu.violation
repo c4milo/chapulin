@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki.c
+catches: proof/prove-one.sh webpki_client_chain_host
+reason: webpki_verify_client_chain ends the SHA-256 of its client's leaf
+  key under 0 in place of trust->cpu, so a host server runs it on
+  sha256.c under every ch_cfg.cpu value (docs/decisions.md 334). The
+  webpki_client_chain_host proof requires that the final gets
+  trust->cpu.
+
+--- old
+    SHA256_FINAL_CPU(trust->cpu, &s, spki_hash);
+--- new
+    SHA256_FINAL_CPU(0, &s, spki_hash);

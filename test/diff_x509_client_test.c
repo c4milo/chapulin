@@ -291,7 +291,7 @@ static void row_leaf(void) {
     x509_client_leaf_read leaf;
     uint8_t alert = 0;
     memset(&leaf, 0xa5, sizeof leaf);
-    int rc = x509_client_read_leaf(list, list_len, &leaf, &alert);
+    int rc = x509_client_read_leaf(0, list, list_len, &leaf, &alert);
     request_leaf();
     if (rc == CH_OK) {
         accepted++;

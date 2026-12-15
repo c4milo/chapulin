@@ -43,7 +43,8 @@ uint8_t webpki_cert_types_offered(const ch_cfg *cfg);
 
 // Whether the SHA-256 of spki, a whole DER SubjectPublicKeyInfo TLV of
 // spki_len bytes, equals one of cfg's spki_pins. Every pin is compared, in
-// constant time, whichever one matches.
+// constant time, whichever one matches. The hash runs where cfg's
+// ch_cfg.cpu puts the session's SHA-256 (docs/decisions.md 334).
 int webpki_spki_pinned(const ch_cfg *cfg, const uint8_t *spki, size_t spki_len);
 
 // A Certificate message's CertificateEntry list under the RawPublicKey

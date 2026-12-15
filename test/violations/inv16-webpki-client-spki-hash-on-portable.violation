@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki.c
+catches: proof/prove-one.sh webpki_client_chain_host
+reason: a host server hashes its client's leaf key on sha256.c whatever
+  trust->cpu states, so the SHA-256 that its pins compare leaves the
+  session's path (docs/decisions.md 334). Both paths compute the same
+  digest, so no vector fails. The webpki_client_chain_host proof counts
+  the update on the session's entry alone.
+
+--- old
+    SHA256_UPDATE_CPU(trust->cpu, &s, leaf.spki_tlv, leaf.spki_tlv_len);
+--- new
+    sha256_update(&s, leaf.spki_tlv, leaf.spki_tlv_len);

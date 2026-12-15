@@ -486,10 +486,12 @@ int webpki_verify_client_chain(const uint8_t *list, size_t list_len,
     if (rc != CH_OK) {
         return rc;
     }
+    // The hash runs where trust->cpu puts the session's SHA-256
+    // (docs/decisions.md 334).
     sha256 s;
     sha256_init(&s);
-    sha256_update(&s, leaf.spki_tlv, leaf.spki_tlv_len);
-    sha256_final(&s, spki_hash);
+    SHA256_UPDATE_CPU(trust->cpu, &s, leaf.spki_tlv, leaf.spki_tlv_len);
+    SHA256_FINAL_CPU(trust->cpu, &s, spki_hash);
     return CH_OK;
 }
 #endif

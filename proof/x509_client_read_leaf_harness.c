@@ -138,7 +138,7 @@ static void prove_read_leaf(void) {
     x509_client_leaf_read out;
     uint8_t alert = nondet_u8();
 
-    int rc = x509_client_read_leaf(list, n, &out, &alert);
+    int rc = x509_client_read_leaf(nondet_u32(), list, n, &out, &alert);
 
     uint8_t want_alert = 0;
     size_t want_entries = reference_entries(list, n, &want_alert);

@@ -94,8 +94,9 @@ static int read_entry(rbuf *r, const uint8_t **cert, size_t *cert_len, uint8_t *
     return CH_OK;
 }
 
-int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf_read *out,
-                          uint8_t *alert) {
+int x509_client_read_leaf(uint32_t cpu, const uint8_t *list, size_t list_len,
+                          x509_client_leaf_read *out, uint8_t *alert) {
+    (void)cpu;
     CH_ASSERT(out != NULL && alert != NULL);
     CH_ASSERT(list != NULL || list_len == 0);
     rbuf r;
@@ -127,7 +128,7 @@ int x509_client_read_leaf(const uint8_t *list, size_t list_len, x509_client_leaf
 #ifdef X509_CLIENT_ALGORITHMS
     // The value a pin holds outside the profile. A pin of the profile is
     // the key itself (x509_client.h).
-    sha256_of(out->spki, out->spki_len, out->spki_sha256);
+    SHA256_OF_CPU(cpu, out->spki, out->spki_len, out->spki_sha256);
 #endif
     out->entries = entries;
     return CH_OK;

@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/x509_client.c
+catches: hash_runtime_exporter_test
+reason: a host server hashes its client's leaf key for a pin on sha256.c
+  whatever the session's ch_cfg.cpu states (docs/decisions.md 334). Both
+  paths compute the same digest, so each pin matches and no vector
+  fails. bin/hash_runtime_exporter_test's row for x509_client_read_leaf
+  counts the call on the wrong path.
+
+--- old
+    SHA256_OF_CPU(cpu, out->spki, out->spki_len, out->spki_sha256);
+--- new
+    sha256_of(out->spki, out->spki_len, out->spki_sha256);

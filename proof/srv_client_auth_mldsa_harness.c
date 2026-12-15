@@ -97,8 +97,13 @@ static void write_leaf(x509_client_leaf_info *out) {
     out->algorithm = X509_CLIENT_MLDSA87;
 }
 
-int x509_client_read_leaf(const uint8_t *in, size_t in_len, x509_client_leaf_read *out,
-                          uint8_t *alert) {
+int x509_client_read_leaf(uint32_t cpu, const uint8_t *in, size_t in_len,
+                          x509_client_leaf_read *out, uint8_t *alert) {
+#ifdef CH_CPU_RUNTIME
+    __CPROVER_assert(cpu == session.cfg.cpu, "read leaf: the session's ch_cfg.cpu");
+#else
+    __CPROVER_assert(cpu == 0, "read leaf: a device object passes 0");
+#endif
     __CPROVER_assert(in == list && in_len == list_len, "read leaf: the caller's list");
     __CPROVER_assert(__CPROVER_w_ok(out, sizeof *out), "read leaf: out writable");
     __CPROVER_assert(*alert == ALERT_BAD_CERTIFICATE,

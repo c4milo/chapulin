@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "buf.h"
+#include "cpu.h"
 #include "ct.h"
 #include "handshake_message.h"
 #include "rsa.h" // CH_RSA_MODULUS_MAX, the widest key webpki_read_spki returns
@@ -44,7 +45,7 @@ uint8_t webpki_cert_types_offered(const ch_cfg *cfg) {
 
 int webpki_spki_pinned(const ch_cfg *cfg, const uint8_t *spki, size_t spki_len) {
     uint8_t digest[SHA256_LEN];
-    sha256_of(spki, spki_len, digest);
+    SHA256_OF_CPU(CH_CFG_CPU(*cfg), spki, spki_len, digest);
     uint32_t pinned = 0;
     const uint8_t *pin = cfg->spki_pins;
     for (size_t i = 0; i < cfg->spki_pin_count; i++) {

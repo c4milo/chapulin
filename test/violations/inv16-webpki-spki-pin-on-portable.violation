@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki_pin.c
+catches: proof/prove-one.sh webpki_pin_host
+reason: a TRUST=webpki host object hashes each key that it compares with
+  an SPKI pin on sha256.c whatever the session's ch_cfg.cpu states
+  (docs/decisions.md 334). Both paths compute the same digest, so no
+  vector fails. The webpki_pin_host proof records a hash on the
+  session's entry alone, so a raw key that passes shows no hash.
+
+--- old
+    SHA256_OF_CPU(CH_CFG_CPU(*cfg), spki, spki_len, digest);
+--- new
+    sha256_of(spki, spki_len, digest);
