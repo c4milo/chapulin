@@ -3,16 +3,23 @@
 // and checks with Python, against certificates OpenSSL minted, and at
 // each edge scram.h states. The SCRAM-SHA-256 exchange of RFC 7677
 // section 3 is computed here from the password with the calls alone, as
-// a client and as a server compute it. The binary builds as a host
-// object with CH_SCRAM.
+// a client and as a server compute it. SCRAM's H() and HMAC() are
+// hash.h's ch_sha256_hash and ch_hmac, as a SCRAM caller takes them
+// (docs/decisions.md 330). main runs each vector under the portable cpu
+// value and under the host's hash bits. test/scram_end_point.h holds the
+// tests of the tls-server-end-point value. The binary builds as a host
+// object with CH_SCRAM and CH_HASH.
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdnoreturn.h>
 #include <string.h>
 
 #include "ch_assert.h"
+#include "hash.h"
+#include "hash_host_cpu.h"
 #include "scram.h"
 #include "scram_vectors.h"
+#include "test_cpu.h"
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     (void)fprintf(stderr, "ASSERT %s:%d: %s\n", file, line, cond);
@@ -30,14 +37,35 @@ static void expect(int got, int want, const char *what) {
 
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
 
+// The cpu value each call below takes. main sets it.
+static uint32_t scram_cpu = CH_CPU_PROBED;
+
+// SCRAM's H() and HMAC() (RFC 5802 section 2.2), which hash.h holds.
+static void scram_hash(const uint8_t *p, size_t n, uint8_t out[CH_SHA256_LEN]) {
+    expect(ch_sha256_hash(scram_cpu, p, n, out), CH_OK, "H() runs");
+}
+
+static void scram_hmac(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len,
+                       uint8_t out[CH_SHA256_LEN]) {
+    expect(ch_hmac(scram_cpu, CH_HASH_ALGORITHM_SHA256, key, key_len, msg, msg_len, out,
+                   CH_SHA256_LEN),
+           CH_OK, "HMAC() runs");
+}
+
+static int pbkdf2(const uint8_t *password, size_t password_len, const uint8_t *salt,
+                  size_t salt_len, uint32_t iteration_count, uint8_t *out, size_t out_len) {
+    return ch_pbkdf2_hmac_sha256(scram_cpu, password, password_len, salt, salt_len, iteration_count,
+                                 out, out_len);
+}
+
 static void sha256_vectors_hold(void) {
     for (size_t i = 0; i < COUNT(sha256_vectors); i++) {
         uint8_t digest[CH_SHA256_LEN];
-        ch_sha256(sha256_vectors[i].message, sha256_vectors[i].message_len, digest);
+        scram_hash(sha256_vectors[i].message, sha256_vectors[i].message_len, digest);
         expect(memcmp(digest, sha256_vectors[i].digest, sizeof digest), 0, "a SHA-256 vector");
     }
     uint8_t digest[CH_SHA256_LEN];
-    ch_sha256(NULL, 0, digest);
+    scram_hash(NULL, 0, digest);
     expect(memcmp(digest, sha256_vectors[0].digest, sizeof digest), 0,
            "SHA-256 of no bytes, from a NULL pointer");
 }
@@ -45,15 +73,15 @@ static void sha256_vectors_hold(void) {
 static void hmac_vectors_hold(void) {
     for (size_t i = 0; i < COUNT(hmac_vectors); i++) {
         uint8_t tag[CH_SHA256_LEN];
-        ch_hmac_sha256(hmac_vectors[i].key, hmac_vectors[i].key_len, hmac_vectors[i].data,
-                       hmac_vectors[i].data_len, tag);
+        scram_hmac(hmac_vectors[i].key, hmac_vectors[i].key_len, hmac_vectors[i].data,
+                   hmac_vectors[i].data_len, tag);
         expect(memcmp(tag, hmac_vectors[i].tag, hmac_vectors[i].tag_len), 0,
                "an HMAC-SHA-256 vector");
     }
     // The last row is the empty key and the empty message, which a caller
     // may pass as NULL.
     uint8_t tag[CH_SHA256_LEN];
-    ch_hmac_sha256(NULL, 0, NULL, 0, tag);
+    scram_hmac(NULL, 0, NULL, 0, tag);
     expect(memcmp(tag, hmac_vectors[COUNT(hmac_vectors) - 1].tag, sizeof tag), 0,
            "HMAC of an empty key and an empty message, from NULL pointers");
 }
@@ -62,10 +90,9 @@ static void pbkdf2_vectors_hold(void) {
     for (size_t i = 0; i < COUNT(pbkdf2_vectors); i++) {
         uint8_t key[64];
         memset(key, 0x5a, sizeof key);
-        expect(ch_pbkdf2_hmac_sha256(pbkdf2_vectors[i].password, pbkdf2_vectors[i].password_len,
-                                     pbkdf2_vectors[i].salt, pbkdf2_vectors[i].salt_len,
-                                     pbkdf2_vectors[i].iteration_count, key,
-                                     pbkdf2_vectors[i].key_len),
+        expect(pbkdf2(pbkdf2_vectors[i].password, pbkdf2_vectors[i].password_len,
+                      pbkdf2_vectors[i].salt, pbkdf2_vectors[i].salt_len,
+                      pbkdf2_vectors[i].iteration_count, key, pbkdf2_vectors[i].key_len),
                CH_OK, "a PBKDF2 vector runs");
         expect(memcmp(key, pbkdf2_vectors[i].key, pbkdf2_vectors[i].key_len), 0, "a PBKDF2 vector");
     }
@@ -75,9 +102,8 @@ static void pbkdf2_vectors_hold(void) {
     for (size_t i = 0; i < COUNT(lengths); i++) {
         uint8_t key[65];
         memset(key, 0x5a, sizeof key);
-        expect(ch_pbkdf2_hmac_sha256(pbkdf2_vectors[0].password, pbkdf2_vectors[0].password_len,
-                                     pbkdf2_vectors[0].salt, pbkdf2_vectors[0].salt_len, 1, key,
-                                     lengths[i]),
+        expect(pbkdf2(pbkdf2_vectors[0].password, pbkdf2_vectors[0].password_len,
+                      pbkdf2_vectors[0].salt, pbkdf2_vectors[0].salt_len, 1, key, lengths[i]),
                CH_OK, "a shorter output runs");
         expect(memcmp(key, pbkdf2_vectors[0].key, lengths[i]), 0, "a shorter output is a prefix");
         expect(key[lengths[i]], 0x5a, "PBKDF2 writes no byte past its output");
@@ -94,27 +120,25 @@ static void pbkdf2_bounds_hold(void) {
     size_t password_len = pbkdf2_vectors[0].password_len;
     const uint8_t *salt = pbkdf2_vectors[0].salt;
     size_t salt_len = pbkdf2_vectors[0].salt_len;
-    expect(ch_pbkdf2_hmac_sha256(password, password_len, salt, salt_len, 0, key, sizeof key),
-           CH_EINVAL, "an iteration count of 0 is refused");
-    expect(ch_pbkdf2_hmac_sha256(password, password_len, salt, salt_len, 1, key, 0), CH_EINVAL,
+    expect(pbkdf2(password, password_len, salt, salt_len, 0, key, sizeof key), CH_EINVAL,
+           "an iteration count of 0 is refused");
+    expect(pbkdf2(password, password_len, salt, salt_len, 1, key, 0), CH_EINVAL,
            "an output of 0 bytes is refused");
-    expect(ch_pbkdf2_hmac_sha256(password, password_len, salt, salt_len, 1, NULL,
-                                 CH_PBKDF2_OUT_LEN_MAX + 1),
+    expect(pbkdf2(password, password_len, salt, salt_len, 1, NULL, CH_PBKDF2_OUT_LEN_MAX + 1),
            CH_EINVAL, "an output one byte over the bound is refused");
     for (size_t i = 0; i < sizeof key; i++) {
         expect(key[i], 0x5a, "a refused call writes nothing");
     }
-    expect(ch_pbkdf2_hmac_sha256(NULL, 0, NULL, 0, 1, key, sizeof key), CH_OK,
+    expect(pbkdf2(NULL, 0, NULL, 0, 1, key, sizeof key), CH_OK,
            "an empty password and an empty salt run, from NULL pointers");
     uint8_t *longest = malloc(CH_PBKDF2_OUT_LEN_MAX);
     if (longest == NULL) {
         abort();
     }
-    expect(ch_pbkdf2_hmac_sha256(password, password_len, salt, salt_len, 1, longest,
-                                 CH_PBKDF2_OUT_LEN_MAX),
-           CH_OK, "the longest output runs");
+    expect(pbkdf2(password, password_len, salt, salt_len, 1, longest, CH_PBKDF2_OUT_LEN_MAX), CH_OK,
+           "the longest output runs");
     uint8_t digest[CH_SHA256_LEN];
-    ch_sha256(longest, CH_PBKDF2_OUT_LEN_MAX, digest);
+    scram_hash(longest, CH_PBKDF2_OUT_LEN_MAX, digest);
     expect(memcmp(digest, pbkdf2_longest_digest, sizeof digest), 0,
            "the longest output is Python's, to its last block");
     free(longest);
@@ -130,26 +154,25 @@ static void scram_exchange_holds(void) {
                             &salt_len),
            CH_OK, "the salt decodes");
     uint8_t salted_password[CH_SHA256_LEN];
-    expect(ch_pbkdf2_hmac_sha256((const uint8_t *)scram_password, strlen(scram_password), salt,
-                                 salt_len, SCRAM_ITERATION_COUNT, salted_password,
-                                 sizeof salted_password),
+    expect(pbkdf2((const uint8_t *)scram_password, strlen(scram_password), salt, salt_len,
+                  SCRAM_ITERATION_COUNT, salted_password, sizeof salted_password),
            CH_OK, "Hi() runs");
     uint8_t client_key[CH_SHA256_LEN];
     uint8_t stored_key[CH_SHA256_LEN];
     uint8_t server_key[CH_SHA256_LEN];
-    ch_hmac_sha256(salted_password, sizeof salted_password, (const uint8_t *)"Client Key", 10,
-                   client_key);
-    ch_sha256(client_key, sizeof client_key, stored_key);
-    ch_hmac_sha256(salted_password, sizeof salted_password, (const uint8_t *)"Server Key", 10,
-                   server_key);
+    scram_hmac(salted_password, sizeof salted_password, (const uint8_t *)"Client Key", 10,
+               client_key);
+    scram_hash(client_key, sizeof client_key, stored_key);
+    scram_hmac(salted_password, sizeof salted_password, (const uint8_t *)"Server Key", 10,
+               server_key);
 
     char auth_message[512];
     int auth_len = snprintf(auth_message, sizeof auth_message, "%s,%s,%s", scram_client_first_bare,
                             scram_server_first, scram_client_final_without_proof);
     uint8_t client_signature[CH_SHA256_LEN];
     uint8_t proof[CH_SHA256_LEN];
-    ch_hmac_sha256(stored_key, sizeof stored_key, (const uint8_t *)auth_message, (size_t)auth_len,
-                   client_signature);
+    scram_hmac(stored_key, sizeof stored_key, (const uint8_t *)auth_message, (size_t)auth_len,
+               client_signature);
     for (size_t i = 0; i < sizeof proof; i++) {
         proof[i] = client_key[i] ^ client_signature[i];
     }
@@ -161,8 +184,8 @@ static void scram_exchange_holds(void) {
            "the ClientProof is the RFC's");
 
     uint8_t server_signature[CH_SHA256_LEN];
-    ch_hmac_sha256(server_key, sizeof server_key, (const uint8_t *)auth_message, (size_t)auth_len,
-                   server_signature);
+    scram_hmac(server_key, sizeof server_key, (const uint8_t *)auth_message, (size_t)auth_len,
+               server_signature);
     expect(ch_base64_encode(server_signature, sizeof server_signature, text, sizeof text,
                             &text_len),
            CH_OK, "the signature encodes");
@@ -185,7 +208,7 @@ static void scram_exchange_holds(void) {
         for (size_t i = 0; i < sizeof key; i++) {
             key[i] = received[i] ^ client_signature[i];
         }
-        ch_sha256(key, sizeof key, hash);
+        scram_hash(key, sizeof key, hash);
         expect(ch_ct_compare(hash, stored_key, sizeof hash), changed ? CH_EAUTH : CH_OK,
                changed ? "a changed proof fails" : "the server accepts the RFC's proof");
     }
@@ -340,149 +363,60 @@ static void base64_refusals_hold(void) {
     }
 }
 
-static int end_point(const uint8_t *cert, size_t cert_len, uint8_t out[64], size_t *out_len) {
-    memset(out, 0x5a, CH_TLS_SERVER_END_POINT_LEN_MAX);
-    *out_len = 99;
-    int rc = ch_tls_server_end_point(cert, cert_len, out, out_len);
-    if (rc != CH_OK) {
-        expect(*out_len == 99 && out[0] == 0x5a && out[63] == 0x5a, 1, "a refusal writes nothing");
-    }
-    return rc;
-}
+#include "scram_end_point.h"
 
-// One certificate for each signature algorithm, and each way the bytes
-// can fail to be one certificate.
-static void end_point_vectors_hold(void) {
-    uint8_t out[CH_TLS_SERVER_END_POINT_LEN_MAX];
-    size_t out_len = 0;
-    for (size_t i = 0; i < COUNT(end_point_vectors); i++) {
-        const uint8_t *cert = end_point_vectors[i].cert;
-        size_t cert_len = end_point_vectors[i].cert_len;
-        if (end_point_vectors[i].end_point == NULL) {
-            expect(end_point(cert, cert_len, out, &out_len), CH_EINVAL,
-                   end_point_vectors[i].name);
+// A cpu value without CH_CPU_PROBED, or with a bit this object does not
+// define: each call that hashes refuses it and writes nothing.
+static void refused_cpu_values(void) {
+    const uint8_t *cert = end_point_vectors[0].cert;
+    size_t cert_len = end_point_vectors[0].cert_len;
+    for (size_t i = 0; i < TEST_CPU_VALUES; i++) {
+        if (test_cpu_taken(i)) {
             continue;
         }
-        expect(end_point(cert, cert_len, out, &out_len), CH_OK, end_point_vectors[i].name);
-        expect(out_len == end_point_vectors[i].end_point_len &&
-                   memcmp(out, end_point_vectors[i].end_point, out_len) == 0,
-               1, end_point_vectors[i].name);
-        expect(out_len == 64 || out[out_len] == 0x5a, 1, "no byte past the value is written");
-        expect(end_point(cert, cert_len - 1, out, &out_len), CH_EINVAL, "a certificate cut short");
-        uint8_t copy[2048];
-        memcpy(copy, cert, cert_len);
-        copy[cert_len] = 0;
-        expect(end_point(copy, cert_len + 1, out, &out_len), CH_EINVAL, "a byte after it");
-        copy[0] = 0x31;
-        expect(end_point(copy, cert_len, out, &out_len), CH_EINVAL, "a SET in the SEQUENCE's place");
+        scram_cpu = test_cpu_values[i];
+        uint8_t key[CH_SHA256_LEN];
+        memset(key, 0x5a, sizeof key);
+        expect(pbkdf2(NULL, 0, NULL, 0, 1, key, sizeof key), CH_EINVAL,
+               "PBKDF2 under a cpu value the object refuses");
+        for (size_t at = 0; at < sizeof key; at++) {
+            expect(key[at], 0x5a, "a refused cpu value writes no key");
+        }
+        uint8_t out[CH_TLS_SERVER_END_POINT_LEN_MAX];
+        size_t out_len = 0;
+        expect(end_point(cert, cert_len, out, &out_len), CH_EINVAL,
+               "the end-point hash under a cpu value the object refuses");
     }
-    expect(end_point(NULL, 0, out, &out_len), CH_EINVAL, "no bytes");
-}
-
-// The least bytes the call reads as a certificate: an empty
-// TBSCertificate, a signatureAlgorithm whose content is the n bytes at
-// algorithm, and an empty signature. The call judges no field, so these
-// bytes test its rules for the algorithm's parameters one at a time.
-static size_t bare_certificate(uint8_t *out, const uint8_t *algorithm, size_t n) {
-    size_t at = 0;
-    out[at++] = 0x30;
-    out[at++] = (uint8_t)(2 + 2 + n + 3);
-    out[at++] = 0x30; // tbsCertificate
-    out[at++] = 0x00;
-    out[at++] = 0x30; // signatureAlgorithm
-    out[at++] = (uint8_t)n;
-    memcpy(out + at, algorithm, n);
-    at += n;
-    out[at++] = 0x03; // signatureValue: a BIT STRING of no bits
-    out[at++] = 0x01;
-    out[at++] = 0x00;
-    return at;
-}
-
-#define RSA_OID(n) 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, (n)
-#define ECDSA_SHA256_OID 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02
-#define SHA2_OID(n) 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, (n)
-
-// What the call answers for a bare certificate with this algorithm: its
-// digest length, or 0 for a refusal. An accepted one must be the plain
-// hash of the bytes.
-static size_t answer(const uint8_t *algorithm, size_t n) {
-    uint8_t cert[128];
+    scram_cpu = CH_CPU_PROBED;
     uint8_t out[CH_TLS_SERVER_END_POINT_LEN_MAX];
     size_t out_len = 0;
-    size_t cert_len = bare_certificate(cert, algorithm, n);
-    if (end_point(cert, cert_len, out, &out_len) != CH_OK) {
-        return 0;
-    }
-    if (out_len == CH_SHA256_LEN) {
-        uint8_t digest[CH_SHA256_LEN];
-        ch_sha256(cert, cert_len, digest);
-        expect(memcmp(out, digest, sizeof digest), 0, "a 32-byte value is the SHA-256 of the bytes");
-    }
-    return out_len;
-}
-
-#define ANSWER(...) answer((const uint8_t[]){__VA_ARGS__}, sizeof((const uint8_t[]){__VA_ARGS__}))
-
-static void end_point_parameters_hold(void) {
-    // RSA: NULL parameters, and nothing else.
-    expect((int)ANSWER(RSA_OID(0x0b), 0x05, 0x00), 32, "sha256WithRSAEncryption with NULL");
-    expect((int)ANSWER(RSA_OID(0x0c), 0x05, 0x00), 48, "sha384WithRSAEncryption with NULL");
-    expect((int)ANSWER(RSA_OID(0x0d), 0x05, 0x00), 64, "sha512WithRSAEncryption with NULL");
-    expect((int)ANSWER(RSA_OID(0x0b)), 0, "sha256WithRSAEncryption with no parameters");
-    expect((int)ANSWER(RSA_OID(0x0b), 0x05, 0x00, 0x05, 0x00), 0, "two NULLs");
-    expect((int)ANSWER(RSA_OID(0x0e), 0x05, 0x00), 0, "sha224WithRSAEncryption");
-    expect((int)ANSWER(RSA_OID(0x01), 0x05, 0x00), 0, "rsaEncryption, which names no hash");
-    // ECDSA: no parameters.
-    expect((int)ANSWER(ECDSA_SHA256_OID), 32, "ecdsa-with-SHA256");
-    expect((int)ANSWER(ECDSA_SHA256_OID, 0x05, 0x00), 0, "ecdsa-with-SHA256 with NULL");
-    // RSASSA-PSS: absent parameters and an empty SEQUENCE are every
-    // default, so SHA-1, which takes SHA-256.
-    expect((int)ANSWER(RSA_OID(0x0a)), 32, "RSASSA-PSS with no parameters");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x00), 32, "RSASSA-PSS with empty parameters");
-    // The hash field, with NULL parameters and with none.
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x0f, 0xa0, 0x0d, 0x30, 0x0b, SHA2_OID(0x02)), 48,
-           "RSASSA-PSS with SHA-384 and no hash parameters");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x11, 0xa0, 0x0f, 0x30, 0x0d, SHA2_OID(0x03), 0x05,
-                       0x00),
-           64, "RSASSA-PSS with SHA-512 and NULL hash parameters");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x0f, 0xa0, 0x0d, 0x30, 0x0b, SHA2_OID(0x04)), 0,
-           "RSASSA-PSS with SHA-224");
-    // A salt length with no hash field keeps the default hash.
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x05, 0xa2, 0x03, 0x02, 0x01, 0x20), 32,
-           "RSASSA-PSS with a salt length alone");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x05, 0xa2, 0x03, 0x02, 0x01, 0x20, 0x00), 0,
-           "a byte after the parameters");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x06, 0xa2, 0x03, 0x02, 0x01, 0x20, 0x00), 0,
-           "a byte after the last field");
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x10, 0xa0, 0x0e, 0x30, 0x0b, SHA2_OID(0x02), 0x00), 0,
-           "a byte after the hash's AlgorithmIdentifier");
-    // Two fields out of order: the salt length, then the hash.
-    expect((int)ANSWER(RSA_OID(0x0a), 0x30, 0x14, 0xa2, 0x03, 0x02, 0x01, 0x20, 0xa0, 0x0d, 0x30,
-                       0x0b, SHA2_OID(0x01)),
-           0, "RSASSA-PSS fields out of order");
-    // Other algorithms: Ed25519, 1.3.101.112, and an empty content.
-    expect((int)ANSWER(0x06, 0x03, 0x2b, 0x65, 0x70), 0, "Ed25519");
-    expect((int)answer(NULL, 0), 0, "an AlgorithmIdentifier with no OID");
+    expect(end_point(cert, cert_len, out, &out_len), CH_OK, "the call these refusals change");
 }
 
 int main(void) {
-    sha256_vectors_hold();
-    hmac_vectors_hold();
-    pbkdf2_vectors_hold();
-    pbkdf2_bounds_hold();
-    scram_exchange_holds();
+    uint32_t values[HASH_HOST_CPU_VALUES];
+    size_t value_count = hash_host_cpu_values(values);
+    for (size_t i = 0; i < value_count; i++) {
+        scram_cpu = values[i];
+        sha256_vectors_hold();
+        hmac_vectors_hold();
+        pbkdf2_vectors_hold();
+        pbkdf2_bounds_hold();
+        scram_exchange_holds();
+        end_point_vectors_hold();
+        end_point_parameters_hold();
+    }
+    refused_cpu_values();
     compare_holds();
     base64_vectors_hold();
     base64_round_trip();
     base64_refusals_hold();
-    end_point_vectors_hold();
-    end_point_parameters_hold();
     if (failures != 0) {
         return 1;
     }
-    printf("scram: RFC 4231's HMAC cases, RFC 7914's PBKDF2 vectors, RFC 7677's exchange, RFC "
-           "4648's vectors, %zu certificates, and every refusal scram.h states\n",
-           COUNT(end_point_vectors));
+    printf("scram: RFC 4231's HMAC cases, RFC 7914's PBKDF2 vectors, RFC 7677's exchange and %zu "
+           "certificates under %zu cpu values, RFC 4648's vectors, and every refusal scram.h "
+           "states\n",
+           COUNT(end_point_vectors), value_count);
     return 0;
 }

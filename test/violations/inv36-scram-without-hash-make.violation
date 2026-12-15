@@ -1,0 +1,14 @@
+invariant: INV-36
+file: Makefile
+catches: test/zig-build-check.sh
+reason: the Makefile builds SCRAM=on without HASH=on. The object then
+  exports scram.h's five calls and neither ch_sha256_hash nor ch_hmac,
+  which are SCRAM's H() and HMAC() (docs/decisions.md 330), so a SCRAM
+  caller cannot compute a proof with the object alone. build.zig still
+  refuses the configuration, so the two builds stop refusing the same
+  builds. test/zig-build-check.sh requires make's refusal.
+
+--- old
+ifeq ($(SCRAM)-$(HASH),on-off)
+--- new
+ifeq ($(SCRAM)-$(HASH),on-none)

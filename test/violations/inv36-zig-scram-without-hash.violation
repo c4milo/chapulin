@@ -1,0 +1,14 @@
+invariant: INV-36
+file: build.zig
+catches: test/zig-build-check.sh
+reason: build.zig builds SCRAM=on without HASH=on, which the Makefile
+  refuses. A Zig project then gets an object with scram.h's five calls
+  and neither ch_sha256_hash nor ch_hmac, which are SCRAM's H() and
+  HMAC() (docs/decisions.md 330). test/zig-build-check.sh compares only
+  the configurations both builds accept, so its refusal check alone
+  objects.
+
+--- old
+    if (config.scram == .on and config.hash != .on) {
+--- new
+    if (config.scram == .on and config.hash != .on and false) {

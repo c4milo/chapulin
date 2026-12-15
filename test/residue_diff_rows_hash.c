@@ -220,13 +220,9 @@ static void row_ks_exporter(void) {
 #define SALT_LEN 16
 
 static void row_pbkdf2(void) {
-    int rc = pbkdf2_hmac_sha256(residue_secret, SHA256_BLOCK + 9, message, SALT_LEN,
+    int rc = pbkdf2_hmac_sha256(residue_cpu, residue_secret, SHA256_BLOCK + 9, message, SALT_LEN,
                                 PBKDF2_ITERATIONS, residue_secret_output, PBKDF2_OUT_LEN);
     residue_secret_output[PBKDF2_OUT_LEN] = (uint8_t)rc;
-}
-
-static void row_ch_sha256(void) {
-    ch_sha256(residue_secret, LONG_KEY_256, residue_secret_output);
 }
 #endif
 
@@ -313,7 +309,6 @@ const residue_row residue_rows_hash[] = {
 #endif
 #ifdef CH_SCRAM
     ROW("pbkdf2_hmac_sha256", "3 iterations, 40 bytes", row_pbkdf2, 0, NULL),
-    ROW("ch_sha256", "100 bytes", row_ch_sha256, 0, NULL),
 #endif
 };
 const size_t residue_rows_hash_count = sizeof residue_rows_hash / sizeof residue_rows_hash[0];

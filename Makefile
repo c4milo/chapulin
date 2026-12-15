@@ -942,6 +942,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/mldsa_vector_count.h test/mldsa_signer_frames.h \
          test/hash_instructions_cpu.h test/sve2_cpu.h test/hash_runtime_count.h test/hash_runtime_quic.h test/hash_runtime_sha3.h test/hash_runtime_hashes.h \
          test/hash_runtime_srv.h test/hash_runtime_webpki.h test/hash_runtime_signers.h test/sha2_equiv_copies.h \
+         test/scram_end_point.h \
          test/sha2_equiv_residue.h test/sha2_equiv_sha512.h test/sha2_equiv_copies384.h \
          test/sha2_equiv_residue512.h test/sha2_equiv_residue512_first_arm.h \
          test/sha2_equiv_residue512_avx2.h test/avx2_registers.h test/mldsa_round_cases.h test/mldsa_vector_registers.h test/sha2_equiv_length512.h \
@@ -1987,15 +1988,16 @@ PUBLIC_JWS :=
 else
 $(error JWS=$(JWS) is not a setting; use JWS=on or JWS=off)
 endif
-# The parts of SCRAM-SHA-256 (scram.h, docs/decisions.md 222), off by
-# default. SCRAM=on adds seven calls to the object: SHA-256,
-# HMAC-SHA-256, PBKDF2-HMAC-SHA-256, a compare in constant time, base64's
+# The parts of SCRAM-SHA-256 that hash.h does not hold (scram.h,
+# docs/decisions.md 222), off by default. SCRAM=on adds five calls to the
+# object: PBKDF2-HMAC-SHA-256, a compare in constant time, base64's
 # encoder and decoder, and the tls-server-end-point channel binding. The
 # binding hashes a certificate with SHA-256, SHA-384 or SHA-512 and reads
 # it through x509_der.c, which a TRUST=webpki object packages. The axis
 # takes a host object alone, as DNSSEC=on and JWS=on do: no device object
 # has a measured stack or size budget for these calls. Each call carries
-# the transport in its symbol name.
+# the transport in its symbol name. The axis builds only beside HASH=on,
+# which the lines after the HASH axis hold.
 SCRAM ?= off
 ifeq ($(SCRAM),on)
 ifeq ($(CPU_RUNTIME_DEF),)
@@ -2005,8 +2007,7 @@ ifneq ($(TRUST),webpki)
 $(error SCRAM=on needs TRUST=webpki, whose object packages SHA-384, SHA-512 and the DER reader the channel binding reads a certificate with)
 endif
 LIB_DEF += -DCH_SCRAM
-PUBLIC_SCRAM := ch_sha256 ch_hmac_sha256 ch_pbkdf2_hmac_sha256 ch_ct_compare ch_base64_encode ch_base64_decode \
-                ch_tls_server_end_point
+PUBLIC_SCRAM := ch_pbkdf2_hmac_sha256 ch_ct_compare ch_base64_encode ch_base64_decode ch_tls_server_end_point
 else ifeq ($(SCRAM),off)
 PUBLIC_SCRAM :=
 else
@@ -2022,7 +2023,7 @@ endif
 # would run it, so the object holds sha512_hw.c and sha512_avx2.c without
 # SUITE=aesgcm too. The axis takes a host TRUST=webpki object alone, as
 # SCRAM=on does, and each call carries the transport in its symbol name.
-# Its calls have names of their own, so SCRAM=on beside it adds its seven.
+# SCRAM=on beside it adds its five.
 HASH ?= off
 ifeq ($(HASH),on)
 ifeq ($(CPU_RUNTIME_DEF),)
@@ -2043,6 +2044,14 @@ else ifeq ($(HASH),off)
 PUBLIC_HASH :=
 else
 $(error HASH=$(HASH) is not a setting; use HASH=on or HASH=off)
+endif
+# SCRAM's H() and HMAC() are hash.h's ch_sha256_hash and ch_hmac, and
+# scram.h's two calls that hash take the caller's cpu value as those do
+# (docs/decisions.md 330). So a SCRAM=on object is a HASH=on object, which
+# holds sha512_hw.c and sha512_avx2.c for the channel binding's SHA-384
+# and SHA-512 too.
+ifeq ($(SCRAM)-$(HASH),on-off)
+$(error SCRAM=on needs HASH=on: SCRAM's H() and HMAC() are hash.h's ch_sha256_hash and ch_hmac)
 endif
 # The readers of a certificate's fields (x509_fields.h, docs/decisions.md
 # 259), off by default. X509_FIELDS=on adds eight calls to the object: one
@@ -3183,8 +3192,7 @@ DECLARES_session_report.h := ch_state ch_group ch_suite ch_psk_selected ch_pin_s
 DECLARES_dnssec.h := ch_dnssec_hash_init ch_dnssec_digest_init ch_dnssec_hash_update ch_dnssec_hash_final \
                      ch_dnssec_verify
 DECLARES_jws.h := ch_base64url_encode ch_base64url_decode ch_jws_verify ch_jws_sign
-DECLARES_scram.h := ch_sha256 ch_hmac_sha256 ch_pbkdf2_hmac_sha256 ch_ct_compare ch_base64_encode ch_base64_decode \
-                    ch_tls_server_end_point
+DECLARES_scram.h := ch_pbkdf2_hmac_sha256 ch_ct_compare ch_base64_encode ch_base64_decode ch_tls_server_end_point
 DECLARES_hash.h := ch_sha256_init ch_sha256_update ch_sha256_final ch_sha256_hash \
                    ch_sha384_init ch_sha384_update ch_sha384_final ch_sha384_hash \
                    ch_sha512_init ch_sha512_update ch_sha512_final ch_sha512_hash \
@@ -4396,16 +4404,6 @@ bin/jws_sign_test: test/jws_sign_test.c test/jws_rfc_vectors.h test/jws_vectors.
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI -DCH_ROLE_SERVER -DCH_ROLE_BOTH $(RSA_WIDE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/jws_sign_test.c $(sort $(JWS_SIGN_TEST_SRCS))
-# scram.c's calls against the vectors RFC 4231, RFC 7914 and RFC 7677
-# print and against certificates OpenSSL minted
-# (test/gen_scram_vectors.py), and at every refusal scram.h states
-# (docs/decisions.md 222). It builds as a host object with CH_SCRAM.
-SCRAM_TEST_SRCS := src/scram.c src/pbkdf2.c src/x509_end_point.c src/x509_der.c src/base64.c src/base64_codec.c \
-                   src/hkdf.c src/sha256.c src/sha512.c src/sha512_compress_blocks.c src/buf.c src/ct.c src/ct_wipe.c
-bin/scram_test: test/scram_test.c test/scram_vectors.h $(SCRAM_TEST_SRCS) $(HDRS) $(TESTH)
-	@mkdir -p bin
-	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
-	  test/scram_test.c $(sort $(SCRAM_TEST_SRCS))
 # x509_fields.c's calls (docs/decisions.md 259) against certificates OpenSSL
 # minted, whose fields the Python package cryptography read
 # (test/gen_x509_fields_vectors.py), against the least certificate of each
@@ -4439,6 +4437,18 @@ bin/hash_test: test/hash_test.c test/hash_vectors.h $(HASH_TEST_SRCS) $(HDRS) $(
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_HASH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/hash_test.c $(HASH_TEST_SRCS)
+# scram.c's calls, with hash.c's for SCRAM's H() and HMAC(), against the
+# vectors RFC 4231, RFC 7914 and RFC 7677 print and against certificates
+# OpenSSL minted (test/gen_scram_vectors.py), under CH_CPU_PROBED and
+# under the bits this CPU has, and at every refusal scram.h states
+# (docs/decisions.md 222 and 330). It builds as a host object with
+# CH_SCRAM and CH_HASH, over bin/hash_test's sources.
+SCRAM_TEST_SRCS := src/scram.c src/pbkdf2.c src/x509_end_point.c src/x509_der.c src/base64.c src/base64_codec.c \
+                   src/buf.c $(HASH_TEST_SRCS)
+bin/scram_test: test/scram_test.c test/scram_vectors.h $(SCRAM_TEST_SRCS) $(HDRS) $(TESTH)
+	@mkdir -p bin
+	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_HASH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
+	  test/scram_test.c $(sort $(SCRAM_TEST_SRCS))
 # Which path each of hash.h's calls takes under the value it was given:
 # the counting stand-ins of bin/hash_runtime_test in place of sha256.c,
 # sha512.c, sha3.c and their copies on the instructions, so no hash
@@ -6908,38 +6918,39 @@ else
 	  EXPORTER=off JWS=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
 # The object colibri builds for stompy's proxy: ROLE=both with the three
-# axes. It alone exports ch_jws_sign, whose signers a server role packages
-# (docs/decisions.md 223).
+# axes, and HASH=on, which SCRAM=on needs. It alone exports ch_jws_sign,
+# whose signers a server role packages (docs/decisions.md 223).
 check-lib-jws-both:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP lib-check JWS=on ROLE=both: $(CC) fails the host test"
 else
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki \
-	  ROLE=both DNSSEC=on JWS=on SCRAM=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+	  ROLE=both DNSSEC=on JWS=on SCRAM=on HASH=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
-# The SCRAM axis (docs/decisions.md 222), the same way. The
-# tcp-nonblocking job takes DNSSEC=on and JWS=on too, the three axes
-# colibri's object holds for stompy's proxy, so base64_codec.c compiles
-# both of its codecs in one object. The QUIC job takes SCRAM=on alone, so
-# the codec compiles under CH_SCRAM without CH_JWS. Each proves the object
-# exports the seven SCRAM calls under its transport's names.
+# The SCRAM axis (docs/decisions.md 222), the same way, beside HASH=on,
+# which it needs (docs/decisions.md 330). The tcp-nonblocking job takes
+# DNSSEC=on and JWS=on too, the three axes colibri's object holds for
+# stompy's proxy, so base64_codec.c compiles both of its codecs in one
+# object. The QUIC job takes neither, so the codec compiles under CH_SCRAM
+# without CH_JWS. Each proves the object exports the five SCRAM calls
+# under its transport's names.
 check-lib-scram:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP lib-check SCRAM=on TRANSPORT=tcp-nonblocking: $(CC) fails the host test"
 else
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki \
-	  DNSSEC=on JWS=on SCRAM=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+	  DNSSEC=on JWS=on SCRAM=on HASH=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
 check-lib-scram-quic:
 ifeq ($(HOST_TARGET),)
 	@echo "SKIP lib-check SCRAM=on TRANSPORT=quic-nonblocking: $(CC) fails the host test"
 else
 	@mkdir -p bin/check; $(CHECK_LIBRARY_STAMP) $(MAKE) lib-check RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki \
-	  EXPORTER=off SCRAM=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
+	  EXPORTER=off SCRAM=on HASH=on > bin/check/$@.log 2>&1; $(CHECK_REPORT)
 endif
 # The hash axis (docs/decisions.md 246), the same way. The
 # tcp-nonblocking job takes SCRAM=on too, as stdx's object does, so the
-# object exports both axes' calls, whose names differ. The QUIC job takes
+# object exports both axes' calls. The QUIC job takes
 # HASH=on alone, without the suite, so the object holds sha512_hw.c for
 # the axis alone. Each proves the object exports the 28 calls under its
 # transport's names.
@@ -8162,12 +8173,14 @@ wycheproof-run-jws-sign: $(SHA512_AVX2_UNIT)
 	for bits in $(JWS_SIGN_WYCHEPROOF_CPU); do \
 	  ./bin/wycheproof_jws_sign_test $$bits; \
 	done
-# scram.h's HMAC-SHA-256 and PBKDF2, held to Wycheproof's two suites
-# (test/gen_wycheproof_scram.py, docs/decisions.md 222). It builds as a
-# host object with CH_SCRAM, as bin/scram_test does, so a compiler that
-# fails the host test skips it.
-WYCHEPROOF_SCRAM = $(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
-  -Ibin test/wycheproof_scram_test.c $(sort $(SCRAM_TEST_SRCS))
+# scram.h's PBKDF2, held to Wycheproof's suite
+# (test/gen_wycheproof_scram.py, docs/decisions.md 222), under
+# CH_CPU_PROBED and under the bits this CPU has. It builds as a host
+# object with CH_SCRAM and CH_HASH, as bin/scram_test does, so a compiler
+# that fails the host test skips it. The stamp preprocesses the kernel's
+# source in place of its object, as wycheproof-hash's does.
+WYCHEPROOF_SCRAM_CC = $(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_HASH -DCH_TRUST_WEBPKI -Isrc -Iinclude/chapulin -Iinclude -I. -Itest \
+  -Ibin test/wycheproof_scram_test.c
 .PHONY: wycheproof-scram wycheproof-run-scram
 wycheproof-scram:
 ifeq ($(HOST_TARGET),)
@@ -8175,10 +8188,11 @@ ifeq ($(HOST_TARGET),)
 	@echo "SKIP the Wycheproof SCRAM test: $(CC) fails the host test"
 else
 	@python3 tools/stamp.py wycheproof-scram $(WYCHEPROOF_STAMP_INPUTS) \
-	  --output '$(WYCHEPROOF_SCRAM) -E' -- $(MAKE) --no-print-directory wycheproof-run-scram
+	  --output '$(WYCHEPROOF_SCRAM_CC) $(call sha512_avx2_named,$(sort $(SCRAM_TEST_SRCS))) -E' \
+	  -- $(MAKE) --no-print-directory wycheproof-run-scram
 endif
-wycheproof-run-scram:
-	@$(WYCHEPROOF_SCRAM) -o bin/wycheproof_scram_test && ./bin/wycheproof_scram_test
+wycheproof-run-scram: $(SHA512_AVX2_UNIT)
+	@$(WYCHEPROOF_SCRAM_CC) $(sort $(SCRAM_TEST_SRCS)) -o bin/wycheproof_scram_test && ./bin/wycheproof_scram_test
 # hash.h's HMAC and HKDF over SHA-256, SHA-384 and SHA-512, held to
 # Wycheproof's six suites (test/gen_wycheproof_hash.py, docs/decisions.md
 # 246), under CH_CPU_PROBED and under the bits this CPU has. It builds as
@@ -10971,10 +10985,11 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
 # 222), join it on base64_codec.c's terms: their bodies sit behind
 # -DCH_SCRAM, which scram.h refuses outside a host object, and a password
 # and the keys derived from it pass through them. They forward to
-# sha256.c and hkdf.c, XOR bytes and copy them, and multiply and divide
-# nothing, so each ceiling is zero. They take no branch count: their
-# branches read the iteration count and the lengths, which are public,
-# and they hold no masked select for a compiler to write as a jump.
+# sha256.c through its _cpu entries, XOR bytes and copy them, and
+# multiply and divide nothing, so each ceiling is zero. They take no
+# branch count: their branches read the cpu value, the iteration count
+# and the lengths, which are public, and they hold no masked select for a
+# compiler to write as a jump.
 # base64_codec.c compiles under both axes' defines here, so the count
 # reads both of its codecs. jws_sign.c, the JWS signer's dispatcher
 # (docs/decisions.md 223), joins on the same terms: a private key and the
@@ -11154,7 +11169,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    $(addsuffix @host:-DCH_CPU_RUNTIME,$(filter-out src/hkdf.c src/aes.c src/gcm.c src/quic_packet.c src/base64.c,$(WIDE64_HOST_COPIES))) \
                    src/base64.c@host:-DCH_CPU_RUNTIME$(COMMA)-DCH_JWS \
                    src/base64_codec.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_JWS$(COMMA)-DCH_SCRAM$(COMMA)-DCH_TRUST_WEBPKI \
-                   src/scram.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_SCRAM$(COMMA)-DCH_TRUST_WEBPKI \
+                   src/scram.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_SCRAM$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \
                    src/jws_sign.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_JWS$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-DCH_ROLE_SERVER$(COMMA)-DCH_ROLE_BOTH$(COMMA)-UCH_KEX_PQ \
                    src/pbkdf2.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_SCRAM$(COMMA)-DCH_TRUST_WEBPKI \
                    src/hash.c:-DCH_CPU_RUNTIME$(COMMA)-DCH_HASH$(COMMA)-DCH_TRUST_WEBPKI$(COMMA)-UCH_KEX_PQ \

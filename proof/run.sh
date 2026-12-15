@@ -4023,12 +4023,14 @@ launch fast full jws 10 "fill_nondet.0:268" -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST
 # 0.31 GB.
 launch fast full base64_codec 14 "" -DCH_CPU_RUNTIME -DCH_JWS -DCH_SCRAM -DCH_TRUST_WEBPKI src/base64.c src/ct.c proof/ct_wipe_stub.c
 # scram.c, the SCRAM parts' public calls (docs/decisions.md 222):
-# ch_ct_compare against a plain compare, the hash calls with NULL inputs
-# of no bytes over hkdf.c's real HMAC, and the three calls that forward.
-# Measured on 2026-11-11 in the Ubuntu 24.04 amd64 container with the
-# pinned cbmc and kissat (PROVE_NO_CACHE=1, /usr/bin/time -v): 293
-# properties, 2 s, 0.05 GB.
-launch fast full scram 68 "fill_nondet.0:113,ct_wipe.0:113" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/scram.c src/hkdf.c src/ct.c proof/ct_wipe_stub.c
+# ch_ct_compare against a plain compare, and the three calls that
+# forward. ch_pbkdf2_hmac_sha256 takes a nondet cpu value, refuses the
+# ones cpu_value_ok refuses and hands every other one on
+# (docs/decisions.md 330). Measured on 2026-12-14 on arm64 macOS with
+# cbmc 6.11.0 (PROVE_ONLY=scram PROVE_NO_CACHE=1, /usr/bin/time -l): 51
+# properties, 1 s, 0.02 GB. With the test of the cpu value removed, or
+# with CH_CPU_PROBED alone handed on, one property fails.
+launch fast full scram 12 "" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/scram.c src/ct.c
 # pbkdf2.c, PBKDF2-HMAC-SHA-256 over a stub of SHA-256: two blocks of
 # output, three iterations, and a password on each side of the block that
 # a longer one is hashed down to. The block loop and the iteration loop
@@ -4036,11 +4038,19 @@ launch fast full scram 68 "fill_nondet.0:113,ct_wipe.0:113" -DCH_CPU_RUNTIME -DC
 # 4,624 times and gave no formula in 7 minutes. cbmc numbers an inner
 # loop before the loop around it, so those two are
 # pbkdf2_hmac_sha256.1 and block_of.2 (cbmc --show-loops). Measured in
-# the same container: 172 properties, 32 s, 0.22 GB.
+# the Ubuntu 24.04 amd64 container on 2026-11-11: 172 properties, 32 s,
+# 0.22 GB. With a nondet cpu value and a stub of SHA-256 on each path,
+# which records the path of each call (docs/decisions.md 330), on
+# 2026-12-14 on arm64 macOS with cbmc 6.11.0: 174 properties, 18 s,
+# 0.24 GB. With one update or one final on sha256.c, one property fails.
 launch fast full pbkdf2 68 "pbkdf2_hmac_sha256.1:3,block_of.2:3,ct_wipe.0:225" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/ct.c proof/ct_wipe_stub.c
 # x509_end_point.c, the tls-server-end-point channel binding, over any 56
 # bytes, with x509_der.c's real readers and stubs of the three hashes.
-# Measured in the same container: 904 properties, 112 s, 0.20 GB.
+# Measured in the same container: 904 properties, 112 s, 0.20 GB. With a
+# nondet cpu value and a stub of each hash on each path
+# (docs/decisions.md 330), on 2026-12-14 on arm64 macOS with cbmc 6.11.0:
+# 906 properties, 57 s, 0.55 GB. With one hash on the portable entry, or
+# the test of the cpu value removed, one property fails.
 launch fast full x509_end_point 12 "fill_nondet.0:65,main.0:65,main.1:65" -DCH_CPU_RUNTIME -DCH_SCRAM -DCH_TRUST_WEBPKI src/x509_end_point.c src/x509_der.c src/buf.c src/ct.c
 # x509_fields.c, the readers of a certificate's fields (docs/decisions.md
 # 259), over any 80 bytes as a certificate and any 24 as a list. It

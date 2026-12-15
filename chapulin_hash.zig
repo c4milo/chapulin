@@ -59,8 +59,8 @@ pub const Sha512 = if (has_hash) Sha2Stream(c.ch_sha512_state, c.CH_SHA512_LEN, 
 /// ch_sha512_256_init, ch_sha512_256_update and ch_sha512_256_final.
 pub const Sha512_256 = if (has_hash) Sha2Stream(c.ch_sha512_256_state, c.CH_SHA512_256_LEN, c.ch_sha512_256_init, c.ch_sha512_256_update, c.ch_sha512_256_final) else @compileError("chapulin.hash.Sha512_256 needs HASH=on");
 
-/// ch_sha256_hash: the SHA-256 digest of bytes, in out. The destination comes first, as in
-/// chapulin.scram. error.Invalid for a Cpu the object refuses.
+/// ch_sha256_hash: the SHA-256 digest of bytes, in out. The destination comes after cpu, as in
+/// chapulin.scram. SCRAM calls it H(). error.Invalid for a Cpu the object refuses.
 pub const sha256 = if (has_hash) sha256_of else @compileError("chapulin.hash.sha256 needs HASH=on");
 fn sha256_of(cpu: chapulin.Cpu, out: *[sha256_len]u8, bytes: []const u8) error{Invalid}!void {
     return chapulin.from_code(error{Invalid}, c.ch_sha256_hash(chapulin.cpu_bits(cpu), bytes.ptr, bytes.len, out));

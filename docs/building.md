@@ -62,17 +62,18 @@ Other targets:
   (`jws.h`, decision 221): `ch_jws_verify`, which checks a JSON Web
   Signature under RS256, ES256 or EdDSA, and base64url's encoder and
   decoder. It takes the objects `DNSSEC=on` takes, and names its
-  symbols the same way. `SCRAM=on` adds the seven parts of
-  SCRAM-SHA-256 (`scram.h`, decision 222): SHA-256, HMAC-SHA-256,
-  PBKDF2-HMAC-SHA-256, `ch_ct_compare`, base64's encoder and decoder,
-  and the tls-server-end-point channel binding. It takes the same
-  objects. `HASH=on` adds 28 calls (`hash.h`, decisions 246 and 278):
+  symbols the same way. `SCRAM=on` adds the five parts of
+  SCRAM-SHA-256 that `hash.h` does not hold (`scram.h`, decisions 222
+  and 330): PBKDF2-HMAC-SHA-256, `ch_ct_compare`, base64's encoder and
+  decoder, and the tls-server-end-point channel binding. It takes the
+  same objects, and it needs `HASH=on`, whose `ch_sha256_hash` and
+  `ch_hmac` are SCRAM's H() and HMAC(). `HASH=on` adds 28 calls (`hash.h`, decisions 246 and 278):
   SHA-256, SHA-384, SHA-512 and SHA-512/256 as a stream and over a whole
   input, SHA3-256 and SHA3-512, SHAKE128 and SHAKE256, HMAC, and HKDF's
   Extract and Expand.
   Each takes the bits of `ch_cfg.cpu` and runs where a session's hash
   runs, so the object holds `sha512_hw.c` without `SUITE=aesgcm` too. It
-  takes the same objects, and stands beside `SCRAM=on` in one object.
+  takes the same objects, and a `SCRAM=on` object holds it too.
   `X509_FIELDS=on` adds nineteen calls (`x509_fields.h`, decision 259), for
   a caller that reads a certificate `ch_peer_certificate` gave it:
   `ch_x509_fields_read` gives each field as a range of the certificate's

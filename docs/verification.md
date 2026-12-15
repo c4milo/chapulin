@@ -2103,15 +2103,18 @@ The entries are grouped by area:
   NULL pointer for each input of no bytes. Also:
   - `ch_ct_compare` answers `CH_OK` exactly when the bytes are equal,
     and `CH_EAUTH` otherwise;
-  - `ch_sha256` and `ch_hmac_sha256` hand the hash no pointer it cannot
-    read, over `hkdf.c`'s real HMAC;
-  - `ch_pbkdf2_hmac_sha256`, `ch_base64_encode` and `ch_base64_decode`
-    pass their arguments and their answer on unchanged.
-- **Bound:** a compare of up to 9 bytes, a key of up to 66 and a message
-  of up to 4.
-- **Not proved:** the digests, which a contract stub of SHA-256 answers
-  here. `bin/scram_test` holds them to RFC 4231's cases, and
-  `bin/wycheproof_scram_test` to Wycheproof's.
+  - `ch_pbkdf2_hmac_sha256` answers `CH_EINVAL` for a cpu value
+    `cpu_value_ok` refuses, and then calls nothing. For every other
+    value it passes the value, its arguments and its answer on unchanged
+    (decision 330);
+  - `ch_base64_encode` and `ch_base64_decode` pass their arguments and
+    their answer on unchanged.
+- **Bound:** a compare of up to 9 bytes, and any cpu value.
+- **Not proved:** the values, which stubs answer here. The `pbkdf2`,
+  `base64_codec` and `base64` proofs hold the code below the three
+  calls, and `bin/scram_test` holds its values.
+- **Measured:** 51 properties, 1 s, 0.02 GB peak, on 2026-12-14 (cbmc
+  6.11.0, arm64 macOS, `/usr/bin/time -l`).
 
 #### hash
 
@@ -2147,10 +2150,14 @@ The entries are grouped by area:
   of UB. It answers `CH_EINVAL` exactly for an iteration count of 0, an
   output of 0 bytes or an output above `CH_PBKDF2_OUT_LEN_MAX`, at every
   value of the three, and then writes nothing. Otherwise it writes no
-  byte past the output.
+  byte past the output. A call that answers `CH_OK` runs each SHA-256
+  update and final on the path its cpu value names, for any cpu value,
+  and a refusal runs no hash (decision 330).
 - **Bound:** a password of up to 66 bytes, which runs both arms of the
   key's start, a salt of up to 3, an output of up to 34, which is two
   blocks, and up to 3 iterations.
+- **Measured:** 174 properties, 18 s, 0.24 GB peak, on 2026-12-14 (cbmc
+  6.11.0, arm64 macOS, `/usr/bin/time -l`).
 - **Not proved:** the key's value: SHA-256 is a contract stub here.
   `bin/scram_test` holds the value to RFC 7914's vectors, to RFC 7677's
   exchange and to the longest output, and `bin/wycheproof_scram_test`
@@ -2613,9 +2620,12 @@ The entries are grouped by area:
 - **Proves:** `ch_tls_server_end_point` (`x509_end_point.c`) is memory
   safe and free of UB over any bytes, with `x509_der.c`'s real readers.
   Also:
-  - a refusal runs no hash and writes nothing;
+  - a refusal runs no hash and writes nothing, and every cpu value
+    `cpu_value_ok` refuses is a refusal;
   - an acceptance runs one hash, over the whole certificate and no
     other bytes, and reports that hash's digest length, 32, 48 or 64;
+  - that hash runs on the path the cpu value names, for any cpu value
+    (decision 330);
   - it accepts only a SEQUENCE whose length fills the bytes and whose
     first field is a SEQUENCE.
 - **Bound:** 56 bytes, which hold the least certificate the call reads
@@ -2624,6 +2634,8 @@ The entries are grouped by area:
   digest. `bin/scram_test` holds both to `hashlib` over 15 certificates
   OpenSSL minted, one for each algorithm, and holds each rule for an
   algorithm's parameters on the least certificate.
+- **Measured:** 906 properties, 57 s, 0.55 GB peak, on 2026-12-14 (cbmc
+  6.11.0, arm64 macOS, `/usr/bin/time -l`).
 
 #### sha1
 
@@ -10532,13 +10544,14 @@ test runs once under each `ch_cfg.cpu` value that picks another signer.
 RFC 8032's vectors in `bin/jws_sign_test`. None of these cases is in the
 7,036.
 
-`bin/wycheproof_scram_test` holds `ch_hmac_sha256` to every case of
-`hmac_sha256_test.json`, 174 in all, 66 valid and 108 invalid, with each
-tag cut to its group's length. It holds `ch_pbkdf2_hmac_sha256` to the
-60 keys of `pbkdf2_hmacsha256_test.json`, of up to 80,000 iterations, in
-a host object with `CH_SCRAM` (decision 222). `ch_ct_compare` makes
-each compare. Wycheproof has no suite for SHA-256 alone, for base64 or
-for the tls-server-end-point value. None of these cases is in the 7,036.
+`bin/wycheproof_scram_test` holds `ch_pbkdf2_hmac_sha256` to the 60
+keys of `pbkdf2_hmacsha256_test.json`, of up to 80,000 iterations, in a
+host object with `CH_SCRAM` and `CH_HASH` (decisions 222 and 330). It
+runs each under `CH_CPU_PROBED` and under the bits the CPU has.
+`ch_ct_compare` makes each compare. The Wycheproof hash test, below,
+holds SCRAM's HMAC to `hmac_sha256_test.json`. Wycheproof has no suite
+for SHA-256 alone, for base64 or for the tls-server-end-point value.
+None of these cases is in the 7,036.
 
 The Wycheproof hash test holds `ch_hmac` to every case of
 `hmac_sha256_test.json`, `hmac_sha384_test.json` and

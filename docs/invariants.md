@@ -4151,6 +4151,11 @@ last `ROLE=server` stub, as the entry said it would.
   colibri's HTTP/2 object for x86-64's baseline CPU on every machine,
   and catches `inv36-zig-x86-64-host-drops-evex512`, which takes the
   feature off.
+  Both builds refuse `SCRAM=on` without `HASH=on`, whose `ch_sha256_hash`
+  and `ch_hmac` are SCRAM's H() and HMAC() (decision 330). The script
+  requires each refusal and its reason.
+  `inv36-scram-without-hash-make` and `inv36-zig-scram-without-hash` each
+  take one refusal away.
   The slot's `std.crypto.secureZero` has no mutant of its own. Storing
   null leaves an optional's payload undefined, and what Zig 0.16.0
   writes there depends on the backend: LLVM wrote zeros in every mode
@@ -7676,6 +7681,9 @@ last `ROLE=server` stub, as the entry said it would.
   A `dnssec.h` hash keeps the value of its init call. Each update and
   its final run on the path that the value names, which the
   `dnssec_hash` proof holds (docs/verification.md, "dnssec_hash").
+  `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` hand their
+  caller's value to each hash they run, which the `pbkdf2` and
+  `x509_end_point` proofs hold (decision 330).
   Twenty-four violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;

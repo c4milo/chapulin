@@ -21,8 +21,8 @@
 // makes, and the call that ends a streaming state wipes the whole state.
 //
 // SHA-1 is not here: dnssec.h's DS digests hold it, and no new caller
-// takes it. scram.h's ch_sha256 and ch_hmac_sha256 take no CPU value and
-// keep their names, so one object holds both axes.
+// takes it. ch_sha256_hash and ch_hmac are SCRAM's H() and HMAC(), so a
+// SCRAM=on object holds these calls too (scram.h, docs/decisions.md 330).
 //
 // One image may link one object of each transport, so each call carries
 // the object's transport in its symbol name, as ch_srv_check does
