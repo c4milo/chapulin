@@ -211,7 +211,8 @@ def proof_includes(path, seen=None):
     x25519.c itself, so a harness that stops at the header sees no
     module — and a header named by its path from the root, such as
     test/rsa_ifma_model_lanes.h, the lane model the rsa_ifma harnesses
-    compile rsa_ifma.c over."""
+    compile rsa_ifma.c over. A source that includes another as text, as
+    x509_client_ecdsa.c includes x509.c, brings that one too."""
     seen = seen if seen is not None else set()
     if path in seen or not path.exists():
         return set()
@@ -222,11 +223,25 @@ def proof_includes(path, seen=None):
         if local.exists():
             found |= proof_includes(local, seen)
         elif (ROOT / "src" / inc).exists():
-            found.add(f"src/{inc}")
+            found |= source_includes(inc, seen)
         elif (ROOT / "include" / "chapulin" / inc).exists():
             found.add(f"include/chapulin/{inc}")
         elif inc.endswith(".c") or ("/" in inc and (ROOT / inc).exists()):
             found.add(inc)
+    return found
+
+
+def source_includes(inc, seen):
+    """src/<inc>, and each source it includes as text, as a copy of x509.c
+    includes x509.c."""
+    path = ROOT / "src" / inc
+    found = {f"src/{inc}"}
+    if not inc.endswith(".c") or path in seen:
+        return found
+    seen.add(path)
+    for sub in re.findall(r'#include "([a-z0-9_]+\.c)"', path.read_text()):
+        if (ROOT / "src" / sub).exists():
+            found |= source_includes(sub, seen)
     return found
 
 

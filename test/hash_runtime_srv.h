@@ -81,16 +81,6 @@ int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
     srv_stub_called("rsa_pss_sign");
 }
 
-int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
-                   size_t sig_len) {
-    (void)n;
-    (void)n_len;
-    (void)msg_hash;
-    (void)sig;
-    (void)sig_len;
-    srv_stub_called("rsa_pss_verify");
-}
-
 int rsa_pss_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8_t msg_hash[32],
                        const uint8_t *sig, size_t sig_len) {
     (void)cpu;

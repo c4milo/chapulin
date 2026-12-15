@@ -2218,6 +2218,14 @@ launch fast full x509_client_mldsa 2594 ""
 # 0.19 GB. A probe of assert(0) at each algorithm's CH_OK tail and at the
 # refusal fails 3 of 3, 2 of 2 and 4 of 4 times.
 launch fast full x509_client_host 2594 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
+# x509_verify_one_ecdsa, x509_verify_one_rsa and x509_verify_one_mldsa prove
+# verify_one in each copy of x509.c as a host server compiles it, over a
+# stub of the verifier's _cpu entry: one call, with the caller's cpu value,
+# key, signature and signed part, for each key length the copy admits
+# (proof/x509_verify_one.h, docs/decisions.md 334).
+launch fast full x509_verify_one_ecdsa 1 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
+launch fast full x509_verify_one_rsa 1 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
+launch fast full x509_verify_one_mldsa 1 "" -DCH_ROLE_SERVER -DCH_CPU_RUNTIME -DCH_SIGN_MLDSA
 # The two readers of a leaf whose key a pin may name (x509_client.h,
 # docs/decisions.md 257), each over contract stubs of the calls it makes,
 # with buf.c real (INV-5). x509_client_read_leaf: any list of up to 20

@@ -1001,8 +1001,8 @@ Home: github.com/c4milo.
   `rsa_pss_sign`, which takes it first in every object, and
   `rsa_sign64_pss` to those of an encoding (docs/decisions.md 334).
   `webpki_verify_signed`, `x509_verify_leaf` and its three copies take
-  it for the hash of each certificate's signed bytes, and a ca client
-  passes 0.
+  it for the hash of each certificate's signed bytes and the verifier of
+  its signature, and a ca client passes 0.
   The encoding of both signers is `rsa_pss_encode.[ch]`, so `rsa_sign.c`
   compiles to one object in a host object and in a device object.
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,

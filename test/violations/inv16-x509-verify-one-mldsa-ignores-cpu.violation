@@ -1,0 +1,14 @@
+invariant: INV-16
+file: src/x509.c
+catches: proof/prove-one.sh x509_verify_one_mldsa
+reason: a copy of x509.c verifies an ML-DSA-87 signature of a client's
+  chain with 0 in place of the session's ch_cfg.cpu, so its SHAKE calls
+  run on sha3.c and its transforms leave the vector lanes
+  (docs/decisions.md 334). Both paths give one verdict, so no vector
+  fails. The x509_verify_one_mldsa proof requires the caller's cpu value
+  at the verifier.
+
+--- old
+    return MLDSA87_VERIFY_CPU(cpu, key, key_len, msg->tbs, msg->tbs_len, NULL, 0, sig, sig_len);
+--- new
+    return MLDSA87_VERIFY_CPU(0, key, key_len, msg->tbs, msg->tbs_len, NULL, 0, sig, sig_len);

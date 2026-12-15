@@ -5222,10 +5222,11 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### x509_client
 
-- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow), `x509_client_mldsa` (fast), `x509_client_parse_mldsa` (slow), `x509_client_host` (fast)
+- **Harnesses:** `x509_client` (fast), `x509_client_parse_ecdsa` (slow), `x509_client_parse_rsa` (slow), `x509_client_mldsa` (fast), `x509_client_parse_mldsa` (slow), `x509_client_host` (fast), `x509_verify_one_ecdsa` (fast), `x509_verify_one_rsa` (fast), `x509_verify_one_mldsa` (fast)
 - **Build:** a server role. `x509_client_mldsa` and
   `x509_client_parse_mldsa` build under `PROFILE=cnsa2`, the first three
-  outside it, and `x509_client_host` under a host server's defines.
+  outside it, and `x509_client_host` and the three `x509_verify_one`
+  harnesses under a host server's defines.
 - **Proves:** the verifier of the chain a client sends to a server that
   trusts its clients through one CA key (`x509_client.c`,
   `x509_client_ecdsa.c`, `x509_client_rsa.c`, `x509_client_mldsa.c`,
@@ -5257,6 +5258,13 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
   - `x509_client_host` proves the call in a host server, which holds the
     three copies (docs/decisions.md 297), over a stub of each, with the
     same five claims.
+  - `x509_verify_one_ecdsa`, `x509_verify_one_rsa` and
+    `x509_verify_one_mldsa` prove `verify_one` in each copy as a host
+    server compiles it, over a stub of the verifier's `_cpu` entry. The
+    copy calls it once for each key length it admits, and never for
+    another. The call gets the caller's cpu value, key and signature,
+    and the digest or the TBS of the signed part. `verify_one` returns
+    the verifier's verdict (`docs/decisions.md` 334).
 - **Bound:** the P-256 copy: ≤ 256 B, two entries. The RSA copy: ≤ 840 B,
   one entry. The ML-DSA-87 copy: ≤ 256 B, two entries, with the key in an
   object of its own, as in `x509parse_mldsa`. These are

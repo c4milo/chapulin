@@ -55,4 +55,14 @@ int mldsa87_challenge_cpu(uint32_t cpu, uint8_t c_tilde[MLDSA87_CTILDE_LEN],
                           const uint8_t sig[MLDSA87_SIG_LEN]);
 #endif
 
+// mldsa87_verify as a source compiled into both objects calls it for a
+// session, with its ch_cfg.cpu first, in rsa.h's RSA_PSS_VERIFY_CPU form. A
+// host object passes the value to mldsa87_verify_cpu. A device object calls
+// mldsa87_verify and never evaluates cpu (docs/decisions.md 334).
+#ifdef CH_CPU_RUNTIME
+#define MLDSA87_VERIFY_CPU(cpu, ...) mldsa87_verify_cpu((cpu), __VA_ARGS__)
+#else
+#define MLDSA87_VERIFY_CPU(cpu, ...) mldsa87_verify(__VA_ARGS__)
+#endif
+
 #endif

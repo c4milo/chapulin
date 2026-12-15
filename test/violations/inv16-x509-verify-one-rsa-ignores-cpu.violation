@@ -1,0 +1,14 @@
+invariant: INV-16
+file: src/x509.c
+catches: proof/prove-one.sh x509_verify_one_rsa
+reason: a copy of x509.c verifies an RSA-PSS signature of a client's
+  chain with 0 in place of the session's ch_cfg.cpu, so the PSS decode
+  hashes on sha256.c and the public operation leaves the AVX-512 IFMA
+  and AVX2 kernels (docs/decisions.md 334). Both paths give one verdict,
+  so no vector fails. The x509_verify_one_rsa proof requires the
+  caller's cpu value at the verifier.
+
+--- old
+    return key_len == sig_len && RSA_PSS_VERIFY_CPU(cpu, key, key_len, msg->hash, sig, sig_len);
+--- new
+    return key_len == sig_len && RSA_PSS_VERIFY_CPU(0, key, key_len, msg->hash, sig, sig_len);

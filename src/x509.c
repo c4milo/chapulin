@@ -362,18 +362,20 @@ static int parse_certificate(uint32_t cpu, const uint8_t *cert, size_t cert_len,
 }
 
 // One signature check. Public inputs throughout: variable time is
-// deliberate and fine here.
-static int verify_one(const uint8_t *key, size_t key_len, const signed_part *msg,
+// deliberate and fine here. The verifier runs on the path that cpu, the
+// session's ch_cfg.cpu, names (docs/decisions.md 334).
+static int verify_one(uint32_t cpu, const uint8_t *key, size_t key_len, const signed_part *msg,
                       const uint8_t *sig, size_t sig_len) {
+    (void)cpu; // a device object's verifiers take no description of the CPU
 #ifdef X509_ALGORITHM_ECDSA
     // The pins are validated at ch_connect and the SPKI reader emits
     // exactly 64 bytes; the check makes the contract local anyway.
-    return key_len == 64 && p256_ecdsa_verify(key, msg->hash, sig, sig_len);
+    return key_len == 64 && P256_ECDSA_VERIFY_CPU(cpu, key, msg->hash, sig, sig_len);
 #elif defined(X509_ALGORITHM_MLDSA)
     // mldsa87_verify refuses a key or a signature of another length.
-    return mldsa87_verify(key, key_len, msg->tbs, msg->tbs_len, NULL, 0, sig, sig_len);
+    return MLDSA87_VERIFY_CPU(cpu, key, key_len, msg->tbs, msg->tbs_len, NULL, 0, sig, sig_len);
 #else
-    return key_len == sig_len && rsa_pss_verify(key, key_len, msg->hash, sig, sig_len);
+    return key_len == sig_len && RSA_PSS_VERIFY_CPU(cpu, key, key_len, msg->hash, sig, sig_len);
 #endif
 }
 
@@ -469,7 +471,7 @@ int x509_verify_leaf(uint32_t cpu, const uint8_t *list, size_t list_len, const u
     const size_t ca_lens[2] = {ca_a_len, ca_b_len};
     uint8_t slot = 0;
     for (int i = 0; i < 2 && ca_keys[i] != NULL; i++) {
-        if (verify_one(ca_keys[i], ca_lens[i], head.msg, head.sig, head.sig_len)) {
+        if (verify_one(cpu, ca_keys[i], ca_lens[i], head.msg, head.sig, head.sig_len)) {
             slot = (uint8_t)(i + 1);
             break;
         }
@@ -479,7 +481,7 @@ int x509_verify_leaf(uint32_t cpu, const uint8_t *list, size_t list_len, const u
         return CH_EAUTH;
     }
     if (head.int_key != NULL &&
-        !verify_one(head.int_key, head.int_key_len, &leaf_msg, leaf_sig, leaf_sig_len)) {
+        !verify_one(cpu, head.int_key, head.int_key_len, &leaf_msg, leaf_sig, leaf_sig_len)) {
         // The pins vouch for the intermediate, but the leaf does not
         // check out under it: a corrupt chain, not an unknown CA.
         *alert = ALERT_BAD_CERTIFICATE;

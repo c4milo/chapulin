@@ -226,14 +226,14 @@ chain is `rsa_sign64_wipe.c`'s, which writes zero over the
 of 2a (106) and calls `rsa_mont64_blocks.c`'s square, which multiplies in
 blocks of four words under clang for arm64 (118). With the RSA signer
 pruned too (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the
-verify of a client's ML-DSA-87 chain, at 16,160 bytes (297):
-`x509_client_chain_mldsa` checks the chain with `mldsa87_verify`. With
+verify of a client's ML-DSA-87 chain, at 16,128 bytes (297):
+`x509_client_chain_mldsa` checks the chain with `mldsa87_verify_cpu`. With
 both entries of that verifier pruned
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu`)
 it is the encapsulation to the client's key into K-PKE encrypt and
 Keccak, at 10,256 bytes. With the encapsulation pruned as well
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share`)
-it is the verify of a client's chain under a pinned RSA CA key, at 6,928
+it is the verify of a client's chain under a pinned RSA CA key, at 6,944
 bytes (257): `x509_client_chain_rsa` checks an RSA-PSS signature on
 64-bit words. The room for a client's key is no part of these chains: the
 caller gives it in `ch_srv_cfg.client_leaf` (324). `rsa_sign.c`'s ladder lies under it, which a session without the
@@ -317,7 +317,7 @@ column. `bench/sram.sh` measures:
   rejection loop under the CertificateVerify, whose frame holds A and the
   NTTs of the key (decision 191). With the signer pruned
   (`STACK_PRUNE=mldsa87_sign_cpu`) the peak is the ML-DSA-87 verify of the
-  client's chain (decision 257), at 16,240 bytes.
+  client's chain (decision 257), at 16,208 bytes.
 
 The send side needs no floor of its own. The 7.5 kB Certificate and the
 4,627-byte CertificateVerify each stream through `srv_frag`, 512 bytes a
