@@ -28,24 +28,25 @@ pub const DigestType = if (has_dnssec) enum(u8) {
 
 /// The hash of an RRSIG's signed data: SHA-256 for rsasha256 and ecdsap256sha256, SHA-384 for
 /// ecdsap384sha384, and SHA-512 for rsasha512 and ed25519, which hashes R and the key first. init starts it, update adds
-/// bytes, and final writes the digest, which verify takes.
+/// bytes, and final writes the digest, which verify takes. Each init takes the caller's description
+/// of its CPU first, as chapulin.hash's does, and the hash runs where a session's would.
 pub const Hash = if (has_dnssec) struct {
     state: c.ch_dnssec_hash = undefined,
 
     /// ch_dnssec_hash_init, with the DNSKEY's key field and the RRSIG's signature, which verify
     /// takes too. error.Invalid for ed25519 with a key that is not 32 bytes or a signature that
-    /// is not 64.
-    pub fn init(algorithm: Algorithm, key: []const u8, sig: []const u8) error{Invalid}!@This() {
+    /// is not 64, or for a cpu value the object refuses.
+    pub fn init(cpu: chapulin.Cpu, algorithm: Algorithm, key: []const u8, sig: []const u8) error{Invalid}!@This() {
         var self: @This() = .{};
-        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, @intFromEnum(algorithm), key.ptr, key.len, sig.ptr, sig.len));
+        try chapulin.from_code(error{Invalid}, c.ch_dnssec_hash_init(&self.state, chapulin.cpu_bits(cpu), @intFromEnum(algorithm), key.ptr, key.len, sig.ptr, sig.len));
         return self;
     }
 
     /// ch_dnssec_digest_init: a plain hash, for a DS digest or an NSEC3 owner-name hash. Every
-    /// DigestType has a hash, so the C call's refusal does not arise.
-    pub fn init_digest(digest_type: DigestType) @This() {
+    /// DigestType has a hash, so error.Invalid is for a cpu value the object refuses alone.
+    pub fn init_digest(cpu: chapulin.Cpu, digest_type: DigestType) error{Invalid}!@This() {
         var self: @This() = .{};
-        chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, @intFromEnum(digest_type))) catch unreachable;
+        try chapulin.from_code(error{Invalid}, c.ch_dnssec_digest_init(&self.state, chapulin.cpu_bits(cpu), @intFromEnum(digest_type)));
         return self;
     }
 
@@ -62,10 +63,11 @@ pub const Hash = if (has_dnssec) struct {
 } else @compileError("chapulin.dnssec.Hash needs DNSSEC=on");
 
 /// ch_dnssec_verify: the signature sig over digest under key, the DNSKEY's key field as it
-/// arrived. error.Auth for a signature the key does not verify, and error.Invalid for a digest of
-/// the wrong length or a key dnssec.h refuses.
+/// arrived. cpu is the caller's description of its CPU, which picks the paths of the RSA and the
+/// P-256 check, as a session's does. error.Auth for a signature the key does not verify, and
+/// error.Invalid for a digest of the wrong length, or a key or a cpu value dnssec.h refuses.
 pub const verify = if (has_dnssec) verify_of else @compileError("chapulin.dnssec.verify needs DNSSEC=on");
 
-fn verify_of(algorithm: Algorithm, key: []const u8, digest: []const u8, sig: []const u8) error{ Auth, Invalid }!void {
-    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(@intFromEnum(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
+fn verify_of(cpu: chapulin.Cpu, algorithm: Algorithm, key: []const u8, digest: []const u8, sig: []const u8) error{ Auth, Invalid }!void {
+    return chapulin.from_code(error{ Auth, Invalid }, c.ch_dnssec_verify(chapulin.cpu_bits(cpu), @intFromEnum(algorithm), key.ptr, key.len, digest.ptr, digest.len, sig.ptr, sig.len));
 }

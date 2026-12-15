@@ -119,12 +119,12 @@ static int run(void) {
     return 0;
 }
 
-// The portable paths; the hash instructions with, on x86-64, BMI2 and ADX
-// and AVX2; and AVX-512 IFMA where the CPU has it.
+// Each value of hash_host_cpu_values: the portable paths; the hash
+// instructions with, on x86-64, BMI2 and ADX and AVX2; and AVX-512 IFMA
+// where the CPU has it.
 int main(void) {
-    const uint32_t host = hash_host_cpu();
-    const uint32_t values[] = {CH_CPU_PROBED, host, host | CH_CPU_AVX512_IFMA};
-    size_t value_count = x86_cpu_has_avx512_ifma() ? 3 : 2;
+    uint32_t values[HASH_HOST_CPU_VALUES];
+    size_t value_count = hash_host_cpu_values(values);
     int rc = 0;
     for (size_t i = 0; i < value_count; i++) {
         jws_cpu = values[i];

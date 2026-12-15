@@ -3811,7 +3811,8 @@ last `ROLE=server` stub, as the entry said it would.
   first arm compiled once more, under the `_hw` names `hash_hw.h` gives
   and over `sha512_avx2.c`'s kernel in the plain C's place. The
   Makefile and `build.zig` put both files only in a host object with
-  `SUITE=aesgcm`, `HASH=on` or `JWS=on` (decisions 246 and 330). The
+  `SUITE=aesgcm`, `HASH=on`, `JWS=on` or `DNSSEC=on` (decisions 246 and
+  330). The
   kernel is the same §6.4.2 with its schedule
   in 256-bit registers, four words a step, and its rounds in general
   registers (decision 128).
@@ -7672,6 +7673,9 @@ last `ROLE=server` stub, as the entry said it would.
   `ed25519_sign`, the signer of `ch_jws_sign`'s EdDSA, hands its
   caller's value to its three SHA-512 hashes, which read the seed
   (decision 330).
+  A `dnssec.h` hash keeps the value of its init call. Each update and
+  its final run on the path that the value names, which the
+  `dnssec_hash` proof holds (docs/verification.md, "dnssec_hash").
   Twenty-four violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
@@ -9513,7 +9517,8 @@ last `ROLE=server` stub, as the entry said it would.
   (measured 224 with Apple clang 21 and clang 23 and 160 with gcc 13.3
   on arm64, and 152 with clang 23 and 176 with gcc 13.3 on x86-64;
   decision 127). `sha512_avx2.c`, which only an x86-64 host object with
-  `SUITE=aesgcm`, `HASH=on` or `JWS=on` holds, gets the same 384 for the same reason
+  `SUITE=aesgcm`, `HASH=on`, `JWS=on` or `DNSSEC=on` holds, gets the same
+  384 for the same reason
   (measured 192 with gcc 13.3 and 248 with clang 18 and clang 23;
   decision 128).
   ML-KEM's own sources, `KEX_HYBRID_SRCS`, get 4,608

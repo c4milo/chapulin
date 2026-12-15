@@ -1,6 +1,8 @@
 // Proves: ch_dnssec_verify (dnssec.c) is memory safe and free of UB over any
 // algorithm byte, any key field, digest and signature of up to the
-// harness's bounds. And that it keeps what dnssec.h states:
+// harness's bounds, and any cpu value. And that it keeps what dnssec.h
+// states:
+// - a cpu value cpu_value_ok refuses gives CH_EINVAL and runs no verifier;
 // - it answers CH_OK, CH_EAUTH or CH_EINVAL, and CH_OK only for
 //   algorithms 8, 10, 13, 14 and 15 with a digest of their hash's length;
 // - it reads RFC 3110 section 2's key field: the exponent it hands the
@@ -18,8 +20,8 @@
 // and ed25519_verify_hram
 // are contract stubs
 // that record their arguments and answer either verdict. The first two
-// assert the cpu value 0, because ch_dnssec_verify takes none
-// (https://github.com/c4milo/chapulin/issues/237). rsa_pkcs1 and
+// assert the caller's cpu value (docs/decisions.md 330). The
+// dnssec_hash harness proves the hash calls. rsa_pkcs1 and
 // the p256 harnesses prove the verifiers, and bin/dnssec_test runs them
 // against OpenSSL's signatures. buf.c is real.
 //
@@ -28,6 +30,7 @@
 // bytes and an exponent of up to 8. SIG_MAX is 96, a P-384 signature.
 #include "harness.h"
 
+#include "cpu.h"
 #include "dnssec.h"
 #include "rsa.h"
 #include "tls.h"
@@ -35,6 +38,9 @@
 #define KEY_MAX 96
 #define DIGEST_MAX 64
 #define SIG_MAX 96
+
+// The cpu value main hands ch_dnssec_verify.
+static uint32_t caller_cpu;
 
 static const uint8_t *rsa_n;
 static size_t rsa_n_len;
@@ -45,7 +51,7 @@ static int p256_calls;
 int rsa_pkcs1_verify_exponent(uint32_t cpu, const uint8_t *n, size_t n_len, uint64_t e,
                               const uint8_t *digest, size_t digest_len, const uint8_t *sig,
                               size_t sig_len) {
-    __CPROVER_assert(cpu == 0, "rsa: dnssec.c passes the cpu value 0");
+    __CPROVER_assert(cpu == caller_cpu, "rsa: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(n, n_len), "rsa: modulus readable");
     __CPROVER_assert(__CPROVER_r_ok(digest, digest_len), "rsa: digest readable");
     __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig, sig_len), "rsa: signature readable");
@@ -82,7 +88,7 @@ int ed25519_verify_hram(const uint8_t key[32], const uint8_t hram[64], const uin
 
 int p256_ecdsa_verify_raw(uint32_t cpu, const uint8_t pub[64], const uint8_t msg_hash[32],
                           const uint8_t sig[64]) {
-    __CPROVER_assert(cpu == 0, "p256: dnssec.c passes the cpu value 0");
+    __CPROVER_assert(cpu == caller_cpu, "p256: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(pub, 64) && __CPROVER_r_ok(msg_hash, 32) &&
                          __CPROVER_r_ok(sig, 64),
                      "p256: key, digest and signature readable");
@@ -102,10 +108,17 @@ int main(void) {
     size_t sig_len = nondet_size_t();
     __CPROVER_assume(key_len <= KEY_MAX && digest_len <= DIGEST_MAX && sig_len <= SIG_MAX);
     uint8_t algorithm = nondet_u8();
+    caller_cpu = nondet_u32();
 
-    int rc = ch_dnssec_verify(algorithm, key, key_len, digest, digest_len, sig, sig_len);
+    int rc =
+        ch_dnssec_verify(caller_cpu, algorithm, key, key_len, digest, digest_len, sig, sig_len);
 
     __CPROVER_assert(rc == CH_OK || rc == CH_EAUTH || rc == CH_EINVAL, "one of its three codes");
+    if (!cpu_value_ok(caller_cpu)) {
+        __CPROVER_assert(rc == CH_EINVAL && rsa_calls == 0 && p256_calls == 0 && p384_calls == 0 &&
+                             ed25519_calls == 0,
+                         "a cpu value the object refuses runs no verifier");
+    }
     if (rc == CH_OK) {
         __CPROVER_assert((algorithm == CH_DNSSEC_ALG_RSASHA256 && digest_len == 32) ||
                              (algorithm == CH_DNSSEC_ALG_RSASHA512 && digest_len == 64) ||

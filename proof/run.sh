@@ -3984,8 +3984,18 @@ launch fast full rsa_mont64_exp_schedule 66 "ct_wipe.0:385,fill_nondet.0:385" sr
 # stubs of the RSA and P-256 checks. Measured on 2026-10-31 in the pinned
 # amd64 container: 583 properties, 5 s, 0.06 GB. With the cpu value 0
 # that those two stubs assert (decision 327), on 2026-12-14 on arm64
-# macOS: 609 properties, 2 s, 0.07 GB.
+# macOS: 609 properties, 2 s, 0.07 GB. With a nondet cpu value that the
+# call takes and hands to both stubs (decision 330), the same day and
+# machine: 676 properties, 2 s, 0.07 GB.
 launch fast full dnssec 10 "fill_nondet.0:97" -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_TRUST_WEBPKI src/dnssec.c src/buf.c
+# dnssec.c's four hash calls over contract stubs of SHA-1, SHA-256 and
+# SHA-512 and any cpu value (docs/decisions.md 330): each refusal, the
+# path each hash runs on the value its init took, and the wipe of the
+# whole state. The loops count the bytes of a state, CH_DNSSEC_HASH_SIZE,
+# 216. Measured on 2026-12-14 on arm64 macOS with cbmc 6.11.0
+# (PROVE_ONLY=dnssec_hash PROVE_NO_CACHE=1, /usr/bin/time -l):
+# 704 properties, 3 s, 0.18 GB.
+launch fast full dnssec_hash 6 "fill_nondet.0:217,all_zero.0:217,ct_wipe.0:217" -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_TRUST_WEBPKI src/dnssec.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # jws.c, the JWS check's key reader and dispatcher (docs/decisions.md
 # 221), over contract stubs of the three verifiers and the two hashes.
 # base64_codec.c and base64.c are linked because jws.c defines

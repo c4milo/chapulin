@@ -26402,7 +26402,8 @@ does nothing more.
     - **One function, one argument.** `p256_ecdsa_verify_raw` and `rsa_pkcs1_verify_exponent` each
       take the value first, and neither gets a `_cpu` twin. Camilo ruled it on 2026-12-14: the
       value is an argument, because the library has no users whose calls a twin would keep.
-      `ch_dnssec_verify` takes no cpu value, so `dnssec.c` passes 0 to both.
+      This entry gave `ch_dnssec_verify` no cpu value, so `dnssec.c` passed 0 to both, and
+      decision 330 changed that.
     - **RS256.** For the exponent 65537 and a modulus of 256 bytes or more in steps of 8,
       `rsa_pkcs1_verify_exponent` calls `rsa_vp1_cpu`. That call picks the AVX-512 IFMA or the
       AVX2 kernel for a modulus they take, and `rsa_vp1` for every other one. Those are the
@@ -26576,9 +26577,22 @@ does nothing more.
       calls on each path under 257 values, and `inv16-ed25519-sign-final-on-portable` fails it.
       `make ct-taint` runs the signers under 0x67 on arm64 and under 0xf on x86-64, which hold
       the bit that picks `sha512_hw.c`.
-    - **What still breaks the rule.** `ch_dnssec_hash_init`, `ch_dnssec_digest_init` and
-      `ch_dnssec_verify` take no value. Neither do SCRAM's `ch_sha256`, `ch_hmac_sha256`,
-      `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point`. Each gets a change of its own.
+    - **The DNSSEC calls.** `ch_dnssec_hash_init` and `ch_dnssec_digest_init` take the value
+      after the hash, as `hash.h`'s init calls do, and `ch_dnssec_verify` takes it first. The
+      hash keeps the value, and its update and its final run SHA-256, SHA-384 and SHA-512
+      through the `_cpu` entries. `ch_dnssec_verify` hands the value to the RSA and the P-256
+      verifier, as `ch_jws_verify` does. SHA-1, algorithm 14's check and algorithm 15's check
+      have one implementation each. A refused init leaves the value 0, and an update or a
+      final on that hash fails an assertion, as `hash.h`'s streams do. Before this change
+      such a call ran SHA-256 on a context that no init started. A `DNSSEC=on` object holds
+      `sha512_hw.c` and `sha512_avx2.c` too. The Zig API's `dnssec.Hash.init`,
+      `dnssec.Hash.init_digest` and `dnssec.verify` take `chapulin.Cpu` first, and
+      `init_digest` returns `error.Invalid` for a value the object refuses. The new
+      `dnssec_hash` harness proves each refusal, the path of each hash and the wipe. Before
+      it, no harness read the hash calls.
+    - **What still breaks the rule.** SCRAM's `ch_sha256`, `ch_hmac_sha256`,
+      `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` take no value. They get a change of
+      their own.
 
     Rejected:
 
