@@ -1217,8 +1217,9 @@ patterns below, before its first measurement.
 9. Read each compiler's stores of a value that leaves as bytes. A store that names each byte at
    its address in a loop is one 64-bit store only where the compiler joins the bytes. gcc 15
    joined them in `sha3.c`'s squeeze and gcc 16 did not, so a lane took eight byte stores. Name
-   the bytes in a local array and copy the array, which every compiler measured writes as one
-   store (decision 326).
+   the bytes in a local array and copy the array, which every host compiler measured writes as
+   one store. Count a device object before you take the array there: on rv32 it made an ML-KEM
+   key generation 3% longer, so a device object keeps the eight stores (decision 326).
 
 This tree refuses these patterns, whatever they save:
 

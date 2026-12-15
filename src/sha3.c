@@ -23,39 +23,33 @@ static uint64_t rotate_left(uint64_t x, unsigned r) {
     return (x << r) | (x >> (64 - r));
 }
 
-// One round of Keccak-f[1600] (FIPS 202 §3.2), written out lane by lane.
-// The standard states the five steps as loops over a lane's column x and
-// row y, with lane (x, y) at index x + 5y. Written out, they are:
+// One round of Keccak-f[1600] (FIPS 202 §3.2), written out lane by lane. The standard's five steps
+// are loops over a lane's column x and row y, with lane (x, y) at index x + 5y. Written out:
 //
-//   theta (§3.2.1): c0..c4 are the five column parities, and d0..d4 what
-//     theta XORs into every lane of a column: d[x] = c[x - 1] ^
-//     rotate_left(c[x + 1], 1), the indices modulo 5. The 25 lines after
-//     them XOR each lane's d into it, in place.
-//   rho and pi (§3.2.2, §3.2.3): rho rotates lane (x, y) by a fixed
-//     offset and pi moves it to (y, 2x + 3y). The 25 lines that set
-//     b0..b24 are that rule solved for the source: b[X + 5Y] is lane
-//     (x, X), for x = (X + 3Y) mod 5, rotated by that lane's offset.
-//     Lane (0, 0) has offset 0, so b0 has no rotation.
+//   theta (§3.2.1): c0..c4 are the five column parities, and d0..d4 what theta XORs into every
+//     lane of a column: d[x] = c[x - 1] ^ rotate_left(c[x + 1], 1), the indices modulo 5. The 25
+//     lines after them XOR each lane's d into it, in place.
+//   rho and pi (§3.2.2, §3.2.3): rho rotates lane (x, y) by a fixed offset and pi moves it to
+//     (y, 2x + 3y). The 25 lines that set b0..b24 are that rule solved for the source: b[X + 5Y]
+//     is lane (x, X), for x = (X + 3Y) mod 5, rotated by that lane's offset. Lane (0, 0) has
+//     offset 0, so b0 has no rotation.
 //   chi (§3.2.4): a[x + 5y] = b[x + 5y] ^ (~b[x + 1 + 5y] & b[x + 2 + 5y]),
 //     with x + 1 and x + 2 modulo 5. It is the one nonlinear step.
 //   iota (§3.2.5): the round constant into lane 0.
 //
-// Every lane is read into a b before chi writes any lane, so the round
-// works in place on one array.
+// Every lane is read into a b before chi writes any lane, so the round works in place on one
+// array.
 //
-// Why written out. The loops need a table of offsets, a rotation by a
-// variable count and five `% 5`, and a compiler that does not unroll
-// them, which gcc at -O2 does not, runs them at several times the cost
-// (docs/decisions.md 98). proof/sha3_reference.h holds the standard's
-// loops, and proof/sha3_round_harness.c proves this round equal to them
-// for every state and every round constant.
+// Why written out. The loops need a table of offsets, a rotation by a variable count and five
+// `% 5`, and a compiler that does not unroll them, which gcc at -O2 does not, runs them at several
+// times the cost (docs/decisions.md 98). proof/sha3_reference.h holds the standard's loops, and
+// proof/sha3_round_harness.c proves this round equal to them for every state and round constant.
 //
-// Why theta is its own 25 lines. Each rotation below takes a lane, never
-// an expression such as a[6] ^ d1. CBMC kept a value computed in a
-// call's argument in every formula, so with the XOR inside the call the
-// sha3 harness carried every bit of every permutation: 21 million
-// clauses where it now carries 11 (docs/proofs.md). A compiler removes
-// the 25 stores: chi overwrites each lane before anything else reads it.
+// Why theta is its own 25 lines. Each rotation below takes a lane, never an expression such as
+// a[6] ^ d1. CBMC kept a value computed in a call's argument in every formula, so with the XOR
+// inside the call the sha3 harness carried every bit of every permutation: 21 million clauses
+// where it now carries 11 (docs/proofs.md). A compiler removes the 25 stores: chi overwrites each
+// lane before anything else reads it.
 static void keccak_round(uint64_t a[25], uint64_t round_constant) {
     uint64_t c0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20];
     uint64_t c1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21];
@@ -205,22 +199,22 @@ static void keccak_f1600(uint64_t a[25]) {
 // form keeps its lanes in the same way (docs/decisions.md 241 and 323). The state comes from the
 // input, which is a secret seed under ML-KEM and ML-DSA-87.
 //
-// So in an object that runs either, each entry calls a body that is never inlined.
-// When the body ran the permutation, the entry then calls wipe_frame through wipe_frame_call, in
-// sha512.c's form. The frames of the body and of every call it made lay right under the entry's
-// frame. wipe_frame's array lies in the same place, and the call writes zero over it.
-// SHA3_BELOW_LEN has to cover the deepest of those frames under every compiler:
-// bin/sha3_equiv_test measures it and requires it inside the length, and lint-stack holds every
-// frame of this file under the length and 512 bytes more.
+// So in an object that runs either, each entry calls a body that is never inlined. When the body
+// ran the permutation, the entry then calls wipe_frame through wipe_frame_call, in sha512.c's
+// form. The frames of the body and of every call it made lay right under the entry's frame.
+// wipe_frame's array lies in the same place, and the call writes zero over it. SHA3_BELOW_LEN has
+// to cover the deepest of those frames under every compiler: bin/sha3_equiv_test measures it and
+// requires it inside the length, and lint-stack holds every frame of this file under the length
+// and 512 bytes more.
 //
 // A body that ran no permutation only moved bytes between the caller's buffer and the context,
 // and the search finds nothing it left (test/sha3_residue.h). So no wipe follows it. ML-KEM's
 // sampler squeezes 24 bytes a call, and a permutation runs in one call of seven.
 //
-// No wipe follows a call on a context that shake128_init_public started either
-// (docs/decisions.md 236, INV-71). Its input is the seed rho of a matrix entry and two indices,
-// which the public key carries in the clear, so what the body left in the stack is public. On
-// the Cortex-M3, ML-KEM-768 key generation runs 2% fewer instructions for it.
+// No wipe follows a call on a context that shake128_init_public started either (docs/decisions.md
+// 236, INV-71). Its input is the seed rho of a matrix entry and two indices, which the public key
+// carries in the clear, so what the body left in the stack is public. On the Cortex-M3, ML-KEM-768
+// key generation runs 2% fewer instructions for it.
 //
 // The x86-64 forms and the SHA-3 instructions keep their values in registers and in the states
 // they name (docs/decisions.md 99, 216, 217 and 218), so their objects run no wipe below. What no
@@ -253,10 +247,9 @@ static void wipe_frame(void) {
     ct_wipe(below, sizeof below);
 }
 
-// The entries call wipe_frame through this pointer, which is a volatile object
-// (docs/decisions.md 91). So the compiler cannot tell which function the call runs and cannot
-// compile it into the entry, where the array would join the entry's frame and lie above the
-// frames it is there to wipe.
+// The entries call wipe_frame through this pointer, which is a volatile object (docs/decisions.md
+// 91). So the compiler cannot tell which function the call runs and cannot compile it into the
+// entry, where the array would join the entry's frame and lie above the frames it must wipe.
 static void (*const volatile wipe_frame_call)(void) = wipe_frame;
 
 // The wipe after a body, where permuted says the body ran the permutation. It is always inlined,
@@ -280,9 +273,9 @@ static inline void wipe_below_after(int permuted) {
 
 #endif // SHA3_WIPES_BELOW
 
-// Bytes map to lanes little-endian (FIPS 202 §3.1.2): byte i of a block is byte i % 8 of
-// lane i / 8, counted from the lane's low end. Every function below names a lane's bytes one by
-// one, so the host's endianness never enters.
+// Bytes map to lanes little-endian (FIPS 202 §3.1.2): byte i of a block is byte i % 8 of lane
+// i / 8, counted from the lane's low end. Each function below names a lane's bytes one by one, so
+// the host's endianness never enters.
 static void xor_byte(uint64_t lane[25], size_t at, uint8_t byte) {
     lane[at / 8] ^= (uint64_t)byte << (8 * (at % 8));
 }
@@ -291,8 +284,8 @@ static uint8_t byte_at(const uint64_t lane[25], size_t at) {
     return (uint8_t)(lane[at / 8] >> (8 * (at % 8)));
 }
 
-// Eight bytes as one lane and back, each byte named, so a compiler makes one load or one store.
-// lane_to_bytes copies a local array to b: gcc 16 kept eight stores at b (docs/decisions.md 326).
+// Eight bytes as one lane and back, each byte named, so a compiler makes one load or one store. A
+// host object's lane_to_bytes copies a local array to b, for gcc 16 (docs/decisions.md 326).
 static uint64_t lane_from_bytes(const uint8_t b[8]) {
     return (uint64_t)b[0] | ((uint64_t)b[1] << 8) | ((uint64_t)b[2] << 16) |
            ((uint64_t)b[3] << 24) | ((uint64_t)b[4] << 32) | ((uint64_t)b[5] << 40) |
@@ -300,10 +293,21 @@ static uint64_t lane_from_bytes(const uint8_t b[8]) {
 }
 
 static void lane_to_bytes(uint8_t b[8], uint64_t lane) {
+#ifdef CH_CPU_RUNTIME
     uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
                         (uint8_t)(lane >> 24), (uint8_t)(lane >> 32), (uint8_t)(lane >> 40),
                         (uint8_t)(lane >> 48), (uint8_t)(lane >> 56)};
     memcpy(b, bytes, sizeof bytes);
+#else
+    b[0] = (uint8_t)lane;
+    b[1] = (uint8_t)(lane >> 8);
+    b[2] = (uint8_t)(lane >> 16);
+    b[3] = (uint8_t)(lane >> 24);
+    b[4] = (uint8_t)(lane >> 32);
+    b[5] = (uint8_t)(lane >> 40);
+    b[6] = (uint8_t)(lane >> 48);
+    b[7] = (uint8_t)(lane >> 56);
+#endif
 }
 
 // XORs the n bytes at in into the block from byte position pos on, for pos + n at most the rate:
@@ -327,8 +331,6 @@ static void block_xor(uint64_t lane[25], size_t pos, const uint8_t *in, size_t n
 // gives for theta. A host object inlines it into squeeze (docs/decisions.md 326).
 #ifdef CH_CPU_RUNTIME
 static inline void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n);
-#else
-static void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n);
 #endif
 static void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_t n) {
     size_t i = 0;
@@ -346,9 +348,8 @@ static void block_bytes(uint8_t *out, const uint64_t lane[25], size_t pos, size_
 
 #ifndef CH_SHA3_HW_COPY
 
-// XORs each whole block of the *n bytes at *in into the lanes and runs the
-// permutation after it, and moves *in and *n past the blocks it took,
-// which leaves fewer than one block.
+// XORs each whole block of the *n bytes at *in into the lanes and runs the permutation after it,
+// and moves *in and *n past the blocks it took, which leaves fewer than one block.
 static void absorb_whole_blocks(uint64_t lane[25], size_t rate, const uint8_t **in, size_t *n) {
     while (*n >= rate) {
         block_xor(lane, 0, *in, rate);
@@ -360,11 +361,10 @@ static void absorb_whole_blocks(uint64_t lane[25], size_t rate, const uint8_t **
 
 #endif // CH_SHA3_HW_COPY
 
-// Both sponge directions finish the partly used block first and then
-// work from a block's first byte, the shape sha256_update has, so the
-// permutation runs once per whole block and never once per byte. The
-// CBMC harnesses depend on that count: a permutation guarded per byte
-// unrolls into one symbolic copy per byte.
+// Both sponge directions finish the partly used block first and then work from a block's first
+// byte, the shape sha256_update has, so the permutation runs once per whole block and never once
+// per byte. The CBMC harnesses depend on that count: a permutation guarded per byte unrolls into
+// one symbolic copy per byte.
 static __attribute__((SHA3_BODY_ATTRIBUTE)) void absorb(uint64_t lane[25], size_t rate, size_t *pos,
                                                         const uint8_t *in, size_t n) {
     size_t fill = *pos;
@@ -383,8 +383,8 @@ static __attribute__((SHA3_BODY_ATTRIBUTE)) void absorb(uint64_t lane[25], size_
         }
     }
     absorb_whole_blocks(lane, rate, &in, &n);
-    // Bytes are left only when the block is empty: a block the first
-    // step did not fill took every byte there was.
+    // Bytes are left only when the block is empty: a block the first step did not fill took
+    // every byte there was.
     block_xor(lane, 0, in, n);
     *pos = fill + n;
 }
@@ -416,8 +416,8 @@ static __attribute__((SHA3_BODY_ATTRIBUTE)) void squeeze(uint64_t lane[25], size
     *pos = drained;
 }
 
-// FIPS 202 §B.2: the domain-separation bits, packed with the first pad
-// bit into one byte. SHA-3 appends 01, SHAKE appends 1111.
+// FIPS 202 §B.2: the domain-separation bits, packed with the first pad bit into one byte. SHA-3
+// appends 01, SHAKE appends 1111.
 #define SHA3_DOMAIN 0x06
 #define SHAKE_DOMAIN 0x1f
 

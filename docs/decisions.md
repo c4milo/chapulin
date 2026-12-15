@@ -26315,9 +26315,9 @@ does nothing more.
     - **Leave the verdict's branch reported.** `CT_DECLASSIFY` exists for a verdict that the
       caller sees, and a row that fails for a public verdict hides a later report.
 
-326. **Each squeezed lane goes to its bytes through a local array.** CI moved to gcc 16.2 on
-     2026-12-14 (https://github.com/c4milo/chapulin/issues/240), and Camilo ruled: bump, then
-     close the gap. In lab run 49282988923 on an EPYC 7763, SHAKE128 and SHAKE256 squeezes ran
+326. **In a host object each squeezed lane goes to its bytes through a local array.** CI moved
+     to gcc 16.2 on 2026-12-14 (https://github.com/c4milo/chapulin/issues/240), and Camilo
+     ruled: bump, then close the gap. In lab run 49282988923 on an EPYC 7763, SHAKE128 and SHAKE256 squeezes ran
      4.3% to 6.2% slower under gcc 16.2 than under gcc 15.2 at -march=x86-64. ML-DSA-87 ran 4.2%
      to 7.7% slower, and ML-KEM-768 key generation 4.2%.
 
@@ -26329,8 +26329,18 @@ does nothing more.
       join them after ivopts rewrites the addresses. The same stores outside a loop still join.
     - **The change.** Each function names the eight bytes in a local array, from the low byte
       up, and copies the array to the output with `memcpy`. A byte still comes from a shift of
-      the lane, so no form reads the host's endianness, and a device object keeps that rule.
-      Under both gccs each lane is one `movq`, and the array has no stack slot.
+      the lane, so no form reads the host's endianness. Under both gccs each lane is one `movq`,
+      and the array has no stack slot. `sha3.c` takes the array under `CH_CPU_RUNTIME` alone.
+    - **A device object keeps the eight stores.** The first form of this change took the array
+      in every object. On main, at 78351d92, the insn-device gate of check run 49424630351 failed
+      on rv32 under gcc 16.2: ML-KEM-768 key generation ran 3.1% more instructions, decapsulation
+      2.3% more and the hybrid handshake 0.1% more. So a device object's `lane_to_bytes` names
+      the eight bytes at the output, as before this decision. Its preprocessed `sha3.c` is the
+      text before this decision, but for the declarations of `<string.h>`. Its code under
+      arm-none-eabi-gcc for the Cortex-M3, and under clang 23 for rv32, mips32r2 and the
+      Cortex-M3, is the same, instruction for instruction. No count was recorded at 78351d92.
+      The sha3 harnesses compile the device path, so the sha3 harness again needs no
+      `--object-bits`.
     - **The inline hint.** With the copy, clang for arm64 stopped inlining `block_bytes` into
       `squeeze`. A host object now declares `block_bytes` inline, and clang's arm64 code for
       `sha3.c` and `sha3_hw.c` is the same, instruction for instruction, as before the change. A
