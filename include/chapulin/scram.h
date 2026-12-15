@@ -1,11 +1,18 @@
-// The parts SCRAM-SHA-256 is made of (RFC 5802, RFC 7677,
-// docs/decisions.md 222): SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256, a
-// compare in constant time, base64, and the tls-server-end-point channel
-// binding of SCRAM-SHA-256-PLUS (RFC 5929). A host TRUST=webpki object
-// built with SCRAM=on, which defines CH_SCRAM, exports the calls below.
+// The parts SCRAM-SHA-256 is made of that hash.h does not hold (RFC 5802,
+// RFC 7677, docs/decisions.md 222): PBKDF2-HMAC-SHA-256, a compare in
+// constant time, base64, and the tls-server-end-point channel binding of
+// SCRAM-SHA-256-PLUS (RFC 5929). A host TRUST=webpki object built with
+// SCRAM=on, which defines CH_SCRAM, exports the calls below. SCRAM's H()
+// and HMAC() are hash.h's ch_sha256_hash and ch_hmac, so the Makefile and
+// build.zig refuse SCRAM=on without HASH=on (docs/decisions.md 329).
 // The calls run no SCRAM exchange and read no SCRAM message: the caller
 // writes and reads the messages, and computes each value with these
-// calls.
+// calls and hash.h's.
+//
+// The two calls that hash take cpu first, the caller's description of
+// its CPU in cpu_cfg.h's bits, as each call of hash.h does. Each runs
+// its hash where those bits put a session's hash, and refuses a value
+// without CH_CPU_PROBED or with a bit this object does not define.
 //
 // No call keeps state, allocates or draws randomness. Each reads the
 // bytes the caller passes, writes into a room the caller gives and
@@ -21,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cpu_cfg.h"
 #include "public_sizes.h"
 #include "result.h"
 
@@ -53,44 +61,24 @@
 #ifdef CH_SCRAM
 
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
-#define ch_sha256 ch_sha256_quic_nonblocking
-#define ch_hmac_sha256 ch_hmac_sha256_quic_nonblocking
 #define ch_pbkdf2_hmac_sha256 ch_pbkdf2_hmac_sha256_quic_nonblocking
 #define ch_ct_compare ch_ct_compare_quic_nonblocking
 #define ch_base64_encode ch_base64_encode_quic_nonblocking
 #define ch_base64_decode ch_base64_decode_quic_nonblocking
 #define ch_tls_server_end_point ch_tls_server_end_point_quic_nonblocking
 #elif defined(CH_TRANSPORT_TCP_NONBLOCKING)
-#define ch_sha256 ch_sha256_tcp_nonblocking
-#define ch_hmac_sha256 ch_hmac_sha256_tcp_nonblocking
 #define ch_pbkdf2_hmac_sha256 ch_pbkdf2_hmac_sha256_tcp_nonblocking
 #define ch_ct_compare ch_ct_compare_tcp_nonblocking
 #define ch_base64_encode ch_base64_encode_tcp_nonblocking
 #define ch_base64_decode ch_base64_decode_tcp_nonblocking
 #define ch_tls_server_end_point ch_tls_server_end_point_tcp_nonblocking
 #else
-#define ch_sha256 ch_sha256_tcp_blocking
-#define ch_hmac_sha256 ch_hmac_sha256_tcp_blocking
 #define ch_pbkdf2_hmac_sha256 ch_pbkdf2_hmac_sha256_tcp_blocking
 #define ch_ct_compare ch_ct_compare_tcp_blocking
 #define ch_base64_encode ch_base64_encode_tcp_blocking
 #define ch_base64_decode ch_base64_decode_tcp_blocking
 #define ch_tls_server_end_point ch_tls_server_end_point_tcp_blocking
 #endif
-
-// Writes the SHA-256 digest (FIPS 180-4) of the n bytes at p to out.
-// SCRAM calls it H(), and StoredKey is H(ClientKey) (RFC 5802 section 3).
-// p may be NULL when n is 0. The bytes may be secret: the call wipes its
-// hash state before it returns. It runs the portable code, with no hash
-// instruction, so it takes no ch_cfg.cpu value.
-void ch_sha256(const uint8_t *p, size_t n, uint8_t out[CH_SHA256_LEN]);
-
-// Writes HMAC-SHA-256 (RFC 2104) of msg under key to out. A key longer
-// than 64 bytes is hashed first, as RFC 2104 section 2 states. Either
-// pointer may be NULL when its length is 0. The key is secret: the call
-// wipes each copy of it that it makes, and its hash states.
-void ch_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len,
-                    uint8_t out[CH_SHA256_LEN]);
 
 // Writes out_len bytes of PBKDF2 (RFC 8018 section 5.2) to out, with
 // HMAC-SHA-256 as the pseudorandom function. SCRAM calls it Hi(), with
@@ -102,14 +90,17 @@ void ch_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, size
 // The call runs 2 SHA-256 compressions for each iteration of each
 // 32-byte block. RFC 7677 section 4 asks for an iteration_count of at
 // least 4096, which is 8,192 compressions. The count is the caller's: a
-// server that takes it from a peer bounds it first.
+// server that takes it from a peer bounds it first. Each compression
+// runs on the SHA-256 instructions where cpu holds
+// CH_CPU_CONSTANT_TIME_SHA256, and on the portable code where it does
+// not.
 //
-// Returns CH_OK. Returns CH_EINVAL, with nothing written, when
-// iteration_count is 0, when out_len is 0, or when out_len is above
-// CH_PBKDF2_OUT_LEN_MAX. The password and every value derived from it
-// are secret: no branch and no memory index reads them, and the call
-// wipes each copy that it makes.
-int CH_MUST_USE ch_pbkdf2_hmac_sha256(const uint8_t *password, size_t password_len,
+// Returns CH_OK. Returns CH_EINVAL, with nothing written, for a cpu
+// value this object refuses, when iteration_count is 0, when out_len is
+// 0, or when out_len is above CH_PBKDF2_OUT_LEN_MAX. The password and
+// every value derived from it are secret: no branch and no memory index
+// reads them, and the call wipes each copy that it makes.
+int CH_MUST_USE ch_pbkdf2_hmac_sha256(uint32_t cpu, const uint8_t *password, size_t password_len,
                                       const uint8_t *salt, size_t salt_len,
                                       uint32_t iteration_count, uint8_t *out, size_t out_len);
 
@@ -170,7 +161,9 @@ int CH_MUST_USE ch_base64_decode(const uint8_t *text, size_t text_len, uint8_t *
 //    sha1WithRSAEncryption and ecdsa-with-SHA1, as section 4.1 states;
 //  - for RSASSA-PSS, the hash its parameters name, and SHA-256 in place
 //    of SHA-1, which absent parameters name too (RFC 4055 section 3.1).
-// So *out_len is 32, 48 or 64.
+// So *out_len is 32, 48 or 64. The hash runs where cpu puts a session's:
+// SHA-256 on its instructions under CH_CPU_CONSTANT_TIME_SHA256, and
+// SHA-384 and SHA-512 on sha512_hw.c under the bit that picks it.
 //
 // The call reads the certificate's outer fields alone, in canonical DER:
 // a Certificate SEQUENCE that fills cert, and in it a TBSCertificate
@@ -178,12 +171,13 @@ int CH_MUST_USE ch_base64_decode(const uint8_t *text, size_t text_len, uint8_t *
 // nothing after them. It judges nothing: no signature, date or name. A
 // certificate that it hashes is not one that it trusts.
 //
-// Returns CH_OK. Returns CH_EINVAL, with nothing written, for a cert that
-// is not such a Certificate, or whose signature algorithm names no hash
-// this rule takes: Ed25519, ML-DSA and the SHA-224 algorithms among
-// them. RFC 5929 defines no value for those. The certificate is public,
-// so the call branches on its bytes.
-int CH_MUST_USE ch_tls_server_end_point(const uint8_t *cert, size_t cert_len,
+// Returns CH_OK. Returns CH_EINVAL, with nothing written, for a cpu
+// value this object refuses, for a cert that is not such a Certificate,
+// or for one whose signature algorithm names no hash this rule takes:
+// Ed25519, ML-DSA and the SHA-224 algorithms among them. RFC 5929
+// defines no value for those. The certificate is public, so the call
+// branches on its bytes.
+int CH_MUST_USE ch_tls_server_end_point(uint32_t cpu, const uint8_t *cert, size_t cert_len,
                                         uint8_t out[CH_TLS_SERVER_END_POINT_LEN_MAX],
                                         size_t *out_len);
 

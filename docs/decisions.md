@@ -18754,7 +18754,9 @@ does nothing more.
     - **`ch_sha256` and `ch_hmac_sha256`.** Each is one call over a
       whole input, and each wipes its hash state, because a SCRAM key
       passes through it. They run the portable code, as `dnssec.h`'s
-      hashes do, and take no `ch_cfg.cpu` value.
+      hashes do, and take no `ch_cfg.cpu` value. Decision 329 removed
+      both calls: SCRAM's H() and HMAC() are `hash.h`'s `ch_sha256_hash`
+      and `ch_hmac`, and `bin/hash_test` holds RFC 4231's cases.
     - **`ch_pbkdf2_hmac_sha256`.** RFC 8018's PBKDF2, which SCRAM calls
       Hi(). `pbkdf2.c` hashes the password's two pad blocks once and
       starts each HMAC from a copy of the two states, so an iteration
@@ -18790,7 +18792,8 @@ does nothing more.
       public call itself, so no other file calls an `x509_` reader
       (INV-5). It returns a hash and no verdict, and no session calls
       it.
-    - **The Zig API.** `chapulin.scram` holds the seven calls.
+    - **The Zig API.** `chapulin.scram` holds the seven calls, and
+      five since decision 329.
       `hmac_sha256` and `pbkdf2_hmac_sha256` take an options struct,
       because a key and a message, or a password and a salt, have one
       type and could change places (pepegrillo's `docs/api.md` 3.6).
@@ -20434,7 +20437,8 @@ does nothing more.
     - **The names.** `SCRAM=on` holds `ch_sha256` and `ch_hmac_sha256`, which take no CPU value,
       and stdx builds an object with both axes. So no name here is one of those: a stream has
       `_init`, `_update` and `_final`, a whole input `_hash`, and HMAC is `ch_hmac` with an
-      algorithm. The two axes' calls stand side by side in one object.
+      algorithm. The two axes' calls stand side by side in one object. Decision 329 removed
+      `ch_sha256` and `ch_hmac_sha256`, and `SCRAM=on` needs `HASH=on` since then.
     - **The CPU value.** Each call takes the bits of `ch_cfg.cpu` (cpu_cfg.h) and runs through
       the entries that end `sha256.h`, `sha512.h`, `sha3.h` and `hkdf.h`, as a session's hashes
       do. Each refuses with `CH_EINVAL` a value without `CH_CPU_PROBED` or with a bit the object
@@ -26549,9 +26553,26 @@ does nothing more.
       `init_digest` returns `error.Invalid` for a value the object refuses. The new
       `dnssec_hash` harness proves each refusal, the path of each hash and the wipe. Before
       it, no harness read the hash calls.
-    - **What still breaks the rule.** SCRAM's `ch_sha256`, `ch_hmac_sha256`,
-      `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` take no value. They get a change of
-      their own.
+    - **The SCRAM calls.** `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` take the value
+      first. PBKDF2 runs each compression through SHA-256's `_cpu` entries. The end-point hash
+      runs through `sha256_of_cpu`, `sha384_of_cpu` or `sha512_of_cpu`. Each refuses with
+      `CH_EINVAL` a value that `cpu_value_ok` refuses. `ch_sha256` and `ch_hmac_sha256` are
+      gone. Each was a `hash.h` call without the value, and Camilo ruled on 2026-12-14 to
+      remove both. A SCRAM caller computes H() with `ch_sha256_hash` and HMAC() with `ch_hmac`.
+    - **SCRAM=on needs HASH=on.** The Makefile and `build.zig` refuse `SCRAM=on` without
+      `HASH=on`, and `scram.h` holds five calls. `test/zig-build-check.sh` requires each
+      refusal, and two `inv36-` violations each take one away. The object that colibri builds
+      for stompy's proxy takes `HASH=on` at its next chapulin release. That arm64 object,
+      `ROLE=both` over `tcp-nonblocking` with `DNSSEC=on`, `JWS=on` and `SCRAM=on`, from Apple
+      clang 21, grew from 615,256 to 621,577 bytes of text. stdx's object held both axes
+      before this change.
+    - **The Zig API and the checks of SCRAM.** `scram.sha256`, `scram.HmacOptions` and
+      `scram.hmac_sha256` are gone, and `scram.pbkdf2_hmac_sha256` and
+      `scram.tls_server_end_point` take `chapulin.Cpu` first. The `scram` harness proves the
+      refusal and that the value passes on. The `pbkdf2` and `x509_end_point` harnesses prove
+      the path of each hash, over a stub of each hash on each path. `bin/scram_test` and
+      `bin/wycheproof_scram_test` run under `CH_CPU_PROBED` and under the host's hash bits.
+      Wycheproof's 174 HMAC-SHA-256 cases stay in the Wycheproof hash test, through `ch_hmac`.
 
     Rejected:
 
@@ -26562,3 +26583,5 @@ does nothing more.
       and 0.88 µs. No x86-64 CPU ran the measurement. The rule above does not weigh the gain.
     - **A signer that hashes on one path while the check picks between two.** The two calls take
       the same value from one caller, and each hash there has the same two implementations.
+    - **A cpu value on `ch_sha256` and `ch_hmac_sha256`.** Each would then be a second name
+      for a `hash.h` call. The libraries have no users yet, so the tree keeps one name.

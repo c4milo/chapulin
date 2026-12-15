@@ -153,7 +153,6 @@ ch_hkdf_extract through hkdf_extract_cpu, which the hkdf_extract rows run
 ch_hkdf_expand through hkdf_expand_cpu, which the hkdf_expand row runs
 
 # scram.h's and jws.h's other calls.
-ch_hmac_sha256 through hmac_sha256, which the hmac_sha256 rows run
 ch_pbkdf2_hmac_sha256 through pbkdf2_hmac_sha256, which the pbkdf2_hmac_sha256 row runs
 ch_ct_compare through ct_memeq_public, which compares in constant time and keeps no copy
 ch_base64_encode public it encodes bytes as text, as RFC 4648 section 4 does, and SCRAM's messages are public

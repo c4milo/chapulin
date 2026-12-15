@@ -4,32 +4,26 @@
 // - ch_ct_compare answers CH_OK exactly when the n bytes are equal, and
 //   CH_EAUTH otherwise, for every n of up to COMPARE_MAX and for NULL
 //   pointers at n of 0;
-// - ch_sha256 and ch_hmac_sha256 hand the hash no pointer it cannot
-//   read, for an input of any length here and for a NULL one of length
-//   0. hkdf.c's hmac_sha256 is real;
-// - ch_pbkdf2_hmac_sha256, ch_base64_encode and ch_base64_decode pass
-//   their arguments on unchanged, and return what the call below them
-//   returns.
+// - ch_pbkdf2_hmac_sha256 answers CH_EINVAL for a cpu value cpu_value_ok
+//   refuses, and then calls nothing. For every other value it passes the
+//   value and its arguments on unchanged, and returns what
+//   pbkdf2_hmac_sha256 returns (docs/decisions.md 329);
+// - ch_base64_encode and ch_base64_decode pass their arguments on
+//   unchanged, and return what the call below them returns.
 //
-// SHA-256 is harness.h's contract stub, which holds each call to a
-// readable input and answers any digest; the sha256 harness proves it.
 // pbkdf2_hmac_sha256, base64_encode and base64_decode are stubs that
 // record their arguments; the pbkdf2 and base64_codec harnesses prove
 // them. ct.c is real, and ct_wipe is proof/ct_wipe_stub.c's loop.
 //
-// Bounds. COMPARE_MAX is 9 bytes, past one 8-byte word. KEY_MAX is 66,
-// two bytes past the block HMAC hashes a longer key down to, so both of
-// its arms run.
-#define CH_PROOF_STUB_SHA256
+// Bounds. COMPARE_MAX is 9 bytes, past one 8-byte word.
 #include "harness.h"
 
 #include "base64_codec.h"
+#include "cpu.h"
 #include "pbkdf2.h"
 #include "scram.h"
 
 #define COMPARE_MAX 9
-#define KEY_MAX 66
-#define MESSAGE_MAX 4
 
 typedef struct {
     const uint8_t *a;
@@ -45,14 +39,21 @@ typedef struct {
 
 static call seen;
 
+// The cpu value pbkdf2_hmac_sha256 took, and how many times it ran.
+static uint32_t seen_cpu;
+static int pbkdf2_calls;
+
 static int answered(void) {
     seen.answer = (int)nondet_u8() - 8;
     return seen.answer;
 }
 
-int pbkdf2_hmac_sha256(const uint8_t *password, size_t password_len, const uint8_t *salt,
-                       size_t salt_len, uint32_t iteration_count, uint8_t *out, size_t out_len) {
+int pbkdf2_hmac_sha256(uint32_t cpu, const uint8_t *password, size_t password_len,
+                       const uint8_t *salt, size_t salt_len, uint32_t iteration_count, uint8_t *out,
+                       size_t out_len) {
     seen = (call){password, password_len, salt, salt_len, iteration_count, out, out_len, NULL, 0};
+    seen_cpu = cpu;
+    pbkdf2_calls++;
     return answered();
 }
 
@@ -87,22 +88,6 @@ static void compare(void) {
     __CPROVER_assert(ch_ct_compare(NULL, NULL, 0) == CH_OK, "no bytes are equal bytes");
 }
 
-static void hashes(void) {
-    uint8_t key[KEY_MAX];
-    uint8_t message[MESSAGE_MAX];
-    uint8_t out[CH_SHA256_LEN];
-    fill_nondet(key, sizeof key);
-    fill_nondet(message, sizeof message);
-    size_t key_len = nondet_size_t();
-    size_t message_len = nondet_size_t();
-    __CPROVER_assume(key_len <= KEY_MAX && message_len <= MESSAGE_MAX);
-    // scram.h permits a NULL pointer for an input of no bytes.
-    const uint8_t *k = key_len == 0 && (nondet_u8() & 1) ? NULL : key;
-    const uint8_t *m = message_len == 0 && (nondet_u8() & 1) ? NULL : message;
-    ch_sha256(m, message_len, out);
-    ch_hmac_sha256(k, key_len, m, message_len, out);
-}
-
 static void forwards(void) {
     uint8_t in[4];
     uint8_t second[4];
@@ -112,11 +97,19 @@ static void forwards(void) {
     size_t second_len = nondet_size_t();
     size_t out_len = nondet_size_t();
     uint32_t count = nondet_u32();
-    int rc = ch_pbkdf2_hmac_sha256(in, in_len, second, second_len, count, out, out_len);
-    __CPROVER_assert(seen.a == in && seen.a_len == in_len && seen.b == second &&
-                         seen.b_len == second_len && seen.count == count && seen.out == out &&
-                         seen.out_len == out_len && rc == seen.answer,
-                     "ch_pbkdf2_hmac_sha256 passes its arguments and its answer on");
+    uint32_t cpu = nondet_u32();
+    int rc = ch_pbkdf2_hmac_sha256(cpu, in, in_len, second, second_len, count, out, out_len);
+    if (!cpu_value_ok(cpu)) {
+        __CPROVER_assert(rc == CH_EINVAL && pbkdf2_calls == 0,
+                         "a cpu value the object refuses runs no PBKDF2");
+    } else {
+        __CPROVER_assert(pbkdf2_calls == 1 && seen_cpu == cpu,
+                         "ch_pbkdf2_hmac_sha256 passes the caller's cpu value on");
+        __CPROVER_assert(seen.a == in && seen.a_len == in_len && seen.b == second &&
+                             seen.b_len == second_len && seen.count == count && seen.out == out &&
+                             seen.out_len == out_len && rc == seen.answer,
+                         "ch_pbkdf2_hmac_sha256 passes its arguments and its answer on");
+    }
     rc = ch_base64_encode(in, in_len, out, out_len, &written);
     __CPROVER_assert(seen.count == 1 && seen.a == in && seen.a_len == in_len && seen.out == out &&
                          seen.out_len == out_len && seen.written == &written && rc == seen.answer,
@@ -131,8 +124,6 @@ int main(void) {
     uint8_t part = nondet_u8();
     if (part == 0) {
         compare();
-    } else if (part == 1) {
-        hashes();
     } else {
         forwards();
     }

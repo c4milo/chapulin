@@ -16,6 +16,9 @@
 # tracks, the Zig API's files, every tools/localize_*.zig file, and
 # nothing else but the build files, the license and the README.
 #
+# Both builds must refuse SCRAM=on without HASH=on, and each must give
+# that reason (docs/decisions.md 329).
+#
 # For each configuration, the two objects must have:
 #
 #   - the same sources: make print-lib-srcs against lib-srcs.txt;
@@ -189,9 +192,9 @@ roster=(
     "dnssec-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off DNSSEC=on|"
     "jws-record|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki DNSSEC=on JWS=on|"
     "jws-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off JWS=on|"
-    "scram-record|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki DNSSEC=on JWS=on SCRAM=on|"
-    "jws-both|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki ROLE=both DNSSEC=on JWS=on SCRAM=on|"
-    "scram-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off SCRAM=on|"
+    "scram-record|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki DNSSEC=on JWS=on SCRAM=on HASH=on|"
+    "jws-both|RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki ROLE=both DNSSEC=on JWS=on SCRAM=on HASH=on|"
+    "scram-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off SCRAM=on HASH=on|"
     "hash-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off HASH=on|"
     "x509-fields-quic|RAND=extern TRANSPORT=quic-nonblocking TRUST=webpki EXPORTER=off X509_FIELDS=on|"
     "server-quic-keylog|RAND=extern ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off KEYLOG=on|"
@@ -581,6 +584,26 @@ pair() {
 
 # Waits for every check started so far, prints each one's output in the
 # order it started, and clears the lists. Returns 1 when any check failed.
+# SCRAM's H() and HMAC() are hash.h's ch_sha256_hash and ch_hmac
+# (docs/decisions.md 329). So make and build.zig must each refuse
+# SCRAM=on without HASH=on, with that reason and no other error. The hash
+# row above builds the same configuration with HASH=on in both.
+refused_scram_alone() {
+    local vars=(RAND=extern TRANSPORT=tcp-nonblocking TRUST=webpki SCRAM=on) options=() v
+    local log=$out/scram-alone.log reason="SCRAM=on needs HASH=on"
+    for v in "${vars[@]}"; do options+=("-D$v"); done
+    if mk print-lib-def "${vars[@]}" > "$log" 2>&1; then
+        fail "scram-alone: make takes SCRAM=on without HASH=on"
+    fi
+    grep -q "$reason" "$log" || fail "scram-alone: make refuses SCRAM=on for another reason: $(head -n 1 "$log")"
+    if (cd "$package" && "$zig" build lib-lists --summary none --prefix "$root/$out/scram-alone" \
+        --cache-dir "$cache" "${options[@]}") > "$log" 2>&1; then
+        fail "scram-alone: build.zig takes SCRAM=on without HASH=on"
+    fi
+    grep -q "$reason" "$log" || fail "scram-alone: build.zig refuses SCRAM=on for another reason: $(head -n 1 "$log")"
+    echo "lint-zig-build: scram-alone: make and build.zig each refuse SCRAM=on without HASH=on"
+}
+
 collect() {
     local i status=0
     for i in "${!names[@]}"; do
@@ -598,6 +621,8 @@ stage_package
 use_cache "$consumer" "$root/$out"
 host=$(mk print-host-target)
 lib_cflags=$(mk print-lib-cflags)
+# A compiler that fails the host test gets the host refusal first.
+[ -z "$host" ] || refused_scram_alone
 jobs=$(getconf _NPROCESSORS_ONLN 2> /dev/null || echo 4)
 names=()
 pids=()

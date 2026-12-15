@@ -685,17 +685,20 @@ Home: github.com/c4milo.
   Ed25519 on the wide field in `x25519_wide_ed25519_sign.h`, whose
   arithmetic modulo L selects by mask. Each hash of the signer runs
   under the caller's cpu value, as the check's does. A sixth pair is `scram.[ch]`
-  (SCRAM=on, docs/decisions.md 222): `ch_sha256`, `ch_hmac_sha256`,
-  `ch_pbkdf2_hmac_sha256` over `pbkdf2.[ch]`, `ch_ct_compare` and base64.
+  (SCRAM=on, docs/decisions.md 222): `ch_pbkdf2_hmac_sha256` over
+  `pbkdf2.[ch]`, `ch_ct_compare` and base64.
   `x509_end_point.c` defines `ch_tls_server_end_point`, RFC 5929's hash of
-  a certificate. `base64_codec.[ch]` holds both axes' base64 loops. No
-  session calls them, and each carries the transport in its symbol name.
+  a certificate. PBKDF2 and that hash take the caller's cpu value first,
+  as `hash.h`'s calls do. SCRAM's H() and HMAC() are `hash.h`'s
+  `ch_sha256_hash` and `ch_hmac`, so SCRAM=on needs HASH=on
+  (docs/decisions.md 329). `base64_codec.[ch]` holds both axes' base64
+  loops. No session calls them, and each carries the transport in its
+  symbol name.
   A seventh pair is `hash.[ch]` (HASH=on, docs/decisions.md 246): SHA-2
   as a stream and over a whole input, SHA-3, SHAKE, `ch_hmac` and HKDF,
   each under the caller's `ch_cfg.cpu` bits through the `_cpu` entries a
-  session's hashes run. Its names differ from SCRAM=on's, so one object
-  holds both. No session calls them, and each carries the transport in
-  its symbol name.
+  session's hashes run. No session calls them, and each carries the
+  transport in its symbol name.
   An eighth pair is `x509_fields.[ch]` (X509_FIELDS=on, docs/decisions.md
   259): fourteen readers of a certificate that `ch_peer_certificate` gave.
   `ch_x509_fields_read` gives each field as a range inside the caller's

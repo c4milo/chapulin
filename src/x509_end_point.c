@@ -2,7 +2,8 @@
 // scram.h's ch_tls_server_end_point, which states the contract. It is a
 // certificate file (INV-5): it reads a certificate's outer fields through
 // x509_der.c's canonical readers, finds the hash its signatureAlgorithm
-// names, and hashes the certificate with it. It returns no verdict about
+// names, and hashes the certificate with it, on the path the caller's
+// cpu value names (docs/decisions.md 329). It returns no verdict about
 // the certificate, and no session calls it. Outside a SCRAM build it
 // holds nothing, and scram.h's includes keep the unit from being empty.
 #include "scram.h"
@@ -10,6 +11,7 @@
 #ifdef CH_SCRAM
 
 #include "buf.h"
+#include "cpu.h"
 #include "ct.h"
 #include "sha256.h"
 #include "sha512.h"
@@ -229,18 +231,21 @@ static size_t certificate_digest_len(const uint8_t *cert, size_t cert_len) {
     return algorithm_digest_len(algorithm, algorithm_len);
 }
 
-int ch_tls_server_end_point(const uint8_t *cert, size_t cert_len,
+int ch_tls_server_end_point(uint32_t cpu, const uint8_t *cert, size_t cert_len,
                             uint8_t out[CH_TLS_SERVER_END_POINT_LEN_MAX], size_t *out_len) {
+    if (!cpu_value_ok(cpu)) {
+        return CH_EINVAL;
+    }
     size_t digest_len = certificate_digest_len(cert, cert_len);
     switch (digest_len) {
     case SHA256_LEN:
-        sha256_of(cert, cert_len, out);
+        sha256_of_cpu(cpu, cert, cert_len, out);
         break;
     case SHA384_LEN:
-        sha384_of(cert, cert_len, out);
+        sha384_of_cpu(cpu, cert, cert_len, out);
         break;
     case SHA512_LEN:
-        sha512_of(cert, cert_len, out);
+        sha512_of_cpu(cpu, cert, cert_len, out);
         break;
     default:
         return CH_EINVAL;
