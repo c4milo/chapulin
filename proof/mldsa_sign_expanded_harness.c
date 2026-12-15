@@ -134,6 +134,23 @@ uint32_t mld_vector_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[
     return nondet_bit();
 }
 
+#ifdef __x86_64__
+// The same three calls on sixteen lanes under CH_CPU_AVX512 (docs/decisions.md 329), to the
+// same contracts. bin/mldsa_vector_equiv_test holds each to its loop.
+void mld_avx512_center(mld_poly *p) {
+    mld_vector_center(p);
+}
+
+uint32_t mld_avx512_low_check(mld_poly *w, const mld_poly *cs2) {
+    return mld_vector_low_check(w, cs2);
+}
+
+uint32_t mld_avx512_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    return mld_vector_hints(w, ct0, hints, count);
+}
+#endif
+
 void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w) {
     assert_poly_readable(w);
     __CPROVER_assert(__CPROVER_w_ok(w1, MLD_W1_BYTES), "mld_vector_w1: w1 writable");

@@ -955,7 +955,9 @@ launch fast full mldsa_sign_coefficient_ct 2 ""
 # mldsa_sign_expanded 771, 4,987 s, 5.0 GB, and mldsa_sign_expanded_commit
 # 763, 1,572 s, 4.0 GB. Since the round's lanes (docs/decisions.md 317), on
 # the x86-64 arms at a load of 3 to 18: mldsa_sign_expanded_commit 808,
-# 195 s, 6.3 GB; mldsa_sign_expanded 816, 546 s, 3.6 GB.
+# 195 s, 6.3 GB; mldsa_sign_expanded 816, 546 s, 3.6 GB. Since the round's
+# calls on sixteen lanes (docs/decisions.md 329), on the x86-64 arm at a
+# load of 26 to 75: mldsa_sign_expanded 828, 1,042 s, 4.7 GB.
 launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain
