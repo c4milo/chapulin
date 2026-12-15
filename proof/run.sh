@@ -3422,6 +3422,17 @@ launch fast full tcp_close_in 2 "any_session.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING
 # properties, 0.2 s, 0.02 GB peak; hspost_part_both 388, 0.3 s, 0.02 GB.
 launch fast full hspost_part 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING src/handshake_post.c
 launch fast full hspost_part_both 2 "main.0:5" -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_ROLE_SERVER -DCH_ROLE_BOTH src/handshake_post.c
+# hspost_trust_host: the trust of a raw or ca ticket, both callers of
+# hspost_trust_hash (handshake_post.c), in a host object of both roles, the
+# one host object whose client holds that code. Each hash takes the path
+# that the configuration's ch_cfg.cpu names (docs/decisions.md 334). The
+# harness includes handshake_post.c, ct_memeq is real, and SHA-256's calls
+# on each path are stubs that record what each one read. ct_wipe.0 wipes a
+# state of 112 bytes. Measured on 2026-12-15 (cbmc 6.11.0, kissat,
+# PROVE_NO_CACHE=1 /usr/bin/time -l ./proof/prove-one.sh hspost_trust_host,
+# M1 Pro): 674 properties, 16 s, 0.24 GB. Each inv16-ticket-trust
+# violation fails it.
+launch fast full hspost_trust_host 33 "ct_wipe.0:113" -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_CPU_RUNTIME src/ct.c proof/ct_wipe_stub.c
 # The ROLE=server flight handlers, with srv_accept's layering turned
 # around: the fifteen handlers are real here and everything they call is
 # a contract stub, so the two formulas together cover the driver and the

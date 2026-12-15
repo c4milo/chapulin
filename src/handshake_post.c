@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "buf.h"
+#include "cpu.h" // CH_CFG_CPU: each ticket's hash runs on the session's path
 #include "ct.h"
 #include "handshake_message.h"
 #include "keysched.h"
@@ -19,9 +20,6 @@
 #include "tls.h"
 #endif
 #ifdef CH_TRUST_WEBPKI
-// handle_ticket binds every ticket, on either transport, on the path the
-// session's ch_cfg.cpu names (cpu.h's CH_CFG_CPU).
-#include "cpu.h"
 #include "webpki_ticket.h"
 #else
 #include "sha256.h"
@@ -30,36 +28,39 @@
 #ifdef HSPOST_TICKET_TRUST
 static const uint8_t trust_label[] = "chapulin ticket trust";
 
-void hspost_trust_hash(uint8_t kind, const uint8_t *bytes, size_t len, uint8_t out[SHA256_LEN]) {
+void hspost_trust_hash(uint32_t cpu, uint8_t kind, const uint8_t *bytes, size_t len,
+                       uint8_t out[SHA256_LEN]) {
+    (void)cpu;
     sha256 s;
     sha256_init(&s);
-    sha256_update(&s, trust_label, sizeof trust_label - 1);
-    sha256_update(&s, &kind, 1);
-    sha256_update(&s, bytes, len);
-    sha256_final(&s, out);
+    SHA256_UPDATE_CPU(cpu, &s, trust_label, sizeof trust_label - 1);
+    SHA256_UPDATE_CPU(cpu, &s, &kind, 1);
+    SHA256_UPDATE_CPU(cpu, &s, bytes, len);
+    SHA256_FINAL_CPU(cpu, &s, out);
     ct_wipe(&s, sizeof s);
 }
 
 // Whether the len bytes at bytes, of kind, hash to want. Reads nothing
 // when bytes is NULL, an unset slot, and answers 0.
-static uint32_t trust_names(uint8_t kind, const uint8_t *bytes, size_t len,
+static uint32_t trust_names(uint32_t cpu, uint8_t kind, const uint8_t *bytes, size_t len,
                             const uint8_t want[SHA256_LEN]) {
     if (bytes == NULL) {
         return 0;
     }
     uint8_t hash[SHA256_LEN];
-    hspost_trust_hash(kind, bytes, len, hash);
+    hspost_trust_hash(cpu, kind, bytes, len, hash);
     uint32_t same = ct_memeq(hash, want, SHA256_LEN);
     ct_wipe(hash, sizeof hash);
     return same;
 }
 
 int hspost_trust_holds(const ch_cfg *cfg, const ch_ticket *ticket) {
-    uint32_t held = trust_names(HSPOST_TRUST_PIN, cfg->server_pubkey, cfg->server_pubkey_len,
-                                ticket->trust_hash) |
-                    trust_names(HSPOST_TRUST_PIN, cfg->server_pubkey2, cfg->server_pubkey2_len,
-                                ticket->trust_hash) |
-                    trust_names(HSPOST_TRUST_PSK, cfg->psk, cfg->psk_len, ticket->trust_hash);
+    uint32_t cpu = CH_CFG_CPU(*cfg);
+    const uint8_t *want = ticket->trust_hash;
+    uint32_t held =
+        trust_names(cpu, HSPOST_TRUST_PIN, cfg->server_pubkey, cfg->server_pubkey_len, want) |
+        trust_names(cpu, HSPOST_TRUST_PIN, cfg->server_pubkey2, cfg->server_pubkey2_len, want) |
+        trust_names(cpu, HSPOST_TRUST_PSK, cfg->psk, cfg->psk_len, want);
     return held != 0;
 }
 
@@ -73,11 +74,12 @@ static void ticket_trust(const ch_tls_priv *t, uint8_t out[SHA256_LEN]) {
         return;
     }
     if (t->cfg.psk != NULL) {
-        hspost_trust_hash(HSPOST_TRUST_PSK, t->cfg.psk, t->cfg.psk_len, out);
+        hspost_trust_hash(CH_CFG_CPU(t->cfg), HSPOST_TRUST_PSK, t->cfg.psk, t->cfg.psk_len, out);
         return;
     }
     int second = t->pin_slot == 2;
-    hspost_trust_hash(HSPOST_TRUST_PIN, second ? t->cfg.server_pubkey2 : t->cfg.server_pubkey,
+    hspost_trust_hash(CH_CFG_CPU(t->cfg), HSPOST_TRUST_PIN,
+                      second ? t->cfg.server_pubkey2 : t->cfg.server_pubkey,
                       second ? t->cfg.server_pubkey2_len : t->cfg.server_pubkey_len, out);
 }
 #endif
@@ -227,9 +229,7 @@ static int handle_ticket(ch_tls_priv *t, const uint8_t *body, size_t n, uint8_t 
     // init call wrote the hash, because takes_tickets is 1.
     webpki_ticket_binding(CH_CFG_CPU(t->cfg), ticket.psk, ticket.psk_len, t->ticket_config_hash,
                           ticket.binding);
-#elif defined(HSPOST_TICKET_TRUST)
-    // A ROLE=server object holds no client, and take_ticket refuses the
-    // message on each of its sessions, so it defines no ticket_trust.
+#elif defined(HSPOST_TICKET_TRUST) // a ROLE=server object holds no client (handshake_post.h)
     ticket_trust(t, ticket.trust_hash);
 #endif
     t->cfg.on_ticket(t->cfg.io, &ticket);

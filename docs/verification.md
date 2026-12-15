@@ -4849,6 +4849,31 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
   `bin/tcp_nonblocking_loop_test` runs each answer through
   `ch_read_in_place`.
 
+#### hspost_trust_host
+
+- **Harness:** `hspost_trust_host` (fast)
+- **Build:** `-DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_CPU_RUNTIME`, the one
+  host object whose client holds the trust of a raw or ca ticket. The
+  harness includes `handshake_post.c` to call `ticket_trust`.
+- **Proves:** the two callers of `hspost_trust_hash` are memory safe and
+  free of UB over any configuration whose two pin slots and external PSK
+  are each unset or up to 4 bytes, any `ch_cfg.cpu`, any ticket and any
+  `pin_slot`. Also:
+  - each hash reads the label, the kind and the slot's bytes in that
+    order, and each update and final runs on the path that the
+    configuration's `ch_cfg.cpu` names (decision 334);
+  - `hspost_trust_holds` runs one hash for each set slot, in order and
+    with the slot's kind, and answers 1 exactly when a digest equals the
+    ticket's `trust_hash`;
+  - `ticket_trust` copies a resumed ticket's `trust_hash` with no hash,
+    else writes the digest of the external PSK, else of the pin that
+    `pin_slot` names.
+- **Bound:** a slot of at most 4 bytes. 674 properties, 16 s and 0.24 GB
+  on an Apple M1 Pro.
+- **Not proved:** SHA-256 is a stub on each path that answers any digest.
+  The rows in `test/session_ticket_tests.h` hold the real digests in a
+  device object.
+
 ### QUIC
 
 Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
@@ -9166,7 +9191,8 @@ do `hsa_hash_signed_content` and `hsa_hash_client_signed_content`, for
 the digest of a CertificateVerify's content in either direction
 (decision 334). So do `webpki_spki_pinned`, `webpki_verify_client_chain`
 and `x509_client_read_leaf`, for the SHA-256 of a key that a pin
-compares (decision 334).
+compares (decision 334). So does `hspost_trust_hash`, for the SHA-256 of
+a raw or ca ticket's trust in a host object of both roles (decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

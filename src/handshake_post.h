@@ -39,8 +39,12 @@
 
 // Writes the SHA-256 of the label "chapulin ticket trust", kind and the
 // len bytes at bytes into out, and wipes the hash state, which a PSK
-// passes through. Defined in handshake_post.c.
-void hspost_trust_hash(uint8_t kind, const uint8_t *bytes, size_t len, uint8_t out[SHA256_LEN]);
+// passes through. The hash runs where cpu, the session's ch_cfg.cpu, puts
+// the session's SHA-256 (docs/decisions.md 334). A host object of both
+// roles reads cpu, and a device object passes 0 and reads none. Defined
+// in handshake_post.c.
+void hspost_trust_hash(uint32_t cpu, uint8_t kind, const uint8_t *bytes, size_t len,
+                       uint8_t out[SHA256_LEN]);
 
 // Whether cfg still holds the trust ticket names: a pin slot's key or the
 // external PSK whose hash is ticket->trust_hash, compared with ct_memeq.

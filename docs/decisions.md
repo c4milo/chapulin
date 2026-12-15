@@ -26876,3 +26876,12 @@ does nothing more.
       `webpki_pin_host` and `webpki_client_chain_host` proofs compile the two webpki
       harnesses as a host object does, and require the value at each hash call, because
       no counting binary links the walk.
+    - **The trust of a raw or ca ticket.** A sixth call came to light after the ruling.
+      `hspost_trust_hash` writes the hash that a raw or ca ticket's trust names (decision
+      142). A raw or ca client alone compiles it. Of those objects, a `ROLE=both` server on
+      arm64 or x86-64 is a host object, and there the hash of a pin or a PSK ran on
+      `sha256.c` under every value. Now the call takes the value first, and
+      `hspost_trust_holds` and `ticket_trust` pass `CH_CFG_CPU`. A device object passes 0,
+      and no code there reads it. No counting binary links a `ROLE=both` client, so the new
+      `hspost_trust_host` proof compiles both callers as that host object does. It requires
+      the path that the value names at each hash call.

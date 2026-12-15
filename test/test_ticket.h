@@ -24,13 +24,13 @@ static inline void test_ticket_fill(ch_saved_ticket *out, const uint8_t *key, si
 // before out (ticket.h's trust_hash), so a configuration with key in a slot
 // takes it.
 static inline void test_ticket_trust_pin(ch_saved_ticket *out, const uint8_t *key, size_t key_len) {
-    hspost_trust_hash(HSPOST_TRUST_PIN, key, key_len, out->ticket.trust_hash);
+    hspost_trust_hash(0, HSPOST_TRUST_PIN, key, key_len, out->ticket.trust_hash);
 }
 
 // Names key, an external PSK, as the trust of the last full handshake
 // before out.
 static inline void test_ticket_trust_psk(ch_saved_ticket *out, const uint8_t *key, size_t key_len) {
-    hspost_trust_hash(HSPOST_TRUST_PSK, key, key_len, out->ticket.trust_hash);
+    hspost_trust_hash(0, HSPOST_TRUST_PSK, key, key_len, out->ticket.trust_hash);
 }
 #endif
 

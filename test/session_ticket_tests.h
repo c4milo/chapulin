@@ -185,10 +185,10 @@ static void test_ticket_trust_slot(void) {
     uint8_t got[SHA256_LEN];
     uint8_t want[SHA256_LEN];
     trust_after_slot(1, current, staged, sizeof current, got);
-    hspost_trust_hash(HSPOST_TRUST_PIN, current, sizeof current, want);
+    hspost_trust_hash(0, HSPOST_TRUST_PIN, current, sizeof current, want);
     CHECK(memcmp(got, want, SHA256_LEN) == 0);
     trust_after_slot(2, current, staged, sizeof current, got);
-    hspost_trust_hash(HSPOST_TRUST_PIN, staged, sizeof staged, want);
+    hspost_trust_hash(0, HSPOST_TRUST_PIN, staged, sizeof staged, want);
     CHECK(memcmp(got, want, SHA256_LEN) == 0);
 }
 

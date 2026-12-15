@@ -7705,9 +7705,9 @@ last `ROLE=server` stub, as the entry said it would.
   value to the verifier of each signature, which the three
   `x509_verify_one` proofs hold (decision 334). A session hands its
   value to the digest of each CertificateVerify's content, in either
-  direction, and to the SHA-256 of each key that a pin compares
-  (decision 334).
-  Fifty-two violations break those rules.
+  direction, to the SHA-256 of each key that a pin compares, and to the
+  SHA-256 of a raw or ca ticket's trust (decision 334).
+  Fifty-six violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7771,6 +7771,12 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-webpki-client-spki-hash-drops-cpu` do the same to the walk's
   hash of a client's leaf key, and the webpki_client_chain_host harness
   catches them.
+  Four break the hash of a raw or ca ticket's trust (decision 334).
+  `inv16-ticket-trust-final-on-portable` ends that hash on `sha256.c`,
+  `inv16-ticket-trust-holds-drops-cpu` hands the check 0, and
+  `inv16-ticket-trust-psk-drops-cpu` and
+  `inv16-ticket-trust-pin-drops-cpu` each hand one hash of
+  `ticket_trust` 0. The hspost_trust_host harness catches the four.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).

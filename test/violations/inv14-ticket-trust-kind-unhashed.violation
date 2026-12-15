@@ -7,6 +7,6 @@ reason: the trust hash leaves out the kind, so a PSK with the bytes of the
   CH_EINVAL.
 
 --- old
-    sha256_update(&s, &kind, 1);
+    SHA256_UPDATE_CPU(cpu, &s, &kind, 1);
 --- new
     (void)kind;

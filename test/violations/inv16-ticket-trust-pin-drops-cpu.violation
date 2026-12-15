@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/handshake_post.c
+catches: proof/prove-one.sh hspost_trust_host
+reason: ticket_trust hashes the pin of a ticket's trust under 0 in place
+  of the session's ch_cfg.cpu, so a ROLE=both host object runs that hash
+  on sha256.c under every value (docs/decisions.md 334). The
+  hspost_trust_host proof requires that the hash runs on the path that
+  the session's value names.
+
+--- old
+    hspost_trust_hash(CH_CFG_CPU(t->cfg), HSPOST_TRUST_PIN,
+--- new
+    hspost_trust_hash(0, HSPOST_TRUST_PIN,

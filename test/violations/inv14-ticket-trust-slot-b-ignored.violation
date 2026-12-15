@@ -8,6 +8,5 @@ reason: the trust check reads pin slot A and the external PSK and not
   issuer in slot B requires the hello to go out.
 
 --- old
-                    trust_names(HSPOST_TRUST_PIN, cfg->server_pubkey2, cfg->server_pubkey2_len,
-                                ticket->trust_hash) |
+        trust_names(cpu, HSPOST_TRUST_PIN, cfg->server_pubkey2, cfg->server_pubkey2_len, want) |
 --- new

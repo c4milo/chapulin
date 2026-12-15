@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/handshake_post.c
+catches: proof/prove-one.sh hspost_trust_host
+reason: hspost_trust_holds checks a ticket's trust under 0 in place of
+  the configuration's ch_cfg.cpu, so a ROLE=both host object runs each
+  hash of the check on sha256.c under every value (docs/decisions.md
+  334). The hspost_trust_host proof requires that each hash runs on the
+  path that the configuration's value names.
+
+--- old
+    uint32_t cpu = CH_CFG_CPU(*cfg);
+    const uint8_t *want = ticket->trust_hash;
+--- new
+    uint32_t cpu = 0;
+    const uint8_t *want = ticket->trust_hash;

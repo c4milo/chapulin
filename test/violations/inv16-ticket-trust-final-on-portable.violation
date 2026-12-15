@@ -1,0 +1,22 @@
+invariant: INV-16
+file: src/handshake_post.c
+catches: proof/prove-one.sh hspost_trust_host
+reason: hspost_trust_hash ends the hash of a raw or ca ticket's trust on
+  sha256.c whatever the session's ch_cfg.cpu states, in the one host
+  object whose client holds it, a ROLE=both server (docs/decisions.md
+  334). Both paths compute the same digest, so no vector fails. The
+  hspost_trust_host proof requires that each call runs on the path that
+  the value names.
+
+--- old
+    SHA256_FINAL_CPU(cpu, &s, out);
+    ct_wipe(&s, sizeof s);
+}
+
+// Whether the len bytes at bytes, of kind, hash to want.
+--- new
+    sha256_final(&s, out);
+    ct_wipe(&s, sizeof s);
+}
+
+// Whether the len bytes at bytes, of kind, hash to want.
