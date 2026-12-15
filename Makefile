@@ -12584,7 +12584,7 @@ BRANCH_CEILING := \
   mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
   mips32r2-gcc/src/mlkem_poly.c:39 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
   mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
-  mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:32 \
+  mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:29 mips32r2-gcc/src/rsa_pss_encode.c:4 \
   mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
   mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
   mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
@@ -12595,15 +12595,17 @@ BRANCH_CEILING := \
   rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
   rv32imac-gcc/src/mlkem_poly.c:39 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
   rv32imac-gcc/src/aes.c:4 rv32imac-gcc/src/quic_aes_soft.c:12 rv32imac-gcc/src/aes_extern.c:0 \
-  rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:33 rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
+  rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:29 rv32imac-gcc/src/rsa_pss_encode.c:5 \
+  rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
   rv32ic-gcc/src/sha256.c:16 rv32ic-gcc/src/sha3.c:25 rv32ic-gcc/src/hkdf.c:23 rv32ic-gcc/src/chacha20.c:11 \
   rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:25 \
   rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:39 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \
-  rv32ic-gcc/src/rsa_sign.c:33 mips32r2-gcc-O2/src/aes.c:4 mips32r2-gcc-O2/src/quic_aes_soft.c:15 \
+  rv32ic-gcc/src/rsa_sign.c:29 rv32ic-gcc/src/rsa_pss_encode.c:5 \
+  mips32r2-gcc-O2/src/aes.c:4 mips32r2-gcc-O2/src/quic_aes_soft.c:15 \
   mips32r2-gcc-O2/src/aes_extern.c:0 mips32r2-gcc-O2/src/gcm.c:24 \
-  mips32r2-gcc-O2/src/rsa_sign.c:34 \
+  mips32r2-gcc-O2/src/rsa_sign.c:31 mips32r2-gcc-O2/src/rsa_pss_encode.c:5 \
   m3/src/sha512.c:21 m3/src/sha512_compress.c:4 mips32r2/src/sha512.c:18 mips32r2/src/sha512_compress.c:4 \
   rv32imac/src/sha512.c:20 rv32imac/src/sha512_compress.c:4 m3-gcc/src/sha512.c:11 \
   m3-gcc/src/sha512_compress.c:4 mips32r2-gcc/src/sha512.c:14 mips32r2-gcc/src/sha512_compress.c:5 \
