@@ -184,7 +184,11 @@ AGGREGATES = {"ci", "lint", "prove-all", "impact", "impact-run", "fmt",
 # (docs/decisions.md 218). A violation of sha3.c's wipe of the stack below
 # its entries names sha3-device. That part builds bin/sha3_equiv_test as a
 # device object under gcc and clang for x86-64 and arm64 and under gcc for
-# mips32r2, whose frames are the deepest (docs/decisions.md 219).
+# mips32r2, whose frames are the deepest (docs/decisions.md 219). A
+# violation that only a handshake on one architecture shows names
+# x86-loops or arm64-loops. Each part builds and runs the rows of the
+# two loops for its architecture alone, which the run with no argument
+# reaches only after 20 to 40 minutes of the other parts.
 AES_RUNTIME_QEMU_GATES = ["test/docker-aes-runtime-qemu.sh",
                           "test/docker-aes-runtime-qemu.sh x86-kernels",
                           "test/docker-aes-runtime-qemu.sh sha2-equiv",
@@ -215,7 +219,9 @@ AES_RUNTIME_QEMU_GATES = ["test/docker-aes-runtime-qemu.sh",
                           "test/docker-aes-runtime-qemu.sh p256-arm64",
                           "test/docker-aes-runtime-qemu.sh rsa-adx",
                           "test/docker-aes-runtime-qemu.sh sha3-bmi",
-                          "test/docker-aes-runtime-qemu.sh sha3-device"]
+                          "test/docker-aes-runtime-qemu.sh sha3-device",
+                          "test/docker-aes-runtime-qemu.sh x86-loops",
+                          "test/docker-aes-runtime-qemu.sh arm64-loops"]
 
 # What "everything" means, in the order to run it: the two tiers, then
 # the targets only the nightly runs. Each entry is (tier, command, reason).

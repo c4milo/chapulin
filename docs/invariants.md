@@ -7726,7 +7726,8 @@ last `ROLE=server` stub, as the entry said it would.
   `lint-trust-separation` catches it.
   `inv16-transcript-hashed-under-every-bit` hashes a client's first
   message under a value with every bit, which no count sees, and the
-  qemu lane catches it on a CPU model without the SHA extensions.
+  qemu lane's `x86-loops` part catches it on a CPU model without the SHA
+  extensions.
   `sha256-hw-round-constant-off-by-one` and
   `sha512-hw-round-constant-off-by-one` each change one constant, and
   `bin/sha2_equiv_test` catches them under `qemu-x86_64` and
@@ -7821,7 +7822,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-mlkem-copy-absorb-on-portable` leaves the copies' absorb on the
   portable code, and `test/hash-builds.sh` catches it.
   `inv16-sha3-instructions-without-bit` inverts the predicate, and the
-  qemu lane catches it on cortex-a72. No binary counts which path each
+  qemu lane's `arm64-loops` part catches it on cortex-a72. No binary counts which path each
   ML-KEM call takes, as `bin/hash_runtime_test` does for SHA-2.
 - **Violation.** A PR compares a binder or tag with memcmp because
   the linker size looked better.
@@ -8411,7 +8412,7 @@ last `ROLE=server` stub, as the entry said it would.
   `proof/prove-one.sh aes_runtime` to fail, and
   `inv26-runtime-initial-seal-ignores-answer`, which seals every QUIC
   Initial packet in `quic.c` as though the caller had set the bit,
-  requires `test/docker-aes-runtime-qemu.sh` to fail.
+  requires `test/docker-aes-runtime-qemu.sh x86-loops` to fail.
 
   What holds the x86-64 kernels to their bits. `test/quic-builds.sh`
   compiles `gcm.c` for x86-64 and requires calls to all six entries, the

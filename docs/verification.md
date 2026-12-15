@@ -7593,7 +7593,8 @@ the rest of a session makes. Three checks stand in:
 `inv26-runtime-initial-seal-ignores-answer` makes `quic.c` seal every
 Initial packet as though the caller had set the bit. Both ciphers compute
 the same packet, and `bin/aes_runtime_test` links no `quic.c`, so no test
-on a CPU with the instructions sees it; the qemu run catches it.
+on a CPU with the instructions sees it; the qemu lane's `x86-loops` part
+catches it.
 
 None of this runs a session without the bit on an arm64 CPU without the
 AES extension: QEMU's arm64 models all implement it, and none turns it
@@ -9307,7 +9308,7 @@ Four violations each break one of those rules, and each is caught:
 `inv17-sha3-digest-state-kept` and `inv17-sha3-hw-lane-in-stack-slot`
 by the stack check, `inv16-mlkem-copy-absorb-on-portable` by
 `test/hash-builds.sh`, and `inv16-sha3-instructions-without-bit` by the
-qemu lane on cortex-a72. For x86-64, `inv16-sha3-bmi-copy-without-bmi1`
+qemu lane's `arm64-loops` part on cortex-a72. For x86-64, `inv16-sha3-bmi-copy-without-bmi1`
 and `inv16-sha3-bmi-copy-without-bmi2-adx` are caught by the qemu lane's
 `sha3-bmi` part, and `inv45-keccak-bmi-copy-runs-the-inverted-lanes` by
 `test/hash-builds.sh`.

@@ -26645,3 +26645,30 @@ does nothing more.
       the same value from one caller, and each hash there has the same two implementations.
     - **A cpu value on `ch_sha256` and `ch_hmac_sha256`.** Each would then be a second name
       for a `hash.h` call. The libraries have no users yet, so the tree keeps one name.
+
+331. **The mutant parts deal the violations by catch target, the qemu lane's loop rows form two
+     parts, and the nightly runs eighteen mutant parts.** On nightly run 49534531524, mutant part 5
+     reached its 150-minute limit after 43 of its 182 violations. Name order gave it two of the
+     three violations whose catch target was the whole qemu lane, and they took 21 and 41
+     minutes. On main's next commit, name order gave part 7 all three. On 2026-12-15 Camilo chose
+     to spread the slow violations and to narrow those three, and then eighteen parts.
+
+    - **The deal.** `test/violations.py` sorts the selected violations by catch target, then by
+      name, and gives each of the N parts every Nth of them. So each part gets the same count of
+      each target's violations, within one. `shard_of` takes the order as `key`.
+      `tools/shard-matrix.py` still checks it over lists of every length from N to 3N, and the
+      check job's mutants parts take the same order.
+    - **The two parts.** The rows of the two loops ran only in the run with no argument, after
+      every part, 20 to 40 minutes in. `x86-loops` and `arm64-loops` run those rows for one
+      architecture each. The whole run now takes the arm64 rows before the x86-64 rows, so each
+      part ends at its own exit. `inv26-runtime-initial-seal-ignores-answer` and
+      `inv16-transcript-hashed-under-every-bit` name `x86-loops`, and
+      `inv16-sha3-instructions-without-bit` names `arm64-loops`. On lab run 49593192186, on an
+      x86-64 runner, `x86-loops` passed in 3.2 minutes on unedited code, `arm64-loops` in 2.1
+      and the whole run in 28.6, and each of the three violations was caught on its part.
+    - **The part count.** A replay of run 49534531524's times on two workers put the slowest of
+      fourteen parts at 135 minutes, mean 108, and name order at 214. The setup adds about 12
+      minutes, so fourteen parts left the slowest at 147 of the 150. Eighteen parts put it at
+      107, mean 84. Each new part costs a runner its setup, about 12 minutes a night.
+    - **Not chosen.** A limit of 240 minutes. It hides a part that collects slow violations, and
+      each new qemu violation makes that more likely.

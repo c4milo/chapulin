@@ -7,9 +7,11 @@ Run from the repository root: python3 test/violations.py [name ...]
     --tier=slow          every other target
     --proof-backed       only the violations proof/prove-one.sh catches
     --not-proof-backed   every other violation
-    --shard=K/N          the Kth selected name in name order and every Nth
+    --shard=K/N          the Kth selected name, in the order of the catch
+                         targets and then of the names, and every Nth
                          after it, so N jobs that pass the same selectors
-                         with K from 1 to N check each violation once
+                         with K from 1 to N check each violation once and
+                         get the same count of each target's violations
     --jobs N             run N violations at once, each in its own copy of
                          the tree; 1, the default, runs them one at a
                          time in the working tree
@@ -483,11 +485,10 @@ def lint_fast_targets():
                      f"and a CBMC proof does not")
 
 
-def shard_of(argv, names):
-    """names narrowed by argv's --shard=K/N: the Kth in name order and
-    every Nth after it, or every name when argv has no --shard. Taking
-    every Nth name spreads the slow targets, which no name groups, across
-    the N jobs."""
+def shard_of(argv, names, key=None):
+    """names narrowed by argv's --shard=K/N: the Kth in the order key
+    gives, name order where key is None, and every Nth after it, or every
+    name when argv has no --shard."""
     value = next((a[len("--shard="):] for a in argv
                   if a.startswith("--shard=")), None)
     if value is None:
@@ -497,7 +498,17 @@ def shard_of(argv, names):
         sys.exit(f"test-invariants: --shard takes K/N with 1 <= K <= N, "
                  f"not {value!r}")
     k, n = int(match.group(1)), int(match.group(2))
-    return sorted(names)[k - 1::n]
+    return sorted(names, key=key)[k - 1::n]
+
+
+def deal_order(name):
+    """The order shard_of deals the violations in: by catch target, then
+    by name. Each catch target's violations then sit next to each other,
+    and every Nth of them goes to each of the N jobs. So each job gets
+    the same count of each target's violations, within one. Name order
+    let one job get all three violations of the whole qemu lane, 20 to 40
+    minutes each, and that job ran out of time."""
+    return (catches_of(name), name)
 
 
 def select(argv):
@@ -520,7 +531,7 @@ def select(argv):
         names = [n for n in names if proof_backed(catches_of(n))]
     if "--not-proof-backed" in argv:
         names = [n for n in names if not proof_backed(catches_of(n))]
-    names = shard_of(argv, names)
+    names = shard_of(argv, names, key=deal_order)
     if not names:
         sys.exit("test-invariants: the selection matches no violation in "
                  "test/violations/")

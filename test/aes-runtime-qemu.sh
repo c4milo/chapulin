@@ -373,6 +373,18 @@
 #                     model without BMI1 and on one without BMI2 too, for
 #                     the violations of sha3_hw.c's x86-64 copy and of the
 #                     dispatch that picks it
+#   x86-loops         the x86-64 rows of the two loops, the vectors and the
+#                     counting binaries, on each model without what a
+#                     ch_cfg.cpu value does not name, for the violations a
+#                     handshake on x86-64 alone shows
+#   arm64-loops       the arm64 rows of the two loops, as the arm64 gcc and
+#                     as clang build them, for the violations a handshake
+#                     on arm64 alone shows
+#
+# The run with no argument runs the rows of the two loops last, after
+# every part above. A violation that only those rows catch names
+# x86-loops or arm64-loops, so that its check builds and runs those rows
+# alone and not the whole run of 20 to 40 minutes.
 #
 # Linux only: qemu-user runs a Linux binary. X86_CC and ARM64_CC name the
 # two compilers. Each is cc by default where cc targets its architecture,
@@ -401,9 +413,9 @@ only=${1:-}
 case "$only" in
 "" | x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | \
     mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | \
-    rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device) ;;
+    rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops) ;;
 *)
-    echo "usage: $0 [x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device]" >&2
+    echo "usage: $0 [x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops]" >&2
     exit 2
     ;;
 esac
@@ -427,7 +439,8 @@ arm64_cc=""
 x86_qemu=${QEMU_X86_64:-qemu-x86_64}
 arm64_qemu=${QEMU_AARCH64:-qemu-aarch64}
 if [ "$only" != arm64-hash-count ] && [ "$only" != keccak ] && [ "$only" != ghash-equiv ] &&
-    [ "$only" != vector-neon ] && [ "$only" != sve2 ] && [ "$only" != keccak-neon ] && [ "$only" != p256-arm64 ]; then
+    [ "$only" != vector-neon ] && [ "$only" != sve2 ] && [ "$only" != keccak-neon ] && [ "$only" != p256-arm64 ] &&
+    [ "$only" != arm64-loops ]; then
     x86_cc=$(compiler_for "${X86_CC:-}" __x86_64__ x86_64-linux-gnu-gcc) || exit 1
     command -v "$x86_qemu" > /dev/null || { echo "aes-runtime-qemu: $x86_qemu is missing" >&2; exit 1; }
 fi
@@ -437,7 +450,8 @@ if [ "$only" != x86-kernels ] && [ "$only" != mlkem-avx2 ] && [ "$only" != mldsa
     [ "$only" != rsa-ifma-callers ] && [ "$only" != rsa-ifma ] && [ "$only" != rsa-addcarry ] &&
     [ "$only" != rsa-avx2 ] && [ "$only" != sha512-avx2 ] && [ "$only" != sha512-stack ] &&
     [ "$only" != sha3-stack ] &&
-    [ "$only" != x25519-adx ] && [ "$only" != p256-adx ] && [ "$only" != rsa-adx ] && [ "$only" != sha3-bmi ]; then
+    [ "$only" != x25519-adx ] && [ "$only" != p256-adx ] && [ "$only" != rsa-adx ] && [ "$only" != sha3-bmi ] &&
+    [ "$only" != x86-loops ]; then
     arm64_cc=$(compiler_for "${ARM64_CC:-}" __aarch64__ aarch64-linux-gnu-gcc) || exit 1
     command -v "$arm64_qemu" > /dev/null || { echo "aes-runtime-qemu: $arm64_qemu is missing" >&2; exit 1; }
 fi
@@ -445,7 +459,8 @@ fi
 # the one here that builds chacha20_sve2.c's copy: gcc 13, Ubuntu
 # 24.04's arm64 gcc, ships no <arm_neon_sve_bridge.h>.
 keccak_cc=""
-if [ -z "$only" ] || [ "$only" = keccak ] || [ "$only" = keccak-neon ] || [ "$only" = sve2 ]; then
+if [ -z "$only" ] || [ "$only" = keccak ] || [ "$only" = keccak-neon ] || [ "$only" = sve2 ] ||
+    [ "$only" = arm64-loops ]; then
     keccak_cc=${KECCAK_ARM64_CC:-clang}
     "$keccak_cc" --target=aarch64-linux-gnu -dM -E -x c /dev/null 2> /dev/null | grep -qw __clang__ ||
         { echo "aes-runtime-qemu: $keccak_cc is not a clang that compiles for aarch64; set KECCAK_ARM64_CC" >&2; exit 1; }
@@ -608,6 +623,10 @@ no_sve2=cortex-a72
 # instruction today, and the minus sign keeps the rows' meaning on a QEMU
 # that adds them.
 no_ifma='max,-avx512ifma'
+# The two loops that arm64-loops and x86-loops build for their
+# architecture: this tree's QUIC and TCP client and server in the
+# ROLE=both TRUST=webpki suite object.
+loops=(quic_loop_aes webpki_loop_aes)
 
 # bin/webpki_loop_aes for x86-64: this tree's TCP client and server in the
 # ROLE=both TRUST=webpki suite object.
@@ -1292,29 +1311,99 @@ fi
 # The two hash counting binaries for arm64, which alone compiles the
 # SHA-512 entries. They run no hash instruction, so the model without FEAT_SHA512
 # runs them.
-"$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI "${runtime[@]}" \
-    -o "$arm64_out/hash_runtime_test" test/hash_runtime_test.c "${arm64_hash_count_srcs[@]}" \
-    "${hash_count_quic_srcs[@]}" || exit 1
-"$arm64_cc" "${flags[@]}" "${runtime[@]}" "${exporter[@]}" -DCH_ROLE_SERVER \
-    -o "$arm64_out/hash_runtime_exporter_test" test/hash_runtime_test.c "${arm64_hash_count_srcs[@]}" \
-    src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c || exit 1
-for b in hash_runtime_test hash_runtime_exporter_test; do
-    expect_arm64 "$no_sha512" 0 \
-        "a hash call ran on a path its ch_cfg.cpu value does not name" "$b"
-done
-# bin/aes_runtime_test for arm64, which counts the calls into
-# gcm_arm64_eor3.c's copy under the SHA-3 bit and without it
-# (docs/decisions.md 158). That copy runs EOR3, so the max model runs it.
-"$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${runtime[@]}" -o "$arm64_out/aes_runtime_test" \
-    test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_runtime_hw.c test/aes_runtime_arm64_eor3.c \
-    "${arm64_runtime_test_srcs[@]}" || exit 1
-expect_arm64 max 0 "an AES-GCM call ran a copy gcm_use_eor3 does not pick for its ch_cfg.cpu value" \
-    aes_runtime_test present
+if [ -z "$only" ] || [ "$only" = arm64-hash-count ]; then
+    "$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI "${runtime[@]}" \
+        -o "$arm64_out/hash_runtime_test" test/hash_runtime_test.c "${arm64_hash_count_srcs[@]}" \
+        "${hash_count_quic_srcs[@]}" || exit 1
+    "$arm64_cc" "${flags[@]}" "${runtime[@]}" "${exporter[@]}" -DCH_ROLE_SERVER \
+        -o "$arm64_out/hash_runtime_exporter_test" test/hash_runtime_test.c "${arm64_hash_count_srcs[@]}" \
+        src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c || exit 1
+    for b in hash_runtime_test hash_runtime_exporter_test; do
+        expect_arm64 "$no_sha512" 0 \
+            "a hash call ran on a path its ch_cfg.cpu value does not name" "$b"
+    done
+    # bin/aes_runtime_test for arm64, which counts the calls into
+    # gcm_arm64_eor3.c's copy under the SHA-3 bit and without it
+    # (docs/decisions.md 158). That copy runs EOR3, so the max model runs it.
+    "$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${runtime[@]}" -o "$arm64_out/aes_runtime_test" \
+        test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_runtime_hw.c test/aes_runtime_arm64_eor3.c \
+        "${arm64_runtime_test_srcs[@]}" || exit 1
+    expect_arm64 max 0 "an AES-GCM call ran a copy gcm_use_eor3 does not pick for its ch_cfg.cpu value" \
+        aes_runtime_test present
+fi
 if [ "$only" = arm64-hash-count ]; then
     echo "aes-runtime-qemu: the two counting binaries counted each hash's calls under every ch_cfg.cpu value in an arm64 object, and bin/aes_runtime_test each AES-GCM copy's"
     exit 0
 fi
 
+if [ -z "$only" ] || [ "$only" = arm64-loops ]; then
+    # The arm64 half: the two loops as an arm64 host object, whose sessions
+    # hash SHA-384 on the SHA-512 instructions exactly where their ch_cfg.cpu
+    # holds the SHA-512 bit.
+    "$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${both[@]}" "${runtime[@]}" \
+        -o "$arm64_out/quic_loop_aes" test/quic_loop_test.c "${arm64_quic_srcs[@]}" || exit 1
+    "$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_TCP_NONBLOCKING "${both[@]}" "${runtime[@]}" \
+        -o "$arm64_out/webpki_loop_aes" test/webpki_loop_test.c "${arm64_tcp_srcs[@]}" || exit 1
+    for b in "${loops[@]}"; do
+        for bits in 0x25 0x27; do
+            expect_arm64 "$no_sha512" 0 "a session without the SHA-512 bit ran a SHA-512 instruction" \
+                "$b" cpu "$bits" "$bits"
+        done
+        for bits in 0x65 0x67; do
+            expect_arm64 "$no_sha512" "$sigill" "a session with the SHA-512 bit ran no SHA-512 instruction" \
+                "$b" cpu "$bits" "$bits"
+        done
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x65 0x25
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x25 0x65
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x67 0x27
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x27 0x67
+    done
+
+    # The two loops once more as clang compiles them for arm64, the one object
+    # that holds Keccak on the SHA-3 instructions. Every handshake runs ML-KEM,
+    # whose hashes run on the instructions exactly where an end's ch_cfg.cpu
+    # holds the SHA-3 bit.
+    "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${both[@]}" \
+        "${runtime[@]}" -o "$arm64_out/quic_loop_keccak" test/quic_loop_test.c "${arm64_quic_srcs[@]}" || exit 1
+    "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_TRANSPORT_TCP_NONBLOCKING "${both[@]}" \
+        "${runtime[@]}" -o "$arm64_out/webpki_loop_keccak" test/webpki_loop_test.c "${arm64_tcp_srcs[@]}" || exit 1
+    for b in quic_loop_keccak webpki_loop_keccak; do
+        for bits in 0x25 0x27; do
+            expect_arm64 "$no_sha3" 0 "a session without the SHA-3 bit ran a SHA-3 instruction" \
+                "$b" cpu "$bits" "$bits"
+        done
+        for bits in 0xa5 0xa7; do
+            expect_arm64 "$no_sha3" "$sigill" "a session with the SHA-3 bit ran no SHA-3 instruction" \
+                "$b" cpu "$bits" "$bits"
+        done
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0xa5 0x25
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0x25 0xa5
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0xa7 0x27
+        CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0x27 0xa7
+    done
+    # The same two loops for CH_CPU_SVE2: a session with the bit runs its
+    # ChaCha20 records and packets on chacha20_sve2.c's copy, which clang
+    # compiles. Neither end states the AES bit, so each session holds
+    # ChaCha20 alone (docs/decisions.md 242).
+    for b in quic_loop_keccak webpki_loop_keccak; do
+        expect_arm64 "$no_sve2" "$sigill" "a session with CH_CPU_SVE2 ran no SVE2 instruction" \
+            "$b" cpu 0x1025 0x1025
+        CH_REQUIRE_SVE2=1 expect_arm64 max 0 "the SVE2 copy and the NEON path disagree" "$b" cpu 0x1025 0x25
+        CH_REQUIRE_SVE2=1 expect_arm64 max 0 "the SVE2 copy and the NEON path disagree" "$b" cpu 0x25 0x1025
+    done
+fi
+if [ "$only" = arm64-loops ]; then
+    echo "aes-runtime-qemu: on arm64's $no_sha512 the loops' rows without the SHA-512 bit passed and the rows with it" \
+        "died of SIGILL, and on max one end on the SHA-512 instructions and the other on src/sha512.c agreed; as" \
+        "clang compiles arm64, on $no_sha3 the rows without the SHA-3 bit passed and the rows with it died of" \
+        "SIGILL, on max one end on the SHA-3 instructions and the other on src/sha3.c agreed, on $no_sve2 the" \
+        "rows with CH_CPU_SVE2 died of SIGILL, and on max one end on src/chacha20_sve2.c's copy and the other" \
+        "on the NEON path agreed"
+    exit 0
+fi
+
+# Only the run with no argument and x86-loops come here: every other
+# part exited above.
 "$x86_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${runtime[@]}" -o "$x86_out/aes_runtime_test" \
     test/aes_runtime_test.c test/aes_runtime_soft.c test/aes_runtime_hw.c "${x86_runtime_test_srcs[@]}" || exit 1
 "$x86_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${both[@]}" "${runtime[@]}" \
@@ -1328,7 +1417,6 @@ build_webpki_loop || exit 1
 "$x86_cc" "${flags[@]}" "${runtime[@]}" "${exporter[@]}" -DCH_ROLE_SERVER \
     -o "$x86_out/hash_runtime_exporter_test" test/hash_runtime_test.c "${hash_count_srcs[@]}" \
     src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c || exit 1
-loops=(quic_loop_aes webpki_loop_aes)
 
 # No AES-NI, PCLMULQDQ or AVX2.
 bare='max,-aes,-pclmulqdq,-avx2'
@@ -1430,61 +1518,15 @@ if grep -qw avx2 <<< "$cpuid"; then
         done
     fi
 fi
-
-# The arm64 half: the two loops as an arm64 host object, whose sessions
-# hash SHA-384 on the SHA-512 instructions exactly where their ch_cfg.cpu
-# holds the SHA-512 bit.
-"$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${both[@]}" "${runtime[@]}" \
-    -o "$arm64_out/quic_loop_aes" test/quic_loop_test.c "${arm64_quic_srcs[@]}" || exit 1
-"$arm64_cc" "${flags[@]}" -DCH_TRANSPORT_TCP_NONBLOCKING "${both[@]}" "${runtime[@]}" \
-    -o "$arm64_out/webpki_loop_aes" test/webpki_loop_test.c "${arm64_tcp_srcs[@]}" || exit 1
-for b in "${loops[@]}"; do
-    for bits in 0x25 0x27; do
-        expect_arm64 "$no_sha512" 0 "a session without the SHA-512 bit ran a SHA-512 instruction" \
-            "$b" cpu "$bits" "$bits"
-    done
-    for bits in 0x65 0x67; do
-        expect_arm64 "$no_sha512" "$sigill" "a session with the SHA-512 bit ran no SHA-512 instruction" \
-            "$b" cpu "$bits" "$bits"
-    done
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x65 0x25
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x25 0x65
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x67 0x27
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-512 instructions and src/sha512.c disagree" "$b" cpu 0x27 0x67
-done
-
-# The two loops once more as clang compiles them for arm64, the one object
-# that holds Keccak on the SHA-3 instructions. Every handshake runs ML-KEM,
-# whose hashes run on the instructions exactly where an end's ch_cfg.cpu
-# holds the SHA-3 bit.
-"$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_TRANSPORT_QUIC_NONBLOCKING "${both[@]}" \
-    "${runtime[@]}" -o "$arm64_out/quic_loop_keccak" test/quic_loop_test.c "${arm64_quic_srcs[@]}" || exit 1
-"$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_TRANSPORT_TCP_NONBLOCKING "${both[@]}" \
-    "${runtime[@]}" -o "$arm64_out/webpki_loop_keccak" test/webpki_loop_test.c "${arm64_tcp_srcs[@]}" || exit 1
-for b in quic_loop_keccak webpki_loop_keccak; do
-    for bits in 0x25 0x27; do
-        expect_arm64 "$no_sha3" 0 "a session without the SHA-3 bit ran a SHA-3 instruction" \
-            "$b" cpu "$bits" "$bits"
-    done
-    for bits in 0xa5 0xa7; do
-        expect_arm64 "$no_sha3" "$sigill" "a session with the SHA-3 bit ran no SHA-3 instruction" \
-            "$b" cpu "$bits" "$bits"
-    done
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0xa5 0x25
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0x25 0xa5
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0xa7 0x27
-    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 "the SHA-3 instructions and src/sha3.c disagree" "$b" cpu 0x27 0xa7
-done
-# The same two loops for CH_CPU_SVE2: a session with the bit runs its
-# ChaCha20 records and packets on chacha20_sve2.c's copy, which clang
-# compiles. Neither end states the AES bit, so each session holds
-# ChaCha20 alone (docs/decisions.md 242).
-for b in quic_loop_keccak webpki_loop_keccak; do
-    expect_arm64 "$no_sve2" "$sigill" "a session with CH_CPU_SVE2 ran no SVE2 instruction" \
-        "$b" cpu 0x1025 0x1025
-    CH_REQUIRE_SVE2=1 expect_arm64 max 0 "the SVE2 copy and the NEON path disagree" "$b" cpu 0x1025 0x25
-    CH_REQUIRE_SVE2=1 expect_arm64 max 0 "the SVE2 copy and the NEON path disagree" "$b" cpu 0x25 0x1025
-done
+if [ "$only" = x86-loops ]; then
+    echo "aes-runtime-qemu: on $bare the rows without the AES bit and without CH_CPU_AVX2 passed in the" \
+        "vectors and both loops, and the rows with either died of SIGILL; on $no_avx2 the rows with the AES bit" \
+        "passed and the rows that add CH_CPU_VAES died of SIGILL; on $no_sha the rows without the SHA-256 bit" \
+        "passed and the rows with it died of SIGILL; on $no_named the two binaries that count each hash's calls" \
+        "passed; on $no_ifma the webpki loop passed without CH_CPU_AVX512_IFMA and died of SIGILL with it; and" \
+        "on max one end on the SHA extensions and the other on src/sha256.c agreed, and $mixed"
+    exit 0
+fi
 
 echo "aes-runtime-qemu: on $bare the rows without the AES bit and without CH_CPU_AVX2 passed in the" \
     "vectors and both loops, and the rows with either died of SIGILL; on $no_avx2 the rows with" \

@@ -974,7 +974,10 @@ jobs:
   # 9be13d26. As four parts, each took 43 to 57 minutes on 21bc4bbf and
   # cc077869, and two reached the limit on 519e4dc6. The tier held 1,214
   # violations on 1e5d8170, so it runs as six jobs, each with every sixth
-  # violation in name order: 202 or 203 a job on that commit.
+  # violation in name order: 202 or 203 a job on that commit. Since
+  # decision 331 the jobs deal the violations in the order of their
+  # catch targets, so each job gets the same count of each target's
+  # violations, within one.
   #
   # A catch target runs one lint or one script alone, without
   # lint-toolchain's version check. Where this job lacked a tool, the

@@ -9,8 +9,8 @@ reason: shard_of drops the last names of a set whose size N does not
 
 --- old
     k, n = int(match.group(1)), int(match.group(2))
-    return sorted(names)[k - 1::n]
+    return sorted(names, key=key)[k - 1::n]
 --- new
     k, n = int(match.group(1)), int(match.group(2))
-    names = sorted(names)
+    names = sorted(names, key=key)
     return names[k - 1:len(names) - len(names) % n:n]

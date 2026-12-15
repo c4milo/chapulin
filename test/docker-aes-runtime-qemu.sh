@@ -69,8 +69,10 @@
 # qemu emulates the same CPU model on either host.
 #
 # test/violations/inv26-runtime-initial-seal-ignores-answer.violation
-# names this script as its catch target, as does the violation that
-# hashes a client's transcript under bits its caller never set. The
+# names this script with "x86-loops" as its catch target, as does the
+# violation that hashes a client's transcript under bits its caller never
+# set, and the violation that runs ML-KEM's hashes on the SHA-3
+# instructions without the bit names it with "arm64-loops". The
 # violations of chacha20.c's use_avx2 and gcm_vaes.h's gcm_use_vaes name
 # it with "x86-kernels", the violations of sha256_hw.c's and sha512_hw.c's
 # constants and wipes with "sha2-equiv", the violations of

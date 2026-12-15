@@ -314,13 +314,26 @@ jobs:
     # good, so one part of each nightly reached the limit on one worker
     # (docs/invariants.md, INV-85). On run 48083122160 its part 10 checked
     # its other 173 violations in 83 minutes.
+    #
+    # Name order put slow violations together. By 2026-12-15 the class held
+    # 2,541 violations, and on run 49534531524 the parts took 67 to 132
+    # minutes after a setup of about 12. Part 5 reached the limit after 43
+    # of its 182: it held two of the three violations whose catch target was
+    # the whole qemu lane, 21 and 41 minutes each. On main's next commit one
+    # part held all three. So the parts deal the violations by catch target
+    # (test/violations.py's deal_order), and those three name the lane's
+    # x86-loops or arm64-loops part, 3 and 2 minutes on unedited code
+    # (docs/decisions.md 331). A replay of that run's times on two workers
+    # still put the slowest of fourteen parts at 135 minutes, mean 108. So
+    # the class runs as eighteen jobs: 107 for the slowest, mean 84, and
+    # near 120 with the setup.
     timeout-minutes: 150
     strategy:
       # Each part runs to its own verdict, and a part that fails costs
-      # the other thirteen nothing.
+      # the other seventeen nothing.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/load-pins
@@ -449,14 +462,14 @@ jobs:
         run: |
           set -o pipefail
           SDE64="$HOME/sde/sde64" make test-invariants-not-proof-backed \
-            VIOLATION_SHARD="$SHARD/14" 2>&1 | tee /tmp/invariants.out
+            VIOLATION_SHARD="$SHARD/18" 2>&1 | tee /tmp/invariants.out
         env:
           SHARD: ${{ matrix.shard }}
       - name: Put the tally on the run page
         if: always()
         run: |
           {
-            echo "### test-invariants, shard $SHARD of 14"
+            echo "### test-invariants, shard $SHARD of 18"
             echo
             echo '```'
             cat /tmp/invariants.out 2>/dev/null || echo '(the run produced no output)'
