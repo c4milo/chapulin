@@ -47,7 +47,8 @@
 # MLD_CONFIG_CT_TESTING_ENABLED, its own switch for the same marks. Each
 # row gives the TIMECOP verdict of each compiler that SUPERCOP tried, and
 # the table goes to $SUPERCOP_WORK/timecop, so a run without TIMECOP keeps
-# its own.
+# its own. The script fails when a chapulin row does not pass under each
+# compiler. The rows of the other implementations fail nothing.
 #
 # Valgrind 3.27.1 runs no AVX-512 and no SVE, and SUPERCOP's compilers
 # target the build machine with -march=native or -mcpu=native. So under
@@ -459,3 +460,14 @@ for primitive in crypto_kem/mlkem768 crypto_sign/mldsa87; do
         exit 1
     fi
 done
+
+# Under TIMECOP each chapulin row must pass under every compiler that
+# SUPERCOP tried. A row that fails, that errs or that has no verdict
+# stops the run, so a green job means chapulin passed TIMECOP.
+if [ -n "${TIMECOP:-}" ]; then
+    if ! awk '$2 == "chapulin" && $1 ~ /^crypto_/ { rows++; if ($5 != "pass") bad = 1 }
+        END { exit (rows == 0 || bad) }' "$RESULTS/summary.txt"; then
+        echo "FAIL supercop bench: a chapulin row did not pass TIMECOP; see $RESULTS/summary.txt" >&2
+        exit 1
+    fi
+fi

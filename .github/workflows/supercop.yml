@@ -6,11 +6,12 @@ name: supercop
 # (bench/supercop.sh, docs/decisions.md 310). SUPERCOP compiles and times
 # each implementation itself, so its figures rest on none of chapulin's
 # own tools. A person starts it by hand. A timing belongs to the machine
-# that ran it, so a run is a measurement to read, not a check that passes
-# or fails. No job commits to main: each prints its table on the run page
-# and keeps SUPERCOP's data as an artifact. The timecop input adds a
-# second pass after the timing pass: SUPERCOP's TIMECOP check under the
-# pinned Valgrind, with a table of its own.
+# that ran it, so the timing pass is a measurement to read, not a check
+# that passes or fails. No job commits to main: each prints its table on
+# the run page and keeps SUPERCOP's data as an artifact. The timecop input
+# adds a second pass after the timing pass: SUPERCOP's TIMECOP check under
+# the pinned Valgrind, with a table of its own. That pass is a check: the
+# job fails when a chapulin row does not pass it.
 on:
   workflow_dispatch:
     inputs:

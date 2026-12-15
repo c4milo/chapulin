@@ -26311,6 +26311,10 @@ does nothing more.
       tree changes none of them. Their first report is in `mlk_rej_uniform` under `gen_matrix`,
       in key generation. That sampler builds A from rho, which ek publishes. This tree read
       mlkem-native's source no further.
+    - **The verdict.** Camilo ruled on 2026-12-15 that the TIMECOP pass fails its job when a
+      chapulin row does not pass under each compiler line. Before that, a job passed with a
+      failed row, and only the table showed it. The rows of the other implementations fail
+      nothing. The workflow stays manual: `make ct-taint` in `check.yml` gates each push.
 
     Rejected:
 
