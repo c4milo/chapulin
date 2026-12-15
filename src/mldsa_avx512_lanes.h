@@ -12,11 +12,11 @@
 //     1. Before the layer of span 8 it exchanges 256-bit halves between the two registers,
 //     before span 4 128-bit quarters, before span 2 64-bit pairs and before span 1 32-bit
 //     words, so that each layer pairs a lane of one register with the same lane of the other.
-//     Each exchange is its own inverse, and the pass runs them again in the other order before
-//     it stores.
+//     Each exchange is its own inverse, and wide_interleave runs the four in the other order
+//     before the pass stores.
 //
-// The inverse runs the same passes in the other order: the second pass with the reduction at
-// its start and the exchanges first, then the first pass with the multiply by 41978 at its end.
+// The inverse runs the same passes in the other order: the second pass with the reduction and
+// wide_deinterleave at its start, then the first pass with the multiply by 41978 at its end.
 // Each layer's twiddle factors are loaded in the order of the lanes it pairs: broadcast for a
 // span of 16 or more, and permuted by a constant index from MLD_ZETAS and MLD_ZETAS_QINV for a
 // span of 8 to 1.
@@ -54,14 +54,9 @@ static inline void wide_store(int32_t *to, wide_lanes v) {
     _mm512_storeu_si512((void *)to, v);
 }
 
-// wide_odd_lanes copies lane 2k + 1 into lane 2k, and wide_even_lanes copies lane 2k into
-// lane 2k + 1.
+// wide_odd_lanes copies lane 2k + 1 into lane 2k.
 static inline wide_lanes wide_odd_lanes(wide_lanes v) {
     return _mm512_castps_si512(_mm512_movehdup_ps(_mm512_castsi512_ps(v)));
-}
-
-static inline wide_lanes wide_even_lanes(wide_lanes v) {
-    return _mm512_castps_si512(_mm512_moveldup_ps(_mm512_castsi512_ps(v)));
 }
 
 // mldsa_avx2_lanes.h's montgomery_known on 16 lanes: a b 2^-32 mod q, centered, for bq the low
@@ -83,11 +78,17 @@ static inline wide_lanes wide_montgomery_multiply(wide_lanes a, wide_lanes b) {
     return wide_montgomery_known(a, b, bq, wide_odd_lanes(b), wide_odd_lanes(bq));
 }
 
-// mld_reduce32 on each lane: a - round(a / 2^23) q.
+// mld_reduce32 on each lane: a - round(a / 2^23) q. Under gcc the empty statement keeps q in a
+// register, so that the product by q is one VPMULLD. gcc 16.2 otherwise wrote it as two shifts,
+// a difference and a sum (docs/decisions.md 332). The empty statement emits nothing.
 static inline wide_lanes wide_reduce32(wide_lanes a) {
+    wide_lanes q = _mm512_set1_epi32(MLD_Q);
+#ifndef __clang__
+    __asm__("" : "+v"(q));
+#endif
     wide_lanes bit22 = _mm512_and_si512(_mm512_srli_epi32(a, 22), _mm512_set1_epi32(1));
     wide_lanes t = _mm512_add_epi32(_mm512_srai_epi32(a, 23), bit22);
-    return _mm512_sub_epi32(a, _mm512_mullo_epi32(t, _mm512_set1_epi32(MLD_Q)));
+    return _mm512_sub_epi32(a, _mm512_mullo_epi32(t, q));
 }
 
 typedef struct {
@@ -168,11 +169,34 @@ static inline void wide_exchange_pairs(wide_lanes *a, wide_lanes *b) {
     *a = first;
 }
 
-// The even 32-bit words of a and b into a, and the odd ones into b, in their order.
-static inline void wide_exchange_words(wide_lanes *a, wide_lanes *b) {
-    wide_lanes first = _mm512_mask_blend_epi32(0xAAAA, *a, wide_even_lanes(*b));
-    *b = _mm512_mask_blend_epi32(0xAAAA, wide_odd_lanes(*a), *b);
+// a by order and b by order + step, each one VPERMT2D of a and b, whose index names the words of
+// a as 0 to 15 and the words of b as 16 to 31.
+static inline void wide_permute_words(wide_lanes *a, wide_lanes *b, wide_lanes order, int step) {
+    wide_lanes first = _mm512_permutex2var_epi32(*a, order, *b);
+    *b = _mm512_permutex2var_epi32(*a, _mm512_add_epi32(order, _mm512_set1_epi32(step)), *b);
     *a = first;
+}
+
+// a = (a0, b0, a2, b2, ..., a14, b14) and b = (a1, b1, a3, b3, ..., a15, b15), in 32-bit words.
+// gcc 16.2 wrote a form of moves and blends as four instructions, and clang 23 wrote it as two
+// VPERMT2D (docs/decisions.md 332).
+static inline void wide_exchange_words(wide_lanes *a, wide_lanes *b) {
+    wide_permute_words(
+        a, b, _mm512_setr_epi32(0, 16, 2, 18, 4, 20, 6, 22, 8, 24, 10, 26, 12, 28, 14, 30), 1);
+}
+
+// The exchanges of words, pairs, quarters and halves, in that order:
+// a = (a0, b0, a1, b1, ..., a7, b7) and b = (a8, b8, a9, b9, ..., a15, b15).
+static inline void wide_interleave(wide_lanes *a, wide_lanes *b) {
+    wide_permute_words(
+        a, b, _mm512_setr_epi32(0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23), 8);
+}
+
+// The exchanges of halves, quarters, pairs and words, in that order, which undo
+// wide_interleave: the even words of a and then of b into a, and the odd ones into b.
+static inline void wide_deinterleave(wide_lanes *a, wide_lanes *b) {
+    wide_permute_words(
+        a, b, _mm512_setr_epi32(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30), 1);
 }
 
 static inline wide_lanes wide_order_of(int l0, int l1, int l2, int l3, int l4, int l5, int l6,
@@ -212,8 +236,10 @@ static void wide_forward_layers_128_to_32(int32_t *w) {
     wide_store(w + 224, r7);
 }
 
-// The layers of span 16 to 1 on the 32 coefficients of block k.
-static void wide_forward_layers_16_to_1(int32_t *w, unsigned k) {
+// The layers of span 16 to 1 on the 32 coefficients of block k. They and the inverse's are always
+// inline, so that gcc 16.2 loads their constants once for each transform (docs/decisions.md 332).
+static inline __attribute__((always_inline)) void wide_forward_layers_16_to_1(int32_t *w,
+                                                                              unsigned k) {
     wide_lanes a = wide_load(w);
     wide_lanes b = wide_load(w + 16);
     wide_butterfly(&a, &b, wide_twiddle_of(8 + k));
@@ -227,10 +253,7 @@ static void wide_forward_layers_16_to_1(int32_t *w, unsigned k) {
     wide_butterfly(&a, &b,
                    wide_twiddle_each(wide_load(&MLD_ZETAS[128 + 16 * k]),
                                      wide_load(&MLD_ZETAS_QINV[128 + 16 * k])));
-    wide_exchange_words(&a, &b);
-    wide_exchange_pairs(&a, &b);
-    wide_exchange_quarters(&a, &b);
-    wide_exchange_halves(&a, &b);
+    wide_interleave(&a, &b);
     wide_store(w, a);
     wide_store(w + 16, b);
 }
@@ -246,15 +269,13 @@ void mld_avx512_ntt(mld_poly *p) {
 }
 
 // The layers of span 1 to 16 on the 32 coefficients of block k, after the reduction.
-static void wide_inverse_layers_1_to_16(int32_t *w, unsigned k) {
+static inline __attribute__((always_inline)) void wide_inverse_layers_1_to_16(int32_t *w,
+                                                                              unsigned k) {
     const wide_lanes reverse =
         _mm512_setr_epi32(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
     wide_lanes a = wide_reduce32(wide_load(w));
     wide_lanes b = wide_reduce32(wide_load(w + 16));
-    wide_exchange_halves(&a, &b);
-    wide_exchange_quarters(&a, &b);
-    wide_exchange_pairs(&a, &b);
-    wide_exchange_words(&a, &b);
+    wide_deinterleave(&a, &b);
     wide_lanes zeta = _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS[240 - 16 * k]));
     wide_lanes zeta_qinv =
         _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS_QINV[240 - 16 * k]));

@@ -12611,7 +12611,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:38 \
-  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:19 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:2 \
+  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:2 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:38 \
   arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \

@@ -678,10 +678,38 @@ from the draws of lab run 49459553553 on each runner kind:
 | Xeon Platinum 8370C | gcc 16.2 | 277.9 → 266.2 | 69.7 → 65.5 |
 
 OpenSSL 4.1.1 signed in 198.3 µs on the 6975P-C, 272.3 on the 8573C, 184.7 on the 9V45 and 252.1
-on the 8370C. So the 8370C is the one AVX-512 runner where a signature stays slower than
-OpenSSL's. At 0xc3f, and on the EPYC 7763, no ML-DSA row was more than 1% slower in most rounds of
-two draws. The unchanged ML-KEM code moved by up to 1.9% under clang on the 8573C in every draw,
-which gives the size of the noise that code layout makes.
+on the 8370C. So the 8370C was the one AVX-512 runner where a signature stayed slower than
+OpenSSL's, until decision 332. At 0xc3f, and on the EPYC 7763, no ML-DSA row was more than 1%
+slower in most rounds of two draws. The unchanged ML-KEM code moved by up to 1.9% under clang on
+the 8573C in every draw, which gives the size of the noise that code layout makes.
+
+### gcc 16.2's code for the signer on AVX-512
+
+Under gcc 16.2 the sixteen lanes and the Keccak forms of the AVX-512 signer now take the
+instructions that clang 23 writes (decision 332). The table gives medians in µs of an ML-DSA-87
+signature at 0xf3f, before and after, from lab run 49605470577, with OpenSSL 4.1.1 on the same
+runner. A range spans the draws of one runner kind.
+
+| runner | draws | gcc 16.2 | clang 23 | OpenSSL 4.1.1 |
+|---|---|---|---|---|
+| Xeon Platinum 8370C | 2 | 258.9-259.1 → 241.0-241.1 | 236.6-239.3 → 234.1-236.9 | 252.5-256.3 |
+| Xeon Platinum 8573C | 1 | 246.5 → 227.5 | 223.8 → 223.0 | 277.1 |
+| Xeon 6975P-C | 1 | 184.8 → 167.4 | 168.7 → 165.5 | 200.1 |
+| AMD EPYC 9V45 | 6 | 125.0-137.2 → 110.6-120.6 | 110.4-120.7 → 110.1-119.4 | 166.9-181.7 |
+| AMD EPYC 9V74 | 9 | 214.4-216.4 → 188.4-189.7 | 189.1-189.8 → 187.8-188.7 | 215.5-221.2 |
+
+So under gcc 16.2 a signature is now ahead of OpenSSL's on every AVX-512 runner kind, the 8370C
+too. Under Intel SDE a signature at 0xf3f ran 2,263,123 instructions under gcc 16.2 before and
+1,999,312 after, and 1,872,260 and 1,853,543 under clang 23.
+
+On the Xeon Platinum 8370C the core clock drops while chapulin signs at 0xf3f. A chain of
+dependent adds after each signature ran at 2.79 to 2.99 GHz under both compilers, before and after
+the change, and at 3.49 GHz before the first signature. A dense load of VPMULDQ gave the same
+clock on 512-bit registers, and 3.48 GHz on 256-bit registers. After each OpenSSL signature the
+chain ran at 3.48 GHz. So on that runner the 512-bit multiplies take a sixth to a fifth of the
+clock for the whole signature, and OpenSSL pays no such cost. On the EPYC 9V45 and the EPYC 9V74 the clock
+did not drop. The chain gives no clock on the 8573C and the 6975P-C, whose cores run more than one
+of its adds in a cycle.
 
 ### RejBoundedPoly's passes and the round's loops on NEON
 

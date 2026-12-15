@@ -26672,3 +26672,88 @@ does nothing more.
       107, mean 84. Each new part costs a runner its setup, about 12 minutes a night.
     - **Not chosen.** A limit of 240 minutes. It hides a part that collects slow violations, and
       each new qemu violation makes that more likely.
+
+332. **Under gcc 16.2 the AVX-512 signer takes the instructions clang 23 writes.** On the AVX-512
+     runners an ML-DSA-87 signature at 0xf3f took 8% to 11% more time under gcc 16.2 than under
+     clang 23. On the Xeon Platinum 8370C it stayed slower than OpenSSL 4.1.1's (decision 329).
+     Camilo chose on a card to close the gap: under gcc 16.2, a signature at 0xf3f ahead of
+     OpenSSL 4.1.1 on every AVX-512 runner, and clang's code at least as fast as before.
+
+    - **The causes.** Lab runs compared the assembly of gcc 16.2 and clang 23 for each hot
+      function, and timed the changes in groups.
+      - `wide_reduce32`: q is 2^23 - 2^13 + 1, so gcc wrote each product by q as two shifts, a
+        difference and a sum. clang wrote one VPMULLD.
+      - `wide_forward_layers_16_to_1` and `wide_inverse_layers_1_to_16`: gcc compiled each one
+        apart. So it loaded the permutation indices and the other constants for each of the
+        eight blocks, and ended each call with VZEROUPPER. clang inlined both.
+      - The exchanges of 32-bit words: gcc wrote `wide_exchange_words` as four instructions,
+        two moves of lanes and two blends. clang wrote two VPERMT2D. clang also joined the four
+        exchanges at the end of the forward pass, and the four at the start of the inverse, into
+        two VPERMT2D each. gcc did not.
+      - `keccak_avx512_round.h`: gcc joined each of d0 to d4 into the VPTERNLOGQ of each lane.
+        So c and its rotations stayed live to the last lane, and lanes went to the stack. gcc
+        wrote 152 instructions for a round of the eight-way form, 33 of them stack moves.
+      - `keccak_avx512_permute` and `keccak_avx512_permute_x8`: gcc 16.2 copied the 25 lanes
+        in and out with two calls of `memcpy`, through an array on its stack. clang wrote 25
+        loads and 25 stores.
+      - `keccak_avx512_block_x8` and `keccak_avx2.c`'s `lanes_to_bytes`: gcc kept a loop of 21
+        turns, and in the squeeze a loop of 17 or 21. clang unrolled each one.
+      - `keccak_avx2_shake256_squeeze`: both compilers wrote each input byte into its lane in
+        memory, a store for each byte. gcc also called `lane_from_bytes` out of line.
+    - **The changes.** Each change is in the C, and none adds a flag, a dispatch rule or a
+      public constant.
+      - Under gcc an empty statement holds q in a register in `wide_reduce32`, and d0 to d4 in
+        the Keccak round. Each emits nothing. Neither applies under clang, as
+        `wide_factor_hold` applies under clang alone (decision 314). gcc now writes 134
+        instructions for a round, 20 of them stack moves.
+      - The two layer functions carry `always_inline`.
+      - `wide_permute_words` runs two VPERMT2D. `wide_exchange_words`, `wide_interleave` and
+        `wide_deinterleave` call it. The last two replace the four exchanges at each end.
+      - `#pragma GCC unroll` names the count of the 25-lane loops, of
+        `keccak_avx512_block_x8`'s 21 lanes and of `lanes_to_bytes`'s loop. clang honors the
+        pragma, and it already unrolled each of those loops.
+      - The squeeze writes each whole lane of input with one load and one store, then the
+        domain bits, then the bytes after the last whole lane. `lane_from_bytes` is inline.
+    - **clang's code.** Under clang 23 the object code of `mldsa_vector.c` and
+      `keccak_avx512.c` is the same, instruction for instruction, as before this decision.
+      `keccak_avx2.c`'s squeeze changed, and `lint-wide-multiply` lowers its x86-64 branch
+      ceiling from 19 to 12. The arm64 objects did not change: the two Keccak files compile to
+      nothing there, and `mldsa_vector.c`'s code is the same.
+    - **Constant time.** No branch and no address depends on a secret. The empty statements
+      emit nothing, the unrolled loops have fixed counts, and the squeeze's loops count the
+      bytes of its input, a public length.
+    - **Tests.** Lab run 49605470577 built each test under gcc 16.2 and under clang 23 and ran
+      it on seven AVX-512 runners: a Xeon Platinum 8370C, a Xeon 6975P-C, a Xeon 6973P-C, an
+      EPYC 9V45 and three EPYC 9V74. The tests were `bin/mldsa_vector_equiv_test`,
+      `bin/mldsa_runtime_test`, `bin/mldsa_avx2_equiv_test`, `bin/mlkem_avx2_equiv_test` and its
+      `_1024` twin, `bin/sha3_equiv_test_host`, `bin/sha3_hw_equiv_test`,
+      `bin/x86_kernels_test`, `bin/avx512_wipe_test` and `bin/residue_diff_host`. Each passed,
+      and so did `make avx512-residue-clang-check`. The two Keccak tests ran both forms of the
+      four-way Keccak, AVX2 and AVX-512VL.
+    - **Instructions.** No count rose. Under SDE the nightly's gate counts 2.5% fewer
+      instructions for an ML-DSA-87 signature at 0x13f and 0xd3f, and 2.4% to 3.7% fewer for
+      verification, key generation and each ML-KEM-768 call. The x86-64 host gate counts 2.1%
+      to 3.7% fewer for the same rows at 0xf and 0xc0f, and 0.04% to 0.5% fewer for the three
+      hybrid handshakes. Neither gate runs `CH_CPU_AVX512`. Under SDE at 0xf3f a signature ran
+      2,263,123 instructions under gcc 16.2 before and 1,999,312 after.
+    - **Figures.** Lab run 49605470577 timed the tree before and after in one job on each
+      runner, beside OpenSSL 4.1.1, and docs/performance.md gives the table. Under gcc 16.2 at
+      0xf3f a signature took 6.9% to 12.9% less time, a verification 7.2% to 11.3% less and a
+      key generation 6.8% to 11.3% less. On the 8370C a signature went from 259.0 to 241.0 µs,
+      and OpenSSL took 252.5 to 256.3. Under clang 23 each row moved by -3.8% to +1.8%, and no
+      row was more than 1% slower in most draws. On an EPYC 9V74 with no AVX-512, at 0xc3f, a
+      signature went from 330.2 to 327.0 µs under gcc and from 293.2 to 290.9 under clang.
+    - **The AVX-512 licence on the 8370C.** The core clock there is 3.49 GHz, and 2.79 to 2.99
+      GHz while chapulin signs at 0xf3f, under both compilers, before and after. A dense load
+      of 512-bit VPMULDQ gives the same low clock, and of 256-bit VPMULDQ 3.48 GHz. After each
+      OpenSSL signature the clock stayed at 3.48 GHz. So on that runner the sixteen lanes lose
+      a sixth to a fifth of the clock. docs/performance.md records the measurement.
+
+    Rejected:
+
+    - **Compiler flags.** `-fschedule-insns` and `-fsched-pressure` on the hot files did not
+      close the gap, and a flag for one file is a ruling of its own (decision 326).
+    - **The table addresses held in registers.** An empty statement on the addresses of the
+      twiddle tables gave no gain past noise.
+    - **The loop of 24 rounds unrolled by two under gcc.** It doubled the code of each
+      permutation, and its gain was small and mixed on the 8370C.

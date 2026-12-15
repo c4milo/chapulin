@@ -93,8 +93,13 @@ static inline __m512i x8_chi(__m512i b0, __m512i b1, __m512i b2) {
 #undef LANES_ROTATE_LEFT
 #undef LANES_CHI
 
+// Each loop over the 25 lanes names its count in a pragma, so that gcc writes 25 loads or 25
+// stores. Without it gcc 16.2 copied the lanes with two calls of memcpy, through an array on its
+// stack, and the permutation took more time (docs/decisions.md 332). clang 23 wrote the same
+// loads and stores without the pragma.
 void keccak_avx512_permute(keccak_x4 *s) {
     __m256i a[25];
+#pragma GCC unroll 25
     for (size_t i = 0; i < 25; i++) {
         a[i] = _mm256_load_si256((const __m256i *)(const void *)s->lane[i]);
     }
@@ -103,6 +108,7 @@ void keccak_avx512_permute(keccak_x4 *s) {
         // conversion of a value above LLONG_MAX.
         round_x4(a, _mm256_set1_epi64x((long long)RC[round]));
     }
+#pragma GCC unroll 25
     for (size_t i = 0; i < 25; i++) {
         _mm256_store_si256((__m256i *)(void *)s->lane[i], a[i]);
     }
@@ -110,12 +116,14 @@ void keccak_avx512_permute(keccak_x4 *s) {
 
 void keccak_avx512_permute_x8(keccak_x8 *s) {
     __m512i a[25];
+#pragma GCC unroll 25
     for (size_t i = 0; i < 25; i++) {
         a[i] = _mm512_load_si512((const void *)s->lane[i]);
     }
     for (size_t round = 0; round < 24; round++) {
         round_x8(a, _mm512_set1_epi64((long long)RC[round]));
     }
+#pragma GCC unroll 25
     for (size_t i = 0; i < 25; i++) {
         _mm512_store_si512((void *)s->lane[i], a[i]);
     }
@@ -146,7 +154,10 @@ void keccak_avx512_shake128_start_x8(keccak_x8 *s, const uint8_t seed[32], const
     keccak_avx512_permute_x8(s);
 }
 
+// The pragma unrolls the loop, as clang 23 does without it. gcc 16.2 kept a loop of 21 turns,
+// and the sampler calls this function for each block of each entry (docs/decisions.md 332).
 void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsigned k) {
+#pragma GCC unroll 21
     for (size_t i = 0; i < SHAKE128_RATE / 8; i++) {
         uint64_t lane = s->lane[i][k];
         // The eight bytes named one by one in a local array that a copy writes out, so that gcc

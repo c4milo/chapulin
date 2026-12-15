@@ -170,7 +170,7 @@ static void zero_registers(void) {
 
 // Eight bytes as one lane, least significant byte first (FIPS 202 §3.1.2),
 // named one by one, as sha3.c's lane_from_bytes reads them.
-static uint64_t lane_from_bytes(const uint8_t b[8]) {
+static inline uint64_t lane_from_bytes(const uint8_t b[8]) {
     return (uint64_t)b[0] | ((uint64_t)b[1] << 8) | ((uint64_t)b[2] << 16) |
            ((uint64_t)b[3] << 24) | ((uint64_t)b[4] << 32) | ((uint64_t)b[5] << 40) |
            ((uint64_t)b[6] << 48) | ((uint64_t)b[7] << 56);
@@ -202,8 +202,11 @@ void keccak_avx2_shake128_start(keccak_x4 *s, const uint8_t seed[32], const uint
 // Lanes 0 to count - 1 of state k as their eight bytes each, named one by
 // one in a local array that a copy writes out, so that a compiler writes
 // them with one store (docs/performance.md). Named one by one at out, they
-// took gcc 16 eight byte stores for each lane (docs/decisions.md 326).
+// took gcc 16 eight byte stores for each lane (docs/decisions.md 326). The
+// pragma unrolls the loop at both counts, 17 and 21, as clang 23 does
+// without it. gcc 16.2 kept a loop (docs/decisions.md 332).
 static void lanes_to_bytes(uint8_t *out, const keccak_x4 *s, unsigned k, size_t count) {
+#pragma GCC unroll 21
     for (size_t i = 0; i < count; i++) {
         uint64_t lane = s->lane[i][k];
         uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
@@ -222,7 +225,12 @@ void keccak_avx2_block(uint8_t out[SHAKE128_RATE], const keccak_x4 *s, unsigned 
 // of lane b / 8, SHAKE's domain bits with the first pad bit, 0x1f, in byte
 // n, and the last pad bit, 0x80, in byte SHAKE256_RATE - 1, the top byte of
 // lane 16 (FIPS 202 §B.2). Then each permutation gives the next block of
-// each stream. Each index is a byte count, which is public.
+// each stream. Each index is a byte count, which is public. n is less than
+// SHAKE256_RATE, and the state is zero. So each whole lane of input is one
+// load and one store. The lane after them takes the domain bits, and then
+// the bytes after the last whole lane. A loop that wrote each byte into its
+// lane by an exclusive OR took both compilers a store for each byte
+// (docs/decisions.md 332).
 __attribute__((noinline)) void keccak_avx2_shake256_squeeze(keccak_x4 *s, uint8_t *const out[4],
                                                             size_t blocks,
                                                             const uint8_t *const in[4], size_t n,
@@ -232,12 +240,19 @@ __attribute__((noinline)) void keccak_avx2_shake256_squeeze(keccak_x4 *s, uint8_
             s->lane[i][k] = 0;
         }
     }
-    for (size_t k = 0; k < 4; k++) {
-        for (size_t b = 0; b < n; b++) {
-            s->lane[b / 8][k] ^= (uint64_t)in[k][b] << (8 * (b % 8));
+    for (size_t i = 0; i < n / 8; i++) {
+        for (size_t k = 0; k < 4; k++) {
+            s->lane[i][k] = lane_from_bytes(in[k] + 8 * i);
         }
-        s->lane[n / 8][k] ^= (uint64_t)0x1f << (8 * (n % 8));
+    }
+    for (size_t k = 0; k < 4; k++) {
+        s->lane[n / 8][k] = (uint64_t)0x1f << (8 * (n % 8));
         s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
+    }
+    for (size_t b = n - n % 8; b < n; b++) {
+        for (size_t k = 0; k < 4; k++) {
+            s->lane[b / 8][k] |= (uint64_t)in[k][b] << (8 * (b % 8));
+        }
     }
     for (size_t block = 0; block < blocks; block++) {
         keccak_avx2_permute_cpu(s, cpu);

@@ -24,6 +24,14 @@ static inline void KECCAK_ROUND(LANES a[25], LANES round_constant) {
     LANES d2 = LANES_XOR(c1, LANES_ROTATE_LEFT(c3, 1));
     LANES d3 = LANES_XOR(c2, LANES_ROTATE_LEFT(c4, 1));
     LANES d4 = LANES_XOR(c3, LANES_ROTATE_LEFT(c0, 1));
+#ifndef __clang__
+    // The empty statement keeps d0 to d4 in registers, and emits nothing. Without it gcc 16.2
+    // joins each d into the VPTERNLOGQ of each lane. Then c and its rotation stay in registers
+    // until the last lane, and lanes go to the stack. gcc wrote 152 instructions for a round of
+    // the eight-way form, 33 of them stack moves, and now writes 134, 20 of them stack moves
+    // (docs/decisions.md 332).
+    __asm__("" : "+v"(d0), "+v"(d1), "+v"(d2), "+v"(d3), "+v"(d4));
+#endif
 
     a[0] = LANES_XOR(a[0], d0);
     a[5] = LANES_XOR(a[5], d0);
