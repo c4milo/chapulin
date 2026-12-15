@@ -444,9 +444,9 @@ int hsa_server_auth(handshake_state *h) {
     // pins at CertificateVerify. The raw message is hashed either
     // way — the transcript covers what the server sent.
     h->alert = ALERT_BAD_CERTIFICATE;
-    rc = x509_verify_leaf(list, list_len, h->t->cfg.server_pubkey, h->t->cfg.server_pubkey_len,
-                          h->t->cfg.server_pubkey2, h->t->cfg.server_pubkey2_len, &h->leaf,
-                          &h->alert);
+    rc = x509_verify_leaf(CH_CFG_CPU(h->t->cfg), list, list_len, h->t->cfg.server_pubkey,
+                          h->t->cfg.server_pubkey_len, h->t->cfg.server_pubkey2,
+                          h->t->cfg.server_pubkey2_len, &h->leaf, &h->alert);
     if (rc != CH_OK) {
         return rc;
     }

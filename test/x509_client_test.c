@@ -124,7 +124,7 @@ static uint8_t alert;
 static int run(uint8_t algorithm, const uint8_t *ca, size_t ca_len) {
     alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0xa5, sizeof info);
-    return x509_verify_client_leaf(algorithm, ca, ca_len, list, list_len, &info, &alert);
+    return x509_verify_client_leaf(0, algorithm, ca, ca_len, list, list_len, &info, &alert);
 }
 
 // One certificate as the whole list, under v's CA key and algorithm.

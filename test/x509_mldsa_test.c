@@ -78,7 +78,7 @@ static void list_put(const uint8_t *cert, size_t n) {
 static int verify(const uint8_t *a, const uint8_t *b) {
     alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0, sizeof info);
-    return x509_verify_leaf(list, list_len, a, MLDSA87_PK_LEN, b, b == NULL ? 0 : MLDSA87_PK_LEN,
+    return x509_verify_leaf(0, list, list_len, a, MLDSA87_PK_LEN, b, b == NULL ? 0 : MLDSA87_PK_LEN,
                             &info, &alert);
 }
 

@@ -37,9 +37,10 @@
 // bytes, the chain anchored at pin slot 1 or 2) while every byte of
 // it havocs — so the driver proves safe against any verdict the real
 // verifier can return.
-int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a, size_t ca_a_len,
-                     const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out,
+int x509_verify_leaf(uint32_t cpu, const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
+                     size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out,
                      uint8_t *alert) {
+    __CPROVER_assert(cpu == 0, "x509: a device object passes 0");
     __CPROVER_assert(list_len == 0 || __CPROVER_r_ok(list, list_len), "x509: list readable");
     __CPROVER_assert(ca_a_len == 0 || __CPROVER_r_ok(ca_key_a, ca_a_len), "x509: slot A readable");
     __CPROVER_assert(ca_key_b == NULL || ca_b_len == 0 || __CPROVER_r_ok(ca_key_b, ca_b_len),

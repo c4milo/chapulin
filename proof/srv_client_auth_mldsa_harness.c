@@ -159,10 +159,15 @@ int x509_client_read_key(const uint8_t *spki, size_t spki_len, x509_client_leaf_
     return key_answer;
 }
 
-int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *key, size_t key_len,
+int x509_verify_client_leaf(uint32_t cpu, uint8_t algorithm, const uint8_t *key, size_t key_len,
                             const uint8_t *in, size_t in_len, x509_client_leaf_info *out,
                             uint8_t *alert) {
     const ch_srv_cfg *srv = &session.cfg.srv;
+#ifdef CH_CPU_RUNTIME
+    __CPROVER_assert(cpu == session.cfg.cpu, "chain: the session's ch_cfg.cpu");
+#else
+    __CPROVER_assert(cpu == 0, "chain: a device object passes 0");
+#endif
     __CPROVER_assert(read_calls == 1 && read_rc == CH_OK, "chain: after the reader took the list");
     __CPROVER_assert(algorithm == X509_CLIENT_MLDSA87, "chain: the profile's one algorithm");
     __CPROVER_assert(key == srv->client_ca_key && key != NULL && key_len == srv->client_ca_key_len,

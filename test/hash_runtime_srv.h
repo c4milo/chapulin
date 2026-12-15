@@ -1,4 +1,4 @@
-// The three rows of bin/hash_runtime_exporter_test that a server role alone
+// The four rows of bin/hash_runtime_exporter_test that a server role alone
 // holds. Each takes the session's ch_cfg.cpu:
 //
 //   - srv_hash_signed_content, the SHA-256 of a server's CertificateVerify
@@ -6,16 +6,19 @@
 //   - srv_parse_client_hello, whose frozen digest is a SHA-256 of the
 //     ClientHello (srv_parser.h, docs/decisions.md 149);
 //   - srv_cookie_mint and srv_cookie_open, whose MAC over a HelloRetryRequest
-//     cookie is an HMAC-SHA-256 (srv_cookie.h, docs/decisions.md 334).
+//     cookie is an HMAC-SHA-256 (srv_cookie.h, docs/decisions.md 334);
+//   - x509_verify_client_leaf, which hashes each certificate of a client's
+//     chain with SHA-256 (x509_client.h, docs/decisions.md 334).
 //
 // test/hash_runtime_test.c includes this file after the names the rows
 // read: input, key, transcript_hash, output, row_hash_len and CHECK.
 //
-// The Makefile links srv_auth.c, srv_cookie.c, srv_parser.c and
-// srv_parser_ext.c into that binary with -DCH_ROLE_SERVER and none of the
-// signers and verifiers srv_auth.c calls. The rows call none of them, so
-// this file defines each one as a call that ends the test.
-// The binary then links. A call of a stub reports its name and aborts.
+// The Makefile links srv_auth.c, srv_cookie.c, srv_parser.c,
+// srv_parser_ext.c and the chain files that x509_client.h names into that
+// binary with -DCH_ROLE_SERVER. It links none of the signers and verifiers
+// they call. The rows call none of them, so this file defines each one as a
+// call that ends the test. The binary then links. A call of a stub reports
+// its name and aborts.
 // Outside a server role this file holds nothing.
 #ifndef CH_TEST_HASH_RUNTIME_SRV_H
 #define CH_TEST_HASH_RUNTIME_SRV_H
@@ -30,6 +33,8 @@
 #include "srv_cookie.h"
 #include "srv_message.h"
 #include "srv_parser.h"
+#include "x509_client.h"
+#include "x509_client_vectors.h"
 
 static noreturn void srv_stub_called(const char *name) {
     (void)fprintf(stderr, "hash runtime: the row called %s, which this binary does not hold\n",
@@ -74,6 +79,16 @@ int rsa_pss_sign(uint32_t cpu, const ch_rsa_priv *k, const uint8_t msg_hash[32],
     (void)cap;
     (void)sig_len;
     srv_stub_called("rsa_pss_sign");
+}
+
+int rsa_pss_verify(const uint8_t *n, size_t n_len, const uint8_t msg_hash[32], const uint8_t *sig,
+                   size_t sig_len) {
+    (void)n;
+    (void)n_len;
+    (void)msg_hash;
+    (void)sig;
+    (void)sig_len;
+    srv_stub_called("rsa_pss_verify");
 }
 
 int rsa_pss_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8_t msg_hash[32],
@@ -168,6 +183,35 @@ static void row_srv_cookie(uint32_t cpu) {
     uint8_t frozen[SHA256_LEN];
     CHECK(srv_cookie_open(cpu, key, output, n, &suite, &group, ch1_hash, &hash_len, frozen) ==
           CH_OK);
+}
+
+// A client's chain of a leaf and the intermediate that signed it, under a
+// CA key one byte short of a P-256 point. The copy hashes each certificate
+// with SHA-256, and then refuses the key on its length before any verifier
+// runs. The output is the result and the alert.
+static void srv_row_entry(uint8_t *list, size_t *list_len, const uint8_t *cert, size_t n) {
+    list[(*list_len)++] = (uint8_t)(n >> 16);
+    list[(*list_len)++] = (uint8_t)(n >> 8);
+    list[(*list_len)++] = (uint8_t)n;
+    memcpy(list + *list_len, cert, n);
+    *list_len += n;
+    list[(*list_len)++] = 0;
+    list[(*list_len)++] = 0;
+}
+
+static void row_x509_client_chain(uint32_t cpu) {
+    static uint8_t list[2 * (5 + 512)];
+    size_t list_len = 0;
+    srv_row_entry(list, &list_len, clientv_leaf_via_int_p256, sizeof clientv_leaf_via_int_p256);
+    srv_row_entry(list, &list_len, clientv_int_p256, sizeof clientv_int_p256);
+    x509_client_leaf_info leaf;
+    memset(&leaf, 0, sizeof leaf);
+    uint8_t alert = ALERT_BAD_CERTIFICATE;
+    int rc = x509_verify_client_leaf(cpu, X509_CLIENT_ECDSA_P256, clientv_ca_p256,
+                                     sizeof clientv_ca_p256 - 1, list, list_len, &leaf, &alert);
+    CHECK(rc == CH_EAUTH && alert == ALERT_UNKNOWN_CA);
+    output[0] = (uint8_t)rc;
+    output[1] = alert;
 }
 
 #endif

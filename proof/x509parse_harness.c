@@ -396,7 +396,8 @@ int main(void) {
 
     X509PARSE_LEAF out;
     uint8_t alert = ALERT_BAD_CERTIFICATE; // the caller's documented seed
-    int rc = X509PARSE_VERIFY(list, list_len, ca_a, ca_a_len, slot_b, ca_b_len, &out, &alert);
+    int rc = X509PARSE_VERIFY(nondet_u32(), list, list_len, ca_a, ca_a_len, slot_b, ca_b_len, &out,
+                              &alert);
 
     if (rc == CH_OK) {
         __CPROVER_assert(out.key_len <= X509PARSE_KEY_MAX, "success: key fits the copy buffer");

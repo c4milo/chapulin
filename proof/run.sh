@@ -1233,6 +1233,10 @@ launch fast full webpki_spki 22 "" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c sr
 # under CH_WEBPKI_CERT_MAX fails (1 of 1401), so the reader succeeds at
 # the bound.
 launch fast full webpki_sigalg 50 "" -DCH_TRUST_WEBPKI src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
+# webpki_sigalg_host compiles the same harness as a host object does,
+# where the hashes and two verifiers take the caller's cpu value
+# (docs/decisions.md 334).
+launch fast full webpki_sigalg_host 50 "" -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME src/x509_der.c src/buf.c src/ct.c proof/ct_wipe_stub.c
 # p384 is p256's harness at twelve words: the same concrete pieces, the
 # same two loop drivers left to their proven bodies, sig up to 112 bytes
 # (a valid one is at most 104), the bit walk over [0,383]. Measured (cbmc

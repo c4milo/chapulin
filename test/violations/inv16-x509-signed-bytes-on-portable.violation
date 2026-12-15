@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/x509.c
+catches: hash_runtime_exporter_test
+reason: a host server hashes each certificate of a client's chain on
+  sha256.c whatever the session's ch_cfg.cpu states (docs/decisions.md
+  334). Both paths compute the same digest, so each chain verifies and
+  no vector fails. bin/hash_runtime_exporter_test's row for
+  x509_verify_client_leaf counts the calls on the wrong path.
+
+--- old
+    SHA256_UPDATE_CPU(cpu, &h, tbs, tbs_len);
+--- new
+    sha256_update(&h, tbs, tbs_len);

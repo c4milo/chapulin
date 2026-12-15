@@ -67,17 +67,17 @@ typedef ch_client_leaf x509_client_leaf_info;
 
 // x509.c's x509_verify_leaf, for one algorithm and a client's leaf: x509_verify_client_leaf's.
 #ifdef X509_CLIENT_MLDSA
-int x509_client_chain_mldsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
-                            size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
-                            x509_client_leaf_info *out, uint8_t *alert);
+int x509_client_chain_mldsa(uint32_t cpu, const uint8_t *list, size_t list_len,
+                            const uint8_t *ca_key_a, size_t ca_a_len, const uint8_t *ca_key_b,
+                            size_t ca_b_len, x509_client_leaf_info *out, uint8_t *alert);
 #endif
 #ifdef X509_CLIENT_ALGORITHMS
-int x509_client_chain_ecdsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
-                            size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
-                            x509_client_leaf_info *out, uint8_t *alert);
-int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
-                          size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len,
-                          x509_client_leaf_info *out, uint8_t *alert);
+int x509_client_chain_ecdsa(uint32_t cpu, const uint8_t *list, size_t list_len,
+                            const uint8_t *ca_key_a, size_t ca_a_len, const uint8_t *ca_key_b,
+                            size_t ca_b_len, x509_client_leaf_info *out, uint8_t *alert);
+int x509_client_chain_rsa(uint32_t cpu, const uint8_t *list, size_t list_len,
+                          const uint8_t *ca_key_a, size_t ca_a_len, const uint8_t *ca_key_b,
+                          size_t ca_b_len, x509_client_leaf_info *out, uint8_t *alert);
 #endif
 
 // Verifies the CertificateEntry list of a client's Certificate message
@@ -95,11 +95,14 @@ int x509_client_chain_rsa(const uint8_t *list, size_t list_len, const uint8_t *c
 // with a longer entry returns CH_EPROTO with the caller's seed. A chain
 // whose head ca_key did not sign returns CH_EAUTH with ALERT_UNKNOWN_CA.
 //
+// cpu is the session's ch_cfg.cpu, which the call hands to the copy
+// (docs/decisions.md 334). A device object passes 0.
+//
 // Returns CH_OK, CH_EPROTO or CH_EAUTH. On CH_OK out->algorithm is
 // algorithm. On any other result out holds nothing the caller may read.
-int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
-                            const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
-                            uint8_t *alert);
+int x509_verify_client_leaf(uint32_t cpu, uint8_t algorithm, const uint8_t *ca_key,
+                            size_t ca_key_len, const uint8_t *list, size_t list_len,
+                            x509_client_leaf_info *out, uint8_t *alert);
 
 // What x509_client_read_leaf gives of a client's list: the leaf's
 // SubjectPublicKeyInfo, a whole TLV inside the list, and how many entries

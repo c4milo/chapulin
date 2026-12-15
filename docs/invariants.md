@@ -7697,7 +7697,12 @@ last `ROLE=server` stub, as the entry said it would.
   `ch_pbkdf2_hmac_sha256` and `ch_tls_server_end_point` hand their
   caller's value to each hash they run, which the `pbkdf2` and
   `x509_end_point` proofs hold (decision 330).
-  Thirty-two violations break those rules.
+  A session hands its value to the hash of each certificate's signed
+  bytes: in a `TRUST=webpki` walk through `webpki_verify_signed`, and in
+  a server's check of a client's chain through `x509.c`'s copies. The
+  `webpki_sigalg_host`, `x509_client` and `srv_client_auth_device_host`
+  proofs hold the value at each call (decision 334).
+  Thirty-eight violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
   `inv16-hkdf-extract-entry-inverted` and
@@ -7727,6 +7732,15 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-rsa-pss-sign-mgf1-ignores-cpu` each leave MGF1 alone on
   `sha256.c`, and the rsa_host and rsa_pss_encode_host harnesses catch
   them.
+  Five break the hashes of a certificate's signed bytes (decision 334).
+  `inv16-webpki-signed-bytes-on-portable` and
+  `inv16-x509-signed-bytes-on-portable` each run one on `sha256.c`, and
+  the counting tests catch them.
+  `inv16-webpki-signed-bytes-sha384-ignores-cpu` hands a SHA-384 update
+  0, `inv16-x509-client-chain-drops-cpu` hands the P-256 copy 0, and
+  `inv16-srv-client-chain-drops-cpu` hands the chain call 0. The
+  webpki_sigalg_host, x509_client and srv_client_auth_device_host
+  harnesses catch those three.
   `inv16-p256-sign-nonce-midstates-stale` keeps the HMAC midstates of an
   old K in the nonce generator, and the RFC 6979 vectors of
   `bin/p256_sign_test` catch it (decision 147).
@@ -7743,8 +7757,8 @@ last `ROLE=server` stub, as the entry said it would.
   each drop a file's target attribute, and
   `inv16-sha512-hw-runs-sha3-instruction` computes a round's sum through
   FEAT_SHA3's EOR3; `test/hash-builds.sh` catches the five.
-  `inv16-sha512-hw-packaged-without-suite` packages `sha512_hw.c`
-  in a host object none of whose calls runs it, and
+  `inv16-webpki-object-without-sha512-hw` leaves `sha512_hw.c` out of
+  a host `TRUST=webpki` object whose walk calls it, and
   `lint-trust-separation` catches it.
   `inv16-transcript-hashed-under-every-bit` hashes a client's first
   message under a value with every bit, which no count sees, and the

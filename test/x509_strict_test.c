@@ -98,7 +98,7 @@ static int run_list_slots(const uint8_t *list, size_t n, const uint8_t *slot_a, 
                           const uint8_t *slot_b, size_t b_len) {
     last_alert = ALERT_BAD_CERTIFICATE;
     memset(&last_info, 0, sizeof last_info);
-    return x509_verify_leaf(list, n, slot_a, a_len, slot_b, b_len, &last_info, &last_alert);
+    return x509_verify_leaf(0, list, n, slot_a, a_len, slot_b, b_len, &last_info, &last_alert);
 }
 
 // Wraps one certificate in a one-entry list and verifies it against

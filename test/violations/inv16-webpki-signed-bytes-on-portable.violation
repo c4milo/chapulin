@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki_sigalg.c
+catches: hash_runtime_test
+reason: a host object hashes a certificate's signed bytes on sha256.c
+  whatever the session's ch_cfg.cpu states, for a SHA-256 signature
+  (docs/decisions.md 334). Both paths compute the same digest, so each
+  chain verifies and no vector fails. bin/hash_runtime_test's row for
+  webpki_verify_signed under SHA-256 counts the calls on the wrong path.
+
+--- old
+        SHA256_UPDATE_CPU(cpu, &hash, tbs, tbs_len);
+--- new
+        sha256_update(&hash, tbs, tbs_len);

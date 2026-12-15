@@ -226,14 +226,14 @@ chain is `rsa_sign64_wipe.c`'s, which writes zero over the
 of 2a (106) and calls `rsa_mont64_blocks.c`'s square, which multiplies in
 blocks of four words under clang for arm64 (118). With the RSA signer
 pruned too (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss`) it is the
-verify of a client's ML-DSA-87 chain, at 16,144 bytes (297):
+verify of a client's ML-DSA-87 chain, at 16,160 bytes (297):
 `x509_client_chain_mldsa` checks the chain with `mldsa87_verify`. With
 both entries of that verifier pruned
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu`)
 it is the encapsulation to the client's key into K-PKE encrypt and
 Keccak, at 10,256 bytes. With the encapsulation pruned as well
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share`)
-it is the verify of a client's chain under a pinned RSA CA key, at 6,896
+it is the verify of a client's chain under a pinned RSA CA key, at 6,928
 bytes (257): `x509_client_chain_rsa` checks an RSA-PSS signature on
 64-bit words. The room for a client's key is no part of these chains: the
 caller gives it in `ch_srv_cfg.client_leaf` (324). `rsa_sign.c`'s ladder lies under it, which a session without the
@@ -289,7 +289,7 @@ With the client's CertificateVerify pruned
 ML-KEM-1024's decapsulation, at 14,528 bytes in the raw mode and 17,152 in the
 CA mode. With ML-KEM's two calls pruned as well
 (`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`)
-it is the ML-DSA-87 verify, at 14,096 bytes in the raw mode and 16,784 in the
+it is the ML-DSA-87 verify, at 14,096 bytes in the raw mode and 16,800 in the
 CA mode. The profile's 133-byte retry cookie
 (`HSP_COOKIE_MAX`, [`docs/decisions.md`](decisions.md) 162) adds 8
 bytes to each struct with the alignment after it.
@@ -302,7 +302,7 @@ the profile's. `ch_connect` peaks through the same signer, at 28,768 bytes
 in the raw mode and 31,392 in the CA mode. With the client's
 CertificateVerify pruned (`STACK_PRUNE=hca_write_certificate_verify`)
 the deepest chain is the verify of the server's signature, at 13,936 bytes
-in the raw mode and 16,640 in the CA mode. ML-KEM-768's decapsulation lies
+in the raw mode and 16,656 in the CA mode. ML-KEM-768's decapsulation lies
 under it.
 
 **`PROFILE=cnsa2 ROLE=server`.** The profile's server is a host object
@@ -317,7 +317,7 @@ column. `bench/sram.sh` measures:
   rejection loop under the CertificateVerify, whose frame holds A and the
   NTTs of the key (decision 191). With the signer pruned
   (`STACK_PRUNE=mldsa87_sign_cpu`) the peak is the ML-DSA-87 verify of the
-  client's chain (decision 257), at 16,224 bytes.
+  client's chain (decision 257), at 16,240 bytes.
 
 The send side needs no floor of its own. The 7.5 kB Certificate and the
 4,627-byte CertificateVerify each stream through `srv_frag`, 512 bytes a

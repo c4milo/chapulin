@@ -74,7 +74,8 @@ static void list_put(const uint8_t *cert, size_t n) {
 static int verify(const uint8_t *ca, size_t ca_len) {
     alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0, sizeof info);
-    return x509_verify_client_leaf(X509_CLIENT_MLDSA87, ca, ca_len, list, list_len, &info, &alert);
+    return x509_verify_client_leaf(0, X509_CLIENT_MLDSA87, ca, ca_len, list, list_len, &info,
+                                   &alert);
 }
 
 // The leaf of the client's key under issuer, in shape, alone in the list.

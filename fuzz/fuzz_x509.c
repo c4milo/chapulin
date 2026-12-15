@@ -52,6 +52,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     x509_leaf_info info;
     memset(&info, 0, sizeof info);
     uint8_t alert = ALERT_BAD_CERTIFICATE; // the caller's seed, per the x509.h contract
-    (void)x509_verify_leaf(data, size, ca_key, sizeof ca_key, NULL, 0, &info, &alert);
+    (void)x509_verify_leaf(0, data, size, ca_key, sizeof ca_key, NULL, 0, &info, &alert);
     return 0;
 }

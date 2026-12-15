@@ -30,34 +30,37 @@ _Static_assert(X509_CLIENT_KEY_MAX >= 384, "the leaf's room holds an RSA-3072 mo
 
 // The copy of the CA's algorithm. A clients' CA has one key, so the second
 // pin slot of x509.c's text stays empty.
-static int chain_of(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
+static int chain_of(uint32_t cpu, uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
                     const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
                     uint8_t *alert) {
 #ifndef X509_CLIENT_ALGORITHMS
     // The profile's configuration check admits ML-DSA-87 alone.
     CH_ASSERT(algorithm == X509_CLIENT_MLDSA87);
-    return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+    return x509_client_chain_mldsa(cpu, list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
 #else
 #ifdef X509_CLIENT_MLDSA
     // A host server's configuration check admits ML-DSA-87 too
     // (docs/decisions.md 297).
     if (algorithm == X509_CLIENT_MLDSA87) {
-        return x509_client_chain_mldsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+        return x509_client_chain_mldsa(cpu, list, list_len, ca_key, ca_key_len, NULL, 0, out,
+                                       alert);
     }
 #endif
     // The configuration check admits these two values beside it.
     CH_ASSERT(algorithm == X509_CLIENT_ECDSA_P256 || algorithm == X509_CLIENT_RSA_PSS);
     return algorithm == X509_CLIENT_ECDSA_P256
-               ? x509_client_chain_ecdsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert)
-               : x509_client_chain_rsa(list, list_len, ca_key, ca_key_len, NULL, 0, out, alert);
+               ? x509_client_chain_ecdsa(cpu, list, list_len, ca_key, ca_key_len, NULL, 0, out,
+                                         alert)
+               : x509_client_chain_rsa(cpu, list, list_len, ca_key, ca_key_len, NULL, 0, out,
+                                       alert);
 #endif
 }
 
-int x509_verify_client_leaf(uint8_t algorithm, const uint8_t *ca_key, size_t ca_key_len,
-                            const uint8_t *list, size_t list_len, x509_client_leaf_info *out,
-                            uint8_t *alert) {
+int x509_verify_client_leaf(uint32_t cpu, uint8_t algorithm, const uint8_t *ca_key,
+                            size_t ca_key_len, const uint8_t *list, size_t list_len,
+                            x509_client_leaf_info *out, uint8_t *alert) {
     CH_ASSERT(ca_key != NULL && out != NULL && alert != NULL);
-    int rc = chain_of(algorithm, ca_key, ca_key_len, list, list_len, out, alert);
+    int rc = chain_of(cpu, algorithm, ca_key, ca_key_len, list, list_len, out, alert);
     if (rc != CH_OK) {
         return rc;
     }

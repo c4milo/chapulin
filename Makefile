@@ -2020,9 +2020,10 @@ endif
 # and SHAKE256 as a stream and over a whole input, HMAC and HKDF's two
 # steps over SHA-256, SHA-384 and SHA-512.
 # Each takes a description of the CPU and runs a hash where a session
-# would run it, so the object holds sha512_hw.c and sha512_avx2.c without
-# SUITE=aesgcm too. The axis takes a host TRUST=webpki object alone, as
-# SCRAM=on does, and each call carries the transport in its symbol name.
+# would run it, on the sha512_hw.c and sha512_avx2.c that every host
+# TRUST=webpki object holds (docs/decisions.md 334). The axis takes a host
+# TRUST=webpki object alone, as SCRAM=on does, and each call carries the
+# transport in its symbol name.
 # SCRAM=on beside it adds its five.
 HASH ?= off
 ifeq ($(HASH),on)
@@ -2047,9 +2048,9 @@ $(error HASH=$(HASH) is not a setting; use HASH=on or HASH=off)
 endif
 # SCRAM's H() and HMAC() are hash.h's ch_sha256_hash and ch_hmac, and
 # scram.h's two calls that hash take the caller's cpu value as those do
-# (docs/decisions.md 330). So a SCRAM=on object is a HASH=on object, which
-# holds sha512_hw.c and sha512_avx2.c for the channel binding's SHA-384
-# and SHA-512 too.
+# (docs/decisions.md 330). So a SCRAM=on object is a HASH=on object, whose
+# sha512_hw.c and sha512_avx2.c run the channel binding's SHA-384 and
+# SHA-512 too.
 ifeq ($(SCRAM)-$(HASH),on-off)
 $(error SCRAM=on needs HASH=on: SCRAM's H() and HMAC() are hash.h's ch_sha256_hash and ch_hmac)
 endif
@@ -2351,17 +2352,13 @@ LIB_SRCS += src/aead_avx2.c src/aead_avx512.c
 endif
 # A host object holds SHA-256 on the CPU's instructions and the two copies
 # over it (hash_hw_of above); a session's hash bit picks them, and a device
-# object holds the portable hash alone. It holds sha512_hw.c and
-# sha512_avx2.c only with SUITE=aesgcm, whose key schedule and transcript
-# run SHA-384 under a session's value, or with HASH=on, whose SHA-384 and
-# SHA-512 calls take a value (docs/decisions.md 246), or with JWS=on or
-# DNSSEC=on, whose calls hash with SHA-384 and SHA-512 under the caller's
-# value (docs/decisions.md 330). A TRUST=webpki object without one of the
-# four hashes certificates with sha512.c through calls that take no value, so
-# no call in it would run either file, and it leaves both out: its
-# SHA-384 is sha512.c over sha512_compress_blocks.c on every CPU.
+# object holds the portable hash alone. Beside sha512.c it holds
+# sha512_hw.c and sha512_avx2.c: a TRUST=webpki object hashes each
+# certificate's signed bytes under the session's value, and SUITE=aesgcm,
+# HASH=on, JWS=on and DNSSEC=on hash with SHA-384 or SHA-512 under a value
+# too (docs/decisions.md 246, 330 and 334).
 ifneq ($(CPU_RUNTIME_DEF),)
-LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH)$(PUBLIC_JWS)$(PUBLIC_DNSSEC),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))
+LIB_SRCS += $(call hash_hw_srcs_of,$(LIB_SRCS))
 endif
 # The most plaintext one outgoing TLS record carries, cfg.h's CH_TX_PT.
 # Empty, the default, leaves cfg.h's 512, which keeps a device's ch_tls
@@ -2735,10 +2732,9 @@ print-aes-runtime-qemu-srcs:
 # object, over TCP and over QUIC, beside the three files they stand
 # beside, so a device object carries the portable hash alone. They hold
 # sha512_hw.c, and sha512_avx2.c, the kernel its x86-64 arm compresses on,
-# to the host object with SUITE=aesgcm, HASH=on, JWS=on or DNSSEC=on: a
-# host object without one of the four packages sha512.c for its certificates and
-# neither of the two (docs/decisions.md 93, 128, 246 and 330). The SHA-512
-# rows hold sha512_compress_blocks.c,
+# to the host object beside sha512.c: a TRUST=webpki object hashes its
+# certificates under the session's value (docs/decisions.md 93, 128 and
+# 334). The SHA-512 rows hold sha512_compress_blocks.c,
 # the compression function a host object runs in every session, to the
 # host object beside sha512.c, and sha512_compress.c, the reference, to
 # the device object beside it, so no object packages both and none
@@ -2947,11 +2943,11 @@ lint-trust-separation-run:
 	hash_hw="src/sha256_hw.c src/hkdf_hw.c src/keysched_hw.c"; \
 	sha512_hw="src/sha512_hw.c src/sha512_avx2.c"; \
 	check "TRUST=raw-rsa" "src/sha256.c src/hkdf.c src/keysched.c" "$$hash_hw $$sha512_hw" "" "-DCH_CPU_RUNTIME"; \
-	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha256.c src/hkdf.c src/keysched.c src/sha512.c $$hash_hw" "$$sha512_hw" \
+	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha256.c src/hkdf.c src/keysched.c src/sha512.c $$hash_hw $$sha512_hw" "" \
 	  "-DCH_CPU_RUNTIME" "-DCH_SUITE_AES_GCM"; \
 	check "ROLE=server TRUST=none HOST_TARGET=yes" "src/sha256.c src/hkdf.c src/keysched.c $$hash_hw" "$$sha512_hw" "-DCH_CPU_RUNTIME" ""; \
 	check "TRANSPORT=quic-nonblocking ROLE=both TRUST=webpki EXPORTER=off HOST_TARGET=yes" \
-	  "src/sha256.c src/hkdf.c src/keysched.c $$hash_hw" "$$sha512_hw" "-DCH_CPU_RUNTIME" ""; \
+	  "src/sha256.c src/hkdf.c src/keysched.c src/sha512.c $$hash_hw $$sha512_hw" "" "-DCH_CPU_RUNTIME" ""; \
 	check "ROLE=server TRUST=none HOST_TARGET=" "src/sha256.c src/hkdf.c src/keysched.c" "$$hash_hw $$sha512_hw" "" "-DCH_CPU_RUNTIME"; \
 	check "ROLE=server TRUST=none SUITE=aesgcm HOST_TARGET=yes" "src/sha512.c $$sha512_hw $$hash_hw" "" \
 	  "-DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM" ""; \
@@ -4866,14 +4862,18 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # exporter, which a QUIC object does not hold, so the two exporter entries
 # have a row. It links srv_auth.c, whose signed content's SHA-256 follows
 # the SHA-256 bit, srv_parser.c, whose ClientHello digest follows it too,
-# and srv_cookie.c, whose MAC follows it (test/hash_runtime_srv.h,
+# and srv_cookie.c, whose MAC follows it, and x509_client.c with its
+# copies, whose certificate hashes follow it (test/hash_runtime_srv.h,
 # docs/decisions.md 334). Both link the P-256 signer,
 # whose nonce's HMACs follow the SHA-256 bit (p256_sign_cpu). The first
 # is a JWS=on object too, and links x25519_wide.c for ed25519_sign, whose
 # three hashes follow the SHA-512 bit (docs/decisions.md 330). It links
 # rsa.c, rsa_sign.c and rsa_pss_encode.c with the host object's RSA files
 # too: the hashes of an RSA-PSS decode and of an encoding follow the
-# SHA-256 bit (test/hash_runtime_rsa.h, docs/decisions.md 334).
+# SHA-256 bit (test/hash_runtime_rsa.h, docs/decisions.md 334). It links
+# webpki_sigalg.c with the verifiers it calls, whose hash of a
+# certificate's signed bytes follows the bit of its hash
+# (test/hash_runtime_webpki.h).
 HASH_RUNTIME_COUNTED := src/sha256.c src/sha256_hw.c src/sha512.c $(call sha512_avx2_apart,$(SHA512_HW_SRCS)) \
                         src/sha512_compress_blocks.c
 HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
@@ -4882,14 +4882,16 @@ HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_c
                           src/sha512_compress.c src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c \
                           src/buf.c src/ct.c src/ct_wipe.c))
 HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c \
-                          src/x25519_wide.c \
-                          $(filter-out $(HASH_RUNTIME_TEST_SRCS),$(call host_srcs,src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c))
+                          src/x25519_wide.c src/webpki_sigalg.c src/x509_der.c \
+                          $(filter-out $(HASH_RUNTIME_TEST_SRCS),$(call host_srcs,src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c \
+                          src/rsa_pkcs1.c src/p256.c src/p384.c src/p384_field.c))
 bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS) src/sha256.c \
                        src/sha512.c src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_TRUST_WEBPKI -DCH_JWS $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS)
-HASH_RUNTIME_SRV_SRCS := src/srv_auth.c src/srv_cookie.c src/srv_parser.c src/srv_parser_ext.c
+HASH_RUNTIME_SRV_SRCS := src/srv_auth.c src/srv_cookie.c src/srv_parser.c src/srv_parser_ext.c \
+                         src/x509_client.c src/x509_client_ecdsa.c src/x509_client_rsa.c src/x509_der.c src/x509_pem.c
 bin/hash_runtime_exporter_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) src/sha256.c src/sha512.c \
                                 src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HASH_RUNTIME_SRV_SRCS) \
                                 $(HDRS) $(TESTH)

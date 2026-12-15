@@ -4091,7 +4091,9 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     reports that pin, the first that holds the hash, and one entry. Or
     no pin holds the hash and `x509_verify_client_leaf` took the list
     under the configuration's CA key and algorithm: the session then
-    reports the CA key and 1 or 2 entries. A list that the reader
+    reports the CA key and 1 or 2 entries. The verifier gets the
+    session's `ch_cfg.cpu` in `srv_client_auth_device_host`, and 0 in
+    the device object (`docs/decisions.md` 334). A list that the reader
     refuses is compared with no pin and is given to no verifier. Every
     error leaves what the session reports;
   - `srv_client_device_verify_signature` answers `CH_OK` only for a
@@ -4147,9 +4149,10 @@ Every harness in this group builds the server role (`-DCH_ROLE_SERVER`).
     whole key: the session then reports that pin, the first that is the
     key, and one entry. Or no pin is the key and `x509_verify_client_leaf`
     took the list under the configuration's CA key: the session then
-    reports the CA key and 1 or 2 entries. A list that the reader refuses
-    is compared with no pin and is given to no verifier. Every error
-    leaves what the session reports;
+    reports the CA key and 1 or 2 entries. The verifier gets the
+    session's `ch_cfg.cpu` (`docs/decisions.md` 334). A list that the
+    reader refuses is compared with no pin and is given to no verifier.
+    Every error leaves what the session reports;
   - `srv_client_device_verify_signature` answers `CH_OK` only for a
     body that is one scheme and a signature that fills the rest, whose
     scheme is mldsa87, and whose signature `srv_mldsa_verify_client` took
@@ -5239,8 +5242,9 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     `CH_X509_MAX` is 768. So a copy that read the object's sizes fails.
   - `x509_client` proves `x509_verify_client_leaf` over stubs of both
     copies. It calls the copy of the caller's algorithm once and the
-    other copy never. It gives that copy the caller's list, CA key, leaf
-    and alert, with the second pin slot empty. It returns the copy's
+    other copy never. It gives that copy the caller's cpu value, list,
+    CA key, leaf and alert, with the second pin slot empty
+    (`docs/decisions.md` 334). It returns the copy's
     result and leaves the copy's alert. On `CH_OK` the leaf names the
     caller's algorithm and holds the key that the copy wrote.
   - `x509_client_parse_mldsa` compiles the same harness over
@@ -5578,7 +5582,9 @@ harness proves.
 
 #### webpki_sigalg
 
-- **Harness:** `webpki_sigalg` (fast)
+- **Harnesses:** `webpki_sigalg` (fast), `webpki_sigalg_host` (fast)
+- **Build:** `TRUST=webpki`. `webpki_sigalg_host` compiles the same
+  harness with `-DCH_CPU_RUNTIME`, as a host object compiles the file.
 - **Proves:**
   - `webpki_read_sigalg` over any bytes in a heap object of exactly
     their length: it reads no byte past the end, and a success yields
@@ -5597,6 +5603,9 @@ harness proves.
       `p384_ecdsa_verify` the SHA-384 digest or 16 zero bytes then the
       SHA-256 digest (FIPS 186-4 §6.4);
     - the verdict is the verifier's.
+  - In `webpki_sigalg_host`, each hash call and the RSA and P-256
+    verifiers get the caller's cpu value through their `_cpu` entries
+    (`docs/decisions.md` 334).
 - **Bound:** inputs ≤ `CH_WEBPKI_CERT_MAX`, TBS lengths to one byte past
   it.
 
@@ -9122,9 +9131,8 @@ caller's bits, and one branch per call picks a path:
 A call that takes no value runs no hash instruction. Its SHA-256 runs
 `sha256.c`, and its SHA-384 `sha512.c`, which in a host object is the
 first arm of [SHA-512 in a host object](#sha-512-in-a-host-object). The
-DRBG, the certificate verifiers, `rsa_pss_verify`, `p256_sign` and an SPKI
-pin's hash make such calls, and each starts and ends its context on that
-path. `p256_sign_cpu`, and `p256_sign_hedged_cpu`, which a server signs a
+DRBG, `rsa_pss_verify`, `p256_sign` and an SPKI pin's hash make such
+calls, and each starts and ends its context on that path. `p256_sign_cpu`, and `p256_sign_hedged_cpu`, which a server signs a
 CertificateVerify through, take the session's value and hand it to
 `sha256.h`'s entries for each SHA-256 of the nonce's HMACs (decisions
 102, 147 and 153). A
@@ -9134,7 +9142,8 @@ SHA-256 of the CertificateVerify signed content (decision 145). So does
 bytes (decision 149). So do `srv_cookie_mint` and `srv_cookie_open`,
 for the HMAC of a HelloRetryRequest cookie (decision 334). So do
 `rsa_pss_verify_cpu` and the two RSA-PSS signers, for MGF1's hashes and
-for H' or H (decision 334).
+for H' or H (decision 334). So do `webpki_verify_signed` and `x509.c`'s
+copies, for the hash of a certificate's signed bytes (decision 334).
 
 CBMC cannot unwind an intrinsic, so no harness compiles `sha256_hw.c` or
 `sha512_hw.c`, and the [sha256](#sha256), [sha512](#sha512),

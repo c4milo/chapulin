@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/x509_client.c
+catches: proof/prove-one.sh x509_client
+reason: x509_verify_client_leaf hands the P-256 copy 0 in place of the
+  caller's cpu value, so a host server hashes each certificate of a
+  client's chain on sha256.c whatever the session's ch_cfg.cpu states
+  (docs/decisions.md 334). The x509_client proof requires that the copy
+  gets the caller's value.
+
+--- old
+               ? x509_client_chain_ecdsa(cpu, list, list_len, ca_key, ca_key_len, NULL, 0, out,
+                                         alert)
+--- new
+               ? x509_client_chain_ecdsa(0, list, list_len, ca_key, ca_key_len, NULL, 0, out,
+                                         alert)

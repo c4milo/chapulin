@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/webpki_sigalg.c
+catches: proof/prove-one.sh webpki_sigalg_host
+reason: a host object hashes a certificate's signed bytes on sha512.c
+  whatever the session's ch_cfg.cpu states, for a SHA-384 signature
+  (docs/decisions.md 334). Both paths compute the same digest, so each
+  chain verifies and no vector fails. The webpki_sigalg_host proof
+  requires the caller's cpu value at each hash call.
+
+--- old
+    SHA512_UPDATE_CPU(cpu, &hash, tbs, tbs_len);
+--- new
+    SHA512_UPDATE_CPU(0, &hash, tbs, tbs_len);

@@ -227,8 +227,8 @@ Home: github.com/c4milo.
   compression function over whole blocks in plain C, which a host object
   holds in `sha512_compress.c`'s place and runs with no bit, and the
   round constants a host object's compression functions read), with
-  `sha512_hw.c` (both hashes under a bit, a host object with
-  SUITE=aesgcm, HASH=on, JWS=on or DNSSEC=on: on FEAT_SHA512 in an arm64 session whose
+  `sha512_hw.c` (both hashes under a bit, every host object that holds
+  `sha512.c`: on FEAT_SHA512 in an arm64 session whose
   caller sets
   CH_CPU_CONSTANT_TIME_SHA512, and on x86-64 `sha512.c` compiled once
   more over `sha512_avx2.c`, in a session whose caller sets CH_CPU_AVX2)
@@ -953,10 +953,11 @@ Home: github.com/c4milo.
   masks, the kinds `chacha20_avx2.c` runs on a key under the same bit.
   It writes zero to ymm0 to ymm15 before it returns and clears no
   general register, and its caller wipes the stack below it
-  (docs/decisions.md 128). A TRUST=webpki object without the suite,
-  HASH=on, JWS=on and DNSSEC=on holds neither file. A session's two other SHA-384 calls, over a
-  certificate's signed bytes and a CertificateVerify's input, take no
-  value and run the plain C in every host object.
+  (docs/decisions.md 128). A TRUST=webpki object holds both files in
+  every build, because it hashes each certificate's signed bytes under
+  the session's value (docs/decisions.md 334). A session's one other
+  SHA-384 call, over a CertificateVerify's input, takes no value and
+  runs the plain C in every host object.
   Beside the multiply bit, `CH_CPU_AVX2` also
   runs a Poly1305 update of 512 bytes or more on `poly1305_avx2.c`
   (docs/decisions.md 110). `CH_CPU_AVX512_IFMA` runs RSA verification's
@@ -999,6 +1000,9 @@ Home: github.com/c4milo.
   `rsa_pss_verify_cpu` hands it to the hashes of a PSS decode, and
   `rsa_pss_sign`, which takes it first in every object, and
   `rsa_sign64_pss` to those of an encoding (docs/decisions.md 334).
+  `webpki_verify_signed`, `x509_verify_leaf` and its three copies take
+  it for the hash of each certificate's signed bytes, and a ca client
+  passes 0.
   The encoding of both signers is `rsa_pss_encode.[ch]`, so `rsa_sign.c`
   compiles to one object in a host object and in a device object.
   `p256_sign_hedged_cpu`, the entry a host object's server signs through,

@@ -26830,3 +26830,17 @@ does nothing more.
       rule above. The stack fell too. Under Apple clang at -O2, `rsa_pss_sign`'s frame fell
       from 1,184 to 464 bytes, because the encoder's frame now ends before the ladder starts.
       `bench/sram.sh` measured the peak of a raw-rsa `ch_connect` at 5,680 bytes, from 6,400.
+    - **A certificate's signed bytes.** `webpki_verify_signed` hashes a TBS with the hash that
+      its signature names, and `x509.c` hashes each certificate of a chain with SHA-256. Both
+      run through the capital calls of `sha256.h` and `sha512.h`, which now ends with six of
+      them. `x509_verify_leaf`, `x509_verify_client_leaf` and the three copies take the value
+      first. A ca client passes `CH_CFG_CPU`, which is 0 in a device object. A host object
+      that holds `sha512.c` now holds `sha512_hw.c` and `sha512_avx2.c` too: a `TRUST=webpki`
+      walk hashes a SHA-384 signature under the value, and decision 246 had packaged them
+      only beside a call that ran them. `bin/hash_runtime_test` has a row for each hash of
+      `webpki_verify_signed`, and `bin/hash_runtime_exporter_test` a row for
+      `x509_verify_client_leaf`. The new `webpki_sigalg_host` proof holds each hash call and
+      the two verifiers with a `_cpu` entry to the caller's value. The verifiers of the
+      copies, `p256_ecdsa_verify`, `rsa_pss_verify` and `mldsa87_verify`, take no value yet.
+      `bench/sram.sh` measured five peaks through the verify of a chain 16 to 32 bytes deeper,
+      for the value each call now passes on.

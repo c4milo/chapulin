@@ -91,25 +91,27 @@ static int signer_matches_sigalg(uint8_t sigalg, const webpki_spki *signer) {
 }
 
 // Hashes the signed bytes, the re-emitted TBS header then tbs, with the
-// hash sigalg names. Returns the digest length, SHA256_LEN or
-// SHA384_LEN. The caller has checked sigalg.
-static size_t hash_signed_bytes(const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
+// hash sigalg names, where cpu, the session's ch_cfg.cpu, puts the
+// session's hash of that name (docs/decisions.md 334). Returns the digest
+// length, SHA256_LEN or SHA384_LEN. The caller has checked sigalg.
+static size_t hash_signed_bytes(uint32_t cpu, const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
                                 uint8_t digest[SHA384_LEN]) {
+    (void)cpu; // a device object's hashes take no description of the CPU (sha256.h, sha512.h)
     uint8_t header[4];
     size_t header_len = x509_emit_header(TAG_SEQUENCE, tbs_len, header);
     if (sigalg == WEBPKI_SIG_RSA_SHA256 || sigalg == WEBPKI_SIG_ECDSA_SHA256) {
         sha256 hash;
         sha256_init(&hash);
-        sha256_update(&hash, header, header_len);
-        sha256_update(&hash, tbs, tbs_len);
-        sha256_final(&hash, digest);
+        SHA256_UPDATE_CPU(cpu, &hash, header, header_len);
+        SHA256_UPDATE_CPU(cpu, &hash, tbs, tbs_len);
+        SHA256_FINAL_CPU(cpu, &hash, digest);
         return SHA256_LEN;
     }
     sha512 hash;
     sha384_init(&hash);
-    sha512_update(&hash, header, header_len);
-    sha512_update(&hash, tbs, tbs_len);
-    sha384_final(&hash, digest);
+    SHA512_UPDATE_CPU(cpu, &hash, header, header_len);
+    SHA512_UPDATE_CPU(cpu, &hash, tbs, tbs_len);
+    SHA384_FINAL_CPU(cpu, &hash, digest);
     return SHA384_LEN;
 }
 
@@ -128,13 +130,13 @@ static void p384_message_hash(const uint8_t *digest, size_t digest_len,
 
 int webpki_verify_signed(uint32_t cpu, const uint8_t *tbs, size_t tbs_len, uint8_t sigalg,
                          const uint8_t *sig, size_t sig_len, const webpki_spki *signer) {
-    (void)cpu; // a device object's verifiers take no description of the CPU (rsa_pkcs1.h, p256.h)
+    (void)cpu; // a device object's hashes and verifiers take no description of the CPU
     // x509_emit_header writes at most two length octets.
     if (!signer_matches_sigalg(sigalg, signer) || tbs_len > WEBPKI_SIGNED_MAX) {
         return 0;
     }
     uint8_t digest[SHA384_LEN] = {0};
-    size_t digest_len = hash_signed_bytes(tbs, tbs_len, sigalg, digest);
+    size_t digest_len = hash_signed_bytes(cpu, tbs, tbs_len, sigalg, digest);
     if (signer->alg == WEBPKI_KEY_RSA) {
         // rsa_pkcs1_verify refuses a signature whose length is not the
         // modulus length, and a modulus outside its size range.

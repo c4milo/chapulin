@@ -917,7 +917,7 @@ fn computePlan(b: *std.Build, config: Config, target: std.Target) Plan {
     // whose SHA-384 and SHA-512 calls take a value (docs/decisions.md 246),
     // and with JWS=on or DNSSEC=on, whose calls hash with SHA-384 and
     // SHA-512 under the caller's value (docs/decisions.md 330).
-    if (host) lib_srcs = concat(b, &.{ lib_srcs, hashHwSources(b, lib_srcs, config.suite == .aesgcm or config.hash == .on or config.jws == .on or config.dnssec == .on) });
+    if (host) lib_srcs = concat(b, &.{ lib_srcs, hashHwSources(b, lib_srcs) });
     if (config.tx_record) |text| defs = concat(b, &.{ defs, &.{b.fmt("-DCH_TX_PT={s}", .{text})} });
     if (config.rand == .drbg) {
         defs = concat(b, &.{ defs, &.{"-DCH_RAND_DRBG"} });
@@ -1186,14 +1186,12 @@ fn nativeCopies(b: *std.Build, list: Names) Names {
 }
 
 /// The Makefile's hash_hw_of as it packages an object: what a host object
-/// holds beside the hash files of list, in the Makefile's order. It holds
-/// sha512_hw.c, and after it sha512_avx2.c, the kernel that file's x86-64
-/// arm compresses on (docs/decisions.md 128), only where suite says the
-/// object runs SHA-384 or SHA-512 under a caller's value: SUITE=aesgcm,
-/// HASH=on, JWS=on or DNSSEC=on. Keccak on the SHA-3
-/// instructions and ML-KEM's two copies over it stand beside sha3.c,
-/// mlkem.c and mlkem_poly.c the same way.
-fn hashHwSources(b: *std.Build, list: Names, suite: bool) Names {
+/// holds beside the hash files of list, in the Makefile's order. Beside
+/// sha512.c it holds sha512_hw.c, and after it sha512_avx2.c, the kernel
+/// that file's x86-64 arm compresses on (docs/decisions.md 128 and 334).
+/// Keccak on the SHA-3 instructions and ML-KEM's two copies over it stand
+/// beside sha3.c, mlkem.c and mlkem_poly.c the same way.
+fn hashHwSources(b: *std.Build, list: Names) Names {
     const pairs = [_][2][]const u8{
         .{ "sha256.c", "sha256_hw.c" },
         .{ "sha512.c", "sha512_hw.c" },
@@ -1206,7 +1204,6 @@ fn hashHwSources(b: *std.Build, list: Names, suite: bool) Names {
     var out = std.ArrayList([]const u8).initCapacity(b.allocator, pairs.len + 1) catch @panic("OOM");
     for (pairs) |pair| {
         const is_sha512 = std.mem.eql(u8, pair[0], "sha512.c");
-        if (is_sha512 and !suite) continue;
         if (contains(list, pair[0])) out.appendAssumeCapacity(pair[1]);
         if (is_sha512 and contains(list, pair[0])) out.appendAssumeCapacity("sha512_avx2.c");
     }

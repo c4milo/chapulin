@@ -112,7 +112,7 @@ static void row(const uint8_t ca_key[MLDSA87_PK_LEN]) {
     x509_leaf_info info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0, sizeof info);
-    int rc = x509_verify_leaf(list, list_len, ca_key, MLDSA87_PK_LEN, NULL, 0, &info, &alert);
+    int rc = x509_verify_leaf(0, list, list_len, ca_key, MLDSA87_PK_LEN, NULL, 0, &info, &alert);
     spell_verdict(rc, info.key, info.key_len, info.epoch_ok, info.epoch);
     ask_spec("x509parse", ca_key);
 }
@@ -124,7 +124,7 @@ static void client_row(const uint8_t ca_key[MLDSA87_PK_LEN]) {
     x509_client_leaf_info info;
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     memset(&info, 0, sizeof info);
-    int rc = x509_verify_client_leaf(X509_CLIENT_MLDSA87, ca_key, MLDSA87_PK_LEN, list, list_len,
+    int rc = x509_verify_client_leaf(0, X509_CLIENT_MLDSA87, ca_key, MLDSA87_PK_LEN, list, list_len,
                                      &info, &alert);
     spell_verdict(rc, info.key, info.key_len, info.epoch_ok, info.epoch);
     ask_spec("x509parse_client", ca_key);

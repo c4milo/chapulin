@@ -60,8 +60,12 @@ typedef struct {
 //   count                      -> ALERT_UNSUPPORTED_CERTIFICATE
 //   leaf fails its intermediate-> ALERT_BAD_CERTIFICATE + CH_EAUTH
 //   chain head fails the pins  -> ALERT_UNKNOWN_CA + CH_EAUTH
+// cpu is the session's ch_cfg.cpu, and each certificate's hash runs where
+// it puts the session's SHA-256 (docs/decisions.md 334). A device object
+// passes 0, and no code there reads it.
 // Returns CH_OK, CH_EPROTO (parse/profile), or CH_EAUTH (signature).
-int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a, size_t ca_a_len,
-                     const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out, uint8_t *alert);
+int x509_verify_leaf(uint32_t cpu, const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
+                     size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out,
+                     uint8_t *alert);
 
 #endif

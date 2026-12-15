@@ -214,8 +214,8 @@ static int take_ca_chain(handshake_state *h, const uint8_t *list, size_t list_le
     // The seed of a ca client's check (handshake_auth.c), which the
     // verifier keeps for a list it cannot frame.
     h->alert = ALERT_BAD_CERTIFICATE;
-    int rc = x509_verify_client_leaf(srv->client_ca_algorithm, srv->client_ca_key,
-                                     srv->client_ca_key_len, list, list_len,
+    int rc = x509_verify_client_leaf(CH_CFG_CPU(h->t->cfg), srv->client_ca_algorithm,
+                                     srv->client_ca_key, srv->client_ca_key_len, list, list_len,
                                      h->t->cfg.srv.client_leaf, &h->alert);
     if (rc != CH_OK) {
         return rc;

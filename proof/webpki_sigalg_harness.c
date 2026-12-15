@@ -42,6 +42,11 @@
 //     SHA-384 digest, or 16 zero bytes then the SHA-256 digest (the pad)
 //   - the return value is the verifier's
 //
+// webpki_sigalg_host compiles this file with -DCH_CPU_RUNTIME, as a host
+// object compiles webpki_sigalg.c. There the hash and the first two
+// verifiers are the _cpu entries, and their stubs assert that each gets
+// the caller's cpu value, then run the stubs above (docs/decisions.md 334).
+//
 // Built with -DCH_TRUST_WEBPKI. The certificate and anchor objects are
 // static and their bytes are never read by the dispatch, only by the
 // stubs' readability asserts, so their contents need no havoc; every
@@ -83,6 +88,8 @@ static const uint8_t *verifier_key;
 static size_t verifier_key_len;
 static const uint8_t *verifier_sig;
 static size_t verifier_sig_len;
+// The cpu value the harness hands webpki_verify, for the _cpu stubs.
+static uint32_t want_cpu;
 
 // The bookkeeping both update stubs share: the first update is the
 // 2..4-byte header, copied out, and the second is recorded by pointer.
@@ -216,6 +223,42 @@ int p384_ecdsa_verify(const uint8_t pub[P384_PUB_LEN], const uint8_t msg_hash[P3
     return verifier_result;
 }
 
+#ifdef CH_CPU_RUNTIME
+// A host object's entries: each asserts the caller's cpu value, then runs
+// the stub of the call without it.
+void sha256_update_cpu(uint32_t cpu, sha256 *s, const uint8_t *in, size_t n) {
+    __CPROVER_assert(cpu == want_cpu, "sha256_update_cpu: the caller's cpu value");
+    sha256_update(s, in, n);
+}
+
+void sha256_final_cpu(uint32_t cpu, sha256 *s, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(cpu == want_cpu, "sha256_final_cpu: the caller's cpu value");
+    sha256_final(s, out);
+}
+
+void sha512_update_cpu(uint32_t cpu, sha512 *s, const uint8_t *in, size_t n) {
+    __CPROVER_assert(cpu == want_cpu, "sha512_update_cpu: the caller's cpu value");
+    sha512_update(s, in, n);
+}
+
+void sha384_final_cpu(uint32_t cpu, sha512 *s, uint8_t out[SHA384_LEN]) {
+    __CPROVER_assert(cpu == want_cpu, "sha384_final_cpu: the caller's cpu value");
+    sha384_final(s, out);
+}
+
+int rsa_pkcs1_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uint8_t *digest,
+                         size_t digest_len, const uint8_t *sig, size_t sig_len) {
+    __CPROVER_assert(cpu == want_cpu, "rsa_pkcs1_verify_cpu: the caller's cpu value");
+    return rsa_pkcs1_verify(n, n_len, digest, digest_len, sig, sig_len);
+}
+
+int p256_ecdsa_verify_cpu(uint32_t cpu, const uint8_t pub[64], const uint8_t msg_hash[32],
+                          const uint8_t *sig_der, size_t sig_len) {
+    __CPROVER_assert(cpu == want_cpu, "p256_ecdsa_verify_cpu: the caller's cpu value");
+    return p256_ecdsa_verify(pub, msg_hash, sig_der, sig_len);
+}
+#endif
+
 // A pointer into buf at a nondet offset with a nondet length that fits.
 static const uint8_t *slice_nondet(const uint8_t *buf, size_t cap, size_t *len) {
     size_t off = nondet_size_t();
@@ -250,7 +293,8 @@ static void verify_any(const uint8_t *cert_buf, const uint8_t *anchor_buf, size_
     verifier_calls = 0;
     verifier_result = 0;
     verifier_alg = 0;
-    int rc = webpki_verify(nondet_u32(), &cert, &signer);
+    want_cpu = nondet_u32();
+    int rc = webpki_verify(want_cpu, &cert, &signer);
 
     int rsa_sigalg = cert.sigalg == WEBPKI_SIG_RSA_SHA256 || cert.sigalg == WEBPKI_SIG_RSA_SHA384;
     int ecdsa_sigalg =

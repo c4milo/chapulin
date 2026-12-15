@@ -143,8 +143,8 @@ static void certd_slot_checks(const char *alg, const uint8_t *list, size_t list_
     uint8_t alert = ALERT_BAD_CERTIFICATE;
     if (!certd_kind->client) {
         x509_leaf_info info;
-        if (x509_verify_leaf(list, list_len, wrong_ca, wrong_len, ca_key, ca_len, &info, &alert) !=
-                CH_OK ||
+        if (x509_verify_leaf(0, list, list_len, wrong_ca, wrong_len, ca_key, ca_len, &info,
+                             &alert) != CH_OK ||
             info.ca_slot != 2) {
             die(why_b);
         }

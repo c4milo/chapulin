@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/srv_client_auth_device.c
+catches: proof/prove-one.sh srv_client_auth_device_host
+reason: a host server verifies a client's chain with 0 in place of the
+  session's ch_cfg.cpu, so each certificate's hash runs on sha256.c
+  whatever the value states (docs/decisions.md 334). The
+  srv_client_auth_device_host proof requires the session's value at the
+  chain call.
+
+--- old
+    int rc = x509_verify_client_leaf(CH_CFG_CPU(h->t->cfg), srv->client_ca_algorithm,
+--- new
+    int rc = x509_verify_client_leaf(0, srv->client_ca_algorithm,

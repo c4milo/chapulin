@@ -98,7 +98,7 @@ static int certd_verify_client(const char *alg, const uint8_t *list, size_t list
                                uint8_t *alert) {
     x509_client_leaf_info info;
     uint8_t algorithm = strcmp(alg, "rsa") == 0 ? X509_CLIENT_RSA_PSS : X509_CLIENT_ECDSA_P256;
-    int rc = x509_verify_client_leaf(algorithm, ca_key, ca_len, list, list_len, &info, alert);
+    int rc = x509_verify_client_leaf(0, algorithm, ca_key, ca_len, list, list_len, &info, alert);
     if (rc != CH_OK) {
         return rc;
     }
@@ -125,7 +125,7 @@ static int certd_verify(const char *alg, const uint8_t *list, size_t list_len,
 #endif
     (void)alg;
     x509_leaf_info info;
-    int rc = x509_verify_leaf(list, list_len, ca_key, ca_len, NULL, 0, &info, alert);
+    int rc = x509_verify_leaf(0, list, list_len, ca_key, ca_len, NULL, 0, &info, alert);
     if (rc != CH_OK) {
         return rc;
     }

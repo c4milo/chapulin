@@ -361,6 +361,7 @@ static const row fixed_rows[] = {
 #ifdef CH_ROLE_SERVER
     {"srv_parse_client_hello",                 row_srv_parse_client_hello   },
     {"srv_cookie_mint and srv_cookie_open",    row_srv_cookie               },
+    {"x509_verify_client_leaf",                row_x509_client_chain        },
 #endif
 #ifdef CH_TRANSPORT_QUIC_NONBLOCKING
     {"quic_initial_seal",                      row_quic_initial             },
@@ -370,6 +371,8 @@ static const row fixed_rows[] = {
     {"webpki_ticket_binding",                  row_webpki_ticket_binding    },
     {"webpki_resumption_ok",                   row_webpki_resumption_ok     },
     {"rsa_pss_verify_cpu",                     row_rsa_pss_verify           },
+    {"webpki_verify_signed under SHA-256",     row_webpki_signed_sha256     },
+    {"webpki_verify_signed under SHA-384",     row_webpki_signed_sha384     },
 #endif
 };
 

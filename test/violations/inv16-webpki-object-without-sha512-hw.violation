@@ -1,0 +1,15 @@
+invariant: INV-16
+file: Makefile
+catches: test/lint-trust-separation.sh
+reason: a host TRUST=webpki object without SUITE=aesgcm, HASH=on, JWS=on
+  or DNSSEC=on leaves sha512_hw.c and sha512_avx2.c out, as it did before
+  docs/decisions.md 334. Its walk hashes each certificate's signed bytes
+  under the session's ch_cfg.cpu, so a SHA-384 signature would call
+  sha512_update_hw, which no file of the object defines. The lint reads
+  each object's source list and requires both files beside sha512.c in a
+  host object.
+
+--- old
+LIB_SRCS += $(call hash_hw_srcs_of,$(LIB_SRCS))
+--- new
+LIB_SRCS += $(filter-out $(if $(SUITE_DEF)$(PUBLIC_HASH)$(PUBLIC_JWS)$(PUBLIC_DNSSEC),,$(SHA512_HW_SRCS)),$(call hash_hw_srcs_of,$(LIB_SRCS)))

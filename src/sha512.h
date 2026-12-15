@@ -74,15 +74,15 @@ void sha384_of(const uint8_t *in, size_t n, uint8_t out[SHA384_LEN]);
 #include "cpu_cfg.h"
 
 // The six calls above that hash, on the compression function a session's ch_cfg.cpu names
-// (sha512_hw.c). A host object with SUITE=aesgcm holds them beside sha512.c's, which there run
-// sha512_compress_blocks.c. On arm64 they run the SHA-512 instructions (docs/decisions.md 93).
-// On x86-64, which has no such instructions, they run sha512_avx2.c's kernel, the message
-// schedule in AVX2 registers (docs/decisions.md 128): there _hw names that kernel and no hash
-// instruction. A device object's sha512.c and sha512_compress.c stay the reference: CBMC
-// proves that code, and bin/sha2_equiv_test holds these and a host object's sha512.c to it.
-// Each has the contract of the call it is named for, on the same context type. sha512_init,
-// sha384_init and sha512_256_init start a context for either path, and the two paths keep the
-// same state in it, so a context may take an update from one and its final from the other.
+// (sha512_hw.c). A host object that holds sha512.c holds them beside its calls, which there run
+// sha512_compress_blocks.c (docs/decisions.md 334). On arm64 they run the SHA-512 instructions
+// (docs/decisions.md 93). On x86-64, which has no such instructions, they run sha512_avx2.c's
+// kernel, the message schedule in AVX2 registers (docs/decisions.md 128): there _hw names that
+// kernel and no hash instruction. A device object's sha512.c and sha512_compress.c stay the
+// reference: CBMC proves that code, and bin/sha2_equiv_test holds these and a host object's
+// sha512.c to it. Each has the contract of the call it is named for, on the same context type.
+// sha512_init, sha384_init and sha512_256_init start a context for either path, and the two paths
+// keep the same state in it, so a context may take an update from one and its final from the other.
 // sha512_of_hw and sha384_of_hw also wipe the context they hash in.
 //
 // Requires: what the portable call requires, and a CPU with what the bit names that
@@ -167,6 +167,26 @@ static inline void sha384_of_cpu(uint32_t cpu, const uint8_t *in, size_t n,
     sha384_of(in, n, out);
 }
 #endif
+#endif
+
+// The six calls as a source compiled into both objects makes them for a session, with its
+// ch_cfg.cpu first, as sha256.h's three are made. A host object passes the value to the entry
+// above. A device object holds one SHA-512, so it calls the portable call and never evaluates
+// cpu (docs/decisions.md 334).
+#ifdef CH_CPU_RUNTIME
+#define SHA512_UPDATE_CPU(cpu, ...) sha512_update_cpu((cpu), __VA_ARGS__)
+#define SHA512_FINAL_CPU(cpu, ...) sha512_final_cpu((cpu), __VA_ARGS__)
+#define SHA384_FINAL_CPU(cpu, ...) sha384_final_cpu((cpu), __VA_ARGS__)
+#define SHA512_256_FINAL_CPU(cpu, ...) sha512_256_final_cpu((cpu), __VA_ARGS__)
+#define SHA512_OF_CPU(cpu, ...) sha512_of_cpu((cpu), __VA_ARGS__)
+#define SHA384_OF_CPU(cpu, ...) sha384_of_cpu((cpu), __VA_ARGS__)
+#else
+#define SHA512_UPDATE_CPU(cpu, ...) sha512_update(__VA_ARGS__)
+#define SHA512_FINAL_CPU(cpu, ...) sha512_final(__VA_ARGS__)
+#define SHA384_FINAL_CPU(cpu, ...) sha384_final(__VA_ARGS__)
+#define SHA512_256_FINAL_CPU(cpu, ...) sha512_256_final(__VA_ARGS__)
+#define SHA512_OF_CPU(cpu, ...) sha512_of(__VA_ARGS__)
+#define SHA384_OF_CPU(cpu, ...) sha384_of(__VA_ARGS__)
 #endif
 
 #endif

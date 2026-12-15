@@ -295,9 +295,13 @@ typedef struct {
 // One whole certificate: SEQUENCE { tbs, sigAlg, sigValue }. Yields
 // the SPKI key, what the signature covers, and the signature, all
 // pointers into the caller's buffer or a hash of it, for the chain step.
-static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, const uint8_t **key,
-                             size_t *key_len, x509_leaf_info *leaf, signed_part *signed_out,
-                             const uint8_t **sig_out, size_t *sig_len_out, uint8_t *alert) {
+// The hash runs where cpu, the session's ch_cfg.cpu, puts the session's
+// SHA-256 (docs/decisions.md 334).
+static int parse_certificate(uint32_t cpu, const uint8_t *cert, size_t cert_len, int is_ca,
+                             const uint8_t **key, size_t *key_len, x509_leaf_info *leaf,
+                             signed_part *signed_out, const uint8_t **sig_out, size_t *sig_len_out,
+                             uint8_t *alert) {
+    (void)cpu; // a device object's SHA-256 takes no description of the CPU (sha256.h)
     rbuf r;
     rb_init(&r, cert, cert_len);
     size_t body_len = 0;
@@ -348,9 +352,9 @@ static int parse_certificate(const uint8_t *cert, size_t cert_len, int is_ca, co
     sha256 h;
     sha256_init(&h);
     size_t hdr_len = x509_emit_header(0x30, tbs_len, hdr);
-    sha256_update(&h, hdr, hdr_len);
-    sha256_update(&h, tbs, tbs_len);
-    sha256_final(&h, signed_out->hash);
+    SHA256_UPDATE_CPU(cpu, &h, hdr, hdr_len);
+    SHA256_UPDATE_CPU(cpu, &h, tbs, tbs_len);
+    SHA256_FINAL_CPU(cpu, &h, signed_out->hash);
 #endif
     *sig_out = sig;
     *sig_len_out = sig_len;
@@ -402,7 +406,8 @@ typedef struct {
 // Reads and parses the second CertificateEntry — the intermediate —
 // and points the chain head at it. int_msg is the caller's storage
 // because the caller's verify runs after this returns.
-static int read_intermediate(rbuf *r, signed_part *int_msg, chain_head *head, uint8_t *alert) {
+static int read_intermediate(uint32_t cpu, rbuf *r, signed_part *int_msg, chain_head *head,
+                             uint8_t *alert) {
     const uint8_t *inter = NULL;
     size_t inter_len = 0;
     if (!read_entry(r, &inter, &inter_len)) {
@@ -414,7 +419,7 @@ static int read_intermediate(rbuf *r, signed_part *int_msg, chain_head *head, ui
     }
     const uint8_t *int_sig = NULL;
     size_t int_sig_len = 0;
-    int rc = parse_certificate(inter, inter_len, 1, &head->int_key, &head->int_key_len, NULL,
+    int rc = parse_certificate(cpu, inter, inter_len, 1, &head->int_key, &head->int_key_len, NULL,
                                int_msg, &int_sig, &int_sig_len, alert);
     if (rc != CH_OK) {
         return rc;
@@ -425,8 +430,8 @@ static int read_intermediate(rbuf *r, signed_part *int_msg, chain_head *head, ui
     return CH_OK;
 }
 
-int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key_a, size_t ca_a_len,
-                     const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out,
+int x509_verify_leaf(uint32_t cpu, const uint8_t *list, size_t list_len, const uint8_t *ca_key_a,
+                     size_t ca_a_len, const uint8_t *ca_key_b, size_t ca_b_len, x509_leaf_info *out,
                      uint8_t *alert) {
     rbuf r;
     rb_init(&r, list, list_len);
@@ -442,7 +447,7 @@ int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key
     size_t leaf_sig_len = 0;
     out->epoch = 0;
     out->epoch_ok = 0;
-    int rc = parse_certificate(leaf, leaf_len, 0, &leaf_key, &leaf_key_len, out, &leaf_msg,
+    int rc = parse_certificate(cpu, leaf, leaf_len, 0, &leaf_key, &leaf_key_len, out, &leaf_msg,
                                &leaf_sig, &leaf_sig_len, alert);
     if (rc != CH_OK) {
         return rc;
@@ -454,7 +459,7 @@ int x509_verify_leaf(const uint8_t *list, size_t list_len, const uint8_t *ca_key
     chain_head head = {&leaf_msg, leaf_sig, leaf_sig_len, NULL, 0};
     signed_part int_msg;
     if (rb_left(&r) != 0) {
-        rc = read_intermediate(&r, &int_msg, &head, alert);
+        rc = read_intermediate(cpu, &r, &int_msg, &head, alert);
         if (rc != CH_OK) {
             return rc;
         }

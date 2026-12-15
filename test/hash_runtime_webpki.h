@@ -2,8 +2,11 @@
 // holds: webpki_ticket.h's three calls, which a client makes with its
 // session's value (docs/decisions.md 132). They are the configuration
 // hash, a ticket's binding, and the check of a presented ticket, which
-// runs both. test/hash_runtime_test.c includes this file after the names
-// its rows read: input, key, transcript_hash, output, fill and CHECK.
+// runs both. Two more rows hash a certificate's signed bytes in
+// webpki_verify_signed, with SHA-256 and with SHA-384
+// (docs/decisions.md 334). test/hash_runtime_test.c includes this file
+// after the names its rows read: input, key, transcript_hash, output, fill
+// and CHECK.
 //
 // The configuration names a hostname in capitals, three anchors whose
 // keys run past one SHA-256 block, and two SPKI pins. It presents a
@@ -14,6 +17,7 @@
 #define CH_TEST_HASH_RUNTIME_WEBPKI_H
 #ifdef CH_TRUST_WEBPKI
 
+#include "webpki.h"
 #include "webpki_ticket.h"
 
 #define WEBPKI_ANCHORS 3
@@ -74,6 +78,32 @@ static void row_webpki_resumption_ok(uint32_t cpu) {
     cfg.cpu = cpu;
     output[0] = (uint8_t)webpki_resumption_ok(&cfg);
     CHECK(output[0] == 1);
+}
+
+// webpki_verify_signed over the 300 bytes of input as a TBS, under a P-256
+// key of 64 bytes of key and a signature that is no DER. The call hashes
+// the TBS header and the TBS with the hash sigalg names, and then the
+// verifier refuses the signature before any arithmetic. On x86-64 the row
+// clears the bit that picks the verifier's MULX copy, so it runs no
+// instruction that a CPU can lack.
+static void webpki_row_signed(uint32_t cpu_value, uint8_t sigalg) {
+    uint32_t cpu = cpu_value;
+#ifndef __aarch64__
+    cpu &= ~(uint32_t)CH_CPU_BMI2_ADX;
+#endif
+    static const uint8_t not_der[8] = {0x31};
+    const webpki_spki signer = {WEBPKI_KEY_P256, key, 64};
+    int valid = webpki_verify_signed(cpu, input, INPUT, sigalg, not_der, sizeof not_der, &signer);
+    CHECK(valid == 0);
+    output[0] = (uint8_t)valid;
+}
+
+static void row_webpki_signed_sha256(uint32_t cpu) {
+    webpki_row_signed(cpu, WEBPKI_SIG_ECDSA_SHA256);
+}
+
+static void row_webpki_signed_sha384(uint32_t cpu) {
+    webpki_row_signed(cpu, WEBPKI_SIG_ECDSA_SHA384);
 }
 
 #else
