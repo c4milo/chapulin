@@ -103,12 +103,20 @@ and colibri holds no key. `quic_token.[ch]` mints and checks one, and
 buffers. They take the key and no session, because a Retry precedes every
 piece of connection state.
 
-- `ch_srv_quic_token_mint(key, version, address, address_len, cids,
+- `ch_srv_quic_token_mint(cpu, key, version, address, address_len, cids,
   issued_seconds, out, cap, out_len)` writes a token of 43 to
   `CH_QUIC_TOKEN_MAX` (83) bytes.
-- `ch_srv_quic_token_check(key, version, token, n, address, address_len,
-  now_seconds, lifetime_seconds, cids)` checks one and writes the two
-  connection IDs it carries to `*cids`.
+- `ch_srv_quic_token_check(cpu, key, version, token, n, address,
+  address_len, now_seconds, lifetime_seconds, cids)` checks one and writes
+  the two connection IDs it carries to `*cids`.
+
+Each call takes `cpu` first, the value a session's `ch_cfg.cpu` takes
+(`docs/decisions.md` 329). In a host object the tag's HMAC-SHA-256 runs on
+the SHA-256 instructions under `CH_CPU_CONSTANT_TIME_SHA256`, and on the
+portable code without it. Both paths compute the same tag, so a token
+minted under one value checks under another. A device object takes 0
+alone. Each call answers `CH_EINVAL` for a value its object refuses, and
+then writes nothing.
 
 `quic_token.h` states both contracts and the layout byte by byte:
 
@@ -237,6 +245,14 @@ because the stub makes every tag unconstrained; the tests hold those.
 `bin/quic_loop_test` puts a version 1 Retry and its token before a
 negotiation that ends in version 2. Nine `quic-token-` violations in
 `test/violations/` each break one rule, and each is caught.
+`test/quic_token_cpu_tests.h` gives both calls each cpu value: a device
+object in `bin/srv_quic_test`, and the host object in `bin/quic_loop_host`.
+A refused value answers `CH_EINVAL` and writes nothing, and each value an
+object takes mints the same bytes. `inv14-quic-token-cpu-unchecked` drops
+the refusal, and `bin/srv_quic_test` fails. The `quic_token_host` proof is
+the same harness in a host object. It proves the refusal over every 32-bit
+value, and that the HMAC runs on the instructions under the bit alone.
+`inv16-quic-token-tag-on-portable` fails that proof.
 
 ## The negotiated version
 

@@ -4907,7 +4907,7 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
 
 #### quic_token
 
-- **Harness:** `quic_token` (fast)
+- **Harnesses:** `quic_token` (fast), `quic_token_host` (fast)
 - **Build:** `ROLE=server` or `ROLE=both`.
 - **Proves:**
   - `ch_srv_quic_token_mint` writes only inside the caller's buffer;
@@ -4916,20 +4916,30 @@ Every harness in this group builds `TRANSPORT=quic-nonblocking`. The
     nothing on a refusal; and never refuses a capacity of
     `CH_QUIC_TOKEN_MAX`.
   - `ch_srv_quic_token_check` reads only inside the token and the
-    address. It answers `CH_EINVAL` for exactly the address lengths
-    outside 1 to `CH_QUIC_TOKEN_ADDRESS_MAX` and the QUIC versions
+    address. It answers `CH_EINVAL` for exactly the cpu values
+    `cpu_value_ok` refuses, the address lengths outside 1 to
+    `CH_QUIC_TOKEN_ADDRESS_MAX` and the QUIC versions
     `quic_version_derived` refuses, as the mint does, `CH_EPROTO` only for a
     token that is not a Retry token, and `CH_EAUTH` only for one that
     is. It writes nothing on any refusal. It answers `CH_OK` only for a
     token whose length its two length bytes fix, whose connection IDs
     fit their arrays, and whose issue instant is at most the lifetime
     before now and not after it.
-- **Bound:** any address length, any QUIC version, any connection ID
-  length a byte holds, any instant and lifetime; tokens ≤ 84 B, one past
-  `CH_QUIC_TOKEN_MAX`.
+
+  `quic_token` builds a device object, which takes the cpu value 0 alone
+  and holds one HMAC. `quic_token_host` builds the same harness in a host
+  object (docs/decisions.md 329). There the HMAC on the SHA-256
+  instructions runs only under `CH_CPU_CONSTANT_TIME_SHA256`. A call that
+  answers `CH_OK` under that bit ran the tag's HMAC on them.
+- **Bound:** any 32-bit cpu value, any address length, any QUIC version,
+  any connection ID length a byte holds, any instant and lifetime; tokens
+  ≤ 84 B, one past `CH_QUIC_TOKEN_MAX`.
 - **Not proved:** that a minted token checks, and that another address,
   key or QUIC version does not. SHA-256 is the contract stub, so the tag
-  is unconstrained; `test/quic_token_tests.h` tests them.
+  is unconstrained; `test/quic_token_tests.h` tests them. The HMAC on the
+  instructions is a contract stub over that stub, so no proof shows that
+  both paths compute one tag. `test/quic_token_cpu_tests.h` holds a token
+  minted under each value to one set of bytes.
 
 #### quic_driver
 

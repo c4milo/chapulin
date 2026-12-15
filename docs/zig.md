@@ -173,7 +173,7 @@ for a `@compileError` declaration too.
 | `Trust.pinned` | no `ch_cfg.anchors` |
 | `ClientOptions.alpn`, `alpn_selected` | `ch_cfg.alpn_protocols` |
 | `ClientOptions.random` and `ServerOptions.random` other than `void`, and `RandomSource` other than `void` | `ch_cfg.rand_bytes` (RAND=session) |
-| `Cpu`, `cpu_bits`, and `ClientOptions.cpu`, `ServerOptions.cpu` and `EcdsaP256Key.init_from_pem`'s `cpu` other than `void` | `ch_cfg.cpu` (a host object, `-DCH_CPU_RUNTIME`) |
+| `Cpu`, `cpu_bits`, and `ClientOptions.cpu`, `ServerOptions.cpu`, `EcdsaP256Key.init_from_pem`'s `cpu` and `quic.token_mint`'s and `quic.token_check`'s `cpu` other than `void` | `ch_cfg.cpu` (a host object, `-DCH_CPU_RUNTIME`) |
 | `ServerOptions.cipher_suites` | `ch_srv_cfg.cipher_suites` (SUITE=aesgcm) |
 | `ServerOptions.choose_version` other than `void` | `ch_srv_cfg.choose_version` (a QUIC server role) |
 | `ClientOptions.cipher_suites` | `ch_cfg.cipher_suites` (SUITE=aesgcm TRUST=webpki) |
@@ -1072,8 +1072,14 @@ arrived there, the client's ticket slot and each side's current
 | `alpn_selected()`, `group()`, `suite()`, `psk_selected()`, `server_cert_type()`, `peer_scheme()` | as in a tcp-nonblocking session | none |
 | `peer_certificate(index)`, TRUST=webpki alone, and `Server.client_auth()` | as in a tcp-nonblocking session | none |
 | `quic.retry_tag(version, pseudo, tag)` | `ch_srv_quic_retry_tag` | Invalid |
-| `quic.token_mint(key, version, address, ids, issued_seconds, out)` | `ch_srv_quic_token_mint`, the token bound to `version`, the original version; returns the token's length | Invalid, Cap |
-| `quic.token_check(key, version, token, address, now_seconds, lifetime_seconds)` | `ch_srv_quic_token_check` under `version`; a token minted under another version is `.invalid` | Invalid |
+| `quic.token_mint(cpu, key, version, address, ids, issued_seconds, out)` | `ch_srv_quic_token_mint`, the token bound to `version`, the original version; returns the token's length | Invalid, Cap |
+| `quic.token_check(cpu, key, version, token, address, now_seconds, lifetime_seconds)` | `ch_srv_quic_token_check` under `version`; a token minted under another version is `.invalid` | Invalid |
+
+Both token calls take `cpu` first, as `EcdsaP256Key.init_from_pem` does: the `?Cpu`
+that `ServerOptions.cpu` takes in a host object, where null is `error.Invalid`,
+and `void` in a device object. The tag's HMAC-SHA-256 runs under it, as a
+session's does (docs/decisions.md 329). Each value computes the same tag, so a
+token minted under one value checks under another.
 
 `seal`'s `error.Invalid` includes RFC 9001 §6.6's confidentiality limit:
 once a key set has sealed its limit, `ch_quic_seal` refuses every later

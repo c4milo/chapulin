@@ -11,6 +11,7 @@
 
 #include "buf.h"
 #include "ch_assert.h"
+#include "cpu.h"
 #include "ct.h"
 #include "hkdf.h"
 #include "quic_version.h"
@@ -37,13 +38,14 @@ static const uint8_t token_label[] = {'c', 'h', 'a', 'p', 'u', 'l', 'i', 'n', ' 
     (sizeof token_label + QUIC_TOKEN_VERSION_LEN + 1 + CH_QUIC_TOKEN_ADDRESS_MAX +                 \
      CH_QUIC_TOKEN_MAX - SHA256_LEN)
 
-// Whether the address and the version are ones both calls accept: an
-// address of at least one byte, because a token bound to no address
-// validates every address, and at most CH_QUIC_TOKEN_ADDRESS_MAX, and a
-// version quic_version_derived admits, the rule every call that takes a
-// version from the caller applies.
-static int arguments_ok(uint32_t version, size_t address_len) {
-    return address_len > 0 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&
+// Whether the cpu value, the address and the version are ones both calls
+// accept. The cpu value is one cpu_value_ok admits, the rule of every call
+// that takes one (cpu.h). The address has at least one byte, because a token
+// bound to no address validates every address, and at most
+// CH_QUIC_TOKEN_ADDRESS_MAX. The version is one quic_version_derived admits,
+// the rule every call that takes a version from the caller applies.
+static int arguments_ok(uint32_t cpu, uint32_t version, size_t address_len) {
+    return cpu_value_ok(cpu) && address_len > 0 && address_len <= CH_QUIC_TOKEN_ADDRESS_MAX &&
            quic_version_derived(version);
 }
 
@@ -73,7 +75,12 @@ static uint64_t read_instant(rbuf *r) {
 // input holds no secret: the label is printed above, the version is the
 // Retry's Version field, and the address and the body are bytes the client
 // sent or will be sent.
-static void token_tag(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
+//
+// cpu is the caller's value, which arguments_ok checked. In a host object
+// the HMAC runs where cpu puts a session's SHA-256 (docs/decisions.md 329):
+// on the instructions under CH_CPU_CONSTANT_TIME_SHA256, and on the portable
+// code without it. A device object holds one HMAC, and cpu is 0.
+static void token_tag(uint32_t cpu, const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
                       const uint8_t *address, size_t address_len, const uint8_t *body,
                       size_t body_len, uint8_t tag[SHA256_LEN]) {
     uint8_t input[QUIC_TOKEN_TAG_INPUT_MAX];
@@ -86,14 +93,19 @@ static void token_tag(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version
     wb_bytes(&w, address, address_len);
     wb_bytes(&w, body, body_len);
     CH_ASSERT(w.err == 0);
+#ifdef CH_CPU_RUNTIME
+    hmac_sha256_cpu(cpu, key, CH_QUIC_TOKEN_KEY_LEN, input, w.len, tag);
+#else
+    (void)cpu;
     hmac_sha256(key, CH_QUIC_TOKEN_KEY_LEN, input, w.len, tag);
+#endif
 }
 
-int ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
+int ch_srv_quic_token_mint(uint32_t cpu, const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
                            const uint8_t *address, size_t address_len,
                            const ch_quic_retry_cids *cids, uint64_t issued_seconds, uint8_t *out,
                            size_t cap, size_t *out_len) {
-    if (!arguments_ok(version, address_len) || cids->original_dcid_len > CH_QUIC_DCID_MAX ||
+    if (!arguments_ok(cpu, version, address_len) || cids->original_dcid_len > CH_QUIC_DCID_MAX ||
         cids->retry_scid_len > CH_QUIC_DCID_MAX) {
         return CH_EINVAL;
     }
@@ -118,7 +130,7 @@ int ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t ve
     // w.len bytes of out. The tag goes out in the clear as the token's last
     // field, so nothing wipes it.
     uint8_t tag[SHA256_LEN];
-    token_tag(key, version, address, address_len, out, w.len, tag);
+    token_tag(cpu, key, version, address, address_len, out, w.len, tag);
     wb_bytes(&w, tag, sizeof tag);
 
     // The cap check above is what keeps the writer inside out, so the writer
@@ -128,11 +140,11 @@ int ch_srv_quic_token_mint(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t ve
     return CH_OK;
 }
 
-int ch_srv_quic_token_check(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t version,
-                            const uint8_t *token, size_t n, const uint8_t *address,
-                            size_t address_len, uint64_t now_seconds, uint64_t lifetime_seconds,
-                            ch_quic_retry_cids *cids) {
-    if (!arguments_ok(version, address_len)) {
+int ch_srv_quic_token_check(uint32_t cpu, const uint8_t key[CH_QUIC_TOKEN_KEY_LEN],
+                            uint32_t version, const uint8_t *token, size_t n,
+                            const uint8_t *address, size_t address_len, uint64_t now_seconds,
+                            uint64_t lifetime_seconds, ch_quic_retry_cids *cids) {
+    if (!arguments_ok(cpu, version, address_len)) {
         return CH_EINVAL;
     }
 
@@ -166,7 +178,7 @@ int ch_srv_quic_token_check(const uint8_t key[CH_QUIC_TOKEN_KEY_LEN], uint32_t v
     // valid tag one byte per attempt. want is the correct tag over a body the
     // client chose, so it is wiped rather than left on the stack.
     uint8_t want[SHA256_LEN];
-    token_tag(key, version, address, address_len, token, n - SHA256_LEN, want);
+    token_tag(cpu, key, version, address, address_len, token, n - SHA256_LEN, want);
     uint32_t equal = ct_memeq(tag, want, SHA256_LEN);
     ct_wipe(want, sizeof want);
     if (equal == 0) {

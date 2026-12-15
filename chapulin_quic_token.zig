@@ -8,6 +8,17 @@ const c = chapulin.c;
 const Version = chapulin.quic.Version;
 
 const has_server = @hasDecl(c, "ch_srv_quic_init");
+// A host object: each session states what the caller found about its CPU in ch_cfg (cpu_cfg.h).
+const has_cpu = @hasField(c.ch_cfg, "cpu");
+
+/// The cpu argument of token_mint and token_check, as EcdsaP256Key.init_from_pem takes it: the
+/// value a session's cpu option takes, in a host object alone, where null is refused.
+const TokenCpu = if (has_cpu) ?chapulin.Cpu else void;
+
+// The C value of cpu. A device object's calls take 0 alone (cpu.h).
+fn cpu_value(cpu: TokenCpu) u32 {
+    return if (has_cpu) chapulin.cpu_bits(cpu) else 0;
+}
 
 /// What token_mint can answer.
 pub const TokenMintError = error{ Invalid, Cap };
@@ -60,21 +71,25 @@ fn retry_tag_of(version: Version, pseudo: []const u8, tag: *[c.CH_QUIC_RETRY_TAG
 }
 
 /// ch_srv_quic_token_mint: a Retry token for the client at address, bound
-/// to version, the original version the Retry goes out in.
+/// to version, the original version the Retry goes out in. cpu comes first,
+/// and the tag's HMAC-SHA-256 runs under it, as a session's does
+/// (docs/decisions.md 329). error.Invalid for a cpu, an address, an ID
+/// length or a version the call refuses.
 pub const token_mint = if (has_server) token_mint_of else @compileError("quic.token_mint needs a QUIC server role");
-fn token_mint_of(key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, address: []const u8, ids: *const RetryConnectionIds, issued_seconds: u64, out: []u8) TokenMintError!usize {
+fn token_mint_of(cpu: TokenCpu, key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, address: []const u8, ids: *const RetryConnectionIds, issued_seconds: u64, out: []u8) TokenMintError!usize {
     var n: usize = 0;
-    try chapulin.from_code(TokenMintError, c.ch_srv_quic_token_mint(key, @intFromEnum(version), address.ptr, address.len, @ptrCast(ids), issued_seconds, out.ptr, out.len, &n));
+    try chapulin.from_code(TokenMintError, c.ch_srv_quic_token_mint(cpu_value(cpu), key, @intFromEnum(version), address.ptr, address.len, @ptrCast(ids), issued_seconds, out.ptr, out.len, &n));
     return n;
 }
 
 /// ch_srv_quic_token_check under version, the Version field of the Initial
-/// that carried the token. error.Invalid for an address or a version the
-/// call refuses; a token minted under another version is .invalid.
+/// that carried the token. cpu comes first, as in token_mint. error.Invalid
+/// for a cpu, an address or a version the call refuses; a token minted
+/// under another version is .invalid.
 pub const token_check = if (has_server) token_check_of else @compileError("quic.token_check needs a QUIC server role");
-fn token_check_of(key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, token: []const u8, address: []const u8, now_seconds: u64, lifetime_seconds: u64) error{Invalid}!TokenCheck {
+fn token_check_of(cpu: TokenCpu, key: *const [c.CH_QUIC_TOKEN_KEY_LEN]u8, version: Version, token: []const u8, address: []const u8, now_seconds: u64, lifetime_seconds: u64) error{Invalid}!TokenCheck {
     var ids: RetryConnectionIds = .{};
-    const rc = c.ch_srv_quic_token_check(key, @intFromEnum(version), token.ptr, token.len, address.ptr, address.len, now_seconds, lifetime_seconds, @ptrCast(&ids));
+    const rc = c.ch_srv_quic_token_check(cpu_value(cpu), key, @intFromEnum(version), token.ptr, token.len, address.ptr, address.len, now_seconds, lifetime_seconds, @ptrCast(&ids));
     if (rc == c.CH_EPROTO) return .not_retry;
     if (rc == c.CH_EAUTH) return .invalid;
     try chapulin.from_code(error{Invalid}, rc);

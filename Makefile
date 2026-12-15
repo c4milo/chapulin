@@ -985,7 +985,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/webpki_chain_verdicts.h test/webpki_chain_anchor.h test/webpki_anchor_variants.h test/diff_webpki_cert_anchor.h \
          test/diff_webpki_chain.h test/diff_webpki_client_chain.h test/diff_webpki_pin.h test/diff_webpki_leaf_pin.h test/rxbuf_floor_tests.h \
          test/srv_message_tests.h test/srv_cookie_tests.h test/srv_ticket_tests.h test/srv_resume_tests.h test/srv_resume_issue_tests.h test/srv_flight_tests.h test/srv_alpn_tests.h test/webpki_loop_alpn.h test/webpki_loop_peer_chain.h test/srv_flight_suite_tests.h test/srv_flight_p256_tests.h \
-         test/quic_token_tests.h test/quic_retry_tests.h test/quic_version_tests.h test/srv_quic_version_tests.h test/srv_quic_retry_tests.h test/srv_quic_retry_count_tests.h test/srv_quic_retry_vectors.h \
+         test/quic_token_tests.h test/quic_token_cpu_tests.h test/quic_retry_tests.h test/quic_version_tests.h test/srv_quic_version_tests.h test/srv_quic_retry_tests.h test/srv_quic_retry_count_tests.h test/srv_quic_retry_vectors.h \
          test/quic_v2_vectors.h test/quic_version2_tests.h test/quic_loop_version.h test/quic_loop_previous.h test/diff_quic.h \
          test/quic_loop_ticket_versions.h \
          test/srv_flight_keys_tests.h test/srv_identity_tests.h test/srv_parser_hello.h test/srv_parser_tests.h test/srv_parser_reader_tests.h \

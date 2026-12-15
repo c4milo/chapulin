@@ -6,11 +6,14 @@
 //
 // What the rows hold: ch_quic_init, ch_srv_quic_init and ch_srv_check
 // refuse each value test_cpu_taken rejects, the two init calls with
-// CH_EINVAL and a failed session, and take the others.
+// CH_EINVAL and a failed session, and take the others. The Retry token
+// calls refuse the same values and take the same ones, and each value
+// they take mints the same token (test/quic_token_cpu_tests.h).
 #ifndef CH_TEST_QUIC_LOOP_CPU_H
 #define CH_TEST_QUIC_LOOP_CPU_H
 #ifdef CH_CPU_RUNTIME
 
+#include "quic_token_cpu_tests.h"
 #include "srv.h"
 
 static void test_quic_cpu_values(void) {
@@ -30,6 +33,7 @@ static void test_quic_cpu_values(void) {
         CHECK(taken ? rc == CH_OK : rc == CH_EINVAL && ch_quic_state(&probe) == CH_ST_FAILED);
         ch_quic_close(&probe);
     }
+    test_token_cpu_values();
 }
 
 #endif // CH_CPU_RUNTIME

@@ -815,7 +815,10 @@ Home: github.com/c4milo.
   `ch_p256_key_from_pem` and `ch_rsa_key_from_pem` refuse a value without
   `CH_CPU_PROBED` or with a bit the object does not define for its
   architecture (`cpu.h`). The P-256 and RSA key calls take 0 alone in a
-  device object. A device object has no
+  device object. `ch_srv_quic_token_mint` and `ch_srv_quic_token_check`
+  take the value first under the same rule, and the HMAC of a Retry
+  token's tag runs where the value puts a session's SHA-256
+  (docs/decisions.md 329). A device object has no
   `ch_cfg.cpu`, and the build record's `CH_BUILD_CPU_RUNTIME` tells the
   two layouts apart. No host object takes an `AES` or `WIDEMUL` value,
   and no object takes `X25519` or `CHACHA` (docs/decisions.md 89).

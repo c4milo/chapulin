@@ -21,6 +21,8 @@ const mutual = @import("loop_quic_mutual.zig");
 const c = chapulin.c;
 const check = fixture.check;
 const quic = chapulin.quic;
+// A host object, whose Retry token calls refuse a null cpu (docs/decisions.md 329).
+const has_cpu = @hasField(c.ch_cfg, "cpu");
 
 /// colibri's receive length, peer_params length and sni_buf (docs/zig.md).
 const receive_len = 20_480;
@@ -180,16 +182,22 @@ fn retryAndTokens() !void {
     try check(both.original_dcid_len == c.CH_QUIC_DCID_MAX and both.retry_scid_len == c.CH_QUIC_DCID_MAX, "RetryConnectionIds refused two IDs of CH_QUIC_DCID_MAX bytes");
     try check(quic.RetryConnectionIds.init(&longest, "") == error.Invalid and quic.RetryConnectionIds.init("", &longest) == error.Invalid, "RetryConnectionIds took an ID over CH_QUIC_DCID_MAX bytes");
     var token: [c.CH_QUIC_TOKEN_MAX]u8 = undefined;
-    const n = try quic.token_mint(&key, .v1, &address, &cids, 100, &token);
-    const found = try quic.token_check(&key, .v1, token[0..n], &address, 110, 60);
+    const cpu = fixture.cpuAnswer();
+    const n = try quic.token_mint(cpu, &key, .v1, &address, &cids, 100, &token);
+    const found = try quic.token_check(cpu, &key, .v1, token[0..n], &address, 110, 60);
     try check(found == .retry and std.meta.eql(found.retry, cids), "token_check did not return the minted connection IDs");
     // The token is bound to the version it was minted under.
-    try check(try quic.token_check(&key, .v2, token[0..n], &address, 110, 60) == .invalid, "a version 1 token checked under version 2");
-    try check(try quic.token_check(&key, .v1, "", &address, 110, 60) == .not_retry, "an empty token was not not_retry");
+    try check(try quic.token_check(cpu, &key, .v2, token[0..n], &address, 110, 60) == .invalid, "a version 1 token checked under version 2");
+    try check(try quic.token_check(cpu, &key, .v1, "", &address, 110, 60) == .not_retry, "an empty token was not not_retry");
+    // A host object refuses a null cpu at both calls, and reads no token under it.
+    if (comptime has_cpu) {
+        try check(quic.token_check(null, &key, .v1, token[0..n], &address, 110, 60) == error.Invalid, "token_check took a null cpu");
+        try check(quic.token_mint(null, &key, .v1, &address, &cids, 100, &token) == error.Invalid, "token_mint took a null cpu");
+    }
     token[n - 1] ^= 1;
-    try check(try quic.token_check(&key, .v1, token[0..n], &address, 110, 60) == .invalid, "a changed token was not invalid");
-    try check(quic.token_check(&key, .v1, token[0..n], "", 110, 60) == error.Invalid, "an empty address was taken");
-    try check(quic.token_mint(&key, @enumFromInt(0), &address, &cids, 100, &token) == error.Invalid, "a token minted under no version");
+    try check(try quic.token_check(cpu, &key, .v1, token[0..n], &address, 110, 60) == .invalid, "a changed token was not invalid");
+    try check(quic.token_check(cpu, &key, .v1, token[0..n], "", 110, 60) == error.Invalid, "an empty address was taken");
+    try check(quic.token_mint(cpu, &key, @enumFromInt(0), &address, &cids, 100, &token) == error.Invalid, "a token minted under no version");
 }
 
 fn take_ticket() !chapulin.Ticket {

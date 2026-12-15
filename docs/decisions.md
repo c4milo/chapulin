@@ -26573,6 +26573,25 @@ does nothing more.
       the path of each hash, over a stub of each hash on each path. `bin/scram_test` and
       `bin/wycheproof_scram_test` run under `CH_CPU_PROBED` and under the host's hash bits.
       Wycheproof's 174 HMAC-SHA-256 cases stay in the Wycheproof hash test, through `ch_hmac`.
+    - **The Retry token calls.** `ch_srv_quic_token_mint` and `ch_srv_quic_token_check` take the
+      value first. Each refuses with `CH_EINVAL` a value that `cpu_value_ok` refuses, and then
+      writes nothing. In a host object the tag's HMAC-SHA-256 runs through `hmac_sha256_cpu`.
+      Both paths compute one tag, so a token minted under one value checks under another. A
+      device object holds one HMAC and takes 0 alone, as `ch_p256_key_from_pem` does. The Zig
+      API's `quic.token_mint` and `quic.token_check` take `cpu` first, in
+      `EcdsaP256Key.init_from_pem`'s form: `?Cpu` in a host object and `void` in a device
+      object. The new `quic_token_host` proof is the `quic_token` harness in a host object.
+      It proves the refusal over every 32-bit value, and that the HMAC runs on the
+      instructions under the bit alone. `test/quic_token_cpu_tests.h` gives both calls each
+      value in `bin/srv_quic_test` and in `bin/quic_loop_host`.
+    - **The public calls that keep one path.** A script read each call of
+      `include/chapulin/*.h` on 2026-12-14. `ch_drbg_seed` is the one call that computes a hash
+      and takes no value, and Camilo ruled that day that it stays. `drbg.h` states that the
+      generator is a reference for a part with no hardware RNG. The call returns no result
+      code, so it cannot refuse a value. `ch_rand_bytes` has the one form that every image
+      defines, so the generator's ChaCha20 can take no value either. `ch_srv_quic_retry_tag`
+      computes no hash. Its AES-128-GCM runs on the table under the key that RFC 9001 prints
+      (decision 81).
 
     Rejected:
 

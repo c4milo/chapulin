@@ -11,6 +11,6 @@ reason: the token check computes the tag under version 1 whatever version
   its own version alone.
 
 --- old
-    token_tag(key, version, address, address_len, token, n - SHA256_LEN, want);
+    token_tag(cpu, key, version, address, address_len, token, n - SHA256_LEN, want);
 --- new
-    token_tag(key, CH_QUIC_VERSION_1, address, address_len, token, n - SHA256_LEN, want);
+    token_tag(cpu, key, CH_QUIC_VERSION_1, address, address_len, token, n - SHA256_LEN, want);

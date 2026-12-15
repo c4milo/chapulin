@@ -45,6 +45,11 @@ static const char token_label_text[] = "chapulin quic token";
 #define TOKEN_LIFETIME 10u
 #define TOKEN_VERSION CH_QUIC_VERSION_1
 
+// The cpu value every case hands both calls. This binary is a device object,
+// which takes 0 alone (cpu.h). test/quic_token_cpu_tests.h holds the other
+// values, and the host object's.
+#define TOKEN_CPU 0U
+
 // A token one byte longer than any the mint writes, for the cases that build
 // one that is too long.
 #define TOKEN_BUF (CH_QUIC_TOKEN_MAX + 1)
@@ -89,8 +94,8 @@ static int cids_equal(const ch_quic_retry_cids *a, const ch_quic_retry_cids *b) 
 static size_t token_mint(uint8_t *dst, size_t cap, const uint8_t *address, size_t address_len,
                          const ch_quic_retry_cids *cids, uint64_t issued) {
     size_t n = 0;
-    int rc = ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, address_len, cids, issued,
-                                    dst, cap, &n);
+    int rc = ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address, address_len, cids,
+                                    issued, dst, cap, &n);
     return rc == CH_OK ? n : 0;
 }
 
@@ -100,8 +105,8 @@ static size_t token_mint(uint8_t *dst, size_t cap, const uint8_t *address, size_
 static int token_check(const uint8_t *token, size_t n, const uint8_t *address, size_t address_len,
                        uint64_t now, uint64_t lifetime, ch_quic_retry_cids *got) {
     memset(got, 0xa5, sizeof *got);
-    int rc = ch_srv_quic_token_check(token_key, TOKEN_VERSION, token, n, address, address_len, now,
-                                     lifetime, got);
+    int rc = ch_srv_quic_token_check(TOKEN_CPU, token_key, TOKEN_VERSION, token, n, address,
+                                     address_len, now, lifetime, got);
     if (rc != CH_OK) {
         CHECK(cids_untouched(got));
     }
@@ -199,8 +204,9 @@ static void test_token_round_trip(void) {
     // A different key mints different bytes, and neither key checks the
     // other's token.
     size_t other = 0;
-    CHECK(ch_srv_quic_token_mint(token_other_key, TOKEN_VERSION, address_v6, sizeof address_v6,
-                                 &longest, TOKEN_ISSUED, again, sizeof again, &other) == CH_OK);
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_other_key, TOKEN_VERSION, address_v6,
+                                 sizeof address_v6, &longest, TOKEN_ISSUED, again, sizeof again,
+                                 &other) == CH_OK);
     CHECK(other == n);
     CHECK(memcmp(again, token, n) != 0);
     CHECK(token_check_v6(again, other, TOKEN_ISSUED) == CH_EAUTH);
@@ -247,7 +253,7 @@ static void test_token_address_and_key(void) {
 
     // Another key does not check it.
     memset(&got, 0xa5, sizeof got);
-    CHECK(ch_srv_quic_token_check(token_other_key, TOKEN_VERSION, token, n, address_v6,
+    CHECK(ch_srv_quic_token_check(TOKEN_CPU, token_other_key, TOKEN_VERSION, token, n, address_v6,
                                   sizeof address_v6, TOKEN_ISSUED, TOKEN_LIFETIME,
                                   &got) == CH_EAUTH);
     CHECK(cids_untouched(&got));
@@ -369,10 +375,11 @@ static void test_token_mint_refusals(void) {
 
     // The address length pair at both ends: 0 and one past the cap are
     // refused, 1 and the cap are minted.
-    CHECK(ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, 0, &cids, TOKEN_ISSUED, token,
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address, 0, &cids,
+                                 TOKEN_ISSUED, token, sizeof token, &n) == CH_EINVAL);
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address,
+                                 CH_QUIC_TOKEN_ADDRESS_MAX + 1, &cids, TOKEN_ISSUED, token,
                                  sizeof token, &n) == CH_EINVAL);
-    CHECK(ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, CH_QUIC_TOKEN_ADDRESS_MAX + 1,
-                                 &cids, TOKEN_ISSUED, token, sizeof token, &n) == CH_EINVAL);
     CHECK(n == 0x5a5a);
     CHECK(token_mint(token, sizeof token, address, 1, &cids, TOKEN_ISSUED) == 59);
     CHECK(token_mint(token, sizeof token, address, CH_QUIC_TOKEN_ADDRESS_MAX, &cids,
@@ -380,11 +387,11 @@ static void test_token_mint_refusals(void) {
 
     // Each connection ID length at the cap and one past it.
     ch_quic_retry_cids wide = token_cids(CH_QUIC_DCID_MAX + 1, 0);
-    CHECK(ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, 6, &wide, TOKEN_ISSUED, token,
-                                 sizeof token, &n) == CH_EINVAL);
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address, 6, &wide,
+                                 TOKEN_ISSUED, token, sizeof token, &n) == CH_EINVAL);
     wide = token_cids(0, CH_QUIC_DCID_MAX + 1);
-    CHECK(ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, 6, &wide, TOKEN_ISSUED, token,
-                                 sizeof token, &n) == CH_EINVAL);
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address, 6, &wide,
+                                 TOKEN_ISSUED, token, sizeof token, &n) == CH_EINVAL);
     CHECK(n == 0x5a5a);
     wide = token_cids(CH_QUIC_DCID_MAX, 0);
     CHECK(token_mint(token, sizeof token, address, 6, &wide, TOKEN_ISSUED) == 63);
@@ -393,8 +400,8 @@ static void test_token_mint_refusals(void) {
     // it writes nothing, not even *out_len.
     uint8_t probe[TOKEN_BUF];
     memset(probe, 0xa5, sizeof probe);
-    CHECK(ch_srv_quic_token_mint(token_key, TOKEN_VERSION, address, 6, &cids, TOKEN_ISSUED, probe,
-                                 58, &n) == CH_ECAP);
+    CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, TOKEN_VERSION, address, 6, &cids,
+                                 TOKEN_ISSUED, probe, 58, &n) == CH_ECAP);
     CHECK(n == 0x5a5a);
     for (size_t i = 0; i < sizeof probe; i++) {
         CHECK(probe[i] == 0xa5);
@@ -437,8 +444,9 @@ static void test_token_versions(void) {
     uint8_t token[2][CH_QUIC_TOKEN_MAX];
     size_t n[2] = {0, 0};
     for (size_t i = 0; i < 2; i++) {
-        CHECK(ch_srv_quic_token_mint(token_key, versions[i], address_v6, sizeof address_v6, &cids,
-                                     TOKEN_ISSUED, token[i], sizeof token[i], &n[i]) == CH_OK);
+        CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, versions[i], address_v6,
+                                     sizeof address_v6, &cids, TOKEN_ISSUED, token[i],
+                                     sizeof token[i], &n[i]) == CH_OK);
     }
     CHECK(n[0] == 59 && n[1] == 59 && memcmp(token[0], token[1], 59 - SHA256_LEN) == 0);
     CHECK(memcmp(token[0] + 59 - SHA256_LEN, token[1] + 59 - SHA256_LEN, SHA256_LEN) != 0);
@@ -446,8 +454,9 @@ static void test_token_versions(void) {
         for (size_t j = 0; j < 2; j++) {
             ch_quic_retry_cids got;
             memset(&got, 0xa5, sizeof got);
-            int rc = ch_srv_quic_token_check(token_key, versions[j], token[i], n[i], address_v6,
-                                             sizeof address_v6, TOKEN_ISSUED, TOKEN_LIFETIME, &got);
+            int rc = ch_srv_quic_token_check(TOKEN_CPU, token_key, versions[j], token[i], n[i],
+                                             address_v6, sizeof address_v6, TOKEN_ISSUED,
+                                             TOKEN_LIFETIME, &got);
             CHECK(i == j ? rc == CH_OK && cids_equal(&got, &cids)
                          : rc == CH_EAUTH && cids_untouched(&got));
         }
@@ -456,13 +465,14 @@ static void test_token_versions(void) {
         uint8_t probe[CH_QUIC_TOKEN_MAX];
         size_t m = 0x5a5a;
         memset(probe, 0xa5, sizeof probe);
-        CHECK(ch_srv_quic_token_mint(token_key, token_underived[i], address_v6, sizeof address_v6,
-                                     &cids, TOKEN_ISSUED, probe, sizeof probe, &m) == CH_EINVAL);
+        CHECK(ch_srv_quic_token_mint(TOKEN_CPU, token_key, token_underived[i], address_v6,
+                                     sizeof address_v6, &cids, TOKEN_ISSUED, probe, sizeof probe,
+                                     &m) == CH_EINVAL);
         CHECK(m == 0x5a5a && probe[0] == 0xa5);
         ch_quic_retry_cids got;
         memset(&got, 0xa5, sizeof got);
-        CHECK(ch_srv_quic_token_check(token_key, token_underived[i], token[0], n[0], address_v6,
-                                      sizeof address_v6, TOKEN_ISSUED, TOKEN_LIFETIME,
+        CHECK(ch_srv_quic_token_check(TOKEN_CPU, token_key, token_underived[i], token[0], n[0],
+                                      address_v6, sizeof address_v6, TOKEN_ISSUED, TOKEN_LIFETIME,
                                       &got) == CH_EINVAL);
         CHECK(cids_untouched(&got));
     }
