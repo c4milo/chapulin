@@ -195,8 +195,8 @@
 #     (test/hash_runtime_test.c). The first is a QUIC TRUST=webpki object,
 #     as the Makefile builds it, so its rows hold the ticket's hash calls
 #     (docs/decisions.md 132). The second is a TCP server object, so its
-#     rows hold the signed content's hash and the ClientHello digest
-#     (test/hash_runtime_srv.h).
+#     rows hold the server's hash calls (test/hash_runtime_srv.h). Each
+#     binary links the lists that the Makefile's rule links.
 #
 # On a model without AVX-512 IFMA, which rsa_ifma.c's kernel runs:
 #
@@ -555,8 +555,9 @@ read -r -a rsa_mont64_adx_test_srcs <<< "$(sed -n 31p <<< "$lists")"
 read -r -a keccak_neon_equiv_srcs <<< "$(sed -n 32p <<< "$lists")"
 read -r -a aead_avx2_equiv_srcs <<< "$(sed -n 33p <<< "$lists")"
 read -r -a mldsa_signer_host_srcs <<< "$(sed -n 34p <<< "$lists")"
-[ "${#ghash_equiv_srcs[@]}" -gt 0 ] ||
-    { echo "aes-runtime-qemu: make print-aes-runtime-qemu-srcs printed fewer than twenty-four lists" >&2; exit 1; }
+read -r -a hash_count_srv_srcs <<< "$(sed -n 35p <<< "$lists")"
+[ "${#hash_count_srv_srcs[@]}" -gt 0 ] ||
+    { echo "aes-runtime-qemu: make print-aes-runtime-qemu-srcs printed fewer than thirty-five lists" >&2; exit 1; }
 # avx512_wipe.c has a body for x86-64 alone. For arm64 it is a translation
 # unit with no declaration, which -Wpedantic refuses, so the arm64 builds
 # link these copies of the lists they take, without it. Since the
@@ -1342,7 +1343,7 @@ if [ -z "$only" ] || [ "$only" = arm64-hash-count ]; then
         "${hash_count_quic_srcs[@]}" || exit 1
     "$arm64_cc" "${flags[@]}" "${runtime[@]}" "${exporter[@]}" -DCH_ROLE_SERVER \
         -o "$arm64_out/hash_runtime_exporter_test" test/hash_runtime_test.c "${arm64_hash_count_srcs[@]}" \
-        src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c || exit 1
+        "${hash_count_srv_srcs[@]}" || exit 1
     for b in hash_runtime_test hash_runtime_exporter_test; do
         expect_arm64 "$no_sha512" 0 \
             "a hash call ran on a path its ch_cfg.cpu value does not name" "$b"
@@ -1441,7 +1442,7 @@ build_webpki_loop || exit 1
     "${hash_count_quic_srcs[@]}" || exit 1
 "$x86_cc" "${flags[@]}" "${runtime[@]}" "${exporter[@]}" -DCH_ROLE_SERVER \
     -o "$x86_out/hash_runtime_exporter_test" test/hash_runtime_test.c "${hash_count_srcs[@]}" \
-    src/srv_auth.c src/srv_parser.c src/srv_parser_ext.c || exit 1
+    "${hash_count_srv_srcs[@]}" || exit 1
 
 # No AES-NI, PCLMULQDQ or AVX2.
 bare='max,-aes,-pclmulqdq,-avx2'

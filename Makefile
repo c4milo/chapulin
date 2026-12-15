@@ -2544,7 +2544,8 @@ print-host-srcs:
 # bin/mldsa_vector_equiv_test's, bin/mldsa_runtime_test's and
 # bin/mldsa_avx2_equiv_test's, bin/rsa_mont64_adx_test's,
 # bin/keccak_neon_equiv_test's, bin/aead_avx2_equiv_test's and
-# bin/mldsa_signer_test_host's.
+# bin/mldsa_signer_test_host's, and the server's sources that
+# bin/hash_runtime_exporter_test links beside the first list of the two.
 # Each list names sha512_avx2.c where its rule here links the file's
 # object (sha512_avx2_named): the script compiles for two architectures
 # under compilers of its own, and asks for each one's object with make
@@ -2585,6 +2586,7 @@ print-aes-runtime-qemu-srcs:
 	@echo $(KECCAK_NEON_EQUIV_TEST_SRCS)
 	@echo $(AEAD_AVX2_EQUIV_TEST_SRCS)
 	@echo $(call host_srcs,$(MLDSA_SIGNER_TEST_SRCS))
+	@echo $(HASH_RUNTIME_SRV_SRCS)
 
 # The mode partition, checked from the build variables rather than
 # assumed from the ifeq chain above. Each axis value names the sources
