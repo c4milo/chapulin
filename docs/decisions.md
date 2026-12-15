@@ -26472,6 +26472,20 @@ does nothing more.
       row moved by 1.7% or less, and no row was slower in both processes. Under gcc 16.2 the
       DRBG is now 3% to 14% faster than main was under gcc 15.2. No other cipher row moved by
       more than 1% in both processes.
+    - **The trade in instructions.** The form runs more instructions and takes less time,
+      because the four stores no longer make a vector load wait. The x86-64 host gate counts
+      a draw 2.2% to 2.5% higher at every cpu value: 1,532 to 1,566 instructions for 32 bytes,
+      and 357,116 to 365,854 for 16,384. Each ChaCha20-Poly1305 seal and open takes 34 more,
+      so a 64-byte seal goes from 5,627 to 5,661 at 0xf, and the 16-byte record rows rise by
+      0.4% to 1.1%, `mac_fixed/16` at 0x7 most, 3,004 to 3,038. Lab run 49455506207 timed the
+      short rows against the commit before on two EPYC 7763s, a Xeon 8573C, a Xeon 6975P-C, an
+      EPYC 9V74 and an EPYC 9V45. The 16-byte record rows, at 0x3, 0x7 and 0x1f, ran 2% to 9%
+      faster under gcc 15.2 and gcc 16.2, and no row was slower in all three processes. The
+      64-byte seal and open ran 0.2% to 5.3% faster, but one row: `chacha20_poly1305_open/64`
+      at 0x1 under gcc 15.2 on the EPYC 9V45 ran 3.9% and 0.9% slower in its two processes.
+      Under gcc 16.2 every row ran faster or level. `poly1305/64` at 0x1, whose code did not
+      change, moved 4.3% to 5.0% on the EPYC 7763s under gcc 15.2, which gives the size of the
+      noise that code layout makes. Camilo ruled to record the counts.
     - **HKDF: the cause.** `hkdf_expand_label` at 0xc3f ran 13% to 20% slower under gcc 16.2
       than under gcc 15.2. gcc 16 writes each `memcpy` of a length it cannot see as a dispatch
       on the length with moves of up to 16 bytes, where gcc 15 calls the library. Lab run
