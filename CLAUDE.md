@@ -331,6 +331,11 @@ Home: github.com/c4milo.
   `mldsa_round_neon.h` in an arm64 one: the
   centered reduction, the freeze, the check of the low bits of w - cs2,
   the hints, w1Encode and the unpack of y (docs/decisions.md 317 and 322);
+  where the value also holds CH_CPU_AVX512, the signer runs the centered
+  reduction, the check of the low bits and the hints on the sixteen lanes
+  of `mldsa_avx512_lanes.h`, whose entries `mldsa_avx512.h` declares, and a
+  verification under CH_CPU_AVX2 and CH_CPU_AVX512 runs UseHint there; each
+  entry ends with `avx512_wipe_registers` (docs/decisions.md 329);
   `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON, or on
   SSE2 through `mldsa_eta_sse2.h`, in every session of a host object
   (docs/decisions.md 313 and 317); `mld_vector_eta_coefficients` runs
@@ -848,7 +853,11 @@ Home: github.com/c4milo.
   ChaCha20/Poly1305/x25519 are constant time by construction — keep them
   that way. No variable picks the X25519 field or the ChaCha20 keystream.
   Every object holds the 16-word field and `chacha20.c`'s loop, which stay
-  the references and are all a device object runs. A host object runs
+  the references and are all a device object runs. An x86-64 host
+  object's `chacha20.c` writes each word of a block through a local array
+  and one `memcpy`, and every other object keeps the four byte stores,
+  because the array made gcc's code slower on the N2 (docs/decisions.md
+  328). A host object runs
   ChaCha20 on `chacha20_vector.c`'s passes of nine blocks on NEON, two
   groups of four in vectors and one block in general registers, and four
   on SSE2 (docs/decisions.md 193), in every session: every arm64 and x86-64 CPU has those, so
@@ -1065,6 +1074,11 @@ Home: github.com/c4milo.
   in `sha512.c`'s form. The test measures each body's depth against that
   length. `m3-check`, the `cross-check` lanes and the qemu lane's
   `sha3-device` part run it on the device targets (docs/decisions.md 219).
+  In a host object `sha3.c` writes each squeezed lane to its bytes through
+  a local array and one `memcpy`, and `keccak_avx2.c` and `keccak_avx512.c`
+  write each lane the same way. A device object keeps the eight byte
+  stores, because the array cost ML-KEM-768 about 3% more instructions on
+  rv32 and mips (docs/decisions.md 326).
   No wipe follows a call on a context that `shake128_init_public` started:
   only the two matrix samplers start one, for the stream of the public seed
   rho, and a Semgrep rule holds that (docs/decisions.md 236, INV-71).
