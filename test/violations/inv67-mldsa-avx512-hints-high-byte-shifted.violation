@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: mld_avx512_hints shifts the mask of a group by 9, not 8, for the
+  hint byte of its upper eight coefficients. That byte loses the hint of
+  coefficient 8 of the group and takes no hint for coefficient 15.
+  bin/mldsa_vector_equiv_test compares every hint byte with the signer's
+  loop (docs/decisions.md 329). It needs a CPU with what CH_CPU_AVX512
+  names, or Intel SDE through SDE64; without either this reports unguarded
+  rather than caught.
+
+--- old
+        hints[i / 8 + 1] |= (uint8_t)(bits >> 8);
+--- new
+        hints[i / 8 + 1] |= (uint8_t)(bits >> 9);

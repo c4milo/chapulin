@@ -23,6 +23,7 @@
 #ifndef CH_MLDSA_VECTOR_H
 #define CH_MLDSA_VECTOR_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cpu_cfg.h"
@@ -187,7 +188,58 @@ void mld_vector_w1(uint8_t w1[MLD_W1_BYTES], const mld_poly *w);
 // mlds_unpack(p, in, 20, MLD_GAMMA1): gamma1 minus each 20-bit value of in.
 void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]);
 
+// The three calls above that the signer makes through cpu. On x86-64 each runs mldsa_avx512.h's
+// sixteen lanes where cpu also holds CH_CPU_AVX512, as mld_lanes_ntt does, and the call above
+// otherwise (docs/decisions.md 329). One branch per call, on cpu, which is not secret.
+static inline void mld_round_center(uint32_t cpu, mld_poly *p) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_center(p);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_center(p);
+}
+
+static inline uint32_t mld_round_low_check(uint32_t cpu, mld_poly *w, const mld_poly *cs2) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        return mld_avx512_low_check(w, cs2);
+    }
+#endif
+    (void)cpu;
+    return mld_vector_low_check(w, cs2);
+}
+
+static inline uint32_t mld_round_hints(uint32_t cpu, const mld_poly *w, const mld_poly *ct0,
+                                       uint8_t hints[MLD_N / 8], uint32_t *count) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        return mld_avx512_hints(w, ct0, hints, count);
+    }
+#endif
+    (void)cpu;
+    return mld_vector_hints(w, ct0, hints, count);
+}
+
 #endif // MLD_VECTOR_ROUND
+
+// mld_poly_use_hint for a verification under cpu: on x86-64 mldsa_avx512.h's sixteen lanes
+// where mld_vector_runs takes cpu for public operands and cpu holds CH_CPU_AVX512, and
+// mldsa_poly.c's loop otherwise (docs/decisions.md 329). The list's positions increase, as
+// mld_avx512_use_hint requires: mldsa.c checks them before the call.
+static inline void mld_lanes_use_hint(uint32_t cpu, uint8_t out[MLD_W1_BYTES], const mld_poly *w,
+                                      const uint8_t *hints, size_t hint_count) {
+#if MLD_VECTOR && defined(__x86_64__)
+    if (mld_vector_runs(cpu, 0) && mld_lanes_avx512(cpu)) {
+        mld_avx512_use_hint(out, w, hints, hint_count);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_poly_use_hint(out, w, hints, hint_count);
+}
 
 // MLD_VECTOR_ETA is 1 where the object holds mld_vector_eta_entries: a
 // host object, on NEON for arm64 and on SSE2 for x86-64 (docs/decisions.md

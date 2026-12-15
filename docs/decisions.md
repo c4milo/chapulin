@@ -26507,3 +26507,44 @@ does nothing more.
       2% slower on Zen 3 and 6.7% slower on Sapphire Rapids. No single pass makes the
       difference, and no C form moved it. Poly1305 and ChaCha20-Poly1305 at 0x1 stay 5% to 6%
       slower. At 0xc3f they run the vector paths, which did not move.
+
+329. **Under `CH_CPU_AVX512` the round's loops and UseHint run on sixteen lanes.** On the AVX-512
+     runners an ML-DSA-87 signature spent time in the round's eight-lane loops after decision
+     318 moved the transforms to sixteen lanes. Camilo ruled "Round loops on AVX-512" and then
+     "Time again, then land" (https://github.com/c4milo/chapulin/issues/240).
+
+    - **What runs.** `mldsa_avx512_lanes.h` holds four entries: `mld_avx512_center`,
+      `mld_avx512_low_check`, `mld_avx512_hints` and `mld_avx512_use_hint`. The signer runs the
+      first three where `MLD_VECTOR_ROUND` runs the AVX2 round and the value also holds
+      `CH_CPU_AVX512`. A verification runs the fourth in a session whose value holds
+      `CH_CPU_AVX2` and `CH_CPU_AVX512`.
+      The AVX2 form stays for a CPU without AVX-512, and each entry ends with
+      `avx512_wipe_registers`, as decision 318's do.
+    - **Constant time.** The center, the low check and the hints read no coefficient in a branch
+      or an address. UseHint builds a mask of 16 bits for each group from the hint list, which is
+      the signature's and public. `lint-wide-multiply` raises `mldsa_vector.c` on x86-64 from 30
+      to 38 and `mldsa_sign_steps.c@host` from 88 to 90. The Makefile names each new branch. The
+      taint lane cannot run the entries, because Valgrind's virtual CPU has no AVX-512. The
+      nightly's `rsa-ifma-sde-check` runs `bin/mldsa_vector_equiv_test` under SDE, which holds
+      the sixteen lanes to the loops but shows nothing of their timing.
+    - **Tests.** `bin/mldsa_vector_equiv_test` holds the three round entries and UseHint to the
+      loops, UseHint at hint rates of none, one in eight, one in two and all. It reads every zmm
+      and k register back as zero after each entry. `bin/mldsa_runtime_test` counts the calls
+      under each cpu value. Six mutants in `test/violations/` guard the rules. Lab runs
+      49455506207 and 49459553553 caught the four that need AVX-512 under gcc 15.2, gcc 16.2 and
+      clang 23 on four AVX-512 runners.
+    - **Instructions.** The x86-64 host gate counts 23 more instructions for a verification at
+      every value, and 87 or 407 more for a signature. These are the tests of the cpu value.
+      Valgrind runs no AVX-512 value, so no count shows the gain. The arm64 counts did not move.
+    - **Figures.** Lab run 49459553553 timed ten draws, and lab run 49455506207 gave one more
+      draw on each runner kind, beside OpenSSL 4.1.1. At 0xf3f a signature took 3.0% to 6.4%
+      less time on every AVX-512 runner under all three compilers, and a verification 5.3% to
+      10.0% less. Under gcc 16.2 on the Xeon 6975P-C a signature went from 190.6 to 183.8 µs,
+      and OpenSSL took 198.3. On the Xeon Platinum 8370C it went from 277.9 to 266.2 µs, and
+      OpenSSL took 252.1, so that runner stays slower. docs/performance.md gives the table.
+    - **Rows that moved.** A row counts as slower when it was more than 1% slower in most rounds
+      of two draws. No ML-DSA row was. On the EPYC 9V45 a signature at 0xc3f was 1.3% and 1.5%
+      slower under gcc 15.2 and gcc 16.2 in the first draw, and in none of three later draws.
+      The unchanged ML-KEM code under clang at 0xf3f was 1.2% to 1.9% slower on the Xeon
+      Platinum 8573C in every draw, and up to 3.9% on one EPYC 9V45. That gives the size of the
+      noise that code layout makes.

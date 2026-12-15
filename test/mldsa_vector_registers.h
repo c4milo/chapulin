@@ -2,7 +2,7 @@
 // bin/mldsa_vector_equiv_test alone, which includes this file after its
 // counters and rng_next. The AVX2 entries end with VZEROALL
 // (docs/decisions.md 174), and the sixteen lanes with avx512_wipe_registers
-// (docs/decisions.md 318).
+// (docs/decisions.md 318 and 329).
 #ifndef CH_TEST_MLDSA_VECTOR_REGISTERS_H
 #define CH_TEST_MLDSA_VECTOR_REGISTERS_H
 
@@ -97,7 +97,7 @@ static void avx2_registers_cases(void) {
 
 // Whether this run compares mldsa_avx512.h's sixteen lanes: where this CPU has what
 // CH_CPU_AVX512 names. Returns -1 where CH_REQUIRE_AVX512 is 1 and this CPU lacks it
-// (docs/decisions.md 318).
+// (docs/decisions.md 318 and 329).
 static int avx512_run(void) {
     if (x86_cpu_has_avx512()) {
         return 1;
@@ -129,18 +129,27 @@ static void avx512_registers_cases(void) {
         a.coeffs[i] = (int32_t)(uint32_t)rng_next();
         b.coeffs[i] = (int32_t)(uint32_t)rng_next();
     }
+    // The fourth argument: mld_avx512_hints's count, or mld_avx512_use_hint's hint_count, the
+    // largest a signature holds. The register read needs no order in a's bytes.
+    static uint32_t hint_count;
     static const struct {
         const char *name;
         avx512_function call;
+        uintptr_t fourth;
     } entries[] = {
-        {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt          },
-        {"mld_avx512_invntt_tomont", (avx512_function)mld_avx512_invntt_tomont},
-        {"mld_avx512_pointwise",     (avx512_function)mld_avx512_pointwise    },
-        {"mld_avx512_pointwise_acc", (avx512_function)mld_avx512_pointwise_acc},
+        {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt,           0        },
+        {"mld_avx512_invntt_tomont", (avx512_function)mld_avx512_invntt_tomont, 0        },
+        {"mld_avx512_pointwise",     (avx512_function)mld_avx512_pointwise,     0        },
+        {"mld_avx512_pointwise_acc", (avx512_function)mld_avx512_pointwise_acc, 0        },
+        {"mld_avx512_center",        (avx512_function)mld_avx512_center,        0        },
+        {"mld_avx512_low_check",     (avx512_function)mld_avx512_low_check,     0        },
+        {"mld_avx512_hints",         (avx512_function)mld_avx512_hints,         1        },
+        {"mld_avx512_use_hint",      (avx512_function)mld_avx512_use_hint,      MLD_OMEGA},
     };
     for (size_t e = 0; e < sizeof entries / sizeof entries[0]; e++) {
+        uintptr_t fourth = entries[e].fourth == 1 ? (uintptr_t)&hint_count : entries[e].fourth;
         avx512_call c = {
-            entries[e].call, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, 0, 0, 0}
+            entries[e].call, {(uintptr_t)&r, (uintptr_t)&a, (uintptr_t)&b, fourth, 0, 0}
         };
         compared++;
         failures += avx512_call_clears(c, entries[e].name);

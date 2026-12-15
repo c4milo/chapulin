@@ -22,27 +22,53 @@ static int32_t centered(uint64_t draw) {
     return (int32_t)(draw % MLD_Q) - (MLD_Q - 1) / 2;
 }
 
-static void round_case(const mld_poly *w, const mld_poly *x, const uint8_t bytes[MLD_Z_BYTES]) {
+// The three calls of the round that run on sixteen lanes as well (docs/decisions.md 329).
+typedef struct {
+    const char *center_name;
+    const char *low_check_name;
+    const char *hints_name;
+    void (*center)(mld_poly *p);
+    uint32_t (*low_check)(mld_poly *w, const mld_poly *cs2);
+    uint32_t (*hints)(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                      uint32_t *count);
+} round_calls;
+
+// The eight lanes', and on x86-64 the sixteen lanes', which run where paths is 4.
+static const round_calls ROUND_CALLS[] = {
+    {"mld_vector_center", "mld_vector_low_check", "mld_vector_hints", mld_vector_center,
+     mld_vector_low_check, mld_vector_hints},
+#ifdef __x86_64__
+    {"mld_avx512_center", "mld_avx512_low_check", "mld_avx512_hints", mld_avx512_center,
+     mld_avx512_low_check, mld_avx512_hints},
+#endif
+};
+
+static size_t round_calls_run(void) {
+    return paths == 4 ? 2 : 1;
+}
+
+// The name of a call and the part of its output a comparison reads.
+static void compare_part(const char *call, const char *part, int equal) {
+    char what[96];
+    (void)snprintf(what, sizeof what, "%s's %s", call, part);
+    compare_round(what, equal);
+}
+
+static void round_case_calls(const round_calls *calls, const mld_poly *w, const mld_poly *x) {
     mld_poly lanes;
     mld_poly loop;
     lanes = *x;
-    mld_vector_center(&lanes);
+    calls->center(&lanes);
     for (size_t n = 0; n < MLD_N; n++) {
         loop.coeffs[n] = mlds_center(x->coeffs[n]);
     }
-    compare_round("mld_vector_center", memcmp(&lanes, &loop, sizeof loop) == 0);
-    lanes = *x;
-    mld_vector_freeze(&lanes);
-    for (size_t n = 0; n < MLD_N; n++) {
-        loop.coeffs[n] = mlds_freeze(x->coeffs[n]);
-    }
-    compare_round("mld_vector_freeze", memcmp(&lanes, &loop, sizeof loop) == 0);
+    compare_round(calls->center_name, memcmp(&lanes, &loop, sizeof loop) == 0);
 
     // The low check and the hints read x as c s2 and c t0, centered.
     mld_poly cs = *x;
     mld_vector_center(&cs);
     lanes = *w;
-    uint32_t lanes_reject = mld_vector_low_check(&lanes, &cs);
+    uint32_t lanes_reject = calls->low_check(&lanes, &cs);
     uint32_t loop_reject = 0;
     int32_t r0 = 0;
     for (size_t n = 0; n < MLD_N; n++) {
@@ -50,8 +76,8 @@ static void round_case(const mld_poly *w, const mld_poly *x, const uint8_t bytes
         (void)mlds_decompose(loop.coeffs[n], &r0);
         loop_reject |= mlds_at_least(r0, MLD_GAMMA2 - MLD_BETA);
     }
-    compare_round("mld_vector_low_check's coefficients", memcmp(&lanes, &loop, sizeof loop) == 0);
-    compare_round("mld_vector_low_check's verdict", lanes_reject == loop_reject);
+    compare_part(calls->low_check_name, "coefficients", memcmp(&lanes, &loop, sizeof loop) == 0);
+    compare_part(calls->low_check_name, "verdict", lanes_reject == loop_reject);
 
     uint8_t lanes_hints[MLD_N / 8];
     uint8_t loop_hints[MLD_N / 8];
@@ -60,7 +86,7 @@ static void round_case(const mld_poly *w, const mld_poly *x, const uint8_t bytes
     }
     uint32_t lanes_count = 3;
     uint32_t loop_count = 3;
-    lanes_reject = mld_vector_hints(w, &cs, lanes_hints, &lanes_count);
+    lanes_reject = calls->hints(w, &cs, lanes_hints, &lanes_count);
     loop_reject = 0;
     for (size_t n = 0; n < MLD_N; n++) {
         loop_reject |= mlds_at_least(cs.coeffs[n], MLD_GAMMA2);
@@ -70,10 +96,25 @@ static void round_case(const mld_poly *w, const mld_poly *x, const uint8_t bytes
         loop_hints[n / 8] |= (uint8_t)(hint << (n % 8));
         loop_count += hint;
     }
-    compare_round("mld_vector_hints's bits",
-                  memcmp(lanes_hints, loop_hints, sizeof loop_hints) == 0);
-    compare_round("mld_vector_hints's count", lanes_count == loop_count);
-    compare_round("mld_vector_hints's verdict", lanes_reject == loop_reject);
+    compare_part(calls->hints_name, "bits",
+                 memcmp(lanes_hints, loop_hints, sizeof loop_hints) == 0);
+    compare_part(calls->hints_name, "count", lanes_count == loop_count);
+    compare_part(calls->hints_name, "verdict", lanes_reject == loop_reject);
+}
+
+static void round_case(const mld_poly *w, const mld_poly *x, const uint8_t bytes[MLD_Z_BYTES]) {
+    for (size_t k = 0; k < round_calls_run(); k++) {
+        round_case_calls(&ROUND_CALLS[k], w, x);
+    }
+    mld_poly lanes;
+    mld_poly loop;
+    int32_t r0 = 0;
+    lanes = *x;
+    mld_vector_freeze(&lanes);
+    for (size_t n = 0; n < MLD_N; n++) {
+        loop.coeffs[n] = mlds_freeze(x->coeffs[n]);
+    }
+    compare_round("mld_vector_freeze", memcmp(&lanes, &loop, sizeof loop) == 0);
 
     uint8_t lanes_w1[MLD_W1_BYTES];
     uint8_t loop_w1[MLD_W1_BYTES];
@@ -128,7 +169,7 @@ static void round_draw(unsigned c, size_t n, mld_poly *w, mld_poly *x) {
     }
 }
 
-static void round_cases(void) {
+static void round_call_cases(void) {
     static mld_poly w;
     static mld_poly x;
     uint8_t bytes[MLD_Z_BYTES];
@@ -145,6 +186,66 @@ static void round_cases(void) {
         }
         round_case(&w, &x, bytes);
     }
+}
+
+#ifdef __x86_64__
+// mld_avx512_use_hint against mld_poly_use_hint, where paths is 4 (docs/decisions.md 329). A
+// case draws w over all of int32, over [0, q) or from ROUND_EDGES with q taken off at random,
+// and keeps each position in its list at a rate of none, one in eight, one in two or all, in
+// increasing order, as mldsa.c requires.
+static void use_hint_draw_w(mld_poly *w, unsigned c) {
+    size_t edges = sizeof ROUND_EDGES / sizeof ROUND_EDGES[0];
+    for (size_t n = 0; n < MLD_N; n++) {
+        uint64_t draw = rng_next();
+        if (c % 3 == 0) {
+            w->coeffs[n] = (int32_t)(uint32_t)draw;
+        } else if (c % 3 == 1) {
+            w->coeffs[n] = (int32_t)(draw % MLD_Q);
+        } else {
+            w->coeffs[n] = ROUND_EDGES[draw % edges] - (int32_t)((draw >> 8) & 1) * MLD_Q;
+        }
+    }
+}
+
+// The list of increasing positions, each kept at the rate of the case: none, one in eight, one
+// in two or all. Returns the count.
+static size_t use_hint_draw_list(uint8_t hints[MLD_N], unsigned c) {
+    static const uint64_t one_in[4] = {0, 8, 2, 1};
+    uint64_t rate = one_in[(c / 3) % 4];
+    size_t hint_count = 0;
+    for (unsigned n = 0; n < MLD_N; n++) {
+        uint64_t draw = rng_next();
+        if (rate != 0 && draw % rate == 0) {
+            hints[hint_count++] = (uint8_t)n;
+        }
+    }
+    return hint_count;
+}
+
+static void use_hint_cases(void) {
+    static mld_poly w;
+    uint8_t hints[MLD_N];
+    uint8_t lanes_out[MLD_W1_BYTES];
+    uint8_t loop_out[MLD_W1_BYTES];
+    for (unsigned c = 0; c < CASES; c++) {
+        use_hint_draw_w(&w, c);
+        size_t hint_count = use_hint_draw_list(hints, c);
+        memset(lanes_out, 0xa5, sizeof lanes_out);
+        mld_avx512_use_hint(lanes_out, &w, hints, hint_count);
+        mld_poly_use_hint(loop_out, &w, hints, hint_count);
+        compare_round("mld_avx512_use_hint", memcmp(lanes_out, loop_out, sizeof loop_out) == 0);
+    }
+}
+#endif
+
+// The round's calls on the lanes, and on x86-64 UseHint on the sixteen lanes where paths is 4.
+static void round_cases(void) {
+    round_call_cases();
+#ifdef __x86_64__
+    if (paths == 4) {
+        use_hint_cases();
+    }
+#endif
 }
 #endif // MLD_VECTOR_ROUND
 

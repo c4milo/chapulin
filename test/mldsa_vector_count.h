@@ -60,9 +60,19 @@ int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries);
 // defines each as a count and the signer's scalar loop.
 extern unsigned long mldsa_round_counted;
 
-// Whether the round's lanes ran as a call with `signer` calls into the
-// signer's lanes expects: some in a host object when signer is not 0, and
-// none otherwise.
-int mldsa_round_as_expected(unsigned long signer);
+// How many times the library called mldsa_avx512.h's center, low check and hints, and its
+// UseHint (docs/decisions.md 329). The file defines each as a count and the call of eight
+// lanes or mldsa_poly.c's loop.
+extern unsigned long mldsa_round_avx512_counted;
+// A bit for each kind of those calls that ran: center 1, low check 2 and hints 4.
+extern unsigned mldsa_round_avx512_kinds;
+extern unsigned long mldsa_use_hint_avx512_counted;
+
+// Whether the round's lanes and those calls ran as a call with `signer` calls into the signer's
+// lanes expects under cpu. The round's lanes run some calls in a host object when signer is not
+// 0, and none otherwise. On x86-64 with CH_CPU_AVX512 the sixteen lanes run some round calls of
+// each kind when signer is not 0, and hint_rows calls of UseHint. Under any other value or
+// object they run none.
+int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows);
 
 #endif

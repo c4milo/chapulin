@@ -402,9 +402,9 @@ uint32_t mlds_hint_row(mlds_round *st, const uint8_t *sk, unsigned i, uint32_t *
 #if MLD_VECTOR_ROUND
     // The same two loops on the round's lanes, where the products run on lanes.
     if (mlds_lanes_run(st->cpu)) {
-        reject = mld_vector_low_check(&st->w[i], &st->product);
+        reject = mld_round_low_check(st->cpu, &st->w[i], &st->product);
         times_c(st, t0_hat(st, sk, i));
-        return reject | mld_vector_hints(&st->w[i], &st->product, st->hints[i], count);
+        return reject | mld_round_hints(st->cpu, &st->w[i], &st->product, st->hints[i], count);
     }
 #endif
     for (unsigned n = 0; n < MLD_N; n++) {

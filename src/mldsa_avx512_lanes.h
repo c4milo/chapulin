@@ -346,6 +346,128 @@ void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
     avx512_wipe_registers();
 }
 
+// The round's lanes on sixteen lanes (docs/decisions.md 329). Each helper computes what
+// mldsa_avx2_lanes.h's helper of the same name without wide_ computes, with the same steps.
+static inline wide_lanes wide_freeze(wide_lanes a) {
+    wide_lanes r = wide_reduce32(a);
+    return _mm512_add_epi32(r,
+                            _mm512_and_si512(_mm512_srai_epi32(r, 31), _mm512_set1_epi32(MLD_Q)));
+}
+
+static inline wide_lanes wide_center(wide_lanes a) {
+    wide_lanes r = wide_freeze(a);
+    wide_lanes above =
+        _mm512_srai_epi32(_mm512_sub_epi32(_mm512_set1_epi32((MLD_Q - 1) / 2), r), 31);
+    return _mm512_sub_epi32(r, _mm512_and_si512(above, _mm512_set1_epi32(MLD_Q)));
+}
+
+static inline wide_lanes wide_high_bits(wide_lanes r, wide_lanes *r0) {
+    wide_lanes r1 = _mm512_srai_epi32(_mm512_add_epi32(r, _mm512_set1_epi32(127)), 7);
+    r1 = _mm512_add_epi32(_mm512_add_epi32(_mm512_slli_epi32(r1, 10), r1),
+                          _mm512_set1_epi32(1 << 21));
+    r1 = _mm512_and_si512(_mm512_srai_epi32(r1, 22), _mm512_set1_epi32(15));
+    wide_lanes low =
+        _mm512_sub_epi32(r, _mm512_sub_epi32(_mm512_slli_epi32(r1, 19), _mm512_slli_epi32(r1, 9)));
+    wide_lanes above =
+        _mm512_srai_epi32(_mm512_sub_epi32(_mm512_set1_epi32((MLD_Q - 1) / 2), low), 31);
+    *r0 = _mm512_sub_epi32(low, _mm512_and_si512(above, _mm512_set1_epi32(MLD_Q)));
+    return r1;
+}
+
+static inline wide_lanes wide_at_least(wide_lanes a, int32_t bound) {
+    wide_lanes magnitude = _mm512_abs_epi32(a);
+    return _mm512_srli_epi32(_mm512_sub_epi32(_mm512_set1_epi32(bound - 1), magnitude), 31);
+}
+
+// The OR and the sum of the two 256-bit halves, which mldsa_avx2_lanes.h's lanes_or and
+// lanes_sum then take to one word.
+static inline __m256i wide_halves_or(wide_lanes v) {
+    return _mm256_or_si256(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64(v, 1));
+}
+
+static inline __m256i wide_halves_sum(wide_lanes v) {
+    return _mm256_add_epi32(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64(v, 1));
+}
+
+void mld_avx512_center(mld_poly *p) {
+    for (unsigned i = 0; i < MLD_N; i += 16) {
+        wide_store(p->coeffs + i, wide_center(wide_load(p->coeffs + i)));
+    }
+    avx512_wipe_registers();
+}
+
+uint32_t mld_avx512_low_check(mld_poly *w, const mld_poly *cs2) {
+    wide_lanes reject = _mm512_setzero_si512();
+    wide_lanes r0;
+    for (unsigned i = 0; i < MLD_N; i += 16) {
+        wide_lanes r =
+            wide_freeze(_mm512_sub_epi32(wide_load(w->coeffs + i), wide_load(cs2->coeffs + i)));
+        wide_store(w->coeffs + i, r);
+        (void)wide_high_bits(r, &r0);
+        reject = _mm512_or_si512(reject, wide_at_least(r0, MLD_GAMMA2 - MLD_BETA));
+    }
+    uint32_t out = lanes_settled(lanes_or(wide_halves_or(reject)));
+    avx512_wipe_registers();
+    return out;
+}
+
+// The high bits are 0 to 15, so their exclusive OR `differ` is 0 where they agree and 1 to 15
+// where they differ. VPTESTMD takes each lane of differ that is not 0 to a bit of a mask
+// register, lane k to bit k, which gives the hint bits of the sixteen coefficients in the order
+// mlds_hint_row writes them. 0 - differ has its sign bit set where differ is not 0, so a shift
+// by 31 gives the lane's hint, 0 or 1, which the count adds.
+uint32_t mld_avx512_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    wide_lanes reject = _mm512_setzero_si512();
+    wide_lanes counted = _mm512_setzero_si512();
+    wide_lanes r0;
+    for (unsigned i = 0; i < MLD_N; i += 16) {
+        wide_lanes x = wide_load(w->coeffs + i);
+        wide_lanes c = wide_load(ct0->coeffs + i);
+        reject = _mm512_or_si512(reject, wide_at_least(c, MLD_GAMMA2));
+        wide_lanes before = wide_high_bits(x, &r0);
+        wide_lanes after = wide_high_bits(wide_freeze(_mm512_add_epi32(x, c)), &r0);
+        wide_lanes differ = _mm512_xor_si512(before, after);
+        unsigned bits = (unsigned)_mm512_test_epi32_mask(differ, differ);
+        hints[i / 8] |= (uint8_t)bits;
+        hints[i / 8 + 1] |= (uint8_t)(bits >> 8);
+        counted = _mm512_add_epi32(
+            counted, _mm512_srli_epi32(_mm512_sub_epi32(_mm512_setzero_si512(), differ), 31));
+    }
+    *count += lanes_settled(lanes_sum(wide_halves_sum(counted)));
+    uint32_t out = lanes_settled(lanes_or(wide_halves_or(reject)));
+    avx512_wipe_registers();
+    return out;
+}
+
+// mld_use_hint_coefficient on sixteen lanes, with the hint of lane k in bit k of `marks`. The
+// freeze, the high bits and r0 are the steps of mld_use_hint_coefficient. VPMOVDB takes each
+// result, 0 to 15, to a byte. In 16-bit word k the bytes 2k and 2k + 1 are b0 and b1, so the
+// word OR itself shifted right by 4, cut to its low byte, is b0 + 16 b1, the byte mld_poly_use_hint
+// writes. VPACKUSWB takes the eight words to eight bytes.
+void mld_avx512_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count) {
+    uint16_t marks[MLD_N / 16] = {0};
+    for (size_t k = 0; k < hint_count; k++) {
+        marks[hints[k] / 16] |= (uint16_t)(1U << (hints[k] % 16));
+    }
+    const wide_lanes one = _mm512_set1_epi32(1);
+    wide_lanes r0;
+    for (unsigned g = 0; g < MLD_N / 16; g++) {
+        wide_lanes r1 = wide_high_bits(wide_freeze(wide_load(w->coeffs + (size_t)16 * g)), &r0);
+        __mmask16 hint = (__mmask16)marks[g];
+        __mmask16 up = _mm512_mask_cmpgt_epi32_mask(hint, r0, _mm512_setzero_si512());
+        __mmask16 down = (__mmask16)(hint & (__mmask16)~up);
+        r1 = _mm512_mask_add_epi32(r1, up, r1, one);
+        r1 = _mm512_mask_sub_epi32(r1, down, r1, one);
+        r1 = _mm512_and_si512(r1, _mm512_set1_epi32(15));
+        __m128i bytes = _mm512_cvtepi32_epi8(r1);
+        bytes = _mm_and_si128(_mm_or_si128(bytes, _mm_srli_epi16(bytes, 4)), _mm_set1_epi16(0xff));
+        _mm_storel_epi64((__m128i *)(void *)(out + (size_t)8 * g), _mm_packus_epi16(bytes, bytes));
+    }
+    avx512_wipe_registers();
+}
+
 #ifdef __clang__
 #pragma clang attribute pop
 #else

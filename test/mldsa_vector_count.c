@@ -57,14 +57,33 @@ void mld_vector_eta_coefficients(mld_poly *p, uint16_t entries[MLD_VECTOR_ETA_RO
 
 unsigned long mldsa_round_counted;
 
-int mldsa_round_as_expected(unsigned long signer) {
-#if MLD_VECTOR_ROUND
-    return (mldsa_round_counted != 0) == (signer != 0);
-#else
-    (void)signer;
-    return mldsa_round_counted == 0;
-#endif
+unsigned long mldsa_round_avx512_counted;
+unsigned mldsa_round_avx512_kinds;
+unsigned long mldsa_use_hint_avx512_counted;
+
+#if MLD_VECTOR_ROUND && defined(__x86_64__)
+int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
+    int wide = (cpu & CH_CPU_AVX512) != 0;
+    unsigned kinds = signer != 0 && wide ? 7U : 0U;
+    return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == kinds &&
+           mldsa_use_hint_avx512_counted == (wide ? hint_rows : 0UL);
 }
+#elif MLD_VECTOR_ROUND
+int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
+    (void)cpu;
+    (void)hint_rows;
+    return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == 0 &&
+           mldsa_use_hint_avx512_counted == 0;
+}
+#else
+int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
+    (void)cpu;
+    (void)signer;
+    (void)hint_rows;
+    return mldsa_round_counted == 0 && mldsa_round_avx512_kinds == 0 &&
+           mldsa_use_hint_avx512_counted == 0;
+}
+#endif
 
 #if MLD_VECTOR_ROUND
 
@@ -165,6 +184,33 @@ void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
 void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
     mldsa_vector_counted.avx512++;
     mld_vector_pointwise_acc(acc, a, b);
+}
+
+// The round's calls and UseHint on sixteen lanes, each a count beside the call of eight lanes
+// or the loop (docs/decisions.md 329).
+void mld_avx512_center(mld_poly *p) {
+    mldsa_round_avx512_counted++;
+    mldsa_round_avx512_kinds |= 1U;
+    mld_vector_center(p);
+}
+
+uint32_t mld_avx512_low_check(mld_poly *w, const mld_poly *cs2) {
+    mldsa_round_avx512_counted++;
+    mldsa_round_avx512_kinds |= 2U;
+    return mld_vector_low_check(w, cs2);
+}
+
+uint32_t mld_avx512_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count) {
+    mldsa_round_avx512_counted++;
+    mldsa_round_avx512_kinds |= 4U;
+    return mld_vector_hints(w, ct0, hints, count);
+}
+
+void mld_avx512_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count) {
+    mldsa_use_hint_avx512_counted++;
+    mld_poly_use_hint(out, w, hints, hint_count);
 }
 #endif
 

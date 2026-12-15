@@ -190,7 +190,7 @@ static int mld_row_w1(uint32_t cpu, uint8_t w1[MLD_W1_BYTES], unsigned i,
     const uint8_t *y = sig + MLD_SIG_HINT_AT;
     unsigned first = i == 0 ? 0 : y[MLD_OMEGA + i - 1];
     unsigned end = y[MLD_OMEGA + i];
-    mld_poly_use_hint(w1, &sum, y + first, end - first);
+    mld_lanes_use_hint(cpu, w1, &sum, y + first, end - first);
     return 1;
 }
 

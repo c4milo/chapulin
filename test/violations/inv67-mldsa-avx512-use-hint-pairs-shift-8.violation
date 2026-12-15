@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: mld_avx512_use_hint shifts each 16-bit word by 8, not 4, before
+  the OR, so each byte of w1 holds b0 OR b1 in its low half and no high
+  half. bin/mldsa_vector_equiv_test compares every byte of w1 with
+  mld_poly_use_hint's (docs/decisions.md 329). It needs a CPU with what
+  CH_CPU_AVX512 names, or Intel SDE through SDE64; without either this
+  reports unguarded rather than caught.
+
+--- old
+_mm_srli_epi16(bytes, 4)
+--- new
+_mm_srli_epi16(bytes, 8)

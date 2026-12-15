@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_lanes_use_hint runs the sixteen lanes under CH_CPU_AVX512
+  alone, without the test of mld_vector_runs, so a value that states
+  AVX-512 and not AVX2 runs UseHint on the lanes while the rest of the
+  verification runs the loops. bin/mldsa_runtime_test requires one call
+  of mld_avx512_use_hint for each row of a verification on the lanes,
+  and none elsewhere (docs/decisions.md 329). Only an x86-64 compiler
+  reads the line, so the script builds the binary for x86-64 and runs it
+  under qemu-x86_64.
+
+--- old
+    if (mld_vector_runs(cpu, 0) && mld_lanes_avx512(cpu)) {
+--- new
+    if (mld_lanes_avx512(cpu)) {

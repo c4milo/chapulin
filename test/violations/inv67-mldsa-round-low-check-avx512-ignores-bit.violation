@@ -1,0 +1,19 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_round_low_check ignores CH_CPU_AVX512, so the signer's low
+  check runs on eight lanes where the center and the hints run on
+  sixteen. Every byte stays right, and only the speed of decision 329 is
+  lost, so no vector notices. bin/mldsa_runtime_test requires a call of
+  each kind of the sixteen lanes' round calls under that bit. Only an
+  x86-64 compiler reads the line, so the script builds the binary for
+  x86-64 and runs it under qemu-x86_64.
+
+--- old
+static inline uint32_t mld_round_low_check(uint32_t cpu, mld_poly *w, const mld_poly *cs2) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+--- new
+static inline uint32_t mld_round_low_check(uint32_t cpu, mld_poly *w, const mld_poly *cs2) {
+#ifdef __x86_64__
+    if (0 && mld_lanes_avx512(cpu)) {

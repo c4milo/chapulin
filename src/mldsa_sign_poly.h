@@ -148,7 +148,7 @@ static inline void mlds_product(uint32_t cpu, mld_poly *r, const mld_poly *a_hat
         mld_lanes_pointwise(cpu, r, a_hat, b_hat);
         mld_lanes_invntt_tomont(cpu, r);
 #if MLD_VECTOR_ROUND
-        mld_vector_center(r);
+        mld_round_center(cpu, r);
 #else
         mlds_poly_center(r);
 #endif

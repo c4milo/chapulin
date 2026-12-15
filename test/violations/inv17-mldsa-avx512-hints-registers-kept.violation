@@ -1,0 +1,22 @@
+invariant: INV-17
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: mld_avx512_hints ends with VZEROALL, where it had
+  avx512_wipe_registers. VZEROALL clears ymm0 to ymm15 alone, so zmm16 to
+  zmm31, the upper halves and the mask register of the hint bits can
+  still hold values of w and c t0 when the call returns. Every hint is
+  right. bin/mldsa_vector_equiv_test sets every bit of zmm0 to zmm31 and
+  k1 to k7, calls each sixteen-lane entry and requires every stored word
+  zero (test/avx512_registers.h, docs/decisions.md 329). It needs a CPU
+  with what CH_CPU_AVX512 names, or Intel SDE through SDE64; without
+  either this reports unguarded rather than caught.
+
+--- old
+    *count += lanes_settled(lanes_sum(wide_halves_sum(counted)));
+    uint32_t out = lanes_settled(lanes_or(wide_halves_or(reject)));
+    avx512_wipe_registers();
+--- new
+    *count += lanes_settled(lanes_sum(wide_halves_sum(counted)));
+    uint32_t out = lanes_settled(lanes_or(wide_halves_or(reject)));
+    _mm256_zeroall();

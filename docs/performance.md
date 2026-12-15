@@ -662,6 +662,27 @@ two arrays alone. Under the value 0xc3f an ML-DSA-87 signature took 2 to 7% less
 on the four runner kinds, and up to 6% less under clang 23, and an ML-KEM-768 key generation took
 up to 9% less. Decision 320 gives the figures beside OpenSSL 4.1.1.
 
+### The round's loops on AVX-512
+
+Under `CH_CPU_AVX512` beside the bits of the AVX2 round, the signer runs the round's centered
+reduction, the check of the low bits and the hints on sixteen 32-bit lanes. A verification runs
+UseHint on the same lanes (decision 329). The table gives medians in µs at 0xf3f, before and after,
+from the draws of lab run 49459553553 on each runner kind:
+
+| runner | build | sign | verify |
+|---|---|---|---|
+| Xeon 6975P-C | gcc 16.2 | 190.6 → 183.8 | 46.4 → 43.9 |
+| Xeon 6975P-C | clang 23 | 175.3 → 167.6 | 43.7 → 40.3 |
+| Xeon Platinum 8573C | gcc 16.2 | 250.5 → 242.9 | 60.4 → 56.9 |
+| AMD EPYC 9V45 | gcc 16.2 | 145.2 → 137.7 | 37.4 → 34.3 |
+| Xeon Platinum 8370C | gcc 16.2 | 277.9 → 266.2 | 69.7 → 65.5 |
+
+OpenSSL 4.1.1 signed in 198.3 µs on the 6975P-C, 272.3 on the 8573C, 184.7 on the 9V45 and 252.1
+on the 8370C. So the 8370C is the one AVX-512 runner where a signature stays slower than
+OpenSSL's. At 0xc3f, and on the EPYC 7763, no ML-DSA row was more than 1% slower in most rounds of
+two draws. The unchanged ML-KEM code moved by up to 1.9% under clang on the 8573C in every draw,
+which gives the size of the noise that code layout makes.
+
 ### RejBoundedPoly's passes and the round's loops on NEON
 
 An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session (decision

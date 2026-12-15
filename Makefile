@@ -11717,6 +11717,17 @@ WIDEMUL_SPECS := \
 #   or a sampler's verdict, and none reads a secret. The 57th is the TESTB
 #   of cpu with 0x8, CH_CPU_AVX2, in mlds_eta_from_stream_cpu, which picks
 #   mld_vector_eta_coefficients (docs/decisions.md 319).
+# The round's loops on AVX-512 (docs/decisions.md 329), read by instruction
+#   under clang 23. mldsa_vector.c's 38 on x86-64 add 8: the loop over
+#   16 groups in mld_avx512_center, mld_avx512_low_check and
+#   mld_avx512_hints, and five in mld_avx512_use_hint. Those five are the
+#   test of hint_count for zero, the test for an odd count, the loop over
+#   the hint list, the loop over the 16 groups and the check of the stack
+#   guard. The hint list is the signature's, which is public.
+#   mldsa_sign_steps.c@host's 90 add two TESTL of cpu with 0x200,
+#   CH_CPU_AVX512, in mlds_hint_row, which pick the AVX-512 entries. Each
+#   reads cpu, a count, a loop index or a public hint position, and none
+#   reads a coefficient.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12133,7 +12144,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:96 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
-  x86-64/src/mldsa_sign_steps.c@host:88 x86-64/src/mldsa_sign_poly.c@host:26 \
+  x86-64/src/mldsa_sign_steps.c@host:90 x86-64/src/mldsa_sign_poly.c@host:26 \
   x86-64/src/mldsa_sign_pack.c@host:57
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
@@ -12564,7 +12575,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
-  arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:30 \
+  arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:38 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:19 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:2 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:38 \

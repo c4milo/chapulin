@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_avx512_lanes.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: mld_avx512_use_hint adds 1 to r1 where the hint is 1 and r0 is
+  not above 0, where FIPS 204 Algorithm 40 takes 1 off. A signature whose
+  hints move a coefficient down then fails to verify.
+  bin/mldsa_vector_equiv_test compares every byte of w1 with
+  mld_poly_use_hint's (docs/decisions.md 329). It needs a CPU with what
+  CH_CPU_AVX512 names, or Intel SDE through SDE64; without either this
+  reports unguarded rather than caught.
+
+--- old
+        r1 = _mm512_mask_sub_epi32(r1, down, r1, one);
+--- new
+        r1 = _mm512_mask_add_epi32(r1, down, r1, one);

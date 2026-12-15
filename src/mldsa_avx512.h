@@ -19,6 +19,7 @@
 #ifndef CH_MLDSA_AVX512_H
 #define CH_MLDSA_AVX512_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "mldsa_poly.h"
@@ -37,6 +38,28 @@ void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
 // mld_poly_pointwise_acc's sum: acc plus the product of a and b, into acc.
 void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+
+// Four loops of a signature's round and a verification on sixteen lanes (docs/decisions.md
+// 329). Each computes what mldsa_vector.h's call of the same name on eight lanes computes, for
+// the same inputs. The signer's three calls read w, c s2 and c t0, which are secret, with the
+// instructions above and no product but the reduction's: each verdict and each count is an OR
+// or a sum of lanes, and the hint bits go from a mask register to memory with no branch.
+
+// mld_vector_center on sixteen lanes.
+void mld_avx512_center(mld_poly *p);
+
+// mld_vector_low_check on sixteen lanes.
+uint32_t mld_avx512_low_check(mld_poly *w, const mld_poly *cs2);
+
+// mld_vector_hints on sixteen lanes.
+uint32_t mld_avx512_hints(const mld_poly *w, const mld_poly *ct0, uint8_t hints[MLD_N / 8],
+                          uint32_t *count);
+
+// mld_poly_use_hint, for a list of hint_count positions in increasing order, which mldsa.c
+// checks before the call. The verifier's operands are public, so the list's positions may
+// decide addresses: each sets one bit of a mask of sixteen coefficients.
+void mld_avx512_use_hint(uint8_t out[MLD_W1_BYTES], const mld_poly *w, const uint8_t *hints,
+                         size_t hint_count);
 
 #endif // CH_CPU_RUNTIME && __x86_64__
 
