@@ -26444,3 +26444,52 @@ does nothing more.
       load average of 14, one check of a 92-byte input took 76.3 µs on `sha512.c` and 76.1 µs
       on the instructions. SHA-512 alone over 1,088 bytes took 2.15 µs and 0.88 µs. No x86-64
       CPU ran the measurement.
+
+328. **An x86-64 host object writes each word of a ChaCha20 block through a local array; HKDF
+     and Poly1305 stay slower under gcc 16.** These are the rows that gcc 16.2 still made slower
+     on x86-64 after decision 326 (https://github.com/c4milo/chapulin/issues/240).
+
+    - **The DRBG's cause.** `chacha20.c`'s `block` adds the state to the result of the rounds
+      and writes each sum as four named bytes. gcc 16 vectorizes that loop in a new way. It
+      writes four sums to the stack one at a time and then reads them back as one 128-bit load,
+      which must wait until the four stores complete. gcc 15 kept that group out of the stack.
+      `drbg.c` draws each block through `chacha20_block`, so the DRBG rows ran 5% to 6% slower
+      on the EPYC 7763.
+    - **The DRBG's change.** In an x86-64 host object each sum goes to its bytes through a local
+      array of four named bytes and one `memcpy`, the form of decision 326. Under gcc 15 and gcc
+      16 `block_body` falls from 280 and 277 instructions to 188.
+    - **Why the guard names x86-64.** The guard is `CH_CPU_RUNTIME` with `__x86_64__`, so every
+      other object keeps the four stores, as the form of `SHA3_FORM` in `sha3.c` does. A device
+      object keeps them because under clang for the Cortex-M3 the array took `block_body` from
+      181 to 193 instructions. An arm64 host object keeps them because the array made gcc
+      slower there. In lab run 49438750047 a draw ran 4.2% to 5.8% slower on three Neoverse N2
+      runners and 7% to 9% slower on a Neoverse V3 runner, under gcc 15.2 and gcc 16.2 alike.
+      Under clang it moved by 0.5% or less. The preprocessed text of a device object and of an
+      arm64 host object is the same as before, but for the declarations of `<string.h>`.
+    - **DRBG figures.** Lab run 49435652394 timed main against the change on an EPYC 9V74, an
+      EPYC 7763, a Xeon 6975P-C and a Xeon Platinum 8370C, each row in two processes. Under gcc
+      16.2 a draw ran 5% to 15% faster, and under gcc 15.2 4% to 13% faster. Under clang each
+      row moved by 1.7% or less, and no row was slower in both processes. Under gcc 16.2 the
+      DRBG is now 3% to 14% faster than main was under gcc 15.2. No other cipher row moved by
+      more than 1% in both processes.
+    - **HKDF: the cause.** `hkdf_expand_label` at 0xc3f ran 13% to 20% slower under gcc 16.2
+      than under gcc 15.2. gcc 16 writes each `memcpy` of a length it cannot see as a dispatch
+      on the length with moves of up to 16 bytes, where gcc 15 calls the library. Lab run
+      49425682431 routed `hkdf.c`'s copies through a call. All of them together gave back the
+      whole gap. The three copies of `hkdf_expand` gave back 70% to 80% of it, and the key copy
+      of the three HMAC functions 50% to 75%. The copies of the label and the context gave back
+      nothing, and so did `sha256_hw.c`'s copies.
+    - **HKDF: what was not taken.** `-mmemcpy-strategy=libcall:-1:noalign` and
+      `-mmemset-strategy=libcall:-1:noalign` give the time back. In lab run 49381739501 they
+      brought the row within 3% of gcc 15.2 on six draws, but for one process on the Xeon
+      8573C. Camilo ruled for a C form first, and a flag for one file is a ruling of its own. A
+      loop that copies byte by byte becomes a `memcpy` again in gcc's loop distribution. A copy
+      of a fixed length under a branch on the hash's length adds a branch to a file that device
+      objects compile. No form was found that is neutral under every compiler and every device
+      count, so the row stays slower. At 0x1 the same copies cost 1% to 3%.
+    - **Poly1305 at 0x1.** `poly1305.c`'s block loop runs 742 instructions under gcc 16.2 and
+      737 under gcc 15.2. The two differ only in the order of instructions and in the registers
+      that hold each value, with about 212 stack accesses each. llvm-mca models the gcc 16 loop
+      2% slower on Zen 3 and 6.7% slower on Sapphire Rapids. No single pass makes the
+      difference, and no C form moved it. Poly1305 and ChaCha20-Poly1305 at 0x1 stay 5% to 6%
+      slower. At 0xc3f they run the vector paths, which did not move.

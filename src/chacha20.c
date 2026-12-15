@@ -1,5 +1,7 @@
 #include "chacha20.h"
 
+#include <string.h>
+
 #include "ct.h"
 
 #ifdef CH_CPU_RUNTIME
@@ -76,10 +78,18 @@ static void block(const uint32_t state[16], uint8_t out[CHACHA20_BLOCK]) {
     }
     for (size_t i = 0; i < 16; i++) {
         uint32_t v = x[i] + state[i];
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+        // A local array and one copy. With the four stores below, gcc 16 wrote four sums to the
+        // stack one at a time and read them back as one 128-bit load. On arm64 the array made gcc
+        // slower, so it keeps the four stores (docs/decisions.md 328).
+        uint8_t bytes[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
+        memcpy(out + 4 * i, bytes, sizeof bytes);
+#else
         out[4 * i] = (uint8_t)v;
         out[4 * i + 1] = (uint8_t)(v >> 8);
         out[4 * i + 2] = (uint8_t)(v >> 16);
         out[4 * i + 3] = (uint8_t)(v >> 24);
+#endif
     }
 }
 
