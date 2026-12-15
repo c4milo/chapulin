@@ -4365,10 +4365,12 @@ bin/dnssec_test: test/dnssec_test.c test/dnssec_vectors.h test/dnssec_rfc_vector
 # (test/gen_jws_rfc_vectors.py), and at every refusal jws.h states, with base64_codec.c's base64url
 # against RFC 4648's vectors (docs/decisions.md 221). It builds as a host
 # object with CH_JWS at the 512-byte bound, on the verifiers
-# bin/dnssec_test holds.
+# bin/dnssec_test holds, and with SHA-256 on the hash instructions, which a
+# cpu value picks (https://github.com/c4milo/chapulin/issues/237).
 JWS_TEST_SRCS := src/jws.c src/base64.c src/base64_codec.c src/rsa_pkcs1.c src/rsa.c $(RSA_EQUIV_TEST_SRCS) \
                  src/p256.c $(P256_WIDE_SRCS) src/p256_scalar.c src/p256_field.c src/p256_point.c src/buf.c \
-                 src/sha256.c src/sha512.c src/sha512_compress_blocks.c src/x25519_wide.c
+                 src/sha256.c src/sha512.c src/sha512_compress_blocks.c src/x25519_wide.c \
+                 $(call hash_hw_of,src/sha256.c)
 bin/jws_test: test/jws_test.c test/jws_vectors.h test/jws_rfc_vectors.h test/ed25519_mixed_order_vectors.h \
               $(JWS_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin

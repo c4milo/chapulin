@@ -4,7 +4,9 @@
 // ed25519_test.json under EdDSA, and every token of
 // json_web_signature_test.json whose key ch_jws_verify can take. A valid
 // case must verify and an invalid one must not. A case Wycheproof leaves
-// to the implementation may do either. The header is
+// to the implementation may do either. Every case runs under each cpu
+// value that picks another path on this CPU, as bin/jws_test's checks do
+// (https://github.com/c4milo/chapulin/issues/237). The header is
 // bin/wycheproof_jws_vectors.h, which make wycheproof writes, and
 // test/gen_wycheproof_jws.py states what the script decides for a token
 // and what the calls here decide.
@@ -14,8 +16,10 @@
 #include <string.h>
 
 #include "ch_assert.h"
+#include "hash_host_cpu.h"
 #include "jws.h"
 #include "wycheproof_jws_vectors.h"
+#include "x86_kernels_cpu.h"
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     (void)fprintf(stderr, "ASSERT %s:%d: %s\n", file, line, cond);
@@ -23,6 +27,9 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 }
 
 #define COUNT(a) (sizeof(a) / sizeof(a)[0])
+
+// The cpu value each ch_jws_verify call below takes. main sets it.
+static uint32_t jws_cpu = CH_CPU_PROBED;
 
 typedef struct {
     size_t valid;
@@ -71,15 +78,16 @@ static int token_verifies(size_t i) {
                             sizeof sig, &sig_len) != CH_OK) {
         return 0;
     }
-    return ch_jws_verify(wp_jws_tokens[i].algorithm, wp_jws_tokens[i].key,
+    return ch_jws_verify(jws_cpu, wp_jws_tokens[i].algorithm, wp_jws_tokens[i].key,
                          wp_jws_tokens[i].key_len, (const uint8_t *)token, second, sig,
                          sig_len) == CH_OK;
 }
 
-int main(void) {
+// Every case and token under jws_cpu. Returns 1 when a verdict differs.
+static int run(void) {
     tally cases = {0};
     for (size_t i = 0; i < COUNT(wp_jws_cases); i++) {
-        int accepted = ch_jws_verify(wp_jws_cases[i].algorithm, wp_jws_cases[i].key,
+        int accepted = ch_jws_verify(jws_cpu, wp_jws_cases[i].algorithm, wp_jws_cases[i].key,
                                      wp_jws_cases[i].key_len, wp_jws_cases[i].msg,
                                      wp_jws_cases[i].msg_len, wp_jws_cases[i].sig,
                                      wp_jws_cases[i].sig_len) == CH_OK;
@@ -98,9 +106,9 @@ int main(void) {
     if (cases.failures != 0 || tokens.failures != 0) {
         return 1;
     }
-    printf("Wycheproof JWS: %zu signature cases, %zu valid, %zu invalid and %zu acceptable, of "
+    printf("Wycheproof JWS under cpu 0x%x: %zu signature cases, %zu valid, %zu invalid and %zu acceptable, of "
            "which %zu verified; every verdict matches\n",
-           COUNT(wp_jws_cases), cases.valid, cases.invalid, cases.acceptable,
+           (unsigned)jws_cpu, COUNT(wp_jws_cases), cases.valid, cases.invalid, cases.acceptable,
            cases.acceptable_taken);
     printf("Wycheproof JWS: %zu tokens, %zu valid and %zu invalid; the caller's check of the "
            "JWK and the header refused %zu, and the calls judged the rest; %zu true signatures "
@@ -109,4 +117,18 @@ int main(void) {
            COUNT(wp_jws_tokens), tokens.valid, tokens.invalid, caller_refused, other,
            WP_JWS_TOKENS_SKIPPED);
     return 0;
+}
+
+// The portable paths; the hash instructions with, on x86-64, BMI2 and ADX
+// and AVX2; and AVX-512 IFMA where the CPU has it.
+int main(void) {
+    const uint32_t host = hash_host_cpu();
+    const uint32_t values[] = {CH_CPU_PROBED, host, host | CH_CPU_AVX512_IFMA};
+    size_t value_count = x86_cpu_has_avx512_ifma() ? 3 : 2;
+    int rc = 0;
+    for (size_t i = 0; i < value_count; i++) {
+        jws_cpu = values[i];
+        rc |= run();
+    }
+    return rc;
 }

@@ -1061,11 +1061,22 @@ launch fast full rsa_pkcs1 385 "fill_nondet.0:385,ct_memeq.0:385,ct_wipe.0:385,g
 launch fast full rsa_pkcs1_webpki 513 "fill_nondet.0:513,ct_memeq.0:513,ct_wipe.0:513,greater_or_equal.0:513" --object-bits 11 --max-field-sensitivity-array-size 513 src/ct.c proof/ct_wipe_stub.c
 # rsa_pkcs1_verify_exponent, the DNSSEC RSA check
 # (https://github.com/c4milo/chapulin/issues/189), over contract stubs of
-# the two rsa_mont64 calls. The harness bounds the modulus at 129 bytes and
+# the two rsa_mont64 calls and of rsa_vp1_cpu. The harness bounds the
+# modulus at 129 bytes and
 # the line sets CH_RSA_MODULUS_MAX to 136, so the verifier's buffers match:
 # with the length free at 384 bytes kissat ran out of memory. Measured on
 # 2026-10-31 in the pinned amd64 container: 397 properties, 32 s, 0.45 GB.
+# With the cpu value of decision 327, on 2026-12-14 on arm64 macOS with
+# cbmc 6.11.0 (PROVE_NO_CACHE=1, /usr/bin/time -l): 429 properties, 24 s,
+# 1.8 GB, where the harness before it took 17 s and 1.1 GB.
+# rsa_pkcs1_exponent_2048 runs the harness at 256 and 257 bytes, the
+# lengths at which the exponent 65537 picks rsa_vp1_cpu or does not: 429
+# properties, 39 s, 4.2 GB, so the line takes a weight of 5. Six
+# mutations of that branch each fail one of the two lines: no rule on the
+# length, no floor, no step, any exponent, a cpu value with bits removed,
+# and no call of rsa_vp1_cpu.
 launch fast full rsa_pkcs1_exponent 130 "fill_nondet.0:130,ct_memeq.0:130,greater_or_equal.0:130" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_RSA_MODULUS_MAX=136
+launch fast:5 full rsa_pkcs1_exponent_2048 258 "fill_nondet.0:258,ct_memeq.0:258,greater_or_equal.0:258" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_RSA_MODULUS_MAX=264
 launch fast full p256 85 "" src/buf.c
 # p256_field is the constant-time twin, and it proves more than p256 does
 # because the arithmetic is written as masks: every masked choice against
@@ -3963,7 +3974,9 @@ launch fast full rsa_mont64_exp 66 "ct_wipe.0:385,fill_nondet.0:385" src/ct.c pr
 launch fast full rsa_mont64_exp_schedule 66 "ct_wipe.0:385,fill_nondet.0:385" src/ct.c proof/ct_wipe_stub.c src/rsa_mont64_exp.c -DCH_CPU_RUNTIME -DCH_DNSSEC
 # dnssec.c, the DNSSEC check's key reader and dispatcher, over contract
 # stubs of the RSA and P-256 checks. Measured on 2026-10-31 in the pinned
-# amd64 container: 583 properties, 5 s, 0.06 GB.
+# amd64 container: 583 properties, 5 s, 0.06 GB. With the cpu value 0
+# that those two stubs assert (decision 327), on 2026-12-14 on arm64
+# macOS: 609 properties, 2 s, 0.07 GB.
 launch fast full dnssec 10 "fill_nondet.0:97" -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_TRUST_WEBPKI src/dnssec.c src/buf.c
 # jws.c, the JWS check's key reader and dispatcher (docs/decisions.md
 # 221), over contract stubs of the three verifiers and the two hashes.
@@ -3972,6 +3985,11 @@ launch fast full dnssec 10 "fill_nondet.0:97" -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_
 # neither, and base64_codec proves them. Measured on 2026-11-11 in an
 # Ubuntu 24.04 amd64 container with the pinned cbmc and kissat
 # (PROVE_NO_CACHE=1, /usr/bin/time -v): 974 properties, 4 s, 0.09 GB.
+# With the cpu value of decision 327, on 2026-12-14 on arm64 macOS with
+# cbmc 6.11.0 (PROVE_ONLY=jws PROVE_NO_CACHE=1, /usr/bin/time -l): 1,023
+# properties, 2 s, 0.10 GB. Without the test of the cpu value, or with 0
+# in place of the value for any verifier or for SHA-256, one property
+# fails.
 # With the ES256 test of the signature's length removed, or the RS256
 # floor, one property fails.
 launch fast full jws 10 "fill_nondet.0:268" -DCH_CPU_RUNTIME -DCH_JWS -DCH_TRUST_WEBPKI src/jws.c src/buf.c src/base64_codec.c src/base64.c src/ct.c proof/ct_wipe_stub.c

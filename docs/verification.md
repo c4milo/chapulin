@@ -1872,7 +1872,7 @@ The entries are grouped by area:
 
 #### rsa_pkcs1_exponent
 
-- **Harness:** `rsa_pkcs1_exponent` (fast)
+- **Harnesses:** `rsa_pkcs1_exponent` (fast), `rsa_pkcs1_exponent_2048` (fast)
 - **Build:** a host object with `CH_DNSSEC`
   ([issue 189](https://github.com/c4milo/chapulin/issues/189)).
 - **Proves:** `rsa_pkcs1_verify_exponent` (`rsa_pkcs1.c`), the DNSSEC
@@ -1882,14 +1882,25 @@ The entries are grouped by area:
   64-byte digest, a modulus of at least `CH_DNSSEC_RSA_MODULUS_MIN` bytes
   that holds the encoding, begins with a nonzero byte and is odd, an odd
   exponent of at least 3, and a signature of the modulus's length below
-  it. It raises the signature to the key's exponent.
+  it. It runs one public operation on the signature, under any cpu value
+  ([issue 237](https://github.com/c4milo/chapulin/issues/237),
+  `docs/decisions.md` 327). For the exponent 65537 and a modulus of 256
+  bytes or more in steps of 8, that is `rsa_vp1_cpu` with the caller's
+  value. For every other input it is `rsa_mont64_public_exp` with the
+  key's exponent.
 - **Bound:** a modulus of up to 129 bytes, with `CH_RSA_MODULUS_MAX` set
   to 136. At 384 bytes with the length free, kissat ran out of memory.
-  [rsa_pkcs1](#rsa_pkcs1) runs the encoder and the compare at 384.
-- **Not proved:** the power. The two `rsa_mont64` calls are contract
-  stubs, which [rsa_mont64](#rsa_mont64) and
-  [rsa_mont64_exp](#rsa_mont64_exp) prove, and `bin/dnssec_test` runs the
-  check against OpenSSL's signatures.
+  [rsa_pkcs1](#rsa_pkcs1) runs the encoder and the compare at 384. No
+  length up to 129 bytes reaches `rsa_vp1_cpu`, so
+  `rsa_pkcs1_exponent_2048` runs the same harness at 256 and 257 bytes
+  alone, with `CH_RSA_MODULUS_MAX` set to 264.
+- **Not proved:** the power. The two `rsa_mont64` calls and `rsa_vp1_cpu`
+  are contract stubs. [rsa_mont64](#rsa_mont64) and
+  [rsa_mont64_exp](#rsa_mont64_exp) prove the first two.
+  [rsa_mont_host](#rsa_mont_host) proves `rsa_vp1`, which `rsa_vp1_cpu`
+  runs where no kernel takes the modulus. No length between 258 bytes and
+  the build's bound runs here. `bin/dnssec_test` and `bin/jws_test` run
+  the check against OpenSSL's signatures.
 
 #### dnssec
 
@@ -1921,8 +1932,13 @@ The entries are grouped by area:
 - **Harness:** `jws` (fast)
 - **Build:** a host object with `CH_JWS`.
 - **Proves:** `ch_jws_verify` (`jws.c`) is memory safe and free of UB
-  over any algorithm byte and any key, signing input and signature up
-  to the bound. Also:
+  over any cpu value, any algorithm byte and any key, signing input and
+  signature up to the bound. Also:
+  - a cpu value that `cpu_value_ok` refuses gives `CH_EINVAL`, and runs
+    no verifier and no hash;
+  - the RSA and P-256 verifiers each get the caller's cpu value, a
+    value without the SHA-256 bit runs the portable SHA-256, and the
+    bit runs SHA-256 on the instructions (decision 327);
   - it answers `CH_OK`, `CH_EAUTH` or `CH_EINVAL`. It answers `CH_OK`
     only for `CH_JWS_RS256`, `CH_JWS_ES256` and `CH_JWS_EDDSA`, and only
     when the one verifier it called accepted;
@@ -1935,8 +1951,9 @@ The entries are grouped by area:
     with a nonzero byte;
   - the P-256 check sees only a 64-byte key and signature, and the
     Ed25519 check only a 32-byte key and a 64-byte signature;
-  - a key of the wrong length gives `CH_EINVAL`, and under a key of the
-    right length a signature of the wrong length gives `CH_EAUTH`.
+  - under a cpu value the call takes, a key of the wrong length gives
+    `CH_EINVAL`, and under a key of the right length a signature of the
+    wrong length gives `CH_EAUTH`.
 - **Bound:** a key of up to 267 bytes, which holds the shortest modulus
   the RSA check takes, a signing input of up to 8 bytes and a signature
   of up to 66.
@@ -10434,7 +10451,8 @@ such a case with any other flag, so a new kind of case gets a rule before
 it gets a verdict. These cases are not in the 7,036 either.
 
 `bin/wycheproof_jws_test` holds `ch_jws_verify` to five suites, in a
-host object with `CH_JWS` (decision 221). They are 1,248 signature
+host object with `CH_JWS` (decision 221), under each cpu value that
+picks another path on the CPU that runs it (decision 327). They are 1,248 signature
 cases: `ecdsa_secp256r1_sha256_p1363_test.json` under ES256, 262 cases
 with the signature as R then S; the three
 `rsa_signature_*_sha256_test.json` suites under RS256, 776 cases; and

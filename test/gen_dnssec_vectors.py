@@ -12,7 +12,10 @@ and signatures with OpenSSL and writes them in the forms DNSSEC carries:
   zero bytes, and a PKCS#1 v1.5 signature over SHA-256 or SHA-512 (RFC
   5702 section 3). The keys cover 512 bits, the floor RFC 5702's example
   uses, a length that is no whole number of 8-byte words, 2048 and 4096
-  bits, and the exponents 3 and 65537.
+  bits, and the exponents 3 and 65537. The last RSA key has 2048 bits and
+  the exponent 65537, the one input here for which
+  rsa_pkcs1_verify_exponent calls rsa_vp1_cpu
+  (https://github.com/c4milo/chapulin/issues/237).
 - ECDSA P-256, algorithm 13: the 64 bytes of X then Y, and r then s,
   32 bytes each (RFC 6605 section 4), which the script takes out of
   OpenSSL's DER.
@@ -54,6 +57,7 @@ RSA_KEYS = [
     (8, 4096, 3, b"chapulin dnssec rsasha256 4096 e=3"),
     (10, 1024, 65537, b"chapulin dnssec rsasha512 1024"),
     (10, 2048, 3, b"chapulin dnssec rsasha512 2048 e=3"),
+    (8, 2048, 65537, b"chapulin dnssec rsasha256 2048"),
 ]
 EC_MESSAGES = [b"chapulin dnssec ecdsap256sha256 one", b"chapulin dnssec ecdsap256sha256 two"]
 EC384_MESSAGES = [b"chapulin dnssec ecdsap384sha384 one", b"chapulin dnssec ecdsap384sha384 two"]

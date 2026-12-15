@@ -26383,3 +26383,64 @@ does nothing more.
       may not assume.
     - **`-fno-ivopts` or another flag for `sha3.c`.** A flag for one file is a ruling of its own,
       and the array gives the same store under every compiler measured.
+
+327. **`ch_jws_verify` takes the caller's cpu value, as `ch_jws_sign` does.** connect-zig's `oidc`
+     module checks one bearer token on each call, and measured the check at 120 to 450 times the
+     cost of a routed call
+     ([issue 237](https://github.com/c4milo/chapulin/issues/237)). Before this change the check
+     took no cpu value, so it ran the portable hashes, the portable P-256 field and `rsa_mont64.c`
+     on every CPU. Camilo picked the issue for work on 2026-12-14.
+
+    - **The argument.** `ch_jws_verify` takes `uint32_t cpu` first, and refuses with `CH_EINVAL`
+      each value that `cpu_value_ok` refuses, before it reads the key. The Zig API's
+      `jws.VerifyOptions` gains `cpu`, as `jws.SignOptions` has. The change breaks each caller of
+      the C call and of `jws.verify`. stdx's `crypto.jws.verify` must pass its description, as its
+      sign call does.
+    - **The paths.** The value picks what a session picks from `ch_cfg.cpu`: SHA-256 through its
+      `_cpu` entries for RS256 and ES256, and ES256's check on `p256_adx.h`'s field under
+      `CH_CPU_BMI2_ADX`.
+    - **One function, one argument.** `p256_ecdsa_verify_raw` and `rsa_pkcs1_verify_exponent` each
+      take the value first, and neither gets a `_cpu` twin. Camilo ruled it on 2026-12-14: the
+      value is an argument, because the library has no users whose calls a twin would keep.
+      `ch_dnssec_verify` takes no cpu value, so `dnssec.c` passes 0 to both.
+    - **RS256.** For the exponent 65537 and a modulus of 256 bytes or more in steps of 8,
+      `rsa_pkcs1_verify_exponent` calls `rsa_vp1_cpu`. That call picks the AVX-512 IFMA or the
+      AVX2 kernel for a modulus they take, and `rsa_vp1` for every other one. Those are the
+      inputs `rsa_pkcs1_verify_cpu` hands to it, and `bin/rsa_equiv_test` holds `rsa_vp1` to the
+      reference at those lengths alone. Every other input runs `rsa_mont64_public_exp`, as
+      before.
+    - **DNSSEC.** A DNSSEC key with that exponent and such a modulus now runs `rsa_vp1`, where it
+      ran `rsa_mont64_public_exp`. The verdict is the same. `test/dnssec_vectors.h` gains a key
+      of 2048 bits with the exponent 65537, the one vector there that takes this path.
+    - **EdDSA.** The check has one path under every value. `ed25519_verify_hram` has one path on
+      the wide field, and the hash is `sha512.c`'s. So this change does not answer whether a
+      faster EdDSA check exists.
+    - **Proof and tests.** The `jws` harness takes a nondet cpu value. It proves that a refused
+      value runs no verifier and no hash, that the RSA and P-256 verifiers each get the caller's
+      value, and that the SHA-256 bit runs SHA-256 on the instructions. The `rsa_pkcs1_exponent` harness takes a
+      nondet cpu value too, over a contract of `rsa_vp1_cpu`. `rsa_pkcs1_exponent_2048` runs it
+      at 256 and 257 bytes, where the exponent picks between the two operations. The `dnssec`
+      harness proves that `dnssec.c` passes 0. `bin/jws_test` and
+      `bin/wycheproof_jws_test` run each signature under the portable value, under the host's
+      hash bits with BMI2, ADX and AVX2 on x86-64, and under AVX-512 IFMA where the CPU has it.
+    - **Not measured.** This change makes no speed claim. The Mac where it was written runs only
+      the SHA-256 path. connect-zig's `zig build bench-oidc` on x86-64 is the measurement to repeat
+      once stdx passes the value.
+
+    Rejected:
+
+    - **A second call, `ch_jws_verify_cpu`.** It keeps old callers building, but a caller that
+      keeps the old call keeps the portable paths and gets no word of it. Item 4 of SemVer 2.0.0
+      lets a 0.y.z release change the call, as decision 89 states.
+    - **The exponent 65537 on `rsa_mont64_public_exp` with a cpu value.** That code has no
+      kernel, so the value would pick nothing there.
+    - **A `_cpu` twin of each internal function.** A twin keeps `dnssec.c`'s two calls as they
+      were, and adds two functions that do nothing more than the argument does.
+    - **A cpu value that one init call stores for the process.** Decision 89 rules that the
+      caller passes its description in, and that chapulin writes no CPU state.
+    - **SHA-512 on the hash instructions for EdDSA.** A JWS object holds `sha512_hw.c` and
+      `sha512_avx2.c` only with `SUITE=aesgcm` or `HASH=on`, so each other JWS object would gain
+      both files. The hash is a small part of the check. On an Apple M1 Pro on 2026-12-14, at a
+      load average of 14, one check of a 92-byte input took 76.3 µs on `sha512.c` and 76.1 µs
+      on the instructions. SHA-512 alone over 1,088 bytes took 2.15 µs and 0.88 µs. No x86-64
+      CPU ran the measurement.

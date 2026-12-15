@@ -112,10 +112,16 @@ int CH_MUST_USE ch_base64url_decode(const uint8_t *text, size_t text_len, uint8_
                                     size_t out_cap, size_t *out_len);
 
 // Checks sig, a JWS signature, over input under key with algorithm (RFC
-// 7515 section 5.2). input is the JWS Signing Input: the base64url
-// header, '.', and the base64url payload, as the token carries them. sig
-// is the signature after ch_base64url_decode. key is a public key in the
-// algorithm's form:
+// 7515 section 5.2). cpu describes the CPU, as for ch_jws_sign, and the
+// call refuses the same values. It picks the paths a session picks from
+// ch_cfg.cpu: SHA-256 on the hash instructions, ES256's field on BMI2
+// and ADX, and RS256's public operation on the AVX-512 IFMA or the AVX2
+// kernel, for the exponent 65537 and a modulus that kernel takes. EdDSA
+// has one path under every value, and its SHA-512 is the portable code.
+// The verdict is the same under every value the call takes. input is
+// the JWS Signing Input: the base64url header, '.', and the base64url
+// payload, as the token carries them. sig is the signature after
+// ch_base64url_decode. key is a public key in the algorithm's form:
 //  - CH_JWS_RS256: RFC 3110 section 2's form, as ch_dnssec_verify takes
 //    an RSA key (dnssec.h). That is one byte that holds the exponent's
 //    length, or a zero byte and two bytes that hold it. Then the
@@ -148,12 +154,11 @@ int CH_MUST_USE ch_base64url_decode(const uint8_t *text, size_t text_len, uint8_
 // Returns CH_OK for a valid signature. Returns CH_EAUTH for a signature
 // that the key does not verify, one of the wrong length among them. The
 // token supplies the signature, so a bad one is the token's fault.
-// Returns CH_EINVAL for an algorithm the call does not take or a key it
-// refuses, which are the caller's to correct. input may be NULL when
-// input_len is 0. Every input is public to the check, so its arithmetic
-// is variable time, as dnssec.h's is, and its hashes run the portable
-// code.
-int CH_MUST_USE ch_jws_verify(uint8_t algorithm, const uint8_t *key, size_t key_len,
+// Returns CH_EINVAL for a cpu value the object refuses, an algorithm the
+// call does not take or a key it refuses, which are the caller's to
+// correct. input may be NULL when input_len is 0. Every input is public
+// to the check, so its arithmetic is variable time, as dnssec.h's is.
+int CH_MUST_USE ch_jws_verify(uint32_t cpu, uint8_t algorithm, const uint8_t *key, size_t key_len,
                               const uint8_t *input, size_t input_len, const uint8_t *sig,
                               size_t sig_len);
 

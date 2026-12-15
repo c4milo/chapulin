@@ -53,8 +53,19 @@ int rsa_pkcs1_verify_cpu(uint32_t cpu, const uint8_t *n, size_t n_len, const uin
 // signature and 0 for anything else. Only a host object built with
 // CH_DNSSEC or CH_JWS holds it
 // (https://github.com/c4milo/chapulin/issues/189, docs/decisions.md 221).
-int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const uint8_t *digest,
-                              size_t digest_len, const uint8_t *sig, size_t sig_len);
+//
+// cpu is the caller's ch_cfg.cpu: ch_jws_verify passes its own, and
+// dnssec.c, whose call takes none, passes 0
+// (https://github.com/c4milo/chapulin/issues/237). For e = 65537 and a
+// modulus of a length rsa_pkcs1_verify_cpu takes, 256 bytes or more in
+// steps of 8, the public operation is rsa.h's rsa_vp1_cpu, so cpu picks
+// the AVX-512 IFMA or the AVX2 kernel as for a session, and the call
+// requires what that entry requires. Every other input runs
+// rsa_mont64_public_exp, whatever cpu holds. The verdict is the same
+// under every value.
+int rsa_pkcs1_verify_exponent(uint32_t cpu, const uint8_t *n, size_t n_len, uint64_t e,
+                              const uint8_t *digest, size_t digest_len, const uint8_t *sig,
+                              size_t sig_len);
 #endif
 
 #if defined(CH_JWS) && defined(CH_CPU_RUNTIME) && defined(CH_ROLE_SERVER)

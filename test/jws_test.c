@@ -4,8 +4,10 @@
 // 7515 and RFC 8037 print (test/gen_jws_rfc_vectors.py), and at each edge
 // jws.h states: every refusal of a key, each bound of an RS256 modulus, an
 // algorithm the call does not take, a changed signature or input, and
-// each kind of text the decoder refuses. The binary builds as a host
-// object with CH_JWS at the 512-byte bound.
+// each kind of text the decoder refuses. Each check of a signature runs
+// under each cpu value that picks another path on this CPU, and each value
+// jws.h refuses is refused (https://github.com/c4milo/chapulin/issues/237).
+// The binary builds as a host object with CH_JWS at the 512-byte bound.
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdnoreturn.h>
@@ -13,9 +15,11 @@
 
 #include "ch_assert.h"
 #include "ed25519_mixed_order_vectors.h"
+#include "hash_host_cpu.h"
 #include "jws.h"
 #include "jws_rfc_vectors.h"
 #include "jws_vectors.h"
+#include "test_cpu.h"
 
 noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     (void)fprintf(stderr, "ASSERT %s:%d: %s\n", file, line, cond);
@@ -23,6 +27,10 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 }
 
 static int failures;
+
+// The cpu value each ch_jws_verify call below takes. main sets it to each
+// value of cpu_values in turn and runs every check of a signature under it.
+static uint32_t jws_cpu = CH_CPU_PROBED;
 
 static void expect(int got, int want, const char *what) {
     if (got != want) {
@@ -38,7 +46,7 @@ static void expect(int got, int want, const char *what) {
 #define ROOM 1024
 
 static int verify(const jws_vector *v) {
-    return ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+    return ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                          v->input_len, v->sig, v->sig_len);
 }
 
@@ -72,23 +80,23 @@ static void token(const jws_vector *v) {
             expect(verify(v), CH_EINVAL, "a modulus outside the bounds is refused");
             return;
         }
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, sig_len),
                CH_OK, "a token verifies");
         sig[sig_len - 1] ^= 1;
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, sig_len),
                CH_EAUTH, "a changed signature fails");
         uint8_t input[ROOM];
         memcpy(input, v->token, v->input_len);
         input[v->input_len / 2] ^= 0x01;
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, input, v->input_len, v->sig,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, input, v->input_len, v->sig,
                              v->sig_len),
                CH_EAUTH, "a changed input fails");
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len - 1, v->sig, v->sig_len),
                CH_EAUTH, "a shorter input fails");
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, NULL, 0, v->sig, v->sig_len),
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, NULL, 0, v->sig, v->sig_len),
                CH_EAUTH, "an empty input fails under a token's signature");
     }
 }
@@ -115,13 +123,13 @@ static void signature_lengths(void) {
         }
         uint8_t sig[ROOM] = {0};
         memcpy(sig, v->sig, v->sig_len);
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, v->sig_len - 1),
                CH_EAUTH, "a signature one byte short fails");
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, v->sig_len + 1),
                CH_EAUTH, "a signature one byte long fails");
-        expect(ch_jws_verify(v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
+        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len, sig, 0),
                CH_EAUTH, "an empty signature fails");
     }
@@ -134,31 +142,31 @@ static void algorithms(void) {
     const jws_vector *ec = first_of(CH_JWS_ES256);
     const jws_vector *ed = first_of(CH_JWS_EDDSA);
     const uint8_t *input = (const uint8_t *)ec->token;
-    expect(ch_jws_verify(0, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+    expect(ch_jws_verify(jws_cpu, 0, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
            CH_EINVAL, "algorithm 0 is refused");
-    expect(ch_jws_verify(4, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+    expect(ch_jws_verify(jws_cpu, 4, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
            CH_EINVAL, "algorithm 4 is refused");
-    expect(ch_jws_verify(255, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+    expect(ch_jws_verify(jws_cpu, 255, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
            CH_EINVAL, "algorithm 255 is refused");
-    expect(ch_jws_verify(CH_JWS_ES256, rsa->key, rsa->key_len, (const uint8_t *)rsa->token,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, rsa->key, rsa->key_len, (const uint8_t *)rsa->token,
                          rsa->input_len, rsa->sig, rsa->sig_len),
            CH_EINVAL, "an RSA key under ES256 is refused");
-    expect(ch_jws_verify(CH_JWS_EDDSA, ec->key, ec->key_len, input, ec->input_len, ec->sig,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, ec->key, ec->key_len, input, ec->input_len, ec->sig,
                          ec->sig_len),
            CH_EINVAL, "a P-256 key under EdDSA is refused");
-    expect(ch_jws_verify(CH_JWS_ES256, ed->key, ed->key_len, (const uint8_t *)ed->token,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, ed->key, ed->key_len, (const uint8_t *)ed->token,
                          ed->input_len, ed->sig, ed->sig_len),
            CH_EINVAL, "an Ed25519 key under ES256 is refused");
-    expect(ch_jws_verify(CH_JWS_RS256, ec->key, ec->key_len, input, ec->input_len, ec->sig,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_RS256, ec->key, ec->key_len, input, ec->input_len, ec->sig,
                          ec->sig_len),
            CH_EINVAL, "a P-256 key under RS256 is refused");
-    expect(ch_jws_verify(CH_JWS_ES256, ec->key, ec->key_len - 1, input, ec->input_len, ec->sig,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, ec->key, ec->key_len - 1, input, ec->input_len, ec->sig,
                          ec->sig_len),
            CH_EINVAL, "a P-256 key one byte short is refused");
-    expect(ch_jws_verify(CH_JWS_EDDSA, ed->key, ed->key_len + 1, (const uint8_t *)ed->token,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, ed->key, ed->key_len + 1, (const uint8_t *)ed->token,
                          ed->input_len, ed->sig, ed->sig_len),
            CH_EINVAL, "an Ed25519 key one byte long is refused");
-    expect(ch_jws_verify(CH_JWS_ES256, NULL, 0, input, ec->input_len, ec->sig, ec->sig_len),
+    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, NULL, 0, input, ec->input_len, ec->sig, ec->sig_len),
            CH_EINVAL, "an empty key is refused");
 }
 
@@ -170,7 +178,7 @@ static void ed25519_key_orders(void) {
     for (size_t i = 0;
          i < sizeof ed25519_mixed_order_vectors / sizeof ed25519_mixed_order_vectors[0]; i++) {
         const ed25519_mixed_order_vector *m = &ed25519_mixed_order_vectors[i];
-        int rc = ch_jws_verify(CH_JWS_EDDSA, m->key, 32, (const uint8_t *)m->msg, m->msg_len,
+        int rc = ch_jws_verify(jws_cpu, CH_JWS_EDDSA, m->key, 32, (const uint8_t *)m->msg, m->msg_len,
                                m->sig, 64);
         if (m->torsion_order == 1) {
             expect(rc, CH_OK, "an Ed25519 key in the prime-order subgroup verifies");
@@ -181,7 +189,7 @@ static void ed25519_key_orders(void) {
     // R the identity and S = h a meet the equation under row 0's key: only
     // the refusal of that R stops this signature.
     const ed25519_mixed_order_vector *z = &ed25519_identity_r_vector;
-    expect(ch_jws_verify(CH_JWS_EDDSA, z->key, 32, (const uint8_t *)z->msg, z->msg_len, z->sig, 64),
+    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, z->key, 32, (const uint8_t *)z->msg, z->msg_len, z->sig, 64),
            CH_EAUTH, "an Ed25519 R that encodes the identity is refused");
 }
 
@@ -199,7 +207,7 @@ static size_t rsa_field(uint8_t *out, const uint8_t *e, size_t e_len) {
 
 static int verify_under(const uint8_t *key, size_t key_len) {
     const jws_vector *v = first_of(CH_JWS_RS256);
-    return ch_jws_verify(CH_JWS_RS256, key, key_len, (const uint8_t *)v->token, v->input_len,
+    return ch_jws_verify(jws_cpu, CH_JWS_RS256, key, key_len, (const uint8_t *)v->token, v->input_len,
                          v->sig, v->sig_len);
 }
 
@@ -248,7 +256,7 @@ static void refused_rsa_keys(void) {
 
     // A signature at or above the modulus is no signature (RFC 8017
     // section 5.2.2): the modulus itself, as the signature.
-    expect(ch_jws_verify(CH_JWS_RS256, v->key, v->key_len, (const uint8_t *)v->token,
+    expect(ch_jws_verify(jws_cpu, CH_JWS_RS256, v->key, v->key_len, (const uint8_t *)v->token,
                          v->input_len, v->key + 1 + e_len, v->sig_len),
            CH_EAUTH, "a signature equal to the modulus fails");
 }
@@ -401,20 +409,55 @@ static void base64url_refusals(void) {
     }
 }
 
+// The cpu values that pick each path of the check on this CPU: the
+// portable paths; the hash instructions with, on x86-64, BMI2 and ADX for
+// ES256 and AVX2 for RS256; and AVX-512 IFMA for RS256 where the CPU has
+// it. Returns the count written to values.
+static size_t cpu_values(uint32_t values[3]) {
+    size_t count = 0;
+    values[count++] = CH_CPU_PROBED;
+    values[count++] = hash_host_cpu();
+    if (x86_cpu_has_avx512_ifma()) {
+        values[count++] = hash_host_cpu() | CH_CPU_AVX512_IFMA;
+    }
+    return count;
+}
+
+// Each value test_cpu.h lists that the object refuses is refused, before
+// the call reads the key: the key and signature here verify.
+static void refused_cpu_values(void) {
+    const jws_vector *v = &jws_vectors[0];
+    for (size_t i = 0; i < TEST_CPU_VALUES; i++) {
+        if (test_cpu_taken(i)) {
+            continue;
+        }
+        jws_cpu = test_cpu_values[i];
+        expect(verify(v), CH_EINVAL, "a cpu value the object refuses");
+    }
+    jws_cpu = CH_CPU_PROBED;
+    expect(verify(v), CH_OK, "the call these refusals change");
+}
+
 int main(void) {
-    tokens();
-    signature_lengths();
-    algorithms();
-    ed25519_key_orders();
-    refused_rsa_keys();
+    uint32_t values[3];
+    size_t value_count = cpu_values(values);
+    for (size_t i = 0; i < value_count; i++) {
+        jws_cpu = values[i];
+        tokens();
+        signature_lengths();
+        algorithms();
+        ed25519_key_orders();
+        refused_rsa_keys();
+    }
+    refused_cpu_values();
     base64url_vectors();
     base64url_round_trip();
     base64url_refusals();
     if (failures != 0) {
         return 1;
     }
-    printf("jws: %zu OpenSSL tokens, the RFC 7515 and RFC 8037 examples, RFC 4648's vectors, "
-           "and every refusal jws.h states\n",
-           VECTOR_COUNT);
+    printf("jws: %zu OpenSSL tokens and the RFC 7515 and RFC 8037 examples under %zu cpu values, "
+           "RFC 4648's vectors, and every refusal jws.h states\n",
+           VECTOR_COUNT, value_count);
     return 0;
 }

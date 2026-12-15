@@ -171,8 +171,13 @@ static size_t bit_length_of(const uint8_t *n, size_t n_len) {
     return bits;
 }
 
-int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const uint8_t *digest,
-                              size_t digest_len, const uint8_t *sig, size_t sig_len) {
+// The exponent of every RSA key a session takes, F4: rsa.h's rsa_vp1_cpu
+// raises to it alone.
+#define EXPONENT_F4 65537U
+
+int rsa_pkcs1_verify_exponent(uint32_t cpu, const uint8_t *n, size_t n_len, uint64_t e,
+                              const uint8_t *digest, size_t digest_len, const uint8_t *sig,
+                              size_t sig_len) {
     const uint8_t *digest_info = digest_len == SHA256_LEN   ? digest_info_sha256
                                  : digest_len == SHA512_LEN ? digest_info_sha512
                                                             : NULL;
@@ -182,10 +187,17 @@ int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const 
         greater_or_equal(sig, n, n_len)) {
         return 0;
     }
-    rsa_mont64_modulus mod;
-    rsa_mont64_modulus_init(&mod, n, n_len, bit_length_of(n, n_len));
     uint8_t em[CH_RSA_MODULUS_MAX];
-    rsa_mont64_public_exp(em, sig, n_len, &mod, e);
+    if (e == EXPONENT_F4 && n_len >= MODULUS_MIN && n_len % MODULUS_STEP == 0) {
+        // The exponent and the lengths rsa_pkcs1_verify_cpu hands to
+        // rsa_vp1_cpu, so cpu picks the kernel a session's check runs
+        // (https://github.com/c4milo/chapulin/issues/237).
+        rsa_vp1_cpu(cpu, n, n_len, sig, em);
+    } else {
+        rsa_mont64_modulus mod;
+        rsa_mont64_modulus_init(&mod, n, n_len, bit_length_of(n, n_len));
+        rsa_mont64_public_exp(em, sig, n_len, &mod, e);
+    }
     uint8_t expected[CH_RSA_MODULUS_MAX];
     emsa_pkcs1_v1_5_encode(expected, n_len, digest_info, digest, digest_len);
     return (int)ct_memeq(em, expected, n_len);

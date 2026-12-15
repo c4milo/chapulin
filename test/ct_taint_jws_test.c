@@ -73,8 +73,8 @@ static void case_sign(uint32_t cpu, uint8_t algorithm, void *key, size_t key_len
     if (want != NULL) {
         check(sig_len == want_len && memcmp(sig, want, want_len) == 0, what);
     } else {
-        check(ch_jws_verify(algorithm, public_key, public_key_len, msg, msg_len, sig, sig_len) ==
-                  CH_OK,
+        check(ch_jws_verify(cpu, algorithm, public_key, public_key_len, msg, msg_len, sig,
+                            sig_len) == CH_OK,
               what);
     }
 }

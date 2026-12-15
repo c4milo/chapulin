@@ -80,8 +80,8 @@ static void rs256(void) {
             expect(sig_len == A2->sig_len && memcmp(sig, A2->sig, sig_len) == 0, 1,
                    "the RS256 signature is the RFC's");
             expect(sig[sig_len], 0x5a, "RS256 writes no byte past the signature");
-            expect(ch_jws_verify(CH_JWS_RS256, A2->key, A2->key_len, (const uint8_t *)A2->token,
-                                 A2->input_len, sig, sig_len),
+            expect(ch_jws_verify(cpus[c], CH_JWS_RS256, A2->key, A2->key_len,
+                                 (const uint8_t *)A2->token, A2->input_len, sig, sig_len),
                    CH_OK, "the RS256 signature verifies");
         }
     }
@@ -103,8 +103,8 @@ static void es256(void) {
                CH_OK, "ES256 signs RFC 7515 A.3's input into a room of 64 bytes");
         expect((int)sig_len, 64, "an ES256 signature is 64 bytes");
         expect(first[64], 0x5a, "ES256 writes no byte past the signature");
-        expect(ch_jws_verify(CH_JWS_ES256, A3->key, A3->key_len, (const uint8_t *)A3->token,
-                             A3->input_len, first, 64),
+        expect(ch_jws_verify(cpus[c], CH_JWS_ES256, A3->key, A3->key_len,
+                             (const uint8_t *)A3->token, A3->input_len, first, 64),
                CH_OK, "the ES256 signature verifies under the RFC's public key");
         expect(ch_jws_sign(cpus[c], CH_JWS_ES256, rfc7515_a3_d, sizeof rfc7515_a3_d, noise,
                            (const uint8_t *)A3->token, A3->input_len, again, sizeof again,
@@ -117,14 +117,14 @@ static void es256(void) {
                            &sig_len),
                CH_OK, "ES256 signs under other noise");
         expect(memcmp(first, other, 64) != 0, 1, "other noise gives another signature");
-        expect(ch_jws_verify(CH_JWS_ES256, A3->key, A3->key_len, (const uint8_t *)A3->token,
-                             A3->input_len, other, 64),
+        expect(ch_jws_verify(cpus[c], CH_JWS_ES256, A3->key, A3->key_len,
+                             (const uint8_t *)A3->token, A3->input_len, other, 64),
                CH_OK, "and it verifies too");
-        expect(ch_jws_sign(cpus[c], CH_JWS_ES256, rfc7515_a3_d, sizeof rfc7515_a3_d, noise, NULL,
-                           0, other, sizeof other, &sig_len),
+        expect(ch_jws_sign(cpus[c], CH_JWS_ES256, rfc7515_a3_d, sizeof rfc7515_a3_d, noise, NULL, 0,
+                           other, sizeof other, &sig_len),
                CH_OK, "ES256 signs an empty input");
-        expect(ch_jws_verify(CH_JWS_ES256, A3->key, A3->key_len, NULL, 0, other, 64), CH_OK,
-               "and that signature verifies over no bytes");
+        expect(ch_jws_verify(cpus[c], CH_JWS_ES256, A3->key, A3->key_len, NULL, 0, other, 64),
+               CH_OK, "and that signature verifies over no bytes");
     }
 }
 
@@ -146,7 +146,7 @@ static void eddsa(void) {
         expect(sig_len == 64 && memcmp(sig, rfc8032_vectors[i].signature, 64) == 0, 1,
                "the EdDSA signature is the RFC's");
         expect(sig[64], 0x5a, "EdDSA writes no byte past the signature");
-        expect(ch_jws_verify(CH_JWS_EDDSA, rfc8032_vectors[i].public_key, 32,
+        expect(ch_jws_verify(cpu, CH_JWS_EDDSA, rfc8032_vectors[i].public_key, 32,
                              rfc8032_vectors[i].message, rfc8032_vectors[i].message_len, sig, 64),
                CH_OK, "the EdDSA signature verifies under the RFC's public key");
     }

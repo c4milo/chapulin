@@ -1,6 +1,12 @@
 // Proves: ch_jws_verify (jws.c) is memory safe and free of UB over any
-// algorithm byte, any key, signing input and signature of up to the
-// harness's bounds. And that it keeps what jws.h states:
+// cpu value, any algorithm byte, any key, signing input and signature of
+// up to the harness's bounds. And that it keeps what jws.h states:
+// - it answers CH_EINVAL for a cpu value cpu.h refuses, and runs no
+//   verifier and no hash then;
+// - the RSA and P-256 verifiers each get the caller's cpu value, and the
+//   SHA-256 bit picks SHA-256 on the instructions, so the value picks the
+//   paths a session's would
+//   (https://github.com/c4milo/chapulin/issues/237);
 // - it answers CH_OK, CH_EAUTH or CH_EINVAL, and CH_OK only for
 //   CH_JWS_RS256, CH_JWS_ES256 and CH_JWS_EDDSA, and only when the one
 //   verifier it called answered 1;
@@ -24,9 +30,11 @@
 // ed25519_verify_hram are contract stubs that record their arguments and
 // answer either verdict; rsa_pkcs1_exponent and the p256 and
 // x25519_wide_ed25519 harnesses prove the verifiers, and bin/jws_test
-// runs them against OpenSSL's tokens. SHA-256 and SHA-512 are harness.h's
-// contract stubs, which hold each call to a readable input and answer any
-// digest. buf.c is real.
+// runs them against OpenSSL's tokens under each cpu value. SHA-256 and
+// SHA-512 are harness.h's contract stubs and the stubs below, which hold
+// each call to a readable input and answer any digest. EdDSA's SHA-512
+// is sha512.c's under every value, so the harness holds no stub of
+// sha512_hw.c. buf.c is real.
 //
 // Bounds. KEY_MAX is 267 bytes: the shortest modulus the RSA check takes,
 // 256 bytes, behind a length form of up to 3 bytes and an exponent of up
@@ -37,8 +45,10 @@
 #define CH_PROOF_STUB_SHA384
 #include "harness.h"
 
+#include "cpu.h"
 #include "jws.h"
 #include "rsa.h"
+#include "sha256.h"
 
 #define KEY_MAX 267
 #define INPUT_MAX 8
@@ -57,6 +67,27 @@ void sha512_final(sha512 *s, uint8_t out[SHA512_LEN]) {
     fill_nondet(out, SHA512_LEN);
 }
 
+// SHA-256's calls on the hash instructions, which a cpu value picks
+// (sha256.h), under the contract of the calls they are named for. Each
+// counts its call, so the proof sees which path the value picked.
+static int hw_calls;
+
+void sha256_update_hw(sha256 *s, const uint8_t *in, size_t n) {
+    __CPROVER_assert(n == 0 || __CPROVER_r_ok(in, n), "sha256_update_hw: input readable");
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256_update_hw: ctx writable");
+    fill_nondet((uint8_t *)s, sizeof *s);
+    hw_calls++;
+}
+void sha256_final_hw(sha256 *s, uint8_t out[SHA256_LEN]) {
+    __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "sha256_final_hw: ctx writable");
+    __CPROVER_assert(__CPROVER_w_ok(out, SHA256_LEN), "sha256_final_hw: output writable");
+    fill_nondet(out, SHA256_LEN);
+    hw_calls++;
+}
+
+// The caller's cpu value, which the RSA and the P-256 stub each check
+// they were given.
+static uint32_t caller_cpu;
 static const uint8_t *rsa_n;
 static size_t rsa_n_len;
 static uint64_t rsa_e;
@@ -65,8 +96,10 @@ static int p256_calls;
 static int ed25519_calls;
 static int verdict;
 
-int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const uint8_t *digest,
-                              size_t digest_len, const uint8_t *sig, size_t sig_len) {
+int rsa_pkcs1_verify_exponent(uint32_t cpu, const uint8_t *n, size_t n_len, uint64_t e,
+                              const uint8_t *digest, size_t digest_len, const uint8_t *sig,
+                              size_t sig_len) {
+    __CPROVER_assert(cpu == caller_cpu, "rsa: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(n, n_len), "rsa: modulus readable");
     __CPROVER_assert(digest_len == 32 && __CPROVER_r_ok(digest, digest_len),
                      "rsa: a readable SHA-256 digest");
@@ -83,8 +116,9 @@ int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const 
     return verdict;
 }
 
-int p256_ecdsa_verify_raw(const uint8_t pub[64], const uint8_t msg_hash[32],
+int p256_ecdsa_verify_raw(uint32_t cpu, const uint8_t pub[64], const uint8_t msg_hash[32],
                           const uint8_t sig[64]) {
+    __CPROVER_assert(cpu == caller_cpu, "p256: the caller's cpu value");
     __CPROVER_assert(__CPROVER_r_ok(pub, 64) && __CPROVER_r_ok(msg_hash, 32) &&
                          __CPROVER_r_ok(sig, 64),
                      "p256: key, digest and signature readable");
@@ -113,10 +147,22 @@ int main(void) {
     size_t sig_len = nondet_size_t();
     __CPROVER_assume(key_len <= KEY_MAX && input_len <= INPUT_MAX && sig_len <= SIG_MAX);
     uint8_t algorithm = nondet_u8();
+    caller_cpu = nondet_u32();
 
-    int rc = ch_jws_verify(algorithm, key, key_len, input, input_len, sig, sig_len);
+    int rc = ch_jws_verify(caller_cpu, algorithm, key, key_len, input, input_len, sig, sig_len);
 
     int calls = rsa_calls + p256_calls + ed25519_calls;
+    if (!cpu_value_ok(caller_cpu)) {
+        __CPROVER_assert(rc == CH_EINVAL && calls == 0 && hw_calls == 0,
+                         "a refused cpu value runs no verifier and no hash");
+    }
+    if (!sha256_on_instructions(caller_cpu) || algorithm == CH_JWS_EDDSA) {
+        __CPROVER_assert(hw_calls == 0,
+                         "the portable SHA-256 without its bit, and no SHA-256 for EdDSA");
+    }
+    if (calls == 1 && algorithm != CH_JWS_EDDSA && sha256_on_instructions(caller_cpu)) {
+        __CPROVER_assert(hw_calls != 0, "the SHA-256 bit runs SHA-256 on the instructions");
+    }
     __CPROVER_assert(rc == CH_OK || rc == CH_EAUTH || rc == CH_EINVAL, "one of its three codes");
     __CPROVER_assert(calls <= 1, "one verifier at most");
     if (rc == CH_OK) {
@@ -132,7 +178,7 @@ int main(void) {
     if (rc == CH_EINVAL) {
         __CPROVER_assert(calls == 0, "a refused call runs no verifier");
     }
-    if (algorithm == CH_JWS_ES256) {
+    if (algorithm == CH_JWS_ES256 && cpu_value_ok(caller_cpu)) {
         __CPROVER_assert(rsa_calls == 0 && ed25519_calls == 0, "ES256 runs the P-256 check alone");
         if (key_len != 64) {
             __CPROVER_assert(rc == CH_EINVAL, "ES256: a key that is not 64 bytes is refused");
@@ -143,7 +189,7 @@ int main(void) {
             __CPROVER_assert(p256_calls == 1, "ES256: a 64-byte key and signature are checked");
         }
     }
-    if (algorithm == CH_JWS_EDDSA) {
+    if (algorithm == CH_JWS_EDDSA && cpu_value_ok(caller_cpu)) {
         __CPROVER_assert(rsa_calls == 0 && p256_calls == 0, "EdDSA runs the Ed25519 check alone");
         if (key_len != 32) {
             __CPROVER_assert(rc == CH_EINVAL, "EdDSA: a key that is not 32 bytes is refused");

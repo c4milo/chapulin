@@ -17,7 +17,9 @@
 // rsa_pkcs1_verify_exponent, p256_ecdsa_verify_raw, p384_ecdsa_verify_raw
 // and ed25519_verify_hram
 // are contract stubs
-// that record their arguments and answer either verdict; rsa_pkcs1 and
+// that record their arguments and answer either verdict. The first two
+// assert the cpu value 0, because ch_dnssec_verify takes none
+// (https://github.com/c4milo/chapulin/issues/237). rsa_pkcs1 and
 // the p256 harnesses prove the verifiers, and bin/dnssec_test runs them
 // against OpenSSL's signatures. buf.c is real.
 //
@@ -40,8 +42,10 @@ static uint64_t rsa_e;
 static int rsa_calls;
 static int p256_calls;
 
-int rsa_pkcs1_verify_exponent(const uint8_t *n, size_t n_len, uint64_t e, const uint8_t *digest,
-                              size_t digest_len, const uint8_t *sig, size_t sig_len) {
+int rsa_pkcs1_verify_exponent(uint32_t cpu, const uint8_t *n, size_t n_len, uint64_t e,
+                              const uint8_t *digest, size_t digest_len, const uint8_t *sig,
+                              size_t sig_len) {
+    __CPROVER_assert(cpu == 0, "rsa: dnssec.c passes the cpu value 0");
     __CPROVER_assert(__CPROVER_r_ok(n, n_len), "rsa: modulus readable");
     __CPROVER_assert(__CPROVER_r_ok(digest, digest_len), "rsa: digest readable");
     __CPROVER_assert(sig_len == 0 || __CPROVER_r_ok(sig, sig_len), "rsa: signature readable");
@@ -76,8 +80,9 @@ int ed25519_verify_hram(const uint8_t key[32], const uint8_t hram[64], const uin
     return nondet_u8() & 1;
 }
 
-int p256_ecdsa_verify_raw(const uint8_t pub[64], const uint8_t msg_hash[32],
+int p256_ecdsa_verify_raw(uint32_t cpu, const uint8_t pub[64], const uint8_t msg_hash[32],
                           const uint8_t sig[64]) {
+    __CPROVER_assert(cpu == 0, "p256: dnssec.c passes the cpu value 0");
     __CPROVER_assert(__CPROVER_r_ok(pub, 64) && __CPROVER_r_ok(msg_hash, 32) &&
                          __CPROVER_r_ok(sig, 64),
                      "p256: key, digest and signature readable");

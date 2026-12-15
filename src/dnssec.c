@@ -32,7 +32,7 @@ static int verify_rsa(const uint8_t *key, size_t key_len, const uint8_t *digest,
         (k.n[k.n_len - 1] & 1) == 0) {
         return CH_EINVAL;
     }
-    return rsa_pkcs1_verify_exponent(k.n, k.n_len, k.e, digest, digest_len, sig, sig_len)
+    return rsa_pkcs1_verify_exponent(0, k.n, k.n_len, k.e, digest, digest_len, sig, sig_len)
                ? CH_OK
                : CH_EAUTH;
 }
@@ -147,7 +147,7 @@ int ch_dnssec_verify(uint8_t algorithm, const uint8_t *key, size_t key_len, cons
         if (sig_len != 64) {
             return CH_EAUTH;
         }
-        return p256_ecdsa_verify_raw(key, digest, sig) ? CH_OK : CH_EAUTH;
+        return p256_ecdsa_verify_raw(0, key, digest, sig) ? CH_OK : CH_EAUTH;
     case CH_DNSSEC_ALG_ECDSAP384SHA384:
         if (digest_len != SHA384_LEN || key_len != 96) {
             return CH_EINVAL;

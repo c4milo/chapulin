@@ -118,7 +118,7 @@ static void es256_case(size_t i) {
         fail("json_web_signature", tc_id, "ES256 did not sign under the JWK's d");
         return;
     }
-    if (ch_jws_verify(CH_JWS_ES256, wp_jws_sign_es256_cases[i].key, 2 * 32,
+    if (ch_jws_verify(test_cpu, CH_JWS_ES256, wp_jws_sign_es256_cases[i].key, 2 * 32,
                       wp_jws_sign_es256_cases[i].input, wp_jws_sign_es256_cases[i].input_len, sig,
                       sig_len) != CH_OK) {
         fail("json_web_signature", tc_id, "the ES256 signature fails under the JWK's X and Y");

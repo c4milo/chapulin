@@ -671,7 +671,11 @@ Home: github.com/c4milo.
   against a public key, and runs the verifiers `dnssec.c` runs. It reads
   no token header and no JWK. An RS256 key has RFC 3110's form, which
   `rsa_key_field.h` reads for both files, and a modulus of 256 to 512
-  bytes. `jws_sign.c` holds `ch_jws_sign` in an object with a server role
+  bytes. It takes the caller's cpu value first, which picks the paths
+  of SHA-256, of ES256's field and of RS256's public operation at the
+  exponent 65537, as a session's does. EdDSA has one path under every
+  value (docs/decisions.md 327).
+  `jws_sign.c` holds `ch_jws_sign` in an object with a server role
   (docs/decisions.md 223): ES256 and RS256 on a server's signers, and
   Ed25519 on the wide field in `x25519_wide_ed25519_sign.h`, whose
   arithmetic modulo L selects by mask. A sixth pair is `scram.[ch]`

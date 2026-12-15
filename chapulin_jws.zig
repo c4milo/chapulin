@@ -17,6 +17,9 @@ pub const Algorithm = if (has_jws) enum(u8) {
 
 /// What verify takes. A caller names each field, so no two slices change places.
 pub const VerifyOptions = if (has_jws) struct {
+    /// The caller's description of its CPU, which picks the paths of SHA-256 and of the RS256
+    /// and ES256 verifiers, as a session's does. EdDSA has one path under every value.
+    cpu: chapulin.Cpu,
     /// The algorithm of the key's own configuration, never the token header's word alone.
     algorithm: Algorithm,
     /// The public key in the algorithm's form (jws.h): RFC 3110's form for rs256, X then Y for
@@ -29,12 +32,13 @@ pub const VerifyOptions = if (has_jws) struct {
 } else @compileError("chapulin.jws.VerifyOptions needs JWS=on");
 
 /// ch_jws_verify: the signature over the input under the key. error.Auth for a signature that the
-/// key does not verify, one of the wrong length among them, and error.Invalid for a key jws.h
-/// refuses.
+/// key does not verify, one of the wrong length among them, and error.Invalid for a key or a cpu
+/// value jws.h refuses.
 pub const verify = if (has_jws) verify_of else @compileError("chapulin.jws.verify needs JWS=on");
 
 fn verify_of(options: *const VerifyOptions) error{ Auth, Invalid }!void {
     return chapulin.from_code(error{ Auth, Invalid }, c.ch_jws_verify(
+        chapulin.cpu_bits(options.cpu),
         @intFromEnum(options.algorithm),
         options.key.ptr,
         options.key.len,

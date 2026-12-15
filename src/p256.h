@@ -51,8 +51,13 @@ int p256_ecdsa_verify_cpu(uint32_t cpu, const uint8_t pub[64], const uint8_t msg
 // p256_ecdsa_verify over the signature a DNSSEC RRSIG carries for
 // algorithm 13, and a JWS carries for ES256: r then s, 32 big-endian
 // bytes each, with no DER (RFC 6605 section 4, RFC 7518 section 3.4).
-// Returns 1 for a valid signature and 0 for anything else.
-int p256_ecdsa_verify_raw(const uint8_t pub[64], const uint8_t msg_hash[32], const uint8_t sig[64]);
+// cpu picks the field as for p256_ecdsa_verify_cpu, and the call requires
+// what that entry requires: ch_jws_verify passes its caller's value, and
+// dnssec.c, whose call takes none, passes 0
+// (https://github.com/c4milo/chapulin/issues/237). Returns 1 for a valid
+// signature and 0 for anything else.
+int p256_ecdsa_verify_raw(uint32_t cpu, const uint8_t pub[64], const uint8_t msg_hash[32],
+                          const uint8_t sig[64]);
 #endif
 
 #endif
