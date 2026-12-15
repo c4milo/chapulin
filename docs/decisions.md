@@ -26840,7 +26840,9 @@ does nothing more.
       only beside a call that ran them. `bin/hash_runtime_test` has a row for each hash of
       `webpki_verify_signed`, and `bin/hash_runtime_exporter_test` a row for
       `x509_verify_client_leaf`. The new `webpki_sigalg_host` proof holds each hash call and
-      the two verifiers with a `_cpu` entry to the caller's value.
+      the two verifiers with a `_cpu` entry to the caller's value. `bench/sram.sh` measured five
+      peaks through the verify of a chain 16 to 32 bytes deeper, for the value each call now
+      passes on.
     - **The verifiers of a client's chain.** `x509.c`'s `verify_one` called
       `p256_ecdsa_verify`, `rsa_pss_verify` and `mldsa87_verify`, which take no value. So a
       host server's copies ran the PSS decode's hashes and ML-DSA-87's SHAKE calls on the
@@ -26852,5 +26854,3 @@ does nothing more.
       each copy's call to the caller's value. `bench/sram.sh` measured a server's peak through
       a client's ML-DSA-87 chain 32 bytes lower, because the copy now calls
       `mldsa87_verify_cpu` with no wrapper between. The peak through an RSA chain rose by 16.
-      `bench/sram.sh` measured five peaks through the verify of a chain 16 to 32 bytes deeper,
-      for the value each call now passes on.
