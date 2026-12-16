@@ -1663,7 +1663,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv65-x25519-adx-ignores-adx-bit` drops `CH_CPU_BMI2_ADX` from the test
   in `widemul_x25519_cpu`, and `inv65-x25519-adx-ignores-multiply-bit` drops
   the multiply bit; `bin/widemul_runtime_test` catches both through the
-  qemu lane's `x25519-adx` part. Every byte stays right in both, so no
+  qemu lane's `widemul-dispatch` part. Every byte stays right in both, so no
   vector notices; only the count does. A PR breaks the model the
   assembly is held to: `inv65-x25519-adx-reduce-skips-the-fold` adds the
   carry of a product's sum to word 0 with no fold, which the
@@ -1718,7 +1718,7 @@ last `ROLE=server` stub, as the entry said it would.
   `widemul_p256_adx`, `inv66-p256-adx-ignores-multiply-bit` drops the
   multiply bit, and `inv66-p256-adx-verify-ignores-adx-bit` runs the
   copy's verifier for any value but 0. `bin/widemul_runtime_test`
-  catches all three through the qemu lane's `p256-adx` part. Every byte
+  catches all three through the qemu lane's `widemul-dispatch` part. Every byte
   stays right in each, so no vector notices; only the count does. A PR
   breaks the assembly: `inv66-p256-adx-round-drops-its-carry` drops the
   carry a product's first round leaves, and
@@ -1959,7 +1959,7 @@ last `ROLE=server` stub, as the entry said it would.
   `inv70-p256-arm64-ignores-multiply-bit` runs a base multiplication on the
   copy under every answer. Every byte stays right, so no vector notices;
   `bin/widemul_runtime_test` counts the calls through the qemu lane's
-  `p256-arm64` part. A PR breaks the assembly:
+  `widemul-dispatch` part. A PR breaks the assembly:
   `inv70-p256-arm64-round-drops-its-carry` drops the carry a product's
   first round leaves, and `inv70-p256-arm64-square-keeps-the-larger`
   inverts the square's final choice. `bin/p256_arm64_equiv_test` catches

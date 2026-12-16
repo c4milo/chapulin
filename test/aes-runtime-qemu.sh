@@ -355,16 +355,20 @@
 #                     violations of rsa_avx2_lanes.h's instructions
 #   x25519-adx        bin/x25519_adx_equiv_test and bin/widemul_runtime_test
 #                     for x86-64, for the violations of x25519_adx.c's
-#                     assembly and of the dispatch that picks it
+#                     assembly
 #   p256-adx          bin/p256_adx_equiv_test, bin/p256_adx_verify_equiv_test
 #                     and bin/widemul_runtime_test for x86-64, for the
-#                     violations of p256_adx_asm.h's assembly and of the
-#                     dispatch that picks it
+#                     violations of p256_adx_asm.h's assembly
 #   p256-arm64        bin/p256_arm64_equiv_test,
 #                     bin/p256_arm64_verify_equiv_test and
 #                     bin/widemul_runtime_test for arm64, built with gcc,
-#                     for the violations of p256_arm64_asm.h's assembly and
-#                     of the dispatch that picks it
+#                     for the violations of p256_arm64_asm.h's assembly
+#   widemul-dispatch  bin/widemul_runtime_test alone, for x86-64 and for
+#                     arm64 under gcc, for the violations of the dispatch
+#                     that picks x25519_adx.c's field and the two P-256
+#                     copies. The three parts above run it after their
+#                     equivalence tests, which take minutes under qemu and
+#                     cannot see such a violation (docs/decisions.md 333).
 #   rsa-adx           bin/rsa_mont64_adx_test and bin/rsa_sign_equiv_test
 #                     for x86-64, for the violations of
 #                     rsa_mont64_adx_asm.h's assembly
@@ -413,9 +417,9 @@ only=${1:-}
 case "$only" in
 "" | x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | \
     mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | \
-    rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops) ;;
+    rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | widemul-dispatch | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops) ;;
 *)
-    echo "usage: $0 [x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops]" >&2
+    echo "usage: $0 [x86-kernels | sha2-equiv | sha512-avx2 | sha512-stack | sha3-stack | arm64-hash-count | p256-equiv | keccak | mlkem-vector | mldsa-vector | mlkem-avx2 | mldsa-avx2 | poly1305-avx2 | aead-avx2 | chacha20-avx2 | vector-neon | sve2 | keccak-neon | aes-equiv | ghash-equiv | rsa-ifma-callers | rsa-ifma | rsa-addcarry | rsa-avx2 | x25519-adx | p256-adx | p256-arm64 | widemul-dispatch | rsa-adx | sha3-bmi | sha3-device | x86-loops | arm64-loops]" >&2
     exit 2
     ;;
 esac
@@ -979,6 +983,27 @@ if [ -z "$only" ] || [ "$only" = rsa-avx2 ]; then
 fi
 if [ "$only" = rsa-avx2 ]; then
     echo "aes-runtime-qemu: bin/rsa_avx2_equiv_test held src/rsa_avx2.c on AVX2 to its lane model, and rsa_vp1_cpu under CH_CPU_AVX2 to rsa_vp1, for x86-64"
+    exit 0
+fi
+if [ "$only" = widemul-dispatch ]; then
+    # The dispatch rows of x25519-adx, p256-adx and p256-arm64, without their
+    # equivalence tests. Under qemu bin/x25519_adx_equiv_test alone took 7.5
+    # minutes on an idle runner, and it calls no dispatch
+    # (docs/decisions.md 333). avx512_wipe.c has no body for arm64, so the
+    # arm64 list leaves it out.
+    "$x86_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$x86_out/widemul_runtime_test" "${widemul_runtime_srcs[@]}" ||
+        exit 1
+    CH_REQUIRE_BMI2_ADX=1 expect max 0 \
+        "an X25519 or P-256 dispatch ran a field the session's ch_cfg.cpu does not name" widemul_runtime_test
+    dispatch_arm64_srcs=()
+    for src in "${widemul_runtime_srcs[@]}"; do
+        [ "$src" = src/avx512_wipe.c ] || dispatch_arm64_srcs+=("$src")
+    done
+    "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/widemul_runtime_test" \
+        "${dispatch_arm64_srcs[@]}" || exit 1
+    expect_arm64 max 0 \
+        "a P-256 dispatch ran a field the session's ch_cfg.cpu does not name" widemul_runtime_test
+    echo "aes-runtime-qemu: bin/widemul_runtime_test held the X25519 and P-256 dispatch to the field each ch_cfg.cpu value names, for x86-64 and for arm64 under gcc"
     exit 0
 fi
 if [ -z "$only" ] || [ "$only" = x25519-adx ]; then

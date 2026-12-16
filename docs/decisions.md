@@ -26761,3 +26761,29 @@ does nothing more.
       twiddle tables gave no gain past noise.
     - **The loop of 24 rounds unrolled by two under gcc.** It doubled the code of each
       permutation, and its gain was small and mixed on the 8370C.
+
+333. **The qemu lane's widemul-dispatch part runs `bin/widemul_runtime_test` alone, and the six
+     violations of the X25519 and P-256 dispatch name it.** In nightly runs 49367797719 and
+     49668845780, mutant part 2 reached its 150-minute limit. Each time one violation did not end:
+     `inv65-x25519-adx-ignores-multiply-bit`, whose catch target was the lane's `x25519-adx` part.
+     On 2026-12-15 Camilo chose a part for the dispatch alone.
+
+    - **The cause.** The `x25519-adx` part runs `bin/x25519_adx_equiv_test` and then
+      `bin/widemul_runtime_test`. The first test makes 100,000 random comparisons under qemu and
+      calls no dispatch, so no violation of the dispatch changes it. On lab run 49708633265, on an
+      idle EPYC 7763, it took 7.5 minutes of one core, and the whole part took 8.5 minutes with the
+      violation and without it. `bin/widemul_runtime_test` failed on the violation in seconds. In a
+      mutant part a second worker builds on the same runner, and there the part did not end in two
+      hours. The log keeps none of the part's output, so it does not show whether qemu ran slowly
+      or stopped.
+    - **The part.** `widemul-dispatch` builds and runs `bin/widemul_runtime_test` for x86-64 and
+      for arm64 under gcc, and then exits. The run with no argument does not run it, because
+      `x25519-adx`, `p256-adx` and `p256-arm64` still run the same binary. Six violations name
+      the new part: `inv65-x25519-adx-ignores-adx-bit`, `inv65-x25519-adx-ignores-multiply-bit`,
+      `inv66-p256-adx-ignores-adx-bit`, `inv66-p256-adx-ignores-multiply-bit`,
+      `inv66-p256-adx-verify-ignores-adx-bit` and `inv70-p256-arm64-ignores-multiply-bit`. The
+      violations of the assembly keep their parts, because the equivalence tests catch them.
+    - **The check.** On an arm64 Mac the part passed on unedited code in 1.7 minutes, and the six
+      violations were caught there in 17 minutes together, the copies and builds included.
+    - **Not chosen.** A time limit for each qemu binary. A violation whose part reaches the limit
+      counts as caught, so a catch target that stops would hide.

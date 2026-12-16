@@ -1,12 +1,13 @@
 invariant: INV-70
 file: src/widemul_p256.h
-catches: test/docker-aes-runtime-qemu.sh p256-arm64
+catches: test/docker-aes-runtime-qemu.sh widemul-dispatch
 reason: on arm64 widemul_p256_point_base_mul runs the copy under every
   answer, so a session whose caller states nothing about the multiply runs
   MUL's and UMULH's products on its private scalar, whose timing that caller
   has not stated. Every byte stays right, so no vector notices.
   bin/widemul_runtime_test counts the calls into the copy without the
-  multiply bit, and the qemu lane runs it for arm64 under gcc.
+  multiply bit, and the qemu lane's widemul-dispatch part runs it for arm64
+  under gcc.
 
 --- old
 #ifdef WIDEMUL_P256_ARM64

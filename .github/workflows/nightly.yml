@@ -327,6 +327,11 @@ jobs:
     # still put the slowest of fourteen parts at 135 minutes, mean 108. So
     # the class runs as eighteen jobs: 107 for the slowest, mean 84, and
     # near 120 with the setup.
+    #
+    # Nightly runs 49367797719 and 49668845780 lost part 2 to one violation
+    # of the X25519 dispatch. Its qemu part ran a 7.5-minute equivalence test
+    # first, which cannot see the violation. It and five like it name the
+    # lane's widemul-dispatch part (docs/decisions.md 333).
     timeout-minutes: 150
     strategy:
       # Each part runs to its own verdict, and a part that fails costs
