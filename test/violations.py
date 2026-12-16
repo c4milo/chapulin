@@ -52,7 +52,9 @@ The runner applies the edit, builds the named target, runs it, and
 requires a NONZERO exit. Three outcomes:
 
   caught     the target failed, so the invariant is guarded
-  unguarded  the target passed on broken code — a coverage hole
+  unguarded  the target passed on broken code — a coverage hole — or
+             the edit does not compile, and the compiler's last lines
+             follow
   STALE      the old text is gone, so the violation no longer applies
 
 STALE is a failure too. A violation that silently stops matching is
@@ -259,9 +261,13 @@ def run_steps(name, root, env, say):
         built, rc, output = rebuild_and_run()
         if not built:
             # An edit that will not compile proves nothing about the
-            # tests, so say that rather than counting it as caught.
+            # tests, so say that rather than counting it as caught. The
+            # compiler's lines name the compiler that refused it: CI
+            # builds the violations with gcc, and a Mac with clang.
             say(f"  unguarded {name}: {head['file']} no longer compiles; "
                 f"write an edit that builds")
+            for line in tail(output):
+                say(line)
             return "unguarded"
     finally:
         target.write_text(original)
