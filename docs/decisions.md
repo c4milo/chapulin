@@ -27037,3 +27037,48 @@ does nothing more.
       time. No ML-DSA or ML-KEM row was more than 1% slower in more than 7 of the 50 draws.
       docs/performance.md, "The signer's secret streams on the eight-way Keccak", gives the
       medians beside OpenSSL 4.1.1.
+
+338. **Under gcc for arm64 the NEON transforms keep their vectors in registers.** On the Arm
+     Neoverse N2 at 0x3067, bench run 49680046247 timed an ML-DSA-87 signature at 493.4 µs under
+     gcc 16.2 and 473.6 µs under clang 23. OpenSSL 4.1.1 took 491.6 µs. The aim was a signature
+     under gcc in 0.95 of OpenSSL's time or less, with no ML-DSA or ML-KEM row more than 1%
+     slower under either compiler.
+
+    - **The cause.** Under callgrind a signature ran 5,240,648 instructions under gcc and
+      5,263,526 under clang. gcc's Keccak of decision 323 ran 339,046 fewer than clang's. gcc's
+      inverse NTT ran 526,068 and its NTT 246,260, where clang's ran 373,021 and 203,100. gcc
+      did not unroll the loops of 2 to 16 turns over the vectors of a pass in
+      `mldsa_neon_ntt.h`. So it kept `v[16]` in its stack frame, and wrote and read the vectors
+      there between the layers. clang unrolled the loops and kept the vectors in registers.
+    - **The change.** Each of the 15 loops over vectors carries `#pragma GCC unroll 16`, which
+      covers each count. Under gcc the inverse NTT now has 12 instructions that address the
+      stack, where it had 52, and the NTT 10, where it had 50. gcc keeps each vector in a
+      register, but for one vector of the inverse block pass. clang reads the pragma too: its
+      two transforms have 39 and 37 such instructions, where they had 42 and 76. No flag,
+      dispatch rule or public constant is new. An x86-64 object does not compile the file.
+    - **Constant time.** The unrolled loops have fixed counts, and no branch or address depends
+      on a coefficient. The pragma removes the loops' branches and changes no operation on a
+      coefficient. gcc's inverse NTT writes one coefficient vector of the block pass to its
+      frame, where the rolled loops wrote each vector of a pass. At its start gcc's NTT writes
+      q20 to q23 to its frame and never reads them back. Those registers hold what the caller
+      left there.
+    - **Tests.** `bin/mldsa_vector_equiv_test`, `bin/mldsa_runtime_test`,
+      `bin/mldsa_signer_test` and `bin/residue_diff_host` passed under gcc 16.2 and clang 23 on
+      arm64. `bin/mldsa_signer_test` found no NTT of the key in the stack below a signature.
+      On an N2, lab run 49796632702 ran `make ct-taint` under both compilers, `make check-march`
+      and `CH_REQUIRE_SVE2=1 make suite-check`, and each passed.
+    - **Instructions.** The arm64 host gate counts 6.6% fewer instructions for a signature at
+      0x7, 0x27 and 0x67: 7,336,176 where it counted 7,856,444. A verification counts 1.9%
+      fewer in each column, and a key generation 1.1% fewer at 0x7, 0x27 and 0x67. At 0x1 a
+      signature counts 0.1% fewer, for the verification at its end. No other row moved. Lab
+      run 49796632702 gave the counts.
+    - **Figures.** Lab run 49795904419 timed the tree before and after in one job on an N2, in
+      15 rounds in turn, beside OpenSSL 4.1.1. Under gcc 16.2 a signature took 462.8 µs where
+      it took 474.8, 2.5% less. Under clang 23 it took 464.6 µs where it took 471.8, 1.5% less.
+      OpenSSL took 503.3 µs. A verification took 0.6% to 1.2% less, and a key generation 0.3%
+      to 0.7% less. Each ML-KEM-768 row moved by 0.05% or less. docs/performance.md, "gcc's
+      NEON transforms on the N2", gives the table.
+    - **The bench's terms.** The lab timed the old signature at 474.8 µs, and bench run
+      49680046247 read 493.4 µs. The lab timed OpenSSL at 503.3 µs, and that run read 491.6.
+      So the lab's ratio, 0.92 after the change and 0.94 before, is not the bench's. The bench
+      job's next run gives the ratio in its own terms.

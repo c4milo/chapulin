@@ -799,6 +799,28 @@ change, and the second from lab run 49153394298, after it. The two runs ran on d
 After the change, Keccak took 55 to 59% of a key generation and 35 to 40% of a signature under
 both compilers. The inverse NTT took 13 to 15% of a signature, and the products of A 11 to 12%.
 
+### gcc's NEON transforms on the N2
+
+Under gcc 16.2 the NEON NTT and inverse NTT keep their 16 vectors in registers, because each loop
+over the vectors names its count in a pragma (decision 338). Before, gcc kept the vectors in its
+stack frame. The table gives ML-DSA-87's times on the N2 under 0x3067, in µs, before and after,
+from lab run 49795904419. A loop signed 1,000 times, each signature with a fresh rnd from a DRBG
+of fixed seed, so each build signed the same messages and rounds. Each figure is the median of 15
+rounds in turn, and OpenSSL 4.1.1 ran in the same rounds.
+
+| compiler | key generation | signature | verification |
+|---|---|---|---|
+| gcc 16.2 | 143.9 → 143.0 | 474.8 → 462.8 | 120.8 → 119.4 |
+| clang 23 | 151.5 → 150.9 | 471.8 → 464.6 | 126.1 → 125.3 |
+| OpenSSL 4.1.1 | 155.4 | 503.3 | 150.3 |
+
+In a profile of 3,000 signatures under gcc, the inverse NTT took 14.6% of the samples before and
+13.3% after, and the NTT 7.2% and 6.5%. Under clang they took 13.2% and 12.8%, and 6.6% and 5.9%.
+Under callgrind gcc's inverse NTT ran 36% fewer instructions, and on the N2 it took 11% fewer
+samples. Each ML-KEM-768 row moved by 0.05% or less. The same loop timed the old signature at
+474.8 µs, where bench run 49680046247 read 493.4 µs, and OpenSSL at 503.3, where that run read
+491.6. So the bench job's next run gives the ratio to OpenSSL in its own terms.
+
 ### chapulin inside SUPERCOP
 
 SUPERCOP is the benchmark suite behind eBACS, at bench.cr.yp.to. [`bench/supercop.sh`](../bench/supercop.sh)
@@ -1273,7 +1295,7 @@ property, never a cost to trade (`ct.[ch]`).
 ### Patterns of a fast primitive
 
 pepegrillo's [performance_hardware.md](https://github.com/c4milo/pepegrillo/blob/main/docs/performance/performance_hardware.md)
-gives the patterns of any fast loop. A new primitive or kernel here follows them, and the nine
+gives the patterns of any fast loop. A new primitive or kernel here follows them, and the ten
 patterns below, before its first measurement.
 
 1. Count every operation of a formula: its additions, subtractions and halvings as well as its
@@ -1324,6 +1346,10 @@ patterns below, before its first measurement.
    the bytes in a local array and copy the array, which every host compiler measured writes as
    one store. Count a device object before you take the array there: on rv32 it made an ML-KEM
    key generation 3% longer, so a device object keeps the eight stores (decision 326).
+10. Name the count of each loop over an array of vector registers in `#pragma GCC unroll`. gcc
+    keeps the array that a rolled loop indexes in memory, and clang unrolled most such loops
+    without the pragma. gcc 16.2 kept the 25 lanes of the AVX-512 Keccak (decision 332) and the 16
+    vectors of the NEON NTT (decision 338) on its stack until each loop named its count.
 
 This tree refuses these patterns, whatever they save:
 

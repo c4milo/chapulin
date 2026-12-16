@@ -96,6 +96,14 @@ static inline lanes reversed(lanes v) {
 // The layers of span 2 and 1 pair coefficients inside a vector, so the
 // pass transposes each block for them: lane g of vector k then holds
 // coefficient 4g + k of the block.
+//
+// Each loop over the vectors of a pass carries #pragma GCC unroll 16, which
+// covers every count here. gcc 16.2 kept the array that a rolled loop
+// indexes in its stack frame, and wrote and read the vectors there between
+// the layers. Its inverse NTT ran 1.4 times the instructions of clang 23's,
+// and its NTT 1.2 times. Unrolled, gcc keeps the vectors in registers, but
+// one vector of the inverse block pass. clang reads the pragma too
+// (docs/decisions.md 338).
 
 // The forward layers of span 128 to 16, with the loop's reduction of each
 // coefficient at the start.
@@ -105,16 +113,20 @@ static void forward_strided(int32_t *w) {
     const lanes zq[4] = {twisted(z[0]), twisted(z[1]), twisted(z[2]), twisted(z[3])};
     for (size_t o = 0; o < 16; o += 4) {
         lanes v[16];
+#pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
             v[k] = reduce32(vld1q_s32(w + o + 16 * k));
         }
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 8; k++) {
             BUTTERFLY_LANE(v[k], v[k + 8], z[0], zq[0], 1);
         }
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 4; k++) {
             BUTTERFLY_LANE(v[k], v[k + 4], z[0], zq[0], 2);
             BUTTERFLY_LANE(v[k + 8], v[k + 12], z[0], zq[0], 3);
         }
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 2; k++) {
             BUTTERFLY_LANE(v[k], v[k + 2], z[1], zq[1], 0);
             BUTTERFLY_LANE(v[k + 4], v[k + 6], z[1], zq[1], 1);
@@ -129,6 +141,7 @@ static void forward_strided(int32_t *w) {
         BUTTERFLY_LANE(v[10], v[11], z[3], zq[3], 1);
         BUTTERFLY_LANE(v[12], v[13], z[3], zq[3], 2);
         BUTTERFLY_LANE(v[14], v[15], z[3], zq[3], 3);
+#pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
             vst1q_s32(w + o + 16 * k, v[k]);
         }
@@ -155,6 +168,7 @@ static void forward_strided(int32_t *w) {
 // coefficients 4g to 4g + 3, so the store undoes the transpose.
 static void forward_blocks(int32_t *w, size_t first) {
     lanes v[16];
+#pragma GCC unroll 16
     for (size_t k = 0; k < 16; k++) {
         v[k] = vld1q_s32(w + 4 * k);
     }
@@ -166,6 +180,7 @@ static void forward_blocks(int32_t *w, size_t first) {
     FORWARD_SPANS_8_4(v + 4, 1, z8, zq8, z4, zq4);
     FORWARD_SPANS_8_4(v + 8, 2, z8, zq8, z4, zq4);
     FORWARD_SPANS_8_4(v + 12, 3, z8, zq8, z4, zq4);
+#pragma GCC unroll 16
     for (size_t h = 0; h < 4; h++) {
         lanes *b = &v[4 * h];
         transpose(b);
@@ -204,9 +219,11 @@ static void forward_blocks(int32_t *w, size_t first) {
 // each such vector is reversed.
 static void inverse_blocks(int32_t *w, size_t first) {
     lanes v[16];
+#pragma GCC unroll 16
     for (size_t h = 0; h < 4; h++) {
         lanes *b = &v[4 * h];
         int32x4x4_t in = vld4q_s32(w + 16 * h);
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 4; k++) {
             b[k] = reduce32(in.val[k]);
         }
@@ -230,6 +247,7 @@ static void inverse_blocks(int32_t *w, size_t first) {
     INVERSE_SPANS_4_8(v + 4, 1, z4, zq4, z8, zq8);
     INVERSE_SPANS_4_8(v + 8, 2, z4, zq4, z8, zq8);
     INVERSE_SPANS_4_8(v + 12, 3, z4, zq4, z8, zq8);
+#pragma GCC unroll 16
     for (size_t k = 0; k < 16; k++) {
         vst1q_s32(w + 4 * k, v[k]);
     }
@@ -246,6 +264,7 @@ static void inverse_strided(int32_t *w) {
     const lanes factor_q = twisted(factor);
     for (size_t o = 0; o < 16; o += 4) {
         lanes v[16];
+#pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
             v[k] = vld1q_s32(w + o + 16 * k);
         }
@@ -257,19 +276,23 @@ static void inverse_strided(int32_t *w) {
         BUTTERFLY_INVERSE_LANE(v[10], v[11], z[2], zq[2], 2);
         BUTTERFLY_INVERSE_LANE(v[12], v[13], z[2], zq[2], 1);
         BUTTERFLY_INVERSE_LANE(v[14], v[15], z[2], zq[2], 0);
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 2; k++) {
             BUTTERFLY_INVERSE_LANE(v[k], v[k + 2], z[1], zq[1], 3);
             BUTTERFLY_INVERSE_LANE(v[k + 4], v[k + 6], z[1], zq[1], 2);
             BUTTERFLY_INVERSE_LANE(v[k + 8], v[k + 10], z[1], zq[1], 1);
             BUTTERFLY_INVERSE_LANE(v[k + 12], v[k + 14], z[1], zq[1], 0);
         }
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 4; k++) {
             BUTTERFLY_INVERSE_LANE(v[k], v[k + 4], z[0], zq[0], 3);
             BUTTERFLY_INVERSE_LANE(v[k + 8], v[k + 12], z[0], zq[0], 2);
         }
+#pragma GCC unroll 16
         for (unsigned k = 0; k < 8; k++) {
             BUTTERFLY_INVERSE_LANE(v[k], v[k + 8], z[0], zq[0], 1);
         }
+#pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
             vst1q_s32(w + o + 16 * k, multiply_twisted(v[k], factor, factor_q));
         }
