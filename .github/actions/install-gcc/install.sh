@@ -25,6 +25,21 @@ case "$(dpkg --print-architecture)" in
 amd64) mirror=http://archive.ubuntu.com/ubuntu ;;
 *) mirror=http://ports.ubuntu.com/ubuntu-ports ;;
 esac
+# A host that is not amd64 may hold amd64 as a foreign architecture. The
+# ports mirror has no binary-amd64 index, and the suite's amd64 libraries
+# must match the gcc version (gcc-16-base is Multi-Arch: same). So that
+# host gets one source for its own architecture and one for amd64 from the
+# archive mirror. An amd64 host gets the one source it always had.
+native=$(dpkg --print-architecture)
+second=
+foreign=$(dpkg --print-foreign-architectures)
+if [ "$native" != amd64 ] && [[ " ${foreign//$'\n'/ } " == *" amd64 "* ]]; then
+  second=1
+fi
+packages=("gcc-$major=$VERSION" "g++-$major=$VERSION")
+# apt otherwise keeps the amd64 libgcc-s1 of the updates suite, and the
+# amd64 gcc-16-base of that version breaks the one that gcc needs.
+[ -z "$second" ] || packages+=("gcc-$major-base:amd64=$VERSION" "libgcc-s1:amd64=$VERSION")
 # The GitHub runners list their apt mirrors in /etc/apt/apt-mirrors.txt,
 # and the first mirror of the list sits in the runner's own cloud. Once
 # archive.ubuntu.com sent the 80 MB of the packages at 508 kB/s, and the
@@ -34,13 +49,31 @@ if [ -f /etc/apt/apt-mirrors.txt ]; then
   mirror="mirror+file:/etc/apt/apt-mirrors.txt"
 fi
 
-"${sudo[@]}" tee /etc/apt/sources.list.d/gcc-suite.sources > /dev/null <<EOF
+if [ -z "$second" ]; then
+  "${sudo[@]}" tee /etc/apt/sources.list.d/gcc-suite.sources > /dev/null <<EOF
 Types: deb
 URIs: $mirror
 Suites: $SUITE
 Components: main universe
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
+else
+  "${sudo[@]}" tee /etc/apt/sources.list.d/gcc-suite.sources > /dev/null <<EOF2
+Types: deb
+URIs: $mirror
+Suites: $SUITE
+Components: main universe
+Architectures: $native
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu
+Suites: $SUITE
+Components: main universe
+Architectures: amd64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF2
+fi
 "${sudo[@]}" tee /etc/apt/preferences.d/gcc-suite > /dev/null <<EOF
 Package: *
 Pin: release n=$SUITE
@@ -72,7 +105,7 @@ if ! "${apt[@]}" update; then
   "${apt[@]}" update || echo "install-gcc: apt-get update failed, and the install reads the lists it has" >&2
 fi
 for attempt in 1 2 3; do
-  if timeout 300 "${apt[@]}" install --download-only "gcc-$major=$VERSION" "g++-$major=$VERSION"; then
+  if timeout 300 "${apt[@]}" install --download-only "${packages[@]}"; then
     break
   fi
   if [ "$attempt" = 3 ]; then
@@ -81,7 +114,7 @@ for attempt in 1 2 3; do
   fi
   echo "install-gcc: attempt $attempt of the download stopped, trying again" >&2
 done
-"${apt[@]}" install "gcc-$major=$VERSION" "g++-$major=$VERSION"
+"${apt[@]}" install "${packages[@]}"
 
 # /usr/local/bin comes before /usr/bin in PATH on the runners, in the
 # containers and in sudo's secure_path. The coverage job's gcovr runs gcov,

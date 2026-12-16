@@ -108,7 +108,7 @@ if [ "${1:-}" != "--inside" ]; then
         echo "SKIP the host object's qemu lane: docker not available" >&2
         exit 0
     }
-    exec docker run --rm \
+    exec docker run --rm --name "chapulin-qemu-lane-$$" \
         -e "GCC_DEB_VERSION=$GCC_DEB_VERSION" -e "GCC_SUITE=$GCC_SUITE" \
         -e "MIPS_TC_VERSION=$MIPS_TC_VERSION" -e "MIPS_TC_SHA256=$MIPS_TC_SHA256" \
         -v "$PWD":/src -w /src "ubuntu@$UBUNTU_DIGEST" \
@@ -123,13 +123,16 @@ export DEBIAN_FRONTEND=noninteractive
 # binfmt handler that Docker Desktop and OrbStack register for x86_64,
 # with the x86_64 C library and zlib from Ubuntu's archive.
 if [ "$(uname -m)" != x86_64 ]; then
+    # The amd64 source names the same three suites as the arm64 source.
+    # Otherwise apt sees two versions of libc6 and refuses both.
+    codename=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)
     dpkg --add-architecture amd64
     sed -i 's/^Types: deb$/Types: deb\nArchitectures: arm64/' /etc/apt/sources.list.d/ubuntu.sources
     cat > /etc/apt/sources.list.d/amd64.sources <<EOF
 Types: deb
 Architectures: amd64
 URIs: http://archive.ubuntu.com/ubuntu
-Suites: $(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)
+Suites: $codename $codename-updates $codename-security
 Components: main
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 EOF
