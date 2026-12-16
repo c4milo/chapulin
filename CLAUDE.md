@@ -264,7 +264,11 @@ Home: github.com/c4milo.
   four states, `KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body,
   and the vector registers, docs/decisions.md 309. After the AVX-512VL
   form the register wipe is `avx512_wipe_registers`, not VZEROALL,
-  docs/decisions.md 311. `mlkem_avx2.c`'s noise source squeezes the PRF
+  docs/decisions.md 311. Where the value also holds CH_CPU_AVX512,
+  `keccak_avx512_shake256_x8` squeezes those streams eight at a time. It
+  wipes the eight states, `KECCAK_AVX512_BELOW_LEN` bytes of the stack
+  below its body, and the registers with `avx512_wipe_registers`,
+  docs/decisions.md 337. `mlkem_avx2.c`'s noise source squeezes the PRF
   streams up to four at a time on that entry, keeps them in the K-PKE
   frame and wipes them in `mlk_noise_end`. Its frames take
   `STACK_BUDGET_KEX_HYBRID_AVX2`, 5,120 bytes, docs/decisions.md 312), and with `keccak_hw.h`, `mlkem_hw.c` and
@@ -337,9 +341,11 @@ Home: github.com/c4milo.
   of `mldsa_avx512_lanes.h`, whose entries `mldsa_avx512.h` declares, and a
   verification under CH_CPU_AVX2 and CH_CPU_AVX512 runs UseHint there; each
   entry ends with `avx512_wipe_registers` (docs/decisions.md 329);
-  `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON, or on
-  SSE2 through `mldsa_eta_sse2.h`, in every session of a host object
-  (docs/decisions.md 313 and 317); `mld_vector_eta_coefficients` runs
+  `mld_vector_eta_entries` gives RejBoundedPoly's entries on NEON in every
+  session of an arm64 host object, and on SSE2 through `mldsa_eta_sse2.h`
+  in an x86-64 session without CH_CPU_AVX2; `mld_vector_eta_entries_avx2`
+  gives them on AVX2 through `mldsa_eta_avx2.h` in one with the bit
+  (docs/decisions.md 313, 317 and 336); `mld_vector_eta_coefficients` runs
   RejBoundedPoly's passes and read-out where `mld_vector_eta_passes_run`
   holds: on AVX2 through `mldsa_eta_avx2.h` under CH_CPU_AVX2 in an x86-64
   host object, where it ends with VZEROALL, and on NEON through
