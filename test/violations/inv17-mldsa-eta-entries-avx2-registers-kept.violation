@@ -1,0 +1,19 @@
+invariant: INV-17
+file: src/mldsa_eta_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_vector_eta_entries_avx2 ends with VZEROUPPER where it had
+  VZEROALL. VZEROUPPER clears bits 128 to 255 alone, so the low halves of
+  the vector registers still hold half-bytes of the stream of s1 or s2
+  when the call returns (docs/decisions.md 336). Every entry stays right.
+  bin/mldsa_vector_equiv_test sets every bit of ymm0 to ymm15, calls the
+  entry and stores the sixteen registers in one block of assembly, and
+  requires every stored word zero. Only an x86-64 compiler reads the
+  line, so the script builds the binary for x86-64 and runs it under
+  qemu-x86_64.
+
+--- old
+    uint32_t rejected = eta_entries_lanes(entries, stream, bytes);
+    _mm256_zeroall();
+--- new
+    uint32_t rejected = eta_entries_lanes(entries, stream, bytes);
+    _mm256_zeroupper();

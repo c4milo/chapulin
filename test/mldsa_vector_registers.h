@@ -92,6 +92,26 @@ static void avx2_registers_cases(void) {
                       at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
                       (unsigned long long)avx2_register_word(at));
     }
+    // mld_vector_eta_entries_avx2 holds the half-bytes of the secret stream and their counts in
+    // the lanes (docs/decisions.md 336).
+    static uint8_t stream_eta[ETA_VECTOR_BYTES];
+    for (size_t i = 0; i < sizeof stream_eta; i++) {
+        stream_eta[i] = (uint8_t)rng_next();
+    }
+    c.call = (avx2_function)mld_vector_eta_entries_avx2;
+    c.argument[0] = (uintptr_t)entries_eta;
+    c.argument[1] = (uintptr_t)stream_eta;
+    c.argument[2] = (uintptr_t)sizeof stream_eta;
+    avx2_set_call_store(&c, 0);
+    compared++;
+    if (!avx2_registers_hold(0, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa vector equivalence: registers: ymm%zu word %zu holds 0x%016llx after "
+                      "mld_vector_eta_entries_avx2\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
+                      (unsigned long long)avx2_register_word(at));
+    }
 #endif
 }
 

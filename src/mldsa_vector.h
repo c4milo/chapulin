@@ -244,9 +244,11 @@ static inline void mld_lanes_use_hint(uint32_t cpu, uint8_t out[MLD_W1_BYTES], c
 // MLD_VECTOR_ETA is 1 where the object holds mld_vector_eta_entries: a
 // host object, on NEON for arm64 and on SSE2 for x86-64 (docs/decisions.md
 // 313 and 317). Its lanes compare, add, subtract and shift, and multiply
-// nothing, and every CPU of the architecture has them, so every session
-// runs them and no ch_cfg.cpu bit picks them, as mlkem_vector.c's noise
-// runs.
+// nothing, and every CPU of the architecture has them, so no ch_cfg.cpu bit
+// picks them, as mlkem_vector.c's noise runs. On x86-64 a session whose
+// value holds CH_CPU_AVX2 runs mld_vector_eta_entries_avx2 in their place,
+// the same steps on 256-bit lanes, and every other session runs SSE2
+// (docs/decisions.md 336).
 #if MLD_VECTOR
 #define MLD_VECTOR_ETA 1
 #else
@@ -260,6 +262,16 @@ static inline void mld_lanes_use_hint(uint32_t cpu, uint8_t out[MLD_W1_BYTES], c
 // the low and the high half-byte of stream[i]. Returns the count of
 // half-bytes of 15 among them.
 uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t bytes);
+
+#ifdef __x86_64__
+// mld_vector_eta_entries on AVX2, 16 bytes a step, for bytes a multiple of 16
+// (docs/decisions.md 336). It writes the same entries and returns the same count, and it writes
+// zero to ymm0 to ymm15 before it returns.
+//
+// Requires: a CPU with AVX2. The caller tests mld_vector_eta_passes_run first; on a CPU without
+// AVX2 the first instruction faults.
+uint32_t mld_vector_eta_entries_avx2(uint16_t *entries, const uint8_t *stream, size_t bytes);
+#endif
 
 #endif // MLD_VECTOR_ETA
 
@@ -300,6 +312,20 @@ static inline int mld_vector_eta_passes_run(uint32_t cpu) {
 #else
     return (cpu & CH_CPU_PROBED) != 0;
 #endif
+}
+
+// mlds_eta_entries's entries for a session whose ch_cfg.cpu is cpu, for bytes a multiple of 16:
+// on x86-64 mld_vector_eta_entries_avx2 where mld_vector_eta_passes_run takes cpu, and
+// mld_vector_eta_entries otherwise. One branch, on cpu, which is not secret.
+static inline uint32_t mld_lanes_eta_entries(uint32_t cpu, uint16_t *entries, const uint8_t *stream,
+                                             size_t bytes) {
+#ifdef __x86_64__
+    if (mld_vector_eta_passes_run(cpu)) {
+        return mld_vector_eta_entries_avx2(entries, stream, bytes);
+    }
+#endif
+    (void)cpu;
+    return mld_vector_eta_entries(entries, stream, bytes);
 }
 
 // The coefficients mlds_eta_from_stream writes for the entries of that

@@ -711,6 +711,29 @@ clock for the whole signature, and OpenSSL pays no such cost. On the EPYC 9V45 a
 did not drop. The chain gives no clock on the 8573C and the 6975P-C, whose cores run more than one
 of its adds in a cycle.
 
+### RejBoundedPoly's entries on AVX2
+
+Under `CH_CPU_AVX2` an x86-64 host object writes RejBoundedPoly's entries on AVX2, 16 bytes of
+the stream a step, where the SSE2 entries take 8 (decision 336). Only a key generation runs
+them. The table gives medians in µs of an ML-DSA-87 key generation at 0xf3f, before and after,
+from lab run 49708205792, with OpenSSL 4.1.1 on the same runner. A range spans the draws of one
+runner kind.
+
+| runner | draws | gcc 16.2 | clang 23 | OpenSSL 4.1.1 |
+|---|---|---|---|---|
+| Xeon Platinum 8370C | 1 | 74.0 → 70.2 | 73.3 → 70.1 | 91.0 |
+| Xeon Platinum 8573C | 3 | 54.0-61.2 → 52.3-59.0 | 54.7-61.9 → 52.4-60.2 | 78.5-89.1 |
+| Xeon 6975P-C | 7 | 49.0-51.0 → 47.2-49.6 | 49.4-51.6 → 47.7-50.1 | 69.8-70.4 |
+| Xeon 6973P-C | 2 | 49.4-53.7 → 47.9-52.8 | 50.2-54.2 → 48.9-52.4 | 65.0-71.1 |
+| AMD EPYC 9V74 | 2 | 56.3-56.4 → 55.0-55.1 | 55.1-55.3 → 53.9-54.0 | 73.6-74.1 |
+| AMD EPYC 9V45 | 2 | 35.0-37.0 → 33.7-36.0 | 34.8-37.0 → 33.6-35.5 | 57.5-61.0 |
+
+On the EPYC 7763, which has AVX2 and no AVX-512, a key generation at 0xc3f went from 89.6-89.7 to
+88.4-88.8 µs under gcc 16.2 and from 82.7 to 81.5 under clang 23. OpenSSL took 162.4-162.5. A
+signature and a verification moved by -1.1% to +0.9% on every runner kind. The unchanged ML-KEM
+code moved by up to 1.3% under gcc on the 8573C, which gives the size of the noise that code
+layout makes there.
+
 ### RejBoundedPoly's passes and the round's loops on NEON
 
 An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session (decision

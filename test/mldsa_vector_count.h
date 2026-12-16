@@ -40,19 +40,24 @@ static inline unsigned long mldsa_vector_avx512_calls(uint32_t cpu, mldsa_vector
 
 extern mldsa_vector_calls mldsa_vector_counted;
 
-// How many times the library called mld_vector_eta_entries, which an arm64
-// host object alone holds (MLD_VECTOR_ETA, docs/decisions.md 313). The
-// file defines it as a count and a call to mlds_eta_entries's loop.
+// How many times the library called mld_vector_eta_entries, which a host
+// object holds (MLD_VECTOR_ETA, docs/decisions.md 313 and 317). The file
+// defines it as a count and a call to mlds_eta_entries's loop.
 extern unsigned long mldsa_eta_counted;
+
+// How many times the library called mld_vector_eta_entries_avx2, which an x86-64 host object
+// holds (docs/decisions.md 336). The file defines it as mld_vector_eta_entries is defined.
+extern unsigned long mldsa_eta_avx2_counted;
 
 // How many times the library called mld_vector_eta_coefficients, which a host object holds
 // (MLD_VECTOR_ETA_PASSES, docs/decisions.md 319 and 321). The file defines it as a count and a
 // loop that moves each kept entry down by its move.
 extern unsigned long mldsa_eta_passes_counted;
 
-// Whether the library made `entries` calls into mld_vector_eta_entries under cpu, and as many
+// Whether the library made `entries` calls into RejBoundedPoly's entries under cpu, and as many
 // into mld_vector_eta_coefficients for a value under which mld_vector_eta_passes_run holds, and
-// none otherwise.
+// none otherwise. On x86-64 the calls under such a value go to mld_vector_eta_entries_avx2, and
+// the others to mld_vector_eta_entries.
 int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries);
 
 // How many times the library called the round's lanes, which a host

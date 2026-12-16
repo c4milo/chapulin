@@ -19,6 +19,17 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 
 #endif
 
+unsigned long mldsa_eta_avx2_counted;
+
+#if MLD_VECTOR_ETA && defined(__x86_64__)
+
+uint32_t mld_vector_eta_entries_avx2(uint16_t *entries, const uint8_t *stream, size_t bytes) {
+    mldsa_eta_avx2_counted++;
+    return mlds_eta_entries(entries, stream, 0, bytes, 0);
+}
+
+#endif
+
 unsigned long mldsa_eta_passes_counted;
 
 int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries) {
@@ -28,7 +39,13 @@ int mldsa_eta_as_expected(uint32_t cpu, unsigned long entries) {
 #else
     (void)cpu;
 #endif
-    return mldsa_eta_counted == entries && mldsa_eta_passes_counted == passes;
+    // On x86-64 the entries run on AVX2 where the passes do (docs/decisions.md 336).
+    unsigned long wide = 0;
+#if MLD_VECTOR_ETA && defined(__x86_64__)
+    wide = passes;
+#endif
+    return mldsa_eta_counted == entries - wide && mldsa_eta_avx2_counted == wide &&
+           mldsa_eta_passes_counted == passes;
 }
 
 #if MLD_VECTOR_ETA_PASSES

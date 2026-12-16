@@ -283,10 +283,10 @@ uint32_t mlds_eta_entries(uint16_t *entries, const uint8_t *stream, size_t from,
     return rejected;
 }
 
-// The bytes an arm64 host object gives mld_vector_eta_entries: the
-// multiples of 8 below MLDS_ETA_STREAM_BYTES. The loop takes the rest.
+// The bytes a host object gives mld_lanes_eta_entries: the multiples of 16
+// below MLDS_ETA_STREAM_BYTES. The loop takes the rest.
 #if MLD_VECTOR_ETA
-#define MLDS_ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)7)
+#define MLDS_ETA_VECTOR_BYTES (MLDS_ETA_STREAM_BYTES & ~(size_t)15)
 #endif
 
 // The passes and the read-out of mlds_eta_from_stream_cpu, on the entries
@@ -317,7 +317,7 @@ uint32_t mlds_eta_from_stream_cpu(uint32_t cpu, mld_poly *p,
                                   const uint8_t stream[MLDS_ETA_STREAM_BYTES]) {
     uint16_t entries[MLDS_ETA_ROOM];
 #if MLD_VECTOR_ETA
-    uint32_t rejected = mld_vector_eta_entries(entries, stream, MLDS_ETA_VECTOR_BYTES);
+    uint32_t rejected = mld_lanes_eta_entries(cpu, entries, stream, MLDS_ETA_VECTOR_BYTES);
     rejected =
         mlds_eta_entries(entries, stream, MLDS_ETA_VECTOR_BYTES, MLDS_ETA_STREAM_BYTES, rejected);
 #else

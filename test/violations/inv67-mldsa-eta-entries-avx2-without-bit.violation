@@ -1,0 +1,18 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: mld_lanes_eta_entries drops its test of CH_CPU_AVX2 on x86-64, so
+  key generation runs the AVX2 eta entries in every session but one of
+  CH_CPU_PROBED alone. A CPU without AVX2 then dies of SIGILL at its first
+  key. On a CPU with AVX2 every entry stays right, so no vector notices
+  (docs/decisions.md 336). bin/mldsa_runtime_test counts the calls into
+  each form of the entries under each ch_cfg.cpu value and runs no AVX2
+  instruction. Only an x86-64 compiler reads the line, so the script
+  builds the binary for x86-64 and runs it under qemu-x86_64.
+
+--- old
+    if (mld_vector_eta_passes_run(cpu)) {
+        return mld_vector_eta_entries_avx2(entries, stream, bytes);
+--- new
+    if (cpu != 1U) {
+        return mld_vector_eta_entries_avx2(entries, stream, bytes);

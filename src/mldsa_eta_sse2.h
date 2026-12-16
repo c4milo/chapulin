@@ -2,9 +2,10 @@
 // mldsa_vector.c's NEON entries, step for step, on SSE2, which every
 // x86-64 CPU has. mldsa_vector.c alone includes this file, in an x86-64
 // host object, after the pragma that turns AVX2 off again, so the
-// instructions are SSE2's and every session runs them, as every arm64
-// session runs the NEON entries. The lanes compare, add, subtract, shift
-// and mask, and multiply nothing.
+// instructions are SSE2's and a session without CH_CPU_AVX2 runs them. A
+// session with the bit runs mldsa_eta_avx2.h's entries, the same steps on
+// 256-bit lanes (docs/decisions.md 336). The lanes compare, add, subtract,
+// shift and mask, and multiply nothing.
 #ifndef CH_MLDSA_ETA_SSE2_H
 #define CH_MLDSA_ETA_SSE2_H
 

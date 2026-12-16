@@ -26912,3 +26912,51 @@ does nothing more.
       previous release's history from them, so a new recording keeps them valid.
     - **Not chosen.** Keep the 7763's CSVs until a run draws one, or narrow the job's check to
       the 7763 and re-run it. Seven draws since 2026-12-03 and five in this run gave no 7763.
+
+336. **On x86-64 RejBoundedPoly's entries run on AVX2 under `CH_CPU_AVX2`.** An x86-64 host object
+     wrote RejBoundedPoly's entries on SSE2, 8 bytes of the stream a step, in every session
+     (decision 317). On 2026-12-15 Camilo chose on a card to widen ML-DSA-87's margin over
+     OpenSSL 4.1.1 on x86-64. This decision is the first of two items, and decision 337 is the
+     second. Each item stays only if it is faster where it runs and no ML-DSA or ML-KEM row is
+     more than 1% slower in most draws.
+
+    - **The change.** `mldsa_eta_avx2.h` holds `mld_vector_eta_entries_avx2`, the same entries
+      on AVX2, 16 bytes and 32 half-bytes a step. `mldsa_vector.h`'s `mld_lanes_eta_entries`
+      runs it where `mld_vector_eta_passes_run` holds: on x86-64, in a session whose value holds
+      `CH_CPU_AVX2`, the bit that already runs the passes (decision 319). A session without the
+      bit keeps the SSE2 entries, and arm64 keeps NEON's. No bit, flag or public constant is new.
+    - **The steps.** VPERMQ and VPUNPCKLBW put half-byte k of a step in byte k. Two compares
+      with 4 and 9 give the code 5 - (z mod 5), as the SSE2 lanes do, which is 0 for a z of 15.
+      Four shifted sums count the 15s up to each byte inside each 128-bit half, and VPERM2I128
+      adds the count of the low half to each byte of the high half. The step widens the bytes to
+      16-bit entries, adds the count of the steps before, shifted by 3, and keeps 0 where z is 15.
+    - **Constant time.** The steps compare, add, shift, mask and shuffle by constants, and
+      multiply nothing. No branch and no address depends on a byte of the stream. The loop counts
+      steps of 16 bytes over 480 bytes, a public length. The entry ends with VZEROALL, as each
+      AVX2 entry of `mldsa_vector.c` does.
+    - **Tests.** `bin/mldsa_vector_equiv_test` holds the AVX2 entries to `mlds_eta_entries` on
+      every stream it gives the SSE2 entries, and reads ymm0 to ymm15 back as zero after a call.
+      `bin/mldsa_runtime_test` requires each key generation's 15 calls to go to the AVX2 entries
+      under a value with `CH_CPU_AVX2`, and to the SSE2 entries under every other value. The four
+      violations `inv67-mldsa-eta-avx2-entries-count-skips-a-step`,
+      `inv67-mldsa-eta-avx2-entries-high-half-count-dropped`,
+      `inv17-mldsa-eta-entries-avx2-registers-kept` and `inv67-mldsa-eta-entries-avx2-without-bit`
+      fail `test/docker-aes-runtime-qemu.sh mldsa-vector`. Lab run 49687713807 built the
+      tests under gcc 16.2 on a runner with AVX-512 and ran them there and under Intel SDE, and
+      each violation failed there too. On 17 AVX-512 runners of lab run 49708205792 the two
+      tests passed under gcc 16.2 and under clang 23.
+    - **Branch ceilings.** `lint-wide-multiply` raises `mldsa_vector.c` on x86-64 from 38 to 40,
+      for the loop over the steps and its test of the length, and `mldsa_sign_pack.c@host` from
+      57 to 58, for the test of `CH_CPU_AVX2` that picks the entries. Each reads cpu or a public
+      length.
+    - **Instructions.** The x86-64 host gate counts 3.3% fewer instructions for a key
+      generation at 0xf and 0xc0f: 1,111,814 before and 1,074,959 after at 0xf. At 0x1 and 0x7
+      it counts 15 more, one test of `CH_CPU_AVX2` for each of the 15 calls. A signature counts
+      24 fewer in each column. Under SDE a key generation counts 3.3% fewer at 0x13f and 0xd3f,
+      and a signature 3 fewer. No other row moved.
+    - **Figures.** Lab run 49708205792 timed the tree before and after, beside OpenSSL 4.1.1, on
+      19 runners: 17 with AVX-512 and two EPYC 7763 with AVX2 alone. By the median of each runner
+      kind, a key generation took 2.2% to 5.1% less time at 0xf3f and 1.2% to 2.6% less at
+      0xc3f, under both compilers. A signature and a verification moved by -1.1% to +0.9%. Over
+      the draws, no ML-DSA or ML-KEM row was more than 1% slower in more than 2 of 17 or 19.
+      docs/performance.md gives the table.

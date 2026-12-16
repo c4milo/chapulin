@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_eta_avx2.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the AVX2 eta entries add zero to the high 128-bit half where they
+  added the count of 15s of the low half. So the entries of bytes 8 to 15
+  of each step of 16 bytes miss the 15s of bytes 0 to 7, and so does the
+  count of the whole step, from byte 31 (docs/decisions.md 336).
+  bin/mldsa_vector_equiv_test holds every entry and the count to
+  mlds_eta_entries. Only an x86-64 compiler reads the line, so the script
+  builds the binary for x86-64 and runs it under qemu-x86_64.
+
+--- old
+        count = _mm256_add_epi8(count, _mm256_permute2x128_si256(half, half, 0x08));
+--- new
+        count = _mm256_add_epi8(count, _mm256_permute2x128_si256(half, half, 0x88));
