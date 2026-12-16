@@ -26893,3 +26893,22 @@ does nothing more.
       object. It runs five handshakes under eight values at both ends, and requires each
       SHA-2 call on the path that the value names. The five mutants now fail it. SHA-3 stays
       outside the guard, because decision 217 leaves ML-KEM's hashes on `sha3.c` on x86-64.
+
+335. **The x86-64 column without AVX-512 holds the CPU that the bench job draws, now an AMD EPYC
+     9V74.** Bench run 49680046247 timed the Linux columns under gcc 16.2 and OpenSSL 4.1.1 on
+     2026-12-16. Its job without AVX-512 drew an EPYC 9V74 on the fifth try, not the EPYC 7763
+     that the column held. On 2026-12-16 Camilo chose to record the 9V74 in the 7763's place.
+
+    - **The CPU.** The 9V74 is a Zen 4 core, but its VM shows no AVX-512 flag, so the job's check
+      passes. chapulin's `ch_cfg.cpu 0xc3f` names no AVX-512 bit, and OpenSSL reads the same CPU
+      flags. So the column times what a caller on that VM runs.
+    - **Why now.** From 2026-12-03 no draw of the job gave a 7763 (decision 254). Until this run
+      the column timed gcc 13.3 and OpenSSL 3.6.5, and the other Linux columns now time gcc 16.2
+      and OpenSSL 4.1.1.
+    - **What changed.** The README and docs/performance-openssl.md name the column's CPU by its
+      kind, an x86-64 CPU without AVX-512, and its machine line names the model. The history
+      keeps each point's CPU, so the column's history chart draws the 9V74's points alone. The
+      cases of `tools/speed_release.py` read OpenSSL's version from bench/'s CSVs, and make the
+      previous release's history from them, so a new recording keeps them valid.
+    - **Not chosen.** Keep the 7763's CSVs until a run draws one, or narrow the job's check to
+      the 7763 and re-run it. Seven draws since 2026-12-03 and five in this run gave no 7763.

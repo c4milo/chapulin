@@ -587,7 +587,7 @@ machines, how each figure is taken, and each row's speed at every run.
 
 ![Bars of chapulin's speed in multiples of OpenSSL's on the Apple M1 Pro, under Apple clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-m1-pro.svg)
 
-![Bars of chapulin's speed in multiples of OpenSSL's on the AMD EPYC 7763, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on the x86-64 CPU without AVX-512 that the last run drew, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64.svg)
 
 ![Bars of chapulin's speed in multiples of OpenSSL's on an x86-64 CPU with AVX-512 IFMA, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64-avx512.svg)
 

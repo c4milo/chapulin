@@ -79,9 +79,9 @@ release's speed, and ▲ or ▼ marks a change of 5% or more.
 ![Bars of chapulin's speed in multiples of OpenSSL's on an x86-64 CPU with AVX-512 IFMA, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64-avx512.svg)
 
 <details>
-<summary>AMD EPYC 7763, under gcc and clang, its last run</summary>
+<summary>An x86-64 CPU without AVX-512, under gcc and clang, its last run</summary>
 
-![Bars of chapulin's speed in multiples of OpenSSL's on the AMD EPYC 7763, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64.svg)
+![Bars of chapulin's speed in multiples of OpenSSL's on the x86-64 CPU without AVX-512 that the last run drew, under gcc and clang](https://raw.githubusercontent.com/c4milo/chapulin/charts/speed-vs-openssl-x86-64.svg)
 
 </details>
 

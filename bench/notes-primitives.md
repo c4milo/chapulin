@@ -16,6 +16,24 @@ bench/record.sh times AES-GCM and one record's stages, and
 docs/performance.md, "Where a record's time goes", reads its CSVs; this
 note does not repeat them.
 
+## The x86-64, AVX-512 and arm64 server runs of 2026-12-16
+
+Bench run 49680046247 recorded the three Linux CPUs on 2026-12-16, under gcc 16.2, clang 23.1.8
+and OpenSSL 4.1.1. The last run, of 2ca6be68, timed gcc 13.3 on x86-64, gcc 15.2 on the N2 and
+OpenSSL 3.6.5. The x86-64 job without AVX-512 drew an AMD EPYC 9V74 on its fifth try, and its CSVs
+replace the EPYC 7763's (docs/decisions.md 335). Each job checked out main when it ran, so the
+CSVs state the trees 28f11d1, be0dafb and 778d739. No source changed between them.
+
+- On the Xeon 6975P-C chapulin's ML-DSA-87 rows take 0.28 to 0.48 of their time and its
+  ML-KEM-768 rows 0.66 to 0.74. OpenSSL 4.1.1's ML-DSA-87 rows take 0.24 to 0.35 of 3.6.5's.
+  chapulin is faster than OpenSSL in 25 of 27 rows under each compiler, as before.
+- On the N2 chapulin's ML-DSA-87 rows take 0.51 to 0.86 of their time, and OpenSSL's 0.46 to
+  0.66. ML-DSA-87's signature under gcc takes 493 µs against OpenSSL's 492, the one
+  post-quantum row where chapulin is behind. chapulin is faster in 19 of 27 rows under gcc and
+  in 20 under clang, where the last run read 18 and 19.
+- On the EPYC 9V74 chapulin is faster in 22 of 27 rows under gcc and in 24 under clang. Its
+  ML-KEM-768 rows take 0.33 to 0.48 of OpenSSL's time, and its ML-DSA-87 rows 0.49 to 0.84.
+
 ## The x86-64, AVX-512 and arm64 server runs of 2ca6be68
 
 Bench run 46236702077 recorded the EPYC 7763, the Xeon 6975P-C and the Neoverse N2 again on

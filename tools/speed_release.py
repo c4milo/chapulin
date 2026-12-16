@@ -7,7 +7,7 @@ the section of the release's notes (docs/decisions.md 254).
 
 `gather` copies each CSV under <artifacts>, the bench workflow's record jobs' artifacts, into
 <run>/bench/. It also takes from the tag's tree the CSVs of each CPU in HAND, which the workflow
-does not measure: the M1 Pro's and the EPYC 7763's.
+does not measure: the M1 Pro's and those of the x86-64 CPU without AVX-512.
 
 `draw` reads the CSVs of <run>/bench/, and <previous>, the folder that tools/charts_release.sh
 previous writes: a file `tag` that names the previous release, and that release's archive, its
@@ -39,8 +39,8 @@ from speed_history import draw as draw_history
 CHANGE_PCT = 5
 # The column groups that the bench workflow does not measure, each with the line its chart shows.
 # A release draws their CSVs at its tag's tree and marks none of their bars. A person measures the
-# M1 Pro by hand (decision 237). A runner draws the EPYC 7763 by chance, so no release measures it,
-# and its chart shows its last run (decision 254).
+# M1 Pro by hand (decision 237). A runner draws a CPU without AVX-512 by chance, so no release
+# measures it, and its chart shows its last run (decisions 254 and 335).
 DRAWN_BY_CHANCE = ("GitHub's runners draw this CPU by chance, so no release measures it. "
                    "The chart shows its last run.")
 HAND = {
@@ -280,16 +280,31 @@ def copy_bench(root):
 
 def previous_case(scratch):
     """This release and the previous one, each with bench/'s CSVs, and the previous release's tag
-    and history. The previous history holds no point of the M1 Pro, so a release that read main's
-    file in its place would hold all of main's."""
+    and history. The previous history is main's file with a point of bench/'s CSVs, as the
+    previous release archived them. It holds no point of the M1 Pro, so a release that read
+    main's file in its place would hold all of main's."""
     run, previous, out = (os.path.join(scratch, name) for name in ("run", "previous", "out"))
     copy_bench(run)
     copy_bench(previous)
-    lines = open("bench/history-speed-vs-openssl.csv").read().splitlines()
-    write(os.path.join(previous, HISTORY_FILE),
-          "\n".join(line for line in lines if not line.startswith("M1 Pro,")) + "\n")
+    points = read_history()
+    points.pop("M1 Pro", None)
+    for name, now in current().items():
+        if name != "M1 Pro":
+            add(points, name, now)
+    write_history(points, os.path.join(previous, HISTORY_FILE))
     write(os.path.join(previous, "tag"), "v0.1.0\n")
     return run, previous, out
+
+
+def openssl_version(path):
+    """The OpenSSL version a primitives CSV states."""
+    return re.search(r"OpenSSL ([0-9]+\.[0-9]+\.[0-9]+)", open(path).read()).group(1)
+
+
+def next_version(version):
+    """The version of the patch release after version."""
+    major, minor, patch = version.split(".")
+    return "%s.%s.%d" % (major, minor, int(patch) + 1)
 
 
 def release_case(scratch):
@@ -297,11 +312,12 @@ def release_case(scratch):
     bytes runs 20% faster. Three rows run 8% faster inside a spread of 9%: chapulin's in this
     release, chapulin's in the previous one, and OpenSSL's, and so does an AES-128-GCM seal inside
     a record spread of 9%. Under clang SHA-256 of 64 bytes runs 4% faster with no spread.
-    OpenSSL's version moved under gcc. The EPYC 7763 and the AVX-512 CPU keep their CSVs."""
+    OpenSSL's version moved under gcc. The two x86-64 CPUs keep their CSVs."""
     run, previous, out = previous_case(scratch)
     gcc, gcc_before = (os.path.join(root, "bench/results-primitives-linux-arm64-n2-gcc.csv")
                        for root in (run, previous))
-    write(gcc, open(gcc).read().replace("OpenSSL 3.6.5", "OpenSSL 3.6.6"))
+    version = openssl_version(gcc)
+    write(gcc, open(gcc).read().replace("OpenSSL " + version, "OpenSSL " + next_version(version)))
     scale(gcc, "sha256", 64, 1 / 1.2)
     scale(gcc, "sha256", 16384, 1 / 1.08, spread_pct=9.0)
     scale(gcc, "sha384", 16384, 1 / 1.08, spread_pct=0.0)
@@ -330,8 +346,11 @@ def test_release(scratch):
         1 for name in ("arm64 gcc", "arm64 clang") for _, v, _ in cells(*group(previous, name)) if v)
     assert "A dashed tick marks each bar at v0.1.0." in arm64, arm64
     # OpenSSL's version moved under gcc: the subtitle and the notes say so.
-    assert "OpenSSL 3.6.6 was 3.6.5 at v0.1.0." in arm64, arm64
-    assert "20% faster.\n- OpenSSL 3.6.6 was 3.6.5" in notes, notes
+    version = openssl_version(
+        os.path.join(previous, "bench/results-primitives-linux-arm64-n2-gcc.csv"))
+    moved = "OpenSSL %s was %s" % (next_version(version), version)
+    assert moved + " at v0.1.0." in arm64, arm64
+    assert "20% faster.\n- " + moved in notes, notes
     # A chart whose bars compare and did not move says so.
     avx512 = open(os.path.join(out, "speed-vs-openssl-x86-64-avx512.svg")).read()
     assert "<tspan" not in avx512 and 'stroke-dasharray="2 2"' in avx512, avx512
@@ -380,7 +399,9 @@ def test_first(scratch):
     draw(run, previous, out, "v0.1.0")
     arm64 = open(os.path.join(out, "speed-vs-openssl-arm64.svg")).read()
     assert "No release before this one" in arm64 and 'stroke-dasharray="2 2"' not in arm64, arm64
-    assert read_history(os.path.join(out, "archive", HISTORY_FILE)) == read_history()
+    history = read_history(os.path.join(out, "archive", HISTORY_FILE))
+    assert all(history[name][:len(points)] == points for name, points in read_history().items()), \
+        history
     values = re.compile(r'class="val" x="[0-9.]+" y="[0-9]+">([^<]*)<')
     assert values.findall(draw_chart(dict(CHARTS)["arm64"], run)) == values.findall(arm64), arm64
 
