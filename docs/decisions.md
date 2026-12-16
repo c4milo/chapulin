@@ -27156,9 +27156,19 @@ does nothing more.
       5, and `mlkem_sample.c@host` holds 3. On arm64 `mlkem.c@host` also holds the 4 tests of
       the rank that the copy held. The samplers' own branches moved with them, so each count
       of `mlkem_poly.c` fell by the new file's count under each compiler.
-    - **Instructions.** On the m3 an ML-KEM-768 key generation runs 35 more instructions, and
-      a decapsulation 33 more: the value that each sampler call now passes. The pq handshake
-      runs 99 more.
+    - **Instructions on the devices.** On the m3 an ML-KEM-768 key generation runs 35 more
+      instructions, and a decapsulation 33 more: the value that each sampler call now passes.
+      The pq handshake runs 99 more. CI measured 28, 30 and 70 more on rv32, and 32, 35 and 128
+      more on mips.
+    - **Instructions on x86-64.** CI measured these under gcc 16.2 and Valgrind. Under 0xc0f
+      ML-KEM's hashes now run on `sha3_hw.c`. There a key generation runs 4,464 fewer
+      instructions (2.6%), an encapsulation 4,437 fewer and a decapsulation 4,428 fewer. The
+      P-256 hybrid handshake runs 17,763 fewer (0.38%). Under 0x1 and 0x7 each SHA-3 call tests
+      the value, so each of the three runs about 505 more (0.15%). Under 0xf the four-way
+      Keccak takes most of the calls, and each runs 14 to 51 more.
+    - **Instructions on arm64.** Under gcc 16.2 each of the three runs about 340 fewer
+      instructions (0.1%), and each hybrid handshake 1,466 fewer. `rsa_pkcs1_verify_2048` also
+      runs one fewer. No RSA file changed, and the cause of that one instruction is not known.
     - **Stack.** `bench/sram.sh` on arm64 measured six rows that moved. In each device object
       `mlk_pke_encrypt` and `mlk_matvec_row` keep the value in a register across their calls,
       16 bytes each: `ch_connect` under `KEX=pq` peaks at 12,720 bytes, where it peaked at
@@ -27166,7 +27176,9 @@ does nothing more.
       the one-entry path, in one frame of 1,648 bytes, where it held 1,104. `mlk_noise_draw`
       left `mlk_pke_encrypt`, which fell by 352 bytes. So the webpki client without its
       CertificateVerify peaks at 13,936 bytes, where it peaked at 13,728. `bench/notes-sram.md`
-      lists each row.
+      lists each row. On rv32 the stack of a decapsulation and of the pq handshake rose by 16
+      bytes. On mips that of a key generation rose by 32 bytes, and those of a decapsulation
+      and the pq handshake fell by 8 and 16 bytes.
     - **What it does not do.** A device object still passes the value, so it pays the 32 bytes
       and the instructions above for a value that it never reads.
 
