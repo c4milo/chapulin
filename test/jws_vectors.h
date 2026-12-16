@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// clang-format off
+
 static const uint8_t jws_key_0[260] = {
     0x03, 0x01, 0x00, 0x01, 0xb3, 0x4d, 0xf8, 0x18, 0xb8, 0x59, 0x05, 0x17, 0xa6, 0xd7, 0x78, 0x23,
     0xcd, 0x7a, 0x6b, 0x25, 0x6b, 0x3a, 0x44, 0x6d, 0x5b, 0x30, 0xa0, 0x38, 0x4e, 0x33, 0x95, 0x96,
@@ -483,5 +485,7 @@ static const jws_vector jws_vectors[] = {
     {3, jws_key_8, sizeof jws_key_8, jws_token_8, sizeof jws_token_8 - 1, 92, jws_sig_8, sizeof jws_sig_8, 1},
     {3, jws_key_9, sizeof jws_key_9, jws_token_9, sizeof jws_token_9 - 1, 149, jws_sig_9, sizeof jws_sig_9, 1},
 };
+
+// clang-format on
 
 #endif

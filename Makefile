@@ -10262,19 +10262,22 @@ endif
 	  python3 tools/tidy-each.py --passes $(TIDY_PASSES)
 endif
 
-# clang-format reads the files it is given and the .clang-format files
-# above them, so the run is skipped when every file git does not ignore
-# and clang-format's version are what they were when it last passed
+# clang-format reads every C source and header that git tracks, and the
+# .clang-format files above them. A list of names let 148 files, a new
+# test among them, go unread, and 24 of them drifted. A generated header
+# carries its generator's "clang-format off" line, so the script stays its
+# formatter. The run is skipped when every file git does not ignore and
+# clang-format's version are what they were when it last passed
 # (tools/stamp.py).
+FORMAT_C := $(shell git ls-files '*.c' '*.h' 2>/dev/null)
+
 lint-format:
 ifeq ($(CLANG_FORMAT),)
 	$(call REQUIRE,clang-format,it ships with llvm — see the LLVM_MAJOR pin in tools/toolchain.env)
 else
+	@test -n "$(firstword $(FORMAT_C))" || { echo "lint-format: git ls-files named no C file"; exit 1; }
 	@python3 tools/stamp.py lint-format --content . --output '$(CLANG_FORMAT) --version' \
-	  -- $(CLANG_FORMAT) --dry-run --Werror $(LINT_C) $(HDRS) $(PROOF_C) $(FUZZ_C) $(BENCH_C) \
-	  $(QEMU_SMOKE_C) $(TESTH) $(LOCALIZE_C) $(OPENSSL_API_SRCS) $(OPENSSL_API_HDRS) \
-	  $(OPENSSL_API_TEST_C) $(OPENSSL_API_TESTH) $(OPENSSL_API_PROGRAM_C) $(OPENSSL_API_DEPRECATED_C) \
-	  test/openssl_api_agreement.c
+	  -- $(CLANG_FORMAT) --dry-run --Werror $(FORMAT_C)
 endif
 
 lint-cppcheck:

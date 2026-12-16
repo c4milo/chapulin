@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// clang-format off
+
 static const uint8_t rfc5702_6_1_key[68] = {
     0x03, 0x01, 0x00, 0x01, 0xc1, 0x5c, 0x1a, 0xc6, 0xb1, 0xc5, 0xd8, 0x22, 0xba, 0xe1, 0xa6, 0x0a,
     0x45, 0x48, 0x9b, 0x2e, 0x21, 0xf7, 0xd0, 0xaa, 0x4f, 0xb8, 0xf0, 0x63, 0x7a, 0x5e, 0xc4, 0xf1,
@@ -113,5 +115,7 @@ static const struct {
     {13, rfc6605_6_1_key, sizeof rfc6605_6_1_key, rfc6605_6_1_digest, sizeof rfc6605_6_1_digest, rfc6605_6_1_sig, sizeof rfc6605_6_1_sig},
     {14, rfc6605_6_2_key, sizeof rfc6605_6_2_key, rfc6605_6_2_digest, sizeof rfc6605_6_2_digest, rfc6605_6_2_sig, sizeof rfc6605_6_2_sig},
 };
+
+// clang-format on
 
 #endif

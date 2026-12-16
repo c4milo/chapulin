@@ -186,8 +186,7 @@ avx512_set_call_store(const avx512_call *c) {
 // bits. Where one is not, *at takes its index in avx512_registers.
 static int avx512_registers_hold(uint64_t value, size_t *at) {
     for (size_t i = 0; i < AVX512_STORED_WORDS; i++) {
-        uint64_t want =
-            i < AVX512_VECTOR_STORED_WORDS ? value : value & AVX512_MASK_BITS;
+        uint64_t want = i < AVX512_VECTOR_STORED_WORDS ? value : value & AVX512_MASK_BITS;
         if (avx512_registers[i] != want) {
             *at = i;
             return 0;

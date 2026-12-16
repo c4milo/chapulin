@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// clang-format off
+
 static const uint8_t hmac_key_0[20] = {
     0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b,
     0x0b, 0x0b, 0x0b, 0x0b,
@@ -1123,5 +1125,7 @@ static const struct {
     {"pss_sha1", cert_pss_sha1, sizeof cert_pss_sha1, end_point_pss_sha1, sizeof end_point_pss_sha1},
     {"ed25519", cert_ed25519, sizeof cert_ed25519, NULL, 0},
 };
+
+// clang-format on
 
 #endif

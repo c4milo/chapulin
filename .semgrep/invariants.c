@@ -295,8 +295,8 @@ void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8
 }
 
 // A signer's caller that runs a body itself, and so skips the wipes.
-void mlds_shake256_avx2(uint8_t *const out[4], size_t blocks, const uint8_t *const in[4],
-                        size_t n, uint32_t cpu) {
+void mlds_shake256_avx2(uint8_t *const out[4], size_t blocks, const uint8_t *const in[4], size_t n,
+                        uint32_t cpu) {
     keccak_x4 state;
     // ruleid: inv-17-secret-keccak-body-in-entry
     keccak_avx2_shake256_squeeze(&state, out, blocks, in, n, cpu);

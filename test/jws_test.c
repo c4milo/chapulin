@@ -97,8 +97,9 @@ static void token(const jws_vector *v) {
         expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, (const uint8_t *)v->token,
                              v->input_len - 1, v->sig, v->sig_len),
                CH_EAUTH, "a shorter input fails");
-        expect(ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, NULL, 0, v->sig, v->sig_len),
-               CH_EAUTH, "an empty input fails under a token's signature");
+        expect(
+            ch_jws_verify(jws_cpu, v->algorithm, v->key, v->key_len, NULL, 0, v->sig, v->sig_len),
+            CH_EAUTH, "an empty input fails under a token's signature");
     }
 }
 
@@ -143,11 +144,14 @@ static void algorithms(void) {
     const jws_vector *ec = first_of(CH_JWS_ES256);
     const jws_vector *ed = first_of(CH_JWS_EDDSA);
     const uint8_t *input = (const uint8_t *)ec->token;
-    expect(ch_jws_verify(jws_cpu, 0, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
-           CH_EINVAL, "algorithm 0 is refused");
-    expect(ch_jws_verify(jws_cpu, 4, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
-           CH_EINVAL, "algorithm 4 is refused");
-    expect(ch_jws_verify(jws_cpu, 255, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+    expect(
+        ch_jws_verify(jws_cpu, 0, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+        CH_EINVAL, "algorithm 0 is refused");
+    expect(
+        ch_jws_verify(jws_cpu, 4, ec->key, ec->key_len, input, ec->input_len, ec->sig, ec->sig_len),
+        CH_EINVAL, "algorithm 4 is refused");
+    expect(ch_jws_verify(jws_cpu, 255, ec->key, ec->key_len, input, ec->input_len, ec->sig,
+                         ec->sig_len),
            CH_EINVAL, "algorithm 255 is refused");
     expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, rsa->key, rsa->key_len, (const uint8_t *)rsa->token,
                          rsa->input_len, rsa->sig, rsa->sig_len),
@@ -161,14 +165,15 @@ static void algorithms(void) {
     expect(ch_jws_verify(jws_cpu, CH_JWS_RS256, ec->key, ec->key_len, input, ec->input_len, ec->sig,
                          ec->sig_len),
            CH_EINVAL, "a P-256 key under RS256 is refused");
-    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, ec->key, ec->key_len - 1, input, ec->input_len, ec->sig,
-                         ec->sig_len),
+    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, ec->key, ec->key_len - 1, input, ec->input_len,
+                         ec->sig, ec->sig_len),
            CH_EINVAL, "a P-256 key one byte short is refused");
-    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, ed->key, ed->key_len + 1, (const uint8_t *)ed->token,
-                         ed->input_len, ed->sig, ed->sig_len),
+    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, ed->key, ed->key_len + 1,
+                         (const uint8_t *)ed->token, ed->input_len, ed->sig, ed->sig_len),
            CH_EINVAL, "an Ed25519 key one byte long is refused");
-    expect(ch_jws_verify(jws_cpu, CH_JWS_ES256, NULL, 0, input, ec->input_len, ec->sig, ec->sig_len),
-           CH_EINVAL, "an empty key is refused");
+    expect(
+        ch_jws_verify(jws_cpu, CH_JWS_ES256, NULL, 0, input, ec->input_len, ec->sig, ec->sig_len),
+        CH_EINVAL, "an empty key is refused");
 }
 
 // EdDSA under the keys of test/gen_ed25519_mixed_order_vectors.py. Each
@@ -179,8 +184,8 @@ static void ed25519_key_orders(void) {
     for (size_t i = 0;
          i < sizeof ed25519_mixed_order_vectors / sizeof ed25519_mixed_order_vectors[0]; i++) {
         const ed25519_mixed_order_vector *m = &ed25519_mixed_order_vectors[i];
-        int rc = ch_jws_verify(jws_cpu, CH_JWS_EDDSA, m->key, 32, (const uint8_t *)m->msg, m->msg_len,
-                               m->sig, 64);
+        int rc = ch_jws_verify(jws_cpu, CH_JWS_EDDSA, m->key, 32, (const uint8_t *)m->msg,
+                               m->msg_len, m->sig, 64);
         if (m->torsion_order == 1) {
             expect(rc, CH_OK, "an Ed25519 key in the prime-order subgroup verifies");
         } else {
@@ -190,7 +195,8 @@ static void ed25519_key_orders(void) {
     // R the identity and S = h a meet the equation under row 0's key: only
     // the refusal of that R stops this signature.
     const ed25519_mixed_order_vector *z = &ed25519_identity_r_vector;
-    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, z->key, 32, (const uint8_t *)z->msg, z->msg_len, z->sig, 64),
+    expect(ch_jws_verify(jws_cpu, CH_JWS_EDDSA, z->key, 32, (const uint8_t *)z->msg, z->msg_len,
+                         z->sig, 64),
            CH_EAUTH, "an Ed25519 R that encodes the identity is refused");
 }
 
@@ -208,8 +214,8 @@ static size_t rsa_field(uint8_t *out, const uint8_t *e, size_t e_len) {
 
 static int verify_under(const uint8_t *key, size_t key_len) {
     const jws_vector *v = first_of(CH_JWS_RS256);
-    return ch_jws_verify(jws_cpu, CH_JWS_RS256, key, key_len, (const uint8_t *)v->token, v->input_len,
-                         v->sig, v->sig_len);
+    return ch_jws_verify(jws_cpu, CH_JWS_RS256, key, key_len, (const uint8_t *)v->token,
+                         v->input_len, v->sig, v->sig_len);
 }
 
 // Each RS256 key the call refuses, which jws.h lists. A key it admits
@@ -271,16 +277,16 @@ typedef struct {
 // appendix C drops it, and three values that use both of section 5's
 // characters.
 static const base64url_pair pairs[] = {
-    {"", ""},
-    {"f", "Zg"},
-    {"fo", "Zm8"},
-    {"foo", "Zm9v"},
-    {"foob", "Zm9vYg"},
-    {"fooba", "Zm9vYmE"},
-    {"foobar", "Zm9vYmFy"},
-    {"\xfb\xff", "-_8"},
-    {"\xfb\xef\xbe", "----"},
-    {"\xff\xff\xff", "____"},
+    {"",             ""        },
+    {"f",            "Zg"      },
+    {"fo",           "Zm8"     },
+    {"foo",          "Zm9v"    },
+    {"foob",         "Zm9vYg"  },
+    {"fooba",        "Zm9vYmE" },
+    {"foobar",       "Zm9vYmFy"},
+    {"\xfb\xff",     "-_8"     },
+    {"\xfb\xef\xbe", "----"    },
+    {"\xff\xff\xff", "____"    },
 };
 
 static void base64url_vectors(void) {
@@ -291,8 +297,7 @@ static void base64url_vectors(void) {
         uint8_t bytes[16];
         size_t got = 99;
         expect((int)CH_BASE64URL_LEN(n), (int)text_len, "CH_BASE64URL_LEN");
-        expect((int)CH_BASE64URL_DECODED_LEN_MAX(text_len), (int)n,
-               "CH_BASE64URL_DECODED_LEN_MAX");
+        expect((int)CH_BASE64URL_DECODED_LEN_MAX(text_len), (int)n, "CH_BASE64URL_DECODED_LEN_MAX");
         expect(ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, sizeof text, &got),
                CH_OK, "a vector encodes");
         expect(got == text_len && memcmp(text, pairs[i].text, text_len) == 0, 1,
@@ -304,24 +309,24 @@ static void base64url_vectors(void) {
         // The exact room holds the value, and a room one byte short does
         // not. The call writes nothing past what it reports.
         memset(text, 0x5a, sizeof text);
-        expect(ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len, &got),
-               CH_OK, "the exact room holds the text");
+        expect(ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len, &got), CH_OK,
+               "the exact room holds the text");
         expect(text[text_len], 0x5a, "the encoder writes no byte past the text");
         memset(bytes, 0x5a, sizeof bytes);
-        expect(ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n, &got),
-               CH_OK, "the exact room holds the bytes");
+        expect(ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n, &got), CH_OK,
+               "the exact room holds the bytes");
         expect(bytes[n], 0x5a, "the decoder writes no byte past the bytes");
         if (n != 0) {
             memset(text, 0x5a, sizeof text);
-            expect(ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len - 1,
-                                       &got),
-                   CH_ECAP, "a text room one byte short is refused");
+            expect(
+                ch_base64url_encode((const uint8_t *)pairs[i].bytes, n, text, text_len - 1, &got),
+                CH_ECAP, "a text room one byte short is refused");
             expect(text[0], 0x5a, "a refused encode writes nothing");
             memset(bytes, 0x5a, sizeof bytes);
             got = 99;
-            expect(ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n - 1,
-                                       &got),
-                   CH_ECAP, "a byte room one byte short is refused");
+            expect(
+                ch_base64url_decode((const uint8_t *)pairs[i].text, text_len, bytes, n - 1, &got),
+                CH_ECAP, "a byte room one byte short is refused");
             expect(bytes[0] == 0x5a && got == 0, 1, "a refused decode writes nothing");
         }
     }

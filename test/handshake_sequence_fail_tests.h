@@ -18,7 +18,8 @@ static void test_caller_failure(void) {
     CHECK(srv.alerts == 1 && srv.last_alert == ALERT_RECORD_OVERFLOW);
     CHECK(client_session.state == CH_ST_FAILED);
     CHECK(ch_alert_sent(tls_public(&client_session)) == ALERT_RECORD_OVERFLOW);
-    CHECK(ch_fail(tls_public(&client_session), ALERT_RECORD_OVERFLOW) == CH_EPROTO && srv.alerts == 1);
+    CHECK(ch_fail(tls_public(&client_session), ALERT_RECORD_OVERFLOW) == CH_EPROTO &&
+          srv.alerts == 1);
 
     CHECK(run_case("SEF", 3, 1) == 1);
     ch_close(tls_public(&client_session));

@@ -38,8 +38,8 @@ _Static_assert(CH_RSA_MODULUS_MAX == 512, "bin/diff_rsa_exp builds at the 512-by
 #define HEX_LEN(n) (2 * (n) + 1)
 #define COMMAND_SIZE (64 + 2 * HEX_LEN(LEN_MAX))
 
-static const size_t LENGTHS[] = {1,  2,  3,  4,  5,  6,   7,   8,   9,   10,  11,  12,  13,
-                                 14, 15, 16, 63, 64, 65,  128, 129, 256, 384, 511, 512};
+static const size_t LENGTHS[] = {1,  2,  3,  4,  5,  6,  7,   8,   9,   10,  11,  12, 13,
+                                 14, 15, 16, 63, 64, 65, 128, 129, 256, 384, 511, 512};
 
 static const uint64_t EXPONENTS[] = {
     3, 5, 7, 17, 65537, UINT64_C(0x100000001), UINT64_C(0x8000000000000001), UINT64_MAX,

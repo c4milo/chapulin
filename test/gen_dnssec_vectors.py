@@ -125,6 +125,8 @@ def main():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
     with tempfile.TemporaryDirectory() as d:
@@ -210,7 +212,7 @@ def main():
         out.append("    {%d, dnssec_key_%d, sizeof dnssec_key_%d, dnssec_digest_%d, "
                    "sizeof dnssec_digest_%d, dnssec_sig_%d, sizeof dnssec_sig_%d},"
                    % (alg, i, i, i, i, i, i))
-    out += ["};", "", "#endif", ""]
+    out += ["};", "", "// clang-format on", "", "#endif", ""]
     OUT.write_text("\n".join(out))
 
 

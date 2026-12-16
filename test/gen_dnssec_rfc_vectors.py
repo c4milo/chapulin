@@ -90,6 +90,8 @@ def main():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
     for name, algorithm, key_tag, expiration, inception, address, key, sig in EXAMPLES:
@@ -111,7 +113,7 @@ def main():
             "    size_t sig_len;",
             "} dnssec_rfc_vectors[] = {"]
     out += rows
-    out += ["};", "", "#endif", ""]
+    out += ["};", "", "// clang-format on", "", "#endif", ""]
     OUT.write_text("\n".join(out))
 
 

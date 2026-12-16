@@ -183,7 +183,8 @@ static void check_tx_peer_limit_wins(void) {
 // the server's tx holds. Nothing reads them: the check counts the records
 // the sink takes and their bytes.
 static void check_tx_handshake_records(void) {
-    _Static_assert(CH_TX_HANDSHAKE_PT < CH_TX_PT, "this build cuts handshake records below CH_TX_PT");
+    _Static_assert(CH_TX_HANDSHAKE_PT < CH_TX_PT,
+                   "this build cuts handshake records below CH_TX_PT");
     _Static_assert(CH_TX_HANDSHAKE_PT + 1 + AEAD_TAG <= sizeof server.t.tx - REC_HDR,
                    "tx holds one handshake record");
     CHECK(tx_connect(tx_cli_buf, sizeof tx_cli_buf));

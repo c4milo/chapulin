@@ -167,6 +167,8 @@ def main():
         "",
         '#include "jws_vectors.h"',
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
     for name, algorithm, key, (text, input_len, sig) in examples:
@@ -195,7 +197,7 @@ def main():
     out += ["// test/jws_vectors.h's rows, for the RFCs' own examples.",
             "static const jws_vector jws_rfc_vectors[] = {"]
     out += rows
-    out += ["};", "", "#endif", ""]
+    out += ["};", "", "// clang-format on", "", "#endif", ""]
     OUT.write_text("\n".join(out))
 
 

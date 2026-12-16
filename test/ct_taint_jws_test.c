@@ -62,8 +62,8 @@ static void case_sign(uint32_t cpu, uint8_t algorithm, void *key, size_t key_len
         CT_SECRET(key, key_len);
     }
     CT_SECRET(noise, sizeof noise);
-    int rc = ch_jws_sign(cpu, algorithm, key, key_len, noise, msg, msg_len, sig, sizeof sig,
-                         &sig_len);
+    int rc =
+        ch_jws_sign(cpu, algorithm, key, key_len, noise, msg, msg_len, sig, sizeof sig, &sig_len);
     // Public: the verdict is the caller's, and the signature travels in the token.
     CT_PUBLIC(&rc, sizeof rc);
     CT_PUBLIC(&sig_len, sizeof sig_len);

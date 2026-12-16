@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// clang-format off
+
 static const uint8_t dnssec_key_0[66] = {
     0x01, 0x03, 0xcc, 0x63, 0x85, 0x60, 0x61, 0x79, 0x40, 0x8f, 0x37, 0x2a, 0x33, 0xa8, 0x91, 0x3f,
     0x73, 0x9c, 0x6c, 0xa0, 0x52, 0xa2, 0x8e, 0xab, 0x14, 0xa9, 0x96, 0xbf, 0xc0, 0x6e, 0xf2, 0xa3,
@@ -398,5 +400,7 @@ static const dnssec_vector dnssec_vectors[] = {
     {15, dnssec_key_10, sizeof dnssec_key_10, dnssec_digest_10, sizeof dnssec_digest_10, dnssec_sig_10, sizeof dnssec_sig_10},
     {15, dnssec_key_11, sizeof dnssec_key_11, dnssec_digest_11, sizeof dnssec_digest_11, dnssec_sig_11, sizeof dnssec_sig_11},
 };
+
+// clang-format on
 
 #endif

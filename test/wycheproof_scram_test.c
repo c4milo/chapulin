@@ -33,10 +33,9 @@ static size_t run(uint32_t cpu) {
                    wp_pbkdf2[i].key_len);
             exit(1);
         }
-        int rc =
-            ch_pbkdf2_hmac_sha256(cpu, wp_pbkdf2[i].password, wp_pbkdf2[i].password_len,
-                                  wp_pbkdf2[i].salt, wp_pbkdf2[i].salt_len,
-                                  wp_pbkdf2[i].iteration_count, key, wp_pbkdf2[i].key_len);
+        int rc = ch_pbkdf2_hmac_sha256(cpu, wp_pbkdf2[i].password, wp_pbkdf2[i].password_len,
+                                       wp_pbkdf2[i].salt, wp_pbkdf2[i].salt_len,
+                                       wp_pbkdf2[i].iteration_count, key, wp_pbkdf2[i].key_len);
         if (rc != CH_OK || ch_ct_compare(key, wp_pbkdf2[i].key, wp_pbkdf2[i].key_len) != CH_OK) {
             printf("FAIL Wycheproof PBKDF2-HMAC-SHA-256 tcId %d under cpu 0x%x\n",
                    wp_pbkdf2[i].tc_id, (unsigned)cpu);

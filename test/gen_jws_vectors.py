@@ -153,6 +153,8 @@ def main():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
 
@@ -213,7 +215,7 @@ def main():
         out.append("    {%d, jws_key_%d, sizeof jws_key_%d, jws_token_%d, sizeof jws_token_%d - 1, "
                    "%d, jws_sig_%d, sizeof jws_sig_%d, %d},"
                    % (alg, i, i, i, i, input_len, i, i, 1 if in_bounds else 0))
-    out += ["};", "", "#endif", ""]
+    out += ["};", "", "// clang-format on", "", "#endif", ""]
     OUT.write_text("\n".join(out))
 
 

@@ -56,7 +56,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
 }
 
 #if !defined(CH_CPU_RUNTIME) || !defined(CH_DNSSEC) || !defined(CH_JWS)
-#error "test/diff_ed25519_test.c diffs the wide field's Ed25519 code: build it with -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_JWS"
+#error "the wide field's Ed25519 diff needs -DCH_CPU_RUNTIME -DCH_DNSSEC -DCH_JWS"
 #endif
 #include "x25519_wide.c"
 
@@ -327,10 +327,10 @@ static void l_less(uint64_t o[4], uint64_t a) {
 
 static void diff_steps(void) {
     static const uint64_t fixed[][4] = {
-        {0, 0, 0, 0},
-        {1, 0, 0, 0},
+        {0,          0,          0,          0                           },
+        {1,          0,          0,          0                           },
         {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_C(0x0fffffffffffffff)},
-        {0, 0, 0, UINT64_C(0x1000000000000000)},
+        {0,          0,          0,          UINT64_C(0x1000000000000000)},
     };
     uint64_t o[4];
     for (uint64_t bit = 0; bit < 2; bit++) {

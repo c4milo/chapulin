@@ -186,9 +186,9 @@ static void scram_exchange_holds(void) {
     uint8_t server_signature[CH_SHA256_LEN];
     scram_hmac(server_key, sizeof server_key, (const uint8_t *)auth_message, (size_t)auth_len,
                server_signature);
-    expect(ch_base64_encode(server_signature, sizeof server_signature, text, sizeof text,
-                            &text_len),
-           CH_OK, "the signature encodes");
+    expect(
+        ch_base64_encode(server_signature, sizeof server_signature, text, sizeof text, &text_len),
+        CH_OK, "the signature encodes");
     expect(text_len == strlen(scram_signature) && memcmp(text, scram_signature, text_len) == 0, 1,
            "the ServerSignature is the RFC's");
 
@@ -243,16 +243,16 @@ typedef struct {
 // RFC 4648 section 10's vectors, and three values that use both of
 // section 4's last two characters.
 static const base64_pair pairs[] = {
-    {"", ""},
-    {"f", "Zg=="},
-    {"fo", "Zm8="},
-    {"foo", "Zm9v"},
-    {"foob", "Zm9vYg=="},
-    {"fooba", "Zm9vYmE="},
-    {"foobar", "Zm9vYmFy"},
-    {"\xfb\xff", "+/8="},
-    {"\xfb\xef\xbe", "++++"},
-    {"\xff\xff\xff", "////"},
+    {"",             ""        },
+    {"f",            "Zg=="    },
+    {"fo",           "Zm8="    },
+    {"foo",          "Zm9v"    },
+    {"foob",         "Zm9vYg=="},
+    {"fooba",        "Zm9vYmE="},
+    {"foobar",       "Zm9vYmFy"},
+    {"\xfb\xff",     "+/8="    },
+    {"\xfb\xef\xbe", "++++"    },
+    {"\xff\xff\xff", "////"    },
 };
 
 static void base64_vectors_hold(void) {

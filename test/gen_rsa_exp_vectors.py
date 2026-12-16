@@ -49,6 +49,8 @@ def main():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
     for index, n_len in enumerate(LENGTHS):
@@ -75,6 +77,8 @@ def main():
     out.append("static const rsa_exp_vector rsa_exp_vectors[] = {")
     out.extend(rows)
     out.append("};")
+    out.append("")
+    out.append("// clang-format on")
     out.append("")
     out.append("#endif")
     with open("test/rsa_exp_vectors.h", "w") as f:

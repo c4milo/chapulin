@@ -87,10 +87,10 @@ static int token_verifies(size_t i) {
 static int run(void) {
     tally cases = {0};
     for (size_t i = 0; i < COUNT(wp_jws_cases); i++) {
-        int accepted = ch_jws_verify(jws_cpu, wp_jws_cases[i].algorithm, wp_jws_cases[i].key,
-                                     wp_jws_cases[i].key_len, wp_jws_cases[i].msg,
-                                     wp_jws_cases[i].msg_len, wp_jws_cases[i].sig,
-                                     wp_jws_cases[i].sig_len) == CH_OK;
+        int accepted =
+            ch_jws_verify(jws_cpu, wp_jws_cases[i].algorithm, wp_jws_cases[i].key,
+                          wp_jws_cases[i].key_len, wp_jws_cases[i].msg, wp_jws_cases[i].msg_len,
+                          wp_jws_cases[i].sig, wp_jws_cases[i].sig_len) == CH_OK;
         count(&cases, wp_jws_cases[i].kind, accepted, wp_jws_cases[i].suite, wp_jws_cases[i].tc_id);
     }
     tally tokens = {0};
@@ -106,7 +106,8 @@ static int run(void) {
     if (cases.failures != 0 || tokens.failures != 0) {
         return 1;
     }
-    printf("Wycheproof JWS under cpu 0x%x: %zu signature cases, %zu valid, %zu invalid and %zu acceptable, of "
+    printf("Wycheproof JWS under cpu 0x%x: %zu signature cases, %zu valid, %zu invalid and %zu "
+           "acceptable, of "
            "which %zu verified; every verdict matches\n",
            (unsigned)jws_cpu, COUNT(wp_jws_cases), cases.valid, cases.invalid, cases.acceptable,
            cases.acceptable_taken);

@@ -381,6 +381,7 @@ int main(void) {
         (void)fprintf(stderr, "cnsa2_server_test: %d failures\n", failures);
         return 1;
     }
-    (void)printf("cnsa2_server_test: identity, cpu, selection, cookie, ticket and previous key ok\n");
+    (void)printf(
+        "cnsa2_server_test: identity, cpu, selection, cookie, ticket and previous key ok\n");
     return 0;
 }

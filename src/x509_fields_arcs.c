@@ -83,8 +83,7 @@ static void arcs_write(const ch_x509_range *oid, uint64_t *arcs) {
 
 int ch_x509_object_arcs_read(const ch_x509_range *oid, uint64_t *arcs, size_t arc_max,
                              size_t *arc_count) {
-    if (oid == NULL || arcs == NULL || arc_count == NULL ||
-        (oid->bytes == NULL && oid->len != 0)) {
+    if (oid == NULL || arcs == NULL || arc_count == NULL || (oid->bytes == NULL && oid->len != 0)) {
         return CH_EINVAL;
     }
     // X.690 section 8.19.2: one subidentifier or more, each in its fewest

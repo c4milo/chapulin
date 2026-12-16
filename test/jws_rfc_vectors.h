@@ -7,6 +7,8 @@
 
 #include "jws_vectors.h"
 
+// clang-format off
+
 static const uint8_t rfc7515_a2_key[260] = {
     0x03, 0x01, 0x00, 0x01, 0xa1, 0xf8, 0x16, 0x0a, 0xe2, 0xe3, 0xc9, 0xb4, 0x65, 0xce, 0x8d, 0x2d,
     0x65, 0x62, 0x63, 0x36, 0x2b, 0x92, 0x7d, 0xbe, 0x29, 0xe1, 0xf0, 0x24, 0x77, 0xfc, 0x16, 0x25,
@@ -384,5 +386,7 @@ static const jws_vector jws_rfc_vectors[] = {
     {2, rfc7515_a3_key, sizeof rfc7515_a3_key, rfc7515_a3_token, sizeof rfc7515_a3_token - 1, 115, rfc7515_a3_sig, sizeof rfc7515_a3_sig, 1},
     {3, rfc8037_a4_key, sizeof rfc8037_a4_key, rfc8037_a4_token, sizeof rfc8037_a4_token - 1, 56, rfc8037_a4_sig, sizeof rfc8037_a4_sig, 1},
 };
+
+// clang-format on
 
 #endif

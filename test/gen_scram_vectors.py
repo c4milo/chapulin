@@ -190,6 +190,8 @@ def main():
         "#include <stddef.h>",
         "#include <stdint.h>",
         "",
+        "// clang-format off",
+        "",
     ]
     rows = []
     for i, (key, data, tag) in enumerate(hmac_cases()):
@@ -266,7 +268,7 @@ def main():
             "// ch_tls_server_end_point refuses.",
             "static const struct {", "    const char *name;", "    const uint8_t *cert;",
             "    size_t cert_len;", "    const uint8_t *end_point;", "    size_t end_point_len;",
-            "} end_point_vectors[] = {"] + rows + ["};", "", "#endif", ""]
+            "} end_point_vectors[] = {"] + rows + ["};", "", "// clang-format on", "", "#endif", ""]
     OUT.write_text("\n".join(out))
 
 

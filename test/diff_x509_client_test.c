@@ -18,12 +18,11 @@
 // and half of the rows then break the list: a bit changed, the list cut,
 // bytes after it, an entry with extensions, or an entry with no
 // certificate. A verdict row (test/diff_x509_client_verdict.h) draws up
-// to three pins and one of four CA keys or none. Half of its pin sets hold the pin of the list's leaf,
-// which the spec's reader gives, so a pin names the leaf of a chain that
-// the CA key also verifies, and of one it refuses. A last family changes
-// one bit of a leaf's SubjectPublicKeyInfo and pins the result, so a pin
-// names a key that no verifier of the server takes. The run fails when a
-// verdict or a refusal of the spec's has no row.
+// to three pins and one of four CA keys or none. Half of its pin sets hold the pin of the list's
+// leaf, which the spec's reader gives, so a pin names the leaf of a chain that the CA key also
+// verifies, and of one it refuses. A last family changes one bit of a leaf's SubjectPublicKeyInfo
+// and pins the result, so a pin names a key that no verifier of the server takes. The run fails
+// when a verdict or a refusal of the spec's has no row.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

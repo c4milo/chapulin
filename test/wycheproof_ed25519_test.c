@@ -56,8 +56,7 @@ static int run(void) {
         left += (size_t)(wp_ed25519[i].kind == 2);
         if (ok != want) {
             printf("FAIL Wycheproof Ed25519 tcId %d: %s\n", wp_ed25519[i].tc_id,
-                   want ? "a valid signature was refused"
-                        : "a signature that must not verify did");
+                   want ? "a valid signature was refused" : "a signature that must not verify did");
             failures++;
         }
     }
