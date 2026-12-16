@@ -8,4 +8,5 @@ reason: The ML-DSA-87 client signs the content with the server's context
 --- old
     return signed_content(client_context, hash, hash_len, out);
 --- new
+    (void)client_context;
     return signed_content(server_context, hash, hash_len, out);

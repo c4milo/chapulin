@@ -8,4 +8,5 @@ reason: A client's CertificateVerify is checked over the server's context
 --- old
     hash_signed_content(cpu, client_context, scheme, hash, hash_len, out);
 --- new
+    (void)client_context;
     hash_signed_content(cpu, server_context, scheme, hash, hash_len, out);
