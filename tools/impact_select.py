@@ -737,8 +737,7 @@ def select_runners(out, changed):
     no prerequisite list, so the recipe that names it is the only
     statement of which gate it belongs to. A recipe that runs the helper
     and one that lints it both count: either can fail on the change."""
-    helpers = [p for p in changed if p.endswith((".py", ".sh"))
-               and not p.endswith("_test.py")]
+    helpers = [p for p in changed if p.endswith((".py", ".sh"))]
     for path in helpers:
         for target in sorted(out.mapping.rules):
             if target.startswith("bin/") or target in AGGREGATES:

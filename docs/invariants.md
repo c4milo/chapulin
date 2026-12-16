@@ -4235,7 +4235,10 @@ last `ROLE=server` stub, as the entry said it would.
   compile's assembly under a key over the preprocessed source and
   computes its counts on every run. A stamp is written only after the
   check passes and only when its key reads the same before and after the
-  run. CI starts each job with no `bin/`, so CI runs every check in full.
+  run. No stamp is written under make's `-n`, `-q` or `-t`. make still
+  runs a recipe line that holds `$(MAKE)` under them, but the make it
+  starts runs no command. CI starts each job with no `bin/`, so CI runs
+  every check in full.
 - **Check.** Three mutants in `test/violations/` each change an input
   that a narrower key would miss: `inv37-tidy-header-finding` edits a
   header and not the sources that include it, caught by
@@ -4254,7 +4257,11 @@ last `ROLE=server` stub, as the entry said it would.
   script objects. Every other lint violation in that directory runs
   through its lint's stamp too, since each catch script calls the stamped
   make target, so each of those mutants shows its lint's key sees the
-  edit.
+  edit. `test/stamp_test.py`, run by `make lint-stamp`, holds the reader
+  of `MAKEFLAGS` to the forms GNU Make 3.81 and 4 write. Through the make
+  on `PATH`, it requires that `-n`, `-q` and `-t` write no stamp. It also
+  requires that a run under another value of a variable of make's command
+  line writes a stamp of its own.
 - **Violation.** A PR adds a stamp whose inputs leave out a file the
   check reads, for one a script the check sources or a header outside
   the pathspec, or a tool whose version string does not change. The

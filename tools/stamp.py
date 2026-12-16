@@ -45,7 +45,8 @@ input names, or a tool whose version string stays put across a change in
 behavior, can pass on a stamp it should not, so a check names more inputs
 rather than fewer. CI starts every job without bin/, so every CI job runs
 every check in full. CHECK_NO_STAMPS=1 runs COMMAND whatever the stamps
-say and writes none.
+say and writes none. Under make's -n, -q or -t this writes no stamp, since
+the make that COMMAND starts then runs no command.
 
 tools/tidy-each.py keys each file clang-tidy reads the same way and
 imports the helpers below.
@@ -126,18 +127,11 @@ def feed_output(h, command):
     feed(h, "status", str(r.returncode).encode())
 
 
-def make_overrides():
-    """The variables make's command line set, as make passes them down:
-    the words after ` -- ` in MAKEFLAGS. A sub-make lists them in another
-    order than its parent, so they are sorted. The jobserver's file
-    descriptors sit before the ` -- ` and change from run to run, so they
-    are left out."""
-    flags = os.environ.get("MAKEFLAGS", "")
-    if " -- " not in f" {flags}":
-        return []
-    tail = f" {flags}".split(" -- ", 1)[1]
+def make_words(text):
+    """MAKEFLAGS split at its spaces. A backslash keeps the character after
+    it in the word, as make writes a space inside a variable's value."""
     words, current, escaped = [], "", False
-    for c in tail:
+    for c in text:
         if escaped:
             current += c
             escaped = False
@@ -151,7 +145,60 @@ def make_overrides():
             current += c
     if current:
         words.append(current)
-    return sorted(words)
+    return words
+
+
+def make_flags():
+    """make's flags and the variables of its command line, as make passes
+    them down in MAKEFLAGS. The variables follow a "--" word. GNU Make 3.81
+    writes no "--" when the command line holds variables alone, so then
+    they are the whole value: "RAND=extern"."""
+    words = make_words(os.environ.get("MAKEFLAGS", ""))
+    if "--" in words:
+        i = words.index("--")
+        return words[:i], words[i + 1:]
+    if words and "=" in words[0] and not words[0].startswith("-"):
+        return [], words
+    return words, []
+
+
+def make_overrides():
+    """The variables make's command line set. A sub-make lists them in
+    another order than its parent, so they are sorted. The jobserver's file
+    descriptors sit among the flags and change from run to run, so no key
+    reads the flags."""
+    return sorted(make_flags()[1])
+
+
+def make_flag_letters(word):
+    """The one-letter flags at the start of a group, up to the first flag
+    that takes a value (-I DIR, -j N, -O TYPE), whose value may follow."""
+    letters = ""
+    for c in word:
+        if not c.isalpha() or c in "CfIjlOoW":
+            break
+        letters += c
+    return letters
+
+
+def make_runs_nothing():
+    """Whether make runs under -n, -q or -t. make still runs a recipe line
+    that holds $(MAKE) or starts with +, so this script runs, but the make
+    that COMMAND starts runs no command and exits 0. A stamp written then
+    records a pass that no check made.
+
+    make writes its one-letter flags as the first word, with no hyphen:
+    "nk", or "nI dir" with a value. Beside a long option, GNU Make 3.81
+    writes each group with a hyphen instead: " --no-print-directory -snk"."""
+    letters = ""
+    for i, word in enumerate(make_flags()[0]):
+        if word.startswith("--"):
+            continue
+        if word.startswith("-"):
+            letters += make_flag_letters(word[1:])
+        elif i == 0:
+            letters += make_flag_letters(word)
+    return any(flag in letters for flag in "nqt")
 
 
 def key_of(inputs, command):
@@ -239,7 +286,7 @@ def main(argv):
     rc = subprocess.run(command, cwd=ROOT, close_fds=False).returncode
     if rc < 0:
         rc = 128 - rc
-    if rc != 0 or key is None:
+    if rc != 0 or key is None or make_runs_nothing():
         return rc
     try:
         again = key_of(inputs, command)

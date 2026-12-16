@@ -6426,7 +6426,7 @@ bin/diff: test/diff_test.c $(DIFF_SRCS) $(CLIENT_SIGN_SRCS) $(HDRS) $(TESTH)
 run-%: bin/%
 	./bin/$*
 
-.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
+.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
 # check is the inner loop and holds a one-minute budget, so it runs what
 # answers "did I break the build or a contract": the linters, every unit
 # and strict-parser binary, the packaged-object export check, the
@@ -8925,7 +8925,7 @@ endif
 
 # Checks and thresholds live in .clang-tidy; every disable carries a reason
 # there (fix-or-drop, never NOLINT in code).
-lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
+lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
 
 # The Zig build a Zig project depends on (build.zig, docs/decisions.md 69),
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
@@ -10740,6 +10740,17 @@ lint-violation-anchors:
 lint-impact:
 	+@python3 tools/stamp.py lint-impact --content . --output 'git --version' \
 	  --output 'make --version' --output 'python3 --version' -- python3 test/impact_test.py
+
+# tools/stamp.py's reader of MAKEFLAGS, held to the forms GNU Make 3.81
+# and 4 write, and run through the make on PATH. Under -n, -q or -t, make
+# still runs a recipe line that holds $(MAKE), and a stamp written then
+# records a pass that no check made. A key that misses a variable of
+# make's command line takes the stamp of a run under another value. The
+# test reads the two scripts and runs make and Python (tools/stamp.py).
+.PHONY: lint-stamp
+lint-stamp:
+	@python3 tools/stamp.py lint-stamp --content tools/stamp.py --content test/stamp_test.py \
+	  --output 'make --version' --output 'python3 --version' -- python3 test/stamp_test.py
 
 # ---------------------------------------------------------------------------
 # Codegen gates. Three leaks are instruction selection rather than source, so

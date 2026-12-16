@@ -434,8 +434,9 @@ Other targets:
   builds and test runs side by side. `tools/stamp.py` states what a
   skip keys on: the bytes of the files the check reads, the tools'
   versions, and the make and environment variables it runs under, never
-  a time (INV-37). `CHECK_NO_STAMPS=1` runs every check. CI starts each
-  job without `bin/`, so CI runs every check in full.
+  a time (INV-37). `CHECK_NO_STAMPS=1` runs every check, and `make -n`,
+  `-q` and `-t` write no stamp. CI starts each job without `bin/`, so CI
+  runs every check in full.
 - `make check` builds, and does not run, each program a bench or
   platform script compiles from a source list of its own:
   `test/script-builds.sh` runs `bench/aead.sh --build`,
