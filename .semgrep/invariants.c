@@ -286,6 +286,14 @@ void keccak_neon_shake256(uint8_t *const out[2], size_t blocks, const uint8_t *c
     ct_wipe(&state, sizeof state);
 }
 
+void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],
+                               size_t n) {
+    keccak_x8 state;
+    // ok: inv-17-secret-keccak-body-in-entry
+    keccak_avx512_shake256_squeeze_x8(&state, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
+}
+
 // A signer's caller that runs a body itself, and so skips the wipes.
 void mlds_shake256_avx2(uint8_t *const out[4], size_t blocks, const uint8_t *const in[4],
                         size_t n, uint32_t cpu) {
@@ -301,6 +309,15 @@ void mlds_shake256_neon(uint8_t *const out[2], size_t blocks, const uint8_t *con
     keccak_x2 state;
     // ruleid: inv-17-secret-keccak-body-in-entry
     keccak_neon_shake256_squeeze(&state, out, blocks, in, n);
+}
+
+void mlds_shake256_avx512(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],
+                          size_t n) {
+    keccak_x8 state;
+    // ruleid: inv-17-secret-keccak-body-in-entry
+    keccak_avx512_shake256_squeeze_x8(&state, out, blocks, in, n);
+    // ok: inv-17-secret-keccak-body-in-entry
+    keccak_avx512_shake256_x8(out, blocks, in, n);
 }
 
 // inv-81's three rules over the 1-RTT receive sets.

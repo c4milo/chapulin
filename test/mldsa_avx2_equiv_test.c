@@ -25,7 +25,8 @@
 //     CH_CPU_AVX512 beside it, with the calls that take no value: the
 //     keys, the signature, the verdict, and the verdict on the signature
 //     with one bit changed. Under CH_CPU_AVX2 the signer squeezes y, s1
-//     and s2 four streams at a time (docs/decisions.md 309);
+//     and s2 four streams at a time (docs/decisions.md 309), and eight
+//     under CH_CPU_AVX512 too (docs/decisions.md 337);
 //   - the four SHAKE256 streams keccak_avx2_shake256 squeezes on secret
 //     input, with sha3.c's SHAKE256 over the same bytes, for inputs of 0
 //     to 135 bytes and 1 to 6 blocks. Then it sets every bit of ymm0 to
@@ -33,7 +34,9 @@
 //     back (test/avx2_registers.h): each word must hold zero. Under the
 //     AVX-512VL form it does the same for zmm0 to zmm31 and k1 to k7
 //     (test/avx512_registers.h). It also searches the stack below the call
-//     for a byte that depends on the secret (test/keccak_secret_residue.h).
+//     for a byte that depends on the secret (test/keccak_secret_residue.h);
+//   - the same for keccak_avx512_shake256_x8's eight streams, on a CPU
+//     with what CH_CPU_AVX512 names (test/mldsa_avx2_secret_avx512.h).
 //
 // Four SHAKE128 blocks hold 224 groups, fewer than 256, so every entry
 // reads a fifth block, and the loop that permutes the four states runs
@@ -380,30 +383,6 @@ static void secret_registers(void) {
     }
 }
 
-// keccak_avx2_shake256 under keccak_avx512.c's form through
-// test/avx512_registers.h's avx512_call_clears: zmm0 to zmm31 and k1 to k7
-// must read zero, which avx512_wipe_registers writes (docs/decisions.md
-// 311). The sanitizer lane skips the read, as secret_registers does.
-static void secret_registers_avx512(void) {
-    static uint8_t input[4][66];
-    static uint8_t got[4][5 * SHAKE256_RATE];
-    static uint8_t *out[4] = {got[0], got[1], got[2], got[3]};
-    static const uint8_t *in[4] = {input[0], input[1], input[2], input[3]};
-    rng_bytes(input[0], sizeof input);
-#ifdef TEST_ADDRESS_SANITIZER
-    (void)printf("SKIP mldsa avx2 equivalence, the registers after keccak_avx2_shake256 under "
-                 "CH_CPU_AVX512: this binary runs under AddressSanitizer\n");
-    return;
-#endif
-    avx512_call c = {
-        (avx512_function)keccak_avx2_shake256,
-        {(uintptr_t)out, 5, (uintptr_t)in, sizeof input[0], form_values[1], 0}
-    };
-    compared++;
-    failures += avx512_call_clears(c, "mldsa avx2 equivalence: registers: keccak_avx2_shake256 "
-                                      "under CH_CPU_AVX512");
-}
-
 // Two sets of secret inputs for test/keccak_secret_residue.h, four states
 // each.
 static uint8_t residue_input[2][4][66];
@@ -436,6 +415,8 @@ static __attribute__((noinline)) void residue_body(void) {
     static keccak_x4 state;
     keccak_avx2_shake256_squeeze(&state, out, 5, in, sizeof residue_input[0][0], residue_cpu);
 }
+
+#include "mldsa_avx2_secret_avx512.h"
 
 static void secret_stack(void) {
     static const char *const names[2] = {
@@ -480,10 +461,10 @@ int main(void) {
     sign_cases();
     secret_stream_cases();
     secret_registers();
-    if (form_count == 2) {
-        secret_registers_avx512();
-    }
     secret_stack();
+    if (form_count == 2) {
+        secret_cases_avx512();
+    }
     if (failures != 0) {
         (void)fprintf(stderr, "mldsa avx2 equivalence: %d of %lu comparisons differ\n", failures,
                       compared);

@@ -3668,6 +3668,11 @@ last `ROLE=server` stub, as the entry said it would.
   states, `KECCAK_AVX2_BELOW_LEN` bytes of the stack below its body, and
   ymm0 to ymm15 hold no value it computed, and after the AVX-512VL form
   every vector register and k1 to k7 hold none (decisions 309 and 311).
+  Where the value also holds `CH_CPU_AVX512`, `mldsa_avx2.c` squeezes the
+  signer's streams eight at a time on `keccak_avx512_shake256_x8`. Each
+  stream is `sha3.c`'s, and when the entry returns its eight states,
+  `KECCAK_AVX512_BELOW_LEN` bytes of the stack below its body, every
+  vector register and k1 to k7 hold no value it computed (decision 337).
 - **Mechanism.** The round in `keccak_avx2.c` is `sha3.c`'s, line for
   line, on four lanes at once, and reads the round constants `sha3.c`
   reads, from `keccak_round_constants.h`. The row sampler runs each block
@@ -3693,6 +3698,9 @@ last `ROLE=server` stub, as the entry said it would.
   `keccak_avx512.c`'s round is the AVX2 round on VPTERNLOGQ and VPROLQ.
   After that form the entry runs `avx512_wipe_registers` in place of
   VZEROALL, because the form writes ymm16 to ymm31 (decision 311).
+  `keccak_avx512_shake256_x8` runs its body, which is never inlined, then
+  `ct_wipe` of the eight states, then the wipe below through a volatile
+  pointer to a function, then `avx512_wipe_registers` (decision 337).
   `mldsa_avx2.c` runs each block of each stream
   through `mld_sample_groups`, the step `mld_sample_ntt` runs, until every
   entry holds 256 coefficients or its stream has given
@@ -3739,9 +3747,16 @@ last `ROLE=server` stub, as the entry said it would.
   requires `mldsa_avx2.c` to call the four-way Keccak and the entry, both
   callers to call it, and `mldsa_sign_steps.c` to call
   `mlds_shake256_avx2`, and admits it as the four-way Keccak's one other
-  caller. The Semgrep rule `inv-17-secret-keccak-body-in-entry` admits the
-  body inside its entry alone. Both equivalence tests run each comparison
-  under each form the CPU runs. After the AVX-512VL form
+  caller. The Semgrep rule `inv-17-secret-keccak-body-in-entry` admits
+  each body inside its entry alone. On a CPU with what `CH_CPU_AVX512`
+  names, `bin/mldsa_avx2_equiv_test` holds the eight streams of
+  `keccak_avx512_shake256_x8` to `sha3.c`'s for every input length from 0
+  to 135 bytes, reads every vector register and k1 to k7 back as zero
+  after a call, and runs the three residue runs with
+  `KECCAK_AVX512_BELOW_LEN` (`test/mldsa_avx2_secret_avx512.h`), and
+  `test/mlkem-builds.sh` requires `mldsa_avx2.c` to call the entry. Both
+  equivalence tests run each comparison under each form the CPU runs.
+  After the AVX-512VL form
   `bin/mldsa_avx2_equiv_test` reads zmm0 to zmm31 and k1 to k7 back as
   zero (`test/avx512_registers.h`). `bin/x86_kernels_test` counts the
   permutations of each form under each value, and `test/mlkem-builds.sh`
@@ -3767,21 +3782,28 @@ last `ROLE=server` stub, as the entry said it would.
   `keccak_avx2.h` in a source that reads secrets. For ML-DSA-87, it
   exchanges A's two indices, reads every entry from state 0, stops each
   stream after four blocks, picks the sampler on another bit in the
-  verifier, leaves the signer's rows on `sha3.c`, or leaves the signer's
-  secret streams on one state under the bit. For the AVX-512VL form, it
+  verifier, leaves the signer's rows on `sha3.c`, leaves the signer's
+  secret streams on one state under the bit, squeezes four streams of a
+  group of eight and leaves the rest, leaves them on the four-way Keccak
+  under `CH_CPU_AVX512`, or writes the eight-way entry's pad bit in the
+  wrong lane. For the AVX-512VL form, it
   drops chi's complement, rotates a lane by the wrong count, runs the
   form without `CH_CPU_AVX512`, or runs the AVX2 form with it. For
-  ML-KEM's noise, it draws the copy's noise on one state. The thirty-six
-  `inv48-*` violations are these. Fifteen fail
-  `test/docker-aes-runtime-qemu.sh mlkem-avx2`, five
+  ML-KEM's noise, it draws the copy's noise on one state. The forty-two
+  `inv48-*` violations are these and the eight-way sampler's. Fifteen
+  fail `test/docker-aes-runtime-qemu.sh mlkem-avx2`, six
   `test/docker-aes-runtime-qemu.sh mldsa-avx2`, three
   `test/docker-aes-runtime-qemu.sh mldsa-vector`, three
-  `test/docker-aes-runtime-qemu.sh x86-kernels`, eight
-  `test/mlkem-builds.sh`, and two `test/avx512-run.sh`, one with each
-  equivalence test. The five `inv17-keccak-avx2-*` violations drop each
+  `test/docker-aes-runtime-qemu.sh x86-kernels`, ten
+  `test/mlkem-builds.sh`, and five `test/avx512-run.sh`, four with
+  `bin/mldsa_avx2_equiv_test` and one with `bin/mlkem_avx2_equiv_test`.
+  The five `inv17-keccak-avx2-*` violations drop each
   wipe of `keccak_avx2_shake256` or shorten the wipe below. Four fail the
   `mldsa-avx2` part, and the one that keeps ymm16 to ymm31 after the
   AVX-512VL form fails `test/avx512-run.sh bin/mldsa_avx2_equiv_test`.
+  The four `inv17-keccak-avx512-shake256-x8-*` violations drop each wipe
+  of `keccak_avx512_shake256_x8` or shorten the wipe below, and fail
+  `test/avx512-run.sh bin/mldsa_avx2_equiv_test`.
   `inv17-mlkem-noise-source-keeps-streams` drops the wipe of the copy's
   noise source and fails the `mlkem-avx2` part.
 

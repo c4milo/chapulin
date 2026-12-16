@@ -71,17 +71,21 @@ static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES]
     return mld_sample_ntt_avx2(e, rho, i, first, count, cpu);
 }
 
-// The SHAKE256 streams of ML-DSA-87's signer that one call squeezes at most: one to a Keccak
-// state. They are ExpandMask's streams of y and ExpandS's of s1 and s2, whose inputs are secret
-// (docs/decisions.md 309).
-#define MLDS_AVX2_STREAMS 4
+// The SHAKE256 streams of ML-DSA-87's signer that one call squeezes at most: one to a state of
+// the eight-way Keccak. They are ExpandMask's streams of y and ExpandS's of s1 and s2, whose
+// inputs are secret (docs/decisions.md 309 and 337).
+#define MLDS_AVX2_STREAMS 8
 
-// keccak_avx2_shake256, which wipes the states, the stack below it and the vector registers
-// before it returns, for mldsa_sign_steps.c: this file and mlkem_avx2.c alone call the four-way
-// Keccak. Its contract is keccak_avx2.h's, with n the bytes of each input and cpu the session's
-// ch_cfg.cpu.
+// The first count streams of out from the inputs in, for count from 2 to MLDS_AVX2_STREAMS:
+// all eight on keccak_avx512_shake256_x8 where cpu, the session's ch_cfg.cpu, holds
+// CH_CPU_AVX512, and otherwise four at a time on keccak_avx2_shake256, which squeezes streams
+// up to the next multiple of four. Each call wipes the states, the stack below it and the vector
+// registers before it returns. This file and mlkem_avx2.c alone call the multi-state Keccak.
+// The contract is keccak_avx2.h's, with n the bytes of each input. Each of the eight inputs is
+// readable and each of the eight streams writable, whatever count is.
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu);
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, unsigned count,
+                        uint32_t cpu);
 
 // The names the signer reads for its secret streams, which mldsa_neon.h gives for arm64: the
 // streams one call squeezes at most, whether a session squeezes them several at a time, and the
@@ -94,8 +98,8 @@ static inline int mlds_wide_streams_run(uint32_t cpu) {
 
 static inline void mlds_shake256_wide(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS],
                                       size_t blocks, const uint8_t *const in[MLDS_WIDE_STREAMS],
-                                      size_t n) {
-    mlds_shake256_avx2(out, blocks, in, n, cpu);
+                                      size_t n, unsigned count) {
+    mlds_shake256_avx2(out, blocks, in, n, count, cpu);
 }
 
 #endif // CH_CPU_RUNTIME && __x86_64__

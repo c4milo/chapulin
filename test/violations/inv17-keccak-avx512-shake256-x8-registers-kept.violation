@@ -1,0 +1,20 @@
+invariant: INV-17
+file: src/keccak_avx512.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: keccak_avx512_shake256_x8 returns without avx512_wipe_registers, so
+  the vector registers still hold lanes of the eight secret states of the
+  last permutation. Every stream is right. bin/mldsa_avx2_equiv_test sets
+  every bit of zmm0 to zmm31 and k1 to k7, calls the entry and stores the
+  registers in one block of assembly, and requires every stored word zero
+  (test/avx512_registers.h, docs/decisions.md 337). It needs a CPU with
+  what CH_CPU_AVX512 names, or Intel SDE through SDE64; without either
+  this reports unguarded rather than caught.
+
+--- old
+    x8_wipe_frame_call();
+    avx512_wipe_registers();
+}
+--- new
+    x8_wipe_frame_call();
+}

@@ -42,7 +42,7 @@ static void wide_streams(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS], si
         input[k][65] = (uint8_t)(n >> 8);
         in[k] = input[k];
     }
-    mlds_shake256_wide(cpu, out, blocks, in, MLDS_STREAM_INPUT);
+    mlds_shake256_wide(cpu, out, blocks, in, MLDS_STREAM_INPUT, count);
     ct_wipe(input, sizeof input);
 }
 

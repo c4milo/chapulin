@@ -35,7 +35,9 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
 // whose input repeats the one before it is the signer's padding of a short
 // group: it takes a copy of that stream, and makes no SHAKE call.
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu) {
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, unsigned count,
+                        uint32_t cpu) {
+    (void)count;
     mldsa_avx2_counted.stream_calls++;
     mldsa_avx2_counted.other_cpu += cpu != mldsa_avx2_session_cpu;
     mldsa_sha3_counting_apart = 1;

@@ -154,8 +154,10 @@ static void stub_streams(uint8_t *const *out, size_t blocks, const uint8_t *cons
 
 #ifdef __x86_64__
 void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
-                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, uint32_t cpu) {
+                        const uint8_t *const in[MLDS_AVX2_STREAMS], size_t n, unsigned count,
+                        uint32_t cpu) {
     (void)cpu;
+    __CPROVER_assert(count >= 2 && count <= MLDS_AVX2_STREAMS, "secret streams: count");
     stub_streams(out, blocks, in, n);
 }
 #else

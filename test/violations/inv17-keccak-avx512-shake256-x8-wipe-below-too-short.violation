@@ -1,0 +1,16 @@
+invariant: INV-17
+file: src/keccak_avx2.h
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: KECCAK_AVX512_BELOW_LEN falls to 64 bytes, less than the frames of
+  the body of keccak_avx512_shake256_x8 and of its calls, so the wipe
+  leaves their deeper bytes. bin/mldsa_avx2_equiv_test measures how deep
+  the body writes and requires that inside the length
+  (test/keccak_secret_residue.h, docs/decisions.md 337). It needs a CPU
+  with what CH_CPU_AVX512 names, or Intel SDE through SDE64; without
+  either this reports unguarded rather than caught.
+
+--- old
+#define KECCAK_AVX512_BELOW_LEN 2304
+--- new
+#define KECCAK_AVX512_BELOW_LEN 64

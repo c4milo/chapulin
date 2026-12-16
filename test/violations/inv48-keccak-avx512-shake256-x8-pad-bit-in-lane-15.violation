@@ -1,0 +1,16 @@
+invariant: INV-48
+file: src/keccak_avx512.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: keccak_avx512_shake256_x8 puts SHAKE256's last pad bit in the top
+  byte of lane 15, where FIPS 202 puts it in lane 16, the last lane of the
+  rate. So every stream of a session with CH_CPU_AVX512 is wrong.
+  bin/mldsa_avx2_equiv_test holds each of the eight streams to sha3.c's
+  for every input length from 0 to 135 bytes (docs/decisions.md 337). It
+  needs a CPU with what CH_CPU_AVX512 names, or Intel SDE through SDE64;
+  without either this reports unguarded rather than caught.
+
+--- old
+        s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
+--- new
+        s->lane[SHAKE256_RATE / 8 - 2][k] ^= (uint64_t)0x80 << 56;

@@ -3,8 +3,9 @@
 // session whose ch_cfg.cpu holds CH_CPU_AVX512, and keccak_avx2_permute for any other session
 // (docs/decisions.md 311). keccak_avx512_permute_x8: the same round on eight states in the
 // 512-bit registers, which mldsa_avx2.c runs for the entries of ML-DSA-87's matrix A under the
-// same bit (docs/decisions.md 318). On any other target this file holds nothing: <stdint.h> is
-// there through the header, so it is a translation unit still.
+// same bit (docs/decisions.md 318), and keccak_avx512_shake256_x8 for the signer's secret
+// streams of y, s1 and s2 (docs/decisions.md 337). On any other target this file holds nothing:
+// <stdint.h> is there through the header, so it is a translation unit still.
 //
 // The round is sha3.c's keccak_round, line for line, with three changes of instruction from
 // the AVX2 lanes. keccak_avx2.c computes the same values one row at a time, because AVX2 has 16
@@ -22,7 +23,7 @@
 // The instructions read no lane's value as an index and branch on none. So the time of a call
 // does not depend on the lanes, as for keccak_avx2.c. The rounds write ymm16 to ymm31, which
 // VZEROALL does not clear, so keccak_avx2_shake256 ends with avx512_wipe_registers where it
-// ran the four-way form. The eight-way form takes public input alone. sha3.c stays the
+// ran the four-way form, and keccak_avx512_shake256_x8 ends with it too. sha3.c stays the
 // reference: bin/mlkem_avx2_equiv_test and bin/mldsa_avx2_equiv_test hold the streams to it on
 // a CPU with what CH_CPU_AVX512 names, and the nightly runs them under Intel SDE.
 #include "keccak_avx2.h"
@@ -32,6 +33,8 @@
 #include <immintrin.h>
 #include <string.h>
 
+#include "avx512_wipe.h"
+#include "ct.h"
 #include "keccak_round_constants.h"
 
 // Every function from here to the pop below carries the target attribute that turns AVX-512F
@@ -130,8 +133,11 @@ void keccak_avx512_permute_x8(keccak_x8 *s) {
 }
 
 // The 64-bit word of bytes 0 to 7 of b, the least significant byte first (FIPS 202 §3.1.2),
-// named one by one so that a compiler reads them with one load (docs/performance.md).
-static uint64_t x8_lane_from_bytes(const uint8_t b[8]) {
+// named one by one so that a compiler reads them with one load (docs/performance.md). With two
+// callers, gcc 16.2 kept this function out of line and called it for each lane that
+// keccak_avx512_shake128_start_x8 writes: 1,976 more instructions in a verification at 0xf3f.
+// So it carries always_inline (docs/decisions.md 337).
+static inline __attribute__((always_inline)) uint64_t x8_lane_from_bytes(const uint8_t b[8]) {
     return (uint64_t)b[0] | ((uint64_t)b[1] << 8) | ((uint64_t)b[2] << 16) |
            ((uint64_t)b[3] << 24) | ((uint64_t)b[4] << 32) | ((uint64_t)b[5] << 40) |
            ((uint64_t)b[6] << 48) | ((uint64_t)b[7] << 56);
@@ -170,10 +176,81 @@ void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsi
     }
 }
 
+// Lanes 0 to SHAKE256_RATE / 8 - 1 of state k as their eight bytes each, as
+// keccak_avx512_block_x8 writes the lanes of a SHAKE128 block.
+static void x8_shake256_block(uint8_t out[SHAKE256_RATE], const keccak_x8 *s, unsigned k) {
+#pragma GCC unroll 17
+    for (size_t i = 0; i < SHAKE256_RATE / 8; i++) {
+        uint64_t lane = s->lane[i][k];
+        uint8_t bytes[8] = {(uint8_t)lane,         (uint8_t)(lane >> 8),  (uint8_t)(lane >> 16),
+                            (uint8_t)(lane >> 24), (uint8_t)(lane >> 32), (uint8_t)(lane >> 40),
+                            (uint8_t)(lane >> 48), (uint8_t)(lane >> 56)};
+        memcpy(out + 8 * i, bytes, sizeof bytes);
+    }
+}
+
+// keccak_avx2_shake256_squeeze's absorb and squeeze on the eight states: each whole lane of
+// input is one load and one store, the lane after them takes the domain bits, then the bytes
+// after the last whole lane, and the last pad bit goes in the top byte of lane 16 (FIPS 202
+// §B.2). Each index is a byte count, which is public.
+__attribute__((noinline)) void
+keccak_avx512_shake256_squeeze_x8(keccak_x8 *s, uint8_t *const out[8], size_t blocks,
+                                  const uint8_t *const in[8], size_t n) {
+    for (size_t i = 0; i < 25; i++) {
+        for (size_t k = 0; k < 8; k++) {
+            s->lane[i][k] = 0;
+        }
+    }
+    for (size_t i = 0; i < n / 8; i++) {
+        for (size_t k = 0; k < 8; k++) {
+            s->lane[i][k] = x8_lane_from_bytes(in[k] + 8 * i);
+        }
+    }
+    for (size_t k = 0; k < 8; k++) {
+        s->lane[n / 8][k] = (uint64_t)0x1f << (8 * (n % 8));
+        s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
+    }
+    for (size_t b = n - n % 8; b < n; b++) {
+        for (size_t k = 0; k < 8; k++) {
+            s->lane[b / 8][k] |= (uint64_t)in[k][b] << (8 * (b % 8));
+        }
+    }
+    for (size_t block = 0; block < blocks; block++) {
+        keccak_avx512_permute_x8(s);
+        for (unsigned k = 0; k < 8; k++) {
+            x8_shake256_block(out[k] + block * SHAKE256_RATE, s, k);
+        }
+    }
+}
+
 #ifdef __clang__
 #pragma clang attribute pop
 #else
 #pragma GCC pop_options
 #endif
+
+// The frame of this function is the array, as keccak_avx2.c's wipe_frame: ct_wipe is compiled
+// apart and takes the array's address, so the compiler keeps the array and the call.
+static void x8_wipe_frame(void) {
+    uint8_t below[KECCAK_AVX512_BELOW_LEN];
+    ct_wipe(below, sizeof below);
+}
+
+// The entry calls x8_wipe_frame through this volatile pointer (docs/decisions.md 91), so the
+// array cannot join the entry's frame.
+static void (*const volatile x8_wipe_frame_call)(void) = x8_wipe_frame;
+
+// The 25 lanes of each state stay in the 32 vector registers under clang, and gcc keeps some in
+// stack slots of its choice below this frame (docs/decisions.md 332). So after the body the
+// entry wipes, in this order, the states in its own frame, the stack below its frame, and every
+// vector register and k1 to k7 (docs/decisions.md 121 and 337).
+void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],
+                               size_t n) {
+    keccak_x8 state;
+    keccak_avx512_shake256_squeeze_x8(&state, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
+    x8_wipe_frame_call();
+    avx512_wipe_registers();
+}
 
 #endif // CH_CPU_RUNTIME && __x86_64__

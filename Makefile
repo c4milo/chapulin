@@ -945,7 +945,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/scram_end_point.h \
          test/sha2_equiv_residue.h test/sha2_equiv_sha512.h test/sha2_equiv_copies384.h \
          test/sha2_equiv_residue512.h test/sha2_equiv_residue512_first_arm.h \
-         test/sha2_equiv_residue512_avx2.h test/avx2_registers.h test/mldsa_round_cases.h test/mldsa_eta_cases.h test/mldsa_vector_registers.h test/sha2_equiv_length512.h \
+         test/sha2_equiv_residue512_avx2.h test/avx2_registers.h test/mldsa_round_cases.h test/mldsa_eta_cases.h test/mldsa_avx2_secret_avx512.h test/mldsa_vector_registers.h test/sha2_equiv_length512.h \
          test/sha512_portable.h \
          test/quic_vectors_cpu.h test/x86_kernels_count.h test/x86_kernels_rsa.h test/x86_kernels_sha512.h test/x86_kernels_keccak.h test/x86_kernels_gcm.h test/x86_kernels_aead.h test/aead_avx2_equiv_residue.h test/aead_avx2_equiv_sum.h \
          test/rsa_ifma_count.h test/aead_avx512_count.h test/tcp_blocking_loop_ifma.h test/webpki_auth_ifma.h test/initial_cpu.h \
@@ -11794,6 +11794,21 @@ WIDEMUL_SPECS := \
 #   of cpu with 0x8, CH_CPU_AVX2, in mlds_eta_from_stream_cpu, which picks
 #   the AVX2 entries over the SSE2 ones. Each reads cpu or a public length,
 #   and none reads a byte of the stream.
+# ML-DSA-87's secret streams on the eight-way Keccak (docs/decisions.md
+#   337), read by instruction under clang 23. keccak_avx512.c's 20 on x86-64
+#   add 18 in keccak_avx512_shake256_squeeze_x8: the test of n against 8
+#   and the loop over the whole lanes of input; the test for no byte after
+#   them and the loop over those bytes; the test for no block, the loop
+#   over the blocks and the loop over the eight states; and a vector copy
+#   of the input lanes for n of 192 or more, which no caller gives: its
+#   test of n, eight tests of an input address against the state's, its
+#   loop and the test of the lanes left. mldsa_avx2.c's 41 add three in
+#   mlds_shake256_avx2: the TESTL of cpu with 0x200, CH_CPU_AVX512, that
+#   picks the eight-way entry, and the four-way loop over count with its
+#   test for zero. mldsa_sign_steps.c@host's 87 on x86-64 hold three fewer:
+#   a group of streams is now eight, so y, s1 and s2 take one group each.
+#   Each reads cpu, a byte count, a loop index or an address, and none
+#   reads a byte of a stream.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12218,7 +12233,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:96 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
-  x86-64/src/mldsa_sign_steps.c@host:90 x86-64/src/mldsa_sign_poly.c@host:26 \
+  x86-64/src/mldsa_sign_steps.c@host:87 x86-64/src/mldsa_sign_poly.c@host:26 \
   x86-64/src/mldsa_sign_pack.c@host:58
 # quic_packet_open_application's INV-81 check added one branch to every
 # spec, CH_ASSERT(previous_installed <= 1), which reads the caller's own
@@ -12657,9 +12672,9 @@ BRANCH_CEILING := \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:40 \
-  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:2 \
+  arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
-  arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:38 \
+  arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
   arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \

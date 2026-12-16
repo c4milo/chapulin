@@ -942,8 +942,9 @@ launch fast full mldsa_sign_coefficient_ct 2 ""
 # samplers and the multi-state squeeze of the secret streams:
 # mlds_expand with the response and the last row of the hints on the
 # key's NTTs in st->ex, and the commitment on the rows of A in st->ex.
-# Each wipe of the secret streams (docs/decisions.md 309) covers four
-# streams of 680 bytes on x86-64, so ct_wipe.0 takes 2,721 iterations.
+# Each wipe of the secret streams (docs/decisions.md 309) covers eight
+# streams of 680 bytes on x86-64 (docs/decisions.md 337), so ct_wipe.0
+# takes 5,441 iterations.
 # Measured on an M1 Pro on 2026-12-12 at a load of 3 to 30, wall time
 # and the peak of cbmc and kissat together. On the x86-64 arms, which
 # CI reads (clang's preprocessor for x86_64-apple-darwin, then cbmc
@@ -958,8 +959,8 @@ launch fast full mldsa_sign_coefficient_ct 2 ""
 # 195 s, 6.3 GB; mldsa_sign_expanded 816, 546 s, 3.6 GB. Since the round's
 # calls on sixteen lanes (docs/decisions.md 329), on the x86-64 arm at a
 # load of 26 to 75: mldsa_sign_expanded 828, 1,042 s, 4.7 GB.
-launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
-launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:2721" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
+launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
+launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain
 # and in-place-open shapes joined the formula. With rec_dir's suite and
 # its key and IV derived at the suite's hash (docs/decisions.md entry

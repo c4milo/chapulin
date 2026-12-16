@@ -1,0 +1,19 @@
+invariant: INV-17
+file: src/keccak_avx512.c
+catches: test/avx512-run.sh bin/mldsa_avx2_equiv_test
+builds: bin/mldsa_avx2_equiv_test
+reason: keccak_avx512_shake256_x8 returns without the wipe of its eight
+  states, so its dead frame keeps the lanes of the last permutation, which
+  give the next blocks of each secret stream. Every stream is right.
+  bin/mldsa_avx2_equiv_test runs the entry three times with two secret
+  inputs and requires that no byte of the dead stack below it differs with
+  the input (test/keccak_secret_residue.h, docs/decisions.md 337). It
+  needs a CPU with what CH_CPU_AVX512 names, or Intel SDE through SDE64;
+  without either this reports unguarded rather than caught.
+
+--- old
+    ct_wipe(&state, sizeof state);
+    x8_wipe_frame_call();
+--- new
+    (void)state;
+    x8_wipe_frame_call();

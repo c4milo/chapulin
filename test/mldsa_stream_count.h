@@ -33,7 +33,7 @@ static int neon_sha3_expected(uint32_t cpu) {
 // the multi-state kernel; a group of one runs mlds_expand_mask or
 // mlds_sample_eta on one state.
 #ifdef __x86_64__
-#define STREAM_STATES 4UL
+#define STREAM_STATES 8UL
 #else
 #define STREAM_STATES 2UL
 #endif

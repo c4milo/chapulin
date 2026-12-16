@@ -35,7 +35,9 @@
 #     choice on CH_CPU_AVX512 is in each (docs/decisions.md 311);
 #     mldsa_avx2.c for x86-64 must call keccak_avx512.c's eight-way start
 #     and permutation, which keccak_avx512.c must define, so a session
-#     with CH_CPU_AVX512 samples A on eight states (docs/decisions.md 318);
+#     with CH_CPU_AVX512 samples A on eight states (docs/decisions.md 318),
+#     and its entry for secret streams, keccak_avx512_shake256_x8, which
+#     keccak_avx512.c must define too (docs/decisions.md 337);
 #     for arm64 the three files of the four-way Keccak must
 #     define no symbol; and no other source in src/ may include
 #     keccak_avx2.h or call its entries (docs/decisions.md 107);
@@ -199,7 +201,7 @@ nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//' | grep -qx kecc
     fail "src/keccak_avx2.c for x86-64 does not define keccak_avx2_shake256"
 cross_object x86_64-unknown-linux-gnu src/mldsa_sign_steps.c
 undefined "$work/cross.o" | grep -qx mlds_shake256_avx2 ||
-    fail "src/mldsa_sign_steps.c for x86-64 does not call mlds_shake256_avx2; a session with CH_CPU_AVX2 squeezes y, s1 and s2 four streams at a time"
+    fail "src/mldsa_sign_steps.c for x86-64 does not call mlds_shake256_avx2; a session with CH_CPU_AVX2 squeezes y, s1 and s2 four or eight streams at a time"
 # Both forms of the four-way permutation, chosen on CH_CPU_AVX512 inside each caller's object
 # (docs/decisions.md 311). keccak_avx2.h's keccak_avx2_permute_cpu holds the one branch, so each
 # object that inlines it names both kernels.
@@ -224,6 +226,11 @@ for kernel in keccak_avx512_shake128_start_x8 keccak_avx512_permute_x8; do
     grep -qx "$kernel" <<< "$calls" ||
         fail "src/mldsa_avx2.c for x86-64 does not call $kernel; a session with CH_CPU_AVX512 samples A on the eight-way Keccak"
 done
+# The signer's secret streams on the eight-way Keccak under CH_CPU_AVX512 (docs/decisions.md 337).
+grep -qx keccak_avx512_shake256_x8 <<< "$calls" ||
+    fail "src/mldsa_avx2.c for x86-64 does not call keccak_avx512_shake256_x8; a session with CH_CPU_AVX512 squeezes y, s1 and s2 eight streams at a time"
+grep -qx keccak_avx512_shake256_x8 <<< "$defined" ||
+    fail "src/keccak_avx512.c for x86-64 does not define keccak_avx512_shake256_x8"
 for src in src/mlkem_avx2.c src/keccak_avx2.c src/keccak_avx512.c src/mldsa_avx2.c; do
     cross_object aarch64-none-elf "$src"
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&

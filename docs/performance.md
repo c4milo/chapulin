@@ -734,6 +734,38 @@ signature and a verification moved by -1.1% to +0.9% on every runner kind. The u
 code moved by up to 1.3% under gcc on the 8573C, which gives the size of the noise that code
 layout makes there.
 
+### The signer's secret streams on the eight-way Keccak
+
+Under `CH_CPU_AVX512` the signer squeezes the streams of y, s1 and s2 eight at a time on
+`keccak_avx512_shake256_x8`, where it squeezed them four at a time (decision 337). The table gives
+the median over draws, in µs, of an ML-DSA-87 signature at 0xf3f, with decision 336's change alone
+and with both changes, from lab run 49732522541. OpenSSL 4.1.1 ran on the same runners, and the
+figure in parentheses is chapulin's time over OpenSSL's.
+
+| runner | draws | gcc 16.2 | clang 23 | OpenSSL 4.1.1 |
+|---|---|---|---|---|
+| Xeon Platinum 8370C | 2 | 247.8 → 243.3 (0.96) | 243.3 → 240.0 (0.95) | 252.7 |
+| Xeon Platinum 8573C | 9 | 225.4 → 219.8 (0.81) | 220.6 → 217.1 (0.80) | 272.3 |
+| Xeon 6975P-C | 11 | 168.4 → 166.1 (0.83) | 167.3 → 164.8 (0.82) | 200.3 |
+| Xeon 6973P-C | 3 | 186.7 → 185.0 (0.87) | 183.1 → 182.6 (0.85) | 213.7 |
+| AMD EPYC 9V74 | 14 | 190.7 → 188.9 (0.86) | 189.7 → 189.4 (0.86) | 219.7 |
+| AMD EPYC 9V45 | 11 | 119.5 → 115.3 (0.65) | 118.4 → 114.3 (0.64) | 177.8 |
+
+By the median ratio of each runner kind, a signature took 0.9% to 3.8% less time under gcc 16.2
+and 0.2% to 3.4% less under clang 23. A key generation took 0.8% to 4.4% and 0.2% to 4.6% less.
+The EPYC 9V74 gained least: its Zen 4 cores split each 512-bit instruction into two 256-bit
+halves. A verification ran the same instructions, and its pooled median ratio was 1.000 under
+gcc and 1.001 under clang. No ML-DSA or ML-KEM row was more than 1% slower in more than 7 of
+the 50 draws. At 0xc3f no row moved by more than 1% in its median.
+
+The first form of the change took a verification 0.3% to 1.5% longer under gcc 16.2. gcc kept
+`x8_lane_from_bytes` out of line once two functions called it, and `always_inline` restored the
+code of the public matrix's start (decision 337).
+
+Before decisions 336 and 337, a signature at 0xf3f under gcc 16.2 took 248.6 µs on the 8370C,
+where OpenSSL took 252.7, and 191.2 µs on the 9V74, where OpenSSL took 219.7. After them it takes
+243.3 and 188.9.
+
 ### RejBoundedPoly's passes and the round's loops on NEON
 
 An arm64 host object runs RejBoundedPoly's passes and read-out on NEON in every session (decision

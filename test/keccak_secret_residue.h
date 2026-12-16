@@ -1,6 +1,6 @@
 // What the multi-state Keccak's entry for secret streams leaves on the stack:
-// keccak_avx2_shake256 for test/mldsa_avx2_equiv_test.c, and keccak_neon_shake256 for
-// test/keccak_neon_equiv_test.c (docs/decisions.md 309).
+// keccak_avx2_shake256 and keccak_avx512_shake256_x8 for test/mldsa_avx2_equiv_test.c, and
+// keccak_neon_shake256 for test/keccak_neon_equiv_test.c (docs/decisions.md 309 and 337).
 //
 // The check runs one call three times from the same caller: with a first secret input, with a
 // second one, and with the first again. Before each run it paints the stack below with
@@ -12,7 +12,8 @@
 //
 //   - on the entry, which must leave no such byte. Its copy must also hold a run of zero bytes
 //     at least three quarters of the wipe below long, because that wipe writes zero over
-//     KECCAK_AVX2_BELOW_LEN or KECCAK_NEON_BELOW_LEN bytes under the entry's frame. A body that
+//     KECCAK_AVX2_BELOW_LEN, KECCAK_AVX512_BELOW_LEN or KECCAK_NEON_BELOW_LEN bytes under the
+//     entry's frame. A body that
 //     writes no byte that depends on the secret, as the qemu lane's clang compiles the arm64
 //     body, gives the search nothing to find, and the run then shows that the wipe ran;
 //   - on the body alone, `*_shake256_squeeze`, which wipes nothing, on a state in its caller's
@@ -20,7 +21,7 @@
 //     shows the check finds a residue where one exists;
 //   - on the body alone on a state in static storage, as the entry keeps its state in its own
 //     frame above the wipe. The deepest byte this run writes must lie within the entry's wipe
-//     below: KECCAK_AVX2_BELOW_LEN or KECCAK_NEON_BELOW_LEN bytes under the top of the copy.
+//     below, the length the includer passes, under the top of the copy.
 //     The depth counts the frames of the body and of its calls, and the small frame of the
 //     function that calls the body. A compiler may keep every lane in registers, as clang does
 //     for the SHA-3 form on arm64, and then only this bound holds the wipe below.
@@ -91,8 +92,8 @@ static size_t secret_residue(void (*load)(int), void (*call)(void), size_t *dept
 
 // The longest run of zero bytes in a copy. After the entry, the calls that follow its wipe
 // below write over a few of the bytes it wrote, so the run holds most of the wipe's length.
-// The entry's wipe of its states gives a shorter run: 400 bytes for two states and 800 for
-// four, less than three quarters of either wipe below.
+// The entry's wipe of its states gives a shorter run: 400 bytes for two states, 800 for four
+// and 1,600 for eight, less than three quarters of each wipe below.
 static size_t secret_zero_run(const uint8_t *copy) {
     size_t longest = 0;
     size_t run = 0;

@@ -75,8 +75,9 @@ static inline int mlds_wide_streams_run(uint32_t cpu) {
 
 static inline void mlds_shake256_wide(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS],
                                       size_t blocks, const uint8_t *const in[MLDS_WIDE_STREAMS],
-                                      size_t n) {
+                                      size_t n, unsigned count) {
     (void)cpu;
+    (void)count;
     mlds_shake256_neon(out, blocks, in, n);
 }
 

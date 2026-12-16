@@ -29,7 +29,9 @@
 // keccak_avx2_shake256 takes secret input: ML-DSA-87's signer squeezes the
 // streams of y, s1 and s2 on it, four at a time (mldsa_avx2.h), and
 // mlkem_avx2.c the PRF streams of ML-KEM's noise, up to four at a time
-// (docs/decisions.md 312). After its
+// (docs/decisions.md 312). Where the value holds CH_CPU_AVX512 the signer
+// squeezes its streams eight at a time on keccak_avx512_shake256_x8, which
+// wipes as this entry does (docs/decisions.md 337). After its
 // body it wipes the four states, KECCAK_AVX2_BELOW_LEN bytes of the stack
 // below the body, and the vector registers: ymm0 to ymm15 with VZEROALL
 // after the AVX2 form, and every vector register and k1 to k7 with
@@ -73,8 +75,9 @@ void keccak_avx512_permute(keccak_x4 *s);
 
 // Eight Keccak-f[1600] states: lane i of state k is lane[i][k], so the eight lanes i sit in one
 // 64-byte vector. keccak_avx512.c's eight-way form runs on them, on the 512-bit registers, for
-// the entries of ML-DSA-87's matrix A alone (mldsa_avx2.c, docs/decisions.md 318). Their input
-// is public, so no call wipes them.
+// the entries of ML-DSA-87's matrix A (mldsa_avx2.c, docs/decisions.md 318), whose input is
+// public, so no call of theirs wipes them. keccak_avx512_shake256_x8 runs it on the signer's
+// secret streams and wipes after it (docs/decisions.md 337).
 typedef struct {
     _Alignas(64) uint64_t lane[25][8];
 } keccak_x8;
@@ -96,6 +99,32 @@ void keccak_avx512_shake128_start_x8(keccak_x8 *s, const uint8_t seed[32], const
 // keccak_avx2_block for the eight states: the SHAKE128_RATE bytes state k holds, for k from 0
 // to 7.
 void keccak_avx512_block_x8(uint8_t out[SHAKE128_RATE], const keccak_x8 *s, unsigned k);
+
+// The bytes of stack keccak_avx512_shake256_x8 writes zero over below its frame after its body
+// returns: the frames of the body and of every call the body makes lie there
+// (docs/decisions.md 337). bin/mldsa_avx2_equiv_test measures their depth and requires it
+// inside this length. It also requires a run of zero bytes three quarters of this length long,
+// and the wipe of the eight states gives a run of 1,600 bytes. So the length is more than 2,133
+// bytes, and a wipe below that did not run shows.
+#define KECCAK_AVX512_BELOW_LEN 2304
+
+// keccak_avx2_shake256 for eight streams on the eight-way Keccak: state k absorbs the n bytes
+// in[k], for n below SHAKE256_RATE, and out[k] takes the first blocks * SHAKE256_RATE bytes of
+// its stream. The input is secret: ML-DSA-87's signer squeezes the streams of y, s1 and s2 on it
+// (mldsa_avx2.h, docs/decisions.md 337). Before it returns, the call writes zero over its copy
+// of the eight states, over KECCAK_AVX512_BELOW_LEN bytes of the stack below its frame, and over
+// every vector register and k1 to k7 (avx512_wipe_registers). The eight inputs may be equal.
+//
+// Requires: a CPU with AVX-512F, which a value with CH_CPU_AVX512 states; n below
+// SHAKE256_RATE; blocks of 1 or more.
+void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],
+                               size_t n);
+
+// The body of keccak_avx512_shake256_x8, never inlined, as keccak_avx2_shake256_squeeze is for
+// the four-way entry. It wipes nothing. Only keccak_avx512_shake256_x8 calls it in the
+// library; test binaries call it by its name.
+void keccak_avx512_shake256_squeeze_x8(keccak_x8 *s, uint8_t *const out[8], size_t blocks,
+                                       const uint8_t *const in[8], size_t n);
 
 // Whether a session of this value runs the AVX-512VL form: where cpu, the
 // session's ch_cfg.cpu, holds CH_CPU_AVX512. The bit states presence alone

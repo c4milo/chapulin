@@ -26960,3 +26960,80 @@ does nothing more.
       0xc3f, under both compilers. A signature and a verification moved by -1.1% to +0.9%. Over
       the draws, no ML-DSA or ML-KEM row was more than 1% slower in more than 2 of 17 or 19.
       docs/performance.md gives the table.
+
+337. **Under `CH_CPU_AVX512` the signer squeezes its secret streams eight at a time.** The
+     signer squeezed the SHAKE256 streams of y, s1 and s2 four at a time on
+     `keccak_avx2_shake256` (decision 309), which runs the four-way round on AVX-512VL under
+     `CH_CPU_AVX512` (decision 311). The eight-way round of decision 318 ran on the public
+     matrix A alone. This decision is the second item of the margin work of decision 336.
+
+    - **The change.** `keccak_avx512.c` holds `keccak_avx512_shake256_x8`. Eight SHAKE256
+      states absorb one input each and squeeze on `keccak_avx512_permute_x8`. `mldsa_avx2.c`'s
+      `mlds_shake256_avx2` runs it where `keccak_avx2_runs_avx512` holds, and otherwise runs
+      the four-way entry once for each four streams. `MLDS_AVX2_STREAMS` and so
+      `MLDS_STREAM_GROUP` go from 4 to 8 on x86-64. So a signature squeezes y in one call, and
+      a key generation squeezes s1 in one call and s2 in one call. Each took two calls before.
+      A session without the bit runs the same four-way calls as before. No bit, flag or public
+      constant is new.
+    - **The wipes.** The body, `keccak_avx512_shake256_squeeze_x8`, is never inlined. After it
+      the entry writes zero over the eight states in its own frame, then over
+      `KECCAK_AVX512_BELOW_LEN` bytes of the stack below its frame, then over every vector
+      register and k1 to k7 with `avx512_wipe_registers`. The stack wipe is an array in a
+      function the entry calls through a volatile pointer (decision 91). gcc 16.2 keeps some
+      lanes in stack slots below the frame (decision 332), and the body's depth was 704 bytes
+      on a Xeon 6973P-C and 672 under SDE. The length is 2,304 bytes. The test requires a run
+      of zero bytes three quarters of that length, and the state wipe alone gives 1,600 bytes.
+      So a stack wipe that did not run shows.
+    - **gcc 16.2 and the lane helper.** The absorb reads each whole lane of input through
+      `x8_lane_from_bytes`, which `keccak_avx512_shake128_start_x8` also calls. With two callers,
+      gcc 16.2 kept the helper out of line and called it for each lane of the public matrix's
+      start. Under SDE at 0xf3f a verification ran 521,784 instructions where it ran 519,808,
+      and on the AVX-512 runners it took 0.3% to 1.5% more time under gcc. Lab run 49730964746
+      compared the gcc 16.2 objects function by function. With `always_inline` on the helper,
+      `keccak_avx512_shake128_start_x8` is the same as before this decision, instruction for
+      instruction, and a verification runs 519,808 instructions again. Under clang 23 the
+      attribute changes no instruction of `keccak_avx512.c`.
+    - **Constant time.** The absorb and the squeeze index by byte counts, which are public. The
+      round reads no lane as an index and branches on none (decision 311). The eighth state of
+      y and of s1 absorbs the last nonce again, and nothing reads its stream.
+    - **The frames.** The signer's stream arrays hold eight streams. `proof/run.sh` raises the
+      bound of `ct_wipe.0` in `mldsa_sign_expanded` and `mldsa_sign_expanded_commit` from
+      2,721 to 5,441, for eight streams of 680 bytes. On an ubuntu-26.04 runner the first proved
+      829 properties in 750 s at 5.15 GB, and the second 821 properties in 268 s at 8.64 GB.
+      `lint-stack` passed under clang for x86-64 at the default build, at ROLE=server TRUST=none
+      and at TRUST=webpki.
+    - **Tests.** `bin/mldsa_avx2_equiv_test` holds the eight streams to `sha3.c` for inputs of 0
+      to 135 bytes and 100 random cases. It searches the stack below a call for bytes that
+      depend on the input, measures the body's depth against the length, and reads every
+      vector register and k1 to k7 back as zero. `bin/mldsa_runtime_test` counts one stream
+      call for each group of eight, and `test/mlkem-builds.sh` requires `mldsa_avx2.c` to call
+      the entry. Seven violations fail: the four
+      `inv17-keccak-avx512-shake256-x8-*` of the wipes and
+      `inv48-keccak-avx512-shake256-x8-pad-bit-in-lane-15` fail `test/avx512-run.sh
+      bin/mldsa_avx2_equiv_test`, `inv48-mldsa-avx2-secret-streams-x8-never-runs` fails
+      `test/mlkem-builds.sh`, and `inv48-mldsa-avx2-secret-streams-second-group-dropped`
+      fails `test/docker-aes-runtime-qemu.sh mldsa-avx2`. Lab run 49687713807 caught each one
+      under gcc 16.2, on an AVX-512 runner or under Intel SDE. On 17 AVX-512 runners of lab run
+      49708205792, `bin/mldsa_avx2_equiv_test`, `bin/mldsa_runtime_test` and
+      `bin/mlkem_avx2_equiv_test` passed under gcc 16.2 and clang 23. The body's depth was 672
+      to 720 bytes under gcc and 216 under clang.
+    - **Branch ceilings.** `lint-wide-multiply` raises `keccak_avx512.c` on x86-64 from 2 to
+      20, for the absorb's and the squeeze's loops, and `mldsa_avx2.c` from 38 to 41, for the
+      test of the bit and the loop over the groups. It lowers `mldsa_sign_steps.c@host` from 90
+      to 87. Each branch reads cpu, a count or a public length.
+    - **Instructions.** Neither gate runs `CH_CPU_AVX512`, so neither counts the eight-way
+      entry. The x86-64 host gate counts 470 to 518 fewer instructions for a signature, because
+      each round takes y in one group where it took two. It counts 588 more for a key generation
+      at 0xf and 0xc0f and 700 more at 0x1 and 0x7. The state of a key generation holds eight
+      polynomials of s2 where it held four, so its wipe writes 4 KiB more. Under SDE a
+      signature counts 57 fewer and a key generation 588 more. Lab run 49730964746 counted the
+      eight-way path under SDE at 0xf3f. A key generation ran 674,293 instructions before
+      decision 336, 637,438 after it and 610,432 after this decision. A signature ran 1,267,541,
+      1,267,403 and 1,250,425, and a verification and each ML-KEM-768 call the same counts.
+    - **Figures.** Lab run 49732522541 timed 50 draws on six AVX-512 runner kinds at 0xf3f, and
+      one EPYC 7763 at 0xc3f, against decision 336's tree. By the median ratio of each kind, a
+      signature took 0.9% to 3.8% less time under gcc 16.2 and 0.2% to 3.4% less under clang
+      23, and a key generation 0.8% to 4.4% and 0.2% to 4.6% less. A verification kept its
+      time. No ML-DSA or ML-KEM row was more than 1% slower in more than 7 of the 50 draws.
+      docs/performance.md, "The signer's secret streams on the eight-way Keccak", gives the
+      medians beside OpenSSL 4.1.1.

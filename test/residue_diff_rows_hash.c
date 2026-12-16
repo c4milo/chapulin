@@ -246,6 +246,23 @@ static void row_keccak_avx2_shake256(void) {
     }
     keccak_avx2_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN, residue_cpu);
 }
+
+// The eight-way entry for secret streams, which ML-DSA-87's signer runs under CH_CPU_AVX512
+// (docs/decisions.md 337).
+static void row_keccak_avx512_shake256_x8(void) {
+    if ((residue_cpu & CH_CPU_AVX2) == 0 || !keccak_avx2_runs_avx512(residue_cpu)) {
+        residue_skipped = "the eight-way Keccak takes a secret for a value with CH_CPU_AVX2 and "
+                          "CH_CPU_AVX512 alone";
+        return;
+    }
+    uint8_t *out[8];
+    const uint8_t *in[8];
+    for (size_t k = 0; k < 8; k++) {
+        out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
+        in[k] = residue_secret + k * SECRET_STREAM_IN;
+    }
+    keccak_avx512_shake256_x8(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
+}
 #elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
 static void row_keccak_neon_shake256(void) {
     if (!keccak_neon_runs_sha3(residue_cpu)) {
@@ -282,6 +299,8 @@ const residue_row residue_rows_hash[] = {
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
     ROW("keccak_avx2_shake256", "four streams: 66 bytes in, 680 out", row_keccak_avx2_shake256, 0,
         NULL),
+    ROW("keccak_avx512_shake256_x8", "eight streams: 66 bytes in, 680 out",
+        row_keccak_avx512_shake256_x8, 0, NULL),
 #elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
     ROW("keccak_neon_shake256", "two streams: 66 bytes in, 680 out", row_keccak_neon_shake256, 0,
         NULL),
