@@ -4,6 +4,9 @@
 // each loop runs over the first rank polys of a vector.
 //
 // G = SHA3-512, H = SHA3-256, J = SHAKE256(32), PRF and XOF are SHAKE.
+// Each of them takes cpu, the session's ch_cfg.cpu, through sha3.h's _CPU
+// calls, so in a host object each SHA-3 and SHAKE call runs where the value
+// puts the session's SHA-3 (docs/decisions.md 339).
 // Every secret stack buffer is wiped before return. The one implicit
 // reject select is branchless masked arithmetic over 32 bytes.
 #include "mlkem.h"
@@ -166,53 +169,57 @@ static void mlk_dot_term(mlk_poly *out, const mlk_poly *a, const mlk_poly *b, un
 // supplies mlk_matvec_row, so the text between the #ifndef below and its
 // #endif is this file's alone.
 #ifndef CH_MLKEM_AVX2_COPY
-#if defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_HW_H)
-// The form of the two-way Keccak this copy runs (mlkem_neon.h). mlkem_hw.c compiles this file
-// for sessions whose ch_cfg.cpu holds CH_CPU_CONSTANT_TIME_SHA3 (keccak_hw.h), and so runs the
-// form on the SHA-3 instructions. This file under its own names samples one entry at a time
-// in general registers, below: on plain NEON a state takes more time than that, 339 ns against
-// 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
-#define MLK_NEON_CPU CH_CPU_CONSTANT_TIME_SHA3
-
-// out = row i of A o s, or of A^T o s where transposed is 1, as the function below computes
-// it, in an arm64 host object (docs/decisions.md 198). The row's entries are sampled two at a
-// time on two Keccak states side by side, and an entry left over runs mlk_sample_ntt alone,
-// which takes less time than two states with one unread. The entries are public. mlk_dot_term
-// wipes each product with the secret vector.
-static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
-                           int transposed, const mlk_polyvec *s, unsigned rank) {
-    (void)cpu;
+#ifdef CH_KECCAK_INSTRUCTIONS
+// out = row i of A o s, or of A^T o s where transposed is 1, as mlk_matvec_row below computes
+// it, for a session of an arm64 host object whose ch_cfg.cpu, cpu, holds
+// CH_CPU_CONSTANT_TIME_SHA3 (docs/decisions.md 198). The row's entries are sampled two at a
+// time on two Keccak states side by side, and cpu picks the form on the SHA-3 instructions
+// (mlkem_neon.h). An entry left over runs mlk_sample_ntt alone, on sha3_hw.c, which takes less
+// time than two states with one unread. The entries are public. mlk_dot_term wipes each product
+// with the secret vector.
+static void mlk_matvec_row_pairs(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                                 int transposed, const mlk_polyvec *s, unsigned rank) {
     mlk_poly a[MLK_NEON_ENTRIES];
     for (unsigned j = 0; j < rank; j += MLK_NEON_ENTRIES) {
         unsigned count = MLK_NEON_ENTRIES;
         if (rank - j < MLK_NEON_ENTRIES) {
             uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
             uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
-            mlk_sample_ntt(&a[0], seed, x0, x1);
+            mlk_sample_ntt(cpu, &a[0], seed, x0, x1);
             count = 1;
         } else {
-            mlk_sample_pair_neon(a, seed, i, transposed, j, MLK_NEON_CPU);
+            mlk_sample_pair_neon(a, seed, i, transposed, j, cpu);
         }
         for (unsigned k = 0; k < count; k++) {
             mlk_dot_term(out, &a[k], &s->vec[j + k], j + k);
         }
     }
 }
-#else
+#endif // CH_KECCAK_INSTRUCTIONS
+
 // out = row i of A o s, expanding A one entry at a time from the public seed. FIPS 203 samples
 // A[i][j] from rho || j || i, so keygen (transposed = 0) reads row i of A and encrypt
 // (transposed = 1) reads row i of A^T; the index bytes are public, so the choice is not a
 // secret-dependent branch. prod holds products of a public matrix entry with the secret vector,
-// so it is wiped; a is public. One state runs every stream, whatever cpu holds.
+// so it is wiped; a is public. cpu, the session's ch_cfg.cpu, picks the path of each SHAKE
+// call. In an arm64 host object that holds the SHA-3 instructions, a session whose value holds
+// CH_CPU_CONSTANT_TIME_SHA3 samples two entries at a time, above. For any other session one
+// state in general registers runs every stream: on plain NEON a state takes more time than
+// that, 339 ns against 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
 static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
                            int transposed, const mlk_polyvec *s, unsigned rank) {
-    (void)cpu;
+#ifdef CH_KECCAK_INSTRUCTIONS
+    if (sha3_on_instructions(cpu)) {
+        mlk_matvec_row_pairs(cpu, out, seed, i, transposed, s, rank);
+        return;
+    }
+#endif
     mlk_poly a;
     mlk_poly prod;
     for (unsigned j = 0; j < rank; j++) {
         uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
         uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
-        mlk_sample_ntt(&a, seed, x0, x1);
+        mlk_sample_ntt(cpu, &a, seed, x0, x1);
         mlk_multiply_ntts(&prod, &a, &s->vec[j]);
         if (j == 0) {
             *out = prod;
@@ -222,7 +229,6 @@ static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], 
     }
     ct_wipe(&prod, sizeof prod);
 }
-#endif // CH_CPU_RUNTIME && __aarch64__ && CH_KECCAK_HW_H
 #endif // CH_MLKEM_AVX2_COPY
 
 // K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE secret key dkpke (s-hat).
@@ -238,7 +244,7 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
     mlk_noise_source noise;
     memcpy(gin, d, 32);
     gin[32] = (uint8_t)rank;
-    sha3_512(gin, 33, g); // (rho, sigma) = G(d || k)
+    SHA3_512_CPU(cpu, gin, 33, g); // (rho, sigma) = G(d || k)
     const uint8_t *rho = g;
     const uint8_t *sigma = g + 32;
     // rho is public: ek carries it, and A's rejection sampling branches on
@@ -365,27 +371,28 @@ static int mlk_modulus_check(const uint8_t *ek, unsigned rank) {
 #endif
 }
 
-// K_bar = J(z || ct) = SHAKE256(z || ct, 32), the implicit-reject secret.
-static void mlk_reject_secret(uint8_t out[32], const uint8_t z[32], const uint8_t *ct,
+// K_bar = J(z || ct) = SHAKE256(z || ct, 32), the implicit-reject secret. cpu, the session's
+// ch_cfg.cpu, picks the path of each SHAKE call.
+static void mlk_reject_secret(uint32_t cpu, uint8_t out[32], const uint8_t z[32], const uint8_t *ct,
                               unsigned rank) {
+    (void)cpu; // a device object's Keccak takes no description of the CPU (sha3.h)
     shake s;
     shake256_init(&s);
-    shake_absorb(&s, z, 32);
-    shake_absorb(&s, ct, mlkem_ct_len(rank));
-    shake_squeeze(&s, out, 32);
+    SHAKE_ABSORB_CPU(cpu, &s, z, 32);
+    SHAKE_ABSORB_CPU(cpu, &s, ct, mlkem_ct_len(rank));
+    SHAKE_SQUEEZE_CPU(cpu, &s, out, 32);
     ct_wipe(&s, sizeof s);
 }
 
-// The bodies of mlkem.h's calls, with cpu, the session's ch_cfg.cpu, first: 0 from this file's
-// calls and mlkem_hw.c's, the session's value from mlkem_avx2.c's (docs/decisions.md 311). Each
-// is inlined into its calls, so a device object's code and instruction counts do not change.
+// The bodies of mlkem.h's calls, with cpu, the session's ch_cfg.cpu, first, from this file's
+// calls and from mlkem_avx2.c's (docs/decisions.md 311 and 339). Each is inlined into its calls.
 static inline __attribute__((always_inline)) void
 mlk_keygen_dk(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
     rank = mlk_rank(rank);
     // dk = dkpke || ek || H(ek) || z, the ek written in place at mlk_dk_ek_at: a caller that stores
     // only the (d, z) seed re-expands into one dk-sized buffer and reads the ek out of the slice.
     mlk_pke_keygen(cpu, rank, dk + mlk_dk_ek_at(rank), dk, d);
-    sha3_256(dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank), dk + mlk_dk_h_at(rank));
+    SHA3_256_CPU(cpu, dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank), dk + mlk_dk_h_at(rank));
     memcpy(dk + mlk_dk_z_at(rank), z, 32);
 }
 
@@ -399,8 +406,8 @@ mlk_encaps(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss
     uint8_t gin[64]; // m || H(ek)
     uint8_t g[64];   // (K, r)
     memcpy(gin, m, 32);
-    sha3_256(ek, mlkem_ek_len(rank), gin + 32);
-    sha3_512(gin, 64, g);
+    SHA3_256_CPU(cpu, ek, mlkem_ek_len(rank), gin + 32);
+    SHA3_512_CPU(cpu, gin, 64, g);
     mlk_pke_encrypt(cpu, widemul, rank, ct, ek, m, g + 32); // coins = r
     memcpy(ss, g, 32);                                      // shared secret = K
     ct_wipe(gin, sizeof gin);
@@ -426,8 +433,8 @@ static inline __attribute__((always_inline)) void mlk_decaps(uint32_t cpu, uint8
     mlk_pke_decrypt(widemul, rank, mp, dkpke, ct);
     memcpy(gin, mp, 32);
     memcpy(gin + 32, h, 32);
-    sha3_512(gin, 64, g);
-    mlk_reject_secret(kbar, z, ct, rank);
+    SHA3_512_CPU(cpu, gin, 64, g);
+    mlk_reject_secret(cpu, kbar, z, ct, rank);
     mlk_pke_encrypt(cpu, widemul, rank, ct2, ek, mp, g + 32); // re-encrypt with r'
     // ss = (ct == ct2) ? K' : K_bar, selected in constant time.
     uint32_t eq = ct_memeq(ct, ct2, ct_len);
@@ -442,46 +449,46 @@ static inline __attribute__((always_inline)) void mlk_decaps(uint32_t cpu, uint8
     ct_wipe(ct2, sizeof ct2);
 }
 
-// mlkem.h's calls. mlkem_avx2.c defines its own three, which take the session's value, so the
-// text from here to the #endif is this file's and mlkem_hw.c's alone.
+// mlkem.h's calls. mlkem_avx2.c defines its own three, the _avx2 calls, so the text from here to
+// the #endif is this file's alone. In an x86-64 host object a call whose cpu holds CH_CPU_AVX2
+// runs its _avx2 call (mlkem_matrix_on_avx2, mlkem.h).
 #ifndef CH_MLKEM_AVX2_COPY
-void mlkem_keygen_dk_rank(unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
-    mlk_keygen_dk(0, rank, dk, d, z);
+void mlkem_keygen_dk_rank(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
+                          const uint8_t z[32]) {
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+    if (mlkem_matrix_on_avx2(cpu)) {
+        mlkem_keygen_dk_rank_avx2(cpu, rank, dk, d, z);
+        return;
+    }
+#endif
+    mlk_keygen_dk(cpu, rank, dk, d, z);
 }
 
-void mlkem_keygen_derand_rank(unsigned rank, uint8_t *ek, uint8_t *dk, const uint8_t d[32],
-                              const uint8_t z[32]) {
+void mlkem_keygen_derand_rank(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk,
+                              const uint8_t d[32], const uint8_t z[32]) {
     rank = mlk_rank(rank);
-    mlkem_keygen_dk_rank(rank, dk, d, z);
+    mlkem_keygen_dk_rank(cpu, rank, dk, d, z);
     memcpy(ek, dk + mlk_dk_ek_at(rank), mlkem_ek_len(rank));
 }
 
-int mlkem_encaps_derand_rank(uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
-                             const uint8_t *ek, const uint8_t m[32]) {
-    return mlk_encaps(0, widemul, rank, ct, ss, ek, m);
+int mlkem_encaps_derand_rank(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
+                             uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek, const uint8_t m[32]) {
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+    if (mlkem_matrix_on_avx2(cpu)) {
+        return mlkem_encaps_derand_rank_avx2(cpu, widemul, rank, ct, ss, ek, m);
+    }
+#endif
+    return mlk_encaps(cpu, widemul, rank, ct, ss, ek, m);
 }
 
-void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN], const uint8_t *ct,
-                       const uint8_t *dk) {
-    mlk_decaps(0, widemul, rank, ss, ct, dk);
-}
-
-void mlkem_keygen_dk(uint8_t dk[MLKEM_DK_LEN], const uint8_t d[32], const uint8_t z[32]) {
-    mlkem_keygen_dk_rank(MLKEM_K, dk, d, z);
-}
-
-void mlkem_keygen_derand(uint8_t ek[MLKEM_EK_LEN], uint8_t dk[MLKEM_DK_LEN], const uint8_t d[32],
-                         const uint8_t z[32]) {
-    mlkem_keygen_derand_rank(MLKEM_K, ek, dk, d, z);
-}
-
-int mlkem_encaps_derand(uint8_t widemul, uint8_t ct[MLKEM_CT_LEN], uint8_t ss[MLKEM_SS_LEN],
-                        const uint8_t ek[MLKEM_EK_LEN], const uint8_t m[32]) {
-    return mlkem_encaps_derand_rank(widemul, MLKEM_K, ct, ss, ek, m);
-}
-
-void mlkem_decaps(uint8_t widemul, uint8_t ss[MLKEM_SS_LEN], const uint8_t ct[MLKEM_CT_LEN],
-                  const uint8_t dk[MLKEM_DK_LEN]) {
-    mlkem_decaps_rank(widemul, MLKEM_K, ss, ct, dk);
+void mlkem_decaps_rank(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
+                       const uint8_t *ct, const uint8_t *dk) {
+#if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
+    if (mlkem_matrix_on_avx2(cpu)) {
+        mlkem_decaps_rank_avx2(cpu, widemul, rank, ss, ct, dk);
+        return;
+    }
+#endif
+    mlk_decaps(cpu, widemul, rank, ss, ct, dk);
 }
 #endif // CH_MLKEM_AVX2_COPY

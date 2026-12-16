@@ -321,7 +321,7 @@ static void noise_cases(void) {
             }
             memset(&portable, 0, sizeof portable);
             memset(&vector, 0x5a, sizeof vector);
-            mlk_sample_cbd(&portable, seed, (uint8_t)nonce);
+            mlk_sample_cbd(0, &portable, seed, (uint8_t)nonce);
             mlk_vector_noise(&vector, stream);
             require_same("the noise of a random seed", "one nonce", &portable, &vector);
         }

@@ -37,7 +37,9 @@
 static const uint8_t *expected_ct;
 
 // kem_secret runs the rank entries at the object's rank (mlkem.h).
-void mlkem_keygen_dk_rank(unsigned rank, uint8_t *dk, const uint8_t d[32], const uint8_t z[32]) {
+void mlkem_keygen_dk_rank(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
+                          const uint8_t z[32]) {
+    (void)cpu;
     __CPROVER_assert(rank == MLKEM_K, "keygen_dk: the object's rank");
     __CPROVER_assert(__CPROVER_w_ok(dk, MLKEM_DK_LEN), "keygen_dk: dk writable");
     __CPROVER_assert(__CPROVER_r_ok(d, 32), "keygen_dk: d readable");
@@ -45,8 +47,9 @@ void mlkem_keygen_dk_rank(unsigned rank, uint8_t *dk, const uint8_t d[32], const
     fill_nondet(dk, MLKEM_DK_LEN);
 }
 
-void mlkem_decaps_rank(uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN], const uint8_t *ct,
-                       const uint8_t *dk) {
+void mlkem_decaps_rank(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
+                       const uint8_t *ct, const uint8_t *dk) {
+    (void)cpu;
     (void)widemul;
     __CPROVER_assert(rank == MLKEM_K, "decaps: the object's rank");
     __CPROVER_assert(__CPROVER_w_ok(ss, MLKEM_SS_LEN), "decaps: ss writable");

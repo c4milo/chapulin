@@ -389,7 +389,7 @@ static void test_retry_completes(const uint8_t *cookie, size_t cookie_len) {
     memset(x25519_priv, 0x33, sizeof x25519_priv);
     static uint8_t share[CH_HYBRID_CLIENT_SHARE];
     static uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_derand(share, dk, d, z);
+    mlkem_keygen_derand(0, share, dk, d, z);
     x25519_base(share + MLKEM_EK_LEN, x25519_priv);
 
     static ch_quic_priv q;
@@ -421,7 +421,7 @@ static void test_retry_completes(const uint8_t *cookie, size_t cookie_len) {
     }
     // RFC 10024: the ML-KEM secret, then the x25519 one.
     uint8_t ikm[MLKEM_SS_LEN + X25519_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ikm, server_share + 4, dk);
+    mlkem_decaps(0, TEST_WIDEMUL, ikm, server_share + 4, dk);
     CHECK(x25519(ikm + MLKEM_SS_LEN, x25519_priv, server_share + 4 + MLKEM_CT_LEN) == 1);
 
     // The transcript through the ServerHello, then through each Handshake

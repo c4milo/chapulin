@@ -38,7 +38,7 @@ static uint8_t kex_client_share[CH_HYBRID_CLIENT_SHARE];
 static void make_client_half(void) {
     static const uint8_t d[32] = {0xd0, 0xd1, 0xd2, 0xd3};
     static const uint8_t z[32] = {0x20, 0x21, 0x22, 0x23};
-    mlkem_keygen_derand(kex_client_share, kex_client_dk, d, z);
+    mlkem_keygen_derand(0, kex_client_share, kex_client_dk, d, z);
     memset(kex_client_priv, 0x3c, sizeof kex_client_priv);
     x25519_base(kex_client_share + MLKEM_EK_LEN, kex_client_priv);
 }
@@ -135,7 +135,7 @@ static void test_flight_hybrid_secret(void) {
     CHECK(!all_zero(hs.mlkem_ss, sizeof hs.mlkem_ss));
 
     uint8_t ikm[MLKEM_SS_LEN + X25519_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ikm, wire + KEX_SH_SHARE_AT, kex_client_dk);
+    mlkem_decaps(0, TEST_WIDEMUL, ikm, wire + KEX_SH_SHARE_AT, kex_client_dk);
     CHECK(x25519(ikm + MLKEM_SS_LEN, kex_client_priv, wire + KEX_SH_SHARE_AT + MLKEM_CT_LEN) == 1);
 
     CHECK(srv_derive_handshake_secrets(&hs, &flight_hello, &sel) == CH_OK);

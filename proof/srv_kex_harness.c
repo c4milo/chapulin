@@ -103,8 +103,9 @@ void ch_rand_bytes(uint8_t *p, size_t n) {
 // nonzero and nothing written for a refused key, otherwise a ciphertext and
 // a shared secret. The ciphertext is not filled, for the reason the shares
 // are not.
-int mlkem_encaps_derand_rank(uint8_t widemul, unsigned rank, uint8_t *ct, uint8_t ss[MLKEM_SS_LEN],
-                             const uint8_t *ek, const uint8_t m[32]) {
+int mlkem_encaps_derand_rank(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
+                             uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek, const uint8_t m[32]) {
+    (void)cpu;
     (void)widemul;
     __CPROVER_assert(mlkem_rank_held(rank), "encaps: a rank the object holds");
     __CPROVER_assert(__CPROVER_w_ok(ct, mlkem_ct_len(rank)), "encaps: ciphertext writable");

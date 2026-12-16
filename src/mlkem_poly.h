@@ -124,8 +124,10 @@ void mlk_poly_frommsg(mlk_poly *p, const uint8_t msg[32]);
 void mlk_poly_tomsg(uint8_t msg[32], const mlk_poly *p);
 
 // SampleNTT: rejection-sample one NTT-domain poly from SHAKE128(seed ||
-// x0 || x1). seed is the 32-byte public rho.
-void mlk_sample_ntt(mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1);
+// x0 || x1). seed is the 32-byte public rho. cpu is the session's
+// ch_cfg.cpu, which picks the path of each SHAKE call in a host object
+// (mlkem_sample.c, docs/decisions.md 339).
+void mlk_sample_ntt(uint32_t cpu, mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1);
 
 // SampleNTT's rejection step (FIPS 203 Algorithm 7) over groups three-byte
 // groups at buf: each group gives two 12-bit candidates, and each one
@@ -182,8 +184,8 @@ void mlk_poly_compress_4_avx2(uint8_t out[128], const mlk_poly *p);
 #endif
 
 // SamplePolyCBD_eta: centered binomial noise from PRF(seed, nonce) =
-// SHAKE256(seed || nonce).
-void mlk_sample_cbd(mlk_poly *p, const uint8_t seed[32], uint8_t nonce);
+// SHAKE256(seed || nonce). cpu is as in mlk_sample_ntt.
+void mlk_sample_cbd(uint32_t cpu, mlk_poly *p, const uint8_t seed[32], uint8_t nonce);
 
 #ifdef CH_CPU_RUNTIME
 // The native copies of the entries above that are built on the widening multiply,

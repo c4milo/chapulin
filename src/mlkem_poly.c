@@ -1,4 +1,5 @@
-// Z_q arithmetic, NTT, sampling, and byte packing for ML-KEM-768.
+// Z_q arithmetic, NTT and byte packing for ML-KEM. mlkem_sample.c holds the two samplers, which
+// hash (docs/decisions.md 339).
 // The arithmetic is the signed-Montgomery form: coefficients are int16,
 // products reduce through a multiply and a shift, never a divide (the
 // KyberSlash lesson, enforced as INV-23). The zetas in mlkem_zetas.h are
@@ -7,7 +8,6 @@
 
 #include "ct.h"
 #include "mlkem_zetas.h"
-#include "sha3.h"
 
 // a * R^-1 mod q, signed. -3327 = q^-1 mod 2^16.
 static int16_t mlk_montgomery_reduce(int32_t a) {
@@ -412,68 +412,4 @@ void mlk_poly_tomsg(uint8_t msg[32], const mlk_poly *p) {
         }
         msg[i] = b;
     }
-}
-
-// Rejection sampling reads three XOF bytes per two candidate coefficients
-// and keeps each only if it is below q. The XOF stream derives from the
-// public seed rho, so this data-dependent control flow leaks nothing
-// secret; matrix A is public by construction.
-//
-// It squeezes MLK_SAMPLE_CHUNK_GROUPS groups at a time and reads them in
-// order, so it reads the same groups a squeeze of three bytes at a time
-// would. A squeeze of 24 bytes costs about what one of three bytes does,
-// and the sampler needs about 170 groups for each polynomial
-// (docs/decisions.md 100).
-//
-// The stream's input is public, so the context comes from
-// shake128_init_public, and an object that wipes the stack below each
-// SHA-3 call runs no wipe after these squeezes (docs/decisions.md 236,
-// INV-71).
-//
-// The read is capped at MLK_SAMPLE_GROUPS three-byte groups (1536
-// bytes). FIPS 203 reads an unbounded stream; 704 bytes already puts
-// the probability of needing more below 2^-128 (C2SP/CCTV's bound), so
-// no reachable seed hits the cap — the unluckysample vector, built to
-// need over 575 bytes, passes. The cap is what lets the CBMC harness
-// unwind this loop with unwinding assertions on. If the cap is ever
-// hit the remaining coefficients keep the value the caller's poly held.
-_Static_assert(MLK_SAMPLE_CHUNKS *MLK_SAMPLE_CHUNK_GROUPS == MLK_SAMPLE_GROUPS,
-               "the chunks read MLK_SAMPLE_GROUPS groups, the cap");
-
-void mlk_sample_ntt(mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1) {
-    shake s;
-    const uint8_t idx[2] = {x0, x1};
-    uint8_t buf[3 * MLK_SAMPLE_CHUNK_GROUPS];
-    shake128_init_public(&s);
-    shake_absorb(&s, seed, 32);
-    shake_absorb(&s, idx, 2);
-    unsigned j = 0;
-    for (unsigned chunk = 0; chunk < MLK_SAMPLE_CHUNKS && j < 256; chunk++) {
-        shake_squeeze(&s, buf, sizeof buf);
-        j = mlk_sample_groups(p, j, buf, MLK_SAMPLE_CHUNK_GROUPS);
-    }
-}
-
-// Centered binomial noise, eta=2: each coefficient is (popcount of two
-// secret bits) minus (popcount of two more). Reads the PRF stream at
-// fixed indices, so it is constant time; the buffer and sponge are wiped.
-void mlk_sample_cbd(mlk_poly *p, const uint8_t seed[32], uint8_t nonce) {
-    shake s;
-    uint8_t buf[MLK_CBD_BYTES];
-    shake256_init(&s);
-    shake_absorb(&s, seed, 32);
-    shake_absorb(&s, &nonce, 1);
-    shake_squeeze(&s, buf, MLK_CBD_BYTES);
-    for (size_t i = 0; i < 32; i++) {
-        uint32_t t = (uint32_t)buf[4 * i] | ((uint32_t)buf[4 * i + 1] << 8) |
-                     ((uint32_t)buf[4 * i + 2] << 16) | ((uint32_t)buf[4 * i + 3] << 24);
-        uint32_t d = (t & 0x55555555U) + ((t >> 1) & 0x55555555U);
-        for (size_t j = 0; j < 8; j++) {
-            int16_t a = (int16_t)((d >> (4 * j)) & 0x3);
-            int16_t b = (int16_t)((d >> (4 * j + 2)) & 0x3);
-            p->coeffs[8 * i + j] = (int16_t)(a - b);
-        }
-    }
-    ct_wipe(buf, sizeof buf);
-    ct_wipe(&s, sizeof s);
 }

@@ -23,7 +23,7 @@ static uint8_t mlkem1024_client_ek[MLKEM_EK_LEN_1024];
 static void make_mlkem1024_client(void) {
     static const uint8_t d[32] = {0x41, 0x42, 0x43, 0x44};
     static const uint8_t z[32] = {0x51, 0x52, 0x53, 0x54};
-    mlkem_keygen_derand_rank(MLKEM_RANK_1024, mlkem1024_client_ek, mlkem1024_client_dk, d, z);
+    mlkem_keygen_derand_rank(0, MLKEM_RANK_1024, mlkem1024_client_ek, mlkem1024_client_dk, d, z);
 }
 
 // A client_hello that lists the hybrid, x25519 and ML-KEM-1024, with the
@@ -81,7 +81,7 @@ static void test_flight_mlkem1024_secret(void) {
     CHECK(!all_zero(hs.mlkem_ss, sizeof hs.mlkem_ss));
 
     uint8_t ikm[MLKEM_SS_LEN];
-    mlkem_decaps_rank(TEST_WIDEMUL, MLKEM_RANK_1024, ikm, wire + KEX_SH_SHARE_AT,
+    mlkem_decaps_rank(0, TEST_WIDEMUL, MLKEM_RANK_1024, ikm, wire + KEX_SH_SHARE_AT,
                       mlkem1024_client_dk);
 
     CHECK(srv_derive_handshake_secrets(&hs, &flight_hello, &sel) == CH_OK);

@@ -1,0 +1,12 @@
+invariant: INV-16
+file: src/mlkem.c
+catches: hash_runtime_test
+reason: the encapsulation computes H of the encapsulation key on sha3.c
+  whatever the session's value says. The bytes are the same. bin/hash_runtime_test counts the SHA-3 calls of ML-KEM-768's three calls under each
+  value, and requires none on sha3.c where the value names sha3_hw.c
+  (docs/decisions.md 339).
+
+--- old
+    SHA3_256_CPU(cpu, ek, mlkem_ek_len(rank), gin + 32);
+--- new
+    SHA3_256_CPU(0, ek, mlkem_ek_len(rank), gin + 32);

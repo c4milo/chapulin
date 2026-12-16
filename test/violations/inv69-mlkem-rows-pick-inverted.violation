@@ -1,0 +1,18 @@
+invariant: INV-69
+file: src/mlkem.c
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: mlk_matvec_row samples its rows on the two-way Keccak where the value
+  does not hold the SHA-3 bit, and one entry at a time where it does.
+  So a session without the bit runs the plain form of the two-way
+  Keccak, which takes more time than one state on an Arm Neoverse N2.
+  The bytes are the same. bin/mlkem_hw_equiv_test counts the pairs of
+  streams each call starts, and test/aes-runtime-qemu.sh builds it with
+  clang for arm64 and runs it under qemu-aarch64. The lane skips
+  without docker, and this then reports unguarded rather than caught.
+
+--- old
+    if (sha3_on_instructions(cpu)) {
+        mlk_matvec_row_pairs(cpu, out, seed, i, transposed, s, rank);
+--- new
+    if (!sha3_on_instructions(cpu)) {
+        mlk_matvec_row_pairs(cpu, out, seed, i, transposed, s, rank);

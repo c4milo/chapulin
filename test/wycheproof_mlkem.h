@@ -21,7 +21,7 @@ static void run_mlkem_keygen(void) {
         const uint8_t *want_ek = p + 64;
         const uint8_t *want_dk = p + 64 + MLKEM_EK_LEN;
         static uint8_t ek[MLKEM_EK_LEN], dk[MLKEM_DK_LEN];
-        mlkem_keygen_derand(ek, dk, d, z);
+        mlkem_keygen_derand(0, ek, dk, d, z);
         if (memcmp(ek, want_ek, MLKEM_EK_LEN) != 0) {
             fail("mlkem-keygen", wp_mlkem_keygen[i].tc, "ek mismatch");
         }
@@ -41,7 +41,7 @@ static void run_mlkem_encaps(void) {
         const uint8_t *want_ct = p + 32 + MLKEM_EK_LEN;
         const uint8_t *want_k = p + 32 + MLKEM_EK_LEN + MLKEM_CT_LEN;
         static uint8_t ct[MLKEM_CT_LEN], ss[MLKEM_SS_LEN];
-        int rc = mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m);
+        int rc = mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m);
         if (wp_mlkem_encaps[i].valid) {
             if (rc != 0) {
                 fail("mlkem-encaps", wp_mlkem_encaps[i].tc, "valid ek rejected");
@@ -72,7 +72,7 @@ static void run_mlkem_full(void) {
         const uint8_t *want_k = p + 64 + MLKEM_EK_LEN + MLKEM_CT_LEN;
         static uint8_t ek[MLKEM_EK_LEN], dk[MLKEM_DK_LEN];
         static uint8_t ss[MLKEM_SS_LEN];
-        mlkem_keygen_derand(ek, dk, d, z);
+        mlkem_keygen_derand(0, ek, dk, d, z);
         if (memcmp(ek, want_ek, MLKEM_EK_LEN) != 0) {
             fail("mlkem", wp_mlkem[i].tc, "ek mismatch");
             continue;
@@ -80,7 +80,7 @@ static void run_mlkem_full(void) {
         // K is the expected output either way: the real secret for an
         // honest ciphertext, the implicit-rejection secret for a
         // tampered one — decapsulation must not reveal which.
-        mlkem_decaps(TEST_WIDEMUL, ss, c, dk);
+        mlkem_decaps(0, TEST_WIDEMUL, ss, c, dk);
         if (memcmp(ss, want_k, MLKEM_SS_LEN) != 0) {
             fail("mlkem", wp_mlkem[i].tc, "K mismatch");
         }

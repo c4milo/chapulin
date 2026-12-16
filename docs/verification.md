@@ -16,7 +16,7 @@ Four layers cover four different failure classes:
 
 ## What the proofs cover
 
-175 of the 225 C sources in `src/` are compiled into a
+176 of the 224 C sources in `src/` are compiled into a
 [CBMC](https://www.cprover.org/cbmc/) harness that a launch line in
 `proof/run.sh` runs. For every input within the harness's bound, the
 proof shows the source is free of:
@@ -48,7 +48,7 @@ inputs.
 
 ### Sources with no launched harness
 
-The other 50 sources are in no such harness:
+The other 48 sources are in no such harness:
 
 | Source | Why | What covers it instead |
 |---|---|---|
@@ -79,7 +79,6 @@ The other 50 sources are in no such harness:
 | `sha512_hw.c` | Its arm64 arm runs SHA-384 and SHA-512 on arm64's SHA-512 intrinsics. Its x86-64 arm is `sha512.c`'s first arm compiled once more over `sha512_avx2.c`. | `bin/sha2_equiv_test` holds each arm to the proven code of `sha512.c`'s second arm and `sha512_compress.c`, and FIPS 180-4's vectors, RFC 4231's and the Wycheproof HMAC-SHA-384 and HKDF-SHA-384 suites run on it ([The hash instructions](#the-hash-instructions), [SHA-512 on AVX2](#sha-512-on-avx2)). The `sha512_host` harness proves the text of the x86-64 arm under its own names, over `sha512_compress_blocks.c`. |
 | `sha512_avx2.c` | It runs SHA-512's compression function with its message schedule on AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/sha2_equiv_test` holds it, under `sha512_hw.c`'s five calls, to the proven code of `sha512.c`'s second arm and `sha512_compress.c`, searches the stack each kind of call leaves and reads ymm0 to ymm15 back as zero after a call, and FIPS 180-4's vectors, RFC 4231's and the Wycheproof HMAC-SHA-384 and HKDF-SHA-384 suites run on it. `make lint-schedule-order` reads the order of its instructions as each compiler wrote them ([SHA-512 on AVX2](#sha-512-on-avx2)). |
 | `sha3_hw.c` | Its arm64 arm runs Keccak-f[1600] on arm64's SHA-3 intrinsics, and has no body under a compiler other than clang, because gcc 13 keeps lanes of the state in stack slots it picks (decision 99). Its x86-64 arm is `sha3.c` compiled once more under `target("bmi,bmi2")`, whose round `sha3_round` proves as C (decision 217). | Where it has a body, `bin/sha3_hw_equiv_test` holds it to `sha3.c`'s proven code, compares it with FIPS 202 as `proof/sha3_reference.h` writes it, and searches the stack each kind of call leaves for any lane the call computed. |
-| `mlkem_hw.c`, `mlkem_poly_hw.c` | Each is its file compiled once more for a host object, with its SHA-3 and SHAKE calls on `sha3_hw.c` and under the names `keccak_hw.h` gives (decision 99). Each has a body where `sha3_hw.c` has one. | The file's own harnesses prove the same text under its own names, but for the host arms of `mlkem.c`'s four NTT wrappers, each one call into `mlkem_vector.c`, and of its noise wrapper, which squeezes the PRF stream and calls `mlkem_vector.c` once ([The vector NTT](#the-vector-ntt)), and `bin/mlkem_hw_equiv_test` holds each copy's keys, ciphertexts and secrets to its file's. |
 | `hkdf_hw.c`, `keysched_hw.c` | Each is its file compiled once more for a host object, with its SHA-256 calls on `sha256_hw.c`, its SHA-384 calls on `sha512_hw.c`, and under the names `hash_hw.h` gives (decisions 93 and 128). | The file's own harnesses prove the same text under its own names, `bin/sha2_equiv_test` holds each copy's output to its file's, and `test/hash-builds.sh` reads which hash each calls. |
 | `build.c` | It holds one const record and no function, so there is no path for a harness to drive. | `lib-check` reads every field back. |
 | `session_report.c` | Each call converts the caller's storage once and reads one field of it, with no branch and no index (decision 185). `ch_peer_certificate`, which `session_report.h` declares too, does more, so it is `peer_chain.c`'s and the [peer_chain](#peer_chain) harness proves it. | The loop tests read the calls against the fields after each handshake, and `lib-check` requires each call in the object's export list. |
@@ -6910,7 +6909,7 @@ What it does not check:
   multiply s1, s2, t0, y and c, are among those kernels: the lane runs no
   signature under `CH_CPU_AVX512` (decision 318). Valgrind 3.27.1 decodes no
   EOR3 on arm64, so the SHA-3 bit is not on the list, and `sha3_hw.c`
-  and ML-KEM's copies over it stay with theirs. A device object, and
+  stays with its own. A device object, and
   every build for the Cortex-M3, mips32r2 or riscv32, runs under no
   Valgrind here.
 - Under Rosetta, which runs the docker-check image on an Apple silicon
@@ -8202,9 +8201,10 @@ proofs cover. These hold the rest (INV-69):
   `KECCAK_NEON_BELOW_LEN` as the bound. On an x86-64 host it has nothing
   to run and says so.
 - `bin/mlkem_hw_equiv_test` links a count in `keccak_neon.c`'s place. It
-  requires each ML-KEM call in `mlkem_hw.c` to start one pair of streams
-  for each two entries of a row, with every permutation on the SHA-3
-  form, and `mlkem.c` to start none.
+  requires each ML-KEM call under the SHA-3 bit to start one pair of
+  streams for each two entries of a row, with every permutation on the
+  SHA-3 form, and each call under another value to start none
+  (decision 339).
 - `bin/mldsa_runtime_test` links the same count. Where the SHA-3 form
   runs, it requires each row of A to start three pairs of streams, every
   permutation on that form, and the counted calls of
@@ -8215,8 +8215,8 @@ proofs cover. These hold the rest (INV-69):
   `bin/mldsa_runtime_test` with gcc, and runs them under qemu's `max`
   model, so an x86-64 machine runs both forms too. Its `keccak` part
   builds `bin/mldsa_runtime_test` with clang, where the SHA-3 form runs.
-- `test/mlkem-builds.sh` requires `mlkem_hw.c` to call
-  `mlk_sample_pair_neon` and `mlkem.c` not to, `mldsa.c` and
+- `test/mlkem-builds.sh` requires `mlkem.c` for arm64 to call both
+  `mlk_sample_pair_neon` and `mlk_sample_ntt`, `mldsa.c` and
   `mldsa_sign_steps.c` to call `mld_sample_ntt_neon`,
   `mldsa_sign_steps.c` to call `mlds_shake256_neon`, the samplers to call
   the Keccak's entries, the three files to hold nothing on x86-64, and no
@@ -9319,8 +9319,9 @@ skips what the CPU has no instructions for, or fails under
   and no SHA-512 call on the other path from the one its bit names. So
   a caller that hands a session's hash another value fails, which no
   row of the two binaries above shows (decision 334). An x86-64 CPU
-  without AVX2 skips the values that hold it. SHA-3 is outside the
-  check, because ML-KEM's hashes take no value on x86-64 (decision 217).
+  without AVX2 skips the values that hold it. The SHA-3 path's bits make
+  eight values more, and every SHA-3 call of ML-KEM's hybrid must run on
+  the path that they name (decision 339).
 - `test/hash-builds.sh`, in `make check`, compiles the hash sources for
   x86-64 and arm64 with no instruction flag under the pinned clang. It
   requires SHA-256 instructions in `sha256_hw.c`, SHA-512 instructions
@@ -9380,12 +9381,11 @@ measures it.
 
 Keccak has the same arrangement in an arm64 object that clang compiled
 (decision 99). `sha3_hw.c` computes SHA-3 and SHAKE with Keccak-f[1600]
-on FEAT_SHA3's four instructions, and `mlkem_hw.c` and `mlkem_poly_hw.c`
-are `mlkem.c` and `mlkem_poly.c` compiled once more over it, under the
-names `keccak_hw.h` gives. A session whose `ch_cfg.cpu` holds
-`CH_CPU_CONSTANT_TIME_SHA3` runs them, through the entries that end
-`sha3.h` and `mlkem.h`. Under any other compiler the three files hold
-nothing and every session runs `sha3.c`.
+on FEAT_SHA3's four instructions, under the names `keccak_hw.h` gives. A
+session whose `ch_cfg.cpu` holds `CH_CPU_CONSTANT_TIME_SHA3` runs it,
+through the entries that end `sha3.h`. ML-KEM hands the session's value
+to those entries at each SHA-3 and SHAKE call (decision 339). Under any
+other compiler the file holds nothing and every session runs `sha3.c`.
 
 An x86-64 host object holds a copy of its own in `sha3_hw.c`: `sha3.c`
 compiled once more under `target("bmi,bmi2")`, which runs `sha3_andn.h`'s
@@ -9395,8 +9395,7 @@ form of the permutation, for a session whose `ch_cfg.cpu` holds
 target attribute is held by `bin/sha3_hw_equiv_test` in the qemu lane's
 `sha3-bmi` part, by `test/hash-builds.sh`, which requires ANDN and RORX
 and no NOT in the copy, and by ML-DSA-87's vectors under the two bits.
-ML-KEM's two copies hold nothing on x86-64, and ML-KEM's hashes run
-`sha3.c`.
+ML-KEM's hashes run there under the two bits too (decision 339).
 
 What holds them:
 
@@ -9412,10 +9411,14 @@ What holds them:
   no 64-bit word there that the call computed: a lane of a state, a
   column's parity, a value theta adds, or a lane after theta, rho or chi
   of any round, or the complement of one (`test/sha3_residue.h`).
-- `bin/mlkem_hw_equiv_test` compares, over 200 random seeds, the keys,
-  ciphertexts and secrets the copies write with `mlkem.c`'s, under each
-  answer a compression runs under, and the three calls a session makes
-  under a `ch_cfg.cpu` value with and without the bit.
+- `bin/mlkem_hw_equiv_test` and its rank-4 twin compare, over 100
+  random seeds, the keys, ciphertexts and secrets that ML-KEM's calls
+  write under each value with those under 0, and change one bit of every
+  third ciphertext. They link `test/sha3_route_count.c` and
+  `test/sha3_hw_route_count.c` and require each SHA-3 call on the path
+  that the value names. They search the stack below the three calls for
+  the noise streams (`test/mlkem_noise_residue.h`). The qemu lane's
+  `sha3-bmi` part runs them for x86-64 (decision 339).
 - The two loops, built with clang for arm64 and run under
   `qemu-aarch64`, complete each handshake, ML-KEM included, with one end
   on the instructions and the other on `sha3.c`, in both orders, on the
@@ -9426,26 +9429,33 @@ What holds them:
   SHA-256 and SHA-512 bits where the object holds the path and the CPU
   has FEAT_SHA3 (`test/test_cpu.h`).
 - `test/hash-builds.sh` requires FEAT_SHA3's instructions in
-  `sha3_hw.c` alone, and each copy's SHA-3 and SHAKE calls on the `_hw`
-  names, for arm64 under the pinned clang, no body in ML-KEM's two
-  copies for x86-64, and no body in any of the three files for a device
-  object.
+  `sha3_hw.c` alone, for arm64 under the pinned clang, and no body in it
+  for a device object. In a host object for either architecture it
+  requires `mlkem.c`, `mlkem_sample.c` and, on x86-64, `mlkem_avx2.c` to
+  call each SHA-3 entry and its `_hw` name, and `mlkem_poly.c` to call
+  none.
 - `bin/hash_runtime_test` counts each SHA-3 and SHAKE call of its rows
-  on each path under every value, and `bin/x86_kernels_test` does the
-  same for x86-64 and requires that ML-KEM's session calls send none to
-  the copy.
+  on each path under every value, ML-KEM-768's three calls among them
+  (`test/hash_runtime_mlkem.h`). `bin/x86_kernels_test` does the same for
+  x86-64, and requires ML-KEM's session calls to send calls to the copy
+  exactly where the value holds both bits. `bin/hash_runtime_handshake_test`
+  requires each SHA-3 call of whole handshakes on the path that the value
+  names (decision 339).
 - CI builds the two binaries with Apple clang in the macos job and with
   the pinned clang in the arm64 job, whose own compiler is gcc (`make
   keccak-instructions-check`), and runs them natively.
 
 Four violations each break one of those rules, and each is caught:
 `inv17-sha3-digest-state-kept` and `inv17-sha3-hw-lane-in-stack-slot`
-by the stack check, `inv16-mlkem-copy-absorb-on-portable` by
+by the stack check, `inv16-sha3-hw-absorb-not-renamed` by
 `test/hash-builds.sh`, and `inv16-sha3-instructions-without-bit` by the
 qemu lane's `arm64-loops` part on cortex-a72. For x86-64, `inv16-sha3-bmi-copy-without-bmi1`
 and `inv16-sha3-bmi-copy-without-bmi2-adx` are caught by the qemu lane's
 `sha3-bmi` part, and `inv45-keccak-bmi-copy-runs-the-inverted-lanes` by
-`test/hash-builds.sh`.
+`test/hash-builds.sh`. The `inv16-mlkem-*` violations hand one of
+ML-KEM's SHA-3 calls 0, or a caller hands an ML-KEM call 0, and
+`bin/hash_runtime_test`, `bin/hash_runtime_handshake_test` or the
+`sha3-bmi` part catches each (decision 339).
 
 None of this proves the two paths agree on an input no case runs. The
 stack check reads the stack one compiler left on one call, and cannot
@@ -9453,10 +9463,9 @@ see a register. For arm64 it ran under Apple clang 21, clang 18 and
 clang 23, and for x86-64 under gcc 13.3 and clang 18 on Linux, and
 nothing holds the claim for another compiler. On macOS x86-64 clang
 keeps rbp for the frame pointer, and the search finds two values of
-theta that the x86-64 copy wrote to the red zone (decision 217). No
-binary counts which path each ML-KEM call takes, so a call site that
-hands the portable code a session with the bit runs slower and no
-check fails.
+theta that the x86-64 copy wrote to the red zone (decision 217). The
+counts of ML-KEM's SHA-3 calls hold its call sites to the value, and say
+nothing of their time (decision 339).
 
 ### The host object's two multiplies
 

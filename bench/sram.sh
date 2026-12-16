@@ -247,18 +247,22 @@ grep '^ch_anchors_from_pem' "$TMP/webpki.stack"
 # the prose under "What the larger builds pay for". STACK_PRUNE removes the
 # functions of the deepest chain, so the walk gives the next deepest one.
 # HOST_TARGET= clears the Makefile's host test, so make packages the
-# device object, which holds no copies over the SHA-3 instructions.
+# device object, which holds no copy for the four-way Keccak.
 echo "-- TRUST=webpki without hca_write_certificate_verify; ch_connect peak includes ML-KEM's K-PKE frames --"
 stack_report webpki_without_hca_write_certificate_verify STACK_MAKE=TRUST=webpki \
     STACK_PRUNE=hca_write_certificate_verify
 head -1 "$TMP/webpki_without_hca_write_certificate_verify.stack"
-# A host object also holds ML-KEM's two rank calls over the host's own
-# instructions, as mlkem_decaps_rank_hw on arm64 (keccak_hw.h) and
-# mlkem_decaps_rank_avx2 on x86-64 (mlkem_avx2.c), and the walk prunes those.
-if [[ $(cc -dumpmachine) == x86_64* ]]; then MLKEM_HOST=avx2; else MLKEM_HOST=hw; fi
+# An x86-64 host object also holds ML-KEM's two rank calls for the four-way
+# Keccak, mlkem_decaps_rank_avx2 and mlkem_keygen_dk_rank_avx2
+# (mlkem_avx2.c), and the walk prunes those there. An arm64 host object
+# holds no copy of the two calls (docs/decisions.md 339).
+MLKEM_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank
+if [[ $(cc -dumpmachine) == x86_64* ]]; then
+    MLKEM_PRUNE=$MLKEM_PRUNE,mlkem_decaps_rank_avx2,mlkem_keygen_dk_rank_avx2
+fi
 echo "-- the same without ML-KEM; ch_connect peak = chain walk into an RSA verify on 64-bit words --"
 stack_report webpki_without_hca_write_certificate_verify_mlkem STACK_MAKE=TRUST=webpki \
-    STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_$MLKEM_HOST,mlkem_keygen_dk_rank_$MLKEM_HOST
+    STACK_PRUNE=hca_write_certificate_verify,$MLKEM_PRUNE
 head -1 "$TMP/webpki_without_hca_write_certificate_verify_mlkem.stack"
 echo "-- TRUST=webpki device object without ML-KEM; peak = src/rsa_sign.c's ladder --"
 stack_report webpki_device_without_mlkem "STACK_MAKE=TRUST=webpki HOST_TARGET=" \

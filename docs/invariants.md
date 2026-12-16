@@ -1837,7 +1837,7 @@ last `ROLE=server` stub, as the entry said it would.
   `mlkem_neon.c` and `mldsa_neon.c`, hand it the seed rho, which the
   encapsulation key and the ML-DSA-87 public key carry in the clear, and
   two indices, and each entry they sample is the one `mlk_sample_ntt` or
-  `mld_sample_ntt` samples. So `mlkem.c`, `mlkem_hw.c`, `mldsa.c` and
+  `mld_sample_ntt` samples. So `mlkem.c`, `mldsa.c` and
   `mldsa_sign_steps.c` write the keys, ciphertexts, secrets, signatures
   and verdicts they write without it (decision 198). Its one entry on
   secret input, `keccak_neon_shake256`, squeezes the SHAKE256 streams of
@@ -1854,8 +1854,8 @@ last `ROLE=server` stub, as the entry said it would.
   samplers run each block of each stream through `mlk_sample_groups` or
   `mld_sample_groups`, the rejection steps the proven samplers run, until
   both entries hold 256 coefficients or the streams reach the proven
-  samplers' caps. `mlkem.c` passes the plain form's value and
-  `mlkem_hw.c`, its copy for sessions with the SHA-3 bit, passes the bit.
+  samplers' caps. `mlkem.c` calls them only where its session's value
+  holds the SHA-3 bit, and passes that value (decision 339).
   A compiler may keep the two states' lanes in stack slots no wipe
   written in C names, and that is why no secret may go to an entry but
   `keccak_neon_shake256` (decisions 99 and 107). That entry runs its body,
@@ -1864,8 +1864,8 @@ last `ROLE=server` stub, as the entry said it would.
   of assembly that writes zero to v0 to v31 and names them as changed, so
   the compiler restores v8 to v15 from the frame (decision 309).
   `mldsa_neon.h`'s `mld_wide_runs` and `mlds_wide_streams_run`, and
-  `mlkem.c`'s choice of the copy for `sha3_hw.c`, run the two-way Keccak
-  only where `keccak_neon_runs_sha3` holds.
+  `mlkem.c`'s test of `sha3_on_instructions` in `mlk_matvec_row`, run the
+  two-way Keccak only where `keccak_neon_runs_sha3` holds.
 - **Check.** `bin/keccak_neon_equiv_test` runs on every arm64 host, on
   the plain form and, where the object and the CPU have them, on the
   SHA-3 instructions. It compares ten blocks of each of the two streams
@@ -1900,19 +1900,23 @@ last `ROLE=server` stub, as the entry said it would.
   chi's neighbours, hands the ML-KEM sampler A's indices for A^T or the
   ML-DSA-87 sampler A[j][i] for A[i][j], stops ML-DSA-87's streams after
   four blocks, leaves either matrix on one Keccak state at a time where
-  the SHA-3 form runs, runs the secret streams without the SHA-3 bit, or includes
-  `keccak_neon.h` in a source that reads secrets. The eleven `inv69-*`
+  the SHA-3 form runs, samples ML-KEM's rows on the plain form where the
+  value lacks the bit, samples a row's last ML-KEM entry under 0, runs the
+  secret streams without the SHA-3 bit, or includes
+  `keccak_neon.h` in a source that reads secrets. The thirteen `inv69-*`
   violations are these. Seven fail
   `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
   `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
-  runs them under qemu, so an x86-64 runner checks them too. Two fail
-  its `keccak` part, which builds `bin/mldsa_runtime_test` with clang, and
-  two fail `test/mlkem-builds.sh`. The four `inv17-keccak-neon-*`
+  runs them under qemu, so an x86-64 runner checks them too. Four fail
+  its `keccak` part, which builds `bin/mldsa_runtime_test` and
+  `bin/mlkem_hw_equiv_test` with clang (decision 339), and two fail
+  `test/mlkem-builds.sh`. The four `inv17-keccak-neon-*`
   violations drop the wipe of the states, the wipe below or the wipe of
   the registers, or shorten the wipe below, and fail the `keccak-neon`
   part. The lane's clang leaves nothing below the entry, so the run of
   zero bytes is what fails where the wipe below is dropped.
-- See [decisions: Engineering](decisions.md#engineering), entry 198.
+- See [decisions: Engineering](decisions.md#engineering), entries 198
+  and 339.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit
 
@@ -1987,8 +1991,8 @@ last `ROLE=server` stub, as the entry said it would.
   `permutes & s->wipes_below`, an AND of two words that are 0 or 1, so
   no branch reads the flag. The flag, the lengths and the position are
   public, so the choice of a wipe reads no secret. `keccak_hw.h`
-  renames the call to `shake128_init_public_hw` in the copies on the
-  SHA-3 instructions, whose objects run no wipe below.
+  renames the call to `shake128_init_public_hw` in `sha3_hw.c`, whose
+  object runs no wipe below.
 - **Check.** *Semgrep tripwire*: `inv-71-public-shake-matrix-only`
   refuses a call of `shake128_init_public` or `shake128_init_public_hw`
   in a library source outside the two samplers. `bin/sha3_test` requires
@@ -3789,12 +3793,14 @@ last `ROLE=server` stub, as the entry said it would.
   wrong lane. For the AVX-512VL form, it
   drops chi's complement, rotates a lane by the wrong count, runs the
   form without `CH_CPU_AVX512`, or runs the AVX2 form with it. For
-  ML-KEM's noise, it draws the copy's noise on one state. The forty-two
-  `inv48-*` violations are these and the eight-way sampler's. Fifteen
-  fail `test/docker-aes-runtime-qemu.sh mlkem-avx2`, six
+  ML-KEM's noise, it draws the copy's noise on one state, or draws it on
+  `sha3.c` under the SHA-3 path's bits. The forty-three `inv48-*`
+  violations are these and the eight-way sampler's. Fifteen fail
+  `test/docker-aes-runtime-qemu.sh mlkem-avx2`, six
   `test/docker-aes-runtime-qemu.sh mldsa-avx2`, three
   `test/docker-aes-runtime-qemu.sh mldsa-vector`, three
-  `test/docker-aes-runtime-qemu.sh x86-kernels`, ten
+  `test/docker-aes-runtime-qemu.sh x86-kernels`, one
+  `test/docker-aes-runtime-qemu.sh sha3-bmi`, ten
   `test/mlkem-builds.sh`, and five `test/avx512-run.sh`, four with
   `bin/mldsa_avx2_equiv_test` and one with `bin/mlkem_avx2_equiv_test`.
   The five `inv17-keccak-avx2-*` violations drop each
@@ -7736,8 +7742,9 @@ last `ROLE=server` stub, as the entry said it would.
   value to the digest of each CertificateVerify's content, in either
   direction, to the SHA-256 of each key that a pin compares, and to the
   SHA-256 of a raw or ca ticket's trust (decision 334).
-  `bin/hash_runtime_handshake_test` holds every SHA-2 call of five whole
-  handshakes to the path that the value names, the callers included.
+  `bin/hash_runtime_handshake_test` holds every SHA-2 and SHA-3 call of
+  five whole handshakes to the path that the value names, the callers
+  included (decisions 334 and 339).
   Sixty-one violations break those rules.
   `inv16-sha256-instructions-without-bit` inverts the SHA-256 predicate
   and `inv16-sha256-reads-sha512-bit` reads another hash's bit;
@@ -7891,34 +7898,34 @@ last `ROLE=server` stub, as the entry said it would.
   `inv16-sha512-avx2-runs-bmi2` turns BMI1 and BMI2 on for the kernel's
   functions, and `test/hash-builds.sh` finds RORX in its object.
   An arm64 host object that clang compiled holds Keccak-f[1600] on
-  FEAT_SHA3's four instructions, `sha3_hw.c`, beside `sha3.c`, and
-  `mlkem.c` and `mlkem_poly.c` a second time, as `mlkem_hw.c` and
-  `mlkem_poly_hw.c`, with their SHA-3 and SHAKE calls on it
+  FEAT_SHA3's four instructions, `sha3_hw.c`, beside `sha3.c`
   (`keccak_hw.h`, decision 99). ML-KEM hashes its secret seeds, so those
   instructions run only for a session whose caller set
   `CH_CPU_CONSTANT_TIME_SHA3`. `sha3.h`'s `sha3_on_instructions` reads
-  that bit, and the entries that end `sha3.h` and `mlkem.h` take the
-  session's `ch_cfg.cpu` first and branch once on it. ML-DSA-87's
+  that bit, and the entries that end `sha3.h` take the session's
+  `ch_cfg.cpu` first and branch once on it. `mlkem.c`, its AVX2 copy and
+  `mlkem_sample.c` hand the value to those entries at each SHA-3 and
+  SHAKE call, and `mlkem.h`'s calls take it first (decision 339). ML-DSA-87's
   hashes take it through `mldsa_poly.h`'s `mld_absorb` and
   `mld_squeeze`, and `bin/mldsa_runtime_test`, built with clang for
   arm64 in the qemu lane's `keccak` part, counts each SHAKE call on each
   path under every value (decision 173). `sha3_hw.c` reads
   no table with a secret index and branches on lengths, positions in a
   block and the rate alone: the arm64 spec holds its conditional branches
-  at 72, and the two copies' at 5 and 56, the counts of the files they
-  copy, and each branch was read by the instruction that sets its flags. In
-  an arm64 object another compiler built, the three files define nothing
-  and the bit picks nothing. For x86-64 the two ML-KEM copies define
-  nothing, and `sha3_hw.c` is `sha3.c` compiled once more under
+  at 72, and each branch was read by the instruction that sets its flags.
+  In an arm64 object another compiler built, the file defines nothing and
+  the bit picks nothing. For x86-64 `sha3_hw.c` is `sha3.c` compiled once
+  more under
   `target("bmi,bmi2")`, with `sha3_andn.h`'s form of the permutation,
   whose chi is ANDN, a BMI1 instruction, and whose rotations are RORX, a
   BMI2 one. `sha3_on_instructions` picks it where the value holds both
-  `CH_CPU_BMI1` and `CH_CPU_BMI2_ADX`, so ML-DSA-87's hashes and a
-  caller's own SHA-3 run there, and ML-KEM's, whose calls take no value,
-  run `sha3.c` (decision 217). `bin/hash_runtime_test` and
-  `bin/x86_kernels_test` count the SHA-3 calls on each path under each
-  value, the second also that ML-KEM's three session calls send none to
-  the copy, and `bin/mldsa_runtime_test` counts each SHAKE call.
+  `CH_CPU_BMI1` and `CH_CPU_BMI2_ADX`, so ML-DSA-87's hashes, ML-KEM's
+  and a caller's own SHA-3 run there (decisions 217 and 339).
+  `bin/hash_runtime_test` and `bin/x86_kernels_test` count the SHA-3
+  calls on each path under each value, the second also that ML-KEM's
+  three session calls send calls to the copy exactly where the value
+  holds both bits, and `bin/mldsa_runtime_test` counts each SHAKE
+  call.
   `test/hash-builds.sh` requires ANDN and RORX and no NOT in the x86-64
   copy, and no BMI1 or BMI2 instruction in `sha3.c`. The qemu lane's
   `sha3-bmi` part runs ML-DSA-87's vectors on the copy under both bits,
@@ -7926,16 +7933,31 @@ last `ROLE=server` stub, as the entry said it would.
   where they must pass. `inv16-sha3-bmi-copy-without-bmi1` and
   `inv16-sha3-bmi-copy-without-bmi2-adx` each drop one bit from the
   predicate, and that part catches both. `test/hash-builds.sh` holds FEAT_SHA3's
-  instructions to `sha3_hw.c` and each copy's calls to the `_hw` names,
-  for arm64 under the pinned clang. The qemu lane builds the two loops
+  instructions to `sha3_hw.c`, and requires `mlkem.c`, `mlkem_sample.c`
+  and, on x86-64, `mlkem_avx2.c` to call both each SHA-3 entry and its
+  `_hw` name, for arm64 and x86-64 under the pinned clang. The qemu lane builds the two loops
   with clang for arm64 and runs them on cortex-a72, which has no
   FEAT_SHA3: the rows without the bit pass, and the rows with it die of
   SIGILL. Two violations break those rules.
-  `inv16-mlkem-copy-absorb-on-portable` leaves the copies' absorb on the
-  portable code, and `test/hash-builds.sh` catches it.
+  `inv16-sha3-hw-absorb-not-renamed` drops one of `keccak_hw.h`'s
+  renames, and `test/hash-builds.sh` catches it.
   `inv16-sha3-instructions-without-bit` inverts the predicate, and the
-  qemu lane's `arm64-loops` part catches it on cortex-a72. No binary counts which path each
-  ML-KEM call takes, as `bin/hash_runtime_test` does for SHA-2.
+  qemu lane's `arm64-loops` part catches it on cortex-a72.
+  `bin/hash_runtime_test` runs ML-KEM-768's three calls under every value
+  and requires each SHA-3 call on the path the value names
+  (`test/hash_runtime_mlkem.h`), and `bin/mlkem_hw_equiv_test` counts
+  the same calls at both ranks. Six violations hand one of ML-KEM's
+  SHA-3 calls 0: `inv16-mlkem-g-on-portable`, `inv16-mlkem-h-on-portable`,
+  `inv16-mlkem-j-squeeze-on-portable`,
+  `inv16-mlkem-noise-draw-on-portable` and
+  `inv16-mlkem-sampler-squeeze-on-portable` fail `bin/hash_runtime_test`,
+  and `inv16-mlkem-matrix-entry-on-portable` fails it in the qemu lane's
+  `sha3-bmi` part, because an arm64 session with the bit samples on the
+  two-way Keccak (decision 339). Three hand an ML-KEM call 0 at its
+  caller: `inv16-mlkem-client-keygen-drops-cpu`,
+  `inv16-mlkem-client-decaps-drops-cpu` and
+  `inv16-mlkem-server-encaps-drops-cpu`. `bin/hash_runtime_handshake_test`
+  catches the three.
 - **Violation.** A PR compares a binder or tag with memcmp because
   the linker size looked better.
 - See [decisions: Cryptography](decisions.md#cryptography).

@@ -141,7 +141,7 @@ const client_sign_ecdsa_srcs = [_][]const u8{"p256_sign.c"} ++ p256_ecdh_srcs;
 const p521_ecdh_srcs = [_][]const u8{ "p521_ecdh.c", "p521_point.c", "p521_field.c" };
 const webpki_kex_srcs = [_][]const u8{"handshake_groups.c"} ++ p256_ecdh_srcs;
 const quic_replaced = [_][]const u8{ "io.c", "record.c", "session.c", "handshake.c", "tls.c", "tls_entry.c", "tls_write.c" };
-const kex_hybrid_srcs = [_][]const u8{ "sha3.c", "mlkem.c", "mlkem_poly.c" };
+const kex_hybrid_srcs = [_][]const u8{ "sha3.c", "mlkem.c", "mlkem_poly.c", "mlkem_sample.c" };
 /// MLDSA_SRCS: ML-DSA-87's verifier, which TRUST=raw-mldsa and
 /// TRUST=ca-mldsa add (docs/decisions.md 157), with the signer below and
 /// the PEM files, for the certificate the client presents
@@ -1189,8 +1189,8 @@ fn nativeCopies(b: *std.Build, list: Names) Names {
 /// holds beside the hash files of list, in the Makefile's order. Beside
 /// sha512.c it holds sha512_hw.c, and after it sha512_avx2.c, the kernel
 /// that file's x86-64 arm compresses on (docs/decisions.md 128 and 334).
-/// Keccak on the SHA-3 instructions and ML-KEM's two copies over it stand
-/// beside sha3.c, mlkem.c and mlkem_poly.c the same way.
+/// Keccak on a faster permutation, sha3_hw.c, stands beside sha3.c the
+/// same way. ML-KEM has no copy over it (docs/decisions.md 339).
 fn hashHwSources(b: *std.Build, list: Names) Names {
     const pairs = [_][2][]const u8{
         .{ "sha256.c", "sha256_hw.c" },
@@ -1198,8 +1198,6 @@ fn hashHwSources(b: *std.Build, list: Names) Names {
         .{ "hkdf.c", "hkdf_hw.c" },
         .{ "keysched.c", "keysched_hw.c" },
         .{ "sha3.c", "sha3_hw.c" },
-        .{ "mlkem.c", "mlkem_hw.c" },
-        .{ "mlkem_poly.c", "mlkem_poly_hw.c" },
     };
     var out = std.ArrayList([]const u8).initCapacity(b.allocator, pairs.len + 1) catch @panic("OOM");
     for (pairs) |pair| {

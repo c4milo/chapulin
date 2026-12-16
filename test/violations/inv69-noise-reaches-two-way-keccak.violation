@@ -1,7 +1,7 @@
 invariant: INV-69
-file: src/mlkem_poly.c
+file: src/mlkem_sample.c
 catches: test/mlkem-builds.sh
-reason: mlkem_poly.c, whose noise sampler reads ML-KEM's secret seed,
+reason: mlkem_sample.c, whose noise sampler reads ML-KEM's secret seed,
   includes keccak_neon.h, the step before a secret stream runs on the
   two-way Keccak, whose lanes a compiler may keep in stack slots no wipe
   clears. The script requires that no source in src/ but the two-way
@@ -9,7 +9,7 @@ reason: mlkem_poly.c, whose noise sampler reads ML-KEM's secret seed,
   its entries.
 
 --- old
-#include "mlkem_zetas.h"
+#include "sha3.h"
 --- new
-#include "mlkem_zetas.h"
+#include "sha3.h"
 #include "keccak_neon.h"

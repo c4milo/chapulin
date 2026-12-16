@@ -237,8 +237,11 @@ Home: github.com/c4milo.
   step after each round, x86-64) ←
   `mlkem.[ch]`/`mlkem_poly.[ch]` (ML-KEM-768; the KEX=pq and TRUST=webpki
   builds and every server role package them with `sha3.[ch]`, other
-  builds keep them test-only) with `mlkem_zetas.h` (the NTT's twiddle
-  factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
+  builds keep them test-only) with `mlkem_sample.c` (the two samplers.
+  Each SHA-3 and SHAKE call of `mlkem.c`, its AVX2 copy and this file
+  takes the session's value, and runs on `sha3_hw.c` where
+  `sha3_on_instructions` holds, on arm64 and x86-64 alike,
+  docs/decisions.md 339), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
   one SHAKE256 state, and `mlkem.c`'s noise source, through which a K-PKE
   call draws each noise polynomial, docs/decisions.md 312), with
   `mlkem_vector.[ch]` and `mlkem_lanes.h` (the NTT, the
@@ -271,9 +274,8 @@ Home: github.com/c4milo.
   docs/decisions.md 337. `mlkem_avx2.c`'s noise source squeezes the PRF
   streams up to four at a time on that entry, keeps them in the K-PKE
   frame and wipes them in `mlk_noise_end`. Its frames take
-  `STACK_BUDGET_KEX_HYBRID_AVX2`, 5,120 bytes, docs/decisions.md 312), and with `keccak_hw.h`, `mlkem_hw.c` and
-  `mlkem_poly_hw.c` (the two files compiled once more over
-  `sha3_hw.c`) + `mldsa.[ch]`/`mldsa_poly.[ch]` with `mldsa_zetas.h`
+  `STACK_BUDGET_KEX_HYBRID_AVX2`, 5,120 bytes, docs/decisions.md 312)
+  + `mldsa.[ch]`/`mldsa_poly.[ch]` with `mldsa_zetas.h`
   (ML-DSA-87 verification, FIPS 204, over public inputs alone and so
   with no constant-time burden: the matrix A sampled one entry at a
   time, every polynomial function total over int32_t, and `mldsa.c`
@@ -943,8 +945,8 @@ Home: github.com/c4milo.
   `CH_CPU_BMI2_ADX` runs a session's SHA-3 and SHAKE on `sha3_hw.c`'s
   x86-64 arm, `sha3.c` compiled once more under `target("bmi,bmi2")` over
   `sha3_andn.h`'s round, whose chi is ANDN and whose rotations are RORX,
-  so ML-DSA-87's hashes run there; ML-KEM's hashes take no value and run
-  `sha3.c` (docs/decisions.md 217).
+  so ML-DSA-87's and ML-KEM's hashes run there (docs/decisions.md 217
+  and 339).
   Each entry of `gcm_avx512.c` wipes
   `GCM_AVX512_BELOW_LEN` bytes of the stack below its frame after the
   kernel. The kernel calls no function, since every other function in
@@ -984,9 +986,9 @@ Home: github.com/c4milo.
   SHA-384 on `sha512_hw.c`'s instructions. x86-64 has no such bit:
   `CH_CPU_AVX2` picks `sha512_hw.c` there and states no timing.
   `CH_CPU_CONSTANT_TIME_SHA3`, an arm64 bit,
-  runs its SHA-3, SHAKE and ML-KEM on `sha3_hw.c` and ML-KEM's copies
-  over it, in an object that clang compiled; in an object gcc compiled
-  it picks nothing (docs/decisions.md 99). Beside the AES bit it also
+  runs its SHA-3, SHAKE and ML-KEM's hashes on `sha3_hw.c`, in an object
+  that clang compiled; in an object gcc compiled it picks nothing
+  (docs/decisions.md 99 and 339). Beside the AES bit it also
   runs AES-GCM on `gcm_arm64_eor3.c`, whose passes sum three values with
   EOR3 (docs/decisions.md 158). `CH_CPU_CONSTANT_TIME_EOR3`, an arm64 bit,
   states EOR3's timing alone and runs those passes beside the AES bit as
@@ -994,8 +996,9 @@ Home: github.com/c4milo.
   clear, so Keccak runs in general registers and AES-GCM keeps EOR3
   (docs/decisions.md 244). A hash call takes the
   session's `ch_cfg.cpu` first, through the `_cpu` entries that end
-  `sha256.h`, `sha512.h`, `sha3.h`, `hkdf.h`, `keysched.h`,
-  `transcript.h` and `mlkem.h`, and a call that takes no value runs no
+  `sha256.h`, `sha512.h`, `sha3.h`, `hkdf.h`, `keysched.h` and
+  `transcript.h`, and through `mlkem.h`'s calls, which all take it
+  first. A call that takes no value runs no
   hash instruction and no kernel. Its SHA-256 and SHA-3 run the portable
   code. Its SHA-384 and SHA-512 run `sha512.c`, which in a host object
   compresses whole blocks on `sha512_compress_blocks.c` and wipes the
@@ -1091,8 +1094,8 @@ Home: github.com/c4milo.
   hash's instructions, or on x86-64 `sha512_hw.c`, under each value, and
   requires that a host object's `sha512.c` never calls
   `sha512_compress.c`'s function. `bin/hash_runtime_handshake_test`
-  counts the same calls in five whole handshakes, the callers included
-  (docs/decisions.md 334). `bin/x86_kernels_test` counts the
+  counts the same calls, SHA-3's among them, in five whole handshakes,
+  the callers included (docs/decisions.md 334 and 339). `bin/x86_kernels_test` counts the
   compression calls each `ch_cfg.cpu` value sends to the AVX2 kernel. No
   digest shows the order of the kernel's instructions, so
   `make lint-schedule-order` reads it from assembly: a quarter of a
@@ -1101,7 +1104,9 @@ Home: github.com/c4milo.
   lane's `sha512-avx2` part (INV-51).
   `bin/sha3_hw_equiv_test` holds `sha3_hw.c` to `sha3.c` and searches the
   stack below each call, and `bin/mlkem_hw_equiv_test` holds ML-KEM's
-  copies to `mlkem.c` and `mlkem_poly.c`. `bin/sha3_equiv_test` and
+  calls under each value to its calls under 0, counts each SHA-3 call on
+  each path, and searches the stack below them for the noise streams
+  (docs/decisions.md 339). `bin/sha3_equiv_test` and
   `bin/sha3_equiv_test_host` search the stack below each call of `sha3.c`,
   in a device object and in a host object. Where `sha3.c` runs
   `keccak_f1600_plain`, in a device object and an arm64 host object that

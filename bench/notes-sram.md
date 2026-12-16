@@ -245,3 +245,26 @@ CertificateVerify. Against that run, on arm64:
 
 The client rows did not move. Each chain runs through the same calls
 as before.
+
+## ML-KEM's SHA-3 calls take the session's value
+
+Since decision 339 each SHA-3 and SHAKE call of ML-KEM takes the
+session's `ch_cfg.cpu`, and `mlkem_hw.c` and `mlkem_poly_hw.c` are gone.
+A run on 60944e7f with that change moved six rows of
+bench/results-sram.csv, on arm64:
+
+- `ch_connect` under `KEX=pq`, 12,688 to 12,720 bytes, and under
+  `PROFILE=cnsa2` without the client's CertificateVerify, 14,528 to
+  14,560 in the raw mode and 17,152 to 17,184 in the CA mode. In each
+  device object `mlk_pke_encrypt` and `mlk_matvec_row` grew by 16 bytes,
+  because each keeps the value in a register across its calls.
+- the device server, 9,728 to 9,776 bytes.
+- the webpki client without its CertificateVerify, 13,728 to 13,936
+  bytes, and the host server's encapsulation, 10,256 to 10,432. In the
+  host object `mlk_matvec_row` grew from 1,104 to 1,648 bytes. It now
+  holds the two-way sampler's entries beside the one-entry path, and
+  clang gives both one frame. `mlk_noise_draw` left `mlk_pke_encrypt`,
+  which fell by 352 bytes in the client and by 368 in the server.
+
+The frame is the same for each path, so a session without the SHA-3
+bit runs that path: the one-entry sampler, then `sha3.c`'s wipe below.

@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/keccak_hw.h
+catches: test/hash-builds.sh
+reason: keccak_hw.h stops renaming shake_absorb, so sha3_hw.c defines
+  shake_absorb a second time and defines no shake_absorb_hw. A host
+  object then fails to link, or absorbs on sha3.c's code where the
+  session's value names the instructions. test/hash-builds.sh compiles
+  sha3_hw.c for arm64 and x86-64 under the pinned clang and requires
+  it to define each of its seven entries.
+
+--- old
+#define shake_absorb shake_absorb_hw
+--- new

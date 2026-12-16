@@ -1,5 +1,6 @@
 // Proves: every exported function in mlkem_poly.c except the NTT
-// transforms and the base multiplication — both samplers, Barrett and
+// transforms and the base multiplication, and mlkem_sample.c's two
+// samplers — the samplers, Barrett and
 // Montgomery reduction, and the byte and compression codings — is
 // memory-safe and UB-free with the signed-overflow check on, over
 // polynomials whose coefficients range over ALL of int16, not just the
@@ -24,10 +25,13 @@
 // The SHAKE sponge behind the samplers is stubbed to arbitrary bytes
 // (sha3_harness.c proves the real one), so the rejection sampler is
 // proved over every stream, not just real SHAKE128 output; the
-// MLK_SAMPLE_GROUPS cap is what makes its loop unwindable.
+// MLK_SAMPLE_GROUPS cap is what makes its loop unwindable. The proof
+// compiles no host object, so each sampler's cpu argument picks nothing
+// (sha3.h), and the harness passes a free value.
 #include "harness.h"
 
 #include "mlkem_poly.c"
+#include "mlkem_sample.c"
 
 int16_t nondet_i16(void);
 unsigned nondet_unsigned(void);
@@ -79,8 +83,8 @@ int main(void) {
     unsigned rank = mlk_rank(nondet_unsigned());
 
     fill_nondet(seed, sizeof seed);
-    mlk_sample_ntt(&r, seed, nondet_u8(), nondet_u8());
-    mlk_sample_cbd(&r, seed, nondet_u8());
+    mlk_sample_ntt(nondet_unsigned(), &r, seed, nondet_u8(), nondet_u8());
+    mlk_sample_cbd(nondet_unsigned(), &r, seed, nondet_u8());
 
     fill_poly_nondet(&a);
     fill_poly_nondet(&b);

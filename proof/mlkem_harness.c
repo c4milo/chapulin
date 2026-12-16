@@ -121,14 +121,16 @@ void mlk_poly_tomsg(uint8_t msg[32], const mlk_poly *p) {
     fill_nondet(msg, 32);
 }
 
-void mlk_sample_ntt(mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1) {
+void mlk_sample_ntt(uint32_t cpu, mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1) {
+    (void)cpu;
     (void)x0;
     (void)x1;
     __CPROVER_assert(__CPROVER_r_ok(seed, 32), "sample seed readable");
     havoc_poly(p);
 }
 
-void mlk_sample_cbd(mlk_poly *p, const uint8_t seed[32], uint8_t nonce) {
+void mlk_sample_cbd(uint32_t cpu, mlk_poly *p, const uint8_t seed[32], uint8_t nonce) {
+    (void)cpu;
     (void)nonce;
     __CPROVER_assert(__CPROVER_r_ok(seed, 32), "sample seed readable");
     havoc_poly(p);
@@ -181,14 +183,14 @@ int main(void) {
     // harness that defines MLKEM_HARNESS_RANK runs that rank alone.
     fill_nondet(d, sizeof d);
     fill_nondet(z, sizeof z);
-    mlkem_keygen_derand_rank(HARNESS_RANK(), ek, dk, d, z);
+    mlkem_keygen_derand_rank(nondet_unsigned(), HARNESS_RANK(), ek, dk, d, z);
 
     fill_nondet(ek, sizeof ek);
     fill_nondet(m, sizeof m);
-    (void)mlkem_encaps_derand_rank(nondet_u8(), HARNESS_RANK(), ct, ss, ek, m);
+    (void)mlkem_encaps_derand_rank(nondet_unsigned(), nondet_u8(), HARNESS_RANK(), ct, ss, ek, m);
 
     fill_nondet(dk, sizeof dk);
     fill_nondet(ct, sizeof ct);
-    mlkem_decaps_rank(nondet_u8(), HARNESS_RANK(), ss, ct, dk);
+    mlkem_decaps_rank(nondet_unsigned(), nondet_u8(), HARNESS_RANK(), ss, ct, dk);
     return 0;
 }

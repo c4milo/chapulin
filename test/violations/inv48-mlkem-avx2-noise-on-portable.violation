@@ -1,0 +1,16 @@
+invariant: INV-48
+file: src/mlkem_avx2.c
+catches: test/docker-aes-runtime-qemu.sh sha3-bmi
+reason: the copy's noise source draws the one nonce a refill leaves on its
+  own under 0, so at ML-KEM-1024 a session with CH_CPU_AVX2,
+  CH_CPU_BMI1 and CH_CPU_BMI2_ADX squeezes that PRF stream on sha3.c.
+  The bytes are the same. bin/mlkem_hw_equiv_test_1024 counts the
+  calls into sha3.c and sha3_hw.c under each value, and
+  test/aes-runtime-qemu.sh builds it for x86-64 and runs it under
+  qemu-x86_64 on a model with AVX2. The lane skips without docker, and
+  this then reports unguarded rather than caught.
+
+--- old
+        mlk_noise(source->cpu, p, source->seed, nonce);
+--- new
+        mlk_noise(0, p, source->seed, nonce);

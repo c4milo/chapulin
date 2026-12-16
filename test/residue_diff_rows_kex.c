@@ -114,20 +114,13 @@ static void row_p521_ecdh(void) {
 }
 #endif
 
-// A host build runs ML-KEM through the entries a session calls, which
-// take its ch_cfg.cpu; a device build through the _rank entries.
-#ifdef CH_CPU_RUNTIME
-#define MLKEM_KEYGEN(rank, ek, dk, d, z) mlkem_keygen_derand_rank(rank, ek, dk, d, z)
+// ML-KEM's entries take the session's ch_cfg.cpu first, which a device
+// build does not read (docs/decisions.md 339).
+#define MLKEM_KEYGEN(rank, ek, dk, d, z) mlkem_keygen_derand_rank(residue_cpu, rank, ek, dk, d, z)
 #define MLKEM_ENCAPS(rank, ct, ss, ek, m)                                                          \
-    mlkem_encaps_derand_rank_cpu(residue_cpu, RESIDUE_WIDEMUL, rank, ct, ss, ek, m)
+    mlkem_encaps_derand_rank(residue_cpu, RESIDUE_WIDEMUL, rank, ct, ss, ek, m)
 #define MLKEM_DECAPS(rank, ss, ct, dk)                                                             \
-    mlkem_decaps_rank_cpu(residue_cpu, RESIDUE_WIDEMUL, rank, ss, ct, dk)
-#else
-#define MLKEM_KEYGEN(rank, ek, dk, d, z) mlkem_keygen_derand_rank(rank, ek, dk, d, z)
-#define MLKEM_ENCAPS(rank, ct, ss, ek, m)                                                          \
-    mlkem_encaps_derand_rank(RESIDUE_WIDEMUL, rank, ct, ss, ek, m)
-#define MLKEM_DECAPS(rank, ss, ct, dk) mlkem_decaps_rank(RESIDUE_WIDEMUL, rank, ss, ct, dk)
-#endif
+    mlkem_decaps_rank(residue_cpu, RESIDUE_WIDEMUL, rank, ss, ct, dk)
 
 // The peer's key pair, from the fixed seeds: the same in both runs.
 static void mlkem_peer(unsigned rank) {
@@ -197,9 +190,11 @@ const residue_row residue_rows_kex[] = {
     ROW("p521_ecdh_keygen", "a key pair", row_p521_ecdh_keygen, P521_POINT_LEN, P521_KNOWN),
     ROW("p521_ecdh", "a shared secret", row_p521_ecdh, 0, P521_ECDH_KNOWN),
 #endif
-    ROW("mlkem_encaps_derand", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768, MLKEM_KNOWN),
-    ROW("mlkem_decaps", "ML-KEM-768", row_mlkem768_decaps, 0, MLKEM_KNOWN),
-    ROW("mlkem_encaps_derand", "ML-KEM-1024", row_mlkem1024_encaps, MLKEM_CT_LEN_1024, MLKEM_KNOWN),
-    ROW("mlkem_decaps", "ML-KEM-1024", row_mlkem1024_decaps, 0, MLKEM_KNOWN),
+    ROW("mlkem_encaps_derand_rank", "ML-KEM-768", row_mlkem768_encaps, MLKEM_CT_LEN_768,
+        MLKEM_KNOWN),
+    ROW("mlkem_decaps_rank", "ML-KEM-768", row_mlkem768_decaps, 0, MLKEM_KNOWN),
+    ROW("mlkem_encaps_derand_rank", "ML-KEM-1024", row_mlkem1024_encaps, MLKEM_CT_LEN_1024,
+        MLKEM_KNOWN),
+    ROW("mlkem_decaps_rank", "ML-KEM-1024", row_mlkem1024_decaps, 0, MLKEM_KNOWN),
 };
 const size_t residue_rows_kex_count = sizeof residue_rows_kex / sizeof residue_rows_kex[0];

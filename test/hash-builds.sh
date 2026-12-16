@@ -45,31 +45,30 @@
 #     sha512_hw.c's, which run the SHA-512 instructions on arm64 and the
 #     AVX2 kernel on x86-64.
 #
-# The same for Keccak (docs/decisions.md 99), which has a body on the
-# instructions where clang compiles an arm64 host object:
+# The same for Keccak (docs/decisions.md 99 and 217), which has a body on
+# the instructions where clang compiles an arm64 host object, and on BMI1
+# and BMI2 in every x86-64 host object:
 #
-#   - a device object's sha3.c, mlkem.c and mlkem_poly.c name no symbol
-#     that ends in _hw, sha3_hw.c, mlkem_hw.c and mlkem_poly_hw.c compiled
-#     that way define nothing, and keccak_hw.h refuses such a build;
-#   - for arm64, sha3_hw.c must define its six entries and hold FEAT_SHA3's
-#     instructions and no SHA-256 or SHA-512 one, and for x86-64 ML-KEM's
-#     two copies must define nothing;
-#   - for x86-64, sha3_hw.c must define its six entries and hold ANDN and
+#   - a device object's sha3.c, mlkem.c, mlkem_poly.c and mlkem_sample.c
+#     name no symbol that ends in _hw, sha3_hw.c compiled that way defines
+#     nothing, and keccak_hw.h refuses such a build;
+#   - for arm64, sha3_hw.c must define its seven entries and hold FEAT_SHA3's
+#     instructions and no SHA-256 or SHA-512 one;
+#   - for x86-64, sha3_hw.c must define its seven entries and hold ANDN and
 #     RORX and no NOT, which sha3_andn.h's chi on BMI1 writes, and sha3.c
 #     must hold no BMI1 or BMI2 instruction, because a session without
 #     CH_CPU_BMI1 and CH_CPU_BMI2_ADX runs it (docs/decisions.md 217);
-#   - for both targets, sha3.c, mlkem.c, mlkem_poly.c, mlkem_poly_native.c
-#     and ML-KEM's two copies hold none of FEAT_SHA3's instructions, so
+#   - for both targets, sha3.c, mlkem.c, mlkem_poly.c, mlkem_sample.c and
+#     mlkem_poly_native.c hold none of FEAT_SHA3's instructions, so
 #     sha3_hw.c holds every one an object runs;
-#   - for arm64, ML-KEM's copies call Keccak on the instructions and the
-#     files under their own names the portable one: mlkem_hw.c and
-#     mlkem_poly_hw.c name the _hw entries of every SHA-3 and SHAKE call
-#     they make and none of sha3.c's, mlkem.c and mlkem_poly.c the
-#     reverse, and every mlk_ call mlkem_hw.c makes goes to the copy's
-#     own, to a native copy (widemul.h), to the vector NTT, which hashes
-#     nothing (mlkem_vector.h), or to mlk_sample_pair_neon, the matrix's
-#     sampler on the two-way Keccak, which both copies call and which takes
-#     the form of the permutation as an argument (mlkem_neon.h).
+#   - for both targets, ML-KEM's SHA-3 and SHAKE calls take the session's
+#     value (docs/decisions.md 339): mlkem.c and mlkem_sample.c name both
+#     the entry under its own name and its _hw entry for each call that
+#     runs the permutation, as sha3.h's _cpu calls branch between them, and
+#     so does mlkem_avx2.c for x86-64. mlkem_poly.c makes no SHA-3 or
+#     SHAKE call. For arm64 mlkem.c calls mlk_sample_pair_neon, the
+#     matrix's sampler on the two-way Keccak, which takes the form of the
+#     permutation as an argument (mlkem_neon.h).
 #
 # test/aes-runtime-disasm.sh reads the same about the instructions from a
 # whole packaged object on the host's own compiler. This script asks the
@@ -115,17 +114,15 @@ for src in src/hkdf_hw.c src/keysched_hw.c; do
         fail "$src compiled without -DCH_CPU_RUNTIME; src/hash_hw.h must refuse a copy outside a host object"
     fi
 done
-for src in src/sha3.c src/mlkem.c src/mlkem_poly.c src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c; do
+for src in src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3_hw.c; do
     symbols=$(device_symbols "$src") || fail "$src does not compile without -DCH_CPU_RUNTIME"
     if grep -qE '_hw$' <<< "$symbols"; then
         fail "$src without -DCH_CPU_RUNTIME names an entry on the instructions; a device object holds the portable Keccak alone"
     fi
 done
-for src in src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c; do
-    if device_symbols "$src" | grep -qE '[[:space:]][A-TV-Z][[:space:]]'; then
-        fail "$src without -DCH_CPU_RUNTIME defines a symbol; it has a body in a host object alone"
-    fi
-done
+if device_symbols src/sha3_hw.c | grep -qE '[[:space:]][A-TV-Z][[:space:]]'; then
+    fail "src/sha3_hw.c without -DCH_CPU_RUNTIME defines a symbol; it has a body in a host object alone"
+fi
 if printf '#include "src/keccak_hw.h"\n' | "$cc" -std=c11 -Isrc -Iinclude/chapulin -Iinclude -I. -x c -fsyntax-only - 2> /dev/null; then
     fail "src/keccak_hw.h compiled without -DCH_CPU_RUNTIME; it must refuse a copy outside a host object"
 fi
@@ -208,6 +205,20 @@ calls() { # $1 = source and target, for the message; $2 = "_hw" or ""; the rest 
     return 0
 }
 
+# Requires $work/cross.o to name each of the calls after the first argument
+# and its _hw entry both: the source hands the session's value to sha3.h's
+# _cpu calls, which branch between the two (docs/decisions.md 339).
+routes() { # $1 = source and target, for the message; the rest = the calls
+    local what=$1 symbol
+    shift
+    for symbol in "$@"; do
+        names "$symbol" || fail "$what does not call $symbol"
+        names "${symbol}_hw" ||
+            fail "$what does not call ${symbol}_hw; its calls run where the session's value puts its SHA-3 (docs/decisions.md 339)"
+    done
+    return 0
+}
+
 x86=x86_64-unknown-linux-gnu
 arm64=aarch64-none-elf
 sha256_calls=(sha256_update sha256_final sha256_of)
@@ -283,26 +294,26 @@ for target in "$x86" "$arm64"; do
 done
 
 # Keccak. sha3_hw.c's seven entries, and the calls each of ML-KEM's files
-# makes into sha3.h.
+# makes into sha3.h that run the permutation.
 sha3_entries=(sha3_256_hw sha3_512_hw shake128_init_hw shake256_init_hw shake128_init_public_hw
     shake_absorb_hw shake_squeeze_hw)
-mlkem_keccak_calls=(sha3_256 sha3_512 shake256_init shake_absorb shake_squeeze)
-mlkem_poly_keccak_calls=(shake128_init_public shake256_init shake_absorb shake_squeeze)
+mlkem_keccak_calls=(sha3_256 sha3_512 shake_absorb shake_squeeze)
+mlkem_sample_keccak_calls=(shake_absorb shake_squeeze)
 for target in "$x86" "$arm64"; do
-    for src in src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_poly_native.c src/mlkem_hw.c src/mlkem_poly_hw.c; do
+    for src in src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/mlkem_poly_native.c; do
         cross_object "$target" "$src"
         holds_sha3 && fail "$src for $target holds one of FEAT_SHA3's instructions; only src/sha3_hw.c may"
     done
     cross_object "$target" src/mlkem.c
-    calls "src/mlkem.c for $target" "" "${mlkem_keccak_calls[@]}"
+    routes "src/mlkem.c for $target" "${mlkem_keccak_calls[@]}"
+    cross_object "$target" src/mlkem_sample.c
+    routes "src/mlkem_sample.c for $target" "${mlkem_sample_keccak_calls[@]}"
     cross_object "$target" src/mlkem_poly.c
-    calls "src/mlkem_poly.c for $target" "" "${mlkem_poly_keccak_calls[@]}"
+    stray=$(nm "$work/cross.o" | awk '$1 == "U" { print $2 }' | grep -E '^_?(sha3_|shake)' || true)
+    [ -z "$stray" ] || fail "src/mlkem_poly.c for $target calls $stray; mlkem_sample.c holds ML-KEM's samplers"
     if [ "$target" = "$x86" ]; then
-        for src in src/mlkem_hw.c src/mlkem_poly_hw.c; do
-            cross_object "$target" "$src"
-            nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
-                fail "$src for $target defines a symbol; x86-64 has no SHA-3 instructions to run it on"
-        done
+        cross_object "$target" src/mlkem_avx2.c
+        routes "src/mlkem_avx2.c for $target" "${mlkem_keccak_calls[@]}"
         cross_object "$target" src/sha3.c
         holds_bmi && fail "src/sha3.c for $target holds a BMI1 or BMI2 instruction; a session without CH_CPU_BMI1 and CH_CPU_BMI2_ADX runs it"
         cross_object "$target" src/sha3_hw.c
@@ -322,20 +333,11 @@ for target in "$x86" "$arm64"; do
     if holds_sha256 || holds_sha512; then
         fail "src/sha3_hw.c for $target holds a SHA-256 or SHA-512 instruction, which CH_CPU_CONSTANT_TIME_SHA3 does not name"
     fi
-    cross_object "$target" src/mlkem_hw.c
-    calls "src/mlkem_hw.c for $target" _hw "${mlkem_keccak_calls[@]}"
-    defines mlkem_decaps_hw || fail "src/mlkem_hw.c for $target does not define mlkem_decaps_hw"
-    defines mlkem_decaps && fail "src/mlkem_hw.c for $target defines mlkem_decaps, which src/mlkem.c defines"
-    # mlkem_vector.c's two transforms, its base multiplication, its sum, its
-    # noise step, its reduction and its message expansion hash nothing, and
-    # both copies of mlkem.c call them (docs/decisions.md 101, 214, 225 and
-    # 232). Both copies call the sampler on the two-way Keccak too, the copy
-    # with the SHA-3 form (docs/decisions.md 198).
-    stray=$(nm "$work/cross.o" | awk '$1 == "U" { print $2 }' | grep -E '^_?mlk_' | grep -vE '_(hw|native)$' |
-        grep -vxE '_?mlk_vector_(ntt|invntt|basemul|add|noise|reduce|frommsg)|_?mlk_sample_pair_neon' || true)
-    [ -z "$stray" ] || fail "src/mlkem_hw.c for $target calls $stray, which the copy of src/mlkem_poly.c does not define"
-    cross_object "$target" src/mlkem_poly_hw.c
-    calls "src/mlkem_poly_hw.c for $target" _hw "${mlkem_poly_keccak_calls[@]}"
+    # The matrix's rows on the two-way Keccak, for a session whose value
+    # holds CH_CPU_CONSTANT_TIME_SHA3 (docs/decisions.md 198 and 339).
+    cross_object "$target" src/mlkem.c
+    names mlk_sample_pair_neon ||
+        fail "src/mlkem.c for $target does not call mlk_sample_pair_neon; a session on the SHA-3 instructions samples its rows on the two-way Keccak"
 done
 
-echo "hash-builds: a device object holds the portable hashes alone, src/hash_hw.h refuses a copy outside a host object, src/sha256_hw.c compiles for x86-64 and arm64 with no instruction flag and holds the SHA-256 instructions, src/sha512_hw.c does the same for arm64 with the SHA-512 instructions and none of FEAT_SHA3's and for x86-64 defines the same five calls over src/sha512_avx2.c's kernel, which holds 256-bit instructions and no BMI1 or BMI2 one, no other hash source holds a hash instruction, and each copy calls src/sha256_hw.c's and src/sha512_hw.c's entries; and the same holds for Keccak on FEAT_SHA3 in src/sha3_hw.c on arm64 and ML-KEM's two copies over it, and on x86-64 src/sha3_hw.c holds ANDN and RORX and no NOT, and src/sha3.c no BMI1 or BMI2 instruction"
+echo "hash-builds: a device object holds the portable hashes alone, src/hash_hw.h refuses a copy outside a host object, src/sha256_hw.c compiles for x86-64 and arm64 with no instruction flag and holds the SHA-256 instructions, src/sha512_hw.c does the same for arm64 with the SHA-512 instructions and none of FEAT_SHA3's and for x86-64 defines the same five calls over src/sha512_avx2.c's kernel, which holds 256-bit instructions and no BMI1 or BMI2 one, no other hash source holds a hash instruction, and each copy calls src/sha256_hw.c's and src/sha512_hw.c's entries; and the same holds for Keccak on FEAT_SHA3 in src/sha3_hw.c on arm64, on x86-64 src/sha3_hw.c holds ANDN and RORX and no NOT, and src/sha3.c no BMI1 or BMI2 instruction, and on both ML-KEM's SHA-3 and SHAKE calls take the session's value"

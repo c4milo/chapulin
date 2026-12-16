@@ -165,8 +165,7 @@ STACK_PROSE = [
     ("(`STACK_PRUNE=hca_write_certificate_verify`) the deepest chain is ML-KEM's decapsulation, "
      "at {} bytes",
      [["stack_connect_webpki_without_hca_write_certificate_verify"]]),
-    ("(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,"
-     "mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw`) "
+    ("(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`) "
      "it is the chain walk into an RSA verify on 64-bit words, at {} bytes",
      [["stack_connect_webpki_without_hca_write_certificate_verify_mlkem"]]),
     ("(`STACK_MAKE='TRUST=webpki HOST_TARGET=' STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) "

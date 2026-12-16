@@ -117,7 +117,7 @@ size_t hsf_build_client_hello(handshake_state *h, uint8_t *out, size_t cap) {
     }
 #endif
     uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_dk_cpu(CH_CFG_CPU(h->t->cfg), dk, h->dz, h->dz + 32);
+    mlkem_keygen_dk(CH_CFG_CPU(h->t->cfg), dk, h->dz, h->dz + 32);
     size_t n = build_client_hello_ek(h, out, cap, dk + MLKEM_DK_EK_AT);
     ct_wipe(dk, sizeof dk);
     return n;
@@ -132,9 +132,9 @@ size_t hsf_build_client_hello(handshake_state *h, uint8_t *out, size_t cap) {
 static int kem_secret(handshake_state *h, const server_hello_info *info, uint8_t *ikm) {
     uint8_t widemul = widemul_answer(&h->t->cfg);
     uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_dk_cpu(CH_CFG_CPU(h->t->cfg), dk, h->dz, h->dz + 32);
+    mlkem_keygen_dk(CH_CFG_CPU(h->t->cfg), dk, h->dz, h->dz + 32);
     ct_wipe(h->dz, sizeof h->dz);
-    mlkem_decaps_cpu(CH_CFG_CPU(h->t->cfg), widemul, ikm, info->server_ct, dk);
+    mlkem_decaps(CH_CFG_CPU(h->t->cfg), widemul, ikm, info->server_ct, dk);
     ct_wipe(dk, sizeof dk);
 #ifndef CH_PROFILE_CNSA2
     if (!widemul_x25519_cpu(CH_CFG_CPU(h->t->cfg), widemul, ikm + MLKEM_SS_LEN, h->priv,

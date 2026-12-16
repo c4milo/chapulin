@@ -1,0 +1,14 @@
+invariant: INV-17
+file: src/mlkem_noise.h
+catches: mlkem_hw_equiv_test
+reason: mlk_noise returns without the wipe of the PRF stream, so the dead
+  frame of K-PKE's key generation or encryption keeps the stream of the
+  secret seed and a nonce. It gives a secret vector back. Every key,
+  ciphertext and secret is right. bin/mlkem_hw_equiv_test copies the
+  stack below the three calls and searches it for each 8-byte word of
+  the streams and of the seed (test/mlkem_noise_residue.h,
+  docs/decisions.md 339).
+
+--- old
+    ct_wipe(stream, sizeof stream);
+--- new

@@ -13,10 +13,8 @@
 #     mlk_vector_add (docs/decisions.md 214), mlk_vector_noise
 #     (docs/decisions.md 225), mlk_vector_reduce and mlk_vector_frommsg
 #     (docs/decisions.md 232) and none of mlkem_poly.c's seven, so every
-#     session runs the vector path; and so
-#     must mlkem_hw.c, its copy over the SHA-3 instructions, for arm64, the
-#     one target where that copy has a body, and mlkem_avx2.c, its copy for
-#     the four-way Keccak, for x86-64, the one target where that one has a
+#     session runs the vector path; and so must mlkem_avx2.c, its copy for
+#     the four-way Keccak, for x86-64, the one target where that copy has a
 #     body;
 #   - mlkem_avx2.c for x86-64 must call keccak_avx2.c's three entries and
 #     not mlk_sample_ntt, so its rows run on the four-way Keccak, and it
@@ -51,8 +49,10 @@
 #     keccak_avx2_shake256, the entry for the signer's secret streams, which
 #     keccak_avx2.c must define, and mldsa_sign_steps.c for x86-64 must call
 #     mlds_shake256_avx2 (docs/decisions.md 309);
-#   - for arm64, mlkem_hw.c must call mlk_sample_pair_neon and mlkem.c
-#     must not (docs/decisions.md 309),
+#   - for arm64, mlkem.c must call mlk_sample_pair_neon, which samples the
+#     rows of a session on the SHA-3 instructions, and mlk_sample_ntt,
+#     which samples one entry at a time for any other session
+#     (docs/decisions.md 309 and 339),
 #     mlkem_neon.c and mldsa_neon.c must call keccak_neon.c's entries, and
 #     mldsa.c and mldsa_sign_steps.c must call mld_sample_ntt_neon, and
 #     mldsa_neon.c must call keccak_neon_shake256, which keccak_neon.c must
@@ -128,9 +128,6 @@ for target in x86_64-unknown-linux-gnu aarch64-none-elf; do
     calls_vector_alone "src/mlkem.c for $target" mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul mlk_poly_add \
         mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg
 done
-cross_object aarch64-none-elf src/mlkem_hw.c
-calls_vector_alone "src/mlkem_hw.c for arm64" mlk_poly_ntt_hw mlk_poly_invntt_hw mlk_poly_basemul_hw mlk_poly_add_hw \
-    mlk_sample_cbd_hw mlk_poly_reduce_hw mlk_poly_frommsg_hw
 
 # The copy for the four-way Keccak, and the Keccak it samples the matrix on.
 keccak_avx2_entries=(keccak_avx2_shake128_start keccak_avx2_permute keccak_avx2_block)
@@ -240,12 +237,11 @@ done
 # callers (docs/decisions.md 198). keccak_neon.h's inline entries call the
 # three below.
 keccak_neon_entries=(keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3)
-cross_object aarch64-none-elf src/mlkem_hw.c
-undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon ||
-    fail "src/mlkem_hw.c for arm64 does not call mlk_sample_pair_neon; its rows sample the matrix on the two-way Keccak"
 cross_object aarch64-none-elf src/mlkem.c
-undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon &&
-    fail "src/mlkem.c for arm64 calls mlk_sample_pair_neon; without the SHA-3 instructions its rows sample one entry at a time (docs/decisions.md 309)"
+undefined "$work/cross.o" | grep -qx mlk_sample_pair_neon ||
+    fail "src/mlkem.c for arm64 does not call mlk_sample_pair_neon; a session on the SHA-3 instructions samples its rows on the two-way Keccak"
+undefined "$work/cross.o" | grep -qx mlk_sample_ntt ||
+    fail "src/mlkem.c for arm64 does not call mlk_sample_ntt; without the SHA-3 instructions its rows sample one entry at a time (docs/decisions.md 309)"
 for src in src/mldsa.c src/mldsa_sign_steps.c; do
     cross_object aarch64-none-elf "$src"
     undefined "$work/cross.o" | grep -qx mld_sample_ntt_neon ||
@@ -293,4 +289,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its two copies call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"

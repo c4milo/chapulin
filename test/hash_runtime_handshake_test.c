@@ -1,5 +1,6 @@
-// bin/hash_runtime_handshake_test: which SHA-256 and which SHA-512 whole
-// handshakes run under each ch_cfg.cpu value (docs/decisions.md 334). A
+// bin/hash_runtime_handshake_test: which SHA-256, which SHA-512 and which
+// SHA-3 whole handshakes run under each ch_cfg.cpu value (docs/decisions.md
+// 334 and 339). A
 // hash that a session computes follows the session's value. A row of
 // bin/hash_runtime_test holds one call to that rule, and so does a host
 // harness, but a caller that hands such a call another value shows in
@@ -10,8 +11,11 @@
 // server in the ROLE=both TRANSPORT=tcp-nonblocking TRUST=webpki
 // SUITE=aesgcm host object, as in bin/webpki_loop_aes. The binary links
 // test/hash_runtime_count.c and test/hash_runtime_compress_count.c in place
-// of the SHA-2 files, as bin/hash_runtime_test does. So each call counts on
-// the path it took, and runs sha256.c's or sha512.c's code. The server
+// of the SHA-2 files, and test/hash_runtime_sha3_count.c in place of
+// sha3.c and sha3_hw.c, as bin/hash_runtime_test does. So each call counts
+// on the path it took, and runs sha256.c's, sha512.c's or sha3.c's code.
+// Both ends run the X25519MLKEM768 hybrid, so each row makes ML-KEM-768's
+// SHA-3 and SHAKE calls. The server
 // presents the r2 corpus chain (test/webpki_r2_chain.h). The rows:
 //
 //   - a full handshake, which walks the chain and verifies the server's
@@ -25,10 +29,12 @@
 //     leaf the walk refuses for its size, so the pin compare hashes the
 //     leaf's key.
 //
-// Each row runs under each value that the AES bit, CH_CPU_CONSTANT_TIME_SHA256
-// and the SHA-512 path's bit make beside CH_CPU_PROBED and
-// CH_CPU_CONSTANT_TIME_MULTIPLY, at both ends. The SHA-512 path's bit is
-// CH_CPU_CONSTANT_TIME_SHA512 on arm64 and CH_CPU_AVX2 on x86-64. The AES
+// Each row runs under each value that the AES bit, CH_CPU_CONSTANT_TIME_SHA256,
+// the SHA-512 path's bit and the SHA-3 path's bits make beside CH_CPU_PROBED
+// and CH_CPU_CONSTANT_TIME_MULTIPLY, at both ends. The SHA-512 path's bit is
+// CH_CPU_CONSTANT_TIME_SHA512 on arm64 and CH_CPU_AVX2 on x86-64. The SHA-3
+// path's bits are CH_CPU_CONSTANT_TIME_SHA3 on arm64, and CH_CPU_BMI1 with
+// CH_CPU_BMI2_ADX on x86-64. The AES
 // bit selects TLS_AES_256_GCM_SHA384, so a session's own hash is SHA-384,
 // and its absence selects ChaCha20 over SHA-256. The rows require:
 //
@@ -36,13 +42,16 @@
 //     SHA-256 bit, and every one on sha256.c anywhere else;
 //   - no SHA-512 call on sha512.c where the value holds the path's bit, and
 //     none on sha512_hw.c anywhere else;
-//   - no call of sha512_compress.c's function (docs/decisions.md 127).
+//   - no call of sha512_compress.c's function (docs/decisions.md 127);
+//   - every SHA-3 and SHAKE call on sha3_hw.c's names where the object holds
+//     that path and the value holds the path's bits, and every one on
+//     sha3.c's anywhere else.
 //
-// SHA-3 is outside the rule here: on x86-64, ML-KEM's hashes take no value
-// (docs/decisions.md 217). The SHA-2 stand-ins run no hash instruction, so
-// every value is safe on every CPU of the architecture, except CH_CPU_AVX2,
-// which also picks other kernels. An x86-64 CPU without AVX2 skips those
-// values, and fails where CH_REQUIRE_X86_KERNELS is 1.
+// The stand-ins run no hash instruction. Three bits pick other code too:
+// CH_CPU_AVX2 picks other kernels, CH_CPU_BMI2_ADX picks MULX and ADX, and
+// on arm64 CH_CPU_CONSTANT_TIME_SHA3 picks the two-way Keccak on FEAT_SHA3.
+// A CPU without what such a value names skips the value. It fails where
+// CH_REQUIRE_X86_KERNELS or CH_REQUIRE_HASH_INSTRUCTIONS is 1.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +59,7 @@
 #include "buf.h"
 #include "ch_assert.h"
 #include "handshake_message.h"
+#include "hash_instructions_cpu.h"
 #include "hash_runtime_count.h"
 #include "session_convert.h"
 #include "srv_tcp_nonblocking.h"
@@ -214,6 +224,8 @@ static void counts_reset(void) {
     memset(&sha256_hw_calls, 0, sizeof sha256_hw_calls);
     memset(&sha512_c_calls, 0, sizeof sha512_c_calls);
     memset(&sha512_hw_calls, 0, sizeof sha512_hw_calls);
+    memset(&sha3_portable_calls, 0, sizeof sha3_portable_calls);
+    memset(&sha3_hw_calls, 0, sizeof sha3_hw_calls);
     sha512_compress_calls = 0;
 }
 
@@ -249,11 +261,21 @@ static int run(const ch_cfg *ccfg, const ch_cfg *scfg) {
     return 1;
 }
 
-// The SHA-512 path's bit (sha512.h's sha512_on_instructions).
+// The SHA-512 path's bit (sha512.h's sha512_on_instructions), and the
+// SHA-3 path's bits (sha3.h's sha3_on_instructions). An arm64 object holds
+// the SHA-3 path where clang compiled it (cpu_cfg.h).
 #ifdef __x86_64__
 #define SHA512_PATH_BIT CH_CPU_AVX2
+#define SHA3_PATH_BITS (CH_CPU_BMI1 | CH_CPU_BMI2_ADX)
+#define SHA3_PATH_HELD 1
 #else
 #define SHA512_PATH_BIT CH_CPU_CONSTANT_TIME_SHA512
+#define SHA3_PATH_BITS CH_CPU_CONSTANT_TIME_SHA3
+#ifdef CH_KECCAK_INSTRUCTIONS
+#define SHA3_PATH_HELD 1
+#else
+#define SHA3_PATH_HELD 0
+#endif
 #endif
 
 static unsigned long total(const hash_calls *c) {
@@ -266,16 +288,22 @@ static void check_paths(const char *row, uint32_t cpu) {
     unsigned long sha256_on = total(&sha256_hw_calls);
     unsigned long sha512_c = total(&sha512_c_calls);
     unsigned long sha512_on = total(&sha512_hw_calls);
+    unsigned long sha3_c = total(&sha3_portable_calls);
+    unsigned long sha3_on = total(&sha3_hw_calls);
     int held = (cpu & CH_CPU_CONSTANT_TIME_SHA256) != 0 ? portable == 0 && sha256_on != 0
                                                         : sha256_on == 0 && portable != 0;
     held &= (cpu & SHA512_PATH_BIT) != 0 ? sha512_c == 0 : sha512_on == 0;
     held &= sha512_compress_calls == 0;
+    int sha3_named = SHA3_PATH_HELD && (cpu & SHA3_PATH_BITS) == SHA3_PATH_BITS;
+    held &= sha3_named ? sha3_c == 0 && sha3_on != 0 : sha3_on == 0 && sha3_c != 0;
     if (!held) {
         failures++;
         (void)fprintf(stderr,
                       "FAIL %s under 0x%x: SHA-256 %lu on sha256.c and %lu on the "
-                      "instructions, SHA-512 %lu on sha512.c and %lu on sha512_hw.c\n",
-                      row, (unsigned)cpu, portable, sha256_on, sha512_c, sha512_on);
+                      "instructions, SHA-512 %lu on sha512.c and %lu on sha512_hw.c, SHA-3 "
+                      "%lu on sha3.c and %lu on sha3_hw.c\n",
+                      row, (unsigned)cpu, portable, sha256_on, sha512_c, sha512_on, sha3_c,
+                      sha3_on);
     }
 }
 
@@ -360,14 +388,27 @@ static void check_pins_alone(uint32_t cpu) {
 int main(void) {
     unsigned values = 0;
     unsigned skipped = 0;
-    for (uint32_t bits = 0; bits < 8; bits++) {
+    for (uint32_t bits = 0; bits < 16; bits++) {
         uint32_t cpu = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_MULTIPLY;
         cpu |= (bits & 1) != 0 ? CH_CPU_CONSTANT_TIME_AES : 0;
         cpu |= (bits & 2) != 0 ? CH_CPU_CONSTANT_TIME_SHA256 : 0;
         cpu |= (bits & 4) != 0 ? SHA512_PATH_BIT : 0;
+        cpu |= (bits & 8) != 0 ? SHA3_PATH_BITS : 0;
 #ifdef __x86_64__
         if ((cpu & CH_CPU_AVX2) != 0 && !x86_cpu_has_avx2()) {
             CHECK(!x86_kernels_required());
+            skipped++;
+            continue;
+        }
+        if ((cpu & CH_CPU_BMI2_ADX) != 0 && !(x86_cpu_has_bmi1_bmi2() && x86_cpu_has_bmi2_adx())) {
+            CHECK(!x86_kernels_required());
+            skipped++;
+            continue;
+        }
+#else
+        if (SHA3_PATH_HELD && (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 &&
+            !cpu_has_sha3_instructions()) {
+            CHECK(!hash_instructions_required());
             skipped++;
             continue;
         }
@@ -380,11 +421,12 @@ int main(void) {
     }
     if (failures == 0) {
         (void)printf(
-            "hash runtime handshake: under %u ch_cfg.cpu values (%u skipped without AVX2), "
+            "hash runtime handshake: under %u ch_cfg.cpu values (%u skipped for the CPU), "
             "a full handshake, a resumption, a HelloRetryRequest, a client certificate "
             "and pins alone ran every SHA-256 call of both ends on the path "
             "CH_CPU_CONSTANT_TIME_SHA256 "
-            "names, and every SHA-512 call on the path its own bit names\n",
+            "names, every SHA-512 call on the path its own bit names, and every SHA-3 call "
+            "on the path its bits name\n",
             values, skipped);
     }
     return failures != 0;

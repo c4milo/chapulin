@@ -7107,7 +7107,9 @@ does nothing more.
       `mlkem_poly_hw.c` are `mlkem.c` and `mlkem_poly.c` under the same
       renames, so their SHA-3 and SHAKE calls run on the instructions.
       `mlkem.h` ends with the three calls a session makes, each with
-      the session's `ch_cfg.cpu` first.
+      the session's `ch_cfg.cpu` first. Decision 339 removed both copies:
+      each SHA-3 call of `mlkem.c` and `mlkem_sample.c` now takes the
+      session's value.
     - **Only clang compiles the path.** A round keeps 32 values at
       once, the 25 lanes and seven more, and arm64 has 32 vector
       registers. A compiler that needs a 33rd writes a lane to a stack
@@ -18153,6 +18155,9 @@ does nothing more.
       copy, so its hashes run decision 216's form whatever the bits say. A
       copy of `mlkem.c` and `mlkem_poly.c` over the new sponge would move
       them, as `mlkem_hw.c` does on arm64, and is not built here.
+      Decision 339 hands each of ML-KEM's SHA-3 calls the session's
+      value in place of a copy, so ML-KEM's hashes run on this copy
+      under both bits.
     - **What holds it.** `sha3_round` proves the round, from one array to
       a second one, equal to FIPS 202's for every state and every round
       constant, and evaluates the 24 rounds from zeros with the scratch
@@ -27083,6 +27088,87 @@ does nothing more.
       49680046247 read 493.4 µs. The lab timed OpenSSL at 503.3 µs, and that run read 491.6.
       So the lab's ratio, 0.92 after the change and 0.94 before, is not the bench's. The bench
       job's next run gives the ratio in its own terms.
+
+339. **ML-KEM's own SHA-3 and SHAKE calls follow the session's cpu value.** Decision 334 held each
+     hash call of a session to the session's cpu value. ML-KEM's SHA-3 on x86-64 stayed outside
+     the rule. Its calls took no value, so they ran `sha3.c` under `CH_CPU_BMI1` and
+     `CH_CPU_BMI2_ADX` (decision 217). On 2026-12-16 Camilo chose to build it on both
+     architectures in one form: each call takes the value, and the arm64 copies go.
+
+    - **The calls.** `sha3.h` now ends with `SHA3_256_CPU`, `SHA3_512_CPU`,
+      `SHAKE_ABSORB_CPU` and `SHAKE_SQUEEZE_CPU`, in `sha256.h`'s form. A host object passes the
+      value to the four `_cpu` entries. A device object calls the portable call and never
+      evaluates the value. `mlkem.c`, its AVX2 copy and the new `mlkem_sample.c` make every
+      SHA-3 and SHAKE call through them: G, H, J, the matrix and the noise.
+    - **The API.** `mlkem.h`'s eight calls take the value first, as `rsa_pss_sign` does in
+      decision 334: an argument, not a second function. A caller with no session passes 0.
+      The three `_rank_cpu` dispatchers are gone. The `_rank` calls run the AVX2 copy where
+      `mlkem_matrix_on_avx2` holds, as the dispatchers did. A device object passes the value
+      to the samplers, and no code there reads it.
+    - **arm64's copies.** `mlkem_hw.c` and `mlkem_poly_hw.c` compiled `mlkem.c` and
+      `mlkem_poly.c` once more under `keccak_hw.h`'s names (decision 99). With the value at
+      each call, one text serves every session, so both files are gone. `mlk_matvec_row` runs
+      the two-way Keccak of decision 198 where `sha3_on_instructions` holds. `keccak_hw.h`
+      renames `sha3.c`'s seven entries for `sha3_hw.c` alone.
+    - **The samplers.** `mlk_sample_ntt` and `mlk_sample_cbd` moved from `mlkem_poly.c` to
+      `mlkem_sample.c`, and take the value first. So `mlkem_poly.c` makes no SHA-3 call, and
+      its native copy needs no route. In a host object, `test/hash-builds.sh` requires
+      `mlkem.c`, `mlkem_sample.c` and the AVX2 copy to call each SHA-3 entry and its `_hw`
+      name. It requires `mlkem_poly.c` to call none.
+    - **The noise.** `mlkem_noise.h`'s source keeps the value, and `mlk_noise` takes it first.
+      The AVX2 copy still squeezes up to four PRF streams on `keccak_avx2_shake256`. At
+      ML-KEM-1024 it draws the nonce that a refill leaves through `mlk_noise`, under the value.
+    - **What holds it.** `bin/hash_runtime_test` has an ML-KEM-768 row in its `TRUST=webpki`
+      build (`test/hash_runtime_mlkem.h`). The row runs key generation, encapsulation and
+      decapsulation under 257 values, and under 768 more on x86-64. It requires the bytes of
+      the run under `CH_CPU_PROBED`, and each SHA-3 call on the path that the value names. It
+      compares no count of calls: on arm64 the two-way sampler makes fewer SHAKE calls.
+    - **Whole handshakes.** `bin/hash_runtime_handshake_test` links
+      `test/hash_runtime_sha3_count.c` in the place of `sha3.c` and `sha3_hw.c`. Its five rows
+      now run under 16 values: the SHA-3 path's bits double the eight. Each SHA-3 call of both
+      ends must run on the path that the value names. So a caller that hands an ML-KEM call
+      another value fails.
+    - **The equivalence test.** `bin/mlkem_hw_equiv_test` and its rank-4 twin now run on both
+      architectures. They link `test/sha3_route_count.c` and `test/sha3_hw_route_count.c`,
+      which count each call into `sha3.c` and `sha3_hw.c`. Over 100 seeds they hold the keys,
+      ciphertexts and secrets under each value to those under 0, and every third ciphertext
+      has one bit changed. They search the stack below the three calls for the noise streams
+      (`test/mlkem_noise_residue.h`). The qemu lane's `sha3-bmi` part runs them for x86-64,
+      and its `keccak` part runs them for arm64 under clang.
+    - **The x86-64 kernel count.** `bin/x86_kernels_test` now requires calls into the copy
+      from ML-KEM's three calls where the value holds both bits, and none anywhere else.
+    - **Mutants.** Thirteen violations are new. Six hand one SHA-3 call 0: G, H, J's squeeze,
+      a noise draw, a sampler's squeeze and the one-entry matrix path. `bin/hash_runtime_test`
+      catches five, and its qemu `sha3-bmi` build catches the matrix path, which arm64's
+      sessions with the bit do not take. Three hand an ML-KEM call 0 at its caller: the
+      client's key generation, the client's decapsulation and the server's encapsulation.
+      `bin/hash_runtime_handshake_test` catches the three. `inv69-mlkem-pair-row-entry-on-portable`
+      and `inv69-mlkem-rows-pick-inverted` break the two-way path, and the `keccak` part
+      catches both. `inv48-mlkem-avx2-noise-on-portable` gives the AVX2 copy's leftover nonce
+      0, and the `sha3-bmi` part catches it. `inv17-mlkem-noise-stream-kept` drops the wipe of
+      a PRF stream, and `bin/mlkem_hw_equiv_test` catches it.
+    - **Moved mutants.** `inv16-mlkem-copy-absorb-on-portable` is now
+      `inv16-sha3-hw-absorb-not-renamed`, which drops one of `keccak_hw.h`'s renames. Seven
+      more changed their file or their text with the code they break.
+    - **Branches.** Each new conditional branch tests the public cpu value. Each was read by
+      its instruction under clang 23: a TBNZ on bit 7 on arm64, and a TESTL or CMPL with
+      0xC00 on x86-64. `mlkem.c@host` holds 6 on arm64 and 5 on x86-64, `mlkem_avx2.c` holds
+      5, and `mlkem_sample.c@host` holds 3. On arm64 `mlkem.c@host` also holds the 4 tests of
+      the rank that the copy held. The samplers' own branches moved with them, so each count
+      of `mlkem_poly.c` fell by the new file's count under each compiler.
+    - **Instructions.** On the m3 an ML-KEM-768 key generation runs 35 more instructions, and
+      a decapsulation 33 more: the value that each sampler call now passes. The pq handshake
+      runs 99 more.
+    - **Stack.** `bench/sram.sh` on arm64 measured six rows that moved. In each device object
+      `mlk_pke_encrypt` and `mlk_matvec_row` keep the value in a register across their calls,
+      16 bytes each: `ch_connect` under `KEX=pq` peaks at 12,720 bytes, where it peaked at
+      12,688. In the host object `mlk_matvec_row` holds the two-way sampler's entries beside
+      the one-entry path, in one frame of 1,648 bytes, where it held 1,104. `mlk_noise_draw`
+      left `mlk_pke_encrypt`, which fell by 352 bytes. So the webpki client without its
+      CertificateVerify peaks at 13,936 bytes, where it peaked at 13,728. `bench/notes-sram.md`
+      lists each row.
+    - **What it does not do.** A device object still passes the value, so it pays the 32 bytes
+      and the instructions above for a value that it never reads.
 
 341. **A doc cites current code by a name, and a line number only at a commit.** The docs cited
      code as `path:N` or `path:N-M`, and no check read those citations. On 2026-12-17 they held

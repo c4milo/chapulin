@@ -536,8 +536,8 @@ AES_RUNTIME_QEMU_FILES = {"test/aes-runtime-qemu.sh", "test/docker-aes-runtime-q
 HASH_BUILDS_SOURCES = {"src/sha256.c", "src/sha512.c", "src/sha512_compress.c", "src/sha512_compress_blocks.c",
                        "src/hkdf.c", "src/keysched.c",
                        "src/sha256_hw.c", "src/sha512_hw.c", "src/sha512_avx2.c", "src/hkdf_hw.c", "src/keysched_hw.c",
-                       "src/sha3.c", "src/mlkem.c", "src/mlkem_poly.c", "src/mlkem_poly_native.c",
-                       "src/sha3_hw.c", "src/mlkem_hw.c", "src/mlkem_poly_hw.c"}
+                       "src/sha3.c", "src/mlkem.c", "src/mlkem_poly.c", "src/mlkem_sample.c", "src/mlkem_poly_native.c",
+                       "src/mlkem_avx2.c", "src/sha3_hw.c"}
 
 
 # The sources, beside chacha20.c and poly1305.c, whose entries
@@ -926,7 +926,7 @@ def select_lints(out, changed, csources, lib):
     # entries the copy for the four-way Keccak calls (107). The script also
     # reads every library source for an include of keccak_avx2.h or a call
     # into it, so a change to any library source selects it.
-    if set(csources) & {"src/mlkem.c", "src/mlkem_hw.c", "src/mlkem_avx2.c", "src/keccak_avx2.c"}:
+    if set(csources) & {"src/mlkem.c", "src/mlkem_avx2.c", "src/keccak_avx2.c"}:
         out.add("tests", "test/mlkem-builds.sh",
                 "mlkem.c calls the vector NTT in a host object alone, and this "
                 "script compiles it either side of that define",

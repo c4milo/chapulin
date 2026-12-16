@@ -872,7 +872,7 @@ rules:
       calls no wipe of the stack below runs (docs/decisions.md 236). Its
       input must be public: the seed rho and the two indices of a matrix
       entry, which ML-KEM's encapsulation key and ML-DSA-87's public key
-      carry in the clear. So mlk_sample_ntt (mlkem_poly.c) and
+      carry in the clear. So mlk_sample_ntt (mlkem_sample.c) and
       mld_sample_ntt_cpu (mldsa_poly.c) are the only functions that may
       call it or its copy shake128_init_public_hw, and sha3.c, which
       defines it, is excluded. A call anywhere else leaves in the stack

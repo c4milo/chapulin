@@ -172,9 +172,9 @@ static size_t mlkem_run(uint8_t widemul, uint8_t out[OUT_MAX]) {
     for (size_t i = 0; i < sizeof seed; i++) {
         seed[i] = (uint8_t)(3 * i + 1);
     }
-    mlkem_keygen_derand(ek, dk, seed, seed + 32);
-    CHECK(mlkem_encaps_derand(widemul, out, out + MLKEM_CT_LEN, ek, seed + 64) == 0);
-    mlkem_decaps(widemul, ss, out, dk);
+    mlkem_keygen_derand(0, ek, dk, seed, seed + 32);
+    CHECK(mlkem_encaps_derand(0, widemul, out, out + MLKEM_CT_LEN, ek, seed + 64) == 0);
+    mlkem_decaps(0, widemul, ss, out, dk);
     CHECK(memcmp(ss, out + MLKEM_CT_LEN, MLKEM_SS_LEN) == 0);
     return MLKEM_CT_LEN + MLKEM_SS_LEN;
 }

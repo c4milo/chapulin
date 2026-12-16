@@ -35,7 +35,7 @@ int crypto_kem_keypair(unsigned char *pk, unsigned char *sk) {
     uint8_t z[32];
     randombytes(d, sizeof d);
     randombytes(z, sizeof z);
-    mlkem_keygen_dk_cpu(supercop_cpu, sk, d, z);
+    mlkem_keygen_dk(supercop_cpu, sk, d, z);
     memcpy(pk, sk + MLKEM_DK_EK_AT, MLKEM_EK_LEN);
     ct_wipe(d, sizeof d);
     ct_wipe(z, sizeof z);
@@ -47,7 +47,7 @@ int crypto_kem_keypair(unsigned char *pk, unsigned char *sk) {
 int crypto_kem_enc(unsigned char *c, unsigned char *k, const unsigned char *pk) {
     uint8_t m[32];
     randombytes(m, sizeof m);
-    int rc = mlkem_encaps_derand_cpu(supercop_cpu, widemul_of_cpu(supercop_cpu), c, k, pk, m);
+    int rc = mlkem_encaps_derand(supercop_cpu, widemul_of_cpu(supercop_cpu), c, k, pk, m);
     ct_wipe(m, sizeof m);
     return rc == 0 ? 0 : -1;
 }
@@ -59,6 +59,6 @@ int crypto_kem_enc(unsigned char *c, unsigned char *k, const unsigned char *pk) 
 // the matrix from the rho of ek. Outside TIMECOP the call does nothing.
 int crypto_kem_dec(unsigned char *k, const unsigned char *c, const unsigned char *sk) {
     crypto_declassify(sk + MLKEM_DK_EK_AT, MLKEM_EK_LEN + 32);
-    mlkem_decaps_cpu(supercop_cpu, widemul_of_cpu(supercop_cpu), k, c, sk);
+    mlkem_decaps(supercop_cpu, widemul_of_cpu(supercop_cpu), k, c, sk);
     return 0;
 }

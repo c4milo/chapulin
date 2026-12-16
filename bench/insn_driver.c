@@ -138,7 +138,7 @@ static uint32_t hs_once_pq(void) {
     x25519_base(pub, X25519_SCALAR);
     {
         uint8_t dk[MLKEM_DK_LEN];
-        mlkem_keygen_dk(dk, MLKEM_D, MLKEM_Z);
+        mlkem_keygen_dk(0, dk, MLKEM_D, MLKEM_Z);
         sink = dk[0];
     }
     ks_early(SHA256_LEN, nopsk, sizeof nopsk, 0, early, binder);
@@ -150,8 +150,8 @@ static uint32_t hs_once_pq(void) {
     // occupies ikm[0..31] and x25519 ikm[32..63], RFC 10024's order.
     {
         uint8_t dk[MLKEM_DK_LEN];
-        mlkem_keygen_dk(dk, MLKEM_D, MLKEM_Z);
-        mlkem_decaps(WIDEMUL_BUILD_ANSWER, ikm, server_ct, dk);
+        mlkem_keygen_dk(0, dk, MLKEM_D, MLKEM_Z);
+        mlkem_decaps(0, WIDEMUL_BUILD_ANSWER, ikm, server_ct, dk);
     }
     if (!x25519(ikm + MLKEM_SS_LEN, X25519_SCALAR, X25519_POINT)) {
         return 0xffffffffu;
@@ -253,7 +253,7 @@ int app_main(void) {
 #elif defined(OP_MLKEM_KEYGEN)
     static uint8_t ek[MLKEM_EK_LEN], dk[MLKEM_DK_LEN];
     for (int k = 0; k < ITERS; k++) {
-        mlkem_keygen_derand(ek, dk, MLKEM_D, MLKEM_Z);
+        mlkem_keygen_derand(0, ek, dk, MLKEM_D, MLKEM_Z);
         acc += dk[0];
     }
 #elif defined(OP_MLKEM_DECAPS)
@@ -261,12 +261,12 @@ int app_main(void) {
     // ITERS=0 baseline carries them and the subtraction leaves decaps alone.
     static uint8_t ek[MLKEM_EK_LEN], dk[MLKEM_DK_LEN];
     static uint8_t kem_ct[MLKEM_CT_LEN], ss[MLKEM_SS_LEN];
-    mlkem_keygen_derand(ek, dk, MLKEM_D, MLKEM_Z);
-    if (mlkem_encaps_derand(WIDEMUL_BUILD_ANSWER, kem_ct, ss, ek, MLKEM_M) != 0) {
+    mlkem_keygen_derand(0, ek, dk, MLKEM_D, MLKEM_Z);
+    if (mlkem_encaps_derand(0, WIDEMUL_BUILD_ANSWER, kem_ct, ss, ek, MLKEM_M) != 0) {
         return 3;
     }
     for (int k = 0; k < ITERS; k++) {
-        mlkem_decaps(WIDEMUL_BUILD_ANSWER, ss, kem_ct, dk);
+        mlkem_decaps(0, WIDEMUL_BUILD_ANSWER, ss, kem_ct, dk);
         acc += ss[0];
     }
     if (ITERS > 0) {

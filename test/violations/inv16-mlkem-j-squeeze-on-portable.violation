@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/mlkem.c
+catches: hash_runtime_test
+reason: the decapsulation squeezes J's implicit-reject secret on sha3.c
+  whatever the session's value says. The two paths keep the same state
+  in a context, so the bytes are the same. bin/hash_runtime_test counts the SHA-3 calls of ML-KEM-768's three calls under each
+  value, and requires none on sha3.c where the value names sha3_hw.c
+  (docs/decisions.md 339).
+
+--- old
+    SHAKE_SQUEEZE_CPU(cpu, &s, out, 32);
+--- new
+    SHAKE_SQUEEZE_CPU(0, &s, out, 32);

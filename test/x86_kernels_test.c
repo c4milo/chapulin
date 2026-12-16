@@ -40,8 +40,8 @@
 //     kernels or the 512-bit kernel under the bits alone (test/x86_kernels_gcm.h).
 //   - an AES traffic key: aes_traffic_key_init names no kernel, and aes_traffic_key_cpu names what
 //     its value does (test/x86_kernels_gcm.h).
-//   - ML-KEM's three session calls, mlkem_keygen_dk_cpu, mlkem_encaps_derand_cpu and
-//     mlkem_decaps_cpu (test/x86_kernels_keccak.h).
+//   - ML-KEM's three calls under the value, mlkem_keygen_dk, mlkem_encaps_derand and
+//     mlkem_decaps (test/x86_kernels_keccak.h).
 //   - the two RSA verifiers' entries that take a value, and rsa_vp1_cpu, which runs the kernel
 //     the value names, the IFMA one before the AVX2 one, for each of two moduli they take and
 //     rsa_vp1 for each of three they do not (test/x86_kernels_rsa.h).

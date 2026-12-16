@@ -9,8 +9,9 @@
 // sha3.h's four entries that take a session's ch_cfg.cpu run sha3_hw.c's x86-64 copy, sha3.c on
 // ANDN and RORX, where the value holds CH_CPU_BMI1 and CH_CPU_BMI2_ADX (docs/decisions.md 217).
 // The binary links test/x86_kernels_count.c's six stand-ins in that file's place: each counts a
-// call and runs it on sha3.c. ML-KEM's three session calls make SHA-3 and SHAKE calls that take
-// no value, so they send none to the copy under any value.
+// call and runs it on sha3.c. ML-KEM's three session calls hand the value to their SHA-3 and
+// SHAKE calls, so they send calls to the copy where the value holds both bits, and none anywhere
+// else (docs/decisions.md 339).
 #ifndef CH_TEST_X86_KERNELS_KECCAK_H
 #define CH_TEST_X86_KERNELS_KECCAK_H
 
@@ -43,9 +44,9 @@ static int mlkem_calls_are(uint32_t cpu, unsigned long keygen, unsigned long enc
     return same;
 }
 
-// ML-KEM's three session calls: each runs mlkem_avx2.c's copy where the
-// value holds CH_CPU_AVX2 and the call it is named for everywhere else, and
-// gives that call's bytes. The encapsulation key sits at dk + 1152, as
+// ML-KEM's three calls under a session's value: each runs mlkem_avx2.c's
+// copy where the value holds CH_CPU_AVX2 and mlkem.c's own code everywhere
+// else, and gives the bytes of the same call under 0. The encapsulation key sits at dk + 1152, as
 // mlkem.h says.
 static void check_mlkem(uint32_t cpu) {
     uint8_t d[32];
@@ -56,8 +57,8 @@ static void check_mlkem(uint32_t cpu) {
     fill(m, sizeof m, 0x77);
     static uint8_t dk[MLKEM_DK_LEN];
     static uint8_t dk_cpu[MLKEM_DK_LEN];
-    mlkem_keygen_dk(dk, d, z);
-    mlkem_keygen_dk_cpu(cpu, dk_cpu, d, z);
+    mlkem_keygen_dk(0, dk, d, z);
+    mlkem_keygen_dk(cpu, dk_cpu, d, z);
     CHECK(mlkem_calls_are(cpu, names_avx2(cpu), 0, 0));
     CHECK(memcmp(dk_cpu, dk, sizeof dk) == 0);
 
@@ -67,13 +68,13 @@ static void check_mlkem(uint32_t cpu) {
     uint8_t ct_cpu[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
     uint8_t ss_cpu[MLKEM_SS_LEN];
-    CHECK(mlkem_encaps_derand(widemul, ct, ss, ek, m) == 0);
-    CHECK(mlkem_encaps_derand_cpu(cpu, widemul, ct_cpu, ss_cpu, ek, m) == 0);
+    CHECK(mlkem_encaps_derand(0, widemul, ct, ss, ek, m) == 0);
+    CHECK(mlkem_encaps_derand(cpu, widemul, ct_cpu, ss_cpu, ek, m) == 0);
     CHECK(mlkem_calls_are(cpu, 0, names_avx2(cpu), 0));
     CHECK(memcmp(ct_cpu, ct, sizeof ct) == 0 && memcmp(ss_cpu, ss, sizeof ss) == 0);
 
     uint8_t back[MLKEM_SS_LEN];
-    mlkem_decaps_cpu(cpu, widemul, back, ct, dk);
+    mlkem_decaps(cpu, widemul, back, ct, dk);
     CHECK(mlkem_calls_are(cpu, 0, 0, names_avx2(cpu)));
     CHECK(memcmp(back, ss, sizeof back) == 0);
 }
@@ -96,6 +97,19 @@ static void check_keccak_forms(uint32_t cpu) {
     CHECK(x86_keccak_avx512_calls == avx512 && x86_keccak_avx2_calls == 1 - avx512);
 }
 
+// Whether calls into sha3_hw.c's copy happened since the last look where any is 1, and none
+// happened where any is 0, and resets the count. bin/hash_runtime_test and
+// bin/mlkem_hw_equiv_test hold each SHA-3 call of ML-KEM to the path its value names.
+static int sha3_bmi_calls_seen(unsigned long any) {
+    int same = (x86_sha3_bmi_calls != 0) == (any != 0);
+    if (!same) {
+        (void)fprintf(stderr, "x86 kernels: %lu calls into sha3_hw.c's copy, and want %s\n",
+                      x86_sha3_bmi_calls, any != 0 ? "one or more" : "none");
+    }
+    x86_sha3_bmi_calls = 0;
+    return same;
+}
+
 // Whether the calls into sha3_hw.c's copy since the last look are want, and
 // a reset of the count.
 static int sha3_bmi_calls_are(unsigned long want) {
@@ -110,8 +124,8 @@ static int sha3_bmi_calls_are(unsigned long want) {
 
 // sha3.h's four entries that take a value: each runs sha3_hw.c's copy where the value holds
 // CH_CPU_BMI1 and CH_CPU_BMI2_ADX, written here apart from sha3_on_instructions, and sha3.c
-// anywhere else, with the same bytes. Then ML-KEM's three session calls, which make SHA-3 and
-// SHAKE calls that take no value, and so none into the copy.
+// anywhere else, with the same bytes. Then ML-KEM's three session calls, which send SHA-3 and
+// SHAKE calls to the copy where the value holds both bits, and none anywhere else.
 static void check_sha3(uint32_t cpu) {
     unsigned long copy = (cpu & CH_CPU_BMI1) != 0 && (cpu & CH_CPU_BMI2_ADX) != 0;
     uint8_t want[SHA3_512_LEN];
@@ -135,7 +149,7 @@ static void check_sha3(uint32_t cpu) {
     CHECK(sha3_bmi_calls_are(2 * copy));
     CHECK(memcmp(got, want, sizeof got) == 0);
     check_mlkem(cpu);
-    CHECK(sha3_bmi_calls_are(0));
+    CHECK(sha3_bmi_calls_seen(copy));
 }
 
 #endif

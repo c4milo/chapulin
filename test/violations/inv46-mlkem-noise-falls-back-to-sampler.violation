@@ -11,4 +11,4 @@ reason: a host object's mlk_noise squeezes the PRF stream and then runs
 --- old
     mlk_vector_noise(p, stream);
 --- new
-    mlk_sample_cbd(p, seed, nonce);
+    mlk_sample_cbd(cpu, p, seed, nonce);

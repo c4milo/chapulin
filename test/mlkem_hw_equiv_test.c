@@ -1,33 +1,43 @@
-// bin/mlkem_hw_equiv_test: holds mlkem_hw.c and mlkem_poly_hw.c, ML-KEM-768,
-// or ML-KEM-1024 in bin/mlkem_hw_equiv_test_1024 (-DCH_MLKEM_1024),
-// with its SHA-3 and SHAKE calls on arm64's SHA-3 instructions, to mlkem.c
-// and mlkem_poly.c, the code CBMC proves (docs/decisions.md 99). A copy is
-// its file's own text compiled once more under keccak_hw.h's names, so
-// this binary checks that the renames sent every call to the path they
-// name and that the two paths write the same bytes.
+// bin/mlkem_hw_equiv_test: holds ML-KEM-768, or ML-KEM-1024 in bin/mlkem_hw_equiv_test_1024
+// (-DCH_MLKEM_1024), with its SHA-3 and SHAKE calls on sha3_hw.c, to the same calls on sha3.c,
+// the code CBMC proves (docs/decisions.md 99, 217 and 339). mlkem.c hands each call the
+// session's ch_cfg.cpu through sha3.h's _cpu calls, so one text runs on either path. This binary
+// checks that each value sends every call to the path it names, and that the two paths write the
+// same bytes.
 //
-// For random seeds it compares, on the two paths and under each answer a
-// compression runs under (widemul.h): the encapsulation key and the
-// decapsulation key; the ciphertext and the shared secret; the secret a
-// decapsulation recovers; and the secret a decapsulation writes for a
-// ciphertext with one bit changed, which is FIPS 203's implicit rejection.
-// It also runs the three calls a session makes, under a ch_cfg.cpu value
-// with and without CH_CPU_CONSTANT_TIME_SHA3.
+// For random seeds, and under each answer a compression runs under (widemul.h), it runs the
+// three calls under each value of its list. It compares these with the same calls under 0: the
+// encapsulation key and the decapsulation key; the ciphertext and the shared secret; the secret
+// a decapsulation recovers; and the secret a decapsulation writes for a ciphertext with one bit
+// changed, which is FIPS 203's implicit rejection.
 //
-// The binary links test/keccak_neon_count.c in keccak_neon.c's place
-// (docs/decisions.md 198). Each call of mlkem_hw.c that expands the matrix
-// must start MLKEM_K * (MLKEM_K / 2) pairs of streams on the two-way
-// Keccak, one pair for each two entries of a row, and run every permutation
-// on the form on the SHA-3 instructions. Each call of mlkem.c must start no
-// pair and run no permutation there: it samples one entry at a time in
-// general registers (docs/decisions.md 309). The count runs the plain form.
+// The list holds 0 and CH_CPU_PROBED, which name sha3.c, and a value that names sha3_hw.c: the
+// SHA-3 bit on arm64, and CH_CPU_BMI1 with CH_CPU_BMI2_ADX on x86-64. On an x86-64 CPU with AVX2
+// it also holds CH_CPU_AVX2 with and without the two bits, so mlkem_avx2.c's copy runs too.
 //
-// An object holds the instructions where clang compiled it for arm64
-// (CH_KECCAK_INSTRUCTIONS, cpu_cfg.h). In any other object this binary says
-// so and passes, and on a CPU without the instructions it skips. Under
-// CH_REQUIRE_HASH_INSTRUCTIONS=1 it fails in either case instead
-// (test/hash_instructions_cpu.h), so a run that must test the instructions
-// cannot pass by testing nothing.
+// test/sha3_route_count.c and test/sha3_hw_route_count.c link in place of sha3.c and sha3_hw.c.
+// Each compiles its file with the four calls that run the permutation under second names, and
+// counts the calls into them. So each path runs its own code, and the binary reads which path
+// each call took. Under a value that names sha3_hw.c no call may run sha3.c, and under any other
+// value no call may run sha3_hw.c.
+//
+// On arm64 the binary links test/keccak_neon_count.c in keccak_neon.c's place (docs/decisions.md
+// 198). Under the SHA-3 bit each call that expands the matrix must start MLKEM_K * (MLKEM_K / 2)
+// pairs of streams on the two-way Keccak, and run every permutation on the form for the SHA-3
+// instructions. Under any other value it must start no pair and run no permutation there: it
+// samples one entry at a time in general registers (docs/decisions.md 309). The count runs the
+// plain form.
+//
+// test/mlkem_noise_residue.h then searches the stack below each of the three calls for the PRF
+// streams of the noise and for their seed, under the value that names sha3_hw.c and under
+// CH_CPU_PROBED.
+//
+// An object holds sha3_hw.c's Keccak where clang compiled it for arm64 (CH_KECCAK_INSTRUCTIONS,
+// cpu_cfg.h), and in every x86-64 host object. In any other object this binary says so and
+// passes, and on a CPU without the instructions it skips: FEAT_SHA3 on arm64, and BMI1 and BMI2
+// on x86-64. Under CH_REQUIRE_HASH_INSTRUCTIONS=1 it fails in either case instead
+// (test/hash_instructions_cpu.h), so a run that must test the instructions cannot pass by testing
+// nothing.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,21 +45,23 @@
 #include "hash_instructions_cpu.h"
 #include "keccak_neon_count.h"
 #include "mlkem.h"
+#include "sha3_route_count.h"
+#include "x86_kernels_cpu.h"
 
 #ifndef CH_CPU_RUNTIME
 #error "bin/mlkem_hw_equiv_test links a host object's ML-KEM sources: -DCH_CPU_RUNTIME"
 #endif
 
-#ifndef CH_KECCAK_INSTRUCTIONS
+#if !defined(CH_KECCAK_INSTRUCTIONS) && !defined(__x86_64__)
 
 int main(void) {
     if (hash_instructions_required()) {
         (void)fprintf(stderr,
-                      "mlkem instructions equivalence: this object holds no Keccak on the "
+                      "mlkem sha3 route equivalence: this object holds no Keccak on the "
                       "SHA-3 instructions (cpu_cfg.h), and CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
         return 1;
     }
-    (void)printf("SKIP mlkem instructions equivalence: this object holds no Keccak on the SHA-3 "
+    (void)printf("SKIP mlkem sha3 route equivalence: this object holds no Keccak on the SHA-3 "
                  "instructions (cpu_cfg.h)\n");
     return 0;
 }
@@ -71,30 +83,73 @@ static void rng_bytes(uint8_t *out, size_t n) {
 static unsigned long compared = 0;
 static int failures = 0;
 
-static void expect_same(const char *what, int at, const void *ours, const void *theirs, size_t n) {
+#define CASES 100
+// The two answers a compression runs under, widemul.h's WIDEMUL_CONSTANT_TIME
+// and WIDEMUL_NOT_STATED.
+#define ANSWER_NATIVE 1
+#define ANSWER_DECOMPOSED 2
+
+// The value that names sha3_hw.c.
+#ifdef __x86_64__
+#define CPU_SHA3_HW (CH_CPU_PROBED | CH_CPU_BMI1 | CH_CPU_BMI2_ADX)
+#else
+#define CPU_SHA3_HW (CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3)
+#endif
+
+// Whether a value names sha3_hw.c: the SHA-3 bit on arm64, and both BMI bits on x86-64.
+static int names_hw(uint32_t cpu) {
+#ifdef __x86_64__
+    return (cpu & CH_CPU_BMI1) != 0 && (cpu & CH_CPU_BMI2_ADX) != 0;
+#else
+    return (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0;
+#endif
+}
+
+#define VALUES_MAX 5
+static uint32_t values[VALUES_MAX];
+static size_t value_count;
+
+static void expect_same(const char *what, int at, uint32_t cpu, const void *got, const void *want,
+                        size_t n) {
     compared++;
-    if (memcmp(ours, theirs, n) != 0) {
+    if (memcmp(got, want, n) != 0) {
         failures++;
-        (void)fprintf(stderr, "mlkem instructions equivalence: case %d: %s differ\n", at, what);
+        (void)fprintf(stderr,
+                      "mlkem sha3 route equivalence: case %d under 0x%x: %s differ from the "
+                      "ones under 0\n",
+                      at, (unsigned)cpu, what);
     }
 }
 
-#define CASES 200
-// The two answers a compression runs under, widemul.h's WIDEMUL_CONSTANT_TIME
-// and WIDEMUL_NOT_STATED, which this file cannot include: it reads ch_cfg.
-#define ANSWER_NATIVE 1
-#define ANSWER_DECOMPOSED 2
-#define CPU_WITH_SHA3 (CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3)
+// The SHA-3 calls since the last check: all on the path the value names, and at least one. Then
+// the counts start again.
+static void expect_routes(const char *what, int at, uint32_t cpu) {
+    const sha3_route_calls *got = &sha3_route_counted;
+    int hw = names_hw(cpu);
+    unsigned long taken = hw ? got->hw : got->portable;
+    unsigned long left = hw ? got->portable : got->hw;
+    compared++;
+    if (taken == 0 || left != 0) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mlkem sha3 route equivalence: case %d, %s under 0x%x made %lu SHA-3 calls "
+                      "on sha3.c and %lu on sha3_hw.c\n",
+                      at, what, (unsigned)cpu, got->portable, got->hw);
+    }
+    sha3_route_counted = (sha3_route_calls){0, 0};
+}
 
+#ifdef CH_KECCAK_INSTRUCTIONS
 // The pairs of streams one expansion of the matrix starts: MLKEM_K rows of
 // MLKEM_K / 2 pairs, the last entry of an odd row on mlk_sample_ntt.
 #define MATRIX_STARTS ((unsigned long)MLKEM_K * (MLKEM_K / 2))
 
-// The calls into the two-way Keccak since the last check: with sha3,
-// MATRIX_STARTS pairs and every permutation on the form on the SHA-3
+// The calls into the two-way Keccak since the last check: under the SHA-3
+// bit, MATRIX_STARTS pairs and every permutation on the form on the SHA-3
 // instructions, and without it none. Then the counts start again.
-static void expect_form(const char *what, int at, int sha3) {
+static void expect_form(const char *what, int at, uint32_t cpu) {
     const keccak_neon_calls *got = &keccak_neon_counted;
+    int sha3 = names_hw(cpu);
     unsigned long starts = sha3 ? MATRIX_STARTS : 0;
     unsigned long right = sha3 ? got->sha3 : 0;
     unsigned long wrong = sha3 ? got->plain : got->plain + got->sha3;
@@ -102,18 +157,32 @@ static void expect_form(const char *what, int at, int sha3) {
     if (got->starts != starts || wrong != 0 || right < starts) {
         failures++;
         (void)fprintf(stderr,
-                      "mlkem instructions equivalence: case %d, %s started %lu pairs of streams, "
-                      "not %lu, and ran %lu plain permutations and %lu on the instructions\n",
-                      at, what, got->starts, starts, got->plain, got->sha3);
+                      "mlkem sha3 route equivalence: case %d, %s under 0x%x started %lu pairs of "
+                      "streams, not %lu, and ran %lu plain permutations and %lu on the "
+                      "instructions\n",
+                      at, what, (unsigned)cpu, got->starts, starts, got->plain, got->sha3);
     }
     keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
 }
+#else
+static void expect_form(const char *what, int at, uint32_t cpu) {
+    (void)what;
+    (void)at;
+    (void)cpu;
+}
+#endif
 
-static uint8_t ek[2][MLKEM_EK_LEN];
-static uint8_t dk[2][MLKEM_DK_LEN];
-static uint8_t ct[2][MLKEM_CT_LEN];
-static uint8_t ss[2][MLKEM_SS_LEN];
-static uint8_t back[2][MLKEM_SS_LEN];
+// What the three calls write under one value. Index 0 holds the calls under 0.
+typedef struct {
+    uint8_t ek[MLKEM_EK_LEN];
+    uint8_t dk[MLKEM_DK_LEN];
+    uint8_t ct[MLKEM_CT_LEN];
+    uint8_t ss[MLKEM_SS_LEN];
+    uint8_t back[MLKEM_SS_LEN];
+    int refused;
+} written;
+
+static written out[VALUES_MAX];
 
 // Every third case changes one bit of its ciphertext, in a byte that moves on from case to
 // case. Counters name the case and the byte: INV-23 keeps the division and modulo operators
@@ -121,84 +190,106 @@ static uint8_t back[2][MLKEM_SS_LEN];
 static int tampered_next = 0;
 static size_t tampered_byte = 0;
 
-// One case on the two paths: index 0 is mlkem.c and index 1 is its copy.
+// The three calls of one case under one value. A tampered case changes the same bit under each.
+static void run_value(int at, uint32_t cpu, uint8_t widemul, int tampered, const uint8_t d[32],
+                      const uint8_t z[32], const uint8_t m[32], written *w) {
+    mlkem_keygen_derand(cpu, w->ek, w->dk, d, z);
+    expect_routes("mlkem_keygen_derand", at, cpu);
+    expect_form("mlkem_keygen_derand", at, cpu);
+    w->refused = mlkem_encaps_derand(cpu, widemul, w->ct, w->ss, w->ek, m);
+    expect_routes("mlkem_encaps_derand", at, cpu);
+    expect_form("mlkem_encaps_derand", at, cpu);
+    if (tampered) {
+        w->ct[tampered_byte] ^= 1;
+    }
+    mlkem_decaps(cpu, widemul, w->back, w->ct, w->dk);
+    expect_routes("mlkem_decaps", at, cpu);
+    expect_form("mlkem_decaps", at, cpu);
+}
+
 static void one_case(int at) {
     uint8_t d[32];
     uint8_t z[32];
     uint8_t m[32];
     uint8_t widemul = (at & 1) != 0 ? ANSWER_NATIVE : ANSWER_DECOMPOSED;
+    int tampered = at == tampered_next;
     rng_bytes(d, sizeof d);
     rng_bytes(z, sizeof z);
     rng_bytes(m, sizeof m);
+    sha3_route_counted = (sha3_route_calls){0, 0};
     keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
-    mlkem_keygen_derand(ek[0], dk[0], d, z);
-    expect_form("mlkem_keygen_derand", at, 0);
-    mlkem_keygen_derand_hw(ek[1], dk[1], d, z);
-    expect_form("mlkem_keygen_derand_hw", at, 1);
-    expect_same("the encapsulation keys", at, ek[1], ek[0], MLKEM_EK_LEN);
-    expect_same("the decapsulation keys", at, dk[1], dk[0], MLKEM_DK_LEN);
-    int refused = mlkem_encaps_derand(widemul, ct[0], ss[0], ek[0], m);
-    expect_form("mlkem_encaps_derand", at, 0);
-    int refused_hw = mlkem_encaps_derand_hw(widemul, ct[1], ss[1], ek[1], m);
-    expect_form("mlkem_encaps_derand_hw", at, 1);
-    expect_same("the two verdicts on the key", at, &refused_hw, &refused, sizeof refused);
-    expect_same("the ciphertexts", at, ct[1], ct[0], MLKEM_CT_LEN);
-    expect_same("the shared secrets", at, ss[1], ss[0], MLKEM_SS_LEN);
-    if (at == tampered_next) {
-        // One bit of the ciphertext changed: both paths reject it the same way.
-        ct[0][tampered_byte] ^= 1;
-        ct[1][tampered_byte] ^= 1;
+    for (size_t v = 0; v < value_count; v++) {
+        run_value(at, values[v], widemul, tampered, d, z, m, &out[v]);
+    }
+    for (size_t v = 1; v < value_count; v++) {
+        uint32_t cpu = values[v];
+        expect_same("the encapsulation keys", at, cpu, out[v].ek, out[0].ek, MLKEM_EK_LEN);
+        expect_same("the decapsulation keys", at, cpu, out[v].dk, out[0].dk, MLKEM_DK_LEN);
+        expect_same("the verdicts on the key", at, cpu, &out[v].refused, &out[0].refused,
+                    sizeof out[0].refused);
+        expect_same("the ciphertexts", at, cpu, out[v].ct, out[0].ct, MLKEM_CT_LEN);
+        expect_same("the shared secrets", at, cpu, out[v].ss, out[0].ss, MLKEM_SS_LEN);
+        expect_same("the secrets a decapsulation writes", at, cpu, out[v].back, out[0].back,
+                    MLKEM_SS_LEN);
+    }
+    if (tampered) {
         tampered_next += 3;
         tampered_byte += 5;
         if (tampered_byte >= MLKEM_CT_LEN) {
             tampered_byte = 0;
         }
     }
-    mlkem_decaps(widemul, back[0], ct[0], dk[0]);
-    expect_form("mlkem_decaps", at, 0);
-    mlkem_decaps_hw(widemul, back[1], ct[1], dk[1]);
-    expect_form("mlkem_decaps_hw", at, 1);
-    expect_same("the secrets a decapsulation writes", at, back[1], back[0], MLKEM_SS_LEN);
+}
 
-    // The three calls a session makes, under each kind of ch_cfg.cpu.
-    mlkem_keygen_dk_cpu(CPU_WITH_SHA3, dk[1], d, z);
-    expect_form("mlkem_keygen_dk_cpu with the bit", at, 1);
-    expect_same("mlkem_keygen_dk_cpu with the bit and mlkem.c", at, dk[1], dk[0], MLKEM_DK_LEN);
-    mlkem_keygen_dk_cpu(CH_CPU_PROBED, dk[1], d, z);
-    expect_form("mlkem_keygen_dk_cpu without the bit", at, 0);
-    expect_same("mlkem_keygen_dk_cpu without the bit and mlkem.c", at, dk[1], dk[0], MLKEM_DK_LEN);
-    (void)mlkem_encaps_derand(widemul, ct[0], ss[0], ek[0], m);
-    expect_form("mlkem_encaps_derand", at, 0);
-    (void)mlkem_encaps_derand_cpu(CPU_WITH_SHA3, widemul, ct[1], ss[1], ek[0], m);
-    expect_form("mlkem_encaps_derand_cpu with the bit", at, 1);
-    expect_same("mlkem_encaps_derand_cpu's ciphertext and mlkem.c's", at, ct[1], ct[0],
-                MLKEM_CT_LEN);
-    mlkem_decaps_cpu(CPU_WITH_SHA3, widemul, back[1], ct[0], dk[0]);
-    expect_form("mlkem_decaps_cpu with the bit", at, 1);
-    expect_same("mlkem_decaps_cpu's secret and the encapsulated one", at, back[1], ss[0],
-                MLKEM_SS_LEN);
+// The names test/mlkem_noise_residue.h calls and prints: mlkem.h's rank calls, which run the copy
+// for the four-way Keccak where the value holds CH_CPU_AVX2.
+#define NOISE_RESIDUE_ENTRY(name) name
+#define NOISE_RESIDUE_TEST "mlkem sha3 route equivalence"
+#include "mlkem_noise_residue.h"
+
+// Whether this CPU has the instructions sha3_hw.c runs: FEAT_SHA3 on arm64, and on x86-64 BMI1 and
+// BMI2, which a value with CH_CPU_BMI1 and CH_CPU_BMI2_ADX states.
+static int cpu_runs_sha3_hw(void) {
+#ifdef __x86_64__
+    return x86_cpu_has_bmi1_bmi2();
+#else
+    return cpu_has_sha3_instructions();
+#endif
 }
 
 int main(void) {
-    if (!cpu_has_sha3_instructions()) {
+    if (!cpu_runs_sha3_hw()) {
         if (hash_instructions_required()) {
-            (void)fprintf(stderr, "mlkem instructions equivalence: this CPU lacks the SHA-3 "
-                                  "instructions, and CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
+            (void)fprintf(stderr, "mlkem sha3 route equivalence: this CPU lacks the instructions "
+                                  "of sha3_hw.c, and CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
             return 1;
         }
-        (void)printf("SKIP mlkem instructions equivalence: this CPU lacks the SHA-3 "
-                     "instructions\n");
+        (void)printf("SKIP mlkem sha3 route equivalence: this CPU lacks the instructions of "
+                     "sha3_hw.c\n");
         return 0;
     }
+    values[value_count++] = 0;
+    values[value_count++] = CH_CPU_PROBED;
+    values[value_count++] = CPU_SHA3_HW;
+#ifdef __x86_64__
+    if (x86_cpu_has_avx2()) {
+        values[value_count++] = CH_CPU_PROBED | CH_CPU_AVX2;
+        values[value_count++] = CPU_SHA3_HW | CH_CPU_AVX2;
+    }
+#endif
     for (int at = 0; at < CASES; at++) {
         one_case(at);
     }
+    failures += noise_residue_check(CPU_SHA3_HW, rng_bytes);
+    failures += noise_residue_check(CH_CPU_PROBED, rng_bytes);
     if (failures != 0) {
-        (void)fprintf(stderr, "mlkem instructions equivalence: %d failure(s)\n", failures);
+        (void)fprintf(stderr, "mlkem sha3 route equivalence: %d failure(s)\n", failures);
         return 1;
     }
-    (void)printf("mlkem instructions equivalence: %lu values agree with mlkem.c\n", compared);
+    (void)printf("mlkem sha3 route equivalence: under %zu values, %lu values agree with the "
+                 "calls under 0, and each SHA-3 call ran on the path its value names\n",
+                 value_count, compared);
     return 0;
 }
 
-#endif // CH_KECCAK_INSTRUCTIONS
+#endif // CH_KECCAK_INSTRUCTIONS || __x86_64__

@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/srv_kex.c
+catches: hash_runtime_handshake_test
+reason: a server encapsulates against the client's key under 0 in place of the
+  session's ch_cfg.cpu, so a host object runs H, G and the noise of the
+  encapsulation on sha3.c under every value (docs/decisions.md 339).
+  bin/hash_runtime_handshake_test requires every SHA-3 call of both ends
+  on the path that the value names.
+
+--- old
+    int refused = mlkem_encaps_derand_rank(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), rank,
+--- new
+    int refused = mlkem_encaps_derand_rank(0, widemul_answer(&h->t->cfg), rank,

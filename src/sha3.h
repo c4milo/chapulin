@@ -203,4 +203,20 @@ static inline void shake_squeeze_cpu(uint32_t cpu, shake *s, uint8_t *out, size_
 #endif
 #endif
 
+// The four calls as a source compiled into both objects makes them for a session, with its
+// ch_cfg.cpu first, in sha256.h's form. A host object passes the value to the entry above. A
+// device object holds one Keccak, so it calls the portable call and never evaluates cpu, and the
+// object's compiled code is the call it made before these names existed (docs/decisions.md 339).
+#if defined(CH_CPU_RUNTIME) && !defined(__cplusplus)
+#define SHA3_256_CPU(cpu, ...) sha3_256_cpu((cpu), __VA_ARGS__)
+#define SHA3_512_CPU(cpu, ...) sha3_512_cpu((cpu), __VA_ARGS__)
+#define SHAKE_ABSORB_CPU(cpu, ...) shake_absorb_cpu((cpu), __VA_ARGS__)
+#define SHAKE_SQUEEZE_CPU(cpu, ...) shake_squeeze_cpu((cpu), __VA_ARGS__)
+#else
+#define SHA3_256_CPU(cpu, ...) sha3_256(__VA_ARGS__)
+#define SHA3_512_CPU(cpu, ...) sha3_512(__VA_ARGS__)
+#define SHAKE_ABSORB_CPU(cpu, ...) shake_absorb(__VA_ARGS__)
+#define SHAKE_SQUEEZE_CPU(cpu, ...) shake_squeeze(__VA_ARGS__)
+#endif
+
 #endif

@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "mlkem.h"
+#include "sha3.h"
 #include "test_widemul.h"
 #if !defined(CH_MLKEM_1024) || defined(CH_MLKEM_TWO_RANKS)
 #include "mlkem_vectors.h"
@@ -54,18 +55,18 @@ static void test_kats(void) {
     for (int i = 0; i < MLKEM_KAT_COUNT; i++) {
         uint8_t ek[MLKEM_EK_LEN];
         uint8_t dk[MLKEM_DK_LEN];
-        mlkem_keygen_derand(ek, dk, mlk_kat_d[i], mlk_kat_z[i]);
+        mlkem_keygen_derand(0, ek, dk, mlk_kat_d[i], mlk_kat_z[i]);
         CHECK(memcmp(ek, mlk_kat_ek[i], MLKEM_EK_LEN) == 0);
         CHECK(memcmp(dk, mlk_kat_dk[i], MLKEM_DK_LEN) == 0);
 
         uint8_t ct[MLKEM_CT_LEN];
         uint8_t ss[MLKEM_SS_LEN];
-        CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, mlk_kat_m[i]) == 0);
+        CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, mlk_kat_m[i]) == 0);
         CHECK(memcmp(ct, mlk_kat_ct[i], MLKEM_CT_LEN) == 0);
         CHECK(memcmp(ss, mlk_kat_K[i], MLKEM_SS_LEN) == 0);
 
         uint8_t ss2[MLKEM_SS_LEN];
-        mlkem_decaps(TEST_WIDEMUL, ss2, ct, dk);
+        mlkem_decaps(0, TEST_WIDEMUL, ss2, ct, dk);
         CHECK(memcmp(ss2, mlk_kat_K[i], MLKEM_SS_LEN) == 0);
     }
 }
@@ -75,7 +76,7 @@ static void test_kats(void) {
 static void test_keygen_dk_matches(void) {
     for (int i = 0; i < MLKEM_KAT_COUNT; i++) {
         uint8_t dk2[MLKEM_DK_LEN];
-        mlkem_keygen_dk(dk2, mlk_kat_d[i], mlk_kat_z[i]);
+        mlkem_keygen_dk(0, dk2, mlk_kat_d[i], mlk_kat_z[i]);
         CHECK(memcmp(dk2, mlk_kat_dk[i], MLKEM_DK_LEN) == 0);
         CHECK(memcmp(dk2 + TEST_DK_EK_AT, mlk_kat_ek[i], MLKEM_EK_LEN) == 0);
     }
@@ -86,7 +87,7 @@ static void test_keygen_dk_matches(void) {
 // against the pq-crystals reference, not only kyber-py.
 static void test_cctv_decaps(void) {
     uint8_t ss[MLKEM_SS_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ss, mlk_decaps_ct, mlk_decaps_dk);
+    mlkem_decaps(0, TEST_WIDEMUL, ss, mlk_decaps_ct, mlk_decaps_dk);
     CHECK(memcmp(ss, mlk_decaps_ss, MLKEM_SS_LEN) == 0);
 }
 
@@ -95,7 +96,7 @@ static void test_cctv_decaps(void) {
 // reads the whole ciphertext and returns the derived reject secret.
 static void test_cctv_strcmp(void) {
     uint8_t ss[MLKEM_SS_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ss, mlk_strcmp_ct, mlk_strcmp_dk);
+    mlkem_decaps(0, TEST_WIDEMUL, ss, mlk_strcmp_ct, mlk_strcmp_dk);
     CHECK(memcmp(ss, mlk_strcmp_ss, MLKEM_SS_LEN) == 0);
 }
 
@@ -107,11 +108,11 @@ static void test_implicit_reject(void) {
     memcpy(ct, mlk_kat_ct[0], MLKEM_CT_LEN);
     ct[5] ^= 1;
     uint8_t ss[MLKEM_SS_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ss, ct, mlk_kat_dk[0]);
+    mlkem_decaps(0, TEST_WIDEMUL, ss, ct, mlk_kat_dk[0]);
     CHECK(memcmp(ss, mlk_kat_K[0], MLKEM_SS_LEN) != 0);
     // The same tampered input is deterministic: two decaps agree.
     uint8_t ss2[MLKEM_SS_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ss2, ct, mlk_kat_dk[0]);
+    mlkem_decaps(0, TEST_WIDEMUL, ss2, ct, mlk_kat_dk[0]);
     CHECK(memcmp(ss, ss2, MLKEM_SS_LEN) == 0);
 }
 
@@ -123,11 +124,11 @@ static void test_implicit_reject(void) {
 static void test_cctv_unlucky(void) {
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, mlk_unlucky_ek, mlk_unlucky_m) == 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, mlk_unlucky_ek, mlk_unlucky_m) == 0);
     CHECK(memcmp(ct, mlk_unlucky_c, MLKEM_CT_LEN) == 0);
     CHECK(memcmp(ss, mlk_unlucky_K, MLKEM_SS_LEN) == 0);
     uint8_t ss2[MLKEM_SS_LEN];
-    mlkem_decaps(TEST_WIDEMUL, ss2, mlk_unlucky_c, mlk_unlucky_dk);
+    mlkem_decaps(0, TEST_WIDEMUL, ss2, mlk_unlucky_c, mlk_unlucky_dk);
     CHECK(memcmp(ss2, mlk_unlucky_K, MLKEM_SS_LEN) == 0);
 }
 
@@ -141,7 +142,7 @@ static void test_encaps_rejects_bad_key(void) {
     ek[1] = 0xff;
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, mlk_kat_m[0]) != 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, mlk_kat_m[0]) != 0);
 }
 
 #else
@@ -160,16 +161,16 @@ static void test_round_trips(void) {
         static uint8_t ek[MLKEM_EK_LEN];
         static uint8_t dk[MLKEM_DK_LEN];
         static uint8_t dk2[MLKEM_DK_LEN];
-        mlkem_keygen_derand(ek, dk, d, z);
-        mlkem_keygen_dk(dk2, d, z);
+        mlkem_keygen_derand(0, ek, dk, d, z);
+        mlkem_keygen_dk(0, dk2, d, z);
         CHECK(memcmp(dk, dk2, MLKEM_DK_LEN) == 0);
         CHECK(memcmp(dk + TEST_DK_EK_AT, ek, MLKEM_EK_LEN) == 0);
         CHECK(memcmp(dk + TEST_DK_Z_AT, z, 32) == 0);
         uint8_t ct[MLKEM_CT_LEN];
         uint8_t ss[MLKEM_SS_LEN];
         uint8_t ss2[MLKEM_SS_LEN];
-        CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m) == 0);
-        mlkem_decaps(TEST_WIDEMUL, ss2, ct, dk);
+        CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m) == 0);
+        mlkem_decaps(0, TEST_WIDEMUL, ss2, ct, dk);
         CHECK(memcmp(ss, ss2, MLKEM_SS_LEN) == 0);
     }
 }
@@ -186,16 +187,16 @@ static void test_implicit_reject(void) {
     fill_seed(m, 9, 0x30);
     static uint8_t ek[MLKEM_EK_LEN];
     static uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_derand(ek, dk, d, z);
+    mlkem_keygen_derand(0, ek, dk, d, z);
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m) == 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m) == 0);
     // One byte of u and the last byte of v.
     const size_t at[2] = {5, MLKEM_CT_LEN - 1};
     for (size_t k = 0; k < 2; k++) {
         ct[at[k]] ^= 1;
         uint8_t got[MLKEM_SS_LEN];
-        mlkem_decaps(TEST_WIDEMUL, got, ct, dk);
+        mlkem_decaps(0, TEST_WIDEMUL, got, ct, dk);
         uint8_t want[32];
         shake x;
         shake256_init(&x);
@@ -220,19 +221,19 @@ static void test_encaps_rejects_bad_key(void) {
     fill_seed(m, 3, 0x30);
     static uint8_t ek[MLKEM_EK_LEN];
     static uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_derand(ek, dk, d, z);
+    mlkem_keygen_derand(0, ek, dk, d, z);
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m) == 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m) == 0);
     const uint8_t first[2] = {ek[0], ek[1]};
     ek[0] = 0xff;
     ek[1] = 0xff;
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m) != 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m) != 0);
     ek[0] = first[0];
     ek[1] = first[1];
     ek[TEST_DK_EK_AT - 2] = 0xff;
     ek[TEST_DK_EK_AT - 1] = 0xff;
-    CHECK(mlkem_encaps_derand(TEST_WIDEMUL, ct, ss, ek, m) != 0);
+    CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, ct, ss, ek, m) != 0);
 }
 #endif
 
@@ -243,17 +244,17 @@ static void test_kats_at_rank_768(void) {
     for (int i = 0; i < MLKEM_KAT_COUNT; i++) {
         static uint8_t ek[MLKEM_EK_LEN_768];
         static uint8_t dk[MLKEM_DK_LEN_768];
-        mlkem_keygen_derand_rank(MLKEM_RANK_768, ek, dk, mlk_kat_d[i], mlk_kat_z[i]);
+        mlkem_keygen_derand_rank(0, MLKEM_RANK_768, ek, dk, mlk_kat_d[i], mlk_kat_z[i]);
         CHECK(memcmp(ek, mlk_kat_ek[i], MLKEM_EK_LEN_768) == 0);
         CHECK(memcmp(dk, mlk_kat_dk[i], MLKEM_DK_LEN_768) == 0);
         uint8_t ct[MLKEM_CT_LEN_768];
         uint8_t ss[MLKEM_SS_LEN];
-        CHECK(mlkem_encaps_derand_rank(TEST_WIDEMUL, MLKEM_RANK_768, ct, ss, ek, mlk_kat_m[i]) ==
+        CHECK(mlkem_encaps_derand_rank(0, TEST_WIDEMUL, MLKEM_RANK_768, ct, ss, ek, mlk_kat_m[i]) ==
               0);
         CHECK(memcmp(ct, mlk_kat_ct[i], MLKEM_CT_LEN_768) == 0);
         CHECK(memcmp(ss, mlk_kat_K[i], MLKEM_SS_LEN) == 0);
         uint8_t ss2[MLKEM_SS_LEN];
-        mlkem_decaps_rank(TEST_WIDEMUL, MLKEM_RANK_768, ss2, ct, dk);
+        mlkem_decaps_rank(0, TEST_WIDEMUL, MLKEM_RANK_768, ss2, ct, dk);
         CHECK(memcmp(ss2, mlk_kat_K[i], MLKEM_SS_LEN) == 0);
     }
 }
@@ -284,19 +285,19 @@ static void test_ranks_alternate(void) {
         static uint8_t ek[MLKEM_EK_LEN_MAX];
         static uint8_t dk[MLKEM_DK_LEN_MAX];
         static uint8_t dk2[MLKEM_DK_LEN_MAX];
-        mlkem_keygen_derand_rank(rank, ek, dk, d, z);
-        mlkem_keygen_dk_rank(rank, dk2, d, z);
+        mlkem_keygen_derand_rank(0, rank, ek, dk, d, z);
+        mlkem_keygen_dk_rank(0, rank, dk2, d, z);
         CHECK(memcmp(dk, dk2, mlkem_dk_len(rank)) == 0);
         CHECK(memcmp(dk + (size_t)384 * rank, ek, mlkem_ek_len(rank)) == 0);
         CHECK(memcmp(dk + mlkem_dk_len(rank) - 32, z, 32) == 0);
         uint8_t ct[MLKEM_CT_LEN_MAX];
         uint8_t ss[MLKEM_SS_LEN];
         uint8_t ss2[MLKEM_SS_LEN];
-        CHECK(mlkem_encaps_derand_rank(TEST_WIDEMUL, rank, ct, ss, ek, m) == 0);
-        mlkem_decaps_rank(TEST_WIDEMUL, rank, ss2, ct, dk);
+        CHECK(mlkem_encaps_derand_rank(0, TEST_WIDEMUL, rank, ct, ss, ek, m) == 0);
+        mlkem_decaps_rank(0, TEST_WIDEMUL, rank, ss2, ct, dk);
         CHECK(memcmp(ss, ss2, MLKEM_SS_LEN) == 0);
         ct[mlkem_ct_len(rank) - 1] ^= 1;
-        mlkem_decaps_rank(TEST_WIDEMUL, rank, ss2, ct, dk);
+        mlkem_decaps_rank(0, TEST_WIDEMUL, rank, ss2, ct, dk);
         CHECK(memcmp(ss, ss2, MLKEM_SS_LEN) != 0);
     }
 }

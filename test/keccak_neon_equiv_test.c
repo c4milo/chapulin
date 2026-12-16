@@ -177,7 +177,7 @@ static void compare_mlkem_pair(uint32_t cpu, const uint8_t seed[32], unsigned i,
         uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)(first + k);
         uint8_t x1 = transposed ? (uint8_t)(first + k) : (uint8_t)i;
         mlk_poly want;
-        mlk_sample_ntt(&want, seed, x0, x1);
+        mlk_sample_ntt(0, &want, seed, x0, x1);
         check(memcmp(&got[k], &want, sizeof want) == 0, "an entry of ML-KEM's matrix", cpu);
         if (cpu == 0 && transposed == 0 && first == 0 &&
             mlk_entry_bytes(seed, x0, x1) > 3 * (size_t)SHAKE128_RATE) {

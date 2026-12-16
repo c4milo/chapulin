@@ -27,7 +27,7 @@ static void diff_mlkem_keygen(unsigned rank) {
         rng_fill(z, sizeof z);
         uint8_t ek[MLKEM_EK_LEN_MAX];
         uint8_t dk[MLKEM_DK_LEN_MAX];
-        mlkem_keygen_derand_rank(rank, ek, dk, d, z);
+        mlkem_keygen_derand_rank(0, rank, ek, dk, d, z);
         char d_hex[65];
         (void)hex_encode(d_hex, d, sizeof d);
         char z_hex[65];
@@ -52,10 +52,10 @@ static void diff_mlkem_encaps(unsigned rank) {
         rng_fill(m, sizeof m);
         uint8_t ek[MLKEM_EK_LEN_MAX];
         uint8_t dk[MLKEM_DK_LEN_MAX];
-        mlkem_keygen_derand_rank(rank, ek, dk, d, z);
+        mlkem_keygen_derand_rank(0, rank, ek, dk, d, z);
         uint8_t ct[MLKEM_CT_LEN_MAX];
         uint8_t ss[MLKEM_SS_LEN];
-        if (mlkem_encaps_derand_rank(TEST_WIDEMUL, rank, ct, ss, ek, m) != 0) {
+        if (mlkem_encaps_derand_rank(0, TEST_WIDEMUL, rank, ct, ss, ek, m) != 0) {
             die("mlkem_encaps refused a key its own keygen produced");
         }
         static char ek_hex[2 * MLKEM_EK_LEN_MAX + 1];
@@ -78,12 +78,12 @@ static void diff_mlkem_encaps(unsigned rank) {
         uint8_t m[32] = {3};
         uint8_t ek[MLKEM_EK_LEN_MAX];
         uint8_t dk[MLKEM_DK_LEN_MAX];
-        mlkem_keygen_derand_rank(rank, ek, dk, d, z);
+        mlkem_keygen_derand_rank(0, rank, ek, dk, d, z);
         ek[0] = 0xff;
         ek[1] = 0xff;
         uint8_t ct[MLKEM_CT_LEN_MAX];
         uint8_t ss[MLKEM_SS_LEN];
-        if (mlkem_encaps_derand_rank(TEST_WIDEMUL, rank, ct, ss, ek, m) == 0) {
+        if (mlkem_encaps_derand_rank(0, TEST_WIDEMUL, rank, ct, ss, ek, m) == 0) {
             die("mlkem_encaps accepted an off-modulus key");
         }
         static char ek_hex[2 * MLKEM_EK_LEN_MAX + 1];
@@ -106,10 +106,10 @@ static void diff_mlkem_decaps(unsigned rank) {
         rng_fill(m, sizeof m);
         uint8_t ek[MLKEM_EK_LEN_MAX];
         uint8_t dk[MLKEM_DK_LEN_MAX];
-        mlkem_keygen_derand_rank(rank, ek, dk, d, z);
+        mlkem_keygen_derand_rank(0, rank, ek, dk, d, z);
         uint8_t ct[MLKEM_CT_LEN_MAX];
         uint8_t ss[MLKEM_SS_LEN];
-        if (mlkem_encaps_derand_rank(TEST_WIDEMUL, rank, ct, ss, ek, m) != 0) {
+        if (mlkem_encaps_derand_rank(0, TEST_WIDEMUL, rank, ct, ss, ek, m) != 0) {
             die("mlkem_encaps refused a key its own keygen produced");
         }
         // Odd rows tamper the ciphertext, so the row compares the
@@ -118,7 +118,7 @@ static void diff_mlkem_decaps(unsigned rank) {
             ct[i] ^= 1;
         }
         uint8_t out[MLKEM_SS_LEN];
-        mlkem_decaps_rank(TEST_WIDEMUL, rank, out, ct, dk);
+        mlkem_decaps_rank(0, TEST_WIDEMUL, rank, out, ct, dk);
         static char dk_hex[2 * MLKEM_DK_LEN_MAX + 1];
         (void)hex_encode(dk_hex, dk, mlkem_dk_len(rank));
         static char ct_hex[2 * MLKEM_CT_LEN_MAX + 1];

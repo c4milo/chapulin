@@ -762,10 +762,9 @@ QUIC_UNPROBED := $(if $(HOST_TARGET),,src/aes_hw.c src/ghash_hw.c src/ghash_vect
 # The hash sources of a host object hold their body under the same define
 # (docs/decisions.md 93), so the lint skips them on such a compiler too.
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha256_hw.c src/sha512_hw.c src/sha512_avx2.c src/hash_hw.h src/hkdf_hw.c src/keysched_hw.c)
-# So do Keccak on the SHA-3 instructions and ML-KEM's two copies over it
-# (docs/decisions.md 99), and the four-way Keccak and ML-KEM's copy over
-# it (107).
-QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha3_hw.c src/keccak_hw.h src/mlkem_hw.c src/mlkem_poly_hw.c)
+# So do Keccak on the SHA-3 instructions (docs/decisions.md 99), and the
+# four-way Keccak and ML-KEM's copy over it (107).
+QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha3_hw.c src/keccak_hw.h)
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.h src/mlkem_avx2.c)
 # So do the two-way Keccak and its two samplers (docs/decisions.md 198).
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c)
@@ -858,10 +857,11 @@ WIDEMUL_HOST_LINT_C := src/poly1305_native.c src/mlkem_poly_native.c src/poly130
 # the two copies over them, the equivalence test, and the counting test
 # with its counting entries. lint-tidy reads them in passes of their own.
 HASH_HOST_LINT_C := src/sha256_hw.c src/sha512_hw.c src/sha512_avx2.c src/hkdf_hw.c src/keysched_hw.c test/sha2_equiv_test.c \
-                    src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c test/sha3_hw_equiv_test.c \
+                    src/sha3_hw.c test/sha3_hw_equiv_test.c \
                     test/mlkem_hw_equiv_test.c \
                     test/hash_runtime_test.c test/hash_runtime_count.c \
-                    test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c
+                    test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
+                    test/sha3_route_count.c test/sha3_hw_route_count.c
 # RSA's arithmetic on 64-bit words, the signer built on it and their
 # equivalence tests (docs/decisions.md 95, 118 and 122), rsa_ifma.c and
 # rsa_avx2.c, the public operation on AVX-512 IFMA and on AVX2, each with
@@ -882,7 +882,7 @@ RSA_HOST_LINT_C := src/rsa_mont64.c src/rsa_mont64_blocks.c src/rsa_mont64_addca
                    test/rsa_avx2_model_test.c test/rsa_avx2_equiv_test.c test/rsa_avx2_model.c \
                    test/rsa_avx2_instructions.c test/diff_rsa_avx2_test.c \
                    test/rsa_sign_equiv_test.c test/rsa_sign_equiv_pieces.c test/diff_rsa_sign_test.c
-LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/rsa_pss_encode.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
+LINT_C := $(filter-out src/softmul.c,$(SRCS)) src/handshake_groups.c src/drbg.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/p256_field.c src/p256_scalar.c src/p256_point.c src/p256_sign.c src/p256_ecdh.c src/p521_field.c src/p521_point.c src/p521_ecdh.c src/rsa_pkcs1.c src/rsa_sign.c src/rsa_pss_encode.c src/webpki_sigalg.c src/webpki_cert.c src/webpki.c src/webpki_values.c src/webpki_ticket.c src/webpki_pin.c src/webpki_cfg.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/mldsa.c src/mldsa_poly.c $(MLDSA_SIGN_SRCS) test/mldsa_signer_test.c test/unit_test.c test/tls_client.c \
           test/diff_test.c test/diff_mldsa_test.c test/timing_test.c test/drbg_test.c test/softmul_test.c test/rsa_test.c test/rsa_sign_test.c test/sha3_test.c test/sha3_equiv_test.c test/chacha20_wipe_test.c test/poly1305_wipe_test.c test/x25519_wipe_test.c test/p256_ecdh_wipe_test.c test/hmac_wipe_test.c test/sha256_wipe_test.c $(filter-out test/stack_residue.c,$(RESIDUE_DIFF_SRCS)) test/sha512_test.c test/hkdf384_test.c test/p384_test.c test/p256_field_test.c test/p256_sign_test.c test/p256_sign_fault_test.c test/p256_ecdh_test.c test/p521_test.c test/diff_p521_test.c test/rsa_pkcs1_test.c \
           test/webpki_time_test.c test/webpki_name_test.c test/webpki_spki_test.c test/webpki_sigalg_test.c test/webpki_session_test.c test/webpki_resume_test.c test/webpki_cert_test.c test/webpki_chain_test.c \
           test/webpki_auth_test.c test/webpki_encrypted_exts_test.c test/handshake_client_auth_test.c \
@@ -941,6 +941,7 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/test_random.h test/test_widemul.h test/test_aead.h test/test_hash.h test/x86_kernels_cpu.h \
          test/mldsa_vector_count.h test/mldsa_signer_frames.h \
          test/hash_instructions_cpu.h test/sve2_cpu.h test/hash_runtime_count.h test/hash_runtime_quic.h test/hash_runtime_sha3.h test/hash_runtime_hashes.h \
+         test/hash_runtime_mlkem.h test/sha3_route_count.h test/mlkem_noise_residue.h \
          test/hash_runtime_srv.h test/hash_runtime_webpki.h test/hash_runtime_signers.h test/sha2_equiv_copies.h \
          test/scram_end_point.h \
          test/sha2_equiv_residue.h test/sha2_equiv_sha512.h test/sha2_equiv_copies384.h \
@@ -1545,7 +1546,7 @@ KEX ?= pq
 ifeq ($(filter x25519 pq,$(KEX)),)
 $(error KEX=$(KEX) is not a key exchange; use KEX=pq or KEX=x25519)
 endif
-KEX_HYBRID_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c
+KEX_HYBRID_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 ifeq ($(PROFILE),cnsa2)
 # The profile's one group, which LIB_VARIANT records in KEX's place. Its
 # object holds ML-KEM-1024 and no X25519 field, which it never runs.
@@ -2183,8 +2184,7 @@ QUIC_EXTRA_DEFINES += $(foreach f,$(WIDEMUL_COPIED),$(f:.c=_native.c):-DCH_CPU_R
 QUIC_EXTRA_DEFINES += src/hash_hw.h:-DCH_CPU_RUNTIME src/hkdf_hw.c:-DCH_CPU_RUNTIME src/keysched_hw.c:-DCH_CPU_RUNTIME \
                       src/sha256_hw.c:-DCH_CPU_RUNTIME src/sha512_hw.c:-DCH_CPU_RUNTIME \
                       src/sha512_avx2.c:-DCH_CPU_RUNTIME \
-                      src/keccak_hw.h:-DCH_CPU_RUNTIME src/sha3_hw.c:-DCH_CPU_RUNTIME src/mlkem_hw.c:-DCH_CPU_RUNTIME \
-                      src/mlkem_poly_hw.c:-DCH_CPU_RUNTIME
+                      src/keccak_hw.h:-DCH_CPU_RUNTIME src/sha3_hw.c:-DCH_CPU_RUNTIME
 # So does ML-KEM's copy for the four-way Keccak, whose mlkem_avx2.h refuses
 # one anywhere else (docs/decisions.md 107).
 QUIC_EXTRA_DEFINES += src/keccak_avx2.c:-DCH_CPU_RUNTIME src/keccak_avx512.c:-DCH_CPU_RUNTIME \
@@ -2222,16 +2222,15 @@ widemul_native_of = $(patsubst %.c,%_native.c,$(filter $(WIDEMUL_COPIED),$(1)))
 # AVX2 registers, which a session's CH_CPU_AVX2 picks (docs/decisions.md
 # 128). sha512_avx2.c stands beside sha512_hw.c in every list, and on
 # arm64 it holds nothing, as chacha20_avx2.c does.
-# The same for Keccak (docs/decisions.md 99): sha3_hw.c, SHA-3 and SHAKE on
-# arm64's SHA-3 instructions, beside sha3.c, and mlkem.c and mlkem_poly.c
-# compiled once more over it, as mlkem_hw.c and mlkem_poly_hw.c, which a
-# session's CH_CPU_CONSTANT_TIME_SHA3 bit picks. The three have a body
-# where clang compiles an arm64 object and none anywhere else (cpu_cfg.h).
+# The same for Keccak (docs/decisions.md 99 and 217): sha3_hw.c, SHA-3 and
+# SHAKE on arm64's SHA-3 instructions or on x86-64's BMI1 and BMI2, beside
+# sha3.c, which a session's value picks. ML-KEM has no copy over it:
+# mlkem.c and mlkem_sample.c hand the session's value to sha3.h's _cpu
+# calls (docs/decisions.md 339).
 SHA512_HW_SRCS := src/sha512_hw.c src/sha512_avx2.c
 hash_hw_srcs_of = $(if $(filter src/sha256.c,$(1)),src/sha256_hw.c) $(if $(filter src/sha512.c,$(1)),$(SHA512_HW_SRCS)) \
                   $(if $(filter src/hkdf.c,$(1)),src/hkdf_hw.c) $(if $(filter src/keysched.c,$(1)),src/keysched_hw.c) \
-                  $(if $(filter src/sha3.c,$(1)),src/sha3_hw.c) $(if $(filter src/mlkem.c,$(1)),src/mlkem_hw.c) \
-                  $(if $(filter src/mlkem_poly.c,$(1)),src/mlkem_poly_hw.c)
+                  $(if $(filter src/sha3.c,$(1)),src/sha3_hw.c)
 # sha512_avx2.c's kernel runs a quarter of a schedule step after each
 # round (docs/decisions.md 128, INV-51). clang writes the instructions in
 # that order. gcc's second scheduling pass, which runs after gcc has
@@ -2509,7 +2508,7 @@ print-tcp-nonblocking-loop-srcs:
 BENCH_PRIMITIVE_SRCS := bench/primitives.c bench/primitives_symmetric.c bench/primitives_public_key.c \
   src/drbg.c src/ct.c src/ct_wipe.c src/buf.c src/sha256.c src/sha512.c src/sha512_compress.c \
   src/sha3.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/mlkem.c \
-  src/mlkem_poly.c src/p256.c src/p384.c src/p384_field.c src/rsa.c src/rsa_mont.c src/rsa_pkcs1.c \
+  src/mlkem_poly.c src/mlkem_sample.c src/p256.c src/p384.c src/p384_field.c src/rsa.c src/rsa_mont.c src/rsa_pkcs1.c \
   src/rsa_sign.c src/rsa_pss_encode.c src/p256_ecdh.c src/p256_sign.c src/p256_scalar.c src/p256_point.c \
   src/p256_field.c src/mldsa.c src/mldsa_poly.c src/mldsa_signer.c src/mldsa_sign_round.c \
   src/mldsa_sign_steps.c src/mldsa_sign_poly.c src/mldsa_sign_pack.c
@@ -2741,9 +2740,9 @@ print-aes-runtime-qemu-srcs:
 # host object beside sha512.c, and sha512_compress.c, the reference, to
 # the device object beside it, so no object packages both and none
 # packages sha512.c without one (docs/decisions.md 127). The Keccak rows
-# hold sha3_hw.c, mlkem_hw.c and mlkem_poly_hw.c to the host object beside
-# sha3.c, mlkem.c and mlkem_poly.c, so a KEX=pq device object carries the
-# portable Keccak alone (docs/decisions.md 99). The same rows hold
+# hold sha3_hw.c to the host object beside sha3.c, mlkem.c, mlkem_poly.c
+# and mlkem_sample.c, so a KEX=pq device object carries the portable
+# Keccak alone (docs/decisions.md 99 and 339). The same rows hold
 # mlkem_vector.c, the vector
 # NTT, to the host object, so a device object carries mlkem_poly.c's loops
 # alone (docs/decisions.md 101), and keccak_avx2.c and mlkem_avx2.c, the
@@ -2843,17 +2842,17 @@ lint-trust-separation-run:
 	webpki_only="src/sha512.c src/sha512_compress_blocks.c src/p384.c src/p384_field.c src/p384_wide_field.c src/p384_wide_point.c src/p384_wide_verify.c src/rsa_pkcs1.c src/handshake_groups.c $$webpki_files"; \
 	pem_readers="$(PEM_READER_SRCS)"; pem_files="$(PEM_FILES_SRCS)"; \
 	sign_rsa="$(CLIENT_SIGN_RSA_SRCS)"; sign_ecdsa="$(CLIENT_SIGN_ECDSA_SRCS)"; \
-	check "TRUST=raw-rsa" "src/rsa.c src/rsa_mont.c src/sha3.c src/mlkem.c src/mlkem_poly.c $$sign_rsa" "src/p256.c src/x509.c src/x509_ca.c $(MLDSA_SRCS) $$pem_readers $$pem_files $$webpki_only $$sign_ecdsa" "-DCH_KEX_PQ" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_PIN_MLDSA"; \
+	check "TRUST=raw-rsa" "src/rsa.c src/rsa_mont.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $$sign_rsa" "src/p256.c src/x509.c src/x509_ca.c $(MLDSA_SRCS) $$pem_readers $$pem_files $$webpki_only $$sign_ecdsa" "-DCH_KEX_PQ" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI -DCH_PIN_ECDSA -DCH_PIN_MLDSA"; \
 	check "TRUST=raw-ecdsa" "src/p256.c $$sign_ecdsa" "src/rsa.c src/rsa_mont.c src/x509.c src/x509_ca.c $$pem_readers $$pem_files $$webpki_only $$sign_rsa" "-DCH_PIN_ECDSA" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI"; \
 	check "TRUST=ca-rsa" "src/x509.c src/x509_ca.c src/rsa.c src/rsa_mont.c $$pem_readers $$sign_rsa" "src/p256.c $$pem_files $$webpki_only $$sign_ecdsa" "-DCH_TRUST_CA" "-DCH_TRUST_WEBPKI -DCH_PIN_ECDSA"; \
 	check "TRUST=ca-ecdsa" "src/x509.c src/x509_ca.c src/p256.c $$pem_readers $$sign_ecdsa" "src/rsa.c src/rsa_mont.c $$pem_files $$webpki_only $$sign_rsa" "-DCH_TRUST_CA -DCH_PIN_ECDSA" "-DCH_TRUST_WEBPKI"; \
-	check "TRUST=webpki" "src/rsa.c src/rsa_mont.c src/p256.c src/sha3.c src/mlkem.c src/mlkem_poly.c $$pem_readers $$pem_files $$webpki_only $$sign_rsa $$sign_ecdsa" "src/x509.c src/x509_ca.c $(MLDSA_SRCS)" "-DCH_TRUST_WEBPKI" "-DCH_TRUST_CA -DCH_PIN_ECDSA -DCH_PIN_MLDSA -DCH_KEX_PQ"; \
+	check "TRUST=webpki" "src/rsa.c src/rsa_mont.c src/p256.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $$pem_readers $$pem_files $$webpki_only $$sign_rsa $$sign_ecdsa" "src/x509.c src/x509_ca.c $(MLDSA_SRCS)" "-DCH_TRUST_WEBPKI" "-DCH_TRUST_CA -DCH_PIN_ECDSA -DCH_PIN_MLDSA -DCH_KEX_PQ"; \
 	check "ROLE=server TRUST=none" "$$pem_readers $$pem_files" "src/x509.c src/x509_ca.c $$webpki_files" "-DCH_ROLE_SERVER" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI"; \
 	check "ROLE=both TRUST=raw-rsa" "$$pem_readers $$pem_files" "src/x509.c src/x509_ca.c $$webpki_files" "-DCH_ROLE_SERVER -DCH_ROLE_BOTH" "-DCH_TRUST_CA -DCH_TRUST_WEBPKI"; \
 	check "ROLE=both TRUST=ca-ecdsa" "src/x509.c src/x509_ca.c $$pem_readers $$pem_files" "$$webpki_files" "-DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRUST_CA" "-DCH_TRUST_WEBPKI"; \
-	check "TRUST=raw-rsa KEX=x25519" "src/x25519.c" "src/sha3.c src/mlkem.c src/mlkem_poly.c" "" "-DCH_KEX_PQ"; \
-	check "TRUST=raw-rsa KEX=pq" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "" "-DCH_KEX_PQ" ""; \
-	cnsa2_want="src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/aes_extern.c src/gcm.c src/sha512.c src/sha512_compress.c"; \
+	check "TRUST=raw-rsa KEX=x25519" "src/x25519.c" "src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "" "-DCH_KEX_PQ"; \
+	check "TRUST=raw-rsa KEX=pq" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "" "-DCH_KEX_PQ" ""; \
+	cnsa2_want="src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/aes.c src/aes_extern.c src/gcm.c src/sha512.c src/sha512_compress.c"; \
 	cnsa2_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_AES_EXTERN"; \
 	check "PROFILE=cnsa2 TRUST=raw-rsa AES=extern" "$$cnsa2_want src/rsa.c" "src/x25519.c src/quic_aes_soft.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_files" "$$cnsa2_def" "-DCH_KEX_PQ -DCH_PIN_MLDSA -DCH_SIGN_MLDSA"; \
 	check "PROFILE=cnsa2 TRUST=ca-ecdsa AES=extern" "$$cnsa2_want src/x509.c src/p256.c" "src/x25519.c src/quic_aes_soft.c" \
@@ -2871,9 +2870,9 @@ lint-trust-separation-run:
 	  "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
 	mldsa_ban="src/rsa.c src/rsa_mont.c src/p256.c src/mldsa_vector.c src/sha512.c src/sha512_compress.c $$sign_rsa $$sign_ecdsa $$webpki_only"; \
 	mldsa_bandef="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_PIN_ECDSA -DCH_TRUST_WEBPKI -DCH_CPU_RUNTIME"; \
-	check "TRUST=raw-mldsa" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_readers $$pem_files" \
+	check "TRUST=raw-mldsa" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) $$pem_readers $$pem_files" \
 	  "$$mldsa_ban src/x509.c src/x509_ca.c src/aes.c src/gcm.c" "-DCH_KEX_PQ -DCH_PIN_MLDSA -DCH_SIGN_MLDSA" "$$mldsa_bandef -DCH_TRUST_CA"; \
-	check "TRUST=ca-mldsa" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/x509.c src/x509_ca.c $$pem_readers $$pem_files" \
+	check "TRUST=ca-mldsa" "src/x25519.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/x509.c src/x509_ca.c $$pem_readers $$pem_files" \
 	  "$$mldsa_ban src/aes.c src/gcm.c" "-DCH_KEX_PQ -DCH_TRUST_CA -DCH_PIN_MLDSA -DCH_SIGN_MLDSA" "$$mldsa_bandef"; \
 	check "TRUST=raw-mldsa TRANSPORT=tcp-nonblocking" "src/x25519.c src/mlkem.c $(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/tcp_nonblocking.c" \
 	  "$$mldsa_ban src/x509.c" "-DCH_KEX_PQ -DCH_PIN_MLDSA -DCH_SIGN_MLDSA -DCH_TRANSPORT_TCP_NONBLOCKING" "$$mldsa_bandef -DCH_TRUST_CA"; \
@@ -2887,7 +2886,7 @@ lint-trust-separation-run:
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 TRUST=webpki AES=extern" "the profile is a raw or ca client's" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=yes" "the profile's server is a host object, which takes no AES value" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
 	n=$$((n + 1)); refused_build "PROFILE=cnsa2 ROLE=server TRUST=none AES=extern HOST_TARGET=" "the profile's server is a host object alone" > "$$rows/$$(printf '%03d' $$n)" 2>&1 & \
-	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/srv_client_auth.c src/srv_client_auth_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
+	cnsa2_srv_want="$(MLDSA_SRCS) $(MLDSA_SIGN_SRCS) src/mldsa_vector.c src/srv_mldsa.c src/x509_client_mldsa.c src/srv_client_auth.c src/srv_client_auth_mldsa.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/aes.c src/gcm.c $(AES_HW_SRCS) $$pem_readers $$pem_files"; \
 	cnsa2_srv_ban="src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c src/p256.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c src/x25519.c src/x25519_wide.c src/x25519_adx.c src/quic_aes_soft.c src/aes_extern.c src/x509.c src/x509_ca.c"; \
 	cnsa2_srv_def="-DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 -DCH_SUITE_AES_GCM -DCH_ROLE_SERVER -DCH_SIGN_MLDSA -DCH_CPU_RUNTIME"; \
 	check "PROFILE=cnsa2 ROLE=server TRUST=none HOST_TARGET=yes" "$$cnsa2_srv_want src/srv_handshake.c" "$$cnsa2_srv_ban" \
@@ -2976,13 +2975,13 @@ lint-trust-separation-run:
 	  "src/sha512.c src/sha512_compress_blocks.c" "src/sha512_compress.c" "-DCH_CPU_RUNTIME -DCH_SUITE_AES_GCM" ""; \
 	check "ROLE=server TRUST=none SUITE=aesgcm AES=extern HOST_TARGET=" "src/sha512.c src/sha512_compress.c" \
 	  "src/sha512_compress_blocks.c" "-DCH_SUITE_AES_GCM" "-DCH_CPU_RUNTIME"; \
-	keccak_hw="src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c src/keccak_neon.c src/mlkem_neon.c"; \
-	check "TRUST=raw-rsa KEX=pq" "src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$keccak_hw" "" "-DCH_CPU_RUNTIME"; \
-	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha3.c src/mlkem.c src/mlkem_poly.c $$keccak_hw" "" \
+	keccak_hw="src/sha3_hw.c src/mlkem_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c src/keccak_neon.c src/mlkem_neon.c"; \
+	check "TRUST=raw-rsa KEX=pq" "src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "$$keccak_hw" "" "-DCH_CPU_RUNTIME"; \
+	check "ROLE=client TRUST=webpki HOST_TARGET=yes" "src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $$keccak_hw" "" \
 	  "-DCH_CPU_RUNTIME" ""; \
-	check "ROLE=server TRUST=none HOST_TARGET=yes" "src/sha3.c src/mlkem.c src/mlkem_poly.c $$keccak_hw" "" \
+	check "ROLE=server TRUST=none HOST_TARGET=yes" "src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $$keccak_hw" "" \
 	  "-DCH_CPU_RUNTIME" ""; \
-	check "ROLE=server TRUST=none HOST_TARGET=" "src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$keccak_hw" "" \
+	check "ROLE=server TRUST=none HOST_TARGET=" "src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "$$keccak_hw" "" \
 	  "-DCH_CPU_RUNTIME"; \
 	native_files=$$(git ls-files 'src/*_native.c' | tr '\n' ' '); \
 	[ -n "$$native_files" ] || { echo "lint-trust-separation: git tracks no *_native.c file in src/, so the WIDEMUL rows would check nothing"; rc=1; }; \
@@ -3053,11 +3052,11 @@ lint-trust-separation-run:
 	role_crypto="src/rsa_sign.c src/rsa_pss_encode.c src/p256_sign.c src/p256_ecdh.c src/p256_scalar.c src/p256_point.c src/p256_field.c"; \
 	srv_shared=$$(printf '%s\n' $$srv_files | grep -vxF -e src/srv_handshake.c -e src/srv_quic.c -e src/srv_tcp_nonblocking.c | tr '\n' ' '); \
 	check "ROLE=client TRUST=raw-rsa TRANSPORT=tcp-blocking" "$$client_only src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa_sign.c src/rsa_pss_encode.c" "$$srv_files $(CLIENT_SIGN_ECDSA_SRCS)" "" "-DCH_ROLE_SERVER"; \
-	check "ROLE=both TRUST=webpki TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/handshake.c src/handshake_groups.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER -DCH_ROLE_BOTH" "-DCH_KEX_PQ"; \
-	check "ROLE=server TRUST=none TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa.c src/rsa_mont.c src/p256.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$client_only src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER" "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
+	check "ROLE=both TRUST=webpki TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/handshake.c src/handshake_groups.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER -DCH_ROLE_BOTH" "-DCH_KEX_PQ"; \
+	check "ROLE=server TRUST=none TRANSPORT=tcp-blocking" "$$srv_shared src/srv_handshake.c $$role_crypto src/tls.c src/tls_entry.c src/session_report.c src/tls_write.c src/rsa.c src/rsa_mont.c src/p256.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "$$client_only src/srv_quic.c src/srv_tcp_nonblocking.c" "-DCH_ROLE_SERVER" "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
 	quic_srv=$$(printf '%s\n' $$quic_always | grep -vxF -e src/quic_step.c | tr '\n' ' '); \
-	check "ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off" "$$srv_shared src/srv_quic.c src/quic_token.c $$role_crypto $$quic_srv $$aes_always src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$client_only src/srv_handshake.c src/srv_tcp_nonblocking.c src/quic_step.c src/record.c" "-DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
-	check "ROLE=server TRUST=none TRANSPORT=tcp-nonblocking" "$$srv_shared src/srv_tcp_nonblocking.c $$role_crypto src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/record.c src/sha3.c src/mlkem.c src/mlkem_poly.c" "$$client_only src/srv_handshake.c src/srv_quic.c src/tcp_nonblocking_step.c" "-DCH_ROLE_SERVER -DCH_TRANSPORT_TCP_NONBLOCKING" "-DCH_PIN_ECDSA -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_KEX_PQ"; \
+	check "ROLE=server TRUST=none TRANSPORT=quic-nonblocking EXPORTER=off" "$$srv_shared src/srv_quic.c src/quic_token.c $$role_crypto $$quic_srv $$aes_always src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "$$client_only src/srv_handshake.c src/srv_tcp_nonblocking.c src/quic_step.c src/record.c" "-DCH_ROLE_SERVER -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_PIN_ECDSA -DCH_KEX_PQ"; \
+	check "ROLE=server TRUST=none TRANSPORT=tcp-nonblocking" "$$srv_shared src/srv_tcp_nonblocking.c $$role_crypto src/tcp_nonblocking.c src/tcp_entry.c src/tcp_nonblocking_frame.c src/tcp_read.c src/tcp_seal.c src/record.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c" "$$client_only src/srv_handshake.c src/srv_quic.c src/tcp_nonblocking_step.c" "-DCH_ROLE_SERVER -DCH_TRANSPORT_TCP_NONBLOCKING" "-DCH_PIN_ECDSA -DCH_TRANSPORT_QUIC_NONBLOCKING -DCH_KEX_PQ"; \
 	check "ROLE=server TRUST=none TRANSPORT=tcp-blocking SUITE=aesgcm HOST_TARGET=yes" "src/aes.c $$instructions src/gcm.c src/sha512.c src/sha512_compress_blocks.c" "src/quic_aes_soft.c src/aes_extern.c" "-DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME" "-DCH_AES_EXTERN -DCH_AES_256_TEST -DCH_AES_EXTERN_CONSTANT_TIME"; \
 	check "ROLE=server TRUST=none TRANSPORT=quic-nonblocking SUITE=aesgcm EXPORTER=off HOST_TARGET=yes" "src/aes.c $$instructions src/quic_aes_soft.c src/gcm.c src/quic_packet.c src/sha512.c src/sha512_compress_blocks.c" "src/aes_extern.c src/record.c" "-DCH_SUITE_AES_GCM -DCH_CPU_RUNTIME -DCH_TRANSPORT_QUIC_NONBLOCKING" "-DCH_AES_EXTERN -DCH_AES_256_TEST -DCH_AES_EXTERN_CONSTANT_TIME"; \
 	check "ROLE=server TRUST=none TRANSPORT=tcp-blocking SUITE=aesgcm AES=extern HOST_TARGET=" "src/aes.c src/aes_extern.c src/gcm.c src/sha512.c src/sha512_compress.c" "src/quic_aes_soft.c $$instructions" "-DCH_SUITE_AES_GCM -DCH_AES_EXTERN" "-DCH_CPU_RUNTIME -DCH_AES_256_TEST -DCH_AES_EXTERN_CONSTANT_TIME"; \
@@ -3901,7 +3900,7 @@ RESIDUE_DIFF_SRCS := test/residue_diff_test.c test/residue_diff.c test/residue_d
                      test/residue_diff_rows_aead.c test/residue_diff_rows_kex.c test/stack_residue.c
 RESIDUE_DIFF_LIB := src/sha256.c src/sha512.c src/sha512_compress.c src/sha3.c src/hkdf.c \
                     src/keysched.c src/chacha20.c src/poly1305.c src/aead.c src/record.c src/buf.c \
-                    src/x25519.c $(P256_ECDH_SRCS) src/mlkem.c src/mlkem_poly.c src/ct.c src/ct_wipe.c
+                    src/x25519.c $(P256_ECDH_SRCS) src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/ct.c src/ct_wipe.c
 RESIDUE_DIFF_HOST_LIB := $(RESIDUE_DIFF_LIB) src/gcm.c src/aes.c $(AES_HW_SRCS) $(P521_ECDH_SRCS) \
                          src/scram.c src/pbkdf2.c src/base64_codec.c src/base64.c
 RESIDUE_DIFF_DEF := -DCH_HASH_SHA384 -DCH_MLKEM_TWO_RANKS $(EXPORTER_DEF)
@@ -4013,7 +4012,7 @@ print-march-lists:
 # ML-KEM-768 known answers, the CCTV decaps anchors, and the input checks. Its
 # own binary, out of the packaged object like sha3
 # (https://github.com/c4milo/chapulin/issues/21).
-MLKEM_TEST_SRCS := src/mlkem.c src/mlkem_poly.c src/sha3.c src/ct.c src/ct_wipe.c
+MLKEM_TEST_SRCS := src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3.c src/ct.c src/ct_wipe.c
 bin/mlkem_test: test/mlkem_test.c $(MLKEM_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/mlkem_test.c $(MLKEM_TEST_SRCS)
@@ -4758,26 +4757,31 @@ bin/sha3_hw_equiv_test: test/sha3_hw_equiv_test.c test/sha3_residue.h \
                         $(SHA3_HW_EQUIV_TEST_SRCS) proof/sha3_reference.h $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/sha3_hw_equiv_test.c $(SHA3_HW_EQUIV_TEST_SRCS)
-# ML-KEM's two copies on the SHA-3 instructions against mlkem.c and
-# mlkem_poly.c, the code CBMC proves (docs/decisions.md 99): the same
-# keys, ciphertexts and secrets on the two paths, and the three calls a
-# session makes under each kind of ch_cfg.cpu.
+# ML-KEM's SHA-3 and SHAKE calls on sha3_hw.c against the same calls on
+# sha3.c, the code CBMC proves (docs/decisions.md 99, 217 and 339): the
+# same keys, ciphertexts and secrets under each value, and each call on the
+# path its value names. test/sha3_route_count.c and
+# test/sha3_hw_route_count.c count the calls of sha3.c's and sha3_hw.c's
+# own code, in place of the two files. test/stack_residue.c copies the
+# stack below each call for the search of test/mlkem_noise_residue.h.
 # On arm64 it links test/keccak_neon_count.c in keccak_neon.c's place, and
-# requires each copy's matrix on its own form of the two-way Keccak
-# (docs/decisions.md 198).
-MLKEM_HW_EQUIV_TEST_SRCS := $(filter-out src/keccak_neon.c,$(call host_srcs,src/sha3.c src/mlkem.c src/mlkem_poly.c)) \
-                            test/keccak_neon_count.c src/ct.c src/ct_wipe.c
-bin/mlkem_hw_equiv_test: test/mlkem_hw_equiv_test.c $(MLKEM_HW_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
+# requires the matrix on the form of the two-way Keccak that the value
+# names (docs/decisions.md 198).
+MLKEM_HW_EQUIV_TEST_SRCS := test/sha3_route_count.c test/sha3_hw_route_count.c test/stack_residue.c \
+                            $(filter-out src/keccak_neon.c src/sha3.c src/sha3_hw.c,$(call host_srcs,src/mlkem.c src/mlkem_poly.c \
+                            src/mlkem_sample.c)) test/keccak_neon_count.c src/ct.c src/ct_wipe.c
+bin/mlkem_hw_equiv_test: test/mlkem_hw_equiv_test.c $(MLKEM_HW_EQUIV_TEST_SRCS) src/sha3.c src/sha3_hw.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/mlkem_hw_equiv_test.c $(MLKEM_HW_EQUIV_TEST_SRCS)
-bin/mlkem_hw_equiv_test_1024: test/mlkem_hw_equiv_test.c $(MLKEM_HW_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
+bin/mlkem_hw_equiv_test_1024: test/mlkem_hw_equiv_test.c $(MLKEM_HW_EQUIV_TEST_SRCS) src/sha3.c src/sha3_hw.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_MLKEM_1024 -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/mlkem_hw_equiv_test.c \
 	  $(MLKEM_HW_EQUIV_TEST_SRCS)
 # The vector NTT against mlkem_poly.c's loops, the code CBMC proves
 # (docs/decisions.md 101). mlkem_poly.c compiles to the same code in a host
 # object as in a device object, so the binary links it under its own names.
-MLKEM_VECTOR_EQUIV_TEST_SRCS := src/mlkem_poly.c src/mlkem_vector.c $(call host_srcs,src/sha3.c) src/ct.c src/ct_wipe.c
+MLKEM_VECTOR_EQUIV_TEST_SRCS := src/mlkem_poly.c src/mlkem_sample.c src/mlkem_vector.c $(call host_srcs,src/sha3.c) src/ct.c \
+                                src/ct_wipe.c
 bin/mlkem_vector_equiv_test: test/mlkem_vector_equiv_test.c $(MLKEM_VECTOR_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/mlkem_vector_equiv_test.c \
@@ -4824,7 +4828,7 @@ bin/mldsa_avx2_equiv_test: test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_
 # samplers over it against mlk_sample_ntt and mld_sample_ntt
 # (docs/decisions.md 198). It has a body on arm64 alone; on another target
 # the binary says so and passes.
-KECCAK_NEON_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem_poly.c) src/mldsa_poly.c src/keccak_neon.c \
+KECCAK_NEON_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem_poly.c src/mlkem_sample.c) src/mldsa_poly.c src/keccak_neon.c \
                                src/mlkem_neon.c src/mldsa_neon.c src/ct.c src/ct_wipe.c test/stack_residue.c
 bin/keccak_neon_equiv_test: test/keccak_neon_equiv_test.c $(KECCAK_NEON_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -4833,7 +4837,7 @@ bin/keccak_neon_equiv_test: test/keccak_neon_equiv_test.c $(KECCAK_NEON_EQUIV_TE
 # The four-way Keccak against sha3.c, and ML-KEM's copy over it against
 # mlkem.c (docs/decisions.md 107). Both have a body on x86-64 alone; on
 # another target the binary says so and passes.
-MLKEM_AVX2_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem.c src/mlkem_poly.c) src/ct.c src/ct_wipe.c \
+MLKEM_AVX2_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c) src/ct.c src/ct_wipe.c \
                               test/stack_residue.c
 bin/mlkem_avx2_equiv_test: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_TEST_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -4876,7 +4880,9 @@ bin/mlkem_avx2_equiv_test_1024: test/mlkem_avx2_equiv_test.c $(MLKEM_AVX2_EQUIV_
 # webpki_sigalg.c with the verifiers it calls, whose hash of a
 # certificate's signed bytes follows the bit of its hash, and
 # handshake_auth_content.c, whose digest of a CertificateVerify's content
-# follows it too (test/hash_runtime_webpki.h).
+# follows it too (test/hash_runtime_webpki.h). It links ML-KEM-768, whose
+# SHA-3 and SHAKE calls follow the value's SHA-3 path
+# (test/hash_runtime_mlkem.h, docs/decisions.md 339).
 HASH_RUNTIME_COUNTED := src/sha256.c src/sha256_hw.c src/sha512.c $(call sha512_avx2_apart,$(SHA512_HW_SRCS)) \
                         src/sha512_compress_blocks.c
 HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_count.c test/hash_runtime_sha3_count.c \
@@ -4884,10 +4890,17 @@ HASH_RUNTIME_TEST_SRCS := test/hash_runtime_count.c test/hash_runtime_compress_c
                           src/gcm.c src/aead.c src/chacha20.c src/poly1305.c src/hkdf.c src/keysched.c src/sha256.c src/sha512.c \
                           src/sha512_compress.c src/p256_sign.c src/p256_scalar.c src/p256_point.c src/p256_field.c \
                           src/buf.c src/ct.c src/ct_wipe.c))
+# ML-KEM-768's files for the QUIC TRUST=webpki binary's row, without the
+# AVX2 copy, whose calls test/hash_runtime_mlkem.h stands in for, and with
+# test/keccak_neon_count.c in keccak_neon.c's place, whose count runs the
+# plain form (docs/decisions.md 339).
+HASH_RUNTIME_MLKEM_SRCS := src/mlkem.c src/mlkem_poly.c src/mlkem_poly_native.c src/mlkem_sample.c src/mlkem_vector.c \
+                           src/mlkem_neon.c test/keccak_neon_count.c
 HASH_RUNTIME_QUIC_SRCS := src/quic_packet.c src/quic_keys.c src/quic_initial.c src/quic_aes_soft.c src/webpki_ticket.c \
                           src/x25519_wide.c src/webpki_sigalg.c src/x509_der.c src/handshake_auth_content.c \
                           $(filter-out $(HASH_RUNTIME_TEST_SRCS),$(call host_srcs,src/rsa.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c \
-                          src/rsa_pkcs1.c src/p256.c src/p384.c src/p384_field.c))
+                          src/rsa_pkcs1.c src/p256.c src/p384.c src/p384_field.c)) \
+                          $(HASH_RUNTIME_MLKEM_SRCS)
 bin/hash_runtime_test: test/hash_runtime_test.c $(HASH_RUNTIME_TEST_SRCS) $(HASH_RUNTIME_QUIC_SRCS) src/sha256.c \
                        src/sha512.c src/sha512_compress_blocks.c src/sha3.c src/hkdf.c src/keysched.c $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -4937,7 +4950,7 @@ X86_KERNELS_TEST_SRCS := $(filter-out src/chacha20_avx2.c src/chacha20_avx512.c 
                            $(call host_srcs,src/record.c \
                            src/quic_packet.c src/quic_keys.c src/quic_initial.c src/aes.c $(AES_HW_SRCS) src/quic_aes_soft.c src/gcm.c src/aead.c \
                            src/chacha20.c src/poly1305.c src/hkdf.c src/sha256.c src/sha512.c src/sha512_compress.c src/buf.c src/ct.c src/ct_wipe.c \
-                           src/mlkem.c src/mlkem_poly.c src/sha3.c src/rsa.c src/rsa_pkcs1.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c)) \
+                           src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3.c src/rsa.c src/rsa_pkcs1.c src/rsa_mont.c src/rsa_sign.c src/rsa_pss_encode.c)) \
                          test/rsa_ifma_count.c test/rsa_ifma_sign_count.c test/rsa_avx2_count.c \
                          test/rsa_mont64_adx_count.c test/hash_runtime_compress_count.c
 bin/x86_kernels_test: test/x86_kernels_test.c test/x86_kernels_count.c $(X86_KERNELS_TEST_SRCS) \
@@ -5478,13 +5491,15 @@ bin/webpki_loop_aes: test/webpki_loop_test.c test/webpki_loop_suites.h test/webp
 # of the SHA-2 files, as bin/hash_runtime_test links them. A caller that
 # hands a session's hash another value than the session's shows as a call
 # on the other path (test/hash_runtime_handshake_test.c).
-HASH_RUNTIME_HANDSHAKE_SRCS = $(filter-out $(HASH_RUNTIME_COUNTED) src/sha512_compress.c,$(WEBPKI_LOOP_AES_SRCS))
-bin/hash_runtime_handshake_test: test/hash_runtime_handshake_test.c $(HASH_RUNTIME_HANDSHAKE_SRCS) \
-                                 test/hash_runtime_count.c test/hash_runtime_compress_count.c $(HDRS) $(TESTH)
+HASH_RUNTIME_HANDSHAKE_SRCS = $(filter-out $(HASH_RUNTIME_COUNTED) src/sha512_compress.c src/sha3.c src/sha3_hw.c,$(WEBPKI_LOOP_AES_SRCS))
+bin/hash_runtime_handshake_test: test/hash_runtime_handshake_test.c $(HASH_RUNTIME_HANDSHAKE_SRCS) src/sha3.c \
+                                 test/hash_runtime_count.c test/hash_runtime_compress_count.c \
+                                 test/hash_runtime_sha3_count.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(HOST_CFLAGS) -DCH_ROLE_SERVER -DCH_ROLE_BOTH -DCH_TRANSPORT_TCP_NONBLOCKING -DCH_TRUST_WEBPKI \
 	  $(HOST_SUITE_DEF) -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/hash_runtime_handshake_test.c \
-	  $(HASH_RUNTIME_HANDSHAKE_SRCS) test/hash_runtime_count.c test/hash_runtime_compress_count.c
+	  $(HASH_RUNTIME_HANDSHAKE_SRCS) test/hash_runtime_count.c test/hash_runtime_compress_count.c \
+	  test/hash_runtime_sha3_count.c
 # The same loop on the AES=extern suite object, the rows bin/webpki_loop_aes
 # runs. Both ends run the same hook, so a loop alone cannot tell a wrong
 # cipher from a right one; the vectors and the Wycheproof and e2e tests are
@@ -5904,14 +5919,14 @@ bin/unit_ca: test/unit_test.c $(CLIENT_SRCS) $(HDRS) $(TESTH)
 # pulls the ML-KEM modules onto the link line (the same additions
 # KEX=pq makes to LIB_SRCS). handshake_strict_pq needs no ML-KEM code: the
 # parser only reads lengths.
-bin/unit_pq: test/unit_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c $(HDRS) $(TESTH)
+bin/unit_pq: test/unit_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/unit_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c
+	$(CC) $(CFLAGS) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/unit_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 
-bin/handshake_sequence_pq: test/handshake_sequence_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c $(HDRS) $(TESTH)
+bin/handshake_sequence_pq: test/handshake_sequence_test.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/handshake_sequence_test.c \
-	  $(HANDSHAKE_SEQUENCE_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c
+	  $(HANDSHAKE_SEQUENCE_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 
 bin/handshake_strict_pq: test/handshake_strict_test.c $(HANDSHAKE_STRICT_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
@@ -6063,8 +6078,10 @@ WIDEMUL_COUNT_FIELDS := src/p256_field.c src/p256_wide_field.c src/p256_wide_inv
                         src/p256_adx_verify_point.c src/p256_arm64_field.c src/p256_arm64_verify_point.c \
                         src/rsa_sign64_wipe.c src/p521_field.c src/p521_point.c src/p521_field_native.c \
                         src/p521_point_native.c
-WIDEMUL_COUNT_SRCS := src/aead.c src/chacha20.c $(WIDEMUL_COUNT_CHACHA) src/hkdf.c src/sha256.c $(call hash_hw_of,src/hkdf.c src/sha256.c) \
-                      src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_vector.c src/keccak_avx2.c \
+WIDEMUL_COUNT_SRCS := src/aead.c src/chacha20.c $(WIDEMUL_COUNT_CHACHA) src/hkdf.c src/sha256.c \
+                      $(call hash_hw_of,src/hkdf.c src/sha256.c src/sha3.c) \
+                      src/ct.c src/ct_wipe.c src/buf.c src/record.c src/mlkem.c src/mlkem_sample.c src/mlkem_vector.c \
+                      src/keccak_avx2.c \
                       src/keccak_avx512.c src/mlkem_avx2.c \
                       src/keccak_neon.c src/mlkem_neon.c src/sha3.c src/p256.c src/p256_ecdh.c src/p256_sign.c src/rsa.c src/rsa_mont.c $(RSA_MONT64_SRCS) \
                       src/rsa_pss_encode.c $(WIDEMUL_COUNT_FIELDS)
@@ -6246,9 +6263,9 @@ bin/tlsclient_webpki: test/tls_client.c $(WEBPKI_TEST_SRCS) $(HDRS) $(TESTH)
 # The hybrid-build client: the same main under -DCH_KEX_PQ, with the
 # ML-KEM and SHA-3 sources KEX=pq adds to LIB_SRCS; e2e runs it against
 # servers that accept only X25519MLKEM768.
-bin/tlsclient_pq: test/tls_client.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c $(HDRS) $(TESTH)
+bin/tlsclient_pq: test/tls_client.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c $(HDRS) $(TESTH)
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c
+	$(CC) $(CFLAGS) -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c $(CLIENT_SRCS) src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 
 # The web PKI client that offers both cipher suites (docs/decisions.md
 # entry 45). It is a host object whose sessions state the AES
@@ -6276,7 +6293,7 @@ bin/tlsclient_webpki_aes_extern: test/tls_client.c $(WEBPKI_TEST_SRCS) src/aes.c
 # no x25519.c, so the clients link none; the mock tests link SRCS, which
 # hold it, and call none of it.
 CNSA2_DEF := -DCH_PROFILE_CNSA2 -DCH_MLKEM_1024 $(AES_EXTERN_SUITE_DEF)
-CNSA2_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/aes.c src/gcm.c src/sha512.c src/sha512_compress.c $(AES_EXTERN_SRCS)
+CNSA2_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/aes.c src/gcm.c src/sha512.c src/sha512_compress.c $(AES_EXTERN_SRCS)
 CNSA2_DEPS := $(CNSA2_SRCS) src/quic_aes_soft.c test/cnsa2_mock.h test/cnsa2_mock_client.h test/cnsa2_cases.h
 CNSA2_BINS := bin/cnsa2_test bin/cnsa2_test_ca bin/cnsa2_tcp_nonblocking bin/cnsa2_quic_test \
               bin/cnsa2_test_mldsa bin/cnsa2_test_ca_mldsa bin/cnsa2_tcp_nonblocking_mldsa \
@@ -6312,7 +6329,7 @@ bin/cnsa2_quic_test_ca_mldsa: test/cnsa2_quic_test.c $(QUIC_DRIVER_SRCS) $(CNSA2
 # runs SHA-256, ChaCha20-Poly1305 and the X25519MLKEM768 hybrid, the one
 # group these builds take.
 MLDSA_CLIENT_DEF := -DCH_PIN_MLDSA -DCH_KEX_PQ
-MLDSA_CLIENT_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/mldsa.c src/mldsa_poly.c test/mldsa_sign.c \
+MLDSA_CLIENT_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/mldsa.c src/mldsa_poly.c test/mldsa_sign.c \
                      $(MLDSA_SIGN_SRCS)
 MLDSA_CLIENT_DEPS := $(filter-out $(AES_EXTERN_SRCS) src/aes.c src/gcm.c src/sha512.c src/sha512_compress.c,$(CNSA2_MLDSA_DEPS))
 MLDSA_CLIENT_BINS := bin/mldsa_client_test bin/mldsa_client_test_ca bin/mldsa_client_tcp_nonblocking \
@@ -6380,7 +6397,7 @@ bin/tlsclient_cnsa2_ca_mldsa: test/tls_client.c $(SRCS) $(CNSA2_DEPS) $(TLSCLIEN
 # The same two clients outside the profile, on the X25519MLKEM768 hybrid
 # and TLS_CHACHA20_POLY1305_SHA256 (docs/decisions.md 295). test/e2e.sh
 # runs them against OpenSSL 3.5 and against this tree's host server.
-TLSCLIENT_PQ_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c
+TLSCLIENT_PQ_SRCS := src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 bin/tlsclient_mldsa: test/tls_client.c $(SRCS) $(TLSCLIENT_PQ_SRCS) $(TLSCLIENT_MLDSA_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_PIN_MLDSA -DCH_SIGN_MLDSA -DCH_KEX_PQ -Isrc -Iinclude/chapulin -Iinclude -I. -o $@ test/tls_client.c \
@@ -6408,7 +6425,7 @@ bin/tlsclient_ca_mldsa: test/tls_client.c $(SRCS) $(TLSCLIENT_PQ_SRCS) $(TLSCLIE
 # object. bin/diff_x509_client, an object with a server role, holds its
 # two readers to the spec's x509client_leaf and x509client_key.
 DIFF_X509_CLIENT_DEF := -DCH_X509_CLIENT_TEST
-DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/x509_pem.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c
+DIFF_SRCS := $(SRCS) $(X509_CLIENT_SRCS) src/x509_pem.c src/sha3.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c src/rsa_pkcs1.c src/webpki_sigalg.c src/webpki_cert.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 # The sources bin/diff links, which test/spec_coverage.py links too.
 .PHONY: print-diff-srcs
 print-diff-srcs:
@@ -7431,7 +7448,7 @@ endif
 # mlkem1024_ commands, over mlkem.c under -DCH_MLKEM_1024
 # (docs/decisions.md 150). Its own main, because the parameter set changes
 # no other row; test/diff_mlkem1024_test.c says so.
-DIFF_MLKEM1024_SRCS := src/mlkem.c src/mlkem_poly.c src/sha3.c src/ct.c src/ct_wipe.c
+DIFF_MLKEM1024_SRCS := src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3.c src/ct.c src/ct_wipe.c
 bin/diff_mlkem1024: test/diff_mlkem1024_test.c $(DIFF_MLKEM1024_SRCS) $(HDRS) $(TESTH)
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DCH_MLKEM_1024 -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ test/diff_mlkem1024_test.c $(DIFF_MLKEM1024_SRCS)
@@ -8017,7 +8034,7 @@ wycheproof:
 WYCHEPROOF_TEST_DEFS := $(AES_256_TEST_DEF) -DCH_HASH_SHA384
 WYCHEPROOF_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/sha256.c src/p256.c src/rsa.c src/rsa_mont.c \
   $(P521_ECDH_SRCS) \
-  src/mlkem.c src/mlkem_poly.c src/sha3.c src/buf.c src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c \
+  src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3.c src/buf.c src/ct.c src/ct_wipe.c src/sha512.c src/sha512_compress.c src/p384.c src/p384_field.c \
   src/rsa_pkcs1.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/gcm.c src/p256_sign.c src/p256_ecdh.c src/p256_point.c \
   src/p256_scalar.c src/p256_field.c src/mldsa.c src/mldsa_poly.c
 WYCHEPROOF_STAMP_INPUTS = $(STAMP_MAKEFILES) --output '$(CC) --version' --output 'uname -srm'
@@ -8036,7 +8053,7 @@ WYCHEPROOF_AES_EXTERN = $(CC) $(CFLAGS) $(RSA_WIDE_DEF) -DCH_TRANSPORT_QUIC_NONB
 # same checkout. The runners are wycheproof_test.c's (test/wycheproof_mlkem.h).
 # The host binary runs the vector NTT, and under CH_CPU_CONSTANT_TIME_MULTIPLY
 # the native compression.
-WYCHEPROOF_MLKEM1024_SRCS := src/mlkem.c src/mlkem_poly.c src/sha3.c src/ct.c src/ct_wipe.c
+WYCHEPROOF_MLKEM1024_SRCS := src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/sha3.c src/ct.c src/ct_wipe.c
 WYCHEPROOF_MLKEM1024_DEFAULT = $(CC) $(CFLAGS) -DCH_MLKEM_1024 -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -Ibin \
   test/wycheproof_mlkem1024_test.c $(WYCHEPROOF_MLKEM1024_SRCS)
 WYCHEPROOF_MLKEM1024_HOST = $(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_MLKEM_1024 -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -Ibin \
@@ -8701,7 +8718,7 @@ san-selftest:
 # files. VALGRIND names the program and VALGRIND_INCLUDE the directory of
 # <valgrind/memcheck.h>; CI's install-valgrind action sets both.
 CT_TAINT_SRCS := src/x25519.c src/chacha20.c src/poly1305.c src/aead.c src/hkdf.c src/keysched.c src/sha256.c src/sha512.c \
-                 src/sha512_compress.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/buf.c src/ct.c src/ct_wipe.c src/p256_sign.c \
+                 src/sha512_compress.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c src/buf.c src/ct.c src/ct_wipe.c src/p256_sign.c \
                  src/p256_ecdh.c src/p256_point.c src/p256_scalar.c src/p256_field.c src/rsa_sign.c src/rsa_pss_encode.c src/rsa_mont.c src/aes.c \
                  src/gcm.c src/base64.c $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c $(P521_ECDH_SRCS)
 CT_TAINT_TEST_SRCS = test/ct_taint_keys.c test/ct_taint_p521.c $(call host_srcs,$(CT_TAINT_SRCS)) $(AES_HW_SRCS)
@@ -9737,12 +9754,12 @@ endif
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	# The two-way Keccak and its two samplers (docs/decisions.md 198),
 	# which have a body on arm64 alone, read for an arm64 target whatever
-	# the host, with mlkem.c and mlkem_hw.c, whose arm64 host arms call the
-	# ML-KEM sampler. keccak_neon.c takes a pass of its own with
+	# the host, with mlkem.c, whose arm64 host arm calls the ML-KEM
+	# sampler. keccak_neon.c takes a pass of its own with
 	# portability-no-assembler off for that file alone: its secret entry
 	# writes zero to v0 to v31 with a block of assembly, because C names no
 	# register (docs/decisions.md 309). Every other check reads it.
-	@$(call TIDY_EACH,src/mlkem_neon.c src/mldsa_neon.c src/mlkem.c src/mlkem_hw.c, \
+	@$(call TIDY_EACH,src/mlkem_neon.c src/mldsa_neon.c src/mlkem.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	@$(call TIDY_EACH,--tidy-arg --checks=-portability-no-assembler src/keccak_neon.c, \
@@ -9807,20 +9824,20 @@ endif
 	# mains under their binaries' defines. The pass for
 	# test/hash_runtime_test.c also reads webpki_ticket.c, whose host arm
 	# that TRUST=webpki binary calls (docs/decisions.md 132).
-	# test/hash_runtime_count.c and test/hash_runtime_sha3_count.c stay out
-	# of every pass, for the reason test/aes_equiv_soft.c does below.
-	# ML-KEM's two copies have a body for arm64 under clang alone
-	# (docs/decisions.md 99), which the arm64 pass's target gives them,
-	# and so does sha3_hw.c's arm64 arm. Its x86-64 arm has a pass with
-	# sha3.c's (docs/decisions.md 217). The two Keccak test mains follow
-	# under the host's own target.
+	# test/hash_runtime_count.c, test/hash_runtime_sha3_count.c,
+	# test/sha3_route_count.c and test/sha3_hw_route_count.c stay out of
+	# every pass, for the reason test/aes_equiv_soft.c does below.
+	# sha3_hw.c's arm64 arm has a body for arm64 under clang alone
+	# (docs/decisions.md 99), which the arm64 pass's target gives it. Its
+	# x86-64 arm has a pass with sha3.c's (docs/decisions.md 217). The two
+	# Keccak test mains follow under the host's own target.
 	@$(call TIDY_EACH,src/sha256_hw.c src/sha512_hw.c src/sha512_avx2.c, \
 	  -std=c11 --target=x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I.)
 	@$(call TIDY_EACH,src/sha256_hw.c src/sha512_hw.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -Isrc -Iinclude/chapulin -Iinclude -I.)
-	@$(call TIDY_EACH,src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c, \
+	@$(call TIDY_EACH,src/sha3_hw.c, \
 	  -std=c11 --target=aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
 	@set -e; [ -z "$(HOST_BINS)" ] || \
@@ -10368,7 +10385,7 @@ CPPCHECK_FLAGS := --std=c11 --enable=warning,style,performance,portability \
   $(HOST_RAND_DEF) -UCH_MLKEM_1024 -UCH_PROFILE_CNSA2 -UCH_PIN_MLDSA --force --error-exitcode=1 --quiet
 # ML-KEM-1024's sources and the tests that build it, in one set's
 # configuration: the files stop at an #error without the define.
-MLKEM1024_CPPCHECK_C := src/mlkem.c src/mlkem_poly.c test/mlkem_test.c test/diff_mlkem1024_test.c \
+MLKEM1024_CPPCHECK_C := src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c test/mlkem_test.c test/diff_mlkem1024_test.c \
   test/wycheproof_mlkem1024_test.c
 # A host object's native copies, and the units that compile them again
 # under counted names, define CH_WIDEMUL_NATIVE_COPY, which ct.h refuses
@@ -10406,7 +10423,7 @@ WIDEMUL_NATIVE_COPY_C := src/poly1305_native.c src/mlkem_poly_native.c \
 # fails, and the profile runs no x25519, so in this configuration the
 # refusal's condition is always false. The base run keeps the check there.
 CNSA2_CPPCHECK_C := src/tls.c src/tls_entry.c src/session_report.c src/handshake_message.c src/handshake_parser.c src/handshake_flight.c src/handshake_flight_last.c src/handshake_record.c \
-  src/quic_config.c src/mlkem.c src/mlkem_poly.c test/cnsa2_test.c test/cnsa2_quic_test.c
+  src/quic_config.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c test/cnsa2_test.c test/cnsa2_quic_test.c
 # The two ML-DSA-87 trust modes (docs/decisions.md 157 and 295): the
 # sources whose arms CH_PIN_MLDSA picks, and the test mains, in the CA
 # mode's configuration, which --force reads with the raw arms as well.
@@ -10905,7 +10922,7 @@ lint-stamp:
 # other module is held exactly. The divisions take a count and a ceiling of
 # their own, DIVIDE_CEILING below.
 WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hkdf.c:0 src/chacha20.c:0 src/poly1305.c:0 src/aead.c:0 \
-                   src/x25519.c:0 src/p256_field.c:0 src/mlkem.c:0 src/mlkem_poly.c:0 src/buf.c:0 src/record.c:0 src/keysched.c:0 src/io.c:0 \
+                   src/x25519.c:0 src/p256_field.c:0 src/mlkem.c:0 src/mlkem_poly.c:0 src/mlkem_sample.c:0 src/buf.c:0 src/record.c:0 src/keysched.c:0 src/io.c:0 \
                    src/session.c:0 src/handshake_message.c:0 src/handshake_parser.c:0 src/handshake_parser_ee.c:0 src/handshake_record.c:0 \
                    src/handshake_auth.c:0 src/handshake_auth_content.c:0 src/handshake_flight.c:0 src/handshake_flight_last.c:0 src/handshake.c:0 src/handshake_post.c:0 \
                    src/tls.c:0 src/tls_entry.c:0 src/session_report.c:0 src/tls_write.c:0 src/drbg.c:0 src/softmul.c:0 src/tcp_nonblocking.c:0 src/tcp_entry.c:0 src/tcp_nonblocking_frame.c:0 src/tcp_read.c:0 src/tcp_seal.c:0 \
@@ -11069,7 +11086,7 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
                   src/poly1305_ifma_native.c:0 src/sha256_hw.c:0 src/sha512_hw.c:0 src/hkdf_hw.c:0 src/keysched_hw.c:0 src/rsa_mont64.c:0 \
                   src/rsa_mont64_blocks.c:0 src/rsa_mont64_addcarry.c:0 src/rsa_sign64.c:0 src/rsa_sign64_wipe.c:0 src/rsa_ifma.c:0 src/rsa_ifma_sign.c:0 \
                   src/rsa_avx2.c:0 src/aead_avx2.c:0 src/aead_avx512.c:0 \
-                  src/sha3_hw.c:0 src/mlkem_hw.c:0 src/mlkem_poly_hw.c:0 src/mlkem_vector.c:0 src/mldsa_vector.c:0 \
+                  src/sha3_hw.c:0 src/mlkem_vector.c:0 src/mldsa_vector.c:0 \
                   src/keccak_avx2.c:0 src/keccak_avx512.c:0 src/mlkem_avx2.c:0 src/mldsa_avx2.c:0 src/avx512_wipe.c:0 \
                   src/sha512_compress_blocks.c:0 \
                   src/base64_codec.c:0 src/scram.c:0 src/pbkdf2.c:0 src/jws_sign.c:0 src/hash.c:0 \
@@ -11115,7 +11132,7 @@ WIDE64_CEILING := src/x25519_wide.c:0 src/x25519_adx.c:0 src/rsa_mont64_adx.c:0 
 # host object compiles sha512_compress_blocks.c in its place, which
 # WIDE64_CEILING holds.
 WIDE64_HOST_COPIES := src/x25519.c src/mlkem_poly.c src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/chacha20.c \
-                      src/poly1305.c src/aead.c src/mlkem.c src/drbg.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/gcm.c src/p256_field.c \
+                      src/poly1305.c src/aead.c src/mlkem.c src/mlkem_sample.c src/drbg.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/gcm.c src/p256_field.c \
                       src/p256_scalar.c src/sha512.c src/quic_packet.c src/base64.c $(MLDSA_SIGN_SRCS)
 WIDE64_REBUILT := src/rsa_ifma.c@512:0 src/rsa_ifma_sign.c@512:0 src/rsa_avx2.c@512:0 src/rsa_sign64.c@512:0 \
                   $(addsuffix @host:0,$(WIDE64_HOST_COPIES))
@@ -11222,7 +11239,7 @@ WIDEMUL_DEFINES := src/quic_keys.c:-DCH_TRANSPORT_QUIC_NONBLOCKING src/quic_pack
                    src/sha256_hw.c:-DCH_CPU_RUNTIME src/sha512_hw.c:-DCH_CPU_RUNTIME \
                    src/sha512_avx2.c:-DCH_CPU_RUNTIME \
                    src/sha512_compress_blocks.c:-DCH_CPU_RUNTIME \
-                   src/sha3_hw.c:-DCH_CPU_RUNTIME src/mlkem_hw.c:-DCH_CPU_RUNTIME src/mlkem_poly_hw.c:-DCH_CPU_RUNTIME \
+                   src/sha3_hw.c:-DCH_CPU_RUNTIME \
                    src/keccak_avx2.c:-DCH_CPU_RUNTIME src/keccak_avx512.c:-DCH_CPU_RUNTIME src/mlkem_avx2.c:-DCH_CPU_RUNTIME \
                    src/mldsa_avx2.c:-DCH_CPU_RUNTIME \
                    src/keccak_neon.c:-DCH_CPU_RUNTIME src/mlkem_neon.c:-DCH_CPU_RUNTIME src/mldsa_neon.c:-DCH_CPU_RUNTIME \
@@ -11533,8 +11550,7 @@ WIDEMUL_SPECS := \
 #   entry and back edge of the loop of passes of four pairs, and the test
 #   of the last pass's width (docs/decisions.md 194). poly1305_vector.c, poly1305_avx2.c and
 #   poly1305_ifma.c have no body under their own names.
-# mlkem_poly_native.c, 76 and 61; mlkem_poly_hw.c, 56 and 0;
-#   mlkem_poly.c@host, 56 and 59: the loops over the file's constants -- the
+# mlkem_poly_native.c, 76 and 61; mlkem_poly.c@host, 56 and 59: the loops over the file's constants -- the
 #   256 coefficients, the 128 pairs, the 32 bytes, the three polynomials and
 #   the layers of each transform -- the tests of whether a function's two
 #   arguments overlap, one before each loop clang runs in vector registers,
@@ -11549,7 +11565,7 @@ WIDEMUL_SPECS := \
 #   mlk_poly_frommsg holds one branch, its loop over the 32 bytes: it reads
 #   each bit back from a volatile object, and before it did x86-64 held
 #   eight jumps on message bits in the loop for overlapping arguments.
-# mlkem.c@host, 5 and 5; mlkem_hw.c, 5 and 0; mlkem_avx2.c, 0 and 28: the
+# mlkem.c@host, 5 and 5; mlkem_avx2.c, 0 and 28: the
 #   loop of mlkem_encaps_derand's check of an encapsulation key and its two
 #   tests of a coefficient against q, which read a public key, and the test
 #   of the session's multiply answer in mlk_pke_encrypt and in
@@ -11642,9 +11658,10 @@ WIDEMUL_SPECS := \
 #   to the rank a call passes, not to a constant, and K-PKE codes u one
 #   poly at a time. m3's 16 hold a BEQ in mlk_matvec_row on the term
 #   index and a CBZ in mlk_dot_term on it. arm64's and x86-64's 11 in
-#   mlkem.c@host and arm64's 11 in mlkem_hw.c hold mlk_matvec_row's tests
-#   of the rank and its loop, and in mlk_pke_encrypt one test of the
-#   widemul answer for each u poly that clang unrolls. The rank, the term
+#   mlkem.c@host, and arm64's 11 in its copy for the SHA-3 bit, held
+#   mlk_matvec_row's tests of the rank and its loop, and in
+#   mlk_pke_encrypt one test of the widemul answer for each u poly that
+#   clang unrolls. The rank, the term
 #   index and the answer are public. Every other count went down.
 # The ML-DSA-87 signer's x86-64 host arms (docs/decisions.md 174), where
 #   the dispatchers pick the AVX2 lanes under CH_CPU_AVX2 and the multiply
@@ -11690,9 +11707,9 @@ WIDEMUL_SPECS := \
 #   entry's count and of mlk_sample_groups's and mld_sample_groups's
 #   candidates, which the compiler inlines, the TBNZ on bit 7 of cpu,
 #   CH_CPU_CONSTANT_TIME_SHA3, that picks the form, and mldsa_neon.c's test
-#   of the count a caller asks for. mlkem.c@host and mlkem_hw.c on arm64 hold one
-#   more, 12, in mlk_matvec_row: the test of whether two entries are left
-#   in the row. mldsa_sign_steps.c@host on arm64 is down from 71 to 62:
+#   of the count a caller asks for. mlkem.c@host's copy for the SHA-3
+#   bit on arm64 held one more, 12, in mlk_matvec_row: the test of whether
+#   two entries are left in the row. mldsa_sign_steps.c@host on arm64 is down from 71 to 62:
 #   the sampler's tests of each entry's verdict, which mlds_expand
 #   unrolled, are now in mldsa_neon.c. Each reads the rank, a count or a
 #   coefficient of the public matrix, and none reads a secret.
@@ -11823,6 +11840,21 @@ WIDEMUL_SPECS := \
 #   a group of streams is now eight, so y, s1 and s2 take one group each.
 #   Each reads cpu, a byte count, a loop index or an address, and none
 #   reads a byte of a stream.
+# ML-KEM's SHA-3 under the session's value (docs/decisions.md 339), read
+#   by instruction under clang 23. Each new branch tests cpu: a TBNZ on
+#   bit 7, CH_CPU_CONSTANT_TIME_SHA3, on arm64, and a TESTL or CMPL of cpu
+#   with 0xC00, CH_CPU_BMI1 and CH_CPU_BMI2_ADX, on x86-64. mlkem.c@host
+#   holds one at each SHA-3 call that clang does not merge, 6 on arm64
+#   and 5 on x86-64, and mlkem_avx2.c 5. On arm64 mlkem.c@host's 21 also
+#   hold the 4 tests of the rank on the two-way sampler's path, which the
+#   copy for the SHA-3 bit held. The samplers moved from mlkem_poly.c to
+#   mlkem_sample.c, and each count of mlkem_poly.c fell by the count it
+#   gave: m3's 35 by 8, mips32r2's and rv32imac's 27 by 9, m3-gcc's 27 by
+#   10, and the host copies' 41, 42, 45 and 46 by 8. mlkem_sample.c's 11
+#   on both 64-bit specs hold those 8 and 3 tests of cpu: two in
+#   mlk_sample_ntt and one in mlk_sample_cbd, where clang tests once for
+#   both calls. Each reads cpu, a count or a candidate of the public
+#   matrix, and none reads a secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12151,15 +12183,15 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # p256_scalar_inverse, whose exponent n-2 is a build constant, the same
 # shape as p256_field.c's.
 WIDEMUL_NATIVE_BRANCH_CEILING := \
-  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:53 \
+  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:45 \
   x86-64/src/poly1305_native.c:25 \
-  x86-64/src/mlkem_poly_native.c:54 \
+  x86-64/src/mlkem_poly_native.c:46 \
   arm64/src/poly1305_vector_native.c:9 x86-64/src/poly1305_vector_native.c:4 \
   arm64/src/poly1305_avx2_native.c:0 x86-64/src/poly1305_avx2_native.c:4 \
   arm64/src/poly1305_ifma_native.c:0 x86-64/src/poly1305_ifma_native.c:4
 # A host object's hash sources on the CPU's instructions (docs/decisions.md
 # 93 and 99), under the two 64-bit specs, which are the targets they run
-# on. sha3_hw.c, mlkem_hw.c and mlkem_poly_hw.c have no body on x86-64.
+# on. sha3_hw.c has a body on x86-64 since docs/decisions.md 217.
 # sha512_hw.c has one there since docs/decisions.md 128: sha512.c's first
 # arm compiled once more over sha512_avx2.c's kernel, which has no body
 # on arm64. The comment above WIDE64_SPECS says what each one's branches
@@ -12175,8 +12207,7 @@ WIDEMUL_NATIVE_BRANCH_CEILING := \
 HASH_HW_BRANCH_CEILING := \
   arm64/src/sha256_hw.c:6 x86-64/src/sha256_hw.c:10 arm64/src/hkdf_hw.c:24 x86-64/src/hkdf_hw.c:24 \
   arm64/src/keysched_hw.c:0 x86-64/src/keysched_hw.c:0 arm64/src/sha512_hw.c:17 x86-64/src/sha512_hw.c:13 \
-  arm64/src/sha3_hw.c:72 x86-64/src/sha3_hw.c:84 arm64/src/mlkem_hw.c:12 x86-64/src/mlkem_hw.c:0 \
-  arm64/src/mlkem_poly_hw.c:49 x86-64/src/mlkem_poly_hw.c:0 \
+  arm64/src/sha3_hw.c:72 x86-64/src/sha3_hw.c:84 \
   arm64/src/sha512_compress_blocks.c:3 x86-64/src/sha512_compress_blocks.c:3 \
   arm64/src/sha512_avx2.c:0 x86-64/src/sha512_avx2.c:3
 # secp521r1's key exchange and its native copies (docs/decisions.md 261),
@@ -12371,7 +12402,7 @@ DIVIDE_CEILING_SPEC := mips32r2-gcc-O2/src/tls_write.c:3
 # counts for the reason it gives. No other spec has a counted instruction
 # on those lines.
 BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/mlkem.c \
-               src/mlkem_poly.c src/drbg.c src/softmul.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/quic_aes_soft.c src/quic_packet.c \
+               src/mlkem_poly.c src/mlkem_sample.c src/drbg.c src/softmul.c src/rsa_sign.c src/rsa_pss_encode.c src/aes.c src/quic_aes_soft.c src/quic_packet.c \
                src/aes_extern.c src/gcm.c src/p256_field.c src/x25519_wide.c src/x25519_adx.c src/rsa_mont64_adx.c src/chacha20_vector.c src/chacha20_sve2.c src/chacha20_avx2.c src/chacha20_avx512.c \
                src/poly1305_vector.c \
                src/sha512.c \
@@ -12383,7 +12414,7 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
                src/rsa_mont64_addcarry.c src/rsa_sign64.c src/rsa_sign64_wipe.c src/rsa_ifma.c src/rsa_ifma.c@512 src/rsa_avx2.c \
                src/rsa_avx2.c@512 \
                $(P256_WIDE_SRCS) \
-               src/sha3_hw.c src/mlkem_hw.c src/mlkem_poly_hw.c src/mlkem_vector.c src/mldsa_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c \
+               src/sha3_hw.c src/mlkem_vector.c src/mldsa_vector.c src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.c \
                src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c \
                src/mldsa_avx2.c src/avx512_wipe.c src/rsa_ifma_sign.c src/rsa_ifma_sign.c@512 src/rsa_sign64.c@512 src/base64.c \
                $(MLDSA_SIGN_SRCS) $(addsuffix @host,$(WIDE64_HOST_COPIES)) \
@@ -12615,43 +12646,43 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # compiled with.
 BRANCH_CEILING := \
   m3/src/ct.c:2 m3/src/ct_wipe.c:7 m3/src/sha256.c:17 m3/src/sha3.c:43 m3/src/hkdf.c:19 m3/src/chacha20.c:9 m3/src/poly1305.c:20 \
-  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:43 m3/src/drbg.c:9 \
+  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:35 m3/src/mlkem_sample.c:8 m3/src/drbg.c:9 \
   m3/src/softmul.c:0 m3/src/aes.c:3 m3/src/quic_aes_soft.c:12 m3/src/aes_extern.c:0 \
   m3/src/gcm.c:22 m3/src/rsa_sign.c:32 m3/src/rsa_pss_encode.c:5 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
   mips32r2/src/hkdf.c:16 mips32r2/src/chacha20.c:7 mips32r2/src/poly1305.c:19 mips32r2/src/aead.c:2 \
-  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:13 mips32r2/src/mlkem_poly.c:36 \
+  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:13 mips32r2/src/mlkem_poly.c:27 mips32r2/src/mlkem_sample.c:9 \
   mips32r2/src/drbg.c:8 mips32r2/src/softmul.c:0 mips32r2/src/aes.c:2 mips32r2/src/quic_aes_soft.c:12 \
   mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:31 mips32r2/src/rsa_pss_encode.c:4 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
   rv32imac/src/sha256.c:17 rv32imac/src/sha3.c:36 rv32imac/src/hkdf.c:18 rv32imac/src/chacha20.c:8 \
   rv32imac/src/poly1305.c:19 rv32imac/src/aead.c:2 rv32imac/src/x25519.c:31 rv32imac/src/p256_field.c:21 \
-  rv32imac/src/mlkem.c:14 rv32imac/src/mlkem_poly.c:36 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
+  rv32imac/src/mlkem.c:14 rv32imac/src/mlkem_poly.c:27 rv32imac/src/mlkem_sample.c:9 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
-  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:37 \
+  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:27 m3-gcc/src/mlkem_sample.c:10 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
   mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
   mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
-  mips32r2-gcc/src/mlkem_poly.c:39 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
+  mips32r2-gcc/src/mlkem_poly.c:27 mips32r2-gcc/src/mlkem_sample.c:12 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
   mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
   mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:29 mips32r2-gcc/src/rsa_pss_encode.c:4 \
   mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
   mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
   mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
   mips32r2-gcc-O2/src/mlkem.c:22 \
-  mips32r2-gcc-O2/src/mlkem_poly.c:42 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
+  mips32r2-gcc-O2/src/mlkem_poly.c:28 mips32r2-gcc-O2/src/mlkem_sample.c:14 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
   rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
-  rv32imac-gcc/src/mlkem_poly.c:39 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
+  rv32imac-gcc/src/mlkem_poly.c:27 rv32imac-gcc/src/mlkem_sample.c:12 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
   rv32imac-gcc/src/aes.c:4 rv32imac-gcc/src/quic_aes_soft.c:12 rv32imac-gcc/src/aes_extern.c:0 \
   rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:29 rv32imac-gcc/src/rsa_pss_encode.c:5 \
   rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
   rv32ic-gcc/src/sha256.c:16 rv32ic-gcc/src/sha3.c:25 rv32ic-gcc/src/hkdf.c:23 rv32ic-gcc/src/chacha20.c:11 \
   rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:25 \
-  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:39 \
+  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:27 rv32ic-gcc/src/mlkem_sample.c:12 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \
   rv32ic-gcc/src/rsa_sign.c:29 rv32ic-gcc/src/rsa_pss_encode.c:5 \
@@ -12687,7 +12718,7 @@ BRANCH_CEILING := \
   arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
   arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:40 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
-  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:39 \
+  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:44 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
   arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
@@ -12695,13 +12726,14 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
   arm64/src/x25519.c@host:8 x86-64/src/x25519.c@host:12 \
-  arm64/src/mlkem_poly.c@host:49 x86-64/src/mlkem_poly.c@host:50 \
+  arm64/src/mlkem_poly.c@host:41 x86-64/src/mlkem_poly.c@host:42 \
+  arm64/src/mlkem_sample.c@host:11 x86-64/src/mlkem_sample.c@host:11 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
   arm64/src/hkdf.c@host:24 x86-64/src/hkdf.c@host:24 arm64/src/chacha20.c@host:2 x86-64/src/chacha20.c@host:3 \
   arm64/src/poly1305.c@host:23 x86-64/src/poly1305.c@host:20 arm64/src/aead.c@host:4 x86-64/src/aead.c@host:19 \
-  arm64/src/mlkem.c@host:11 x86-64/src/mlkem.c@host:11 arm64/src/rsa_sign.c@host:73 x86-64/src/rsa_sign.c@host:63 arm64/src/rsa_pss_encode.c@host:13 x86-64/src/rsa_pss_encode.c@host:12 \
+  arm64/src/mlkem.c@host:21 x86-64/src/mlkem.c@host:16 arm64/src/rsa_sign.c@host:73 x86-64/src/rsa_sign.c@host:63 arm64/src/rsa_pss_encode.c@host:13 x86-64/src/rsa_pss_encode.c@host:12 \
   arm64/src/drbg.c@host:5 x86-64/src/drbg.c@host:5 \
   arm64/src/aes.c@host:20 x86-64/src/aes.c@host:19 arm64/src/gcm.c@host:34 x86-64/src/gcm.c@host:47 \
   arm64/src/p256_field.c@host:4 x86-64/src/p256_field.c@host:4 \
@@ -13600,7 +13632,7 @@ bench-primitives:
 # these sources gains into a file the list leaves out, or a define a
 # header comes to require, fails check (docs/decisions.md 88).
 INSN_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly1305.c src/aead.c src/x25519.c src/p256.c src/rsa.c src/rsa_mont.c \
-             src/buf.c src/keysched.c src/record.c src/sha3.c src/mlkem.c src/mlkem_poly.c
+             src/buf.c src/keysched.c src/record.c src/sha3.c src/mlkem.c src/mlkem_poly.c src/mlkem_sample.c
 INSN_DEF := -DCH_RAND_EXTERN
 .PHONY: print-insn-lists
 print-insn-lists:

@@ -1567,7 +1567,7 @@ blocks of four words that clang for arm64 runs (118). Under Apple clang 21 at -O
 1,168 and 1,152, so 14,000, at the bound of RSA-4096. That chain is the deepest of a host server
 object after the ML-DSA-87 signer's: `bench/sram.sh` measures `ch_srv_accept`'s peak at 20,416 bytes
 through it with the ML-DSA-87 CertificateVerify pruned, and at 112,384 bytes through the ML-DSA-87
-signer, where the encapsulation's chain takes 10,256 (`docs/performance.md`, "What the larger builds
+signer, where the encapsulation's chain takes 10,432 (`docs/performance.md`, "What the larger builds
 pay for").
 
 Two of those three peaks are above `STACK_BUDGET`, which is 2,560 bytes for a

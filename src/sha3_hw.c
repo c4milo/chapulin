@@ -16,7 +16,7 @@
 //
 // For arm64 it is the rest of this file: Keccak-f[1600] on arm64's SHA-3 instructions, through
 // <arm_neon.h>'s veor3q_u64, vrax1q_u64, vxarq_u64 and vbcaxq_u64, for a session whose caller set
-// CH_CPU_CONSTANT_TIME_SHA3, and sha3.h's and mlkem.h's entries call it (docs/decisions.md 99).
+// CH_CPU_CONSTANT_TIME_SHA3, and sha3.h's entries call it (docs/decisions.md 99).
 //
 // On arm64 only clang compiles the instructions (CH_KECCAK_INSTRUCTIONS, cpu_cfg.h). A round keeps
 // 32 values in arm64's 32 vector registers: the 25 lanes and seven more. A compiler that needs a
@@ -38,7 +38,7 @@
 // instruction. Nothing here probes a CPU: the caller does, and states what it found in
 // ch_cfg.cpu.
 //
-// ML-KEM hashes its secrets with the arm64 arm, and ML-DSA-87 with both arms, so their timing
+// ML-KEM and ML-DSA-87 hash their secrets with both arms (docs/decisions.md 339), so their timing
 // matters. Each arm reads no table with a secret index and branches on lengths and on the rate
 // alone, which is what it can state for itself. Whether the four arm64 instructions take the same
 // time whatever their operands are is the CPU's, in the mode the thread runs in, and
@@ -49,7 +49,7 @@
 // CBMC cannot read an intrinsic, so the proofs stay on sha3.c. bin/sha3_hw_equiv_test holds
 // the arm64 arm to that code over every length and split it tries, compares it with FIPS 202 as
 // proof/sha3_reference.h writes it, and searches the stack each kind of call leaves.
-// bin/mlkem_hw_equiv_test holds ML-KEM's two copies to mlkem.c and mlkem_poly.c
+// bin/mlkem_hw_equiv_test holds ML-KEM under each value that picks this file to ML-KEM under 0
 // (docs/verification.md).
 #include "sha3.h"
 

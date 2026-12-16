@@ -100,7 +100,7 @@ static void mock_key_exchange(mock_kex *k, uint16_t group, int p256_mode, const 
     if (group == CH_GROUP_X25519MLKEM768) {
         static const uint8_t m[32] = {0x4b};
         if (hybrid != NULL) {
-            CHECK(mlkem_encaps_derand(TEST_WIDEMUL, k->share, k->ecdhe, hybrid, m) == 0);
+            CHECK(mlkem_encaps_derand(0, TEST_WIDEMUL, k->share, k->ecdhe, hybrid, m) == 0);
         }
         ecdhe += MLKEM_SS_LEN;
         pub_at += MLKEM_CT_LEN;

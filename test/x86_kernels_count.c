@@ -4,7 +4,8 @@
 // chacha20_avx512_xor compute,
 // gcm_hw.c's three entries the bytes gcm_vaes.c's compute, gcm_on_loops below
 // the bytes gcm_avx512_kernel.c's four compute, mlkem.c's
-// three session calls the bytes of mlkem_avx2.c's, and
+// three session calls, under the value with CH_CPU_AVX2 cleared, the bytes of
+// mlkem_avx2.c's, and
 // poly1305_vector_blocks_native the accumulator poly1305_avx2_blocks_native
 // and poly1305_ifma_blocks_native compute, and sha512_compress_blocks the
 // state sha512_avx2_compress_blocks computes, under the same contracts, so a caller sees what it
@@ -192,7 +193,7 @@ void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const u
                                const uint8_t z[32]) {
     x86_mlkem_keygen_calls++;
     x86_mlkem_cpu = cpu;
-    mlkem_keygen_dk_rank(rank, dk, d, z);
+    mlkem_keygen_dk_rank(cpu & ~(uint32_t)CH_CPU_AVX2, rank, dk, d, z);
 }
 
 int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
@@ -200,14 +201,14 @@ int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, 
                                   const uint8_t m[32]) {
     x86_mlkem_encaps_calls++;
     x86_mlkem_cpu = cpu;
-    return mlkem_encaps_derand_rank(widemul, rank, ct, ss, ek, m);
+    return mlkem_encaps_derand_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ct, ss, ek, m);
 }
 
 void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk) {
     x86_mlkem_decaps_calls++;
     x86_mlkem_cpu = cpu;
-    mlkem_decaps_rank(widemul, rank, ss, ct, dk);
+    mlkem_decaps_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ss, ct, dk);
 }
 
 // The two forms of the four-way permutation, each a count alone

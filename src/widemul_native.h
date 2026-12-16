@@ -54,8 +54,6 @@
 #define mlk_poly_decompress mlk_poly_decompress_native
 #define mlk_poly_frommsg mlk_poly_frommsg_native
 #define mlk_poly_tomsg mlk_poly_tomsg_native
-#define mlk_sample_ntt mlk_sample_ntt_native
-#define mlk_sample_cbd mlk_sample_cbd_native
 
 // p521_field.c, p521_point.c and p521_ecdh.c.
 #define p521_fe_zero p521_fe_zero_native

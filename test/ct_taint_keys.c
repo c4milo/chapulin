@@ -187,14 +187,14 @@ static void case_mlkem(uint32_t cpu, uint8_t widemul) {
     memcpy(m, mlk_kat_m[0], sizeof m);
     CT_SECRET(d, sizeof d);
     CT_SECRET(z, sizeof z);
-    mlkem_keygen_dk_cpu(cpu, dk, d, z);
+    mlkem_keygen_dk(cpu, dk, d, z);
     // Public: the encapsulation key, which dk carries at MLKEM_DK_EK_AT, travels in the key
     // share, and the 32 bytes after it are its hash (FIPS 203 Algorithm 16). The secret
     // vector before it and z after the hash stay secret.
     CT_PUBLIC(dk + MLKEM_DK_EK_AT, MLKEM_EK_LEN + 32);
     check(memcmp(dk + MLKEM_DK_EK_AT, mlk_kat_ek[0], MLKEM_EK_LEN) == 0, "ml-kem keygen");
     CT_SECRET(m, sizeof m);
-    int refused = mlkem_encaps_derand_cpu(cpu, widemul, ct, ss, dk + MLKEM_DK_EK_AT, m);
+    int refused = mlkem_encaps_derand(cpu, widemul, ct, ss, dk + MLKEM_DK_EK_AT, m);
     // Public: the ciphertext travels in the key share, and the verdict on ek is the caller's.
     CT_PUBLIC(ct, sizeof ct);
     CT_PUBLIC(&refused, sizeof refused);
@@ -202,11 +202,11 @@ static void case_mlkem(uint32_t cpu, uint8_t widemul) {
     check(refused == 0 && memcmp(ct, mlk_kat_ct[0], MLKEM_CT_LEN) == 0 &&
               memcmp(ss, mlk_kat_K[0], MLKEM_SS_LEN) == 0,
           "ml-kem encapsulation");
-    mlkem_decaps_cpu(cpu, widemul, ss, ct, dk);
+    mlkem_decaps(cpu, widemul, ss, ct, dk);
     CT_PUBLIC(ss, sizeof ss);
     check(memcmp(ss, mlk_kat_K[0], MLKEM_SS_LEN) == 0, "ml-kem decapsulation");
     ct[0] ^= 1;
-    mlkem_decaps_cpu(cpu, widemul, reject, ct, dk);
+    mlkem_decaps(cpu, widemul, reject, ct, dk);
     CT_PUBLIC(reject, sizeof reject);
     check(memcmp(reject, ss, MLKEM_SS_LEN) != 0, "ml-kem implicit rejection");
 }

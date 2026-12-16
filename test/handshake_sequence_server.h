@@ -253,7 +253,8 @@ static void render_server_hello(mock_server *s) {
     uint8_t msg[HANDSHAKE_SEQUENCE_SH_MAX];
 #ifdef CH_KEX_PQ
     // Encapsulate before the build: build_server_hello sends server_ct.
-    if (mlkem_encaps_derand(TEST_WIDEMUL, server_ct, server_ss, client_share(s), server_m) != 0) {
+    if (mlkem_encaps_derand(0, TEST_WIDEMUL, server_ct, server_ss, client_share(s), server_m) !=
+        0) {
         die("captured encapsulation key fails the modulus check");
     }
 #endif

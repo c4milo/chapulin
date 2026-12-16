@@ -50,7 +50,9 @@
 // a QUIC build a level's keys, their update and an Initial packet
 // (test/hash_runtime_quic.h); and in a TRUST=webpki build webpki_ticket.h's
 // three calls (test/hash_runtime_webpki.h) and rsa_pss_verify_cpu, whose
-// decode hashes on SHA-256 (test/hash_runtime_rsa.h). That build also runs
+// decode hashes on SHA-256 (test/hash_runtime_rsa.h), and ML-KEM-768's key
+// generation, encapsulation and decapsulation, whose SHA-3 and SHAKE calls
+// take the value (test/hash_runtime_mlkem.h). That build also runs
 // the two RSA-PSS signers under one value and rsa_pss_verify, which takes no
 // value, apart from the rows. The Makefile builds the file twice: as a QUIC
 // TRUST=webpki object with the suites, and as a TCP server object with the
@@ -335,6 +337,7 @@ static void row_record_direction(uint32_t cpu_value) {
     CHECK(d.cpu == cpu);
 }
 
+#include "hash_runtime_mlkem.h"
 #include "hash_runtime_quic.h"
 #include "hash_runtime_rsa.h"
 #include "hash_runtime_signers.h"
@@ -428,6 +431,7 @@ static unsigned check_sha3_values(void) {
             for (size_t i = 0; i < COUNT(sha3_rows); i++) {
                 check_row(&sha3_rows[i], CH_CPU_PROBED | (bits << 1) | sha3_copy_bits[k]);
             }
+            check_mlkem(CH_CPU_PROBED | (bits << 1) | sha3_copy_bits[k]);
             values++;
         }
     }
@@ -443,6 +447,7 @@ static void check_value(uint32_t cpu) {
     for (size_t i = 0; i < COUNT(fixed_rows); i++) {
         check_row(&fixed_rows[i], cpu);
     }
+    check_mlkem(cpu);
     for (size_t h = 0; h < COUNT(hash_lens); h++) {
         row_hash_len = hash_lens[h];
         for (size_t i = 0; i < COUNT(hash_rows); i++) {
@@ -483,7 +488,8 @@ int main(void) {
                      "set and on sha256.c anywhere else, every SHA-512 call on sha512_hw.c "
                      "where CH_CPU_CONSTANT_TIME_SHA512 was set in an arm64 object or CH_CPU_AVX2 "
                      "in an x86-64 one, and on sha512.c anywhere else, and under those and %u "
-                     "more every SHA-3 call on sha3_hw.c where the SHA-3 bit was set in an arm64 "
+                     "more every SHA-3 call, ML-KEM-768's in a TRUST=webpki build too, on "
+                     "sha3_hw.c where the SHA-3 bit was set in an arm64 "
                      "object that clang compiled or CH_CPU_BMI1 and CH_CPU_BMI2_ADX in an x86-64 "
                      "one, and on sha3.c anywhere else\n",
                      values);

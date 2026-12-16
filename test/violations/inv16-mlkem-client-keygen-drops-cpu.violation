@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/handshake_flight.c
+catches: hash_runtime_handshake_test
+reason: a client expands its ML-KEM key from the seed under 0 in place of the
+  session's ch_cfg.cpu when it writes its ClientHello, so a host object
+  runs G, H and the noise of that expansion on sha3.c under every value
+  (docs/decisions.md 339). bin/hash_runtime_handshake_test requires every
+  SHA-3 call of both ends on the path that the value names.
+
+--- old
+    mlkem_keygen_dk(CH_CFG_CPU(h->t->cfg), dk, h->dz, h->dz + 32);
+    size_t n = build_client_hello_ek(h, out, cap, dk + MLKEM_DK_EK_AT);
+--- new
+    mlkem_keygen_dk(0, dk, h->dz, h->dz + 32);
+    size_t n = build_client_hello_ek(h, out, cap, dk + MLKEM_DK_EK_AT);

@@ -204,7 +204,7 @@ static void compare_kem(uint32_t cpu, uint8_t widemul) {
     static uint8_t ek[MLKEM_EK_LEN];
     static uint8_t dk[MLKEM_DK_LEN];
     static uint8_t dk_avx2[MLKEM_DK_LEN];
-    mlkem_keygen_derand(ek, dk, d, z);
+    mlkem_keygen_derand(0, ek, dk, d, z);
     mlkem_keygen_dk_rank_avx2(cpu, MLKEM_K, dk_avx2, d, z);
     // FIPS 203: dk = dkpke || ek || H(ek) || z.
     check(memcmp(ek, dk_avx2 + (size_t)MLKEM_K * 384, sizeof ek) == 0, "the encapsulation key");
@@ -215,7 +215,7 @@ static void compare_kem(uint32_t cpu, uint8_t widemul) {
     uint8_t ct_avx2[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
     uint8_t ss_avx2[MLKEM_SS_LEN];
-    int rc = mlkem_encaps_derand(widemul, ct, ss, ek, m);
+    int rc = mlkem_encaps_derand(0, widemul, ct, ss, ek, m);
     int rc_avx2 = mlkem_encaps_derand_rank_avx2(cpu, widemul, MLKEM_K, ct_avx2, ss_avx2, ek, m);
     check(rc == 0 && rc_avx2 == 0, "the encapsulation's result");
     check(memcmp(ct, ct_avx2, sizeof ct) == 0, "the ciphertext");
@@ -223,13 +223,13 @@ static void compare_kem(uint32_t cpu, uint8_t widemul) {
 
     uint8_t back[MLKEM_SS_LEN];
     uint8_t back_avx2[MLKEM_SS_LEN];
-    mlkem_decaps(widemul, back, ct, dk);
+    mlkem_decaps(0, widemul, back, ct, dk);
     mlkem_decaps_rank_avx2(cpu, widemul, MLKEM_K, back_avx2, ct, dk);
     check(memcmp(back, back_avx2, sizeof back) == 0 && memcmp(back, ss, sizeof back) == 0,
           "the decapsulated secret");
 
     ct[d[0]] ^= 0x01;
-    mlkem_decaps(widemul, back, ct, dk);
+    mlkem_decaps(0, widemul, back, ct, dk);
     mlkem_decaps_rank_avx2(cpu, widemul, MLKEM_K, back_avx2, ct, dk);
     check(memcmp(back, back_avx2, sizeof back) == 0, "the implicit-reject secret");
 }
@@ -281,7 +281,7 @@ static void modulus_check_cases(void) {
     rng_bytes(m, sizeof m);
     static uint8_t ek[MLKEM_EK_LEN];
     static uint8_t dk[MLKEM_DK_LEN];
-    mlkem_keygen_derand(ek, dk, d, z);
+    mlkem_keygen_derand(0, ek, dk, d, z);
     static const uint16_t values[4] = {MLKEM_Q - 1, MLKEM_Q, MLKEM_Q + 1, 4095};
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
@@ -291,7 +291,7 @@ static void modulus_check_cases(void) {
             memcpy(saved, ek + at, sizeof saved);
             for (size_t v = 0; v < 4; v++) {
                 put_field(ek + at, second, values[v]);
-                int refused = mlkem_encaps_derand(WIDEMUL_NOT_STATED, ct, ss, ek, m) != 0;
+                int refused = mlkem_encaps_derand(0, WIDEMUL_NOT_STATED, ct, ss, ek, m) != 0;
                 int refused_avx2 = mlkem_encaps_derand_rank_avx2(form_values[0], WIDEMUL_NOT_STATED,
                                                                  MLKEM_K, ct, ss, ek, m) != 0;
                 check(refused == (values[v] >= MLKEM_Q) && refused_avx2 == refused,
@@ -339,8 +339,8 @@ static void compress_cases(void) {
 }
 #endif
 
-// The three calls a session makes, under the value of each form and one
-// without CH_CPU_AVX2, against the calls they are named for.
+// The three calls under the value of each form and one without CH_CPU_AVX2,
+// against the same calls under 0.
 static void compare_session_calls(void) {
     uint32_t values[3] = {CH_CPU_PROBED, form_values[0], form_values[1]};
     uint8_t d[32];
@@ -351,25 +351,25 @@ static void compare_session_calls(void) {
     rng_bytes(m, sizeof m);
     static uint8_t dk[MLKEM_DK_LEN];
     static uint8_t dk_cpu[MLKEM_DK_LEN];
-    mlkem_keygen_dk(dk, d, z);
+    mlkem_keygen_dk(0, dk, d, z);
     const uint8_t *ek = dk + (size_t)MLKEM_K * 384; // FIPS 203: dk = dkpke || ek || ...
     uint8_t ct[MLKEM_CT_LEN];
     uint8_t ss[MLKEM_SS_LEN];
     uint8_t back[MLKEM_SS_LEN];
-    (void)mlkem_encaps_derand(WIDEMUL_NOT_STATED, ct, ss, ek, m);
-    mlkem_decaps(WIDEMUL_NOT_STATED, back, ct, dk);
+    (void)mlkem_encaps_derand(0, WIDEMUL_NOT_STATED, ct, ss, ek, m);
+    mlkem_decaps(0, WIDEMUL_NOT_STATED, back, ct, dk);
     for (unsigned v = 0; v < 1 + form_count; v++) {
         uint8_t ct_cpu[MLKEM_CT_LEN];
         uint8_t ss_cpu[MLKEM_SS_LEN];
         uint8_t back_cpu[MLKEM_SS_LEN];
-        mlkem_keygen_dk_cpu(values[v], dk_cpu, d, z);
-        check(memcmp(dk, dk_cpu, sizeof dk) == 0, "mlkem_keygen_dk_cpu's key");
-        check(mlkem_encaps_derand_cpu(values[v], WIDEMUL_NOT_STATED, ct_cpu, ss_cpu, ek, m) == 0,
-              "mlkem_encaps_derand_cpu's result");
+        mlkem_keygen_dk(values[v], dk_cpu, d, z);
+        check(memcmp(dk, dk_cpu, sizeof dk) == 0, "mlkem_keygen_dk's key under the value");
+        check(mlkem_encaps_derand(values[v], WIDEMUL_NOT_STATED, ct_cpu, ss_cpu, ek, m) == 0,
+              "mlkem_encaps_derand's result under the value");
         check(memcmp(ct, ct_cpu, sizeof ct) == 0 && memcmp(ss, ss_cpu, sizeof ss) == 0,
-              "mlkem_encaps_derand_cpu's ciphertext and secret");
-        mlkem_decaps_cpu(values[v], WIDEMUL_NOT_STATED, back_cpu, ct, dk);
-        check(memcmp(back, back_cpu, sizeof back) == 0, "mlkem_decaps_cpu's secret");
+              "mlkem_encaps_derand's ciphertext and secret under the value");
+        mlkem_decaps(values[v], WIDEMUL_NOT_STATED, back_cpu, ct, dk);
+        check(memcmp(back, back_cpu, sizeof back) == 0, "mlkem_decaps's secret under the value");
     }
 }
 

@@ -251,8 +251,8 @@
 #
 #   - bin/sha3_hw_equiv_test must pass: sha3_hw.c against sha3.c, and the
 #     search of the stack each kind of call leaves.
-#   - bin/mlkem_hw_equiv_test must pass: ML-KEM's two copies against
-#     mlkem.c and mlkem_poly.c.
+#   - bin/mlkem_hw_equiv_test must pass: ML-KEM's calls on sha3_hw.c
+#     against its calls on sha3.c, each on the path its value names.
 #   - each loop with one end stating the SHA-3 bit and the other not, in
 #     both orders, must pass: 0xa5 against 0x25 and 0xa7 against 0x27.
 #
@@ -372,11 +372,12 @@
 #   rsa-adx           bin/rsa_mont64_adx_test and bin/rsa_sign_equiv_test
 #                     for x86-64, for the violations of
 #                     rsa_mont64_adx_asm.h's assembly
-#   sha3-bmi          bin/sha3_hw_equiv_test, bin/hash_runtime_test and
+#   sha3-bmi          bin/sha3_hw_equiv_test, bin/hash_runtime_test,
+#                     bin/mlkem_hw_equiv_test and its ML-KEM-1024 twin, and
 #                     bin/mldsa_signer_test_host for x86-64, the last on a
 #                     model without BMI1 and on one without BMI2 too, for
 #                     the violations of sha3_hw.c's x86-64 copy and of the
-#                     dispatch that picks it
+#                     dispatch that picks it, in mlkem_avx2.c's copy too
 #   x86-loops         the x86-64 rows of the two loops, the vectors and the
 #                     counting binaries, on each model without what a
 #                     ch_cfg.cpu value does not name, for the violations a
@@ -1081,6 +1082,18 @@ if [ -z "$only" ] || [ "$only" = sha3-bmi ]; then
         -o "$x86_out/hash_runtime_test" test/hash_runtime_test.c "${hash_count_srcs[@]}" \
         "${hash_count_quic_srcs[@]}" || exit 1
     expect max 0 "a SHA-3 call ran a path the session's ch_cfg.cpu does not name" hash_runtime_test
+    # ML-KEM's SHA-3 and SHAKE calls on each path, and on max mlkem_avx2.c's
+    # copy too, at both ranks (docs/decisions.md 339).
+    "$x86_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$x86_out/mlkem_hw_equiv_test" test/mlkem_hw_equiv_test.c \
+        "${mlkem_hw_equiv_srcs[@]}" || exit 1
+    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect max 0 \
+        "ML-KEM's calls on src/sha3_hw.c's x86-64 copy and on src/sha3.c disagree, a call ran on a path its value does not name, or a call left its noise on the stack" \
+        mlkem_hw_equiv_test
+    "$x86_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLKEM_1024 -o "$x86_out/mlkem_hw_equiv_test_1024" \
+        test/mlkem_hw_equiv_test.c "${mlkem_hw_equiv_srcs[@]}" || exit 1
+    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect max 0 \
+        "ML-KEM-1024's calls on src/sha3_hw.c's x86-64 copy and on src/sha3.c disagree, a call ran on a path its value does not name, or a call left its noise on the stack" \
+        mlkem_hw_equiv_test_1024
     "$x86_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -o "$x86_out/mldsa_signer_test_host" \
         test/mldsa_signer_test.c "${mldsa_signer_host_srcs[@]}" || exit 1
     CH_REQUIRE_BMI1=1 CH_REQUIRE_BMI2_ADX=1 expect max 0 \
@@ -1092,7 +1105,7 @@ if [ -z "$only" ] || [ "$only" = sha3-bmi ]; then
         mldsa_signer_test_host 0x805
 fi
 if [ "$only" = sha3-bmi ]; then
-    echo "aes-runtime-qemu: for x86-64, bin/sha3_hw_equiv_test held src/sha3_hw.c's copy on ANDN and RORX to src/sha3.c and found no lane on the stack, bin/hash_runtime_test held the dispatch to the path each value names, and bin/mldsa_signer_test_host ran ML-DSA-87's vectors on the copy under both bits, and with one of them on $no_bmi1 and $no_bmi2"
+    echo "aes-runtime-qemu: for x86-64, bin/sha3_hw_equiv_test held src/sha3_hw.c's copy on ANDN and RORX to src/sha3.c and found no lane on the stack, bin/hash_runtime_test held the dispatch to the path each value names, bin/mlkem_hw_equiv_test held ML-KEM's calls on each path to each other at both ranks, and bin/mldsa_signer_test_host ran ML-DSA-87's vectors on the copy under both bits, and with one of them on $no_bmi1 and $no_bmi2"
     exit 0
 fi
 if [ "$only" = p256-adx ]; then
@@ -1142,8 +1155,8 @@ fi
 
 if [ -z "$only" ] || [ "$only" = keccak ]; then
     # sha3_hw.c against sha3.c, with the search of the stack each kind of
-    # call leaves, and ML-KEM's two copies against mlkem.c and
-    # mlkem_poly.c, as clang compiles them for arm64, on the model with
+    # call leaves, and ML-KEM's calls on sha3_hw.c against its calls on
+    # sha3.c, as clang compiles them for arm64, on the model with
     # every instruction. The binaries fail where the model lacks FEAT_SHA3
     # or the object holds no Keccak on the instructions, so these rows
     # cannot pass by skipping.
@@ -1155,7 +1168,7 @@ if [ -z "$only" ] || [ "$only" = keccak ]; then
     "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME \
         -o "$arm64_out/mlkem_hw_equiv_test" test/mlkem_hw_equiv_test.c "${arm64_mlkem_hw_equiv_srcs[@]}" || exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
-        "ML-KEM's copies and src/mlkem.c disagree, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
+        "ML-KEM's calls on src/sha3_hw.c and on src/sha3.c disagree, a call ran on a path its value does not name, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
         mlkem_hw_equiv_test
     # ML-DSA-87's SHAKE calls under each ch_cfg.cpu value, as clang
     # compiles them for arm64: only there does the SHA-3 bit name a path,
@@ -1166,7 +1179,7 @@ if [ -z "$only" ] || [ "$only" = keccak ]; then
         mldsa_runtime_keccak_test
 fi
 if [ "$only" = keccak ]; then
-    echo "aes-runtime-qemu: as clang compiles them for arm64, bin/sha3_hw_equiv_test held src/sha3_hw.c to src/sha3.c and found no lane on the stack, bin/mlkem_hw_equiv_test held ML-KEM's copies to src/mlkem.c, and bin/mldsa_runtime_test counted ML-DSA-87's SHAKE calls on each path"
+    echo "aes-runtime-qemu: as clang compiles them for arm64, bin/sha3_hw_equiv_test held src/sha3_hw.c to src/sha3.c and found no lane on the stack, bin/mlkem_hw_equiv_test held ML-KEM's calls on src/sha3_hw.c to its calls on src/sha3.c, and bin/mldsa_runtime_test counted ML-DSA-87's SHAKE calls on each path"
     exit 0
 fi
 
@@ -1569,7 +1582,7 @@ echo "aes-runtime-qemu: on $bare the rows without the AES bit and without CH_CPU
     "died of SIGILL, and on its max src/sha512_hw.c agreed with src/sha512.c and one end on the SHA-512" \
     "instructions and the other on src/sha512.c agreed; as clang compiles arm64, on $no_sha3 the rows" \
     "without the SHA-3 bit passed and the rows with it died of SIGILL, and on max src/sha3_hw.c agreed" \
-    "with src/sha3.c and left no lane on the stack, ML-KEM's copies agreed with src/mlkem.c, and one end on" \
+    "with src/sha3.c and left no lane on the stack, ML-KEM's calls on it agreed with its calls on src/sha3.c, and one end on" \
     "the SHA-3 instructions and the other on src/sha3.c agreed; on $no_sve2 the rows with CH_CPU_SVE2" \
     "died of SIGILL, and on max one end on src/chacha20_sve2.c's copy and the other on the NEON path" \
     "agreed; the vector NTT agreed with" \

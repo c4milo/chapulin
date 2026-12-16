@@ -1,0 +1,14 @@
+invariant: INV-16
+file: src/mlkem.c
+catches: hash_runtime_test
+reason: K-PKE's key generation computes G of d on sha3.c whatever the
+  session's value says, so a session that states the SHA-3
+  instructions runs one SHA-3 call on the portable code. The bytes are
+  the same. bin/hash_runtime_test counts the SHA-3 calls of ML-KEM-768's three calls under each
+  value, and requires none on sha3.c where the value names sha3_hw.c
+  (docs/decisions.md 339).
+
+--- old
+    SHA3_512_CPU(cpu, gin, 33, g); // (rho, sigma) = G(d || k)
+--- new
+    SHA3_512_CPU(0, gin, 33, g); // (rho, sigma) = G(d || k)

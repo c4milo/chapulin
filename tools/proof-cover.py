@@ -777,28 +777,6 @@ COPIES = {
         "(docs/verification.md, keysched_exporter), and bin/sha2_equiv_test "
         "holds the copy's output to keysched.c's."
     ),
-    "mlkem_hw.c": (
-        "mlkem.c",
-        "mlkem.c under keccak_hw.h's names, which send its SHA-3 and SHAKE "
-        "calls to sha3_hw.c, with a body where sha3_hw.c has one. The mlkem "
-        "harness proves that text but for the host arms of mlk_ntt, mlk_invntt, "
-        "mlk_multiply_ntts and mlk_add, each one call into mlkem_vector.c, "
-        "and of mlk_noise, which squeezes 128 bytes of SHAKE256 into a buffer "
-        "of 128, calls mlkem_vector.c once and wipes both, which "
-        "mlkem_vector.c's AUDITED entry reads and test/mlkem-builds.sh "
-        "requires, and "
-        "bin/mlkem_hw_equiv_test holds the copy's keys, ciphertexts and "
-        "secrets to mlkem.c's."
-    ),
-    "mlkem_poly_hw.c": (
-        "mlkem_poly.c",
-        "mlkem_poly.c under keccak_hw.h's names, on ct.h's decomposition, as "
-        "mlkem_poly.c compiles in every device object. The mlkem_poly "
-        "harnesses prove that text on the native multiply, as they prove "
-        "mlkem_poly.c, and proof/run.sh's launch() states what carries that "
-        "verdict to the decomposition. bin/mlkem_hw_equiv_test holds the "
-        "copy's output to mlkem_poly.c's."
-    ),
 }
 
 

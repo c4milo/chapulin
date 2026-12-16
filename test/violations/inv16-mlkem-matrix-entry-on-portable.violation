@@ -1,0 +1,15 @@
+invariant: INV-16
+file: src/mlkem.c
+catches: test/docker-aes-runtime-qemu.sh sha3-bmi
+reason: mlk_matvec_row samples each matrix entry under 0, so on x86-64 a
+  session with CH_CPU_BMI1 and CH_CPU_BMI2_ADX samples its matrix on
+  sha3.c. An arm64 session with the SHA-3 bit samples on the two-way
+  Keccak and never reaches the call. The bytes are the same.
+  test/aes-runtime-qemu.sh builds bin/hash_runtime_test for x86-64 and
+  runs it under qemu-x86_64. The lane skips without docker, and this
+  then reports unguarded rather than caught.
+
+--- old
+        mlk_sample_ntt(cpu, &a, seed, x0, x1);
+--- new
+        mlk_sample_ntt(0, &a, seed, x0, x1);

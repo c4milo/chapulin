@@ -1,5 +1,5 @@
 invariant: INV-71
-file: src/mlkem_poly.c
+file: src/mlkem_sample.c
 catches: test/lint-invariants.sh
 reason: mlk_sample_cbd starts its context with shake128_init_public and
   then sets SHAKE256's rate, so it squeezes the same noise from the

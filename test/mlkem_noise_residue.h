@@ -1,12 +1,20 @@
-// What ML-KEM's copy for the four-way Keccak leaves of its noise on the stack, for
-// test/mlkem_avx2_equiv_test.c (docs/decisions.md 312).
+// What ML-KEM's calls leave of their noise on the stack, for test/mlkem_avx2_equiv_test.c and
+// test/mlkem_hw_equiv_test.c (docs/decisions.md 312 and 339).
 //
-// The copy's noise source squeezes the PRF streams of K-PKE up to four at a time with
-// keccak_avx2_shake256, into an array in the frame of K-PKE's key generation or encryption. Each
-// stream is the first block of SHAKE256(seed || nonce), and the seed is sigma or the coins r. The
-// source wipes its four inputs after each call, and the streams after the last draw.
+// The copy for the four-way Keccak has a noise source that squeezes the PRF streams of K-PKE up
+// to four at a time with keccak_avx2_shake256, into an array in the frame of K-PKE's key
+// generation or encryption. Each stream is the first block of SHAKE256(seed || nonce), and the
+// seed is sigma or the coins r. The source wipes its four inputs after each call, and the streams
+// after the last draw. mlkem.c's own source squeezes one stream at a time in mlk_noise, on the
+// path the value names, and wipes the stream and the sponge after each.
 //
-// The check runs the copy's key generation, encapsulation and decapsulation under one ch_cfg.cpu
+// Before the include, a binary may define two names:
+//
+//   NOISE_RESIDUE_ENTRY(name), the expression that names its entry for mlkem.h's call `name`:
+//   the copy's _avx2 entry by default;
+//   NOISE_RESIDUE_TEST, the text that starts each message: "mlkem avx2 equivalence" by default.
+//
+// The check runs the key generation, encapsulation and decapsulation under one ch_cfg.cpu
 // value. Before each call it paints NOISE_RESIDUE_BYTES of the stack below with NOISE_PAINT, and
 // after the call it copies them. Then it searches the copy for each 8-byte word of each stream
 // and of the seed, at every byte offset. No word may be there. The check computes the streams
@@ -27,7 +35,14 @@
 #include "sha3.h"
 #include "widemul.h"
 
-// Deeper than the frames of the copy's decapsulation, its deepest call.
+#ifndef NOISE_RESIDUE_ENTRY
+#define NOISE_RESIDUE_ENTRY(name) name##_avx2
+#endif
+#ifndef NOISE_RESIDUE_TEST
+#define NOISE_RESIDUE_TEST "mlkem avx2 equivalence"
+#endif
+
+// Deeper than the frames of the decapsulation, the deepest call.
 #define NOISE_RESIDUE_BYTES 32768
 #define NOISE_PAINT 0xa5
 #define NOISE_PAINT_MARGIN 512
@@ -67,18 +82,20 @@ static void noise_expect(const uint8_t *in, size_t n, unsigned count) {
 }
 
 static void noise_keygen(void) {
-    mlkem_keygen_dk_rank_avx2(noise_cpu, MLKEM_K, noise_dk, noise_d, noise_z);
+    NOISE_RESIDUE_ENTRY(mlkem_keygen_dk_rank)(noise_cpu, MLKEM_K, noise_dk, noise_d, noise_z);
 }
 
 // FIPS 203: dk = dkpke || ek || H(ek) || z, so ek starts after the 384 bytes of each entry of
 // dkpke.
 static void noise_encaps(void) {
-    (void)mlkem_encaps_derand_rank_avx2(noise_cpu, WIDEMUL_CONSTANT_TIME, MLKEM_K, noise_ct,
-                                        noise_ss, noise_dk + (size_t)MLKEM_K * 384, noise_m);
+    (void)NOISE_RESIDUE_ENTRY(mlkem_encaps_derand_rank)(noise_cpu, WIDEMUL_CONSTANT_TIME, MLKEM_K,
+                                                        noise_ct, noise_ss,
+                                                        noise_dk + (size_t)MLKEM_K * 384, noise_m);
 }
 
 static void noise_decaps(void) {
-    mlkem_decaps_rank_avx2(noise_cpu, WIDEMUL_CONSTANT_TIME, MLKEM_K, noise_ss, noise_ct, noise_dk);
+    NOISE_RESIDUE_ENTRY(mlkem_decaps_rank)(noise_cpu, WIDEMUL_CONSTANT_TIME, MLKEM_K, noise_ss,
+                                           noise_ct, noise_dk);
 }
 
 // Leaves the streams in its frame.
@@ -137,9 +154,9 @@ static int noise_report(const char *what, size_t found) {
         return 0;
     }
     (void)fprintf(stderr,
-                  "mlkem avx2 equivalence: %s under 0x%x left %zu words of its noise streams "
+                  "%s: %s under 0x%x left %zu words of its noise streams "
                   "and their seed below it\n",
-                  what, (unsigned)noise_cpu, found);
+                  NOISE_RESIDUE_TEST, what, (unsigned)noise_cpu, found);
     return 1;
 }
 
@@ -148,7 +165,7 @@ static int noise_report(const char *what, size_t found) {
 static int noise_residue_check(uint32_t cpu, void (*fill)(uint8_t *, size_t)) {
     const char *why = stack_residue_unsearched();
     if (why != NULL) {
-        (void)printf("SKIP mlkem avx2 equivalence, the stack below the copy: %s\n", why);
+        (void)printf("SKIP %s, the stack below the calls: %s\n", NOISE_RESIDUE_TEST, why);
         return 0;
     }
     noise_cpu = cpu;
@@ -168,8 +185,10 @@ static int noise_residue_check(uint32_t cpu, void (*fill)(uint8_t *, size_t)) {
     failed += noise_report("the decapsulation", noise_found(noise_decaps));
     if (noise_found(noise_leave) == 0) {
         failed++;
-        (void)fprintf(stderr, "mlkem avx2 equivalence: the search found none of the noise "
-                              "streams that a frame keeps\n");
+        (void)fprintf(stderr,
+                      "%s: the search found none of the noise streams that a frame "
+                      "keeps\n",
+                      NOISE_RESIDUE_TEST);
     }
     return failed;
 }

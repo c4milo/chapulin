@@ -122,7 +122,7 @@ static void mlk_noise_draw(mlk_noise_source *source, mlk_poly *p, uint8_t nonce)
         mlk_noise_refill(source, at);
     }
     if (source->held == 0) {
-        mlk_noise(p, source->seed, nonce);
+        mlk_noise(source->cpu, p, source->seed, nonce);
         return;
     }
     mlk_vector_noise(p, source->stream[(at - source->first) & 3]);

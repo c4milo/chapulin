@@ -138,7 +138,7 @@ authentication.
 | peak stack, `ch_connect` (`TRUST=ca-rsa` / `TRUST=ca-ecdsa`) | 6112 / 4448 |
 | peak stack, `ch_connect` (`TRUST=webpki`) | 26400 |
 | peak stack, `ch_connect` (`TRUST=webpki SUITE=aesgcm`) | 26560 |
-| peak stack, `ch_connect` (`KEX=pq`) | 12688 |
+| peak stack, `ch_connect` (`KEX=pq`) | 12720 |
 | peak stack, `ch_read` (worst case: KeyUpdate rekey) | 2240 |
 | peak stack, `ch_write` / `ch_close` | 1968 / 1200 |
 | peak stack, `ch_srv_accept` (`ROLE=server`) | 112384 |
@@ -162,7 +162,7 @@ How these peaks grew, row by row, with the frame `bench/stack.py` named each tim
   four polynomials: 3,664 bytes in that one frame, against a 2,560-byte
   budget for every other build (INV-19 carries the per-build numbers,
   and [`docs/decisions.md`](decisions.md) 177 the code that holds one
-  polynomial of each other vector). The whole chain peaks at 12,688
+  polynomial of each other vector). The whole chain peaks at 12,720
   bytes, through `mlkem_decaps_rank` into K-PKE encrypt, the matrix
   sampler and SHAKE128, whose entry then wipes 1,024 bytes of the stack
   below it ([`docs/decisions.md`](decisions.md) 219). So the hybrid
@@ -185,17 +185,19 @@ client that presents a chain signs its CertificateVerify with that signer
 ([`docs/decisions.md`](decisions.md) 257). The peak counts whether or not
 a deployment sets the RSA slot. With the client's CertificateVerify
 pruned from the call graph (`STACK_PRUNE=hca_write_certificate_verify`)
-the deepest chain is ML-KEM's decapsulation, at 13,728 bytes. With ML-KEM
-and its copies over the SHA-3 instructions pruned as well
-(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank,mlkem_decaps_rank_hw,mlkem_keygen_dk_rank_hw`)
+the deepest chain is ML-KEM's decapsulation, at 13,936 bytes. This host's
+`mlk_matvec_row` holds the two-way sampler's entries beside the one-entry
+path, in one frame of 1,648 bytes ([`docs/decisions.md`](decisions.md)
+339). With ML-KEM pruned as well
+(`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`)
 it is the chain walk into an RSA verify on 64-bit words, at 9,968 bytes:
 this host builds the host object, whose RSA verifier squares on
 `rsa_mont64_blocks.c`'s rows of four words ([`docs/decisions.md`](decisions.md)
 209). On the tree of 90415b30 the deepest was the walk into a P-384
 verify, at 8,304 bytes.
 
-A device object holds neither the 64-bit signer nor the copies over the
-SHA-3 instructions. With ML-KEM pruned
+A device object holds neither the 64-bit signer nor `sha3_hw.c`. With
+ML-KEM pruned
 (`STACK_MAKE='TRUST=webpki HOST_TARGET='
 STACK_PRUNE=mlkem_decaps_rank,mlkem_keygen_dk_rank`) its deepest chain is
 `rsa_sign.c`'s ladder, at 7,520 bytes. With the CertificateVerify pruned
@@ -231,7 +233,7 @@ verify of a client's ML-DSA-87 chain, at 16,128 bytes (297):
 both entries of that verifier pruned
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu`)
 it is the encapsulation to the client's key into K-PKE encrypt and
-Keccak, at 10,256 bytes. With the encapsulation pruned as well
+Keccak, at 10,432 bytes. With the encapsulation pruned as well
 (`STACK_PRUNE=srv_mldsa_send_certificate_verify,rsa_sign64_pss,mldsa87_verify,mldsa87_verify_cpu,srv_kex_share`)
 it is the verify of a client's chain under a pinned RSA CA key, at 6,944
 bytes (257): `x509_client_chain_rsa` checks an RSA-PSS signature on
@@ -241,7 +243,7 @@ multiply bit runs and whose blinded exponent takes two arrays of 99 words
 (186). The ECDSA signer on the wide P-256 field lies under both: after each
 wide operation, `p256_wide_wipe_below` writes zero over the stack below
 it, in a frame of 3,120 bytes. A device object holds neither the 64-bit signer nor the
-wide field: its `ch_srv_accept` peaks at 9,728 bytes, through the
+wide field: its `ch_srv_accept` peaks at 9,776 bytes, through the
 encapsulation (`STACK_MAKE='ROLE=server TRUST=none HOST_TARGET='`).
 There the signer's deepest chain is `rsa_sign.c`'s ladder, at 5,504
 bytes (`STACK_PRUNE=srv_kex_share`).
@@ -286,7 +288,7 @@ not a deployment sets the `client_mldsa87` slot. The CA mode's handshake
 state holds the leaf's 2,592-byte key, which is most of the difference.
 With the client's CertificateVerify pruned
 (`STACK_PRUNE=hca_write_certificate_verify`) the deepest chain is
-ML-KEM-1024's decapsulation, at 14,528 bytes in the raw mode and 17,152 in the
+ML-KEM-1024's decapsulation, at 14,560 bytes in the raw mode and 17,184 in the
 CA mode. With ML-KEM's two calls pruned as well
 (`STACK_PRUNE=hca_write_certificate_verify,mlkem_decaps_rank,mlkem_keygen_dk_rank`)
 it is the ML-DSA-87 verify, at 14,064 bytes in the raw mode and 16,784 in the

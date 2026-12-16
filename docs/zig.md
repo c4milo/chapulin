@@ -569,8 +569,8 @@ and in `avx512_wipe.c`'s block of assembly, as make's does
   (docs/decisions.md 171). `bmi1` says the CPU has BMI1, and beside
   `bmi2_adx` the session runs SHA-3 and SHAKE on `sha3_hw.c`'s copy of
   `sha3.c`, whose chi is ANDN and whose rotations are RORX, so its
-  ML-DSA-87 hashes run there. ML-KEM's hashes run `sha3.c` whatever the
-  field says (docs/decisions.md 217). `sve2` is arm64's and says the CPU
+  ML-DSA-87 and ML-KEM hashes run there (docs/decisions.md 217 and
+  339). `sve2` is arm64's and says the CPU
   has SVE2, and with it the session runs ChaCha20 on `chacha20_sve2.c`'s
   copy of the NEON path, whose quarter rounds run on XAR
   (docs/decisions.md 242).
@@ -580,7 +580,7 @@ and in `avx512_wipe.c`'s block of assembly, as make's does
   `constant_time_sha512` an arm64 session does the same over SHA-384.
   With `constant_time_sha3` an arm64 session runs ML-KEM's hashes on the
   SHA-3 instructions, in an object that clang compiled, which an object
-  `zig build` compiles is (docs/decisions.md 93 and 99). Beside
+  `zig build` compiles is (docs/decisions.md 93, 99 and 339). Beside
   `constant_time_aes` it also runs AES-GCM's passes with EOR3, as
   `constant_time_eor3` does by itself. That field states EOR3 alone: on an
   Arm Neoverse N2 set it and leave `constant_time_sha3` clear, so Keccak

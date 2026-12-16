@@ -1,0 +1,13 @@
+invariant: INV-16
+file: src/mlkem_noise.h
+catches: hash_runtime_test
+reason: mlkem.c's noise source draws each noise polynomial under 0 and not
+  under the value it holds, so every PRF stream of K-PKE runs on sha3.c.
+  The bytes are the same. bin/hash_runtime_test counts the SHA-3 calls of ML-KEM-768's three calls under each
+  value, and requires none on sha3.c where the value names sha3_hw.c
+  (docs/decisions.md 339).
+
+--- old
+    mlk_noise(source->cpu, p, source->seed, nonce);
+--- new
+    mlk_noise(0, p, source->seed, nonce);

@@ -154,9 +154,9 @@ static int mock_encapsulate(const uint8_t *share, size_t share_len,
         return 0;
     }
 #ifdef CH_PROFILE_CNSA2
-    return mlkem_encaps_derand(TEST_WIDEMUL, reply, secret, share, server_m) == 0;
+    return mlkem_encaps_derand(0, TEST_WIDEMUL, reply, secret, share, server_m) == 0;
 #else
-    if (mlkem_encaps_derand(TEST_WIDEMUL, reply, secret, share, server_m) != 0) {
+    if (mlkem_encaps_derand(0, TEST_WIDEMUL, reply, secret, share, server_m) != 0) {
         return 0;
     }
     x25519_base(reply + MLKEM_CT_LEN, server_x25519);

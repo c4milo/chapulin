@@ -46,8 +46,8 @@ static int encapsulate(handshake_state *h, unsigned rank, const uint8_t *key,
     // encapsulation key before it writes anything, and answers nonzero
     // when a coefficient is at or above the modulus. The key is public,
     // so the branch on that verdict leaks nothing.
-    int refused = mlkem_encaps_derand_rank_cpu(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg),
-                                               rank, share, h->mlkem_ss, key, m);
+    int refused = mlkem_encaps_derand_rank(CH_CFG_CPU(h->t->cfg), widemul_answer(&h->t->cfg), rank,
+                                           share, h->mlkem_ss, key, m);
     ct_wipe(m, sizeof m);
     if (refused != 0) {
         ct_wipe(h->mlkem_ss, sizeof h->mlkem_ss);
