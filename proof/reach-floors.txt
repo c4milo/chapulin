@@ -478,7 +478,19 @@ rsa_mul 40
 rsa_mul_webpki 40
 rsa_pkcs1 71
 rsa_pkcs1_webpki 71
-rsa_sign 177
+# The PSS encoder's floors were taken on 2026-12-16 by proof/coverage.py
+# in an Ubuntu 24.04 amd64 container with the pinned cbmc: 84.0% (68/81)
+# and 91.4% (106/116). Each harness reaches every location of
+# rsa_pss_encode and mgf1 (docs/decisions.md 334).
+rsa_pss_encode 68
+rsa_pss_encode_host 106
+# d584ab4d (docs/decisions.md 334) took rsa_sign from 177 to 114: it moved
+# the PSS encoder to rsa_pss_encode.c, and its harnesses above prove it.
+# The 63 locations were emsa_pss_encode's 23, mgf1's 11, ct_memeq's 7, the
+# SHA-256 stubs' 11 and the harness's encoder piece, 11. Each other
+# function reaches what it reached before. Nightly run 49785388779 on
+# 1f943ef2 read 114, and so does the pinned cbmc in that container.
+rsa_sign 114
 # Floor from GitHub run 40295070547 of 2026-10-26 (nightly on 9efba144):
 # docs/decisions.md 155 put ct_memeq_public, a static inline function, in
 # ct.h, which this harness compiles and does not call.
