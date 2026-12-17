@@ -1482,6 +1482,14 @@ Home: github.com/c4milo.
   label; C, shell and Makefile comments spell the URL out. `make
   lint-issue-links` enforces this, and it reads this file too, so the
   rule is stated without an example of what it forbids.
+- A Markdown file cites code by its path from the root. Text about the
+  current code cites a name from the file, as `src/hkdf.c:hmac_sha256`,
+  because a name stays true when lines move. A line number names fixed
+  text only at one commit. So a line citation in a code span is followed
+  by "at" and the commit it was read at, or the document gives one
+  default commit in the sentence `tools/doc-citations.py` states. `make
+  lint-doc-citations` enforces this and reads this file too
+  (docs/decisions.md 341).
 - Dev tooling lives in `tools/`, never at the repo root: the lint helper
   scripts, the node packages commitlint needs, and the symbol localizer
   `build.zig` runs (`tools/localize_symbols.zig`). `build.zig` and

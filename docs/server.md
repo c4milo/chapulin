@@ -97,6 +97,13 @@ section numbers are never copied: RFC 9846 renumbers, so there is no §4.4.3.
 Certificate is §4.5.1 (`rfc9846.txt:2783`), Certificate Verify is §4.5.2
 (`rfc9846.txt:3010`) and Finished is §4.5.3 (`rfc9846.txt:3109`).
 
+A line citation in this document that names no commit was read at commit
+`91c0569`. A citation read at another commit is followed by "at" and that
+commit. A citation that gives only a colon and a line number continues the
+file and commit of the nearest line citation before it in its paragraph or
+table row. `make lint-doc-citations` holds each line citation to its file at
+its commit (`docs/decisions.md` entry 341).
+
 Ten comments in the tree carried the wrong number at `bed7456`, and commit
 `91c0569` "docs: cite the sections RFC 9846 actually has" fixed all of them
 along with the rest of the renumbering: `git show --stat 91c0569` ends
@@ -191,19 +198,21 @@ ChaCha20's, so `AEAD_KEY` does not move; what moves is every secret above it.
 
 Today `keysched.h:1-2` states the opposite as the module's premise:
 
-    keysched.h:1    // TLS 1.3 key schedule (RFC 9846 §7.1), specialized to one PSK and
-    keysched.h:2    // SHA-256. Pure functions over 32-byte secrets; the handshake owns where
+```
+keysched.h:1    // TLS 1.3 key schedule (RFC 9846 §7.1), specialized to one PSK and
+keysched.h:2    // SHA-256. Pure functions over 32-byte secrets; the handshake owns where
+```
 
 **Fourteen function declarations change signature, and one of them is
-renamed.** Five in `hkdf.h`: `hmac_sha256` (`:13`), which becomes `hmac`
+renamed.** Five in `hkdf.h`: `hmac_sha256` (`hkdf.h:13`), which becomes `hmac`
 because a function that computes HMAC-SHA-384 when it is handed a `hash_len`
 of 48 must not carry `sha256` in its name; `hkdf_extract` (`:16`),
 `hkdf_expand` (`:21`),
 `hkdf_expand_label` (`:27`), `hkdf_derive_secret` (`:31`). Six in `keysched.h`:
-`ks_early` (`:14`), `ks_verify_data` (`:18`), `ks_handshake` (`:23`),
+`ks_early` (`keysched.h:14`), `ks_verify_data` (`:18`), `ks_handshake` (`:23`),
 `ks_master` (`:29`), `ks_res_master` (`:34`), `ks_res_psk` (`:36`). Two in
-`record.h`: `rec_dir_init` (`:30`), `rec_dir_update` (`:35`). One in
-`handshake_record.h`: `hsr_transcript_hash` (`:191`). Each takes a leading
+`record.h`: `rec_dir_init` (`record.h:30`), `rec_dir_update` (`:35`). One in
+`handshake_record.h`: `hsr_transcript_hash` (`handshake_record.h:191`). Each takes a leading
 `size_t hash_len` whose only valid values are `SHA256_LEN` and `SHA384_LEN`,
 and each array parameter becomes `HKDF_HASH_MAX` wide.
 
@@ -224,9 +233,9 @@ lands. `hkdf.h:1` changes with them: "HMAC-SHA-256 (RFC 2104)" becomes "HMAC
 (RFC 2104) over SHA-256 or SHA-384".
 
 The new name is `hmac` rather than `hkdf_hmac` or `ch_hmac`, because
-`spec/lean/Spec/Hkdf.lean:24` already defines `hmac`, `spec/lean/CONTRACT.md:50` already
+`spec/Spec/Hkdf.lean:24` already defines `hmac`, `spec/CONTRACT.md:50` already
 writes `Spec.Hkdf.hmac`, and the differential driver's line op is already the
-literal string `hmac` (`test/diff_hash.h:47` and `spec/lean/Main.lean:120`). So the
+literal string `hmac` (`test/diff_hash.h:47` and `spec/Main.lean:120`). So the
 C, the spec and the driver share one name, which is what `CLAUDE.md:166-169`
 asks for, and any other candidate would invent a second name for a thing that
 already has one. A bare name cannot collide in firmware, because the packaged
@@ -364,7 +373,7 @@ comparison, the same script measures this tree's ChaCha20-Poly1305 at 980 +
 ### `sha512.c` is already the right shape, and its header says the wrong thing
 
 The C side needs no new hash. `sha512.h` declares a streaming SHA-384 in the
-same shape `sha256.h` has: `sha384_init` (`:32`), `sha512_update` (`:33`),
+same shape `sha256.h` has: `sha384_init` (`sha512.h:32`), `sha512_update` (`:33`),
 `sha384_final` (`:41`) and `sha384_of` (`:44`), over one context type that
 serves both hashes. `handshake_auth.c:47-55` already runs it under
 `CH_TRUST_WEBPKI` for a P-384 CertificateVerify, so the call shape is exercised
@@ -373,8 +382,10 @@ today.
 Two sentences in that header become false the day a server selects
 `TLS_AES_256_GCM_SHA384`:
 
-    sha512.h:8     // Only a TRUST=webpki object packages this file, for the
-    sha512.h:13    // key schedule and the transcript stay on SHA-256.
+```
+sha512.h:8     // Only a TRUST=webpki object packages this file, for the
+sha512.h:13    // key schedule and the transcript stay on SHA-256.
+```
 
 Both are rewritten in the commit that lands the hash-agile schedule. A third
 consequence follows from `Makefile:2034`, which lists `sha512.c` and
@@ -399,12 +410,16 @@ Eight CBMC harnesses stand over the key schedule and the secrets it produces:
 `handshake_post_harness.c` and `handshake_record_harness.c`. Their launch
 lines carry the cost, and two of them say so in `proof/run.sh` itself:
 
-    proof/run.sh:566    # keysched: 13 s under this script's own flags. Extract and Expand-Label sequencing
-    proof/run.sh:567    # over 32-byte secrets; sha256 is harness.h's stub, since the schedule's
-    proof/run.sh:568    # arithmetic is length handling rather than compression.
+```
+proof/run.sh:566    # keysched: 13 s under this script's own flags. Extract and Expand-Label sequencing
+proof/run.sh:567    # over 32-byte secrets; sha256 is harness.h's stub, since the schedule's
+proof/run.sh:568    # arithmetic is length handling rather than compression.
+```
 
-    proof/run.sh:503    # record: measured 830 s / 3.0 GB (kissat) since the direction-domain
-    proof/run.sh:504    # and in-place-open shapes joined the formula — under the fast pool's
+```
+proof/run.sh:503    # record: measured 830 s / 3.0 GB (kissat) since the direction-domain
+proof/run.sh:504    # and in-place-open shapes joined the formula — under the fast pool's
+```
 
 and `proof/run.sh:505` names that pool's slowest harness at 1,034 s.
 
@@ -423,11 +438,13 @@ SHA-384 stubs beside them.
 
 `spec/lean/Spec/Hkdf.lean` fixes both hash parameters as constants:
 
-    spec/lean/Spec/Hkdf.lean:13    def blockSize : Nat := 64
-    spec/lean/Spec/Hkdf.lean:16    def hashLen : Nat := 32
+```
+spec/lean/Spec/Hkdf.lean:13    def blockSize : Nat := 64
+spec/lean/Spec/Hkdf.lean:16    def hashLen : Nat := 32
+```
 
 `hashLen` appears 16 times in that file and 22 more sites write the literal
-`32`. Six definitions take the two constants — `hmac` (`:24`), `extract`
+`32`. Six definitions take the two constants — `hmac` (`spec/Spec/Hkdf.lean:24`), `extract`
 (`:34`), `expand` (`:42`), `expandLabel` (`:62`), `deriveSecret` (`:73`) and
 `schedule` (`:93`) — and five theorem statements assert a size that is no
 longer fixed: `hmac_size` (`:111`), the fold invariant inside `expand_size`
@@ -436,7 +453,7 @@ longer fixed: `hmac_size` (`:111`), the fold invariant inside `expand_size`
 the same 32.
 
 The hash itself is already there and already proved.
-`spec/lean/Spec/Sha512.lean:141` defines `sha384` and `:171` proves
+`spec/Spec/Sha512.lean:141` defines `sha384` and `:171` proves
 `sha384_size : (sha384 msg).size = 48`. What does not exist is an HMAC and an
 HKDF parameterized over a hash. `spec/lean/CONTRACT.md`'s "Writing proofs here"
 section governs the rewrite, including the second pass that shrinks a green
@@ -518,15 +535,19 @@ Nothing in chapulin has ever performed a private-key operation outside the
 x25519 ladder. Both elliptic-curve headers say so in their first sentence, and
 so does the RSA header:
 
-    p256.h:2    // signing, no scalar secrets: every input — the peer's public key, the
-    rsa.h:4     // — is public, so the arithmetic is deliberately variable time and
+```
+p256.h:2    // signing, no scalar secrets: every input — the peer's public key, the
+rsa.h:4     // — is public, so the arithmetic is deliberately variable time and
+```
 
 The Makefile says it as a build rule. `WIDEMUL_PUBLIC` is the list of sources
 whose operands are all public, so no constant-time codegen count measures them,
 and its comment gives the reason:
 
-    Makefile:1955    transcript hash and a signature, and the client never signs, so
-    Makefile:1956    there is no signing entry point to add a secret to.
+```
+Makefile:1955    transcript hash and a signature, and the client never signs, so
+Makefile:1956    there is no signing entry point to add a secret to.
+```
 
 A server signs the CertificateVerify, so that sentence becomes false. The
 widened scope forces it in both algorithm families, which is the change from
@@ -552,12 +573,14 @@ multiply computes from an RSA key, and both have ceilings too
 `:4542` makes `TLS_AES_256_GCM_SHA384` a SHOULD. The widened scope takes both.
 AES-128 uses 11 round keys and AES-256 uses 15 (FIPS 197, Nr = 10 and 14), so
 the round-key array is 176 bytes for one and 240 for the other;
-`aes.h:26` fixes `AES_ROUND_KEYS 11` today and that constant becomes the
+`quic_aes.h:26` fixes `AES_ROUND_KEYS 11` today and that constant becomes the
 larger one, or the type carries both.
 
 Today `CLAUDE.md:104` reads:
 
-    CLAUDE.md:104    that way; AES never enters this codebase precisely to avoid tables.
+```
+CLAUDE.md:104    that way; AES never enters this codebase precisely to avoid tables.
+```
 
 That sentence is still true of the landed code. `grep -c 'INV-26'
 docs/invariants.md` returns **0**: the invariant that landed code already cites
@@ -565,8 +588,8 @@ by name does not exist in the file, while
 `grep -rn 'INV-26' --include='*.c' --include='*.h' --include='*.md' --include='*.yml' --include='Makefile' . | wc -l`
 returns **22**. INV-26 arrives with the unlanded patch at
 `scratchpad/crypto/gcm.patch`, which writes it twice under one number, as "AES
-sees three public keys and no other" (`gcm.patch:335`) and "...and no others"
-(`gcm.patch:397`).
+sees three public keys and no other" (line 335 of `gcm.patch`) and "...and no others"
+(line 397).
 
 A server's AES key is `hkdf_expand_label(secret, "key", ...)` over a traffic
 secret (`record.c:7`). So INV-26's premise — every AES key in this tree is
@@ -588,8 +611,8 @@ the object file. Measured by compiling the patch's bodies with
 
 Those 292 const bytes are the 256-byte FIPS 197 S-box plus the 20-byte QUIC
 initial salt and the 16-byte Retry key the same file declares
-(256 + 20 + 16 = 292, derived from the declarations at `gcm.patch:962`, `:968`
-and `:973`). The table a server must not have is 256 of them. A constant-time
+(256 + 20 + 16 = 292, derived from the declarations at lines 962, 968
+and 973 of `gcm.patch`). The table a server must not have is 256 of them. A constant-time
 AES is larger than the table version by an amount that is **unmeasured**, on
 every target, and AES-256's key schedule is a second unmeasured increment on
 top.
@@ -652,9 +675,9 @@ needs instead.
 
 | What a server needs | What exists today |
 |---|---|
-| A ClientHello parser | None. `handshake_parser.h` declares four parsers and every one reads a server-to-client message: `hsp_parse_server_hello` (`:53`), `hsp_parse_encrypted_exts` (`:119`), `hsp_parse_certificate` (`:134`), `hsp_parse_certificate_verify` (`:149`). |
+| A ClientHello parser | None. `handshake_parser.h` declares four parsers and every one reads a server-to-client message: `hsp_parse_server_hello` (`handshake_parser.h:53`), `hsp_parse_encrypted_exts` (`:119`), `hsp_parse_certificate` (`:134`), `hsp_parse_certificate_verify` (`:149`). |
 | Seven message builders | One. `hs_build_client_hello` (`handshake_message.c:29`). The message type codes, the alert descriptions and the extension codes are already defined (`handshake_message.h:16-37`, `:113-145`). |
-| Three cipher suites | One, written as a literal: `handshake_message.c:44` writes `SUITE_CHACHA20_POLY1305_SHA256`, defined at `handshake_message.h:40`. AES exists as fail-closed stubs; `gcm.c:1` reads "Stub only." |
+| Three cipher suites | One, written as a literal: `handshake_message.c:44` writes `SUITE_CHACHA20_POLY1305_SHA256`, defined at `handshake_message.h:40`. AES exists as fail-closed stubs; `quic_gcm.c:1` reads "Stub only." |
 | A SHA-384 key schedule | None. `keysched.h:2` says "specialized to one PSK and SHA-256". The hash itself exists: `sha512.h:32`, `:41`, `:44`. |
 | P-256 ECDH with a secret scalar | None. `p256.h:16` declares `p256_ecdsa_verify` and nothing else; `nm -gU p256.o` after `cc -c -Os -std=c11 -I. -DCH_RAND_EXTERN p256.c` prints exactly `_p256_ecdsa_verify`. |
 | Two signing operations | None. See "Two families of secret scalar enter this tree". |
@@ -823,12 +846,16 @@ code points must still negotiate.
 The client does the opposite, deliberately. `server_hello_ext_bit` returns 0 for
 anything it does not know:
 
-    handshake_parser.c:29        return 0; // ServerHello may carry nothing else
+```
+handshake_parser.c:29        return 0; // ServerHello may carry nothing else
+```
 
 and its caller refuses on that zero:
 
-    handshake_parser.c:90        if (bit == 0) {
-    handshake_parser.c:91            return CH_EPROTO;
+```
+handshake_parser.c:90        if (bit == 0) {
+handshake_parser.c:91            return CH_EPROTO;
+```
 
 This is the sharpest behavioral inversion in the whole role. The ClientHello
 parser's default arm skips by the extension's length. It gets its own named
@@ -973,8 +1000,8 @@ already in `BRANCH_SRCS` (`Makefile:2241`) and already carries a
 `BRANCH_CEILING` entry on all eight specs, and it sits exactly at that entry on
 both specs measurable on this machine: measured under `lint-wide-multiply`'s own
 compiler and flags, `hkdf.c` emits **14** conditional branches on `rv32imac`
-against the recorded `rv32imac/hkdf.c:14` (`Makefile:2259`) and **13** on `m3`
-against the recorded `m3/hkdf.c:13` (`Makefile:2254`). One added branch fails
+against its recorded entry of 14 (`Makefile:2259`) and **13** on `m3`
+against its recorded entry of 13 (`Makefile:2254`). One added branch fails
 the check at `Makefile:2341-2343`, and the two-arm dispatcher plus the
 `hash_len` parameter on four more functions adds several. The eight entries are
 re-measured and raised in the same commit; "Bounds that need measuring" carries
@@ -1013,20 +1040,22 @@ this tree already serves.
 The algorithm work is narrower than it sounds. GHASH, counter mode and the
 counter increment in the patch's GCM body select with arithmetic masks and index
 only by loop counters. The S-box lookup is the one variable-time construct,
-declared at `gcm.patch:973` and indexed at `gcm.patch:1037`
-(`state[i] = SBOX[state[i]];`) and again at `gcm.patch:1012-1015` in the key
+declared at line 973 of `gcm.patch` and indexed at line 1037
+(`state[i] = SBOX[state[i]];`) and again at lines 1012 to 1015 in the key
 schedule. So a constant-time AES replaces the cipher and the key expansion and
 changes no GCM arithmetic.
 
 **The file work is wider than the algorithm work, and the first draft of this
 record said only the narrow half.** The rename splits the type, and that split
-changes `gcm.c`. `aes_public_key.h:43-48` bundles a round-key schedule, a 12-byte IV
+changes `gcm.c`. `quic_aes.h:81-85` bundles a round-key schedule, a 12-byte IV
 and a second schedule for QUIC header protection into `aes_public_key`, and
 every GCM entry point takes it:
 
-    aes.h:130    void aes_encrypt_block(const aes_public_key *k, const uint8_t in[AES_BLOCK],
-    gcm.h:52     void gcm_seal(const aes_public_key *k, const uint8_t nonce[AES_IV], const uint8_t *aad,
-    gcm.h:70     int gcm_open(const aes_public_key *k, const uint8_t nonce[AES_IV], const uint8_t *aad,
+```
+aes.h:130    void aes_encrypt_block(const aes_public_key *k, const uint8_t in[AES_BLOCK],
+gcm.h:52     void gcm_seal(const aes_public_key *k, const uint8_t nonce[AES_IV], const uint8_t *aad,
+gcm.h:70     int gcm_open(const aes_public_key *k, const uint8_t nonce[AES_IV], const uint8_t *aad,
+```
 
 A TLS `rec_dir` has an IV and no header protection key, so `aes.h` declares the
 block cipher's schedule alone and the QUIC bundle stays with the QUIC files:
@@ -1064,13 +1093,13 @@ without assuming host order.
 So the rename costs three declaration changes in `gcm.h` (`gcm_seal`,
 `gcm_open`, `gcm_ghash` each take `const aes_key *`), three call sites inside
 `gcm.c`, one change at every QUIC caller, which passes `&bundle->key`, **and
-the QUIC bundle's own two fields**. `aes_public_key.h:40` closes the typedef
-`aes_key_schedule`, and `aes_public_key.h:45` and `:47` declare
+the QUIC bundle's own two fields**. `quic_aes.h:44` closes the typedef
+`aes_key_schedule`, and `quic_aes.h:82` and `:84` declare
 `aes_key_schedule key;` and `aes_key_schedule hp;` inside `aes_public_key`. The
 typedef is renamed `aes_key`, moves to `aes.h`, and both fields take the new
 name. The patch's own body calls `aes_encrypt_block(k, ...)` with the bundle
-type at `scratchpad/server/quic_gcm_new.c:98`, `:150` and `:168`, so those three
-lines move with it. The landing order below assumes this is a type change rather
+type at lines 98, 150 and 168 of `scratchpad/server/quic_gcm_new.c`, so those
+three lines move with it. The landing order below assumes this is a type change rather
 than a rename, because it is one.
 
 **A `TRANSPORT=quic-nonblocking` build pays for round keys AES-128 never fills, and the
@@ -1106,11 +1135,13 @@ version's 1,312 text bytes, and `docs/decisions.md` records the answer.
 **The proof is the landing blocker, and it is already measured as failing.**
 The patch's own note in `proof/run.sh` says so:
 
-    gcm.patch:917    # 2,144 s under kissat with no verdict, and quic_gcm_forge passed ten
-    gcm.patch:918    # minutes at 2.6 GB resident and climbing.
+```
+gcm.patch:917    # 2,144 s under kissat with no verdict, and quic_gcm_forge passed ten
+gcm.patch:918    # minutes at 2.6 GB resident and climbing.
+```
 
 while the AES harness converges at 377 properties, 23 s and 0.67 GB peak
-(`gcm.patch:910`). `CLAUDE.md:105-113` makes proofs mandatory, so a bulk AEAD
+(line 910 of `gcm.patch`). `CLAUDE.md:105-113` makes proofs mandatory, so a bulk AEAD
 with no converged harness does not land, and this one would be the AEAD on the
 data path. The patch names the likely answer — the split `aead` already took,
 one property per formula, at a bound below one block — and nobody has run it.
@@ -1125,11 +1156,15 @@ measure.**
 hold a secret scalar. The header says so and the code shows it. The scalar
 multiply branches on the scalar bit:
 
-    p256.c:287            if ((k[(size_t)i / 32] >> ((size_t)i % 32)) & 1) {
+```
+p256.c:287            if ((k[(size_t)i / 32] >> ((size_t)i % 32)) & 1) {
+```
 
 `mont_mul`'s final conditional subtract branches on its operands:
 
-    p256.c:142        if (t[WORDS] || fe_cmp(t, mod->m) >= 0) {
+```
+p256.c:142        if (t[WORDS] || fe_cmp(t, mod->m) >= 0) {
+```
 
 `mod_add` and `mod_sub` carry the same correction (`p256.c:98`, `:105`), and
 `point_add` branches on whether an input is infinity and on whether the points
@@ -1176,7 +1211,9 @@ exchange performs and no arithmetic of its own.
 record had that wrong.** `on_curve` is file-static and takes internal word
 arrays:
 
-    p256.c:295    static int on_curve(const uint32_t x[WORDS], const uint32_t y[WORDS]) {
+```
+p256.c:295    static int on_curve(const uint32_t x[WORDS], const uint32_t y[WORDS]) {
+```
 
 It also depends on `MODP`, `B`, `mod_mul`, `mod_sub`, `mod_add` and `fe_cmp`,
 all static in the same file, and `p256.h` has exactly one declaration, at
@@ -1411,13 +1448,13 @@ it is the opposite: the concern is the secret scalar and everything computed
 from it, and splitting it would put a value derived from the key into a second
 file.
 
-The Lean side is unusually far ahead. `spec/lean/Spec/P256.lean:82` already defines
+The Lean side is unusually far ahead. `spec/Spec/P256.lean:82` already defines
 `ecdsaSign d k z`, `:156-161` already proves `ecdsaVerify_ecdsaSign`,
-`spec/lean/Main.lean:295` already exposes a `p256_sign` driver command, and
+`spec/Main.lean:295` already exposes a `p256_sign` driver command, and
 `test/diff_p256.h:83` already calls it. The differential run has an oracle on
 the day the C file compiles. What is genuinely new in Lean is
 `Spec/Rfc6979.lean`: the tree carries the RFC 6979 A.2.5 P-256 vectors
-(`spec/lean/Spec/P256.lean:163-178`, `test/diff_x509.h:43-48`,
+(`spec/Spec/P256.lean:163-178`, `test/diff_x509.h:43-48`,
 `test/p256_tests.h:1-9`) and no HMAC_DRBG derivation.
 
 **Two claims about RFC 6979 are narrower than they read.**
@@ -1470,11 +1507,13 @@ arithmetic is deliberately variable time". A private exponentiation is the
 opposite case.
 
 The cost against the existing verify path is a ratio, not a rewrite.
-`rsa_mont.c` has four `mont_mul` call sites (`:183`, `:186`, `:188`, `:193`)
+`rsa_mont.c` has four `mont_mul` call sites (`rsa_mont.c:183` at `1f4a922`, `:186`, `:188`, `:193`)
 and runs 19 of them for the public exponent 65537, derived from the loop bound
-at `rsa_mont.c:185`:
+at `rsa_mont.c:185` at `1f4a922`:
 
-    rsa_mont.c:185        for (int i = 0; i < 16; i++) {
+```
+rsa_mont.c:185        for (int i = 0; i < 16; i++) {
+```
 
 A 3072-bit private exponent needs roughly 3,072 squarings plus multiplies, in a
 ladder whose operand selection is branchless and whose table reads, if it uses
@@ -1574,7 +1613,7 @@ This section records the design as it was written, and the Makefile has moved
 under it since: `PIN` is no longer an axis. The pinned algorithm became half of
 a `TRUST` value (`TRUST=raw-rsa`, `TRUST=raw-ecdsa`, `TRUST=ca-rsa`,
 `TRUST=ca-ecdsa`, `TRUST=webpki`), so the two refusals below are one, the
-quoted block's `$(origin PIN)` test is gone, and every `Makefile:NNN` here
+quoted block's `$(origin PIN)` test is gone, and every `Makefile` line number here
 points into the older file. A server also names its trust mode now,
 `TRUST=none`, rather than taking the client default: the default named one
 algorithm where this object holds both verifiers, and a recursion that did not
@@ -1683,7 +1722,9 @@ The empty `PIN_FILTER` deserves its own paragraph, because the first draft of
 this record reached the right line through the wrong argument.
 `Makefile:313` reads:
 
-    Makefile:313    LIB_SRCS := $(filter-out $(PIN_FILTER) $(TRUST_FILTER) $(TRANSPORT_FILTER),$(SRCS)) \
+```
+Makefile:313    LIB_SRCS := $(filter-out $(PIN_FILTER) $(TRUST_FILTER) $(TRANSPORT_FILTER),$(SRCS)) \
+```
 
 `filter-out` removes what the filter names. So an empty filter *keeps* every
 verifier; it does not drop them. `Makefile:203` shows `PIN=ecdsa` setting
@@ -2040,7 +2081,7 @@ int ch_srv_tcp_in(ch_tcp *r, uint8_t *p, size_t n, size_t *consumed);
 `tcp_nonblocking.h`'s and are not repeated: they read no side, so
 `tcp_nonblocking.c` compiles them in either role and the client driver
 above them is what a `ROLE=server` object guards out
-(`tcp_nonblocking.c:25`). `ch_read_in_place`, `ch_seal_in_place`,
+(`src/tcp_nonblocking.c:32` at `ba75cc3`). `ch_read_in_place`, `ch_seal_in_place`,
 `ch_writable_len`, `ch_close_out`, `ch_fail_out` and `ch_close_in` are the same
 record-layer calls a client uses, for the reason this section already
 gives, and none of them calls `cfg.send`, which the init call refuses
@@ -2049,14 +2090,14 @@ when it is set (docs/decisions.md 247 and 248).
 **Output is a push, not a pull.** There is no `ch_srv_tcp_out`, and the
 certificate chain is why. `srv_flight.c` stages a protected message on the
 handler's own stack frame and streams the Certificate straight out of
-`cfg.srv.identity` through `srv_frag` (`srv_flight.c:6-8`), because one
+`cfg.srv.identity` through `srv_frag` (`srv_flight.c:6-8` at `8cb2ccf`), because one
 Certificate message is larger than `ch_tls.tx`, which is `CH_TX_STAGE` bytes
-(`session.h:64`). So there is no buffer for a caller to collect from. A pull
+(`session.h:64` at `8cb2ccf`). So there is no buffer for a caller to collect from. A pull
 would need a resume point inside `srv_out_sealed`'s record loop, which is the
 one thing the tcp-nonblocking transport's design rules out:
-`tcp_nonblocking_step.h:12` states that a step runs only when a whole message is
+`tcp_nonblocking_step.h:12` at `a0834bb` states that a step runs only when a whole message is
 already present, consumes that one message, and waits nowhere inside it.
-`srv_quic.h:18` reached the same conclusion for the same reason on the other
+`srv_quic.h:18` at `8cb2ccf` reached the same conclusion for the same reason on the other
 transport, and `ch_srv_cfg.on_record_out` is `on_crypto_out` without the
 encryption level.
 
@@ -2090,9 +2131,9 @@ failure is the caller's and not the peer's.
 
 `srv_tcp_nonblocking.c` installs no keys. Every `rec_dir_init` a server makes
 already sits inside the handler that derived the secret it takes — the
-handshake keys in `srv_derive_handshake_secrets` (`srv_flight.c:308`), the
-application write key in `srv_send_finished` (`srv_flight.c:425`) and the
-application read key in `srv_complete` (`srv_flight.c:464`) — because the
+handshake keys in `srv_derive_handshake_secrets` (`srv_flight.c:308` at `8cb2ccf`), the
+application write key in `srv_send_finished` (`srv_flight.c:425` at `8cb2ccf`) and the
+application read key in `srv_complete` (`srv_flight.c:464` at `8cb2ccf`) — because the
 blocking driver needs them there too. The step table decides only which
 handler runs next.
 
@@ -2700,8 +2741,10 @@ no third call site from which to send one.
 server's flight is not a mirror of the client's.** The client changes both
 directions at once:
 
-    handshake.c:364    rec_dir_init(&t->rd, t->rd_secret);
-    handshake.c:365    rec_dir_init(&t->wr, t->wr_secret);
+```
+handshake.c:364    rec_dir_init(&t->rd, t->rd_secret);
+handshake.c:365    rec_dir_init(&t->wr, t->wr_secret);
+```
 
 The server cannot: it must still read the client Finished under the handshake
 key. So `srv_send_finished` installs the application write key and
@@ -2729,7 +2772,7 @@ second ClientHello, so §5.1 asks nothing of it (INV-39).
 
 ### The direction swap, in three lines
 
-`keysched.h` declares **six** functions, not five: `ks_early` (`:14`),
+`keysched.h` declares **six** functions, not five: `ks_early` (`keysched.h:14`),
 `ks_verify_data` (`:18`), `ks_handshake` (`:23`), `ks_master` (`:29`),
 `ks_res_master` (`:34`) and `ks_res_psk` (`:36`). The server calls all six:
 the last two issue a ticket after the client Finished, and `ks_early` takes a
@@ -2740,9 +2783,11 @@ their parameter order, and that ordering is the whole asymmetry:
 `ks_handshake` writes `c_hs` then `s_hs` (`keysched.h:24-25`) and `ks_master`
 writes `c_ap` then `s_ap` (`keysched.h:29-30`). The client binds them:
 
-    handshake.c:309    rec_dir_init(&t->rd, h->s_hs);
-    handshake.c:310    rec_dir_init(&t->wr, h->c_hs);
-    handshake.c:357    ks_master(h->handshake_secret, hash, h->master, t->wr_secret, t->rd_secret);
+```
+handshake.c:309    rec_dir_init(&t->rd, h->s_hs);
+handshake.c:310    rec_dir_init(&t->wr, h->c_hs);
+handshake.c:357    ks_master(h->handshake_secret, hash, h->master, t->wr_secret, t->rd_secret);
+```
 
 The server writes `REC_DIR_INIT_SUITE(&t->wr, h->s_hs, sel->suite)` and
 `REC_DIR_INIT_SUITE(&t->rd, h->c_hs, sel->suite)`, and passes `t->rd_secret` where
@@ -2937,7 +2982,7 @@ be stated at the call site (`docs/invariants.md:654-656`), and the comment at
 each branch names the value it reads and why that value is public.
 
 No buffer bound moves. `AEAD_NONCE` is 12 and `AEAD_TAG` is 16, measured, and
-`GCM_TAG` is 16 (`gcm.h:22`) with a 96-bit nonce, so `REC_OVERHEAD` stays
+`GCM_TAG` is 16 (`quic_gcm.h:22`) with a 96-bit nonce, so `REC_OVERHEAD` stays
 at the measured 22 and the nonce construction of `rfc9846.txt:3670-3679` is the
 same for all three suites.
 
@@ -3038,7 +3083,7 @@ lands. None of them exists today.
 | `CH_SRV_MIN_RXBUF` | the same run, once the parser and the builders exist | It is the smallest ClientHello this server can serve plus the largest message it sends. |
 | The widening-multiply ceiling of each of the sixteen files the codegen partition gains or moves | `make lint-wide-multiply`, per compiler, in the `WIDEMUL_CEILING_SPEC` shape (`Makefile:2230`) | `make lint-codegen-partition` fails any library source in neither list (`Makefile:2054`), so none of the sixteen can land without a list. It checks list membership and nothing about the numbers; the ceiling is what `lint-wide-multiply` measures. |
 | The conditional-branch ceiling of the seven files that also join `BRANCH_SRCS`: `aes.c`, `gcm.c`, `p256_field.c`, `p256_ecdh.c`, `rsa_sign.c`, `sha512.c`, `sha512_compress.c` | `make lint-wide-multiply`, `make lint-wide-multiply-gcc`, `test/docker-mips.sh` and `test/docker-riscv32.sh`, in the `BRANCH_CEILING` shape (`Makefile:2253`) | The branch count runs only for files on `BRANCH_SRCS` (`Makefile:2335`). Eight `WIDEMUL_SPECS` rows times seven files is fifty-six numbers, four rows of them through the two Docker scripts. Without them no check fails when a signer's arithmetic branches on the nonce, and none fails when the SHA-384 key schedule branches on a secret block. Four of the fifty-six are measured already: `sha512.c` 23 and `sha512_compress.c` 4 on `rv32imac`, 24 and 4 on `m3`. |
-| The eight `BRANCH_CEILING` entries `hkdf.c` already has, re-measured | the same four commands | `hkdf.c` is already on `BRANCH_SRCS` and the hash-agile HMAC adds branches to it. It sits exactly at its recorded entry on both specs measured here: 14 on `rv32imac` against `rv32imac/hkdf.c:14` (`Makefile:2259`) and 13 on `m3` against `m3/hkdf.c:13` (`Makefile:2254`). Going over fails at `Makefile:2341-2342`, so the landing commit fails `make lint-wide-multiply` until all eight entries move. It is the only file already under a ceiling whose count this design changes; `keysched.c`, `record.c` and `session.h` are the other shared files it edits and none of the three is on `BRANCH_SRCS`. |
+| The eight `BRANCH_CEILING` entries `hkdf.c` already has, re-measured | the same four commands | `hkdf.c` is already on `BRANCH_SRCS` and the hash-agile HMAC adds branches to it. It sits exactly at its recorded entry on both specs measured here: 14 on `rv32imac` against its entry of 14 (`Makefile:2259`) and 13 on `m3` against its entry of 13 (`Makefile:2254`). Going over fails at `Makefile:2341-2342`, so the landing commit fails `make lint-wide-multiply` until all eight entries move. It is the only file already under a ceiling whose count this design changes; `keysched.c`, `record.c` and `session.h` are the other shared files it edits and none of the three is on `BRANCH_SRCS`. |
 | The stack frame of the P-256 ladder, of ECDSA signing, and of RSA-PSS signing | `make lint-stack` | INV-19 fixes a frame budget per build (`docs/invariants.md:835`) and `Makefile:1500` compiles at `-Wframe-larger-than=$(STACK_BUDGET)`, so a miss is a compile failure. The Memory table of `docs/performance.md` gives 5,008 bytes for `ch_connect` with an RSA-3072 *verify* as the only nearby figure. |
 | The stack frame of a hash-agile `hmac` | `make lint-stack` | Measured at 544 bytes for the one-function form and 528 for the split, against today's 304 (arm64, `-O2`, `-fstack-usage`). The row stays because the number that matters is the one the landing commit's own compiler prints. |
 | The stack frame of `srv_handshake`'s equivalent of `ch_handshake` | the same | `ch_handshake` measures 688 today and 784 hash-agile against a 2560-byte budget. A server holds a `client_hello` and a `selection` in the same frame, and neither struct exists yet. |
@@ -3104,8 +3149,10 @@ lands. None of them exists today.
   With `h->encrypted` set, `handshake_record.c:30` accepts an outer
   `REC_APPDATA`, calls `rec_open`, and on failure does this:
 
-        handshake_record.c:37        h->alert = ALERT_BAD_RECORD_MAC;
-        handshake_record.c:38        return CH_EAUTH;
+  ```
+    handshake_record.c:37        h->alert = ALERT_BAD_RECORD_MAC;
+    handshake_record.c:38        return CH_EAUTH;
+  ```
 
   So a server build gives `handshake_record.c` a role arm with an explicit
   discard budget: while the client Finished has not arrived and
@@ -3143,8 +3190,8 @@ aliasing shapes real callers use, and measure each launch line with
 | `p256_ecdh_harness.c` | point validation, the field arithmetic and the ladder | **expect no verdict without stub contracts.** `proof/p256_harness.c:11-20` already refuses to unwind `point_mul` and `mod_inv` ("25k+ Montgomery multiplies never leave symex"), and `README.md:380-389` records x25519's ladder returning "no verdict past 14 GB" until `proof/x25519_stubs.h` replaced the widening multiply with a contract |
 | `p256_sign_harness.c` | the RFC 6979 generator over a stubbed HMAC, and the DER writer's bounds | the `hkdf_expand_harness` shape. The generator's retry loop has no fixed trip count, so the unwind bound needs its own argument |
 | `rsa_sign_harness.c` | the private exponentiation's bounds and the PSS encoder | written and launched: the marshalling and every word helper at 96 words, the mask, the exponent index, the encoder whole over a stubbed SHA-256, and the `rsa_mul_harness` carry lemma. *Measured* (cbmc 6.11.0, kissat, `/usr/bin/time -l`): 759 properties, 7 s, 194 MB |
-| `aes_harness.c` | the constant-time AES against its spec, at both key sizes | the table version converges at 377 properties, 23 s, 0.67 GB (`gcm.patch:910`); the constant-time version is **unmeasured** |
-| `gcm_harness.c`, `gcm_forge_harness.c` | GCM seal and open, and that a forged tag opens nothing | **measured as failing today**: 2,144 s under kissat with no verdict, and the forge harness at 2.6 GB and climbing (`gcm.patch:917-918`). The split is unattempted and is on this design's critical path |
+| `aes_harness.c` | the constant-time AES against its spec, at both key sizes | the table version converges at 377 properties, 23 s, 0.67 GB (line 910 of `gcm.patch`); the constant-time version is **unmeasured** |
+| `gcm_harness.c`, `gcm_forge_harness.c` | GCM seal and open, and that a forged tag opens nothing | **measured as failing today**: 2,144 s under kissat with no verdict, and the forge harness at 2.6 GB and climbing (lines 917 and 918 of `gcm.patch`). The split is unattempted and is on this design's critical path |
 
 Eight existing harnesses are re-aimed rather than written, because the key
 schedule's secrets change length: `keysched`, `hkdf`, `hkdf_expand`,
@@ -3156,10 +3203,10 @@ re-measured.
 ### Lean specs
 
 `ls spec/lean/Spec/` returns 30 modules and none models the client-to-server
-direction: `spec/lean/Spec/Handshake.lean:4` models "server-to-client messages after
+direction: `spec/Spec/Handshake.lean:4` models "server-to-client messages after
 the ClientHello".
 
-- `Spec/Hkdf.lean` — rewritten, not added. `blockSize` (`:13`) and `hashLen`
+- `Spec/Hkdf.lean` — rewritten, not added. `blockSize` (`spec/Spec/Hkdf.lean:13`) and `hashLen`
   (`:16`) become parameters, six definitions take them, and five theorem
   statements stop asserting a constant 32. `Spec/Record.lean`'s
   `nextSecret_size` follows.
@@ -3168,7 +3215,7 @@ the ClientHello".
 - `Spec/ServerHandshake.lean` — the mirror of theorem 17: which client message
   orders the server accepts. The evidence for INV-30.
 - `Spec/Rfc6979.lean` — the nonce derivation, one of the two genuinely new
-  crypto modules. `Spec/P256.lean:82` already defines `ecdsaSign` and
+  crypto modules. `spec/Spec/P256.lean:82` already defines `ecdsaSign` and
   `:156-161` already proves `ecdsaVerify_ecdsaSign`.
 - `Spec/RsaPss.lean` — the signing side of PSS. `Spec/Rsa.lean` models the
   verify side today.
@@ -3187,7 +3234,7 @@ pass that shrinks a green proof's script with the statement frozen.
   arrive with the suite. RFC 6979 §A.2.5 P-256 material is already in the tree
   at `test/diff_x509.h:43-48`.
 - The differential driver: `test/diff_p256.h:83` already calls a `p256_sign`
-  driver command that `spec/lean/Main.lean:295` already exposes, so the ECDSA signer
+  driver command that `spec/Main.lean:295` already exposes, so the ECDSA signer
   has an oracle from its first commit. A new `test/diff_srv.h` drives the
   ClientHello parser against `Spec/ClientHello.lean`, and `test/diff_hash.h`
   gains the SHA-384 arm of every schedule case it already runs at SHA-256.
@@ -3196,7 +3243,7 @@ pass that shrinks a green proof's script with the statement frozen.
   server may receive, including a second ClientHello in every position, a
   ClientHello after the handshake, and `change_cipher_spec` in every legal and
   illegal position. `test/handshake_sequence_server.h` already carries a mock
-  server that runs the key schedule (`:278-330`), so the harness has a starting
+  server that runs the key schedule (`test/handshake_sequence_server.h:278-330`), so the harness has a starting
   shape. Its size is **unmeasured**.
 - Exact boundary pairs, per `CLAUDE.md:132-134`: a ClientHello at
   `cfg.buf_len - REC_HDR` works and one byte more fails; a cookie at its
@@ -3238,12 +3285,12 @@ the script is linted the day it lands.
 
 **Two documents write that file, and open question nine decides which one
 does.** The path does not exist in the tree today: `ls test/*.sh` prints
-thirteen scripts and none is `lint-invariants.sh`. `gcm.patch:2354` is
+thirteen scripts and none is `lint-invariants.sh`. Line 2354 of `gcm.patch` is
 `diff --git a/test/lint-invariants.sh b/test/lint-invariants.sh`, creating it
 with nine lines whose last is `exec make -s lint-invariants`; the patch also
-adds the path to `FAST_TARGETS` twice (`gcm.patch:3097` and `:3101`) and names
-it as the catch target of three of its own violations (`gcm.patch:3153`,
-`:3183`, `:3236`). Open question nine puts the ROLE work first, so the ROLE
+adds the path to `FAST_TARGETS` twice (lines 3097 and 3101 of `gcm.patch`) and
+names it as the catch target of three of its own violations (lines 3153, 3183
+and 3236). Open question nine puts the ROLE work first, so the ROLE
 work writes the script and the `FAST_TARGETS` entry, and `gcm.patch` drops both
 hunks when it rebases — the same treatment the rename and the INV-26 entry get,
 and the reason open question nine exists. Nothing here changes if Camilo
@@ -3273,13 +3320,13 @@ was shared.
 
 The patch's four INV-26 mutants need their reason text rewritten, and none of
 them is deleted. Three rest on the withdrawn premise in the same words:
-`inv26-gcm-on-traffic-key` (`gcm.patch:3228`), `inv26-aes-on-traffic-key`
-(`gcm.patch:3184-3186`) and `inv26-aes-mask-on-1rtt-path`, whose reason at
-`gcm.patch:3154-3158` reads "aes_encrypt_block reads a header protection key
+`inv26-gcm-on-traffic-key` (line 3228 of `gcm.patch`),
+`inv26-aes-on-traffic-key` (lines 3184 to 3186) and
+`inv26-aes-mask-on-1rtt-path`, whose reason at lines 3154 to 3158 reads "aes_encrypt_block reads a header protection key
 quic_hp_key_init derived from a TLS traffic secret. That is the one thing
 INV-26 forbids: a secret key reaching a table-driven cipher." The fourth,
 `inv26-aes-schedule-past-round-keys`, is an off-by-one in the key schedule loop
-caught by `proof/prove-one.sh` (`gcm.patch:3214-3219`); the invariant's wording
+caught by `proof/prove-one.sh` (lines 3214 to 3219 of `gcm.patch`); the invariant's wording
 never entered it and the rewording leaves it untouched. All three of the first
 group keep firing under the replacement rule, because the replacement keeps a
 call-site allow-list that still excludes `quic_packet.c`. Only their reason
@@ -3609,7 +3656,7 @@ is unmeasured.
 **Nine: who lands INV-26, in which form, and before or after `gcm.patch`?** The
 invariant is cited by 22 places in the tree and does not exist in
 `docs/invariants.md`. The patch writes it twice under one number with different
-titles (`gcm.patch:335` and `:397`), which is one of its review blockers. The
+titles (lines 335 and 397 of `gcm.patch`), which is one of its review blockers. The
 cheapest order is to land INV-26 once in the form this document gives, and
 rename `quic_aes.[ch]` and `quic_gcm.[ch]` with the type change this document
 prices, before the patch lands its Makefile lists, Semgrep rule, harness names,
@@ -3617,10 +3664,10 @@ Lean modules and four mutants on the old wording. That is the only step here
 that blocks somebody else's work.
 
 A third hunk joins that list, and it is a whole file rather than a rewording:
-`gcm.patch:2354` creates `test/lint-invariants.sh`, which "Violation mutants"
+line 2354 of `gcm.patch` creates `test/lint-invariants.sh`, which "Violation mutants"
 above also writes and four of this record's own mutants name as their target.
 Under this order the ROLE work creates it, and the patch drops that hunk along
-with its two `FAST_TARGETS` edits at `gcm.patch:3097` and `:3101`. Under the
+with its two `FAST_TARGETS` edits at lines 3097 and 3101 of `gcm.patch`. Under the
 reverse order the patch creates it and this record writes only the mutants. The
 order must be chosen, because two documents creating one path is a conflict for
 whoever lands second.
@@ -3635,7 +3682,7 @@ other two drivers. The draw the question priced, the 32-byte ML-KEM
 encapsulation message `m` (`mlkem.h:40-41`), happens in `srv_kex.c`'s
 `encapsulate`, one of the twelve sites INV-4 lists, and only when the server
 selects the hybrid. The note on `quic_keys.h`'s three entry points typed
-`secret[SHA256_LEN]` (`:88`, `:100`, `:124`) belongs to question one, and
+`secret[SHA256_LEN]` (`quic_keys.h:88`, `:100`, `:124`) belongs to question one, and
 stands.
 
 **Eleven: does `hkdf.c` carry one HMAC body per hash behind a dispatcher?**
@@ -3678,7 +3725,7 @@ already settled, so they are in "Bounds that need measuring" rather than here.
 
 **Fourteen: are `aes_key`'s round keys bytes or `uint32_t` words?** The byte
 form measures `sizeof` 241 and `_Alignof` 1, matches the existing
-`aes_key_schedule` (`aes_public_key.h:36-40`) and keeps `CLAUDE.md:142-143`'s
+`aes_key_schedule` (`quic_aes.h:40-44`) and keeps `CLAUDE.md:142-143`'s
 no-host-endianness rule without a sentence. The word form measures 244 and 4,
 three bytes more per schedule, and is faster on a 32-bit core; taking it means
 the record must state how `aes.c` fills those words byte by byte. The record
@@ -3889,13 +3936,13 @@ one means re-arguing the trade rather than editing the code.
 
 | entry | what it must now say |
 |---|---|
-| 1, one profile, nothing negotiated (`:10-13`) | The gain is what the server role spends. The entry states the new cost — a selection surface on the serving side, over three suites, two hashes, three groups and two signature schemes — and what it buys, which is every client whose offer meets §9.1. |
-| 3, the MUSTs stay (`:17-21`) | Every MUST inverts for a server, and cookie generation and the early-data discard join the list. "a conforming client" becomes "a conforming client and a conforming server". |
-| 6, ChaCha only; AES never enters (`:38-42`) | Replaced whole by the appendix text. The QUIC work already has a pending replacement, and the server changes its shape, because a server's AES key is a traffic secret while QUIC's are public. |
-| 8, one pinned signature algorithm per build (`:48-53`) | The entry is about verification. A server holds one identity per scheme it offers, and what varies is which scheme the client offered. Different trade, different failure mode. |
-| 9, RSA is verify-only (`:54-60`) | It stops being true. A `ROLE=server` build signs with RSA-PSS through `rsa_sign.c`, which shares no arithmetic with `rsa.c` and carries the constant-time burden `rsa.h:4-6` says the verifier does not. The entry names both files and the rule that separates them. |
-| 20, single task, single connection (`:192-223`) | The entry admits that the reference generator has global state and every session in an image draws from one stream. A server serving one connection at a time is covered; one serving several is not, and the entry must say which this is. |
-| 28, four exported symbols (`:296-299`) | Five under `ROLE=server`, fifteen under `TRANSPORT=quic-nonblocking` per entry 38, four otherwise. `PUBLIC` selects the first term rather than adding to it. |
+| 1, one profile, nothing negotiated (`docs/decisions.md:10-13`) | The gain is what the server role spends. The entry states the new cost — a selection surface on the serving side, over three suites, two hashes, three groups and two signature schemes — and what it buys, which is every client whose offer meets §9.1. |
+| 3, the MUSTs stay (`docs/decisions.md:17-21`) | Every MUST inverts for a server, and cookie generation and the early-data discard join the list. "a conforming client" becomes "a conforming client and a conforming server". |
+| 6, ChaCha only; AES never enters (`docs/decisions.md:38-42`) | Replaced whole by the appendix text. The QUIC work already has a pending replacement, and the server changes its shape, because a server's AES key is a traffic secret while QUIC's are public. |
+| 8, one pinned signature algorithm per build (`docs/decisions.md:48-53`) | The entry is about verification. A server holds one identity per scheme it offers, and what varies is which scheme the client offered. Different trade, different failure mode. |
+| 9, RSA is verify-only (`docs/decisions.md:54-60`) | It stops being true. A `ROLE=server` build signs with RSA-PSS through `rsa_sign.c`, which shares no arithmetic with `rsa.c` and carries the constant-time burden `rsa.h:4-6` says the verifier does not. The entry names both files and the rule that separates them. |
+| 20, single task, single connection (`docs/decisions.md:192-223`) | The entry admits that the reference generator has global state and every session in an image draws from one stream. A server serving one connection at a time is covered; one serving several is not, and the entry must say which this is. |
+| 28, four exported symbols (`docs/decisions.md:296-299`) | Five under `ROLE=server`, fifteen under `TRANSPORT=quic-nonblocking` per entry 38, four otherwise. `PUBLIC` selects the first term rather than adding to it. |
 | the SHA-256 specialization, wherever the entry that fixed it lives | A new entry records why the key schedule stopped being SHA-256-only, with the measured cost this document's first section gives, so the trade can be reopened with numbers. |
 
 `README.md` owes its own pass. `README.md:833-835` loses "the server role" and

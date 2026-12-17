@@ -526,7 +526,7 @@ does nothing more.
     touch real traffic secrets — the cost entry 36 refused to pay for
     the certificate parser. One secret leaves the object today, the
     resumption PSK in `ch_ticket.psk`, through `on_ticket`
-    (`handshake_post.c:53-54`); it is a key for a future connection,
+    (`handshake_post.c:53-54` at `022711d`); it is a key for a future connection,
     not a live traffic secret, and a per-level traffic secret would be
     the first live key to leave. A second TLS stack for
     HTTP/3 was considered and rejected too: it gives one product two
@@ -658,9 +658,10 @@ does nothing more.
     `TRANSPORT=tcp-nonblocking` exists because a blocking callback cannot sit
     under a completion-based event loop: colibri drives rotor, whose loop
     is single-threaded with no fibers, so a `cfg.recv` that waits stalls
-    every connection the loop holds. `ch_srv_accept` blocks by contract
-    (`cfg.h:371`), which is why `ROLE=server TRANSPORT=tcp-nonblocking` was
-    refused until the driver existed.
+    every connection the loop holds. `ch_srv_accept` blocks, because
+    `cfg.send` and `cfg.recv` block by contract (`cfg.h:370-372` at
+    `8cb2ccf`). So `ROLE=server TRANSPORT=tcp-nonblocking` was refused
+    until the driver existed.
 
     The client's shape does not carry over. `ch_record_out` hands a
     staged record to the caller, and that works because a client's
@@ -27082,3 +27083,41 @@ does nothing more.
       49680046247 read 493.4 µs. The lab timed OpenSSL at 503.3 µs, and that run read 491.6.
       So the lab's ratio, 0.92 after the change and 0.94 before, is not the bench's. The bench
       job's next run gives the ratio in its own terms.
+
+341. **A doc cites current code by a name, and a line number only at a commit.** The docs cited
+     code as `path:N` or `path:N-M`, and no check read those citations. On 2026-12-17 they held
+     725 line citations and 197 continuations. 57 still named the text they cited, 277 named text
+     that had moved, and 330 named text that was gone. On 2026-12-17 Camilo chose names for living
+     text, commits for the records, a failure for a line number with no commit, and a rule in
+     `CLAUDE.md`.
+
+    - **The forms.** Living text cites `path:name`: a function, a type, a constant, a variable or a
+      make target of that file. A line citation is followed by "at" and a commit, or takes the
+      default commit of its document, which one fixed sentence gives. A continuation, `:N`, takes
+      the file and the commit of the line citation before it in its paragraph, table row, list
+      item or heading.
+    - **The records.** This file and four design records record the code as it was. `docs/server.md`
+      takes `91c0569` as its default, `docs/quic.md` takes `156d8e5`, and `docs/quic_server.md` and
+      `docs/aes_suite.md` take `11e0ca4`. This file has no default, because its entries were
+      written at many commits. A citation that a later commit added carries that commit. A pinned
+      citation names the file by its path at its commit, before the move to `src/` or a rename.
+      `docs/invariants.md` is living text, and its citations became a name or prose.
+    - **The checks.** `make lint-doc-citations` reads each Markdown file git lists, outside fenced
+      blocks. It finds each name in its file as a whole word. It requires that HEAD reaches each
+      commit, that the file exists there, and that each range fits the file there. A line
+      citation with no commit fails, and so does one outside a code span. A vendored RFC needs no
+      commit, because `lint-rfcs` holds its bytes to SHA256SUMS. `test/doc_citations_test.py`
+      holds the lint to each rule in a small repository that it builds.
+    - **The text.** The migration checked each citation at its commit. Where the text was wrong,
+      the text changed, not only the number. Decision 42 now says why `ch_srv_accept` blocks, and
+      `docs/invariants.md` gives the current ceilings of `src/hkdf.c`. The citations of
+      `gcm.patch`, which git never held, became prose, as "line 335 of `gcm.patch`".
+    - **History.** The check job fetches the whole history, so each commit is there. In a shallow
+      clone the lint fails at once, because it cannot tell a missing commit from one that was not
+      fetched.
+    - **Scope.** The lint reads Markdown alone. A `path:N` in a C comment, a script or the
+      Makefile stays unchecked.
+    - **Not chosen.** A commit for every line citation, with no check of names: a living doc could
+      then describe old code, and no check would fail. A lint of ranges alone, against the file in
+      the working tree: on these docs it failed 74 citations and passed about 580 that named
+      changed text.

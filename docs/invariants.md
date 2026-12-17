@@ -802,7 +802,7 @@ last `ROLE=server` stub, as the entry said it would.
   lint defines `CH_TRANSPORT_QUIC_NONBLOCKING` and nothing else. And the rule is a
   naming rule: a determined author who writes the mode under other
   names defeats it, which is what the tripwire grade means
-  (`docs/invariants.md:25-26`).
+  (grade 6 of the scale at the top of this file).
 - **Violation.** A PR adds `transport_keys.h`, a header only a QUIC
   build compiles, under a name without the prefix, and
   `git ls-files 'quic*'` stops naming every file the mode owns.
@@ -8245,9 +8245,9 @@ last `ROLE=server` stub, as the entry said it would.
   `hmac_sha256` reads `key_len`, the loops run counts the caller chose,
   and the only table `sha256.c` holds, `K[64]`, is indexed by the round
   number. Two checks hold that rather than leaving it argued.
-  `WIDEMUL_CEILING` carries `hkdf.c:0` and `sha256.c:0`, so neither file
-  may emit a wide multiply at all, and `lint-wide-multiply` records each
-  file's conditional-branch count per compiler and target — 13 and 17 on
+  `WIDEMUL_CEILING` gives `src/hkdf.c` and `src/sha256.c` a ceiling of
+  0, so neither file may emit a wide multiply at all, and `lint-wide-multiply` records each
+  file's conditional-branch count per compiler and target — 19 and 17 on
   m3 with the pinned clang — and fails when one grows, which is how a
   branch a compiler puts on secret bytes shows. So the value the S-box is
   indexed with is

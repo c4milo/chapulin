@@ -5,6 +5,11 @@ This document scoped a second cipher suite before any of it existed.
 sources rest on, and this document says what changes when a traffic key is
 passed to them.
 
+A line citation in this document that names no commit was read at commit
+`11e0ca4`, which wrote the scope. A citation read at another commit is
+followed by "at" and that commit, and `make lint-doc-citations` holds each
+one to its file at its commit (`docs/decisions.md` entry 341).
+
 ## Status
 
 The scope has landed, and the work went past it:
@@ -82,7 +87,7 @@ offers, and the device builds offer ChaCha20-Poly1305 on purpose.
   this suite takes, GHASH's multiply runs on the carry-less multiply in
   `ghash_hw.c`, and `CH_NATIVE_AES` covers that instruction too
   (`docs/decisions.md` entry 50).
-- The compile-time refusal this change switches on. `ct.h:95-100` errors
+- The compile-time refusal this change switches on. `ct.h:95-100` at `6cc367f` errors
   unless `CH_AES_HW` and `CH_NATIVE_AES` are both set, because the `AES=soft`
   S-box is indexed with the key and a traffic key is secret. That refusal
   landed before the suite so that the build which adds one stops the
@@ -161,7 +166,7 @@ asks for it.
 `AES=hw` needs the instructions. The `m3` and `freertos` lanes target cores
 without them, where `aes_hw.c`, `ghash_hw.c` and `gcm_hw.c` are each an
 `#error`, so no device build
-carries this suite and `ct.h:95-100` is what stops one from trying.
+carries this suite and `ct.h:95-100` at `6cc367f` is what stops one from trying.
 `AES=runtime` needs an arm64 or x86-64 target for the same three files, and
 stops at the same `#error` on those lanes.
 
@@ -188,6 +193,6 @@ INV-26 today claims every key AES sees is public. It becomes two claims. The
 first is unchanged and covers the three keys RFC 9001 fixes for QUIC Initial
 packets, their header protection and the Retry integrity tag. The second
 admits one traffic key, under a build that sets `CH_SUITE_AES_GCM`, which
-`ct.h:95-100` refuses unless the AES instructions are present and the build
+`ct.h:95-100` at `6cc367f` refuses unless the AES instructions are present and the build
 asserts their timing. The mechanism section gains the second type and the
 lint that holds it; the check section gains the mutants above.

@@ -13,6 +13,11 @@ owed" below).
 `docs/quic.md` is the client's record and `docs/server.md` the role's. This
 one covers only what the two together do not.
 
+A line citation in this document that names no commit was read at commit
+`11e0ca4`, which wrote the scope. A citation read at another commit is
+followed by "at" and that commit, and `make lint-doc-citations` holds each
+one to its file at its commit (`docs/decisions.md` entry 341).
+
 ## The line chapulin draws, unchanged
 
 `quic.h` states it for the client: chapulin owns every key and every
