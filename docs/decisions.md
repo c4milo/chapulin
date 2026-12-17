@@ -19851,7 +19851,8 @@ does nothing more.
     - **The rule.** `tools/insn-gate.py` holds a fresh count to the recorded CSV, as `make
       lint-wide-multiply` holds its counts to their ceilings. A count above its recorded value
       fails. A count below it prints a line, and the commit that lowered it records the new
-      value, so the next rise shows. A row in one file alone fails. A compiler line that differs
+      value, so the next rise shows. The addendum of 2026-12-16 below makes a count below it fail
+      too. A row in one file alone fails. A compiler line that differs
       prints a note: a runner image can move a compiler's package revision and leave every count
       where it was.
     - **The device half.** `bench/insn-m3.sh`, `bench/insn-rv32.sh` and `bench/insn-mips.sh`
@@ -19980,6 +19981,26 @@ does nothing more.
       one count for a thread and none for an image, and the trace shows that glibc's instructions
       did not move.
     - **A tolerance of a few instructions.** The gate stays exact.
+
+    Addendum, 2026-12-16. A count below its recorded value now fails too. Camilo chose this that
+    day. d584ab4d, of decision 334, runs the hashes of an RSA-PSS check under the session's cpu
+    value. Under SDE, `rsa_pss_verify_2048/0` then fell from 123,784 to 76,246 instructions at
+    0x13f and 0xd3f. Nightly run 49785388779 printed that line, and no job failed, so nobody
+    recorded the new count. A recorded value above the code lets a later change add instructions
+    back and pass: for that row, up to 47,538 of them.
+
+    - **The rule.** `tools/insn-gate.py` fails on a count above or below its recorded value. The
+      change that moved a count records the fresh file, and for a rise its commit says why. This
+      follows the ruling of 2026-11-17 above: the gate stays exact.
+    - **What it costs.** A runner image that moves a row down now fails the gate, as one that
+      moves a row up always did. The commit that follows records the row, as the addenda above
+      rule.
+    - **The check.** The insn-gate targets run on CI alone. `make lint-insn-gate` runs
+      `test/insn_gate_test.py` in check, which holds the gate's rule on small files of counts.
+    - **What keeps the old rule.** `make lint-wide-multiply` still passes a count below its
+      ceiling and prints a line. Its multiply and division ceilings hold one value for each file,
+      which every compiler spec shares, and each spec gives its own count. So a count below one
+      of them is normal. This addendum rules on the instruction gate alone.
 
 236. **No wipe of the stack below follows a SHA-3 call on the public stream of a matrix entry.**
     Decision 219 wipes 1,024 bytes of the stack below each SHA-3 call that ran the permutation,
