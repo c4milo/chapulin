@@ -26,6 +26,7 @@
 #include "ghash_hw.h"
 #include "keccak_avx2.h"
 #include "mlkem.h"
+#include "mlkem_stand_in.h"
 #include "poly1305_avx2.h"
 #include "poly1305_ifma.h"
 #include "poly1305_vector.h"
@@ -191,24 +192,31 @@ void gcm_avx512_open_256(const uint8_t *round_keys, const uint8_t *powers,
 
 void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
                                const uint8_t z[32]) {
+    mlkem_stand_in_enter();
     x86_mlkem_keygen_calls++;
     x86_mlkem_cpu = cpu;
     mlkem_keygen_dk_rank(cpu & ~(uint32_t)CH_CPU_AVX2, rank, dk, d, z);
+    mlkem_stand_in_leave();
 }
 
 int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                                   uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek,
                                   const uint8_t m[32]) {
+    mlkem_stand_in_enter();
     x86_mlkem_encaps_calls++;
     x86_mlkem_cpu = cpu;
-    return mlkem_encaps_derand_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ct, ss, ek, m);
+    int rc = mlkem_encaps_derand_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ct, ss, ek, m);
+    mlkem_stand_in_leave();
+    return rc;
 }
 
 void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk) {
+    mlkem_stand_in_enter();
     x86_mlkem_decaps_calls++;
     x86_mlkem_cpu = cpu;
     mlkem_decaps_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ss, ct, dk);
+    mlkem_stand_in_leave();
 }
 
 // The two forms of the four-way permutation, each a count alone

@@ -18,6 +18,7 @@
 // entries below stand in for its calls. Each runs mlkem.c's own entry with CH_CPU_AVX2 cleared,
 // so a value with the bit counts the calls of mlkem.c's text. mlkem_avx2.c compiles the same
 // text once more, and bin/mlkem_hw_equiv_test counts that copy's calls on a CPU with AVX2.
+// test/mlkem_stand_in.h stops a second entry of a stand-in.
 #ifndef CH_TEST_HASH_RUNTIME_MLKEM_H
 #define CH_TEST_HASH_RUNTIME_MLKEM_H
 
@@ -33,20 +34,29 @@ _Static_assert(2 * MLKEM_SS_LEN + 64 + 1 <= OUTPUT,
                "output holds the two secrets, 64 bytes of ct and the verdict");
 
 #ifdef __x86_64__
+#include "mlkem_stand_in.h"
+
 void mlkem_keygen_dk_rank_avx2(uint32_t cpu, unsigned rank, uint8_t *dk, const uint8_t d[32],
                                const uint8_t z[32]) {
+    mlkem_stand_in_enter();
     mlkem_keygen_dk_rank(cpu & ~(uint32_t)CH_CPU_AVX2, rank, dk, d, z);
+    mlkem_stand_in_leave();
 }
 
 int mlkem_encaps_derand_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                                   uint8_t ss[MLKEM_SS_LEN], const uint8_t *ek,
                                   const uint8_t m[32]) {
-    return mlkem_encaps_derand_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ct, ss, ek, m);
+    mlkem_stand_in_enter();
+    int rc = mlkem_encaps_derand_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ct, ss, ek, m);
+    mlkem_stand_in_leave();
+    return rc;
 }
 
 void mlkem_decaps_rank_avx2(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t ss[MLKEM_SS_LEN],
                             const uint8_t *ct, const uint8_t *dk) {
+    mlkem_stand_in_enter();
     mlkem_decaps_rank(cpu & ~(uint32_t)CH_CPU_AVX2, widemul, rank, ss, ct, dk);
+    mlkem_stand_in_leave();
 }
 #endif
 

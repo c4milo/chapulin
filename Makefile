@@ -941,7 +941,8 @@ TESTH := test/x509_fields_extensions.h test/x509_fields_extension_names.h test/x
          test/test_random.h test/test_widemul.h test/test_aead.h test/test_hash.h test/x86_kernels_cpu.h \
          test/mldsa_vector_count.h test/mldsa_signer_frames.h \
          test/hash_instructions_cpu.h test/sve2_cpu.h test/hash_runtime_count.h test/hash_runtime_quic.h test/hash_runtime_sha3.h test/hash_runtime_hashes.h \
-         test/hash_runtime_mlkem.h test/sha3_route_count.h test/mlkem_noise_residue.h \
+         test/hash_runtime_mlkem.h test/mlkem_stand_in.h test/sha3_route_count.h \
+         test/mlkem_noise_residue.h \
          test/hash_runtime_srv.h test/hash_runtime_webpki.h test/hash_runtime_signers.h test/sha2_equiv_copies.h \
          test/scram_end_point.h \
          test/sha2_equiv_residue.h test/sha2_equiv_sha512.h test/sha2_equiv_copies384.h \

@@ -27150,6 +27150,12 @@ does nothing more.
     - **Moved mutants.** `inv16-mlkem-copy-absorb-on-portable` is now
       `inv16-sha3-hw-absorb-not-renamed`, which drops one of `keccak_hw.h`'s renames. Seven
       more changed their file or their text with the code they break.
+    - **Stand-ins.** `bin/x86_kernels_test` and `bin/hash_runtime_test` link stand-ins for the
+      three AVX2 calls. Each runs `mlkem.c`'s own call with CH_CPU_AVX2 cleared, and that call
+      now dispatches on the value again. Under `inv48-mlkem-entries-read-vaes-bit` the dispatch
+      reads CH_CPU_VAES, so the two calls called each other without end. The nightly shard
+      that ran it stopped at its time limit twice. `test/mlkem_stand_in.h` now stops a second
+      entry of a stand-in with `__builtin_trap`, so that violation fails at once.
     - **Branches.** Each new conditional branch tests the public cpu value. Each was read by
       its instruction under clang 23: a TBNZ on bit 7 on arm64, and a TESTL or CMPL with
       0xC00 on x86-64. `mlkem.c@host` holds 6 on arm64 and 5 on x86-64, `mlkem_avx2.c` holds
