@@ -27165,7 +27165,8 @@ does nothing more.
       instructions (2.6%), an encapsulation 4,437 fewer and a decapsulation 4,428 fewer. The
       P-256 hybrid handshake runs 17,763 fewer (0.38%). Under 0x1 and 0x7 each SHA-3 call tests
       the value, so each of the three runs about 505 more (0.15%). Under 0xf the four-way
-      Keccak takes most of the calls, and each runs 14 to 51 more.
+      Keccak takes most of the calls, and each runs 14 to 51 more. Intel SDE measured the same
+      falls under 0xd3f, and the same rises under 0x13f, which does not hold the BMI bits.
     - **Instructions on arm64.** Under gcc 16.2 each of the three runs about 340 fewer
       instructions (0.1%), and each hybrid handshake 1,466 fewer. `rsa_pkcs1_verify_2048` also
       runs one fewer. No RSA file changed, and the cause of that one instruction is not known.
