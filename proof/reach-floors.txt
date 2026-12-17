@@ -398,6 +398,9 @@ rsa_avx2_sums_square_2 215
 rsa_avx2_sums_square_2_webpki 215
 rsa_avx2_sums_square_3 216
 rsa_avx2_sums_square_3_webpki 216
+# Floor from nightly run 49785388779 of 2026-12-16 (on 1f943ef2), which
+# read 169 of 185. d584ab4d added the harness (docs/decisions.md 334).
+rsa_host 169
 rsa_ifma_lanes 66
 rsa_ifma_product 149
 rsa_ifma_product_webpki 151
