@@ -60,6 +60,14 @@ requires a NONZERO exit. Three outcomes:
 STALE is a failure too. A violation that silently stops matching is
 worse than none, because it reports success forever.
 
+Each run of a target stops at a time limit: the baseline, and the
+edit, each with the builds before it. The limit is RUN_LIMIT_SECONDS.
+A proof-backed target keeps prove-one.sh's own clock, and the runner
+stops it PROOF_LIMIT_MARGIN_SECONDS after that clock. A run past its
+limit reports ERROR with the name of its violation. The runner stops
+every process that the run started, so a target that hangs costs its
+worker the limit and not the job (docs/decisions.md 340).
+
 With --jobs 1 the runner edits the working tree itself, one violation
 after another, and restores each file before the next edit. With --jobs
 N above 1 it first makes N copies of the working tree in a directory of
@@ -81,6 +89,7 @@ import pathlib
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -109,9 +118,154 @@ PROOF_RUNNER = "proof/prove-one.sh"
 # the formula from converging is not a mutant the proof refuted.
 NO_VERDICT_EXIT = 124
 
+# The time limit of one run of a catch target, the baseline or the edit,
+# with the builds before it. On nightly run 49925766100 one edit ran
+# without end, and its part reached the job's 150-minute limit. The job
+# then reported "cancelled" and named no violation. Of the 2,152
+# violations that ended, the slowest took 26 minutes for both runs
+# (docs/decisions.md 340).
+RUN_LIMIT_SECONDS = 45 * 60
+
+# prove-one.sh stops a run at PROVE_WALL_SECONDS, 3,600 by default, and
+# then exits NO_VERDICT_EXIT. A proof-backed run keeps that clock: the
+# runner stops it PROOF_LIMIT_MARGIN_SECONDS later, which happens only
+# when the script's own clock failed.
+PROVE_WALL_SECONDS_DEFAULT = 3600
+PROOF_LIMIT_MARGIN_SECONDS = 10 * 60
+
+# The time a stopped run gets after SIGTERM before SIGKILL, and the time
+# each docker command of a stop gets.
+STOP_GRACE_SECONDS = 10
+DOCKER_SECONDS = 60
+
 
 def proof_backed(catches):
     return catches.split()[0] == PROOF_RUNNER
+
+
+def run_limit(catches, env):
+    """The time limit in seconds of one run of the catch target catches,
+    the builds before it included. env is the environment of the run;
+    None is the runner's own."""
+    if not proof_backed(catches):
+        return RUN_LIMIT_SECONDS
+    wall = (os.environ if env is None else env).get(
+        "PROVE_WALL_SECONDS", str(PROVE_WALL_SECONDS_DEFAULT))
+    return int(wall) + PROOF_LIMIT_MARGIN_SECONDS
+
+
+class PastLimit(Exception):
+    """A command still ran at the deadline of its run, and the runner
+    stopped it. command is its command line, and output is what it
+    printed before the stop."""
+
+    def __init__(self, command, output):
+        super().__init__(command)
+        self.command = command
+        self.output = output
+
+
+# The commands that run now, each with the tree it runs in. Each command
+# runs in a session of its own, which the terminal's Ctrl-C does not
+# reach, so run_parallel stops them when its workers end.
+RUNNING = {}
+RUNNING_LOCK = threading.Lock()
+
+
+def run_limited(command, root, env, deadline):
+    """Runs command in root, and returns its exit status and its stderr,
+    or its stdout when stderr is empty. Raises PastLimit when the command
+    still runs at deadline, a time.monotonic() value.
+
+    The command runs in a session of its own, so its process group holds
+    every process it starts: the make under a catch script, the test
+    under that make, and the docker client. A stop signals the whole
+    group, because a kill of the command alone does not stop them.
+
+    close_fds=False keeps the jobserver make hands this script (its
+    recipe line starts with +) open in the builds and the catch. Closed,
+    a make under them finds no jobserver and prints its "Entering
+    directory" lines into what a catch script reads from make, which
+    failed three catches on CI run 36278767672 (the Makefile's comment
+    above CHECK_REPORT)."""
+    process = subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, close_fds=False,
+                               start_new_session=True)
+    with RUNNING_LOCK:
+        RUNNING[process] = root
+    try:
+        stdout, stderr = process.communicate(
+            timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        stdout, stderr = stop(process, root, env)
+        raise PastLimit(" ".join(command), stderr or stdout) from None
+    except BaseException:
+        stop(process, root, env)
+        raise
+    finally:
+        with RUNNING_LOCK:
+            RUNNING.pop(process, None)
+    return process.returncode, stderr or stdout
+
+
+def signal_group(process, number):
+    """Sends the signal number to the process group of process."""
+    try:
+        os.killpg(process.pid, number)
+    except (ProcessLookupError, PermissionError):
+        pass  # no process is left; macOS answers EPERM for a group of zombies
+
+
+def stop(process, root, env):
+    """Stops the process group of process, and returns what process
+    printed to stdout and stderr. The group gets SIGTERM first, so that a
+    make in it deletes the file it was writing. SIGKILL follows
+    STOP_GRACE_SECONDS later. Then the containers that mount root go."""
+    signal_group(process, signal.SIGTERM)
+    try:
+        output = process.communicate(timeout=STOP_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        output = None
+    signal_group(process, signal.SIGKILL)
+    if output is None:
+        try:
+            output = process.communicate(timeout=STOP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            # A process that left the group holds the pipes open.
+            process.stdout.close()
+            process.stderr.close()
+            output = ("", "")
+    stop_containers(root, env)
+    return output
+
+
+def stop_containers(root, env):
+    """Removes every container that mounts root. A docker lane's client
+    runs in the stopped group, but its container runs under the docker
+    daemon, so the stop of the group does not stop the container. Each
+    worker has a copy of the tree of its own, so only the containers of
+    its own run mount that copy. With --jobs 1, root is the working
+    tree."""
+    try:
+        listed = subprocess.run(["docker", "ps", "-q", "--filter", f"volume={root}"],
+                                env=env, capture_output=True, text=True,
+                                timeout=DOCKER_SECONDS)
+        if listed.stdout.split():
+            subprocess.run(["docker", "rm", "-f", *listed.stdout.split()], env=env,
+                           capture_output=True, timeout=DOCKER_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # no docker on PATH, or a daemon that does not answer
+
+
+def stop_running(env):
+    """Stops every command that still runs, and the containers that mount
+    its tree. An interrupt of the runner ends run_workers while the
+    workers' commands still run."""
+    with RUNNING_LOCK:
+        running = list(RUNNING.items())
+    for process, root in running:
+        signal_group(process, signal.SIGKILL)
+        stop_containers(root, env)
 
 
 def date_after_every_build(target):
@@ -199,12 +353,16 @@ def run_steps(name, root, env, say):
             f"a 'builds' line naming what to rebuild from the edited source")
         return "stale"
 
+    limit = run_limit(head["catches"], env)
+
     def rebuild_and_run():
         """Rebuild the prerequisites from the source on disk now, then run
         the target. Returns (built_ok, run_returncode, output), where
         output is the failed step's stderr (stdout when stderr is
         empty) — the baseline error quotes it, because the target's
-        own message otherwise never reaches the log.
+        own message otherwise never reaches the log. Raises PastLimit
+        when the builds and the run together take more than limit
+        seconds.
 
         make decides staleness by whole-second mtimes, and a prior
         violation's edit-then-restore plus this one's edit can all land in
@@ -216,25 +374,18 @@ def run_steps(name, root, env, say):
         than on build-cache timing. Dating the file, not deleting the
         objects, keeps the rebuild incremental — a delete would recompile
         every source each time."""
+        deadline = time.monotonic() + limit
         date_after_every_build(target)
-        # close_fds=False keeps the jobserver make hands this script (its
-        # recipe line starts with +) open in the builds and the catch.
-        # Closed, a make under them finds no jobserver and prints its
-        # "Entering directory" lines into what a catch script reads from
-        # make, which failed three catches on CI run 36278767672 (the
-        # Makefile's comment above CHECK_REPORT).
         if builds:
             # RAND has no default and the examples link the packaged
             # object, so a bare make stops at cfg.h's #error. check
             # builds them the same way.
-            b = subprocess.run(["make", "RAND=extern", *builds], cwd=root,
-                               env=env, capture_output=True, text=True,
-                               close_fds=False)
-            if b.returncode != 0:
-                return False, None, b.stderr or b.stdout
-        r = subprocess.run(command, cwd=root, env=env, capture_output=True,
-                           text=True, close_fds=False)
-        return True, r.returncode, r.stderr or r.stdout
+            rc, output = run_limited(["make", "RAND=extern", *builds], root, env,
+                                     deadline)
+            if rc != 0:
+                return False, None, output
+        rc, output = run_limited(command, root, env, deadline)
+        return True, rc, output
 
     # Baseline: the target must PASS on unedited source in this
     # environment before its verdict on an edit means anything. Without
@@ -242,7 +393,14 @@ def run_steps(name, root, env, say):
     # an absent oracle — makes the edit look caught when it was never
     # compiled in. "Break X, expect failure" says nothing unless X
     # demonstrably passes first.
-    base_built, base_rc, base_output = rebuild_and_run()
+    try:
+        base_built, base_rc, base_output = rebuild_and_run()
+    except PastLimit as e:
+        say(f"  ERROR    {name}: {e.command} ran past the limit of {limit} s on "
+            f"unedited source; cannot establish a baseline")
+        for line in tail(e.output):
+            say(line)
+        return "error"
     if not base_built:
         say(f"  ERROR    {name}: {' '.join(builds)} does not build on clean "
             f"source; cannot establish a baseline")
@@ -269,6 +427,14 @@ def run_steps(name, root, env, say):
             for line in tail(output):
                 say(line)
             return "unguarded"
+    except PastLimit as e:
+        # The runner's clock stopped the run before the target answered
+        # either way, as prove-one.sh's own clock can (below).
+        say(f"  ERROR    {name}: {e.command} ran past the limit of {limit} s on "
+            f"the edited source; a run the clock stopped refutes nothing")
+        for line in tail(e.output):
+            say(line)
+        return "error"
     finally:
         target.write_text(original)
         # After every build rather than now: make 3.81 compares mtimes
@@ -692,6 +858,7 @@ def run_parallel(names, jobs):
     except CopyFailed as e:
         sys.exit(str(e))
     finally:
+        stop_running(env)
         shutil.rmtree(run_dir, ignore_errors=True)
 
 
@@ -741,8 +908,18 @@ def run_workers(names, jobs, run_dir, copy, env):
                for c in copies]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join()
+    try:
+        for t in threads:
+            t.join()
+    except BaseException:
+        # An interrupt of the runner. The workers take no other name, and
+        # run_parallel stops the commands that still run.
+        while not pending.empty():
+            try:
+                pending.get_nowait()
+            except queue.Empty:
+                break
+        raise
     return tally
 
 

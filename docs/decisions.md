@@ -27082,3 +27082,50 @@ does nothing more.
       49680046247 read 493.4 µs. The lab timed OpenSSL at 503.3 µs, and that run read 491.6.
       So the lab's ratio, 0.92 after the change and 0.94 before, is not the bench's. The bench
       job's next run gives the ratio in its own terms.
+
+340. **Each run of a mutant's catch target stops at a time limit, and a run past it reports
+     ERROR.** On nightly run 49925766100, mutant part 7 reached its 150-minute job limit with
+     143 of its 144 violations caught. The last one, `inv48-mlkem-entries-read-vaes-bit` on the
+     branch `feat/mlkem-sha3-cpu-x86`, ran without end. Under that edit, two AVX2 stand-ins and
+     `mlkem.c`'s dispatch called each other. The job reported "cancelled" and named no
+     violation, and its rerun ended the same way. On a Mac the same edit ran for nearly five
+     hours. On 2026-12-17 Camilo chose ERROR for a run past the limit, and one limit of 45
+     minutes.
+
+    - **The limit.** `RUN_LIMIT_SECONDS` in `test/violations.py` is 2,700. It holds one run of
+      the catch target, the baseline or the edit, with the builds before it. On that nightly,
+      2,152 violations ended. The median took 19 seconds for both runs, 99% took less than 8.2
+      minutes, and the slowest took 26.1 minutes, under `test/handshake_sequence_shards.sh`.
+      The times come from the log: a worker takes the next name in the runner's order when it
+      prints a verdict. In part 7 the edit that hangs started at 23:59 UTC, and the other
+      worker ended the other 95 violations at 01:18. Under the limit, part 7 ends by 01:18, 27
+      minutes inside its job limit.
+    - **The proof-backed class.** `proof/prove-one.sh` stops a run at `PROVE_WALL_SECONDS`,
+      3,600 by default, and exits 124. The runner counts that as ERROR. A proof-backed run
+      keeps that clock, and the runner stops it 10 minutes after it. So the runner's clock
+      stops a proof only when the script's own clock failed.
+    - **The result.** A run past the limit reports ERROR, as a proof that the script's clock
+      stopped does: a run the clock stopped refutes nothing. The line names the violation, the
+      command that ran past the limit and the limit, and quotes the command's last lines. A
+      baseline past the limit reports ERROR too. The run fails, and the tally keeps its four
+      counts.
+    - **The stop.** Each command runs in a session of its own. A stop sends SIGTERM to its
+      process group, and SIGKILL 10 seconds later. A kill of the command alone does not stop
+      the make, the test and the docker client below it. A docker lane's container runs under
+      the docker daemon, so the stop then removes each container that mounts the tree. The
+      terminal's Ctrl-C does not reach another session, so an interrupt of the runner stops the
+      commands that still run.
+    - **Tests.** `test/violations_test.py`, which `make lint-violation-limit` runs, sets the
+      limit to 3 seconds in a scratch tree. Its target hangs on the edit or on unedited source,
+      and starts a child that sleeps. The test requires the ERROR line, the end of both
+      processes, and a `docker rm -f` of the containers that mount the tree. It failed on three
+      edits of the runner: a kill of the command alone, no session of its own, and no removal
+      of containers.
+    - **What it costs.** A hang costs its worker the limit and its baseline, not the job. A
+      target that hangs on unedited source costs the limit for each of its violations in a
+      part, so that part can still reach its job limit. Its ERROR lines then name the target.
+    - **Not chosen.** A limit from the baseline's own time, such as three times that time with
+      a floor of 10 minutes. Load on the runner and apt retries in the qemu lane can push an
+      edit past three times its baseline, and that edit then fails as a hang. Also not chosen:
+      "caught" for an edit that hangs. It does not fail the run, and it hides a fault of the
+      test, such as two stand-ins that call each other.

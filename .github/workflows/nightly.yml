@@ -332,6 +332,10 @@ jobs:
     # of the X25519 dispatch. Its qemu part ran a 7.5-minute equivalence test
     # first, which cannot see the violation. It and five like it name the
     # lane's widemul-dispatch part (docs/decisions.md 333).
+    #
+    # Nightly run 49925766100 lost part 7 to one edit that ran without end,
+    # and the job named no violation. Each run of a catch target now stops
+    # at 45 minutes and reports ERROR with its name (docs/decisions.md 340).
     timeout-minutes: 150
     strategy:
       # Each part runs to its own verdict, and a part that fails costs
