@@ -6444,7 +6444,7 @@ bin/diff: test/diff_test.c $(DIFF_SRCS) $(CLIENT_SIGN_SRCS) $(HDRS) $(TESTH)
 run-%: bin/%
 	./bin/$*
 
-.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
+.PHONY: check check-slow ci lint lint-tidy lint-format lint-cppcheck lint-docs lint-conflict-markers lint-invariants lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-insn-gate lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-rfcs lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order prove diff fmt clean
 # check is the inner loop and holds a one-minute budget, so it runs what
 # answers "did I break the build or a contract": the linters, every unit
 # and strict-parser binary, the packaged-object export check, the
@@ -8943,7 +8943,7 @@ endif
 
 # Checks and thresholds live in .clang-tidy; every disable carries a reason
 # there (fix-or-drop, never NOLINT in code).
-lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
+lint: lint-toolchain lint-pins lint-workflow-tokens lint-proof-cover lint-size-floor lint-pinned-checkers lint-rfcs lint-exact-fill lint-analyzers lint-format lint-commits lint-docs lint-conflict-markers lint-invariants lint-stack lint-size lint-tracked-ignored lint-matrix lint-nightly-report lint-violation-builds lint-violation-anchors lint-impact lint-stamp lint-insn-gate lint-fuzz-budget lint-codegen-partition lint-runtime-symbols lint-wide-multiply lint-commit-citations lint-issue-links lint-doc-citations lint-shellcheck lint-bench-numbers lint-stack-walk lint-spec lint-trust-separation lint-quic-partition lint-quic-surface lint-zig-build lint-p256-wide lint-x25519-wide lint-residue-cover lint-frame-align lint-schedule-order lint-prove-status
 
 # The Zig build a Zig project depends on (build.zig, docs/decisions.md 69),
 # held to make's, and the Zig API its module carries (docs/zig.md). zig
@@ -10769,6 +10769,15 @@ lint-impact:
 lint-stamp:
 	@python3 tools/stamp.py lint-stamp --content tools/stamp.py --content test/stamp_test.py \
 	  --output 'make --version' --output 'python3 --version' -- python3 test/stamp_test.py
+
+# tools/insn-gate.py's rule, held on small files of counts: a count above
+# or below its recorded value fails, and a compiler line that differs alone
+# fails nothing (docs/decisions.md 235). The insn-gate targets run the gate
+# on CI alone, so this test is what runs it in check.
+.PHONY: lint-insn-gate
+lint-insn-gate:
+	@python3 tools/stamp.py lint-insn-gate --content tools/insn-gate.py \
+	  --content test/insn_gate_test.py --output 'python3 --version' -- python3 test/insn_gate_test.py
 
 # ---------------------------------------------------------------------------
 # Codegen gates. Three leaks are instruction selection rather than source, so
@@ -13642,11 +13651,11 @@ print-insn-lists:
 
 # The instruction gate (docs/decisions.md 235). Each target counts again
 # into bin/insn-gate/ through INSN_OUT and holds the fresh count to the
-# recorded CSV with tools/insn-gate.py: a count above its recorded value
-# fails, and one below it prints a line, so the commit that lowered it
-# records the new value. The recipe empties the fresh file first, so a
-# script that skips for a missing tool leaves an empty file, and the gate
-# then fails: a CI job that lost its tool cannot pass. The device counts
+# recorded CSV with tools/insn-gate.py: a count above or below its
+# recorded value fails, so the commit that moved it records the new value.
+# The recipe empties the fresh file first, so a script that skips for a
+# missing tool leaves an empty file, and the gate then fails: a CI job that
+# lost its tool cannot pass. The device counts
 # run on QEMU and take 13 to 21 minutes each on a runner, and the host
 # counts run under valgrind's callgrind, so no target runs in check.
 # check.yml runs each one in the job that holds its tools.

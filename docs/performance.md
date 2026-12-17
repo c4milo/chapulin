@@ -496,9 +496,9 @@ against `bench/results-insn-record-x86_64.csv` and
 runs `make insn-gate-sde`, which counts the AVX-512, VAES, IFMA and SHA
 extension kernels under Intel SDE against
 `bench/results-insn-sde-x86_64.csv` and
-`bench/results-insn-sde-record-x86_64.csv`. A count above its recorded value
-fails. A change that raises one records the fresh CSV and says why in
-its commit, and a change that lowers one records it too.
+`bench/results-insn-sde-record-x86_64.csv`. A count above or below its
+recorded value fails. A change that raises one records the fresh CSV and
+says why in its commit, and a change that lowers one records it too.
 
 | work | mips32r2 insns | ms (500 MHz, 1 IPC) | Cortex-M3 insns | rv32imac insns |
 |---|---|---|---|---|

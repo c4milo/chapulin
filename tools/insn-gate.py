@@ -9,14 +9,14 @@ one comment line that names the compiler, then a header line, op and the
 columns of counts, then one row for each operation. Later comment lines
 are notes and take no part.
 
-The rule is the ratchet of make lint-wide-multiply (docs/decisions.md
-235):
+The rule holds each count at its recorded value (docs/decisions.md 235):
 
 - A count above its recorded value fails. The change that raised it
   records the new value, and its commit says why.
-- A count below its recorded value passes and prints a line. The change
-  that lowered it records the new value in the same commit, so the next
-  rise shows.
+- A count below its recorded value fails too. The change that lowered it
+  records the new value in the same commit, so the next rise shows. A
+  count does not move from run to run, so a fall that passed would leave
+  the recorded value above the code until someone saw the line.
 - A row or a column in one file and not in the other fails.
 - A compiler line that differs prints a note and fails nothing by
   itself. A runner image can move a compiler's package revision and
@@ -88,7 +88,6 @@ def main():
         print("insn-gate: FAIL row %s is in the %s file alone" % (op, where))
         failed = True
 
-    lowered = 0
     for op in [o for o in recorded if o in fresh]:
         for column, was, now in zip(recorded_columns, recorded[op], fresh[op]):
             try:
@@ -103,17 +102,17 @@ def main():
                       % (op, column, was_n, now_n, 100.0 * (now_n - was_n) / was_n))
                 failed = True
             elif now_n < was_n:
-                print("insn-gate: %s %s fell from %d to %d (%.2f%%); record the new count"
+                print("insn-gate: FAIL %s %s fell from %d to %d (%.2f%%)"
                       % (op, column, was_n, now_n, 100.0 * (now_n - was_n) / was_n))
-                lowered += 1
+                failed = True
 
     if failed:
-        print("insn-gate: %s: a count rose or the files differ. If the rise is the change's"
+        print("insn-gate: %s: a count moved or the files differ. Record the fresh file over"
               % recorded_path)
-        print("  cost, record the fresh file over it and say why in the commit.")
+        print("  it in the change that moved the count. For a rise, say in the commit why.")
         return 1
-    print("insn-gate: %s: %d rows, no count above its recorded value, %d below"
-          % (recorded_path, len(recorded), lowered))
+    print("insn-gate: %s: %d rows, each count at its recorded value"
+          % (recorded_path, len(recorded)))
     return 0
 
 
