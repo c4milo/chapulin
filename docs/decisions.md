@@ -27267,9 +27267,11 @@ does nothing more.
       call and runs the step on it, where the portable code squeezes 24 bytes a call: one
       squeeze call in place of seven, and the permutation runs as often. `mlk_block_groups` in
       `mlkem_poly.h` gives the groups of each block, the last 8 of `MLK_SAMPLE_GROUPS` in the
-      tenth, for this sampler and for the block samplers of `mlkem_neon.c` and
-      `mlkem_avx2.c`, which held the same arithmetic each. `mlk_sample_pair_neon` runs the
-      step on its blocks too. A device object and an x86-64 host object sample as before.
+      tenth, for this sampler and for `mlkem_neon.c`'s block sampler, which held the same
+      arithmetic. `mlkem_avx2.c` keeps its own lines: with the call, gcc 16.2 for x86-64
+      wrote more instructions for each block, and the x86-64 instruction gate counted 12 to
+      30 more a call. `mlk_sample_pair_neon` runs the step on its blocks too. A device object
+      and an x86-64 host object sample as before.
     - **What holds it.** `bin/keccak_neon_equiv_test` holds the step to `mlk_sample_groups`
       through decision 225's cases, now in `test/mlkem_rejection_cases.h`, which both tests
       include: each of the 256 patterns of kept candidates in each half of a step, from 13
