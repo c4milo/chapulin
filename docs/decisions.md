@@ -27495,12 +27495,27 @@ does nothing more.
       product of a pair, and each offset that `mlk_entry_at` gives, in a register before its
       sum, so gcc forms it with `mul` and adds it with `addu`. clang forms no `madd` there, so
       `MLK_HOLD` compiles to nothing under clang, as `P256_WIDE_HOLD` does.
-      Without the holds, mips gcc 12.4 gives 8 `madd` in `mlk_basemul_row`.
+      Without the holds, mips gcc 12.4 gives 8 `madd` in `mlk_basemul_row`. With them, gcc
+      called `mlk_basemul_pair` out of line, and CI run 50402477271 counted 2.4% more
+      instructions in an rv32 key generation than at commit 8b58e1c5. The pair carries
+      `always_inline`, and riscv gcc 13.2 then writes `mlk_basemul_row` as at 8b58e1c5.
     - **Gain.** On x86-64 under gcc 13.3, callgrind counts, in instructions, a key generation
       334,116 → 334,092, an encapsulation 393,350 → 393,046 and a decapsulation
       440,575 → 439,974 under `ch_cfg.cpu` 0x1, and 174,505 → 174,559, 174,756 → 174,522 and
-      214,155 → 213,618 under 0xf: 0.3% at most. The change is for arm64, and its counts
-      and cycles need CI's arm64 job and the N2.
+      214,155 → 213,618 under 0xf: 0.3% at most. On the Neoverse N2, profile run 50391511221
+      at commit 8b58e1c5, against run 50351198993 of decision 343, in cycles, each call over 64
+      keys in turn:
+
+      | ML-KEM-768 | gcc 16.2, 0x3067 | clang 23, 0x3067 | clang 23, 0x30e7 | mlkem-native 2.1, gcc |
+      | --- | --- | --- | --- | --- |
+      | key generation | 47,737 → 44,526 | 46,513 → 43,951 | 57,285 → 54,901 | 35,971 → 35,930 |
+      | encapsulation | 55,212 → 50,918 | 52,841 → 49,706 | 64,506 → 61,345 | 37,996 → 38,060 |
+      | decapsulation | 62,931 → 57,665 | 60,005 → 56,113 | 71,644 → 67,654 | 47,692 → 47,612 |
+
+      Under gcc a decapsulation spent 9,144 cycles in `mlk_vector_basemul`, and now spends
+      4,307 in `mlk_vector_basemul_sums` and `mlk_vector_sums_reduce`. mlkem-native's column
+      moved by 0.2% at most. The NTT and its inverse now take 10,749 of the decapsulation's
+      cycles, more than the products.
 
     Rejected:
 
