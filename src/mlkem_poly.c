@@ -163,12 +163,21 @@ _Static_assert(MLK_SUMS_R_MAX == (MLKEM_RANK_1024 * MLK_SUMS_TERM_MAX + 32768 * 
 // with no reduction, written for the first term of a row and added for each later one.
 // b1·zeta is Montgomery-reduced, so it carries no factor of R, and mlk_poly_sums_reduce's
 // reduction gives the row's sum the one R^-1 that each product of FIPS 203's reference carries.
-// The bounds in mlkem_poly.h keep each sum inside int32.
+// The bounds in mlkem_poly.h keep each sum inside int32. Each product is held in a register
+// before its sum (MLK_HOLD), so gcc for mips32r2 forms it with mul and adds it with addu.
 static inline void mlk_basemul_pair(int32_t *even, int32_t *odd, const int16_t a[2],
                                     const int16_t b[2], int16_t zeta, int first) {
     int16_t b1_zeta = mlk_fqmul(b[1], zeta);
-    int32_t even_term = (int32_t)a[0] * b[0] + (int32_t)a[1] * b1_zeta;
-    int32_t odd_term = (int32_t)a[0] * b[1] + (int32_t)a[1] * b[0];
+    int32_t a0_b0 = (int32_t)a[0] * b[0];
+    int32_t a1_b1_zeta = (int32_t)a[1] * b1_zeta;
+    int32_t a0_b1 = (int32_t)a[0] * b[1];
+    int32_t a1_b0 = (int32_t)a[1] * b[0];
+    MLK_HOLD(a0_b0);
+    MLK_HOLD(a1_b1_zeta);
+    MLK_HOLD(a0_b1);
+    MLK_HOLD(a1_b0);
+    int32_t even_term = a0_b0 + a1_b1_zeta;
+    int32_t odd_term = a0_b1 + a1_b0;
     *even = first ? even_term : *even + even_term;
     *odd = first ? odd_term : *odd + odd_term;
 }
