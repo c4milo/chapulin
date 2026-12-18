@@ -27352,8 +27352,10 @@ does nothing more.
       Each bit says that the CPU has FEAT_SHA3. The matrix comes from the public seed rho, so the
       path needs the instructions and no statement of their timing, as decision 107 ruled for
       `CH_CPU_AVX2`. A session with neither bit runs each entry on one state in general
-      registers, as decision 309 left it. So the instruction gate's counts under 0x1 stay the
-      same.
+      registers, as decision 309 left it. Under clang its counts stay the same. A gcc object
+      held no test of the bits before, so under gcc such a session pays for the test: CI run
+      50351296318 counted 5 or 6 more instructions an ML-KEM-768 call, and 32 more a hybrid
+      handshake.
     - **The two compilers.** `keccak_neon.c` turns FEAT_SHA3 on for its own functions with
       `#pragma GCC target("+sha3")` under gcc and with clang's `target("sha3")` attribute.
       `CH_KECCAK_INSTRUCTIONS` stays defined for clang alone. So a gcc object holds no
