@@ -7122,6 +7122,14 @@ does nothing more.
       arm64. In any other object the three files hold nothing, the bit
       describes the CPU and picks nothing, and every session runs
       `sha3.c`.
+    - **Amended on 2026-12-18.** Camilo ruled that a gcc build holds the
+      SHA-3 instructions for ML-KEM's matrix alone. `keccak_neon.c`
+      turns FEAT_SHA3 on for its functions under gcc too, and its
+      three-state permutation runs where the SHA-3 bit or
+      `CH_CPU_CONSTANT_TIME_EOR3` holds, under either compiler. The
+      matrix is public, so the lanes that gcc writes to the stack hold
+      no secret. `CH_KECCAK_INSTRUCTIONS` stays clang's alone, and so
+      do `sha3_hw.c` and every secret stream (decision 343).
     - **One compiled copy of the permutation.** Every call of
       `permute_blocks` goes through a volatile function pointer, as
       `ct_wipe` calls `memset` (entry 91). A compiler that sees the
@@ -16835,13 +16843,21 @@ does nothing more.
       bench-primitives` on the same commit started at a load of 8.8, and
       its later passes at 14 to 26, so its rows are not recorded:
       docs/performance.md and the M1 CSV keep their rows.
+    - **Amended on 2026-12-18.** ML-KEM's matrix now runs on three states
+      where the session's value holds the SHA-3 bit or
+      `CH_CPU_CONSTANT_TIME_EOR3`: the pair on the SHA-3 instructions,
+      and a third state in general registers in the same loop. A row of
+      rank 3 takes one pass. The round is written once in
+      `keccak_neon_round_steps.h`, and the loop includes it twice
+      (decision 343). ML-DSA-87's A keeps the pairs.
 
     Rejected:
 
     - **Three states, or a third entry of a row on the general
       registers.** A hybrid of NEON and scalar lanes would sample a row of
       rank 3 in one pass. It needs a round written twice in one function,
-      and the gain is one lone entry a row.
+      and the gain is one lone entry a row. Decision 343 took it for
+      ML-KEM's matrix, on the profile of the Neoverse N2.
     - **Pairs across rows.** ML-KEM-768's nine entries would take five
       passes in place of six, but a row would need the next row's
       entries, as entry 107 found for four states.
@@ -20383,6 +20399,11 @@ does nothing more.
       and `bench/record.sh` times its AES-GCM rows with EOR3 under 0x2003 in place of 0x83. On
       bench run 44671153926, AES-GCM on the N2 takes 0.94 to 0.98 of OpenSSL 3.6.5's time, where
       with no EOR3 it took 0.97 to 1.00.
+    - **Amended on 2026-12-18.** Camilo ruled that the bit also picks the SHA-3 form for ML-KEM's
+      matrix. The bit says the CPU has FEAT_SHA3, and the matrix is public, so the form needs no
+      statement of the timing of RAX1, XAR and BCAX. Where it or the SHA-3 bit holds, the matrix
+      runs on `keccak_neon.c`'s three states (decision 343). Every other Keccak on an N2 still
+      runs in general registers, and decision 240 stands for them.
 
 245. **A Zig program asks for both nonblocking objects in one request, and that module defines
     `ch_assert_fail`.** Camilo ruled on 2026-11-25 that colibri imports chapulin once, and that a
@@ -27304,3 +27325,67 @@ does nothing more.
       instructions, 243,319 → 204,099 for a key generation, 296,442 → 257,222 for an
       encapsulation and 329,414 → 290,194 for a decapsulation, under `ch_cfg.cpu` 0x1.
       `bench/results-insn-host-arm64.csv` holds the new counts.
+
+343. **An arm64 host object samples ML-KEM's matrix on three Keccak states, two of them on the
+     SHA-3 instructions.** After decision 342, profile run 50309369135 on the Neoverse N2 under
+     gcc 16.2 and `ch_cfg.cpu` 0x3067 put 32,168 of a key generation's 52,614 cycles in
+     `keccak_f1600_deferred`, one state in general registers. mlkem-native 2.1 spent 21,210
+     cycles in Keccak, most of them in a loop that runs two states in NEON and two in general
+     registers at once. On 2026-12-18 Camilo ruled that `CH_CPU_CONSTANT_TIME_EOR3` picks the
+     SHA-3 form for the public matrix, and that a gcc build holds that form for the matrix
+     alone. The secret streams of ML-DSA-87 stay with clang.
+
+    - **What runs.** `keccak_neon_permute_x3` in `keccak_neon.c` runs one round of three states
+      in each pass of its loop. States 0 and 1 sit in NEON registers, lane i of both in one, and
+      run on EOR3, RAX1, XAR and BCAX. State 2 sits in 25 general registers and runs the same
+      operations as 64-bit exclusive ORs, AND-NOTs and rotations. `keccak_neon_round_steps.h`
+      holds the round once, in macros for the lane's type and its operations. The loop includes
+      it twice, once for each kind of lane. `keccak_neon_round.h` includes it for the two-state
+      permutation, whose instructions stay the same under gcc 13 and clang 23.
+    - **The callers.** `mlk_sample_x3_neon` in `mlkem_neon.c` samples the three entries of a row
+      of ML-KEM-768's matrix on the three streams. `mlk_matvec_row` in `mlkem.c` calls it once
+      for each row. A row of ML-KEM-1024 calls it once, and its fourth entry runs
+      `mlk_sample_ntt` on the path that the session's value picks. Decision 198's pairs no longer
+      run for ML-KEM. ML-DSA-87's A keeps them.
+    - **Which sessions.** `keccak_neon_runs_x3` holds where the session's value holds
+      `CH_CPU_CONSTANT_TIME_SHA3` or `CH_CPU_CONSTANT_TIME_EOR3`, in every arm64 host object.
+      Each bit says that the CPU has FEAT_SHA3. The matrix comes from the public seed rho, so the
+      path needs the instructions and no statement of their timing, as decision 107 ruled for
+      `CH_CPU_AVX2`. A session with neither bit runs each entry on one state in general
+      registers, as decision 309 left it. So the instruction gate's counts under 0x1 stay the
+      same.
+    - **The two compilers.** `keccak_neon.c` turns FEAT_SHA3 on for its own functions with
+      `#pragma GCC target("+sha3")` under gcc and with clang's `target("sha3")` attribute.
+      `CH_KECCAK_INSTRUCTIONS` stays defined for clang alone. So a gcc object holds no
+      `sha3_hw.c`, no two-state permutation on the SHA-3 instructions and no
+      `keccak_neon_shake256`: those run secret streams, and gcc 13 writes their lanes to the
+      stack (decision 99). The three-state loop writes lanes to the stack under both compilers,
+      in 30 accesses a round under gcc 13 and 12 under clang 23. No secret reaches it.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds each of the three streams to `sha3.c`
+      for ten blocks. It holds the loop's pair to the plain two-state permutation, and its third
+      state to a pair that holds that state twice. It holds each entry that
+      `mlk_sample_x3_neon` samples, at ranks 3 and 4, to `mlk_sample_ntt`. The qemu lane's
+      `keccak-neon` part runs it under gcc 13 and clang 23 for arm64.
+      `bin/mlkem_hw_equiv_test`, its ML-KEM-1024 copy and `bin/hash_runtime_test` count the
+      three-state streams and their permutations under each value, and require that no pair
+      runs. `test/mlkem-builds.sh` and `test/hash-builds.sh` require `mlkem.c` to call
+      `mlk_sample_x3_neon`. Four new violations break the third state's theta, its absorb, the
+      state its block reads and the choice without the EOR3 bit. Seven earlier ones run
+      against the new code, five of them edited to its text. Each of the eleven is caught.
+    - **Branches.** Under clang 23 for arm64, `lint-wide-multiply` counts 9 conditional branches
+      in `keccak_neon.c` where it counted 7, and 8 in `mlkem_neon.c` where it counted 7. The
+      Makefile reads each one. None reads a secret.
+
+    Rejected:
+
+    - **The pairs on the SHA-3 instructions, and the third entry on one state after them.**
+      llvm-mca 23's model of the N2 runs every SHA-3 instruction on one vector pipe, V0. It gives
+      a round of the SHA-3 pair 64 cycles and a round of one state in general registers 32. The
+      three-state loop runs both in 64 cycles, because the general registers' operations run on
+      the integer pipes beside V0. The pairs and the state after them take 96.
+    - **The pairs on plain NEON beside a third state.** The same model gives a round 71 cycles
+      under clang 23 and 82 under gcc 13. That form needs no bit, so it would also serve a CPU
+      without FEAT_SHA3. No such CPU was measured, and on the N2 the SHA-3 form takes fewer
+      cycles.
+    - **Four states, as mlkem-native 2.1 runs them.** A row of rank 3 has three entries, so a
+      fourth state reads an entry of the next row. Decision 198 refused that for pairs.

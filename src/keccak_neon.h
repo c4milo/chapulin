@@ -107,6 +107,46 @@ static inline void keccak_neon_shake128_start(keccak_x2 *s, const uint8_t seed[3
 // first (FIPS 202 §3.1.2), as sha3.c squeezes them, for k 0 or 1.
 void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned k);
 
+// Three Keccak-f[1600] states for ML-KEM's matrix: states 0 and 1 side by side in NEON
+// vectors, as keccak_x2 holds them, and state 2 in general registers (docs/decisions.md 343).
+typedef struct {
+    keccak_x2 pair;
+    uint64_t lane[25];
+} keccak_x3;
+
+// Keccak-f[1600] on the three states, after which each holds the next SHAKE128_RATE bytes of
+// its stream: the pair on FEAT_SHA3's instructions, as keccak_neon_permute_sha3 runs them, and
+// the third state in general registers, a round of each in one pass of one loop. Every arm64
+// host object holds it, as clang or gcc compiled it. It requires a CPU with FEAT_SHA3: on a CPU
+// without it the first instruction faults.
+void keccak_neon_permute_x3(keccak_x3 *s);
+
+// Whether a session of this value samples ML-KEM's matrix on keccak_neon_permute_x3: where the
+// value holds CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3. Either bit states that
+// the CPU has FEAT_SHA3. The matrix is public, so what the bits state about timing plays no
+// part, and an Arm Neoverse N2, whose caller sets the EOR3 bit alone, takes the three states
+// too (docs/decisions.md 343).
+static inline int keccak_neon_runs_x3(uint32_t cpu) {
+    return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
+}
+
+// Writes into state k the block keccak_neon_shake128_absorb writes for the 34 bytes
+// seed || x0[k] || x1[k], for k 0 to 2. The seed and the indices are public.
+void keccak_neon_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_t x0[3],
+                                    const uint8_t x1[3]);
+
+// Starts the three streams: keccak_neon_shake128_absorb_x3, then the first permutation, so
+// state k holds the first SHAKE128_RATE bytes of its stream (keccak_neon_block_x3).
+static inline void keccak_neon_shake128_start_x3(keccak_x3 *s, const uint8_t seed[32],
+                                                 const uint8_t x0[3], const uint8_t x1[3]) {
+    keccak_neon_shake128_absorb_x3(s, seed, x0, x1);
+    keccak_neon_permute_x3(s);
+}
+
+// The SHAKE128_RATE bytes state k of the three holds, as keccak_neon_block gives them, for k 0
+// to 2.
+void keccak_neon_block_x3(uint8_t out[SHAKE128_RATE], const keccak_x3 *s, unsigned k);
+
 #ifdef CH_KECCAK_INSTRUCTIONS
 
 // The bytes of stack keccak_neon_shake256 writes zero over below its frame after its body

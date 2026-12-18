@@ -66,9 +66,9 @@
 #     the entry under its own name and its _hw entry for each call that
 #     runs the permutation, as sha3.h's _cpu calls branch between them, and
 #     so does mlkem_avx2.c for x86-64. mlkem_poly.c makes no SHA-3 or
-#     SHAKE call. For arm64 mlkem.c calls mlk_sample_pair_neon, the
-#     matrix's sampler on the two-way Keccak, which takes the form of the
-#     permutation as an argument (mlkem_neon.h).
+#     SHAKE call. For arm64 mlkem.c calls mlk_sample_x3_neon, the
+#     matrix's sampler on the three Keccak states, which a session whose
+#     value states FEAT_SHA3 runs (mlkem_neon.h, docs/decisions.md 343).
 #
 # test/aes-runtime-disasm.sh reads the same about the instructions from a
 # whole packaged object on the host's own compiler. This script asks the
@@ -333,11 +333,12 @@ for target in "$x86" "$arm64"; do
     if holds_sha256 || holds_sha512; then
         fail "src/sha3_hw.c for $target holds a SHA-256 or SHA-512 instruction, which CH_CPU_CONSTANT_TIME_SHA3 does not name"
     fi
-    # The matrix's rows on the two-way Keccak, for a session whose value
-    # holds CH_CPU_CONSTANT_TIME_SHA3 (docs/decisions.md 198 and 339).
+    # The matrix's rows on the three Keccak states, for a session whose
+    # value holds CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3
+    # (docs/decisions.md 339 and 343).
     cross_object "$target" src/mlkem.c
-    names mlk_sample_pair_neon ||
-        fail "src/mlkem.c for $target does not call mlk_sample_pair_neon; a session on the SHA-3 instructions samples its rows on the two-way Keccak"
+    names mlk_sample_x3_neon ||
+        fail "src/mlkem.c for $target does not call mlk_sample_x3_neon; a session whose value states FEAT_SHA3 samples its rows on the three Keccak states"
 done
 
 echo "hash-builds: a device object holds the portable hashes alone, src/hash_hw.h refuses a copy outside a host object, src/sha256_hw.c compiles for x86-64 and arm64 with no instruction flag and holds the SHA-256 instructions, src/sha512_hw.c does the same for arm64 with the SHA-512 instructions and none of FEAT_SHA3's and for x86-64 defines the same five calls over src/sha512_avx2.c's kernel, which holds 256-bit instructions and no BMI1 or BMI2 one, no other hash source holds a hash instruction, and each copy calls src/sha256_hw.c's and src/sha512_hw.c's entries; and the same holds for Keccak on FEAT_SHA3 in src/sha3_hw.c on arm64, on x86-64 src/sha3_hw.c holds ANDN and RORX and no NOT, and src/sha3.c no BMI1 or BMI2 instruction, and on both ML-KEM's SHA-3 and SHAKE calls take the session's value"

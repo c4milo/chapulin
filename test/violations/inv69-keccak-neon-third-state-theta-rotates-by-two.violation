@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: theta's d of the third of keccak_neon_permute_x3's states rotates
+  by two in place of one. The pair stays right, so only the equivalence
+  test's checks of the third state, its streams and its entries, can
+  see it. gcc and clang both build those checks for arm64.
+
+--- old
+    return x ^ kn_rotate_scalar(y, 1);
+--- new
+    return x ^ kn_rotate_scalar(y, 2);

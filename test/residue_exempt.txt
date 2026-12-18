@@ -34,6 +34,9 @@ keccak_neon_shake128_absorb public the matrix samplers start the streams of the 
 keccak_neon_permute public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
 keccak_neon_permute_sha3 public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
 keccak_neon_block public the matrix samplers read the blocks of rho's streams with it (INV-69)
+keccak_neon_shake128_absorb_x3 public ML-KEM's matrix sampler starts three streams of the public seed rho with it (INV-69)
+keccak_neon_permute_x3 public ML-KEM's matrix sampler runs it on three streams of rho, and no secret reaches it (INV-69, docs/decisions.md 343)
+keccak_neon_block_x3 public ML-KEM's matrix sampler reads the blocks of rho's three streams with it (INV-69)
 keccak_neon_shake256_squeeze inside the body of keccak_neon_shake256, whose row runs it with the secret and whose wipes follow it
 hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it
 

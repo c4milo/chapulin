@@ -1,0 +1,15 @@
+invariant: INV-69
+file: src/mlkem.c
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: at ML-KEM-1024 the fourth entry of a row on the three Keccak states'
+  path is sampled under 0, so a session with the SHA-3 bit samples it on
+  sha3.c. The bytes are the same. bin/mlkem_hw_equiv_test_1024 counts
+  the calls into sha3.c and sha3_hw.c under each value, and
+  test/aes-runtime-qemu.sh builds it with clang for arm64 and runs it
+  under qemu-aarch64. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+        mlk_sample_ntt(cpu, &a[0], seed, x0, x1);
+--- new
+        mlk_sample_ntt(cpu & 0U, &a[0], seed, x0, x1);

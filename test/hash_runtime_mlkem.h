@@ -7,12 +7,16 @@
 // SHA-3 and SHAKE call of the three takes the value: G, H, J, the PRF of the noise and the XOF of
 // the matrix. So check_mlkem requires each call on the path that names_sha3 names.
 //
-// On arm64 a value with the SHA-3 bit samples six entries of the matrix on the two-way Keccak, so
-// the row makes fewer SHAKE calls than under CH_CPU_PROBED alone. So check_mlkem does not compare
-// the counts with that run's, as check_row does. It requires calls on the path names_sha3 names,
-// none on the other path, and none on SHA-256 or SHA-512. The binary links
-// test/keccak_neon_count.c in keccak_neon.c's place, so those pairs run on the plain form, and no
-// SHA-3 instruction runs.
+// On arm64 a value with the SHA-3 bit or the EOR3 bit samples each row of the matrix on the three
+// Keccak states of keccak_neon.c, under clang and gcc alike (docs/decisions.md 343), so the row
+// makes fewer SHAKE calls than under CH_CPU_PROBED alone. So check_mlkem does not compare the
+// counts with that run's, as check_row does. It requires calls on the path names_sha3 names, none
+// on the other path, and none on SHA-256 or SHA-512. It also requires one three of streams for each
+// row of each of the three matrices, three permutations of the three states or more for each, and
+// no pair of streams, under such a value, and no call into keccak_neon.c under any other. The
+// binary links test/keccak_neon_count.c in keccak_neon.c's place, so those permutations run on the
+// plain form, and no SHA-3 instruction runs. test/hash_runtime_test.c runs the row under the EOR3
+// bit too, which its 256 values do not hold.
 //
 // On x86-64 the binary links no mlkem_avx2.c, whose code runs AVX2 instructions. The three
 // entries below stand in for its calls. Each runs mlkem.c's own entry with CH_CPU_AVX2 cleared,
@@ -32,6 +36,39 @@
 
 _Static_assert(2 * MLKEM_SS_LEN + 64 + 1 <= OUTPUT,
                "output holds the two secrets, 64 bytes of ct and the verdict");
+
+#ifdef __aarch64__
+#include "keccak_neon_count.h"
+
+// Whether the row samples its matrices on the three states: written apart from keccak_neon.h's
+// keccak_neon_runs_x3, so a change to that test fails here.
+static int names_x3(uint32_t cpu) {
+    return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
+}
+
+// The calls into keccak_neon.c since the last reset: one three of streams for each row of the
+// matrices of a key generation, an encapsulation and a decapsulation under a value that names the
+// three states, each of at least three blocks, and nothing else.
+static int x3_calls_ok(uint32_t cpu) {
+    const keccak_neon_calls *got = &keccak_neon_counted;
+    unsigned long starts = names_x3(cpu) ? 3UL * MLKEM_K : 0;
+    int ok = got->starts_x3 == starts && got->x3 >= 3 * starts && (starts != 0 || got->x3 == 0) &&
+             got->starts == 0 && got->plain == 0 && got->sha3 == 0;
+    if (!ok) {
+        (void)fprintf(stderr,
+                      "hash runtime: ML-KEM-768 under ch_cfg.cpu 0x%x started %lu threes of "
+                      "streams, not %lu, ran %lu permutations of three states, and started %lu "
+                      "pairs\n",
+                      (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts);
+    }
+    return ok;
+}
+#else
+static int x3_calls_ok(uint32_t cpu) {
+    (void)cpu;
+    return 1;
+}
+#endif
 
 #ifdef __x86_64__
 #include "mlkem_stand_in.h"
@@ -86,6 +123,9 @@ static void check_mlkem(uint32_t cpu) {
     memcpy(want, output, sizeof want);
     memset(output, 0, sizeof output);
     reset_calls();
+#ifdef __aarch64__
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0};
+#endif
     row_mlkem(cpu);
     int on_hw = names_sha3(cpu);
     int sha3_ok = each_kind_called(on_hw ? &sha3_hw_calls : &sha3_portable_calls) &&
@@ -94,6 +134,7 @@ static void check_mlkem(uint32_t cpu) {
                   no_calls(&sha512_c_calls) && no_calls(&sha512_hw_calls);
     int bytes_ok = memcmp(output, want, sizeof want) == 0;
     CHECK(sha3_ok);
+    CHECK(x3_calls_ok(cpu));
     CHECK(sha2_ok);
     CHECK(bytes_ok);
     if (!sha3_ok) {
@@ -110,5 +151,14 @@ static void check_mlkem(uint32_t cpu) {
     (void)cpu;
 }
 #endif
+
+// The values beyond the 256 of test/hash_runtime_test.c that pick a path of ML-KEM's: on arm64
+// the EOR3 bit, above their eight bits, which picks the three Keccak states for the matrix
+// (docs/decisions.md 343).
+static void check_mlkem_more_values(void) {
+#ifdef __aarch64__
+    check_mlkem(CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3);
+#endif
+}
 
 #endif

@@ -211,10 +211,14 @@
 //
 // CH_CPU_CONSTANT_TIME_EOR3 says an arm64 CPU has FEAT_SHA3 and states that EOR3, one of its
 // four instructions, runs in constant time in the thread's mode, as the SHA-3 bit states for all
-// four. Beside CH_CPU_CONSTANT_TIME_AES it runs AES-GCM on gcm_arm64_eor3.c, as the SHA-3 bit does,
-// and it picks nothing else. So a caller on an Arm Neoverse N2, whose SHA-3 instructions run
-// Keccak 1.8 times slower than its general registers, sets this bit and leaves the SHA-3 bit
-// clear: Keccak runs in general registers, and AES-GCM keeps EOR3 (docs/decisions.md 240 and 244).
+// four. Beside CH_CPU_CONSTANT_TIME_AES it runs AES-GCM on gcm_arm64_eor3.c, as the SHA-3 bit does.
+// It and the SHA-3 bit also run ML-KEM's matrix on keccak_neon.c's three states, in every arm64
+// host object: two in NEON on all four instructions and one in general registers. The matrix
+// comes from the public seed rho, so that path needs the instructions and no timing statement
+// (docs/decisions.md 343). The bit picks nothing else. So a caller on an Arm Neoverse N2, whose
+// SHA-3 instructions run one Keccak state 1.8 times slower than its general registers, sets this
+// bit and leaves the SHA-3 bit clear: every other Keccak runs in general registers, and AES-GCM
+// keeps EOR3 (docs/decisions.md 240 and 244).
 //
 // CH_CPU_SVE2 says an arm64 CPU has SVE2, which Linux reports in AT_HWCAP2 as HWCAP2_SVE2. Like
 // CH_CPU_AVX2 it states presence alone and no timing. A session with it runs ChaCha20 on

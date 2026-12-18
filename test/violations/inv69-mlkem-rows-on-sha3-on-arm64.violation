@@ -1,13 +1,13 @@
 invariant: INV-69
 file: src/mlkem.c
 catches: test/mlkem-builds.sh
-reason: an arm64 host object's mlk_matvec_row_pairs samples every entry
-  with mlk_sample_ntt, so a session with the SHA-3 bit samples ML-KEM's
-  matrix one Keccak state at a time. Every value stays the same, so the
-  script compiles mlkem.c for arm64 and requires it to call
-  mlk_sample_pair_neon.
+reason: an arm64 host object's mlk_matvec_row_x3 samples every entry with
+  mlk_sample_ntt, so a session whose value states FEAT_SHA3 samples
+  ML-KEM's matrix one Keccak state at a time. Every value stays the
+  same, so the script compiles mlkem.c for arm64 and requires it to call
+  mlk_sample_x3_neon.
 
 --- old
-        if (rank - j < MLK_NEON_ENTRIES) {
+    for (; j + MLK_NEON_ENTRIES <= rank; j += MLK_NEON_ENTRIES) {
 --- new
-        if (rank - j < MLK_NEON_ENTRIES + 4) {
+    for (; j + MLK_NEON_ENTRIES + 4 <= rank; j += MLK_NEON_ENTRIES) {

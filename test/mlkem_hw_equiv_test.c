@@ -12,8 +12,10 @@
 // changed, which is FIPS 203's implicit rejection.
 //
 // The list holds 0 and CH_CPU_PROBED, which name sha3.c, and a value that names sha3_hw.c: the
-// SHA-3 bit on arm64, and CH_CPU_BMI1 with CH_CPU_BMI2_ADX on x86-64. On an x86-64 CPU with AVX2
-// it also holds CH_CPU_AVX2 with and without the two bits, so mlkem_avx2.c's copy runs too.
+// SHA-3 bit on arm64, and CH_CPU_BMI1 with CH_CPU_BMI2_ADX on x86-64. On arm64 it also holds the
+// EOR3 bit, which names sha3.c for the hashes and the three Keccak states for the matrix. On an
+// x86-64 CPU with AVX2 it also holds CH_CPU_AVX2 with and without the two bits, so mlkem_avx2.c's
+// copy runs too.
 //
 // test/sha3_route_count.c and test/sha3_hw_route_count.c link in place of sha3.c and sha3_hw.c.
 // Each compiles its file with the four calls that run the permutation under second names, and
@@ -22,11 +24,11 @@
 // value no call may run sha3_hw.c.
 //
 // On arm64 the binary links test/keccak_neon_count.c in keccak_neon.c's place (docs/decisions.md
-// 198). Under the SHA-3 bit each call that expands the matrix must start MLKEM_K * (MLKEM_K / 2)
-// pairs of streams on the two-way Keccak, and run every permutation on the form for the SHA-3
-// instructions. Under any other value it must start no pair and run no permutation there: it
-// samples one entry at a time in general registers (docs/decisions.md 309). The count runs the
-// plain form.
+// 198 and 343). Under the SHA-3 bit or the EOR3 bit each call that expands the matrix must start
+// MLKEM_K threes of streams on the three Keccak states, one a row, run at least three
+// permutations of them for each, and start no pair. Under any other value it must make no call
+// there: it samples one entry at a time in general registers (docs/decisions.md 309). The count
+// runs the plain form.
 //
 // test/mlkem_noise_residue.h then searches the stack below each of the three calls for the PRF
 // streams of the noise and for their seed, under the value that names sha3_hw.c and under
@@ -140,29 +142,34 @@ static void expect_routes(const char *what, int at, uint32_t cpu) {
 }
 
 #ifdef CH_KECCAK_INSTRUCTIONS
-// The pairs of streams one expansion of the matrix starts: MLKEM_K rows of
-// MLKEM_K / 2 pairs, the last entry of an odd row on mlk_sample_ntt.
-#define MATRIX_STARTS ((unsigned long)MLKEM_K * (MLKEM_K / 2))
+// The threes of streams one expansion of the matrix starts: MLKEM_K rows of MLKEM_K / 3 threes,
+// the fourth entry of an ML-KEM-1024 row on mlk_sample_ntt.
+#define MATRIX_STARTS ((unsigned long)MLKEM_K * (MLKEM_K / 3))
 
-// The calls into the two-way Keccak since the last check: under the SHA-3
-// bit, MATRIX_STARTS pairs and every permutation on the form on the SHA-3
-// instructions, and without it none. Then the counts start again.
+// Whether a value samples the matrix on the three states: the SHA-3 bit or the EOR3 bit, written
+// apart from keccak_neon.h's keccak_neon_runs_x3.
+static int names_x3(uint32_t cpu) {
+    return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
+}
+
+// The calls into keccak_neon.c since the last check: under a value that names the three states,
+// MATRIX_STARTS threes and at least three permutations for each, and without one none. No pair
+// starts under either. Then the counts start again.
 static void expect_form(const char *what, int at, uint32_t cpu) {
     const keccak_neon_calls *got = &keccak_neon_counted;
-    int sha3 = names_hw(cpu);
-    unsigned long starts = sha3 ? MATRIX_STARTS : 0;
-    unsigned long right = sha3 ? got->sha3 : 0;
-    unsigned long wrong = sha3 ? got->plain : got->plain + got->sha3;
+    unsigned long starts = names_x3(cpu) ? MATRIX_STARTS : 0;
+    int wrong =
+        got->starts != 0 || got->plain != 0 || got->sha3 != 0 || (starts == 0 && got->x3 != 0);
     compared++;
-    if (got->starts != starts || wrong != 0 || right < starts) {
+    if (got->starts_x3 != starts || wrong || got->x3 < 3 * starts) {
         failures++;
         (void)fprintf(stderr,
-                      "mlkem sha3 route equivalence: case %d, %s under 0x%x started %lu pairs of "
-                      "streams, not %lu, and ran %lu plain permutations and %lu on the "
-                      "instructions\n",
-                      at, what, (unsigned)cpu, got->starts, starts, got->plain, got->sha3);
+                      "mlkem sha3 route equivalence: case %d, %s under 0x%x started %lu threes "
+                      "of streams, not %lu, ran %lu permutations of three states, and started "
+                      "%lu pairs\n",
+                      at, what, (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts);
     }
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0};
 }
 #else
 static void expect_form(const char *what, int at, uint32_t cpu) {
@@ -217,7 +224,7 @@ static void one_case(int at) {
     rng_bytes(z, sizeof z);
     rng_bytes(m, sizeof m);
     sha3_route_counted = (sha3_route_calls){0, 0};
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0};
     for (size_t v = 0; v < value_count; v++) {
         run_value(at, values[v], widemul, tampered, d, z, m, &out[v]);
     }
@@ -271,6 +278,9 @@ int main(void) {
     values[value_count++] = 0;
     values[value_count++] = CH_CPU_PROBED;
     values[value_count++] = CPU_SHA3_HW;
+#ifdef __aarch64__
+    values[value_count++] = CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3;
+#endif
 #ifdef __x86_64__
     if (x86_cpu_has_avx2()) {
         values[value_count++] = CH_CPU_PROBED | CH_CPU_AVX2;

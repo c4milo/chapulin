@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: keccak_neon_block_x3 gives the first state's block for the third
+  state, so the third entry of each three takes the first entry's
+  stream. The equivalence test compares each state's blocks with
+  sha3.c's stream for its own indices.
+
+--- old
+        lane_to_bytes(out + 8 * i, s->lane[i]);
+--- new
+        lane_to_bytes(out + 8 * i, s->pair.lane[i][0]);
