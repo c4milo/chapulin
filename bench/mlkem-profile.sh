@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Profiles ML-KEM-768 on this machine: chapulin's, and mlkem-native's at
+# the commit that tools/toolchain.env pins, each through its SUPERCOP
+# adapter in bench/supercop/ (docs/decisions.md 310). For each compiler it
+# builds bench/mlkem_profile.c over each adapter. It runs each operation
+# under perf stat, for the cycles and the instructions of one operation,
+# and under perf record, for the functions that took the cycles. It writes
+# summary.md and each run's perf report to the output directory.
+# .github/workflows/supercop.yml runs it on the Neoverse N2 runner when a
+# person sets the workflow's input profile.
+#
+# Usage: bench/mlkem-profile.sh <output directory>
+#
+# PROFILE_CC names the compilers, cc by default. Each build takes the flags
+# that SUPERCOP kept for both implementations: -O3 -fwrapv, with
+# -march=native -mtune=native under gcc and -mcpu=native under clang, and
+# -g and -fno-omit-frame-pointer for perf. chapulin runs under the
+# ch_cfg.cpu value of bench/cpu_value.sh, and once more under each value
+# that PROFILE_CPU names. PROFILE_COUNT sets the operations of each run,
+# 100000 by default. Without perf, or where the kernel refuses its cycles
+# event, the report gives the nanoseconds of each operation alone, or
+# samples the cpu-clock event in place of the cycles.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ $# -ne 1 ]; then
+    echo "usage: bench/mlkem-profile.sh <output directory>" >&2
+    exit 2
+fi
+OUT=${1%/}
+BENCH_NAME=mlkem-profile
+COUNT=${PROFILE_COUNT:-100000}
+COMPILERS=${PROFILE_CC:-cc}
+OPERATIONS=(keygen encaps decaps)
+# The least share of the samples that a function needs to get a line.
+PERCENT_LIMIT=0.5
+
+# shellcheck source=tools/toolchain.env
+. tools/toolchain.env
+case "$(uname -m)" in
+arm64 | aarch64) ARCH=arm64 ;;
+x86_64 | amd64) ARCH=x86_64 ;;
+*)
+    echo "FAIL $BENCH_NAME: chapulin's host object runs on arm64 and x86-64, not $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+# shellcheck source=bench/cpu_value.sh
+. bench/cpu_value.sh
+
+# The ML-KEM sources of a host object, as bench/supercop.sh lists them.
+read -r -a BENCH_SRCS <<<"$(make -s --no-print-directory print-bench-primitive-srcs)"
+KEM_SRCS=(src/ct.c src/ct_wipe.c src/sha3.c)
+for src in "${BENCH_SRCS[@]}"; do
+    case "$src" in
+    src/mlkem*.c) KEM_SRCS+=("$src") ;;
+    esac
+done
+read -r -a KEM_SRCS <<<"$(make -s --no-print-directory print-host-srcs HOST_SRCS_OF="${KEM_SRCS[*]}")"
+
+rm -rf "$OUT"
+mkdir -p "$OUT/build"
+MLKEM_NATIVE=$OUT/build/mlkem-native-$MLKEM_NATIVE_COMMIT
+# A commit id is the hash of what it names, so the fetch checks itself.
+mkdir -p "$MLKEM_NATIVE"
+git -C "$MLKEM_NATIVE" init -q
+git -C "$MLKEM_NATIVE" fetch -q --depth 1 https://github.com/pq-code-package/mlkem-native.git \
+    "$MLKEM_NATIVE_COMMIT"
+git -C "$MLKEM_NATIVE" -c advice.detachedHead=false checkout -q FETCH_HEAD
+
+# The flags SUPERCOP kept for each implementation, by compiler family.
+flags_of() { # $1 = compiler
+    if grep -qi clang <<<"$("$1" --version 2>/dev/null)"; then
+        echo "-mcpu=native -O3 -fwrapv -g -fno-omit-frame-pointer"
+    else
+        echo "-march=native -mtune=native -O3 -fwrapv -g -fno-omit-frame-pointer"
+    fi
+}
+
+# Builds the driver over chapulin's adapter, as bench/supercop.sh installs
+# it: the library's headers in a chapulin directory, and each source
+# through a file that includes chapulin_build.h first.
+build_chapulin() { # $1 = compiler; $2 = program
+    local dir src base flags
+    dir=$(mktemp -d "$OUT/build/chapulin.XXXXXX")
+    mkdir -p "$dir/chapulin"
+    cp bench/supercop/crypto_kem/mlkem768/chapulin/* bench/supercop/cpu_value.h \
+        bench/supercop/chapulin_build.h "$dir/"
+    cp src/*.h include/chapulin/*.h "$dir/chapulin/"
+    for src in "${KEM_SRCS[@]}"; do
+        base=$(basename "$src" .c)
+        cp "$src" "$dir/chapulin/"
+        printf '#include "chapulin_build.h"\n#include "chapulin/%s.c"\n' "$base" >"$dir/ch_$base.c"
+    done
+    read -r -a flags <<<"$(flags_of "$1")"
+    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$OLDPWD/bench/supercop/stand-in" -o "$2" ./*.c \
+        "$OLDPWD/bench/mlkem_profile.c")
+}
+
+# Builds the driver over mlkem-native's adapter, with its native backends.
+build_mlkem_native() { # $1 = compiler; $2 = program
+    local dir flags
+    dir=$(mktemp -d "$OUT/build/mlkem-native.XXXXXX")
+    mkdir -p "$dir/mlkem"
+    cp -R "$MLKEM_NATIVE/mlkem/." "$dir/mlkem/"
+    cp bench/supercop/crypto_kem/mlkem768/mlkem-native/* "$dir/"
+    printf '#define MLK_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define MLK_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
+        >"$dir/supercop_mlkn_backend.h"
+    read -r -a flags <<<"$(flags_of "$1")"
+    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$OLDPWD/bench/supercop/stand-in" -o "$2" ./*.c ./*.S \
+        "$OLDPWD/bench/mlkem_profile.c")
+}
+
+# The event perf samples: cycles where the kernel gives it, else
+# cpu-clock, or none where perf cannot run.
+EVENT=none
+if command -v perf >/dev/null 2>&1; then
+    if grep -q '^[0-9][0-9]*,' <<<"$(perf stat -x, -e cycles -- true 2>&1)"; then
+        EVENT=cycles
+    elif perf stat -x, -e cpu-clock -- true >/dev/null 2>&1; then
+        EVENT=cpu-clock
+    fi
+fi
+
+# The value of one event in a perf stat CSV, or nothing.
+stat_value() { # $1 = CSV; $2 = event
+    awk -F, -v event="$2" '$3 == event && $1 ~ /^[0-9.]+$/ { print $1; exit }' "$1"
+}
+
+# Runs one operation of one program: the time, then the counts, then the
+# samples. Writes one table row to rows.txt, and the functions to its own
+# file, each with its share of the samples and of one operation's cycles.
+profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu value or ""
+    local label=$1 program=$2 op=$3 name ns cycles="-" insns="-" ipc="-"
+    name=$(printf '%s-%s' "$label" "$op" | tr ' /' '__')
+    ns=$(BENCH_CPU=$4 "$program" "$op" "$COUNT" | awk '{ printf "%.1f", $3 / $2 }')
+    if [ "$EVENT" = cycles ]; then
+        BENCH_CPU=$4 perf stat -x, -e cycles,instructions -o "$OUT/$name.stat" -- \
+            "$program" "$op" "$COUNT" >/dev/null
+        cycles=$(awk -v c="$(stat_value "$OUT/$name.stat" cycles)" -v n="$COUNT" \
+            'BEGIN { printf "%.0f", c / n }')
+        insns=$(awk -v c="$(stat_value "$OUT/$name.stat" instructions)" -v n="$COUNT" \
+            'BEGIN { printf "%.0f", c / n }')
+        ipc=$(awk -v c="$cycles" -v i="$insns" 'BEGIN { printf "%.2f", i / c }')
+    fi
+    printf '| %s | %s | %s | %s | %s | %s |\n' "$label" "$op" "$ns" "$cycles" "$insns" "$ipc" \
+        >>"$OUT/rows.txt"
+    if [ "$EVENT" = none ]; then
+        return
+    fi
+    BENCH_CPU=$4 perf record -q -e "$EVENT" -o "$OUT/$name.data" -- "$program" "$op" "$COUNT" \
+        >/dev/null
+    perf report -i "$OUT/$name.data" --stdio --no-children --sort symbol -F overhead,sym \
+        --percent-limit "$PERCENT_LIMIT" 2>/dev/null >"$OUT/$name.report"
+    {
+        echo "#### $label, $op"
+        echo
+        echo '```text'
+        awk -v cycles="$cycles" '
+            /^ *[0-9.]+%/ {
+                share = $1; sub(/%/, "", share)
+                symbol = "?"
+                for (i = 2; i < NF; i++) if ($i ~ /^\[.\]$/) { symbol = $(i + 1); break }
+                if (cycles ~ /^[0-9]+$/) printf "%6.2f%%  %8.0f cycles  %s\n", share, cycles * share / 100, symbol
+                else printf "%6.2f%%  %s\n", share, symbol
+            }' "$OUT/$name.report" | sort -rn
+        echo '```'
+        echo
+    } >>"$OUT/functions.md"
+}
+
+CPU=$(cpu_value)
+: >"$OUT/rows.txt"
+: >"$OUT/functions.md"
+for cc in $COMPILERS; do
+    tag=$(basename "$cc")
+    build_chapulin "$cc" "$OUT/build/chapulin-$tag"
+    build_mlkem_native "$cc" "$OUT/build/mlkem-native-$tag"
+    for op in "${OPERATIONS[@]}"; do
+        profile_run "chapulin $tag $CPU" "$OUT/build/chapulin-$tag" "$op" "$CPU"
+        for value in ${PROFILE_CPU:-}; do
+            profile_run "chapulin $tag $value" "$OUT/build/chapulin-$tag" "$op" "$value"
+        done
+        profile_run "mlkem-native $tag" "$OUT/build/mlkem-native-$tag" "$op" ""
+    done
+done
+
+{
+    echo "## ML-KEM-768 profile"
+    echo
+    echo "$(uname -m), $(uname -s) $(uname -r); load average $(uptime | sed 's/.*load averages*: //')"
+    echo "chapulin $(git rev-parse --short HEAD); mlkem-native $MLKEM_NATIVE_COMMIT"
+    echo "ch_cfg.cpu $CPU: $(cpu_names "$CPU"); $COUNT operations a run; perf event: $EVENT"
+    for cc in $COMPILERS; do
+        echo "$cc: $("$cc" --version | head -1)"
+    done
+    echo
+    echo "| build | operation | ns | cycles | instructions | IPC |"
+    echo "|---|---|---|---|---|---|"
+    cat "$OUT/rows.txt"
+    echo
+    echo "### Functions by share of the samples"
+    echo
+    cat "$OUT/functions.md"
+} | tee "$OUT/summary.md"

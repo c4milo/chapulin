@@ -11,7 +11,9 @@ name: supercop
 # the run page and keeps SUPERCOP's data as an artifact. The timecop input
 # adds a second pass after the timing pass: SUPERCOP's TIMECOP check under
 # the pinned Valgrind, with a table of its own. That pass is a check: the
-# job fails when a chapulin row does not pass it.
+# job fails when a chapulin row does not pass it. The profile input runs
+# the job profile-arm64-n2 in place of both jobs: bench/mlkem-profile.sh's
+# profile of ML-KEM-768 on the Neoverse N2, chapulin's and mlkem-native's.
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +21,10 @@ on:
         description: Run SUPERCOP's TIMECOP check under Valgrind
         type: boolean
         default: true
+      profile:
+        description: Profile ML-KEM-768 on the Neoverse N2 in place of the SUPERCOP jobs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +33,7 @@ jobs:
   x86_64:
     # The runner's own gcc and clang: SUPERCOP compiles each implementation
     # under every compiler and flag set it finds, and times the fastest.
+    if: ${{ !inputs.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -98,6 +105,7 @@ jobs:
     # implementer 0x41 and part 0xd49. The job stops on another core, so a
     # run compares with bench/results-primitives-linux-arm64-n2-*.csv.
     # SUPERCOP finds the pinned gcc there, as record-arm64 does.
+    if: ${{ !inputs.profile }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 300
     steps:
@@ -174,3 +182,72 @@ jobs:
           path: |
             ${{ runner.temp }}/supercop/results
             ${{ runner.temp }}/supercop/timecop
+
+  profile-arm64-n2:
+    # The functions that take ML-KEM-768's cycles on an Arm Neoverse N2,
+    # chapulin's beside mlkem-native's at its pinned commit, under the pinned
+    # gcc and the pinned clang (bench/mlkem-profile.sh). chapulin also runs
+    # under 0x30e7, the N2's value with CH_CPU_CONSTANT_TIME_SHA3, which a
+    # clang build runs on the two-way Keccak of docs/decisions.md 198. The
+    # perf package is the one of the runner's kernel. Where Ubuntu has none,
+    # the step fails, and the report gives the times alone.
+    if: inputs.profile
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Check the CPU this runner drew
+        run: |
+          grep -m1 '^Features' /proc/cpuinfo
+          implementer=$(sed -n '/^CPU implementer/{s/^CPU implementer[[:space:]]*: //p;q;}' /proc/cpuinfo)
+          part=$(sed -n '/^CPU part/{s/^CPU part[[:space:]]*: //p;q;}' /proc/cpuinfo)
+          echo "implementer $implementer part $part"
+          if [ "$implementer" != 0x41 ] || [ "$part" != 0xd49 ]; then
+            echo "this job profiles an Arm Neoverse N2, and this core is another; re-run the job"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/load-pins
+      - name: Install the pinned gcc and g++
+        uses: ./.github/actions/install-gcc
+        with:
+          version: ${{ env.GCC_DEB_VERSION }}
+          suite: ${{ env.GCC_SUITE }}
+      - name: Install clang (apt.llvm.org, pinned major)
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ env.LLVM_MAJOR }}
+          sha256: ${{ env.LLVM_KEY_SHA256 }}
+      - name: Name the perf package of the runner's kernel
+        id: kernel
+        run: echo "perf=linux-tools-$(uname -r)" >> "$GITHUB_OUTPUT"
+      - name: Install perf
+        continue-on-error: true
+        uses: ./.github/actions/apt-install
+        with:
+          packages: linux-tools-common ${{ steps.kernel.outputs.perf }}
+      - name: Let a process sample its own events
+        run: sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+      - name: Profile ML-KEM-768
+        run: PROFILE_CC="gcc $CLANG_RV" bench/mlkem-profile.sh "$RUNNER_TEMP/mlkem-profile"
+        env:
+          PROFILE_CPU: "0x30e7"
+      - name: Print the report on the run page
+        if: always()
+        run: |
+          report=$RUNNER_TEMP/mlkem-profile/summary.md
+          if [ -f "$report" ]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "the script wrote no report"
+          fi
+      - name: Keep the report and the perf reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mlkem-profile-linux-arm64-n2
+          path: |
+            ${{ runner.temp }}/mlkem-profile/*.md
+            ${{ runner.temp }}/mlkem-profile/*.report
+            ${{ runner.temp }}/mlkem-profile/*.stat
