@@ -880,8 +880,9 @@ both tables.
 [`bench/mlkem-profile.sh`](../bench/mlkem-profile.sh) profiles ML-KEM-768 outside SUPERCOP,
 through the same two adapters of chapulin and mlkem-native. For each compiler, it times key
 generation, encapsulation and decapsulation. It counts their cycles and instructions with perf
-stat, and it shows the functions that take the cycles with perf record. The workflow's `profile`
-input runs it on the Neoverse N2 runner, under the pinned gcc and clang, in place of the SUPERCOP
+stat, and it shows the functions that take the cycles with perf record. The encapsulations and
+the decapsulations take 64 keys in turn, because under one key the branch predictor learns the
+branches of chapulin's rejection sampler. The workflow's `profile` input runs it on the Neoverse N2 runner, under the pinned gcc and clang, in place of the SUPERCOP
 jobs. This page records none of its figures either.
 
 ### Where a record's time goes
