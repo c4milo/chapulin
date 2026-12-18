@@ -477,6 +477,7 @@ int main(void) {
         check_value(CH_CPU_PROBED | (bits << 1));
     }
     check_value(0);
+    check_mlkem_more_values();
     check_rsa_calls_apart();
     unsigned values = check_sha3_values();
     // A host object compresses on sha512_compress_blocks.c, and never on

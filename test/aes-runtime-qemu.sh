@@ -328,8 +328,9 @@
 #                     for the violations of chacha20_sve2.c's copy of the
 #                     128-bit path, at each SVE vector length
 #   keccak-neon       bin/keccak_neon_equiv_test for arm64, built with the
-#                     arm64 gcc, which runs the plain form, and with clang,
-#                     which runs the SHA-3 form too, and
+#                     arm64 gcc, which runs the plain form and the three
+#                     states, and with clang, which runs the SHA-3 form too,
+#                     and
 #                     bin/mldsa_runtime_test for arm64, for the violations
 #                     of keccak_neon.c, its round and its two samplers,
 #                     which have a body on arm64 alone (docs/decisions.md
@@ -854,14 +855,15 @@ if [ "$only" = sve2 ]; then
 fi
 
 if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
-    # The two-way Keccak and its samplers against sha3.c, mlk_sample_ntt
-    # and mld_sample_ntt: on plain NEON as gcc builds it, and on both forms
-    # as clang builds it, under qemu's max model, which has FEAT_SHA3. Then
-    # ML-DSA-87's counts of the pairs of streams each row starts.
+    # The two-way Keccak, the three states and their samplers against
+    # sha3.c, mlk_sample_ntt and mld_sample_ntt: on plain NEON and the three
+    # states as gcc builds them, and on every form as clang builds it, under
+    # qemu's max model, which has FEAT_SHA3. Then ML-DSA-87's counts of the
+    # pairs of streams each row starts.
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/keccak_neon_equiv_test" \
         test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" || exit 1
-    expect_arm64 max 0 \
-        "the two-way Keccak or a sampler over it disagrees with sha3.c, mlk_sample_ntt or mld_sample_ntt" \
+    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
+        "the two-way Keccak, the three states or a sampler over them disagrees with sha3.c, mlk_sample_ntt or mld_sample_ntt" \
         keccak_neon_equiv_test
     "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME \
         -o "$arm64_out/keccak_neon_equiv_clang_test" test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" ||
@@ -1170,6 +1172,14 @@ if [ -z "$only" ] || [ "$only" = keccak ]; then
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
         "ML-KEM's calls on src/sha3_hw.c and on src/sha3.c disagree, a call ran on a path its value does not name, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
         mlkem_hw_equiv_test
+    # ML-KEM-1024's rows take three entries on the three Keccak states and
+    # the fourth alone (docs/decisions.md 343).
+    "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLKEM_1024 \
+        -o "$arm64_out/mlkem_hw_equiv_test_1024" test/mlkem_hw_equiv_test.c "${arm64_mlkem_hw_equiv_srcs[@]}" ||
+        exit 1
+    CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
+        "ML-KEM-1024's calls on src/sha3_hw.c and on src/sha3.c disagree, a call ran on a path its value does not name, the object holds no Keccak on the instructions, or this qemu's max model lacks FEAT_SHA3" \
+        mlkem_hw_equiv_test_1024
     # ML-DSA-87's SHAKE calls under each ch_cfg.cpu value, as clang
     # compiles them for arm64: only there does the SHA-3 bit name a path,
     # so only this build counts them on both (test/mldsa_sha3_count.h).
@@ -1179,7 +1189,7 @@ if [ -z "$only" ] || [ "$only" = keccak ]; then
         mldsa_runtime_keccak_test
 fi
 if [ "$only" = keccak ]; then
-    echo "aes-runtime-qemu: as clang compiles them for arm64, bin/sha3_hw_equiv_test held src/sha3_hw.c to src/sha3.c and found no lane on the stack, bin/mlkem_hw_equiv_test held ML-KEM's calls on src/sha3_hw.c to its calls on src/sha3.c, and bin/mldsa_runtime_test counted ML-DSA-87's SHAKE calls on each path"
+    echo "aes-runtime-qemu: as clang compiles them for arm64, bin/sha3_hw_equiv_test held src/sha3_hw.c to src/sha3.c and found no lane on the stack, bin/mlkem_hw_equiv_test held ML-KEM's calls on src/sha3_hw.c to its calls on src/sha3.c at both ranks, and bin/mldsa_runtime_test counted ML-DSA-87's SHAKE calls on each path"
     exit 0
 fi
 

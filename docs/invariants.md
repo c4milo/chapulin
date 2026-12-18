@@ -1825,7 +1825,7 @@ last `ROLE=server` stub, as the entry said it would.
   every host.
 - See [decisions: Engineering](decisions.md#engineering), entry 183.
 
-### INV-69 — the two-way Keccak gives sha3.c's streams, and wipes what a secret leaves
+### INV-69 — the two-way and three-way Keccak give sha3.c's streams, and wipe what a secret leaves
 
 - **Claim.** `keccak_neon.c`, which an arm64 host object runs for
   ML-KEM's matrix and ML-DSA-87's A in a session that runs the form on the
@@ -1837,7 +1837,13 @@ last `ROLE=server` stub, as the entry said it would.
   `mlkem_neon.c` and `mldsa_neon.c`, hand it the seed rho, which the
   encapsulation key and the ML-DSA-87 public key carry in the clear, and
   two indices, and each entry they sample is the one `mlk_sample_ntt` or
-  `mld_sample_ntt` samples. So `mlkem.c`, `mldsa.c` and
+  `mld_sample_ntt` samples. Its three-way loop, `keccak_neon_permute_x3`,
+  computes for every seed and three pairs of indices the three SHAKE128
+  streams `sha3.c` computes. `mlkem_neon.c` samples ML-KEM's matrix on it
+  in every arm64 host object, under gcc or clang, exactly where the
+  session's value holds `CH_CPU_CONSTANT_TIME_SHA3` or
+  `CH_CPU_CONSTANT_TIME_EOR3`, and the two-way Keccak no longer runs for
+  ML-KEM (decision 343). So `mlkem.c`, `mldsa.c` and
   `mldsa_sign_steps.c` write the keys, ciphertexts, secrets, signatures
   and verdicts they write without it (decision 198). Its one entry on
   secret input, `keccak_neon_shake256`, squeezes the SHAKE256 streams of
@@ -1851,16 +1857,19 @@ last `ROLE=server` stub, as the entry said it would.
   run each block of ML-KEM's streams through `mlk_sample_groups_neon`,
   which keeps the candidates `mlk_sample_groups` keeps, in the same order,
   and returns the same count (decision 342).
-- **Mechanism.** `keccak_neon_round.h` holds one round text, `sha3_hw.c`'s
-  round on two lanes, and `keccak_neon.c` compiles it twice under the
-  four operations of each form. `keccak_neon.h`'s
+- **Mechanism.** `keccak_neon_round_steps.h` holds one round text,
+  `sha3_hw.c`'s round, in macros for the lane's type and its operations.
+  `keccak_neon_round.h` gives it two lanes in one NEON register, and
+  `keccak_neon.c` compiles it twice under the four operations of each
+  form. The three-way loop includes the text twice in each pass: once on
+  the SHA-3 form's pair and once on 64-bit lanes in general registers. `keccak_neon.h`'s
   `keccak_neon_permute_cpu` branches once on `keccak_neon_runs_sha3`. The
   samplers run each block of each stream through `mlk_sample_groups_neon`
   or `mld_sample_groups`, the NEON step of the rejection rule the proven
   sampler runs and that sampler's own step, until
   both entries hold 256 coefficients or the streams reach the proven
-  samplers' caps. `mlkem.c` calls them only where its session's value
-  holds the SHA-3 bit, and passes that value (decision 339).
+  samplers' caps. `mlkem.c` calls `mlk_sample_x3_neon` only where
+  `mlk_neon_runs` holds for its session's value (decisions 339 and 343).
   A compiler may keep the two states' lanes in stack slots no wipe
   written in C names, and that is why no secret may go to an entry but
   `keccak_neon_shake256` (decisions 99 and 107). That entry runs its body,
@@ -1868,18 +1877,25 @@ last `ROLE=server` stub, as the entry said it would.
   the stack below through a volatile pointer to a function, then a block
   of assembly that writes zero to v0 to v31 and names them as changed, so
   the compiler restores v8 to v15 from the frame (decision 309).
-  `mldsa_neon.h`'s `mld_wide_runs` and `mlds_wide_streams_run`, and
-  `mlkem.c`'s test of `sha3_on_instructions` in `mlk_matvec_row`, run the
+  `mldsa_neon.h`'s `mld_wide_runs` and `mlds_wide_streams_run` run the
   two-way Keccak only where `keccak_neon_runs_sha3` holds.
+  `mlkem_neon.h`'s `mlk_neon_runs`, which `mlk_matvec_row` tests, runs the
+  three-way loop only where `keccak_neon_runs_x3` holds. The matrix is
+  public, so the lanes that either compiler writes to the stack in that
+  loop hold no secret.
 - **Check.** `bin/keccak_neon_equiv_test` runs on every arm64 host, on
   the plain form and, where the object and the CPU have them, on the
   SHA-3 instructions. It compares ten blocks of each of the two streams
   with `sha3.c`'s SHAKE128 for 200 random seeds, the two forms with each
   other on random states, and every entry and result of the two samplers
-  with the proven samplers' for 40 random seeds. `bin/mlkem_hw_equiv_test`
-  and `bin/mldsa_runtime_test` link a count in `keccak_neon.c`'s place and
-  require the pairs of streams each call starts, the calls of
-  `keccak_neon_shake256`, and the form of every permutation. The
+  with the proven samplers' for 40 random seeds. Where the CPU has
+  FEAT_SHA3 it compares ten blocks of each of the three-way loop's
+  streams with `sha3.c`'s, the loop's pair with the plain two-state
+  permutation, and its third state with a pair that holds that state
+  twice. `bin/mlkem_hw_equiv_test`, its ML-KEM-1024 copy,
+  `bin/hash_runtime_test` and `bin/mldsa_runtime_test` link a count in
+  `keccak_neon.c`'s place and require the streams each call starts, the
+  calls of `keccak_neon_shake256`, and the form of every permutation. The
   equivalence test also compares the streams of `keccak_neon_shake256`
   with `sha3.c`'s SHAKE256 for 100 random inputs of 0 to 135 bytes and 1
   to 6 blocks, reads v0 to v31 back after a call
@@ -1912,23 +1928,26 @@ last `ROLE=server` stub, as the entry said it would.
   chi's neighbours, hands the ML-KEM sampler A's indices for A^T or the
   ML-DSA-87 sampler A[j][i] for A[i][j], stops ML-DSA-87's streams after
   four blocks, leaves either matrix on one Keccak state at a time where
-  the SHA-3 form runs, samples ML-KEM's rows on the plain form where the
-  value lacks the bit, samples a row's last ML-KEM entry under 0, runs the
-  secret streams without the SHA-3 bit, or includes
-  `keccak_neon.h` in a source that reads secrets. The thirteen `inv69-*`
-  violations are these. Seven fail
-  `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
+  a wide form runs, samples ML-KEM's rows on the three-way loop where the
+  value lacks both bits, or one state at a time where it holds the EOR3
+  bit alone, samples a row's fourth ML-KEM entry under 0, gives the third
+  state a wrong theta, a first state's indices or a pair's block, runs the
+  secret streams without the SHA-3 bit, or includes `keccak_neon.h` in a
+  source that reads secrets. The nineteen `inv69-*` violations are these.
+  Eleven fail `test/docker-aes-runtime-qemu.sh keccak-neon`, which builds
   `bin/keccak_neon_equiv_test` and `bin/mldsa_runtime_test` for arm64 and
   runs them under qemu, so an x86-64 runner checks them too. Four fail
-  its `keccak` part, which builds `bin/mldsa_runtime_test` and
-  `bin/mlkem_hw_equiv_test` with clang (decision 339), and two fail
+  its `keccak` part, which builds `bin/mldsa_runtime_test`,
+  `bin/mlkem_hw_equiv_test` and its ML-KEM-1024 copy with clang
+  (decision 339), one fails its `arm64-hash-count` part, which builds
+  `bin/hash_runtime_test` with gcc, and three fail
   `test/mlkem-builds.sh`. The four `inv17-keccak-neon-*`
   violations drop the wipe of the states, the wipe below or the wipe of
   the registers, or shorten the wipe below, and fail the `keccak-neon`
   part. The lane's clang leaves nothing below the entry, so the run of
   zero bytes is what fails where the wipe below is dropped.
-- See [decisions: Engineering](decisions.md#engineering), entries 198
-  and 339.
+- See [decisions: Engineering](decisions.md#engineering), entries 198,
+  339 and 343.
 
 ### INV-70 — the arm64 P-256 field gives the wide files' bytes, and runs a secret only under the multiply bit
 

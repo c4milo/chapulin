@@ -8,17 +8,21 @@ keccak_neon_calls keccak_neon_counted;
 
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
 
-// keccak_neon.c under this file's names for its three entries, so the definitions below take
+// keccak_neon.c under this file's names for its entries, so the definitions below take
 // the library's names. keccak_neon.h's inline entries call the library's names, and so reach
 // the counts from every file that includes the header.
 #define keccak_neon_permute count_permute_plain
 #define keccak_neon_permute_sha3 count_permute_sha3
+#define keccak_neon_permute_x3 count_permute_x3
 #define keccak_neon_shake128_absorb count_shake128_absorb
+#define keccak_neon_shake128_absorb_x3 count_shake128_absorb_x3
 #define keccak_neon_shake256 count_shake256
 #include "keccak_neon.c"
 #undef keccak_neon_permute
 #undef keccak_neon_permute_sha3
+#undef keccak_neon_permute_x3
 #undef keccak_neon_shake128_absorb
+#undef keccak_neon_shake128_absorb_x3
 #undef keccak_neon_shake256
 
 void keccak_neon_permute(keccak_x2 *s);
@@ -43,6 +47,31 @@ void keccak_neon_shake128_absorb(keccak_x2 *s, const uint8_t seed[32], const uin
                                  const uint8_t x1[2]) {
     keccak_neon_counted.starts++;
     count_shake128_absorb(s, seed, x0, x1);
+}
+
+void keccak_neon_permute_x3(keccak_x3 *s);
+void keccak_neon_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_t x0[3],
+                                    const uint8_t x1[3]);
+
+// The pair on the plain form, and the third state as both states of a second pair on it.
+void keccak_neon_permute_x3(keccak_x3 *s) {
+    keccak_neon_counted.x3++;
+    count_permute_plain(&s->pair);
+    keccak_x2 third;
+    for (size_t i = 0; i < 25; i++) {
+        third.lane[i][0] = s->lane[i];
+        third.lane[i][1] = s->lane[i];
+    }
+    count_permute_plain(&third);
+    for (size_t i = 0; i < 25; i++) {
+        s->lane[i] = third.lane[i][0];
+    }
+}
+
+void keccak_neon_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_t x0[3],
+                                    const uint8_t x1[3]) {
+    keccak_neon_counted.starts_x3++;
+    count_shake128_absorb_x3(s, seed, x0, x1);
 }
 
 #ifdef CH_KECCAK_INSTRUCTIONS

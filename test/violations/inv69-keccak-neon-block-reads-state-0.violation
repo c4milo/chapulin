@@ -7,6 +7,6 @@ reason: keccak_neon_block reads lane i of state 0 whatever k names, so
   indices.
 
 --- old
-        uint64_t lane = s->lane[i][k];
+        lane_to_bytes(out + 8 * i, s->lane[i][k]);
 --- new
-        uint64_t lane = s->lane[i][k & 0];
+        lane_to_bytes(out + 8 * i, s->lane[i][k & 0]);

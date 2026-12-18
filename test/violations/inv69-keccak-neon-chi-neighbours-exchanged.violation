@@ -1,11 +1,12 @@
 invariant: INV-69
-file: src/keccak_neon_round.h
+file: src/keccak_neon_round_steps.h
 catches: test/docker-aes-runtime-qemu.sh keccak-neon
 reason: chi's first lane of each row reads its two neighbours in the wrong
-  order, b0 ^ (~b2 & b1). Both forms run the text, and the
-  equivalence test compares each with sha3.c's stream.
+  order, b0 ^ (~b2 & b1). Both forms of the two-way Keccak and both
+  halves of the three states run the text, and the equivalence test
+  compares each with sha3.c's stream.
 
 --- old
-        a0 = kn_bcax(b0, b2, b1);
+    KN_A(0) = kn_bcax(b0, b2, b1);
 --- new
-        a0 = kn_bcax(b0, b1, b2);
+    KN_A(0) = kn_bcax(b0, b1, b2);

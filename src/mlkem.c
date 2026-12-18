@@ -169,48 +169,47 @@ static void mlk_dot_term(mlk_poly *out, const mlk_poly *a, const mlk_poly *b, un
 // supplies mlk_matvec_row, so the text between the #ifndef below and its
 // #endif is this file's alone.
 #ifndef CH_MLKEM_AVX2_COPY
-#ifdef CH_KECCAK_INSTRUCTIONS
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
 // out = row i of A o s, or of A^T o s where transposed is 1, as mlk_matvec_row below computes
 // it, for a session of an arm64 host object whose ch_cfg.cpu, cpu, holds
-// CH_CPU_CONSTANT_TIME_SHA3 (docs/decisions.md 198). The row's entries are sampled two at a
-// time on two Keccak states side by side, and cpu picks the form on the SHA-3 instructions
-// (mlkem_neon.h). An entry left over runs mlk_sample_ntt alone, on sha3_hw.c, which takes less
-// time than two states with one unread. The entries are public. mlk_dot_term wipes each product
-// with the secret vector.
-static void mlk_matvec_row_pairs(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
-                                 int transposed, const mlk_polyvec *s, unsigned rank) {
+// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3 (mlk_neon_runs,
+// docs/decisions.md 343). The row's entries are sampled three at a time on keccak_neon.c's three
+// Keccak states (mlkem_neon.h). The fourth entry of an ML-KEM-1024 row runs mlk_sample_ntt
+// alone, on the path cpu picks for its SHAKE calls. The entries are public. mlk_dot_term wipes
+// each product with the secret vector.
+static void mlk_matvec_row_x3(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
+                              int transposed, const mlk_polyvec *s, unsigned rank) {
     mlk_poly a[MLK_NEON_ENTRIES];
-    for (unsigned j = 0; j < rank; j += MLK_NEON_ENTRIES) {
-        unsigned count = MLK_NEON_ENTRIES;
-        if (rank - j < MLK_NEON_ENTRIES) {
-            uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
-            uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
-            mlk_sample_ntt(cpu, &a[0], seed, x0, x1);
-            count = 1;
-        } else {
-            mlk_sample_pair_neon(a, seed, i, transposed, j, cpu);
-        }
-        for (unsigned k = 0; k < count; k++) {
+    unsigned j = 0;
+    for (; j + MLK_NEON_ENTRIES <= rank; j += MLK_NEON_ENTRIES) {
+        mlk_sample_x3_neon(a, seed, i, transposed, j);
+        for (unsigned k = 0; k < MLK_NEON_ENTRIES; k++) {
             mlk_dot_term(out, &a[k], &s->vec[j + k], j + k);
         }
     }
+    for (; j < rank; j++) {
+        uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
+        uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
+        mlk_sample_ntt(cpu, &a[0], seed, x0, x1);
+        mlk_dot_term(out, &a[0], &s->vec[j], j);
+    }
 }
-#endif // CH_KECCAK_INSTRUCTIONS
+#endif // CH_CPU_RUNTIME && __aarch64__
 
 // out = row i of A o s, expanding A one entry at a time from the public seed. FIPS 203 samples
 // A[i][j] from rho || j || i, so keygen (transposed = 0) reads row i of A and encrypt
 // (transposed = 1) reads row i of A^T; the index bytes are public, so the choice is not a
 // secret-dependent branch. prod holds products of a public matrix entry with the secret vector,
 // so it is wiped; a is public. cpu, the session's ch_cfg.cpu, picks the path of each SHAKE
-// call. In an arm64 host object that holds the SHA-3 instructions, a session whose value holds
-// CH_CPU_CONSTANT_TIME_SHA3 samples two entries at a time, above. For any other session one
-// state in general registers runs every stream: on plain NEON a state takes more time than
-// that, 339 ns against 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
+// call. In an arm64 host object a session whose value states FEAT_SHA3 samples three entries at
+// a time, above. For any other session one state in general registers runs every stream: on
+// plain NEON a state takes more time than that, 339 ns against 254 ns on an Arm Neoverse N2
+// (docs/decisions.md 309).
 static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
                            int transposed, const mlk_polyvec *s, unsigned rank) {
-#ifdef CH_KECCAK_INSTRUCTIONS
-    if (sha3_on_instructions(cpu)) {
-        mlk_matvec_row_pairs(cpu, out, seed, i, transposed, s, rank);
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+    if (mlk_neon_runs(cpu)) {
+        mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, rank);
         return;
     }
 #endif

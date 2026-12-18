@@ -1,8 +1,10 @@
-// bin/keccak_neon_equiv_test: holds keccak_neon.c, an arm64 host object's two-way Keccak, and
-// the two samplers over it, mlkem_neon.c and mldsa_neon.c, to sha3.c, mlk_sample_ntt and
-// mld_sample_ntt, the code CBMC proves (docs/decisions.md 198). It runs each check once for
-// each form of the permutation: plain NEON, and the form on the SHA-3 instructions where the
-// object holds it (CH_KECCAK_INSTRUCTIONS) and the CPU has them.
+// bin/keccak_neon_equiv_test: holds keccak_neon.c, an arm64 host object's multi-state Keccak,
+// and the two samplers over it, mlkem_neon.c and mldsa_neon.c, to sha3.c, mlk_sample_ntt and
+// mld_sample_ntt, the code CBMC proves (docs/decisions.md 198 and 343). It runs the checks of
+// the two-way Keccak once for each form of its permutation: plain NEON, and the form on the
+// SHA-3 instructions where the object holds it (CH_KECCAK_INSTRUCTIONS) and the CPU has them.
+// It runs the checks of the three states, which every arm64 host object holds, where the CPU has
+// the SHA-3 instructions.
 //
 // It also holds mlk_sample_groups_neon, the rejection step on NEON that mlk_sample_ntt and
 // mlkem_neon.c run in an arm64 host object, to mlk_sample_groups, which CBMC proves
@@ -18,12 +20,16 @@
 //     reads, with sha3.c's SHAKE128 over the same 34 bytes. Each case gives each state an
 //     index pair of its own, drawn at random;
 //   - the two forms of the permutation on two states of random lanes, all 25 lanes of each;
-//   - each pair of entries mlk_sample_pair_neon samples, for each row and each first entry of
-//     ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with mlk_sample_ntt's,
-//     and each entry mlk_sample_ntt samples, a block a squeeze on NEON, with the entry that
-//     mlk_sample_groups gives from sha3.c's stream one group at a time;
+//   - each entry mlk_sample_ntt samples, a block a squeeze on NEON, for each row and column of
+//     ML-KEM-768's and ML-KEM-1024's matrices, with the entry that mlk_sample_groups gives from
+//     sha3.c's stream one group at a time;
 //   - each entry mld_sample_ntt_neon samples, one or two a call, for each row and each first
 //     entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each call returns;
+//   - in the pass of the three states: the three SHAKE128 streams keccak_neon.c starts, ten
+//     blocks of each, with sha3.c's; keccak_neon_permute_x3 on three states of random lanes with
+//     the plain form on each; and each three entries mlk_sample_x3_neon samples, for each row and
+//     each first entry of ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with
+//     mlk_sample_ntt's;
 //   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
 //     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
 //     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
@@ -68,6 +74,8 @@ int main(void) {
 
 #define STREAM_CASES 200
 #define SAMPLE_CASES 40
+// The value the three states run under in a session: the EOR3 bit, as on an Arm Neoverse N2.
+#define CPU_X3 (CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_EOR3)
 // The most blocks of one stream a sampler reads: the tenth carries the last of
 // mlk_sample_ntt's MLK_SAMPLE_GROUPS groups, and MLD_SAMPLE_BLOCKS is smaller.
 #define STREAM_BLOCKS 10
@@ -149,8 +157,8 @@ static void stream_cases(uint32_t cpu) {
 
 // The two forms on the same two states of random lanes. A stream reads the 21 lanes of the
 // rate, so this compares the four lanes of the capacity as well.
-static void compare_forms(void) {
 #ifdef CH_KECCAK_INSTRUCTIONS
+static void compare_forms(void) {
     for (int c = 0; c < STREAM_CASES; c++) {
         keccak_x2 plain;
         rng_bytes((uint8_t *)(void *)plain.lane, sizeof plain.lane);
@@ -160,8 +168,8 @@ static void compare_forms(void) {
         check(memcmp(plain.lane, sha3.lane, sizeof plain.lane) == 0,
               "a permutation on the SHA-3 instructions", CH_CPU_CONSTANT_TIME_SHA3);
     }
-#endif
 }
+#endif
 
 static unsigned long fourth_block_entries = 0;
 
@@ -183,33 +191,18 @@ static size_t mlk_entry_portable(mlk_poly *p, const uint8_t seed[32], uint8_t x0
     return read;
 }
 
-// The pair of entries first and first + 1 of row i of the matrix seed expands to, or of its
-// transpose.
-static void compare_mlkem_pair(uint32_t cpu, const uint8_t seed[32], unsigned i, int transposed,
-                               unsigned first) {
-    mlk_poly got[MLK_NEON_ENTRIES];
-    mlk_sample_pair_neon(got, seed, i, transposed, first, cpu);
-    for (unsigned k = 0; k < MLK_NEON_ENTRIES; k++) {
-        uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)(first + k);
-        uint8_t x1 = transposed ? (uint8_t)(first + k) : (uint8_t)i;
-        mlk_poly want;
-        mlk_poly portable;
-        mlk_sample_ntt(0, &want, seed, x0, x1);
-        size_t read = mlk_entry_portable(&portable, seed, x0, x1);
-        check(memcmp(&got[k], &want, sizeof want) == 0, "an entry of ML-KEM's matrix", cpu);
-        check(memcmp(&want, &portable, sizeof want) == 0, "an entry mlk_sample_ntt samples", cpu);
-        if (cpu == 0 && transposed == 0 && first == 0 && read > 3 * (size_t)SHAKE128_RATE) {
-            fourth_block_entries++;
-        }
-    }
-}
-
-// Each pair of entries of the rank x rank matrix that seed expands to, and of its transpose.
-static void compare_mlkem(uint32_t cpu, const uint8_t seed[32], unsigned rank) {
+// Each entry of the rank x rank matrix that seed expands to, as mlk_sample_ntt samples it,
+// against the entry mlk_sample_groups's rule gives.
+static void compare_mlkem(const uint8_t seed[32], unsigned rank) {
     for (unsigned i = 0; i < rank; i++) {
-        for (int transposed = 0; transposed < 2; transposed++) {
-            for (unsigned first = 0; first + MLK_NEON_ENTRIES <= rank; first++) {
-                compare_mlkem_pair(cpu, seed, i, transposed, first);
+        for (unsigned j = 0; j < rank; j++) {
+            mlk_poly want;
+            mlk_poly portable;
+            mlk_sample_ntt(0, &want, seed, (uint8_t)j, (uint8_t)i);
+            size_t read = mlk_entry_portable(&portable, seed, (uint8_t)j, (uint8_t)i);
+            check(memcmp(&want, &portable, sizeof want) == 0, "an entry mlk_sample_ntt samples", 0);
+            if (read > 3 * (size_t)SHAKE128_RATE) {
+                fourth_block_entries++;
             }
         }
     }
@@ -239,11 +232,15 @@ static void sample_cases(uint32_t cpu) {
     for (int c = 0; c < SAMPLE_CASES; c++) {
         uint8_t seed[32];
         rng_bytes(seed, sizeof seed);
-        compare_mlkem(cpu, seed, 3);
-        compare_mlkem(cpu, seed, 4);
+        if (cpu == 0) {
+            compare_mlkem(seed, 3);
+            compare_mlkem(seed, 4);
+        }
         compare_mldsa(cpu, seed);
     }
 }
+
+#include "keccak_neon_x3_cases.h"
 
 #ifdef CH_KECCAK_INSTRUCTIONS
 // The checks of keccak_neon_shake256 read these two headers, whose static functions an object
@@ -377,22 +374,33 @@ static void run_form(uint32_t cpu) {
 #endif
 }
 
-// Whether the SHA-3 form runs here. 1 where it does, 0 where the binary skips it, and -1 where
-// it must run and cannot.
-static int sha3_form_runs(void) {
-#ifdef CH_KECCAK_INSTRUCTIONS
+// Whether the SHA-3 instructions run here: 1 where they do, 0 where the binary skips their
+// checks, and -1 where they must run and cannot.
+static int sha3_instructions_run(void) {
     if (cpu_has_sha3_instructions()) {
         return 1;
     }
-#endif
     return hash_instructions_required() ? -1 : 0;
 }
 
+// The checks of the forms on the SHA-3 instructions: the three states in every arm64 host
+// object, and the two-way form where the object holds it.
+static void instruction_cases(void) {
+    cases_x3();
+#ifdef CH_KECCAK_INSTRUCTIONS
+    run_form(CH_CPU_CONSTANT_TIME_SHA3);
+    compare_forms();
+#else
+    (void)printf("SKIP keccak neon equivalence: the two-way form on the SHA-3 instructions, "
+                 "which clang alone compiles\n");
+#endif
+}
+
 int main(void) {
-    int sha3 = sha3_form_runs();
+    int sha3 = sha3_instructions_run();
     if (sha3 < 0) {
-        (void)fprintf(stderr, "keccak neon equivalence: the SHA-3 form cannot run here, and "
-                              "CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
+        (void)fprintf(stderr, "keccak neon equivalence: the SHA-3 instructions cannot run here, "
+                              "and CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
         return 1;
     }
     table_cases();
@@ -400,11 +408,10 @@ int main(void) {
     rejection_cases();
     run_form(0);
     if (sha3 == 1) {
-        run_form(CH_CPU_CONSTANT_TIME_SHA3);
-        compare_forms();
+        instruction_cases();
     } else {
-        (void)printf("SKIP keccak neon equivalence: the form on the SHA-3 instructions, which "
-                     "this object or this CPU lacks\n");
+        (void)printf("SKIP keccak neon equivalence: the forms on the SHA-3 instructions, which "
+                     "this CPU lacks\n");
     }
     if (fourth_block_entries == 0) {
         failures++;
