@@ -25494,6 +25494,25 @@ does nothing more.
       signature. SUPERCOP compiles the sources under its own flags, -march=native and no
       -fno-strict-aliasing among them, so the object it times is not the object make builds. The
       checksums show that it gives the same outputs.
+    - **Amended on 2026-12-18.** SUPERCOP 20261018 carries a copy of mlkem-native that is older
+      than mlkem-native 2.1, which came out on 2026-11-26. So the script also fetches
+      mlkem-native at `MLKEM_NATIVE_COMMIT`, the target of tag v2.1.0, and adds it to
+      crypto_kem/mlkem768 as mlkem-native and mlkem-native-c, with its native backends and
+      without them. SUPERCOP's own copy keeps its rows.
+      - The adapter calls the derandomized calls, with d, z and m from randombytes in that
+        order, as chapulin's adapter does. mlkem-native then needs no randombytes, and its
+        outputs give SUPERCOP's checksums of mlkem768.
+      - Under TIMECOP the script turns on `MLK_CONFIG_CT_TESTING_ENABLED`, as it turns on
+        mldsa-native's switch. mlkem-native then marks rho and the public parts of dk public.
+        SUPERCOP's copy has no such mark, and its rows fail in `mlk_rej_uniform`, which samples
+        A from rho (decision 325).
+      - The check before the commit: the adapter over `bench/supercop/stand-in`, built with
+        gcc 13 at -O3 on an Intel Xeon with AVX-512, gave chapulin's outputs over 50 key
+        pairs, encapsulations and decapsulations, with one ciphertext changed in each. The
+        native build linked mlkem-native's AVX2 NTT and AVX-512 Keccak. Under Valgrind 3.22,
+        with each random byte marked secret and built for x86-64-v3, chapulin, mlkem-native
+        and mlkem-native-c gave no report. mlkem-native without the switch gave a report in
+        its AVX2 rejection sampler, under the matrix of key generation.
 
     Rejected:
 
