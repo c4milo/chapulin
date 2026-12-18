@@ -27375,6 +27375,20 @@ does nothing more.
     - **Branches.** Under clang 23 for arm64, `lint-wide-multiply` counts 9 conditional branches
       in `keccak_neon.c` where it counted 7, and 8 in `mlkem_neon.c` where it counted 7. The
       Makefile reads each one. None reads a secret.
+    - **Gain.** Profile run 50351198993 on the same runner, against run 50309369135, in cycles,
+      each encapsulation and decapsulation over 64 keys in turn:
+
+      | ML-KEM-768 | gcc 16.2, 0x3067 | clang 23, 0x3067 | clang 23, 0x30e7 | mlkem-native 2.1, gcc |
+      | --- | --- | --- | --- | --- |
+      | key generation | 52,614 → 47,737 | 56,222 → 46,513 | 71,627 → 57,285 | 35,971 |
+      | encapsulation | 60,384 → 55,212 | 62,876 → 52,841 | 78,941 → 64,506 | 37,996 |
+      | decapsulation | 68,191 → 62,931 | 70,061 → 60,005 | 86,008 → 71,644 | 47,692 |
+
+      Under gcc a key generation spent 32,168 cycles in Keccak and now spends 27,964: 14,440 in
+      `keccak_neon_permute_x3`, 1,781 in `keccak_neon_block_x3` and 11,743 on one state for the
+      noise and the hashes. A gcc build under 0x30e7 runs as under 0x3067. Under 0x30e7 clang's
+      other Keccak calls run on `sha3_hw.c`, one state on the SHA-3 instructions, which decision
+      240 found slower on the N2.
 
     Rejected:
 
