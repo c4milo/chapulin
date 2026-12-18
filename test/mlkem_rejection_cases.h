@@ -1,9 +1,11 @@
-// The cases of test/mlkem_avx2_equiv_test.c that hold mlk_sample_groups_avx2, the rejection step
-// on AVX2, to mlk_sample_groups, and mlkem_rejection_table.h to the rule it states
-// (docs/decisions.md 225). The includer defines check and rng_bytes before it includes this
-// header, and includes it once.
-#ifndef CH_TEST_MLKEM_AVX2_REJECTION_CASES_H
-#define CH_TEST_MLKEM_AVX2_REJECTION_CASES_H
+// The cases that hold a vector rejection step to mlk_sample_groups, and mlkem_rejection_table.h
+// to the rule it states: test/mlkem_avx2_equiv_test.c's for mlk_sample_groups_avx2
+// (docs/decisions.md 225) and test/keccak_neon_equiv_test.c's for mlk_sample_groups_neon
+// (docs/decisions.md 342). The includer defines rng_bytes, and the macros REJECTION_STEP, the
+// step under test, and REJECTION_CHECK(same, what), its check, before it includes this header,
+// and includes it once.
+#ifndef CH_TEST_MLKEM_REJECTION_CASES_H
+#define CH_TEST_MLKEM_REJECTION_CASES_H
 
 // Candidates on each side of q: the two lowest and the two highest kept,
 // and the two lowest and the two highest dropped.
@@ -26,22 +28,22 @@ static uint16_t candidate(unsigned keep) {
     return keep ? KEPT[draw & 3] : DROPPED[draw & 3];
 }
 
-// mlk_sample_groups_avx2 against mlk_sample_groups on groups groups at buf
-// from the count j: the same count, and the same coefficients below it,
-// which holds the ones below j that neither may write.
+// REJECTION_STEP against mlk_sample_groups on groups groups at buf from the
+// count j: the same count, and the same coefficients below it, which holds
+// the ones below j that neither may write.
 static void compare_rejection(const uint8_t *buf, size_t groups, unsigned j) {
     mlk_poly portable;
     mlk_poly vector;
     rng_bytes((uint8_t *)portable.coeffs, sizeof portable.coeffs);
     vector = portable;
     unsigned count = mlk_sample_groups(&portable, j, buf, groups);
-    unsigned count_avx2 = mlk_sample_groups_avx2(&vector, j, buf, groups);
-    check(count == count_avx2 &&
-              memcmp(portable.coeffs, vector.coeffs, sizeof portable.coeffs[0] * count) == 0,
-          "the rejection step on AVX2");
+    unsigned count_vector = REJECTION_STEP(&vector, j, buf, groups);
+    REJECTION_CHECK(count == count_vector && memcmp(portable.coeffs, vector.coeffs,
+                                                    sizeof portable.coeffs[0] * count) == 0,
+                    "the vector rejection step");
 }
 
-// The first count at which the AVX2 step stops, MLKEM_N - 16 + 1, is the
+// The first count at which a vector step stops, MLKEM_N - 16 + 1, is the
 // boundary: 240 runs a step of eight groups and 241 none.
 #define START_CASES 13
 static const unsigned STARTS[START_CASES] = {0,   1,   2,   100, 224, 239, 240,
@@ -82,6 +84,25 @@ static void rejection_cases(void) {
     }
 }
 
+// mlk_block_groups, the groups a host object's block samplers read from each
+// block: whole blocks of MLK_BLOCK_GROUPS, then the 8 that are left, so the
+// ten blocks read the cap, MLK_SAMPLE_GROUPS, and no group more.
+static void block_cases(void) {
+    size_t total = 0;
+    unsigned blocks = 0;
+    for (size_t read = 0; read < MLK_SAMPLE_GROUPS; read += MLK_BLOCK_GROUPS) {
+        size_t groups = mlk_block_groups(read);
+        size_t want = read + MLK_BLOCK_GROUPS <= MLK_SAMPLE_GROUPS ? MLK_BLOCK_GROUPS
+                                                                   : MLK_SAMPLE_GROUPS - read;
+        REJECTION_CHECK(groups == want, "the groups of a block");
+        total += groups;
+        blocks++;
+    }
+    REJECTION_CHECK(total == MLK_SAMPLE_GROUPS && blocks == 10 &&
+                        mlk_block_groups(MLK_SAMPLE_GROUPS - 8) == 8,
+                    "the groups of a stream's blocks");
+}
+
 // Each entry of mlkem_rejection_table.h against the rule its comment
 // states: the bytes 2k and 2k + 1 of each kept candidate k in turn, then
 // 0x80, and the count of set bits.
@@ -97,9 +118,9 @@ static void table_cases(void) {
                 kept++;
             }
         }
-        check(memcmp(order, MLK_REJECTION_ORDER[mask], sizeof order) == 0 &&
-                  kept == MLK_REJECTION_COUNT[mask],
-              "an entry of mlkem_rejection_table.h");
+        REJECTION_CHECK(memcmp(order, MLK_REJECTION_ORDER[mask], sizeof order) == 0 &&
+                            kept == MLK_REJECTION_COUNT[mask],
+                        "an entry of mlkem_rejection_table.h");
     }
 }
 

@@ -76,6 +76,16 @@ static inline size_t mlk_polyvec_comp_bytes(unsigned rank) {
 // spans two blocks.
 #define MLK_SAMPLE_CHUNK_GROUPS 8
 #define MLK_SAMPLE_CHUNKS 64
+// A host object's samplers read a stream a SHAKE128 block at a time. A block holds 56 three-byte
+// groups, so a stream's tenth block carries the last 8 of the MLK_SAMPLE_GROUPS groups.
+#define MLK_BLOCK_GROUPS 56
+
+// The groups a host object's sampler reads from the block that starts read groups into a
+// stream: a whole block, or the groups left below the cap. read is below MLK_SAMPLE_GROUPS.
+static inline size_t mlk_block_groups(size_t read) {
+    size_t left = MLK_SAMPLE_GROUPS - read;
+    return left < MLK_BLOCK_GROUPS ? left : MLK_BLOCK_GROUPS;
+}
 #define MLK_CBD_BYTES 128 // PRF output feeding CBD: 64*eta
 
 typedef struct {
@@ -154,6 +164,15 @@ static inline unsigned mlk_sample_groups(mlk_poly *p, unsigned j, const uint8_t 
     }
     return j;
 }
+
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+// mlk_sample_groups on NEON, eight groups a step, which an arm64 host object's mlk_sample_ntt and
+// mlkem_neon.c run on each block of their streams (docs/decisions.md 342). It keeps the
+// candidates mlk_sample_groups keeps, in the same order, and returns the same count. Where that
+// count is below 256, the coefficients from it on are not the ones p held: a step writes zeros
+// past the ones it keeps.
+unsigned mlk_sample_groups_neon(mlk_poly *p, unsigned j, const uint8_t *buf, size_t groups);
+#endif
 
 #if defined(CH_CPU_RUNTIME) && defined(__x86_64__)
 // mlk_sample_groups on AVX2, eight groups a step, which an x86-64 host

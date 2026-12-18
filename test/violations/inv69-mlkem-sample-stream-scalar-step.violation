@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mlkem_sample.c
+catches: test/mlkem-builds.sh
+reason: an arm64 host object's mlk_sample_ntt runs mlk_sample_groups on
+  each block, one group a step with a branch on each candidate, in place
+  of mlk_sample_groups_neon. Every comparison passes, because the
+  coefficients are the same, so the script compiles the file for arm64
+  and requires mlk_sample_ntt to call the step or hold its TBL
+  (docs/decisions.md 342).
+
+--- old
+        j = mlk_sample_groups_neon(p, j, block, groups);
+--- new
+        j = mlk_sample_groups(p, j, block, groups);

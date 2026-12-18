@@ -241,7 +241,11 @@ Home: github.com/c4milo.
   Each SHA-3 and SHAKE call of `mlkem.c`, its AVX2 copy and this file
   takes the session's value, and runs on `sha3_hw.c` where
   `sha3_on_instructions` holds, on arm64 and x86-64 alike,
-  docs/decisions.md 339), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
+  docs/decisions.md 339. In an arm64 host object `mlk_sample_ntt`
+  squeezes a block a call and keeps the matrix's candidates eight groups
+  a step on NEON in `mlk_sample_groups_neon`, through
+  `mlkem_rejection_table.h`, and `mlkem_neon.c` runs the same step,
+  docs/decisions.md 342), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
   one SHAKE256 state, and `mlkem.c`'s noise source, through which a K-PKE
   call draws each noise polynomial, docs/decisions.md 312), with
   `mlkem_vector.[ch]` and `mlkem_lanes.h` (the NTT, the
