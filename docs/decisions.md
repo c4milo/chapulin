@@ -27290,3 +27290,17 @@ does nothing more.
       counted 17. The Makefile reads each one: a test of a count, of a bit of `cpu` or of a
       candidate of the public matrix. `mlk_sample_cbd`, the file's one function that reads a
       secret, keeps its 2.
+    - **Gain.** Profile run 50309369135 on the same runner, at the same compiler and value:
+
+      | ML-KEM-768 | before | after | mlkem-native 2.1 |
+      | --- | --- | --- | --- |
+      | key generation, cycles | 71,074 | 52,614 | 35,924 |
+      | the rejection step of a key generation, cycles | 19,012 | 3,430 | 2,199 |
+      | encapsulation, cycles, 64 keys in turn | | 60,384 | 38,002 |
+      | decapsulation, cycles, 64 keys in turn | | 68,191 | 47,603 |
+
+      The run before took each encapsulation and decapsulation under one key, so it has no
+      figure that compares. check.yml's arm64 job on the same commit counted, in
+      instructions, 243,319 → 204,099 for a key generation, 296,442 → 257,222 for an
+      encapsulation and 329,414 → 290,194 for a decapsulation, under `ch_cfg.cpu` 0x1.
+      `bench/results-insn-host-arm64.csv` holds the new counts.
