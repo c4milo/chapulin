@@ -1,0 +1,15 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 odd sum of each pair takes b's pair as it is, (b0, b1),
+  in place of (b1, b0), so it is a0·b0 + a1·b1 and not a0·b1 + a1·b0.
+  Only an x86-64 compiler reads the line, so on an arm64 machine no
+  test binary compiles it. The script builds
+  bin/mlkem_vector_equiv_test for x86-64 and runs it under qemu-x86_64,
+  where it holds every sum to mlkem_poly.c's loops. The lane skips
+  without docker, and this then reports unguarded rather than caught.
+
+--- old
+    return _mm_or_si128(_mm_slli_epi32(y, 16), _mm_srli_epi32(y, 16));
+--- new
+    return y;

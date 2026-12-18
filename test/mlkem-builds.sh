@@ -5,14 +5,16 @@
 # (docs/decisions.md 101):
 #
 #   - a device object's mlkem.c, compiled without -DCH_CPU_RUNTIME, must
-#     call mlkem_poly.c's two transforms, its base multiplication, its
-#     sum, its noise sampler, its reduction and its message expansion and
-#     no vector entry;
+#     call mlkem_poly.c's two transforms, its row sums of base products
+#     and their reduction (docs/decisions.md 344), its sum, its noise
+#     sampler, its reduction and its message expansion and no vector
+#     entry;
 #   - a host object's mlkem.c, for x86-64 and for arm64, must call
-#     mlk_vector_ntt, mlk_vector_invntt, mlk_vector_basemul,
-#     mlk_vector_add (docs/decisions.md 214), mlk_vector_noise
-#     (docs/decisions.md 225), mlk_vector_reduce and mlk_vector_frommsg
-#     (docs/decisions.md 232) and none of mlkem_poly.c's seven, so every
+#     mlk_vector_ntt, mlk_vector_invntt, mlk_vector_basemul_sums,
+#     mlk_vector_sums_reduce, mlk_vector_add (docs/decisions.md 214),
+#     mlk_vector_noise (docs/decisions.md 225), mlk_vector_reduce and
+#     mlk_vector_frommsg (docs/decisions.md 232) and none of
+#     mlkem_poly.c's eight, so every
 #     session runs the vector path; and so must mlkem_avx2.c, its copy for
 #     the four-way Keccak, for x86-64, the one target where that copy has a
 #     body;
@@ -95,13 +97,13 @@ undefined() { # $1 = object
 "$cc" -std=c11 -O2 -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I. -c src/mlkem.c -o "$work/device.o" ||
     fail "src/mlkem.c does not compile without -DCH_CPU_RUNTIME"
 calls=$(undefined "$work/device.o")
-for symbol in mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul mlk_poly_add mlk_sample_cbd mlk_poly_reduce \
-    mlk_poly_frommsg; do
+for symbol in mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul_sums mlk_poly_sums_reduce mlk_poly_add \
+    mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg; do
     grep -qx "$symbol" <<< "$calls" ||
         fail "src/mlkem.c without -DCH_CPU_RUNTIME does not call $symbol; a device object runs src/mlkem_poly.c's loops"
 done
-for symbol in mlk_vector_ntt mlk_vector_invntt mlk_vector_basemul mlk_vector_add mlk_vector_noise mlk_vector_reduce \
-    mlk_vector_frommsg; do
+for symbol in mlk_vector_ntt mlk_vector_invntt mlk_vector_basemul_sums mlk_vector_sums_reduce mlk_vector_add \
+    mlk_vector_noise mlk_vector_reduce mlk_vector_frommsg; do
     grep -qx "$symbol" <<< "$calls" &&
         fail "src/mlkem.c without -DCH_CPU_RUNTIME calls $symbol; a device object holds no vector path"
 done
@@ -114,33 +116,35 @@ cross_object() { # $1 = target, $2 = source
         fail "$2 does not compile for a host object on $1"
 }
 
-# Whether the object in $work/cross.o calls the seven vector entries and
+# Whether the object in $work/cross.o calls the eight vector entries and
 # none of the loops named by its arguments.
-calls_vector_alone() { # $1 = what, $2 to $8 = the loops' names in that object
+calls_vector_alone() { # $1 = what, then the loops' names in that object
+    local what=$1
+    shift
     calls=$(undefined "$work/cross.o")
-    for symbol in mlk_vector_ntt mlk_vector_invntt mlk_vector_basemul mlk_vector_add mlk_vector_noise \
-        mlk_vector_reduce mlk_vector_frommsg; do
+    for symbol in mlk_vector_ntt mlk_vector_invntt mlk_vector_basemul_sums mlk_vector_sums_reduce \
+        mlk_vector_add mlk_vector_noise mlk_vector_reduce mlk_vector_frommsg; do
         grep -qx "$symbol" <<< "$calls" ||
-            fail "$1 does not call $symbol; every session of a host object runs the vector NTT"
+            fail "$what does not call $symbol; every session of a host object runs the vector NTT"
     done
-    for symbol in "$2" "$3" "$4" "$5" "$6" "$7" "$8"; do
+    for symbol in "$@"; do
         grep -qx "$symbol" <<< "$calls" &&
-            fail "$1 calls $symbol; a host object runs the vector NTT in its place"
+            fail "$what calls $symbol; a host object runs the vector NTT in its place"
     done
     return 0
 }
 
 for target in x86_64-unknown-linux-gnu aarch64-none-elf; do
     cross_object "$target" src/mlkem.c
-    calls_vector_alone "src/mlkem.c for $target" mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul mlk_poly_add \
-        mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg
+    calls_vector_alone "src/mlkem.c for $target" mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul_sums \
+        mlk_poly_sums_reduce mlk_poly_add mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg
 done
 
 # The copy for the four-way Keccak, and the Keccak it samples the matrix on.
 keccak_avx2_entries=(keccak_avx2_shake128_start keccak_avx2_permute keccak_avx2_block)
 cross_object x86_64-unknown-linux-gnu src/mlkem_avx2.c
-calls_vector_alone "src/mlkem_avx2.c for x86-64" mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul mlk_poly_add \
-    mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg
+calls_vector_alone "src/mlkem_avx2.c for x86-64" mlk_poly_ntt mlk_poly_invntt mlk_poly_basemul_sums \
+    mlk_poly_sums_reduce mlk_poly_add mlk_sample_cbd mlk_poly_reduce mlk_poly_frommsg
 grep -qx mlk_poly_frombytes <<< "$calls" &&
     fail "src/mlkem_avx2.c for x86-64 calls mlk_poly_frombytes; its ByteDecode12 runs on AVX2"
 # The rows call the rejection step on AVX2, which the same object defines, so no undefined symbol
@@ -320,4 +324,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples both matrices on the two-way Keccak, and its samplers keep ML-KEM's candidates on NEON"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix on the three Keccak states and ML-DSA-87's A on the two-way Keccak, and its samplers keep ML-KEM's candidates on NEON"

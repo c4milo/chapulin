@@ -49,6 +49,9 @@ void mlk_sample_x3_neon(mlk_poly e[MLK_NEON_ENTRIES], const uint8_t seed[32], un
         }
         sampled = mlk_sample_block(e, count, &state, mlk_block_groups(read));
     }
+    for (unsigned k = 0; k < MLK_NEON_ENTRIES; k++) {
+        mlk_sample_clear_short(&e[k], count[k]);
+    }
 }
 
 #endif // CH_CPU_RUNTIME && __aarch64__

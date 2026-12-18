@@ -27405,3 +27405,99 @@ does nothing more.
       cycles.
     - **Four states, as mlkem-native 2.1 runs them.** A row of rank 3 has three entries, so a
       fourth state reads an entry of the next row. Decision 198 refused that for pairs.
+
+344. **A row of ML-KEM's base multiplication sums its products in 32 bits and reduces each sum
+     once.** mlkem-native 2.1 computes each row of MultiplyNTTs that way. chapulin reduced each
+     product to 16 bits and added a row's polynomials. On 2026-12-18 Camilo ruled that
+     `mlkem_poly.c` moves to the same arithmetic, with its CBMC harnesses, its Lean spec and its
+     differential driver, so that the equivalence test still compares each coefficient.
+
+    - **What runs.** `mlk_poly_basemul_sums(sums, a, b, j)` writes term 0 of a row into `sums`,
+      an `mlk_poly_sums` of 256 `int32_t`, and adds each later term j. For each pair it forms
+      a0·b0 + a1·(b1·ζ) and a0·b1 + a1·b0, where b1·ζ is `mlk_fqmul`'s Montgomery product, as
+      in the 16-bit form. `mlk_poly_sums_reduce` takes one Montgomery reduction of each sum.
+      Block k of eight pairs keeps its even sums at 16k to 16k + 7 and its odd sums at
+      16k + 8 to 16k + 15. `mlk_matvec_row`, its x86-64 copy, `mlk_dot_ek` and
+      `mlk_pke_decrypt` call the two, and `mlk_dot_term` is gone.
+    - **The lanes.** `mlkem_vector.c` runs both on `mlkem_lanes_sums.h` in every session of a
+      host object. On NEON, UZP1 and UZP2 split a block's pairs into even and odd vectors, and
+      SMULL and SMLAL form each sum. On SSE2 the pairs stay in place: PMADDWD sums the two
+      products of each pair, with (b0, b1·ζ) for the even sum and (b1, b0) for the odd one. A
+      first SSE2 form built each product from PMULLW, PMULHW and two unpacks. Under gcc 13.3,
+      callgrind counted 0.6% to 1.5% more instructions an ML-KEM-768 call with it than with the
+      16-bit form.
+    - **The bounds.** a lies in [0, 4095]: ByteDecode_12 writes 12 bits, and SampleNTT writes
+      below q. b lies in [−1664, 1664], because the NTT ends with Barrett's reduction. b1·ζ
+      lies within 1699 over the 64 values of ζ. So a term lies within
+      T = 4095·(1664 + 1699) = 13,771,485, and four terms within 55,085,940, which is below
+      2^15·q = 109,084,672. A reduced sum then lies within (4T + 2^15·q) >> 16 = 2505.
+      `_Static_assert`s in `mlkem_poly.c` pin each step, and `mlkem_poly.h` names the bounds.
+    - **The cap.** An entry whose stream reached the cap short of 256 coefficients kept the
+      caller's values from the count on. `mlk_sample_clear_short` now writes zero to the whole
+      entry, in every sampler, so each coefficient of a sampled entry lies below q there too.
+      Each of its stores has a fixed index, which keeps its proof small. No stream reaches the
+      cap. The Lean spec's `rejSample` reads 672 groups, where the C reads 512, and keeps what a
+      short stream gave, so the two differ only at a cap.
+    - **The frames.** The sums take 1,024 bytes. Inlined, the row and the dot product put
+      `mlk_pke_encrypt`'s frame at 4,704 bytes, past `STACK_BUDGET_KEX_HYBRID`'s 4,608. K-PKE
+      decryption put `mlkem_decaps_rank`'s at 4,944 bytes in a server object. The x86-64 copy's
+      row put `mlk_pke_encrypt`'s at 6,496 bytes, past `STACK_BUDGET_KEX_HYBRID_AVX2`'s 5,120.
+      `noinline` keeps the two rows, `mlk_dot_ek` and `mlk_pke_decrypt` in frames of their own.
+      On x86-64 Linux under gcc 13.3, `bench/sram.sh` gives lower peaks than at commit
+      292d6365 for each object whose peak runs ML-KEM: a `KEX=pq` client 13,184 → 11,344
+      bytes, a webpki client on the AVX2 path 19,112 → 15,064, and a server's encapsulation
+      12,600 → 12,312.
+      In the raw-mldsa and ca-mldsa clients of PROFILE=cnsa2, ML-KEM-1024's decapsulation
+      now lies below ML-DSA-87's verification, which sets the peaks at 14,296 and 17,288
+      bytes. `bench/results-sram.csv` and docs/performance.md hold an arm64 Mac's numbers,
+      and they wait for a run there.
+    - **What holds it.** The CBMC harnesses prove the arithmetic at its bounds, measured under
+      run.sh's flags on x86-64 Linux with cbmc 6.11.0 and kissat, cbmc and the solver together:
+
+      | harness | claim | properties | time | memory |
+      | --- | --- | --- | --- | --- |
+      | `mlkem_basemul_first` | term 0 writes each sum within T | 972 | 334 s | 4.8 GB |
+      | `mlkem_basemul` | a later term j adds within T to sums within j·T | 972 | 945 s | 6.5 GB |
+      | `mlkem_sums_reduce` | the reduction writes within 2505; Barrett's within 1664 | 972 | 194 s | 1.9 GB |
+      | `mlkem_sample_bound` | one group keeps the coefficients below the count below q | 1,043 | 3 s | 0.1 GB |
+      | `mlkem_poly` | ByteDecode_12 writes within 4095 | 1,137 | 115 s | 3.5 GB |
+      | `mlkem` | the KEM layer passes each call its bounds | 677 | 45 s | 4.2 GB |
+
+      At commit 292d6365, whose stubs stated no bounds, `mlkem` proved 578 properties in 36 s
+      at 1.8 GB, and `mlkem_1024` 578 in 53 s at 3.0 GB. `mlkem_1024` now takes 65 s and
+      6.9 GB.
+
+      The KEM layer's stubs state each bound at one free coefficient index, which `main` draws
+      once. Two links are the source's text, and no formula holds them: the NTT ends with
+      `mlk_poly_reduce`, and the sampler runs the group on each group, from a count of 0, and
+      then `mlk_sample_clear_short`. An assertion after the whole NTT gave no verdict in 900 s,
+      and one over the whole sampler passed its 7 GB cap in 27 s. `bin/mlkem_vector_equiv_test`
+      compares each sum after each term of 5,044 rows, and each coefficient of 512 reductions,
+      on the host and under qemu on SSE2 and NEON. `bin/diff`, `bin/diff_mlkem1024` and
+      `bin/diff_mlkem_two_ranks` hold the C to the Lean spec, which states MultiplyNTTs by its
+      values modulo q and stays as it was. Of INV-46's 31 violations, 11 are new or rewritten
+      for the sums, and each is caught. Four whose code is gone are removed. Six mutations of
+      the new assertions were caught: a candidate equal to q kept, no clear at a count of 255,
+      an unrounded Barrett, a doubled sum, a 13-bit ByteDecode_12, and a row's operands
+      swapped.
+    - **Branches.** Under clang 23, `lint-wide-multiply` counts the new branches, and each was
+      read by its instruction: the test of j and the back edges of the term's two loops and of the
+      reduction's loop, the test of each entry's count against 256 and the loop of the clear,
+      the tests of the rank in `mlk_dot_ek`, and the test of widemul that `mlk_pke_decrypt`
+      takes from decapsulation. Each reads j, a loop counter, the rank, widemul or a count of
+      the public matrix, and none reads a secret. The Makefile's note gives each file's count.
+    - **Gain.** On x86-64 under gcc 13.3, callgrind counts, in instructions, a key generation
+      334,116 → 334,092, an encapsulation 393,350 → 393,046 and a decapsulation
+      440,575 → 439,974 under `ch_cfg.cpu` 0x1, and 174,505 → 174,559, 174,756 → 174,522 and
+      214,155 → 213,618 under 0xf: 0.3% at most. The change is for arm64, and its counts
+      and cycles need CI's arm64 job and the N2.
+
+    Rejected:
+
+    - **A cache of b1·ζ.** mlkem-native keeps b1·ζ for each entry of the secret vector and
+      reads it for each row. At rank 3 that takes 768 of a key generation's 1,152 Montgomery
+      products of b1·ζ. The array takes 256 bytes an entry, 768 bytes at rank 3 and 1,024 at
+      rank 4, on a device object's K-PKE frame. The saving is not measured.
+    - **The 32-bit sums in the vector code alone.** The vector code and the reference would
+      then agree modulo q only, and the equivalence test could no longer compare coefficients.
+      Camilo's ruling moved the reference.

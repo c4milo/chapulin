@@ -1,0 +1,14 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON reduction of the four upper sums forms a + t·q, SMLAL2,
+  in place of a - t·q, so the quotient by 2^16 is not
+  mlk_montgomery_reduce's result. Only an arm64 compiler reads the line,
+  so the script builds bin/mlkem_vector_equiv_test for arm64 and runs it
+  under qemu-aarch64. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+    int32x4_t difference_high = vmlsl_high_s16(s.high, t, q);
+--- new
+    int32x4_t difference_high = vmlal_high_s16(s.high, t, q);

@@ -65,7 +65,7 @@ The other 48 sources are in no such harness:
 | `poly1305_vector.c` | It runs Poly1305's block loop on NEON or SSE2 intrinsics. | `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop, `bin/diff_poly1305_vector` holds it to the Lean model whose bounds `Spec/Poly1305Vector.lean` proves, and RFC 8439's vectors and the Wycheproof suite run on it ([The vector Poly1305](#the-vector-poly1305)). |
 | `poly1305_avx2.c` | It runs Poly1305's block loop on AVX2 intrinsics, and has a body in an x86-64 host object's native copy alone. | On a CPU with AVX2, `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop and reads ymm0 to ymm15 back as zero after a call, and the Wycheproof suite's four longest messages run on it ([The AVX2 Poly1305](#the-avx2-poly1305)). |
 | `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, measures the depth of each against `AEAD_AVX2_BELOW_LEN` (decision 288), and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
-| `mlkem_vector.c` | It runs ML-KEM's NTT and base multiplication on NEON or SSE2 intrinsics. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
+| `mlkem_vector.c` | It runs ML-KEM's NTT and the row sums of its base multiplication on NEON or SSE2 intrinsics, through `mlkem_lanes.h` and `mlkem_lanes_sums.h`. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64, with the transforms in `mldsa_neon_ntt.h`, RejBoundedPoly's passes and read-out in `mldsa_eta_neon.h` (decision 321) and the signer's round loops in `mldsa_round_neon.h` (decision 322), and AVX2 intrinsics for x86-64, with the signer's round loops, RejBoundedPoly's entries on SSE2 in `mldsa_eta_sse2.h` (decision 317) and on AVX2 in `mldsa_eta_avx2.h` (decision 336), and its passes and read-out on AVX2 in `mldsa_eta_avx2.h` (decision 319), and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `mldsa_ball_lanes.h` | It runs SampleInBall's steps and its readout's loop over the coefficients on NEON or SSE2 intrinsics, and `mldsa_sign_pack.c` includes it in a host object alone. | `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's branching loop on chosen and random streams, under several `ch_cfg.cpu` values, and the `mldsa_sign_ball` harnesses prove the loops it stands for (decision 315). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
@@ -985,19 +985,50 @@ The entries are grouped by area:
 
 #### mlkem
 
-- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_basemul` (slow)
+- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_sums_reduce` (fast), `mlkem_sample_bound` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_basemul` (slow), `mlkem_basemul_first` (slow)
 - **Proves:**
   - keygen, encaps and decaps are safe for every seed, message, and
     hostile key or ciphertext, with the polynomial layer stubbed to its
     contracts;
   - the polynomial layer is safe over full-range int16 coefficients.
     That is a superset of anything the KEM layer passes it, so no
-    coefficient value can overflow the reduction arithmetic.
+    coefficient value can overflow the reduction arithmetic;
+  - the row sums of the base multiplication keep the bounds of decision
+    344 (`mlkem_poly.h`): operands a in [0, 4095] and b in [-1664, 1664],
+    and each sum within j terms before term j. They are safe and write
+    each sum within j + 1 terms. The reduction of sums within
+    MLKEM_K_MAX terms writes coefficients within 2505
+    (`mlkem_sums_reduce`). The three sources of the operands write
+    within their bounds. ByteDecode_12 writes within 4095
+    (`mlkem_poly`). SampleNTT writes below q, an entry at its cap
+    included (`mlkem_sample_bound`): one group of the sampler keeps
+    every coefficient below the count in [0, q), and
+    `mlk_sample_clear_short` writes zero to an entry short of 256. The
+    NTT writes within 1664: its last call is `mlk_poly_reduce`, which
+    `mlkem_sums_reduce` proves within 1664 from every input. The KEM
+    layer's stubs assume each of these results and assert each bound at
+    each call.
+
+  Two links of that chain are the source's text, and no formula holds
+  them. The NTT ends with `mlk_poly_reduce`: an assertion after the
+  whole transform gave no verdict in 900 s. The sampler runs the group
+  on each group of each chunk, from a count of 0, and then
+  `mlk_sample_clear_short`: a formula over 56 groups gave no verdict in
+  10 minutes, and one over the whole sampler passed its 7 GB cap.
+
+  The KEM layer's stubs state those bounds at one free coefficient
+  index, which `main` draws once. A stub bounds its output there and
+  leaves the other coefficients free, a superset of what the real
+  function writes. Each assertion at the index holds for each value it
+  takes, and so for every coefficient.
 
   Sampling, reductions and coding prove in the fast tier. The NTT, the
-  two halves of its inverse, and the base multiplication, whose
-  chained-product overflow proofs are the SAT-hard part, each prove in
-  their own slow-tier formula.
+  two halves of its inverse, and the row sums, whose chained-product
+  proofs are the SAT-hard part, each prove in their own slow-tier
+  formula. The row sums take two: `mlkem_basemul_first` proves the first
+  term of a row, which writes the sums, and `mlkem_basemul` each later
+  term, which adds to them. One formula over both held both loops of
+  the function and gave no verdict in 25 minutes.
 
   `mlkem_1024` and `mlkem_poly_1024` prove the first two claims at
   ML-KEM-1024, under `-DCH_MLKEM_1024`: K = 4, and compression at
@@ -1009,8 +1040,10 @@ The entries are grouped by area:
   K = 4 in one formula. The one-rank KEM harnesses pass a free rank
   value, which `mlk_rank` maps to the object's rank. The stubs of the
   compression also check that the rank they receive is one the object
-  holds. The NTT, its inverse and the base multiplication read one
-  polynomial, so their four harnesses cover both sets.
+  holds. The NTT, its inverse, the row sums, their two reductions and
+  the sampler's group read no parameter of the set, so their seven
+  harnesses cover both sets: the row sums' harnesses take a term index
+  below 4, ML-KEM-1024's rank.
 - **Bound:** the full domain: every input is a fixed-size array, and the
   sampling read stops at its 1536-byte cap.
 
@@ -7803,13 +7836,16 @@ What none of this shows:
 
 ### The vector NTT
 
-`mlkem_vector.c` computes ML-KEM's forward and inverse NTT and its base
-multiplication on eight 16-bit lanes, NEON on arm64 and SSE2 on x86-64,
-through the lane operations in `mlkem_lanes.h` (decision 101). Every
-host object holds it, and every host session runs it: in a host object
-`mlkem.c` calls it in place of `mlkem_poly.c`'s loops, which a device
-object runs and the `mlkem_ntt`, `mlkem_invntt_low`, `mlkem_invntt_high`
-and `mlkem_basemul` proofs cover ([mlkem](#mlkem)). CBMC cannot unwind an
+`mlkem_vector.c` computes ML-KEM's forward and inverse NTT and the row
+sums of its base multiplication with their reduction on eight 16-bit
+lanes, NEON on arm64 and SSE2 on x86-64, through the lane operations in
+`mlkem_lanes.h` (decision 101) and the 32-bit sums of
+`mlkem_lanes_sums.h` (decision 344). Every host object holds it, and
+every host session runs it: in a host object `mlkem.c` calls it in place
+of `mlkem_poly.c`'s loops, which a device object runs and the
+`mlkem_ntt`, `mlkem_invntt_low`, `mlkem_invntt_high`,
+`mlkem_basemul_first` and `mlkem_basemul` proofs cover
+([mlkem](#mlkem)). CBMC cannot unwind an
 intrinsic, so no harness compiles the file, and these hold it (INV-46):
 
 - `bin/mlkem_vector_equiv_test`, in `make check` on a host target and in
@@ -7817,13 +7853,18 @@ intrinsic, so no harness compiles the file, and these hold it (INV-46):
   compares every coefficient: every coefficient at 0, 1, -1, the largest
   int16 and the smallest; one coefficient at each of the last four at
   each of the 256 positions; and 2,000 random polynomials drawn from all
-  of int16, 2,000 from [0, q) and 2,000 from [-2, 2]. It runs the base
-  multiplication both ways on 5,049 pairs: every pair of the five values,
-  which multiplies -32768 by -32768, one coefficient of a at an edge
-  value at each position against b at another, and 2,000 random pairs
-  from all of int16 and 2,000 from an NTT's output range and a matrix
-  entry's. Each lane formula is exact for every int16 input, so the test
-  requires the same coefficients, not coefficients equal modulo q. It
+  of int16, 2,000 from [0, q) and 2,000 from [-2, 2]. Each lane formula
+  is exact for every int16 input, so the test requires the same
+  coefficients, not coefficients equal modulo q. It runs the row sums
+  both ways on 5,044 rows of MLKEM_K_MAX terms, and compares every sum
+  after each term and every coefficient of the reduction: every pair of
+  the edge values of a and b, one coefficient of a at an edge value at
+  each position against b at another, and 4,000 random rows, with a
+  drawn from [0, 4095] and from [0, q) and b from [-1664, 1664], the
+  bounds of decision 344. Each sum is an exact integer on both paths, so
+  the test requires the same sums. It runs the reduction alone on 512
+  polynomials of sums whose low 16 bits take every value, at the bound
+  of the sums, of either sign. It
   runs the noise step, `mlk_vector_noise`, against `mlk_sample_cbd` on
   the PRF streams of 100 random seeds under each of the 256 nonces, and
   requires that the streams held every byte value at every one of the
@@ -7839,13 +7880,14 @@ intrinsic, so no harness compiles the file, and these hold it (INV-46):
   Wycheproof's ML-KEM-768 suites on it. `bin/mlkem_test_1024_host` and
   the host ML-KEM-1024 Wycheproof test do the same at ML-KEM-1024.
 - `make lint-wide-multiply` compiles the file for arm64 and x86-64 under
-  the pinned clang and holds its conditional branches at 9 on each:
-  every one closes a loop whose count is a constant.
+  the pinned clang and holds its conditional branches at 14 on each: the
+  test of a row's term index, and the back edges of loops whose count is
+  a constant.
 - `test/mlkem-builds.sh` compiles `mlkem.c` both ways. A host object's
-  `mlkem.c`, and its copy over the SHA-3 instructions on arm64, must call
-  the five vector entries and none of the loops or `mlk_sample_cbd`, and
-  a device object's must call the loops and `mlk_sample_cbd` and no
-  vector entry.
+  `mlkem.c`, for x86-64 and for arm64, and its x86-64 copy for the
+  four-way Keccak must call the eight vector entries and none of the
+  loops or `mlk_sample_cbd`, and a device object's must call the loops
+  and `mlk_sample_cbd` and no vector entry.
 - `make lint-trust-separation` requires `mlkem_vector.c` in every host
   object that carries ML-KEM and bans it from every device object.
 

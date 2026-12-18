@@ -39,9 +39,8 @@
 // no reachable seed hits the cap — the unluckysample vector, built to
 // need over 575 bytes, passes. The cap is what lets the CBMC harness
 // unwind this loop with unwinding assertions on. If the cap is ever
-// hit the remaining coefficients keep the value the caller's poly held,
-// or in an arm64 host object, whose NEON step writes eight lanes a half,
-// zeros from the count on within the last step.
+// hit, mlk_sample_clear_short writes zero to the whole entry, in every
+// sampler (docs/decisions.md 344).
 _Static_assert(MLK_SAMPLE_CHUNKS *MLK_SAMPLE_CHUNK_GROUPS == MLK_SAMPLE_GROUPS,
                "the chunks read MLK_SAMPLE_GROUPS groups, the cap");
 
@@ -120,9 +119,11 @@ static void mlk_sample_stream(uint32_t cpu, mlk_poly *p, shake *s) {
         SHAKE_SQUEEZE_CPU(cpu, s, block, 3 * groups);
         j = mlk_sample_groups_neon(p, j, block, groups);
     }
+    mlk_sample_clear_short(p, j);
 }
 #else
-// The chunks of the stream, each through mlk_sample_groups, until p holds 256 coefficients.
+// The chunks of the stream, each through mlk_sample_groups, until p holds 256 coefficients, and
+// zeros from the count on where the stream reached the cap.
 static void mlk_sample_stream(uint32_t cpu, mlk_poly *p, shake *s) {
     (void)cpu; // a device object's Keccak takes no description of the CPU (sha3.h)
     uint8_t buf[3 * MLK_SAMPLE_CHUNK_GROUPS];
@@ -131,6 +132,7 @@ static void mlk_sample_stream(uint32_t cpu, mlk_poly *p, shake *s) {
         SHAKE_SQUEEZE_CPU(cpu, s, buf, sizeof buf);
         j = mlk_sample_groups(p, j, buf, MLK_SAMPLE_CHUNK_GROUPS);
     }
+    mlk_sample_clear_short(p, j);
 }
 #endif
 

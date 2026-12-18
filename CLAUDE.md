@@ -248,10 +248,11 @@ Home: github.com/c4milo.
   docs/decisions.md 342), with `mlkem_zetas.h` (the NTT's twiddle factors), with `mlkem_noise.h` (`mlk_noise`, the noise of one nonce on
   one SHAKE256 state, and `mlkem.c`'s noise source, through which a K-PKE
   call draws each noise polynomial, docs/decisions.md 312), with
-  `mlkem_vector.[ch]` and `mlkem_lanes.h` (the NTT, the
-  base multiplication, the sum of two polynomials and the centered
-  binomial step of the noise on eight 16-bit lanes, NEON or SSE2, every
-  session of a host object), with
+  `mlkem_vector.[ch]`, `mlkem_lanes.h` and `mlkem_lanes_sums.h` (the
+  NTT, the sum of two polynomials and the centered binomial step of the
+  noise on eight 16-bit lanes, and the row sums of the base
+  multiplication on 32-bit sums with their one reduction a row, NEON or
+  SSE2, every session of a host object, docs/decisions.md 344), with
   `keccak_avx2.[ch]`, `keccak_avx512.c` and `mlkem_avx2.[ch]`
   (Keccak on four states at once in AVX2, whose round writes one row of
   the output at a time, from one array to a second one, docs/decisions.md
@@ -904,7 +905,9 @@ Home: github.com/c4milo.
   eight 16-bit lanes in every session of a host object the same way:
   their multiplies are 16x16, the size of `ct.h`'s pieces, so no bit
   picks them, and `mlkem_poly.c`'s loops stay the reference and a device
-  object's path (docs/decisions.md 101). The sum of two polynomials runs
+  object's path (docs/decisions.md 101). The base multiplication's
+  products sum in 32-bit lanes, a row at a time, with one reduction a row
+  (docs/decisions.md 344). The sum of two polynomials runs
   on the same lanes in every session of a host object, through
   `mlk_vector_add`, because it multiplies nothing (docs/decisions.md 214).
   So does the centered binomial step of ML-KEM's noise, through

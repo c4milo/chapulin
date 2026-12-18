@@ -1,8 +1,8 @@
 // A host object's ML-KEM NTT arithmetic: mlkem_poly.c's forward and
 // inverse transforms, its base multiplication and its sum on eight 16-bit
 // lanes at a time, NEON on arm64 and SSE2 on x86-64. mlkem.c calls them in
-// place of mlk_poly_ntt, mlk_poly_invntt, mlk_poly_basemul and
-// mlk_poly_add in a host object (-DCH_CPU_RUNTIME, cpu_cfg.h), and
+// place of mlk_poly_ntt, mlk_poly_invntt, mlk_poly_basemul_sums,
+// mlk_poly_sums_reduce and mlk_poly_add in a host object (-DCH_CPU_RUNTIME, cpu_cfg.h), and
 // mlkem_poly.c's loops stay the reference and a device object's path:
 // bin/mlkem_vector_equiv_test compares the two over the same inputs.
 //
@@ -37,9 +37,11 @@ void mlk_vector_ntt(mlk_poly *p);
 // included.
 void mlk_vector_invntt(mlk_poly *p);
 
-// mlk_poly_basemul's product of a and b into r, which must not overlap
-// either.
-void mlk_vector_basemul(mlk_poly *r, const mlk_poly *a, const mlk_poly *b);
+// mlk_poly_basemul_sums's term j of a row, a o b, into sums, to the same int32 sums, under the
+// bounds mlkem_poly.h states (docs/decisions.md 344).
+void mlk_vector_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j);
+// mlk_poly_sums_reduce of sums into r, to the same int16 values.
+void mlk_vector_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums);
 
 // mlk_poly_add's sum of a and b into r, each coefficient modulo 2^16. r may
 // be a or b.

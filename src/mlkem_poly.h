@@ -102,10 +102,37 @@ typedef struct {
 void mlk_poly_ntt(mlk_poly *p);
 void mlk_poly_invntt(mlk_poly *p);
 
-// Pointwise product in the NTT domain (FIPS 203 MultiplyNTTs). The
-// result carries a Montgomery R^-1 factor; callers correct it with
-// mlk_poly_tomont or absorb it in a later inverse NTT.
-void mlk_poly_basemul(mlk_poly *r, const mlk_poly *a, const mlk_poly *b);
+// The int32 sums of a row of FIPS 203 MultiplyNTTs products, sum over j of a_j o b_j, before
+// their one Montgomery reduction (docs/decisions.md 344). Block k of 16 coefficients holds the
+// even sums of its eight pairs in coeffs[16k] to coeffs[16k + 7] and their odd sums in
+// coeffs[16k + 8] to coeffs[16k + 15]: eight lanes compute them in that order.
+typedef struct {
+    int32_t coeffs[MLKEM_N];
+} mlk_poly_sums;
+
+// The bounds of the sums. a holds coefficients in [0, MLK_SUMS_A_MAX]: an entry SampleNTT
+// samples, or a polynomial ByteDecode_12 reads. b holds coefficients in [-MLK_SUMS_B_MAX,
+// MLK_SUMS_B_MAX], as mlk_poly_ntt's Barrett reduction writes them. b1·zeta, Montgomery-reduced,
+// is then at most MLK_SUMS_B_ZETA_MAX in magnitude over the 64 twiddle factors of the products
+// and their negations, so each term adds at most MLK_SUMS_TERM_MAX = 4095 · (1664 + 1699) to a
+// sum's magnitude. MLKEM_K_MAX terms stay inside int32 and inside mlk_montgomery_reduce's bound
+// of 2^15·q, and the reduction then writes at most MLK_SUMS_R_MAX in magnitude:
+// (4 · MLK_SUMS_TERM_MAX + 2^15·q) / 2^16.
+#define MLK_SUMS_A_MAX 4095
+#define MLK_SUMS_B_MAX 1664
+#define MLK_SUMS_B_ZETA_MAX 1699
+#define MLK_SUMS_TERM_MAX 13771485
+#define MLK_SUMS_R_MAX 2505
+
+// sums = a o b for the first term of a row, j == 0, and sums += a o b for each later j below
+// MLKEM_K_MAX, each product of MultiplyNTTs an int32 sum. a and b hold coefficients within the
+// bounds above, and before term j each sum's magnitude is at most j · MLK_SUMS_TERM_MAX.
+void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j);
+
+// r = the Montgomery reduction of each sum, for sums of at most MLKEM_K_MAX terms: the row's sum
+// of products with a factor of R^-1. Callers correct it with mlk_poly_tomont or absorb it in a
+// later inverse NTT. Each coefficient's magnitude is at most MLK_SUMS_R_MAX.
+void mlk_poly_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums);
 
 void mlk_poly_add(mlk_poly *r, const mlk_poly *a, const mlk_poly *b);
 void mlk_poly_sub(mlk_poly *r, const mlk_poly *a, const mlk_poly *b);
@@ -163,6 +190,21 @@ static inline unsigned mlk_sample_groups(mlk_poly *p, unsigned j, const uint8_t 
         }
     }
     return j;
+}
+
+// An entry whose stream reached the cap, MLK_SAMPLE_GROUPS groups, with count coefficients
+// below 256: every sampler writes zero to the whole entry. So each coefficient of a sampled entry
+// lies in [0, q), the bound mlk_poly_basemul_sums rests on, and the samplers agree at the cap
+// too (docs/decisions.md 344). No stream reaches the cap in practice, and the proofs cover it.
+// Each store has a fixed index, so a proof reads the entry at a free index in a small formula:
+// stores from count on, an index the stream picks, took it past 7 GB. count comes from the
+// public stream.
+static inline void mlk_sample_clear_short(mlk_poly *p, unsigned count) {
+    if (count < 256) {
+        for (unsigned j = 0; j < 256; j++) {
+            p->coeffs[j] = 0;
+        }
+    }
 }
 
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)

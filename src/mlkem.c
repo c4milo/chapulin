@@ -1,14 +1,13 @@
-// ML-KEM (FIPS 203), at the ranks mlkem.h's mlkem_rank_held names: K-PKE
-// (Algorithms 13-15) and the Fujisaki-Okamoto KEM wrapper (Algorithms
-// 16-18) around it. Every function takes the rank mlk_rank returned, so
-// each loop runs over the first rank polys of a vector.
+// ML-KEM (FIPS 203), at the ranks mlkem.h's mlkem_rank_held names: K-PKE (Algorithms 13-15) and
+// the Fujisaki-Okamoto KEM wrapper (Algorithms 16-18) around it. Every function takes the rank
+// mlk_rank returned, so each loop runs over the first rank polys of a vector. The rank is 2 at
+// least, so a loop over it runs its body once at least.
 //
-// G = SHA3-512, H = SHA3-256, J = SHAKE256(32), PRF and XOF are SHAKE.
-// Each of them takes cpu, the session's ch_cfg.cpu, through sha3.h's _CPU
-// calls, so in a host object each SHA-3 and SHAKE call runs where the value
-// puts the session's SHA-3 (docs/decisions.md 339).
-// Every secret stack buffer is wiped before return. The one implicit
-// reject select is branchless masked arithmetic over 32 bytes.
+// G = SHA3-512, H = SHA3-256, J = SHAKE256(32), PRF and XOF are SHAKE. Each of them takes cpu,
+// the session's ch_cfg.cpu, through sha3.h's _CPU calls, so in a host object each SHA-3 and
+// SHAKE call runs where the value puts the session's SHA-3 (docs/decisions.md 339).
+// Every secret stack buffer is wiped before return. The one implicit reject select is
+// branchless masked arithmetic over 32 bytes.
 #include "mlkem.h"
 
 #include <string.h>
@@ -52,12 +51,10 @@ _Static_assert(32 * 10 * MLKEM_RANK_768 + 32 * 4 == MLKEM_CT_LEN_768, "ct holds 
 _Static_assert(32 * 11 * MLKEM_RANK_1024 + 32 * 5 == MLKEM_CT_LEN_1024, "ct holds u and v");
 _Static_assert(MLKEM_DK_EK_AT == (size_t)MLK_POLY_BYTES * MLKEM_K, "mlkem.h's ek offset");
 
-// The forward and inverse NTT, the base multiplication and the sum this
-// object runs.
-// A host object runs them on eight lanes at a time (mlkem_vector.h) in
-// every session. A device object runs mlkem_poly.c's loops, which CBMC
-// proves and which bin/mlkem_vector_equiv_test holds the vector path to.
-// mlkem_poly.c compiles to the same code in both objects
+// The forward and inverse NTT, the base multiplication and the sum this object runs. A host
+// object runs them on eight lanes at a time (mlkem_vector.h) in every session. A device object
+// runs mlkem_poly.c's loops, which CBMC proves and which bin/mlkem_vector_equiv_test holds the
+// vector path to. mlkem_poly.c compiles to the same code in both objects
 // (test/widemul-builds.sh), so the choice is made here.
 static void mlk_ntt(mlk_poly *p) {
 #ifdef CH_CPU_RUNTIME
@@ -75,11 +72,22 @@ static void mlk_invntt(mlk_poly *p) {
 #endif
 }
 
-static void mlk_multiply_ntts(mlk_poly *r, const mlk_poly *a, const mlk_poly *b) {
+// Term j of a row of MultiplyNTTs products, a o b, into the row's int32 sums, and the one
+// Montgomery reduction of the sums (mlkem_poly.h, docs/decisions.md 344).
+static void mlk_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                             unsigned j) {
 #ifdef CH_CPU_RUNTIME
-    mlk_vector_basemul(r, a, b);
+    mlk_vector_basemul_sums(sums, a, b, j);
 #else
-    mlk_poly_basemul(r, a, b);
+    mlk_poly_basemul_sums(sums, a, b, j);
+#endif
+}
+
+static void mlk_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums) {
+#ifdef CH_CPU_RUNTIME
+    mlk_vector_sums_reduce(r, sums);
+#else
+    mlk_poly_sums_reduce(r, sums);
 #endif
 }
 
@@ -91,9 +99,8 @@ static void mlk_add(mlk_poly *r, const mlk_poly *a, const mlk_poly *b) {
 #endif
 }
 
-// The Barrett reduction of every coefficient. A host object runs it on
-// eight lanes at a time, whose 16x16 multiplies are those of the NTT
-// (docs/decisions.md 232).
+// The Barrett reduction of every coefficient. A host object runs it on eight lanes at a time,
+// whose 16x16 multiplies are those of the NTT (docs/decisions.md 232).
 static void mlk_reduce(mlk_poly *p) {
 #ifdef CH_CPU_RUNTIME
     mlk_vector_reduce(p);
@@ -112,10 +119,9 @@ static void mlk_frommsg(mlk_poly *p, const uint8_t msg[32]) {
 #endif
 }
 
-// Compress_du and Compress_dv of a polynomial into the ciphertext under the
-// answer widemul. mlkem_avx2.c's copy runs rank 3's on AVX2's 32x32
-// products where the answer states the multiply (docs/decisions.md 232).
-// The answer and the rank are public.
+// Compress_du and Compress_dv of a polynomial into the ciphertext under the answer widemul.
+// mlkem_avx2.c's copy runs rank 3's on AVX2's 32x32 products where the answer states the
+// multiply (docs/decisions.md 232). The answer and the rank are public.
 static void mlk_compress_du(uint8_t widemul, uint8_t *out, const mlk_poly *p, unsigned rank) {
 #if defined(CH_MLKEM_AVX2_COPY) && MLK_HOLDS_768
     if (widemul_native(widemul) && rank == MLKEM_RANK_768) {
@@ -136,10 +142,9 @@ static void mlk_compress_dv(uint8_t widemul, uint8_t *out, const mlk_poly *p, un
     widemul_mlk_poly_compress(widemul, out, p, rank);
 }
 
-// ByteDecode12 of 384 bytes into p: t-hat from an ek and s-hat from a dk.
-// mlkem_avx2.c's copy reads 16 fields a step on AVX2 (docs/decisions.md
-// 232). Both read the fields as shifts and masks of bytes, with no
-// branch, so a secret s-hat takes either.
+// ByteDecode12 of 384 bytes into p: t-hat from an ek and s-hat from a dk. mlkem_avx2.c's copy
+// reads 16 fields a step on AVX2 (docs/decisions.md 232). Both read the fields as shifts and
+// masks of bytes, with no branch, so a secret s-hat takes either.
 static void mlk_frombytes(mlk_poly *p, const uint8_t in[MLK_POLY_BYTES]) {
 #ifdef CH_MLKEM_AVX2_COPY
     mlk_poly_frombytes_avx2(p, in);
@@ -148,65 +153,55 @@ static void mlk_frombytes(mlk_poly *p, const uint8_t in[MLK_POLY_BYTES]) {
 #endif
 }
 
-// out = a o b for the first term of an NTT-domain dot product, and out +=
-// a o b for each later one. The result keeps the Montgomery R^-1 factor
-// that basemul introduces. prod holds a product with a secret operand, so
-// it is wiped.
-static void mlk_dot_term(mlk_poly *out, const mlk_poly *a, const mlk_poly *b, unsigned j) {
-    mlk_poly prod;
-    mlk_multiply_ntts(&prod, a, b);
-    if (j == 0) {
-        *out = prod;
-    } else {
-        mlk_add(out, out, &prod);
-    }
-    ct_wipe(&prod, sizeof prod);
-}
-
-// mlkem_avx2.c compiles this file once more for an x86-64 host object,
-// whose sessions with CH_CPU_AVX2 sample each row's three entries side by
-// side (docs/decisions.md 107). That copy defines CH_MLKEM_AVX2_COPY and
-// supplies mlk_matvec_row, so the text between the #ifndef below and its
-// #endif is this file's alone.
+// mlkem_avx2.c compiles this file once more for an x86-64 host object, whose sessions with
+// CH_CPU_AVX2 sample each row's three entries side by side (docs/decisions.md 107). That copy
+// defines CH_MLKEM_AVX2_COPY and supplies mlk_matvec_row, so the text between the #ifndef
+// below and its #endif is this file's alone.
 #ifndef CH_MLKEM_AVX2_COPY
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
-// out = row i of A o s, or of A^T o s where transposed is 1, as mlk_matvec_row below computes
-// it, for a session of an arm64 host object whose ch_cfg.cpu, cpu, holds
-// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3 (mlk_neon_runs,
-// docs/decisions.md 343). The row's entries are sampled three at a time on keccak_neon.c's three
-// Keccak states (mlkem_neon.h). The fourth entry of an ML-KEM-1024 row runs mlk_sample_ntt
-// alone, on the path cpu picks for its SHAKE calls. The entries are public. mlk_dot_term wipes
-// each product with the secret vector.
+// out = row i of A o s, or of A^T o s where transposed is 1, as mlk_matvec_row below computes it,
+// for a session of an arm64 host object whose ch_cfg.cpu, cpu, holds CH_CPU_CONSTANT_TIME_SHA3 or
+// CH_CPU_CONSTANT_TIME_EOR3 (mlk_neon_runs, docs/decisions.md 343). The row's entries are sampled
+// three at a time on keccak_neon.c's three Keccak states (mlkem_neon.h). The fourth entry of an
+// ML-KEM-1024 row runs mlk_sample_ntt alone, on the path cpu picks for its SHAKE calls. The entries
+// are public. The sums hold products with the secret vector, so they are wiped.
 static void mlk_matvec_row_x3(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
                               int transposed, const mlk_polyvec *s, unsigned rank) {
     mlk_poly a[MLK_NEON_ENTRIES];
+    mlk_poly_sums sums;
     unsigned j = 0;
     for (; j + MLK_NEON_ENTRIES <= rank; j += MLK_NEON_ENTRIES) {
         mlk_sample_x3_neon(a, seed, i, transposed, j);
         for (unsigned k = 0; k < MLK_NEON_ENTRIES; k++) {
-            mlk_dot_term(out, &a[k], &s->vec[j + k], j + k);
+            mlk_basemul_sums(&sums, &a[k], &s->vec[j + k], j + k);
         }
     }
     for (; j < rank; j++) {
         uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
         uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
         mlk_sample_ntt(cpu, &a[0], seed, x0, x1);
-        mlk_dot_term(out, &a[0], &s->vec[j], j);
+        mlk_basemul_sums(&sums, &a[0], &s->vec[j], j);
     }
+    mlk_sums_reduce(out, &sums);
+    ct_wipe(&sums, sizeof sums);
 }
 #endif // CH_CPU_RUNTIME && __aarch64__
 
 // out = row i of A o s, expanding A one entry at a time from the public seed. FIPS 203 samples
 // A[i][j] from rho || j || i, so keygen (transposed = 0) reads row i of A and encrypt
-// (transposed = 1) reads row i of A^T; the index bytes are public, so the choice is not a
-// secret-dependent branch. prod holds products of a public matrix entry with the secret vector,
-// so it is wiped; a is public. cpu, the session's ch_cfg.cpu, picks the path of each SHAKE
-// call. In an arm64 host object a session whose value states FEAT_SHA3 samples three entries at
-// a time, above. For any other session one state in general registers runs every stream: on
-// plain NEON a state takes more time than that, 339 ns against 254 ns on an Arm Neoverse N2
-// (docs/decisions.md 309).
-static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
-                           int transposed, const mlk_polyvec *s, unsigned rank) {
+// (transposed = 1) reads row i of A^T. The index bytes are public, so the choice is not a
+// secret-dependent branch, and a is public. The sums hold products with the secret vector, so
+// they are wiped. They take one Montgomery reduction after the last term (docs/decisions.md 344).
+// cpu, the session's ch_cfg.cpu, picks the path of each SHAKE call. In an arm64 host object a
+// session whose value states FEAT_SHA3 samples three entries at a time, above. For any other
+// session one state in general registers runs every stream: on plain NEON a state takes more
+// time than that, 339 ns against 254 ns on an Arm Neoverse N2 (docs/decisions.md 309). The frame
+// is the call's own: inlined, its entry and its sums put mlk_pke_encrypt's frame past
+// STACK_BUDGET_KEX_HYBRID (docs/decisions.md 344).
+static __attribute__((noinline)) void mlk_matvec_row(uint32_t cpu, mlk_poly *out,
+                                                     const uint8_t seed[32], unsigned i,
+                                                     int transposed, const mlk_polyvec *s,
+                                                     unsigned rank) {
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
     if (mlk_neon_runs(cpu)) {
         mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, rank);
@@ -214,21 +209,34 @@ static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], 
     }
 #endif
     mlk_poly a;
-    mlk_poly prod;
-    for (unsigned j = 0; j < rank; j++) {
+    mlk_poly_sums sums;
+    unsigned j = 0;
+    do {
         uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)j;
         uint8_t x1 = transposed ? (uint8_t)j : (uint8_t)i;
         mlk_sample_ntt(cpu, &a, seed, x0, x1);
-        mlk_multiply_ntts(&prod, &a, &s->vec[j]);
-        if (j == 0) {
-            *out = prod;
-        } else {
-            mlk_add(out, out, &prod);
-        }
-    }
-    ct_wipe(&prod, sizeof prod);
+        mlk_basemul_sums(&sums, &a, &s->vec[j], j);
+    } while (++j < rank);
+    mlk_sums_reduce(out, &sums);
+    ct_wipe(&sums, sizeof sums);
 }
 #endif // CH_MLKEM_AVX2_COPY
+
+// v = t o r (with R^-1), with t-hat read from ek one entry at a time into one row of sums. The
+// sums hold products with the secret r, so they are wiped. The frame is the call's own: inlined,
+// t and the sums put mlk_pke_encrypt's frame past STACK_BUDGET_KEX_HYBRID.
+static __attribute__((noinline)) void mlk_dot_ek(mlk_poly *v, const uint8_t *ek,
+                                                 const mlk_polyvec *r, unsigned rank) {
+    mlk_poly t;
+    mlk_poly_sums sums;
+    unsigned i = 0;
+    do {
+        mlk_frombytes(&t, ek + (size_t)384 * i);
+        mlk_basemul_sums(&sums, &t, &r->vec[i], i);
+    } while (++i < rank);
+    mlk_sums_reduce(v, &sums);
+    ct_wipe(&sums, sizeof sums);
+}
 
 // K-PKE.KeyGen (Algorithm 13). Writes ek (t-hat || rho) and the K-PKE secret key dkpke (s-hat).
 // sigma and the secret vectors are wiped. mlk_matvec_row and the noise source read cpu, the
@@ -254,9 +262,8 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
         mlk_noise_draw(&noise, &s.vec[i], (uint8_t)i);
         mlk_ntt(&s.vec[i]);
     }
-    // Row i of t needs entry i of e alone, so e and t take one poly at a
-    // time. Each entry of e comes from its own nonce, so the order of the
-    // draws changes no value.
+    // Row i of t needs entry i of e alone, so e and t take one poly at a time. Each entry of e
+    // comes from its own nonce, so the order of the draws changes no value.
     for (unsigned i = 0; i < rank; i++) {
         mlk_matvec_row(cpu, &t, rho, i, 0, &s, rank); // t = A o s (with R^-1)
         mlk_poly_tomont(&t);                          // undo the R^-1
@@ -281,21 +288,18 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
 static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_t *ct,
                             const uint8_t *ek, const uint8_t m[32], const uint8_t coins[32]) {
     const uint8_t *rho = ek + mlk_polyvec_bytes(rank);
-    mlk_poly t;
     mlk_polyvec r;
     mlk_poly u;
     mlk_poly v;
     mlk_poly noise;
     mlk_noise_source source;
     mlk_noise_start(&source, cpu, coins, 2 * rank + 1);
-    // v starts as t o r (with R^-1), one term for each entry of r as it is
-    // sampled, so t takes one poly at a time.
-    for (unsigned i = 0; i < rank; i++) {
-        mlk_frombytes(&t, ek + (size_t)384 * i);
-        mlk_noise_draw(&source, &r.vec[i], (uint8_t)i);
-        mlk_ntt(&r.vec[i]);
-        mlk_dot_term(&v, &t, &r.vec[i], i);
-    }
+    unsigned entry = 0;
+    do {
+        mlk_noise_draw(&source, &r.vec[entry], (uint8_t)entry);
+        mlk_ntt(&r.vec[entry]);
+    } while (++entry < rank);
+    mlk_dot_ek(&v, ek, &r, rank); // t o r (with R^-1)
     // Entry i of u goes into the ciphertext as soon as it is computed, so u
     // takes one poly at a time.
     for (unsigned i = 0; i < rank; i++) {
@@ -322,24 +326,29 @@ static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_
     ct_wipe(&noise, sizeof noise);
 }
 
-// K-PKE.Decrypt (Algorithm 15). Recovers the 32-byte message from a
-// ciphertext and the K-PKE secret key, and compresses the message under the
-// answer widemul.
-static void mlk_pke_decrypt(uint8_t widemul, unsigned rank, uint8_t m[32], const uint8_t *dkpke,
-                            const uint8_t *ct) {
+// K-PKE.Decrypt (Algorithm 15). Recovers the 32-byte message from a ciphertext and the K-PKE
+// secret key, and compresses the message under the answer widemul. The frame is the call's own:
+// inlined into decapsulation, beside the re-encryption's ciphertext, its polynomials and its sums
+// put mlkem_decaps_rank's frame past STACK_BUDGET_KEX_HYBRID (docs/decisions.md 344).
+static __attribute__((noinline)) void mlk_pke_decrypt(uint8_t widemul, unsigned rank, uint8_t m[32],
+                                                      const uint8_t *dkpke, const uint8_t *ct) {
     mlk_poly u;
     mlk_poly s;
     mlk_poly v;
     mlk_poly w;
+    mlk_poly_sums sums;
     mlk_poly_decompress(&v, ct + mlk_polyvec_comp_bytes(rank), rank);
-    // w = s o NTT(u) (with R^-1), one term for each entry of u and s, so
+    // w = s o NTT(u) (with R^-1), one term for each entry of u and s into one row of sums, so
     // each takes one poly at a time.
-    for (unsigned i = 0; i < rank; i++) {
+    unsigned i = 0;
+    do {
         mlk_poly_decompress_du(&u, ct + mlk_poly_comp_du_bytes(rank) * i, rank);
         mlk_ntt(&u);
         mlk_frombytes(&s, dkpke + (size_t)384 * i);
-        mlk_dot_term(&w, &s, &u, i);
-    }
+        mlk_basemul_sums(&sums, &s, &u, i);
+    } while (++i < rank);
+    mlk_sums_reduce(&w, &sums);
+    ct_wipe(&sums, sizeof sums);
     mlk_invntt(&w);           // inverse NTT absorbs R^-1
     mlk_poly_sub(&w, &v, &w); // v - s o u
     mlk_reduce(&w);
@@ -348,12 +357,10 @@ static void mlk_pke_decrypt(uint8_t widemul, unsigned rank, uint8_t m[32], const
     ct_wipe(&w, sizeof w);
 }
 
-// FIPS 203 section 7.2 modulus check: every 12-bit field of the encoded
-// t-hat must be a valid Z_q element. ByteDecode12 reduces mod q, so a
-// field at or above q would not round-trip. Reads only the public ek, so
-// the value-dependent branch leaks nothing. Returns nonzero on failure.
-// mlkem_avx2.c's copy reads 16 fields a step on AVX2 (docs/decisions.md
-// 232).
+// FIPS 203 section 7.2 modulus check: every 12-bit field of the encoded t-hat must be a valid
+// Z_q element. ByteDecode12 reduces mod q, so a field at or above q would not round-trip. Reads
+// only the public ek, so the value-dependent branch leaks nothing. Returns nonzero on failure.
+// mlkem_avx2.c's copy reads 16 fields a step on AVX2 (docs/decisions.md 232).
 static int mlk_modulus_check(const uint8_t *ek, unsigned rank) {
     size_t t_bytes = mlk_polyvec_bytes(rank);
 #ifdef CH_MLKEM_AVX2_COPY

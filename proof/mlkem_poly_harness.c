@@ -1,6 +1,6 @@
 // Proves: every exported function in mlkem_poly.c except the NTT
-// transforms and the base multiplication, and mlkem_sample.c's two
-// samplers — the samplers, Barrett and
+// transforms, the row sums of the base multiplication and their
+// reduction, and mlkem_sample.c's two samplers — the samplers, Barrett and
 // Montgomery reduction, and the byte and compression codings — is
 // memory-safe and UB-free with the signed-overflow check on, over
 // polynomials whose coefficients range over ALL of int16, not just the
@@ -45,6 +45,18 @@ static void fill_poly_nondet(mlk_poly *p) {
     }
 }
 
+// A bound at one free coefficient index holds for each value the index
+// takes, so for every coefficient, at the cost of one read.
+// mlkem_sample_bound_harness.c proves the sampler's bound: its writes
+// land at an index the stream picks, and an assertion over the whole
+// sampler here took the formula past its 7 GB cap.
+static void assert_poly_range(const mlk_poly *p, int16_t low, int16_t high) {
+    unsigned i = nondet_unsigned();
+    __CPROVER_assume(i < 256);
+    __CPROVER_assert(p->coeffs[i] >= low && p->coeffs[i] <= high,
+                     "each coefficient within its bound");
+}
+
 void shake128_init(shake *s) {
     __CPROVER_assert(__CPROVER_w_ok(s, sizeof *s), "shake128_init: ctx writable");
     fill_nondet((uint8_t *)s, sizeof *s);
@@ -75,6 +87,7 @@ int main(void) {
     mlk_poly a;
     mlk_poly b;
     mlk_poly r;
+    mlk_poly decoded;
     uint8_t seed[32];
     uint8_t msg[32];
     uint8_t packed[MLK_POLY_BYTES]; // the largest byte form, ByteEncode_12
@@ -111,7 +124,14 @@ int main(void) {
     fill_poly_nondet(&a);
     mlk_poly_tobytes(packed, &a);
     fill_nondet(packed, sizeof packed);
-    mlk_poly_frombytes(&r, packed);
+    // ByteDecode_12 writes each coefficient within MLK_SUMS_A_MAX: the
+    // row sums take each as their a (docs/decisions.md 344), which
+    // mlkem_harness.c's stub assumes. It writes a polynomial of its own:
+    // a read at a free index of r would reach each write r took before,
+    // the sampler's among them, and took the formula past 6 GB.
+    fill_poly_nondet(&decoded);
+    mlk_poly_frombytes(&decoded, packed);
+    assert_poly_range(&decoded, 0, MLK_SUMS_A_MAX);
     fill_poly_nondet(&a);
     mlk_poly_compress_du(packed, &a, rank);
     fill_nondet(packed, sizeof packed);

@@ -1,0 +1,12 @@
+invariant: INV-46
+file: src/mlkem_vector.c
+catches: mlkem_vector_equiv_test
+reason: every term of a row writes its products over the sums, as the
+  first term does, so a row's sums hold its last term alone. A row of
+  one term passes, so the test compares rows of up to MLKEM_K_MAX terms
+  after each term.
+
+--- old
+        basemul_sums_row(sums, a, b, 0);
+--- new
+        basemul_sums_row(sums, a, b, 1);

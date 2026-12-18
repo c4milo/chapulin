@@ -1,0 +1,14 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON sums of the four lanes above the low half take the
+  product alone, SMULL2 in place of SMLAL2, so the row's sums lose the
+  terms before. Only an arm64 compiler reads the line, so the script
+  builds bin/mlkem_vector_equiv_test for arm64 and runs it under
+  qemu-aarch64. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+    s.high = vmlal_high_s16(s.high, x, y);
+--- new
+    s.high = vmull_high_s16(x, y);
