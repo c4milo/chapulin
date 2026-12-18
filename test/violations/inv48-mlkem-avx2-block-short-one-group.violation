@@ -8,6 +8,6 @@ reason: the row sampler parses 55 of a block's 56 groups, so each entry
   unguarded rather than caught.
 
 --- old
-        mlk_sample_block(a, count, &state, mlk_block_groups(read), rank);
+            groups = MLK_BLOCK_GROUPS;
 --- new
-        mlk_sample_block(a, count, &state, mlk_block_groups(read) - 1, rank);
+            groups = MLK_BLOCK_GROUPS - 1;
