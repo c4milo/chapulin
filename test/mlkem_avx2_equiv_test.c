@@ -234,8 +234,10 @@ static void compare_kem(uint32_t cpu, uint8_t widemul) {
     check(memcmp(back, back_avx2, sizeof back) == 0, "the implicit-reject secret");
 }
 
-#include "mlkem_avx2_rejection_cases.h"
+#define REJECTION_STEP mlk_sample_groups_avx2
+#define REJECTION_CHECK(same, what) check(same, what)
 #include "mlkem_noise_residue.h"
+#include "mlkem_rejection_cases.h"
 
 // mlk_poly_frombytes_avx2 against mlk_poly_frombytes: random bytes, and
 // bytes of one value, each of the 256, so every field holds each value its
@@ -396,6 +398,7 @@ int main(void) {
     }
     stream_cases();
     table_cases();
+    block_cases();
     rejection_cases();
     frombytes_cases();
     modulus_check_cases();

@@ -1,0 +1,13 @@
+invariant: INV-69
+file: src/mlkem_sample.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: mlk_sample_groups_neon reads the second candidate of each step's
+  first group from bits 3 to 14 of its two bytes, in place of bits 4 to
+  15, so it keeps a value FIPS 203 does not. bin/keccak_neon_equiv_test
+  holds the step to mlk_sample_groups over every pattern of kept and
+  dropped candidates (docs/decisions.md 342).
+
+--- old
+static const int16_t MLK_CANDIDATE_SHIFT[8] = {0, -4, 0, -4, 0, -4, 0, -4};
+--- new
+static const int16_t MLK_CANDIDATE_SHIFT[8] = {0, -3, 0, -4, 0, -4, 0, -4};

@@ -60,7 +60,12 @@
 #     (docs/decisions.md 309); for x86-64 the three files of the two-way
 #     Keccak must define no symbol;
 #     and no other source in src/ may include keccak_neon.h or call its
-#     entries (docs/decisions.md 198).
+#     entries (docs/decisions.md 198);
+#   - for arm64, mlkem_sample.c must define mlk_sample_groups_neon, its
+#     rejection step on NEON, and its mlk_sample_ntt must call it or hold
+#     its TBL, so the entries keep their candidates on NEON, and
+#     mlkem_neon.c must call it; for x86-64 mlkem_sample.c must define no
+#     such symbol (docs/decisions.md 342).
 #
 # The cross targets use the pinned clang, which make resolves, with no
 # toolchain beside it, the way lint-wide-multiply compiles for them.
@@ -262,6 +267,24 @@ for src in src/mlkem_neon.c src/mldsa_neon.c; do
             fail "$src for arm64 does not call $symbol; its entries run on the two-way Keccak"
     done
 done
+# The rejection step on NEON (docs/decisions.md 342). mlk_sample_ntt's stream may hold the step
+# inline, so the check reads mlk_sample_ntt's assembly for the call or for TBL, which only the step
+# runs there.
+cross_object aarch64-none-elf src/mlkem_neon.c
+undefined "$work/cross.o" | grep -qx mlk_sample_groups_neon ||
+    fail "src/mlkem_neon.c for arm64 does not call mlk_sample_groups_neon; its blocks keep their candidates on NEON"
+cross_object aarch64-none-elf src/mlkem_sample.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mlk_sample_groups_neon ||
+    fail "src/mlkem_sample.c for arm64 does not define mlk_sample_groups_neon"
+"$clang_rv" -target aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 \
+    -Isrc -Iinclude/chapulin -Iinclude -I. -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -S src/mlkem_sample.c \
+    -o "$work/cross.s" || fail "src/mlkem_sample.c does not compile to assembly for arm64"
+awk '/^mlk_sample_ntt:/ { body = 1 } body && /^\.Lfunc_end/ { exit } body' "$work/cross.s" |
+    grep -qE '^[[:space:]]+(bl[[:space:]]+mlk_sample_groups_neon|tbl[[:space:]])' ||
+    fail "src/mlkem_sample.c's mlk_sample_ntt for arm64 runs no step of mlk_sample_groups_neon; its entries keep their candidates on NEON"
+cross_object x86_64-unknown-linux-gnu src/mlkem_sample.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mlk_sample_groups_neon &&
+    fail "src/mlkem_sample.c for x86-64 defines mlk_sample_groups_neon; an x86-64 object holds no NEON step"
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
 for symbol in "${keccak_neon_entries[@]}" keccak_neon_block keccak_neon_shake256; do
@@ -289,4 +312,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, and an arm64 object samples both matrices on the two-way Keccak"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the seven vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples both matrices on the two-way Keccak, and its samplers keep ML-KEM's candidates on NEON"

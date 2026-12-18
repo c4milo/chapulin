@@ -132,10 +132,6 @@ static void mlk_noise_end(mlk_noise_source *source) {
     ct_wipe(source, sizeof *source);
 }
 
-// One SHAKE128 block holds 56 three-byte groups, so a stream's tenth block
-// carries the last 8 of the MLK_SAMPLE_GROUPS that mlk_sample_ntt reads at
-// most.
-#define MLK_BLOCK_GROUPS 56
 _Static_assert(3 * MLK_BLOCK_GROUPS == SHAKE128_RATE, "a SHAKE128 block holds whole groups");
 
 _Static_assert(MLKEM_K_MAX <= 4, "a row's entries fit the four Keccak states");
@@ -346,11 +342,7 @@ static void mlk_sample_row(uint32_t cpu, mlk_polyvec *a, const uint8_t seed[32],
         if (read > 0) {
             keccak_avx2_permute_cpu(&state, cpu);
         }
-        size_t groups = MLK_SAMPLE_GROUPS - read;
-        if (groups > MLK_BLOCK_GROUPS) {
-            groups = MLK_BLOCK_GROUPS;
-        }
-        mlk_sample_block(a, count, &state, groups, rank);
+        mlk_sample_block(a, count, &state, mlk_block_groups(read), rank);
     }
 }
 

@@ -4,6 +4,14 @@
 // each form of the permutation: plain NEON, and the form on the SHA-3 instructions where the
 // object holds it (CH_KECCAK_INSTRUCTIONS) and the CPU has them.
 //
+// It also holds mlk_sample_groups_neon, the rejection step on NEON that mlk_sample_ntt and
+// mlkem_neon.c run in an arm64 host object, to mlk_sample_groups, which CBMC proves
+// (docs/decisions.md 342), through test/mlkem_rejection_cases.h: the count and the coefficients
+// below it, for every pattern of kept and dropped candidates in each half of a step, candidates
+// at 0, 1, q - 2, q - 1, q, q + 1, 4094 and 4095, from counts on both sides of 240, the last
+// count at which a step runs, and on counts of groups that leave a tail; then random blocks. It
+// computes each entry of mlkem_rejection_table.h by the rule the header states.
+//
 // For random seeds it compares:
 //
 //   - the two SHAKE128 streams keccak_neon.c starts, ten blocks of each, the most a sampler
@@ -11,7 +19,9 @@
 //     index pair of its own, drawn at random;
 //   - the two forms of the permutation on two states of random lanes, all 25 lanes of each;
 //   - each pair of entries mlk_sample_pair_neon samples, for each row and each first entry of
-//     ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with mlk_sample_ntt's;
+//     ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with mlk_sample_ntt's,
+//     and each entry mlk_sample_ntt samples, a block a squeeze on NEON, with the entry that
+//     mlk_sample_groups gives from sha3.c's stream one group at a time;
 //   - each entry mld_sample_ntt_neon samples, one or two a call, for each row and each first
 //     entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each call returns;
 //   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
@@ -95,6 +105,11 @@ static void shake128_entry(shake *s, const uint8_t seed[32], uint8_t x0, uint8_t
     shake_absorb(s, index, 2);
 }
 
+#include "mlkem_rejection_table.h"
+#define REJECTION_STEP mlk_sample_groups_neon
+#define REJECTION_CHECK(same, what) check(same, what, 0)
+#include "mlkem_rejection_cases.h"
+
 // The two streams keccak_neon.c starts for seed and the index pairs, block by block, against
 // sha3.c's.
 static void compare_streams(uint32_t cpu, const uint8_t seed[32], const uint8_t x0[2],
@@ -150,18 +165,19 @@ static void compare_forms(void) {
 
 static unsigned long fourth_block_entries = 0;
 
-// The bytes of an entry's stream mlk_sample_ntt reads: the stream sha3.c squeezes, run through
-// mlk_sample_groups one group at a time until the entry holds 256 coefficients.
-static size_t mlk_entry_bytes(const uint8_t seed[32], uint8_t x0, uint8_t x1) {
+// The entry that mlk_sample_groups's rule gives into p: the stream sha3.c squeezes, run through
+// mlk_sample_groups one group at a time until the entry holds 256 coefficients. Returns the
+// bytes of the stream it read.
+static size_t mlk_entry_portable(mlk_poly *p, const uint8_t seed[32], uint8_t x0, uint8_t x1) {
     shake s;
-    mlk_poly p;
     unsigned j = 0;
     size_t read = 0;
+    memset(p, 0, sizeof *p);
     shake128_entry(&s, seed, x0, x1);
     while (j < 256 && read < 3 * (size_t)MLK_SAMPLE_GROUPS) {
         uint8_t group[3];
         shake_squeeze(&s, group, sizeof group);
-        j = mlk_sample_groups(&p, j, group, 1);
+        j = mlk_sample_groups(p, j, group, 1);
         read += sizeof group;
     }
     return read;
@@ -177,10 +193,12 @@ static void compare_mlkem_pair(uint32_t cpu, const uint8_t seed[32], unsigned i,
         uint8_t x0 = transposed ? (uint8_t)i : (uint8_t)(first + k);
         uint8_t x1 = transposed ? (uint8_t)(first + k) : (uint8_t)i;
         mlk_poly want;
+        mlk_poly portable;
         mlk_sample_ntt(0, &want, seed, x0, x1);
+        size_t read = mlk_entry_portable(&portable, seed, x0, x1);
         check(memcmp(&got[k], &want, sizeof want) == 0, "an entry of ML-KEM's matrix", cpu);
-        if (cpu == 0 && transposed == 0 && first == 0 &&
-            mlk_entry_bytes(seed, x0, x1) > 3 * (size_t)SHAKE128_RATE) {
+        check(memcmp(&want, &portable, sizeof want) == 0, "an entry mlk_sample_ntt samples", cpu);
+        if (cpu == 0 && transposed == 0 && first == 0 && read > 3 * (size_t)SHAKE128_RATE) {
             fourth_block_entries++;
         }
     }
@@ -377,6 +395,9 @@ int main(void) {
                               "CH_REQUIRE_HASH_INSTRUCTIONS is 1\n");
         return 1;
     }
+    table_cases();
+    block_cases();
+    rejection_cases();
     run_form(0);
     if (sha3 == 1) {
         run_form(CH_CPU_CONSTANT_TIME_SHA3);
@@ -393,8 +414,8 @@ int main(void) {
         (void)fprintf(stderr, "keccak neon equivalence: %d failure(s)\n", failures);
         return 1;
     }
-    (void)printf("keccak neon equivalence: %lu values agree with sha3.c, mlk_sample_ntt and "
-                 "mld_sample_ntt, %lu ML-KEM entries read a fourth block\n",
+    (void)printf("keccak neon equivalence: %lu values agree with sha3.c, mlk_sample_groups, "
+                 "mlk_sample_ntt and mld_sample_ntt, %lu ML-KEM entries read a fourth block\n",
                  compared, fourth_block_entries);
     return 0;
 }

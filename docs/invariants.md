@@ -1846,13 +1846,18 @@ last `ROLE=server` stub, as the entry said it would.
   `sha3.c` squeezes. An object that gcc compiled holds no such entry. When it returns,
   its two states, `KECCAK_NEON_BELOW_LEN` bytes of the stack below its
   body, and v0 to v31 hold no value it computed, but the lower halves of
-  v8 to v15, which hold the caller's own values (decision 309).
+  v8 to v15, which hold the caller's own values (decision 309). In every
+  session of an arm64 host object, `mlk_sample_ntt` and `mlkem_neon.c`
+  run each block of ML-KEM's streams through `mlk_sample_groups_neon`,
+  which keeps the candidates `mlk_sample_groups` keeps, in the same order,
+  and returns the same count (decision 342).
 - **Mechanism.** `keccak_neon_round.h` holds one round text, `sha3_hw.c`'s
   round on two lanes, and `keccak_neon.c` compiles it twice under the
   four operations of each form. `keccak_neon.h`'s
   `keccak_neon_permute_cpu` branches once on `keccak_neon_runs_sha3`. The
-  samplers run each block of each stream through `mlk_sample_groups` or
-  `mld_sample_groups`, the rejection steps the proven samplers run, until
+  samplers run each block of each stream through `mlk_sample_groups_neon`
+  or `mld_sample_groups`, the NEON step of the rejection rule the proven
+  sampler runs and that sampler's own step, until
   both entries hold 256 coefficients or the streams reach the proven
   samplers' caps. `mlkem.c` calls them only where its session's value
   holds the SHA-3 bit, and passes that value (decision 339).
@@ -1888,7 +1893,14 @@ last `ROLE=server` stub, as the entry said it would.
   three quarters of `KECCAK_NEON_BELOW_LEN` long, which only the wipe
   below writes: 1,464 bytes with it and 512 to 528 without it under Apple
   clang and clang 23 (decision 309).
+  The same binary holds `mlk_sample_groups_neon` to `mlk_sample_groups`
+  for each of the 256 patterns of kept candidates in each half of a step,
+  from 13 counts and on 11 counts of groups, and on 4,000 random blocks
+  (`test/mlkem_rejection_cases.h`), and each entry `mlk_sample_ntt`
+  samples to the entry `mlk_sample_groups` gives from `sha3.c`'s stream.
   `bin/residue_diff_host` holds a row of the entry. `test/mlkem-builds.sh`
+  requires `mlkem_neon.c` to call `mlk_sample_groups_neon` and
+  `mlk_sample_ntt` to call it or hold its TBL, and
   requires the callers to call the samplers and the entry, the samplers
   to call the Keccak, the three files to hold nothing on x86-64, and no
   other source in src/ but `mldsa_neon.h` to include `keccak_neon.h` or

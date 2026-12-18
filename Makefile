@@ -11703,10 +11703,10 @@ WIDEMUL_SPECS := \
 #   and 3 more, one at each SHAKE call that takes the session's value.
 # The two-way Keccak on arm64 (docs/decisions.md 198), each count read by
 #   its instruction under clang 23. keccak_neon.c's 2 are the loops over
-#   the 24 rounds of its two forms. mlkem_neon.c's 17 and mldsa_neon.c's 9
+#   the 24 rounds of its two forms. mlkem_neon.c's 7 and mldsa_neon.c's 9
 #   are their loops over the two states and the blocks, the tests of each
-#   entry's count and of mlk_sample_groups's and mld_sample_groups's
-#   candidates, which the compiler inlines, the TBNZ on bit 7 of cpu,
+#   entry's count and of mld_sample_groups's candidates, which the
+#   compiler inlines, the TBNZ on bit 7 of cpu,
 #   CH_CPU_CONSTANT_TIME_SHA3, that picks the form, and mldsa_neon.c's test
 #   of the count a caller asks for. mlkem.c@host's copy for the SHA-3
 #   bit on arm64 held one more, 12, in mlk_matvec_row: the test of whether
@@ -11852,10 +11852,24 @@ WIDEMUL_SPECS := \
 #   mlkem_sample.c, and each count of mlkem_poly.c fell by the count it
 #   gave: m3's 35 by 8, mips32r2's and rv32imac's 27 by 9, m3-gcc's 27 by
 #   10, and the host copies' 41, 42, 45 and 46 by 8. mlkem_sample.c's 11
-#   on both 64-bit specs hold those 8 and 3 tests of cpu: two in
+#   on x86-64 hold those 8 and 3 tests of cpu: two in
 #   mlk_sample_ntt and one in mlk_sample_cbd, where clang tests once for
 #   both calls. Each reads cpu, a count or a candidate of the public
 #   matrix, and none reads a secret.
+# ML-KEM's matrix candidates on NEON on arm64 (docs/decisions.md 342), each
+#   count read by its instruction under clang 23. mlkem_sample.c@host rose
+#   from 11 to 26. mlk_sample_groups_neon's 10 are the test of its entry,
+#   its loop's two bounds, and the tail, mlk_sample_groups, which clang
+#   inlines: the tests of the groups left, of each candidate against q and
+#   of the count of coefficients. mlk_sample_ntt inlines it, and its 14 are
+#   those 9 without the entry's test, the two TBNZ on bit 7 of cpu, the
+#   test that skips the NEON step and the two bounds of the block loop.
+#   mlk_sample_cbd keeps its 2. mlkem_neon.c fell from 17 to 7, because its
+#   candidates now go through mlk_sample_groups_neon: the two TBNZ on bit
+#   7, the test that both entries are full after the first block, the
+#   test of each entry's count, the cap and the test of the entries left.
+#   Each reads cpu, a count or a candidate of the public matrix, and none
+#   reads a secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12721,14 +12735,14 @@ BRANCH_CEILING := \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:44 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
-  arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:17 x86-64/src/mlkem_neon.c:0 \
+  arm64/src/keccak_neon.c:7 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:7 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
   arm64/src/x25519.c@host:8 x86-64/src/x25519.c@host:12 \
   arm64/src/mlkem_poly.c@host:41 x86-64/src/mlkem_poly.c@host:42 \
-  arm64/src/mlkem_sample.c@host:11 x86-64/src/mlkem_sample.c@host:11 \
+  arm64/src/mlkem_sample.c@host:26 x86-64/src/mlkem_sample.c@host:11 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \
