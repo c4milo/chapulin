@@ -164,9 +164,13 @@ _Static_assert(MLK_SUMS_R_MAX == (MLKEM_RANK_1024 * MLK_SUMS_TERM_MAX + 32768 * 
 // b1·zeta is Montgomery-reduced, so it carries no factor of R, and mlk_poly_sums_reduce's
 // reduction gives the row's sum the one R^-1 that each product of FIPS 203's reference carries.
 // The bounds in mlkem_poly.h keep each sum inside int32. Each product is held in a register
-// before its sum (MLK_HOLD), so gcc for mips32r2 forms it with mul and adds it with addu.
-static inline void mlk_basemul_pair(int32_t *even, int32_t *odd, const int16_t a[2],
-                                    const int16_t b[2], int16_t zeta, int first) {
+// before its sum (MLK_HOLD), so gcc for mips32r2 forms it with mul and adds it with addu. With
+// the holds, gcc for rv32imac called the pair out of line, at about 22 more instructions a
+// pair, so it carries always_inline.
+static inline __attribute__((always_inline)) void mlk_basemul_pair(int32_t *even, int32_t *odd,
+                                                                   const int16_t a[2],
+                                                                   const int16_t b[2], int16_t zeta,
+                                                                   int first) {
     int16_t b1_zeta = mlk_fqmul(b[1], zeta);
     int32_t a0_b0 = (int32_t)a[0] * b[0];
     int32_t a1_b1_zeta = (int32_t)a[1] * b1_zeta;
