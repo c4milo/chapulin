@@ -1,0 +1,14 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON odd sum of each pair adds a1·b1·zeta in place of a1·b0,
+  the even sum's term, so the odd coefficient is not that of the product
+  modulo X^2 - zeta. Only an arm64 compiler reads the line, so the
+  script builds bin/mlkem_vector_equiv_test for arm64 and runs it under
+  qemu-aarch64. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+    lanes_sums_store(out + 8, lanes_sums_add_products(odd, a_odd, b_even));
+--- new
+    lanes_sums_store(out + 8, lanes_sums_add_products(odd, a_odd, b_odd_zeta));

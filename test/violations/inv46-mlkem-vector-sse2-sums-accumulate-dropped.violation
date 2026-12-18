@@ -1,0 +1,15 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 sums of the four lanes above the low half take a term's
+  products alone, so the row's sums lose the terms before. Only an
+  x86-64 compiler reads the line, so on an arm64 machine no test binary
+  compiles it. The script builds bin/mlkem_vector_equiv_test for x86-64
+  and runs it under qemu-x86_64, where it holds every sum to
+  mlkem_poly.c's loops. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+    s.high = _mm_add_epi32(s.high, t.high);
+--- new
+    s.high = t.high;

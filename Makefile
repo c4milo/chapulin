@@ -476,7 +476,7 @@ SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/hkdf.c src/chacha20.c src/poly13
 
 HDRS := include/chapulin/public_sizes.h include/chapulin/session_storage.h src/tcp_nonblocking_session.h src/dnssec_hash.h src/tls_calls.h src/tls_write_rules.h src/session_convert.h include/chapulin/aes_extern.h include/chapulin/rsa_key.h src/p256_sign_der.h src/rsa_sign64_blind.h src/ct.h src/sha256.h src/hkdf.h src/chacha20.h src/chacha20_vector.h src/chacha20_sve2.h src/chacha20_avx2.h src/chacha20_avx2_lanes.h src/chacha20_avx512.h src/chacha20_avx512_lanes.h src/poly1305.h src/poly1305_vector.h src/poly1305_avx2.h src/poly1305_avx2_lanes.h src/poly1305_ifma.h src/poly1305_ifma_lanes.h src/poly1305_ifma_group.h src/poly1305_scalar.h src/aead.h src/aead_avx2.h src/aead_avx512.h src/poly1305_wide.h src/x25519.h src/x25519_wide.h src/x25519_adx.h src/x25519_adx_asm.h src/x25519_wide_edwards.h src/x25519_wide_ed25519.h src/ed25519_verify.h src/x25519_wide_table.h src/p256.h src/rsa.h src/rsa_mont64.h src/rsa_mont64_blocks.h src/rsa_mont_division.h src/rsa_mont64_addcarry.h src/rsa_mont64_adx.h src/rsa_mont64_adx_asm.h src/rsa_ifma.h src/rsa_ifma_lanes.h src/rsa_ifma_product.h src/rsa_ifma_sign.h src/avx512_wipe.h src/rsa_avx2.h src/rsa_avx2_lanes.h src/rsa_avx2_number.h include/chapulin/ch_assert.h \
         src/pem.h src/base64.h src/base64_codec.h src/pbkdf2.h src/rsa_key_field.h src/ed25519_sign.h src/x25519_wide_ed25519_sign.h src/pem_blocks.h src/x509_pem.h include/chapulin/pem_files.h src/x509.h src/x509_client.h src/x509_der.h include/chapulin/x509_ca.h src/webpki.h src/webpki_name.h include/chapulin/webpki_cfg.h src/webpki_crl.h src/webpki_pin.h src/webpki_time.h src/peer_chain.h src/webpki_ticket.h src/buf.h src/record.h src/keysched.h src/io.h src/handshake_message.h src/handshake_parser.h src/handshake_record.h include/chapulin/cfg.h src/session.h src/session_calls.h src/handshake_auth.h src/handshake.h src/handshake_post.h \
-        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_pss_encode.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
+        include/chapulin/tls.h include/chapulin/rand.h src/rand_draw.h include/chapulin/drbg.h src/sha3.h src/sha3_inverted_lanes.h src/sha3_andn.h src/sha3_deferred.h src/keccak_hw.h src/sha1.h include/chapulin/dnssec.h include/chapulin/jws.h include/chapulin/scram.h include/chapulin/hash.h include/chapulin/x509_fields.h src/x509_fields_content.h src/x509_fields_read.h src/x509_extension_check.h src/sha512.h src/sha512_compress.h src/sha512_compress_blocks.h src/sha512_round_constants.h src/sha512_avx2.h src/p384.h src/p384_field.h src/p256_field.h src/p256_scalar.h src/p256_point.h src/p256_sign.h src/p256_ecdh.h src/p521_field.h src/p521_point.h src/p521_ecdh.h src/rsa_pkcs1.h src/rsa_sign.h src/rsa_pss_encode.h src/rsa_sign64.h src/rsa_sign64_wipe.h src/mlkem.h src/mlkem_noise.h src/mlkem_poly.h src/mlkem_vector.h src/mldsa_vector.h src/mldsa_neon_ntt.h src/mlkem_lanes.h src/mlkem_lanes_sums.h src/mlkem_zetas.h src/mldsa.h src/mldsa_poly.h src/mldsa_zetas.h src/mldsa_signer.h src/mldsa_sign_round.h src/mldsa_sign_steps.h src/mldsa_sign_poly.h src/mldsa_sign_pack.h src/mldsa_sign_pack_widths.h src/mldsa_ball_lanes.h src/mlkem_avx2.h src/mlkem_rejection_table.h src/mldsa_avx2.h src/mldsa_avx2_lanes.h src/mldsa_eta_sse2.h src/mldsa_eta_avx2.h src/mldsa_eta_neon.h src/mldsa_round_neon.h src/mldsa_rejection_table.h src/mldsa_zetas_qinv.h src/keccak_avx2.h src/keccak_avx512_round.h src/mldsa_avx512.h src/mldsa_avx512_lanes.h src/keccak_round_constants.h \
         src/keccak_neon.h src/keccak_neon_round.h src/keccak_neon_round_steps.h src/mlkem_neon.h src/mldsa_neon.h \
         src/p256_wide_word.h src/p256_wide_field.h src/p256_wide_scalar.h src/p256_wide_inverse.h src/p256_wide_point.h \
         src/p256_wide_mul.h src/p256_wide_table.h src/p256_wide_wipe.h src/p256_wide_verify.h src/p256_wide_verify_point.h \
@@ -11882,6 +11882,31 @@ WIDEMUL_SPECS := \
 #   tenth block is a CSEL. mlkem.c@host stays at 21: mlk_matvec_row_x3's
 #   two loops take the place of the pairs' loop and its test of the entry
 #   left. Each reads a count or the rank, and none reads a secret.
+# A row's int32 sums with one reduction (docs/decisions.md 344), each count
+#   read by its instruction under clang 23 on rv32imac, x86-64 and arm64.
+#   mlk_poly_basemul_sums holds three where mlk_poly_basemul held one: the
+#   test of j, the term index, and the back edge of each of the two loops
+#   its value of first gives. mlk_poly_sums_reduce adds the back edge of its
+#   loop, and mlk_vector_basemul_sums and mlk_vector_sums_reduce do the same
+#   in mlkem_vector.c. So mlkem_poly.c rises by 3 on m3, rv32imac and
+#   mips32r2, by 3 on x86-64's host copy and its native copy, and by 1 on
+#   arm64's, whose loop of 64 pairs clang wrote with two back edges before.
+#   mlk_sample_clear_short adds a test of each entry's count against 256
+#   and the loop of its 256 stores: mlk_sample_ntt rises by 2 on the
+#   device specs and by 1 on the host copies, mlkem_neon.c by 5 for the
+#   three entries, and mlkem_avx2.c by 5 for four entries and the rank's
+#   test. The loops over the rank that write or read the sums are do
+#   loops, since the rank is 2 at least, and test the rank at their back
+#   edges alone. So mlkem.c falls by 2 on rv32imac and mips32r2 and keeps
+#   its count on m3: mlk_dot_term and its test of the term index are
+#   gone, mlk_matvec_row loses its test of the rank at entry, and
+#   mlk_dot_ek, which lint-stack keeps apart, holds its loop's back edge.
+#   mlkem.c@host keeps its count on arm64, where clang unrolls mlk_dot_ek's
+#   loop into two tests of the rank. mlkem_avx2.c rises by 1 more on
+#   x86-64, for mlk_dot_ek's back edge. mlk_pke_decrypt takes
+#   decapsulation's test of widemul. Each reads j, a loop counter, the
+#   rank, widemul or a count of the public matrix, and none reads a
+#   secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12210,9 +12235,9 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # p256_scalar_inverse, whose exponent n-2 is a build constant, the same
 # shape as p256_field.c's.
 WIDEMUL_NATIVE_BRANCH_CEILING := \
-  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:45 \
+  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:46 \
   x86-64/src/poly1305_native.c:25 \
-  x86-64/src/mlkem_poly_native.c:46 \
+  x86-64/src/mlkem_poly_native.c:49 \
   arm64/src/poly1305_vector_native.c:9 x86-64/src/poly1305_vector_native.c:4 \
   arm64/src/poly1305_avx2_native.c:0 x86-64/src/poly1305_avx2_native.c:4 \
   arm64/src/poly1305_ifma_native.c:0 x86-64/src/poly1305_ifma_native.c:4
@@ -12673,16 +12698,16 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # compiled with.
 BRANCH_CEILING := \
   m3/src/ct.c:2 m3/src/ct_wipe.c:7 m3/src/sha256.c:17 m3/src/sha3.c:43 m3/src/hkdf.c:19 m3/src/chacha20.c:9 m3/src/poly1305.c:20 \
-  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:35 m3/src/mlkem_sample.c:8 m3/src/drbg.c:9 \
+  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:38 m3/src/mlkem_sample.c:10 m3/src/drbg.c:9 \
   m3/src/softmul.c:0 m3/src/aes.c:3 m3/src/quic_aes_soft.c:12 m3/src/aes_extern.c:0 \
   m3/src/gcm.c:22 m3/src/rsa_sign.c:32 m3/src/rsa_pss_encode.c:5 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
   mips32r2/src/hkdf.c:16 mips32r2/src/chacha20.c:7 mips32r2/src/poly1305.c:19 mips32r2/src/aead.c:2 \
-  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:13 mips32r2/src/mlkem_poly.c:27 mips32r2/src/mlkem_sample.c:9 \
+  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:11 mips32r2/src/mlkem_poly.c:30 mips32r2/src/mlkem_sample.c:11 \
   mips32r2/src/drbg.c:8 mips32r2/src/softmul.c:0 mips32r2/src/aes.c:2 mips32r2/src/quic_aes_soft.c:12 \
   mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:31 mips32r2/src/rsa_pss_encode.c:4 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
   rv32imac/src/sha256.c:17 rv32imac/src/sha3.c:36 rv32imac/src/hkdf.c:18 rv32imac/src/chacha20.c:8 \
   rv32imac/src/poly1305.c:19 rv32imac/src/aead.c:2 rv32imac/src/x25519.c:31 rv32imac/src/p256_field.c:21 \
-  rv32imac/src/mlkem.c:14 rv32imac/src/mlkem_poly.c:27 rv32imac/src/mlkem_sample.c:9 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
+  rv32imac/src/mlkem.c:12 rv32imac/src/mlkem_poly.c:30 rv32imac/src/mlkem_sample.c:11 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
@@ -12742,19 +12767,19 @@ BRANCH_CEILING := \
   arm64/src/rsa_sign64_wipe.c:0 x86-64/src/rsa_sign64_wipe.c:0 \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
-  arm64/src/mlkem_vector.c:11 x86-64/src/mlkem_vector.c:11 \
+  arm64/src/mlkem_vector.c:14 x86-64/src/mlkem_vector.c:14 \
   arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:40 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
-  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:44 \
+  arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
-  arm64/src/keccak_neon.c:9 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:8 x86-64/src/mlkem_neon.c:0 \
+  arm64/src/keccak_neon.c:9 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:13 x86-64/src/mlkem_neon.c:0 \
   arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
   arm64/src/x25519.c@host:8 x86-64/src/x25519.c@host:12 \
-  arm64/src/mlkem_poly.c@host:41 x86-64/src/mlkem_poly.c@host:42 \
-  arm64/src/mlkem_sample.c@host:26 x86-64/src/mlkem_sample.c@host:11 \
+  arm64/src/mlkem_poly.c@host:42 x86-64/src/mlkem_poly.c@host:45 \
+  arm64/src/mlkem_sample.c@host:27 x86-64/src/mlkem_sample.c@host:12 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \
   arm64/src/sha256.c@host:13 x86-64/src/sha256.c@host:16 arm64/src/sha3.c@host:78 x86-64/src/sha3.c@host:84 \

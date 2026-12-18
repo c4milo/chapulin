@@ -4,6 +4,7 @@
 #ifdef CH_CPU_RUNTIME
 
 #include "mlkem_lanes.h"
+#include "mlkem_lanes_sums.h"
 #include "mlkem_zetas.h"
 
 // A twiddle factor for each lane, beside the low 16 bits of its product
@@ -196,40 +197,50 @@ void mlk_vector_invntt(mlk_poly *p) {
     inverse_last_layers(p->coeffs);
 }
 
-// mlk_poly_basemul's products, on 16 coefficients at a time. Lane i of the
-// even and odd vectors holds one pair (c0, c1), the polynomial c0 + c1·X,
-// and the product of a's pair with b's modulo X^2 - zeta is
-// (a0·b0 + zeta·a1·b1, a0·b1 + a1·b0), with each product Montgomery-
-// reduced as mlk_basemul reduces it. mlk_poly_basemul reads twiddle
-// 64 + i for the first pair of its block i of four coefficients and the
-// negation for the second, so the 16 coefficients of block take entries
-// 64 + 4*block to 67 + 4*block, each twice, with alternate signs.
-void mlk_vector_basemul(mlk_poly *r, const mlk_poly *a, const mlk_poly *b) {
-    lanes signs = lanes_alternate_signs();
-    lanes qinv = lanes_broadcast(-3327);
+// mlk_poly_basemul_sums's term on block block of 16 coefficients, through lanes_sums_basemul
+// in mlkem_lanes_sums.h: written into the block's 16 sums for the first term of a row and added
+// to them for each later one. mlk_poly_basemul_sums reads twiddle 64 + i for the first pair of
+// its group i of four coefficients and the negation for the second, so the eight pairs of block
+// take entries 64 + 4*block to 67 + 4*block, each twice, with alternate signs: pair i's factor
+// is lane i. A twiddle factor is never -32768, so lanes_fqmul's product with it is exact for
+// every b.
+static inline void basemul_sums_block(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                                      size_t block, int first) {
+    size_t at = 16 * block;
+    twiddle w =
+        twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), lanes_alternate_signs()));
+    lanes_sums_basemul(sums->coeffs + at, a->coeffs + at, b->coeffs + at, w.zeta, w.zeta_qinv,
+                       first);
+}
+
+// first is a constant at each call, so the compiler writes the loop once for each value.
+static inline void basemul_sums_row(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                                    int first) {
     for (size_t block = 0; block < 16; block++) {
-        size_t at = 16 * block;
-        lanes a_even;
-        lanes a_odd;
-        lanes b_even;
-        lanes b_odd;
-        lanes_split_even_odd(lanes_load(a->coeffs + at), lanes_load(a->coeffs + at + 8), &a_even,
-                             &a_odd);
-        lanes_split_even_odd(lanes_load(b->coeffs + at), lanes_load(b->coeffs + at + 8), &b_even,
-                             &b_odd);
-        twiddle w = twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs));
-        lanes b_even_qinv = lanes_mul_low(b_even, qinv);
-        lanes b_odd_qinv = lanes_mul_low(b_odd, qinv);
-        lanes odd_product = lanes_fqmul_wide(a_odd, b_odd, b_odd_qinv);
-        lanes r_even = lanes_add(lanes_fqmul(odd_product, w.zeta, w.zeta_qinv),
-                                 lanes_fqmul_wide(a_even, b_even, b_even_qinv));
-        lanes r_odd = lanes_add(lanes_fqmul_wide(a_even, b_odd, b_odd_qinv),
-                                lanes_fqmul_wide(a_odd, b_even, b_even_qinv));
-        lanes r_low;
-        lanes r_high;
-        lanes_join_even_odd(r_even, r_odd, &r_low, &r_high);
-        lanes_store(r->coeffs + at, r_low);
-        lanes_store(r->coeffs + at + 8, r_high);
+        basemul_sums_block(sums, a, b, block, first);
+    }
+}
+
+void mlk_vector_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                             unsigned j) {
+    if (j == 0) {
+        basemul_sums_row(sums, a, b, 1);
+    } else {
+        basemul_sums_row(sums, a, b, 0);
+    }
+}
+
+// mlk_poly_sums_reduce on 16 coefficients a step: the reduction of the block's eight even sums
+// and of its eight odd ones, put back in the order of the pairs.
+void mlk_vector_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums) {
+    for (size_t block = 0; block < 16; block++) {
+        const int32_t *in = sums->coeffs + 16 * block;
+        lanes low;
+        lanes high;
+        lanes_join_even_odd(lanes_sums_reduce(lanes_sums_load(in)),
+                            lanes_sums_reduce(lanes_sums_load(in + 8)), &low, &high);
+        lanes_store(r->coeffs + 16 * block, low);
+        lanes_store(r->coeffs + 16 * block + 8, high);
     }
 }
 

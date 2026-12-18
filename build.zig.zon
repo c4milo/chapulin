@@ -185,6 +185,7 @@
         "src/mlkem_avx2.c",
         "src/mlkem_avx2.h",
         "src/mlkem_lanes.h",
+        "src/mlkem_lanes_sums.h",
         "src/mlkem_neon.c",
         "src/mlkem_neon.h",
         "src/mlkem_noise.h",

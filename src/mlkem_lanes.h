@@ -142,25 +142,10 @@ static inline lanes lanes_pairs_reversed(const int16_t z[4]) {
     return vcombine_s16(twice.val[0], twice.val[1]);
 }
 
-// mlk_fqmul(x, y) in each lane for two vectors of coefficients, with
-// y_qinv the low 16 bits of y * -3327. lanes_fqmul's SQDMULH saturates
-// where both operands are -32768, which a twiddle factor never is and a
-// coefficient can be, so this form is exact for every pair of int16
-// values instead: SMULL forms each product x*y and t*q in 32 bits, their
-// difference is a multiple of 2^16 and fits in 32 bits, and UZP2 takes
-// the high half of each, the quotient by 2^16.
-static inline lanes lanes_fqmul_wide(lanes x, lanes y, lanes y_qinv) {
-    lanes t = vmulq_s16(x, y_qinv);
-    int32x4_t low = vsubq_s32(vmull_s16(vget_low_s16(x), vget_low_s16(y)),
-                              vmull_n_s16(vget_low_s16(t), MLKEM_Q));
-    int32x4_t high = vsubq_s32(vmull_high_s16(x, y), vmull_high_n_s16(t, MLKEM_Q));
-    return vuzp2q_s16(vreinterpretq_s16_s32(low), vreinterpretq_s16_s32(high));
-}
-
 // For two vectors a and b, which hold 16 consecutive coefficients: even
 // gets the coefficients at even positions, (a0, a2, a4, a6, b0, b2, b4,
 // b6), and odd the ones after them, so lane i of the two is one pair of
-// mlk_poly_basemul.
+// mlk_poly_basemul_sums.
 static inline void lanes_split_even_odd(lanes a, lanes b, lanes *even, lanes *odd) {
     *even = vuzp1q_s16(a, b);
     *odd = vuzp2q_s16(a, b);
@@ -322,30 +307,9 @@ static inline lanes lanes_pairs_reversed(const int16_t z[4]) {
     return _mm_unpacklo_epi16(reversed, reversed);
 }
 
-// mlk_fqmul(x, y) in each lane for two vectors of coefficients, with
-// y_qinv the low 16 bits of y * -3327. PMULHW forms the high half of
-// every product of two int16 values exactly, so this is lanes_fqmul.
-static inline lanes lanes_fqmul_wide(lanes x, lanes y, lanes y_qinv) {
-    return lanes_fqmul(x, y, y_qinv);
-}
-
-// For two vectors a and b, which hold 16 consecutive coefficients: even
-// gets the coefficients at even positions, (a0, a2, a4, a6, b0, b2, b4,
-// b6), and odd the ones after them, so lane i of the two is one pair of
-// mlk_poly_basemul. The three shuffles of each vector, under the
-// immediate 0xd8, which names the order 0, 2, 1, 3, put its four even
-// coefficients in its low 64 bits and its four odd ones in its high 64,
-// and the unpacks take the low halves and the high halves of the two.
-static inline void lanes_split_even_odd(lanes a, lanes b, lanes *even, lanes *odd) {
-    lanes a_split =
-        _mm_shuffle_epi32(_mm_shufflehi_epi16(_mm_shufflelo_epi16(a, 0xd8), 0xd8), 0xd8);
-    lanes b_split =
-        _mm_shuffle_epi32(_mm_shufflehi_epi16(_mm_shufflelo_epi16(b, 0xd8), 0xd8), 0xd8);
-    *even = _mm_unpacklo_epi64(a_split, b_split);
-    *odd = _mm_unpackhi_epi64(a_split, b_split);
-}
-
-// The inverse of lanes_split_even_odd.
+// For two vectors even and odd, eight even and eight odd coefficients, the 16 coefficients in
+// order: lane i of even, then lane i of odd. mlk_vector_sums_reduce writes a block's reduced
+// sums with it. The SSE2 row sums keep each pair in place and need no split (mlkem_lanes_sums.h).
 static inline void lanes_join_even_odd(lanes even, lanes odd, lanes *a, lanes *b) {
     *a = _mm_unpacklo_epi16(even, odd);
     *b = _mm_unpackhi_epi16(even, odd);

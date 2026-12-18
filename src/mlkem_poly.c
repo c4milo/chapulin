@@ -147,21 +147,66 @@ void mlk_poly_invntt(mlk_poly *p) {
     mlk_invntt_high(p->coeffs);
 }
 
-// One degree-1 product in Z_q[X]/(X^2 - zeta), the shape MultiplyNTTs
-// uses for each coefficient pair.
-static void mlk_basemul(int16_t r[2], const int16_t a[2], const int16_t b[2], int16_t zeta) {
-    r[0] = mlk_fqmul(mlk_fqmul(a[1], b[1]), zeta);
-    r[0] = (int16_t)(r[0] + mlk_fqmul(a[0], b[0]));
-    r[1] = mlk_fqmul(a[0], b[1]);
-    r[1] = (int16_t)(r[1] + mlk_fqmul(a[1], b[0]));
+// The arithmetic of mlkem_poly.h's bounds, for the largest rank: four terms of a sum stay
+// inside mlk_montgomery_reduce's input bound of 2^15·q, which is below 2^31, and the reduction
+// of such a sum writes at most MLK_SUMS_R_MAX in magnitude.
+_Static_assert(MLK_SUMS_TERM_MAX == MLK_SUMS_A_MAX * (MLK_SUMS_B_MAX + MLK_SUMS_B_ZETA_MAX),
+               "a term's bound is the product of its operands' bounds");
+_Static_assert(MLKEM_K_MAX <= MLKEM_RANK_1024, "no object holds a rank above ML-KEM-1024's");
+_Static_assert(MLKEM_RANK_1024 *MLK_SUMS_TERM_MAX <= 32768 * MLKEM_Q,
+               "four terms stay inside the Montgomery reduction's input bound");
+_Static_assert(MLK_SUMS_R_MAX == (MLKEM_RANK_1024 * MLK_SUMS_TERM_MAX + 32768 * MLKEM_Q) >> 16,
+               "the reduction of four terms writes at most MLK_SUMS_R_MAX");
+
+// One degree-1 product in Z_q[X]/(X^2 - zeta), the shape MultiplyNTTs uses for each pair of
+// coefficients: a0·b0 + a1·b1·zeta into *even and a0·b1 + a1·b0 into *odd, each an int32 sum
+// with no reduction, written for the first term of a row and added for each later one.
+// b1·zeta is Montgomery-reduced, so it carries no factor of R, and mlk_poly_sums_reduce's
+// reduction gives the row's sum the one R^-1 that each product of FIPS 203's reference carries.
+// The bounds in mlkem_poly.h keep each sum inside int32.
+static inline void mlk_basemul_pair(int32_t *even, int32_t *odd, const int16_t a[2],
+                                    const int16_t b[2], int16_t zeta, int first) {
+    int16_t b1_zeta = mlk_fqmul(b[1], zeta);
+    int32_t even_term = (int32_t)a[0] * b[0] + (int32_t)a[1] * b1_zeta;
+    int32_t odd_term = (int32_t)a[0] * b[1] + (int32_t)a[1] * b[0];
+    *even = first ? even_term : *even + even_term;
+    *odd = first ? odd_term : *odd + odd_term;
 }
 
-void mlk_poly_basemul(mlk_poly *r, const mlk_poly *a, const mlk_poly *b) {
+// Every pair of a row's term. Group i of four coefficients holds pairs 2i and 2i + 1, under
+// twiddle 64 + i and its negation. Pair p sits in block p >> 3 of the sums, at p & 7, so the
+// group's two pairs sit in block i >> 2, at 2 (i & 3) and 2 (i & 3) + 1. first is a constant at
+// each call, so the compiler writes the loop once for each value. sums is the coeffs array of
+// an mlk_poly_sums.
+static inline void mlk_basemul_row(int32_t *sums, const mlk_poly *a, const mlk_poly *b, int first) {
     for (size_t i = 0; i < 64; i++) {
         int16_t zeta = MLK_ZETAS[64 + i];
-        mlk_basemul(&r->coeffs[4 * i], &a->coeffs[4 * i], &b->coeffs[4 * i], zeta);
-        mlk_basemul(&r->coeffs[4 * i + 2], &a->coeffs[4 * i + 2], &b->coeffs[4 * i + 2],
-                    (int16_t)-zeta);
+        int32_t *block = sums + 16 * (i >> 2);
+        size_t at = 2 * (i & 3);
+        mlk_basemul_pair(&block[at], &block[at + 8], &a->coeffs[4 * i], &b->coeffs[4 * i], zeta,
+                         first);
+        mlk_basemul_pair(&block[at + 1], &block[at + 9], &a->coeffs[4 * i + 2],
+                         &b->coeffs[4 * i + 2], (int16_t)-zeta, first);
+    }
+}
+
+void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j) {
+    if (j == 0) {
+        mlk_basemul_row(sums->coeffs, a, b, 1);
+    } else {
+        mlk_basemul_row(sums->coeffs, a, b, 0);
+    }
+}
+
+// Pair i's sums sit in block i >> 3, at i & 7 and i & 7 + 8, and its coefficients at 2i and
+// 2i + 1. Each sum is under MLKEM_K_MAX · MLK_SUMS_TERM_MAX in magnitude, so a - t·q stays
+// inside int32 in mlk_montgomery_reduce.
+void mlk_poly_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums) {
+    for (size_t i = 0; i < 128; i++) {
+        const int32_t *block = sums->coeffs + 16 * (i >> 3);
+        size_t at = i & 7;
+        r->coeffs[2 * i] = mlk_montgomery_reduce(block[at]);
+        r->coeffs[2 * i + 1] = mlk_montgomery_reduce(block[at + 8]);
     }
 }
 

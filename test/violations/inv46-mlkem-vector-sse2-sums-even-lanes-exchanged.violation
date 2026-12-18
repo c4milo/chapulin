@@ -1,0 +1,16 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 mask of the even sums keeps the high 16 bits of each
+  32-bit lane, so the even sum multiplies a0 by b1·zeta's even lane,
+  which is zero, and a1 by b1, in place of b0 and b1·zeta. Only an
+  x86-64 compiler reads the line, so on an arm64 machine no test binary
+  compiles it. The script builds bin/mlkem_vector_equiv_test for x86-64
+  and runs it under qemu-x86_64, where it holds every sum to
+  mlkem_poly.c's loops. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+    __m128i even_lanes = _mm_set1_epi32(0xffff);
+--- new
+    __m128i even_lanes = _mm_set1_epi32((int)0xffff0000);

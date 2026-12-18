@@ -1,0 +1,16 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 reduction of a row's sums subtracts the low 16 bits of
+  t*q, PMULLW, in place of the high 16 bits, so the result is not
+  (a - t*q) / 2^16. Only an x86-64 compiler reads the line, so on an
+  arm64 machine no test binary compiles it. The script builds
+  bin/mlkem_vector_equiv_test for x86-64 and runs it under qemu-x86_64,
+  where it holds every coefficient to mlkem_poly.c's loops. The lane
+  skips without docker, and this then reports unguarded rather than
+  caught.
+
+--- old
+    return _mm_sub_epi16(high, _mm_mulhi_epi16(t, _mm_set1_epi16(MLKEM_Q)));
+--- new
+    return _mm_sub_epi16(high, _mm_mullo_epi16(t, _mm_set1_epi16(MLKEM_Q)));

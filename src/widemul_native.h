@@ -45,7 +45,8 @@
 #define mlk_poly_sub mlk_poly_sub_native
 #define mlk_poly_ntt mlk_poly_ntt_native
 #define mlk_poly_invntt mlk_poly_invntt_native
-#define mlk_poly_basemul mlk_poly_basemul_native
+#define mlk_poly_basemul_sums mlk_poly_basemul_sums_native
+#define mlk_poly_sums_reduce mlk_poly_sums_reduce_native
 #define mlk_poly_tobytes mlk_poly_tobytes_native
 #define mlk_poly_frombytes mlk_poly_frombytes_native
 #define mlk_poly_compress_du mlk_poly_compress_du_native

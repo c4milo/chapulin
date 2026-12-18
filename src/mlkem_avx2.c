@@ -351,26 +351,30 @@ static void mlk_sample_row(uint32_t cpu, mlk_polyvec *a, const uint8_t seed[32],
         }
         mlk_sample_block(a, count, &state, groups, rank);
     }
+    for (unsigned j = 0; j < rank; j++) {
+        mlk_sample_clear_short(&a->vec[j], count[j]);
+    }
 }
 
 // mlkem.c's mlk_matvec_row with the row's rank entries sampled first,
 // side by side: out = row i of A o s, or of A^T o s where transposed is 1. The
-// entries are public. prod holds products of a public matrix entry with
-// the secret vector, so it is wiped.
-static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
-                           int transposed, const mlk_polyvec *s, unsigned rank) {
+// entries are public. The sums hold products of a public matrix entry with
+// the secret vector, so they are wiped. The row keeps its frame apart from
+// its callers': inlined, its entries and its sums put mlk_pke_encrypt's and
+// mlk_pke_keygen's frames past STACK_BUDGET_KEX_HYBRID_AVX2 (docs/decisions.md
+// 344).
+static __attribute__((noinline)) void mlk_matvec_row(uint32_t cpu, mlk_poly *out,
+                                                     const uint8_t seed[32], unsigned i,
+                                                     int transposed, const mlk_polyvec *s,
+                                                     unsigned rank) {
     mlk_polyvec a;
-    mlk_poly prod;
+    mlk_poly_sums sums;
     mlk_sample_row(cpu, &a, seed, i, transposed, rank);
     for (unsigned j = 0; j < rank; j++) {
-        mlk_multiply_ntts(&prod, &a.vec[j], &s->vec[j]);
-        if (j == 0) {
-            *out = prod;
-        } else {
-            mlk_add(out, out, &prod);
-        }
+        mlk_basemul_sums(&sums, &a.vec[j], &s->vec[j], j);
     }
-    ct_wipe(&prod, sizeof prod);
+    mlk_sums_reduce(out, &sums);
+    ct_wipe(&sums, sizeof sums);
 }
 
 #endif // CH_CPU_RUNTIME && __x86_64__
