@@ -11907,6 +11907,18 @@ WIDEMUL_SPECS := \
 #   decapsulation's test of widemul. Each reads j, a loop counter, the
 #   rank, widemul or a count of the public matrix, and none reads a
 #   secret.
+#   Under gcc, Arm's gcc 16.2 gave the m3-gcc counts, and CI's Bootlin
+#   gcc 16.2 gave the others at commit 8b58e1c5, before MLK_HOLD. Ubuntu's
+#   riscv gcc 13.2 and mips gcc 12.4, under -fstack-protector-strong,
+#   showed each branch. mlkem_poly.c rises by 3 on m3-gcc and
+#   mips32r2-gcc-O2, as under clang, and by 4 on mips32r2-gcc,
+#   rv32imac-gcc and rv32ic-gcc. riscv gcc 13.2 keeps mlk_basemul_pair out
+#   of line there and tests first once for each sum. mlkem_sample.c rises
+#   by 2 on each for the clear. mlkem.c falls by 1 on m3-gcc and by 3 on
+#   mips32r2-gcc-O2. MLK_HOLD keeps each product of a row's sums and each
+#   offset of a row of a key in a register, so gcc for mips32r2 forms them
+#   with mul and adds them with addu: without it, the sums took mult and
+#   madd, and key generation two madd.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12711,30 +12723,30 @@ BRANCH_CEILING := \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
-  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:13 m3-gcc/src/mlkem_poly.c:27 m3-gcc/src/mlkem_sample.c:10 \
+  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:12 m3-gcc/src/mlkem_poly.c:30 m3-gcc/src/mlkem_sample.c:12 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
   mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
   mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
-  mips32r2-gcc/src/mlkem_poly.c:27 mips32r2-gcc/src/mlkem_sample.c:12 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
+  mips32r2-gcc/src/mlkem_poly.c:31 mips32r2-gcc/src/mlkem_sample.c:14 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
   mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
   mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:29 mips32r2-gcc/src/rsa_pss_encode.c:4 \
   mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
   mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
   mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
-  mips32r2-gcc-O2/src/mlkem.c:22 \
-  mips32r2-gcc-O2/src/mlkem_poly.c:28 mips32r2-gcc-O2/src/mlkem_sample.c:14 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
+  mips32r2-gcc-O2/src/mlkem.c:19 \
+  mips32r2-gcc-O2/src/mlkem_poly.c:31 mips32r2-gcc-O2/src/mlkem_sample.c:16 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
   rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
-  rv32imac-gcc/src/mlkem_poly.c:27 rv32imac-gcc/src/mlkem_sample.c:12 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
+  rv32imac-gcc/src/mlkem_poly.c:31 rv32imac-gcc/src/mlkem_sample.c:14 rv32imac-gcc/src/drbg.c:10 rv32imac-gcc/src/softmul.c:0 \
   rv32imac-gcc/src/aes.c:4 rv32imac-gcc/src/quic_aes_soft.c:12 rv32imac-gcc/src/aes_extern.c:0 \
   rv32imac-gcc/src/gcm.c:23 rv32imac-gcc/src/rsa_sign.c:29 rv32imac-gcc/src/rsa_pss_encode.c:5 \
   rv32ic-gcc/src/ct.c:1 rv32ic-gcc/src/ct_wipe.c:4 \
   rv32ic-gcc/src/sha256.c:16 rv32ic-gcc/src/sha3.c:25 rv32ic-gcc/src/hkdf.c:23 rv32ic-gcc/src/chacha20.c:11 \
   rv32ic-gcc/src/poly1305.c:17 rv32ic-gcc/src/aead.c:4 rv32ic-gcc/src/x25519.c:25 \
-  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:27 rv32ic-gcc/src/mlkem_sample.c:12 \
+  rv32ic-gcc/src/p256_field.c:20 rv32ic-gcc/src/mlkem.c:19 rv32ic-gcc/src/mlkem_poly.c:31 rv32ic-gcc/src/mlkem_sample.c:14 \
   rv32ic-gcc/src/drbg.c:10 rv32ic-gcc/src/softmul.c:2 rv32ic-gcc/src/aes.c:4 \
   rv32ic-gcc/src/quic_aes_soft.c:12 rv32ic-gcc/src/aes_extern.c:0 rv32ic-gcc/src/gcm.c:23 \
   rv32ic-gcc/src/rsa_sign.c:29 rv32ic-gcc/src/rsa_pss_encode.c:5 \

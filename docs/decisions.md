@@ -27486,6 +27486,16 @@ does nothing more.
       the tests of the rank in `mlk_dot_ek`, and the test of widemul that `mlk_pke_decrypt`
       takes from decapsulation. Each reads j, a loop counter, the rank, widemul or a count of
       the public matrix, and none reads a secret. The Makefile's note gives each file's count.
+      The gcc specs were read the same way, on Arm's gcc 16.2 and Ubuntu's riscv gcc 13.2 and
+      mips gcc 12.4. Where gcc keeps `mlk_basemul_pair` out of line it tests `first` once for
+      each sum, and `mlkem_poly.c` takes one branch more there.
+    - **mips's madd.** Under gcc for mips32r2, the row's sums took `mult` and `madd`, and key
+      generation's offsets of a row two `madd`. The lint counts each as a wide multiply
+      (https://github.com/c4milo/chapulin/issues/53). `MLK_HOLD` in `mlkem_poly.h` keeps each
+      product of a pair, and each offset that `mlk_entry_at` gives, in a register before its
+      sum, so gcc forms it with `mul` and adds it with `addu`. clang forms no `madd` there, so
+      `MLK_HOLD` compiles to nothing under clang, as `P256_WIDE_HOLD` does.
+      Without the holds, mips gcc 12.4 gives 8 `madd` in `mlk_basemul_row`.
     - **Gain.** On x86-64 under gcc 13.3, callgrind counts, in instructions, a key generation
       334,116 → 334,092, an encapsulation 393,350 → 393,046 and a decapsulation
       440,575 → 439,974 under `ch_cfg.cpu` 0x1, and 174,505 → 174,559, 174,756 → 174,522 and

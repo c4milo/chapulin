@@ -231,7 +231,7 @@ static __attribute__((noinline)) void mlk_dot_ek(mlk_poly *v, const uint8_t *ek,
     mlk_poly_sums sums;
     unsigned i = 0;
     do {
-        mlk_frombytes(&t, ek + (size_t)384 * i);
+        mlk_frombytes(&t, ek + mlk_entry_at(MLK_POLY_BYTES, i));
         mlk_basemul_sums(&sums, &t, &r->vec[i], i);
     } while (++i < rank);
     mlk_sums_reduce(v, &sums);
@@ -271,8 +271,8 @@ static void mlk_pke_keygen(uint32_t cpu, unsigned rank, uint8_t *ek, uint8_t *dk
         mlk_ntt(&e);
         mlk_add(&t, &t, &e);
         mlk_reduce(&t);
-        mlk_poly_tobytes(ek + (size_t)384 * i, &t);
-        mlk_poly_tobytes(dkpke + (size_t)384 * i, &s.vec[i]);
+        mlk_poly_tobytes(ek + mlk_entry_at(MLK_POLY_BYTES, i), &t);
+        mlk_poly_tobytes(dkpke + mlk_entry_at(MLK_POLY_BYTES, i), &s.vec[i]);
     }
     memcpy(ek + mlk_polyvec_bytes(rank), rho, 32);
     mlk_noise_end(&noise);
@@ -308,7 +308,7 @@ static void mlk_pke_encrypt(uint32_t cpu, uint8_t widemul, unsigned rank, uint8_
         mlk_noise_draw(&source, &noise, (uint8_t)(rank + i));
         mlk_add(&u, &u, &noise); // + e1
         mlk_reduce(&u);
-        mlk_compress_du(widemul, ct + mlk_poly_comp_du_bytes(rank) * i, &u, rank);
+        mlk_compress_du(widemul, ct + mlk_entry_at(mlk_poly_comp_du_bytes(rank), i), &u, rank);
     }
     mlk_invntt(&v);
     mlk_noise_draw(&source, &noise, (uint8_t)(2 * rank)); // e2
@@ -342,9 +342,9 @@ static __attribute__((noinline)) void mlk_pke_decrypt(uint8_t widemul, unsigned 
     // each takes one poly at a time.
     unsigned i = 0;
     do {
-        mlk_poly_decompress_du(&u, ct + mlk_poly_comp_du_bytes(rank) * i, rank);
+        mlk_poly_decompress_du(&u, ct + mlk_entry_at(mlk_poly_comp_du_bytes(rank), i), rank);
         mlk_ntt(&u);
-        mlk_frombytes(&s, dkpke + (size_t)384 * i);
+        mlk_frombytes(&s, dkpke + mlk_entry_at(MLK_POLY_BYTES, i));
         mlk_basemul_sums(&sums, &s, &u, i);
     } while (++i < rank);
     mlk_sums_reduce(&w, &sums);

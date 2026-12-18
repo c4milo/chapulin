@@ -67,6 +67,26 @@ static inline size_t mlk_poly_comp_du_bytes(unsigned rank) {
 static inline size_t mlk_polyvec_comp_bytes(unsigned rank) {
     return mlk_poly_comp_du_bytes(rank) * rank;
 }
+
+// MLK_HOLD(x) makes x the output of an empty statement that reads it in a register. The
+// statement emits no instruction, and CBMC reads it as no step. A product held so is summed with
+// a plain add: gcc for mips32r2 otherwise adds a product to a sum in the multiplier's
+// accumulator with madd, a widening multiply that lint-wide-multiply refuses in a device object
+// (https://github.com/c4milo/chapulin/issues/53, docs/decisions.md 344). clang forms no madd
+// there, so it compiles no such statement, as P256_WIDE_HOLD's forms do.
+#if defined(__GNUC__) && !defined(__clang__)
+#define MLK_HOLD(x) __asm__("" : "+r"(x))
+#else
+#define MLK_HOLD(x) ((void)0)
+#endif
+
+// The byte offset of entry i of a vector whose entries take len bytes each, held (MLK_HOLD), so
+// that gcc for mips32r2 adds it to an address with no madd.
+static inline size_t mlk_entry_at(size_t len, unsigned i) {
+    size_t at = len * i;
+    MLK_HOLD(at);
+    return at;
+}
 // Rejection-sampling read cap, in three-byte groups: 1536 XOF bytes.
 // 704 already put the probability of needing more below 2^-128, and
 // the cap is what makes the sampling loop CBMC-unwindable.
