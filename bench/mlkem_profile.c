@@ -8,8 +8,12 @@
 // Usage: mlkem_profile keygen|encaps|decaps <count>
 //
 // Each key pair draws new bytes, so the matrix and the rejection sampler
-// change from one key generation to the next. The encapsulations run under
-// one key, and the decapsulations open one ciphertext.
+// change from one key generation to the next. The encapsulations and the
+// decapsulations take KEY_COUNT keys in turn, each with its own ciphertext.
+// Under one key the branch predictor learns the rejection sampler's
+// branches: on a Neoverse N2, chapulin's mlk_sample_ntt took 9,500 cycles
+// of an encapsulation under one key and 19,000 of a key generation, for
+// the same nine entries.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +29,11 @@
 #define LCG_MULTIPLIER 6364136223846793005ULL
 #define LCG_INCREMENT 1442695040888963407ULL
 #define TOP_BYTE_SHIFT 56
+// The keys that the encapsulations and the decapsulations take in turn: about
+// 3,000 branches of the rejection sampler each, so the pattern repeats after
+// about 190,000 branches. A power of two, so a mask picks the key: INV-23
+// holds every file of ML-KEM to no division.
+#define KEY_COUNT 64U
 
 static uint64_t random_state = 0x0123456789abcdefULL;
 
@@ -44,9 +53,11 @@ void crypto_declassify(const void *bytes, unsigned long long bytes_len) {
     (void)bytes_len;
 }
 
-static unsigned char public_key[CRYPTO_PUBLICKEYBYTES];
-static unsigned char secret_key[CRYPTO_SECRETKEYBYTES];
-static unsigned char ciphertext[CRYPTO_CIPHERTEXTBYTES];
+_Static_assert((KEY_COUNT & (KEY_COUNT - 1U)) == 0, "KEY_COUNT is a power of two");
+
+static unsigned char public_key[KEY_COUNT][CRYPTO_PUBLICKEYBYTES];
+static unsigned char secret_key[KEY_COUNT][CRYPTO_SECRETKEYBYTES];
+static unsigned char ciphertext[KEY_COUNT][CRYPTO_CIPHERTEXTBYTES];
 static unsigned char shared_secret[CRYPTO_BYTES];
 
 static uint64_t now_ns(void) {
@@ -61,15 +72,16 @@ enum operation { OP_KEYGEN, OP_ENCAPS, OP_DECAPS };
 static int run(enum operation op, unsigned long count) {
     int rc = 0;
     for (unsigned long i = 0; i < count; i++) {
+        unsigned key = (unsigned)i & (KEY_COUNT - 1U);
         switch (op) {
         case OP_KEYGEN:
-            rc |= crypto_kem_keypair(public_key, secret_key);
+            rc |= crypto_kem_keypair(public_key[key], secret_key[key]);
             break;
         case OP_ENCAPS:
-            rc |= crypto_kem_enc(ciphertext, shared_secret, public_key);
+            rc |= crypto_kem_enc(ciphertext[key], shared_secret, public_key[key]);
             break;
         case OP_DECAPS:
-            rc |= crypto_kem_dec(shared_secret, ciphertext, secret_key);
+            rc |= crypto_kem_dec(shared_secret, ciphertext[key], secret_key[key]);
             break;
         }
     }
@@ -101,12 +113,14 @@ int main(int argc, char **argv) {
         (void)fprintf(stderr, "mlkem_profile: the count must be 1 to %lu\n", COUNT_MAX);
         return 2;
     }
-    // The key and the ciphertext that the encapsulations and the
+    // The keys and the ciphertexts that the encapsulations and the
     // decapsulations read.
-    if (crypto_kem_keypair(public_key, secret_key) != 0 ||
-        crypto_kem_enc(ciphertext, shared_secret, public_key) != 0) {
-        (void)fprintf(stderr, "mlkem_profile: the setup failed\n");
-        return 1;
+    for (unsigned key = 0; key < KEY_COUNT; key++) {
+        if (crypto_kem_keypair(public_key[key], secret_key[key]) != 0 ||
+            crypto_kem_enc(ciphertext[key], shared_secret, public_key[key]) != 0) {
+            (void)fprintf(stderr, "mlkem_profile: the setup failed\n");
+            return 1;
+        }
     }
     uint64_t start = now_ns();
     if (run(op, count) != 0) {
