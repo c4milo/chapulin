@@ -830,7 +830,9 @@ runs chapulin's ML-KEM-768 and ML-DSA-87 inside it, as one more implementation o
 beside the others. `.github/workflows/supercop.yml` runs the script by hand on an x86-64 runner and
 on the Neoverse N2 runner (decision 310). SUPERCOP compiles, checks and times each implementation
 with its own programs, so its figures rest on no tool of this tree. SUPERCOP 20261018 holds no
-ML-DSA-87, so the script adds that primitive, with mldsa-native beside chapulin.
+ML-DSA-87, so the script adds that primitive, with mldsa-native beside chapulin. Its copy of
+mlkem-native is older than mlkem-native 2.1, so the script also adds mlkem-native at the commit
+that `tools/toolchain.env` pins, with its native backends and without them.
 
 Its figures differ from those of the [table beside OpenSSL](performance-openssl.md#the-table) in
 five ways:

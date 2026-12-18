@@ -10,13 +10,15 @@
 # The script does these steps:
 #
 #   1. It downloads the SUPERCOP release that tools/toolchain.env pins and
-#      checks the tarball's hash. It fetches mldsa-native at its pinned
-#      commit.
-#   2. It adds chapulin to crypto_kem/mlkem768 as the implementation
-#      chapulin. SUPERCOP carries no ML-DSA-87, so it adds the primitive
-#      crypto_sign/mldsa87 with three implementations: chapulin,
-#      mldsa-native and mldsa-native-c, the second without its native
-#      backends. bench/supercop/ holds the adapters.
+#      checks the tarball's hash. It fetches mldsa-native and mlkem-native
+#      at their pinned commits.
+#   2. It adds three implementations to crypto_kem/mlkem768: chapulin,
+#      mlkem-native and mlkem-native-c, the last without its native
+#      backends. They sit beside the older copy of mlkem-native that
+#      SUPERCOP carries. SUPERCOP carries no ML-DSA-87, so the script adds
+#      the primitive crypto_sign/mldsa87 with three implementations:
+#      chapulin, mldsa-native and mldsa-native-c, the last without its
+#      native backends. bench/supercop/ holds the adapters.
 #   3. It runs SUPERCOP's do-part for these two primitives alone, once for
 #      each implementation. SUPERCOP's measure program times only the
 #      fastest implementation of a run, so each run holds one.
@@ -43,8 +45,9 @@
 # branch or an address that a secret decides. The run needs valgrind on
 # PATH and its headers on the compiler's search path. chapulin's sources
 # then compile with CH_CT_TAINT, so each CT_DECLASSIFY marks its bytes
-# public, as it does in make ct-taint. mldsa-native then compiles with
-# MLD_CONFIG_CT_TESTING_ENABLED, its own switch for the same marks. Each
+# public, as it does in make ct-taint. mldsa-native and mlkem-native then
+# compile with MLD_CONFIG_CT_TESTING_ENABLED and
+# MLK_CONFIG_CT_TESTING_ENABLED, their own switches for the same marks. Each
 # row gives the TIMECOP verdict of each compiler that SUPERCOP tried, and
 # the table goes to $SUPERCOP_WORK/timecop, so a run without TIMECOP keeps
 # its own. The script fails when a chapulin row does not pass under each
@@ -156,6 +159,7 @@ WORK=${WORK%/}
 TARBALL=$WORK/supercop-$SUPERCOP_VERSION.tar.xz
 TREE=$WORK/supercop-$SUPERCOP_VERSION
 MLDSA_NATIVE=$WORK/mldsa-native-$MLDSA_NATIVE_COMMIT
+MLKEM_NATIVE=$WORK/mlkem-native-$MLKEM_NATIVE_COMMIT
 RESULTS=$WORK/results
 if [ -n "${TIMECOP:-}" ]; then
     RESULTS=$WORK/timecop
@@ -199,15 +203,22 @@ else
     echo "${SUPERCOP_SHA256:?}  $TARBALL" | shasum -a 256 -c - >&2 || { rm -f "$TARBALL"; exit 1; }
 fi
 
-# A commit id is the hash of what it names, so the fetch checks itself.
-if [ ! -f "$MLDSA_NATIVE/mldsa/mldsa_native.c" ]; then
-    rm -rf "$MLDSA_NATIVE"
-    mkdir -p "$MLDSA_NATIVE"
-    git -C "$MLDSA_NATIVE" init -q
-    git -C "$MLDSA_NATIVE" fetch -q --depth 1 https://github.com/pq-code-package/mldsa-native.git \
-        "$MLDSA_NATIVE_COMMIT"
-    git -C "$MLDSA_NATIVE" -c advice.detachedHead=false checkout -q FETCH_HEAD
-fi
+# Fetches one commit into a directory that lacks the file $4 names. A
+# commit id is the hash of what it names, so the fetch checks itself.
+fetch_commit() { # $1 = directory; $2 = repository; $3 = commit; $4 = a file of the checkout
+    if [ -f "$1/$4" ]; then
+        return
+    fi
+    rm -rf "$1"
+    mkdir -p "$1"
+    git -C "$1" init -q
+    git -C "$1" fetch -q --depth 1 "$2" "$3"
+    git -C "$1" -c advice.detachedHead=false checkout -q FETCH_HEAD
+}
+fetch_commit "$MLDSA_NATIVE" https://github.com/pq-code-package/mldsa-native.git \
+    "$MLDSA_NATIVE_COMMIT" mldsa/mldsa_native.c
+fetch_commit "$MLKEM_NATIVE" https://github.com/pq-code-package/mlkem-native.git \
+    "$MLKEM_NATIVE_COMMIT" mlkem/mlkem_native.c
 
 # A fresh tree each run: do-part writes its build into the tree.
 rm -rf "$TREE"
@@ -220,39 +231,52 @@ if [ -n "${TIMECOP:-}" ]; then
     mv "$TREE/okcompilers/c.timecop" "$TREE/okcompilers/c"
 fi
 
-# Writes mldsa-native into an implementation directory: its own files in
-# an mldsa directory and the adapter beside them. $2 says whether the
-# native backends are on. Under TIMECOP the library's own switch,
-# MLD_CONFIG_CT_TESTING_ENABLED, is on too. The library then marks with
-# Valgrind's requests the values it holds to be public: rho, pk, a
-# signature, and the verdict of each rejection step. A run without TIMECOP
-# compiles no mark.
-install_mldsa_native() { # $1 = implementation directory; $2 = native or c
-    local dir=$1
-    mkdir -p "$dir/mldsa"
-    cp -R "$MLDSA_NATIVE/mldsa/." "$dir/mldsa/"
-    cp bench/supercop/crypto_sign/mldsa87/mldsa-native/* "$dir/"
+# Writes mldsa-native or mlkem-native into an implementation directory:
+# the library's own files in its mldsa or mlkem directory, and the adapter
+# beside them. $2 says whether the native backends are on. Under TIMECOP
+# the library's own switch, MLD_CONFIG_CT_TESTING_ENABLED or
+# MLK_CONFIG_CT_TESTING_ENABLED, is on too. The library then marks with
+# Valgrind's requests the values it holds to be public, such as rho, pk,
+# the public parts of a secret key, a signature and the verdict of each
+# rejection step. A run without TIMECOP compiles no mark.
+install_native() { # $1 = implementation directory; $2 = native or c; $3 = mldsa or mlkem
+    local dir=$1 library=$3 checkout adapter prefix backend
+    case "$library" in
+    mldsa)
+        checkout=$MLDSA_NATIVE adapter=bench/supercop/crypto_sign/mldsa87/mldsa-native
+        prefix=MLD backend=supercop_mldn_backend.h
+        ;;
+    mlkem)
+        checkout=$MLKEM_NATIVE adapter=bench/supercop/crypto_kem/mlkem768/mlkem-native
+        prefix=MLK backend=supercop_mlkn_backend.h
+        ;;
+    esac
+    mkdir -p "$dir/$library"
+    cp -R "$checkout/$library/." "$dir/$library/"
+    cp "$adapter"/* "$dir/"
     if [ "$2" = native ]; then
-        printf '#define MLD_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define MLD_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
-            >"$dir/supercop_mldn_backend.h"
+        printf '#define %s_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define %s_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
+            "$prefix" "$prefix" >"$dir/$backend"
     else
-        printf '/* The portable C code alone. */\n' >"$dir/supercop_mldn_backend.h"
+        printf '/* The portable C code alone. */\n' >"$dir/$backend"
     fi
     if [ -n "${TIMECOP:-}" ]; then
-        printf '#define MLD_CONFIG_CT_TESTING_ENABLED\n' >>"$dir/supercop_mldn_backend.h"
+        printf '#define %s_CONFIG_CT_TESTING_ENABLED\n' "$prefix" >>"$dir/$backend"
     fi
     touch "$dir/goal-constbranch" "$dir/goal-constindex"
 }
 
 install_chapulin "$TREE/crypto_kem/mlkem768/chapulin" bench/supercop/crypto_kem/mlkem768/chapulin \
     "${KEM_SRCS[@]}"
+install_native "$TREE/crypto_kem/mlkem768/mlkem-native" native mlkem
+install_native "$TREE/crypto_kem/mlkem768/mlkem-native-c" c mlkem
 mkdir -p "$TREE/crypto_sign/mldsa87"
 cp bench/supercop/crypto_sign/mldsa87/checksumsmall bench/supercop/crypto_sign/mldsa87/checksumbig \
     "$TREE/crypto_sign/mldsa87/"
 install_chapulin "$TREE/crypto_sign/mldsa87/chapulin" bench/supercop/crypto_sign/mldsa87/chapulin \
     "${SIGN_SRCS[@]}"
-install_mldsa_native "$TREE/crypto_sign/mldsa87/mldsa-native" native
-install_mldsa_native "$TREE/crypto_sign/mldsa87/mldsa-native-c" c
+install_native "$TREE/crypto_sign/mldsa87/mldsa-native" native mldsa
+install_native "$TREE/crypto_sign/mldsa87/mldsa-native-c" c mldsa
 
 # Sets SUPERCOP's sticky bit, its mark for "skip", on every implementation
 # of a primitive but one.
@@ -270,8 +294,9 @@ only() { # $1 = primitive directory; $2 = the implementation directory to keep
 
 # The implementations of a primitive that run on this ABI, one a line, as
 # paths under the primitive's directory. An api.h inside an implementation
-# names no implementation: mldsa-native holds two of its own. only() sets
-# the sticky bit on their directories, so do-part skips them too.
+# names no implementation: mldsa-native and mlkem-native each hold two of
+# their own. only() sets the sticky bit on their directories, so do-part
+# skips them too.
 implementations() { # $1 = primitive directory
     local doth dir parent inside
     while IFS= read -r doth; do
@@ -434,7 +459,8 @@ fi
 {
     echo "SUPERCOP $SUPERCOP_VERSION on ${CPU_NAME:-$(uname -m)} ($ABI), $(uname -s) $(uname -r)"
     echo "ch_cfg.cpu $CPU: $(cpu_names "$CPU")"
-    echo "mldsa-native $MLDSA_NATIVE_COMMIT; signatures of $SIGN_MESSAGE_LEN-byte messages"
+    echo "mldsa-native $MLDSA_NATIVE_COMMIT; mlkem-native $MLKEM_NATIVE_COMMIT"
+    echo "signatures of $SIGN_MESSAGE_LEN-byte messages"
     if [ -n "${TIMECOP:-}" ]; then
         echo "TIMECOP $TIMECOP; each compiler with $TIMECOP_TARGET for -march=native and -mcpu=native"
     fi
