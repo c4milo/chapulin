@@ -11,12 +11,15 @@
 // output havocked to full-range int16 coefficients — a superset of
 // anything the real functions produce. mlkem_poly_harness.c and the
 // chained-product harnesses beside it prove the real layer over that
-// same full range. The row sums are the exception (docs/decisions.md
-// 344): their stub asserts the bounds of their operands and of the sums
-// before each term, and bounds the sums after it, as
-// mlkem_basemul_harness.c proves. So the three sources of the operands,
-// the NTT, ByteDecode_12 and SampleNTT, write within the bounds that
-// mlkem_ntt_harness.c and mlkem_poly_harness.c prove. Those bounds hold
+// same full range. The row sums and the two transforms are the exception
+// (docs/decisions.md 344 and 345): the stub of the sums asserts the bounds of
+// their operands and of the sums before each term, and bounds the sums after
+// it, as mlkem_basemul_harness.c proves, and each transform's stub asserts
+// the domain over which mlkem_ntt_layers_harness.c and
+// mlkem_invntt_layers_harness.c prove it. So the sources of those inputs,
+// the NTT, ByteDecode_12, SampleNTT, the noise, Decompress_du and the
+// reduction of the sums, write within the bounds that
+// mlkem_sums_reduce_harness.c and mlkem_poly_harness.c prove. Those bounds hold
 // at one free coefficient index, watched, which main draws once: a stub
 // bounds its output there and leaves every other coefficient free, a
 // superset of what the real function writes, and an assertion at watched
@@ -57,14 +60,23 @@ static void assert_poly_readable(const mlk_poly *p) {
     __CPROVER_assert(__CPROVER_r_ok(p, sizeof *p), "poly input readable");
 }
 
-// The transform ends with mlk_poly_reduce, which
-// mlkem_sums_reduce_harness.c proves within MLK_SUMS_B_MAX from every
-// input.
+// The transform takes coefficients within MLK_NTT_INPUT_MAX, the domain over which
+// mlkem_ntt_layers_harness.c proves it keeps each inside int16, and ends with mlk_poly_reduce,
+// which mlkem_sums_reduce_harness.c proves within MLK_SUMS_B_MAX from every input.
 void mlk_poly_ntt(mlk_poly *p) {
+    assert_poly_readable(p);
+    __CPROVER_assert(p->coeffs[watched] >= -MLK_NTT_INPUT_MAX &&
+                         p->coeffs[watched] <= MLK_NTT_INPUT_MAX,
+                     "NTT input within MLK_NTT_INPUT_MAX");
     havoc_poly_watched(p, -MLK_SUMS_B_MAX, MLK_SUMS_B_MAX);
 }
 
+// The inverse takes coefficients within MLK_SUMS_R_MAX, the domain over which
+// mlkem_invntt_layers_harness.c proves it keeps each inside int16.
 void mlk_poly_invntt(mlk_poly *p) {
+    assert_poly_readable(p);
+    __CPROVER_assert(p->coeffs[watched] >= -MLK_SUMS_R_MAX && p->coeffs[watched] <= MLK_SUMS_R_MAX,
+                     "inverse NTT input within MLK_SUMS_R_MAX");
     havoc_poly(p);
 }
 
@@ -98,7 +110,7 @@ void mlk_poly_sums_reduce(mlk_poly *r, const mlk_poly_sums *sums) {
     int32_t bound = MLKEM_K_MAX * MLK_SUMS_TERM_MAX;
     __CPROVER_assert(sums->coeffs[watched] >= -bound && sums->coeffs[watched] <= bound,
                      "each sum within MLKEM_K_MAX terms");
-    havoc_poly(r);
+    havoc_poly_watched(r, -MLK_SUMS_R_MAX, MLK_SUMS_R_MAX);
 }
 
 void mlk_poly_add(mlk_poly *r, const mlk_poly *a, const mlk_poly *b) {
@@ -144,7 +156,7 @@ void mlk_poly_compress_du(uint8_t *out, const mlk_poly *p, unsigned rank) {
 void mlk_poly_decompress_du(mlk_poly *p, const uint8_t *in, unsigned rank) {
     __CPROVER_assert(mlkem_rank_held(rank), "decompress rank held");
     __CPROVER_assert(__CPROVER_r_ok(in, mlk_poly_comp_du_bytes(rank)), "decompress input readable");
-    havoc_poly(p);
+    havoc_poly_watched(p, 0, MLK_NTT_INPUT_MAX);
 }
 
 void mlk_poly_compress(uint8_t *out, const mlk_poly *p, unsigned rank) {
@@ -183,7 +195,7 @@ void mlk_sample_cbd(uint32_t cpu, mlk_poly *p, const uint8_t seed[32], uint8_t n
     (void)cpu;
     (void)nonce;
     __CPROVER_assert(__CPROVER_r_ok(seed, 32), "sample seed readable");
-    havoc_poly(p);
+    havoc_poly_watched(p, -MLK_ETA, MLK_ETA);
 }
 
 void sha3_256(const uint8_t *in, size_t n, uint8_t out[SHA3_256_LEN]) {

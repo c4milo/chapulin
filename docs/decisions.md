@@ -27432,6 +27432,8 @@ does nothing more.
       T = 4095·(1664 + 1699) = 13,771,485, and four terms within 55,085,940, which is below
       2^15·q = 109,084,672. A reduced sum then lies within (4T + 2^15·q) >> 16 = 2505.
       `_Static_assert`s in `mlkem_poly.c` pin each step, and `mlkem_poly.h` names the bounds.
+      Decision 345 makes b1·ζ Barrett's product, within 3398, and T and the bound of a reduced
+      sum become 20,728,890 and 2929.
     - **The cap.** An entry whose stream reached the cap short of 256 coefficients kept the
       caller's values from the count on. `mlk_sample_clear_short` now writes zero to the whole
       entry, in every sampler, so each coefficient of a sampled entry lies below q there too.
@@ -27526,3 +27528,109 @@ does nothing more.
     - **The 32-bit sums in the vector code alone.** The vector code and the reference would
       then agree modulo q only, and the equivalence test could no longer compare coefficients.
       Camilo's ruling moved the reference.
+
+345. **ML-KEM's transforms take Barrett's product by a twiddle factor, and the inverse reduces
+     the sums of two layers of seven.** mlkem-native 2.1 computes its NTT that way. chapulin took
+     Montgomery's product and reduced the sums of every layer of the inverse. On 2026-12-18
+     Camilo ruled that the lanes and `mlkem_poly.c` move together, so that the equivalence test
+     still compares each coefficient.
+
+    - **The product.** `mlk_barrett_mul(a, z, z_twisted)` writes a·z − t·q, where
+      t = floor(a·z_twisted / 2^15) and z_twisted = round(z·2^15 / q). The result is congruent
+      to a·z and lies in [−|a|·q / 2^16, q + |a|·q / 2^16). `mlkem_zetas.h` holds each factor in
+      standard form, ζ^bitreverse7(k) centered, beside its twisted value. Montgomery's product
+      wrote a·z·R^−1, and the table held each factor times R. The inverse now ends with a
+      product by `MLK_INVNTT_FACTOR`, 512 = R / 128 mod q, where it took 1441 = R^2 / 128 mod q,
+      and b1·ζ of the row sums is Barrett's product too. On NEON the product is SQDMULH, MUL and
+      MLS, three instructions where Montgomery's took four. On SSE2 it is PMULHW by twice the
+      twisted value, two PMULLW and a subtraction, four as before.
+    - **The floor, not the rounding.** SQRDMULH would round t on NEON and center the result on
+      0. SSE2 has no rounded signed high product: PMULHRSW is SSSE3's, and a host object's
+      x86-64 baseline holds SSE2 alone. The floor gives one value on NEON, on SSE2 and in C.
+    - **The schedule.** The forward NTT reduces no coefficient before its last Barrett
+      reduction, as before. The inverse reduces lo + hi in its layers of span 8 and 32 alone.
+      `MLK_INVNTT_REDUCED` in `mlkem_poly.h` names the two, and `mlkem_poly.c` and
+      `mlkem_vector.c` read it.
+    - **The bounds.** From `MLK_NTT_INPUT_MAX`, 3327, the most Decompress_d writes, the forward
+      layers write within 6,681, 10,260, 14,065, 18,061, 22,237, 26,644 and 31,274. From
+      `MLK_SUMS_R_MAX` the inverse layers write within 5,858, 11,716, 4,435, 8,870, 4,139,
+      8,278 and 16,556, and no sum passes 23,432 before its reduction. The last pass writes
+      [−472, 3799], `MLK_INVNTT_OUT_MIN` and `MLK_INVNTT_OUT_MAX`. A search over each layer's
+      factors and over every input within the bound before it reached each bound, so each is
+      the least that holds. b1·ζ now lies in [−69, 3398] for b1 within 1664, so a term of a row
+      lies within T = 4095·(1664 + 3398) = 20,728,890, four terms within 82,915,560, below
+      2^15·q, and a reduced sum within 2929. `mlkem_poly.h` names the bounds of decision 344
+      with these values.
+    - **SSE2's loads.** The Montgomery lanes made each factor's second operand with one
+      PMULLW. Barrett's lanes load it from the twisted table and double it. Under gcc 13.3 a
+      quads load took nine instructions, two broadcasts and an unpack, so `lanes_quads` now
+      takes one 32-bit load, PUNPCKLWD and PSHUFD.
+    - **The inverse's passes.** `mlk_poly_invntt` calls a pass once for each layer:
+      `mlk_invntt_reduced` for the layers of span 8 and 32, and `mlk_invntt_plain` for the
+      others, each out of line. `bench/insn-m3.sh` builds the code with Arm's gcc 16.2 at -O2.
+      Under that build a decapsulation took these M3 instructions, and `mlkem_poly.o` these
+      bytes of text, the twisted table's 256 included:
+
+      | form of the inverse | decapsulation | text |
+      | --- | --- | --- |
+      | Montgomery's, each sum reduced, commit dbb4f98f | 1,249,243 | 2,512 |
+      | one pass, its loop testing the flag | 1,251,398 | 2,452 |
+      | a pass for each flag, inline in the loops over the layers | 1,206,493 | 2,836 |
+      | seven calls, each pass inline | 1,199,313 | 3,080 |
+      | seven calls of two passes out of line | 1,210,338 | 2,604 |
+
+      The last form takes 38,905 of the 49,930 instructions the fastest form saves, at 476
+      bytes less. With the flag tested in the loop, gcc reduced each sum and then chose.
+    - **What holds it.** The CBMC harnesses run each butterfly once for each twiddle factor,
+      measured under run.sh's flags on x86-64 Linux with cbmc 6.11.0 and kissat, cbmc and the
+      solver together, with `--conversion-check`:
+
+      | harness | twiddles | properties | time | memory |
+      | --- | --- | --- | --- | --- |
+      | `mlkem_ntt_layers` | 1 to 31, layers 0 to 4 | 937 | 288 s | 0.19 GB |
+      | `mlkem_ntt_layer5` | 32 to 63 | 937 | 556 s | 0.20 GB |
+      | `mlkem_ntt_layer6_low` | 64 to 95 | 937 | 1,311 s | 0.21 GB |
+      | `mlkem_ntt_layer6_high` | 96 to 127 | 937 | 1,309 s | 0.20 GB |
+      | `mlkem_invntt_layers` | the inverse's 127, then its last pass | 938 | 1,062 s | 0.77 GB |
+
+      One formula's time grows faster than its butterflies. All 896 butterflies of the NTT gave
+      no verdict in 14 minutes, its 127 twiddles none in 28, and the 64 of layer 6 none in 30.
+      The `mlkem` harnesses assert each transform's domain at each call, and `mlkem_poly`
+      proves the noise within `MLK_ETA` and Decompress_du within [0, 3327]. `bin/mlkem_test`
+      checks each twisted value: 2·(z_twisted·q − z·2^15) lies within ±q, and |z_twisted| is
+      at most 16,383.
+      `bin/mlkem_vector_equiv_test` compares each coefficient of 57,726 transforms, products,
+      sums, reductions, messages and noise polynomials, on the host and under qemu on SSE2 and
+      NEON. `bin/diff`, `bin/diff_mlkem1024` and `bin/diff_mlkem_two_ranks` hold the C to
+      `Spec/MlKem.lean`, which states the transforms by their values modulo q. The 14 other
+      ML-KEM proofs pass on the new code, two or three at a time on 4 cores. The base
+      multiplication's take longer: `mlkem_basemul` 1,995 s at 6.2 GB where it took 945 s, and
+      `mlkem_basemul_first` 533 s where it took 334. With each domain asserted at each call,
+      `mlkem` takes 4.8 GB where it took 4.2, and `mlkem_1024` 7.6 GB where it took 6.9.
+    - **Violations.** INV-56 takes four new violations: a dropped reduction of the layer of
+      span 32 and an input bound of 3328 fail their harnesses, and a twisted twiddle factor 2
+      off and a twisted last factor 1 off fail `bin/mlkem_test`. No known answer finds them,
+      since the values stay congruent and pass a bound only near it. INV-46's four for the
+      Montgomery lanes are rewritten for Barrett's: a last factor of 511, the row sums' factors
+      four entries off, a rounded quotient on NEON, and SSE2's twisted values not doubled. Each
+      of the eight is caught.
+    - **Branches.** `lint-wide-multiply` counts `mlkem_poly.c`'s branches, and each was read by
+      its instruction. The device specs lose the loops over the layers: m3 falls from 38 to 36,
+      rv32imac and mips32r2 from 30 to 28, and m3-gcc from 31 to 28. clang runs each pass's
+      inner loop in vector registers on x86-64 and arm64, with a test of len and the pairs
+      left: x86-64's two copies fall by 1, and arm64's rise by 3. Each reads len, k or a loop
+      index. The Makefile's note gives each count.
+    - **Gain.** On the M3, under `bench/insn-m3.sh`, a decapsulation takes 1,210,338
+      instructions where it took 1,249,243 at commit dbb4f98f, 3.1% fewer, and a key
+      generation 975,369 where it took 975,609. On x86-64 under gcc 13.3, callgrind counts a key
+      generation 334,093 → 334,939, an encapsulation 393,050 → 391,934 and a decapsulation
+      439,984 → 438,832 under `ch_cfg.cpu` 0x1, and 174,565 → 175,411, 174,526 → 173,410 and
+      213,628 → 212,476 under 0xf. SSE2's forward NTT takes 108 instructions more for the
+      twisted table's loads, and its inverse 799 fewer for the reductions it drops.
+
+    Rejected:
+
+    - **Each pass inline at its layer.** It saves 11,025 more M3 instructions in a
+      decapsulation, at 476 more bytes of text.
+    - **Precomputed twiddles for each lane.** SSE2 would load each factor's pair of operands
+      ready, with no double and no shuffle. It is the next step, and not measured.

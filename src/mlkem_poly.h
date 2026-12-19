@@ -118,7 +118,18 @@ typedef struct {
 
 // Number-theoretic transform and its inverse, matched to the coefficient
 // order SampleNTT and ByteEncode_12 use, so an NTT-domain polynomial
-// serializes directly. mlk_poly_ntt Barrett-reduces the result.
+// serializes directly. mlk_poly_ntt takes coefficients within
+// MLK_NTT_INPUT_MAX, the most that Decompress_d writes, and Barrett-reduces
+// the result. mlk_poly_invntt takes coefficients within MLK_SUMS_R_MAX, as
+// mlk_poly_sums_reduce writes them, and writes each in
+// [MLK_INVNTT_OUT_MIN, MLK_INVNTT_OUT_MAX] (docs/decisions.md 345).
+#define MLK_NTT_INPUT_MAX 3327
+#define MLK_INVNTT_OUT_MIN (-472)
+#define MLK_INVNTT_OUT_MAX 3799
+// The inverse NTT Barrett-reduces lo + hi in its layers of span 8 and 32 alone. From
+// MLK_SUMS_R_MAX no sum then passes 23432, inside int16 (mlkem_invntt_layers_harness.c).
+// mlkem_poly.c's layers and mlkem_vector.c's passes read this one schedule.
+#define MLK_INVNTT_REDUCED(span) ((span) == 8U || (span) == 32U)
 void mlk_poly_ntt(mlk_poly *p);
 void mlk_poly_invntt(mlk_poly *p);
 
@@ -132,17 +143,17 @@ typedef struct {
 
 // The bounds of the sums. a holds coefficients in [0, MLK_SUMS_A_MAX]: an entry SampleNTT
 // samples, or a polynomial ByteDecode_12 reads. b holds coefficients in [-MLK_SUMS_B_MAX,
-// MLK_SUMS_B_MAX], as mlk_poly_ntt's Barrett reduction writes them. b1·zeta, Montgomery-reduced,
+// MLK_SUMS_B_MAX], as mlk_poly_ntt's Barrett reduction writes them. b1·zeta, Barrett's product,
 // is then at most MLK_SUMS_B_ZETA_MAX in magnitude over the 64 twiddle factors of the products
-// and their negations, so each term adds at most MLK_SUMS_TERM_MAX = 4095 · (1664 + 1699) to a
+// and their negations, so each term adds at most MLK_SUMS_TERM_MAX = 4095 · (1664 + 3398) to a
 // sum's magnitude. MLKEM_K_MAX terms stay inside int32 and inside mlk_montgomery_reduce's bound
 // of 2^15·q, and the reduction then writes at most MLK_SUMS_R_MAX in magnitude:
 // (4 · MLK_SUMS_TERM_MAX + 2^15·q) / 2^16.
 #define MLK_SUMS_A_MAX 4095
 #define MLK_SUMS_B_MAX 1664
-#define MLK_SUMS_B_ZETA_MAX 1699
-#define MLK_SUMS_TERM_MAX 13771485
-#define MLK_SUMS_R_MAX 2505
+#define MLK_SUMS_B_ZETA_MAX 3398
+#define MLK_SUMS_TERM_MAX 20728890
+#define MLK_SUMS_R_MAX 2929
 
 // sums = a o b for the first term of a row, j == 0, and sums += a o b for each later j below
 // MLKEM_K_MAX, each product of MultiplyNTTs an int32 sum. a and b hold coefficients within the

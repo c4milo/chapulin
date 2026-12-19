@@ -1,0 +1,12 @@
+invariant: INV-56
+file: src/mlkem_poly.h
+catches: proof/prove-one.sh mlkem_ntt_layers
+reason: the forward transform's input bound rises by one past 3327, the
+  most Decompress_d writes. Each bound of mlkem_ntt_layers_harness.c is
+  the least that holds, so the proof finds a coefficient of the first
+  layer past 6681.
+
+--- old
+#define MLK_NTT_INPUT_MAX 3327
+--- new
+#define MLK_NTT_INPUT_MAX 3328
