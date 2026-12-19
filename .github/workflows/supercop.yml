@@ -25,6 +25,10 @@ on:
         description: Profile ML-KEM-768 on the Neoverse N2 in place of the SUPERCOP jobs
         type: boolean
         default: false
+      base:
+        description: A chapulin commit that the profile also times, beside the commit it runs on
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -188,9 +192,11 @@ jobs:
     # chapulin's beside mlkem-native's at its pinned commit, under the pinned
     # gcc and the pinned clang (bench/mlkem-profile.sh). chapulin also runs
     # under 0x30e7, the N2's value with CH_CPU_CONSTANT_TIME_SHA3, which a
-    # clang build runs on the two-way Keccak of docs/decisions.md 198. The
-    # perf package is the one of the runner's kernel. Where Ubuntu has none,
-    # the step fails, and the report gives the times alone.
+    # clang build runs on the two-way Keccak of docs/decisions.md 198. With
+    # the input base, the commit it names runs after each of chapulin's rows,
+    # so that one N2 times both. The perf package is the one of the runner's
+    # kernel. Where Ubuntu has none, the step fails, and the report gives the
+    # times alone.
     if: inputs.profile
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
@@ -207,6 +213,13 @@ jobs:
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - name: Check out the base commit
+        if: inputs.base != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base }}
+          path: base-tree
           persist-credentials: false
       - uses: ./.github/actions/load-pins
       - name: Install the pinned gcc and g++
@@ -230,9 +243,14 @@ jobs:
       - name: Let a process sample its own events
         run: sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
       - name: Profile ML-KEM-768
-        run: PROFILE_CC="gcc $CLANG_RV" bench/mlkem-profile.sh "$RUNNER_TEMP/mlkem-profile"
+        run: |
+          if [ -n "$BASE_INPUT" ]; then
+            export PROFILE_BASE=$GITHUB_WORKSPACE/base-tree
+          fi
+          PROFILE_CC="gcc $CLANG_RV" bench/mlkem-profile.sh "$RUNNER_TEMP/mlkem-profile"
         env:
           PROFILE_CPU: "0x30e7"
+          BASE_INPUT: ${{ inputs.base }}
       - name: Print the report on the run page
         if: always()
         run: |
