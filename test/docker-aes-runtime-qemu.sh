@@ -51,7 +51,8 @@
 # alone, for arm64 as clang builds it, which holds chacha20_sve2.c's copy
 # to the portable loop at each SVE vector length; and "keccak-neon"
 # bin/keccak_neon_equiv_test and bin/mldsa_runtime_test alone, for arm64,
-# which hold the two-way Keccak and its samplers to the proven code;
+# which hold the two-way and three-way Keccak, its samplers and the secret
+# streams to the proven code;
 # and "sha3-device" bin/sha3_equiv_test alone as a device object builds
 # it, for x86-64 and arm64 under gcc and clang and for mips32r2 under
 # gcc, which measures how deep sha3.c's bodies write below their entries

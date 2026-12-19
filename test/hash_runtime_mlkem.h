@@ -52,14 +52,16 @@ static int names_x3(uint32_t cpu) {
 static int x3_calls_ok(uint32_t cpu) {
     const keccak_neon_calls *got = &keccak_neon_counted;
     unsigned long starts = names_x3(cpu) ? 3UL * MLKEM_K : 0;
+    // The matrix is public, so it runs on the four SHA-3 instructions under either bit, and never
+    // on the form of EOR3 and plain NEON that the secret streams take (docs/decisions.md 347).
     int ok = got->starts_x3 == starts && got->x3 >= 3 * starts && (starts != 0 || got->x3 == 0) &&
-             got->starts == 0 && got->plain == 0 && got->sha3 == 0;
+             got->x3_eor3 == 0 && got->starts == 0 && got->plain == 0 && got->sha3 == 0;
     if (!ok) {
         (void)fprintf(stderr,
                       "hash runtime: ML-KEM-768 under ch_cfg.cpu 0x%x started %lu threes of "
-                      "streams, not %lu, ran %lu permutations of three states, and started %lu "
-                      "pairs\n",
-                      (unsigned)cpu, got->starts_x3, starts, got->x3, got->starts);
+                      "streams, not %lu, ran %lu permutations of three states on the SHA-3 "
+                      "instructions and %lu on EOR3 and plain NEON, and started %lu pairs\n",
+                      (unsigned)cpu, got->starts_x3, starts, got->x3, got->x3_eor3, got->starts);
     }
     return ok;
 }
@@ -124,7 +126,7 @@ static void check_mlkem(uint32_t cpu) {
     memset(output, 0, sizeof output);
     reset_calls();
 #ifdef __aarch64__
-    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
 #endif
     row_mlkem(cpu);
     int on_hw = names_sha3(cpu);

@@ -119,8 +119,10 @@ static uint32_t residue_cpu_has(void) {
 }
 
 // The values each row runs under: the portable code; the widening
-// multiply's copies; every bit this CPU has; and on x86-64 every bit but
-// the 512-bit kernels', so each AVX2 kernel runs too.
+// multiply's copies; every bit this CPU has; on x86-64 every bit but the
+// 512-bit kernels', so each AVX2 kernel runs too; and on arm64 every bit
+// but the SHA-3 bit, so the secret streams run on EOR3 and plain NEON, as
+// an Arm Neoverse N2's caller states it (docs/decisions.md 244 and 347).
 static size_t residue_cpu_values(uint32_t values[CPU_VALUES_MAX]) {
     uint32_t has = residue_cpu_has();
     size_t count = 0;
@@ -130,6 +132,10 @@ static size_t residue_cpu_values(uint32_t values[CPU_VALUES_MAX]) {
 #ifdef __x86_64__
     if ((has & (CH_CPU_AVX512 | CH_CPU_AVX512_IFMA)) != 0) {
         values[count++] = CH_CPU_PROBED | (has & ~(uint32_t)(CH_CPU_AVX512 | CH_CPU_AVX512_IFMA));
+    }
+#else
+    if ((has & CH_CPU_CONSTANT_TIME_EOR3) != 0) {
+        values[count++] = CH_CPU_PROBED | (has & ~(uint32_t)CH_CPU_CONSTANT_TIME_SHA3);
     }
 #endif
     return count;

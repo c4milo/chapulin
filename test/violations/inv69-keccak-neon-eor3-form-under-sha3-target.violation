@@ -1,0 +1,20 @@
+invariant: INV-69
+file: src/keccak_neon.c
+catches: test/mlkem-builds.sh
+reason: keccak_neon_permute_x3_eor3 compiles under a target that turns
+  FEAT_SHA3 on, so clang and gcc join each BIC and EOR of chi into BCAX,
+  whose timing CH_CPU_CONSTANT_TIME_EOR3 does not state
+  (docs/decisions.md 244). Every stream is the same. The script reads the
+  function's arm64 assembly and requires EOR3 and no RAX1, XAR or BCAX
+  (docs/decisions.md 347).
+
+--- old
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_eor3
+#include "keccak_neon_x3.h"
+#undef KN_PERMUTE_X3
+--- new
+#pragma clang attribute push(__attribute__((target("sha3"))), apply_to = function)
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_eor3
+#include "keccak_neon_x3.h"
+#undef KN_PERMUTE_X3
+#pragma clang attribute pop

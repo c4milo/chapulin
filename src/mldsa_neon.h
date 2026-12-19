@@ -8,7 +8,7 @@
 //
 // A comes from rho, which pk carries in the clear, and from two indices, so the three streams
 // are public. The header also declares the entry for the signer's secret streams, y, s1 and
-// s2, two at a time, whose kernel wipes what the secret leaves (keccak_neon.h).
+// s2, three at a time, whose kernel wipes what the secret leaves (keccak_neon.h).
 #ifndef CH_MLDSA_NEON_H
 #define CH_MLDSA_NEON_H
 
@@ -52,38 +52,34 @@ static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES]
     return mld_sample_ntt_neon(cpu, e, rho, i, first, count);
 }
 
-#ifdef CH_KECCAK_INSTRUCTIONS
-
 // The SHAKE256 streams of ML-DSA-87's signer that one call squeezes at most: one to a Keccak
 // state. They are ExpandMask's streams of y and ExpandS's of s1 and s2, whose inputs are secret
 // (docs/decisions.md 309).
-#define MLDS_NEON_STREAMS 2
+#define MLDS_NEON_STREAMS KECCAK_NEON_STREAMS
 
 // keccak_neon_shake256, which wipes the states, the stack below it and the vector registers
-// before it returns, for mldsa_sign_steps.c: this file alone calls the two-way Keccak. Its contract
-// is keccak_neon.h's, with n the bytes of each input.
-void mlds_shake256_neon(uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
+// before it returns, for mldsa_sign_steps.c: this file alone calls it. Its contract is
+// keccak_neon.h's, with n the bytes of each input.
+void mlds_shake256_neon(uint32_t cpu, uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
                         const uint8_t *const in[MLDS_NEON_STREAMS], size_t n);
 
 // The names the signer reads for its secret streams, as mldsa_avx2.h gives them for x86-64. A
-// session runs them on the two-way Keccak where keccak_neon_runs_sha3 holds, on the SHA-3
-// instructions. An object that gcc compiled defines none of these names, and its signer runs each
-// stream on one state, as keccak_neon.h states.
+// session runs them on the three states where keccak_neon_runs_x3 holds, in an object that gcc
+// or clang compiled, as A runs. Under CH_CPU_CONSTANT_TIME_SHA3 the pair runs on the four SHA-3
+// instructions, and under CH_CPU_CONSTANT_TIME_EOR3 alone on EOR3 and plain NEON, so each bit
+// states the timing of every instruction a secret meets (docs/decisions.md 347).
 #define MLDS_WIDE_STREAMS MLDS_NEON_STREAMS
 
 static inline int mlds_wide_streams_run(uint32_t cpu) {
-    return keccak_neon_runs_sha3(cpu);
+    return keccak_neon_runs_x3(cpu);
 }
 
 static inline void mlds_shake256_wide(uint32_t cpu, uint8_t *const out[MLDS_WIDE_STREAMS],
                                       size_t blocks, const uint8_t *const in[MLDS_WIDE_STREAMS],
                                       size_t n, unsigned count) {
-    (void)cpu;
     (void)count;
-    mlds_shake256_neon(out, blocks, in, n);
+    mlds_shake256_neon(cpu, out, blocks, in, n);
 }
-
-#endif // CH_KECCAK_INSTRUCTIONS
 
 #endif // CH_CPU_RUNTIME && __aarch64__
 

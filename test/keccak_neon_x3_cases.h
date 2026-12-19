@@ -32,11 +32,15 @@ static void compare_streams_x3(const uint8_t seed[32], const uint8_t x0[3], cons
     }
 }
 
-// keccak_neon_permute_x3 on three states of random lanes, against the plain form on the pair
-// and on a pair that holds the third state twice. A stream reads the 21 lanes of the rate, so
-// this compares the four lanes of the capacity as well.
+// Each permutation of three states on three states of random lanes, against the plain form on
+// the pair and on a pair that holds the third state twice: keccak_neon_permute_x3_cpu under the
+// SHA-3 bit, which runs keccak_neon_permute_x3, and under the EOR3 bit alone, which runs
+// keccak_neon_permute_x3_eor3 (docs/decisions.md 347). A stream reads the 21 lanes of the rate,
+// so this compares the four lanes of the capacity as well.
 static void compare_permutation_x3(void) {
-    for (int c = 0; c < STREAM_CASES; c++) {
+    static const uint32_t forms[2] = {CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, CPU_X3};
+    for (int c = 0; c < 2 * STREAM_CASES; c++) {
+        uint32_t cpu = forms[c % 2];
         keccak_x3 got;
         rng_bytes((uint8_t *)(void *)&got, sizeof got);
         keccak_x2 pair = got.pair;
@@ -45,16 +49,16 @@ static void compare_permutation_x3(void) {
             third.lane[i][0] = got.lane[i];
             third.lane[i][1] = got.lane[i];
         }
-        keccak_neon_permute_x3(&got);
+        keccak_neon_permute_x3_cpu(&got, cpu);
         keccak_neon_permute(&pair);
         keccak_neon_permute(&third);
         check(memcmp(got.pair.lane, pair.lane, sizeof pair.lane) == 0,
-              "the pair of keccak_neon_permute_x3", CPU_X3);
+              "the pair of a permutation of three states", cpu);
         int same = 1;
         for (size_t i = 0; i < 25; i++) {
             same &= got.lane[i] == third.lane[i][0];
         }
-        check(same, "the third state of keccak_neon_permute_x3", CPU_X3);
+        check(same, "the third state of a permutation of three states", cpu);
     }
 }
 

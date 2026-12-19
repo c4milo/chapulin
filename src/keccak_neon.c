@@ -39,30 +39,6 @@ static inline uint64x2_t kn_bcax_plain(uint64x2_t x, uint64x2_t y, uint64x2_t z)
 #undef kn_xar
 #undef kn_bcax
 
-// The forms on FEAT_SHA3's instructions, as sha3_hw.c's round runs them on one state. The
-// pragma puts the target attribute that turns them on onto each function defined until the pop
-// below, and on no function outside it, so the rest of the object runs on any arm64 CPU. clang
-// and gcc both compile keccak_neon_permute_x3, whose input is public, and clang alone
-// keccak_neon_permute_sha3, which keccak_neon_shake256 runs on secret input (keccak_neon.h,
-// docs/decisions.md 99 and 343).
-#ifdef __clang__
-#pragma clang attribute push(__attribute__((target("sha3"))), apply_to = function)
-#else
-#pragma GCC push_options
-#pragma GCC target("+sha3")
-#endif
-
-#define kn_xor3 veor3q_u64
-#define kn_rax1 vrax1q_u64
-#define kn_xar(x, y, r) vxarq_u64((x), (y), 64 - (r))
-#define kn_bcax vbcaxq_u64
-
-#ifdef CH_KECCAK_INSTRUCTIONS
-#define KN_PERMUTE keccak_neon_permute_sha3
-#include "keccak_neon_round.h"
-#undef KN_PERMUTE
-#endif
-
 // keccak_neon_round_steps.h's operations on one state in general registers, for the third state
 // of keccak_neon_permute_x3. Each is one or two instructions of the base instruction set: an
 // exclusive OR, EOR with a rotated operand, ROR, or BIC.
@@ -94,157 +70,64 @@ static inline uint64_t kn_iota_scalar(uint64_t x, int round) {
     return x ^ RC[round];
 }
 
-#define kn_xor veorq_u64
-#define kn_iota(x, r) veorq_u64((x), vld1q_dup_u64(&RC[(r)]))
+// The forms on FEAT_SHA3's instructions, as sha3_hw.c's round runs them on one state. The
+// pragma puts the target attribute that turns them on onto each function defined until the pop
+// below, and on no function outside it, so the rest of the object runs on any arm64 CPU. clang
+// and gcc both compile the two permutations of three states, which keccak_neon_shake256 also
+// runs on secret input, and clang alone keccak_neon_permute_sha3, which no library call runs
+// (keccak_neon.h, docs/decisions.md 99, 343 and 347).
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((target("sha3"))), apply_to = function)
+#else
+#pragma GCC push_options
+#pragma GCC target("+sha3")
+#endif
 
-// The three states: each round runs keccak_neon_round_steps.h twice in one pass of the loop,
-// first on the pair in the vectors a0 to a24 with the SHA-3 instructions, then on the third state
-// in the general registers w0 to w24 with the scalar operations. The two runs share no value, so a
-// core runs the second on its integer pipes while the first holds its vector pipes, and the
-// third state takes little more time than the pair alone (docs/decisions.md 343). The lanes and
-// the values of a round do not fit the registers, so the compiler keeps some in stack slots of
-// its choice: the input is public (keccak_neon.h).
-void keccak_neon_permute_x3(keccak_x3 *s) {
-    uint64x2_t a0 = vld1q_u64(s->pair.lane[0]);
-    uint64x2_t a1 = vld1q_u64(s->pair.lane[1]);
-    uint64x2_t a2 = vld1q_u64(s->pair.lane[2]);
-    uint64x2_t a3 = vld1q_u64(s->pair.lane[3]);
-    uint64x2_t a4 = vld1q_u64(s->pair.lane[4]);
-    uint64x2_t a5 = vld1q_u64(s->pair.lane[5]);
-    uint64x2_t a6 = vld1q_u64(s->pair.lane[6]);
-    uint64x2_t a7 = vld1q_u64(s->pair.lane[7]);
-    uint64x2_t a8 = vld1q_u64(s->pair.lane[8]);
-    uint64x2_t a9 = vld1q_u64(s->pair.lane[9]);
-    uint64x2_t a10 = vld1q_u64(s->pair.lane[10]);
-    uint64x2_t a11 = vld1q_u64(s->pair.lane[11]);
-    uint64x2_t a12 = vld1q_u64(s->pair.lane[12]);
-    uint64x2_t a13 = vld1q_u64(s->pair.lane[13]);
-    uint64x2_t a14 = vld1q_u64(s->pair.lane[14]);
-    uint64x2_t a15 = vld1q_u64(s->pair.lane[15]);
-    uint64x2_t a16 = vld1q_u64(s->pair.lane[16]);
-    uint64x2_t a17 = vld1q_u64(s->pair.lane[17]);
-    uint64x2_t a18 = vld1q_u64(s->pair.lane[18]);
-    uint64x2_t a19 = vld1q_u64(s->pair.lane[19]);
-    uint64x2_t a20 = vld1q_u64(s->pair.lane[20]);
-    uint64x2_t a21 = vld1q_u64(s->pair.lane[21]);
-    uint64x2_t a22 = vld1q_u64(s->pair.lane[22]);
-    uint64x2_t a23 = vld1q_u64(s->pair.lane[23]);
-    uint64x2_t a24 = vld1q_u64(s->pair.lane[24]);
-    uint64_t w0 = s->lane[0];
-    uint64_t w1 = s->lane[1];
-    uint64_t w2 = s->lane[2];
-    uint64_t w3 = s->lane[3];
-    uint64_t w4 = s->lane[4];
-    uint64_t w5 = s->lane[5];
-    uint64_t w6 = s->lane[6];
-    uint64_t w7 = s->lane[7];
-    uint64_t w8 = s->lane[8];
-    uint64_t w9 = s->lane[9];
-    uint64_t w10 = s->lane[10];
-    uint64_t w11 = s->lane[11];
-    uint64_t w12 = s->lane[12];
-    uint64_t w13 = s->lane[13];
-    uint64_t w14 = s->lane[14];
-    uint64_t w15 = s->lane[15];
-    uint64_t w16 = s->lane[16];
-    uint64_t w17 = s->lane[17];
-    uint64_t w18 = s->lane[18];
-    uint64_t w19 = s->lane[19];
-    uint64_t w20 = s->lane[20];
-    uint64_t w21 = s->lane[21];
-    uint64_t w22 = s->lane[22];
-    uint64_t w23 = s->lane[23];
-    uint64_t w24 = s->lane[24];
+#define kn_xor3 veor3q_u64
+#define kn_rax1 vrax1q_u64
+#define kn_xar(x, y, r) vxarq_u64((x), (y), 64 - (r))
+#define kn_bcax vbcaxq_u64
 
-    for (int round = 0; round < 24; round++) {
-#define KN_LANE uint64x2_t
-#define KN_A(n) a##n
-#include "keccak_neon_round_steps.h"
-#undef KN_LANE
-#undef KN_A
-#undef kn_xor3
-#undef kn_rax1
-#undef kn_xar
-#undef kn_bcax
-#undef kn_xor
-#undef kn_iota
-#define KN_LANE uint64_t
-#define KN_A(n) w##n
-#define kn_xor3 kn_xor3_scalar
-#define kn_rax1 kn_rax1_scalar
-#define kn_xar kn_xar_scalar
-#define kn_bcax kn_bcax_scalar
-#define kn_xor kn_xor_scalar
-#define kn_iota kn_iota_scalar
-#include "keccak_neon_round_steps.h"
-    }
+#ifdef CH_KECCAK_INSTRUCTIONS
+#define KN_PERMUTE keccak_neon_permute_sha3
+#include "keccak_neon_round.h"
+#undef KN_PERMUTE
+#endif
 
-    vst1q_u64(s->pair.lane[0], a0);
-    vst1q_u64(s->pair.lane[1], a1);
-    vst1q_u64(s->pair.lane[2], a2);
-    vst1q_u64(s->pair.lane[3], a3);
-    vst1q_u64(s->pair.lane[4], a4);
-    vst1q_u64(s->pair.lane[5], a5);
-    vst1q_u64(s->pair.lane[6], a6);
-    vst1q_u64(s->pair.lane[7], a7);
-    vst1q_u64(s->pair.lane[8], a8);
-    vst1q_u64(s->pair.lane[9], a9);
-    vst1q_u64(s->pair.lane[10], a10);
-    vst1q_u64(s->pair.lane[11], a11);
-    vst1q_u64(s->pair.lane[12], a12);
-    vst1q_u64(s->pair.lane[13], a13);
-    vst1q_u64(s->pair.lane[14], a14);
-    vst1q_u64(s->pair.lane[15], a15);
-    vst1q_u64(s->pair.lane[16], a16);
-    vst1q_u64(s->pair.lane[17], a17);
-    vst1q_u64(s->pair.lane[18], a18);
-    vst1q_u64(s->pair.lane[19], a19);
-    vst1q_u64(s->pair.lane[20], a20);
-    vst1q_u64(s->pair.lane[21], a21);
-    vst1q_u64(s->pair.lane[22], a22);
-    vst1q_u64(s->pair.lane[23], a23);
-    vst1q_u64(s->pair.lane[24], a24);
-    s->lane[0] = w0;
-    s->lane[1] = w1;
-    s->lane[2] = w2;
-    s->lane[3] = w3;
-    s->lane[4] = w4;
-    s->lane[5] = w5;
-    s->lane[6] = w6;
-    s->lane[7] = w7;
-    s->lane[8] = w8;
-    s->lane[9] = w9;
-    s->lane[10] = w10;
-    s->lane[11] = w11;
-    s->lane[12] = w12;
-    s->lane[13] = w13;
-    s->lane[14] = w14;
-    s->lane[15] = w15;
-    s->lane[16] = w16;
-    s->lane[17] = w17;
-    s->lane[18] = w18;
-    s->lane[19] = w19;
-    s->lane[20] = w20;
-    s->lane[21] = w21;
-    s->lane[22] = w22;
-    s->lane[23] = w23;
-    s->lane[24] = w24;
-}
-
-#undef KN_LANE
-#undef KN_A
-#undef kn_xor3
-#undef kn_rax1
-#undef kn_xar
-#undef kn_bcax
-#undef kn_xor
-#undef kn_iota
+#define KN_PERMUTE_X3 keccak_neon_permute_x3
+#include "keccak_neon_x3.h"
+#undef KN_PERMUTE_X3
 
 #ifdef __clang__
 #pragma clang attribute pop
 #else
 #pragma GCC pop_options
 #endif
+
+// EOR3 alone, x ^ y ^ z in one instruction, written as assembly in a function that the pragma
+// above does not reach. Where the target turns FEAT_SHA3 on, clang and gcc both join a BIC and
+// an EOR into BCAX, and may join an EOR and a rotation into XAR or RAX1, whose timing
+// CH_CPU_CONSTANT_TIME_EOR3 does not state. Here the target has no FEAT_SHA3, so the compiler
+// writes none of them, and the directive lets the assembler take EOR3 (docs/decisions.md 347).
+static inline uint64x2_t kn_xor3_eor3(uint64x2_t x, uint64x2_t y, uint64x2_t z) {
+    uint64x2_t sum;
+    __asm__(".arch_extension sha3\n\teor3 %0.16b, %1.16b, %2.16b, %3.16b"
+            : "=w"(sum)
+            : "w"(x), "w"(y), "w"(z));
+    return sum;
+}
+
+// The same three states with the pair on EOR3 and plain NEON: EOR3 makes theta's parities, as
+// on the SHA-3 instructions, and the rotations and chi run as the plain form runs them. It is
+// the form for a secret under CH_CPU_CONSTANT_TIME_EOR3 alone, which states the timing of EOR3
+// and of no other SHA-3 instruction (docs/decisions.md 244 and 347).
+#define kn_xor3 kn_xor3_eor3
+#define kn_rax1 kn_rax1_plain
+#define kn_xar(x, y, r) KN_ROTATE_PLAIN(veorq_u64((x), (y)), r)
+#define kn_bcax kn_bcax_plain
+#define KN_PERMUTE_X3 keccak_neon_permute_x3_eor3
+#include "keccak_neon_x3.h"
+#undef KN_PERMUTE_X3
 
 // Eight bytes as one lane, least significant byte first (FIPS 202 §3.1.2), named one by one,
 // as sha3.c's lane_from_bytes reads them.
@@ -318,32 +201,38 @@ void keccak_neon_block_x3(uint8_t out[SHAKE128_RATE], const keccak_x3 *s, unsign
     }
 }
 
-#ifdef CH_KECCAK_INSTRUCTIONS
+// Lane i of state k of the three, for k from 0 to 2: the pair holds states 0 and 1, and the
+// general registers' copy state 2. k is an index of the call, which is public.
+static uint64_t *x3_lane(keccak_x3 *s, unsigned k, size_t i) {
+    return k < 2 ? &s->pair.lane[i][k] : &s->lane[i];
+}
 
 // Each state's one block, as sha3.c's absorb and pad_finish leave a SHAKE256 context that
 // absorbed the n bytes in[k]: byte b of the input in byte b % 8 of lane b / 8, SHAKE's domain
 // bits with the first pad bit, 0x1f, in byte n, and the last pad bit, 0x80, in byte
-// SHAKE256_RATE - 1, the top byte of lane 16 (FIPS 202 §B.2). Then each permutation gives the
-// next block of each stream. keccak_avx2.c writes the same blocks. Each index is a byte count,
-// which is public.
-__attribute__((noinline)) void keccak_neon_shake256_squeeze(keccak_x2 *s, uint8_t *const out[2],
-                                                            size_t blocks,
-                                                            const uint8_t *const in[2], size_t n) {
-    for (size_t i = 0; i < 25; i++) {
-        s->lane[i][0] = 0;
-        s->lane[i][1] = 0;
-    }
-    for (size_t k = 0; k < 2; k++) {
-        for (size_t b = 0; b < n; b++) {
-            s->lane[b / 8][k] ^= (uint64_t)in[k][b] << (8 * (b % 8));
+// SHAKE256_RATE - 1, the top byte of lane 16 (FIPS 202 §B.2). Then each permutation, in the form
+// keccak_neon_permute_x3_cpu picks for cpu, gives the next block of each stream. keccak_avx2.c
+// writes the same blocks. Each index is a byte count, which is public.
+__attribute__((noinline)) void
+keccak_neon_shake256_squeeze(keccak_x3 *s, uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS],
+                             size_t blocks, const uint8_t *const in[KECCAK_NEON_STREAMS],
+                             size_t n) {
+    for (unsigned k = 0; k < KECCAK_NEON_STREAMS; k++) {
+        for (size_t i = 0; i < 25; i++) {
+            *x3_lane(s, k, i) = 0;
         }
-        s->lane[n / 8][k] ^= (uint64_t)0x1f << (8 * (n % 8));
-        s->lane[SHAKE256_RATE / 8 - 1][k] ^= (uint64_t)0x80 << 56;
+        for (size_t b = 0; b < n; b++) {
+            *x3_lane(s, k, b / 8) ^= (uint64_t)in[k][b] << (8 * (b % 8));
+        }
+        *x3_lane(s, k, n / 8) ^= (uint64_t)0x1f << (8 * (n % 8));
+        *x3_lane(s, k, SHAKE256_RATE / 8 - 1) ^= (uint64_t)0x80 << 56;
     }
     for (size_t block = 0; block < blocks; block++) {
-        keccak_neon_permute_sha3(s);
-        for (unsigned k = 0; k < 2; k++) {
-            lanes_to_bytes(out[k] + block * SHAKE256_RATE, s, k, SHAKE256_RATE / 8);
+        keccak_neon_permute_x3_cpu(s, cpu);
+        for (unsigned k = 0; k < KECCAK_NEON_STREAMS; k++) {
+            for (size_t i = 0; i < SHAKE256_RATE / 8; i++) {
+                lane_to_bytes(out[k] + block * SHAKE256_RATE + 8 * i, *x3_lane(s, k, i));
+            }
         }
     }
 }
@@ -386,20 +275,18 @@ static __attribute__((noinline)) void zero_registers(void) {
           "v27", "v28", "v29", "v30", "v31");
 }
 
-// The 50 lanes of the two states and the values a round computes do not fit arm64's 32 vector
-// registers, so the permutation keeps some in stack slots of its compiler's choice
-// (keccak_neon.h), below this frame. The body's frame and the absorb's moves of input bytes lie
-// there too. So after the body the entry wipes, in this order, the states, which lie in its own
-// frame, the stack below its frame, and the vector registers.
-void keccak_neon_shake256(uint8_t *const out[2], size_t blocks, const uint8_t *const in[2],
-                          size_t n) {
-    keccak_x2 state;
-    keccak_neon_shake256_squeeze(&state, out, blocks, in, n);
+// The 75 lanes of the three states and the values a round computes do not fit arm64's 32
+// vector registers and 31 general registers, so the permutation keeps some in stack slots of
+// its compiler's choice (keccak_neon.h), below this frame. The body's frame and the absorb's
+// moves of input bytes lie there too. So after the body the entry wipes, in this order, the
+// states, which lie in its own frame, the stack below its frame, and the vector registers.
+void keccak_neon_shake256(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS], size_t blocks,
+                          const uint8_t *const in[KECCAK_NEON_STREAMS], size_t n) {
+    keccak_x3 state;
+    keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
     ct_wipe(&state, sizeof state);
     wipe_frame_call();
     zero_registers();
 }
-
-#endif // CH_KECCAK_INSTRUCTIONS
 
 #endif // CH_CPU_RUNTIME && __aarch64__

@@ -27815,3 +27815,75 @@ does nothing more.
       Under 0x30e7 each call moved by about the same counts. CI run 50504192750's arm64
       job counted verification at 1,449,874 instructions under gcc and every value, 8.2% fewer
       than 1,579,879, and `bench/results-insn-host-arm64.csv` records its twelve lower counts.
+
+347. **ML-DSA-87's secret streams run on the three Keccak states, in the form whose timing the
+     session's bit states.** In profile run 50476282175 on the Neoverse N2 under gcc 16.2 and
+     `ch_cfg.cpu` 0x3067, a signature took 1,497,477 cycles, and `keccak_f1600_deferred` took
+     208,599 of them, most for the seven streams of y in each round. Decision 343 left those
+     streams one state at a time under gcc, and under clang without the SHA-3 bit, which an N2
+     caller leaves clear (decision 244). Camilo chose to run them on the three states on
+     2026-12-19. This amends decisions 309 and 343.
+
+    - **The two forms.** Under `CH_CPU_CONSTANT_TIME_SHA3` the pair of the three states runs
+      on `keccak_neon_permute_x3`, on EOR3, RAX1, XAR and BCAX, as A does. The EOR3 bit states
+      the timing of EOR3 alone, so under that bit alone the pair runs on
+      `keccak_neon_permute_x3_eor3`: EOR3 for theta's parities, and SHL, SRI, BIC and EOR for
+      the rest, as the plain form runs them. The third state runs in general registers in both.
+      `keccak_neon_permute_x3_cpu` in `keccak_neon.h` picks with one branch on the SHA-3 bit.
+      A and ML-KEM's matrix are public and keep `keccak_neon_permute_x3` under either bit.
+    - **The compiler's own BCAX.** Inside the pragma that turns FEAT_SHA3 on, clang 18 and gcc
+      13 each joined 24 or 25 of the form's BIC and EOR pairs into BCAX, and clang joined
+      chains of EOR into 36 EOR3s where the form names 10. So the form is compiled outside the
+      pragma, where the target has no FEAT_SHA3, and its EOR3 is one statement of assembly
+      after `.arch_extension sha3`. Its loop then holds 10 EOR3s and no BCAX, XAR or RAX1 under
+      either compiler. `test/mlkem-builds.sh` reads clang's assembly for both.
+    - **The entry.** `keccak_neon_shake256` takes the session's value first and squeezes three
+      streams, in every arm64 host object under gcc or clang. It wipes the three states,
+      `KECCAK_NEON_BELOW_LEN` bytes of the stack below its body, and v0 to v31, as decision 309
+      set out. The third state's lanes also pass through general registers, which no wipe
+      clears, as `sha3.c`'s permutation leaves them. `mldsa_neon.h` groups the streams in
+      threes where `keccak_neon_runs_x3` holds: y and s1 take three, three and one, and s2
+      three, three and two.
+    - **The harness's probe.** Decision 309 kept the entry from gcc for frames about 7 KiB
+      deep. Ubuntu's gcc for arm64 writes zero at sp + 1024 when a large frame starts, a probe
+      against stack clash, and `test/keccak_secret_residue.h`'s copy function has such a
+      frame. With the probe inside the copy, the check measured gcc 13's body 7,176 bytes deep.
+      The copy now leaves out the lowest 2,048 bytes of its array, and gcc's body then writes
+      within 1,024 bytes: frames of 288 and 384 bytes for the two forms and 80 for the body.
+      Decision 309's figure was likely the same probe. This decision did not build that tree
+      again to check.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds the three streams of each form to
+      `sha3.c`'s SHAKE256 for 100 inputs, both forms of the three states to the plain pair on
+      random states, and runs the register, residue and depth checks under each of the two
+      values. `bin/mldsa_runtime_test` counts the calls of the entry for each row under every
+      value, and the permutations of each form: none on EOR3 and plain NEON under the SHA-3
+      bit, and one for each call at least under the EOR3 bit alone. `bin/hash_runtime_test`
+      requires ML-KEM's matrix on the SHA-3 form alone. `bin/residue_diff_host` runs the entry
+      under a value with the EOR3 bit and without the SHA-3 bit beside its other values. The
+      Semgrep rule `inv-69-keccak-neon-sha3-form-public` admits a call of the SHA-3 form in the
+      choice and in the three functions that hand it the streams of rho alone.
+    - **Mutations.** Each is caught: streams on the three states for a value with neither bit,
+      the SHA-3 form for every value, the third stream not written out, and the four wipes of
+      the entry, by the qemu lane's `keccak-neon` part; the EOR3 form under the pragma by
+      `test/mlkem-builds.sh`; and the body that calls the SHA-3 form itself by the Semgrep
+      rules.
+    - **Branches.** Under clang 23 for arm64, `keccak_neon.c` holds 11 conditional branches
+      where it held 9, and `mldsa_sign_steps.c`'s host copy 100 where it held 94. The Makefile
+      reads each one. None reads a secret.
+    - **Expected gain.** Decision 309 measured one permutation on the N2 at 254 to 269 ns a
+      state in general registers, and at 339 to 352 ns a state on plain two-way NEON. The EOR3
+      form runs the plain pair's work less 20 EORs a round, and the third state runs on the
+      integer pipes beside it. If the pair sets the time, three states take about 680 ns,
+      against about 760 ns one at a time: about a tenth less for the streams of y, near 1% of
+      a signature. llvm-mca 23's model of the N2 gives a round of the EOR3 form 86 cycles under
+      clang 18 and 88 under gcc 13, against about 35 for one state. Under 0x30e7 with gcc the
+      SHA-3 form runs the streams, 64 cycles a round in the same model. These are estimates,
+      and the N2's cycles decide.
+
+    Rejected:
+
+    - **The SHA-3 form under the EOR3 bit alone.** It takes fewer cycles, but RAX1, XAR and
+      BCAX would take a secret on a CPU whose caller stated the timing of EOR3 alone.
+    - **The plain pair beside a third state, with no EOR3.** It needs no bit, but it adds 20
+      EORs a round to the EOR3 form, and every session that runs the streams there holds a bit
+      that states FEAT_SHA3.

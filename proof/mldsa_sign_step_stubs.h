@@ -161,8 +161,9 @@ void mlds_shake256_avx2(uint8_t *const out[MLDS_AVX2_STREAMS], size_t blocks,
     stub_streams(out, blocks, in, n);
 }
 #else
-void mlds_shake256_neon(uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
+void mlds_shake256_neon(uint32_t cpu, uint8_t *const out[MLDS_NEON_STREAMS], size_t blocks,
                         const uint8_t *const in[MLDS_NEON_STREAMS], size_t n) {
+    (void)cpu;
     stub_streams(out, blocks, in, n);
 }
 #endif

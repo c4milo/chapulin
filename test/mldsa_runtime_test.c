@@ -240,17 +240,17 @@ enum { ROW_KEYGEN, ROW_SIGN_MU, ROW_SIGN, ROW_VERIFY_CPU, ROW_VERIFY, ROW_COUNT 
 static mldsa_sha3_calls sha3_reference[ROW_COUNT];
 // In an arm64 object that clang compiled, the counts of each row under
 // CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, the first value with the bit:
-// there A runs on the three states and the signer's secret streams on the
-// two-way Keccak, neither of which makes a SHAKE call, so a value with the
-// bit makes fewer calls than the reference (docs/decisions.md 309 and 343).
+// there A and the signer's secret streams run on the three states, which make
+// no SHAKE call, so a value with the bit makes fewer calls than the reference
+// (docs/decisions.md 309, 343 and 347).
 #ifdef CH_KECCAK_INSTRUCTIONS
 static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
 #endif
 // In an arm64 object, the counts of each row under the first value that runs
 // A on the three states and runs no sha3_hw.c, and whether that value ran:
-// the first six entries of each row of A make no SHAKE call there, so such
-// a value makes fewer calls on sha3.c than the reference (docs/decisions.md
-// 343).
+// the first six entries of each row of A and the secret streams make no
+// SHAKE call there, so such a value makes fewer calls on sha3.c than the
+// reference (docs/decisions.md 343 and 347).
 #ifdef __aarch64__
 static mldsa_sha3_calls sha3_reference_x3[ROW_COUNT];
 static int sha3_reference_x3_taken[ROW_COUNT];

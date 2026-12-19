@@ -31,11 +31,12 @@ keccak_avx512_block_x8 public mldsa_avx2.c reads the blocks of rho's streams wit
 keccak_avx2_shake256_squeeze inside the body of keccak_avx2_shake256, whose row runs it with the secret and whose wipes follow it
 keccak_avx512_shake256_squeeze_x8 inside the body of keccak_avx512_shake256_x8, whose row runs it with the secret and whose wipes follow it
 keccak_neon_shake128_absorb public the matrix samplers start the streams of the public seed rho with it (INV-69)
-keccak_neon_permute public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
-keccak_neon_permute_sha3 public the matrix samplers run it on the streams of rho (INV-69); keccak_neon_shake256's row runs it on a secret
+keccak_neon_permute public no library call runs it since docs/decisions.md 309, and the equivalence test holds the other forms to it (INV-69)
+keccak_neon_permute_sha3 public no library call runs it since docs/decisions.md 347 (INV-69)
 keccak_neon_block public the matrix samplers read the blocks of rho's streams with it (INV-69)
 keccak_neon_shake128_absorb_x3 public ML-KEM's matrix sampler starts three streams of the public seed rho with it (INV-69)
-keccak_neon_permute_x3 public ML-KEM's matrix sampler runs it on three streams of rho, and no secret reaches it (INV-69, docs/decisions.md 343)
+keccak_neon_permute_x3 inside the matrix samplers run it on three streams of rho, and keccak_neon_shake256's row runs it on a secret under CH_CPU_CONSTANT_TIME_SHA3 (INV-69, docs/decisions.md 343 and 347)
+keccak_neon_permute_x3_eor3 inside keccak_neon_shake256's row runs it on a secret under CH_CPU_CONSTANT_TIME_EOR3 alone (INV-69, docs/decisions.md 347)
 keccak_neon_block_x3 public ML-KEM's matrix sampler reads the blocks of rho's three streams with it (INV-69)
 keccak_neon_shake256_squeeze inside the body of keccak_neon_shake256, whose row runs it with the secret and whose wipes follow it
 hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it

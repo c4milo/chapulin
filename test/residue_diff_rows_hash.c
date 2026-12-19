@@ -263,20 +263,23 @@ static void row_keccak_avx512_shake256_x8(void) {
     }
     keccak_avx512_shake256_x8(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
 }
-#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
+#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+// The three-state entry for secret streams, which ML-DSA-87's signer runs under
+// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3, in the form each bit states
+// (docs/decisions.md 347).
 static void row_keccak_neon_shake256(void) {
-    if (!keccak_neon_runs_sha3(residue_cpu)) {
-        residue_skipped = "the two-way Keccak takes a secret for a value with "
-                          "CH_CPU_CONSTANT_TIME_SHA3 alone";
+    if (!keccak_neon_runs_x3(residue_cpu)) {
+        residue_skipped = "the three Keccak states take a secret for a value with "
+                          "CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3 alone";
         return;
     }
-    uint8_t *out[2];
-    const uint8_t *in[2];
-    for (size_t k = 0; k < 2; k++) {
+    uint8_t *out[KECCAK_NEON_STREAMS];
+    const uint8_t *in[KECCAK_NEON_STREAMS];
+    for (size_t k = 0; k < KECCAK_NEON_STREAMS; k++) {
         out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
         in[k] = residue_secret + k * SECRET_STREAM_IN;
     }
-    keccak_neon_shake256(out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
+    keccak_neon_shake256(residue_cpu, out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
 }
 #endif
 
@@ -301,8 +304,8 @@ const residue_row residue_rows_hash[] = {
         NULL),
     ROW("keccak_avx512_shake256_x8", "eight streams: 66 bytes in, 680 out",
         row_keccak_avx512_shake256_x8, 0, NULL),
-#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__) && defined(CH_KECCAK_INSTRUCTIONS)
-    ROW("keccak_neon_shake256", "two streams: 66 bytes in, 680 out", row_keccak_neon_shake256, 0,
+#elif defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+    ROW("keccak_neon_shake256", "three streams: 66 bytes in, 680 out", row_keccak_neon_shake256, 0,
         NULL),
 #endif
     ROW("hmac_sha256", "a key of 32 bytes", row_hmac_sha256_short, 0, NULL),

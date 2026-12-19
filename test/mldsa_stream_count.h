@@ -13,17 +13,6 @@
 #include "mldsa_poly.h"
 
 #ifdef __aarch64__
-// Whether the two-way Keccak runs on the SHA-3 instructions for cpu,
-// written apart from keccak_neon_runs_sha3.
-static int neon_sha3_expected(uint32_t cpu) {
-#ifdef CH_KECCAK_INSTRUCTIONS
-    return (cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0;
-#else
-    (void)cpu;
-    return 0;
-#endif
-}
-
 // Whether A runs on the three states for cpu, written apart from
 // keccak_neon_runs_x3: under either bit that states FEAT_SHA3, in an object
 // that gcc or clang compiled (docs/decisions.md 343).
@@ -74,7 +63,7 @@ static int mldsa_neon_rows_match(const char *row, uint32_t cpu, unsigned long ro
 #ifdef __x86_64__
 #define STREAM_STATES 8UL
 #else
-#define STREAM_STATES 2UL
+#define STREAM_STATES 3UL
 #endif
 
 static unsigned long stream_calls_of(unsigned long n) {
@@ -87,15 +76,30 @@ static unsigned long streams_of(unsigned long n) {
 
 // Whether the signer squeezes its secret streams on the multi-state kernel
 // for cpu, written apart from mlds_wide_streams_run: on x86-64 under
-// CH_CPU_AVX2, and on arm64 where the two-way Keccak runs on the SHA-3
-// instructions.
+// CH_CPU_AVX2, and on arm64 on the three states, where A runs on them
+// (docs/decisions.md 347).
 static int streams_expected(uint32_t cpu) {
 #ifdef __x86_64__
     return (cpu & CH_CPU_AVX2) != 0;
 #else
-    return neon_sha3_expected(cpu);
+    return neon_x3_expected(cpu);
 #endif
 }
+
+#ifdef __aarch64__
+// Whether the secret streams ran the form of the three states that cpu
+// states the timing of, written apart from keccak_neon_x3_on_sha3: on the
+// four SHA-3 instructions under CH_CPU_CONSTANT_TIME_SHA3, so no
+// permutation on EOR3 and plain NEON, and under CH_CPU_CONSTANT_TIME_EOR3
+// alone on EOR3 and plain NEON, at least one permutation for each call. A
+// is public and runs on the SHA-3 instructions under either bit.
+static int neon_form_matches(uint32_t cpu, unsigned long calls) {
+    if ((cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 || calls == 0) {
+        return keccak_neon_counted.x3_eor3 == 0;
+    }
+    return keccak_neon_counted.x3_eor3 >= calls;
+}
+#endif
 
 // Whether keygens key generations and rounds rounds of the signer made the
 // calls of the multi-state kernel for their secret streams that cpu names,
@@ -113,10 +117,17 @@ static int mldsa_streams_match(const char *row, uint32_t cpu, unsigned long keyg
     unsigned long got_streams = mldsa_avx2_counted.streams;
     int match = got_calls == calls && got_streams == streams;
 #else
-    // The two-way stand-in counts the calls and not the streams.
+    // The three-state stand-in counts the calls and the forms, and not the streams.
     unsigned long got_calls = keccak_neon_counted.shake256;
     unsigned long got_streams = streams;
     int match = got_calls == calls;
+    if (!neon_form_matches(cpu, calls)) {
+        match = 0;
+        (void)fprintf(stderr,
+                      "mldsa runtime: %s under 0x%x ran %lu permutations of three on EOR3 and "
+                      "plain NEON for %lu calls\n",
+                      row, (unsigned)cpu, keccak_neon_counted.x3_eor3, calls);
+    }
 #endif
     if (!match) {
         (void)fprintf(stderr,

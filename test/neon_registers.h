@@ -1,5 +1,6 @@
 // What an arm64 kernel leaves in v0 to v31 when it returns. keccak_neon_shake256 holds secret
-// lanes in those registers and writes zero to them before it returns (docs/decisions.md 309). No
+// lanes in those registers and writes zero to them before it returns (docs/decisions.md 309 and
+// 347). No
 // stream shows whether it did, so a test reads the registers back, as test/avx2_registers.h does
 // for x86-64.
 //

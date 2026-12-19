@@ -369,28 +369,32 @@ Home: github.com/c4milo.
   eight groups a step on AVX2 through `mldsa_rejection_table.h`, which
   `tools/mldsa_rejection_table.py` writes, docs/decisions.md 314) +
   `keccak_neon.[ch]` with
-  `keccak_neon_round.h` and `keccak_neon_round_steps.h` (Keccak-f[1600]
-  on two states in NEON, plain and on FEAT_SHA3 under
-  CH_CPU_CONSTANT_TIME_SHA3; no caller runs the plain form, and
-  `bin/keccak_neon_equiv_test` holds the other form to it; and
-  `keccak_neon_permute_x3`, three states in one loop, two in NEON on
-  FEAT_SHA3 and one in general registers, from the one round text of
-  `keccak_neon_round_steps.h`, which `keccak_neon_round.h` includes too),
+  `keccak_neon_round.h`, `keccak_neon_round_steps.h` and
+  `keccak_neon_x3.h` (Keccak-f[1600] on two states in NEON, plain and on
+  FEAT_SHA3, which no library call runs, and `bin/keccak_neon_equiv_test`
+  holds the second form to the first; and three states in one loop, two
+  in NEON and one in general registers, from the one round text of
+  `keccak_neon_round_steps.h`, in two forms: `keccak_neon_permute_x3`
+  with the pair on EOR3, RAX1, XAR and BCAX, and
+  `keccak_neon_permute_x3_eor3` with the pair on EOR3 and plain NEON,
+  whose EOR3 is assembly in a function whose target has no FEAT_SHA3, so
+  the compiler writes no BCAX of its own, docs/decisions.md 347),
   with `mlkem_neon.[ch]` and `mldsa_neon.[ch]` (the three entries of a row
-  of ML-KEM's matrix on the three states, two entries of a row of
-  ML-DSA-87's A on the two, and ML-DSA-87's secret streams of y, s1 and
-  s2 through `keccak_neon_shake256`. ML-KEM's matrix runs there where
+  of ML-KEM's matrix, three entries of a row of ML-DSA-87's A, and
+  ML-DSA-87's secret streams of y, s1 and s2 three at a time through
+  `keccak_neon_shake256`, all on the three states, where
   `keccak_neon_runs_x3` holds: in every arm64 host object, under gcc or
   clang, for a session whose value holds CH_CPU_CONSTANT_TIME_SHA3 or
-  CH_CPU_CONSTANT_TIME_EOR3, because the matrix is public and either bit
-  says the CPU has FEAT_SHA3 (docs/decisions.md 343). The rest runs only
-  where `keccak_neon_runs_sha3` holds: clang compiled the object, and the
-  session's value holds CH_CPU_CONSTANT_TIME_SHA3. On an Arm Neoverse N2,
-  plain NEON takes more time than one state in general registers.
-  `keccak_neon_shake256` exists only where clang compiled the object. It
-  wipes the two states, `KECCAK_NEON_BELOW_LEN` bytes of the stack below
-  its body, and v0 to v31, but for the low 64 bits of v8 to v15, which
-  hold the caller's values, docs/decisions.md 198 and 309)
+  CH_CPU_CONSTANT_TIME_EOR3. The matrices are public and take
+  `keccak_neon_permute_x3` under either bit, which says the CPU has
+  FEAT_SHA3 (docs/decisions.md 343). The secret streams take
+  `keccak_neon_permute_x3` under the SHA-3 bit and
+  `keccak_neon_permute_x3_eor3` under the EOR3 bit alone, which states the
+  timing of EOR3 and of no other SHA-3 instruction (docs/decisions.md 244
+  and 347). `keccak_neon_shake256` wipes the three states,
+  `KECCAK_NEON_BELOW_LEN` bytes of the stack below its body, and v0 to
+  v31, but for the low 64 bits of v8 to v15, which hold the caller's
+  values, docs/decisions.md 198 and 309)
   ← `hkdf.[ch]`
   (HMAC + HKDF + TLS labels, over SHA-256 or, under SUITE=aesgcm,
   SHA-384) with `hash_hw.h`, `hkdf_hw.c` and `keysched_hw.c` (`hkdf.c`
@@ -1011,9 +1015,11 @@ Home: github.com/c4milo.
   runs AES-GCM on `gcm_arm64_eor3.c`, whose passes sum three values with
   EOR3 (docs/decisions.md 158). `CH_CPU_CONSTANT_TIME_EOR3`, an arm64 bit,
   states EOR3's timing alone and runs those passes beside the AES bit as
-  well. It and the SHA-3 bit also run ML-KEM's public matrix on
-  `keccak_neon.c`'s three states, in an object that gcc or clang compiled
-  (docs/decisions.md 343). A caller on an Arm Neoverse N2 sets it and
+  well. It and the SHA-3 bit also run ML-KEM's public matrix and
+  ML-DSA-87's A on `keccak_neon.c`'s three states, in an object that gcc
+  or clang compiled (docs/decisions.md 343), and ML-DSA-87's secret
+  streams on the three states' form of EOR3 and plain NEON
+  (docs/decisions.md 347). A caller on an Arm Neoverse N2 sets it and
   leaves the SHA-3 bit clear, so every other Keccak runs in general
   registers and AES-GCM keeps EOR3 (docs/decisions.md 244). A hash call takes the
   session's `ch_cfg.cpu` first, through the `_cpu` entries that end

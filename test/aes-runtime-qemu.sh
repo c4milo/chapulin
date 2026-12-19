@@ -328,13 +328,13 @@
 #                     for the violations of chacha20_sve2.c's copy of the
 #                     128-bit path, at each SVE vector length
 #   keccak-neon       bin/keccak_neon_equiv_test for arm64, built with the
-#                     arm64 gcc, which runs the plain form and the three
-#                     states, and with clang, which runs the SHA-3 form too,
-#                     and
+#                     arm64 gcc, which runs the plain form, the three states
+#                     and the secret streams in both their forms, and with
+#                     clang, which runs the SHA-3 form of the pair too, and
 #                     bin/mldsa_runtime_test for arm64, for the violations
 #                     of keccak_neon.c, its round and its two samplers,
 #                     which have a body on arm64 alone (docs/decisions.md
-#                     198 and 343)
+#                     198, 343 and 347)
 #   aes-equiv         bin/aes_equiv_test for x86-64 and for arm64, for the
 #                     violations of aes_hw.c's two key expansions
 #   ghash-equiv       bin/ghash_equiv_test for arm64, for the violations
@@ -855,30 +855,32 @@ if [ "$only" = sve2 ]; then
 fi
 
 if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
-    # The two-way Keccak, the three states and their samplers against
-    # sha3.c, mlk_sample_ntt and mld_sample_ntt: on plain NEON and the three
-    # states as gcc builds them, and on every form as clang builds it, under
-    # qemu's max model, which has FEAT_SHA3. Then ML-DSA-87's counts of the
-    # threes of streams each row starts.
+    # The two-way Keccak, the three states, their samplers and the secret
+    # streams against sha3.c, mlk_sample_ntt and mld_sample_ntt: on plain
+    # NEON, the three states in both forms and the secret streams as gcc
+    # builds them, and on every form as clang builds it, under qemu's max
+    # model, which has FEAT_SHA3. Then ML-DSA-87's counts of the threes of
+    # streams each row starts, of the calls for the secret streams, and of
+    # the form of each permutation.
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/keccak_neon_equiv_test" \
         test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" || exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
-        "the two-way Keccak, the three states or a sampler over them disagrees with sha3.c, mlk_sample_ntt or mld_sample_ntt" \
+        "the two-way Keccak, the three states, a sampler over them or the secret streams disagree with sha3.c, mlk_sample_ntt or mld_sample_ntt, or the secret streams left a value" \
         keccak_neon_equiv_test
     "$keccak_cc" --target=aarch64-linux-gnu "${flags[@]}" -DCH_CPU_RUNTIME \
         -o "$arm64_out/keccak_neon_equiv_clang_test" test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" ||
         exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
-        "a form of the two-way Keccak, as clang builds it, disagrees with sha3.c or the proven samplers" \
+        "a form of the two-way or the three-way Keccak, as clang builds it, disagrees with sha3.c or the proven samplers" \
         keccak_neon_equiv_clang_test
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -o "$arm64_out/mldsa_runtime_neon_test" \
         test/mldsa_runtime_test.c "${mldsa_runtime_srcs[@]}" || exit 1
     expect_arm64 max 0 \
-        "an ML-DSA-87 row of A started other threes of streams on the three Keccak states, or a permutation ran on the wrong form" \
+        "an ML-DSA-87 row of A started other threes of streams on the three Keccak states, the signer made other calls for its secret streams, or a permutation ran on the wrong form" \
         mldsa_runtime_neon_test
 fi
 if [ "$only" = keccak-neon ]; then
-    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak, the three states and their samplers to sha3.c and the proven samplers on both forms for arm64, and bin/mldsa_runtime_test counted the threes of streams of A"
+    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak, the three states, their samplers and the secret streams to sha3.c and the proven samplers on every form for arm64, and bin/mldsa_runtime_test counted the threes of streams of A, the calls for the secret streams and the form of each permutation"
     exit 0
 fi
 

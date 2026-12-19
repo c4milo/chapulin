@@ -1,6 +1,6 @@
 // What the multi-state Keccak's entry for secret streams leaves on the stack:
 // keccak_avx2_shake256 and keccak_avx512_shake256_x8 for test/mldsa_avx2_equiv_test.c, and
-// keccak_neon_shake256 for test/keccak_neon_equiv_test.c (docs/decisions.md 309 and 337).
+// keccak_neon_shake256 for test/keccak_neon_equiv_test.c (docs/decisions.md 309, 337 and 347).
 //
 // The check runs one call three times from the same caller: with a first secret input, with a
 // second one, and with the first again. Before each run it paints the stack below with
@@ -42,6 +42,11 @@
 // The paint covers this many bytes below the copy as well, so the copy's lowest bytes hold the
 // paint wherever a compiler puts each function's array in its frame.
 #define SECRET_PAINT_MARGIN 512
+// The bytes at the bottom of secret_take's array that the copy leaves out. A compiler that
+// guards against stack clash writes a probe into the lowest kilobyte of a large frame: Ubuntu's
+// gcc for arm64 writes zero to sp + 1024 as secret_take starts, before the copy reads the array.
+// gcc for x86-64 probes with an OR of zero, which leaves the byte as it was.
+#define SECRET_PROBE_MARGIN 2048
 
 void stack_residue_take(volatile uint8_t *below, size_t n, uint8_t *copy);
 void stack_residue_fill(volatile uint8_t *below, size_t n, uint8_t value);
@@ -50,13 +55,14 @@ const char *stack_residue_unsearched(void);
 static uint8_t secret_copy[3][SECRET_RESIDUE_BYTES];
 
 static __attribute__((noinline)) void secret_paint(void) {
-    volatile uint8_t below[SECRET_RESIDUE_BYTES + SECRET_PAINT_MARGIN];
+    volatile uint8_t below[SECRET_PROBE_MARGIN + SECRET_RESIDUE_BYTES + SECRET_PAINT_MARGIN];
     stack_residue_fill(below, sizeof below, SECRET_PAINT);
 }
 
+// The copy is the top SECRET_RESIDUE_BYTES of the array, the bytes nearest the caller's frame.
 static __attribute__((noinline)) void secret_take(uint8_t *copy) {
-    volatile uint8_t below[SECRET_RESIDUE_BYTES];
-    stack_residue_take(below, SECRET_RESIDUE_BYTES, copy);
+    volatile uint8_t below[SECRET_PROBE_MARGIN + SECRET_RESIDUE_BYTES];
+    stack_residue_take(below + SECRET_PROBE_MARGIN, SECRET_RESIDUE_BYTES, copy);
 }
 
 // Writes input set which, paints, runs call, and copies.

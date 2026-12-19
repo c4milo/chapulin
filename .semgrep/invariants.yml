@@ -910,6 +910,29 @@ rules:
       - pattern-not-inside: 'void keccak_avx512_shake256_x8(...) { ... }'
       - pattern-not-inside: 'void keccak_neon_shake256(...) { ... }'
 
+  - id: inv-69-keccak-neon-sha3-form-public
+    languages: [c]
+    severity: ERROR
+    message: >-
+      INV-69: keccak_neon_permute_x3 runs the pair of its three states on
+      RAX1, XAR and BCAX beside EOR3. CH_CPU_CONSTANT_TIME_EOR3 states the
+      timing of EOR3 alone (docs/decisions.md 244), so the form takes a
+      secret only where the session's value holds CH_CPU_CONSTANT_TIME_SHA3
+      (docs/decisions.md 347). keccak_neon_permute_x3_cpu makes that
+      choice for the secret streams, and keccak_neon_shake128_start_x3,
+      mlk_sample_x3_neon and mld_sample_ntt_neon run the form on the
+      streams of the public seed rho. So those four functions alone may
+      call it. A call anywhere else may run a secret on an instruction
+      whose timing no bit states. Call keccak_neon_permute_x3_cpu.
+    paths:
+      exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
+    patterns:
+      - pattern: keccak_neon_permute_x3(...)
+      - pattern-not-inside: '$T keccak_neon_permute_x3_cpu(...) { ... }'
+      - pattern-not-inside: '$T keccak_neon_shake128_start_x3(...) { ... }'
+      - pattern-not-inside: '$T mlk_sample_x3_neon(...) { ... }'
+      - pattern-not-inside: '$T mld_sample_ntt_neon(...) { ... }'
+
   - id: inv-20-no-time-calls
     languages: [c]
     severity: ERROR

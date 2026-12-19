@@ -1,0 +1,17 @@
+invariant: INV-69
+file: src/mldsa_neon.h
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: every arm64 session squeezes the signer's secret streams on the
+  three Keccak states, so a session whose value holds neither
+  CH_CPU_CONSTANT_TIME_SHA3 nor CH_CPU_CONSTANT_TIME_EOR3 runs them on
+  EOR3, whose presence and timing its caller did not state. Every key and
+  signature stays the same where the CPU has FEAT_SHA3, so
+  bin/mldsa_runtime_test counts the calls of keccak_neon_shake256 for each
+  row under each value (docs/decisions.md 309 and 347).
+
+--- old
+static inline int mlds_wide_streams_run(uint32_t cpu) {
+    return keccak_neon_runs_x3(cpu);
+--- new
+static inline int mlds_wide_streams_run(uint32_t cpu) {
+    return keccak_neon_runs_x3(cpu) | 1;
