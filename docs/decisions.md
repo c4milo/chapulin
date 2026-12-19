@@ -27871,15 +27871,30 @@ does nothing more.
     - **Branches.** Under clang 23 for arm64, `keccak_neon.c` holds 11 conditional branches
       where it held 9, and `mldsa_sign_steps.c`'s host copy 100 where it held 94. The Makefile
       reads each one. None reads a secret.
-    - **Expected gain.** Decision 309 measured one permutation on the N2 at 254 to 269 ns a
-      state in general registers, and at 339 to 352 ns a state on plain two-way NEON. The EOR3
-      form runs the plain pair's work less 20 EORs a round, and the third state runs on the
-      integer pipes beside it. If the pair sets the time, three states take about 680 ns,
-      against about 760 ns one at a time: about a tenth less for the streams of y, near 1% of
-      a signature. llvm-mca 23's model of the N2 gives a round of the EOR3 form 86 cycles under
-      clang 18 and 88 under gcc 13, against about 35 for one state. Under 0x30e7 with gcc the
-      SHA-3 form runs the streams, 64 cycles a round in the same model. These are estimates,
-      and the N2's cycles decide.
+    - **Gain.** Profile run 50510590349 measured commit 30a9d12c against afc3b712 on the N2,
+      in cycles of an operation:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2, 0x3067 | 436,079 → 436,383 (+0.1%) | 1,443,367 → 1,398,655 (−3.1%) | 340,196 → 340,303 |
+      | gcc 16.2, 0x30e7 | 436,198 → 427,325 (−2.0%) | 1,442,807 → 1,382,568 (−4.2%) | 340,395 → 339,951 |
+      | clang 23, 0x3067 | 419,666 → 409,825 (−2.3%) | 1,418,477 → 1,361,676 (−4.0%) | 334,559 → 333,495 |
+      | clang 23, 0x30e7 | 462,947 → 451,917 (−2.4%) | 1,502,382 → 1,475,420 (−1.8%) | 386,097 → 385,954 |
+
+      A verification squeezes no secret stream, so it does not move. The estimate before the
+      run was near 1% of a signature, from decision 309's times of one permutation and llvm-mca
+      23's model of the N2. Under gcc and 0x3067, a key generation's streams of s1 and s2 save
+      about 51,000 cycles in general registers and spend about 40,000 on the EOR3 form, so it
+      gains nothing.
+    - **Instructions where no form runs.** Under a value with neither bit, an object that gcc
+      compiled ran each stream alone, with a group of one. The group is now three in every
+      object. CI run 50512167067 counts it under callgrind on arm64, gcc 16.2: a key generation
+      rises 3,059,037 → 3,060,209 under 0x1 and 1,718,038 → 1,719,210 under 0x7, 0x27 and 0x67,
+      and a signature by 104 and 232. Under qemu-aarch64 with gcc 13.3, a key generation's rise
+      is 548 instructions in `mlds_keygen_row`, for the index of s2 in its group and the
+      versioned loop that the branch note above names. It is 384 in `ct_wipe`, for the two more
+      polynomials of s2 that the group holds, and 292 in `mlds_sample_eta_group`, for its loop
+      over a group.
 
     Rejected:
 
