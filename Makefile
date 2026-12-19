@@ -12260,9 +12260,9 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # p256_scalar_inverse, whose exponent n-2 is a build constant, the same
 # shape as p256_field.c's.
 WIDEMUL_NATIVE_BRANCH_CEILING := \
-  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:49 \
+  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:51 \
   x86-64/src/poly1305_native.c:25 \
-  x86-64/src/mlkem_poly_native.c:48 \
+  x86-64/src/mlkem_poly_native.c:51 \
   arm64/src/poly1305_vector_native.c:9 x86-64/src/poly1305_vector_native.c:4 \
   arm64/src/poly1305_avx2_native.c:0 x86-64/src/poly1305_avx2_native.c:4 \
   arm64/src/poly1305_ifma_native.c:0 x86-64/src/poly1305_ifma_native.c:4
@@ -12552,6 +12552,15 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # a third, the test before the loop's first pass. Each reads a counter,
 # and the stream the loop parses is the public matrix's.
 #
+# mlkem_poly.c's entries rose again with mlk_poly_mulcache_compute
+# (docs/decisions.md 344): its loop over the 64 pairs of pairs adds a
+# back edge under each clang spec and under Arm's gcc 16.2. For arm64 and x86-64 clang runs that
+# loop in vector registers behind a test of whether the cache overlaps b,
+# and on x86-64 keeps a scalar loop for the overlap, so the native and
+# @host copies take two and three. mlkem_vector.c's entries rose by one,
+# the loop over the eight blocks of mlk_vector_mulcache_compute. Each
+# reads an address or a loop counter.
+#
 # sha3.c's entries under the Arm GNU gcc and the two riscv32 gcc entries
 # rose by one, from 21 to 22 and from 22 to 23, when absorb's loop over
 # whole blocks moved into absorb_whole_blocks, which sha3_hw.c replaces
@@ -12723,20 +12732,20 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # compiled with.
 BRANCH_CEILING := \
   m3/src/ct.c:2 m3/src/ct_wipe.c:7 m3/src/sha256.c:17 m3/src/sha3.c:43 m3/src/hkdf.c:19 m3/src/chacha20.c:9 m3/src/poly1305.c:20 \
-  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:36 m3/src/mlkem_sample.c:10 m3/src/drbg.c:9 \
+  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:37 m3/src/mlkem_sample.c:10 m3/src/drbg.c:9 \
   m3/src/softmul.c:0 m3/src/aes.c:3 m3/src/quic_aes_soft.c:12 m3/src/aes_extern.c:0 \
   m3/src/gcm.c:22 m3/src/rsa_sign.c:32 m3/src/rsa_pss_encode.c:5 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
   mips32r2/src/hkdf.c:16 mips32r2/src/chacha20.c:7 mips32r2/src/poly1305.c:19 mips32r2/src/aead.c:2 \
-  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:11 mips32r2/src/mlkem_poly.c:28 mips32r2/src/mlkem_sample.c:11 \
+  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:11 mips32r2/src/mlkem_poly.c:29 mips32r2/src/mlkem_sample.c:11 \
   mips32r2/src/drbg.c:8 mips32r2/src/softmul.c:0 mips32r2/src/aes.c:2 mips32r2/src/quic_aes_soft.c:12 \
   mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:31 mips32r2/src/rsa_pss_encode.c:4 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
   rv32imac/src/sha256.c:17 rv32imac/src/sha3.c:36 rv32imac/src/hkdf.c:18 rv32imac/src/chacha20.c:8 \
   rv32imac/src/poly1305.c:19 rv32imac/src/aead.c:2 rv32imac/src/x25519.c:31 rv32imac/src/p256_field.c:21 \
-  rv32imac/src/mlkem.c:12 rv32imac/src/mlkem_poly.c:28 rv32imac/src/mlkem_sample.c:11 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
+  rv32imac/src/mlkem.c:12 rv32imac/src/mlkem_poly.c:29 rv32imac/src/mlkem_sample.c:11 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
-  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:12 m3-gcc/src/mlkem_poly.c:28 m3-gcc/src/mlkem_sample.c:12 \
+  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:12 m3-gcc/src/mlkem_poly.c:29 m3-gcc/src/mlkem_sample.c:12 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
@@ -12792,7 +12801,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_sign64_wipe.c:0 x86-64/src/rsa_sign64_wipe.c:0 \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
-  arm64/src/mlkem_vector.c:14 x86-64/src/mlkem_vector.c:14 \
+  arm64/src/mlkem_vector.c:15 x86-64/src/mlkem_vector.c:15 \
   arm64/src/mldsa_vector.c:30 x86-64/src/mldsa_vector.c:40 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
@@ -12803,7 +12812,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
   arm64/src/x25519.c@host:8 x86-64/src/x25519.c@host:12 \
-  arm64/src/mlkem_poly.c@host:45 x86-64/src/mlkem_poly.c@host:44 \
+  arm64/src/mlkem_poly.c@host:47 x86-64/src/mlkem_poly.c@host:47 \
   arm64/src/mlkem_sample.c@host:27 x86-64/src/mlkem_sample.c@host:12 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \

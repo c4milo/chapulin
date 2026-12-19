@@ -1,15 +1,14 @@
 invariant: INV-46
 file: src/mlkem.c
 catches: test/mlkem-builds.sh
-reason: mlkem.c guards its call to the vector row sums on a macro no
-  build defines, so a host object's sessions run mlkem_poly.c's loop.
-  Every vector passes, because the loop computes the same sums, so the
-  script compiles mlkem.c as a host object does and requires it to call
-  mlk_vector_basemul_sums and not mlk_poly_basemul_sums.
+reason: mlkem.c names mlk_poly_basemul_sums for mlk_basemul_sums under
+  CH_CPU_RUNTIME, so a host object's sessions run mlkem_poly.c's loop in
+  place of the vector row sums. Every vector passes, because the loop
+  compute the same coefficients, so the script compiles mlkem.c as a host
+  object does and requires it to call mlk_vector_basemul_sums and not
+  mlk_poly_basemul_sums.
 
 --- old
-#ifdef CH_CPU_RUNTIME
-    mlk_vector_basemul_sums(sums, a, b, j);
+#define mlk_basemul_sums mlk_vector_basemul_sums
 --- new
-#ifdef CH_CPU_RUNTIME_PATH
-    mlk_vector_basemul_sums(sums, a, b, j);
+#define mlk_basemul_sums mlk_poly_basemul_sums

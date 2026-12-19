@@ -26,7 +26,8 @@
 
 #define CH_MLKEM_AVX2_COPY
 static void mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i,
-                           int transposed, const mlk_polyvec *s, unsigned rank);
+                           int transposed, const mlk_polyvec *s, const mlk_polyvec_mulcache *cache,
+                           unsigned rank);
 
 // The noise source of one K-PKE call on the four-way Keccak
 // (docs/decisions.md 312). stream holds the PRF streams of the nonces first
@@ -363,15 +364,14 @@ static void mlk_sample_row(uint32_t cpu, mlk_polyvec *a, const uint8_t seed[32],
 // its callers': inlined, its entries and its sums put mlk_pke_encrypt's and
 // mlk_pke_keygen's frames past STACK_BUDGET_KEX_HYBRID_AVX2 (docs/decisions.md
 // 344).
-static __attribute__((noinline)) void mlk_matvec_row(uint32_t cpu, mlk_poly *out,
-                                                     const uint8_t seed[32], unsigned i,
-                                                     int transposed, const mlk_polyvec *s,
-                                                     unsigned rank) {
+static __attribute__((noinline)) void
+mlk_matvec_row(uint32_t cpu, mlk_poly *out, const uint8_t seed[32], unsigned i, int transposed,
+               const mlk_polyvec *s, const mlk_polyvec_mulcache *cache, unsigned rank) {
     mlk_polyvec a;
     mlk_poly_sums sums;
     mlk_sample_row(cpu, &a, seed, i, transposed, rank);
     for (unsigned j = 0; j < rank; j++) {
-        mlk_basemul_sums(&sums, &a.vec[j], &s->vec[j], j);
+        mlk_basemul_sums(&sums, &a.vec[j], &s->vec[j], &cache->vec[j], j);
     }
     mlk_sums_reduce(out, &sums);
     ct_wipe(&sums, sizeof sums);

@@ -27519,12 +27519,54 @@ does nothing more.
       moved by 0.2% at most. The NTT and its inverse now take 10,749 of the decapsulation's
       cycles, more than the products.
 
+    - **The cache, amended on 2026-12-19.** mlkem-native keeps b1·ζ for each entry of the
+      secret vector and reads it for each row. This decision first rejected that, with the
+      saving not measured. On 2026-12-19 Camilo ruled that the cache be built in the lanes and
+      the reference, counted, and kept if it wins. `mlk_poly_mulcache_compute(cache, b)` writes
+      an `mlk_poly_mulcache` of 128 values. Pair p's value is Barrett's product of
+      `b->coeffs[2p + 1]` by `MLK_ZETAS[64 + p / 2]`, negated for an odd p, and
+      `mlk_poly_basemul_sums` reads it. Key generation computes s's cache once for its K rows,
+      and encryption r's once for its K + 1 dot products. Decryption computes u's cache for its
+      one term, so that the row keeps one form. `mlk_vector_mulcache_compute` takes one Barrett
+      product for each block of eight pairs, on NEON and on SSE2.
+    - **The cache's frames.** The cache takes 256 bytes an entry. Encryption writes v into
+      u's polynomial once its loop over u ends, which gives back 512 bytes. On x86-64 Linux
+      under gcc 13.3, `bench/sram.sh` gives these peaks against commit 9f8d6e99: a `KEX=pq`
+      client 11,328 → 11,616 bytes, a webpki client on the AVX2 path 15,064 → 15,368, and a
+      server's encapsulation 12,312 → 12,824 on the AVX2 path and 9,936 → 10,448 on the
+      portable one. `lint-stack` holds each frame under its ceiling.
+    - **The cache's checks.** `mlkem_mulcache` proves each entry within 3398 from b within
+      1664, 973 properties in 135 s at 0.6 GB with `--conversion-check`. A row term now forms
+      no product, and `mlkem_basemul` takes 369 s where it took 1,995, and
+      `mlkem_basemul_first` 123 s where it took 533. The stub of the cache in the `mlkem`
+      harnesses states the bound at the free index. `bin/mlkem_vector_equiv_test` compares each
+      entry of the two caches. Six violations are new: the loop in place of the lanes, b0 on
+      NEON, a lane's low half on SSE2, another pair's entry in SSE2's sums, an odd pair's
+      factor not negated, and decryption's cache of the first entry for each term. Each is
+      caught, and the 51 other violations of the files the change touches are caught again.
+      `make ct-taint` passes under `ch_cfg.cpu` 0x1, 0x3, 0x5, 0x7 and 0xf on an x86-64
+      machine without VAES, the SHA extensions, BMI2 or ADX, which skips the other five.
+    - **The cache's branches.** Under clang 23, `mlk_poly_mulcache_compute` takes the back edge
+      of its loop under each spec. For arm64 and x86-64, clang runs the loop in vector
+      registers behind a test of whether the cache overlaps b, and on x86-64 it keeps a scalar
+      loop for the overlap. `mlk_vector_mulcache_compute` takes the back edge of its loop over
+      the eight blocks. Each reads an address or a loop counter.
+    - **The cache's gain.** On the M3 under `bench/insn-m3.sh`, against commit 9f8d6e99, a key
+      generation takes 975,369 → 966,978 instructions and a decapsulation 1,210,338 →
+      1,197,239. Under Arm's gcc 16.2 for the Cortex-M3 at -Os, the text of `mlkem.c` and
+      `mlkem_poly.c` grows from 3,124 to 3,232 bytes. On x86-64 under gcc 13.3, callgrind
+      counts a key generation 334,939 → 334,187, an encapsulation 391,934 → 390,166 and a
+      decapsulation 438,832 → 437,965 under `ch_cfg.cpu` 0x1, and 175,411 → 174,644,
+      173,410 → 171,628 and 212,476 → 211,595 under 0xf. Under gcc 13.3 for arm64, counted
+      under qemu-aarch64, the three take 216,547 → 215,267, 267,251 → 264,956 and 305,616 →
+      303,777.
+
     Rejected:
 
-    - **A cache of b1·ζ.** mlkem-native keeps b1·ζ for each entry of the secret vector and
-      reads it for each row. At rank 3 that takes 768 of a key generation's 1,152 Montgomery
-      products of b1·ζ. The array takes 256 bytes an entry, 768 bytes at rank 3 and 1,024 at
-      rank 4, on a device object's K-PKE frame. The saving is not measured.
+    - **Decryption's row without the cache.** It forms u's 128 products in the row itself. On
+      x86-64 under gcc 13.3 and 0x1 a decapsulation then takes 775 instructions fewer, and the
+      M3's decapsulation 181 fewer. It takes a second form of the row, which put 214 more bytes
+      of M3 text in `mlkem.c` and `mlkem_poly.c`.
     - **The 32-bit sums in the vector code alone.** The vector code and the reference would
       then agree modulo q only, and the equivalence test could no longer compare coefficients.
       Camilo's ruling moved the reference.

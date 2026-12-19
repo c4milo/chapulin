@@ -1,13 +1,13 @@
 invariant: INV-46
 file: src/mlkem_vector.c
 catches: mlkem_vector_equiv_test
-reason: the row sums read their twiddle factors four entries below the
-  ones mlk_poly_basemul_sums reads for each block of 16 coefficients,
+reason: the cache reads its twiddle factors four entries below the ones
+  mlk_poly_mulcache_compute reads for each block of 16 coefficients,
   beside the twisted values of the right entries, so every pair's
-  product is taken modulo another polynomial. The equivalence test
-  finds the sums that differ.
+  b1·zeta is taken under another factor. The equivalence test finds the
+  entries that differ.
 
 --- old
-    twiddle w = twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs),
+            twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs),
 --- new
-    twiddle w = twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[60 + 4 * block]), signs),
+            twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[60 + 4 * block]), signs),

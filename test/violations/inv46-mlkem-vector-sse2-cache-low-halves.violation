@@ -1,0 +1,17 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 cache packs the low half of each 32-bit lane, where the
+  even lane's zero lies, in place of the high half, where b1·zeta lies, so
+  every entry of the cache is zero. Only an x86-64 compiler reads the
+  line, so on an arm64 machine no test binary compiles it. The script
+  builds bin/mlkem_vector_equiv_test for x86-64 and runs it under
+  qemu-x86_64, where it holds every entry of the cache to mlkem_poly.c's
+  loop. The lane skips without docker, and this then reports unguarded
+  rather than caught.
+
+--- old
+                _mm_packs_epi32(_mm_srai_epi32(b_zeta_low, 16), _mm_srai_epi32(b_zeta_high, 16)));
+--- new
+                _mm_packs_epi32(_mm_srai_epi32(_mm_slli_epi32(b_zeta_low, 16), 16),
+                                _mm_srai_epi32(_mm_slli_epi32(b_zeta_high, 16), 16)));

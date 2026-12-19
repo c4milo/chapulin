@@ -1,0 +1,13 @@
+invariant: INV-56
+file: src/mlkem_poly.c
+catches: mlkem_test
+reason: the cache takes each odd pair's b1·zeta under the even pair's
+  twiddle factor, not under its negation, so every second pair's product
+  is taken modulo X^2 - zeta in place of X^2 + zeta. Each row of A o s and
+  of A^T o r then differs, and the known answers of key generation,
+  encapsulation and decapsulation find it.
+
+--- old
+            mlk_barrett_mul(b->coeffs[4 * i + 3], (int16_t)-zeta, (int16_t)-zeta_twisted);
+--- new
+            mlk_barrett_mul(b->coeffs[4 * i + 3], zeta, zeta_twisted);

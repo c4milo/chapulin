@@ -1,55 +1,38 @@
-// bin/mlkem_vector_equiv_test: holds mlkem_vector.c, a host object's NTT
-// arithmetic on eight 16-bit lanes, to mlkem_poly.c's loops, the code CBMC
-// proves. CBMC cannot read an intrinsic, so this binary is what holds the
-// vector path. mlkem_poly.c compiles to the same code in a host object as
-// in a device object (test/widemul-builds.sh), so its mlk_poly_ntt,
-// mlk_poly_invntt, mlk_poly_basemul_sums and mlk_poly_sums_reduce here are
-// the loops a device object runs.
+// bin/mlkem_vector_equiv_test: holds mlkem_vector.c, a host object's NTT arithmetic on eight 16-bit
+// lanes, to mlkem_poly.c's loops: CBMC proves the loops and cannot read an intrinsic.
+// mlkem_poly.c compiles to the same code in a host or a device object (test/widemul-builds.sh).
 //
-// Each case runs a transform or a product both ways on the same
-// coefficients and compares the results coefficient for coefficient.
-// Every lane formula in mlkem_vector.c is exact for every int16 input, so
-// the cases draw from all of int16, wider than any caller passes, as
-// proof/mlkem_ntt_harness.c does. The inputs, for the forward and the
-// inverse transform each:
+// Each case runs a transform or a product both ways on the same coefficients and compares the
+// results coefficient for coefficient. Every lane formula in mlkem_vector.c is exact for every
+// int16 input, so the cases draw from all of int16, wider than any caller passes, as
+// proof/mlkem_ntt_harness.c does. The inputs, for the forward and the inverse transform each:
 //
 //   - every coefficient at 0, 1, -1, INT16_MAX and INT16_MIN;
-//   - one coefficient at 1, -1, INT16_MAX or INT16_MIN and the rest at 0,
-//     at each of the 256 positions, so every position's path through the
-//     three passes runs alone;
-//   - CASES polynomials with every coefficient drawn from all of int16,
-//     CASES from [0, q), the range a decoded or sampled polynomial holds,
-//     and CASES from [-2, 2], the range of the noise.
+//   - one coefficient at 1, -1, INT16_MAX or INT16_MIN and the rest at 0, at each of the 256
+//     positions, so every position's path through the three passes runs alone;
+//   - CASES polynomials with every coefficient drawn from all of int16, CASES from [0, q), the
+//     range a decoded or sampled polynomial holds, and CASES from [-2, 2], the range of the noise.
 //
-// And for the products, rows of MLKEM_K_MAX terms within the bounds
-// mlkem_poly.h states, a from [0, MLK_SUMS_A_MAX] and b from
-// [-MLK_SUMS_B_MAX, MLK_SUMS_B_MAX] (docs/decisions.md 344): every pair of
-// the edge values of the two ranges, each filling a whole polynomial; one
-// coefficient of a at an edge value at each position, against a b at
-// another; and CASES rows from the two ranges and CASES with a from
-// [0, q), a sampled matrix entry's. Each term's int32 sums and the
-// reduction of the row's sums must be the same on both paths, and within
-// the bounds mlkem_poly.h states. The reduction also runs alone on sums
-// whose low 16 bits take every value, at the largest magnitude the bounds
-// allow.
+// And for the products, rows of MLKEM_K_MAX terms within mlkem_poly.h's bounds, a from
+// [0, MLK_SUMS_A_MAX] and b from [-MLK_SUMS_B_MAX, MLK_SUMS_B_MAX] (docs/decisions.md 344): every
+// pair of the two ranges' edge values, each filling a whole polynomial; one coefficient of a at an
+// edge value at each position, against a b at another; and CASES rows from the two ranges and
+// CASES with a from [0, q), a sampled matrix entry's. Each b's cache, each term's sums and the
+// row's reduction must be the same on both paths, and within mlkem_poly.h's bounds. The reduction
+// also runs alone on sums whose low 16 bits take every value, at the bounds' largest magnitude.
 //
-// And for the sum: pairs from all of int16 and from (-q/2, q/2] and [0, q),
-// with the output apart from both operands, on the first and on the
-// second, which is how mlkem.c calls it.
+// And for the sum: pairs from all of int16 and from (-q/2, q/2] and [0, q), with the output apart
+// from both operands, on the first and on the second, which is how mlkem.c calls it.
 //
-// And for the reduction: mlk_vector_reduce against mlk_poly_reduce on
-// every int16 value, 256 polynomials whose coefficients run through all
-// 65,536 in turn; and for the message expansion: mlk_vector_frommsg
-// against mlk_poly_frommsg on 256 messages, the kth of which holds byte
-// value k + i at each position i, so each position takes every value
-// (docs/decisions.md 232).
+// And for the reduction: mlk_vector_reduce against mlk_poly_reduce on every int16 value, 256
+// polynomials whose coefficients run through all 65,536 in turn; and for the message expansion:
+// mlk_vector_frommsg against mlk_poly_frommsg on 256 messages, the kth of which holds byte value
+// k + i at each position i, so each position takes every value (docs/decisions.md 232).
 //
-// And for the noise: mlk_vector_noise over the PRF stream of each of
-// NOISE_SEEDS random seeds and each of the 256 nonces, against
-// mlk_sample_cbd on the same seed and nonce (docs/decisions.md 225). Each
-// pair of coefficients comes from one byte of the stream, so the binary
-// requires that the streams held every byte value at every one of the
-// MLK_CBD_BYTES positions.
+// And for the noise: mlk_vector_noise over the PRF stream of each of NOISE_SEEDS random seeds and
+// each of the 256 nonces, against mlk_sample_cbd on the same seed and nonce (docs/decisions.md
+// 225). Each pair of coefficients comes from one byte of the stream, so the binary requires that
+// the streams held every byte value at every one of the MLK_CBD_BYTES positions.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,17 +131,38 @@ static int same_sums(const char *what, const mlk_poly_sums *portable, const mlk_
     return 1;
 }
 
-// Runs a row of terms products both ways, a[j] o b[j] for each j, and compares the sums after
-// each term and the reduction of the row's sums. Each must be within mlkem_poly.h's bounds.
+// Computes b's cache both ways and requires the same entries, each within MLK_SUMS_B_ZETA_MAX.
+static int same_cache(const char *what, const mlk_poly *b, mlk_poly_mulcache *portable,
+                      mlk_poly_mulcache *vector) {
+    mlk_poly_mulcache_compute(portable, b);
+    mlk_vector_mulcache_compute(vector, b);
+    for (size_t i = 0; i < 128; i++) {
+        int16_t entry = portable->coeffs[i];
+        if (entry != vector->coeffs[i] || entry > MLK_SUMS_B_ZETA_MAX ||
+            entry < -MLK_SUMS_B_ZETA_MAX) {
+            product_failure(what, "b's cache", i, vector->coeffs[i], entry);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// Runs a row of terms products both ways, a[j] o b[j] with b[j]'s cache from each path, and
+// compares each cache, the sums after each term and the row's reduction, each within bounds.
 static void compare_row(const char *what, const mlk_poly *a, const mlk_poly *b, unsigned terms) {
     mlk_poly_sums portable_sums;
     mlk_poly_sums vector_sums;
+    mlk_poly_mulcache portable_cache;
+    mlk_poly_mulcache vector_cache;
     memset(&portable_sums, 0x5a, sizeof portable_sums);
     memset(&vector_sums, 0xa5, sizeof vector_sums);
     compared++;
     for (unsigned j = 0; j < terms; j++) {
-        mlk_poly_basemul_sums(&portable_sums, &a[j], &b[j], j);
-        mlk_vector_basemul_sums(&vector_sums, &a[j], &b[j], j);
+        if (!same_cache(what, &b[j], &portable_cache, &vector_cache)) {
+            return;
+        }
+        mlk_poly_basemul_sums(&portable_sums, &a[j], &b[j], &portable_cache, j);
+        mlk_vector_basemul_sums(&vector_sums, &a[j], &b[j], &vector_cache, j);
         if (!same_sums(what, &portable_sums, &vector_sums)) {
             return;
         }
@@ -222,8 +226,8 @@ static void compare_sum(const char *what, const mlk_poly *a, const mlk_poly *b) 
     require_same(what, "sum, output on the second operand", &portable, &vector);
 }
 
-// Every int16 value through both reductions: polynomial k holds the
-// 256 values from 256 k - 32768 up.
+// Every int16 value through both reductions: polynomial k holds the 256 values from 256 k - 32768
+// up.
 static void reduce_cases(void) {
     for (int k = 0; k < 256; k++) {
         mlk_poly portable;
@@ -238,8 +242,7 @@ static void reduce_cases(void) {
     }
 }
 
-// Each byte value at each of the 32 positions of a message, through both
-// expansions.
+// Each byte value at each of the 32 positions of a message, through both expansions.
 static void message_cases(void) {
     for (int k = 0; k < 256; k++) {
         uint8_t msg[32];
@@ -268,9 +271,7 @@ static void constant_cases(void) {
     memset(&p, 0, sizeof p);
     compare_both("all zero", &p);
     for (size_t e = 0; e < EDGE_COUNT; e++) {
-        for (size_t i = 0; i < MLKEM_N; i++) {
-            p.coeffs[i] = EDGES[e];
-        }
+        fill(&p, EDGES[e]);
         compare_both("every coefficient at one edge value", &p);
     }
 }
@@ -334,8 +335,7 @@ static void product_edge_cases(void) {
     }
 }
 
-// A 16-bit draw times n keeps its top bits: a value in [0, n), with no
-// division (INV-23).
+// A 16-bit draw times n keeps its top bits: a value in [0, n), with no division (INV-23).
 static int16_t below(uint64_t draw, uint32_t n) {
     return (int16_t)(((uint32_t)(uint16_t)draw * n) >> 16);
 }

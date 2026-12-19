@@ -1,0 +1,15 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON cache takes the product of each pair's even coefficient
+  b0 with the pair's twiddle factor in place of b1's. Only an arm64
+  compiler reads the line, so on an x86-64 machine no test binary compiles
+  it. The script builds bin/mlkem_vector_equiv_test for arm64 and runs it
+  under qemu-aarch64, where it holds every entry of the cache to
+  mlkem_poly.c's loop. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+    lanes_store(cache, lanes_barrett_mul(b_odd, zeta, zeta_twisted));
+--- new
+    lanes_store(cache, lanes_barrett_mul(b_even, zeta, zeta_twisted));

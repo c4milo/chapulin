@@ -216,37 +216,41 @@ void mlk_vector_invntt(mlk_poly *p) {
     inverse_last_layers(p->coeffs);
 }
 
-// mlk_poly_basemul_sums's term on block block of 16 coefficients, through lanes_sums_basemul
-// in mlkem_lanes_sums.h: written into the block's 16 sums for the first term of a row and added
-// to them for each later one. mlk_poly_basemul_sums reads twiddle 64 + i for the first pair of
-// its group i of four coefficients and the negation for the second, so the eight pairs of block
-// take entries 64 + 4*block to 67 + 4*block, each twice, with alternate signs: pair i's factor
-// is lane i, and its twisted value the same lane of the twisted table's entries, whose
-// negations are the negated factors' twisted values.
-static inline void basemul_sums_block(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
-                                      size_t block, int first) {
-    size_t at = 16 * block;
+// mlk_poly_mulcache_compute's entries for block block of 16 coefficients, through lanes_mulcache
+// in mlkem_lanes_sums.h. mlk_poly_mulcache_compute reads twiddle 64 + i for the first pair of its
+// group i of four coefficients and the negation for the second, so the eight pairs of block take
+// entries 64 + 4*block to 67 + 4*block, each twice, with alternate signs: pair i's factor is lane
+// i, and its twisted value the same lane of the twisted table's entries, whose negations are the
+// negated factors' twisted values. The block's entries are the cache's entries 8*block to
+// 8*block + 7.
+void mlk_vector_mulcache_compute(mlk_poly_mulcache *cache, const mlk_poly *b) {
     lanes signs = lanes_alternate_signs();
-    twiddle w = twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs),
-                           lanes_mul_low(lanes_pairs(&MLK_ZETAS_TWISTED[64 + 4 * block]), signs));
-    lanes_sums_basemul(sums->coeffs + at, a->coeffs + at, b->coeffs + at, w.zeta, w.zeta_twisted,
-                       first);
+    for (size_t block = 0; block < 16; block++) {
+        twiddle w =
+            twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs),
+                       lanes_mul_low(lanes_pairs(&MLK_ZETAS_TWISTED[64 + 4 * block]), signs));
+        lanes_mulcache(cache->coeffs + 8 * block, b->coeffs + 16 * block, w.zeta, w.zeta_twisted);
+    }
 }
 
-// first is a constant at each call, so the compiler writes the loop once for each value.
+// mlk_poly_basemul_sums's term on each block of 16 coefficients, through lanes_sums_basemul:
+// written into the block's 16 sums for the first term of a row and added to them for each later
+// one. first is a constant at each call, so the compiler writes the loop once for each value.
 static inline void basemul_sums_row(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
-                                    int first) {
+                                    const mlk_poly_mulcache *cache, int first) {
     for (size_t block = 0; block < 16; block++) {
-        basemul_sums_block(sums, a, b, block, first);
+        size_t at = 16 * block;
+        lanes_sums_basemul(sums->coeffs + at, a->coeffs + at, b->coeffs + at,
+                           cache->coeffs + 8 * block, first);
     }
 }
 
 void mlk_vector_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
-                             unsigned j) {
+                             const mlk_poly_mulcache *cache, unsigned j) {
     if (j == 0) {
-        basemul_sums_row(sums, a, b, 1);
+        basemul_sums_row(sums, a, b, cache, 1);
     } else {
-        basemul_sums_row(sums, a, b, 0);
+        basemul_sums_row(sums, a, b, cache, 0);
     }
 }
 

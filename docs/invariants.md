@@ -3637,24 +3637,29 @@ last `ROLE=server` stub, as the entry said it would.
   `inv56-mlkem-invntt-reduce-at-32-dropped` and
   `inv56-mlkem-ntt-input-bound-raised` fail their harnesses, and
   `inv56-mlkem-twisted-entry-off` and
-  `inv56-mlkem-invntt-factor-twisted-off` fail `bin/mlkem_test`.
+  `inv56-mlkem-invntt-factor-twisted-off` fail `bin/mlkem_test`. A PR
+  may also take each odd pair's cache entry under the even pair's
+  factor, or have K-PKE decryption read the first entry's cache for each
+  term. `inv56-mlkem-cache-odd-pair-unnegated` and
+  `inv56-mlkem-decrypt-cache-of-first-entry` fail the known answers of
+  `bin/mlkem_test`.
 
 ### INV-46 — a host object's ML-KEM NTT arithmetic gives the portable code's coefficients
 
 - **Claim.** `mlkem_vector.c`, which a host object runs for ML-KEM's
   forward and inverse transforms in every session, writes for every
   input of int16 coefficients the coefficients `mlkem_poly.c`'s loops
-  write, which stay the reference and a device object's path. Its row
-  sums of base products and their reduction write the sums and the
-  coefficients `mlkem_poly.c`'s loops write, for every row within the
-  bounds of decision 344. Its noise step, which a host object runs on the PRF
+  write, which stay the reference and a device object's path. Its cache
+  of each b1·ζ, its row sums of base products and their reduction write
+  the entries, the sums and the coefficients `mlkem_poly.c`'s loops
+  write, for every row within the bounds of decision 344. Its noise step, which a host object runs on the PRF
   stream of each call of `mlkem.c`'s noise, writes for every stream the
   coefficients `mlk_sample_cbd` writes (decision 225).
-- **Mechanism.** `mlkem.c` calls the four through static functions,
-  which call `mlk_vector_ntt`, `mlk_vector_invntt`,
-  `mlk_vector_basemul_sums` and `mlk_vector_sums_reduce` under
-  `-DCH_CPU_RUNTIME` and `mlkem_poly.c`'s four without it, so an object
-  runs one of the two. A lane's products and sums are exact integers,
+- **Mechanism.** `mlkem.c` calls the five through names that a block of
+  `#define`s maps to `mlk_vector_ntt`, `mlk_vector_invntt`,
+  `mlk_vector_mulcache_compute`, `mlk_vector_basemul_sums` and
+  `mlk_vector_sums_reduce` under `-DCH_CPU_RUNTIME` and to
+  `mlkem_poly.c`'s five without it, so an object runs one of the two. A lane's products and sums are exact integers,
   as the loops' are, in the order of `mlk_poly_sums`
   (`mlkem_lanes_sums.h`): SMULL and SMLAL on NEON, and PMADDWD on SSE2,
   which sums the two products of each pair in place. `mlk_noise` calls
@@ -3672,9 +3677,10 @@ last `ROLE=server` stub, as the entry said it would.
   coefficient at one of five values, one coefficient at one of four edge
   values at each of the 256 positions, and 2,000 random polynomials
   from each of all of int16, [0, q) and [-2, 2]. It runs the row sums
-  both ways on 5,044 rows of MLKEM_K_MAX terms, and compares every sum
-  after each term and every coefficient of the reduction: every pair of
-  the edge values of a and b, one coefficient of a at an edge value at
+  both ways on 5,044 rows of MLKEM_K_MAX terms, each with b's cache from
+  its own path, and compares every entry of each cache, every sum after
+  each term and every coefficient of the reduction: every pair of the
+  edge values of a and b, one coefficient of a at an edge value at
   each position against b at another, and 4,000 random rows, with a
   drawn from [0, 4095] and from [0, q) and b from [-1664, 1664]. It
   runs the reduction alone on 512 polynomials of sums whose low 16 bits
@@ -3688,7 +3694,7 @@ last `ROLE=server` stub, as the entry said it would.
   `mlkem.c` both ways, and `make lint-trust-separation` holds
   `mlkem_vector.c` to the host object.
 - **Violation.** A PR has `mlkem.c` call a loop in a host object, for
-  either transform, the row sums, their reduction, the sum of two
+  either transform, the cache, the row sums, their reduction, the sum of two
   polynomials, the Barrett reduction, the message or the noise; stops
   a sum or a reduction short; reads the twiddle factor one entry off in
   the layer of span 8, or four entries off in the row sums; gives the
@@ -3700,13 +3706,14 @@ last `ROLE=server` stub, as the entry said it would.
   double, splits coefficients into the wrong lanes, adds the even sum's
   term to the odd sum, leaves b's pairs unswapped in the odd sum, takes
   the even sum's lanes from the wrong vector, subtracts the wrong half of
-  t·q in a reduction of the sums,
+  t·q in a reduction of the sums, takes b0 or the low half of a lane for
+  b1·ζ in the cache, reads another pair's cache entry,
   drops the accumulation of a sum, adds t·q where the reduction
   subtracts it, reverses a message's bits, widens the noise without its
   sign, or trades the places of a noise coefficient pair. The
-  thirty-one `inv46-*` violations are these. Seven fail
+  thirty-five `inv46-*` violations are these. Eight fail
   `test/mlkem-builds.sh`, eight `bin/mlkem_vector_equiv_test` on either
-  instruction set, and sixteen
+  instruction set, and nineteen
   `test/docker-aes-runtime-qemu.sh mlkem-vector`, which runs the arm a
   machine's own compiler does not read.
 

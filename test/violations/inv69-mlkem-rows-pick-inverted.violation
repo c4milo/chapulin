@@ -12,7 +12,7 @@ reason: mlk_matvec_row samples its rows on the three Keccak states where the
 
 --- old
     if (mlk_neon_runs(cpu)) {
-        mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, rank);
+        mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, cache, rank);
 --- new
     if (!mlk_neon_runs(cpu)) {
-        mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, rank);
+        mlk_matvec_row_x3(cpu, out, seed, i, transposed, s, cache, rank);

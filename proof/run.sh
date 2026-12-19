@@ -546,9 +546,10 @@ launch fast full hsf_present_quic 5 "fill_nondet.0:521" -DCH_TRANSPORT_QUIC_NONB
 # on 2026-12-19 on x86-64 Linux (PROVE_ONLY, PROVE_NO_CACHE=1, cbmc
 # 6.11.0, kissat, cbmc and the solver together, two or three proofs at a
 # time on 4 cores): mlkem_ntt 836 properties, 384 s, 4.9 GB;
-# mlkem_basemul 850, 1,995 s, 6.2 GB; mlkem_basemul_first 850, 533 s,
-# 4.6 GB, where on 2026-12-18 the two base multiplication proofs took
-# 945 s and 334 s (docs/decisions.md 344 and 345). The
+# mlkem_basemul 888, 369 s, 5.4 GB; mlkem_basemul_first 888, 123 s,
+# 4.2 GB. Each row term reads b1·zeta from b's cache, where it formed
+# the product, and the two proofs took 1,995 s and 533 s before the
+# cache (docs/decisions.md 344 and 345). The
 # butterflies of each transform prove once for each twiddle factor, the
 # NTT's in four parts, since one formula's time grows faster than its
 # butterflies (docs/decisions.md 345). Measured on 2026-12-19 the same way,
@@ -559,7 +560,7 @@ launch fast full hsf_present_quic 5 "fill_nondet.0:521" -DCH_TRANSPORT_QUIC_NONB
 launch slow:6 full mlkem_ntt 260 ""
 launch slow:4 full mlkem_invntt_low 260 ""
 launch slow:4 full mlkem_invntt_high 260 ""
-launch slow:7 full mlkem_basemul 260 ""
+launch slow:6 full mlkem_basemul 260 ""
 launch slow:5 full mlkem_basemul_first 260 ""
 launch slow:1 full mlkem_ntt_layers 260 "" --conversion-check
 launch slow:1 full mlkem_ntt_layer5 260 "" --conversion-check
@@ -832,17 +833,20 @@ launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0
 # 2.9 GB, and mlkem 707, 50 s, 4.8 GB. On 2026-12-18 mlkem took 677, 45 s
 # and 4.2 GB, and the 578 of commit 292d6365 36 s and 1.8 GB. The stubs'
 # bounds at a free index cost that memory, and each transform's domain at
-# each call 0.6 GB more (docs/decisions.md 344 and 345). The weight is the
+# each call 0.6 GB more (docs/decisions.md 344 and 345). With the stub of
+# b's cache mlkem proves 768 properties in 45 s at 5.0 GB. The weight is the
 # peak.
-launch fast:5 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:1537,ct_memeq.0:1089,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c
+launch fast:6 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:1537,ct_memeq.0:1089,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c
 # mlk_sample_stream.0 is the loop over the stream's chunks, which moved there from
 # mlk_sample_ntt (docs/decisions.md 342). Measured on 2026-12-19 on x86-64 Linux, as the
 # slow lines above: mlkem_poly 1,015 properties, 130 s, 3.5 GB; mlkem_poly_1024 1,201,
 # 209 s, 3.6 GB; mlkem_poly_two_ranks 1,499, 138 s, 4.0 GB; mlkem_sums_reduce 850, 207 s,
 # 1.8 GB; mlkem_sample_bound 921, 4 s, 0.1 GB (docs/decisions.md 345). The mlkem_poly
-# of commit 292d6365, 1,088 properties, took 93 s and 3.4 GB.
+# of commit 292d6365, 1,088 properties, took 93 s and 3.4 GB. mlkem_mulcache, with
+# --conversion-check, proved 973 properties in 135 s at 0.6 GB (docs/decisions.md 344).
 launch fast:4 full mlkem_poly 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c
 launch fast full mlkem_sums_reduce 260 ""
+launch fast full mlkem_mulcache 260 "" --conversion-check
 launch fast full mlkem_sample_bound 260 ""
 # The same two formulas at ML-KEM-1024 (docs/decisions.md 150), whose
 # object holds K = 4, du = 11 and dv = 5. The NTT, its inverse and the
@@ -857,7 +861,8 @@ launch fast full mlkem_sample_bound 260 ""
 # 310 s, 3.9 GB; mlkem_poly_1024 1269 properties, 263 s, 4.3 GB. On
 # 2026-12-19 on x86-64 Linux, as the slow lines above: mlkem_1024 707
 # properties, 66 s, 7.6 GB, where the 578 of commit 292d6365 took 53 s
-# and 3.0 GB. Each weight is its peak.
+# and 3.0 GB. With the stub of b's cache: 768, 65 s, 8.0 GB. Each weight is
+# its peak.
 launch fast:8 full mlkem_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
 launch fast:4 full mlkem_poly_1024 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
 # The same two formulas on an object that runs both ranks (docs/decisions.md
@@ -875,7 +880,8 @@ launch fast:4 full mlkem_poly_1024 260 "mlk_sample_stream.0:65,mlk_sample_groups
 # Linux, as the slow lines above: mlkem_two_ranks_768 677, 45 s, 4.8 GB;
 # mlkem_two_ranks_1024 677, 64 s, 6.8 GB. On 2026-12-19, with each
 # transform's domain asserted at each call: 707, 46 s, 5.3 GB, and 707,
-# 60 s, 7.6 GB. Each weight is its peak.
+# 60 s, 7.6 GB. With the stub of b's cache: 768, 45 s, 5.7 GB, and 768,
+# 72 s, 8.0 GB. Each weight is its peak.
 launch fast:6 full mlkem_two_ranks_768 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
 launch fast:8 full mlkem_two_ranks_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
 launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
