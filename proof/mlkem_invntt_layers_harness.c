@@ -6,9 +6,10 @@
 // each block of each layer, in mlk_invntt_pass's order, this harness runs the butterfly once,
 // on two coefficients within INVERSE_BOUND of the layer, and requires both outputs within the
 // next entry. It then runs the Barrett product of mlk_invntt_high's last pass on one
-// coefficient within the last entry. --conversion-check shows that no conversion to int16 changes a value. The claims
-// compose as mlkem_ntt_layers_harness.c states for the forward transform. A sum before a
-// reduction reaches 23432 at most. Each entry is the least bound that holds of its layer.
+// coefficient within the last entry. --conversion-check shows that no conversion to int16
+// changes a value. The claims compose as mlkem_ntt_layers_harness.c states for the forward
+// transform. A sum before a reduction is at most 23432 in magnitude. Each entry is the least
+// bound that holds of its layer.
 // mlkem_invntt_low_harness.c and mlkem_invntt_high_harness.c prove the transform memory-safe and
 // UB-free over every int16 input.
 #include "harness.h"

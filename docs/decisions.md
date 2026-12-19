@@ -27627,6 +27627,15 @@ does nothing more.
       439,984 → 438,832 under `ch_cfg.cpu` 0x1, and 174,565 → 175,411, 174,526 → 173,410 and
       213,628 → 212,476 under 0xf. SSE2's forward NTT takes 108 instructions more for the
       twisted table's loads, and its inverse 799 fewer for the reductions it drops.
+    - **CI's counts.** Run 50432535638 counts commit 9f8d6e99 under gcc 16.2. On x86-64 under
+      0x1, a key generation rises 333,318 → 334,314, and an encapsulation and a decapsulation
+      fall 0.27% and 0.24%. On arm64 under 0x1, a key generation rises 199,802 → 201,041, an
+      encapsulation 251,137 → 251,395 and a decapsulation 282,424 → 282,891. NEON loads a
+      twiddle factor and its twisted value with two loads and two DUP, where Montgomery's
+      product took one load, one DUP and one MUL. Under gcc 13.3 for arm64, counted under
+      qemu-aarch64, one forward NTT takes 1,585 → 1,700 instructions, one inverse 2,079 →
+      1,815, and one term of a row's sums 587 → 729. On mips32r2 a decapsulation falls 2.56%
+      and a key generation rises 0.74%, and on rv32imac they fall 8.21% and 3.99%.
 
     Rejected:
 
