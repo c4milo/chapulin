@@ -27756,7 +27756,8 @@ does nothing more.
     - **Each pass inline at its layer.** It saves 11,025 more M3 instructions in a
       decapsulation, at 476 more bytes of text.
     - **Precomputed twiddles for each lane.** SSE2 would load each factor's pair of operands
-      ready, with no double and no shuffle. It is the next step, and not measured.
+      ready, with no double and no shuffle. It is the next step, and not measured. Decision 348
+      takes it for the forward transform.
 346. **An arm64 host object keeps ML-DSA-87's matrix candidates on NEON.** In profile run
      50476282175 on the Neoverse N2 under gcc 16.2 and `ch_cfg.cpu` 0x3067, a signature took
      1,497,477 cycles, and `mld_sample_groups` took about 82,000 of them, where mldsa-native's
@@ -27887,3 +27888,63 @@ does nothing more.
     - **The plain pair beside a third state, with no EOR3.** It needs no bit, but it adds 20
       EORs a round to the EOR3 form, and every session that runs the streams there holds a bit
       that states FEAT_SHA3.
+348. **A host object's forward NTT loads each twiddle factor in the lanes its butterfly pairs.**
+     Decision 345's forward transform built each operand of a butterfly from the scalar tables
+     of `mlkem_zetas.h`. A factor in every lane took a load and a DUP on NEON, and on SSE2 a
+     load, two shuffles and the double of the twisted value. The factors of the layers of span 4
+     and 2 took more shuffles still. The transform now loads both operands of each butterfly
+     with one vector load each, from `mlkem_zetas_lanes.h`.
+
+    - **The table.** One entry for each twiddle the forward transform reads, 63 in all, in the
+      order it reads them: three for the layers of span 128 and 64, three for each of the four
+      blocks of the layers of span 32 and 16, and three for each of the 16 blocks of the layers
+      of span 8, 4 and 2. An entry holds the factor in each of eight lanes, and its twisted
+      value beside it in the form `lanes_barrett_mul` takes: the value itself on NEON, and its
+      double on SSE2. `MLK_LANES_TWISTED` in `mlkem_lanes.h` names that form, beside
+      `lanes_twisted`, so the table holds one text for both instruction sets. An entry is 32
+      bytes, and the table 2,016.
+    - **The generator.** `tools/mlkem_zetas_lanes.py` writes the header from FIPS 203's rule:
+      zeta^bitreverse7(k) mod q for zeta = 17, reduced to (-q/2, q/2], and round(z * 2^15 / q).
+      It reads no table of this tree. `make lint-mlkem-zetas-lanes` requires the header to be
+      what the script prints, and `bin/mlkem_vector_equiv_test` holds the transform that reads
+      it to `mlkem_poly.c`'s loops, which read `mlkem_zetas.h`. So the two tables are held to
+      each other through the transforms, and each to the rule.
+    - **What it costs.** Each host object's `mlkem_vector.o` holds 2,016 bytes more of read-only
+      data and 120 to 208 bytes less of code: 3,769 to 3,561 bytes of `.text` under gcc 13.3
+      for x86-64, 4,141 to 3,981 under clang 23, 2,404 to 2,244 under gcc 13.3 for arm64, and
+      2,336 to 2,216 under clang 23. A device object holds none of it.
+    - **Instructions.** One forward NTT, counted under lackey on x86-64 and under qemu-aarch64 on
+      arm64, each the difference of 11 calls and 1 call divided by 10:
+
+      | build | before | after |
+      |---|---|---|
+      | x86-64, gcc 13.3 | 2,351 | 1,976 |
+      | x86-64, clang 23 | 2,060 | 1,696 |
+      | arm64, gcc 13.3 | 1,718 | 1,268 |
+      | arm64, clang 23 | 1,566 | 1,212 |
+
+      ML-KEM-768 under callgrind on this container's x86-64, gcc 13.3, a key generation
+      334,187 → 331,937, an encapsulation 390,166 → 389,041 and a decapsulation 437,965 →
+      435,715 under `ch_cfg.cpu` 0x1, and 174,644 → 172,394, 171,628 → 170,503 and 211,595 →
+      209,345 under 0xf. A key generation and a decapsulation each run six forward transforms,
+      and an encapsulation three.
+    - **Mutations.** Each is caught: the SSE2 form of `MLK_LANES_TWISTED` without its double,
+      the NEON form with one, the layer of span 4 on the entry of span 8, and one factor in
+      all eight lanes of an entry that holds two, by `test/aes-runtime-qemu.sh mlkem-vector`;
+      the layer of span 8 on the entry of span 4 by `bin/mlkem_vector_equiv_test`; and a hand
+      edit of the header and a script that lays out an entry of span 2 in the order of span 4
+      by `make lint-mlkem-zetas-lanes`.
+
+    Rejected:
+
+    - **The table for the layers of span 4 and 2 alone.** A factor in every lane is one LD1R on
+      NEON, so the table could hold 32 entries, 1,024 bytes. On arm64 one transform then took
+      1,363 instructions under gcc and 1,343 under clang, and on x86-64 2,218 under gcc. The
+      whole table takes 1,268, 1,212 and 1,976.
+    - **The raw twisted values, doubled at each load on SSE2.** One table would serve both
+      instruction sets with no macro, but SSE2 would pay one PADDW for each of the 63 entries,
+      which `MLK_LANES_TWISTED` writes at compile time.
+    - **The inverse transform and the cache of b1·zeta on the same tables.** Each reads the
+      factors in another order and form, so each would need a table of its own. This decision
+      takes the forward transform, which the owner's ruling of 2026-12-19 named, and leaves the
+      two to a measurement of their own.

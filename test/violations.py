@@ -353,6 +353,7 @@ FAST_TARGETS = {"unit", "unit_ca", "x509strict", "x509strict_ecdsa", "x509_clien
                 "test/lint-proof-cover.sh", "test/lint-matrix.sh",
                 "test/prove-status-check.sh",
                 "test/lint-p256-wide.sh", "test/lint-x25519-wide.sh",
+                "test/lint-mlkem-zetas-lanes.sh",
                 "test/lint-bench-numbers.sh",
                 "test/lint-pins.sh",
                 "test/lint-frame-align.sh",

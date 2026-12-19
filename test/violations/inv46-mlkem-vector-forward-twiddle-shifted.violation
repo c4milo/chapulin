@@ -1,12 +1,13 @@
 invariant: INV-46
 file: src/mlkem_vector.c
 catches: mlkem_vector_equiv_test
-reason: the forward layer of span 8 reads the twiddle factor one entry
-  past the one mlk_poly_ntt reads for its block. The code is common to
-  both instruction sets, so the equivalence test on either finds the
+reason: the forward layer of span 8 loads the entry one past its own in
+  mlkem_zetas_lanes.h, the twiddles of the layer of span 4, where
+  mlk_poly_ntt reads twiddle 16 + block in every lane. The code is common
+  to both instruction sets, so the equivalence test on either finds the
   coefficients that differ from the loops'.
 
 --- old
-    butterfly(&a, &b, twiddle_at(16 + block));
+    butterfly(&a, &b, twiddle_lanes(15 + 3 * block));
 --- new
-    butterfly(&a, &b, twiddle_at(17 + block));
+    butterfly(&a, &b, twiddle_lanes(16 + 3 * block));

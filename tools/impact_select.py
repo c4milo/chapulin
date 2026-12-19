@@ -69,6 +69,7 @@ WRAPPER_GATES = {
     "make lint-stack-walk": ["test/lint-stack-walk.sh"],
     "make lint-p256-wide": ["test/lint-p256-wide.sh"],
     "make lint-x25519-wide": ["test/lint-x25519-wide.sh"],
+    "make lint-mlkem-zetas-lanes": ["test/lint-mlkem-zetas-lanes.sh"],
     "make lint-frame-align": ["test/lint-frame-align.sh"],
     "make lint-schedule-order": ["test/lint-schedule-order.sh"],
     "make lint-proof-cover": ["test/lint-proof-cover.sh"],

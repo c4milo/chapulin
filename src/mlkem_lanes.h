@@ -68,6 +68,9 @@ static inline lanes lanes_barrett_mul(lanes a, lanes z, lanes z_twisted) {
 }
 
 // The form of a table's twisted values that lanes_barrett_mul takes: the values themselves.
+// MLK_LANES_TWISTED writes one entry of mlkem_zetas_lanes.h in it.
+#define MLK_LANES_TWISTED(x) (x)
+
 static inline lanes lanes_twisted(lanes z_twisted) {
     return z_twisted;
 }
@@ -114,11 +117,6 @@ static inline void lanes_join_pairs(lanes lo, lanes hi, lanes *a, lanes *b) {
     int32x4_t hi32 = vreinterpretq_s32_s16(hi);
     *a = vreinterpretq_s16_s32(vzip1q_s32(lo32, hi32));
     *b = vreinterpretq_s16_s32(vzip2q_s32(lo32, hi32));
-}
-
-// (z[0], z[0], z[0], z[0], z[1], z[1], z[1], z[1]).
-static inline lanes lanes_quads(const int16_t z[2]) {
-    return vcombine_s16(vld1_dup_s16(&z[0]), vld1_dup_s16(&z[1]));
 }
 
 // (z[1], z[1], z[1], z[1], z[0], z[0], z[0], z[0]).
@@ -238,7 +236,10 @@ static inline lanes lanes_barrett_mul(lanes a, lanes z, lanes z_twisted) {
 }
 
 // The form of a table's twisted values that lanes_barrett_mul takes: each doubled. A twisted value
-// lies within 16251, so its double fits in 16 bits.
+// lies within 16251, so its double fits in 16 bits. MLK_LANES_TWISTED writes one entry of
+// mlkem_zetas_lanes.h in it.
+#define MLK_LANES_TWISTED(x) (2 * (x))
+
 static inline lanes lanes_twisted(lanes z_twisted) {
     return _mm_add_epi16(z_twisted, z_twisted);
 }
@@ -292,15 +293,9 @@ static inline lanes lanes_two_doubled(const int16_t z[2]) {
     return _mm_unpacklo_epi16(two, two);
 }
 
-// (z[0], z[0], z[0], z[0], z[1], z[1], z[1], z[1]). The immediate 0x50 names the 32-bit lanes
-// 0, 0, 1 and 1. Two broadcasts and an unpack took nine instructions under gcc 13.3, and these
-// take three (docs/decisions.md 345).
-static inline lanes lanes_quads(const int16_t z[2]) {
-    return _mm_shuffle_epi32(lanes_two_doubled(z), 0x50);
-}
-
 // (z[1], z[1], z[1], z[1], z[0], z[0], z[0], z[0]). The immediate 0x05 names the 32-bit lanes
-// 1, 1, 0 and 0.
+// 1, 1, 0 and 0. Two broadcasts and an unpack took nine instructions under gcc 13.3, and these
+// take three (docs/decisions.md 345).
 static inline lanes lanes_quads_reversed(const int16_t z[2]) {
     return _mm_shuffle_epi32(lanes_two_doubled(z), 0x05);
 }

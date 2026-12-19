@@ -1,0 +1,14 @@
+invariant: INV-46
+file: src/mlkem_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON lanes write mlkem_zetas_lanes.h's twisted values doubled,
+  the form PMULHW takes, where SQDMULH doubles its product itself, so each
+  forward butterfly's t is about twice mlkem_poly.c's. Only an arm64
+  compiler reads the line. The script builds bin/mlkem_vector_equiv_test
+  for arm64 and runs it under qemu-aarch64, where it holds every
+  coefficient of the forward transform to mlkem_poly.c's loops.
+
+--- old
+#define MLK_LANES_TWISTED(x) (x)
+--- new
+#define MLK_LANES_TWISTED(x) (2 * (x))

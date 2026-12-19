@@ -253,6 +253,10 @@ Home: github.com/c4milo.
   noise on eight 16-bit lanes, and the row sums of the base
   multiplication on 32-bit sums with their one reduction a row, NEON or
   SSE2, every session of a host object, docs/decisions.md 344), with
+  `mlkem_zetas_lanes.h` (the forward NTT's twiddle factors in the lanes
+  its butterflies pair, which `tools/mlkem_zetas_lanes.py` writes and
+  `make lint-mlkem-zetas-lanes` holds to the script, docs/decisions.md
+  348), with
   `keccak_avx2.[ch]`, `keccak_avx512.c` and `mlkem_avx2.[ch]`
   (Keccak on four states at once in AVX2, whose round writes one row of
   the output at a time, from one array to a second one, docs/decisions.md

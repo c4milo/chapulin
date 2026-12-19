@@ -1,0 +1,12 @@
+invariant: INV-46
+file: src/mlkem_zetas_lanes.h
+catches: test/lint-mlkem-zetas-lanes.sh
+reason: the checked-in table differs from what tools/mlkem_zetas_lanes.py
+  prints: one twisted value of the last entry changed by hand.
+  make lint-mlkem-zetas-lanes compares the file with the script's output,
+  so the file is a product of the script and never an input anyone edits.
+
+--- old
+     MLK_TWISTED_ROW(-11999, -11999, -3878, -3878, 8711, 8711, -11566, -11566)},
+--- new
+     MLK_TWISTED_ROW(-11999, -11999, -3878, -3878, 8711, 8711, -11566, -11567)},

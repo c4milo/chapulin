@@ -1,0 +1,13 @@
+invariant: INV-46
+file: src/mlkem_zetas_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: entry 16 holds twiddle 32 in all eight lanes, beside the twisted
+  values of 32 and 33, so lanes 4 to 7 of the first block's layer of span
+  4 take the wrong factor. bin/mlkem_vector_equiv_test holds every
+  coefficient of the forward transform to mlkem_poly.c's loops, which
+  read mlkem_zetas.h, for x86-64 and for arm64.
+
+--- old
+    {{289, 289, 289, 289, 331, 331, 331, 331},
+--- new
+    {{289, 289, 289, 289, 289, 289, 289, 289},

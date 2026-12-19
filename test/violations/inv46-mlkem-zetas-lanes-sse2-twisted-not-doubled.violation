@@ -1,0 +1,15 @@
+invariant: INV-46
+file: src/mlkem_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 lanes write mlkem_zetas_lanes.h's twisted values as the
+  scalar table holds them, where PMULHW needs their double, so each forward
+  butterfly's t is about half of mlkem_poly.c's and its product leaves the
+  range. Only an x86-64 compiler reads the line. The script builds
+  bin/mlkem_vector_equiv_test for x86-64, where it holds every coefficient
+  of the forward transform to mlkem_poly.c's loops. The lane skips without
+  docker, and this then reports unguarded rather than caught.
+
+--- old
+#define MLK_LANES_TWISTED(x) (2 * (x))
+--- new
+#define MLK_LANES_TWISTED(x) (x)

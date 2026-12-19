@@ -6,6 +6,7 @@
 #include "mlkem_lanes.h"
 #include "mlkem_lanes_sums.h"
 #include "mlkem_zetas.h"
+#include "mlkem_zetas_lanes.h"
 
 // A twiddle factor for each lane, beside its twisted value in the form lanes_barrett_mul takes
 // (mlkem_zetas.h, docs/decisions.md 345).
@@ -84,32 +85,32 @@ static inline twiddle twiddle_at(size_t k) {
     return twiddle_of(lanes_broadcast(MLK_ZETAS[k]), lanes_broadcast(MLK_ZETAS_TWISTED[k]));
 }
 
-// Twiddles k and k + 1, each in four lanes.
-static inline twiddle twiddle_quads(size_t k) {
-    return twiddle_of(lanes_quads(&MLK_ZETAS[k]), lanes_quads(&MLK_ZETAS_TWISTED[k]));
-}
-
-// Twiddles k to k + 3, each in two lanes.
-static inline twiddle twiddle_pairs(size_t k) {
-    return twiddle_of(lanes_pairs(&MLK_ZETAS[k]), lanes_pairs(&MLK_ZETAS_TWISTED[k]));
+// Entry i of mlkem_zetas_lanes.h, whose two arrays a pass loads as they are: the factor in each
+// lane, and its twisted value already in the form lanes_barrett_mul takes (docs/decisions.md 348).
+static inline twiddle twiddle_lanes(size_t i) {
+    twiddle w;
+    w.zeta = lanes_load(MLK_NTT_LANES[i].zeta);
+    w.zeta_twisted = lanes_load(MLK_NTT_LANES[i].zeta_twisted);
+    return w;
 }
 
 // The forward layers of span 8, 4 and 2 on the 16 coefficients at p, the
 // block-th 16 of the polynomial, and the Barrett reduction mlk_poly_ntt
 // ends with. mlk_poly_ntt reads twiddle 16 + block for the span 8 layer,
 // 32 + 2*block and the one after it for span 4, and 64 + 4*block and the
-// three after it for span 2.
+// three after it for span 2: entries 15 + 3*block to 17 + 3*block of
+// mlkem_zetas_lanes.h, each in the lanes the layer pairs.
 static inline void forward_last_layers(int16_t *p, size_t block) {
     lanes a = lanes_load(p);
     lanes b = lanes_load(p + 8);
     lanes lo;
     lanes hi;
-    butterfly(&a, &b, twiddle_at(16 + block));
+    butterfly(&a, &b, twiddle_lanes(15 + 3 * block));
     lanes_split_quads(a, b, &lo, &hi);
-    butterfly(&lo, &hi, twiddle_quads(32 + 2 * block));
+    butterfly(&lo, &hi, twiddle_lanes(16 + 3 * block));
     lanes_join_quads(lo, hi, &a, &b);
     lanes_split_pairs(a, b, &lo, &hi);
-    butterfly(&lo, &hi, twiddle_pairs(64 + 4 * block));
+    butterfly(&lo, &hi, twiddle_lanes(17 + 3 * block));
     lanes_join_pairs(lo, hi, &a, &b);
     lanes_store(p, lanes_barrett_reduce(a));
     lanes_store(p + 8, lanes_barrett_reduce(b));
@@ -142,23 +143,25 @@ static inline void inverse_first_layers(int16_t *p, size_t block) {
     lanes_store(p + 8, b);
 }
 
-// The forward layers of span 128 and 64, under twiddle 1, then 2 and 3.
+// The forward layers of span 128 and 64, under twiddle 1, then 2 and 3: entries 0, 1 and 2 of
+// mlkem_zetas_lanes.h.
 static void forward_first_layers(int16_t r[MLKEM_N]) {
-    twiddle wide = twiddle_at(1);
-    twiddle low = twiddle_at(2);
-    twiddle high = twiddle_at(3);
+    twiddle wide = twiddle_lanes(0);
+    twiddle low = twiddle_lanes(1);
+    twiddle high = twiddle_lanes(2);
     for (size_t j = 0; j < 64; j += 8) {
         four_store(r + j, 64, four_forward(four_load(r + j, 64), wide, low, high));
     }
 }
 
 // The forward layers of span 32 and 16 in each block of 64 coefficients,
-// under twiddle 4 + block, then 8 + 2*block and 9 + 2*block.
+// under twiddle 4 + block, then 8 + 2*block and 9 + 2*block: entries
+// 3 + 3*block to 5 + 3*block of mlkem_zetas_lanes.h.
 static void forward_middle_layers(int16_t r[MLKEM_N]) {
     for (size_t block = 0; block < 4; block++) {
-        twiddle wide = twiddle_at(4 + block);
-        twiddle low = twiddle_at(8 + 2 * block);
-        twiddle high = twiddle_at(9 + 2 * block);
+        twiddle wide = twiddle_lanes(3 + 3 * block);
+        twiddle low = twiddle_lanes(4 + 3 * block);
+        twiddle high = twiddle_lanes(5 + 3 * block);
         for (size_t j = 64 * block; j < 64 * block + 16; j += 8) {
             four_store(r + j, 16, four_forward(four_load(r + j, 16), wide, low, high));
         }

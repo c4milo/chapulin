@@ -65,7 +65,7 @@ The other 48 sources are in no such harness:
 | `poly1305_vector.c` | It runs Poly1305's block loop on NEON or SSE2 intrinsics. | `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop, `bin/diff_poly1305_vector` holds it to the Lean model whose bounds `Spec/Poly1305Vector.lean` proves, and RFC 8439's vectors and the Wycheproof suite run on it ([The vector Poly1305](#the-vector-poly1305)). |
 | `poly1305_avx2.c` | It runs Poly1305's block loop on AVX2 intrinsics, and has a body in an x86-64 host object's native copy alone. | On a CPU with AVX2, `bin/poly1305_equiv_test` holds it to `poly1305.c`'s proven loop and reads ymm0 to ymm15 back as zero after a call, and the Wycheproof suite's four longest messages run on it ([The AVX2 Poly1305](#the-avx2-poly1305)). |
 | `aead_avx2.c` | It runs the one-pass ChaCha20-Poly1305 seal and open on the AVX2 intrinsics of `chacha20_avx2_lanes.h`, beside `poly1305_wide.h`'s block step, which the `poly1305_wide` harnesses prove, and has a body in an x86-64 host object alone (decisions 199 and 206). | On a CPU with AVX2, `bin/aead_avx2_equiv_test` holds both entries to the two-pass AEAD at every length to 3,072 bytes and at 16 KiB, searches the stack below each for the key, r's two limbs and r^2 to r^8, measures the depth of each against `AEAD_AVX2_BELOW_LEN` (decision 288), and reads ymm0 to ymm15 back as zero after each. It also holds `poly1305_wide.h`'s sum of three words, in the form its build compiles, to a sum in 128-bit arithmetic. `bin/x86_kernels_test` counts the calls under each `ch_cfg.cpu` value. |
-| `mlkem_vector.c` | It runs ML-KEM's NTT and the row sums of its base multiplication on NEON or SSE2 intrinsics, through `mlkem_lanes.h` and `mlkem_lanes_sums.h`. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
+| `mlkem_vector.c` | It runs ML-KEM's NTT and the row sums of its base multiplication on NEON or SSE2 intrinsics, through `mlkem_lanes.h` and `mlkem_lanes_sums.h`, and reads the forward NTT's twiddle factors from `mlkem_zetas_lanes.h`. | `bin/mlkem_vector_equiv_test` holds it to `mlkem_poly.c`'s proven loops, `make lint-mlkem-zetas-lanes` holds the table to its script, and the ML-KEM-768 vectors and the Wycheproof suite run on it ([The vector NTT](#the-vector-ntt)). |
 | `mldsa_vector.c` | It runs ML-DSA-87's NTT, inverse NTT and two NTT-domain products on NEON intrinsics for arm64, with the transforms in `mldsa_neon_ntt.h`, RejBoundedPoly's passes and read-out in `mldsa_eta_neon.h` (decision 321) and the signer's round loops in `mldsa_round_neon.h` (decision 322), and AVX2 intrinsics for x86-64, with the signer's round loops, RejBoundedPoly's entries on SSE2 in `mldsa_eta_sse2.h` (decision 317) and on AVX2 in `mldsa_eta_avx2.h` (decision 336), and its passes and read-out on AVX2 in `mldsa_eta_avx2.h` (decision 319), and has a body in a host object alone. | `bin/mldsa_vector_equiv_test` holds it to `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s proven loops, `bin/mldsa_runtime_test` counts which calls run it, and the signer's, Wycheproof's and the CNSA 2.0 server's tests sign and verify on it ([The ML-DSA-87 lanes](#the-ml-dsa-87-lanes)). |
 | `mldsa_ball_lanes.h` | It runs SampleInBall's steps and its readout's loop over the coefficients on NEON or SSE2 intrinsics, and `mldsa_sign_pack.c` includes it in a host object alone. | `bin/mldsa_signer_test_host` holds every coefficient to FIPS 204's branching loop on chosen and random streams, under several `ch_cfg.cpu` values, and the `mldsa_sign_ball` harnesses prove the loops it stands for (decision 315). |
 | `keccak_avx2.c` | It runs Keccak-f[1600] on four states at once in AVX2 intrinsics, and has a body on x86-64 alone. | On a CPU with AVX2, `bin/mlkem_avx2_equiv_test` holds its four SHAKE128 streams to `sha3.c`'s proven code for ten blocks each, and `bin/mldsa_avx2_equiv_test` holds the four SHAKE256 streams of `keccak_avx2_shake256` to `sha3.c` and searches the stack and ymm0 to ymm15 after it ([The four-way Keccak](#the-four-way-keccak)). |
@@ -7862,7 +7862,10 @@ What none of this shows:
 sums of its base multiplication with their reduction on eight 16-bit
 lanes, NEON on arm64 and SSE2 on x86-64, through the lane operations in
 `mlkem_lanes.h` (decision 101) and the 32-bit sums of
-`mlkem_lanes_sums.h` (decision 344). Every host object holds it, and
+`mlkem_lanes_sums.h` (decision 344). The forward NTT loads each twiddle
+factor and its twisted value from `mlkem_zetas_lanes.h`, already in the
+lanes its butterfly pairs, which `tools/mlkem_zetas_lanes.py` writes from
+FIPS 203's rule (decision 348). Every host object holds it, and
 every host session runs it: in a host object `mlkem.c` calls it in place
 of `mlkem_poly.c`'s loops, which a device object runs and the
 `mlkem_ntt`, `mlkem_invntt_low`, `mlkem_invntt_high`,
@@ -7914,6 +7917,11 @@ intrinsic, so no harness compiles the file, and these hold it (INV-46):
   and `mlk_sample_cbd` and no vector entry.
 - `make lint-trust-separation` requires `mlkem_vector.c` in every host
   object that carries ML-KEM and bans it from every device object.
+- `make lint-mlkem-zetas-lanes`, in `make check`, requires
+  `mlkem_zetas_lanes.h` to be what `tools/mlkem_zetas_lanes.py` prints.
+  The script computes each factor and twisted value with Python's
+  integers and reads no table of this tree, so the equivalence test above
+  holds the header against `mlkem_zetas.h`, which the loops read.
 
 What none of this shows: the timing of the vector multiplies. Decision
 101 states what Arm's and Intel's lists say about them, and no test here

@@ -3711,7 +3711,11 @@ last `ROLE=server` stub, as the entry said it would.
   state. Each step reads the twiddle factors and their twisted values
   that the loops read, from the two tables in `mlkem_zetas.h`, and the
   inverse reduces the sums of the layers that `MLK_INVNTT_REDUCED` names
-  in both. The path runs no branch and
+  in both. The forward transform reads the same values from
+  `mlkem_zetas_lanes.h`, each in the lanes its butterfly pairs and each
+  twisted value in the form `MLK_LANES_TWISTED` names (decision 348).
+  `tools/mlkem_zetas_lanes.py` writes that header from FIPS 203's rule,
+  and reads no table of this tree. The path runs no branch and
   computes no address from a coefficient (INV-16).
 - **Check.** `bin/mlkem_vector_equiv_test` runs both transforms both
   ways on 7,029 polynomials each and compares every coefficient: every
@@ -3733,18 +3737,23 @@ last `ROLE=server` stub, as the entry said it would.
   `bin/mlkem_test_host` and the host Wycheproof test run the published
   ML-KEM-768 vectors on the path. `test/mlkem-builds.sh` compiles
   `mlkem.c` both ways, and `make lint-trust-separation` holds
-  `mlkem_vector.c` to the host object.
+  `mlkem_vector.c` to the host object. `make lint-mlkem-zetas-lanes`
+  requires `mlkem_zetas_lanes.h` to be what its script prints.
 - **Violation.** A PR has `mlkem.c` call a loop in a host object, for
   either transform, the cache, the row sums, their reduction, the sum of two
   polynomials, the Barrett reduction, the message or the noise; stops
   a sum or a reduction short; reads the twiddle factor one entry off in
-  the layer of span 8, or four entries off in the row sums; gives the
+  the layer of span 8, or four entries off in the row sums; reads the
+  entry of the layer of span 8 in the layer of span 4; puts one factor
+  in all eight lanes of an entry of `mlkem_zetas_lanes.h` that holds two;
+  gives the
   two blocks of the layer of span 16 each other's factor; drops the
   forward transform's last reduction; ends the inverse with another
   factor than 512; writes each term of a row over the sums; or, in one
   instruction set, drops the rounding of a reduction, rounds the
   quotient of a Barrett product, takes the twisted values without their
-  double, splits coefficients into the wrong lanes, adds the even sum's
+  double, writes the lane table's twisted values in the other instruction
+  set's form, splits coefficients into the wrong lanes, adds the even sum's
   term to the odd sum, leaves b's pairs unswapped in the odd sum, takes
   the even sum's lanes from the wrong vector, subtracts the wrong half of
   t·q in a reduction of the sums, takes b0 or the low half of a lane for
@@ -3752,11 +3761,14 @@ last `ROLE=server` stub, as the entry said it would.
   drops the accumulation of a sum, adds t·q where the reduction
   subtracts it, reverses a message's bits, widens the noise without its
   sign, or trades the places of a noise coefficient pair. The
-  thirty-five `inv46-*` violations are these. Eight fail
+  thirty-nine `inv46-*` violations are these. Eight fail
   `test/mlkem-builds.sh`, eight `bin/mlkem_vector_equiv_test` on either
-  instruction set, and nineteen
+  instruction set, and twenty-three
   `test/docker-aes-runtime-qemu.sh mlkem-vector`, which runs the arm a
-  machine's own compiler does not read.
+  machine's own compiler does not read. The two `mlkem-zetas-lanes-*`
+  violations, a hand edit of `mlkem_zetas_lanes.h` and a script that lays
+  out an entry of span 2 in the order of span 4, fail
+  `make lint-mlkem-zetas-lanes`.
 
 ### INV-48 — the four-way Keccak gives sha3.c's streams, and wipes what a secret leaves
 

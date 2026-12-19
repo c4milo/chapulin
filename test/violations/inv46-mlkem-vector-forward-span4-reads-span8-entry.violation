@@ -1,0 +1,13 @@
+invariant: INV-46
+file: src/mlkem_vector.c
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the forward layer of span 4 loads the entry of the layer of span 8,
+  twiddle 16 + block in every lane, where mlk_poly_ntt reads 32 + 2*block
+  and the one after it. bin/mlkem_vector_equiv_test holds every
+  coefficient of the forward transform to mlkem_poly.c's loops, for
+  x86-64 and for arm64.
+
+--- old
+    butterfly(&lo, &hi, twiddle_lanes(16 + 3 * block));
+--- new
+    butterfly(&lo, &hi, twiddle_lanes(15 + 3 * block));

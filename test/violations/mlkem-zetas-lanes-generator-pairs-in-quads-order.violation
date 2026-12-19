@@ -1,0 +1,15 @@
+invariant: INV-46
+file: tools/mlkem_zetas_lanes.py
+catches: test/lint-mlkem-zetas-lanes.sh
+reason: the generator lays out the four twiddles of a pairs entry as
+  k, k + 1, k + 2, k + 3 twice, where lanes_split_pairs puts the pair of
+  twiddle k + i in lanes 2i and 2i + 1. make lint-mlkem-zetas-lanes
+  compares the script's output with the checked-in table, which
+  bin/mlkem_vector_equiv_test holds to mlkem_poly.c's loops, so a
+  generator that drifts from the table fails before anyone regenerates the
+  file with it.
+
+--- old
+    return ("twiddles %d to %d" % (k, k + 3), [k + i for i in range(4) for _ in range(2)])
+--- new
+    return ("twiddles %d to %d" % (k, k + 3), [k + i for _ in range(2) for i in range(4)])
