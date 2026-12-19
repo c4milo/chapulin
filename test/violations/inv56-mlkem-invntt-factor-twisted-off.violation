@@ -1,0 +1,12 @@
+invariant: INV-56
+file: src/mlkem_zetas.h
+catches: mlkem_test
+reason: the twisted value of the inverse transform's last factor is 1
+  above round(512 * 2^15 / q). The product stays congruent to 512*a, and
+  both paths read the define, so no known answer and no equivalence
+  finds it. mlkem_test checks the twisted value against its factor.
+
+--- old
+#define MLK_INVNTT_FACTOR_TWISTED 5040
+--- new
+#define MLK_INVNTT_FACTOR_TWISTED 5041

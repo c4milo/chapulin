@@ -1,0 +1,16 @@
+invariant: INV-46
+file: src/mlkem_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 lanes take each twisted value as the table holds it,
+  where PMULHW needs its double, so t is about half of mlkem_poly.c's
+  and no Barrett product leaves in range. Only an x86-64 compiler reads
+  the line, so on an arm64 machine no test binary compiles it. The
+  script builds bin/mlkem_vector_equiv_test for x86-64 and runs it
+  under qemu-x86_64, where it holds every coefficient to mlkem_poly.c's
+  loops. The lane skips without docker, and this then reports unguarded
+  rather than caught.
+
+--- old
+    return _mm_add_epi16(z_twisted, z_twisted);
+--- new
+    return z_twisted;

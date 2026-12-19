@@ -985,7 +985,7 @@ The entries are grouped by area:
 
 #### mlkem
 
-- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_sums_reduce` (fast), `mlkem_sample_bound` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_basemul` (slow), `mlkem_basemul_first` (slow)
+- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_sums_reduce` (fast), `mlkem_sample_bound` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_ntt_layers` (slow), `mlkem_ntt_layer5` (slow), `mlkem_ntt_layer6_low` (slow), `mlkem_ntt_layer6_high` (slow), `mlkem_invntt_layers` (slow), `mlkem_basemul` (slow), `mlkem_basemul_first` (slow)
 - **Proves:**
   - keygen, encaps and decaps are safe for every seed, message, and
     hostile key or ciphertext, with the polynomial layer stubbed to its
@@ -997,7 +997,7 @@ The entries are grouped by area:
     344 (`mlkem_poly.h`): operands a in [0, 4095] and b in [-1664, 1664],
     and each sum within j terms before term j. They are safe and write
     each sum within j + 1 terms. The reduction of sums within
-    MLKEM_K_MAX terms writes coefficients within 2505
+    MLKEM_K_MAX terms writes coefficients within 2929
     (`mlkem_sums_reduce`). The three sources of the operands write
     within their bounds. ByteDecode_12 writes within 4095
     (`mlkem_poly`). SampleNTT writes below q, an entry at its cap
@@ -1007,7 +1007,22 @@ The entries are grouped by area:
     NTT writes within 1664: its last call is `mlk_poly_reduce`, which
     `mlkem_sums_reduce` proves within 1664 from every input. The KEM
     layer's stubs assume each of these results and assert each bound at
-    each call.
+    each call;
+  - the two transforms keep every coefficient inside int16 over their
+    input domains (decision 345). The NTT takes coefficients within
+    `MLK_NTT_INPUT_MAX`, 3327, and `mlkem_ntt_layers` runs its butterfly
+    once for each twiddle factor of layers 0 to 4, on two coefficients
+    within the layer's bound, and requires both outputs within the next
+    layer's. `mlkem_ntt_layer5` does the same for layer 5, and
+    `mlkem_ntt_layer6_low` and `mlkem_ntt_layer6_high` for each half of
+    layer 6, up to 31,274. `mlkem_invntt_layers` does the same for the inverse
+    from `MLK_SUMS_R_MAX`, under the reductions `MLK_INVNTT_REDUCED`
+    names, and proves the last pass writes [-472, 3799]. Both run with
+    `--conversion-check`, so no conversion to int16 changes a value. A
+    layer writes each coefficient from two of the layer before it, so
+    the claims compose. The noise writes within `MLK_ETA` and
+    Decompress_du within [0, 3327] (`mlkem_poly`), and the KEM layer's
+    stubs assert each transform's domain at each call.
 
   Two links of that chain are the source's text, and no formula holds
   them. The NTT ends with `mlk_poly_reduce`: an assertion after the
@@ -1023,9 +1038,14 @@ The entries are grouped by area:
   takes, and so for every coefficient.
 
   Sampling, reductions and coding prove in the fast tier. The NTT, the
-  two halves of its inverse, and the row sums, whose chained-product
-  proofs are the SAT-hard part, each prove in their own slow-tier
-  formula. The row sums take two: `mlkem_basemul_first` proves the first
+  two halves of its inverse, the butterflies of each, and the row sums,
+  whose chained-product proofs are the SAT-hard part, each prove in
+  their own slow-tier formula. The butterflies prove once for each
+  twiddle factor of a layer: a formula over all 896 butterflies of the
+  NTT gave no verdict in 14 minutes. The NTT's 127 take four formulas,
+  since one formula's time grows faster than its butterflies: layer 4's
+  16 took 247 s, layer 5's 32 took 605 s, and all 127 gave no verdict
+  in 28 minutes. The row sums take two: `mlkem_basemul_first` proves the first
   term of a row, which writes the sums, and `mlkem_basemul` each later
   term, which adds to them. One formula over both held both loops of
   the function and gave no verdict in 25 minutes.

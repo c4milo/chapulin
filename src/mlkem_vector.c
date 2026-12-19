@@ -7,33 +7,34 @@
 #include "mlkem_lanes_sums.h"
 #include "mlkem_zetas.h"
 
-// A twiddle factor for each lane, beside the low 16 bits of its product
-// with -3327, which lanes_fqmul takes with it.
+// A twiddle factor for each lane, beside its twisted value in the form lanes_barrett_mul takes
+// (mlkem_zetas.h, docs/decisions.md 345).
 typedef struct {
     lanes zeta;
-    lanes zeta_qinv;
+    lanes zeta_twisted;
 } twiddle;
 
-static inline twiddle twiddle_of(lanes zeta) {
+static inline twiddle twiddle_of(lanes zeta, lanes zeta_twisted) {
     twiddle w;
     w.zeta = zeta;
-    w.zeta_qinv = lanes_mul_low(zeta, lanes_broadcast(-3327));
+    w.zeta_twisted = lanes_twisted(zeta_twisted);
     return w;
 }
 
 // mlk_poly_ntt's butterfly on eight pairs: lo + zeta*hi and lo - zeta*hi.
 static inline void butterfly(lanes *lo, lanes *hi, twiddle w) {
-    lanes t = lanes_fqmul(*hi, w.zeta, w.zeta_qinv);
+    lanes t = lanes_barrett_mul(*hi, w.zeta, w.zeta_twisted);
     *hi = lanes_sub(*lo, t);
     *lo = lanes_add(*lo, t);
 }
 
-// mlk_poly_invntt's butterfly on eight pairs: lo + hi, Barrett-reduced, and
-// zeta*(hi - lo).
-static inline void butterfly_inverse(lanes *lo, lanes *hi, twiddle w) {
+// mlk_invntt_layer's butterfly on eight pairs: lo + hi, Barrett-reduced when reduce is set, and
+// zeta*(hi - lo). reduce is MLK_INVNTT_REDUCED of the layer's span, a constant at each call.
+static inline void butterfly_inverse(lanes *lo, lanes *hi, twiddle w, int reduce) {
     lanes t = *lo;
-    *lo = lanes_barrett_reduce(lanes_add(t, *hi));
-    *hi = lanes_fqmul(lanes_sub(*hi, t), w.zeta, w.zeta_qinv);
+    lanes sum = lanes_add(t, *hi);
+    *lo = reduce ? lanes_barrett_reduce(sum) : sum;
+    *hi = lanes_barrett_mul(lanes_sub(*hi, t), w.zeta, w.zeta_twisted);
 }
 
 // The four vectors at p, p + span, p + 2*span and p + 3*span.
@@ -69,17 +70,28 @@ static inline four four_forward(four f, twiddle wide, twiddle low, twiddle high)
     return f;
 }
 
-// The same two layers inverted, in the inverse order.
-static inline four four_inverse(four f, twiddle low, twiddle high, twiddle wide) {
-    butterfly_inverse(&f.v[0], &f.v[1], low);
-    butterfly_inverse(&f.v[2], &f.v[3], high);
-    butterfly_inverse(&f.v[0], &f.v[2], wide);
-    butterfly_inverse(&f.v[1], &f.v[3], wide);
+// The same two layers inverted, in the inverse order: the layer of span, then the layer of
+// 2 * span, each with its sums Barrett-reduced when MLK_INVNTT_REDUCED names its span.
+static inline four four_inverse(four f, twiddle low, twiddle high, twiddle wide, size_t span) {
+    butterfly_inverse(&f.v[0], &f.v[1], low, MLK_INVNTT_REDUCED(span));
+    butterfly_inverse(&f.v[2], &f.v[3], high, MLK_INVNTT_REDUCED(span));
+    butterfly_inverse(&f.v[0], &f.v[2], wide, MLK_INVNTT_REDUCED(2 * span));
+    butterfly_inverse(&f.v[1], &f.v[3], wide, MLK_INVNTT_REDUCED(2 * span));
     return f;
 }
 
 static inline twiddle twiddle_at(size_t k) {
-    return twiddle_of(lanes_broadcast(MLK_ZETAS[k]));
+    return twiddle_of(lanes_broadcast(MLK_ZETAS[k]), lanes_broadcast(MLK_ZETAS_TWISTED[k]));
+}
+
+// Twiddles k and k + 1, each in four lanes.
+static inline twiddle twiddle_quads(size_t k) {
+    return twiddle_of(lanes_quads(&MLK_ZETAS[k]), lanes_quads(&MLK_ZETAS_TWISTED[k]));
+}
+
+// Twiddles k to k + 3, each in two lanes.
+static inline twiddle twiddle_pairs(size_t k) {
+    return twiddle_of(lanes_pairs(&MLK_ZETAS[k]), lanes_pairs(&MLK_ZETAS_TWISTED[k]));
 }
 
 // The forward layers of span 8, 4 and 2 on the 16 coefficients at p, the
@@ -94,32 +106,38 @@ static inline void forward_last_layers(int16_t *p, size_t block) {
     lanes hi;
     butterfly(&a, &b, twiddle_at(16 + block));
     lanes_split_quads(a, b, &lo, &hi);
-    butterfly(&lo, &hi, twiddle_of(lanes_quads(&MLK_ZETAS[32 + 2 * block])));
+    butterfly(&lo, &hi, twiddle_quads(32 + 2 * block));
     lanes_join_quads(lo, hi, &a, &b);
     lanes_split_pairs(a, b, &lo, &hi);
-    butterfly(&lo, &hi, twiddle_of(lanes_pairs(&MLK_ZETAS[64 + 4 * block])));
+    butterfly(&lo, &hi, twiddle_pairs(64 + 4 * block));
     lanes_join_pairs(lo, hi, &a, &b);
     lanes_store(p, lanes_barrett_reduce(a));
     lanes_store(p + 8, lanes_barrett_reduce(b));
 }
 
 // The inverse layers of span 2, 4 and 8 on the 16 coefficients at p, the
-// block-th 16 of the polynomial. mlk_poly_invntt reads its twiddles from
-// the top of the table down: 127 - 4*block and the three below it for
-// span 2, 63 - 2*block and the one below it for span 4, and 31 - block for
-// span 8.
+// block-th 16 of the polynomial, with the Barrett reduction of the span 8
+// layer's sums. mlk_poly_invntt reads its twiddles from the top of the
+// table down: 127 - 4*block and the three below it for span 2, 63 - 2*block
+// and the one below it for span 4, and 31 - block for span 8.
 static inline void inverse_first_layers(int16_t *p, size_t block) {
     lanes a = lanes_load(p);
     lanes b = lanes_load(p + 8);
     lanes lo;
     lanes hi;
     lanes_split_pairs(a, b, &lo, &hi);
-    butterfly_inverse(&lo, &hi, twiddle_of(lanes_pairs_reversed(&MLK_ZETAS[124 - 4 * block])));
+    butterfly_inverse(&lo, &hi,
+                      twiddle_of(lanes_pairs_reversed(&MLK_ZETAS[124 - 4 * block]),
+                                 lanes_pairs_reversed(&MLK_ZETAS_TWISTED[124 - 4 * block])),
+                      MLK_INVNTT_REDUCED(2U));
     lanes_join_pairs(lo, hi, &a, &b);
     lanes_split_quads(a, b, &lo, &hi);
-    butterfly_inverse(&lo, &hi, twiddle_of(lanes_quads_reversed(&MLK_ZETAS[62 - 2 * block])));
+    butterfly_inverse(&lo, &hi,
+                      twiddle_of(lanes_quads_reversed(&MLK_ZETAS[62 - 2 * block]),
+                                 lanes_quads_reversed(&MLK_ZETAS_TWISTED[62 - 2 * block])),
+                      MLK_INVNTT_REDUCED(4U));
     lanes_join_quads(lo, hi, &a, &b);
-    butterfly_inverse(&a, &b, twiddle_at(31 - block));
+    butterfly_inverse(&a, &b, twiddle_at(31 - block), MLK_INVNTT_REDUCED(8U));
     lanes_store(p, a);
     lanes_store(p + 8, b);
 }
@@ -158,32 +176,33 @@ void mlk_vector_ntt(mlk_poly *p) {
 }
 
 // The inverse layers of span 16 and 32 in each block of 64 coefficients,
-// under twiddles 15 - 2*block and 14 - 2*block, then 7 - block.
+// under twiddles 15 - 2*block and 14 - 2*block, then 7 - block, with the
+// Barrett reduction of the span 32 layer's sums.
 static void inverse_middle_layers(int16_t r[MLKEM_N]) {
     for (size_t block = 0; block < 4; block++) {
         twiddle low = twiddle_at(15 - 2 * block);
         twiddle high = twiddle_at(14 - 2 * block);
         twiddle wide = twiddle_at(7 - block);
         for (size_t j = 64 * block; j < 64 * block + 16; j += 8) {
-            four_store(r + j, 16, four_inverse(four_load(r + j, 16), low, high, wide));
+            four_store(r + j, 16, four_inverse(four_load(r + j, 16), low, high, wide, 16));
         }
     }
 }
 
 // The inverse layers of span 64 and 128, under twiddles 3 and 2, then 1,
-// and the multiply by 1441 = 2^32 / 128 mod q that mlk_poly_invntt ends
-// with.
+// and the product by MLK_INVNTT_FACTOR that mlk_poly_invntt ends with.
 static void inverse_last_layers(int16_t r[MLKEM_N]) {
     twiddle low = twiddle_at(3);
     twiddle high = twiddle_at(2);
     twiddle wide = twiddle_at(1);
-    twiddle factor = twiddle_of(lanes_broadcast(1441));
+    twiddle factor =
+        twiddle_of(lanes_broadcast(MLK_INVNTT_FACTOR), lanes_broadcast(MLK_INVNTT_FACTOR_TWISTED));
     for (size_t j = 0; j < 64; j += 8) {
-        four f = four_inverse(four_load(r + j, 64), low, high, wide);
-        f.v[0] = lanes_fqmul(f.v[0], factor.zeta, factor.zeta_qinv);
-        f.v[1] = lanes_fqmul(f.v[1], factor.zeta, factor.zeta_qinv);
-        f.v[2] = lanes_fqmul(f.v[2], factor.zeta, factor.zeta_qinv);
-        f.v[3] = lanes_fqmul(f.v[3], factor.zeta, factor.zeta_qinv);
+        four f = four_inverse(four_load(r + j, 64), low, high, wide, 64);
+        f.v[0] = lanes_barrett_mul(f.v[0], factor.zeta, factor.zeta_twisted);
+        f.v[1] = lanes_barrett_mul(f.v[1], factor.zeta, factor.zeta_twisted);
+        f.v[2] = lanes_barrett_mul(f.v[2], factor.zeta, factor.zeta_twisted);
+        f.v[3] = lanes_barrett_mul(f.v[3], factor.zeta, factor.zeta_twisted);
         four_store(r + j, 64, f);
     }
 }
@@ -202,14 +221,15 @@ void mlk_vector_invntt(mlk_poly *p) {
 // to them for each later one. mlk_poly_basemul_sums reads twiddle 64 + i for the first pair of
 // its group i of four coefficients and the negation for the second, so the eight pairs of block
 // take entries 64 + 4*block to 67 + 4*block, each twice, with alternate signs: pair i's factor
-// is lane i. A twiddle factor is never -32768, so lanes_fqmul's product with it is exact for
-// every b.
+// is lane i, and its twisted value the same lane of the twisted table's entries, whose
+// negations are the negated factors' twisted values.
 static inline void basemul_sums_block(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
                                       size_t block, int first) {
     size_t at = 16 * block;
-    twiddle w =
-        twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), lanes_alternate_signs()));
-    lanes_sums_basemul(sums->coeffs + at, a->coeffs + at, b->coeffs + at, w.zeta, w.zeta_qinv,
+    lanes signs = lanes_alternate_signs();
+    twiddle w = twiddle_of(lanes_mul_low(lanes_pairs(&MLK_ZETAS[64 + 4 * block]), signs),
+                           lanes_mul_low(lanes_pairs(&MLK_ZETAS_TWISTED[64 + 4 * block]), signs));
+    lanes_sums_basemul(sums->coeffs + at, a->coeffs + at, b->coeffs + at, w.zeta, w.zeta_twisted,
                        first);
 }
 

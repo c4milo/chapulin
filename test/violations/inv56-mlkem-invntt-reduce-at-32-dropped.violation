@@ -1,0 +1,13 @@
+invariant: INV-56
+file: src/mlkem_poly.h
+catches: proof/prove-one.sh mlkem_invntt_layers
+reason: the inverse transform no longer reduces the sums of its layer
+  of span 32. mlkem_vector.c reads the same schedule, so the two paths
+  still agree, and the sums wrap only near the bound, where no known
+  answer reaches. The mlkem_invntt_layers proof finds a coefficient of
+  that layer past 4139, the bound the next layer takes.
+
+--- old
+#define MLK_INVNTT_REDUCED(span) ((span) == 8U || (span) == 32U)
+--- new
+#define MLK_INVNTT_REDUCED(span) ((span) == 8U)

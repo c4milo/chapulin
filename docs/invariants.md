@@ -3599,7 +3599,13 @@ last `ROLE=server` stub, as the entry said it would.
   does not hold. `mlkem.c` derives each length, each offset inside dk and
   each noise nonce from that rank, and `mlkem_poly.c` packs u in 10 or 11
   bits and v in 4 or 5 by `mlk_du` and `mlk_dv`, with each width compiled
-  where `MLK_HOLDS_768` or `MLK_HOLDS_1024` names it.
+  where `MLK_HOLDS_768` or `MLK_HOLDS_1024` names it. The two transforms
+  compute in int16 with no reduction in most layers, so each keeps its
+  coefficients inside int16 only over its input domain: within
+  `MLK_NTT_INPUT_MAX` for the NTT, the most Decompress_d writes, and
+  within `MLK_SUMS_R_MAX` for the inverse (decision 345). A Barrett
+  product is congruent to its value whatever twisted value it takes, so
+  a wrong twisted value moves only the range.
 - **Check.** At ML-KEM-1024, `bin/mlkem_test_1024` checks the round trip,
   the implicit-reject secret SHAKE256(z || c) and the modulus check, and
   `bin/wycheproof_mlkem1024_test` runs Wycheproof's 511 known answers.
@@ -3609,7 +3615,12 @@ last `ROLE=server` stub, as the entry said it would.
   object and add the ML-KEM-768 known answers at rank 3 and round trips
   that alternate the ranks, and `wycheproof-mlkem1024-two-ranks` runs the
   511 there. `bin/diff`, `bin/diff_mlkem1024` and `bin/diff_mlkem_two_ranks`
-  hold each set to `Spec/MlKem.lean`.
+  hold each set to `Spec/MlKem.lean`. The `mlkem_ntt_layers` harness
+  with its three parts, and `mlkem_invntt_layers`, prove each layer's
+  butterflies within the next layer's bound over the input domain, with
+  CBMC's `--conversion-check`, and the `mlkem` harnesses assert each domain at
+  each call. `bin/mlkem_test` checks each twisted value against its
+  twiddle factor.
 - **Violation.** A PR drops a bit from the 11-bit packing; keeps
   ML-KEM-768's e2 nonce, 6, at K = 4; or packs u at a rank's width in a
   two-rank object by the other rank's test. `inv56-mlkem1024-u-pack-drops-a-bit`
@@ -3619,7 +3630,14 @@ last `ROLE=server` stub, as the entry said it would.
   Wycheproof's known answers fail it (`test/wycheproof.sh`).
   `inv56-mlkem-two-ranks-u-width-inverted` fails
   `bin/mlkem_test_two_ranks`, whose known answers at rank 3 then get a
-  ciphertext of the wrong width.
+  ciphertext of the wrong width. A PR may also drop a reduction of the
+  inverse transform, raise the NTT's input bound, or write a twisted
+  value 1 or 2 off. No known answer sees these, since the values stay
+  congruent and wrap only near the bounds:
+  `inv56-mlkem-invntt-reduce-at-32-dropped` and
+  `inv56-mlkem-ntt-input-bound-raised` fail their harnesses, and
+  `inv56-mlkem-twisted-entry-off` and
+  `inv56-mlkem-invntt-factor-twisted-off` fail `bin/mlkem_test`.
 
 ### INV-46 — a host object's ML-KEM NTT arithmetic gives the portable code's coefficients
 
@@ -3642,9 +3660,12 @@ last `ROLE=server` stub, as the entry said it would.
   which sums the two products of each pair in place. `mlk_noise` calls
   `mlk_vector_noise` on the PRF stream `mlk_sample_cbd` squeezes under
   `-DCH_CPU_RUNTIME`, and `mlk_sample_cbd` without it. Each lane computes
-  the scalar Montgomery and Barrett values exactly, by the identities
-  decision 101 states, and each step reads the twiddle factors the loops
-  read from the one table in `mlkem_zetas.h`. The path runs no branch and
+  the scalar Barrett products and reductions and the Montgomery
+  reduction of the sums exactly, by the identities decisions 101 and 345
+  state. Each step reads the twiddle factors and their twisted values
+  that the loops read, from the two tables in `mlkem_zetas.h`, and the
+  inverse reduces the sums of the layers that `MLK_INVNTT_REDUCED` names
+  in both. The path runs no branch and
   computes no address from a coefficient (INV-16).
 - **Check.** `bin/mlkem_vector_equiv_test` runs both transforms both
   ways on 7,029 polynomials each and compares every coefficient: every
@@ -3673,11 +3694,13 @@ last `ROLE=server` stub, as the entry said it would.
   the layer of span 8, or four entries off in the row sums; gives the
   two blocks of the layer of span 16 each other's factor; drops the
   forward transform's last reduction; ends the inverse with another
-  factor than 1441; writes each term of a row over the sums; or, in one
-  instruction set, drops the halving or the rounding of a reduction,
-  splits coefficients into the wrong lanes, adds the even sum's term to
-  the odd sum, leaves b's pairs unswapped in the odd sum, takes the even
-  sum's lanes from the wrong vector, subtracts the wrong half of t·q,
+  factor than 512; writes each term of a row over the sums; or, in one
+  instruction set, drops the rounding of a reduction, rounds the
+  quotient of a Barrett product, takes the twisted values without their
+  double, splits coefficients into the wrong lanes, adds the even sum's
+  term to the odd sum, leaves b's pairs unswapped in the odd sum, takes
+  the even sum's lanes from the wrong vector, subtracts the wrong half of
+  t·q in a reduction of the sums,
   drops the accumulation of a sum, adds t·q where the reduction
   subtracts it, reverses a message's bits, widens the noise without its
   sign, or trades the places of a noise coefficient pair. The

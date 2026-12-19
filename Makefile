@@ -11918,6 +11918,20 @@ WIDEMUL_SPECS := \
 #   in a register, so gcc for mips32r2 forms them with mul and adds them
 #   with addu: without it, the sums took mult and madd, and key generation
 #   two madd.
+# Barrett's product in both transforms (docs/decisions.md 345), each count
+#   read by its instruction under clang 23 on m3, rv32imac, mips32r2, x86-64
+#   and arm64, and under Arm's gcc 16.2 on m3-gcc. mlk_poly_invntt's two
+#   loops over the layers become seven calls of two passes,
+#   mlk_invntt_reduced and mlk_invntt_plain, each with its two loops' back
+#   edges. So mlkem_poly.c falls by 2 on m3, rv32imac and mips32r2. At -Os
+#   gcc for m3 calls one copy of the pass from both, which selects the
+#   reduced sum with an IT block on the flag, a constant of each call, so
+#   m3-gcc falls by 3. clang for
+#   x86-64 and arm64 runs each pass's inner loop in vector registers, with a
+#   test of len against the vector's width, the vector loop's back edge, a
+#   test of the pairs left and the scalar loop's back edge. So x86-64's host
+#   copy and its native copy fall by 1, and arm64's rise by 3. Each reads
+#   len, k or a loop index, and none reads a secret.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12246,9 +12260,9 @@ WIDE64_SPEC_NAMES := $(foreach s,$(WIDE64_SPECS),$(firstword $(subst :, ,$(s))))
 # p256_scalar_inverse, whose exponent n-2 is a build constant, the same
 # shape as p256_field.c's.
 WIDEMUL_NATIVE_BRANCH_CEILING := \
-  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:46 \
+  arm64/src/poly1305_native.c:25 arm64/src/mlkem_poly_native.c:49 \
   x86-64/src/poly1305_native.c:25 \
-  x86-64/src/mlkem_poly_native.c:49 \
+  x86-64/src/mlkem_poly_native.c:48 \
   arm64/src/poly1305_vector_native.c:9 x86-64/src/poly1305_vector_native.c:4 \
   arm64/src/poly1305_avx2_native.c:0 x86-64/src/poly1305_avx2_native.c:4 \
   arm64/src/poly1305_ifma_native.c:0 x86-64/src/poly1305_ifma_native.c:4
@@ -12709,20 +12723,20 @@ BRANCH_SRCS := src/ct.c src/ct_wipe.c src/sha256.c src/sha3.c src/hkdf.c src/cha
 # compiled with.
 BRANCH_CEILING := \
   m3/src/ct.c:2 m3/src/ct_wipe.c:7 m3/src/sha256.c:17 m3/src/sha3.c:43 m3/src/hkdf.c:19 m3/src/chacha20.c:9 m3/src/poly1305.c:20 \
-  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:38 m3/src/mlkem_sample.c:10 m3/src/drbg.c:9 \
+  m3/src/aead.c:4 m3/src/x25519.c:33 m3/src/p256_field.c:24 m3/src/mlkem.c:16 m3/src/mlkem_poly.c:36 m3/src/mlkem_sample.c:10 m3/src/drbg.c:9 \
   m3/src/softmul.c:0 m3/src/aes.c:3 m3/src/quic_aes_soft.c:12 m3/src/aes_extern.c:0 \
   m3/src/gcm.c:22 m3/src/rsa_sign.c:32 m3/src/rsa_pss_encode.c:5 mips32r2/src/ct.c:2 mips32r2/src/ct_wipe.c:6 mips32r2/src/sha256.c:16 mips32r2/src/sha3.c:29 \
   mips32r2/src/hkdf.c:16 mips32r2/src/chacha20.c:7 mips32r2/src/poly1305.c:19 mips32r2/src/aead.c:2 \
-  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:11 mips32r2/src/mlkem_poly.c:30 mips32r2/src/mlkem_sample.c:11 \
+  mips32r2/src/x25519.c:31 mips32r2/src/p256_field.c:21 mips32r2/src/mlkem.c:11 mips32r2/src/mlkem_poly.c:28 mips32r2/src/mlkem_sample.c:11 \
   mips32r2/src/drbg.c:8 mips32r2/src/softmul.c:0 mips32r2/src/aes.c:2 mips32r2/src/quic_aes_soft.c:12 \
   mips32r2/src/aes_extern.c:0 mips32r2/src/gcm.c:16 mips32r2/src/rsa_sign.c:31 mips32r2/src/rsa_pss_encode.c:4 rv32imac/src/ct.c:2 rv32imac/src/ct_wipe.c:7 \
   rv32imac/src/sha256.c:17 rv32imac/src/sha3.c:36 rv32imac/src/hkdf.c:18 rv32imac/src/chacha20.c:8 \
   rv32imac/src/poly1305.c:19 rv32imac/src/aead.c:2 rv32imac/src/x25519.c:31 rv32imac/src/p256_field.c:21 \
-  rv32imac/src/mlkem.c:12 rv32imac/src/mlkem_poly.c:30 rv32imac/src/mlkem_sample.c:11 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
+  rv32imac/src/mlkem.c:12 rv32imac/src/mlkem_poly.c:28 rv32imac/src/mlkem_sample.c:11 rv32imac/src/drbg.c:9 rv32imac/src/softmul.c:0 \
   rv32imac/src/aes.c:3 rv32imac/src/quic_aes_soft.c:12 rv32imac/src/aes_extern.c:0 \
   rv32imac/src/gcm.c:20 rv32imac/src/rsa_sign.c:28 rv32imac/src/rsa_pss_encode.c:5 m3-gcc/src/ct.c:1 m3-gcc/src/ct_wipe.c:4 m3-gcc/src/sha256.c:12 \
   m3-gcc/src/sha3.c:25 m3-gcc/src/hkdf.c:20 m3-gcc/src/chacha20.c:7 m3-gcc/src/poly1305.c:15 m3-gcc/src/aead.c:2 \
-  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:12 m3-gcc/src/mlkem_poly.c:31 m3-gcc/src/mlkem_sample.c:12 \
+  m3-gcc/src/x25519.c:23 m3-gcc/src/p256_field.c:14 m3-gcc/src/mlkem.c:12 m3-gcc/src/mlkem_poly.c:28 m3-gcc/src/mlkem_sample.c:12 \
   m3-gcc/src/drbg.c:8 m3-gcc/src/softmul.c:0 m3-gcc/src/aes.c:3 m3-gcc/src/quic_aes_soft.c:9 \
   m3-gcc/src/aes_extern.c:0 m3-gcc/src/gcm.c:15 m3-gcc/src/rsa_sign.c:28 m3-gcc/src/rsa_pss_encode.c:4 mips32r2-gcc/src/ct.c:1 mips32r2-gcc/src/ct_wipe.c:3 \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
@@ -12789,7 +12803,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
   arm64/src/x25519.c@host:8 x86-64/src/x25519.c@host:12 \
-  arm64/src/mlkem_poly.c@host:42 x86-64/src/mlkem_poly.c@host:45 \
+  arm64/src/mlkem_poly.c@host:45 x86-64/src/mlkem_poly.c@host:44 \
   arm64/src/mlkem_sample.c@host:27 x86-64/src/mlkem_sample.c@host:12 \
   arm64/src/ct.c@host:9 x86-64/src/ct.c@host:4 arm64/src/ct_wipe.c@host:5 x86-64/src/ct_wipe.c@host:11 \
   arm64/src/base64.c@host:0 x86-64/src/base64.c@host:0 \

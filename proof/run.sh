@@ -543,16 +543,29 @@ launch fast full hsf_present_quic 5 "fill_nondet.0:521" -DCH_TRANSPORT_QUIC_NONB
 # ML-KEM's chained-product functions, one formula each; the inverse
 # NTT is two half formulas, because the whole transform returns no
 # verdict in 900 s (the mlkem comment below states the split). Measured
-# on 2026-12-18 on x86-64 Linux (PROVE_ONLY, PROVE_NO_CACHE=1, cbmc
-# 6.11.0, kissat, cbmc and the solver together): mlkem_ntt 957
-# properties, 199 s, 5.8 GB; mlkem_basemul 972, 945 s, 6.5 GB;
-# mlkem_basemul_first 972, 334 s, 4.8 GB (docs/decisions.md 344). Each
-# weight is its peak.
+# on 2026-12-19 on x86-64 Linux (PROVE_ONLY, PROVE_NO_CACHE=1, cbmc
+# 6.11.0, kissat, cbmc and the solver together, two or three proofs at a
+# time on 4 cores): mlkem_ntt 836 properties, 384 s, 4.9 GB;
+# mlkem_basemul 850, 1,995 s, 6.2 GB; mlkem_basemul_first 850, 533 s,
+# 4.6 GB, where on 2026-12-18 the two base multiplication proofs took
+# 945 s and 334 s (docs/decisions.md 344 and 345). The
+# butterflies of each transform prove once for each twiddle factor, the
+# NTT's in four parts, since one formula's time grows faster than its
+# butterflies (docs/decisions.md 345). Measured on 2026-12-19 the same way,
+# with --conversion-check: mlkem_ntt_layers 937, 288 s, 0.19 GB;
+# mlkem_ntt_layer5 937, 556 s, 0.20 GB; mlkem_ntt_layer6_low 937, 1,311 s,
+# 0.21 GB; mlkem_ntt_layer6_high 937, 1,309 s, 0.20 GB; mlkem_invntt_layers
+# 938, 1,062 s, 0.77 GB. Each weight is its peak, rounded up to 1 GB.
 launch slow:6 full mlkem_ntt 260 ""
 launch slow:4 full mlkem_invntt_low 260 ""
 launch slow:4 full mlkem_invntt_high 260 ""
 launch slow:7 full mlkem_basemul 260 ""
 launch slow:5 full mlkem_basemul_first 260 ""
+launch slow:1 full mlkem_ntt_layers 260 "" --conversion-check
+launch slow:1 full mlkem_ntt_layer5 260 "" --conversion-check
+launch slow:1 full mlkem_ntt_layer6_low 260 "" --conversion-check
+launch slow:1 full mlkem_ntt_layer6_high 260 "" --conversion-check
+launch slow:1 full mlkem_invntt_layers 260 "" --conversion-check
 # Measured kissat-path peaks (macOS /usr/bin/time -l, RSS): handshake_parser
 # 9.9 GB when its weight was set (4aa2eb7), sha256 5.7 GB — both above
 # the default weight and cap. handshake_parser's unwindset carried
@@ -814,17 +827,19 @@ launch fast full sha3_round 26 "keccak_f1600_plain.0:25,keccak_rounds_inverted.0
 # proofs over full-range coefficients are the SAT-hard part. SAT cost
 # grows with the multiply count in one formula, so the split follows
 # the multiplies — and every formula keeps the checks on, no noovf
-# mode. The invntt halves were measured at 2.7 GB / 349 s and
-# 2.8 GB / 186 s (kissat). Measured on 2026-12-18 on x86-64 Linux, as
-# the slow lines above: mlkem 677 properties, 45 s, 4.2 GB, where the 578
-# of commit 292d6365 took 36 s and 1.8 GB. The stubs' bounds at a free
-# index cost that memory (docs/decisions.md 344). The weight is the peak.
+# mode. Measured on 2026-12-19 on x86-64 Linux, as the slow lines above:
+# the invntt halves 836 properties each, 96 s at 2.8 GB and 98 s at
+# 2.9 GB, and mlkem 707, 50 s, 4.8 GB. On 2026-12-18 mlkem took 677, 45 s
+# and 4.2 GB, and the 578 of commit 292d6365 36 s and 1.8 GB. The stubs'
+# bounds at a free index cost that memory, and each transform's domain at
+# each call 0.6 GB more (docs/decisions.md 344 and 345). The weight is the
+# peak.
 launch fast:5 full mlkem 385 "fill_nondet.0:2401,ct_wipe.0:1537,ct_memeq.0:1089,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c
 # mlk_sample_stream.0 is the loop over the stream's chunks, which moved there from
-# mlk_sample_ntt (docs/decisions.md 342). Measured on 2026-12-18 on x86-64 Linux, as the
-# slow lines above: mlkem_poly 1,137 properties, 115 s, 3.5 GB; mlkem_poly_1024 1,323,
-# 100 s, 3.6 GB; mlkem_poly_two_ranks 1,621, 123 s, 3.9 GB; mlkem_sums_reduce 972, 194 s,
-# 1.9 GB; mlkem_sample_bound 1,043, 3 s, 0.1 GB (docs/decisions.md 344). The mlkem_poly
+# mlk_sample_ntt (docs/decisions.md 342). Measured on 2026-12-19 on x86-64 Linux, as the
+# slow lines above: mlkem_poly 1,015 properties, 130 s, 3.5 GB; mlkem_poly_1024 1,201,
+# 209 s, 3.6 GB; mlkem_poly_two_ranks 1,499, 138 s, 4.0 GB; mlkem_sums_reduce 850, 207 s,
+# 1.8 GB; mlkem_sample_bound 921, 4 s, 0.1 GB (docs/decisions.md 345). The mlkem_poly
 # of commit 292d6365, 1,088 properties, took 93 s and 3.4 GB.
 launch fast:4 full mlkem_poly 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c
 launch fast full mlkem_sums_reduce 260 ""
@@ -840,10 +855,10 @@ launch fast full mlkem_sample_bound 260 ""
 # ML-KEM-768 on the same text: mlkem 560 properties, 51 s, 1.9 GB;
 # mlkem_1024 560 properties, 148 s, 2.7 GB; mlkem_poly 1083 properties,
 # 310 s, 3.9 GB; mlkem_poly_1024 1269 properties, 263 s, 4.3 GB. On
-# 2026-12-18 on x86-64 Linux, as the slow lines above: mlkem_1024 677
-# properties, 65 s, 6.9 GB, where the 578 of commit 292d6365 took 53 s
+# 2026-12-19 on x86-64 Linux, as the slow lines above: mlkem_1024 707
+# properties, 66 s, 7.6 GB, where the 578 of commit 292d6365 took 53 s
 # and 3.0 GB. Each weight is its peak.
-launch fast:7 full mlkem_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
+launch fast:8 full mlkem_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
 launch fast:4 full mlkem_poly_1024 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_1024
 # The same two formulas on an object that runs both ranks (docs/decisions.md
 # 177), whose calls take the rank at run time. mlkem_poly_two_ranks
@@ -858,9 +873,11 @@ launch fast:4 full mlkem_poly_1024 260 "mlk_sample_stream.0:65,mlk_sample_groups
 # 258 s, 2.4 GB; mlkem_two_ranks_1024 566, 625 s, 3.0 GB;
 # mlkem_poly_two_ranks 1567, 214 s, 2.0 GB. On 2026-12-18 on x86-64
 # Linux, as the slow lines above: mlkem_two_ranks_768 677, 45 s, 4.8 GB;
-# mlkem_two_ranks_1024 677, 64 s, 6.8 GB. Each weight is its peak.
-launch fast:5 full mlkem_two_ranks_768 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
-launch fast:7 full mlkem_two_ranks_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
+# mlkem_two_ranks_1024 677, 64 s, 6.8 GB. On 2026-12-19, with each
+# transform's domain asserted at each call: 707, 46 s, 5.3 GB, and 707,
+# 60 s, 7.6 GB. Each weight is its peak.
+launch fast:6 full mlkem_two_ranks_768 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
+launch fast:8 full mlkem_two_ranks_1024 385 "fill_nondet.0:3169,ct_wipe.0:2049,ct_memeq.0:1569,mlk_modulus_check.0:513,mlk_matvec_row.0:5,mlk_dot_ek.0:5,mlk_pke_keygen.0:5,mlk_pke_keygen.1:5,mlk_pke_encrypt.0:5,mlk_pke_encrypt.1:5,mlk_pke_decrypt.0:5" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
 launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_groups.0:9,fill_nondet.0:1537,ct_wipe.0:225" src/ct.c proof/ct_wipe_stub.c -DCH_MLKEM_TWO_RANKS
 # ML-DSA-87 verification (docs/decisions.md 154), four formulas: the layer
 # in mldsa.c over stubs of the polynomial layer, the polynomial layer and

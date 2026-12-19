@@ -20,6 +20,8 @@
 #include <string.h>
 
 #include "mlkem.h"
+#include "mlkem_poly.h"
+#include "mlkem_zetas.h"
 #include "sha3.h"
 #include "test_widemul.h"
 #if !defined(CH_MLKEM_1024) || defined(CH_MLKEM_TWO_RANKS)
@@ -303,10 +305,26 @@ static void test_ranks_alternate(void) {
 }
 #endif
 
+// Each twisted value is round(z * 2^15 / q) for its twiddle factor z, and its double fits in 16
+// bits (docs/decisions.md 345). A Barrett product stays congruent to a*z whatever its twisted
+// value, so no known answer finds a wrong one: only the range of the product moves.
+static int twisted_matches(int32_t zeta, int32_t zeta_twisted) {
+    int32_t error = 2 * (zeta_twisted * MLKEM_Q - zeta * 32768);
+    return error >= -MLKEM_Q && error <= MLKEM_Q && zeta_twisted >= -16383 && zeta_twisted <= 16383;
+}
+
+static void test_twisted_tables(void) {
+    for (int k = 0; k < 128; k++) {
+        CHECK(twisted_matches(MLK_ZETAS[k], MLK_ZETAS_TWISTED[k]));
+    }
+    CHECK(twisted_matches(MLK_INVNTT_FACTOR, MLK_INVNTT_FACTOR_TWISTED));
+}
+
 // A host binary takes the ch_cfg.cpu value it runs under as its one
 // argument (test/test_cpu.h); every other binary takes none.
 int main(int argc, char **argv) {
     test_take_cpu(argc, argv);
+    test_twisted_tables();
 #ifdef CH_MLKEM_1024
     test_round_trips();
     test_implicit_reject();

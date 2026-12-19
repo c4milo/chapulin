@@ -88,6 +88,8 @@ int main(void) {
     mlk_poly b;
     mlk_poly r;
     mlk_poly decoded;
+    mlk_poly noise;
+    mlk_poly decompressed;
     uint8_t seed[32];
     uint8_t msg[32];
     uint8_t packed[MLK_POLY_BYTES]; // the largest byte form, ByteEncode_12
@@ -97,7 +99,12 @@ int main(void) {
 
     fill_nondet(seed, sizeof seed);
     mlk_sample_ntt(nondet_unsigned(), &r, seed, nondet_u8(), nondet_u8());
-    mlk_sample_cbd(nondet_unsigned(), &r, seed, nondet_u8());
+    // The noise and Decompress_du's coefficients are the inputs of the forward NTT, which
+    // mlkem_ntt_layers_harness.c takes within MLK_NTT_INPUT_MAX, and mlkem_harness.c's stubs
+    // assume these bounds. Each writes a polynomial of its own, as ByteDecode_12 does below.
+    fill_poly_nondet(&noise);
+    mlk_sample_cbd(nondet_unsigned(), &noise, seed, nondet_u8());
+    assert_poly_range(&noise, -MLK_ETA, MLK_ETA);
 
     fill_poly_nondet(&a);
     fill_poly_nondet(&b);
@@ -135,7 +142,9 @@ int main(void) {
     fill_poly_nondet(&a);
     mlk_poly_compress_du(packed, &a, rank);
     fill_nondet(packed, sizeof packed);
-    mlk_poly_decompress_du(&r, packed, rank);
+    fill_poly_nondet(&decompressed);
+    mlk_poly_decompress_du(&decompressed, packed, rank);
+    assert_poly_range(&decompressed, 0, MLK_NTT_INPUT_MAX);
     fill_poly_nondet(&a);
     mlk_poly_compress(packed, &a, rank);
     fill_nondet(packed, sizeof packed);

@@ -1,0 +1,13 @@
+invariant: INV-56
+file: src/mlkem_zetas.h
+catches: mlkem_test
+reason: the twisted value of twiddle factor 1 is 2 off round(z * 2^15 /
+  q). A Barrett product stays congruent to a*z whatever t it takes, and
+  mlkem_vector.c reads the same table, so no known answer and no
+  equivalence finds it; only the range of the first layer's products
+  moves. mlkem_test checks each twisted value against its factor.
+
+--- old
+    10,     -15749, -7373,  -394,   -6762,  6201,   -14095, 8347,  10453,  -13879, 1900,   7845,
+--- new
+    10,     -15747, -7373,  -394,   -6762,  6201,   -14095, 8347,  10453,  -13879, 1900,   7845,

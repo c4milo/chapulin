@@ -33,8 +33,8 @@
 // included, over the same twiddle factors (mlkem_zetas.h).
 void mlk_vector_ntt(mlk_poly *p);
 
-// mlk_poly_invntt's transform of p, the multiply by 1441 at its end
-// included.
+// mlk_poly_invntt's transform of p, the product by MLK_INVNTT_FACTOR at its
+// end included.
 void mlk_vector_invntt(mlk_poly *p);
 
 // mlk_poly_basemul_sums's term j of a row, a o b, into sums, to the same int32 sums, under the

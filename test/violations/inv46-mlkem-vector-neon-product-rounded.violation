@@ -1,0 +1,17 @@
+invariant: INV-46
+file: src/mlkem_lanes.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the NEON Barrett product takes t from SQRDMULH, which rounds,
+  where mlkem_poly.c takes the floor, so for some products t is one
+  above and the lane leaves a*z - t*q one q below the loops' value.
+  Only an arm64 compiler reads the line, so on an x86-64 machine no
+  test binary compiles it. The script builds
+  bin/mlkem_vector_equiv_test for arm64 and runs it under qemu-aarch64,
+  where it holds every coefficient to mlkem_poly.c's loops. The lane
+  skips without docker, and this then reports unguarded rather than
+  caught.
+
+--- old
+    lanes t = vqdmulhq_s16(a, z_twisted);
+--- new
+    lanes t = vqrdmulhq_s16(a, z_twisted);

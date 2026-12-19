@@ -19,6 +19,7 @@
 #include <arm_neon.h>
 #else
 #include <emmintrin.h>
+#include <string.h>
 #endif
 
 // Each operation works on all eight lanes at once and has no branch and no
@@ -56,23 +57,19 @@ static inline lanes lanes_mul_low(lanes a, lanes b) {
     return vmulq_s16(a, b);
 }
 
-// mlk_fqmul(a, z) in each lane, with z_qinv the low 16 bits of z * -3327.
-// mlkem_poly.c computes (a*z - t*q) >> 16, where t is the low 16 bits of
-// a*z*-3327, so t is also the low 16 bits of a*z_qinv, and a*z - t*q is a
-// multiple of 2^16 that fits in 32 bits for every int16 a.
-//
-// SQDMULH gives the high 16 bits of the doubled product, floor(2xy /
-// 2^16). The doubled products 2az and 2tq agree in their low 16 bits,
-// because az and tq do, so high - low is exactly (2az - 2tq) / 2^16, and it
-// is even, because az - tq is a multiple of 2^16. SHSUB subtracts and
-// halves in a wider intermediate, so each lane holds (az - tq) / 2^16, the
-// value of mlkem_poly.c's shift. SQDMULH saturates only when both of its
-// operands are -32768: z is a twiddle factor or 1441, and q is 3329.
-static inline lanes lanes_fqmul(lanes a, lanes z, lanes z_qinv) {
-    lanes t = vmulq_s16(a, z_qinv);
-    lanes high = vqdmulhq_s16(a, z);
-    lanes low = vqdmulhq_n_s16(t, MLKEM_Q);
-    return vhsubq_s16(high, low);
+// mlk_barrett_mul(a, z, z_twisted) in each lane, with z_twisted as lanes_twisted gives it.
+// SQDMULH gives floor(2·a·z_twisted / 2^16) = floor(a·z_twisted / 2^15), mlkem_poly.c's t, and
+// saturates only when both of its operands are -32768, which no twisted value is. MUL gives the
+// low 16 bits of a·z, and MLS subtracts t·q from them modulo 2^16. a·z - t·q fits in 16 bits,
+// so each lane holds it exactly.
+static inline lanes lanes_barrett_mul(lanes a, lanes z, lanes z_twisted) {
+    lanes t = vqdmulhq_s16(a, z_twisted);
+    return vmlsq_n_s16(vmulq_s16(a, z), t, MLKEM_Q);
+}
+
+// The form of a table's twisted values that lanes_barrett_mul takes: the values themselves.
+static inline lanes lanes_twisted(lanes z_twisted) {
+    return z_twisted;
 }
 
 // mlk_barrett_reduce(a) in each lane: a - t*q, where t = floor((20159*a +
@@ -231,16 +228,19 @@ static inline lanes lanes_mul_low(lanes a, lanes b) {
     return _mm_mullo_epi16(a, b);
 }
 
-// mlk_fqmul(a, z) in each lane, with z_qinv the low 16 bits of z * -3327:
-// (a*z - t*q) / 2^16, where t is the low 16 bits of a*z_qinv (see the NEON
-// version above). PMULHW gives the high 16 bits of the product,
-// floor(xy / 2^16). az and tq agree in their low 16 bits, so high - low is
-// exactly (az - tq) / 2^16, and the difference fits in 16 bits.
-static inline lanes lanes_fqmul(lanes a, lanes z, lanes z_qinv) {
-    lanes t = _mm_mullo_epi16(a, z_qinv);
-    lanes high = _mm_mulhi_epi16(a, z);
-    lanes low = _mm_mulhi_epi16(t, _mm_set1_epi16(MLKEM_Q));
-    return _mm_sub_epi16(high, low);
+// mlk_barrett_mul(a, z, z_twisted) in each lane, with z_twisted as lanes_twisted gives it: twice
+// the table's value. PMULHW gives the high 16 bits of the product, floor(xy / 2^16), so with
+// twice the value it gives floor(a·z_twisted / 2^15), mlkem_poly.c's t. The two PMULLWs give the
+// low 16 bits of a·z and of t·q, and a·z - t·q fits in 16 bits, so the difference is exact.
+static inline lanes lanes_barrett_mul(lanes a, lanes z, lanes z_twisted) {
+    lanes t = _mm_mulhi_epi16(a, z_twisted);
+    return _mm_sub_epi16(_mm_mullo_epi16(a, z), _mm_mullo_epi16(t, _mm_set1_epi16(MLKEM_Q)));
+}
+
+// The form of a table's twisted values that lanes_barrett_mul takes: each doubled. A twisted value
+// lies within 16251, so its double fits in 16 bits.
+static inline lanes lanes_twisted(lanes z_twisted) {
+    return _mm_add_epi16(z_twisted, z_twisted);
 }
 
 // mlk_barrett_reduce(a) in each lane: a - t*q, where t = floor((20159*a +
@@ -283,14 +283,26 @@ static inline void lanes_join_pairs(lanes lo, lanes hi, lanes *a, lanes *b) {
     *b = _mm_unpackhi_epi32(lo, hi);
 }
 
-// (z[0], z[0], z[0], z[0], z[1], z[1], z[1], z[1]).
-static inline lanes lanes_quads(const int16_t z[2]) {
-    return _mm_unpacklo_epi64(_mm_set1_epi16(z[0]), _mm_set1_epi16(z[1]));
+// (z[0], z[0], z[1], z[1], ...) in the low four lanes, from one 32-bit load of z[0] and z[1].
+// x86-64 is little-endian, so the load's low 16 bits hold z[0], as a vector load would place it.
+static inline lanes lanes_two_doubled(const int16_t z[2]) {
+    int32_t both;
+    memcpy(&both, z, sizeof both);
+    lanes two = _mm_cvtsi32_si128(both);
+    return _mm_unpacklo_epi16(two, two);
 }
 
-// (z[1], z[1], z[1], z[1], z[0], z[0], z[0], z[0]).
+// (z[0], z[0], z[0], z[0], z[1], z[1], z[1], z[1]). The immediate 0x50 names the 32-bit lanes
+// 0, 0, 1 and 1. Two broadcasts and an unpack took nine instructions under gcc 13.3, and these
+// take three (docs/decisions.md 345).
+static inline lanes lanes_quads(const int16_t z[2]) {
+    return _mm_shuffle_epi32(lanes_two_doubled(z), 0x50);
+}
+
+// (z[1], z[1], z[1], z[1], z[0], z[0], z[0], z[0]). The immediate 0x05 names the 32-bit lanes
+// 1, 1, 0 and 0.
 static inline lanes lanes_quads_reversed(const int16_t z[2]) {
-    return _mm_unpacklo_epi64(_mm_set1_epi16(z[1]), _mm_set1_epi16(z[0]));
+    return _mm_shuffle_epi32(lanes_two_doubled(z), 0x05);
 }
 
 // (z[0], z[0], z[1], z[1], z[2], z[2], z[3], z[3]).
