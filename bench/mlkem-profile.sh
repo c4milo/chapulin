@@ -16,12 +16,15 @@
 # -march=native -mtune=native under gcc and -mcpu=native under clang, and
 # -g and -fno-omit-frame-pointer for perf. chapulin runs under the
 # ch_cfg.cpu value of bench/cpu_value.sh, and once more under each value
-# that PROFILE_CPU names. PROFILE_COUNT sets the operations of each run,
-# 100000 by default. Without perf, or where the kernel refuses its cycles
+# that PROFILE_CPU names. PROFILE_BASE names a checkout of another chapulin
+# commit. Its rows follow each of this tree's, from its own sources and
+# adapter, so that one machine times both. PROFILE_COUNT sets the
+# operations of each run, 100000 by default. Without perf, or where the kernel refuses its cycles
 # event, the report gives the nanoseconds of each operation alone, or
 # samples the cpu-clock event in place of the cycles.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ROOT=$PWD
 
 if [ $# -ne 1 ]; then
     echo "usage: bench/mlkem-profile.sh <output directory>" >&2
@@ -32,6 +35,11 @@ BENCH_NAME=mlkem-profile
 COUNT=${PROFILE_COUNT:-100000}
 COMPILERS=${PROFILE_CC:-cc}
 OPERATIONS=(keygen encaps decaps)
+BASE=${PROFILE_BASE:-}
+if [ -n "$BASE" ] && [ ! -f "$BASE/src/mlkem.c" ]; then
+    echo "FAIL $BENCH_NAME: PROFILE_BASE names $BASE, which holds no chapulin tree" >&2
+    exit 2
+fi
 # The least share of the samples that a function needs to get a line.
 PERCENT_LIMIT=0.5
 
@@ -48,15 +56,20 @@ esac
 # shellcheck source=bench/cpu_value.sh
 . bench/cpu_value.sh
 
-# The ML-KEM sources of a host object, as bench/supercop.sh lists them.
-read -r -a BENCH_SRCS <<<"$(make -s --no-print-directory print-bench-primitive-srcs)"
-KEM_SRCS=(src/ct.c src/ct_wipe.c src/sha3.c)
-for src in "${BENCH_SRCS[@]}"; do
-    case "$src" in
-    src/mlkem*.c) KEM_SRCS+=("$src") ;;
-    esac
-done
-read -r -a KEM_SRCS <<<"$(make -s --no-print-directory print-host-srcs HOST_SRCS_OF="${KEM_SRCS[*]}")"
+# The ML-KEM sources of a tree's host object, as bench/supercop.sh lists
+# them.
+kem_srcs_of() { # $1 = tree
+    local src
+    local -a bench_srcs kem_srcs
+    read -r -a bench_srcs <<<"$(make -C "$1" -s --no-print-directory print-bench-primitive-srcs)"
+    kem_srcs=(src/ct.c src/ct_wipe.c src/sha3.c)
+    for src in "${bench_srcs[@]}"; do
+        case "$src" in
+        src/mlkem*.c) kem_srcs+=("$src") ;;
+        esac
+    done
+    make -C "$1" -s --no-print-directory print-host-srcs HOST_SRCS_OF="${kem_srcs[*]}"
+}
 
 rm -rf "$OUT"
 mkdir -p "$OUT/build"
@@ -77,24 +90,26 @@ flags_of() { # $1 = compiler
     fi
 }
 
-# Builds the driver over chapulin's adapter, as bench/supercop.sh installs
-# it: the library's headers in a chapulin directory, and each source
-# through a file that includes chapulin_build.h first.
-build_chapulin() { # $1 = compiler; $2 = program
-    local dir src base flags
+# Builds the driver over a tree's chapulin adapter, as bench/supercop.sh
+# installs it: the library's headers in a chapulin directory, and each
+# source through a file that includes chapulin_build.h first.
+build_chapulin() { # $1 = compiler; $2 = program; $3 = tree
+    local dir src base tree=$3
+    local -a flags srcs
+    read -r -a srcs <<<"$(kem_srcs_of "$tree")"
     dir=$(mktemp -d "$OUT/build/chapulin.XXXXXX")
     mkdir -p "$dir/chapulin"
-    cp bench/supercop/crypto_kem/mlkem768/chapulin/* bench/supercop/cpu_value.h \
-        bench/supercop/chapulin_build.h "$dir/"
-    cp src/*.h include/chapulin/*.h "$dir/chapulin/"
-    for src in "${KEM_SRCS[@]}"; do
+    cp "$tree"/bench/supercop/crypto_kem/mlkem768/chapulin/* "$tree/bench/supercop/cpu_value.h" \
+        "$tree/bench/supercop/chapulin_build.h" "$dir/"
+    cp "$tree"/src/*.h "$tree"/include/chapulin/*.h "$dir/chapulin/"
+    for src in "${srcs[@]}"; do
         base=$(basename "$src" .c)
-        cp "$src" "$dir/chapulin/"
+        cp "$tree/$src" "$dir/chapulin/"
         printf '#include "chapulin_build.h"\n#include "chapulin/%s.c"\n' "$base" >"$dir/ch_$base.c"
     done
     read -r -a flags <<<"$(flags_of "$1")"
-    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$OLDPWD/bench/supercop/stand-in" -o "$2" ./*.c \
-        "$OLDPWD/bench/mlkem_profile.c")
+    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c \
+        "$ROOT/bench/mlkem_profile.c")
 }
 
 # Builds the driver over mlkem-native's adapter, with its native backends.
@@ -107,8 +122,8 @@ build_mlkem_native() { # $1 = compiler; $2 = program
     printf '#define MLK_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define MLK_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
         >"$dir/supercop_mlkn_backend.h"
     read -r -a flags <<<"$(flags_of "$1")"
-    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$OLDPWD/bench/supercop/stand-in" -o "$2" ./*.c ./*.S \
-        "$OLDPWD/bench/mlkem_profile.c")
+    (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c ./*.S \
+        "$ROOT/bench/mlkem_profile.c")
 }
 
 # The event perf samples: cycles where the kernel gives it, else
@@ -169,17 +184,29 @@ profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu valu
     } >>"$OUT/functions.md"
 }
 
+# Runs one operation of this tree's program, then of the base's, under
+# one ch_cfg.cpu value.
+profile_chapulin() { # $1 = compiler tag; $2 = operation; $3 = ch_cfg.cpu value
+    profile_run "chapulin $1 $3" "$OUT/build/chapulin-$1" "$2" "$3"
+    if [ -n "$BASE" ]; then
+        profile_run "base $1 $3" "$OUT/build/base-$1" "$2" "$3"
+    fi
+}
+
 CPU=$(cpu_value)
 : >"$OUT/rows.txt"
 : >"$OUT/functions.md"
 for cc in $COMPILERS; do
     tag=$(basename "$cc")
-    build_chapulin "$cc" "$OUT/build/chapulin-$tag"
+    build_chapulin "$cc" "$OUT/build/chapulin-$tag" "$ROOT"
+    if [ -n "$BASE" ]; then
+        build_chapulin "$cc" "$OUT/build/base-$tag" "$BASE"
+    fi
     build_mlkem_native "$cc" "$OUT/build/mlkem-native-$tag"
     for op in "${OPERATIONS[@]}"; do
-        profile_run "chapulin $tag $CPU" "$OUT/build/chapulin-$tag" "$op" "$CPU"
+        profile_chapulin "$tag" "$op" "$CPU"
         for value in ${PROFILE_CPU:-}; do
-            profile_run "chapulin $tag $value" "$OUT/build/chapulin-$tag" "$op" "$value"
+            profile_chapulin "$tag" "$op" "$value"
         done
         profile_run "mlkem-native $tag" "$OUT/build/mlkem-native-$tag" "$op" ""
     done
@@ -190,6 +217,9 @@ done
     echo
     echo "$(uname -m), $(uname -s) $(uname -r); load average $(uptime | sed 's/.*load averages*: //')"
     echo "chapulin $(git rev-parse --short HEAD); mlkem-native $MLKEM_NATIVE_COMMIT"
+    if [ -n "$BASE" ]; then
+        echo "base $(git -C "$BASE" rev-parse --short HEAD)"
+    fi
     echo "ch_cfg.cpu $CPU: $(cpu_names "$CPU"); $COUNT operations a run; perf event: $EVENT"
     for cc in $COMPILERS; do
         echo "$cc: $("$cc" --version | head -1)"
