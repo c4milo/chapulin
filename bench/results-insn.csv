@@ -6,8 +6,8 @@ aead_seal_1kib,85408,50848,1020
 x25519_scalarmult,34971552,28673844,2516
 p256_ecdsa_verify,46029602,46029602,1572
 rsa_pss_verify_3072,11654993,11654993,3824
-mlkem_keygen,1191120,1191120,5212
-mlkem_decaps,1460296,1424304,7140
+mlkem_keygen,1183436,1183436,5988
+mlkem_decaps,1449558,1413566,7404
 handshake_crypto,82420193,69824777,4856
-handshake_crypto_pq,86357188,73725781,10252
+handshake_crypto_pq,86331298,73699891,10516
 # at 500 MHz and 1.0 IPC: sha256_1kib 0.137 ms, hkdf_expand_label_32b 0.052 ms, aead_seal_1kib 0.171 ms, x25519_scalarmult 69.943 ms, p256_ecdsa_verify 92.059 ms, rsa_pss_verify_3072 23.310 ms, handshake_crypto 164.840 ms

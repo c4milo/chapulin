@@ -27560,6 +27560,33 @@ does nothing more.
       173,410 → 171,628 and 212,476 → 211,595 under 0xf. Under gcc 13.3 for arm64, counted
       under qemu-aarch64, the three take 216,547 → 215,267, 267,251 → 264,956 and 305,616 →
       303,777.
+    - **The cache's time on the N2.** `bench/mlkem-profile.sh`, with commit 5ed00b98 as its
+      base in the same job (CI run 50445824014, part 0xd49), gives the median cycles of a call:
+
+      | call, `ch_cfg.cpu` | 5ed00b98 | with the cache |
+      |---|---|---|
+      | keygen, gcc, 0x3067 | 44,158 | 43,514 |
+      | encaps, gcc, 0x3067 | 49,421 | 48,262 |
+      | decaps, gcc, 0x3067 | 55,587 | 54,550 |
+      | keygen, clang, 0x3067 | 43,810 | 43,349 |
+      | encaps, clang, 0x3067 | 48,427 | 47,519 |
+      | decaps, clang, 0x3067 | 54,200 | 53,361 |
+      | keygen, clang, 0x30e7 | 54,710 | 54,120 |
+      | encaps, clang, 0x30e7 | 59,972 | 59,084 |
+      | decaps, clang, 0x30e7 | 65,809 | 64,946 |
+
+      Each call takes 1.1% to 2.3% fewer cycles, so the cache stays. mlkem-native 2.1 under
+      gcc takes 35,936, 37,997 and 47,641.
+    - **The cache's stack on a device.** CI run 50443542793 counts the stack's high water under
+      `bench/insn-rv32.sh` and `bench/insn-mips.sh`. On rv32 a key generation goes from 5,020 to
+      5,804 bytes, a decapsulation from 6,700 to 6,972 and the hybrid handshake's crypto from
+      9,868 to 10,140. On mips the three go from 5,212 to 5,988, 7,140 to 7,404 and 10,252 to
+      10,516. Their instructions fall by 0.7% to 0.9% for a key generation and a
+      decapsulation, and by 0.03% for the handshake. Decision 177 held key generation to the
+      one vector s, and s's cache is a second one, 768 bytes at rank 3. Decapsulation pays 256
+      bytes net, since encryption gives back v's 512. The table of peaks in docs/performance.md holds an arm64 Mac's
+      figures, which only that machine writes, so its `KEX=pq` row waits for a measurement
+      there.
 
     Rejected:
 
