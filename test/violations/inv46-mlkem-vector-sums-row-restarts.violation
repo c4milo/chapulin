@@ -7,6 +7,6 @@ reason: every term of a row writes its products over the sums, as the
   after each term.
 
 --- old
-        basemul_sums_row(sums, a, b, 0);
+        basemul_sums_row(sums, a, b, cache, 0);
 --- new
-        basemul_sums_row(sums, a, b, 1);
+        basemul_sums_row(sums, a, b, cache, 1);

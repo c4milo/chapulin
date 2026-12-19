@@ -12,9 +12,10 @@
 // anything the real functions produce. mlkem_poly_harness.c and the
 // chained-product harnesses beside it prove the real layer over that
 // same full range. The row sums and the two transforms are the exception
-// (docs/decisions.md 344 and 345): the stub of the sums asserts the bounds of
-// their operands and of the sums before each term, and bounds the sums after
-// it, as mlkem_basemul_harness.c proves, and each transform's stub asserts
+// (docs/decisions.md 344 and 345): the stub of the cache bounds its entries,
+// as mlkem_mulcache_harness.c proves, the stub of the sums asserts the bounds
+// of their operands and of the sums before each term, and bounds the sums
+// after it, as mlkem_basemul_harness.c proves, and each transform's stub asserts
 // the domain over which mlkem_ntt_layers_harness.c and
 // mlkem_invntt_layers_harness.c prove it. So the sources of those inputs,
 // the NTT, ByteDecode_12, SampleNTT, the noise, Decompress_du and the
@@ -80,12 +81,32 @@ void mlk_poly_invntt(mlk_poly *p) {
     havoc_poly(p);
 }
 
+// The contract of mlk_poly_mulcache_compute, which mlkem_mulcache_harness.c proves: b within
+// MLK_SUMS_B_MAX, and each entry of its cache within MLK_SUMS_B_ZETA_MAX. The bound is stated at
+// entry watched >> 1, which names each entry as watched takes each value.
+void mlk_poly_mulcache_compute(mlk_poly_mulcache *cache, const mlk_poly *b) {
+    assert_poly_readable(b);
+    __CPROVER_assert(__CPROVER_w_ok(cache, sizeof *cache), "cache writable");
+    __CPROVER_assert(b->coeffs[watched] >= -MLK_SUMS_B_MAX && b->coeffs[watched] <= MLK_SUMS_B_MAX,
+                     "each coefficient of b within MLK_SUMS_B_MAX");
+    for (unsigned i = 0; i < 128; i++) {
+        cache->coeffs[i] = nondet_i16();
+    }
+    __CPROVER_assume(cache->coeffs[watched >> 1] >= -MLK_SUMS_B_ZETA_MAX &&
+                     cache->coeffs[watched >> 1] <= MLK_SUMS_B_ZETA_MAX);
+}
+
 // The contract of mlk_poly_basemul_sums, which mlkem_basemul_harness.c
-// proves: the bounds of its operands and of the sums before term j, and
-// the sums within j + 1 terms after it.
-void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j) {
+// proves: the bounds of its operands, of b's cache and of the sums before
+// term j, and the sums within j + 1 terms after it.
+void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                           const mlk_poly_mulcache *cache, unsigned j) {
     assert_poly_readable(a);
     assert_poly_readable(b);
+    __CPROVER_assert(__CPROVER_r_ok(cache, sizeof *cache), "cache readable");
+    __CPROVER_assert(cache->coeffs[watched >> 1] >= -MLK_SUMS_B_ZETA_MAX &&
+                         cache->coeffs[watched >> 1] <= MLK_SUMS_B_ZETA_MAX,
+                     "each entry of b's cache within MLK_SUMS_B_ZETA_MAX");
     __CPROVER_assert(__CPROVER_w_ok(sums, sizeof *sums), "sums writable");
     __CPROVER_assert(j < MLKEM_K_MAX, "a row holds at most MLKEM_K_MAX terms");
     __CPROVER_assert(a->coeffs[watched] >= 0 && a->coeffs[watched] <= MLK_SUMS_A_MAX,

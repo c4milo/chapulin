@@ -61,22 +61,33 @@ static inline lanes lanes_sums_reduce(lanes_sums s) {
     return vshrn_high_n_s32(vshrn_n_s32(difference_low, 16), difference_high, 16);
 }
 
+// mlk_poly_mulcache_compute's eight entries for 16 coefficients of b: the split puts pair i's
+// odd coefficient b1 in lane i, and lanes_barrett_mul gives its product with zeta, pair i's
+// twiddle factor in lane i, under zeta_twisted, its twisted value as lanes_twisted gives it.
+static inline void lanes_mulcache(int16_t *cache, const int16_t *b, lanes zeta,
+                                  lanes zeta_twisted) {
+    lanes b_even;
+    lanes b_odd;
+    lanes_split_even_odd(lanes_load(b), lanes_load(b + 8), &b_even, &b_odd);
+    lanes_store(cache, lanes_barrett_mul(b_odd, zeta, zeta_twisted));
+}
+
 // mlk_poly_basemul_sums's term on 16 coefficients, a pair (c0, c1) at each even position: the
 // eight even sums into out and the eight odd ones into out + 8, written for the first term of a
-// row and added to the sums there for a later one. zeta holds pair i's twiddle factor in lane i,
-// and zeta_twisted its twisted value as lanes_twisted gives it. The split puts pair i in lane i of
-// the even and the odd vectors, and the product of a's pair with b's modulo X^2 - zeta is
-// (a0·b0 + a1·(b1·zeta), a0·b1 + a1·b0), each an exact int32 sum, with b1·zeta reduced by
-// lanes_barrett_mul as mlk_basemul_pair forms it. SMULL and SMLAL form each sum in 32 bits.
-static inline void lanes_sums_basemul(int32_t *out, const int16_t *a, const int16_t *b, lanes zeta,
-                                      lanes zeta_twisted, int first) {
+// row and added to the sums there for a later one. cache holds the eight b1·zeta of b's pairs,
+// pair i's in lane i, as lanes_mulcache writes them. The split puts pair i in lane i of the even
+// and the odd vectors, and the product of a's pair with b's modulo X^2 - zeta is
+// (a0·b0 + a1·(b1·zeta), a0·b1 + a1·b0), each an exact int32 sum. SMULL and SMLAL form each sum
+// in 32 bits.
+static inline void lanes_sums_basemul(int32_t *out, const int16_t *a, const int16_t *b,
+                                      const int16_t *cache, int first) {
     lanes a_even;
     lanes a_odd;
     lanes b_even;
     lanes b_odd;
     lanes_split_even_odd(lanes_load(a), lanes_load(a + 8), &a_even, &a_odd);
     lanes_split_even_odd(lanes_load(b), lanes_load(b + 8), &b_even, &b_odd);
-    lanes b_odd_zeta = lanes_barrett_mul(b_odd, zeta, zeta_twisted);
+    lanes b_odd_zeta = lanes_load(cache);
     lanes_sums even = first ? lanes_sums_products(a_even, b_even)
                             : lanes_sums_add_products(lanes_sums_load(out), a_even, b_even);
     lanes_sums odd = first ? lanes_sums_products(a_even, b_odd)
@@ -143,28 +154,42 @@ static inline lanes lanes_sums_reduce(lanes_sums s) {
     return _mm_sub_epi16(high, _mm_mulhi_epi16(t, _mm_set1_epi16(MLKEM_Q)));
 }
 
-// mlk_poly_basemul_sums's term on 16 coefficients, as the NEON form computes it and with the
-// same sums, but with each pair (c0, c1) in place. PMADDWD sums the products of each pair of
-// 16-bit lanes in a 32-bit lane: of a's pair with (b0, b1·zeta) it gives a0·b0 + a1·(b1·zeta),
-// and with (b1, b0) it gives a0·b1 + a1·b0. Each sum is exact: no operand is -32768, since a
-// lies in [0, 4095] and b1·zeta is lanes_barrett_mul's product. The unpacks put pair i's factor in
-// odd lane 2i + 1 and zero in each even lane, where lanes_barrett_mul then gives zero, so a vector
-// of 16-bit lanes needs no split into even and odd coefficients.
-static inline void lanes_sums_basemul(int32_t *out, const int16_t *a, const int16_t *b, lanes zeta,
-                                      lanes zeta_twisted, int first) {
+// mlk_poly_mulcache_compute's eight entries for 16 coefficients of b, as the NEON form writes
+// them. The unpacks put pair i's factor in odd lane 2i + 1 and zero in each even lane, so
+// lanes_barrett_mul gives b1·zeta in the odd lanes and zero in the even ones. Each 32-bit lane
+// then holds b1·zeta in its high half: the arithmetic shift right by 16 gives it, and PACKSSDW
+// packs the eight in pair order, unchanged since each fits in int16.
+static inline void lanes_mulcache(int16_t *cache, const int16_t *b, lanes zeta,
+                                  lanes zeta_twisted) {
     lanes zero = _mm_setzero_si128();
-    lanes a_low = lanes_load(a);
-    lanes a_high = lanes_load(a + 8);
     lanes b_low = lanes_load(b);
     lanes b_high = lanes_load(b + 8);
     lanes b_zeta_low = lanes_barrett_mul(b_low, _mm_unpacklo_epi16(zero, zeta),
                                          _mm_unpacklo_epi16(zero, zeta_twisted));
     lanes b_zeta_high = lanes_barrett_mul(b_high, _mm_unpackhi_epi16(zero, zeta),
                                           _mm_unpackhi_epi16(zero, zeta_twisted));
+    lanes_store(cache,
+                _mm_packs_epi32(_mm_srai_epi32(b_zeta_low, 16), _mm_srai_epi32(b_zeta_high, 16)));
+}
+
+// mlk_poly_basemul_sums's term on 16 coefficients, as the NEON form computes it and with the
+// same sums, but with each pair (c0, c1) in place. PMADDWD sums the products of each pair of
+// 16-bit lanes in a 32-bit lane: of a's pair with (b0, b1·zeta) it gives a0·b0 + a1·(b1·zeta),
+// and with (b1, b0) it gives a0·b1 + a1·b0. Each sum is exact: no operand is -32768, since a
+// lies in [0, 4095] and b1·zeta within MLK_SUMS_B_ZETA_MAX. The unpack of the cache's eight
+// entries with themselves puts pair i's b1·zeta in lanes 2i and 2i + 1, and lanes_even_odd_of
+// takes b0 from b's even lane and b1·zeta from the odd one.
+static inline void lanes_sums_basemul(int32_t *out, const int16_t *a, const int16_t *b,
+                                      const int16_t *cache, int first) {
+    lanes a_low = lanes_load(a);
+    lanes a_high = lanes_load(a + 8);
+    lanes b_low = lanes_load(b);
+    lanes b_high = lanes_load(b + 8);
+    lanes c = lanes_load(cache);
     lanes_sums even;
     lanes_sums odd;
-    even.low = _mm_madd_epi16(a_low, lanes_even_odd_of(b_low, b_zeta_low));
-    even.high = _mm_madd_epi16(a_high, lanes_even_odd_of(b_high, b_zeta_high));
+    even.low = _mm_madd_epi16(a_low, lanes_even_odd_of(b_low, _mm_unpacklo_epi16(c, c)));
+    even.high = _mm_madd_epi16(a_high, lanes_even_odd_of(b_high, _mm_unpackhi_epi16(c, c)));
     odd.low = _mm_madd_epi16(a_low, lanes_pairs_swapped(b_low));
     odd.high = _mm_madd_epi16(a_high, lanes_pairs_swapped(b_high));
     if (!first) {

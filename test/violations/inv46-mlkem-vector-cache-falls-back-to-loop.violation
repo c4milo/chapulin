@@ -1,0 +1,14 @@
+invariant: INV-46
+file: src/mlkem.c
+catches: test/mlkem-builds.sh
+reason: mlkem.c names mlk_poly_mulcache_compute for mlk_mulcache under
+  CH_CPU_RUNTIME, so a host object's sessions compute each cache in
+  mlkem_poly.c's loop in place of the vector path. Every vector passes,
+  because the loop writes the same entries, so the script compiles mlkem.c
+  as a host object does and requires it to call
+  mlk_vector_mulcache_compute and not mlk_poly_mulcache_compute.
+
+--- old
+#define mlk_mulcache mlk_vector_mulcache_compute
+--- new
+#define mlk_mulcache mlk_poly_mulcache_compute

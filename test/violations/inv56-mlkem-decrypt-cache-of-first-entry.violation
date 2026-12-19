@@ -1,0 +1,15 @@
+invariant: INV-56
+file: src/mlkem.c
+catches: mlkem_test
+reason: K-PKE decryption computes the cache of the first entry of u alone
+  and reads it for every term, so each later term takes the first entry's
+  b1·zeta. The message that decryption returns differs, so decapsulation
+  takes the implicit reject, and the known answers of decapsulation find
+  it.
+
+--- old
+        mlk_mulcache(&cache, &u); // u's cache, for its one term
+--- new
+        if (i == 0) {
+            mlk_mulcache(&cache, &u);
+        }

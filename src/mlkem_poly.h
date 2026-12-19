@@ -143,8 +143,8 @@ typedef struct {
 
 // The bounds of the sums. a holds coefficients in [0, MLK_SUMS_A_MAX]: an entry SampleNTT
 // samples, or a polynomial ByteDecode_12 reads. b holds coefficients in [-MLK_SUMS_B_MAX,
-// MLK_SUMS_B_MAX], as mlk_poly_ntt's Barrett reduction writes them. b1·zeta, Barrett's product,
-// is then at most MLK_SUMS_B_ZETA_MAX in magnitude over the 64 twiddle factors of the products
+// MLK_SUMS_B_MAX], as mlk_poly_ntt's Barrett reduction writes them. b's cache then holds each
+// b1·zeta at most MLK_SUMS_B_ZETA_MAX in magnitude over the 64 twiddle factors of the products
 // and their negations, so each term adds at most MLK_SUMS_TERM_MAX = 4095 · (1664 + 3398) to a
 // sum's magnitude. MLKEM_K_MAX terms stay inside int32 and inside mlk_montgomery_reduce's bound
 // of 2^15·q, and the reduction then writes at most MLK_SUMS_R_MAX in magnitude:
@@ -154,11 +154,38 @@ typedef struct {
 #define MLK_SUMS_B_ZETA_MAX 3398
 #define MLK_SUMS_TERM_MAX 20728890
 #define MLK_SUMS_R_MAX 2929
+// The arithmetic of these bounds, for the largest rank: four terms of a sum stay inside
+// mlk_montgomery_reduce's input bound of 2^15·q, which is below 2^31, and the reduction of such
+// a sum writes at most MLK_SUMS_R_MAX in magnitude.
+_Static_assert(MLK_SUMS_TERM_MAX == MLK_SUMS_A_MAX * (MLK_SUMS_B_MAX + MLK_SUMS_B_ZETA_MAX),
+               "a term's bound is the product of its operands' bounds");
+_Static_assert(MLKEM_K_MAX <= MLKEM_RANK_1024, "no object holds a rank above ML-KEM-1024's");
+_Static_assert(MLKEM_RANK_1024 *MLK_SUMS_TERM_MAX <= 32768 * MLKEM_Q,
+               "four terms stay inside the Montgomery reduction's input bound");
+_Static_assert(MLK_SUMS_R_MAX == (MLKEM_RANK_1024 * MLK_SUMS_TERM_MAX + 32768 * MLKEM_Q) >> 16,
+               "the reduction of four terms writes at most MLK_SUMS_R_MAX");
+
+// The b1·zeta of each pair of an NTT-domain polynomial b, the product MultiplyNTTs takes of b's
+// odd coefficient and the pair's twiddle factor (docs/decisions.md 344, amended). Entry p is
+// pair p's: Barrett's product of b->coeffs[2p + 1] by MLK_ZETAS[64 + p / 2], negated for an odd
+// p. A vector's cache is computed once after its NTT and read by every row it takes part in.
+typedef struct {
+    int16_t coeffs[128]; // one for each pair of coefficients
+} mlk_poly_mulcache;
+typedef struct {
+    mlk_poly_mulcache vec[MLKEM_K_MAX];
+} mlk_polyvec_mulcache;
+
+// cache = the cache of b, for b within [-MLK_SUMS_B_MAX, MLK_SUMS_B_MAX]. Each entry is then
+// within MLK_SUMS_B_ZETA_MAX in magnitude.
+void mlk_poly_mulcache_compute(mlk_poly_mulcache *cache, const mlk_poly *b);
 
 // sums = a o b for the first term of a row, j == 0, and sums += a o b for each later j below
-// MLKEM_K_MAX, each product of MultiplyNTTs an int32 sum. a and b hold coefficients within the
-// bounds above, and before term j each sum's magnitude is at most j · MLK_SUMS_TERM_MAX.
-void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j);
+// MLKEM_K_MAX, each product of MultiplyNTTs an int32 sum, with b1·zeta read from cache, b's
+// cache. a, b and cache hold values within the bounds above, and before term j each sum's
+// magnitude is at most j · MLK_SUMS_TERM_MAX.
+void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                           const mlk_poly_mulcache *cache, unsigned j);
 
 // r = the Montgomery reduction of each sum, for sums of at most MLKEM_K_MAX terms: the row's sum
 // of products with a factor of R^-1. Callers correct it with mlk_poly_tomont or absorb it in a

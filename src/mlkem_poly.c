@@ -179,29 +179,30 @@ void mlk_poly_invntt(mlk_poly *p) {
     mlk_invntt_high(p->coeffs);
 }
 
-// The arithmetic of mlkem_poly.h's bounds, for the largest rank: four terms of a sum stay
-// inside mlk_montgomery_reduce's input bound of 2^15·q, which is below 2^31, and the reduction
-// of such a sum writes at most MLK_SUMS_R_MAX in magnitude.
-_Static_assert(MLK_SUMS_TERM_MAX == MLK_SUMS_A_MAX * (MLK_SUMS_B_MAX + MLK_SUMS_B_ZETA_MAX),
-               "a term's bound is the product of its operands' bounds");
-_Static_assert(MLKEM_K_MAX <= MLKEM_RANK_1024, "no object holds a rank above ML-KEM-1024's");
-_Static_assert(MLKEM_RANK_1024 *MLK_SUMS_TERM_MAX <= 32768 * MLKEM_Q,
-               "four terms stay inside the Montgomery reduction's input bound");
-_Static_assert(MLK_SUMS_R_MAX == (MLKEM_RANK_1024 * MLK_SUMS_TERM_MAX + 32768 * MLKEM_Q) >> 16,
-               "the reduction of four terms writes at most MLK_SUMS_R_MAX");
+// Each pair's b1·zeta, Barrett's product with no factor of R, so the row's one reduction gives
+// the row's sum the one R^-1 that the inverse NTT's MLK_INVNTT_FACTOR undoes. Group i of four
+// coefficients holds pairs 2i and 2i + 1, under twiddle 64 + i and its negation, whose twisted
+// value is the negation of the twisted value.
+void mlk_poly_mulcache_compute(mlk_poly_mulcache *cache, const mlk_poly *b) {
+    for (size_t i = 0; i < 64; i++) {
+        int16_t zeta = MLK_ZETAS[64 + i];
+        int16_t zeta_twisted = MLK_ZETAS_TWISTED[64 + i];
+        cache->coeffs[2 * i] = mlk_barrett_mul(b->coeffs[4 * i + 1], zeta, zeta_twisted);
+        cache->coeffs[2 * i + 1] =
+            mlk_barrett_mul(b->coeffs[4 * i + 3], (int16_t)-zeta, (int16_t)-zeta_twisted);
+    }
+}
 
 // One degree-1 product in Z_q[X]/(X^2 - zeta), the shape MultiplyNTTs uses for each pair of
-// coefficients: a0·b0 + a1·b1·zeta into *even and a0·b1 + a1·b0 into *odd, each an int32 sum
+// coefficients: a0·b0 + a1·b1_zeta into *even and a0·b1 + a1·b0 into *odd, each an int32 sum
 // with no reduction, written for the first term of a row and added for each later one, within
-// int32 by mlkem_poly.h's bounds. b1·zeta is Barrett's product, with no factor of R, so the
-// row's one reduction gives its sum the one R^-1 that the inverse NTT's MLK_INVNTT_FACTOR
-// undoes. MLK_HOLD keeps each product in a register, so gcc for mips32r2 forms no madd, and
-// always_inline keeps gcc for rv32imac from calling the pair, at about 22 more instructions a
-// pair (docs/decisions.md 344).
-static inline __attribute__((always_inline)) void
-mlk_basemul_pair(int32_t *even, int32_t *odd, const int16_t a[2], const int16_t b[2], int16_t zeta,
-                 int16_t zeta_twisted, int first) {
-    int16_t b1_zeta = mlk_barrett_mul(b[1], zeta, zeta_twisted);
+// int32 by mlkem_poly.h's bounds. MLK_HOLD keeps each product in a register, so gcc for
+// mips32r2 forms no madd, and always_inline keeps gcc for rv32imac from calling the pair, at
+// about 22 more instructions a pair (docs/decisions.md 344).
+static inline __attribute__((always_inline)) void mlk_basemul_pair(int32_t *even, int32_t *odd,
+                                                                   const int16_t a[2],
+                                                                   const int16_t b[2],
+                                                                   int16_t b1_zeta, int first) {
     int32_t a0_b0 = (int32_t)a[0] * b[0];
     int32_t a1_b1_zeta = (int32_t)a[1] * b1_zeta;
     int32_t a0_b1 = (int32_t)a[0] * b[1];
@@ -216,29 +217,27 @@ mlk_basemul_pair(int32_t *even, int32_t *odd, const int16_t a[2], const int16_t 
     *odd = first ? odd_term : *odd + odd_term;
 }
 
-// Every pair of a row's term. Group i of four coefficients holds pairs 2i and 2i + 1, under
-// twiddle 64 + i and its negation, whose twisted value is the negation of the twisted value. Pair p
-// sits in block p >> 3 of the sums, at p & 7, so the group's two pairs sit in block i >> 2, at 2 (i
-// & 3) and 2 (i & 3) + 1. first is a constant at each call, so the compiler writes the loop once
-// for each value. sums is the coeffs array of an mlk_poly_sums.
-static inline void mlk_basemul_row(int32_t *sums, const mlk_poly *a, const mlk_poly *b, int first) {
+// Every pair of a row's term. Pair p sits in block p >> 3 of the sums, at p & 7, so group i's two
+// pairs sit in block i >> 2, at 2 (i & 3) and 2 (i & 3) + 1. first is a constant at each call, so
+// the compiler writes the loop once for each value. sums is the coeffs array of an mlk_poly_sums.
+static inline void mlk_basemul_row(int32_t *sums, const mlk_poly *a, const mlk_poly *b,
+                                   const mlk_poly_mulcache *cache, int first) {
     for (size_t i = 0; i < 64; i++) {
-        int16_t zeta = MLK_ZETAS[64 + i];
-        int16_t zeta_twisted = MLK_ZETAS_TWISTED[64 + i];
         int32_t *block = sums + 16 * (i >> 2);
         size_t at = 2 * (i & 3);
-        mlk_basemul_pair(&block[at], &block[at + 8], &a->coeffs[4 * i], &b->coeffs[4 * i], zeta,
-                         zeta_twisted, first);
+        mlk_basemul_pair(&block[at], &block[at + 8], &a->coeffs[4 * i], &b->coeffs[4 * i],
+                         cache->coeffs[2 * i], first);
         mlk_basemul_pair(&block[at + 1], &block[at + 9], &a->coeffs[4 * i + 2],
-                         &b->coeffs[4 * i + 2], (int16_t)-zeta, (int16_t)-zeta_twisted, first);
+                         &b->coeffs[4 * i + 2], cache->coeffs[2 * i + 1], first);
     }
 }
 
-void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b, unsigned j) {
+void mlk_poly_basemul_sums(mlk_poly_sums *sums, const mlk_poly *a, const mlk_poly *b,
+                           const mlk_poly_mulcache *cache, unsigned j) {
     if (j == 0) {
-        mlk_basemul_row(sums->coeffs, a, b, 1);
+        mlk_basemul_row(sums->coeffs, a, b, cache, 1);
     } else {
-        mlk_basemul_row(sums->coeffs, a, b, 0);
+        mlk_basemul_row(sums->coeffs, a, b, cache, 0);
     }
 }
 

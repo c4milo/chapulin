@@ -985,7 +985,7 @@ The entries are grouped by area:
 
 #### mlkem
 
-- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_sums_reduce` (fast), `mlkem_sample_bound` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_ntt_layers` (slow), `mlkem_ntt_layer5` (slow), `mlkem_ntt_layer6_low` (slow), `mlkem_ntt_layer6_high` (slow), `mlkem_invntt_layers` (slow), `mlkem_basemul` (slow), `mlkem_basemul_first` (slow)
+- **Harnesses:** `mlkem` (fast), `mlkem_poly` (fast), `mlkem_1024` (fast), `mlkem_poly_1024` (fast), `mlkem_two_ranks_768` (fast), `mlkem_two_ranks_1024` (fast), `mlkem_poly_two_ranks` (fast), `mlkem_sums_reduce` (fast), `mlkem_mulcache` (fast), `mlkem_sample_bound` (fast), `mlkem_ntt` (slow), `mlkem_invntt_low` (slow), `mlkem_invntt_high` (slow), `mlkem_ntt_layers` (slow), `mlkem_ntt_layer5` (slow), `mlkem_ntt_layer6_low` (slow), `mlkem_ntt_layer6_high` (slow), `mlkem_invntt_layers` (slow), `mlkem_basemul` (slow), `mlkem_basemul_first` (slow)
 - **Proves:**
   - keygen, encaps and decaps are safe for every seed, message, and
     hostile key or ciphertext, with the polynomial layer stubbed to its
@@ -995,7 +995,9 @@ The entries are grouped by area:
     coefficient value can overflow the reduction arithmetic;
   - the row sums of the base multiplication keep the bounds of decision
     344 (`mlkem_poly.h`): operands a in [0, 4095] and b in [-1664, 1664],
-    and each sum within j terms before term j. They are safe and write
+    and each sum within j terms before term j. Each reads b1·ζ from b's
+    cache, which `mlk_poly_mulcache_compute` writes within 3398 from b
+    within 1664 (`mlkem_mulcache`). They are safe and write
     each sum within j + 1 terms. The reduction of sums within
     MLKEM_K_MAX terms writes coefficients within 2929
     (`mlkem_sums_reduce`). The three sources of the operands write
@@ -7864,7 +7866,7 @@ lanes, NEON on arm64 and SSE2 on x86-64, through the lane operations in
 every host session runs it: in a host object `mlkem.c` calls it in place
 of `mlkem_poly.c`'s loops, which a device object runs and the
 `mlkem_ntt`, `mlkem_invntt_low`, `mlkem_invntt_high`,
-`mlkem_basemul_first` and `mlkem_basemul` proofs cover
+`mlkem_mulcache`, `mlkem_basemul_first` and `mlkem_basemul` proofs cover
 ([mlkem](#mlkem)). CBMC cannot unwind an
 intrinsic, so no harness compiles the file, and these hold it (INV-46):
 
@@ -7876,8 +7878,10 @@ intrinsic, so no harness compiles the file, and these hold it (INV-46):
   of int16, 2,000 from [0, q) and 2,000 from [-2, 2]. Each lane formula
   is exact for every int16 input, so the test requires the same
   coefficients, not coefficients equal modulo q. It runs the row sums
-  both ways on 5,044 rows of MLKEM_K_MAX terms, and compares every sum
-  after each term and every coefficient of the reduction: every pair of
+  both ways on 5,044 rows of MLKEM_K_MAX terms, each with b's cache from
+  its own path. It compares every entry of each cache, which must lie
+  within 3398, every sum after each term and every coefficient of the
+  reduction: every pair of
   the edge values of a and b, one coefficient of a at an edge value at
   each position against b at another, and 4,000 random rows, with a
   drawn from [0, 4095] and from [0, q) and b from [-1664, 1664], the

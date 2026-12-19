@@ -1,0 +1,16 @@
+invariant: INV-46
+file: src/mlkem_lanes_sums.h
+catches: test/docker-aes-runtime-qemu.sh mlkem-vector
+reason: the SSE2 row sums read the cache's entries of pairs 4 to 7 for
+  pairs 0 to 3 of each block of 16 coefficients, so the even sum of each
+  of those pairs takes another pair's b1·zeta. Only an x86-64 compiler
+  reads the line, so on an arm64 machine no test binary compiles it. The
+  script builds bin/mlkem_vector_equiv_test for x86-64 and runs it under
+  qemu-x86_64, where it holds every sum to mlkem_poly.c's loops. The lane
+  skips without docker, and this then reports unguarded rather than
+  caught.
+
+--- old
+    even.low = _mm_madd_epi16(a_low, lanes_even_odd_of(b_low, _mm_unpacklo_epi16(c, c)));
+--- new
+    even.low = _mm_madd_epi16(a_low, lanes_even_odd_of(b_low, _mm_unpackhi_epi16(c, c)));
