@@ -879,7 +879,9 @@ both tables.
 
 [`bench/mlkem-profile.sh`](../bench/mlkem-profile.sh) profiles ML-KEM-768 outside SUPERCOP,
 through the same two adapters of chapulin and mlkem-native. For each compiler, it times key
-generation, encapsulation and decapsulation. It counts their cycles and instructions with perf
+generation, encapsulation and decapsulation. Under `PROFILE_PRIMITIVE=mldsa87` it times ML-DSA-87's
+key generation, signature and verification through the adapters of chapulin and mldsa-native,
+each signature and verification over 16 keys in turn. It counts their cycles and instructions with perf
 stat, and it shows the functions that take the cycles with perf record. The encapsulations and
 the decapsulations take 64 keys in turn, because under one key the branch predictor learns the
 branches of chapulin's rejection sampler. The workflow's `profile` input runs it on the Neoverse

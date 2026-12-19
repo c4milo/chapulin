@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
-# Profiles ML-KEM-768 on this machine: chapulin's, and mlkem-native's at
-# the commit that tools/toolchain.env pins, each through its SUPERCOP
-# adapter in bench/supercop/ (docs/decisions.md 310). For each compiler it
-# builds bench/mlkem_profile.c over each adapter. It runs each operation
-# under perf stat, for the cycles and the instructions of one operation,
-# and under perf record, for the functions that took the cycles. It writes
-# summary.md and each run's perf report to the output directory.
-# .github/workflows/supercop.yml runs it on the Neoverse N2 runner when a
-# person sets the workflow's input profile.
+# Profiles ML-KEM-768 on this machine, or ML-DSA-87 where PROFILE_PRIMITIVE
+# names mldsa87: chapulin's, and mlkem-native's or mldsa-native's at the
+# commit that tools/toolchain.env pins, each through its SUPERCOP adapter
+# in bench/supercop/ (docs/decisions.md 310). For each compiler it builds
+# bench/mlkem_profile.c or bench/mldsa_profile.c over each adapter. It runs
+# each operation under perf stat, for the cycles and the instructions of
+# one operation, and under perf record, for the functions that took the
+# cycles. It writes summary.md and each run's perf report to the output
+# directory. .github/workflows/supercop.yml runs it on the Neoverse N2
+# runner when a person sets the workflow's input profile.
 #
 # Usage: bench/mlkem-profile.sh <output directory>
 #
-# PROFILE_CC names the compilers, cc by default. Each build takes the flags
-# that SUPERCOP kept for both implementations: -O3 -fwrapv, with
-# -march=native -mtune=native under gcc and -mcpu=native under clang, and
-# -g and -fno-omit-frame-pointer for perf. chapulin runs under the
-# ch_cfg.cpu value of bench/cpu_value.sh, and once more under each value
-# that PROFILE_CPU names. PROFILE_BASE names a checkout of another chapulin
+# PROFILE_PRIMITIVE is mlkem768, the default, or mldsa87. PROFILE_CC names
+# the compilers, cc by default. Each build takes the flags that SUPERCOP
+# kept for both implementations: -O3 -fwrapv, with -march=native
+# -mtune=native under gcc and -mcpu=native under clang, and -g and
+# -fno-omit-frame-pointer for perf. chapulin runs under the ch_cfg.cpu
+# value of bench/cpu_value.sh, and once more under each value that
+# PROFILE_CPU names. PROFILE_BASE names a checkout of another chapulin
 # commit. Its rows follow each of this tree's, from its own sources and
 # adapter, so that one machine times both. PROFILE_COUNT sets the
-# operations of each run, 100000 by default. Without perf, or where the kernel refuses its cycles
-# event, the report gives the nanoseconds of each operation alone, or
-# samples the cpu-clock event in place of the cycles.
+# operations of each run, 100000 by default for ML-KEM-768 and 2000 for
+# ML-DSA-87. Without perf, or where the kernel refuses its cycles event,
+# the report gives the nanoseconds of each operation alone, or samples the
+# cpu-clock event in place of the cycles.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -32,11 +35,31 @@ if [ $# -ne 1 ]; then
 fi
 OUT=${1%/}
 BENCH_NAME=mlkem-profile
-COUNT=${PROFILE_COUNT:-100000}
 COMPILERS=${PROFILE_CC:-cc}
-OPERATIONS=(keygen encaps decaps)
+PRIMITIVE=${PROFILE_PRIMITIVE:-mlkem768}
+# What each primitive takes: its operations, its name in the report, its
+# library's directory in a native checkout and its own config prefix, its
+# SUPERCOP adapters' directory, its driver, the native backends' file, and
+# the operations of a run by default.
+case "$PRIMITIVE" in
+mlkem768)
+    OPERATIONS=(keygen encaps decaps)
+    TITLE=ML-KEM-768 LIBRARY=mlkem PREFIX=MLK ADAPTERS=bench/supercop/crypto_kem/mlkem768
+    DRIVER=bench/mlkem_profile.c BACKEND=supercop_mlkn_backend.h COUNT=${PROFILE_COUNT:-100000}
+    ;;
+mldsa87)
+    OPERATIONS=(keygen sign verify)
+    TITLE=ML-DSA-87 LIBRARY=mldsa PREFIX=MLD ADAPTERS=bench/supercop/crypto_sign/mldsa87
+    DRIVER=bench/mldsa_profile.c BACKEND=supercop_mldn_backend.h COUNT=${PROFILE_COUNT:-2000}
+    ;;
+*)
+    echo "FAIL $BENCH_NAME: PROFILE_PRIMITIVE is mlkem768 or mldsa87, not $PRIMITIVE" >&2
+    exit 2
+    ;;
+esac
+NATIVE=$LIBRARY-native
 BASE=${PROFILE_BASE:-}
-if [ -n "$BASE" ] && [ ! -f "$BASE/src/mlkem.c" ]; then
+if [ -n "$BASE" ] && [ ! -f "$BASE/src/$LIBRARY.c" ]; then
     echo "FAIL $BENCH_NAME: PROFILE_BASE names $BASE, which holds no chapulin tree" >&2
     exit 2
 fi
@@ -56,30 +79,34 @@ esac
 # shellcheck source=bench/cpu_value.sh
 . bench/cpu_value.sh
 
-# The ML-KEM sources of a tree's host object, as bench/supercop.sh lists
-# them.
-kem_srcs_of() { # $1 = tree
+# The primitive's sources of a tree's host object, as bench/supercop.sh
+# lists them.
+primitive_srcs_of() { # $1 = tree
     local src
-    local -a bench_srcs kem_srcs
+    local -a bench_srcs srcs
     read -r -a bench_srcs <<<"$(make -C "$1" -s --no-print-directory print-bench-primitive-srcs)"
-    kem_srcs=(src/ct.c src/ct_wipe.c src/sha3.c)
+    srcs=(src/ct.c src/ct_wipe.c src/sha3.c)
     for src in "${bench_srcs[@]}"; do
         case "$src" in
-        src/mlkem*.c) kem_srcs+=("$src") ;;
+        src/"$LIBRARY"*.c) srcs+=("$src") ;;
         esac
     done
-    make -C "$1" -s --no-print-directory print-host-srcs HOST_SRCS_OF="${kem_srcs[*]}"
+    make -C "$1" -s --no-print-directory print-host-srcs HOST_SRCS_OF="${srcs[*]}"
 }
 
 rm -rf "$OUT"
 mkdir -p "$OUT/build"
-MLKEM_NATIVE=$OUT/build/mlkem-native-$MLKEM_NATIVE_COMMIT
+case "$PRIMITIVE" in
+mlkem768) NATIVE_COMMIT=$MLKEM_NATIVE_COMMIT ;;
+mldsa87) NATIVE_COMMIT=$MLDSA_NATIVE_COMMIT ;;
+esac
+NATIVE_CHECKOUT=$OUT/build/$NATIVE-$NATIVE_COMMIT
 # A commit id is the hash of what it names, so the fetch checks itself.
-mkdir -p "$MLKEM_NATIVE"
-git -C "$MLKEM_NATIVE" init -q
-git -C "$MLKEM_NATIVE" fetch -q --depth 1 https://github.com/pq-code-package/mlkem-native.git \
-    "$MLKEM_NATIVE_COMMIT"
-git -C "$MLKEM_NATIVE" -c advice.detachedHead=false checkout -q FETCH_HEAD
+mkdir -p "$NATIVE_CHECKOUT"
+git -C "$NATIVE_CHECKOUT" init -q
+git -C "$NATIVE_CHECKOUT" fetch -q --depth 1 "https://github.com/pq-code-package/$NATIVE.git" \
+    "$NATIVE_COMMIT"
+git -C "$NATIVE_CHECKOUT" -c advice.detachedHead=false checkout -q FETCH_HEAD
 
 # The flags SUPERCOP kept for each implementation, by compiler family.
 flags_of() { # $1 = compiler
@@ -96,10 +123,10 @@ flags_of() { # $1 = compiler
 build_chapulin() { # $1 = compiler; $2 = program; $3 = tree
     local dir src base tree=$3
     local -a flags srcs
-    read -r -a srcs <<<"$(kem_srcs_of "$tree")"
+    read -r -a srcs <<<"$(primitive_srcs_of "$tree")"
     dir=$(mktemp -d "$OUT/build/chapulin.XXXXXX")
     mkdir -p "$dir/chapulin"
-    cp "$tree"/bench/supercop/crypto_kem/mlkem768/chapulin/* "$tree/bench/supercop/cpu_value.h" \
+    cp "$tree/$ADAPTERS"/chapulin/* "$tree/bench/supercop/cpu_value.h" \
         "$tree/bench/supercop/chapulin_build.h" "$dir/"
     cp "$tree"/src/*.h "$tree"/include/chapulin/*.h "$dir/chapulin/"
     for src in "${srcs[@]}"; do
@@ -109,21 +136,22 @@ build_chapulin() { # $1 = compiler; $2 = program; $3 = tree
     done
     read -r -a flags <<<"$(flags_of "$1")"
     (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c \
-        "$ROOT/bench/mlkem_profile.c")
+        "$ROOT/$DRIVER")
 }
 
-# Builds the driver over mlkem-native's adapter, with its native backends.
-build_mlkem_native() { # $1 = compiler; $2 = program
+# Builds the driver over mlkem-native's or mldsa-native's adapter, with its
+# native backends.
+build_native() { # $1 = compiler; $2 = program
     local dir flags
-    dir=$(mktemp -d "$OUT/build/mlkem-native.XXXXXX")
-    mkdir -p "$dir/mlkem"
-    cp -R "$MLKEM_NATIVE/mlkem/." "$dir/mlkem/"
-    cp bench/supercop/crypto_kem/mlkem768/mlkem-native/* "$dir/"
-    printf '#define MLK_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define MLK_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
-        >"$dir/supercop_mlkn_backend.h"
+    dir=$(mktemp -d "$OUT/build/$NATIVE.XXXXXX")
+    mkdir -p "$dir/$LIBRARY"
+    cp -R "$NATIVE_CHECKOUT/$LIBRARY/." "$dir/$LIBRARY/"
+    cp "$ADAPTERS/$NATIVE"/* "$dir/"
+    printf '#define %s_CONFIG_USE_NATIVE_BACKEND_ARITH\n#define %s_CONFIG_USE_NATIVE_BACKEND_FIPS202\n' \
+        "$PREFIX" "$PREFIX" >"$dir/$BACKEND"
     read -r -a flags <<<"$(flags_of "$1")"
     (cd "$dir" && "$1" "${flags[@]}" -I. -I"$ROOT/bench/supercop/stand-in" -o "$2" ./*.c ./*.S \
-        "$ROOT/bench/mlkem_profile.c")
+        "$ROOT/$DRIVER")
 }
 
 # The event perf samples: cycles where the kernel gives it, else
@@ -202,21 +230,21 @@ for cc in $COMPILERS; do
     if [ -n "$BASE" ]; then
         build_chapulin "$cc" "$OUT/build/base-$tag" "$BASE"
     fi
-    build_mlkem_native "$cc" "$OUT/build/mlkem-native-$tag"
+    build_native "$cc" "$OUT/build/$NATIVE-$tag"
     for op in "${OPERATIONS[@]}"; do
         profile_chapulin "$tag" "$op" "$CPU"
         for value in ${PROFILE_CPU:-}; do
             profile_chapulin "$tag" "$op" "$value"
         done
-        profile_run "mlkem-native $tag" "$OUT/build/mlkem-native-$tag" "$op" ""
+        profile_run "$NATIVE $tag" "$OUT/build/$NATIVE-$tag" "$op" ""
     done
 done
 
 {
-    echo "## ML-KEM-768 profile"
+    echo "## $TITLE profile"
     echo
     echo "$(uname -m), $(uname -s) $(uname -r); load average $(uptime | sed 's/.*load averages*: //')"
-    echo "chapulin $(git rev-parse --short HEAD); mlkem-native $MLKEM_NATIVE_COMMIT"
+    echo "chapulin $(git rev-parse --short HEAD); $NATIVE $NATIVE_COMMIT"
     if [ -n "$BASE" ]; then
         echo "base $(git -C "$BASE" rev-parse --short HEAD)"
     fi

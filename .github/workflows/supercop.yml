@@ -13,7 +13,9 @@ name: supercop
 # the pinned Valgrind, with a table of its own. That pass is a check: the
 # job fails when a chapulin row does not pass it. The profile input runs
 # the job profile-arm64-n2 in place of both jobs: bench/mlkem-profile.sh's
-# profile of ML-KEM-768 on the Neoverse N2, chapulin's and mlkem-native's.
+# profile of ML-KEM-768 on the Neoverse N2, chapulin's and mlkem-native's,
+# or of ML-DSA-87, chapulin's and mldsa-native's, as the input primitive
+# names.
 on:
   workflow_dispatch:
     inputs:
@@ -25,6 +27,13 @@ on:
         description: Profile ML-KEM-768 on the Neoverse N2 in place of the SUPERCOP jobs
         type: boolean
         default: false
+      primitive:
+        description: The primitive the profile times
+        type: choice
+        options:
+          - mlkem768
+          - mldsa87
+        default: mlkem768
       base:
         description: A chapulin commit that the profile also times, beside the commit it runs on
         type: string
@@ -188,11 +197,12 @@ jobs:
             ${{ runner.temp }}/supercop/timecop
 
   profile-arm64-n2:
-    # The functions that take ML-KEM-768's cycles on an Arm Neoverse N2,
-    # chapulin's beside mlkem-native's at its pinned commit, under the pinned
-    # gcc and the pinned clang (bench/mlkem-profile.sh). chapulin also runs
-    # under 0x30e7, the N2's value with CH_CPU_CONSTANT_TIME_SHA3, which a
-    # clang build runs on the two-way Keccak of docs/decisions.md 198. With
+    # The functions that take ML-KEM-768's or ML-DSA-87's cycles on an Arm
+    # Neoverse N2, chapulin's beside mlkem-native's or mldsa-native's at its
+    # pinned commit, under the pinned gcc and the pinned clang
+    # (bench/mlkem-profile.sh). chapulin also runs under 0x30e7, the N2's
+    # value with CH_CPU_CONSTANT_TIME_SHA3, under which a clang build runs
+    # the other Keccak calls on the SHA-3 instructions. With
     # the input base, the commit it names runs after each of chapulin's rows,
     # so that one N2 times both. The perf package is the one of the runner's
     # kernel. Where Ubuntu has none, the step fails, and the report gives the
@@ -242,7 +252,7 @@ jobs:
           packages: linux-tools-common ${{ steps.kernel.outputs.perf }}
       - name: Let a process sample its own events
         run: sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-      - name: Profile ML-KEM-768
+      - name: Profile the primitive
         run: |
           if [ -n "$BASE_INPUT" ]; then
             export PROFILE_BASE=$GITHUB_WORKSPACE/base-tree
@@ -250,6 +260,7 @@ jobs:
           PROFILE_CC="gcc $CLANG_RV" bench/mlkem-profile.sh "$RUNNER_TEMP/mlkem-profile"
         env:
           PROFILE_CPU: "0x30e7"
+          PROFILE_PRIMITIVE: ${{ inputs.primitive }}
           BASE_INPUT: ${{ inputs.base }}
       - name: Print the report on the run page
         if: always()
@@ -264,7 +275,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mlkem-profile-linux-arm64-n2
+          name: ${{ inputs.primitive }}-profile-linux-arm64-n2
           path: |
             ${{ runner.temp }}/mlkem-profile/*.md
             ${{ runner.temp }}/mlkem-profile/*.report
