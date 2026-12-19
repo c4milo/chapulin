@@ -27803,4 +27803,15 @@ does nothing more.
       the step, in `mld_sample_ntt_cpu` and in `mldsa_neon.c`.
     - **Gain.** Counted under qemu-aarch64, with gcc 13.3 at `-O2` and `ch_cfg.cpu` 0, the 56
       entries of one A take 1,451,530 instructions with `mld_sample_groups` and 1,316,030 with
-      the step, 9.3% fewer. Keccak takes most of what is left.
+      the step, 9.3% fewer. Keccak takes most of what is left. Profile run 50504194860 timed
+      commit 26c390f beside 480df27 on the Neoverse N2, 2,000 operations a run. In cycles a
+      call under `ch_cfg.cpu` 0x3067:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2 | 465,680 → 435,759 (−6.4%) | 1,496,473 → 1,441,999 (−3.6%) | 369,741 → 340,081 (−8.0%) |
+      | clang 23 | 446,687 → 419,927 (−6.0%) | 1,471,111 → 1,417,583 (−3.6%) | 361,073 → 333,571 (−7.6%) |
+
+      Under 0x30e7 each call moved by about the same counts. CI run 50504192750's arm64
+      job counted verification at 1,449,874 instructions under gcc and every value, 8.2% fewer
+      than 1,579,879, and `bench/results-insn-host-arm64.csv` records its twelve lower counts.
