@@ -1,0 +1,13 @@
+invariant: INV-69
+file: src/mldsa_poly.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: mld_sample_groups_neon marks a candidate below q + 1 in place of
+  q, so a step whose other seven candidates are kept stores a candidate
+  at q, which FIPS 204 drops. bin/keccak_neon_equiv_test holds the step
+  to mld_sample_groups over candidates at q - 1, q and q + 1
+  (docs/decisions.md 346).
+
+--- old
+    const uint32x4_t q = vdupq_n_u32(MLD_Q);
+--- new
+    const uint32x4_t q = vdupq_n_u32(MLD_Q + 1);

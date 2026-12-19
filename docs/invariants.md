@@ -1857,7 +1857,11 @@ last `ROLE=server` stub, as the entry said it would.
   session of an arm64 host object, `mlk_sample_ntt` and `mlkem_neon.c`
   run each block of ML-KEM's streams through `mlk_sample_groups_neon`,
   which keeps the candidates `mlk_sample_groups` keeps, in the same order,
-  and returns the same count (decision 342).
+  and returns the same count (decision 342). In the same sessions
+  `mld_sample_ntt_cpu` and `mldsa_neon.c` run each block of ML-DSA-87's
+  streams through `mld_sample_groups_neon`, which keeps the candidates
+  `mld_sample_groups` keeps, in the same order, and returns the same
+  count (decision 346).
 - **Mechanism.** `keccak_neon_round_steps.h` holds one round text,
   `sha3_hw.c`'s round, in macros for the lane's type and its operations.
   `keccak_neon_round.h` gives it two lanes in one NEON register, and
@@ -1866,8 +1870,8 @@ last `ROLE=server` stub, as the entry said it would.
   the SHA-3 form's pair and once on 64-bit lanes in general registers. `keccak_neon.h`'s
   `keccak_neon_permute_cpu` branches once on `keccak_neon_runs_sha3`. The
   samplers run each block of each stream through `mlk_sample_groups_neon`
-  or `mld_sample_groups`, the NEON step of the rejection rule the proven
-  sampler runs and that sampler's own step, until
+  or `mld_sample_groups_neon`, the NEON step of the rejection rule each
+  proven sampler runs, until
   every entry holds 256 coefficients or the streams reach the proven
   samplers' caps. `mlkem.c` calls `mlk_sample_x3_neon` only where
   `mlk_neon_runs` holds for its session's value (decisions 339 and 343).

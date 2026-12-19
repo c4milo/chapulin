@@ -8,6 +8,10 @@
 #include "mldsa_zetas.h"
 #include "sha3.h"
 
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 static void mld_poly_reduce(mld_poly *p) {
     for (unsigned i = 0; i < MLD_N; i++) {
         p->coeffs[i] = mld_reduce32(p->coeffs[i]);
@@ -150,6 +154,49 @@ unsigned mld_sample_groups(mld_poly *p, unsigned j, const uint8_t *buf, size_t g
     return j;
 }
 
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+
+// The 32-bit lanes that hold the candidates of four groups, from the 16 bytes at a load: lane g
+// takes bytes 3g, 3g + 1 and 3g + 2 of group g, the first byte low, and TBL writes zero into its
+// high byte for the index 0xff. The first load reads bytes 0 to 15 of a step's 24, whose bytes 0
+// to 11 hold groups 0 to 3. The second reads bytes 8 to 23, whose bytes 4 to 15 hold groups 4 to
+// 7. So the two read the step's bytes and no other.
+static const uint8_t MLD_CANDIDATE_BYTES[2][16] = {
+    {0, 1, 2, 0xff, 3, 4, 5, 0xff, 6,  7,  8,  0xff, 9,  10, 11, 0xff},
+    {4, 5, 6, 0xff, 7, 8, 9, 0xff, 10, 11, 12, 0xff, 13, 14, 15, 0xff},
+};
+
+// The four candidates of four groups, candidate g in lane g, in the order mld_sample_groups reads
+// them. The AND clears bit 23, so each lane holds b0 | b1 << 8 | (b2 & 0x7f) << 16, the value
+// CoeffFromThreeBytes reads (FIPS 204 Algorithm 14).
+static inline uint32x4_t mld_candidates_neon(const uint8_t *at, uint8x16_t bytes) {
+    uint32x4_t lanes = vreinterpretq_u32_u8(vqtbl1q_u8(vld1q_u8(at), bytes));
+    return vandq_u32(lanes, vdupq_n_u32(0x7fffffU));
+}
+
+unsigned mld_sample_groups_neon(mld_poly *p, unsigned j, const uint8_t *buf, size_t groups) {
+    const uint8x16_t first = vld1q_u8(MLD_CANDIDATE_BYTES[0]);
+    const uint8x16_t second = vld1q_u8(MLD_CANDIDATE_BYTES[1]);
+    const uint32x4_t q = vdupq_n_u32(MLD_Q);
+    size_t group = 0;
+    for (; group + 8 <= groups && j <= MLD_N - 8; group += 8) {
+        const uint8_t *step = buf + 3 * group;
+        uint32x4_t low = mld_candidates_neon(step, first);
+        uint32x4_t high = mld_candidates_neon(step + 8, second);
+        uint32x4_t below = vandq_u32(vcltq_u32(low, q), vcltq_u32(high, q));
+        if (vminvq_u32(below) != 0) {
+            vst1q_s32(&p->coeffs[j], vreinterpretq_s32_u32(low));
+            vst1q_s32(&p->coeffs[j + 4], vreinterpretq_s32_u32(high));
+            j += 8;
+        } else {
+            j = mld_sample_groups(p, j, step, 8);
+        }
+    }
+    return mld_sample_groups(p, j, buf + 3 * group, groups - group);
+}
+
+#endif // CH_CPU_RUNTIME && __aarch64__
+
 int mld_sample_ntt(mld_poly *p, const uint8_t rho[MLD_RHO_BYTES], uint8_t s, uint8_t r) {
     return mld_sample_ntt_cpu(0, p, rho, s, r);
 }
@@ -167,7 +214,11 @@ int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTE
     unsigned j = 0;
     for (unsigned n = 0; n < MLD_SAMPLE_BLOCKS && j < MLD_N; n++) {
         mld_squeeze(cpu, &xof, block, sizeof block);
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+        j = mld_sample_groups_neon(p, j, block, MLD_SAMPLE_BLOCK_GROUPS);
+#else
         j = mld_sample_groups(p, j, block, MLD_SAMPLE_BLOCK_GROUPS);
+#endif
     }
     return j == MLD_N;
 }

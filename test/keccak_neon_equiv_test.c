@@ -12,7 +12,11 @@
 // below it, for every pattern of kept and dropped candidates in each half of a step, candidates
 // at 0, 1, q - 2, q - 1, q, q + 1, 4094 and 4095, from counts on both sides of 240, the last
 // count at which a step runs, and on counts of groups that leave a tail; then random blocks. It
-// computes each entry of mlkem_rejection_table.h by the rule the header states.
+// computes each entry of mlkem_rejection_table.h by the rule the header states. It holds
+// mld_sample_groups_neon, the step that mld_sample_ntt and mldsa_neon.c run on ML-DSA-87's A, to
+// mld_sample_groups (docs/decisions.md 346), through test/mldsa_rejection_cases.h: every
+// pattern of kept and dropped candidates in a step, from counts on both sides of 248, the last
+// count at which a step runs, and on counts of groups that leave a tail; then random blocks.
 //
 // For random seeds it compares:
 //
@@ -21,7 +25,8 @@
 //     index pair of its own, drawn at random;
 //   - the two forms of the permutation on two states of random lanes, all 25 lanes of each;
 //   - each entry mlk_sample_ntt samples, a block a squeeze on NEON, for each row and column of
-//     ML-KEM-768's and ML-KEM-1024's matrices, with the entry that mlk_sample_groups gives from
+//     ML-KEM-768's and ML-KEM-1024's matrices, and each entry mld_sample_ntt samples for each of
+//     ML-DSA-87's A, with the entry that mlk_sample_groups or mld_sample_groups gives from
 //     sha3.c's stream one group at a time;
 //   - in the pass of the three states: the three SHAKE128 streams keccak_neon.c starts, ten
 //     blocks of each, with sha3.c's; keccak_neon_permute_x3 on three states of random lanes with
@@ -117,6 +122,9 @@ static void shake128_entry(shake *s, const uint8_t seed[32], uint8_t x0, uint8_t
 #define REJECTION_STEP mlk_sample_groups_neon
 #define REJECTION_CHECK(same, what) check(same, what, 0)
 #include "mlkem_rejection_cases.h"
+#define MLD_REJECTION_STEP mld_sample_groups_neon
+#define MLD_REJECTION_CHECK(same, what) check(same, what, 0)
+#include "mldsa_rejection_cases.h"
 
 // The two streams keccak_neon.c starts for seed and the index pairs, block by block, against
 // sha3.c's.
@@ -208,6 +216,33 @@ static void compare_mlkem(const uint8_t seed[32], unsigned rank) {
     }
 }
 
+// Each entry of ML-DSA-87's A that rho expands to, as mld_sample_ntt samples it, against the
+// entry that mld_sample_groups's rule gives from sha3.c's stream one group at a time, up to the
+// MLD_SAMPLE_BLOCKS blocks of the cap. In this object mld_sample_ntt runs each block through
+// mld_sample_groups_neon, so this holds the step in the sampler.
+static void compare_mldsa_stream(const uint8_t rho[MLD_RHO_BYTES]) {
+    for (unsigned i = 0; i < MLD_K; i++) {
+        for (unsigned j = 0; j < MLD_L; j++) {
+            mld_poly want;
+            mld_poly portable;
+            shake s;
+            unsigned have = 0;
+            memset(&want, 0, sizeof want);
+            memset(&portable, 0, sizeof portable);
+            int ok = mld_sample_ntt(&want, rho, (uint8_t)j, (uint8_t)i);
+            shake128_entry(&s, rho, (uint8_t)j, (uint8_t)i);
+            for (size_t g = 0; g < MLD_SAMPLE_BLOCKS * MLD_SAMPLE_BLOCK_GROUPS && have < MLD_N;
+                 g++) {
+                uint8_t group[3];
+                shake_squeeze(&s, group, sizeof group);
+                have = mld_sample_groups(&portable, have, group, 1);
+            }
+            check(memcmp(&want, &portable, sizeof want) == 0 && ok == (have == MLD_N),
+                  "an entry mld_sample_ntt samples", 0);
+        }
+    }
+}
+
 // Each entry of A that seed expands to, sampled one to three a call: three on the three states,
 // which need the SHA-3 instructions, so cases_x3 alone calls this.
 static void compare_mldsa(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES]) {
@@ -236,6 +271,7 @@ static void sample_cases(uint32_t cpu) {
         if (cpu == 0) {
             compare_mlkem(seed, 3);
             compare_mlkem(seed, 4);
+            compare_mldsa_stream(seed);
         }
     }
 }
@@ -406,6 +442,8 @@ int main(void) {
     table_cases();
     block_cases();
     rejection_cases();
+    mld_rejection_patterns();
+    mld_rejection_random();
     run_form(0);
     if (sha3 == 1) {
         instruction_cases();
@@ -422,7 +460,8 @@ int main(void) {
         return 1;
     }
     (void)printf("keccak neon equivalence: %lu values agree with sha3.c, mlk_sample_groups, "
-                 "mlk_sample_ntt and mld_sample_ntt, %lu ML-KEM entries read a fourth block\n",
+                 "mld_sample_groups, mlk_sample_ntt and mld_sample_ntt, %lu ML-KEM entries "
+                 "read a fourth block\n",
                  compared, fourth_block_entries);
     return 0;
 }

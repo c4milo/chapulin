@@ -27757,3 +27757,50 @@ does nothing more.
       decapsulation, at 476 more bytes of text.
     - **Precomputed twiddles for each lane.** SSE2 would load each factor's pair of operands
       ready, with no double and no shuffle. It is the next step, and not measured.
+346. **An arm64 host object keeps ML-DSA-87's matrix candidates on NEON.** In profile run
+     50476282175 on the Neoverse N2 under gcc 16.2 and `ch_cfg.cpu` 0x3067, a signature took
+     1,497,477 cycles, and `mld_sample_groups` took about 82,000 of them, where mldsa-native's
+     rejection step took about 12,000. The loop reads, tests and stores one group at a time,
+     and almost every group is kept, so a step of eight groups can take one test in place of
+     eight. Camilo chose the change on 2026-12-19.
+
+    - **The step.** `mld_sample_groups_neon` in `mldsa_poly.c` reads eight groups a step, as
+      decision 314's `mld_sample_groups_avx2` does. Two TBLs write the eight candidates into
+      32-bit lanes, four from bytes 0 to 15 of the step and four from bytes 8 to 23, and an AND
+      clears bit 23 of each. CMHI marks each candidate below q. When UMINV finds all eight
+      marked, two stores write them and the count moves on by eight. A candidate is at q or
+      above with a probability of about 2^-10, so a step finds one about once in 128 steps, and
+      `mld_sample_groups` then reads that step's eight groups. The steps run while eight more
+      coefficients fit, and `mld_sample_groups` reads the groups that are left. So the call
+      keeps the candidates `mld_sample_groups` keeps, in the same order, and needs no table of
+      lane orders. The candidates come from the public seed rho.
+    - **Where it runs.** `mld_sample_ntt_cpu` runs each block through the step in an arm64 host
+      object, in every session, because NEON is in every arm64 CPU and A is public. So
+      verification, signing and key generation take it for each entry they sample alone, and
+      `mldsa_neon.c`'s three-state sampler of decision 343 takes it for each block. A device
+      object and an x86-64 host object sample as before. `mld_sample_groups` stays the
+      reference, which CBMC proves.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds the step to `mld_sample_groups`
+      through decision 314's cases, now in `test/mldsa_rejection_cases.h`, which it and
+      `bin/mldsa_avx2_equiv_test` include: each of the 256 patterns of kept candidates in a
+      step, from 13 counts on both sides of 248 and on 11 counts of groups, and 8,000 random
+      blocks. Half the groups now take a candidate at 0, 1, q - 2, q - 1, q, q + 1, 2^23 - 2
+      or 2^23 - 1. With random values alone, the test missed a compare at q + 1 in the NEON
+      step, which stores a candidate at q only when the other seven of its step are kept. The
+      test also holds each entry `mld_sample_ntt` samples to the entry that
+      `mld_sample_groups` gives from `sha3.c`'s stream one group at a time.
+      `test/mlkem-builds.sh` requires `mldsa_neon.c` for arm64 to call the step, and
+      `mld_sample_ntt_cpu` to call it or hold its TBL, because a fallback to
+      `mld_sample_groups` writes the same coefficients.
+    - **Mutations.** Under qemu-aarch64 the test catches eight of ten mutations of the step:
+      the bound of the count, the bound of the groups, the index of a byte, the second load at
+      byte 4, a mark of one half alone, the compare at q + 1, a dropped fallback, and a dropped
+      tail. Two give the same coefficients through the fallback. A compare at q - 1 sends the
+      rare step that holds q - 1 to `mld_sample_groups`. A mask that keeps bit 23 sends almost
+      every step there, and the instruction gate refuses it: the 56 entries of one A take
+      1,515,929 instructions under qemu-aarch64 with that mutant and 1,316,030 with the step.
+      `test/mlkem-builds.sh` catches each call site that calls `mld_sample_groups` in place of
+      the step, in `mld_sample_ntt_cpu` and in `mldsa_neon.c`.
+    - **Gain.** Counted under qemu-aarch64, with gcc 13.3 at `-O2` and `ch_cfg.cpu` 0, the 56
+      entries of one A take 1,451,530 instructions with `mld_sample_groups` and 1,316,030 with
+      the step, 9.3% fewer. Keccak takes most of what is left.

@@ -164,7 +164,8 @@ static inline void mld_squeeze(uint32_t cpu, shake *s, uint8_t *out, size_t n) {
 // FIPS 204 Algorithm 30, RejNTTPoly, for entry A[r][s]: SHAKE128(rho || s ||
 // r). Returns 1 when MLD_SAMPLE_BLOCKS blocks give all 256 coefficients,
 // and 0 otherwise. mld_sample_ntt_cpu is the same, with the hash on the
-// session's cpu value; mld_sample_ntt passes 0.
+// session's cpu value; mld_sample_ntt passes 0. In an arm64 host object
+// each block goes through mld_sample_groups_neon.
 int mld_sample_ntt(mld_poly *p, const uint8_t rho[MLD_RHO_BYTES], uint8_t s, uint8_t r);
 int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTES], uint8_t s,
                        uint8_t r);
@@ -174,6 +175,18 @@ int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTE
 // under q becomes coefficient j of p, then j + 1, until p holds 256.
 // Returns how many p then holds, for a j from 0 to 256 on entry.
 unsigned mld_sample_groups(mld_poly *p, unsigned j, const uint8_t *buf, size_t groups);
+
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+// mld_sample_groups's step on NEON, with the same result and the same coefficients, in every
+// session of an arm64 host object (docs/decisions.md 346). Eight groups a step go through two
+// TBLs, and a step whose eight candidates are all below q writes them with two stores. A step
+// that holds a candidate at q or above, or that would pass coefficient MLD_N, and the groups
+// after the last whole step, run mld_sample_groups. mld_sample_ntt_cpu and mldsa_neon.c's block
+// sampler run each block through it. The groups come from public streams, so the branch on a
+// step reads nothing secret. mld_sample_groups stays the reference, and
+// bin/keccak_neon_equiv_test holds the step to it.
+unsigned mld_sample_groups_neon(mld_poly *p, unsigned j, const uint8_t *buf, size_t groups);
+#endif
 
 // FIPS 204 Algorithm 29, SampleInBall: tau coefficients of +1 or -1 from
 // SHAKE256(c_tilde). Returns 1 when MLD_BALL_BYTES bytes place all 60, and

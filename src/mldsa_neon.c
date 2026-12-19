@@ -8,8 +8,8 @@
 
 _Static_assert(3 * MLD_SAMPLE_BLOCK_GROUPS == SHAKE128_RATE, "a SHAKE128 block holds whole groups");
 
-// The block state k holds, run through mld_sample_groups into e[k], for each state whose entry
-// does not yet hold 256 coefficients. Returns how many of the three entries then hold 256.
+// The block state k holds, run through mld_sample_groups_neon into e[k], for each state whose
+// entry does not yet hold 256 coefficients. Returns how many of the three entries then hold 256.
 static unsigned mld_sample_block(mld_poly e[MLD_NEON_ENTRIES], unsigned have[MLD_NEON_ENTRIES],
                                  const keccak_x3 *state) {
     uint8_t block[SHAKE128_RATE];
@@ -17,7 +17,7 @@ static unsigned mld_sample_block(mld_poly e[MLD_NEON_ENTRIES], unsigned have[MLD
     for (unsigned k = 0; k < MLD_NEON_ENTRIES; k++) {
         if (have[k] < MLD_N) {
             keccak_neon_block_x3(block, state, k);
-            have[k] = mld_sample_groups(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
+            have[k] = mld_sample_groups_neon(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
         }
         sampled += have[k] == MLD_N;
     }
@@ -25,10 +25,10 @@ static unsigned mld_sample_block(mld_poly e[MLD_NEON_ENTRIES], unsigned have[MLD
 }
 
 // State k runs the stream of entry first + k. Each block of each stream goes through
-// mld_sample_groups, as each block of mld_sample_ntt's stream does, until the three entries
-// hold 256 coefficients or the streams have given MLD_SAMPLE_BLOCKS blocks. So each entry is the
-// one mld_sample_ntt samples. The streams are public, so the loop's branches read nothing
-// secret, and nothing here is wiped.
+// mld_sample_groups_neon, as each block of mld_sample_ntt_cpu's stream does in this object,
+// until the three entries hold 256 coefficients or the streams have given MLD_SAMPLE_BLOCKS
+// blocks. So each entry is the one mld_sample_ntt samples. The streams are
+// public, so the loop's branches read nothing secret, and nothing here is wiped.
 int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
                         const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
                         unsigned count) {

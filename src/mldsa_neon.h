@@ -4,7 +4,7 @@
 // mldsa_sign_steps.c's rows of signing and key generation sample A on it in a session where
 // keccak_neon_runs_x3 holds (docs/decisions.md 198 and 343). On any other target the header
 // declares nothing. mld_sample_ntt stays the reference: bin/keccak_neon_equiv_test holds each
-// entry to it.
+// entry to it. Each block's candidates go through mld_sample_groups_neon (mldsa_poly.h).
 //
 // A comes from rho, which pk carries in the clear, and from two indices, so the three streams
 // are public. The header also declares the entry for the signer's secret streams, y, s1 and

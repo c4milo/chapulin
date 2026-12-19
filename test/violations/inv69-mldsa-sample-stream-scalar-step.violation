@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mldsa_poly.c
+catches: test/mlkem-builds.sh
+reason: an arm64 host object's mld_sample_ntt_cpu runs mld_sample_groups
+  on each block, one group a step with a branch on each candidate, in
+  place of mld_sample_groups_neon. Every comparison passes, because the
+  coefficients are the same, so the script compiles the file for arm64
+  and requires mld_sample_ntt_cpu to call the step or hold its TBL
+  (docs/decisions.md 346).
+
+--- old
+        j = mld_sample_groups_neon(p, j, block, MLD_SAMPLE_BLOCK_GROUPS);
+--- new
+        j = mld_sample_groups(p, j, block, MLD_SAMPLE_BLOCK_GROUPS);

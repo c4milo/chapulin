@@ -286,6 +286,9 @@ Home: github.com/c4milo.
   time, every polynomial function total over int32_t, and `mldsa.c`
   under its own measured stack ceiling `STACK_BUDGET_MLDSA`, packaged by
   TRUST=raw-mldsa and TRUST=ca-mldsa, docs/decisions.md 154 and 157;
+  in an arm64 host object `mldsa_poly.c`'s `mld_sample_groups_neon`
+  keeps A's candidates eight groups a step on NEON, for
+  `mld_sample_ntt_cpu` and `mldsa_neon.c` alike, docs/decisions.md 346;
   `test/mldsa_sign.c` is an ML-DSA-87 signer for tests alone, which
   `bin/wycheproof_mldsa_sign_test` holds to Wycheproof's 92 seeded
   signatures, and no library source calls it) + `mldsa_signer.[ch]`

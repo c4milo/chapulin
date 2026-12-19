@@ -67,7 +67,11 @@
 #     rejection step on NEON, and its mlk_sample_ntt must call it or hold
 #     its TBL, so the entries keep their candidates on NEON, and
 #     mlkem_neon.c must call it; for x86-64 mlkem_sample.c must define no
-#     such symbol (docs/decisions.md 342).
+#     such symbol (docs/decisions.md 342);
+#   - for arm64, mldsa_poly.c must define mld_sample_groups_neon, ML-DSA-87's
+#     rejection step on NEON, and its mld_sample_ntt_cpu must call it or hold
+#     its TBL, and mldsa_neon.c must call it; for x86-64 mldsa_poly.c must
+#     define no such symbol (docs/decisions.md 346).
 #
 # The cross targets use the pinned clang, which make resolves, with no
 # toolchain beside it, the way lint-wide-multiply compiles for them.
@@ -290,6 +294,22 @@ awk '/^mlk_sample_ntt:/ { body = 1 } body && /^\.Lfunc_end/ { exit } body' "$wor
 cross_object x86_64-unknown-linux-gnu src/mlkem_sample.c
 nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mlk_sample_groups_neon &&
     fail "src/mlkem_sample.c for x86-64 defines mlk_sample_groups_neon; an x86-64 object holds no NEON step"
+# ML-DSA-87's step on its A, by the same rules (docs/decisions.md 346).
+cross_object aarch64-none-elf src/mldsa_neon.c
+undefined "$work/cross.o" | grep -qx mld_sample_groups_neon ||
+    fail "src/mldsa_neon.c for arm64 does not call mld_sample_groups_neon; its blocks keep their candidates on NEON"
+cross_object aarch64-none-elf src/mldsa_poly.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mld_sample_groups_neon ||
+    fail "src/mldsa_poly.c for arm64 does not define mld_sample_groups_neon"
+"$clang_rv" -target aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 \
+    -Isrc -Iinclude/chapulin -Iinclude -I. -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -S src/mldsa_poly.c \
+    -o "$work/cross.s" || fail "src/mldsa_poly.c does not compile to assembly for arm64"
+awk '/^mld_sample_ntt_cpu:/ { body = 1 } body && /^\.Lfunc_end/ { exit } body' "$work/cross.s" |
+    grep -qE '^[[:space:]]+(bl[[:space:]]+mld_sample_groups_neon|tbl[[:space:]])' ||
+    fail "src/mldsa_poly.c's mld_sample_ntt_cpu for arm64 runs no step of mld_sample_groups_neon; its entries keep their candidates on NEON"
+cross_object x86_64-unknown-linux-gnu src/mldsa_poly.c
+nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mld_sample_groups_neon &&
+    fail "src/mldsa_poly.c for x86-64 defines mld_sample_groups_neon; an x86-64 object holds no NEON step"
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
 for symbol in keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3 \
@@ -318,4 +338,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix and ML-DSA-87's A on the three Keccak states, and its samplers keep ML-KEM's candidates on NEON"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix and ML-DSA-87's A on the three Keccak states, and its samplers keep ML-KEM's and ML-DSA-87's candidates on NEON"

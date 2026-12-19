@@ -1,0 +1,12 @@
+invariant: INV-69
+file: src/mldsa_neon.c
+catches: test/mlkem-builds.sh
+reason: mldsa_neon.c's three-state sampler runs mld_sample_groups on each
+  block in place of mld_sample_groups_neon. Every comparison passes,
+  because the coefficients are the same, so the script compiles the file
+  for arm64 and requires it to call the step (docs/decisions.md 346).
+
+--- old
+            have[k] = mld_sample_groups_neon(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
+--- new
+            have[k] = mld_sample_groups(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
