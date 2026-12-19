@@ -346,7 +346,7 @@ done
 # The two samplers alone reach the multi-state Keccak. Its entries take
 # public input alone, but keccak_neon_shake256, which wipes what a secret
 # leaves (keccak_neon.h, docs/decisions.md 309 and 347).
-others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round|_round_steps)?\.[ch]|mlkem_neon\.[ch]|mldsa_neon\.[ch]' |
+others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round|_round_steps|_x3)?\.[ch]|mlkem_neon\.[ch]|mldsa_neon\.[ch]' |
     xargs grep -lE '#[[:space:]]*include[[:space:]]*"keccak_neon\.h"|keccak_neon_[a-z0-9_]+[[:space:]]*\(' || true)
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the multi-state Keccak, which src/mlkem_neon.[ch] and src/mldsa_neon.[ch] alone may call: its entries but one take public input alone"
