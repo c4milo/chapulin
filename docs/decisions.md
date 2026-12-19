@@ -16850,6 +16850,8 @@ does nothing more.
       rank 3 takes one pass. The round is written once in
       `keccak_neon_round_steps.h`, and the loop includes it twice
       (decision 343). ML-DSA-87's A keeps the pairs.
+    - **Amended on 2026-12-19.** ML-DSA-87's A runs on the three states too, under the same two
+      bits (decision 343 as amended). The pairs run the signer's secret streams alone.
 
     Rejected:
 
@@ -27391,6 +27393,28 @@ does nothing more.
       noise and the hashes. A gcc build under 0x30e7 runs as under 0x3067. Under 0x30e7 clang's
       other Keccak calls run on `sha3_hw.c`, one state on the SHA-3 instructions, which decision
       240 found slower on the N2.
+    - **ML-DSA-87's A, amended on 2026-12-19.** Camilo approved A on the three states that day.
+      `mld_sample_ntt_neon` in `mldsa_neon.c` samples three entries of a row of A on
+      `keccak_neon_permute_x3`, and one or two entries on `mld_sample_ntt_cpu` each. A row of
+      seven takes three, three and one. `mld_wide_runs` holds where `keccak_neon_runs_x3`
+      holds, so a gcc object and a session with the EOR3 bit alone, as on the N2, sample A on the
+      three states too. A was one state at a time there. The secret streams of y, s1 and s2
+      keep the pairs, on the SHA-3 form and under clang alone.
+    - **A's frames.** Each room for A's entries holds three polynomials where it held two. On
+      arm64 at -O2, `challenge` in `mldsa.c` holds 12,784 bytes under clang 23 and 12,832 under
+      gcc 13.3, where it held 11,744 and 11,776. Under gcc, `mlds_matrix_row_wide` holds 3,200 and
+      `expand_row` 3,184, where gcc held no room before. `STACK_BUDGET_MLDSA_AVX2` and
+      `STACK_BUDGET_MLDSA_ROW_AVX2` hold all of them.
+    - **A's checks.** `bin/keccak_neon_equiv_test` holds each entry and result of
+      `mld_sample_ntt_neon` to `mld_sample_ntt`'s for every row, first entry and count from 1 to
+      3, under the EOR3 bit and under the SHA-3 bit. `bin/mldsa_runtime_test` requires two threes
+      of streams for each row of A under either bit, and no pair. Three new violations break the
+      choice under the EOR3 bit alone, the second of two entries and the third entry's index. Three
+      earlier ones are edited to the new text. Each of the 67 violations that the qemu lane's
+      `keccak`, `keccak-neon`, `mldsa-vector` and `arm64-hash-count` parts catch is caught.
+    - **A's branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 12 conditional branches
+      where it held 9, and `mldsa_sign_steps.c`'s host copy 94 where it held 96. The Makefile
+      reads each one. None reads a secret.
 
     Rejected:
 

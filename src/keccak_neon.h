@@ -1,9 +1,9 @@
-// A host object's two-way Keccak on arm64: Keccak-f[1600] on two states at once in 128-bit NEON
-// vectors, lane i of both states in vector i, and the start of the two SHAKE128 streams that
-// two entries of ML-KEM's and ML-DSA-87's matrices come from. Every arm64 host object that
-// holds either algorithm carries it beside sha3.c, as an x86-64 one carries keccak_avx2.c
-// (docs/decisions.md 107, 178 and 198). sha3.c stays the reference: bin/keccak_neon_equiv_test
-// holds the two streams to it.
+// A host object's multi-state Keccak on arm64: Keccak-f[1600] on two states at once in 128-bit
+// NEON vectors, lane i of both states in vector i, and on three states, the pair beside one in
+// general registers, with the start of the SHAKE128 streams that three entries of ML-KEM's and
+// ML-DSA-87's matrices come from. Every arm64 host object that holds either algorithm carries
+// it beside sha3.c, as an x86-64 one carries keccak_avx2.c (docs/decisions.md 107, 178, 198
+// and 343). sha3.c stays the reference: bin/keccak_neon_equiv_test holds each stream to it.
 //
 // Its matrix entries take public input alone. Each matrix comes from the seed rho, which the
 // encapsulation key or the ML-DSA-87 public key carries in the clear, and from two indices.
@@ -28,12 +28,14 @@
 //     and the bit states only that the CPU has the instructions. For keccak_neon_shake256 the
 //     bit also states their timing, as it does for sha3_hw.c.
 //
-// mldsa_neon.h's samplers and mlkem.c's copy for sha3_hw.c run the two-way Keccak only in the
-// form on the SHA-3 instructions. On plain NEON a state takes more time than one state in
-// general registers: 339 ns against 254 ns on an Arm Neoverse N2 (docs/decisions.md 309).
+// The two matrices run on keccak_neon_permute_x3, and the pair on the SHA-3 instructions runs
+// the signer's secret streams alone. No library call runs the plain form: on plain NEON a state
+// takes more time than one state in general registers, 339 ns against 254 ns on an Arm Neoverse
+// N2 (docs/decisions.md 309).
 //
-// keccak_neon_runs_sha3 is the one test that picks between them, and keccak_neon_permute_cpu
-// below the one branch on it. chapulin probes no CPU: the caller's bit decides.
+// keccak_neon_runs_sha3 is the one test that picks between the two forms of the pair, and
+// keccak_neon_permute_cpu below the one branch on it, which the tests call. chapulin probes no
+// CPU: the caller's bit decides.
 #ifndef CH_KECCAK_NEON_H
 #define CH_KECCAK_NEON_H
 
@@ -107,8 +109,9 @@ static inline void keccak_neon_shake128_start(keccak_x2 *s, const uint8_t seed[3
 // first (FIPS 202 §3.1.2), as sha3.c squeezes them, for k 0 or 1.
 void keccak_neon_block(uint8_t out[SHAKE128_RATE], const keccak_x2 *s, unsigned k);
 
-// Three Keccak-f[1600] states for ML-KEM's matrix: states 0 and 1 side by side in NEON
-// vectors, as keccak_x2 holds them, and state 2 in general registers (docs/decisions.md 343).
+// Three Keccak-f[1600] states for ML-KEM's matrix and ML-DSA-87's A: states 0 and 1 side by
+// side in NEON vectors, as keccak_x2 holds them, and state 2 in general registers
+// (docs/decisions.md 343).
 typedef struct {
     keccak_x2 pair;
     uint64_t lane[25];
@@ -121,11 +124,11 @@ typedef struct {
 // without it the first instruction faults.
 void keccak_neon_permute_x3(keccak_x3 *s);
 
-// Whether a session of this value samples ML-KEM's matrix on keccak_neon_permute_x3: where the
-// value holds CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3. Either bit states that
-// the CPU has FEAT_SHA3. The matrix is public, so what the bits state about timing plays no
-// part, and an Arm Neoverse N2, whose caller sets the EOR3 bit alone, takes the three states
-// too (docs/decisions.md 343).
+// Whether a session of this value samples ML-KEM's matrix and ML-DSA-87's A on
+// keccak_neon_permute_x3: where the value holds CH_CPU_CONSTANT_TIME_SHA3 or
+// CH_CPU_CONSTANT_TIME_EOR3. Either bit states that the CPU has FEAT_SHA3. The matrices are
+// public, so what the bits state about timing plays no part, and an Arm Neoverse N2, whose
+// caller sets the EOR3 bit alone, takes the three states too (docs/decisions.md 343).
 static inline int keccak_neon_runs_x3(uint32_t cpu) {
     return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
 }

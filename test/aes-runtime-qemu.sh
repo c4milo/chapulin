@@ -334,7 +334,7 @@
 #                     bin/mldsa_runtime_test for arm64, for the violations
 #                     of keccak_neon.c, its round and its two samplers,
 #                     which have a body on arm64 alone (docs/decisions.md
-#                     198)
+#                     198 and 343)
 #   aes-equiv         bin/aes_equiv_test for x86-64 and for arm64, for the
 #                     violations of aes_hw.c's two key expansions
 #   ghash-equiv       bin/ghash_equiv_test for arm64, for the violations
@@ -859,7 +859,7 @@ if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
     # sha3.c, mlk_sample_ntt and mld_sample_ntt: on plain NEON and the three
     # states as gcc builds them, and on every form as clang builds it, under
     # qemu's max model, which has FEAT_SHA3. Then ML-DSA-87's counts of the
-    # pairs of streams each row starts.
+    # threes of streams each row starts.
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -o "$arm64_out/keccak_neon_equiv_test" \
         test/keccak_neon_equiv_test.c "${keccak_neon_equiv_srcs[@]}" || exit 1
     CH_REQUIRE_HASH_INSTRUCTIONS=1 expect_arm64 max 0 \
@@ -874,11 +874,11 @@ if [ -z "$only" ] || [ "$only" = keccak-neon ]; then
     "$arm64_cc" "${flags[@]}" -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -o "$arm64_out/mldsa_runtime_neon_test" \
         test/mldsa_runtime_test.c "${mldsa_runtime_srcs[@]}" || exit 1
     expect_arm64 max 0 \
-        "an ML-DSA-87 row of A started other pairs of streams on the two-way Keccak, or a permutation ran on the wrong form" \
+        "an ML-DSA-87 row of A started other threes of streams on the three Keccak states, or a permutation ran on the wrong form" \
         mldsa_runtime_neon_test
 fi
 if [ "$only" = keccak-neon ]; then
-    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak and its samplers to sha3.c and the proven samplers on both forms for arm64, and bin/mldsa_runtime_test counted the pairs of streams of A"
+    echo "aes-runtime-qemu: bin/keccak_neon_equiv_test held the two-way Keccak, the three states and their samplers to sha3.c and the proven samplers on both forms for arm64, and bin/mldsa_runtime_test counted the threes of streams of A"
     exit 0
 fi
 

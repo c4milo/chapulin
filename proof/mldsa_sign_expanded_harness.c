@@ -163,9 +163,9 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
 }
 #endif
 
-#ifdef CH_KECCAK_INSTRUCTIONS
-// The two-way sampler of A, which an arm64 object that clang compiled runs under
-// CH_CPU_CONSTANT_TIME_SHA3, to the same contract. bin/keccak_neon_equiv_test holds it to
+#if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
+// The sampler of A on the three Keccak states, which an arm64 host object runs where
+// keccak_neon_runs_x3 holds, to the same contract. bin/keccak_neon_equiv_test holds it to
 // mld_sample_ntt.
 int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
                         const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,

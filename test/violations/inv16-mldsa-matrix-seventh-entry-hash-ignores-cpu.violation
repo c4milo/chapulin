@@ -7,14 +7,12 @@ reason: an arm64 host object samples the seventh entry of each row of A
   streams of ExpandA on sha3.c. Every key, signature and verdict stays
   right, so no vector notices. bin/mldsa_runtime_test counts each SHAKE
   call on each path under every ch_cfg.cpu value. The first six entries of
-  a row run on the two-way Keccak, and INV-69's violations hold them.
-  mldsa.c's and mldsa_sign_steps.c's own loops run in no arm64 host
-  object, because mld_wide_runs returns 1 there (docs/decisions.md 198).
+  a row run on the three Keccak states, and INV-69's violations hold them.
   Only an arm64 object that clang compiled has the instructions' path, so
   the script builds the binary with clang for arm64 and runs it under
   qemu-aarch64.
 
 --- old
-        return mld_sample_ntt_cpu(cpu, &e[0], rho, (uint8_t)first, (uint8_t)i);
+            if (!mld_sample_ntt_cpu(cpu, &e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {
 --- new
-        return mld_sample_ntt(&e[0], rho, (uint8_t)first, (uint8_t)i);
+            if (!mld_sample_ntt(&e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {

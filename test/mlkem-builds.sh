@@ -54,9 +54,8 @@
 #     rows of a session whose value states FEAT_SHA3 on three Keccak
 #     states, and mlk_sample_ntt, which samples one entry at a time for any
 #     other session (docs/decisions.md 309, 339 and 343),
-#     mlkem_neon.c must call the entries of the three states and
-#     mldsa_neon.c those of the two-way Keccak, which keccak_neon.c must
-#     define, and
+#     mlkem_neon.c and mldsa_neon.c must call the entries of the three
+#     states, which keccak_neon.c must define, and
 #     mldsa.c and mldsa_sign_steps.c must call mld_sample_ntt_neon, and
 #     mldsa_neon.c must call keccak_neon_shake256, which keccak_neon.c must
 #     define, and mldsa_sign_steps.c must call mlds_shake256_neon
@@ -245,9 +244,8 @@ for src in src/mlkem_avx2.c src/keccak_avx2.c src/keccak_avx512.c src/mldsa_avx2
 done
 # The multi-state Keccak of an arm64 host object, its two samplers, and
 # their callers (docs/decisions.md 198 and 343). keccak_neon.h's inline
-# entries call the ones below: the two-way Keccak's for ML-DSA-87's A, and
-# the three states' for ML-KEM's matrix.
-keccak_neon_entries=(keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3)
+# entries call the ones below, the three states' for ML-KEM's matrix and
+# ML-DSA-87's A.
 keccak_neon_x3_entries=(keccak_neon_shake128_absorb_x3 keccak_neon_permute_x3 keccak_neon_block_x3)
 cross_object aarch64-none-elf src/mlkem.c
 undefined "$work/cross.o" | grep -qx mlk_sample_x3_neon ||
@@ -257,7 +255,7 @@ undefined "$work/cross.o" | grep -qx mlk_sample_ntt ||
 for src in src/mldsa.c src/mldsa_sign_steps.c; do
     cross_object aarch64-none-elf "$src"
     undefined "$work/cross.o" | grep -qx mld_sample_ntt_neon ||
-        fail "$src for arm64 does not call mld_sample_ntt_neon; a session with the SHA-3 instructions samples A on the two-way Keccak"
+        fail "$src for arm64 does not call mld_sample_ntt_neon; a session whose value states FEAT_SHA3 samples A on the three Keccak states"
 done
 # The signer's secret streams on the two-way Keccak (docs/decisions.md 309).
 cross_object aarch64-none-elf src/mldsa_sign_steps.c
@@ -266,17 +264,13 @@ undefined "$work/cross.o" | grep -qx mlds_shake256_neon ||
 cross_object aarch64-none-elf src/mldsa_neon.c
 undefined "$work/cross.o" | grep -qx keccak_neon_shake256 ||
     fail "src/mldsa_neon.c for arm64 does not call keccak_neon_shake256; the signer's secret streams run on the two-way Keccak"
-cross_object aarch64-none-elf src/mldsa_neon.c
-calls=$(undefined "$work/cross.o")
-for symbol in "${keccak_neon_entries[@]}"; do
-    grep -qx "$symbol" <<< "$calls" ||
-        fail "src/mldsa_neon.c for arm64 does not call $symbol; its entries run on the two-way Keccak"
-done
-cross_object aarch64-none-elf src/mlkem_neon.c
-calls=$(undefined "$work/cross.o")
-for symbol in "${keccak_neon_x3_entries[@]}"; do
-    grep -qx "$symbol" <<< "$calls" ||
-        fail "src/mlkem_neon.c for arm64 does not call $symbol; its entries run on the three Keccak states"
+for src in src/mldsa_neon.c src/mlkem_neon.c; do
+    cross_object aarch64-none-elf "$src"
+    calls=$(undefined "$work/cross.o")
+    for symbol in "${keccak_neon_x3_entries[@]}"; do
+        grep -qx "$symbol" <<< "$calls" ||
+            fail "$src for arm64 does not call $symbol; its entries run on the three Keccak states"
+    done
 done
 # The rejection step on NEON (docs/decisions.md 342). mlk_sample_ntt's stream may hold the step
 # inline, so the check reads mlk_sample_ntt's assembly for the call or for TBL, which only the step
@@ -298,7 +292,8 @@ nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mlk_sample_groups_n
     fail "src/mlkem_sample.c for x86-64 defines mlk_sample_groups_neon; an x86-64 object holds no NEON step"
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
-for symbol in "${keccak_neon_entries[@]}" "${keccak_neon_x3_entries[@]}" keccak_neon_block keccak_neon_shake256; do
+for symbol in keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3 \
+    "${keccak_neon_x3_entries[@]}" keccak_neon_block keccak_neon_shake256; do
     grep -qx "$symbol" <<< "$defined" || fail "src/keccak_neon.c for arm64 does not define $symbol"
 done
 for src in src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c; do
@@ -323,4 +318,4 @@ others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_avx2\.[ch]|ke
 [ -z "$others" ] ||
     fail "$(tr '\n' ' ' <<< "$others")reach the four-way Keccak, which src/mlkem_avx2.c's row sampler and src/mldsa_avx2.c alone may call: its entries but one take public input alone"
 
-echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix on the three Keccak states and ML-DSA-87's A on the two-way Keccak, and its samplers keep ML-KEM's candidates on NEON"
+echo "mlkem-builds: a device object's src/mlkem.c calls src/mlkem_poly.c's loops alone, a host object's src/mlkem.c and its copy call the eight vector entries and none of the loops, and the x86-64 copy and ML-DSA-87's matrix sample their rows on the four-way Keccak, in either of its forms, which an arm64 object does not hold, the copy squeezes its noise on it, both keep their candidates on AVX2, the copy reads its ByteDecode12 fields on AVX2, an arm64 object samples ML-KEM's matrix and ML-DSA-87's A on the three Keccak states, and its samplers keep ML-KEM's candidates on NEON"

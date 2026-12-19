@@ -1,0 +1,16 @@
+invariant: INV-69
+file: src/mldsa_neon.h
+catches: test/docker-aes-runtime-qemu.sh keccak
+reason: mld_wide_runs reads the SHA-3 bit alone, so a caller on an Arm
+  Neoverse N2, which sets the EOR3 bit alone, samples ML-DSA-87's A one
+  state at a time again (docs/decisions.md 343). Every key, signature
+  and verdict stays the same, so bin/mldsa_runtime_test, as clang builds
+  it, counts the threes of streams each row starts under every value
+  that holds the EOR3 bit.
+
+--- old
+static inline int mld_wide_runs(uint32_t cpu) {
+    return keccak_neon_runs_x3(cpu);
+--- new
+static inline int mld_wide_runs(uint32_t cpu) {
+    return keccak_neon_runs_sha3(cpu);

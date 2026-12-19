@@ -23,7 +23,46 @@ static int neon_sha3_expected(uint32_t cpu) {
     return 0;
 #endif
 }
+
+// Whether A runs on the three states for cpu, written apart from
+// keccak_neon_runs_x3: under either bit that states FEAT_SHA3, in an object
+// that gcc or clang compiled (docs/decisions.md 343).
+static int neon_x3_expected(uint32_t cpu) {
+    return (cpu & (CH_CPU_CONSTANT_TIME_SHA3 | CH_CPU_CONSTANT_TIME_EOR3)) != 0;
+}
 #endif
+
+// The starts of three streams that the three states make for the eight
+// rows of A: two a row, for entries 0 to 5.
+#define NEON_ROW_STARTS ((unsigned long)MLD_K * (MLD_L / 3))
+
+// Whether rows rows of A made rows times NEON_ROW_STARTS starts of three
+// streams on arm64 where neon_x3_expected names the three states, each start
+// with at least one permutation, and no start and no permutation of three
+// elsewhere. No row starts a pair of
+// streams or runs a permutation of a pair. It prints the row where they did
+// not.
+static int mldsa_neon_rows_match(const char *row, uint32_t cpu, unsigned long rows) {
+    const keccak_neon_calls *got = &keccak_neon_counted;
+#ifdef __aarch64__
+    const unsigned long starts = (unsigned long)neon_x3_expected(cpu) * rows * NEON_ROW_STARTS;
+    const int permuted = starts == 0 ? got->x3 == 0 : got->x3 >= starts;
+#else
+    const unsigned long starts = 0 * rows;
+    const int permuted = got->x3 == 0;
+#endif
+    int match = got->starts_x3 == starts && permuted && got->starts == 0 && got->plain == 0 &&
+                got->sha3 == 0;
+    if (!match) {
+        (void)fprintf(stderr,
+                      "mldsa runtime: %s under 0x%x started %lu threes of streams and ran %lu "
+                      "permutations of three, not %lu starts, and started %lu pairs and ran %lu "
+                      "and %lu permutations of a pair, not 0\n",
+                      row, (unsigned)cpu, got->starts_x3, got->x3, starts, got->starts, got->plain,
+                      got->sha3);
+    }
+    return match;
+}
 
 #if defined(__x86_64__) || defined(__aarch64__)
 // The signer's secret streams (docs/decisions.md 309): key generation

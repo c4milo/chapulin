@@ -1,0 +1,14 @@
+invariant: INV-69
+file: src/mldsa_neon.c
+catches: test/docker-aes-runtime-qemu.sh keccak-neon
+reason: a call for one or two entries samples the first alone and
+  returns 1, so the second entry of a call for two holds what the caller
+  left there. A row of ML-DSA-87's A asks for three, three and one, so
+  no key, signature or verdict notices. The equivalence test asks for
+  every count from 1 to 3 at every first entry, and compares each entry
+  with mld_sample_ntt's.
+
+--- old
+        for (unsigned k = 0; k < count; k++) {
+--- new
+        for (unsigned k = 0; k < 1; k++) {

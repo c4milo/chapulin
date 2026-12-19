@@ -1,8 +1,10 @@
-// The checks of keccak_neon.c's three states and of mlk_sample_x3_neon for
-// bin/keccak_neon_equiv_test (docs/decisions.md 343). test/keccak_neon_equiv_test.c alone
-// includes this file, after it defines check, rng_bytes, shake128_entry, STREAM_CASES,
-// SAMPLE_CASES, STREAM_BLOCKS and CPU_X3. cases_x3 runs them all, on a CPU with the SHA-3
-// instructions.
+// The checks of keccak_neon.c's three states, of mlk_sample_x3_neon and of
+// mld_sample_ntt_neon for bin/keccak_neon_equiv_test (docs/decisions.md 343).
+// test/keccak_neon_equiv_test.c alone includes this file, after it defines check, rng_bytes,
+// shake128_entry, compare_mldsa, STREAM_CASES, SAMPLE_CASES, STREAM_BLOCKS and CPU_X3. cases_x3
+// runs them all, on a CPU with the SHA-3 instructions: ML-DSA-87's entries under CPU_X3 and
+// under CH_CPU_CONSTANT_TIME_SHA3, whose single entries run on sha3_hw.c where clang compiled
+// the object.
 #ifndef CH_TEST_KECCAK_NEON_X3_CASES_H
 #define CH_TEST_KECCAK_NEON_X3_CASES_H
 
@@ -98,6 +100,8 @@ static void cases_x3(void) {
         rng_bytes(seed, sizeof seed);
         compare_rows_x3(seed, 3);
         compare_rows_x3(seed, 4);
+        compare_mldsa(CPU_X3, seed);
+        compare_mldsa(CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, seed);
     }
 }
 
