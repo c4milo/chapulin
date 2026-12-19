@@ -41,27 +41,22 @@
 // first round (docs/decisions.md 191), and each verification as many, and a value without the bit
 // makes none. On arm64 no call runs there.
 //
-// On arm64 the same rows count the calls into keccak_neon.c's two-way
-// Keccak instead (test/keccak_neon_count.h, docs/decisions.md 198 and
-// 309). For a value that holds CH_CPU_CONSTANT_TIME_SHA3, in an object that
-// clang compiled, every row of A samples its first six entries there, two a
-// pair of streams: NEON_ROW_STARTS pairs for the eight rows, each
-// permutation on the SHA-3 instructions' form. Any other value, and a call
-// that takes no value, starts no pair and samples each entry on one state.
-// A row's seventh entry runs mld_sample_ntt_cpu, whose SHAKE calls the
-// counts below hold.
+// On arm64 the same rows count the calls into keccak_neon.c's three states instead
+// (test/keccak_neon_count.h, docs/decisions.md 198 and 343). For a value that holds
+// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3, every row of A samples its first six
+// entries there, three a start: NEON_ROW_STARTS starts for the eight rows, and no pair of
+// streams. Any other value, and a call that takes no value, starts none. A row's seventh entry
+// runs mld_sample_ntt_cpu, whose SHAKE calls the counts below hold.
 //
-// The same rows count the SHAKE calls (test/mldsa_sha3_count.h). Under
-// CH_CPU_PROBED alone each row makes its calls on sha3.c, and their counts
-// are the row's reference. In an arm64 host object that clang compiled, a
-// value that holds CH_CPU_CONSTANT_TIME_SHA3 must make every call on the
-// path of sha3_hw.c and none on sha3.c, as many as the first such value
-// makes, which are fewer than the reference's: A and the secret streams run
-// on the two-way Keccak there. A value without the bit must make them all
-// on sha3.c. In every other object, and for mldsa87_verify,
-// which takes no value, every call runs on sha3.c. So a hash left on
-// sha3.c under the bit fails its count, and so does a hash that reads
-// another bit (docs/decisions.md 173).
+// The same rows count the SHAKE calls (test/mldsa_sha3_count.h). Under CH_CPU_PROBED alone each
+// row makes its calls on sha3.c, and their counts are the row's reference. In an arm64 object
+// that clang compiled, a value that holds CH_CPU_CONSTANT_TIME_SHA3 must make every call on the
+// path of sha3_hw.c, as many as the first such value makes. In an arm64 object, another value
+// that runs A on the three states must make its calls on sha3.c, as many as the first such value
+// makes. Both make fewer than the reference, since A leaves sha3.c. Any other value, every other
+// object, and mldsa87_verify, which takes no value, make every call on sha3.c. So a hash left on
+// sha3.c under the bit fails its count, and so does a hash that reads another bit
+// (docs/decisions.md 173).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,30 +121,10 @@ static const mldsa_avx2_calls AVX2_ROW_CALLS = {1UL * MLD_K, (unsigned long)MLD_
 
 static int failures;
 
-// The pairs of streams the two-way Keccak starts for the eight rows of A:
-// three a row, for entries 0 to 5.
-#define NEON_ROW_STARTS ((unsigned long)MLD_K * (MLD_L / 2))
-
-// rows times NEON_ROW_STARTS pairs of streams on arm64 where
-// neon_sha3_expected names the form on the SHA-3 instructions, each pair
-// with at least one permutation on that form, and none elsewhere.
+// rows times the starts of three streams that A's rows make on arm64
+// (mldsa_neon_rows_match).
 static void check_neon(const char *row, uint32_t cpu, unsigned long rows) {
-    const keccak_neon_calls *got = &keccak_neon_counted;
-#ifdef __aarch64__
-    const unsigned long starts = (unsigned long)neon_sha3_expected(cpu) * rows * NEON_ROW_STARTS;
-    int ok = got->starts == starts && got->plain == 0 && got->sha3 >= starts;
-#else
-    const unsigned long starts = 0 * rows;
-    int ok = got->starts == 0 && got->plain == 0 && got->sha3 == 0;
-#endif
-    if (!ok) {
-        failures++;
-        (void)fprintf(stderr,
-                      "mldsa runtime: %s under 0x%x started %lu pairs of streams on the two-way "
-                      "Keccak, not %lu, and ran %lu permutations on the plain form and %lu on "
-                      "the SHA-3 instructions\n",
-                      row, (unsigned)cpu, got->starts, starts, got->plain, got->sha3);
-    }
+    failures += !mldsa_neon_rows_match(row, cpu, rows);
 }
 
 // Whether a row of A runs on the four-way sampler for cpu, written apart
@@ -265,11 +240,20 @@ enum { ROW_KEYGEN, ROW_SIGN_MU, ROW_SIGN, ROW_VERIFY_CPU, ROW_VERIFY, ROW_COUNT 
 static mldsa_sha3_calls sha3_reference[ROW_COUNT];
 // In an arm64 object that clang compiled, the counts of each row under
 // CH_CPU_PROBED | CH_CPU_CONSTANT_TIME_SHA3, the first value with the bit:
-// there A and the signer's secret streams run on the two-way Keccak, which
-// makes no SHAKE call, so a value with the bit makes fewer calls than the
-// reference (docs/decisions.md 309).
+// there A runs on the three states and the signer's secret streams on the
+// two-way Keccak, neither of which makes a SHAKE call, so a value with the
+// bit makes fewer calls than the reference (docs/decisions.md 309 and 343).
 #ifdef CH_KECCAK_INSTRUCTIONS
 static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
+#endif
+// In an arm64 object, the counts of each row under the first value that runs
+// A on the three states and runs no sha3_hw.c, and whether that value ran:
+// the first six entries of each row of A make no SHAKE call there, so such
+// a value makes fewer calls on sha3.c than the reference (docs/decisions.md
+// 343).
+#ifdef __aarch64__
+static mldsa_sha3_calls sha3_reference_x3[ROW_COUNT];
+static int sha3_reference_x3_taken[ROW_COUNT];
 #endif
 
 static void reset_counts(void) {
@@ -330,6 +314,19 @@ static void check_sha3(const char *row, unsigned at, uint32_t cpu, int takes_val
     }
 #else
     (void)takes_value;
+#endif
+#ifdef __aarch64__
+    if (takes_value && neon_x3_expected(cpu) && want.absorb_hw == 0) {
+        if (!sha3_reference_x3_taken[at]) {
+            sha3_reference_x3[at] = *got;
+            sha3_reference_x3_taken[at] = 1;
+        }
+        want = (mldsa_sha3_calls){
+            sha3_reference_x3[at].absorb, sha3_reference_x3[at].squeeze, 0, 0, 0, 0};
+        if (want.absorb == 0 || want.absorb >= ref->absorb || want.squeeze >= ref->squeeze) {
+            want.absorb = ref->absorb;
+        }
+    }
 #endif
     if (ref->absorb == 0 || ref->squeeze == 0 || ref->absorb_hw != 0 || ref->squeeze_hw != 0 ||
         ref->absorb_apart != 0 || got->absorb_apart > ref->absorb ||

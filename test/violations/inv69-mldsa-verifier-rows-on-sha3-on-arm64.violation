@@ -1,15 +1,15 @@
 invariant: INV-69
 file: src/mldsa_neon.h
 catches: test/docker-aes-runtime-qemu.sh keccak
-reason: no arm64 session samples A on the two-way Keccak, so ML-DSA-87's A runs
-  one Keccak state at a time, also where the form on the SHA-3 instructions
-  runs. Every key, signature and verdict stays the same, so
-  bin/mldsa_runtime_test, as clang builds it, counts the pairs of streams
-  each row starts.
+reason: no arm64 session samples A on the three Keccak states, so
+  ML-DSA-87's A runs one Keccak state at a time, also where the caller
+  states the SHA-3 or the EOR3 bit (docs/decisions.md 343). Every key,
+  signature and verdict stays the same, so bin/mldsa_runtime_test, as
+  clang builds it, counts the threes of streams each row starts.
 
 --- old
 static inline int mld_wide_runs(uint32_t cpu) {
-    return keccak_neon_runs_sha3(cpu);
+    return keccak_neon_runs_x3(cpu);
 --- new
 static inline int mld_wide_runs(uint32_t cpu) {
-    return 0 * keccak_neon_runs_sha3(cpu);
+    return 0 * keccak_neon_runs_x3(cpu);

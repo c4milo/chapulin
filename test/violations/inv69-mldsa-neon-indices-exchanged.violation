@@ -6,6 +6,6 @@ reason: the ML-DSA-87 sampler absorbs rho || i || j for entry A[i][j], the
   mld_sample_ntt's for every row and first entry.
 
 --- old
-    keccak_neon_shake128_start(&state, rho, x0, x1, cpu);
+    keccak_neon_shake128_start_x3(&state, rho, x0, x1);
 --- new
-    keccak_neon_shake128_start(&state, rho, x1, x0, cpu);
+    keccak_neon_shake128_start_x3(&state, rho, x1, x0);

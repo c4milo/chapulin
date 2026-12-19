@@ -115,8 +115,8 @@ static int mld_hints_well_formed(const uint8_t y[MLD_HINT_BYTES]) {
 #ifdef MLD_WIDE_ENTRIES
 // The sum mld_row_w1 computes over row i of A, with the row's entries
 // sampled several at a time (MLD_WIDE_ENTRIES): on the eight-way or the
-// four-way Keccak on x86-64 (mldsa_avx2.h) and on the two-way Keccak on arm64
-// (mldsa_neon.h), into room. Returns 1, or 0 when an entry stops at its
+// four-way Keccak on x86-64 (mldsa_avx2.h) and on the three Keccak states on
+// arm64 (mldsa_neon.h), into room. Returns 1, or 0 when an entry stops at its
 // sampling bound.
 static int mld_row_sum_wide(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_WIDE_ENTRIES],
                             unsigned i, const uint8_t pk[MLDSA87_PK_LEN],

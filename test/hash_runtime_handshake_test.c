@@ -49,7 +49,8 @@
 //
 // The stand-ins run no hash instruction. Three bits pick other code too:
 // CH_CPU_AVX2 picks other kernels, CH_CPU_BMI2_ADX picks MULX and ADX, and
-// on arm64 CH_CPU_CONSTANT_TIME_SHA3 picks the two-way Keccak on FEAT_SHA3.
+// on arm64 CH_CPU_CONSTANT_TIME_SHA3 picks the two-way Keccak and the three
+// states on FEAT_SHA3.
 // A CPU without what such a value names skips the value. It fails where
 // CH_REQUIRE_X86_KERNELS or CH_REQUIRE_HASH_INSTRUCTIONS is 1.
 #include <stdio.h>

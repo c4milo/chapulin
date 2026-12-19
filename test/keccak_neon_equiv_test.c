@@ -23,13 +23,13 @@
 //   - each entry mlk_sample_ntt samples, a block a squeeze on NEON, for each row and column of
 //     ML-KEM-768's and ML-KEM-1024's matrices, with the entry that mlk_sample_groups gives from
 //     sha3.c's stream one group at a time;
-//   - each entry mld_sample_ntt_neon samples, one or two a call, for each row and each first
-//     entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each call returns;
 //   - in the pass of the three states: the three SHAKE128 streams keccak_neon.c starts, ten
 //     blocks of each, with sha3.c's; keccak_neon_permute_x3 on three states of random lanes with
-//     the plain form on each; and each three entries mlk_sample_x3_neon samples, for each row and
+//     the plain form on each; each three entries mlk_sample_x3_neon samples, for each row and
 //     each first entry of ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with
-//     mlk_sample_ntt's;
+//     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to three a call, for
+//     each row and each first entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each
+//     call returns;
 //   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
 //     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
 //     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
@@ -208,7 +208,8 @@ static void compare_mlkem(const uint8_t seed[32], unsigned rank) {
     }
 }
 
-// Each entry of A that seed expands to, sampled one or two a call.
+// Each entry of A that seed expands to, sampled one to three a call: three on the three states,
+// which need the SHA-3 instructions, so cases_x3 alone calls this.
 static void compare_mldsa(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES]) {
     for (unsigned i = 0; i < MLD_K; i++) {
         for (unsigned first = 0; first < MLD_L; first++) {
@@ -236,7 +237,6 @@ static void sample_cases(uint32_t cpu) {
             compare_mlkem(seed, 3);
             compare_mlkem(seed, 4);
         }
-        compare_mldsa(cpu, seed);
     }
 }
 

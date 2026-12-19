@@ -273,10 +273,10 @@ STACK_BUDGET_MLDSA_SIGN_HOST := 106496
 # gcc 13.3, at -O2, where both held 10,768 at most. 14.5 kB keeps a margin
 # of about 7%. mldsa_sign_steps.c's mlds_matrix_row_avx2 holds them alone:
 # 4,152 bytes with clang 23 and 4,224 with gcc 13.3, so 4.5 kB keeps about
-# 9%. An arm64 host object samples two entries at once on the two-way
-# Keccak (docs/decisions.md 198) and takes the same two ceilings:
-# challenge holds 11,728 bytes with Apple clang 21 at -O2, more than
-# STACK_BUDGET_MLDSA. Every other object keeps the ceilings above. The
+# 9%. An arm64 host object samples three entries at once on the three
+# Keccak states (docs/decisions.md 343) and takes the same two ceilings:
+# challenge holds 12,784 bytes with clang 23 and 12,832 with gcc 13.3 at
+# -O2, more than STACK_BUDGET_MLDSA. Every other object keeps the ceilings above. The
 # signer's secret streams run four at a time on x86-64 (docs/decisions.md
 # 309): mldsa_sign_steps.c's group of four streams of y holds 2,720 bytes
 # of them, in a frame of 3,112 bytes with Apple clang 21 for x86-64, inside
@@ -766,7 +766,7 @@ QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha256_hw.c src/sha512_hw.c src/sha512
 # four-way Keccak and ML-KEM's copy over it (107).
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/sha3_hw.c src/keccak_hw.h)
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_avx2.c src/keccak_avx512.c src/mlkem_avx2.h src/mlkem_avx2.c)
-# So do the two-way Keccak and its two samplers (docs/decisions.md 198).
+# So do the multi-state Keccak and its two samplers (docs/decisions.md 198 and 343).
 QUIC_UNPROBED += $(if $(HOST_TARGET),,src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c)
 
 # The ROLE=server mode's own sources, named here for the reason
@@ -4766,8 +4766,8 @@ bin/sha3_hw_equiv_test: test/sha3_hw_equiv_test.c test/sha3_residue.h \
 # own code, in place of the two files. test/stack_residue.c copies the
 # stack below each call for the search of test/mlkem_noise_residue.h.
 # On arm64 it links test/keccak_neon_count.c in keccak_neon.c's place, and
-# requires the matrix on the form of the two-way Keccak that the value
-# names (docs/decisions.md 198).
+# requires the matrix on the three Keccak states where the value names
+# them (docs/decisions.md 343).
 MLKEM_HW_EQUIV_TEST_SRCS := test/sha3_route_count.c test/sha3_hw_route_count.c test/stack_residue.c \
                             $(filter-out src/keccak_neon.c src/sha3.c src/sha3_hw.c,$(call host_srcs,src/mlkem.c src/mlkem_poly.c \
                             src/mlkem_sample.c)) test/keccak_neon_count.c src/ct.c src/ct_wipe.c
@@ -4806,8 +4806,9 @@ bin/mldsa_vector_equiv_test: test/mldsa_vector_equiv_test.c $(MLDSA_VECTOR_EQUIV
 # counts each call into the four-way sampler of A and runs mld_sample_ntt,
 # so it gives the same verdict on every host. On arm64 it links
 # mldsa_neon.c, and test/keccak_neon_count.c in keccak_neon.c's place,
-# which counts the pairs of streams and each form's permutations and runs
-# the plain form (docs/decisions.md 198).
+# which counts the threes of streams of A, the calls for the signer's
+# secret streams and each form's permutations, and runs the plain form
+# (docs/decisions.md 198 and 343).
 MLDSA_RUNTIME_TEST_SRCS := $(MLDSA_SIGN_SRCS) src/mldsa.c src/mldsa_poly.c src/ct.c src/ct_wipe.c \
                            test/mldsa_vector_count.c test/mldsa_sha3_count.c test/mldsa_avx2_count.c \
                            src/mldsa_neon.c test/keccak_neon_count.c
@@ -4826,8 +4827,8 @@ bin/mldsa_avx2_equiv_test: test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_
 	$(CC) $(HOST_CFLAGS) -DCH_CPU_RUNTIME -DCH_MLDSA_SIGN_TEST -Isrc -Iinclude/chapulin -Iinclude -I. -Itest -o $@ \
 	  test/mldsa_avx2_equiv_test.c $(MLDSA_AVX2_EQUIV_TEST_SRCS)
 # The two-way Keccak against sha3.c, in each of its two forms, and the
-# samplers over it against mlk_sample_ntt and mld_sample_ntt
-# (docs/decisions.md 198). It has a body on arm64 alone; on another target
+# three states and the samplers over them against sha3.c, mlk_sample_ntt
+# and mld_sample_ntt (docs/decisions.md 198 and 343). It has a body on arm64 alone; on another target
 # the binary says so and passes.
 KECCAK_NEON_EQUIV_TEST_SRCS := $(call host_srcs,src/sha3.c src/mlkem_poly.c src/mlkem_sample.c) src/mldsa_poly.c src/keccak_neon.c \
                                src/mlkem_neon.c src/mldsa_neon.c src/ct.c src/ct_wipe.c test/stack_residue.c
@@ -9753,7 +9754,7 @@ endif
 	@$(call TIDY_EACH,src/mldsa_signer.c src/mldsa_sign_poly.c src/mldsa_sign_pack.c, \
 	  -std=c11 --target=x86_64-unknown-linux-gnu -ffreestanding -nostdlibinc -Itools/freestanding \
 	  -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -Isrc -Iinclude/chapulin -Iinclude -I.)
-	# The two-way Keccak and its two samplers (docs/decisions.md 198),
+	# The multi-state Keccak and its two samplers (docs/decisions.md 198 and 343),
 	# which have a body on arm64 alone, read for an arm64 target whatever
 	# the host, with mlkem.c, whose arm64 host arm calls the ML-KEM
 	# sampler. keccak_neon.c takes a pass of its own with
@@ -10964,9 +10965,9 @@ WIDEMUL_CEILING := src/ct.c:0 src/ct_wipe.c:0 src/sha256.c:0 src/sha3.c:0 src/hk
 # than mlkem_vector.c's (docs/decisions.md 107). mldsa_avx2.c, ML-DSA-87's
 # sampler of A over the four-way Keccak, compiles to nothing on arm64, and
 # on x86-64 multiplies and divides nothing (docs/decisions.md 178).
-# keccak_neon.c, mlkem_neon.c and mldsa_neon.c, the two-way Keccak and its
-# two samplers, compile to nothing on x86-64, and on arm64 multiply and
-# divide nothing (docs/decisions.md 198).
+# keccak_neon.c, mlkem_neon.c and mldsa_neon.c, the multi-state Keccak and
+# its two samplers, compile to nothing on x86-64, and on arm64 multiply and
+# divide nothing (docs/decisions.md 198 and 343).
 # poly1305_vector.c compiles to nothing under its own name: a host object
 # holds it as poly1305_vector_native.c alone, and the entry here holds
 # that, because the file would compile to its four branches if
@@ -11882,6 +11883,19 @@ WIDEMUL_SPECS := \
 #   tenth block is a CSEL. mlkem.c@host stays at 21: mlk_matvec_row_x3's
 #   two loops take the place of the pairs' loop and its test of the entry
 #   left. Each reads a count or the rank, and none reads a secret.
+# ML-DSA-87's A on the three Keccak states on arm64 (docs/decisions.md 343
+#   as amended on 2026-12-19), each count read by its instruction under
+#   clang 23. mldsa_neon.c rose from 9 to 12. The TBNZ on bit 7 that picked
+#   the pair's form is gone. mld_sample_ntt_neon's 9 are the test of a
+#   count above two, the test of a count of zero, the verdict of the first
+#   one-state call, the test of a count of one, and five tests of the three
+#   entries' count, one after each block of the unrolled loop.
+#   mld_sample_block's 3, which clang now writes out of line, test each
+#   entry's count against 256. mldsa_sign_steps.c@host fell from 96 to 94:
+#   mlds_matrix_row and mlds_expand test the SHA-3 and EOR3 bits with one
+#   TST in place of the TBNZ, and call the sampler for three, three and one
+#   entries in place of the loop over the row's pairs. Each reads a count,
+#   a bit of cpu or a sampler's verdict on the public A.
 # A row's int32 sums with one reduction (docs/decisions.md 344), each count
 #   read by its instruction under clang 23 on rv32imac, x86-64 and arm64.
 #   mlk_poly_basemul_sums holds three where mlk_poly_basemul held one: the
@@ -12352,7 +12366,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
   rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
-  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:96 \
+  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:94 \
   arm64/src/mldsa_sign_poly.c@host:25 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:87 x86-64/src/mldsa_sign_poly.c@host:26 \
@@ -12810,7 +12824,7 @@ BRANCH_CEILING := \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
   arm64/src/keccak_neon.c:9 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:13 x86-64/src/mlkem_neon.c:0 \
-  arm64/src/mldsa_neon.c:9 x86-64/src/mldsa_neon.c:0 \
+  arm64/src/mldsa_neon.c:12 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \
