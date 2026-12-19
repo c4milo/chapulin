@@ -27410,8 +27410,29 @@ does nothing more.
       3, under the EOR3 bit and under the SHA-3 bit. `bin/mldsa_runtime_test` requires two threes
       of streams for each row of A under either bit, and no pair. Three new violations break the
       choice under the EOR3 bit alone, the second of two entries and the third entry's index. Three
-      earlier ones are edited to the new text. Each of the 67 violations that the qemu lane's
-      `keccak`, `keccak-neon`, `mldsa-vector` and `arm64-hash-count` parts catch is caught.
+      earlier ones are edited to the new text. Each of the 99 violations of the files the change
+      touches is caught: 67 by the qemu lane's `keccak`, `keccak-neon`, `mldsa-vector` and
+      `arm64-hash-count` parts, 31 by the other targets, and one by `proof/prove-one.sh mldsa`.
+    - **A's time on the N2.** `bench/mlkem-profile.sh` with `PROFILE_PRIMITIVE=mldsa87` times
+      the change beside commit acffab3a in one job (CI run 50453579141, part 0xd49). The median
+      cycles of a call:
+
+      | call, compiler, `ch_cfg.cpu` | acffab3a | three states |
+      |---|---|---|
+      | keygen, gcc, 0x3067 | 508,363 | 465,788 |
+      | sign, gcc, 0x3067 | 1,582,834 | 1,497,405 |
+      | verify, gcc, 0x3067 | 412,925 | 369,750 |
+      | keygen, clang 23, 0x3067 | 532,260 | 446,553 |
+      | sign, clang 23, 0x3067 | 1,636,742 | 1,471,573 |
+      | verify, clang 23, 0x3067 | 446,404 | 361,523 |
+      | keygen, clang 23, 0x30e7 | 550,166 | 490,092 |
+      | sign, clang 23, 0x30e7 | 1,674,591 | 1,555,932 |
+      | verify, clang 23, 0x30e7 | 472,859 | 412,838 |
+
+      A call takes 5.4% to 19.0% fewer cycles. 0x3067 holds the EOR3 bit and not the SHA-3 bit,
+      as decision 244 asks on the N2, and there A ran one state at a time before. Under gcc,
+      0x30e7 gives the figures of 0x3067, since the pairs need clang. mldsa-native under gcc
+      takes 225,672, 521,030 and 223,811 cycles.
     - **A's branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 12 conditional branches
       where it held 9, and `mldsa_sign_steps.c`'s host copy 94 where it held 96. The Makefile
       reads each one. None reads a secret.
