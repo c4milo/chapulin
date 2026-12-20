@@ -31,7 +31,8 @@
 # sign for ML-DSA-87 and decaps for ML-KEM-768 by default, perf annotate
 # prints each instruction of each function whose name matches and whose
 # share of the samples reaches PERCENT_LIMIT. Only the runs of this tree
-# under bench/cpu_value.sh's value and the native runs are annotated. The
+# and of PROFILE_BASE under bench/cpu_value.sh's value and the native runs
+# are annotated, so a base's code reads beside this tree's. The
 # annotations go to annotations.md and to standard output, after the
 # summary. PROFILE_STALLS=1 adds the stall events of the core to perf stat,
 # each where the kernel counts it, and the summary gives them for each
@@ -317,7 +318,7 @@ profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu valu
 profile_chapulin() { # $1 = compiler tag; $2 = operation; $3 = ch_cfg.cpu value; $4 = 1 to annotate
     profile_run "chapulin $1 $3" "$OUT/build/chapulin-$1" "$2" "$3" "${4:-}"
     if [ -n "$BASE" ]; then
-        profile_run "base $1 $3" "$OUT/build/base-$1" "$2" "$3"
+        profile_run "base $1 $3" "$OUT/build/base-$1" "$2" "$3" "${4:-}"
     fi
 }
 

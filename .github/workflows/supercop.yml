@@ -16,8 +16,9 @@ name: supercop
 # profile of ML-KEM-768 on the Neoverse N2, chapulin's and mlkem-native's,
 # or of ML-DSA-87, chapulin's and mldsa-native's, as the input primitive
 # names. The annotate input adds perf annotate of the forward and inverse
-# NTTs of both libraries, in a signature or a decapsulation, to the job's
-# log and artifact, and the core's stall counts to the report.
+# NTTs of both libraries, or of the functions the functions input names,
+# in a signature or a decapsulation, to the job's log and artifact, and the
+# core's stall counts to the report. The base's runs are annotated too.
 on:
   workflow_dispatch:
     inputs:
@@ -44,6 +45,10 @@ on:
         description: In the profile, annotate the NTTs of both libraries and count the stall events
         type: boolean
         default: false
+      functions:
+        description: With annotate, the functions to annotate, as shell patterns, in place of the NTTs
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -268,11 +273,12 @@ jobs:
           PROFILE_CPU: "0x30e7"
           PROFILE_PRIMITIVE: ${{ inputs.primitive }}
           BASE_INPUT: ${{ inputs.base }}
-          # The NTTs of chapulin's lanes, and the entries and the loops of
-          # mlkem-native's and mldsa-native's assembly, whose labels perf
-          # reads as functions of their own.
+          # The functions input, or else the NTTs of chapulin's lanes, and the
+          # entries and the loops of mlkem-native's and mldsa-native's
+          # assembly, whose labels perf reads as functions of their own.
           PROFILE_ANNOTATE: >-
-            ${{ inputs.annotate && (inputs.primitive == 'mldsa87'
+            ${{ inputs.annotate && (inputs.functions != '' && inputs.functions
+            || inputs.primitive == 'mldsa87'
             && 'mld_vector_ntt mld_vector_invntt_tomont *ntt_aarch64_asm Lmld_ntt_* Lmld_intt_*'
             || 'mlk_vector_ntt mlk_vector_invntt *ntt_aarch64_asm Lmlk_ntt_* Lmlk_intt_*') || '' }}
           PROFILE_STALLS: ${{ inputs.annotate && '1' || '' }}
