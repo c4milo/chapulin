@@ -25,6 +25,17 @@
 # ML-DSA-87. Without perf, or where the kernel refuses its cycles event,
 # the report gives the nanoseconds of each operation alone, or samples the
 # cpu-clock event in place of the cycles.
+#
+# PROFILE_ANNOTATE names functions as shell patterns, such as
+# mld_vector_ntt or Lmld_intt_*. In each run of PROFILE_ANNOTATE_OPERATION,
+# sign for ML-DSA-87 and decaps for ML-KEM-768 by default, perf annotate
+# prints each instruction of each function whose name matches and whose
+# share of the samples reaches PERCENT_LIMIT. Only the runs of this tree
+# under bench/cpu_value.sh's value and the native runs are annotated. The
+# annotations go to annotations.md and to standard output, after the
+# summary. PROFILE_STALLS=1 adds the stall events of the core to perf stat,
+# each where the kernel counts it, and the summary gives them for each
+# operation in a table of their own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -46,11 +57,13 @@ mlkem768)
     OPERATIONS=(keygen encaps decaps)
     TITLE=ML-KEM-768 LIBRARY=mlkem PREFIX=MLK ADAPTERS=bench/supercop/crypto_kem/mlkem768
     DRIVER=bench/mlkem_profile.c BACKEND=supercop_mlkn_backend.h COUNT=${PROFILE_COUNT:-100000}
+    ANNOTATE_OPERATION=${PROFILE_ANNOTATE_OPERATION:-decaps}
     ;;
 mldsa87)
     OPERATIONS=(keygen sign verify)
     TITLE=ML-DSA-87 LIBRARY=mldsa PREFIX=MLD ADAPTERS=bench/supercop/crypto_sign/mldsa87
     DRIVER=bench/mldsa_profile.c BACKEND=supercop_mldn_backend.h COUNT=${PROFILE_COUNT:-2000}
+    ANNOTATE_OPERATION=${PROFILE_ANNOTATE_OPERATION:-sign}
     ;;
 *)
     echo "FAIL $BENCH_NAME: PROFILE_PRIMITIVE is mlkem768 or mldsa87, not $PRIMITIVE" >&2
@@ -165,20 +178,99 @@ if command -v perf >/dev/null 2>&1; then
     fi
 fi
 
+# The stall events of PROFILE_STALLS, one for each column, each the first
+# of its names that perf counts here. The Arm names come first: on a
+# Neoverse core STALL_FRONTEND and STALL_BACKEND count the cycles in which
+# no operation left the front end or the back end took none, and
+# STALL_BACKEND_MEM the backend's cycles that wait on memory. ASE_SPEC
+# counts the Advanced SIMD operations that the core executed. A column
+# whose every name perf refuses is left out, and the summary says so.
+STALL_COLUMNS=(
+    "frontend stalls:stall_frontend,stalled-cycles-frontend"
+    "backend stalls:stall_backend,stalled-cycles-backend"
+    "backend memory stalls:stall_backend_mem"
+    "SIMD operations:ase_spec"
+)
+STALL_EVENTS=()
+STALL_HEADERS=()
+STALL_REFUSED=()
+if [ "${PROFILE_STALLS:-}" = 1 ] && [ "$EVENT" = cycles ]; then
+    for column in "${STALL_COLUMNS[@]}"; do
+        found=""
+        IFS=, read -r -a names <<<"${column#*:}"
+        for event in "${names[@]}"; do
+            if grep -q '^[0-9][0-9]*,' <<<"$(perf stat -x, -e "$event" -- true 2>&1)"; then
+                found=$event
+                break
+            fi
+        done
+        if [ -n "$found" ]; then
+            STALL_EVENTS+=("$found")
+            STALL_HEADERS+=("${column%%:*} ($found)")
+        else
+            STALL_REFUSED+=("${column%%:*} (${column#*:})")
+        fi
+    done
+fi
+
 # The value of one event in a perf stat CSV, or nothing.
 stat_value() { # $1 = CSV; $2 = event
     awk -F, -v event="$2" '$3 == event && $1 ~ /^[0-9.]+$/ { print $1; exit }' "$1"
 }
 
+# One operation's count of each stall event, as a table row.
+stall_row() { # $1 = label; $2 = operation; $3 = perf stat CSV
+    local event row="| $1 | $2 |"
+    for event in "${STALL_EVENTS[@]}"; do
+        row="$row $(awk -v c="$(stat_value "$3" "$event")" -v n="$COUNT" \
+            'BEGIN { if (c == "") print "-"; else printf "%.0f", c / n }') |"
+    done
+    echo "$row"
+}
+
+# perf annotate of each function of a run's report that a pattern of
+# PROFILE_ANNOTATE matches, into annotations.md.
+annotate_run() { # $1 = label; $2 = operation; $3 = run's file name
+    local symbol pattern
+    local -a patterns
+    read -r -a patterns <<<"$PROFILE_ANNOTATE"
+    while read -r symbol; do
+        for pattern in "${patterns[@]}"; do
+            # shellcheck disable=SC2254 # each pattern is a glob on purpose
+            case "$symbol" in
+            $pattern)
+                perf annotate -i "$OUT/$3.data" --stdio --no-source -s "$symbol" 2>/dev/null \
+                    >"$OUT/$3.$symbol.annotate" || true
+                {
+                    echo "#### $1, $2: $symbol"
+                    echo
+                    echo '```text'
+                    cat "$OUT/$3.$symbol.annotate"
+                    echo '```'
+                    echo
+                } >>"$OUT/annotations.md"
+                break
+                ;;
+            esac
+        done
+    done < <(awk '/^ *[0-9.]+%/ { for (i = 2; i < NF; i++) if ($i ~ /^\[.\]$/) { print $(i + 1); break } }' \
+        "$OUT/$3.report")
+}
+
 # Runs one operation of one program: the time, then the counts, then the
 # samples. Writes one table row to rows.txt, and the functions to its own
 # file, each with its share of the samples and of one operation's cycles.
-profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu value or ""
-    local label=$1 program=$2 op=$3 name ns cycles="-" insns="-" ipc="-"
+# A run whose last argument is 1 is annotated where PROFILE_ANNOTATE asks.
+profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu value or ""; $5 = 1 to annotate
+    local label=$1 program=$2 op=$3 name ns cycles="-" insns="-" ipc="-" events
     name=$(printf '%s-%s' "$label" "$op" | tr ' /' '__')
     ns=$(BENCH_CPU=$4 "$program" "$op" "$COUNT" | awk '{ printf "%.1f", $3 / $2 }')
     if [ "$EVENT" = cycles ]; then
-        BENCH_CPU=$4 perf stat -x, -e cycles,instructions -o "$OUT/$name.stat" -- \
+        events=cycles,instructions
+        if [ ${#STALL_EVENTS[@]} -gt 0 ]; then
+            events="$events,$(IFS=,; echo "${STALL_EVENTS[*]}")"
+        fi
+        BENCH_CPU=$4 perf stat -x, -e "$events" -o "$OUT/$name.stat" -- \
             "$program" "$op" "$COUNT" >/dev/null
         cycles=$(awk -v c="$(stat_value "$OUT/$name.stat" cycles)" -v n="$COUNT" \
             'BEGIN { printf "%.0f", c / n }')
@@ -188,6 +280,9 @@ profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu valu
     fi
     printf '| %s | %s | %s | %s | %s | %s |\n' "$label" "$op" "$ns" "$cycles" "$insns" "$ipc" \
         >>"$OUT/rows.txt"
+    if [ ${#STALL_EVENTS[@]} -gt 0 ]; then
+        stall_row "$label" "$op" "$OUT/$name.stat" >>"$OUT/stalls.txt"
+    fi
     if [ "$EVENT" = none ]; then
         return
     fi
@@ -210,12 +305,15 @@ profile_run() { # $1 = label; $2 = program; $3 = operation; $4 = ch_cfg.cpu valu
         echo '```'
         echo
     } >>"$OUT/functions.md"
+    if [ -n "${PROFILE_ANNOTATE:-}" ] && [ "${5:-}" = 1 ] && [ "$op" = "$ANNOTATE_OPERATION" ]; then
+        annotate_run "$label" "$op" "$name"
+    fi
 }
 
 # Runs one operation of this tree's program, then of the base's, under
 # one ch_cfg.cpu value.
-profile_chapulin() { # $1 = compiler tag; $2 = operation; $3 = ch_cfg.cpu value
-    profile_run "chapulin $1 $3" "$OUT/build/chapulin-$1" "$2" "$3"
+profile_chapulin() { # $1 = compiler tag; $2 = operation; $3 = ch_cfg.cpu value; $4 = 1 to annotate
+    profile_run "chapulin $1 $3" "$OUT/build/chapulin-$1" "$2" "$3" "${4:-}"
     if [ -n "$BASE" ]; then
         profile_run "base $1 $3" "$OUT/build/base-$1" "$2" "$3"
     fi
@@ -224,6 +322,8 @@ profile_chapulin() { # $1 = compiler tag; $2 = operation; $3 = ch_cfg.cpu value
 CPU=$(cpu_value)
 : >"$OUT/rows.txt"
 : >"$OUT/functions.md"
+: >"$OUT/stalls.txt"
+: >"$OUT/annotations.md"
 for cc in $COMPILERS; do
     tag=$(basename "$cc")
     build_chapulin "$cc" "$OUT/build/chapulin-$tag" "$ROOT"
@@ -232,11 +332,11 @@ for cc in $COMPILERS; do
     fi
     build_native "$cc" "$OUT/build/$NATIVE-$tag"
     for op in "${OPERATIONS[@]}"; do
-        profile_chapulin "$tag" "$op" "$CPU"
+        profile_chapulin "$tag" "$op" "$CPU" 1
         for value in ${PROFILE_CPU:-}; do
             profile_chapulin "$tag" "$op" "$value"
         done
-        profile_run "$NATIVE $tag" "$OUT/build/$NATIVE-$tag" "$op" ""
+        profile_run "$NATIVE $tag" "$OUT/build/$NATIVE-$tag" "$op" "" 1
     done
 done
 
@@ -257,7 +357,35 @@ done
     echo "|---|---|---|---|---|---|"
     cat "$OUT/rows.txt"
     echo
+    if [ "${PROFILE_STALLS:-}" = 1 ]; then
+        echo "### Stall counts of one operation"
+        echo
+        if [ ${#STALL_EVENTS[@]} -gt 0 ]; then
+            header="| build | operation |" rule="|---|---|"
+            for column in "${STALL_HEADERS[@]}"; do
+                header="$header $column |" rule="$rule---|"
+            done
+            echo "$header"
+            echo "$rule"
+            cat "$OUT/stalls.txt"
+        else
+            echo "perf counts no stall event here (perf event: $EVENT)."
+        fi
+        for column in "${STALL_REFUSED[@]}"; do
+            echo
+            echo "perf refused every name of $column."
+        done
+        echo
+    fi
     echo "### Functions by share of the samples"
     echo
     cat "$OUT/functions.md"
+    if [ -n "${PROFILE_ANNOTATE:-}" ]; then
+        echo "### Annotations"
+        echo
+        echo "annotations.md holds $(grep -c '^#### ' "$OUT/annotations.md") functions of $ANNOTATE_OPERATION that match: $PROFILE_ANNOTATE"
+    fi
 } | tee "$OUT/summary.md"
+if [ -s "$OUT/annotations.md" ]; then
+    cat "$OUT/annotations.md"
+fi

@@ -887,6 +887,11 @@ the decapsulations take 64 keys in turn, because under one key the branch predic
 branches of chapulin's rejection sampler. The workflow's `profile` input runs it on the Neoverse
 N2 runner, under the pinned gcc and clang, in place of the SUPERCOP jobs. The `base` input names
 a second commit, whose rows follow each of the commit under test, so that one runner times both.
+The `annotate` input sets `PROFILE_ANNOTATE` to the forward and inverse NTTs of both libraries
+and `PROFILE_STALLS` to 1. perf annotate then prints each instruction of those functions with its
+share of the samples, in a signature or a decapsulation, into the job's log and its artifact. The
+report gains a table of the core's stall events for each operation, each where the kernel counts
+it.
 One N2 can run several percent faster than another. This page records none of its figures
 either.
 
