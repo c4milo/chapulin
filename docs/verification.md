@@ -1619,12 +1619,16 @@ The entries are grouped by area:
     takes an entry of A under q and a coefficient of NTT(z) within
     `MLD_NTT_MAX` at each coefficient, and at most seven products
     from its first (decision 349);
-  - every function in `mldsa_poly.c` but a row's sums is free of
-    overflow over coefficients from all of int32_t, with the coefficient
-    functions in `mldsa_poly.h` replaced by their contracts
-    (`proof/mldsa_stubs.h`). The inverse NTT's sums double each layer, and
-    the eighth layer's sum and difference, which take the products by
-    41978 and `MLD_ZETA_LAST_SCALED` (decision 351), stay inside int32_t.
+  - every function in `mldsa_poly.c` but a row's sums and the inverse NTT
+    is free of overflow over coefficients from all of int32_t, with the
+    coefficient functions in `mldsa_poly.h` replaced by their contracts
+    (`proof/mldsa_stubs.h`). The inverse NTT is free of overflow over each
+    coefficient in its bound, [-2^23, 2^23), which `MLD_INVERSE_MAX` sets
+    (decision 353): its sums double each layer, and the eighth layer's sum
+    and difference, which take the products by 41978 and
+    `MLD_ZETA_LAST_SCALED` (decision 351), stay inside int32_t.
+    `mld_poly_sub` writes each coefficient in that bound (`mldsa_poly`),
+    and the `mldsa` harness asserts the bound at the verifier's inverse.
     Every twiddle the transforms pass is at most (q - 1) / 2, and both
     samplers stop at their bounds over
     every SHAKE stream. The forward NTT writes each coefficient within
@@ -1715,9 +1719,13 @@ The entries are grouped by area:
     the groups of four that an x86-64 object squeezes. An arm64 run
     under clang proves the groups of two;
   - every function in `mldsa_sign_poly.c` but its row's sums is free of
-    overflow over coefficients from all of int32_t, with the coefficient
+    overflow over coefficients from all of int32_t, but the inverse NTT
+    and `mlds_poly_invntt_freeze`, over their bound, [-2^23, 2^23)
+    (decision 353), with the coefficient
     functions in `mldsa_sign_poly.h` replaced by their contracts
-    (`proof/mldsa_sign_stubs.h`). The products end centered and the
+    (`proof/mldsa_sign_stubs.h`). A row's sums write that bound, and the
+    stubs of the signer's steps assert it at each inverse NTT, the lanes'
+    in the expanded harnesses included. The products end centered and the
     frozen rows in [0, q) (`mldsa_sign_poly`, `mldsa_sign_ntt`), and the
     forward NTT writes each coefficient within `MLD_NTT_MAX`
     (`mldsa_sign_ntt`). `mldsa_sign_row` proves `mlds_poly_row` as
@@ -8075,11 +8083,14 @@ an intrinsic, so no harness compiles the file, and these hold it
 - `bin/mldsa_vector_equiv_test`, in `make check` on a host target and in
   `make san-check`, runs each function on the lanes, on the verifier's
   loop and on the signer's loop, and compares every coefficient. The
-  inputs are every coefficient at 0 or at one of ten edge values, among
-  them the ends of int32, q, -q and the values around 2^22 where the
-  reduction's rounding changes; one coefficient at an edge value at each
-  of the 256 positions; and 2,000 random polynomials from each of all of
-  int32, [0, q), (-q/2, q/2] and [-2^27, 2^27]. The products run on
+  inputs are every coefficient at 0 or at one of 14 edge values, among
+  them the ends of int32, q, -q, the values around 2^22 where the
+  reduction's rounding changes, and 2^23 - 1, -2^23, 2^23 and -2^23 - 1,
+  the ends of the inverse NTT's bound and the values past them; one
+  coefficient at an edge value at each of the 256 positions; and 2,000
+  random polynomials from each of all of int32, [0, q), (-q/2, q/2],
+  [-2^27, 2^27] and [-2^23, 2^23). The inverse NTT runs on each input in
+  its bound alone (decision 353). The products run on
   every pair of the edge values, on one coefficient at an edge value at
   each position, on 2,000 random triples from all of int32 and 2,000
   from a matrix entry's range and an NTT's output range, and with the

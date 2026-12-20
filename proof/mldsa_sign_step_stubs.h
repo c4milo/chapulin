@@ -9,7 +9,9 @@
 //    sums asserts their bounds (docs/decisions.md 154 as amended) at
 //    each entry and coefficient, and counts a row's products
 //    across its calls: MLD_ROW_FIRST starts the count, and MLD_ROW_LAST
-//    needs MLD_L;
+//    needs MLD_L. A row writes each coefficient in the inverse NTT's
+//    bound, [-2^23, 2^23), and the stub of the inverse NTT that ends in a
+//    freeze asserts that bound;
 //  - the encodings and samplers, which mldsa_sign_pack and
 //    mldsa_sign_samplers prove: y in (-gamma1, gamma1], c in {-1, 0, 1},
 //    an unpacked polynomial in (offset - 2^bits, offset];
@@ -89,6 +91,14 @@ static void assert_poly_readable(const mld_poly *p) {
     __CPROVER_assert(__CPROVER_r_ok(p, sizeof *p), "poly input readable");
 }
 
+// The inverse NTT's bound on its input, [-2^23, 2^23) (docs/decisions.md 154 as amended), at a
+// nondet coefficient, so the assertion holds for each one.
+static void assert_inverse_input(const mld_poly *p) {
+    unsigned n = nondet_u32() % MLD_N;
+    __CPROVER_assert(p->coeffs[n] >= -MLD_INVERSE_MAX - 1 && p->coeffs[n] <= MLD_INVERSE_MAX,
+                     "inverse NTT: each coefficient in its bound");
+}
+
 static uint32_t nondet_bit(void) {
     return nondet_u32() & 1U;
 }
@@ -127,7 +137,8 @@ static void stub_row_call(mld_poly *r, mld_row_sums *sum, const mld_poly *a, con
     __CPROVER_assert(row_products <= MLD_L, "mlds_poly_row: at most MLD_L products a row");
     if ((flags & MLD_ROW_LAST) != 0) {
         __CPROVER_assert(row_products == MLD_L, "mlds_poly_row: a row of MLD_L products");
-        havoc_poly(r);
+        // Each coefficient is mlds_row_reduce's, in the inverse NTT's bound.
+        havoc_range(r, -MLD_INVERSE_MAX - 1, MLD_INVERSE_MAX);
         return;
     }
     __CPROVER_assert(__CPROVER_w_ok(sum, sizeof *sum), "mlds_poly_row: sum writable");
@@ -153,6 +164,7 @@ void mlds_poly_product(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat
 }
 
 void mlds_poly_invntt_freeze(mld_poly *p) {
+    assert_inverse_input(p);
     havoc_range(p, 0, MLD_Q - 1);
 }
 

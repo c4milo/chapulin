@@ -230,8 +230,9 @@ static void forward_blocks(int32_t *w, size_t first) {
         BUTTERFLY_INVERSE_LANE((v)[1], (v)[3], (z8), (zq8), 3 - (h));                              \
     } while (0)
 
-// The inverse layers of span 1 to 8 on blocks first to first + 3, with the
-// loop's reduction of each coefficient at the start. VLD4 puts coefficient
+// The inverse layers of span 1 to 8 on blocks first to first + 3, with no
+// reduction first, as the loop makes none (docs/decisions.md 154 as
+// amended). VLD4 puts coefficient
 // 4g + k of the block in lane g of vector k, the layout of the transpose.
 // The loop's twiddle index runs down: for block b it reads 255 - 8b - 2g
 // and 254 - 8b - 2g for the two pairs of span 1 in lane g, and 127 - 4b - g
@@ -247,7 +248,7 @@ static void inverse_blocks(int32_t *w, size_t first) {
         int32x4x4_t in = vld4q_s32(w + 16 * h);
 #pragma GCC unroll 16
         for (unsigned k = 0; k < 4; k++) {
-            b[k] = reduce32(in.val[k]);
+            b[k] = in.val[k];
         }
         size_t block = first + h;
         int32x4x2_t z1 = vld2q_s32(zetas + 248 - 8 * block);
@@ -369,9 +370,9 @@ static inline __attribute__((always_inline)) void inverse_strided(int32_t *w,
     }
 }
 
-// mld_poly_invntt_tomont, then finish on each coefficient: the reduction
-// and the layers of span 1 to 8 in the block pass, then the layers of span
-// 16 to 128 and the multiply by 41978 in the strided pass.
+// mld_poly_invntt_tomont, then finish on each coefficient: the layers of
+// span 1 to 8 in the block pass, then the layers of span 16 to 128 and the
+// multiply by 41978 in the strided pass.
 static inline __attribute__((always_inline)) void inverse_transform(int32_t *w,
                                                                     enum inverse_finish finish) {
     for (size_t first = 0; first < MLD_N / 16; first += 4) {

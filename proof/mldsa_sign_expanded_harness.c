@@ -35,14 +35,17 @@ void mld_vector_ntt(mld_poly *p) {
     havoc_range(p, -MLD_NTT_MAX, MLD_NTT_MAX);
 }
 
+// Each inverse NTT asserts its bound on its input (docs/decisions.md 154 as amended), and each
+// product writes a value under q, in that bound.
 void mld_vector_invntt_tomont(mld_poly *p) {
+    assert_inverse_input(p);
     havoc_poly(p);
 }
 
 void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     assert_poly_readable(a);
     assert_poly_readable(b);
-    havoc_poly(r);
+    havoc_range(r, -(MLD_Q - 1), MLD_Q - 1);
 }
 
 // The row sums on the lanes, to the contract of mlds_poly_row (docs/decisions.md 349).
@@ -51,13 +54,14 @@ void mld_vector_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld
     stub_row_call(r, sum, a, b, count, flags);
 }
 
-// The fused product on the lanes, before the dispatcher's inverse transform: any coefficients.
+// The fused product on the lanes, before the dispatcher's inverse transform: mlds_mul_plus on
+// each coefficient, under q.
 void mld_vector_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
                              const mld_poly *addend) {
     assert_poly_readable(a);
     assert_poly_readable(b);
     assert_poly_readable(addend);
-    havoc_poly(r);
+    havoc_range(r, -(MLD_Q - 1), MLD_Q - 1);
 }
 
 #ifdef __x86_64__
@@ -69,13 +73,11 @@ void mld_avx512_ntt(mld_poly *p) {
 }
 
 void mld_avx512_invntt_tomont(mld_poly *p) {
-    havoc_poly(p);
+    mld_vector_invntt_tomont(p);
 }
 
 void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
-    assert_poly_readable(a);
-    assert_poly_readable(b);
-    havoc_poly(r);
+    mld_vector_pointwise(r, a, b);
 }
 
 void mld_avx512_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
@@ -128,10 +130,12 @@ void mld_vector_freeze(mld_poly *p) {
 // The inverse NTT that ends in the center or the freeze (docs/decisions.md
 // 352), to the contract of the inverse NTT's loop and then the round's.
 void mld_vector_invntt_center(mld_poly *p) {
+    assert_inverse_input(p);
     havoc_range(p, -(MLD_Q - 1) / 2, (MLD_Q - 1) / 2);
 }
 
 void mld_vector_invntt_freeze(mld_poly *p) {
+    assert_inverse_input(p);
     havoc_range(p, 0, MLD_Q - 1);
 }
 

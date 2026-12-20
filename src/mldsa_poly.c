@@ -39,11 +39,12 @@ void mld_poly_ntt(mld_poly *p) {
 }
 
 // Gentleman-Sande, eight layers, the span doubling from 1 to 128, with
-// FIPS 204's negated twiddles. The inputs are under 6291200 after the
-// reduction. A sum doubles its bound each layer, so after seven it is
-// under 128 * 6291200, and the last layer's sum and difference are under
-// 256 * 6291200, below 2^31. A difference is multiplied by a twiddle, and
-// so is under q. Every coefficient is then multiplied by 41978 =
+// FIPS 204's negated twiddles. The inputs lie within MLD_INVERSE_MAX's
+// bound, [-2^23, 2^23), and none is reduced first (docs/decisions.md 154
+// as amended). A sum doubles its bound each layer, so after seven it lies
+// in [-2^30, 2^30 - 128], and the last layer's sum and difference lie in
+// [-2^31, 2^31 - 128]. A difference is multiplied by a twiddle, and so is
+// under q. Every coefficient is then multiplied by 41978 =
 // 2^64 / 256 mod q: the 1/256 of eight layers, and 2^32 more than the
 // product's 2^-32 takes. The last layer does that multiply itself. Its sum
 // takes a product with 41978, and its difference one product with
@@ -51,7 +52,6 @@ void mld_poly_ntt(mld_poly *p) {
 // FIPS 204's and under q (docs/decisions.md 351).
 void mld_poly_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
-    mld_poly_reduce(p);
     unsigned m = MLD_N;
     for (unsigned len = 1; len < MLD_N / 2; len <<= 1) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {
@@ -101,10 +101,12 @@ void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_p
     }
 }
 
+// Each reduced operand is at most 6291200, so the difference fits int32_t, and its reduction
+// is the inverse NTT's input.
 void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     for (unsigned i = 0; i < MLD_N; i++) {
         int32_t subtrahend = mld_reduce32(b->coeffs[i]);
-        r->coeffs[i] = mld_reduce32(a->coeffs[i]) - subtrahend;
+        r->coeffs[i] = mld_reduce32(mld_reduce32(a->coeffs[i]) - subtrahend);
     }
 }
 

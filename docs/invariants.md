@@ -3610,7 +3610,9 @@ last `ROLE=server` stub, as the entry said it would.
   layer memory-safe for every length of each input, with the polynomial
   layer stubbed, and that a wrong length or a long context gives 0. The
   `mldsa_poly`, `mldsa_ntt` and `mldsa_coefficient` harnesses prove the
-  polynomial layer free of overflow over all of int32_t, the
+  polynomial layer free of overflow over all of int32_t, the inverse
+  NTT over its bound, [-2^23, 2^23), and the subtraction's outputs in
+  it (decision 353), the
   transform's outputs within `MLD_NTT_MAX`, and that each step of the
   sampler keeps its coefficients in [0, q). The `mldsa_row` harness
   proves a row's 64-bit sums for each count and each flag under those
@@ -3623,16 +3625,19 @@ last `ROLE=server` stub, as the entry said it would.
 - **Violation.** A PR lets a row's hint positions repeat or go down;
   admits a z coefficient at gamma1 - beta; rounds Decompose's high bits
   at the wrong point; drops the context's length check; samples
-  `A[j][i]` in place of `A[i][j]`; drops the inverse NTT's first
-  reduction or the forward NTT's; lets a row's end pass omega; keeps a
+  `A[j][i]` in place of `A[i][j]`; drops the forward NTT's first
+  reduction, or the reduction of the subtraction's difference, which the
+  inverse NTT's bound needs; lets a row's end pass omega; keeps a
   row's last product alone; subtracts a device row's products; or starts
   a host row's sum from the sums of the row before.
   `inv59-mldsa-hint-order-unchecked`, `inv59-mldsa-norm-bound-admits-edge`
   and `inv59-mldsa-decompose-rounding` fail `bin/mldsa_test`.
   `inv59-mldsa-context-length-unchecked` and
   `inv59-mldsa-matrix-index-order` fail Wycheproof's cases
-  (`test/wycheproof.sh`). `inv59-mldsa-invntt-unreduced` fails the
-  `mldsa_ntt` proof, and so does `inv59-mldsa-ntt-unreduced`.
+  (`test/wycheproof.sh`). `inv59-mldsa-ntt-unreduced` fails the
+  `mldsa_ntt` proof. `inv59-mldsa-sub-difference-unreduced` fails
+  `bin/mldsa_test`, and `inv59-mldsa-sub-difference-unreduced-proof`
+  the `mldsa_poly` proof.
   `inv59-mldsa-hint-end-past-omega` fails the `mldsa` proof.
   `inv59-mldsa-row-sum-keeps-last-product` fails
   `bin/mldsa_vector_equiv_test`, `inv59-mldsa-lazy-sum-subtracts` fails

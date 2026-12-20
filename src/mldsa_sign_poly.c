@@ -32,7 +32,6 @@ void mlds_poly_ntt(mld_poly *p) {
 
 void mlds_poly_invntt_tomont(mld_poly *p) {
     int32_t *w = p->coeffs;
-    mlds_poly_reduce(p);
     unsigned m = MLD_N;
     for (unsigned len = 1; len < MLD_N / 2; len <<= 1) {
         for (unsigned start = 0; start < MLD_N; start += 2 * len) {

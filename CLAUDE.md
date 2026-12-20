@@ -287,7 +287,9 @@ Home: github.com/c4milo.
   + `mldsa.[ch]`/`mldsa_poly.[ch]` with `mldsa_zetas.h`
   (ML-DSA-87 verification, FIPS 204, over public inputs alone and so
   with no constant-time burden: the matrix A sampled one entry at a
-  time, every polynomial function total over int32_t, and `mldsa.c`
+  time, every polynomial function total over int32_t but the row sums
+  and the inverse NTT, whose bounds every output of a product or a
+  row's sums meets (docs/decisions.md 349 and 353), and `mldsa.c`
   under its own measured stack ceiling `STACK_BUDGET_MLDSA`, packaged by
   TRUST=raw-mldsa and TRUST=ca-mldsa, docs/decisions.md 154 and 157;
   in an arm64 host object `mldsa_poly.c`'s `mld_sample_groups_neon`

@@ -148,6 +148,89 @@ static void test_ntt(void) {
     }
 }
 
+// FIPS 204 Algorithm 42, NTT^-1, on canonical values with the % operator, times 2^32: the
+// value mld_poly_invntt_tomont gives mod q. 8347681 is 256^-1 mod q.
+static void inverse_reference(int64_t w[MLD_N], const mld_poly *p) {
+    for (unsigned i = 0; i < MLD_N; i++) {
+        w[i] = mod_q(p->coeffs[i]);
+    }
+    unsigned m = MLD_N;
+    for (unsigned len = 1; len < MLD_N; len <<= 1) {
+        for (unsigned start = 0; start < MLD_N; start += 2 * len) {
+            m--;
+            int64_t zeta = mod_q(-power_mod_q(1753, bit_reverse8(m)));
+            for (unsigned j = start; j < start + len; j++) {
+                int64_t t = w[j];
+                w[j] = mod_q(t + w[j + len]);
+                w[j + len] = mod_q((t - w[j + len]) * zeta);
+            }
+        }
+    }
+    for (unsigned i = 0; i < MLD_N; i++) {
+        w[i] = w[i] * 8347681 % MLD_Q * TEST_R_MOD_Q % MLD_Q;
+    }
+}
+
+// The inverse NTT at the ends of its bound, [-2^23, 2^23), and inside it (docs/decisions.md
+// 154 as amended): every coefficient at 2^23 - 1, every one at -2^23, where the last sum is
+// -2^31, the two ends in turn, and random values in the bound. Each output is congruent to
+// FIPS 204's and under q. The bound's other side, 2^23, is the first input whose sums pass
+// int32_t, and mldsa_poly.h's static assertions hold the bound there.
+static void test_inverse_bound(void) {
+    const int32_t low = -MLD_INVERSE_MAX - 1;
+    for (unsigned round = 0; round < 8; round++) {
+        mld_poly p = {{0}};
+        for (unsigned i = 0; i < MLD_N; i++) {
+            const int32_t ends[] = {MLD_INVERSE_MAX, low, (i & 1) != 0 ? MLD_INVERSE_MAX : low};
+            int32_t random = (int32_t)(next_random() >> 40) + low;
+            p.coeffs[i] = round < 3 ? ends[round] : random;
+        }
+        int64_t want[MLD_N];
+        inverse_reference(want, &p);
+        mld_poly_invntt_tomont(&p);
+        int same = 1;
+        for (unsigned i = 0; i < MLD_N; i++) {
+            same &= mod_q(p.coeffs[i]) == want[i];
+            same &= p.coeffs[i] < MLD_Q && p.coeffs[i] > -MLD_Q;
+        }
+        CHECK(same);
+    }
+}
+
+// Whether mld_poly_sub's r = a - b is congruent to the difference and at most 6291200 in
+// absolute value at each coefficient.
+static int sub_holds(const mld_poly *a, const mld_poly *b) {
+    mld_poly r;
+    mld_poly_sub(&r, a, b);
+    int same = 1;
+    for (unsigned i = 0; i < MLD_N; i++) {
+        same &= mod_q(r.coeffs[i]) == mod_q((int64_t)a->coeffs[i] - b->coeffs[i]);
+        same &= r.coeffs[i] <= 6291200 && r.coeffs[i] >= -6291200;
+    }
+    return same;
+}
+
+// mld_poly_sub reduces each operand and then the difference, so each output is at most 6291200
+// in absolute value, inside the inverse NTT's bound, for every int32_t input. Two reduced
+// operands differ by up to 12582400.
+static void test_sub(void) {
+    mld_poly a = {{0}};
+    mld_poly b = {{0}};
+    for (unsigned i = 0; i < MLD_N; i++) {
+        a.coeffs[i] = INT32_MAX;
+        b.coeffs[i] = INT32_MIN;
+    }
+    CHECK(sub_holds(&a, &b));
+    CHECK(sub_holds(&b, &a));
+    for (unsigned round = 0; round < 8; round++) {
+        for (unsigned i = 0; i < MLD_N; i++) {
+            a.coeffs[i] = random_int32();
+            b.coeffs[i] = random_int32();
+        }
+        CHECK(sub_holds(&a, &b));
+    }
+}
+
 // FIPS 204 Algorithms 36 and 40 with the % operator, at 2 * gamma2.
 static unsigned use_hint_reference(int64_t r, unsigned hint) {
     const int64_t alpha = (int64_t)2 * MLD_GAMMA2;
@@ -391,6 +474,8 @@ int main(void) {
     test_zetas();
     test_coefficients();
     test_ntt();
+    test_inverse_bound();
+    test_sub();
     test_use_hint();
     test_unpack();
     test_sample_in_ball();

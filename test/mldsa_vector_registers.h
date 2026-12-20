@@ -63,9 +63,11 @@ static void avx2_registers_cases(void) {
     static mld_poly r;
     static mld_poly a;
     static mld_poly b;
+    // r is in the inverse NTT's bound, [-2^23, 2^23) (mldsa_poly.h), and the inverse runs first.
+    // Each entry after it takes the coefficients the one before it leaves.
     for (size_t i = 0; i < MLD_N; i++) {
         uint64_t draw = rng_next();
-        r.coeffs[i] = (int32_t)(uint32_t)draw;
+        r.coeffs[i] = below(draw, 1U << 24) - (1 << 23);
         a.coeffs[i] = (int32_t)(uint32_t)(draw >> 32);
         b.coeffs[i] = (int32_t)(uint32_t)rng_next();
     }
@@ -73,8 +75,8 @@ static void avx2_registers_cases(void) {
         const char *name;
         avx2_function call;
     } entries[] = {
-        {"mld_vector_ntt",           (avx2_function)mld_vector_ntt          },
         {"mld_vector_invntt_tomont", (avx2_function)mld_vector_invntt_tomont},
+        {"mld_vector_ntt",           (avx2_function)mld_vector_ntt          },
         {"mld_vector_pointwise",     (avx2_function)mld_vector_pointwise    },
         {"mld_vector_center",        (avx2_function)mld_vector_center       },
         {"mld_vector_freeze",        (avx2_function)mld_vector_freeze       },
@@ -189,8 +191,9 @@ static void avx512_registers_cases(void) {
     static mld_poly r;
     static mld_poly a;
     static mld_poly b;
+    // r is in the inverse NTT's bound and the inverse runs first, as in avx2_registers_cases.
     for (size_t i = 0; i < MLD_N; i++) {
-        r.coeffs[i] = (int32_t)(uint32_t)rng_next();
+        r.coeffs[i] = below(rng_next(), 1U << 24) - (1 << 23);
         a.coeffs[i] = (int32_t)(uint32_t)rng_next();
         b.coeffs[i] = (int32_t)(uint32_t)rng_next();
     }
@@ -202,8 +205,8 @@ static void avx512_registers_cases(void) {
         avx512_function call;
         uintptr_t fourth;
     } entries[] = {
-        {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt,           0        },
         {"mld_avx512_invntt_tomont", (avx512_function)mld_avx512_invntt_tomont, 0        },
+        {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt,           0        },
         {"mld_avx512_pointwise",     (avx512_function)mld_avx512_pointwise,     0        },
         {"mld_avx512_center",        (avx512_function)mld_avx512_center,        0        },
         {"mld_avx512_low_check",     (avx512_function)mld_avx512_low_check,     0        },

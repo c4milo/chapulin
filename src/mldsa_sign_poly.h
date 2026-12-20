@@ -82,7 +82,8 @@ static inline int32_t mlds_center(int32_t a) {
 void mlds_poly_ntt(mld_poly *p);
 
 // FIPS 204 Algorithm 42, NTT^-1, times 2^32, as mld_poly_invntt_tomont
-// computes it. The output is under q in absolute value.
+// computes it: each coefficient within MLD_INVERSE_MAX's bound, and none
+// reduced first. The output is under q in absolute value.
 void mlds_poly_invntt_tomont(mld_poly *p);
 
 // r = a o b * 2^-32 (FIPS 204 Algorithm 45, MultiplyNTT). r may be a or b.
@@ -108,7 +109,8 @@ void mlds_poly_product(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat
 void mlds_poly_product_plus(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat,
                             const mld_poly *addend_hat);
 
-// p = NTT^-1(p), each coefficient in [0, q): the row of A * v after its sum.
+// p = NTT^-1(p), each coefficient in [0, q): the row of A * v after its sum. Requires each
+// coefficient of p within MLD_INVERSE_MAX's bound, as a row's sum writes it.
 void mlds_poly_invntt_freeze(mld_poly *p);
 
 #if MLD_VECTOR

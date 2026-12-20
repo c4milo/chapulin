@@ -902,7 +902,10 @@ launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_g
 # mldsa_poly 624, 154 s, 2.2 GB; mldsa_ntt 567, 144 s, 1.6 GB; mldsa_row
 # 570, 462 s, 2.2 GB; mldsa_coefficient 30, 7 s. mldsa_row's inner loop
 # over a call's entries takes its own bound, 8. mldsa takes a weight of 5
-# and mldsa_row of 3.
+# and mldsa_row of 3. Since the inverse NTT takes its bound
+# (docs/decisions.md 353), in the same container on 2026-12-20, wall time
+# alone, with no peak taken: mldsa_ntt 609, 112 s, and mldsa_poly 671,
+# 188 s, each beside another proof; mldsa 344, 221 s, alone.
 launch fast:5 full mldsa 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full mldsa_poly 642 ""
 launch fast full mldsa_ntt 258 "mld_poly_ntt.2:9,mld_poly_invntt_tomont.2:9"
@@ -959,7 +962,14 @@ launch fast full mldsa_coefficient 2 ""
 # and harness joins a polynomial's bounds in one assumption
 # (docs/proofs.md): with one for each coefficient, mldsa_sign_commit took
 # 2,891 s and 11.9 GB alone. mldsa_sign_row takes a weight of 3, and
-# mldsa_sign_commit of 6.
+# mldsa_sign_commit of 6. Since the inverse NTT takes its bound
+# (docs/decisions.md 353), in the same container on 2026-12-20, two proofs
+# at a time, wall time alone, with no peak taken: mldsa_sign_round 114,
+# 159 s; mldsa_sign_commit 629, 659 s; mldsa_sign_response 624, 21 s;
+# mldsa_sign_hint_row 630, 48 s; mldsa_sign_hint_row0 630, 47 s;
+# mldsa_sign_keygen_row 624, 32 s; mldsa_sign_keygen_row0 624, 34 s;
+# mldsa_sign_encode 619, 9 s; mldsa_sign_poly 426, 131 s; mldsa_sign_ntt
+# 420, 122 s.
 # mldsa_sign_samplers, since RejBoundedPoly's passes joined it
 # (docs/decisions.md 176), holds 962 entries, past cbmc's default of 64
 # for an array it splits into one symbol per element. As one array each of
@@ -1027,7 +1037,12 @@ launch fast:3 full mldsa_sign_row 258 "mlds_poly_row.0:8"
 # sums take one reduction (docs/decisions.md 349), in a Linux x86-64
 # container of 4 cores and 16 GB on 2026-12-19, two proofs at a time:
 # mldsa_sign_expanded 871, 234 s, 7.0 GB; mldsa_sign_expanded_commit
-# 869, 1,646 s, 7.4 GB.
+# 869, 1,646 s, 7.4 GB. Since the inverse NTT takes its bound
+# (docs/decisions.md 353), in the same container on 2026-12-20, wall time
+# alone, with no peak taken: mldsa_sign_expanded 886, 475 s, beside
+# another proof, and mldsa_sign_expanded_commit 884, 1,389 s, alone. The
+# second failed at its address-space cap when it started beside another
+# proof, since run.sh sizes the cap from the memory free at the start.
 launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain

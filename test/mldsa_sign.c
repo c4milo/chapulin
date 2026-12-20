@@ -48,6 +48,11 @@ static void matrix_row(mld_poly *row, const uint8_t rho[MLD_RHO_BYTES], unsigned
             mld_poly_pointwise_acc(row, &entry, &v_hat[j]);
         }
     }
+    // The sums are under 7q, and the inverse NTT takes each input within MLD_INVERSE_MAX's
+    // bound (mldsa_poly.h).
+    for (int j = 0; j < MLD_N; j++) {
+        row->coeffs[j] = mld_reduce32(row->coeffs[j]);
+    }
     mld_poly_invntt_tomont(row);
     for (int j = 0; j < MLD_N; j++) {
         row->coeffs[j] = mod_q(row->coeffs[j]);

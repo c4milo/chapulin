@@ -10,8 +10,10 @@
 // bin/mldsa_vector_equiv_test compares the lanes with both.
 //
 // Each lane computes the value the loops compute for its coefficient: the
-// same reductions, to the same int32 result, for every int32 input.
-// mldsa_vector.c shows why each lane formula is exact.
+// same reductions, to the same int32 result, for every input the loop
+// takes. That is every int32 input, but for the inverse NTT's bound and the
+// row sums' (mldsa_poly.h). mldsa_vector.c shows why each lane formula is
+// exact.
 //
 // It has no branch on a coefficient and no address computed from one. The
 // loop indices, which are public, alone choose which coefficients and
@@ -70,8 +72,8 @@ static inline int mld_vector_runs(uint32_t cpu, int secret) {
 // mld_poly_ntt's transform of p, the reduction at its start included.
 void mld_vector_ntt(mld_poly *p);
 
-// mld_poly_invntt_tomont's transform of p, the reduction at its start and
-// the multiply by 41978 at its end included.
+// mld_poly_invntt_tomont's transform of p, with its bound on each input
+// and the multiply by 41978 at its end.
 void mld_vector_invntt_tomont(mld_poly *p);
 
 // mld_poly_pointwise's product of a and b into r. r may be a or b.

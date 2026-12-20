@@ -16,7 +16,11 @@
 // superset of what mldsa.c passes after its HintBitUnpack checks. Every
 // call gets freshly havocked operands. mldsa.c calls the products with the
 // output aliased to an input, pointwise(e, c, e) and sub(s, s, e), so the
-// harness calls those shapes too. mld_poly_pointwise_acc takes bounds
+// harness calls those shapes too. mld_poly_sub writes each coefficient in
+// the inverse NTT's bound, [-2^23, 2^23), which the verifier's inverse
+// takes (docs/decisions.md 154 as amended): the stub of mld_reduce32 gives
+// that bound, and mldsa_coefficient proves the real one writes at most
+// 6291200. mld_poly_pointwise_acc takes bounds
 // (docs/decisions.md 154 as amended): a under q, b within MLD_NTT_MAX and
 // acc under 6q, which the harness assumes and the stub of mld_mul_bounded
 // asserts again. mldsa_row proves mld_poly_row.
@@ -128,9 +132,14 @@ int main(void) {
     havoc_poly(&a);
     havoc_poly(&b);
     mld_poly_sub(&r, &a, &b);
+    unsigned n = nondet_u32() % MLD_N;
+    __CPROVER_assert(r.coeffs[n] >= -MLD_INVERSE_MAX - 1 && r.coeffs[n] <= MLD_INVERSE_MAX,
+                     "mld_poly_sub: each coefficient in the inverse NTT's bound");
     havoc_poly(&a);
     havoc_poly(&b);
     mld_poly_sub(&a, &a, &b);
+    __CPROVER_assert(a.coeffs[n] >= -MLD_INVERSE_MAX - 1 && a.coeffs[n] <= MLD_INVERSE_MAX,
+                     "mld_poly_sub over a: each coefficient in the inverse NTT's bound");
 
     fill_nondet(bytes, MLD_T1_BYTES);
     mld_poly_unpack_t1_shifted(&r, bytes);

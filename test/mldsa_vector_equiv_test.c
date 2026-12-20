@@ -7,20 +7,24 @@
 //
 // Each case runs a function on the lanes, on the verifier's loop and on
 // the signer's loop over the same coefficients, and compares the three
-// results coefficient for coefficient. The transforms and the product take
-// every int32 value (mldsa_poly.h), and every lane formula in
-// mldsa_vector.c is exact for every int32 input, so their cases draw from
-// all of int32, as proof/mldsa_ntt_harness.c does. The inputs, for each transform:
+// results coefficient for coefficient. The NTT and the product take every
+// int32 value, and the inverse NTT each value in [-2^23, 2^23), the bound
+// MLD_INVERSE_MAX sets (mldsa_poly.h). Every lane formula in mldsa_vector.c
+// is exact over those inputs, so the cases draw from all of int32, as
+// proof/mldsa_ntt_harness.c does, and a case outside the inverse's bound
+// runs the NTT alone. The inputs, for each transform:
 //
 //   - every coefficient at 0 or at one edge value: 1, -1, INT32_MAX,
 //     INT32_MIN, q, -q, 2^22, -2^22, 2^22 - 1 and -2^22 - 1, where the
-//     rounding of mld_reduce32 changes;
+//     rounding of mld_reduce32 changes, and 2^23 - 1, -2^23, 2^23 and
+//     -2^23 - 1, the ends of the inverse's bound and the values past them;
 //   - one coefficient at an edge value and the rest at 0, at each of the
 //     256 positions, so every position's path through the passes runs
 //     alone;
 //   - CASES polynomials over all of int32, CASES over [0, q), the range of
-//     a sampled entry of A, CASES over (-q/2, q/2], a centered value, and
-//     CASES over [-2^27, 2^27], the range of an NTT's output.
+//     a sampled entry of A, CASES over (-q/2, q/2], a centered value,
+//     CASES over [-2^27, 2^27], the range of an NTT's output, and CASES
+//     over [-2^23, 2^23), the inverse's bound.
 //
 // And for the product: every pair of the edge values, each filling a
 // whole polynomial; one coefficient of a at an edge value at each
@@ -205,6 +209,11 @@ static void finish_bound_cases(void) {
             p.coeffs[i] = mld_montgomery_reduce(FINISH_BOUNDS[(i + shift) % FINISH_BOUND_COUNT]);
         }
         mld_poly_ntt(&p);
+        // The NTT writes up to 2^27, past the inverse's bound, and a value congruent mod q
+        // gives the same inverse.
+        for (size_t i = 0; i < MLD_N; i++) {
+            p.coeffs[i] = mld_reduce32(p.coeffs[i]);
+        }
         mld_poly back = p;
         mld_poly_invntt_tomont(&back);
         for (size_t i = 0; i < MLD_N; i++) {
@@ -221,8 +230,20 @@ static void finish_bound_cases(void) {
 }
 #endif
 
+// Whether each coefficient of p lies in the inverse NTT's bound, [-2^23, 2^23).
+static int in_inverse_bound(const mld_poly *p) {
+    int in = 1;
+    for (size_t i = 0; i < MLD_N; i++) {
+        in &= p->coeffs[i] >= -MLD_INVERSE_MAX - 1 && p->coeffs[i] <= MLD_INVERSE_MAX;
+    }
+    return in;
+}
+
 static void compare_transforms(const char *what, const mld_poly *p) {
     compare(what, NTT, p, p);
+    if (!in_inverse_bound(p)) {
+        return;
+    }
     compare(what, INVNTT, p, p);
 #if MLD_VECTOR_ROUND && !defined(__x86_64__)
     if (paths >= 3) {
@@ -259,8 +280,20 @@ static void fill(mld_poly *p, int32_t value) {
     }
 }
 
-static const int32_t EDGES[] = {1,      -1,      INT32_MAX,  INT32_MIN,     MLD_Q,
-                                -MLD_Q, 1 << 22, -(1 << 22), (1 << 22) - 1, -(1 << 22) - 1};
+static const int32_t EDGES[] = {1,
+                                -1,
+                                INT32_MAX,
+                                INT32_MIN,
+                                MLD_Q,
+                                -MLD_Q,
+                                1 << 22,
+                                -(1 << 22),
+                                (1 << 22) - 1,
+                                -(1 << 22) - 1,
+                                MLD_INVERSE_MAX,
+                                -MLD_INVERSE_MAX - 1,
+                                MLD_INVERSE_MAX + 1,
+                                -MLD_INVERSE_MAX - 2};
 #define EDGE_COUNT (sizeof EDGES / sizeof EDGES[0])
 
 static void constant_cases(void) {
@@ -300,6 +333,8 @@ static void random_cases(void) {
         fill(&centered, 0);
         mld_poly transformed;
         fill(&transformed, 0);
+        mld_poly bounded;
+        fill(&bounded, 0);
         for (size_t i = 0; i < MLD_N; i++) {
             uint64_t draw = rng_next();
             uint64_t second = rng_next();
@@ -307,11 +342,13 @@ static void random_cases(void) {
             reduced.coeffs[i] = below(draw >> 32, MLD_Q);
             centered.coeffs[i] = below(second, MLD_Q) - (MLD_Q - 1) / 2;
             transformed.coeffs[i] = below(second >> 32, (1U << 28) + 1) - (1 << 27);
+            bounded.coeffs[i] = below(rng_next(), 1U << 24) - (1 << 23);
         }
         compare_transforms("over all of int32", &wide);
         compare_transforms("over [0, q)", &reduced);
         compare_transforms("over (-q/2, q/2]", &centered);
         compare_transforms("over [-2^27, 2^27]", &transformed);
+        compare_transforms("over [-2^23, 2^23)", &bounded);
     }
 }
 

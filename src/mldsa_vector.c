@@ -249,13 +249,13 @@ void mld_vector_ntt(mld_poly *p) {
 // from 256. The layer of span 1 reads 255 - 8k down to 248 - 8k for the
 // eight pairs, the layer of span 2 reads 127 - 4k down to 124 - 4k, the
 // layer of span 4 reads 63 - 2k and 62 - 2k, and the layer of span 8 reads
-// 31 - k. Each twiddle is negated, as the loop negates it. Each coefficient
-// is reduced as it is read, as mld_poly_invntt_tomont reduces every
-// coefficient before its first layer.
+// 31 - k. Each twiddle is negated, as the loop negates it. No coefficient
+// is reduced, as mld_poly_invntt_tomont reduces none (docs/decisions.md
+// 154 as amended).
 static void inverse_layers_1_to_8(int32_t *w, unsigned k) {
     const lanes reverse = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
-    lanes a = reduce32(load(w));
-    lanes b = reduce32(load(w + 8));
+    lanes a = load(w);
+    lanes b = load(w + 8);
     exchange_halves(&a, &b);
     exchange_pairs(&a, &b);
     exchange_words(&a, &b);
@@ -326,7 +326,7 @@ static void inverse_layers_64_128(int32_t *w) {
     store(w + 192, r3);
 }
 
-// mld_poly_invntt_tomont: the reduction and the first four layers, then
+// mld_poly_invntt_tomont: the first four layers, then
 // the layers of span 16 and 32, then the layers of span 64 and 128 and the
 // multiply by 41978.
 void mld_vector_invntt_tomont(mld_poly *p) {

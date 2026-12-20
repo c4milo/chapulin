@@ -1,9 +1,11 @@
 // Proves: mldsa_poly.c's NTT and inverse NTT are memory-safe and UB-free,
-// with the signed-overflow check on, over polynomials whose coefficients
-// range over all of int32_t. Every twiddle each one passes to mld_mul_zeta
-// is at most (q - 1) / 2, the bound under which that product's result is
-// under q. The inverse NTT's sums double their bound each layer, and this
-// formula shows that eight layers of them stay inside int32_t.
+// with the signed-overflow check on. The NTT's coefficients range over all
+// of int32_t, and the inverse NTT's over its bound, [-2^23, 2^23), which
+// MLD_INVERSE_MAX sets (docs/decisions.md 154 as amended). Every twiddle
+// each one passes to mld_mul_zeta is at most (q - 1) / 2, the bound under
+// which that product's result is under q. The inverse NTT's sums double
+// their bound each layer, and this formula shows that eight layers of them
+// stay inside int32_t.
 //
 // The NTT's outputs are within MLD_NTT_MAX, the bound the sums of a row of
 // A take for a transform's output (docs/decisions.md 154 as amended): the
@@ -36,7 +38,10 @@ int main(void) {
         __CPROVER_assert(p.coeffs[i] <= MLD_NTT_MAX && p.coeffs[i] >= -MLD_NTT_MAX,
                          "mld_poly_ntt: each output within MLD_NTT_MAX");
     }
-    havoc_poly(&p);
+    // The inverse NTT's bound: each coefficient a 24-bit value, sign extended.
+    for (unsigned i = 0; i < MLD_N; i++) {
+        p.coeffs[i] = nondet_coefficient();
+    }
     mld_poly_invntt_tomont(&p);
     return 0;
 }

@@ -15,8 +15,9 @@
 //     Each exchange is its own inverse, and wide_interleave runs the four in the other order
 //     before the pass stores.
 //
-// The inverse runs the same passes in the other order: the second pass with the reduction and
-// wide_deinterleave at its start, then the first pass with the multiply by 41978 at its end.
+// The inverse runs the same passes in the other order: the second pass with wide_deinterleave
+// at its start, then the first pass with the multiply by 41978 at its end. It reduces no input
+// first, as mld_poly_invntt_tomont reduces none (docs/decisions.md 154 as amended).
 // Each layer's twiddle factors are loaded in the order of the lanes it pairs: broadcast for a
 // span of 16 or more, and permuted by a constant index from MLD_ZETAS and MLD_ZETAS_QINV for a
 // span of 8 to 1.
@@ -268,13 +269,13 @@ void mld_avx512_ntt(mld_poly *p) {
     avx512_wipe_registers();
 }
 
-// The layers of span 1 to 16 on the 32 coefficients of block k, after the reduction.
+// The layers of span 1 to 16 on the 32 coefficients of block k.
 static inline __attribute__((always_inline)) void wide_inverse_layers_1_to_16(int32_t *w,
                                                                               unsigned k) {
     const wide_lanes reverse =
         _mm512_setr_epi32(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
-    wide_lanes a = wide_reduce32(wide_load(w));
-    wide_lanes b = wide_reduce32(wide_load(w + 16));
+    wide_lanes a = wide_load(w);
+    wide_lanes b = wide_load(w + 16);
     wide_deinterleave(&a, &b);
     wide_lanes zeta = _mm512_permutexvar_epi32(reverse, wide_load(&MLD_ZETAS[240 - 16 * k]));
     wide_lanes zeta_qinv =

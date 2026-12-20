@@ -1,7 +1,11 @@
 // Proves: the products in mldsa_sign_poly.c but the row sums are
 // memory-safe and UB-free with the signed-overflow check on, over
-// coefficients from all of int32_t, and the three that end in a reduction
-// return what they state: mlds_poly_product's and
+// coefficients from all of int32_t, but mlds_poly_invntt_freeze's, which
+// range over the inverse NTT's bound, [-2^23, 2^23) (docs/decisions.md 154
+// as amended). The products' own inverse transforms take the outputs of
+// mlds_mul_reduced and mlds_mul_plus, whose contracts lie in that bound,
+// and the overflow check holds the sums there. The three that end in a
+// reduction return what they state: mlds_poly_product's and
 // mlds_poly_product_plus's coefficients lie in [-(q - 1) / 2, (q - 1) / 2]
 // and mlds_poly_invntt_freeze's in [0, q). mldsa_sign_ntt proves the
 // transforms, mldsa_sign_row the row sums, and the stubs' contracts stand
@@ -48,7 +52,10 @@ int main(void) {
     mlds_poly_product(&r, &a, &b);
     __CPROVER_assert(r.coeffs[n] >= -(MLD_Q - 1) / 2 && r.coeffs[n] <= (MLD_Q - 1) / 2,
                      "mlds_poly_product: each coefficient centered");
-    havoc_poly(&r);
+    // The inverse NTT's bound, as a row's sum writes it: a 24-bit value, sign extended.
+    for (unsigned i = 0; i < MLD_N; i++) {
+        r.coeffs[i] = nondet_sign_coefficient();
+    }
     mlds_poly_invntt_freeze(&r);
     __CPROVER_assert(r.coeffs[n] >= 0 && r.coeffs[n] < MLD_Q,
                      "mlds_poly_invntt_freeze: each coefficient in [0, q)");

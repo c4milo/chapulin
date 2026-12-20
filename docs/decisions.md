@@ -13795,6 +13795,12 @@ does nothing more.
       to the products. Every other polynomial function still takes all of int32_t. The `mldsa`
       harness asserts the bounds at each call of a row's sum, and `mldsa_row` proves the sums
       under them.
+    - **Amended on 2026-12-20.** The inverse NTT takes each coefficient in [-2^23, 2^23),
+      `MLD_INVERSE_MAX`'s bound, and reduces none first (decision 353). Each caller passes the
+      output of a product, of a row's sums or of `mld_poly_sub`, and each of those holds the
+      bound for every input. So the chain of contracts is one step long, as for the row sums.
+      `mld_poly_sub` now reduces its difference as well as its operands. The forward NTT and
+      every other polynomial function but the row sums still take all of int32_t.
 
     Rejected:
 
@@ -28486,3 +28492,57 @@ does nothing more.
     - **`round_center` in the pass.** It reduces first, as its callers' inputs need. In the pass
       that reduction is work with no effect on the value, and the model put it at 43 cycles of
       each strided iteration.
+
+353. **ML-DSA-87's inverse NTT takes each coefficient in [-2^23, 2^23), and reduces none
+     first.** Profile run 50661152408 put chapulin's inverse NTT at 1,793 cycles a call on the
+     Neoverse N2 under gcc 16.2, against mldsa-native's 1,129. A signature calls it 127.6 times
+     on average. Under qemu-aarch64 one call ran 3,115 instructions with the center, against
+     2,087. Of those, 1,444 were vector additions, subtractions, shifts and logic, against 512.
+     The reduction of each coefficient at the start took five of gcc's instructions for each
+     of the 64 vectors. Each input of the inverse NTT is the output of a product or of a row's sums,
+     already under q. Camilo ruled on 2026-12-20 to amend decision 154 for the inverse alone,
+     and to keep the change only if gcc and clang both gain on the N2.
+
+    - **The bound.** `MLD_INVERSE_MAX` is 2^23 - 1, and each input lies in
+      [-MLD_INVERSE_MAX - 1, MLD_INVERSE_MAX]. A sum doubles its bound each layer, so after
+      eight layers it lies in [-2^31, 2^31 - 256]. At 2^23 the last layer's sum passes
+      2^31 - 1, so no wider bound holds. Static assertions in `mldsa_poly.h` hold both facts,
+      and that q - 1 lies inside the bound. The ruling named q. The bound holds every value
+      under q, and it is a power of two, the form of each contract in `proof/mldsa_stubs.h`.
+    - **The callers.** The signer's inverse NTTs take `mlds_mul_reduced`'s, `mlds_mul_plus`'s
+      and `mlds_row_reduce`'s outputs, each under q. The verifier's takes `mld_poly_sub`'s.
+      That function reduced its two operands and not their difference, which reached
+      12,582,400. It now reduces the difference too, so each output is at most 6,291,200 for
+      every int32_t input. A verification makes the same count of reductions: 256 move from
+      the inverse NTT to the subtraction. The forward NTT keeps its reduction and takes all of
+      int32_t. The test-only signer in `test/mldsa_sign.c` reduces its 32-bit sums, under 7q,
+      before its inverse.
+    - **Every arm.** `mldsa_poly.c`'s and `mldsa_sign_poly.c`'s loops, the NEON block pass,
+      the AVX2 layers of span 1 to 8 and the sixteen lanes' second pass drop the reduction.
+      Each lane holds the loop's value over the bound. A sum or a difference of two lanes stays
+      in int32 there, as in the loop, and a Montgomery product takes every 32-bit value.
+    - **What holds it.** The `mldsa_ntt` and `mldsa_sign_ntt` proofs take each input of the
+      inverse NTT in the bound, with the overflow check on. The `mldsa_poly` proof asserts the
+      bound on each output of `mld_poly_sub`. The `mldsa` harness's stub of the inverse asserts
+      the bound at each call, and its stub of the subtraction writes it. The signer's step
+      stubs write a row's output in the bound, and assert it at each inverse NTT, the lanes'
+      included. `bin/mldsa_test` holds the inverse NTT to FIPS 204 Algorithm 42, written out
+      with 64-bit integers and the % operator, at every coefficient 2^23 - 1, at every one
+      -2^23, where the last sum is -2^31, at the two in turn and at random values in the bound.
+      It holds each output of `mld_poly_sub` to 6,291,200. Under UBSan the two ends of the
+      bound run clean, and every coefficient at 2^23 or at -2^23 - 1 overflows in the last
+      layer. `bin/mldsa_vector_equiv_test` runs the inverse on each case in the bound: four
+      new edge values, 2^23 - 1, -2^23, 2^23 and -2^23 - 1, and 2,000 random polynomials over
+      the bound. A case outside the bound runs the forward NTT alone. Two `.violation` mutants
+      leave the subtraction's difference unreduced: one fails `bin/mldsa_test`, and one the
+      `mldsa_poly` proof. `inv59-mldsa-invntt-unreduced` removed the line this change removes,
+      and goes.
+
+    Rejected:
+
+    - **Inputs under q.** Each stub in `proof/mldsa_stubs.h` writes a value in [-2^23, 2^23).
+      A bound of q - 1 would need a second stub of each function whose output an inverse NTT
+      takes, and no input between q and 2^23 breaks the transform.
+    - **The forward NTT too.** Its inputs are t1 times 2^d, z, c, s1, s2, t0 and y. Each bound
+      would rest on an unpacking or a sampler, the chain of contracts that decision 154
+      rejected.

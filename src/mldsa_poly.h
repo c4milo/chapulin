@@ -148,9 +148,23 @@ static inline uint32_t mld_use_hint_coefficient(int32_t w, uint32_t hint) {
 // output stays under 2^27 in absolute value.
 void mld_poly_ntt(mld_poly *p);
 
+// The bound on each input coefficient of the inverse NTT: each lies in [-MLD_INVERSE_MAX - 1,
+// MLD_INVERSE_MAX], the 24-bit signed values. Each caller passes the output of a product, of a
+// row's sums or of mld_poly_sub, each under q, which lies below 2^23 (docs/decisions.md 154 as
+// amended). A sum of the inverse NTT doubles its bound each layer, so after eight it holds 256
+// inputs and lies in [-2^31, 2^31 - 256]. At 2^23 one more sum passes 2^31 - 1. The bound is a
+// power of two, as proof/mldsa_stubs.h writes each bound, so the stubs' outputs meet it.
+#define MLD_INVERSE_MAX ((1 << 23) - 1)
+_Static_assert(256LL * MLD_INVERSE_MAX <= INT32_MAX && 256LL * (-MLD_INVERSE_MAX - 1) >= INT32_MIN,
+               "eight layers of sums of the inverse NTT fit int32_t");
+_Static_assert(256LL * (MLD_INVERSE_MAX + 1) > INT32_MAX,
+               "MLD_INVERSE_MAX is the last input whose eight layers of sums fit int32_t");
+_Static_assert(MLD_Q - 1 <= MLD_INVERSE_MAX, "every value under q meets the inverse NTT's bound");
+
 // FIPS 204 Algorithm 42, NTT^-1, times 2^32: the factor that cancels the
-// 2^-32 each product below leaves. The coefficients are reduced first, and
-// the output is under q in absolute value.
+// 2^-32 each product below leaves. Requires each coefficient within
+// MLD_INVERSE_MAX's bound, and reduces none first. The output is under q
+// in absolute value.
 void mld_poly_invntt_tomont(mld_poly *p);
 
 // r = a o b * 2^-32, the product in the NTT domain (FIPS 204 Algorithm 45,
@@ -173,7 +187,9 @@ void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b)
 void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
                   unsigned count, unsigned flags);
 
-// r = a - b, each reduced before the difference. r may be a or b.
+// r = a - b mod q: each operand is reduced, and then the difference, so each coefficient of r
+// is at most 6291200 in absolute value for every int32_t a and b, within MLD_INVERSE_MAX's
+// bound. The verifier passes r to the inverse NTT. r may be a or b.
 void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
 // One polynomial of pkDecode's t1 (FIPS 204 Algorithm 23, SimpleBitUnpack
