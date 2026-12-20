@@ -7,6 +7,8 @@ reason: mldsa_neon.c's three-state sampler runs mld_sample_groups on each
   for arm64 and requires it to call the step (docs/decisions.md 346).
 
 --- old
+            keccak_neon_block_x3(block, state, k);
             have[k] = mld_sample_groups_neon(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);
 --- new
+            keccak_neon_block_x3(block, state, k);
             have[k] = mld_sample_groups(&e[k], have[k], block, MLD_SAMPLE_BLOCK_GROUPS);

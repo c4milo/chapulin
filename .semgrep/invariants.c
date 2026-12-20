@@ -286,6 +286,14 @@ void keccak_neon_shake256(uint32_t cpu, uint8_t *const out[3], size_t blocks,
     ct_wipe(&state, sizeof state);
 }
 
+void keccak_neon_shake256_x4(uint32_t cpu, uint8_t *const out[4], size_t blocks,
+                             const uint8_t *const in[4], size_t n) {
+    keccak_neon_x4 state;
+    // ok: inv-17-secret-keccak-body-in-entry
+    keccak_neon_shake256_squeeze_x4(&state, cpu, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
+}
+
 void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],
                                size_t n) {
     keccak_x8 state;
@@ -295,7 +303,7 @@ void keccak_avx512_shake256_x8(uint8_t *const out[8], size_t blocks, const uint8
 }
 
 // The callers inv-69-keccak-neon-sha3-form-public admits: the choice of the
-// form for a secret, and the three that run the form on the streams of rho.
+// form for a secret, and those that run the form on the streams of rho.
 static inline void keccak_neon_permute_x3_cpu(keccak_x3 *s, uint32_t cpu) {
     if ((cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0) {
         // ok: inv-69-keccak-neon-sha3-form-public
@@ -305,10 +313,25 @@ static inline void keccak_neon_permute_x3_cpu(keccak_x3 *s, uint32_t cpu) {
     keccak_neon_permute_x3_eor3(s);
 }
 
-void mld_sample_ntt_neon(uint32_t cpu, keccak_x3 *s) {
-    (void)cpu;
+static inline void keccak_neon_permute_x4_cpu(keccak_neon_x4 *s, uint32_t cpu) {
+    if ((cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0) {
+        // ok: inv-69-keccak-neon-sha3-form-public
+        keccak_neon_permute_x4(s);
+        return;
+    }
+    keccak_neon_permute_x4_eor3(s);
+}
+
+static int mld_sample_x3(keccak_x3 *s) {
     // ok: inv-69-keccak-neon-sha3-form-public
     keccak_neon_permute_x3(s);
+    return 1;
+}
+
+static int mld_sample_x4(keccak_neon_x4 *s) {
+    // ok: inv-69-keccak-neon-sha3-form-public
+    keccak_neon_permute_x4(s);
+    return 1;
 }
 
 // A body of the secret streams that runs the SHA-3 form whatever the bits
@@ -318,6 +341,23 @@ void keccak_neon_shake256_squeeze_any(keccak_x3 *s, uint32_t cpu) {
     keccak_neon_permute_x3(s);
     // ok: inv-69-keccak-neon-sha3-form-public
     keccak_neon_permute_x3_cpu(s, cpu);
+}
+
+// The same body over the four states.
+void keccak_neon_shake256_squeeze_any_x4(keccak_neon_x4 *s, uint32_t cpu) {
+    // ruleid: inv-69-keccak-neon-sha3-form-public
+    keccak_neon_permute_x4(s);
+    // ok: inv-69-keccak-neon-sha3-form-public
+    keccak_neon_permute_x4_cpu(s, cpu);
+}
+
+// The sampler's entry, which hands the streams to mld_sample_x3 and
+// mld_sample_x4 and runs no permutation itself.
+int mld_sample_ntt_neon(uint32_t cpu, keccak_x3 *s) {
+    (void)cpu;
+    // ruleid: inv-69-keccak-neon-sha3-form-public
+    keccak_neon_permute_x3(s);
+    return mld_sample_x3(s);
 }
 
 // A signer's caller that runs a body itself, and so skips the wipes.
@@ -335,6 +375,15 @@ void mlds_shake256_neon(uint32_t cpu, uint8_t *const out[3], size_t blocks,
     keccak_x3 state;
     // ruleid: inv-17-secret-keccak-body-in-entry
     keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
+}
+
+void mlds_shake256_neon_x4(uint32_t cpu, uint8_t *const out[4], size_t blocks,
+                           const uint8_t *const in[4], size_t n) {
+    keccak_neon_x4 state;
+    // ruleid: inv-17-secret-keccak-body-in-entry
+    keccak_neon_shake256_squeeze_x4(&state, cpu, out, blocks, in, n);
+    // ok: inv-17-secret-keccak-body-in-entry
+    keccak_neon_shake256_x4(cpu, out, blocks, in, n);
 }
 
 void mlds_shake256_avx512(uint8_t *const out[8], size_t blocks, const uint8_t *const in[8],

@@ -7,6 +7,6 @@ reason: the third state absorbs the second entry's index, so the third
   entry.
 
 --- old
-                                          (uint8_t)(first + 2)};
+    const uint8_t x0[3] = {(uint8_t)first, (uint8_t)(first + 1), (uint8_t)(first + 2)};
 --- new
-                                          (uint8_t)(first + 1)};
+    const uint8_t x0[3] = {(uint8_t)first, (uint8_t)(first + 1), (uint8_t)(first + 1)};

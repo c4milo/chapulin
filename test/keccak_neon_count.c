@@ -23,6 +23,12 @@ void count_shake128_absorb_x3(keccak_x3 *s, const uint8_t seed[32], const uint8_
                               const uint8_t x1[3]);
 void count_shake256(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS], size_t blocks,
                     const uint8_t *const in[KECCAK_NEON_STREAMS], size_t n);
+void count_permute_x4(keccak_neon_x4 *s);
+void count_permute_x4_eor3(keccak_neon_x4 *s);
+void count_shake128_absorb_x4(keccak_neon_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
+                              const uint8_t x1[4]);
+void count_shake256_x4(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS_X4], size_t blocks,
+                       const uint8_t *const in[KECCAK_NEON_STREAMS_X4], size_t n);
 #ifdef CH_KECCAK_INSTRUCTIONS
 void count_permute_sha3(keccak_x2 *s);
 #endif
@@ -34,7 +40,15 @@ void count_permute_sha3(keccak_x2 *s);
 #define keccak_neon_shake128_absorb count_shake128_absorb
 #define keccak_neon_shake128_absorb_x3 count_shake128_absorb_x3
 #define keccak_neon_shake256 count_shake256
+#define keccak_neon_permute_x4 count_permute_x4
+#define keccak_neon_permute_x4_eor3 count_permute_x4_eor3
+#define keccak_neon_shake128_absorb_x4 count_shake128_absorb_x4
+#define keccak_neon_shake256_x4 count_shake256_x4
 #include "keccak_neon.c"
+#undef keccak_neon_permute_x4
+#undef keccak_neon_permute_x4_eor3
+#undef keccak_neon_shake128_absorb_x4
+#undef keccak_neon_shake256_x4
 #undef keccak_neon_permute
 #undef keccak_neon_permute_sha3
 #undef keccak_neon_permute_x3
@@ -95,6 +109,44 @@ void keccak_neon_shake256(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS],
                           const uint8_t *const in[KECCAK_NEON_STREAMS], size_t n) {
     keccak_neon_counted.shake256++;
     count_shake256(cpu, out, blocks, in, n);
+}
+
+// The pair on the plain form, and states 2 and 3 as the two states of a second pair on it.
+static void permute_x4_plain(keccak_neon_x4 *s) {
+    count_permute_plain(&s->pair);
+    keccak_x2 rest;
+    for (size_t i = 0; i < 25; i++) {
+        rest.lane[i][0] = s->lane[0][i];
+        rest.lane[i][1] = s->lane[1][i];
+    }
+    count_permute_plain(&rest);
+    for (size_t i = 0; i < 25; i++) {
+        s->lane[0][i] = rest.lane[i][0];
+        s->lane[1][i] = rest.lane[i][1];
+    }
+}
+
+void keccak_neon_permute_x4(keccak_neon_x4 *s) {
+    keccak_neon_counted.x4++;
+    permute_x4_plain(s);
+}
+
+void keccak_neon_permute_x4_eor3(keccak_neon_x4 *s) {
+    keccak_neon_counted.x4_eor3++;
+    permute_x4_plain(s);
+}
+
+void keccak_neon_shake128_absorb_x4(keccak_neon_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
+                                    const uint8_t x1[4]) {
+    keccak_neon_counted.starts_x4++;
+    count_shake128_absorb_x4(s, seed, x0, x1);
+}
+
+void keccak_neon_shake256_x4(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS_X4],
+                             size_t blocks, const uint8_t *const in[KECCAK_NEON_STREAMS_X4],
+                             size_t n) {
+    keccak_neon_counted.shake256_x4++;
+    count_shake256_x4(cpu, out, blocks, in, n);
 }
 
 #endif

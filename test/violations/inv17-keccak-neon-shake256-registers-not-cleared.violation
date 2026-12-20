@@ -10,8 +10,12 @@ reason: keccak_neon_shake256 returns without the block of assembly that
   docs/decisions.md 309).
 
 --- old
+    keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
     wipe_frame_call();
     zero_registers();
 --- new
+    keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
+    ct_wipe(&state, sizeof state);
     wipe_frame_call();
     (void)zero_registers;

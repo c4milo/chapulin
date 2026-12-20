@@ -9,6 +9,6 @@ reason: a call for one or two entries samples the first alone and
   with mld_sample_ntt's.
 
 --- old
-        for (unsigned k = 0; k < count; k++) {
+    for (unsigned k = 0; k < count; k++) {
 --- new
-        for (unsigned k = 0; k < 1; k++) {
+    for (unsigned k = 0; k < 1; k++) {

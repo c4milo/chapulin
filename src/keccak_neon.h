@@ -206,6 +206,72 @@ void keccak_neon_shake256_squeeze(keccak_x3 *s, uint32_t cpu,
                                   uint8_t *const out[KECCAK_NEON_STREAMS], size_t blocks,
                                   const uint8_t *const in[KECCAK_NEON_STREAMS], size_t n);
 
+// Four Keccak-f[1600] states for ML-DSA-87's A and its secret streams: states 0 and 1 as the
+// pair, as keccak_x3 holds them, and states 2 and 3 in lane[0] and lane[1], which the
+// permutation runs in general registers one after the other (docs/decisions.md 352).
+typedef struct {
+    keccak_x2 pair;
+    uint64_t lane[2][25];
+} keccak_neon_x4;
+
+// Keccak-f[1600] on the four states, after which each holds the next SHAKE128_RATE bytes of its
+// stream. Each pass of its loop runs one round of the pair on FEAT_SHA3's instructions, as
+// keccak_neon_permute_x3 does, and two rounds of one state in general registers: state 2 in the
+// first 12 passes and state 3 in the last 12. So one state at a time sits in the general
+// registers, and the second round of that state runs beside the pair's round in place of a
+// permutation of its own. It requires a CPU with FEAT_SHA3.
+void keccak_neon_permute_x4(keccak_neon_x4 *s);
+
+// The same permutation with the pair on EOR3 and plain NEON, as keccak_neon_permute_x3_eor3
+// runs it, for a secret under CH_CPU_CONSTANT_TIME_EOR3 alone (docs/decisions.md 347). It
+// requires a CPU with FEAT_SHA3.
+void keccak_neon_permute_x4_eor3(keccak_neon_x4 *s);
+
+// The permutation of four states that keccak_neon_shake256_x4 runs on a secret, in the form
+// keccak_neon_permute_x3_cpu picks for three. Requires a value where keccak_neon_runs_x3 holds.
+static inline void keccak_neon_permute_x4_cpu(keccak_neon_x4 *s, uint32_t cpu) {
+    if (keccak_neon_x3_on_sha3(cpu)) {
+        keccak_neon_permute_x4(s);
+        return;
+    }
+    keccak_neon_permute_x4_eor3(s);
+}
+
+// Writes into state k the block keccak_neon_shake128_absorb writes for the 34 bytes
+// seed || x0[k] || x1[k], for k 0 to 3. The seed and the indices are public.
+void keccak_neon_shake128_absorb_x4(keccak_neon_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
+                                    const uint8_t x1[4]);
+
+// Starts the four streams: keccak_neon_shake128_absorb_x4, then the first permutation, so
+// state k holds the first SHAKE128_RATE bytes of its stream (keccak_neon_block_x4).
+static inline void keccak_neon_shake128_start_x4(keccak_neon_x4 *s, const uint8_t seed[32],
+                                                 const uint8_t x0[4], const uint8_t x1[4]) {
+    keccak_neon_shake128_absorb_x4(s, seed, x0, x1);
+    keccak_neon_permute_x4(s);
+}
+
+// The SHAKE128_RATE bytes state k of the four holds, as keccak_neon_block gives them, for k 0
+// to 3.
+void keccak_neon_block_x4(uint8_t out[SHAKE128_RATE], const keccak_neon_x4 *s, unsigned k);
+
+// The SHAKE256 streams that keccak_neon_shake256_x4 squeezes in one call: one to a state.
+#define KECCAK_NEON_STREAMS_X4 4
+
+// Four SHAKE256 streams on secret input, as keccak_neon_shake256 squeezes three: the same
+// requirements, the same blocks and the same wipes after the body, of the four states, of
+// KECCAK_NEON_BELOW_LEN bytes below its frame and of the vector registers. Each permutation
+// runs in the form keccak_neon_permute_x4_cpu picks for cpu. The lanes of states 2 and 3 also
+// pass through general registers, which the call does not wipe.
+void keccak_neon_shake256_x4(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS_X4],
+                             size_t blocks, const uint8_t *const in[KECCAK_NEON_STREAMS_X4],
+                             size_t n);
+
+// The body of keccak_neon_shake256_x4, never inlined, as keccak_neon_shake256_squeeze is the
+// body of keccak_neon_shake256. It wipes nothing.
+void keccak_neon_shake256_squeeze_x4(keccak_neon_x4 *s, uint32_t cpu,
+                                     uint8_t *const out[KECCAK_NEON_STREAMS_X4], size_t blocks,
+                                     const uint8_t *const in[KECCAK_NEON_STREAMS_X4], size_t n);
+
 #endif // CH_CPU_RUNTIME && __aarch64__
 
 #endif

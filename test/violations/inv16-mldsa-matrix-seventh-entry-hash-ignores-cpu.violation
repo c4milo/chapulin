@@ -13,6 +13,6 @@ reason: an arm64 host object samples the seventh entry of each row of A
   qemu-aarch64.
 
 --- old
-            if (!mld_sample_ntt_cpu(cpu, &e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {
+        if (!mld_sample_ntt_cpu(cpu, &e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {
 --- new
-            if (!mld_sample_ntt(&e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {
+        if (!mld_sample_ntt(&e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {

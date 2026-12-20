@@ -21,34 +21,35 @@ static int neon_x3_expected(uint32_t cpu) {
 }
 #endif
 
-// The starts of three streams that the three states make for the eight
-// rows of A: two a row, for entries 0 to 5.
-#define NEON_ROW_STARTS ((unsigned long)MLD_K * (MLD_L / 3))
+// The starts that the states make for the eight rows of A: one start of four streams for
+// entries 0 to 3 and one start of three for entries 4 to 6 in each row (docs/decisions.md 352).
+#define NEON_ROW_STARTS ((unsigned long)MLD_K)
 
-// Whether rows rows of A made rows times NEON_ROW_STARTS starts of three
-// streams on arm64 where neon_x3_expected names the three states, each start
-// with at least one permutation, and no start and no permutation of three
-// elsewhere. No row starts a pair of
-// streams or runs a permutation of a pair. It prints the row where they did
-// not.
+// Whether rows rows of A made rows times NEON_ROW_STARTS starts of four streams and as many
+// starts of three on arm64 where neon_x3_expected names the multi-state Keccak, each start
+// with at least one permutation, and no start and no permutation of three or four elsewhere.
+// No row starts a pair of streams or runs a permutation of a pair. It prints the row where
+// they did not.
 static int mldsa_neon_rows_match(const char *row, uint32_t cpu, unsigned long rows) {
     const keccak_neon_calls *got = &keccak_neon_counted;
 #ifdef __aarch64__
     const unsigned long starts = (unsigned long)neon_x3_expected(cpu) * rows * NEON_ROW_STARTS;
-    const int permuted = starts == 0 ? got->x3 == 0 : got->x3 >= starts;
+    const int permuted =
+        starts == 0 ? got->x3 == 0 && got->x4 == 0 : got->x3 >= starts && got->x4 >= starts;
 #else
     const unsigned long starts = 0 * rows;
-    const int permuted = got->x3 == 0;
+    const int permuted = got->x3 == 0 && got->x4 == 0;
 #endif
-    int match = got->starts_x3 == starts && permuted && got->starts == 0 && got->plain == 0 &&
-                got->sha3 == 0;
+    int match = got->starts_x3 == starts && got->starts_x4 == starts && permuted &&
+                got->starts == 0 && got->plain == 0 && got->sha3 == 0;
     if (!match) {
         (void)fprintf(stderr,
-                      "mldsa runtime: %s under 0x%x started %lu threes of streams and ran %lu "
-                      "permutations of three, not %lu starts, and started %lu pairs and ran %lu "
-                      "and %lu permutations of a pair, not 0\n",
-                      row, (unsigned)cpu, got->starts_x3, got->x3, starts, got->starts, got->plain,
-                      got->sha3);
+                      "mldsa runtime: %s under 0x%x started %lu threes and %lu fours of streams "
+                      "and ran %lu permutations of three and %lu of four, not %lu starts of "
+                      "each, and started %lu pairs and ran %lu and %lu permutations of a pair, "
+                      "not 0\n",
+                      row, (unsigned)cpu, got->starts_x3, got->starts_x4, got->x3, got->x4, starts,
+                      got->starts, got->plain, got->sha3);
     }
     return match;
 }
@@ -59,11 +60,13 @@ static int mldsa_neon_rows_match(const char *row, uint32_t cpu, unsigned long ro
 // of y once, in mlds_commit (docs/decisions.md 313). A group of
 // STREAM_STATES streams, or of fewer but more than one, takes one call of
 // the multi-state kernel; a group of one runs mlds_expand_mask or
-// mlds_sample_eta on one state.
+// mlds_sample_eta on one state. On arm64 a group of four takes
+// keccak_neon_shake256_x4, and a group of three keccak_neon_shake256
+// (docs/decisions.md 352).
 #ifdef __x86_64__
 #define STREAM_STATES 8UL
 #else
-#define STREAM_STATES 3UL
+#define STREAM_STATES 4UL
 #endif
 
 static unsigned long stream_calls_of(unsigned long n) {
@@ -76,8 +79,8 @@ static unsigned long streams_of(unsigned long n) {
 
 // Whether the signer squeezes its secret streams on the multi-state kernel
 // for cpu, written apart from mlds_wide_streams_run: on x86-64 under
-// CH_CPU_AVX2, and on arm64 on the three states, where A runs on them
-// (docs/decisions.md 347).
+// CH_CPU_AVX2, and on arm64 on the four and three states, where A runs on
+// them (docs/decisions.md 347 and 352).
 static int streams_expected(uint32_t cpu) {
 #ifdef __x86_64__
     return (cpu & CH_CPU_AVX2) != 0;
@@ -87,17 +90,22 @@ static int streams_expected(uint32_t cpu) {
 }
 
 #ifdef __aarch64__
-// Whether the secret streams ran the form of the three states that cpu
-// states the timing of, written apart from keccak_neon_x3_on_sha3: on the
-// four SHA-3 instructions under CH_CPU_CONSTANT_TIME_SHA3, so no
-// permutation on EOR3 and plain NEON, and under CH_CPU_CONSTANT_TIME_EOR3
-// alone on EOR3 and plain NEON, at least one permutation for each call. A
-// is public and runs on the SHA-3 instructions under either bit.
+// Whether the secret streams ran the form of the multi-state Keccak that
+// cpu states the timing of, written apart from keccak_neon_x3_on_sha3: on
+// the four SHA-3 instructions under CH_CPU_CONSTANT_TIME_SHA3, so no
+// permutation of three or four states on EOR3 and plain NEON, and under
+// CH_CPU_CONSTANT_TIME_EOR3 alone on EOR3 and plain NEON, at least one
+// permutation for each call. A is public and runs on the SHA-3
+// instructions under either bit.
+static unsigned long neon_eor3_permutations(void) {
+    return keccak_neon_counted.x3_eor3 + keccak_neon_counted.x4_eor3;
+}
+
 static int neon_form_matches(uint32_t cpu, unsigned long calls) {
     if ((cpu & CH_CPU_CONSTANT_TIME_SHA3) != 0 || calls == 0) {
-        return keccak_neon_counted.x3_eor3 == 0;
+        return neon_eor3_permutations() == 0;
     }
-    return keccak_neon_counted.x3_eor3 >= calls;
+    return neon_eor3_permutations() >= calls;
 }
 #endif
 
@@ -117,16 +125,16 @@ static int mldsa_streams_match(const char *row, uint32_t cpu, unsigned long keyg
     unsigned long got_streams = mldsa_avx2_counted.streams;
     int match = got_calls == calls && got_streams == streams;
 #else
-    // The three-state stand-in counts the calls and the forms, and not the streams.
-    unsigned long got_calls = keccak_neon_counted.shake256;
+    // The multi-state stand-in counts the calls and the forms, and not the streams.
+    unsigned long got_calls = keccak_neon_counted.shake256 + keccak_neon_counted.shake256_x4;
     unsigned long got_streams = streams;
     int match = got_calls == calls;
     if (!neon_form_matches(cpu, calls)) {
         match = 0;
         (void)fprintf(stderr,
-                      "mldsa runtime: %s under 0x%x ran %lu permutations of three on EOR3 and "
-                      "plain NEON for %lu calls\n",
-                      row, (unsigned)cpu, keccak_neon_counted.x3_eor3, calls);
+                      "mldsa runtime: %s under 0x%x ran %lu permutations of three or four on "
+                      "EOR3 and plain NEON for %lu calls\n",
+                      row, (unsigned)cpu, neon_eor3_permutations(), calls);
     }
 #endif
     if (!match) {
