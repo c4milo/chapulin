@@ -98,7 +98,7 @@ compile() { # $1 = target, $2 = flags, $3 = object folder, $4... = sources
     shift 3
     for source in "$@"; do
         # The flags are words for the compiler, which the shell must split.
-        # shellcheck disable=SC2086
+        # shellcheck disable=SC2046,SC2086
         "$CLANG" $(target_flags "$target") $flags $DEFINES $INCLUDES -c "$source" \
             -o "$folder/$(basename "$source" .c).o"
     done
@@ -118,7 +118,7 @@ build() { # $1 = target, $2 = driver
         x25519) sources=$X25519_SRCS main=test/binsec/x25519_main.c extra= ;;
         mlkem) sources=$MLKEM_SRCS main=test/binsec/mlkem_decaps_main.c extra= ;;
         mlkem-refused) sources=$MLKEM_SRCS main=test/binsec/mlkem_decaps_main.c extra=-DMLKEM_REFUSED ;;
-        leak) sources= main=test/binsec/leak_main.c extra= ;;
+        leak) sources='' main=test/binsec/leak_main.c extra='' ;;
     esac
     case $1 in x86-64 | arm64) [ "$2" = leak ] || sources=$MLKEM_HOST_SRCS ;; esac
     # shellcheck disable=SC2086
@@ -147,8 +147,8 @@ checkct_script() { # $1 = binary, $2 = secrets
     echo "starting from $(address "$1" _start)"
     echo "with concrete stack pointer"
     echo "secret global $(echo "$2" | sed "s/,/, /g")"
-    echo "reach $(address "$1" done)"
-    echo "halt at $(address "$1" done)"
+    echo "reach $(address "$1" "done")"
+    echo "halt at $(address "$1" "done")"
     echo "explore all"
 }
 
