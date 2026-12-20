@@ -10,7 +10,7 @@ _Static_assert(3 * MLD_SAMPLE_BLOCK_GROUPS == SHAKE128_RATE, "a SHAKE128 block h
 
 // The block state k holds, run through mld_sample_groups_neon into e[k], for each state whose
 // entry does not yet hold 256 coefficients. Returns how many of the three entries then hold 256.
-static unsigned mld_sample_block(mld_poly e[MLD_NEON_ENTRIES], unsigned have[MLD_NEON_ENTRIES],
+static unsigned mld_sample_block(mld_poly *e, unsigned have[MLD_NEON_ENTRIES],
                                  const keccak_x3 *state) {
     uint8_t block[SHAKE128_RATE];
     unsigned sampled = 0;
@@ -24,26 +24,29 @@ static unsigned mld_sample_block(mld_poly e[MLD_NEON_ENTRIES], unsigned have[MLD
     return sampled;
 }
 
-// State k runs the stream of entry first + k. Each block of each stream goes through
-// mld_sample_groups_neon, as each block of mld_sample_ntt_cpu's stream does in this object,
-// until the three entries hold 256 coefficients or the streams have given MLD_SAMPLE_BLOCKS
-// blocks. So each entry is the one mld_sample_ntt samples. The streams are
+// State k runs the stream of the k-th entry from A[i][first] on, in row order. Each block of
+// each stream goes through mld_sample_groups_neon, as each block of mld_sample_ntt_cpu's stream
+// does in this object, until the three entries hold 256 coefficients or the streams have given
+// MLD_SAMPLE_BLOCKS blocks. So each entry is the one mld_sample_ntt samples. The streams are
 // public, so the loop's branches read nothing secret, and nothing here is wiped.
-int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
-                        const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
-                        unsigned count) {
+int mld_sample_ntt_neon(uint32_t cpu, mld_poly *e, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                        unsigned first, unsigned count) {
+    uint8_t x0[MLD_NEON_ENTRIES];
+    uint8_t x1[MLD_NEON_ENTRIES];
+    for (unsigned k = 0, row = i, column = first; k < count; k++) {
+        x0[k] = (uint8_t)column;
+        x1[k] = (uint8_t)row;
+        mld_next_entry(&row, &column);
+    }
     if (count < MLD_NEON_ENTRIES) {
         for (unsigned k = 0; k < count; k++) {
-            if (!mld_sample_ntt_cpu(cpu, &e[k], rho, (uint8_t)(first + k), (uint8_t)i)) {
+            if (!mld_sample_ntt_cpu(cpu, &e[k], rho, x0[k], x1[k])) {
                 return 0;
             }
         }
         return 1;
     }
     keccak_x3 state;
-    const uint8_t x0[MLD_NEON_ENTRIES] = {(uint8_t)first, (uint8_t)(first + 1),
-                                          (uint8_t)(first + 2)};
-    const uint8_t x1[MLD_NEON_ENTRIES] = {(uint8_t)i, (uint8_t)i, (uint8_t)i};
     unsigned have[MLD_NEON_ENTRIES] = {0};
     keccak_neon_shake128_start_x3(&state, rho, x0, x1);
     unsigned sampled = mld_sample_block(e, have, &state);

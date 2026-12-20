@@ -1,12 +1,18 @@
 invariant: INV-69
 file: src/mldsa_neon.c
 catches: test/docker-aes-runtime-qemu.sh keccak-neon
-reason: the third state absorbs the second entry's index, so the third
+reason: the third state absorbs the second entry's indices, so the third
   entry of each call is a copy of the second. The equivalence test
-  compares each entry with mld_sample_ntt's for every row and first
-  entry.
+  compares each entry with mld_sample_ntt's for every first entry in row
+  order and every count.
 
 --- old
-                                          (uint8_t)(first + 2)};
+        mld_next_entry(&row, &column);
+    }
+    if (count < MLD_NEON_ENTRIES) {
 --- new
-                                          (uint8_t)(first + 1)};
+        if (k == 0) {
+            mld_next_entry(&row, &column);
+        }
+    }
+    if (count < MLD_NEON_ENTRIES) {

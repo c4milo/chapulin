@@ -1,0 +1,17 @@
+invariant: INV-69
+file: src/mldsa_sign_steps.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: an arm64 host object's key generation starts each row's groups at
+  its first column, so each row samples again the entries that the row
+  before left in the room. Every key stays right, and A takes 23 starts
+  of three streams in place of 18 (docs/decisions.md 354).
+  bin/mldsa_runtime_test counts the starts of each call under every
+  ch_cfg.cpu value. Only an arm64 compiler reads the line, so the script
+  builds the binary for arm64 and runs it under qemu-aarch64. The lane
+  skips without docker, and this then reports unguarded rather than
+  caught.
+
+--- old
+    unsigned held = i * MLD_L % MLD_WIDE_ENTRIES;
+--- new
+    unsigned held = 0;

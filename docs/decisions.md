@@ -16877,7 +16877,10 @@ does nothing more.
       ML-KEM's matrix, on the profile of the Neoverse N2.
     - **Pairs across rows.** ML-KEM-768's nine entries would take five
       passes in place of six, but a row would need the next row's
-      entries, as entry 107 found for four states.
+      entries, as entry 107 found for four states. ML-KEM's matrix keeps
+      its rows. Decision 354 takes ML-DSA-87's A in groups of three across
+      the rows, since its callers already hold A whole or a room of three
+      entries.
 
 199. **An x86-64 host object seals and opens a ChaCha20-Poly1305 message
     of 1,024 bytes or more in one pass, under `CH_CPU_AVX2` and the
@@ -27449,7 +27452,8 @@ does nothing more.
       seven takes three, three and one. `mld_wide_runs` holds where `keccak_neon_runs_x3`
       holds, so a gcc object and a session with the EOR3 bit alone, as on the N2, sample A on the
       three states too. A was one state at a time there. The secret streams of y, s1 and s2
-      keep the pairs, on the SHA-3 form and under clang alone.
+      keep the pairs, on the SHA-3 form and under clang alone. Since 2026-12-20 the groups of
+      three run in row order across the rows, 18 groups and 2 lone entries (decision 354).
     - **A's frames.** Each room for A's entries holds three polynomials where it held two. On
       arm64 at -O2, `challenge` in `mldsa.c` holds 12,784 bytes under clang 23 and 12,832 under
       gcc 13.3, where it held 11,744 and 11,776. Under gcc, `mlds_matrix_row_wide` holds 3,200 and
@@ -28615,3 +28619,74 @@ does nothing more.
       x86-64 under gcc 13.3 and AVX2 it ran 964,641 against 957,217. The third reduction ran on
       general registers, 256 for each row, and cost more than the lanes saved. Decision 349's
       amendment of the same day sums the product of -NTT(c) in the row in its place.
+
+354. **An arm64 host object samples ML-DSA-87's A in groups of three in row order, across the
+     rows.** Decision 343 sampled each row of seven entries in groups of three, three and one,
+     so each of the eight rows sampled its seventh entry on one Keccak state. Each time a
+     call samples A, it made 80 calls of the three states and 40 of one state (decision 343).
+     Profile run 50630442110 gave a call of the three states about 1,630 cycles under gcc 16.2
+     on the Neoverse N2, and a call of one state about 700. Camilo ruled on 2026-12-20 to sample all 56 entries in groups of three across the rows,
+     in key generation, in the signer's expansion and in the verifier.
+
+    - **The order.** A's entries run in row order, A[i][j] at i * 7 + j. 56 entries take 18
+      groups of three and 2 lone entries, the last two of A, where they took 16 groups and 8
+      lone entries. `mld_next_entry` in `mldsa_poly.h` steps from A[i][6] to A[i + 1][0], and
+      `mld_group_count` gives a group's count from its first entry's place. A group may hold
+      the last entries of row i and the first of row i + 1. Each row meets three groups, so
+      the verifier still makes three calls of the row sums for each row.
+    - **The sampler.** `mld_sample_ntt_neon` in `mldsa_neon.c` takes a row, a first column and
+      a count, and writes each stream's indices with `mld_next_entry`. A count of three runs on
+      `keccak_neon_permute_x3`. A count of one or two runs each entry on `mld_sample_ntt_cpu`.
+    - **The callers.** The signer holds A whole (decision 191). `mlds_expanded.a_hat` is now
+      one array of 56 entries in row order, and `expand_matrix` samples each group into its
+      place. Key generation and the verifier keep a room of three entries, as before.
+      `mlds_keygen_state.room` keeps the room between the calls of `mlds_matrix_row`, which
+      must come in row order. `mld_row_sum`'s room in `mldsa.c` keeps it between rows the same
+      way. A row first sums the i * 7 mod 3 entries that the row before it sampled. In the
+      verifier that sum copies -NTT(c) in front of them, since the row starts with the product
+      of t1 (decision 349 as amended).
+    - **Why decision 198's rejection does not hold here.** Decision 198 rejected pairs across
+      rows for ML-KEM-768, because a row would need the next row's entries. The signer already
+      holds A whole, and the verifier and key generation already hold a room of three entries.
+      The room keeps the entries a group left for the next row, so no caller holds more of A.
+    - **x86-64.** A group of `MLD_WIDE_ENTRIES` there is seven entries, a whole row. So the
+      groups never cross a row, and `mldsa_avx2.c` keeps its contract inside one row.
+      `MLDS_KEYGEN_ROOM` is 1 there and in a device object, as `entry` was.
+    - **Frames.** At -O2 for arm64, under clang 23 and gcc 13.3, `challenge` keeps 14,832 and
+      14,896 bytes. `keygen` in `mldsa_signer.c` grows by the room of three entries: from
+      14,816 to 16,864 bytes under clang, and from 14,832 to 16,880 under gcc. The room leaves
+      `mlds_matrix_row`, whose frame falls from 3,184 to 112 bytes under clang. Under gcc
+      `mlds_matrix_row_wide`'s 3,200 bytes go. So key generation's deepest path falls by about
+      1 KiB. `mlds_expand` falls from 3,184 to 96 bytes under clang, since a group goes straight
+      into `a_hat`. `sign_rounds_expanded` keeps 100,032 bytes. Each figure is
+      `-fstack-usage` for the target aarch64-none-elf under clang and aarch64-linux-gnu-gcc,
+      with `-DCH_CPU_RUNTIME`.
+    - **The expected gain.** 18 groups take about 90 calls of the three states, and 2 lone
+      entries about 10 of one state. From the figures above, that is about 4,700 fewer cycles
+      under gcc each time a call samples A: 0.8% of a signature, which samples A twice, and
+      1.6% of a verification. This is an estimate from those figures, not a measurement.
+    - **Branches.** Under clang 23 for arm64, `mldsa_neon.c` holds 13 conditional branches where
+      it held 12, and `mldsa_sign_steps.c`'s host copy 95 where it held 100. The Makefile reads
+      each one. Each reads a count or an index of the public A, a bit of cpu or a verdict.
+    - **What holds it.** `bin/keccak_neon_equiv_test` holds `mld_sample_ntt_neon` to
+      `mld_sample_ntt` at each place of A and each count from 1 to 3 that stays inside A,
+      under the EOR3 bit and under the SHA-3 bit. `bin/mldsa_runtime_test` requires 18 calls of
+      the three states for each time a call samples A. The `mldsa_sign_expanded` harness's stub
+      of the sampler asserts that each group lies inside A. The `mldsa`,
+      `mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0`, `mldsa_signer_keygen` and
+      `mldsa_sign_expanded` proofs pass, the last on its x86-64 arm in 618 s.
+    - **Violations.** Seven new violations, each caught. `bin/mldsa_signer_test_host` catches
+      `inv62-mldsa-next-entry-stays-in-row`, and `bin/mldsa_avx2_equiv_test` catches
+      `inv62-mldsa-host-matrix-groups-misplaced`. The qemu lane's `mldsa-vector` part catches
+      the other five. They sample
+      the held entries again, drop -NTT(c) from the verifier's held sum, start that sum from the
+      kept sum, and read the room from its start in key generation. Five earlier violations
+      are edited to the new text, each caught.
+
+    Rejected:
+
+    - **Groups across rows on x86-64.** A row is one group of seven there, so no group crosses
+      a row. A sampler that took any place and count rose from 41 conditional branches to 54
+      under clang 23 for crossings that never run.
+    - **The seventh entry of each row on one state.** That is decision 343's order. It runs
+      eight entries on one state where this order runs two.

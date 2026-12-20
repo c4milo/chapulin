@@ -7,20 +7,6 @@ reason: a host object's mlds_expand samples entry A[i][j] from rho || i
   signature with the device frame's and with the test signer's.
 
 --- old
-        if (!mld_sample_ntt_cpu(cpu, &row[j], rho, (uint8_t)j, (uint8_t)i)) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-uint32_t mlds_expand(
+        if (!mld_sample_ntt_cpu(cpu, &a_hat[at], rho, (uint8_t)j, (uint8_t)i)) {
 --- new
-        if (!mld_sample_ntt_cpu(cpu, &row[j], rho, (uint8_t)i, (uint8_t)j)) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-uint32_t mlds_expand(
+        if (!mld_sample_ntt_cpu(cpu, &a_hat[at], rho, (uint8_t)i, (uint8_t)j)) {

@@ -12039,6 +12039,21 @@ WIDEMUL_SPECS := \
 #   over the blocks. Each entry keeps the back edge of its loop over the
 #   strided layers, a CMP of the index with 12. So two back edges become
 #   three. Each reads a loop index, and none reads a coefficient.
+# ML-DSA-87's A in groups of three in row order on arm64 (docs/decisions.md
+#   354), read by instruction under clang 23. mldsa_neon.c rises from 12 to
+#   13. mld_sample_ntt_neon writes the indices of its count entries in one
+#   loop before it picks a path, and the loop's back edge, a CMP of the
+#   index with the count, is the new branch. The step to the next row is a
+#   CINC and a CSINC on a CMP of the column with 7. mldsa_sign_steps.c@host
+#   falls from 100 to 95. mlds_expand falls from 14 to 10: one loop over A's
+#   groups in row order, with the sampler's verdict, two tests of the
+#   group's count among the steps of the indices and the back edge, in
+#   place of the three calls of each row, and one loop over the 56 entries
+#   without the bits in place of a loop over the rows and their columns.
+#   mlds_matrix_row falls from 11 to 10: a test of the entries the row
+#   before left, then one loop over the row's groups with one verdict and
+#   its back edge, in place of three calls with a verdict each. Each reads
+#   a count or an index of the public A, a bit of cpu or a verdict.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12459,7 +12474,7 @@ MLDSA_SIGN_BRANCH_CEILING := \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
   rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:28 \
   rv32ic-gcc/src/mldsa_sign_poly.c:24 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
-  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:100 \
+  arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:95 \
   arm64/src/mldsa_sign_poly.c@host:39 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
   x86-64/src/mldsa_sign_steps.c@host:98 x86-64/src/mldsa_sign_poly.c@host:38 \
@@ -12917,7 +12932,7 @@ BRANCH_CEILING := \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \
   arm64/src/keccak_neon.c:11 x86-64/src/keccak_neon.c:0 arm64/src/mlkem_neon.c:13 x86-64/src/mlkem_neon.c:0 \
-  arm64/src/mldsa_neon.c:12 x86-64/src/mldsa_neon.c:0 \
+  arm64/src/mldsa_neon.c:13 x86-64/src/mldsa_neon.c:0 \
   arm64/src/avx512_wipe.c:0 x86-64/src/avx512_wipe.c:0 \
   arm64/src/rsa_ifma_sign.c:0 x86-64/src/rsa_ifma_sign.c:62 arm64/src/rsa_ifma_sign.c@512:0 \
   x86-64/src/rsa_ifma_sign.c@512:65 \

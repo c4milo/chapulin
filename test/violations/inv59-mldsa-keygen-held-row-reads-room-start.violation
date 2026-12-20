@@ -1,0 +1,16 @@
+invariant: INV-59
+file: src/mldsa_sign_steps.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: an arm64 host object's key generation sums a row's held entries
+  from the start of the room, where the row before's own entries lie, in
+  place of room[held] (docs/decisions.md 354). t is then not A s1 + s2 in
+  rows 1, 2, 4, 5 and 7. bin/mldsa_runtime_test compares the keys of each
+  ch_cfg.cpu value with those of the call that takes no value. Only an
+  arm64 compiler reads the line, so the script builds the binary for arm64
+  and runs it under qemu-aarch64. The lane skips without docker, and this
+  then reports unguarded rather than caught.
+
+--- old
+        mlds_row(cpu, row, sums, &room[held], v_hat, first, MLD_ROW_FIRST);
+--- new
+        mlds_row(cpu, row, sums, room, v_hat, first, MLD_ROW_FIRST);

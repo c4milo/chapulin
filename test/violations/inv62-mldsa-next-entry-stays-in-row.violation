@@ -1,0 +1,16 @@
+invariant: INV-62
+file: src/mldsa_poly.h
+catches: mldsa_signer_test_host
+reason: the entry after a row's last column stays in that row, so a host
+  object's mlds_expand, which steps A's entries in row order
+  (docs/decisions.md 354), samples row 0's entries again in place of
+  rows 1 to 7, and the commitment is another matrix's.
+  bin/mldsa_signer_test_host compares each signature with the device
+  frame's and with the test signer's.
+
+--- old
+        *j = 0;
+        *i += 1;
+--- new
+        *j = 0;
+        *i += 0;

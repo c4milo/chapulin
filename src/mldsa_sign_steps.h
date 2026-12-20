@@ -75,8 +75,8 @@ typedef struct {
 } mlds_key_hat;
 
 typedef struct {
-    mld_poly a_hat[MLD_K][MLD_L]; // A[i][j], sampled in the NTT domain
-    mlds_key_hat key;             // the secrets, which the signer wipes
+    mld_poly a_hat[MLD_ENTRIES]; // A in row order, A[i][j] at i * MLD_L + j, in the NTT domain
+    mlds_key_hat key;            // the secrets, which the signer wipes
 } mlds_expanded;
 #endif
 
@@ -105,13 +105,27 @@ typedef struct {
 #endif
 } mlds_round;
 
-// The working state of key generation: NTT(s1), one row of t, one entry
-// of A, the sums of a row whose entries are sampled apart, one group of
-// polynomials of s2, and the three seeds.
+// The entries of A that key generation holds: a group of the sampler of several entries where a
+// row is not a whole number of groups, since the group then runs on into the next row, and one
+// entry otherwise (docs/decisions.md 354). So it is MLD_WIDE_ENTRIES, three, in an arm64 host
+// object, and one in every other object. An x86-64 host object samples a whole row at a time on
+// a frame of its own (mldsa_sign_steps.c).
+#ifdef MLD_WIDE_ENTRIES
+#if MLD_L % MLD_WIDE_ENTRIES != 0
+#define MLDS_KEYGEN_ROOM MLD_WIDE_ENTRIES
+#endif
+#endif
+#ifndef MLDS_KEYGEN_ROOM
+#define MLDS_KEYGEN_ROOM 1
+#endif
+
+// The working state of key generation: NTT(s1), one row of t, the room for
+// entries of A, the sums of a row whose entries are sampled apart, one group
+// of polynomials of s2, and the three seeds.
 typedef struct {
     mld_poly s1_hat[MLD_L];
     mld_poly row;
-    mld_poly entry;
+    mld_poly room[MLDS_KEYGEN_ROOM];
     mld_row_sums sums;
     mld_poly s2[MLDS_STREAM_GROUP];
     uint8_t seeds[128]; // rho, rho' and K (FIPS 204 Algorithm 6, step 1)
@@ -127,7 +141,7 @@ uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prim
                                uint16_t nonce, unsigned count);
 
 // row = NTT^-1(sum over j of A[i][j] o v_hat[j]), each coefficient in
-// [0, q), with entry as the room for one entry of A. A is public and v_hat
+// [0, q), with room for the entries of A. A is public and v_hat
 // is not, so each sum is mldsa_sign_poly.c's mlds_poly_row, with one
 // reduction for each coefficient, and v_hat is a transform's output, as its
 // bounds require (docs/decisions.md 349). sums holds the sums between
@@ -135,8 +149,14 @@ uint32_t mlds_sample_eta_group(uint32_t cpu, mld_poly *p, const uint8_t rho_prim
 // entry of A stops at its sampling bound, so that key generation reads
 // defined values on that path too. cpu is the session's ch_cfg.cpu, which
 // picks the sums' path (mldsa_sign_poly.h).
-int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly *entry, mld_row_sums *sums,
-                    const uint8_t rho[MLD_RHO_BYTES], unsigned i, const mld_poly v_hat[MLD_L]);
+//
+// Where room holds a group of entries (MLDS_KEYGEN_ROOM above one), the last group of row i may
+// run on into row i + 1, and the call for row i + 1 reads its entries from room
+// (docs/decisions.md 354). So key generation calls it for rows 0 to MLD_K - 1 in turn, with one
+// room and one cpu, and stops at the first row that returns 0.
+int mlds_matrix_row(uint32_t cpu, mld_poly *row, mld_poly room[MLDS_KEYGEN_ROOM],
+                    mld_row_sums *sums, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                    const mld_poly v_hat[MLD_L]);
 
 // Returns 1 when every coefficient of s1 and s2 in sk is in [-2, 2], and 0
 // otherwise. It writes st->s_hat. A key that fails gives the same answer

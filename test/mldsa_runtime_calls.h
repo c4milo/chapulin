@@ -14,8 +14,10 @@
 
 // The calls into the row sums that one row of A makes (docs/decisions.md 349): one for each
 // group of entries that the sampler of several entries gives, and one for each entry where it
-// does not run. On x86-64 that sampler gives the whole row, seven entries, and on arm64
-// groups of three, three and one. The verifier keeps a room of the group's entries whether or
+// does not run. On x86-64 that sampler gives the whole row, seven
+// entries. On arm64 it takes A in groups of three in row order, and each row meets three
+// groups, the first of which may hold entries that the row before sampled
+// (docs/decisions.md 354). The verifier keeps a room of the group's entries whether or
 // not the sampler runs, and the signer's key generation samples one entry at a time without it.
 // This is the test's own statement, written apart from mld_wide_runs.
 static unsigned long row_groups(uint32_t cpu, int verifier) {

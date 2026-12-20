@@ -1,0 +1,19 @@
+invariant: INV-62
+file: src/mldsa_sign_steps.c
+catches: mldsa_avx2_equiv_test
+reason: a host object's mlds_expand steps the row and column of its next
+  group by one entry fewer than the group holds (docs/decisions.md 354).
+  On x86-64, under CH_CPU_AVX2, row 1 then starts at A[0][6], so every
+  later group of seven samples entries of the wrong rows, and no honest
+  signature verifies. bin/mldsa_avx2_equiv_test signs under each value
+  with the bit and compares each signature with the call that takes no
+  value. The binary skips on a CPU without AVX2.
+
+--- old
+            for (unsigned k = 0; k < count; k++) {
+                mld_next_entry(&i, &j);
+            }
+--- new
+            for (unsigned k = 1; k < count; k++) {
+                mld_next_entry(&i, &j);
+            }

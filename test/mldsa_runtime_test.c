@@ -47,10 +47,11 @@
 //
 // On arm64 the same rows count the calls into keccak_neon.c's three states instead
 // (test/keccak_neon_count.h, docs/decisions.md 198 and 343). For a value that holds
-// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3, every row of A samples its first six
-// entries there, three a start: NEON_ROW_STARTS starts for the eight rows, and no pair of
-// streams. Any other value, and a call that takes no value, starts none. A row's seventh entry
-// runs mld_sample_ntt_cpu, whose SHAKE calls the counts below hold.
+// CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3, A samples its entries there in row
+// order, three a start, which may run on from one row into the next: NEON_ROW_STARTS starts for
+// the eight rows, and no pair of streams (docs/decisions.md 354). Any other value, and a call that
+// takes no value, starts none. A's last two entries run mld_sample_ntt_cpu, whose SHAKE calls the
+// counts below hold.
 //
 // The same rows count the SHAKE calls (test/mldsa_sha3_count.h). Under CH_CPU_PROBED alone each
 // row makes its calls on sha3.c, and their counts are the row's reference. In an arm64 object
@@ -232,7 +233,7 @@ static mldsa_sha3_calls sha3_reference_hw[ROW_COUNT];
 #endif
 // In an arm64 object, the counts of each row under the first value that runs
 // A on the three states and runs no sha3_hw.c, and whether that value ran:
-// the first six entries of each row of A and the secret streams make no
+// 54 of A's 56 entries and the secret streams make no
 // SHAKE call there, so such a value makes fewer calls on sha3.c than the
 // reference (docs/decisions.md 343 and 347).
 #ifdef __aarch64__

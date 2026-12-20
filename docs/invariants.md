@@ -1858,7 +1858,9 @@ last `ROLE=server` stub, as the entry said it would.
   `mld_sample_ntt` samples. Its three-way loop, `keccak_neon_permute_x3`,
   computes for every seed and three pairs of indices the three SHAKE128
   streams `sha3.c` computes. `mlkem_neon.c` samples ML-KEM's matrix on
-  it, and `mldsa_neon.c` three entries of each row of ML-DSA-87's A, in
+  it, and `mldsa_neon.c` ML-DSA-87's A three entries at a time in row
+  order, where a group may run on from one row into the next (decision
+  354), in
   every arm64 host object, under gcc or clang, exactly where the
   session's value holds `CH_CPU_CONSTANT_TIME_SHA3` or
   `CH_CPU_CONSTANT_TIME_EOR3`, and the two-way Keccak no longer runs for

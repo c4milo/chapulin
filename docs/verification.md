@@ -8387,8 +8387,19 @@ entries of a row of ML-KEM's matrix on it, and `mldsa_neon.c` three
 entries of a row of ML-DSA-87's A, in every arm64 host object, under gcc
 or clang, for a value that holds `CH_CPU_CONSTANT_TIME_SHA3` or
 `CH_CPU_CONSTANT_TIME_EOR3`. Without either bit each matrix runs one
-state at a time (decision 343). A row of A takes three, three and one
-entry: the last one runs on one state. The input of the matrix entries
+state at a time (decision 343). A takes its 56 entries three at a time in
+row order, so a group may run on from one row into the next: 18 groups,
+and the last two entries on one state each (decision 354). No harness
+compiles that order in a host object's key generation or verifier, whose
+rows hold a group's last entries for the next row:
+`bin/keccak_neon_equiv_test` holds each call that runs on into the next
+row to `mld_sample_ntt`, `bin/mldsa_runtime_test` holds the keys and the
+verdicts to the call that takes no value and counts the 18 starts, and
+the `mldsa_sign_expanded` harness proves that `mlds_expand` asks for
+each group inside the matrix. CI runs that harness's x86-64 arm, where a
+group is a whole row; its arm64 arm, where groups run on into the next
+row, runs on an arm64 machine through `proof/run.sh`. The input of the
+matrix entries
 is public: the matrix's seed and indices. `mldsa_neon.c` also squeezes ML-DSA-87's
 streams of y, s1 and s2 three at a time on `keccak_neon_shake256` in the
 same sessions, under gcc or clang (decision 347). That entry runs the

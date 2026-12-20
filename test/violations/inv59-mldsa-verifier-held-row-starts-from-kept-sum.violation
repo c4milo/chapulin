@@ -1,0 +1,17 @@
+invariant: INV-59
+file: src/mldsa.c
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: an arm64 host object's verifier does not start the sum of a row
+  whose first entries the row before left in the room
+  (docs/decisions.md 354). The row's first call then adds its products
+  to the sums the stack holds, and w is not A z - c t1 2^d in rows 1, 2,
+  4, 5 and 7. bin/mldsa_runtime_test requires mldsa87_verify_cpu to
+  accept its signature under every value. Only an arm64 compiler reads
+  the line, so the script builds the binary for arm64 and runs it under
+  qemu-aarch64. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+        mld_row(cpu, w, wide, &minus_c_and_room[held], w_and_z, 1 + first, MLD_ROW_FIRST);
+--- new
+        mld_row(cpu, w, wide, &minus_c_and_room[held], w_and_z, 1 + first, 0U);

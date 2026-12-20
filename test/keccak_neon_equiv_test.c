@@ -32,9 +32,9 @@
 //     blocks of each, with sha3.c's; keccak_neon_permute_x3 on three states of random lanes with
 //     the plain form on each; each three entries mlk_sample_x3_neon samples, for each row and
 //     each first entry of ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with
-//     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to three a call, for
-//     each row and each first entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each
-//     call returns;
+//     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to three a call, from
+//     each entry of ML-DSA-87's A in row order, calls that run on into the next row among them,
+//     with mld_sample_ntt's, and the result each call returns (docs/decisions.md 354);
 //   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
 //     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
 //     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
@@ -243,23 +243,24 @@ static void compare_mldsa_stream(const uint8_t rho[MLD_RHO_BYTES]) {
     }
 }
 
-// Each entry of A that seed expands to, sampled one to three a call: three on the three states,
-// which need the SHA-3 instructions, so cases_x3 alone calls this.
+// Each entry of A that seed expands to, sampled one to three a call from each entry in row order,
+// so a call may run on from one row into the next (docs/decisions.md 354): three on the three
+// states, which need the SHA-3 instructions, so cases_x3 alone calls this. Each entry is held to
+// mld_sample_ntt at its own row and column, which the test steps itself.
 static void compare_mldsa(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES]) {
-    for (unsigned i = 0; i < MLD_K; i++) {
-        for (unsigned first = 0; first < MLD_L; first++) {
-            for (unsigned count = 1; count <= MLD_NEON_ENTRIES && first + count <= MLD_L; count++) {
-                mld_poly got[MLD_NEON_ENTRIES];
-                int ok = mld_sample_ntt_neon(cpu, got, rho, i, first, count);
-                int want_ok = 1;
-                for (unsigned k = 0; k < count; k++) {
-                    mld_poly want;
-                    want_ok &= mld_sample_ntt(&want, rho, (uint8_t)(first + k), (uint8_t)i);
-                    check(memcmp(&got[k], &want, sizeof want) == 0, "an entry of ML-DSA-87's A",
-                          cpu);
-                }
-                check(ok == want_ok, "the result of mld_sample_ntt_neon", cpu);
+    for (unsigned at = 0; at < MLD_ENTRIES; at++) {
+        for (unsigned count = 1; count <= MLD_NEON_ENTRIES && at + count <= MLD_ENTRIES; count++) {
+            mld_poly got[MLD_NEON_ENTRIES];
+            int ok = mld_sample_ntt_neon(cpu, got, rho, at / MLD_L, at % MLD_L, count);
+            int want_ok = 1;
+            for (unsigned k = 0; k < count; k++) {
+                mld_poly want;
+                unsigned entry = at + k;
+                want_ok &=
+                    mld_sample_ntt(&want, rho, (uint8_t)(entry % MLD_L), (uint8_t)(entry / MLD_L));
+                check(memcmp(&got[k], &want, sizeof want) == 0, "an entry of ML-DSA-87's A", cpu);
             }
+            check(ok == want_ok, "the result of mld_sample_ntt_neon", cpu);
         }
     }
 }

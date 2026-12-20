@@ -116,9 +116,10 @@ static int mld_hints_well_formed(const uint8_t y[MLD_HINT_BYTES]) {
 #endif
 
 #ifdef CH_CPU_RUNTIME
-// Entries A[i][first] to A[i][first + count - 1] into room[0] to room[count - 1], for count up
-// to MLD_ROW_ROOM: on the sampler of several entries where mld_wide_runs holds, and one entry
-// at a time otherwise. Returns 1, or 0 when an entry stops at its sampling bound.
+// The count entries of A from A[i][first] on, in row order, into room[0] to room[count - 1], for
+// count up to MLD_ROW_ROOM: on the sampler of several entries where mld_wide_runs holds, and one
+// entry at a time otherwise. The entries may run on into row i + 1 (docs/decisions.md 354).
+// Returns 1, or 0 when an entry stops at its sampling bound.
 static int mld_sample_room(uint32_t cpu, mld_poly room[MLD_ROW_ROOM],
                            const uint8_t pk[MLDSA87_PK_LEN], unsigned i, unsigned first,
                            unsigned count) {
@@ -127,10 +128,11 @@ static int mld_sample_room(uint32_t cpu, mld_poly room[MLD_ROW_ROOM],
         return mld_sample_ntt_wide(cpu, room, pk, i, first, count);
     }
 #endif
-    for (unsigned k = 0; k < count; k++) {
-        if (!mld_sample_ntt_cpu(cpu, &room[k], pk, (uint8_t)(first + k), (uint8_t)i)) {
+    for (unsigned k = 0, row = i, column = first; k < count; k++) {
+        if (!mld_sample_ntt_cpu(cpu, &room[k], pk, (uint8_t)column, (uint8_t)row)) {
             return 0;
         }
+        mld_next_entry(&row, &column);
     }
     return 1;
 }
@@ -138,11 +140,15 @@ static int mld_sample_room(uint32_t cpu, mld_poly room[MLD_ROW_ROOM],
 // Row i of w, A[i] o NTT(z) - NTT(c) o NTT(t1[i] * 2^d), into w_and_z[0], with one reduction
 // for each coefficient (docs/decisions.md 349 as amended). minus_c_and_room[0] holds -NTT(c),
 // reduced under q, and w_and_z[0] takes NTT(t1[i] * 2^d) first, so the row's first call of
-// mld_row adds that pair's product beside its entries'. Each call takes the room's entries. On
-// x86-64 the room holds the whole row, so the row is one call of MLD_ROW_PRODUCTS products, and
-// its sums stay in registers. On arm64 it holds three entries, and wide holds the sums between
-// the calls. The last call writes w over w_and_z[0]. Returns 1, or 0 when an entry stops at its
-// sampling bound.
+// mld_row adds that pair's product beside its entries'. Each call takes the room's entries, which
+// the sampler writes MLD_ROW_ROOM at a time in row order (docs/decisions.md 354). On x86-64 the
+// room holds the whole row, so the row is one call of MLD_ROW_PRODUCTS products, and its sums
+// stay in registers. On arm64 it holds three entries, and wide holds the sums between the calls.
+// There a group may run on into the next row: row i's first entries are then the ones the call
+// for row i - 1 sampled last, from room[held] on. The row's first call takes -NTT(c) from the
+// slot just before them, room[held - 1], whose entry row i - 1 has summed. The last call writes w
+// over w_and_z[0]. So challenge calls this for rows 0 to MLD_K - 1 in turn, with one room.
+// Returns 1, or 0 when an entry stops at its sampling bound.
 static int mld_row_sum(uint32_t cpu, mld_poly minus_c_and_room[1 + MLD_ROW_ROOM],
                        mld_row_sums *wide, unsigned i, const uint8_t pk[MLDSA87_PK_LEN],
                        mld_poly w_and_z[1 + MLD_L]) {
@@ -150,16 +156,27 @@ static int mld_row_sum(uint32_t cpu, mld_poly minus_c_and_room[1 + MLD_ROW_ROOM]
     mld_poly *room = &minus_c_and_room[1];
     mld_poly_unpack_t1_shifted(w, pk + MLD_RHO_BYTES + (size_t)i * MLD_T1_BYTES);
     mld_ntt(cpu, w);
-    for (unsigned first = 0; first < MLD_L; first += MLD_ROW_ROOM) {
-        unsigned count = MLD_L - first < MLD_ROW_ROOM ? MLD_L - first : MLD_ROW_ROOM;
+    unsigned first = 0;
+#if MLD_L % MLD_ROW_ROOM != 0
+    _Static_assert(MLD_ROW_ROOM < MLD_L, "a row's held entries do not end it");
+    unsigned held = i * MLD_L % MLD_ROW_ROOM;
+    if (held != 0) {
+        first = MLD_ROW_ROOM - held;
+        minus_c_and_room[held] = minus_c_and_room[0];
+        mld_row(cpu, w, wide, &minus_c_and_room[held], w_and_z, 1 + first, MLD_ROW_FIRST);
+    }
+#endif
+    for (unsigned take = 0; first < MLD_L; first += take) {
+        unsigned count = mld_group_count(i * MLD_L + first, MLD_ROW_ROOM);
         if (!mld_sample_room(cpu, room, pk, i, first, count)) {
             return 0;
         }
-        unsigned last = first + count == MLD_L ? MLD_ROW_LAST : 0U;
+        take = MLD_L - first < count ? MLD_L - first : count;
+        unsigned last = first + take == MLD_L ? MLD_ROW_LAST : 0U;
         if (first == 0) {
-            mld_row(cpu, w, wide, minus_c_and_room, w_and_z, 1 + count, MLD_ROW_FIRST | last);
+            mld_row(cpu, w, wide, minus_c_and_room, w_and_z, 1 + take, MLD_ROW_FIRST | last);
         } else {
-            mld_row(cpu, w, wide, room, &w_and_z[1 + first], count, last);
+            mld_row(cpu, w, wide, room, &w_and_z[1 + first], take, last);
         }
     }
     return 1;

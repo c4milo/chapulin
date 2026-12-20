@@ -21,11 +21,12 @@ static int neon_x3_expected(uint32_t cpu) {
 }
 #endif
 
-// The starts of three streams that the three states make for the eight
-// rows of A: two a row, for entries 0 to 5.
-#define NEON_ROW_STARTS ((unsigned long)MLD_K * (MLD_L / 3))
+// The starts of three streams that the three states make for A: its 56 entries in row order,
+// three a start, so 18 starts, and two entries alone (docs/decisions.md 354). Two a row, for
+// entries 0 to 5 of each row, would be 16.
+#define NEON_ROW_STARTS ((unsigned long)MLD_K * MLD_L / 3)
 
-// Whether rows rows of A made rows times NEON_ROW_STARTS starts of three
+// Whether rows times A made rows times NEON_ROW_STARTS starts of three
 // streams on arm64 where neon_x3_expected names the three states, each start
 // with at least one permutation, and no start and no permutation of three
 // elsewhere. No row starts a pair of

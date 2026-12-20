@@ -27,6 +27,9 @@
 
 // The entries of a row that one call samples at most: the whole row. The
 // eight-way Keccak runs them in one group, and the four-way Keccak in two.
+// A row is one such group, so the callers, which take A in groups of
+// MLD_WIDE_ENTRIES in row order, never ask for entries of two rows in one
+// call (docs/decisions.md 354).
 #define MLD_AVX2_ENTRIES MLD_L
 
 // The states of the two forms of the Keccak.

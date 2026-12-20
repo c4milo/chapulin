@@ -31,6 +31,7 @@
 #define MLD_D 13                           // the bits t0 drops from t (FIPS 204 Table 1)
 #define MLD_K 8                            // rows of A
 #define MLD_L 7                            // columns of A
+#define MLD_ENTRIES (MLD_K * MLD_L)        // entries of A
 #define MLD_TAU 60                         // the nonzero coefficients of c
 #define MLD_BETA 120                       // tau * eta
 #define MLD_GAMMA1 (1 << 19)               // the range of z
@@ -251,6 +252,28 @@ static inline void mld_squeeze(uint32_t cpu, shake *s, uint8_t *out, size_t n) {
 int mld_sample_ntt(mld_poly *p, const uint8_t rho[MLD_RHO_BYTES], uint8_t s, uint8_t r);
 int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTES], uint8_t s,
                        uint8_t r);
+
+// The row and the column of the entry of A after A[*i][*j] in row order (MLD_ENTRIES): the next
+// column, or the first column of the next row after the last. A sampler of several entries steps
+// its streams' indices with it, so that a group may cross from one row into the next
+// (docs/decisions.md 354). The indices are public.
+static inline void mld_next_entry(unsigned *i, unsigned *j) {
+    *j += 1;
+    if (*j == MLD_L) {
+        *j = 0;
+        *i += 1;
+    }
+}
+
+// The entries of the group of width entries that starts at entry at of A in row order, a
+// multiple of width: width, or the entries left where A's last group is short
+// (docs/decisions.md 354). The callers pass a constant width, MLD_WIDE_ENTRIES, and the call
+// folds: on x86-64 a group is a row, so every group is whole and the count is the constant 7. On
+// arm64 a group holds three entries, and A's last group two.
+static inline unsigned mld_group_count(unsigned at, unsigned width) {
+    unsigned left = MLD_ENTRIES - at;
+    return MLD_ENTRIES % width == 0 || left >= width ? width : left;
+}
 
 // RejNTTPoly's step over groups three-byte groups at buf (FIPS 204
 // Algorithm 14, CoeffFromThreeBytes): each group whose 23-bit value is

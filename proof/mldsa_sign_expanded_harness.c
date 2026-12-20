@@ -3,7 +3,8 @@
 // value and every state:
 //  - mlds_expand is memory-safe and UB-free. It reads the 23 polynomials
 //    of s1, s2 and t0 inside sk, asks for each entry of A inside the
-//    matrix, writes inside ex, and returns 0 or 1;
+//    matrix, where a sampler's group may run on from one row into the next
+//    (docs/decisions.md 354), writes inside ex, and returns 0 or 1;
 //  - mlds_response and mlds_hint_row, at the last row, are memory-safe
 //    and UB-free when the round reads the key's NTTs from st->ex, with
 //    the checks of proof/mldsa_sign_response_harness.c and
@@ -101,6 +102,8 @@ void mlds_poly_freeze(mld_poly *p) {
 #endif
 
 #ifdef __x86_64__
+// A row is one group of the four-way sampler, so each call stays inside its row
+// (docs/decisions.md 354).
 int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_BYTES], unsigned i,
                         unsigned first, unsigned count, uint32_t cpu) {
     (void)cpu;
@@ -192,13 +195,16 @@ void mld_vector_unpack_mask(mld_poly *p, const uint8_t in[MLD_Z_BYTES]) {
 // The sampler of A on the three Keccak states, which an arm64 host object runs where
 // keccak_neon_runs_x3 holds, to the same contract. bin/keccak_neon_equiv_test holds it to
 // mld_sample_ntt.
-int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
-                        const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
-                        unsigned count) {
+// The three entries of a call may run on from one row into the next (docs/decisions.md 354).
+int mld_sample_ntt_neon(uint32_t cpu, mld_poly *e, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                        unsigned first, unsigned count) {
     (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(rho, MLD_RHO_BYTES), "mld_sample_ntt_neon: rho readable");
-    __CPROVER_assert(i < MLD_K && count >= 1 && count <= MLD_NEON_ENTRIES && first + count <= MLD_L,
-                     "mld_sample_ntt_neon: entries inside the row");
+    __CPROVER_assert(i < MLD_K && first < MLD_L && count >= 1 && count <= MLD_NEON_ENTRIES &&
+                         i * MLD_L + first + count <= MLD_ENTRIES,
+                     "mld_sample_ntt_neon: entries inside the matrix");
+    __CPROVER_assert(__CPROVER_w_ok(e, (size_t)count * sizeof *e),
+                     "mld_sample_ntt_neon: e writable");
     for (unsigned k = 0; k < count; k++) {
         havoc_range(&e[k], 0, MLD_Q - 1);
     }
@@ -235,15 +241,12 @@ int main(void) {
     // mlds_expand writes each entry of A with a sampler, whose output mldsa_poly proves in [0, q).
     // The row's sums require that bound (docs/decisions.md 349). One assumption for each entry, as
     // proof/mldsa_sign_step_stubs.h's havoc_range writes them.
-    for (unsigned i = 0; i < MLD_K; i++) {
-        for (unsigned j = 0; j < MLD_L; j++) {
-            int in_range = 1;
-            for (unsigned n = 0; n < MLD_N; n++) {
-                in_range =
-                    in_range && ex.a_hat[i][j].coeffs[n] >= 0 && ex.a_hat[i][j].coeffs[n] < MLD_Q;
-            }
-            __CPROVER_assume(in_range);
+    for (unsigned at = 0; at < MLD_ENTRIES; at++) {
+        int in_range = 1;
+        for (unsigned n = 0; n < MLD_N; n++) {
+            in_range = in_range && ex.a_hat[at].coeffs[n] >= 0 && ex.a_hat[at].coeffs[n] < MLD_Q;
         }
+        __CPROVER_assume(in_range);
     }
     uint8_t mu[MLDSA_MU_LEN];
     uint8_t rho2[64];

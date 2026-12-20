@@ -1,10 +1,10 @@
-// FIPS 204 Algorithm 30, RejNTTPoly, for three entries of a row of ML-DSA-87's matrix A at
-// once, on keccak_neon.c's three Keccak states: two in NEON on the SHA-3 instructions and one
-// in general registers. An arm64 host object holds it, and mldsa.c's verification and
-// mldsa_sign_steps.c's rows of signing and key generation sample A on it in a session where
-// keccak_neon_runs_x3 holds (docs/decisions.md 198 and 343). On any other target the header
-// declares nothing. mld_sample_ntt stays the reference: bin/keccak_neon_equiv_test holds each
-// entry to it. Each block's candidates go through mld_sample_groups_neon (mldsa_poly.h).
+// FIPS 204 Algorithm 30, RejNTTPoly, for three entries of ML-DSA-87's matrix A at once, on
+// keccak_neon.c's three Keccak states: two in NEON on the SHA-3 instructions and one in general
+// registers. An arm64 host object holds it, and mldsa.c's verification and mldsa_sign_steps.c's
+// rows of signing and key generation sample A on it in a session where keccak_neon_runs_x3 holds
+// (docs/decisions.md 198 and 343). On any other target the header declares nothing. mld_sample_ntt
+// stays the reference: bin/keccak_neon_equiv_test holds each entry to it. Each block's candidates
+// go through mld_sample_groups_neon (mldsa_poly.h).
 //
 // A comes from rho, which pk carries in the clear, and from two indices, so the three streams
 // are public. The header also declares the entry for the signer's secret streams, y, s1 and
@@ -20,18 +20,19 @@
 
 #if defined(CH_CPU_RUNTIME) && defined(__aarch64__)
 
-// The entries of a row that one call samples at most: one to a Keccak state.
+// The entries that one call samples at most: one to a Keccak state.
 #define MLD_NEON_ENTRIES 3
 
-// Entries A[i][first] to A[i][first + count - 1] into e[0] to e[count - 1], each the entry
-// mld_sample_ntt samples, for count 1 to 3 and first + count at most MLD_L. Returns 1 when
-// each holds 256 coefficients, and 0 when one stops at MLD_SAMPLE_BLOCKS blocks, as
-// mld_sample_ntt does. Three entries run on keccak_neon_permute_x3, which requires a session
-// where keccak_neon_runs_x3 holds. One or two entries run mld_sample_ntt_cpu each. A row of
-// MLD_L entries takes three, three and one.
-int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
-                        const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
-                        unsigned count);
+// The count entries of A from A[i][first] on, in row order (MLD_ENTRIES), into e[0] to
+// e[count - 1], each the entry mld_sample_ntt samples, for count 1 to 3, first under MLD_L, and
+// i * MLD_L + first + count at most MLD_ENTRIES. So the entries may run on into row i + 1, and e
+// holds count entries. Returns 1 when each holds 256 coefficients, and 0 when one stops at
+// MLD_SAMPLE_BLOCKS blocks, as mld_sample_ntt does. Three entries run on
+// keccak_neon_permute_x3, which requires a session where keccak_neon_runs_x3 holds. One or two
+// entries run mld_sample_ntt_cpu each. The callers take A's 56 entries in groups of three in row
+// order: 18 groups, and two entries alone (docs/decisions.md 354).
+int mld_sample_ntt_neon(uint32_t cpu, mld_poly *e, const uint8_t rho[MLD_RHO_BYTES], unsigned i,
+                        unsigned first, unsigned count);
 
 // The names the callers of a sampler of several entries read, as mldsa_avx2.h gives them for
 // x86-64: the entries one call samples at most, whether a session runs the sampler, and the
@@ -46,9 +47,8 @@ static inline int mld_wide_runs(uint32_t cpu) {
     return keccak_neon_runs_x3(cpu);
 }
 
-static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly e[MLD_WIDE_ENTRIES],
-                                      const uint8_t rho[MLD_RHO_BYTES], unsigned i, unsigned first,
-                                      unsigned count) {
+static inline int mld_sample_ntt_wide(uint32_t cpu, mld_poly *e, const uint8_t rho[MLD_RHO_BYTES],
+                                      unsigned i, unsigned first, unsigned count) {
     return mld_sample_ntt_neon(cpu, e, rho, i, first, count);
 }
 
