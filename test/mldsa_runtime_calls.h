@@ -1,7 +1,7 @@
 // The calls of a host object's ML-DSA-87 into mldsa_vector.c's lanes, for bin/mldsa_runtime_test
 // alone, which includes this file after test/mldsa_stream_count.h and test/mldsa_vector_count.h.
 // Each count is the test's own statement of the calls one operation makes, written apart from
-// mldsa_vector.h and mldsa_sign_poly.h (docs/decisions.md 172, 174, 349 and 352).
+// mldsa_vector.h and mldsa_sign_poly.h (docs/decisions.md 172, 174 and 349).
 #ifndef CH_TEST_MLDSA_RUNTIME_CALLS_H
 #define CH_TEST_MLDSA_RUNTIME_CALLS_H
 
@@ -15,15 +15,15 @@
 // The calls into the row sums that one row of A makes (docs/decisions.md 349): one for each
 // group of entries that the sampler of several entries gives, and one for each entry where it
 // does not run. On x86-64 that sampler gives the whole row, seven entries, and on arm64
-// groups of four and three (docs/decisions.md 352). The verifier keeps a room of the group's
-// entries whether or not the sampler runs, and the signer's key generation samples one entry at a
-// time without it. This is the test's own statement, written apart from mld_wide_runs.
+// groups of three, three and one. The verifier keeps a room of the group's entries whether or
+// not the sampler runs, and the signer's key generation samples one entry at a time without it.
+// This is the test's own statement, written apart from mld_wide_runs.
 static unsigned long row_groups(uint32_t cpu, int verifier) {
 #ifdef __x86_64__
     const unsigned long wide = 1;
     const int sampler = (cpu & CH_CPU_AVX2) != 0;
 #elif defined(__aarch64__)
-    const unsigned long wide = 2;
+    const unsigned long wide = 3;
     const int sampler = neon_x3_expected(cpu);
 #else
     const unsigned long wide = MLD_L;

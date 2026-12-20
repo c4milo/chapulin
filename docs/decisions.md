@@ -27970,8 +27970,26 @@ does nothing more.
       took about 2,740 cycles. A call of the three states took about 1,630, and one of a single
       state about 700. Under clang the four states took about 2,010 cycles, the three states about
       1,650 and a single state about 750. llvm-mca 23's model of the N2 gave gcc's form 5% fewer
-      cycles than the three states and one, and clang's 14% fewer. This decision did not find why
-      gcc's form runs slower on the N2. The tree keeps the three states.
+      cycles than the three states and one, and clang's 14% fewer. Profile run 50643838202
+      annotated each permutation on the N2. Like every profile before it, it built chapulin with
+      SUPERCOP's -O3. There gcc spilled about three times as many values in a pass of the four
+      states as at -O2, the library object's level. Camilo ruled on 2026-12-20 to profile again
+      at -O2, with and without an empty asm statement that keeps each scalar rotation a ROR under
+      gcc. He ruled to drop the four states for good unless both compilers gained. Profile runs
+      50645588728 and 50647450825 built chapulin at -O2, through the workflow's input flags, and
+      measured each form against the three states of 729f66ae at 0x3067:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2, four states | 391,500 → 401,098 (+2.5%) | 1,233,339 → 1,248,666 (+1.2%) | 302,666 → 311,623 (+3.0%) |
+      | gcc 16.2, four states and the asm statement | 391,413 → 406,913 (+4.0%) | 1,232,659 → 1,259,909 (+2.2%) | 302,204 → 316,661 (+4.8%) |
+      | clang 23, four states | 384,583 → 363,215 (−5.6%) | 1,186,014 → 1,148,521 (−3.2%) | 298,808 → 287,173 (−3.9%) |
+
+      At -O2 the stack took 7% of gcc's samples in the four states, against 23% at -O3, and the
+      rotated operands took 35%. llvm-mca's model gave the form with the asm statement 7% fewer
+      cycles a pass, but the N2 ran it slower. So neither the spills nor the rotated operands
+      explain the loss, and gcc runs the four states slower at both levels. The tree keeps the
+      three states, and the four states are dropped for good.
 348. **A host object's forward NTT loads each twiddle factor in the lanes its butterfly pairs.**
      Decision 345's forward transform built each operand of a butterfly from the scalar tables
      of `mlkem_zetas.h`. A factor in every lane took a load and a DUP on NEON, and on SSE2 a
