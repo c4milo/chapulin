@@ -39,11 +39,6 @@ keccak_neon_permute_x3 inside the matrix samplers run it on three streams of rho
 keccak_neon_permute_x3_eor3 inside keccak_neon_shake256's row runs it on a secret under CH_CPU_CONSTANT_TIME_EOR3 alone (INV-69, docs/decisions.md 347)
 keccak_neon_block_x3 public ML-KEM's matrix sampler reads the blocks of rho's three streams with it (INV-69)
 keccak_neon_shake256_squeeze inside the body of keccak_neon_shake256, whose row runs it with the secret and whose wipes follow it
-keccak_neon_shake128_absorb_x4 public ML-DSA-87's matrix sampler starts four streams of the public seed rho with it (INV-69, docs/decisions.md 352)
-keccak_neon_permute_x4 inside the matrix sampler runs it on four streams of rho, and keccak_neon_shake256_x4's row runs it on a secret under CH_CPU_CONSTANT_TIME_SHA3 (INV-69, docs/decisions.md 352)
-keccak_neon_permute_x4_eor3 inside keccak_neon_shake256_x4's row runs it on a secret under CH_CPU_CONSTANT_TIME_EOR3 alone (INV-69, docs/decisions.md 352)
-keccak_neon_block_x4 public ML-DSA-87's matrix sampler reads the blocks of rho's four streams with it (INV-69, docs/decisions.md 352)
-keccak_neon_shake256_squeeze_x4 inside the body of keccak_neon_shake256_x4, whose row runs it with the secret and whose wipes follow it
 hmac_sha512 pending a CH_HASH build alone holds it, and the check builds none: hash.h's ch_hmac runs it
 
 # Poly1305 and the AEAD: the poly1305_update and aead rows run each with the key.

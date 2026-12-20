@@ -126,7 +126,7 @@ static void check_mlkem(uint32_t cpu) {
     memset(output, 0, sizeof output);
     reset_calls();
 #ifdef __aarch64__
-    keccak_neon_counted = (keccak_neon_calls){0};
+    keccak_neon_counted = (keccak_neon_calls){0, 0, 0, 0, 0, 0, 0};
 #endif
     row_mlkem(cpu);
     int on_hw = names_sha3(cpu);

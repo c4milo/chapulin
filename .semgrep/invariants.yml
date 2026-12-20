@@ -891,12 +891,11 @@ rules:
     languages: [c]
     severity: ERROR
     message: >-
-      INV-17: keccak_avx2_shake256_squeeze, keccak_avx512_shake256_squeeze_x8,
-      keccak_neon_shake256_squeeze and keccak_neon_shake256_squeeze_x4
-      squeeze secret SHAKE256 streams on the multi-state Keccak and wipe
-      nothing (docs/decisions.md 309, 337 and 352). Their entries,
-      keccak_avx2_shake256, keccak_avx512_shake256_x8, keccak_neon_shake256
-      and keccak_neon_shake256_x4, wipe the states, the stack below the body
+      INV-17: keccak_avx2_shake256_squeeze, keccak_avx512_shake256_squeeze_x8
+      and keccak_neon_shake256_squeeze squeeze secret SHAKE256 streams on
+      the multi-state Keccak and wipe nothing (docs/decisions.md 309 and
+      337). Their entries, keccak_avx2_shake256, keccak_avx512_shake256_x8
+      and keccak_neon_shake256, wipe the states, the stack below the body
       and the vector registers after the call. So each body may run inside
       its own entry alone. A call anywhere else leaves the secret lanes in
       the stack and in the vector registers. Call the entry.
@@ -907,42 +906,32 @@ rules:
           - pattern: keccak_avx2_shake256_squeeze(...)
           - pattern: keccak_avx512_shake256_squeeze_x8(...)
           - pattern: keccak_neon_shake256_squeeze(...)
-          - pattern: keccak_neon_shake256_squeeze_x4(...)
       - pattern-not-inside: 'void keccak_avx2_shake256(...) { ... }'
       - pattern-not-inside: 'void keccak_avx512_shake256_x8(...) { ... }'
       - pattern-not-inside: 'void keccak_neon_shake256(...) { ... }'
-      - pattern-not-inside: 'void keccak_neon_shake256_x4(...) { ... }'
 
   - id: inv-69-keccak-neon-sha3-form-public
     languages: [c]
     severity: ERROR
     message: >-
-      INV-69: keccak_neon_permute_x3 and keccak_neon_permute_x4 run the pair
-      of their states on RAX1, XAR and BCAX beside EOR3.
-      CH_CPU_CONSTANT_TIME_EOR3 states the timing of EOR3 alone
-      (docs/decisions.md 244), so the form takes a secret only where the
-      session's value holds CH_CPU_CONSTANT_TIME_SHA3 (docs/decisions.md
-      347). keccak_neon_permute_x3_cpu and keccak_neon_permute_x4_cpu make
-      that choice for the secret streams, and keccak_neon_shake128_start_x3,
-      keccak_neon_shake128_start_x4, mlk_sample_x3_neon, mld_sample_x3 and
-      mld_sample_x4 run the form on the streams of the public seed rho
-      (docs/decisions.md 352). So those seven functions alone may call it.
-      A call anywhere else may run a secret on an instruction whose timing
-      no bit states. Call keccak_neon_permute_x3_cpu or
-      keccak_neon_permute_x4_cpu.
+      INV-69: keccak_neon_permute_x3 runs the pair of its three states on
+      RAX1, XAR and BCAX beside EOR3. CH_CPU_CONSTANT_TIME_EOR3 states the
+      timing of EOR3 alone (docs/decisions.md 244), so the form takes a
+      secret only where the session's value holds CH_CPU_CONSTANT_TIME_SHA3
+      (docs/decisions.md 347). keccak_neon_permute_x3_cpu makes that
+      choice for the secret streams, and keccak_neon_shake128_start_x3,
+      mlk_sample_x3_neon and mld_sample_ntt_neon run the form on the
+      streams of the public seed rho. So those four functions alone may
+      call it. A call anywhere else may run a secret on an instruction
+      whose timing no bit states. Call keccak_neon_permute_x3_cpu.
     paths:
       exclude: [test, proof, fuzz, spec, bench, bin, examples, openssl]
     patterns:
-      - pattern-either:
-          - pattern: keccak_neon_permute_x3(...)
-          - pattern: keccak_neon_permute_x4(...)
+      - pattern: keccak_neon_permute_x3(...)
       - pattern-not-inside: '$T keccak_neon_permute_x3_cpu(...) { ... }'
-      - pattern-not-inside: '$T keccak_neon_permute_x4_cpu(...) { ... }'
       - pattern-not-inside: '$T keccak_neon_shake128_start_x3(...) { ... }'
-      - pattern-not-inside: '$T keccak_neon_shake128_start_x4(...) { ... }'
       - pattern-not-inside: '$T mlk_sample_x3_neon(...) { ... }'
-      - pattern-not-inside: '$T mld_sample_x3(...) { ... }'
-      - pattern-not-inside: '$T mld_sample_x4(...) { ... }'
+      - pattern-not-inside: '$T mld_sample_ntt_neon(...) { ... }'
 
   - id: inv-20-no-time-calls
     languages: [c]

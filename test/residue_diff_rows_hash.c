@@ -281,23 +281,6 @@ static void row_keccak_neon_shake256(void) {
     }
     keccak_neon_shake256(residue_cpu, out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
 }
-
-// The four-state entry for secret streams, which the signer runs for a group of four under the
-// same bits (docs/decisions.md 352).
-static void row_keccak_neon_shake256_x4(void) {
-    if (!keccak_neon_runs_x3(residue_cpu)) {
-        residue_skipped = "the four Keccak states take a secret for a value with "
-                          "CH_CPU_CONSTANT_TIME_SHA3 or CH_CPU_CONSTANT_TIME_EOR3 alone";
-        return;
-    }
-    uint8_t *out[KECCAK_NEON_STREAMS_X4];
-    const uint8_t *in[KECCAK_NEON_STREAMS_X4];
-    for (size_t k = 0; k < KECCAK_NEON_STREAMS_X4; k++) {
-        out[k] = residue_secret_output + k * SECRET_STREAM_BLOCKS * SHAKE256_RATE;
-        in[k] = residue_secret + k * SECRET_STREAM_IN;
-    }
-    keccak_neon_shake256_x4(residue_cpu, out, SECRET_STREAM_BLOCKS, in, SECRET_STREAM_IN);
-}
 #endif
 
 #define ROW(name, what, call, output_len, known) {name, what, call, output_len, known, 0}
@@ -324,8 +307,6 @@ const residue_row residue_rows_hash[] = {
 #elif defined(CH_CPU_RUNTIME) && defined(__aarch64__)
     ROW("keccak_neon_shake256", "three streams: 66 bytes in, 680 out", row_keccak_neon_shake256, 0,
         NULL),
-    ROW("keccak_neon_shake256_x4", "four streams: 66 bytes in, 680 out",
-        row_keccak_neon_shake256_x4, 0, NULL),
 #endif
     ROW("hmac_sha256", "a key of 32 bytes", row_hmac_sha256_short, 0, NULL),
     ROW("hmac_sha256", "a key of 100 bytes", row_hmac_sha256_long, 0, NULL),

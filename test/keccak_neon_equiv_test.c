@@ -32,12 +32,9 @@
 //     blocks of each, with sha3.c's; keccak_neon_permute_x3 on three states of random lanes with
 //     the plain form on each; each three entries mlk_sample_x3_neon samples, for each row and
 //     each first entry of ML-KEM-768's and ML-KEM-1024's matrices and of their transposes, with
-//     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to four a call, on one,
-//     three or four states, for each row and each first entry of ML-DSA-87's A, with
-//     mld_sample_ntt's, and the result each call returns;
-//   - in the pass of the four states (test/keccak_neon_x4_cases.h, docs/decisions.md 352): the
-//     four SHAKE128 streams, keccak_neon_permute_x4_cpu under each form against the plain form,
-//     and the secret streams, registers and stack of keccak_neon_shake256_x4, as for the three;
+//     mlk_sample_ntt's; and each entry mld_sample_ntt_neon samples, one to three a call, for
+//     each row and each first entry of ML-DSA-87's A, with mld_sample_ntt's, and the result each
+//     call returns;
 //   - in the SHA-3 form's pass, which alone holds the entry, the two SHAKE256 streams
 //     keccak_neon_shake256 squeezes on secret input, with sha3.c's SHAKE256 over the same
 //     bytes, for inputs of 0 to 135 bytes and 1 to 6 blocks (docs/decisions.md 309). Then it sets
@@ -246,8 +243,8 @@ static void compare_mldsa_stream(const uint8_t rho[MLD_RHO_BYTES]) {
     }
 }
 
-// Each entry of A that seed expands to, sampled one to four a call: three and four on the three
-// and four states, which need the SHA-3 instructions, so cases_x3 alone calls this.
+// Each entry of A that seed expands to, sampled one to three a call: three on the three states,
+// which need the SHA-3 instructions, so cases_x3 alone calls this.
 static void compare_mldsa(uint32_t cpu, const uint8_t rho[MLD_RHO_BYTES]) {
     for (unsigned i = 0; i < MLD_K; i++) {
         for (unsigned first = 0; first < MLD_L; first++) {
@@ -283,8 +280,6 @@ static void sample_cases(uint32_t cpu) {
 
 #include "keccak_neon_secret_cases.h"
 
-#include "keccak_neon_x4_cases.h"
-
 static void run_form(uint32_t cpu) {
     stream_cases(cpu);
     sample_cases(cpu);
@@ -304,7 +299,6 @@ static int sha3_instructions_run(void) {
 static void instruction_cases(void) {
     cases_x3();
     secret_cases();
-    cases_x4();
 #ifdef CH_KECCAK_INSTRUCTIONS
     run_form(CH_CPU_CONSTANT_TIME_SHA3);
     compare_forms();

@@ -316,15 +316,12 @@ nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | grep -qx mld_sample_groups_n
 cross_object aarch64-none-elf src/keccak_neon.c
 defined=$(nm "$work/cross.o" | awk '$2 == "T" { print $3 }' | sed 's/^_//')
 for symbol in keccak_neon_shake128_absorb keccak_neon_permute keccak_neon_permute_sha3 \
-    "${keccak_neon_x3_entries[@]}" keccak_neon_permute_x3_eor3 keccak_neon_block keccak_neon_shake256 \
-    keccak_neon_shake128_absorb_x4 keccak_neon_permute_x4 keccak_neon_permute_x4_eor3 keccak_neon_block_x4 \
-    keccak_neon_shake256_x4; do
+    "${keccak_neon_x3_entries[@]}" keccak_neon_permute_x3_eor3 keccak_neon_block keccak_neon_shake256; do
     grep -qx "$symbol" <<< "$defined" || fail "src/keccak_neon.c for arm64 does not define $symbol"
 done
 # The secret streams' two forms (docs/decisions.md 347). CH_CPU_CONSTANT_TIME_EOR3 states the timing
 # of EOR3 alone (docs/decisions.md 244), so the form it picks runs no other SHA-3 instruction, and
-# the body reaches each form through keccak_neon_permute_x3_cpu's one branch. The four states'
-# body does the same through keccak_neon_permute_x4_cpu (docs/decisions.md 352).
+# the body reaches each form through keccak_neon_permute_x3_cpu's one branch.
 "$clang_rv" -target aarch64-none-elf -ffreestanding -nostdlibinc -Itools/freestanding -std=c11 -O2 \
     -Isrc -Iinclude/chapulin -Iinclude -I. -DCH_CPU_RUNTIME -DCH_RAND_EXTERN -S src/keccak_neon.c \
     -o "$work/cross.s" || fail "src/keccak_neon.c does not compile to assembly for arm64"
@@ -336,31 +333,23 @@ for symbol in keccak_neon_permute_x3 keccak_neon_permute_x3_eor3; do
     grep -qE "^[[:space:]]+bl[[:space:]]+$symbol\$" <<< "$squeeze" ||
         fail "src/keccak_neon.c's keccak_neon_shake256_squeeze for arm64 does not call $symbol; the secret streams run the form each bit states"
 done
-squeeze=$(function_body keccak_neon_shake256_squeeze_x4)
-for symbol in keccak_neon_permute_x4 keccak_neon_permute_x4_eor3; do
-    grep -qE "^[[:space:]]+bl[[:space:]]+$symbol\$" <<< "$squeeze" ||
-        fail "src/keccak_neon.c's keccak_neon_shake256_squeeze_x4 for arm64 does not call $symbol; the secret streams run the form each bit states (docs/decisions.md 352)"
-done
-for form in keccak_neon_permute_x3_eor3 keccak_neon_permute_x4_eor3; do
-    eor3_form=$(function_body "$form")
-    grep -qE '^[[:space:]]+eor3[[:space:]]' <<< "$eor3_form" ||
-        fail "src/keccak_neon.c's $form for arm64 runs no EOR3"
-    grep -qE '^[[:space:]]+(rax1|xar|bcax)[[:space:]]' <<< "$eor3_form" &&
-        fail "src/keccak_neon.c's $form for arm64 runs RAX1, XAR or BCAX, whose timing CH_CPU_CONSTANT_TIME_EOR3 does not state"
-done
+eor3_form=$(function_body keccak_neon_permute_x3_eor3)
+grep -qE '^[[:space:]]+eor3[[:space:]]' <<< "$eor3_form" ||
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_eor3 for arm64 runs no EOR3"
+grep -qE '^[[:space:]]+(rax1|xar|bcax)[[:space:]]' <<< "$eor3_form" &&
+    fail "src/keccak_neon.c's keccak_neon_permute_x3_eor3 for arm64 runs RAX1, XAR or BCAX, whose timing CH_CPU_CONSTANT_TIME_EOR3 does not state"
 for src in src/keccak_neon.c src/mlkem_neon.c src/mldsa_neon.c; do
     cross_object x86_64-unknown-linux-gnu "$src"
     nm "$work/cross.o" | grep -qE '[[:space:]][A-TV-Z][[:space:]]' &&
         fail "$src for x86-64 defines a symbol; an x86-64 object holds no NEON Keccak"
 done
 # The two samplers alone reach the multi-state Keccak. Its entries take
-# public input alone, but keccak_neon_shake256 and keccak_neon_shake256_x4,
-# which wipe what a secret leaves (keccak_neon.h, docs/decisions.md 309,
-# 347 and 352).
-others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round|_round_steps|_x3|_x4)?\.[ch]|mlkem_neon\.[ch]|mldsa_neon\.[ch]' |
+# public input alone, but keccak_neon_shake256, which wipes what a secret
+# leaves (keccak_neon.h, docs/decisions.md 309 and 347).
+others=$(cd src && git ls-files -- '*.c' '*.h' | grep -vxE 'keccak_neon(_round|_round_steps|_x3)?\.[ch]|mlkem_neon\.[ch]|mldsa_neon\.[ch]' |
     xargs grep -lE '#[[:space:]]*include[[:space:]]*"keccak_neon\.h"|keccak_neon_[a-z0-9_]+[[:space:]]*\(' || true)
 [ -z "$others" ] ||
-    fail "$(tr '\n' ' ' <<< "$others")reach the multi-state Keccak, which src/mlkem_neon.[ch] and src/mldsa_neon.[ch] alone may call: its entries but two take public input alone"
+    fail "$(tr '\n' ' ' <<< "$others")reach the multi-state Keccak, which src/mlkem_neon.[ch] and src/mldsa_neon.[ch] alone may call: its entries but one take public input alone"
 # The copy and mldsa_avx2.c alone reach the four-way Keccak: no other
 # source in src/ includes its header or calls its entries. Its lanes stay in
 # stack slots no wipe clears, so its entries take public input alone, but

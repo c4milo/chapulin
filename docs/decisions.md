@@ -27946,6 +27946,32 @@ does nothing more.
     - **The plain pair beside a third state, with no EOR3.** It needs no bit, but it adds 20
       EORs a round to the EOR3 form, and every session that runs the streams there holds a bit
       that states FEAT_SHA3.
+    - **Four states, for the rows of A and the secret streams.** mlkem-native 2.1's loop runs
+      four states this way. Each pass runs one round of the pair in NEON and two rounds of one
+      state in general registers. That state is the third for 12 passes and the fourth for 12.
+      A row of seven entries splits four and three, so it crosses no row (decision 198). y and
+      s1 split four and three, and s2 four and four, so no entry or stream runs alone. Camilo
+      ruled on 2026-12-20 to build it and to keep it only if gcc and clang both gained. Commit
+      160ef591 built it with its tests. It gave the same signatures under qemu-aarch64. Profile
+      run 50630442110 measured it against 959ca8f1 on the N2, in cycles of an operation:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2, 0x3067 | 401,887 → 415,243 (+3.3%) | 1,221,074 → 1,255,074 (+2.8%) | 305,199 → 322,559 (+5.7%) |
+      | gcc 16.2, 0x30e7 | 392,815 → 414,676 (+5.6%) | 1,204,084 → 1,247,625 (+3.6%) | 304,931 → 322,583 (+5.8%) |
+      | clang 23, 0x3067 | 373,503 → 347,277 (−7.0%) | 1,172,852 → 1,121,690 (−4.4%) | 297,679 → 276,041 (−7.3%) |
+      | clang 23, 0x30e7 | 416,035 → 356,503 (−14.3%) | 1,287,459 → 1,160,230 (−9.9%) | 350,182 → 298,526 (−14.8%) |
+
+      A signature samples A twice, once to sign and once to verify before release (decision 159,
+      ruling 4). So at 0x3067 it makes 80 calls of the four states for A, where it made 160 of the
+      three states and 80 of one state. The sampled cycles of each permutation divided by its
+      calls give each call's cost. For a single state that count is all 196 single calls of a
+      signature, which a trace under qemu-aarch64 counted. Under gcc a call of the four states
+      took about 2,740 cycles. A call of the three states took about 1,630, and one of a single
+      state about 700. Under clang the four states took about 2,010 cycles, the three states about
+      1,650 and a single state about 750. llvm-mca 23's model of the N2 gave gcc's form 5% fewer
+      cycles than the three states and one, and clang's 14% fewer. This decision did not find why
+      gcc's form runs slower on the N2. The tree keeps the three states.
 348. **A host object's forward NTT loads each twiddle factor in the lanes its butterfly pairs.**
      Decision 345's forward transform built each operand of a butterfly from the scalar tables
      of `mlkem_zetas.h`. A factor in every lane took a load and a DUP on NEON, and on SSE2 a

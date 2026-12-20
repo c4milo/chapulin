@@ -98,15 +98,6 @@ static inline uint64_t kn_iota_scalar(uint64_t x, int round) {
 #include "keccak_neon_x3.h"
 #undef KN_PERMUTE_X3
 
-// keccak_neon_x3.h undefines the pair's operations, so the four states take them again.
-#define kn_xor3 veor3q_u64
-#define kn_rax1 vrax1q_u64
-#define kn_xar(x, y, r) vxarq_u64((x), (y), 64 - (r))
-#define kn_bcax vbcaxq_u64
-#define KN_PERMUTE_X4 keccak_neon_permute_x4
-#include "keccak_neon_x4.h"
-#undef KN_PERMUTE_X4
-
 #ifdef __clang__
 #pragma clang attribute pop
 #else
@@ -137,14 +128,6 @@ static inline uint64x2_t kn_xor3_eor3(uint64x2_t x, uint64x2_t y, uint64x2_t z) 
 #define KN_PERMUTE_X3 keccak_neon_permute_x3_eor3
 #include "keccak_neon_x3.h"
 #undef KN_PERMUTE_X3
-
-#define kn_xor3 kn_xor3_eor3
-#define kn_rax1 kn_rax1_plain
-#define kn_xar(x, y, r) KN_ROTATE_PLAIN(veorq_u64((x), (y)), r)
-#define kn_bcax kn_bcax_plain
-#define KN_PERMUTE_X4 keccak_neon_permute_x4_eor3
-#include "keccak_neon_x4.h"
-#undef KN_PERMUTE_X4
 
 // Eight bytes as one lane, least significant byte first (FIPS 202 §3.1.2), named one by one,
 // as sha3.c's lane_from_bytes reads them.
@@ -218,29 +201,6 @@ void keccak_neon_block_x3(uint8_t out[SHAKE128_RATE], const keccak_x3 *s, unsign
     }
 }
 
-// States 2 and 3 take state 0's block but for lane 4, which holds their indices, as the third
-// state of keccak_neon_shake128_absorb_x3 does.
-void keccak_neon_shake128_absorb_x4(keccak_neon_x4 *s, const uint8_t seed[32], const uint8_t x0[4],
-                                    const uint8_t x1[4]) {
-    keccak_neon_shake128_absorb(&s->pair, seed, x0, x1);
-    for (unsigned g = 0; g < 2; g++) {
-        for (size_t i = 0; i < 25; i++) {
-            s->lane[g][i] = s->pair.lane[i][0];
-        }
-        s->lane[g][4] = (uint64_t)x0[2 + g] | ((uint64_t)x1[2 + g] << 8) | ((uint64_t)0x1f << 16);
-    }
-}
-
-void keccak_neon_block_x4(uint8_t out[SHAKE128_RATE], const keccak_neon_x4 *s, unsigned k) {
-    if (k < 2) {
-        keccak_neon_block(out, &s->pair, k);
-        return;
-    }
-    for (size_t i = 0; i < SHAKE128_RATE / 8; i++) {
-        lane_to_bytes(out + 8 * i, s->lane[k - 2][i]);
-    }
-}
-
 // Lane i of state k of the three, for k from 0 to 2: the pair holds states 0 and 1, and the
 // general registers' copy state 2. k is an index of the call, which is public.
 static uint64_t *x3_lane(keccak_x3 *s, unsigned k, size_t i) {
@@ -272,38 +232,6 @@ keccak_neon_shake256_squeeze(keccak_x3 *s, uint32_t cpu, uint8_t *const out[KECC
         for (unsigned k = 0; k < KECCAK_NEON_STREAMS; k++) {
             for (size_t i = 0; i < SHAKE256_RATE / 8; i++) {
                 lane_to_bytes(out[k] + block * SHAKE256_RATE + 8 * i, *x3_lane(s, k, i));
-            }
-        }
-    }
-}
-
-// Lane i of state k of the four, for k from 0 to 3: the pair holds states 0 and 1, and lane[0]
-// and lane[1] states 2 and 3. k is an index of the call, which is public.
-static uint64_t *x4_lane(keccak_neon_x4 *s, unsigned k, size_t i) {
-    return k < 2 ? &s->pair.lane[i][k] : &s->lane[k - 2][i];
-}
-
-// keccak_neon_shake256_squeeze's blocks for four streams, each permutation in the form
-// keccak_neon_permute_x4_cpu picks for cpu.
-__attribute__((noinline)) void
-keccak_neon_shake256_squeeze_x4(keccak_neon_x4 *s, uint32_t cpu,
-                                uint8_t *const out[KECCAK_NEON_STREAMS_X4], size_t blocks,
-                                const uint8_t *const in[KECCAK_NEON_STREAMS_X4], size_t n) {
-    for (unsigned k = 0; k < KECCAK_NEON_STREAMS_X4; k++) {
-        for (size_t i = 0; i < 25; i++) {
-            *x4_lane(s, k, i) = 0;
-        }
-        for (size_t b = 0; b < n; b++) {
-            *x4_lane(s, k, b / 8) ^= (uint64_t)in[k][b] << (8 * (b % 8));
-        }
-        *x4_lane(s, k, n / 8) ^= (uint64_t)0x1f << (8 * (n % 8));
-        *x4_lane(s, k, SHAKE256_RATE / 8 - 1) ^= (uint64_t)0x80 << 56;
-    }
-    for (size_t block = 0; block < blocks; block++) {
-        keccak_neon_permute_x4_cpu(s, cpu);
-        for (unsigned k = 0; k < KECCAK_NEON_STREAMS_X4; k++) {
-            for (size_t i = 0; i < SHAKE256_RATE / 8; i++) {
-                lane_to_bytes(out[k] + block * SHAKE256_RATE + 8 * i, *x4_lane(s, k, i));
             }
         }
     }
@@ -356,17 +284,6 @@ void keccak_neon_shake256(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS],
                           const uint8_t *const in[KECCAK_NEON_STREAMS], size_t n) {
     keccak_x3 state;
     keccak_neon_shake256_squeeze(&state, cpu, out, blocks, in, n);
-    ct_wipe(&state, sizeof state);
-    wipe_frame_call();
-    zero_registers();
-}
-
-// keccak_neon_shake256's wipes, in its order, after the body of four states.
-void keccak_neon_shake256_x4(uint32_t cpu, uint8_t *const out[KECCAK_NEON_STREAMS_X4],
-                             size_t blocks, const uint8_t *const in[KECCAK_NEON_STREAMS_X4],
-                             size_t n) {
-    keccak_neon_x4 state;
-    keccak_neon_shake256_squeeze_x4(&state, cpu, out, blocks, in, n);
     ct_wipe(&state, sizeof state);
     wipe_frame_call();
     zero_registers();
