@@ -12015,7 +12015,21 @@ WIDEMUL_SPECS := \
 #   for zero and the loop over the entries. Each branch reads a count, a
 #   flag, a loop index, a bit of cpu, a sampler's verdict or an address,
 #   and none reads a secret. Under Ubuntu's mips gcc 12.4 and riscv gcc
-#   13.3 the same functions hold the same tests.
+#   13.3 the same functions hold the same tests. CI's Bootlin gcc 16.2
+#   gave the other gcc counts, each read by its instruction.
+#   mldsa_sign_poly.c rises from 12 to 24 on mips32r2-gcc, rv32imac-gcc
+#   and rv32ic-gcc, and from 14 to 27 on mips32r2-gcc-O2. mlds_poly_row
+#   holds 11: the tests of count against 1 and of flags against 3, 1 and
+#   2, the three loops of one entry, the loop over the coefficients, the
+#   loop over the entries, and a test of each flag bit in it. At -O2 gcc
+#   also tests count for zero before the loop over the entries, and it
+#   writes ct_widemul_s's 16x16 pieces inline with no branch.
+#   mlds_poly_product_plus holds its two loops, and mlds_poly_pointwise_acc
+#   and its loop go. mldsa_sign_steps.c rises from 27 to 28 on the two rv32
+#   gcc specs: mlds_commit adds the loop of the NTT of y in place. It falls
+#   from 27 to 26 on mips32r2-gcc, where mlds_matrix_row drops one.
+#   mlkem_poly.c counts 28 and 30 on the two mips gcc specs, as at the
+#   commit before this one, so its ceilings fall from 31.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12426,16 +12440,16 @@ MLDSA_SIGN_BRANCH_CEILING := \
   m3-gcc/src/mldsa_signer.c:28 m3-gcc/src/mldsa_sign_round.c:5 m3-gcc/src/mldsa_sign_steps.c:25 \
   m3-gcc/src/mldsa_sign_poly.c:24 m3-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc/src/mldsa_signer.c:30 mips32r2-gcc/src/mldsa_sign_round.c:6 \
-  mips32r2-gcc/src/mldsa_sign_steps.c:27 mips32r2-gcc/src/mldsa_sign_poly.c:12 \
+  mips32r2-gcc/src/mldsa_sign_steps.c:26 mips32r2-gcc/src/mldsa_sign_poly.c:24 \
   mips32r2-gcc/src/mldsa_sign_pack.c:24 \
   mips32r2-gcc-O2/src/mldsa_signer.c:30 mips32r2-gcc-O2/src/mldsa_sign_round.c:6 \
-  mips32r2-gcc-O2/src/mldsa_sign_steps.c:27 mips32r2-gcc-O2/src/mldsa_sign_poly.c:14 \
+  mips32r2-gcc-O2/src/mldsa_sign_steps.c:27 mips32r2-gcc-O2/src/mldsa_sign_poly.c:27 \
   mips32r2-gcc-O2/src/mldsa_sign_pack.c:40 \
   rv32imac-gcc/src/mldsa_signer.c:26 rv32imac-gcc/src/mldsa_sign_round.c:6 \
-  rv32imac-gcc/src/mldsa_sign_steps.c:27 rv32imac-gcc/src/mldsa_sign_poly.c:12 \
+  rv32imac-gcc/src/mldsa_sign_steps.c:28 rv32imac-gcc/src/mldsa_sign_poly.c:24 \
   rv32imac-gcc/src/mldsa_sign_pack.c:27 \
-  rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:27 \
-  rv32ic-gcc/src/mldsa_sign_poly.c:12 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
+  rv32ic-gcc/src/mldsa_signer.c:26 rv32ic-gcc/src/mldsa_sign_round.c:6 rv32ic-gcc/src/mldsa_sign_steps.c:28 \
+  rv32ic-gcc/src/mldsa_sign_poly.c:24 rv32ic-gcc/src/mldsa_sign_pack.c:27 \
   arm64/src/mldsa_signer.c@host:32 arm64/src/mldsa_sign_round.c@host:2 arm64/src/mldsa_sign_steps.c@host:100 \
   arm64/src/mldsa_sign_poly.c@host:39 arm64/src/mldsa_sign_pack.c@host:51 \
   x86-64/src/mldsa_signer.c@host:23 x86-64/src/mldsa_sign_round.c@host:2 \
@@ -12838,14 +12852,14 @@ BRANCH_CEILING := \
   mips32r2-gcc/src/sha256.c:16 mips32r2-gcc/src/sha3.c:22 mips32r2-gcc/src/hkdf.c:22 \
   mips32r2-gcc/src/chacha20.c:10 mips32r2-gcc/src/poly1305.c:17 mips32r2-gcc/src/aead.c:4 \
   mips32r2-gcc/src/x25519.c:25 mips32r2-gcc/src/p256_field.c:20 mips32r2-gcc/src/mlkem.c:19 \
-  mips32r2-gcc/src/mlkem_poly.c:31 mips32r2-gcc/src/mlkem_sample.c:14 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
+  mips32r2-gcc/src/mlkem_poly.c:28 mips32r2-gcc/src/mlkem_sample.c:14 mips32r2-gcc/src/drbg.c:9 mips32r2-gcc/src/softmul.c:0 \
   mips32r2-gcc/src/aes.c:3 mips32r2-gcc/src/quic_aes_soft.c:12 mips32r2-gcc/src/aes_extern.c:0 \
   mips32r2-gcc/src/gcm.c:21 mips32r2-gcc/src/rsa_sign.c:29 mips32r2-gcc/src/rsa_pss_encode.c:4 \
   mips32r2-gcc-O2/src/ct.c:2 mips32r2-gcc-O2/src/ct_wipe.c:6 mips32r2-gcc-O2/src/sha256.c:24 mips32r2-gcc-O2/src/sha3.c:33 \
   mips32r2-gcc-O2/src/hkdf.c:27 mips32r2-gcc-O2/src/chacha20.c:11 mips32r2-gcc-O2/src/poly1305.c:24 \
   mips32r2-gcc-O2/src/aead.c:5 mips32r2-gcc-O2/src/x25519.c:32 mips32r2-gcc-O2/src/p256_field.c:30 \
   mips32r2-gcc-O2/src/mlkem.c:19 \
-  mips32r2-gcc-O2/src/mlkem_poly.c:31 mips32r2-gcc-O2/src/mlkem_sample.c:16 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
+  mips32r2-gcc-O2/src/mlkem_poly.c:30 mips32r2-gcc-O2/src/mlkem_sample.c:16 mips32r2-gcc-O2/src/drbg.c:10 mips32r2-gcc-O2/src/softmul.c:0 \
   rv32imac-gcc/src/ct.c:1 rv32imac-gcc/src/ct_wipe.c:4 rv32imac-gcc/src/sha256.c:16 rv32imac-gcc/src/sha3.c:25 rv32imac-gcc/src/hkdf.c:23 \
   rv32imac-gcc/src/chacha20.c:11 rv32imac-gcc/src/poly1305.c:17 rv32imac-gcc/src/aead.c:4 \
   rv32imac-gcc/src/x25519.c:25 rv32imac-gcc/src/p256_field.c:20 rv32imac-gcc/src/mlkem.c:19 \
