@@ -28083,6 +28083,30 @@ does nothing more.
       coefficients, at 255,080 instructions for the rows of w. The new loop over a row's seven
       entries sits inside the loop over the coefficients, and gcc does not vectorize it: it
       takes 360,584. A session with the multiply bit runs the lanes.
+    - **Gain.** Profile run 50558871756 measured commit b5b737f8 against e80e7290 on the N2, in
+      cycles of an operation:
+
+      | build | keygen | sign | verify |
+      |---|---|---|---|
+      | gcc 16.2, 0x3067 | 436,314 → 402,071 (−7.8%) | 1,398,708 → 1,232,646 (−11.9%) | 340,323 → 305,957 (−10.1%) |
+      | gcc 16.2, 0x30e7 | 427,276 → 393,253 (−8.0%) | 1,384,083 → 1,216,030 (−12.1%) | 339,874 → 306,330 (−9.9%) |
+      | clang 23, 0x3067 | 409,958 → 375,221 (−8.5%) | 1,360,251 → 1,191,774 (−12.4%) | 333,544 → 298,830 (−10.4%) |
+      | clang 23, 0x30e7 | 452,027 → 417,236 (−7.7%) | 1,474,122 → 1,306,562 (−11.4%) | 385,640 → 351,483 (−8.9%) |
+
+      Under gcc and 0x3067, `mld_vector_row` took 10,494 cycles of a key generation, 49,183 of
+      a signature and 15,390 of a verification. `mld_vector_pointwise_acc` and
+      `mld_vector_pointwise` took 40,403, 252,326 and 55,404 before, and the signature's
+      products of c with s1, s2 and t0 keep `mld_vector_pointwise`. mldsa-native's row loop
+      took 11,241 cycles of its verification in the same run.
+    - **Instructions under callgrind.** CI run 50558818047 counted each operation on arm64
+      with gcc 16.2. A verification fell from 1,449,874 to 1,417,457 under every value. A
+      signature fell from 30,319,998 to 27,187,061 under 0x1, and from 7,076,719 to 6,630,702
+      under 0x7, 0x27 and 0x67. A key generation fell from 3,060,209 to 2,676,245 under 0x1,
+      and rose from 1,719,210 to 1,720,390 under the other three. Those values hold neither the
+      EOR3 bit nor the SHA-3 bit, so A comes one entry at a time. Under qemu-aarch64 with
+      Ubuntu's gcc 16.2, the 56 calls of the row sums take 384 instructions more than the old
+      products, the flags of each entry 336, the wipe of the 2,048 bytes of sums in the key
+      generation's state 349, and four other functions 111.
     - **What holds it.** `bin/mldsa_vector_equiv_test` holds each lane path to both loops on the
       cases of `test/mldsa_row_cases.h`: each count from 1 to 7 at the edges of the bounds,
       random rows in the bounds, rows in calls of one to four entries, and a row written over an
