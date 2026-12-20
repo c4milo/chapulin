@@ -70,11 +70,27 @@ void mld_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     }
 }
 
-// The reduced sum is under 6291200 + q, below 2^24.
+// acc is under 6q and the product under q, so the sum is under 7q, below 2^26.
 void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
     for (unsigned i = 0; i < MLD_N; i++) {
-        int32_t product = mld_mul_reduced(a->coeffs[i], b->coeffs[i]);
-        acc->coeffs[i] = mld_reduce32(acc->coeffs[i]) + product;
+        int32_t product = mld_mul_bounded(a->coeffs[i], b->coeffs[i]);
+        acc->coeffs[i] = acc->coeffs[i] + product;
+    }
+}
+
+// Each coefficient's products are read before r is written, so r may be an operand.
+void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                  unsigned count, unsigned flags) {
+    for (unsigned i = 0; i < MLD_N; i++) {
+        int64_t s = (flags & MLD_ROW_FIRST) != 0 ? 0 : sum->coeffs[i];
+        for (unsigned k = 0; k < count; k++) {
+            s += mld_row_product(a[k].coeffs[i], b[k].coeffs[i]);
+        }
+        if ((flags & MLD_ROW_LAST) != 0) {
+            r->coeffs[i] = mld_row_reduce(s);
+        } else {
+            sum->coeffs[i] = s;
+        }
     }
 }
 

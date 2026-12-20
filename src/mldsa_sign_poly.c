@@ -56,15 +56,62 @@ void mlds_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     }
 }
 
-void mlds_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
+// One entry of a row that starts, continues or ends a sum, each in a loop over the
+// coefficients alone. A device object makes every call of a row this way, and so does a host
+// object where no wide sampler runs. The flags are public (docs/decisions.md 349).
+static void mlds_row_entry(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                           unsigned flags) {
+    if (flags == MLD_ROW_FIRST) {
+        for (unsigned i = 0; i < MLD_N; i++) {
+            sum->coeffs[i] = mlds_row_product(a->coeffs[i], b->coeffs[i]);
+        }
+    } else if (flags == MLD_ROW_LAST) {
+        for (unsigned i = 0; i < MLD_N; i++) {
+            r->coeffs[i] =
+                mlds_row_reduce(sum->coeffs[i] + mlds_row_product(a->coeffs[i], b->coeffs[i]));
+        }
+    } else {
+        for (unsigned i = 0; i < MLD_N; i++) {
+            sum->coeffs[i] += mlds_row_product(a->coeffs[i], b->coeffs[i]);
+        }
+    }
+}
+
+// mld_poly_row's loop on the signer's product and reduction, with one entry that starts,
+// continues or ends a sum in mlds_row_entry. flags and count are public.
+void mlds_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                   unsigned count, unsigned flags) {
+    if (count == 1 && flags != (MLD_ROW_FIRST | MLD_ROW_LAST)) {
+        mlds_row_entry(r, sum, a, b, flags);
+        return;
+    }
     for (unsigned i = 0; i < MLD_N; i++) {
-        int32_t product = mlds_mul_reduced(a->coeffs[i], b->coeffs[i]);
-        acc->coeffs[i] = mlds_reduce32(acc->coeffs[i]) + product;
+        int64_t s = (flags & MLD_ROW_FIRST) != 0 ? 0 : sum->coeffs[i];
+        for (unsigned k = 0; k < count; k++) {
+            s += mlds_row_product(a[k].coeffs[i], b[k].coeffs[i]);
+        }
+        if ((flags & MLD_ROW_LAST) != 0) {
+            r->coeffs[i] = mlds_row_reduce(s);
+        } else {
+            sum->coeffs[i] = s;
+        }
     }
 }
 
 void mlds_poly_product(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat) {
     mlds_poly_pointwise(r, a_hat, b_hat);
+    mlds_poly_invntt_tomont(r);
+    for (unsigned i = 0; i < MLD_N; i++) {
+        r->coeffs[i] = mlds_center(r->coeffs[i]);
+    }
+}
+
+// Each coefficient reads its three operands before it writes r, so r may be any of them.
+void mlds_poly_product_plus(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat,
+                            const mld_poly *addend_hat) {
+    for (unsigned i = 0; i < MLD_N; i++) {
+        r->coeffs[i] = mlds_mul_plus(a_hat->coeffs[i], b_hat->coeffs[i], addend_hat->coeffs[i]);
+    }
     mlds_poly_invntt_tomont(r);
     for (unsigned i = 0; i < MLD_N; i++) {
         r->coeffs[i] = mlds_center(r->coeffs[i]);

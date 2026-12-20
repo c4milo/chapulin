@@ -896,10 +896,17 @@ launch fast:4 full mlkem_poly_two_ranks 260 "mlk_sample_stream.0:65,mlk_sample_g
 # cbmc and kissat together: mldsa 280 properties, 16 s, 0.5 GB; mldsa_poly
 # 561 properties, 77 s, 3.0 GB; mldsa_ntt 519 properties, 58 s, 2.0 GB;
 # mldsa_coefficient 25 properties, 3 s, 0.2 GB. mldsa_poly takes a weight
-# of 3 from its peak.
-launch fast full mldsa 258 "" src/ct.c proof/ct_wipe_stub.c
+# of 3 from its peak. Since a row's sums take one reduction
+# (docs/decisions.md 349), in a Linux x86-64 container of 4 cores and
+# 16 GB on 2026-12-19, two proofs at a time: mldsa 329, 259 s, 4.7 GB;
+# mldsa_poly 624, 154 s, 2.2 GB; mldsa_ntt 567, 144 s, 1.6 GB; mldsa_row
+# 570, 462 s, 2.2 GB; mldsa_coefficient 30, 7 s. mldsa_row's inner loop
+# over a call's entries takes its own bound, 8. mldsa takes a weight of 5
+# and mldsa_row of 3.
+launch fast:5 full mldsa 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast:3 full mldsa_poly 642 ""
 launch fast full mldsa_ntt 258 "mld_poly_ntt.2:9,mld_poly_invntt_tomont.2:9"
+launch fast:3 full mldsa_row 258 "mld_poly_row.0:8"
 launch fast full mldsa_coefficient 2 ""
 # ML-DSA-87 signing (docs/decisions.md 159), sixteen formulas. The
 # signer's layer in mldsa_signer.c, one formula for signing through 814
@@ -936,7 +943,23 @@ launch fast full mldsa_coefficient 2 ""
 # its peak. Since the commitment keeps y for the response
 # (docs/decisions.md 313), on an M1 Pro on 2026-12-12 at a load of 50 to
 # 110: mldsa_sign_round 114 properties, 585 s, 0.41 GB; mldsa_sign_commit
-# 572, 1,148 s, 7.4 GB; mldsa_sign_response 567, 193 s, 1.7 GB.
+# 572, 1,148 s, 7.4 GB; mldsa_sign_response 567, 193 s, 1.7 GB. Since a
+# row's sums take one reduction and the commitment keeps NTT(y)
+# (docs/decisions.md 349), in a Linux x86-64 container of 4 cores and
+# 16 GB on 2026-12-19, two proofs at a time: mldsa_signer 356, 39 s,
+# 4.5 GB; mldsa_signer_keygen 327, 11 s, 4.2 GB; mldsa_sign_round 114,
+# 130 s, 0.36 GB; mldsa_sign_commit 614, 448 s, 5.1 GB, where the commit
+# before took 572, 349 s, 8.1 GB on the same machine; mldsa_sign_response
+# 609, 19 s, 0.5 GB; mldsa_sign_hint_row 615, 40 s, 0.7 GB;
+# mldsa_sign_hint_row0 615, 41 s, 0.7 GB; mldsa_sign_keygen_row 609, 23 s,
+# 1.0 GB; mldsa_sign_keygen_row0 609, 23 s, 1.0 GB; mldsa_sign_encode 604,
+# 8 s, 0.3 GB; mldsa_sign_poly 384, 181 s, 2.8 GB; mldsa_sign_ntt 378,
+# 131 s, 1.6 GB; mldsa_sign_row 381, 692 s, 3.0 GB; mldsa_sign_coefficient
+# 67, 62 s, 0.2 GB; mldsa_sign_coefficient_ct 63, 32 s, 0.1 GB. Each stub
+# and harness joins a polynomial's bounds in one assumption
+# (docs/proofs.md): with one for each coefficient, mldsa_sign_commit took
+# 2,891 s and 11.9 GB alone. mldsa_sign_row takes a weight of 3, and
+# mldsa_sign_commit of 6.
 # mldsa_sign_samplers, since RejBoundedPoly's passes joined it
 # (docs/decisions.md 176), holds 962 entries, past cbmc's default of 64
 # for an array it splits into one symbol per element. As one array each of
@@ -961,7 +984,7 @@ launch fast full mldsa_coefficient 2 ""
 launch fast:6 full mldsa_signer 816 "ct_wipe.0:4628" src/ct.c
 launch fast:5 full mldsa_signer_keygen 258 "ct_wipe.0:4897" src/ct.c
 launch fast full mldsa_sign_round 258 ""
-launch fast:8 full mldsa_sign_commit 258 "" src/ct.c proof/ct_wipe_stub.c
+launch fast:6 full mldsa_sign_commit 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_response 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_hint_row 258 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_hint_row0 258 "" src/ct.c proof/ct_wipe_stub.c
@@ -978,6 +1001,7 @@ launch fast:3 full mldsa_sign_ball 257 "" src/ct.c proof/ct_wipe_stub.c
 launch fast:5 full mldsa_sign_ball_stream 273 "" src/ct.c proof/ct_wipe_stub.c
 launch fast full mldsa_sign_coefficient 2 ""
 launch fast full mldsa_sign_coefficient_ct 2 ""
+launch fast:3 full mldsa_sign_row 258 "mlds_poly_row.0:8"
 # A host object's signer (docs/decisions.md 191), two formulas over the
 # same stubs and over stubs of the lanes, the four-way and two-way
 # samplers and the multi-state squeeze of the secret streams:
@@ -999,7 +1023,11 @@ launch fast full mldsa_sign_coefficient_ct 2 ""
 # the x86-64 arms at a load of 3 to 18: mldsa_sign_expanded_commit 808,
 # 195 s, 6.3 GB; mldsa_sign_expanded 816, 546 s, 3.6 GB. Since the round's
 # calls on sixteen lanes (docs/decisions.md 329), on the x86-64 arm at a
-# load of 26 to 75: mldsa_sign_expanded 828, 1,042 s, 4.7 GB.
+# load of 26 to 75: mldsa_sign_expanded 828, 1,042 s, 4.7 GB. Since a row's
+# sums take one reduction (docs/decisions.md 349), in a Linux x86-64
+# container of 4 cores and 16 GB on 2026-12-19, two proofs at a time:
+# mldsa_sign_expanded 871, 234 s, 7.0 GB; mldsa_sign_expanded_commit
+# 869, 1,646 s, 7.4 GB.
 launch fast:8 full mldsa_sign_expanded 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 launch fast:8 full mldsa_sign_expanded_commit 258 "ct_wipe.0:5441" src/ct.c proof/ct_wipe_stub.c -DCH_CPU_RUNTIME
 # record: measured 830 s / 3.0 GB (kissat) since the direction-domain

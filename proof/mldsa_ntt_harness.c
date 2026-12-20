@@ -5,6 +5,10 @@
 // under q. The inverse NTT's sums double their bound each layer, and this
 // formula shows that eight layers of them stay inside int32_t.
 //
+// The NTT's outputs are within MLD_NTT_MAX, the bound the sums of a row of
+// A take for a transform's output (docs/decisions.md 154 as amended): the
+// stubs' power-of-two bounds give at most 2^23 + 8 * 2^23.
+//
 // The coefficient functions are replaced with their contracts
 // (proof/mldsa_stubs.h), so the formula holds no multiply.
 // mldsa_coefficient proves the real functions meet those contracts on
@@ -28,6 +32,10 @@ int main(void) {
     mld_poly p;
     havoc_poly(&p);
     mld_poly_ntt(&p);
+    for (unsigned i = 0; i < MLD_N; i++) {
+        __CPROVER_assert(p.coeffs[i] <= MLD_NTT_MAX && p.coeffs[i] >= -MLD_NTT_MAX,
+                         "mld_poly_ntt: each output within MLD_NTT_MAX");
+    }
     havoc_poly(&p);
     mld_poly_invntt_tomont(&p);
     return 0;

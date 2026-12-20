@@ -20,6 +20,10 @@ for all integers `a` and `b`, with no bound on either: the low halves of
 halves. So the lanes write `mld_montgomery_reduce`'s value for every pair
 of `int32_t` operands, and `bin/mldsa_vector_equiv_test` compares the two
 coefficient for coefficient.
+
+The row sums of `mldsa_row_avx2.h` and `mldsa_row_avx512.h` reduce a 64-bit sum of products
+with the same steps (docs/decisions.md 349). `reduce_lane_eq` proves that they write
+`mld_row_reduce`'s value for every sum.
 -/
 
 namespace Spec.MlDsaLanes
@@ -97,6 +101,38 @@ theorem lane_eq (a b : Int) : lane a b = montgomeryReduce a b := by
     (lo32s_modEq (lo32s (a * b * qinv) * q / 2 ^ 32))
   show lo32s (lo32s (a * b / 2 ^ 32) - lo32s (lo32s (a * lo32s (b * qinv)) * q / 2 ^ 32)) =
     lo32s ((a * b - lo32s (a * b * qinv) * q) / 2 ^ 32)
+  rw [h_t, ← h_high]
+  exact lo32s_congr h_wrap
+
+/-- `mld_row_reduce(sum)` in `mldsa_poly.h`: `mld_montgomery_reduce` of a row's 64-bit sum
+(docs/decisions.md 349). -/
+def rowReduce (s : Int) : Int :=
+  high (s - lo32s (s * qinv) * q)
+
+/-- `row_sums_reduce` of `mldsa_row_avx2.h` and `wide_row_sums_reduce` of `mldsa_row_avx512.h`
+in one 64-bit lane: a VPMULDQ of the sum's low 32 bits by `q^-1`, a VPMULDQ of that product's
+low 32 bits by `q`, the high halves and VPSUBD. -/
+def reduceLane (s : Int) : Int :=
+  lo32s (high s - high (lo32s (lo32s s * qinv) * q))
+
+/-- The lanes write `mld_row_reduce`'s value, for every sum `s`: the proof of `lane_eq` with
+the sum in place of the product. -/
+theorem reduce_lane_eq (s : Int) : reduceLane s = rowReduce s := by
+  have h_t : lo32s (lo32s s * qinv) = lo32s (s * qinv) :=
+    lo32s_congr (Int.ModEq.mul_right qinv (lo32s_modEq s))
+  have h_tq : s ≡ lo32s (s * qinv) * q [ZMOD 2 ^ 32] := by
+    have h_t_mod : lo32s (s * qinv) ≡ s * qinv [ZMOD 2 ^ 32] := lo32s_modEq _
+    have h_times_q := Int.ModEq.mul_right q h_t_mod
+    have h_one := Int.ModEq.mul_left s q_qinv
+    calc s = s * 1 := by ring
+      _ ≡ s * (q * qinv) [ZMOD 2 ^ 32] := h_one.symm
+      _ = s * qinv * q := by ring
+      _ ≡ lo32s (s * qinv) * q [ZMOD 2 ^ 32] := h_times_q.symm
+  have h_high := ediv_sub_of_modEq h_tq
+  have h_wrap := Int.ModEq.sub (lo32s_modEq (s / 2 ^ 32))
+    (lo32s_modEq (lo32s (s * qinv) * q / 2 ^ 32))
+  show lo32s (lo32s (s / 2 ^ 32) - lo32s (lo32s (lo32s s * qinv) * q / 2 ^ 32)) =
+    lo32s ((s - lo32s (s * qinv) * q) / 2 ^ 32)
   rw [h_t, ← h_high]
   exact lo32s_congr h_wrap
 

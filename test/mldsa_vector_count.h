@@ -1,10 +1,11 @@
 // The calls bin/mldsa_runtime_test counts into mldsa_vector.c, the lanes
 // of an arm64 host object's ML-DSA-87 NTT (docs/decisions.md 172).
-// test/mldsa_vector_count.c defines the four entries of mldsa_vector.h,
-// each as a count and a call to mldsa_poly.c's loop that computes the same
-// value, and the binary links that file in place of mldsa_vector.c. So the
-// library's other sources run unchanged, no lane instruction runs, and the
-// test reads which calls of the signer and the verifier took the lanes.
+// test/mldsa_vector_count.c defines the five entries of mldsa_vector.h,
+// each as a count and a call to mldsa_poly.c's or mldsa_sign_poly.h's loop
+// that computes the same value, and the binary links that file in place of
+// mldsa_vector.c. So the library's other sources run unchanged, no lane
+// instruction runs, and the test reads which calls of the signer and the
+// verifier took the lanes.
 //
 // The names are this test's alone, as test/hash_runtime_count.h's are.
 #ifndef CH_TEST_MLDSA_VECTOR_COUNT_H
@@ -19,7 +20,10 @@ typedef struct {
     unsigned long ntt;
     unsigned long invntt;
     unsigned long pointwise;
-    unsigned long pointwise_acc;
+    // mld_vector_row: a call for each group of a row of A's products (docs/decisions.md 349).
+    unsigned long row;
+    // mld_vector_product_plus: the signer's z, one call for each polynomial of s1.
+    unsigned long product_plus;
     // The calls among them that went to mldsa_avx512.h's sixteen lanes, which an x86-64 host
     // object runs where the value holds CH_CPU_AVX512 (docs/decisions.md 318).
     unsigned long avx512;
@@ -30,7 +34,7 @@ typedef struct {
 static inline unsigned long mldsa_vector_avx512_calls(uint32_t cpu, mldsa_vector_calls want) {
 #ifdef __x86_64__
     if ((cpu & CH_CPU_AVX512) != 0) {
-        return want.ntt + want.invntt + want.pointwise + want.pointwise_acc;
+        return want.ntt + want.invntt + want.pointwise + want.row + want.product_plus;
     }
 #endif
     (void)cpu;

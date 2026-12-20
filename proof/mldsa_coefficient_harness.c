@@ -8,6 +8,10 @@
 // - mld_mul_zeta: every twiddle within (q - 1) / 2 and every int32_t
 //   operand give a result under q.
 // - mld_mul_reduced: every pair of int32_t operands gives a result under q.
+// - mld_mul_bounded: every a under q and b within MLD_NTT_MAX give a
+//   result under q.
+// - mld_row_product: the same operands give a product in [-2^50, 2^50).
+// - mld_row_reduce: every sum within MLD_L * 2^50 gives a result under q.
 // - mld_use_hint_coefficient: every int32_t input and either hint give a
 //   value in 0..15.
 //
@@ -37,6 +41,21 @@ int main(void) {
     int32_t y = nondet_i32();
     int32_t product = mld_mul_reduced(x, y);
     __CPROVER_assert(product < MLD_Q && product > -MLD_Q, "mld_mul_reduced: under q");
+
+    int32_t entry = nondet_i32();
+    __CPROVER_assume(entry < MLD_Q && entry > -MLD_Q);
+    int32_t transformed = nondet_i32();
+    __CPROVER_assume(transformed <= MLD_NTT_MAX && transformed >= -MLD_NTT_MAX);
+    int32_t bounded = mld_mul_bounded(entry, transformed);
+    __CPROVER_assert(bounded < MLD_Q && bounded > -MLD_Q, "mld_mul_bounded: under q");
+    int64_t row_product = mld_row_product(entry, transformed);
+    __CPROVER_assert(row_product < ((int64_t)1 << 50) && row_product >= -((int64_t)1 << 50),
+                     "mld_row_product: in [-2^50, 2^50)");
+
+    int64_t sum = nondet_i64();
+    __CPROVER_assume(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50));
+    int32_t reduced = mld_row_reduce(sum);
+    __CPROVER_assert(reduced < MLD_Q && reduced > -MLD_Q, "mld_row_reduce: under q");
 
     int32_t w = nondet_i32();
     uint32_t hint = nondet_u32();

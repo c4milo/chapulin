@@ -14,10 +14,19 @@
 //
 // mld_poly_use_hint gets a list of up to omega positions in any order, a
 // superset of what mldsa.c passes after its HintBitUnpack checks. Every
-// call gets freshly havocked operands. mldsa.c calls the three products
-// with the output aliased to an input, pointwise(e, c, e),
-// pointwise_acc(s, e, z) and sub(s, s, e), so the harness calls those
-// shapes too.
+// call gets freshly havocked operands. mldsa.c calls the products with the
+// output aliased to an input, pointwise(e, c, e) and sub(s, s, e), so the
+// harness calls those shapes too. mld_poly_pointwise_acc takes bounds
+// (docs/decisions.md 154 as amended): a under q, b within MLD_NTT_MAX and
+// acc under 6q, which the harness assumes and the stub of mld_mul_bounded
+// asserts again. mldsa_row proves mld_poly_row.
+//
+// A sample of A that succeeds holds coefficients in [0, q), which the
+// sums of a row take for a. sample_step proves that one call of
+// mld_sample_groups keeps it: from coefficients below j in [0, q), each
+// coefficient below the j it returns is in [0, q). mld_sample_ntt_cpu
+// starts at j = 0 and succeeds at j = MLD_N. The formula over the whole
+// sampler did not finish in 17 minutes.
 #include "harness.h"
 #include "mldsa_poly.h"
 #include "mldsa_stubs.h"
@@ -30,6 +39,18 @@ static void havoc_poly(mld_poly *p) {
     for (unsigned i = 0; i < MLD_N; i++) {
         p->coeffs[i] = nondet_i32();
     }
+}
+
+// Coefficients within max in absolute value.
+// One assumption for the polynomial (proof/mldsa_sign_step_stubs.h, havoc_range).
+static void havoc_within(mld_poly *p, int32_t max) {
+    int within = 1;
+    for (unsigned i = 0; i < MLD_N; i++) {
+        int32_t v = nondet_i32();
+        within = within && v <= max && v >= -max;
+        p->coeffs[i] = v;
+    }
+    __CPROVER_assume(within);
 }
 
 void shake128_init(shake *s) {
@@ -58,6 +79,32 @@ void shake_squeeze(shake *s, uint8_t *out, size_t n) {
     fill_nondet(out, n);
 }
 
+// The groups of sample_step's call: eight, as many as one step of
+// mld_sample_groups_neon hands mld_sample_groups. Each group is one turn
+// of its loop, so the claim holds for any count.
+#define SAMPLE_STEP_GROUPS 8
+
+static void sample_step(void) {
+    static mld_poly p;
+    unsigned j = nondet_u32();
+    __CPROVER_assume(j <= MLD_N);
+    int sampled = 1;
+    for (unsigned i = 0; i < MLD_N; i++) {
+        int32_t v = nondet_i32();
+        sampled = sampled && (i >= j || (v >= 0 && v < MLD_Q));
+        p.coeffs[i] = v;
+    }
+    __CPROVER_assume(sampled);
+    uint8_t groups[3 * SAMPLE_STEP_GROUPS];
+    fill_nondet(groups, sizeof groups);
+    unsigned end = mld_sample_groups(&p, j, groups, SAMPLE_STEP_GROUPS);
+    __CPROVER_assert(end >= j && end <= MLD_N, "mld_sample_groups: j within [j, MLD_N]");
+    unsigned n = nondet_u32();
+    __CPROVER_assume(n < end);
+    __CPROVER_assert(p.coeffs[n] >= 0 && p.coeffs[n] < MLD_Q,
+                     "mld_sample_groups: each coefficient below j in [0, q)");
+}
+
 int main(void) {
     mld_poly a;
     mld_poly b;
@@ -74,13 +121,10 @@ int main(void) {
     havoc_poly(&a);
     havoc_poly(&b);
     mld_poly_pointwise(&b, &a, &b);
-    havoc_poly(&a);
-    havoc_poly(&b);
-    havoc_poly(&r);
+    havoc_within(&a, MLD_Q - 1);
+    havoc_within(&b, MLD_NTT_MAX);
+    havoc_within(&r, 6 * MLD_Q - 1);
     mld_poly_pointwise_acc(&r, &a, &b);
-    havoc_poly(&a);
-    havoc_poly(&b);
-    mld_poly_pointwise_acc(&a, &b, &a);
     havoc_poly(&a);
     havoc_poly(&b);
     mld_poly_sub(&r, &a, &b);
@@ -101,6 +145,7 @@ int main(void) {
 
     fill_nondet(rho, sizeof rho);
     (void)mld_sample_ntt(&r, rho, nondet_u8(), nondet_u8());
+    sample_step();
     fill_nondet(c_tilde, sizeof c_tilde);
     (void)mld_sample_in_ball(&r, c_tilde);
     return 0;

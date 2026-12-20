@@ -1,0 +1,14 @@
+invariant: INV-62
+file: src/mldsa_sign_poly.h
+catches: proof/prove-one.sh mldsa_sign_coefficient
+reason: mlds_mul_plus multiplies a as it is, with no reduction first.
+  The signer passes NTT(c), under 2^27, so every signature stays right
+  and no test notices, but the function is no longer total over int32:
+  for a and b near 2^31 the sum passes 2^31 q, and the reduction's result
+  is not under q (docs/decisions.md 349). The mldsa_sign_coefficient
+  proof requires a result under q for every three operands.
+
+--- old
+    return mlds_montgomery_reduce(ct_widemul_s(mlds_reduce32(a), b) + addend);
+--- new
+    return mlds_montgomery_reduce(ct_widemul_s(a, b) + addend);

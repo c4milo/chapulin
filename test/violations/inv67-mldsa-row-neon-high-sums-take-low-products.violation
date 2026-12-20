@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_row_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the NEON row sums add the products of coefficients 0 and 1 to the
+  sums of coefficients 2 and 3, in place of their own products, so half of
+  every row of A z, A s1 and A NTT(y) is wrong (docs/decisions.md 349).
+  Only an arm64 compiler reads the line, so the script builds
+  bin/mldsa_vector_equiv_test for arm64 and runs it under qemu-aarch64,
+  where it holds every row to mld_poly_row. The lane skips without docker,
+  and this then reports unguarded rather than caught.
+
+--- old
+    s.high = vmlal_high_s32(s.high, a, b);
+--- new
+    s.high = vmlal_s32(s.high, vget_low_s32(a), vget_low_s32(b));

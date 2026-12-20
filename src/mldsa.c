@@ -6,7 +6,9 @@
 // NTT(c) o NTT(t1[i] * 2^d), and each entry A[i][j] is sampled from rho
 // just before its product, so one entry, the sum, NTT(z) and NTT(c) are
 // the polynomials alive at once. Each row's w1 bytes go into the hash at
-// once, so w1 is never held whole either (docs/decisions.md 154).
+// once, so w1 is never held whole either (docs/decisions.md 154). A host
+// object samples several entries at a time, and sums each row's products in
+// 64 bits with one reduction for each coefficient (docs/decisions.md 349).
 #include "mldsa.h"
 
 #include "ct.h"
@@ -66,17 +68,20 @@ static void mld_pointwise(uint32_t cpu, mld_poly *r, const mld_poly *a, const ml
     mld_poly_pointwise(r, a, b);
 }
 
-static void mld_pointwise_acc(uint32_t cpu, mld_poly *acc, const mld_poly *a, const mld_poly *b) {
+#ifdef CH_CPU_RUNTIME
+static void mld_row(uint32_t cpu, mld_poly *r, mld_row_sums *sum, const mld_poly *a,
+                    const mld_poly *b, unsigned count, unsigned flags) {
 #if MLD_VECTOR
     if (mld_vector_runs(cpu, 0)) {
-        mld_lanes_pointwise_acc(cpu, acc, a, b);
+        mld_lanes_row(cpu, r, sum, a, b, count, flags);
         return;
     }
 #else
     (void)cpu;
 #endif
-    mld_poly_pointwise_acc(acc, a, b);
+    mld_poly_row(r, sum, a, b, count, flags);
 }
+#endif
 
 // The checks of FIPS 204 Algorithm 21, HintBitUnpack, on the hint
 // encoding y: the first omega bytes are positions, and byte omega + i ends
@@ -112,32 +117,6 @@ static int mld_hints_well_formed(const uint8_t y[MLD_HINT_BYTES]) {
     return 1;
 }
 
-#ifdef MLD_WIDE_ENTRIES
-// The sum mld_row_w1 computes over row i of A, with the row's entries
-// sampled several at a time (MLD_WIDE_ENTRIES): on the eight-way or the
-// four-way Keccak on x86-64 (mldsa_avx2.h) and on the three Keccak states on
-// arm64 (mldsa_neon.h), into room. Returns 1, or 0 when an entry stops at its
-// sampling bound.
-static int mld_row_sum_wide(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_WIDE_ENTRIES],
-                            unsigned i, const uint8_t pk[MLDSA87_PK_LEN],
-                            const mld_poly z_hat[MLD_L]) {
-    for (unsigned first = 0; first < MLD_L; first += MLD_WIDE_ENTRIES) {
-        unsigned count = MLD_L - first < MLD_WIDE_ENTRIES ? MLD_L - first : MLD_WIDE_ENTRIES;
-        if (!mld_sample_ntt_wide(cpu, room, pk, i, first, count)) {
-            return 0;
-        }
-        for (unsigned k = 0; k < count; k++) {
-            if (first + k == 0) {
-                mld_pointwise(cpu, sum, &room[0], &z_hat[0]);
-            } else {
-                mld_pointwise_acc(cpu, sum, &room[k], &z_hat[first + k]);
-            }
-        }
-    }
-    return 1;
-}
-#endif // MLD_WIDE_ENTRIES
-
 // The entries of A that mld_row_w1's room holds: MLD_WIDE_ENTRIES in a
 // host object that samples several at a time, and one everywhere else.
 #ifdef MLD_WIDE_ENTRIES
@@ -146,15 +125,50 @@ static int mld_row_sum_wide(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_WIDE_
 #define MLD_ROW_ROOM 1
 #endif
 
-// sum = the sum over j of A[i][j] o z_hat[j], each entry sampled into
-// room. Returns 1, or 0 when an entry stops at its sampling bound.
-static int mld_row_sum(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_ROW_ROOM], unsigned i,
-                       const uint8_t pk[MLDSA87_PK_LEN], const mld_poly z_hat[MLD_L]) {
+#ifdef CH_CPU_RUNTIME
+// Entries A[i][first] to A[i][first + count - 1] into room[0] to room[count - 1], for count up
+// to MLD_ROW_ROOM: on the sampler of several entries where mld_wide_runs holds, and one entry
+// at a time otherwise. Returns 1, or 0 when an entry stops at its sampling bound.
+static int mld_sample_room(uint32_t cpu, mld_poly room[MLD_ROW_ROOM],
+                           const uint8_t pk[MLDSA87_PK_LEN], unsigned i, unsigned first,
+                           unsigned count) {
 #ifdef MLD_WIDE_ENTRIES
     if (mld_wide_runs(cpu)) {
-        return mld_row_sum_wide(cpu, sum, room, i, pk, z_hat);
+        return mld_sample_ntt_wide(cpu, room, pk, i, first, count);
     }
 #endif
+    for (unsigned k = 0; k < count; k++) {
+        if (!mld_sample_ntt_cpu(cpu, &room[k], pk, (uint8_t)(first + k), (uint8_t)i)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// sum = the sum over j of A[i][j] o z_hat[j], with one reduction for each coefficient
+// (docs/decisions.md 349): the room's entries at a time, each a call of mld_row. On x86-64 the
+// room holds the whole row, so its sums stay in registers. On arm64 it holds three entries,
+// and wide holds the sums between the calls. Returns 1, or 0 when an entry stops at its
+// sampling bound.
+static int mld_row_sum(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_ROW_ROOM], mld_row_sums *wide,
+                       unsigned i, const uint8_t pk[MLDSA87_PK_LEN], const mld_poly z_hat[MLD_L]) {
+    for (unsigned first = 0; first < MLD_L; first += MLD_ROW_ROOM) {
+        unsigned count = MLD_L - first < MLD_ROW_ROOM ? MLD_L - first : MLD_ROW_ROOM;
+        if (!mld_sample_room(cpu, room, pk, i, first, count)) {
+            return 0;
+        }
+        unsigned flags =
+            (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count == MLD_L ? MLD_ROW_LAST : 0U);
+        mld_row(cpu, sum, wide, room, &z_hat[first], count, flags);
+    }
+    return 1;
+}
+#else
+// sum = the sum over j of A[i][j] o z_hat[j], each entry sampled into room. A device object
+// has no room for a row's 64-bit sums, so each product takes its own reduction and the sum
+// none (docs/decisions.md 349). Returns 1, or 0 when an entry stops at its sampling bound.
+static int mld_row_sum(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_ROW_ROOM], unsigned i,
+                       const uint8_t pk[MLDSA87_PK_LEN], const mld_poly z_hat[MLD_L]) {
     mld_poly *entry = &room[0];
     for (unsigned j = 0; j < MLD_L; j++) {
         if (!mld_sample_ntt_cpu(cpu, entry, pk, (uint8_t)j, (uint8_t)i)) {
@@ -163,11 +177,12 @@ static int mld_row_sum(uint32_t cpu, mld_poly *sum, mld_poly room[MLD_ROW_ROOM],
         if (j == 0) {
             mld_pointwise(cpu, sum, entry, &z_hat[0]);
         } else {
-            mld_pointwise_acc(cpu, sum, entry, &z_hat[j]);
+            mld_poly_pointwise_acc(sum, entry, &z_hat[j]);
         }
     }
     return 1;
 }
+#endif
 
 // w1Encode of row i of w'_Approx (FIPS 204 Algorithm 8, steps 9 and 10).
 // Returns 0 when an entry of A stops at its sampling bound.
@@ -178,7 +193,18 @@ static int mld_row_w1(uint32_t cpu, uint8_t w1[MLD_W1_BYTES], unsigned i,
     // row reads after them, so the frame holds one polynomial fewer.
     mld_poly room[MLD_ROW_ROOM];
     mld_poly sum;
-    if (!mld_row_sum(cpu, &sum, room, i, pk, z_hat)) {
+#ifdef CH_CPU_RUNTIME
+#if MLD_ROW_ROOM < MLD_L
+    mld_row_sums wide;
+    mld_row_sums *sums = &wide;
+#else
+    mld_row_sums *sums = NULL;
+#endif
+    int sampled = mld_row_sum(cpu, &sum, room, sums, i, pk, z_hat);
+#else
+    int sampled = mld_row_sum(cpu, &sum, room, i, pk, z_hat);
+#endif
+    if (!sampled) {
         return 0;
     }
     mld_poly *entry = &room[0];

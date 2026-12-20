@@ -13787,6 +13787,14 @@ does nothing more.
       comparisons a run. The `mldsa`, `mldsa_poly`, `mldsa_ntt` and
       `mldsa_coefficient` harnesses prove the files memory-safe and free
       of overflow over every input. INV-59's mutants each fail a test.
+    - **Amended on 2026-12-19.** A row's sums now take bounds and reduce nothing first
+      (decision 349). Each sum takes an entry of A in [0, q) and a coefficient of NTT(z) within
+      `MLD_NTT_MAX`. Those are the outputs of the sampler and of the forward transform, which
+      the `mldsa_poly` and `mldsa_ntt` harnesses prove for every input. So the chain of
+      contracts that the third rejection below names is one step long, from those two outputs
+      to the products. Every other polynomial function still takes all of int32_t. The `mldsa`
+      harness asserts the bounds at each call of a row's sum, and `mldsa_row` proves the sums
+      under them.
 
     Rejected:
 
@@ -25734,6 +25742,14 @@ does nothing more.
       no NTT of the key and no NTT(y[6]) of the last round stay on the stack. Three
       `.violation` mutants require the tests to fail when a frame keeps its round state or
       when the commitment transforms y in place.
+    - **Amended on 2026-12-19.** The commitment now transforms y in place and sums w row by
+      row, and the response computes z from NTT(y) (decision 349). The first rejection below
+      priced a transform and a multiply for each polynomial, because z needs y itself. The
+      response already runs the inverse transform of c·s1. `mlds_mul_plus` adds NTT(y) before
+      that transform, inside the one Montgomery reduction of the product. The transform's 2^32
+      then cancels the factor of both terms. So z costs no transform and no multiply more, and
+      the round still squeezes y once. The mutant that transformed y in place now keeps y
+      untransformed for w, and `bin/mldsa_signer_test` catches it.
     - **Figures.** Each figure is the median of five runs on GitHub's runners, at 0x3067 on the
       N2 and at 0xc3f or 0xf3f on x86-64. One runner instance can run faster than another, so
       only figures of one run compare.
@@ -27976,3 +27992,163 @@ does nothing more.
       factors in another order and form, so each would need a table of its own. This decision
       takes the forward transform, which the owner's ruling of 2026-12-19 named, and leaves the
       two to a measurement of their own.
+
+349. **ML-DSA-87 sums a row of A times a vector in 64 bits with one reduction for each
+     coefficient, and the signer keeps NTT(y) in the place of y.** Profile run 50476282175 on the
+     Neoverse N2, at chapulin 480df27 under gcc 16.2 and `ch_cfg.cpu` 0x3067, put
+     `mld_vector_pointwise_acc` at 44,043 of a key generation's 465,568 cycles, at 178,050 of a
+     signature's 1,497,477 and at 39,958 of a verification's 369,643. mldsa-native's row loop,
+     `mld_polyvecl_pointwise_acc_montgomery`, took 6,670 cycles of its key generation and 9,575
+     of its verification. chapulin reduced both operands of each product, then the product, then
+     each partial sum. mldsa-native adds a row's seven products in 64 bits and reduces each sum
+     once. Camilo ruled on 2026-12-19 that the signer sums w row by row, with NTT(y) in the place
+     of y, and that a device object's verifier keeps 32-bit sums with no reduction of the sum.
+
+    - **The bounds.** An entry of A is in [0, q), because the sampler keeps a candidate only
+      below q. The forward NTT reduces its input first, so it writes each coefficient under
+      6,291,200 + 8q for every input. `MLD_NTT_MAX`, 2^27 - 1, lies above that bound. A product
+      is then under q · 2^27, below 2^50. A row's seven products sum under 7 · 2^50, below
+      2^31 · q, and `mld_montgomery_reduce` gives a value under q for each such sum. So a row
+      reduces no operand and reduces each sum once. Both outputs hold for every input, so the
+      bounds rest on one step of contracts. This amends decision 154 (below).
+    - **The reference.** `mld_poly_row` in `mldsa_poly.c` and `mlds_poly_row` in
+      `mldsa_sign_poly.c` add `count` products to each sum. `MLD_ROW_FIRST` starts each sum at
+      0, and `MLD_ROW_LAST` reduces each sum into r. Between two calls, an `mld_row_sums` of
+      2,048 bytes holds the 256 sums. A call with both flags keeps each sum in a register and
+      takes no `mld_row_sums`. The signer's call for one entry runs `mlds_row_entry`, one loop
+      over the coefficients for each flag.
+    - **The lanes.** `mldsa_row_neon.h` multiplies with SMULL and SMLAL into two 64-bit sums a
+      register. It reduces four sums with UZP1, MUL, MLSL and UZP2. `mldsa_row_avx2.h` keeps the
+      sums of the even and of the odd coefficients in two registers. It multiplies with VPMULDQ
+      and adds with VPADDQ. Its reduction is decision 314's Montgomery steps on the sum, and
+      `Spec.MlDsaLanes.reduce_lane_eq` proves that the steps give `mld_row_reduce`'s value for
+      every sum. `mldsa_row_avx512.h` runs the AVX2 steps on sixteen lanes. Each path writes the
+      loops' sums and coefficients exactly.
+    - **Where each form runs.** A host object's verifier keeps a row's entries in a room. On
+      x86-64 the room holds seven, so a row is one call with both flags. On arm64 it holds
+      three, so a row is three calls, and an `mld_row_sums` keeps the sums between them. A host
+      object's signer reads A from `mlds_expanded` (decision 191) and sums each row of w in one
+      call. Its key generation takes the wide sampler's groups where that sampler runs, and one
+      entry a call elsewhere. A device object's signer samples each entry before its product, so
+      a row is seven calls of one entry. A device object's verifier keeps
+      `mld_poly_pointwise_acc`: each product on `mld_mul_bounded`, under q, and each sum in 32
+      bits with no reduction, under 7q. Its `challenge` frame holds 10,752 bytes under
+      `STACK_BUDGET_MLDSA`, 11,264, so it has no room for an `mld_row_sums`.
+    - **NTT(y) in the place of y.** `mlds_commit` transforms y in place in `st->yz`, and then
+      sums w row by row. `mlds_response` computes z = NTT^-1(NTT(c) o NTT(s1) + NTT(y)) on
+      `mlds_mul_plus`. That call makes one Montgomery reduction of the product and the addend.
+      The reduction's factor 2^-32 applies to both terms, and the inverse transform's 2^32
+      cancels it. So the result is y + c·s1 mod± q, which is z, because |z| is under q/2. This
+      amends decision 313 (below). A device object's round state keeps a row's sums in the room
+      of NTT(c) and of one polynomial of work. The commitment writes NTT(c) after its last row,
+      so the two never hold values at once, and `sign_rounds` keeps its 19,136 bytes.
+    - **Frames.** Each in bytes at -O2, from `-fstack-usage`. A host object's x86-64 and arm64
+      objects each take gcc 13.3 and clang 23:
+
+      | frame | object | before | after |
+      |---|---|---|---|
+      | `challenge` | device, gcc 13.3, x86-64 | 10,752 | 10,752 |
+      | `keygen` | device, gcc 13.3, x86-64 | 10,688 | 12,752 |
+      | `sign_rounds` | device, gcc 13.3, x86-64 | 19,136 | 19,136 |
+      | `challenge` | x86-64 host, gcc / clang | 16,912 / 16,872 | 16,896 / 16,824 |
+      | `keygen` | x86-64 host, gcc / clang | 17,872 / 17,832 | 19,936 / 19,880 |
+      | `challenge` | arm64 host, gcc / clang | 12,832 / 12,784 | 14,896 / 14,816 |
+      | `keygen` | arm64 host, gcc / clang | 12,784 / 12,752 | 14,832 / 14,816 |
+
+      The key generation state holds an `mld_row_sums`, so each `keygen` frame grows by 2,048
+      or 2,064 bytes. An arm64 `challenge` holds one for its groups of three. An x86-64
+      `challenge` keeps its sums in registers. Each frame stays under its ceiling: 11,264 for a
+      device `challenge`, 20,480 for a device signer, 18,432 for a host `challenge` and 106,496
+      for a host signer.
+    - **Instructions.** One key generation, one signature and one verification of one seed and
+      one message, under lackey on x86-64 and under qemu-aarch64 on arm64, with gcc 13.3. A host
+      object at -O2:
+
+      | object | value | key generation | signature | verification |
+      |---|---|---|---|---|
+      | x86-64 | 0x1 | 4,734,319 → 4,290,330 | 11,399,099 → 10,839,770 | 3,250,869 → 2,898,260 |
+      | x86-64 | 0xc3f | 1,349,599 → 1,288,130 | 2,248,319 → 2,120,300 | 1,001,407 → 939,230 |
+      | arm64 | 0x1 | 2,873,294 → 2,747,127 | 6,510,358 → 6,572,902 | 1,508,028 → 1,468,627 |
+      | arm64 | 0x3067 | 1,587,966 → 1,548,125 | 2,496,903 → 2,401,764 | 1,086,964 → 1,046,531 |
+
+      A device object at -Os:
+
+      | object | key generation | signature | verification |
+      |---|---|---|---|
+      | x86-64 | 9,044,661 → 8,351,009 | 15,636,755 → 14,493,289 | 3,972,157 → 3,533,677 |
+      | arm64 | 6,777,749 → 6,160,543 | 11,760,036 → 10,716,874 | 2,833,267 → 2,421,155 |
+
+      An arm64 host object's signature under 0x1 gains 62,544 instructions. That session runs
+      the loops on general registers. gcc vectorized the old loop of one entry over the
+      coefficients, at 255,080 instructions for the rows of w. The new loop over a row's seven
+      entries sits inside the loop over the coefficients, and gcc does not vectorize it: it
+      takes 360,584. A session with the multiply bit runs the lanes.
+    - **What holds it.** `bin/mldsa_vector_equiv_test` holds each lane path to both loops on the
+      cases of `test/mldsa_row_cases.h`: each count from 1 to 7 at the edges of the bounds,
+      random rows in the bounds, rows in calls of one to four entries, and a row written over an
+      operand. It holds a device row's 32-bit sums to `mld_poly_row`'s modulo q.
+      `bin/mldsa_runtime_test` counts the calls of the row sums under each value. Wycheproof's
+      verification and signing cases run on every path. `bin/mldsa_test` signs with z = 0, so
+      A·z is 0, and no case of its own reads a row's sum.
+    - **The proofs.** `mldsa_row` and `mldsa_sign_row` prove the two row sums for each count from
+      1 to 7 and each flag, over every sum that the row's earlier calls can leave. The
+      coefficient harnesses prove `mld_mul_bounded` and both reductions of a sum under q,
+      `mld_row_product` under 2^50, and `mlds_mul_plus` under q for every three operands.
+      `mldsa_ntt` and `mldsa_sign_ntt` prove each forward transform's output within
+      `MLD_NTT_MAX`, and `mldsa_poly` proves that one step of the sampler keeps its coefficients
+      in [0, q). The layer harnesses assert both bounds at each call of a row's sum, for each
+      entry and coefficient. The verifier's harness counts the products of each 32-bit sum, at
+      most seven. The signer's counts the products of a row, exactly seven at its last call.
+      `mldsa_sign_keygen_row` assumes each coefficient of NTT(s1) within `MLD_NTT_MAX`, which
+      `mldsa_sign_ntt` proves. `mldsa_sign_expanded_commit` assumes each stored entry of A in
+      [0, q), which `mlds_expand` writes with the sampler that `mldsa_poly` proves. Each stub and
+      harness joins a polynomial's bounds in one assumption (docs/proofs.md). In a Linux x86-64
+      container of 4 cores and 16 GB, under CBMC 6.11.0 and Kissat 4.0.4, two proofs at a time:
+      `mldsa_row` took 462 s and 2.2 GB, `mldsa_sign_row` 692 s and 3.0 GB, `mldsa_sign_commit` 448 s
+      and 5.1 GB, `mldsa_sign_expanded` 234 s and 7.0 GB, and `mldsa_sign_expanded_commit`
+      1,646 s and 7.4 GB. The commit before took 349 s and 8.1 GB for `mldsa_sign_commit` on
+      the same machine.
+    - **Mutations.** Each is caught:
+      - by `bin/mldsa_vector_equiv_test`: a row that keeps its last product alone;
+      - by `test/aes-runtime-qemu.sh mldsa-vector`: the NEON sums of coefficients 2 and 3 from the
+        products of 0 and 1, t·q added in the NEON reduction, the halves of a kept AVX2 sum
+        exchanged, an odd AVX2 lane with the even lane's addend, VZEROUPPER in the place of the
+        fused product's VZEROALL, the signer's rows on the three states under the SHA-3 bit
+        alone, and the verifier's rows on the wide sampler without the AVX2 bit;
+      - by `test/avx512-run.sh bin/mldsa_vector_equiv_test`: the even sums loaded into the odd
+        register;
+      - by `bin/mldsa_signer_test`: y left untransformed for w, NTT(y) subtracted in the
+        response, a row's sums ended one entry early, and a middle entry's product written over
+        the kept sum;
+      - by `bin/mldsa_runtime_test`: a host verifier's row that starts from the last row's
+        sums;
+      - by Wycheproof's cases (`test/wycheproof.sh`): a device row that subtracts its products;
+      - by the `mldsa_ntt` proof: the forward NTT with no first reduction;
+      - by the `mldsa_sign_coefficient` proof: `mlds_mul_plus` with no reduction of its
+        operand.
+
+    Rejected:
+
+    - **The device verifier's 32-bit sums in a host object.** Each product then takes a
+      Montgomery reduction, seven for each coefficient, where a 64-bit sum takes one.
+    - **64-bit sums in a device object's verifier.** An `mld_row_sums` is 2,048 bytes, and the
+      `challenge` frame would pass `STACK_BUDGET_MLDSA` by 1,536 bytes.
+    - **Decision 313's columns with 64-bit sums.** The sums of the eight rows of w would take
+      16,384 bytes, against 2,048 for one row.
+    - **NTT(y) beside y.** A row-major commitment reads the seven NTT(y) at once. Beside y they
+      take 7,168 bytes more, and the device frame would pass `STACK_BUDGET_MLDSA_SIGN`.
+    - **One loop for every count in the signer.** In an arm64 host object under 0x1, a key
+      generation's rows then took 520,920 instructions, against 255,080 before. gcc does not
+      vectorize the loop over the entries. `mlds_row_entry`'s three loops take 127,888.
+    - **The proofs over the values of each sum.** A stub that added a product under q to each
+      of a row's 256 sums made the `mldsa` formula pass 6 GB. A count of the products holds the
+      same bound. The proof of the whole sampler's output did not finish in 17 minutes, and the
+      proof of one step holds the same bound by induction over the steps. A stub that read each
+      entry at a nondet index read the round state at a symbolic offset, and the
+      `mldsa_sign_commit` formula passed 12 GB in 60 s. A constant index with a nondet
+      coefficient holds the same bound.
+    - **An assumption for each coefficient.** CBMC 6.11.0 converts the conjunction of every
+      earlier assumption again for each assertion. With 256 assumptions for each polynomial,
+      the `mldsa_sign_commit` formula held 59.7 M clauses and took 2,891 s and 11.9 GB, and the
+      `mldsa_sign_expanded` formula passed 13 GB and the kernel stopped it. With one assumption
+      for each polynomial they held 12.1 M and 12.0 M clauses.

@@ -1,4 +1,4 @@
-// ML-DSA-87's NTT, inverse NTT and two NTT-domain products on sixteen 32-bit lanes in the
+// ML-DSA-87's NTT, inverse NTT and NTT-domain products on sixteen 32-bit lanes in the
 // 512-bit registers, for an x86-64 host object (docs/decisions.md 318). mldsa_vector.c defines
 // them, in mldsa_avx512_lanes.h, which it alone includes. mldsa_vector.h's
 // mld_lanes_ calls run them in place of mldsa_vector.c's eight AVX2 lanes where the session's
@@ -11,11 +11,12 @@
 // compares them coefficient for coefficient on a CPU with what CH_CPU_AVX512 names.
 //
 // The signer's operands are secret: s1, s2, t0, y and c. The instructions are adds,
-// subtractions, shifts, ANDs, 32x32 products, shuffles by constant indices and blends by
-// constant masks. None branches on a lane or reads a lane as an address, so the time of a call
-// does not depend on the coefficients. The 32x32 products are what CH_CPU_CONSTANT_TIME_MULTIPLY
-// states for the signer. Each entry ends with avx512_wipe_registers, because the compilers use
-// zmm16 to zmm31 and k1 to k7, which VZEROALL leaves (docs/decisions.md 120 and 121).
+// subtractions, shifts, ANDs, 32x32 products, 32x32 products into 64 bits, shuffles by constant
+// indices and blends by constant masks. None branches on a lane or reads a lane as an address, so
+// the time of a call does not depend on the coefficients. The 32x32 products are what
+// CH_CPU_CONSTANT_TIME_MULTIPLY states for the signer. Each entry ends with avx512_wipe_registers,
+// because the compilers use zmm16 to zmm31 and k1 to k7, which VZEROALL leaves (docs/decisions.md
+// 120 and 121).
 #ifndef CH_MLDSA_AVX512_H
 #define CH_MLDSA_AVX512_H
 
@@ -36,8 +37,14 @@ void mld_avx512_invntt_tomont(mld_poly *p);
 // mld_poly_pointwise's product of a and b into r. r may be a or b.
 void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
-// mld_poly_pointwise_acc's sum: acc plus the product of a and b, into acc.
-void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+// mld_vector_row's sums on 64-bit lanes, eight to a 512-bit register, each product on VPMULDQ
+// (mldsa_row_avx512.h, docs/decisions.md 349).
+void mld_avx512_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags);
+
+// mld_vector_product_plus on sixteen lanes.
+void mld_avx512_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend);
 
 // Four loops of a signature's round and a verification on sixteen lanes (docs/decisions.md
 // 329). Each computes what mldsa_vector.h's call of the same name on eight lanes computes, for

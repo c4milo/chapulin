@@ -1,0 +1,13 @@
+invariant: INV-59
+file: src/mldsa_poly.c
+catches: test/wycheproof.sh
+reason: a device object's lazy sum of a row of A z subtracts each product
+  after the first in place of adding it, so the verifier's w' is wrong
+  and no honest signature verifies (docs/decisions.md 154 as amended).
+  bin/mldsa_test cannot see it, because its signatures have z = 0 and
+  A z is 0 for every sum. Wycheproof's valid cases fail.
+
+--- old
+        acc->coeffs[i] = acc->coeffs[i] + product;
+--- new
+        acc->coeffs[i] = acc->coeffs[i] - product;

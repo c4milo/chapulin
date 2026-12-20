@@ -1,0 +1,11 @@
+invariant: INV-62
+file: src/mldsa_sign_poly.c
+catches: mldsa_signer_test
+reason: the signer's fused product subtracts its addend, so z is
+  c s1 - y and not y + c s1 (docs/decisions.md 349).
+  bin/mldsa_signer_test compares each signature with the test signer's.
+
+--- old
+        r->coeffs[i] = mlds_mul_plus(a_hat->coeffs[i], b_hat->coeffs[i], addend_hat->coeffs[i]);
+--- new
+        r->coeffs[i] = mlds_mul_plus(a_hat->coeffs[i], b_hat->coeffs[i], -addend_hat->coeffs[i]);

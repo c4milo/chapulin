@@ -9,11 +9,16 @@
 //
 // The polynomial layer is stubbed to its pointer contracts, with every
 // output havocked to any int32_t coefficients and every verdict to either
-// answer. mldsa_poly, mldsa_ntt and mldsa_coefficient prove the real layer
-// over that range. The hint stub also asserts that the run lies inside the
-// signature and holds at most omega positions. The SHAKE sponge is
-// stubbed as in mldsa_poly_harness.c, and sha3_harness.c proves the real
-// one. ct_memeq is the real one.
+// answer, but where a row's sum takes bounds (docs/decisions.md 154 as
+// amended): a transform's output is within MLD_NTT_MAX (mldsa_ntt), and
+// an entry of A in [0, q) (mldsa_poly). The stub of
+// mld_poly_pointwise_acc asserts those bounds at each coefficient. Its third bound, a sum under 6q,
+// rests on a count: each product is under q (mldsa_coefficient), so a sum of n products is under n
+// q, and the stubs require that a row's sum holds at most six products before each call.
+// mldsa_poly, mldsa_ntt and mldsa_coefficient prove the real layer over that range. The hint stub
+// also asserts that the run lies inside the signature and holds at most omega positions. The SHAKE
+// sponge is stubbed as in mldsa_poly_harness.c, and sha3_harness.c proves the real one. ct_memeq is
+// the real one.
 #include "harness.h"
 
 #include <stdlib.h>
@@ -40,24 +45,55 @@ static int nondet_verdict(void) {
     return verdict;
 }
 
+// Coefficients in [lo, hi], each a nondet word under an assumption.
+static void havoc_range(mld_poly *p, int32_t lo, int32_t hi) {
+    __CPROVER_assert(__CPROVER_w_ok(p, sizeof *p), "poly output writable");
+    // One assumption for the polynomial (proof/mldsa_sign_step_stubs.h, havoc_range).
+    int in_range = 1;
+    for (unsigned i = 0; i < MLD_N; i++) {
+        int32_t v = nondet_i32();
+        in_range = in_range && v >= lo && v <= hi;
+        p->coeffs[i] = v;
+    }
+    __CPROVER_assume(in_range);
+}
+
 void mld_poly_ntt(mld_poly *p) {
-    havoc_poly(p);
+    havoc_range(p, -MLD_NTT_MAX, MLD_NTT_MAX);
 }
 
 void mld_poly_invntt_tomont(mld_poly *p) {
     havoc_poly(p);
 }
 
+// The polynomial that mld_poly_pointwise wrote last, and the count of products that its
+// coefficients sum. A count of n means each coefficient is under n q. A formula over the
+// coefficients' values took more than 6 GB.
+static const mld_poly *row_sum;
+static unsigned row_terms;
+
 void mld_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     assert_poly_readable(a);
     assert_poly_readable(b);
     havoc_poly(r);
+    row_sum = r;
+    row_terms = 1;
 }
 
+// acc + a o b on mld_mul_bounded, each product under q (docs/decisions.md 154 as amended).
 void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
     assert_poly_readable(acc);
     assert_poly_readable(a);
     assert_poly_readable(b);
+    for (unsigned n = 0; n < MLD_N; n++) {
+        __CPROVER_assert(a->coeffs[n] < MLD_Q && a->coeffs[n] > -MLD_Q,
+                         "pointwise_acc: each entry under q");
+        __CPROVER_assert(b->coeffs[n] <= MLD_NTT_MAX && b->coeffs[n] >= -MLD_NTT_MAX,
+                         "pointwise_acc: each coefficient of z within MLD_NTT_MAX");
+    }
+    __CPROVER_assert(acc == row_sum && row_terms <= 6,
+                     "pointwise_acc: each sum under 6q, a sum of six products at most");
+    row_terms++;
     havoc_poly(acc);
 }
 
@@ -93,7 +129,7 @@ int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTE
     (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(rho, MLD_RHO_BYTES), "rho readable");
     __CPROVER_assert(s < MLD_L && r < MLD_K, "A's entry is inside the matrix");
-    havoc_poly(p);
+    havoc_range(p, 0, MLD_Q - 1);
     return nondet_verdict();
 }
 

@@ -1736,8 +1736,11 @@ last `ROLE=server` stub, as the entry said it would.
 
 - **Claim.** `mldsa_vector.c`, which a host object holds, writes for
   every input of int32 coefficients the coefficients `mldsa_poly.c`'s
-  and `mldsa_sign_poly.c`'s loops write for its four functions: the
-  forward and inverse transforms and the two products in the NTT domain.
+  and `mldsa_sign_poly.c`'s loops write for its functions: the forward
+  and inverse transforms and the product in the NTT domain. For every row
+  within the bounds of decision 349, its row sums write the sums and the
+  coefficients the loops write, and the signer's fused product writes
+  `mlds_poly_product_plus`'s coefficients for every input.
   An arm64 object runs it on NEON and an x86-64 object on AVX2. On arm64
   the verifier runs it in every session. On x86-64 the verifier runs it
   for a session whose `ch_cfg.cpu` holds `CH_CPU_AVX2`. The signer runs
@@ -1753,12 +1756,17 @@ last `ROLE=server` stub, as the entry said it would.
   computes the scalar Montgomery product and reduction exactly, by the
   identities decisions 172 and 174 state, and each step reads the
   twiddle factors the loops read from the one table in `mldsa_zetas.h`.
+  A row's sums are 64 bits wide in the lanes, and one reduction gives
+  `mld_row_reduce`'s value: on NEON by SMLAL, UZP1, MUL, MLSL and UZP2,
+  and on AVX2 and AVX-512 by the steps `Spec.MlDsaLanes.reduce_lane_eq`
+  proves (`mldsa_row_neon.h`, `mldsa_row_avx2.h`, `mldsa_row_avx512.h`).
   The path runs no branch and computes no address from a coefficient.
   Each AVX2 entry ends with VZEROALL (INV-17).
 - **Check.** `bin/mldsa_vector_equiv_test` compares each function on the
   lanes with both loops over edge, single-coefficient and random inputs
-  from all of int32, and on x86-64 reads ymm0 to ymm15 back as zero
-  after each entry. `bin/mldsa_runtime_test` counts the calls into the
+  from all of int32, and the row sums over each count from 1 to 7 under
+  each flag, at the bounds of their operands (`test/mldsa_row_cases.h`).
+  On x86-64 it reads ymm0 to ymm15 back as zero after each entry. `bin/mldsa_runtime_test` counts the calls into the
   lanes under every value the defined bits make, against bits it states
   itself. `make check` runs both on the host's instruction set and `make
   san-check` under the sanitizers. `test/aes-runtime-qemu.sh
@@ -1777,8 +1785,18 @@ last `ROLE=server` stub, as the entry said it would.
   sends the verifier's forward transform to the loop
   (`inv67-mldsa-verifier-ntt-falls-back-to-loops`). Every byte stays
   right in these, so no vector notices, and `bin/mldsa_runtime_test`
-  catches each by its counts. All seven run through the qemu lane's
-  `mldsa-vector` part, because a machine's own compiler reads one arm.
+  catches each by its counts. A PR may also add the NEON sums of
+  coefficients 2 and 3 from the products of 0 and 1
+  (`inv67-mldsa-row-neon-high-sums-take-low-products`), add t q in the
+  NEON reduction (`inv67-mldsa-row-neon-reduce-adds-tq`), exchange the
+  halves of a kept AVX2 sum (`inv67-mldsa-row-avx2-store-halves-exchanged`)
+  or give an odd AVX2 lane the even lane's addend
+  (`inv67-mldsa-row-avx2-addend-sign-of-odd-lane`).
+  `bin/mldsa_vector_equiv_test` catches each. These eleven run through the
+  qemu lane's `mldsa-vector` part, because a machine's own compiler reads
+  one arm. `inv67-mldsa-row-avx512-odd-sums-load-even-ones` loads the even
+  sums into the odd register, and `test/avx512-run.sh
+  bin/mldsa_vector_equiv_test` catches it.
 - See [decisions: Engineering](decisions.md#engineering), entries 172
   and 174.
 
@@ -3439,7 +3457,10 @@ last `ROLE=server` stub, as the entry said it would.
   RejBoundedPoly moves each kept value down by ten masked passes over
   fixed ranges of its 962 entries (`eta_pass_wide`, `eta_pass_narrow`).
   `mlds_sign_round` ORs every check and the hint count's
-  test into one word, the one value the loop branches on. Key generation
+  test into one word, the one value the loop branches on. Each row of
+  w = A NTT(y) and of A NTT(s1) sums its products in 64 bits and reduces
+  once, and the response computes z = NTT^-1(c s1 + NTT(y)) with one
+  reduction of the product and the sum, `mlds_mul_plus` (decision 349). Key generation
   and the loop wipe their state on every path, and a host object's frame
   wipes the key's NTTs too.
 - **Check.** Known answers, a model and proofs.
@@ -3464,7 +3485,15 @@ last `ROLE=server` stub, as the entry said it would.
   placed, drops a pass of RejBoundedPoly's compaction or a bit of its 8-bit entries, reads
   the both form without its
   comparison, lets a round pass with more than omega hints, or admits a
-  low-bits coefficient at gamma2 - beta. `inv62-mldsa-sign-skips-verify`,
+  low-bits coefficient at gamma2 - beta. A PR may also keep y
+  untransformed for w, subtract NTT(y) in the response, end a row's sums
+  one entry early, write a middle entry's product over a row's kept sum,
+  or drop the reduction of the fused product's operand.
+  `inv62-mldsa-commit-keeps-y-untransformed`,
+  `inv62-mldsa-response-subtracts-y`, `inv62-mldsa-row-flags-end-one-early`
+  and `inv62-mldsa-row-entry-drops-the-kept-sum` fail
+  `bin/mldsa_signer_test`, and `inv62-mldsa-mul-plus-unreduced` fails the
+  `mldsa_sign_coefficient` proof. `inv62-mldsa-sign-skips-verify`,
   `inv62-mldsa-sign-refusal-keeps-sig`,
   `inv62-mldsa-sign-zero-rnd-admitted`,
   `inv62-mldsa-eta-range-unchecked`,
@@ -3568,15 +3597,25 @@ last `ROLE=server` stub, as the entry said it would.
   `mld_hints_well_formed` makes HintBitUnpack's checks before any
   polynomial step, `mld_poly_unpack_z` refuses a coefficient outside the
   norm bound, and `mld_row_w1` samples entry `A[i][j]` from
-  `rho || j || i`. Every function in `mldsa_poly.c` reduces its inputs
-  before it adds or multiplies them, so no int32_t input makes it
-  overflow. The challenge compares through `ct_memeq`.
+  `rho || j || i`. Every function in `mldsa_poly.c` but a row's sums
+  reduces its inputs before it adds or multiplies them, so no int32_t
+  input makes it overflow. A row's sums take an entry of A in [0, q),
+  which the sampler writes, and a coefficient of NTT(z) within
+  `MLD_NTT_MAX`, which the forward transform writes for every input. A
+  host object adds a row's seven products in 64 bits and reduces each sum
+  once. A device object reduces each product and adds the seven in 32
+  bits, under 7q (decision 349). The challenge compares through
+  `ct_memeq`.
 - **Check.** CBMC, and known answers. The `mldsa` harness proves the
   layer memory-safe for every length of each input, with the polynomial
   layer stubbed, and that a wrong length or a long context gives 0. The
   `mldsa_poly`, `mldsa_ntt` and `mldsa_coefficient` harnesses prove the
-  polynomial layer free of overflow over all of int32_t.
-  `bin/wycheproof_test` runs Wycheproof's 241 verify cases and the 156
+  polynomial layer free of overflow over all of int32_t, the
+  transform's outputs within `MLD_NTT_MAX`, and that each step of the
+  sampler keeps its coefficients in [0, q). The `mldsa_row` harness
+  proves a row's 64-bit sums for each count and each flag under those
+  bounds, and the `mldsa` harness that each row's 32-bit sum takes those
+  bounds and at most seven products. `bin/wycheproof_test` runs Wycheproof's 241 verify cases and the 156
   valid signatures of its two signing suites. `bin/mldsa_test` holds
   Decompose and UseHint at every input, the NTT to the ring product, and
   whole signatures under a key whose t1 is 0, with each HintBitUnpack
@@ -3585,14 +3624,21 @@ last `ROLE=server` stub, as the entry said it would.
   admits a z coefficient at gamma1 - beta; rounds Decompose's high bits
   at the wrong point; drops the context's length check; samples
   `A[j][i]` in place of `A[i][j]`; drops the inverse NTT's first
-  reduction; or lets a row's end pass omega.
+  reduction or the forward NTT's; lets a row's end pass omega; keeps a
+  row's last product alone; subtracts a device row's products; or starts
+  a host row's sum from the sums of the row before.
   `inv59-mldsa-hint-order-unchecked`, `inv59-mldsa-norm-bound-admits-edge`
   and `inv59-mldsa-decompose-rounding` fail `bin/mldsa_test`.
   `inv59-mldsa-context-length-unchecked` and
   `inv59-mldsa-matrix-index-order` fail Wycheproof's cases
   (`test/wycheproof.sh`). `inv59-mldsa-invntt-unreduced` fails the
-  `mldsa_ntt` proof, and `inv59-mldsa-hint-end-past-omega` fails the
-  `mldsa` proof.
+  `mldsa_ntt` proof, and so does `inv59-mldsa-ntt-unreduced`.
+  `inv59-mldsa-hint-end-past-omega` fails the `mldsa` proof.
+  `inv59-mldsa-row-sum-keeps-last-product` fails
+  `bin/mldsa_vector_equiv_test`, `inv59-mldsa-lazy-sum-subtracts` fails
+  Wycheproof's cases, and `inv59-mldsa-verifier-row-starts-from-kept-sum`
+  fails `bin/mldsa_runtime_test`. `bin/mldsa_test` signs with z = 0, so
+  A z is 0, and no case of its own sees a row's sum.
 
 ### INV-57 — a PROFILE=cnsa2 client offers one suite, one group and one authentication
 
@@ -9272,7 +9318,8 @@ last `ROLE=server` stub, as the entry said it would.
   VZEROALL's place, and `test/docker-aes-runtime-qemu.sh chacha20-avx2`
   and `poly1305-avx2` catch them. The AVX2 arm of `mldsa_vector.c` holds
   the signer's s1, s2, t0, y and c in 256-bit registers, and each of its
-  four entries ends with VZEROALL (decision 174).
+  entries ends with VZEROALL (decision 174), and so do the two row sums
+  of `mldsa_row_avx2.h` (decision 349).
   `bin/mldsa_vector_equiv_test` reads the sixteen registers back as zero
   after each entry, and `inv17-mldsa-avx2-registers-not-cleared`, which
   puts VZEROUPPER in one entry's VZEROALL's place, is caught by the

@@ -3,10 +3,12 @@
 // memory-safe and UB-free with the signed-overflow check on, over every
 // secret key, mu, rho'' and kappa the loop passes. Every value it
 // decomposes is in [0, q): each row of w comes frozen from the contract of
-// mlds_invntt_freeze, after the sums of commit_column, the real one, over
-// the contracts of the products. Each entry of A it asks for is inside the
-// matrix. It leaves y in st->yz, each coefficient in (-gamma1, gamma1],
-// which mldsa_sign_response requires (docs/decisions.md 313).
+// mlds_invntt_freeze, after the sums of commit_row, the real one, over the
+// contract of the row sums, which asserts their bounds and that each row
+// sums MLD_L products (docs/decisions.md 349). Each entry of A it asks for
+// is inside the matrix. It leaves NTT(y) in st->yz, each coefficient within
+// MLD_NTT_MAX, which mldsa_sign_response reads (docs/decisions.md 313 as
+// amended).
 // mlds_key_in_range reads the 15 polynomials of s1 and s2 inside sk. The
 // layers are stubbed to their contracts (proof/mldsa_sign_step_stubs.h).
 #include "harness.h"
@@ -17,13 +19,14 @@
 
 #include "mldsa_sign_steps.c"
 
-// mlds_commit's contract with mlds_response: st->yz holds y, each
-// coefficient in (-gamma1, gamma1].
+// mlds_commit's contract with mlds_response: st->yz holds NTT(y), each
+// coefficient within MLD_NTT_MAX.
 static void assert_y_left(const mlds_round *round) {
     for (unsigned j = 0; j < MLD_L; j++) {
         for (unsigned n = 0; n < MLD_N; n++) {
-            int32_t y = round->yz[j].coeffs[n];
-            __CPROVER_assert(y > -MLD_GAMMA1 && y <= MLD_GAMMA1, "mlds_commit: y left in st->yz");
+            int32_t y_hat = round->yz[j].coeffs[n];
+            __CPROVER_assert(y_hat <= MLD_NTT_MAX && y_hat >= -MLD_NTT_MAX,
+                             "mlds_commit: NTT(y) left in st->yz");
         }
     }
 }

@@ -3,13 +3,19 @@
 // mldsa_sign_response and mldsa_sign_hint_row. Each stub asserts what its
 // function requires and havocs its outputs to any value its contract
 // allows, and each verdict to either answer:
-//  - the polynomial layer, which mldsa_sign_poly and mldsa_sign_ntt prove:
-//    a product's coefficients centered, a frozen row's in [0, q);
+//  - the polynomial layer, which mldsa_sign_poly, mldsa_sign_row and
+//    mldsa_sign_ntt prove: a product's coefficients centered, a frozen
+//    row's in [0, q), a transform's within MLD_NTT_MAX. The stub of the row
+//    sums asserts their bounds (docs/decisions.md 154 as amended) at
+//    each entry and coefficient, and counts a row's products
+//    across its calls: MLD_ROW_FIRST starts the count, and MLD_ROW_LAST
+//    needs MLD_L;
 //  - the encodings and samplers, which mldsa_sign_pack and
 //    mldsa_sign_samplers prove: y in (-gamma1, gamma1], c in {-1, 0, 1},
 //    an unpacked polynomial in (offset - 2^bits, offset];
-//  - the verifier's sampler of A and the SHAKE sponge, to their pointer
-//    contracts, as in mldsa_poly_harness.c;
+//  - the verifier's sampler of A, whose entries are in [0, q)
+//    (mldsa_poly), and the SHAKE sponge, to their pointer contracts, as in
+//    mldsa_poly_harness.c;
 //  - the coefficient functions the steps call, which
 //    mldsa_sign_coefficient proves, with their domains asserted: every
 //    value decomposed is in [0, q), and every value checked against a
@@ -56,21 +62,27 @@ static uint32_t stub_round_at_least(int32_t a, int32_t bound) {
 #define mlds_decompose stub_round_decompose
 #define mlds_at_least stub_round_at_least
 
+mld_poly nondet_mld_poly(void);
+
+// Each stub writes a polynomial in one assignment of its own type.
 static void havoc_poly(mld_poly *p) {
     __CPROVER_assert(__CPROVER_w_ok(p, sizeof *p), "poly output writable");
-    for (unsigned i = 0; i < MLD_N; i++) {
-        p->coeffs[i] = nondet_i32();
-    }
+    *p = nondet_mld_poly();
 }
 
-// Coefficients in [lo, hi], each a nondet word under an assumption.
+// Coefficients in [lo, hi], under one assumption for the polynomial. CBMC 6.11 joins every
+// assumption into the implication of each assertion after it, so the clauses grow with the product
+// of the two counts. With an assumption for each coefficient, the mldsa_sign_commit formula held
+// 59.7M clauses, and with one for each polynomial 12.1M.
 static void havoc_range(mld_poly *p, int32_t lo, int32_t hi) {
     __CPROVER_assert(__CPROVER_w_ok(p, sizeof *p), "poly output writable");
+    mld_poly fresh = nondet_mld_poly();
+    int in_range = 1;
     for (unsigned i = 0; i < MLD_N; i++) {
-        int32_t v = nondet_i32();
-        __CPROVER_assume(v >= lo && v <= hi);
-        p->coeffs[i] = v;
+        in_range = in_range && fresh.coeffs[i] >= lo && fresh.coeffs[i] <= hi;
     }
+    __CPROVER_assume(in_range);
+    *p = fresh;
 }
 
 static void assert_poly_readable(const mld_poly *p) {
@@ -82,7 +94,7 @@ static uint32_t nondet_bit(void) {
 }
 
 void mlds_poly_ntt(mld_poly *p) {
-    havoc_poly(p);
+    havoc_range(p, -MLD_NTT_MAX, MLD_NTT_MAX);
 }
 
 void mlds_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
@@ -91,11 +103,47 @@ void mlds_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     havoc_poly(r);
 }
 
-void mlds_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    assert_poly_readable(acc);
-    assert_poly_readable(a);
-    assert_poly_readable(b);
-    havoc_poly(acc);
+// The products a row has summed since its MLD_ROW_FIRST call.
+static unsigned row_products;
+
+// The contract of a call of a row's sums, the loop's and the lanes' alike.
+static void stub_row_call(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                          unsigned count, unsigned flags) {
+    __CPROVER_assert(count >= 1 && count <= MLD_L, "mlds_poly_row: count from 1 to MLD_L");
+    __CPROVER_assert((flags & ~(MLD_ROW_FIRST | MLD_ROW_LAST)) == 0, "mlds_poly_row: its flags");
+    __CPROVER_assert(__CPROVER_r_ok(a, count * sizeof *a) && __CPROVER_r_ok(b, count * sizeof *b),
+                     "mlds_poly_row: the entries and the vector readable");
+    // Each entry at a constant index, and one nondet coefficient of each, so the assertions hold
+    // for every coefficient. A nondet entry index read the round state at a symbolic offset, and
+    // the mldsa_sign_commit formula passed 12 GB in 60 s.
+    for (unsigned k = 0; k < count; k++) {
+        unsigned n = nondet_u32() % MLD_N;
+        __CPROVER_assert(a[k].coeffs[n] < MLD_Q && a[k].coeffs[n] > -MLD_Q,
+                         "mlds_poly_row: each entry under q");
+        __CPROVER_assert(b[k].coeffs[n] <= MLD_NTT_MAX && b[k].coeffs[n] >= -MLD_NTT_MAX,
+                         "mlds_poly_row: each coefficient of the vector within MLD_NTT_MAX");
+    }
+    row_products = (flags & MLD_ROW_FIRST) != 0 ? count : row_products + count;
+    __CPROVER_assert(row_products <= MLD_L, "mlds_poly_row: at most MLD_L products a row");
+    if ((flags & MLD_ROW_LAST) != 0) {
+        __CPROVER_assert(row_products == MLD_L, "mlds_poly_row: a row of MLD_L products");
+        havoc_poly(r);
+        return;
+    }
+    __CPROVER_assert(__CPROVER_w_ok(sum, sizeof *sum), "mlds_poly_row: sum writable");
+}
+
+void mlds_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                   unsigned count, unsigned flags) {
+    stub_row_call(r, sum, a, b, count, flags);
+}
+
+void mlds_poly_product_plus(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat,
+                            const mld_poly *addend_hat) {
+    assert_poly_readable(a_hat);
+    assert_poly_readable(b_hat);
+    assert_poly_readable(addend_hat);
+    havoc_range(r, -(MLD_Q - 1) / 2, (MLD_Q - 1) / 2);
 }
 
 void mlds_poly_product(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat) {
@@ -197,7 +245,7 @@ int mld_sample_ntt_cpu(uint32_t cpu, mld_poly *p, const uint8_t rho[MLD_RHO_BYTE
     (void)cpu;
     __CPROVER_assert(__CPROVER_r_ok(rho, MLD_RHO_BYTES), "rho readable");
     __CPROVER_assert(s < MLD_L && r < MLD_K, "A's entry is inside the matrix");
-    havoc_poly(p);
+    havoc_range(p, 0, MLD_Q - 1);
     return (int)nondet_bit();
 }
 

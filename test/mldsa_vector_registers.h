@@ -10,6 +10,51 @@
 #include "avx2_registers.h"
 #include "avx512_registers.h"
 
+// A row's entries and its vector, MLD_L polynomials each, and its sums in memory, for the
+// calls of mld_vector_row and mld_avx512_row (docs/decisions.md 349).
+static mld_poly register_rows[2 * MLD_L];
+static mld_row_sums register_sums;
+
+// One call of c, then the read of ymm0 to ymm15, which must hold zero.
+static void avx2_call_clears(avx2_call *c, const char *name) {
+    size_t at = 0;
+    avx2_set_call_store(c, 0);
+    compared++;
+    if (!avx2_registers_hold(0, &at)) {
+        failures++;
+        (void)fprintf(stderr,
+                      "mldsa vector equivalence: registers: ymm%zu word %zu holds 0x%016llx after "
+                      "%s\n",
+                      at / AVX2_REGISTER_WORDS, at % AVX2_REGISTER_WORDS,
+                      (unsigned long long)avx2_register_word(at), name);
+    }
+}
+
+// The row's call that keeps its sums, the call that reduces them, and the fused product, whose
+// arguments differ from the table's.
+static void avx2_row_registers_cases(avx2_call *c) {
+    for (size_t k = 0; k < sizeof register_rows / sizeof register_rows[0]; k++) {
+        for (size_t i = 0; i < MLD_N; i++) {
+            register_rows[k].coeffs[i] = (int32_t)(uint32_t)rng_next();
+        }
+    }
+    const uintptr_t r = (uintptr_t)&register_rows[0];
+    const uintptr_t sums = (uintptr_t)&register_sums;
+    const uintptr_t a = (uintptr_t)&register_rows[0];
+    const uintptr_t b = (uintptr_t)&register_rows[MLD_L];
+    const uintptr_t flags[] = {MLD_ROW_FIRST, MLD_ROW_LAST};
+    c->call = (avx2_function)mld_vector_row;
+    for (size_t f = 0; f < 2; f++) {
+        uintptr_t arguments[] = {r, sums, a, b, MLD_L, flags[f]};
+        memcpy(c->argument, arguments, sizeof arguments);
+        avx2_call_clears(c, "mld_vector_row");
+    }
+    uintptr_t plus[] = {r, a, b, b + sizeof(mld_poly), 0, 0};
+    c->call = (avx2_function)mld_vector_product_plus;
+    memcpy(c->argument, plus, sizeof plus);
+    avx2_call_clears(c, "mld_vector_product_plus");
+}
+
 // What each entry leaves in ymm0 to ymm15. The signer's lanes hold s1, s2,
 // t0, y and c there, so each entry ends with VZEROALL (docs/decisions.md
 // 174). The block of assembly runs first with no call, and its stores
@@ -31,7 +76,6 @@ static void avx2_registers_cases(void) {
         {"mld_vector_ntt",           (avx2_function)mld_vector_ntt          },
         {"mld_vector_invntt_tomont", (avx2_function)mld_vector_invntt_tomont},
         {"mld_vector_pointwise",     (avx2_function)mld_vector_pointwise    },
-        {"mld_vector_pointwise_acc", (avx2_function)mld_vector_pointwise_acc},
         {"mld_vector_center",        (avx2_function)mld_vector_center       },
         {"mld_vector_freeze",        (avx2_function)mld_vector_freeze       },
         {"mld_vector_low_check",     (avx2_function)mld_vector_low_check    },
@@ -73,6 +117,7 @@ static void avx2_registers_cases(void) {
                           (unsigned long long)avx2_register_word(at), entries[e].name);
         }
     }
+    avx2_row_registers_cases(&c);
 #if MLD_VECTOR_ETA_PASSES
     // mld_vector_eta_coefficients takes an array of MLD_VECTOR_ETA_ROOM entries, longer than
     // a polynomial (docs/decisions.md 319).
@@ -160,7 +205,6 @@ static void avx512_registers_cases(void) {
         {"mld_avx512_ntt",           (avx512_function)mld_avx512_ntt,           0        },
         {"mld_avx512_invntt_tomont", (avx512_function)mld_avx512_invntt_tomont, 0        },
         {"mld_avx512_pointwise",     (avx512_function)mld_avx512_pointwise,     0        },
-        {"mld_avx512_pointwise_acc", (avx512_function)mld_avx512_pointwise_acc, 0        },
         {"mld_avx512_center",        (avx512_function)mld_avx512_center,        0        },
         {"mld_avx512_low_check",     (avx512_function)mld_avx512_low_check,     0        },
         {"mld_avx512_hints",         (avx512_function)mld_avx512_hints,         1        },
@@ -174,6 +218,24 @@ static void avx512_registers_cases(void) {
         compared++;
         failures += avx512_call_clears(c, entries[e].name);
     }
+    // The row's two calls and the fused product, as avx2_row_registers_cases makes them.
+    const uintptr_t rows = (uintptr_t)&register_rows[0];
+    const uintptr_t vector = (uintptr_t)&register_rows[MLD_L];
+    const uintptr_t flags[] = {MLD_ROW_FIRST, MLD_ROW_LAST};
+    for (size_t f = 0; f < 2; f++) {
+        avx512_call c = {
+            (avx512_function)mld_avx512_row,
+            {rows, (uintptr_t)&register_sums, rows, vector, MLD_L, flags[f]}
+        };
+        compared++;
+        failures += avx512_call_clears(c, "mld_avx512_row");
+    }
+    avx512_call plus = {
+        (avx512_function)mld_avx512_product_plus,
+        {rows, rows, vector, vector + sizeof(mld_poly), 0, 0}
+    };
+    compared++;
+    failures += avx512_call_clears(plus, "mld_avx512_product_plus");
 }
 #endif
 

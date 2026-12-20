@@ -7,10 +7,10 @@
 //
 // Each case runs a function on the lanes, on the verifier's loop and on
 // the signer's loop over the same coefficients, and compares the three
-// results coefficient for coefficient. Every function takes every int32
-// value (mldsa_poly.h), and every lane formula in mldsa_vector.c is exact
-// for every int32 input, so the cases draw from all of int32, as
-// proof/mldsa_ntt_harness.c does. The inputs, for each transform:
+// results coefficient for coefficient. The transforms and the product take
+// every int32 value (mldsa_poly.h), and every lane formula in
+// mldsa_vector.c is exact for every int32 input, so their cases draw from
+// all of int32, as proof/mldsa_ntt_harness.c does. The inputs, for each transform:
 //
 //   - every coefficient at 0 or at one edge value: 1, -1, INT32_MAX,
 //     INT32_MIN, q, -q, 2^22, -2^22, 2^22 - 1 and -2^22 - 1, where the
@@ -22,11 +22,14 @@
 //     a sampled entry of A, CASES over (-q/2, q/2], a centered value, and
 //     CASES over [-2^27, 2^27], the range of an NTT's output.
 //
-// And for each product: every pair of the edge values, each filling a
+// And for the product: every pair of the edge values, each filling a
 // whole polynomial; one coefficient of a at an edge value at each
-// position; CASES triples over all of int32 and CASES over [0, q) and
-// [-2^27, 2^27]; and each output written over an operand, the aliases
+// position; CASES pairs over all of int32 and CASES over [0, q) and
+// [-2^27, 2^27]; and the output written over an operand, the aliases
 // mldsa.c and the signer pass.
+//
+// The row sums and the fused product of docs/decisions.md 349 take bounds
+// of their own, and test/mldsa_row_cases.h draws their cases.
 //
 // A host object also holds mld_vector_eta_entries, RejBoundedPoly's entries on lanes, on x86-64
 // mld_vector_eta_entries_avx2, the same entries on AVX2, and mld_vector_eta_coefficients, its
@@ -72,9 +75,9 @@ static uint64_t rng_next(void) {
 static unsigned long compared = 0;
 static int failures = 0;
 
-enum operation { NTT, INVNTT, POINTWISE, POINTWISE_ACC };
+enum operation { NTT, INVNTT, POINTWISE };
 
-static const char *const OPERATION_NAMES[] = {"ntt", "invntt_tomont", "pointwise", "pointwise_acc"};
+static const char *const OPERATION_NAMES[] = {"ntt", "invntt_tomont", "pointwise"};
 
 typedef void (*transform_fn)(mld_poly *p);
 typedef void (*product_fn)(mld_poly *r, const mld_poly *a, const mld_poly *b);
@@ -111,18 +114,7 @@ static const product_fn POINTWISES[] = {
     mld_avx512_pointwise,
 #endif
 };
-static const product_fn POINTWISE_ACCS[] = {
-    mld_poly_pointwise_acc,
-    mlds_poly_pointwise_acc,
-#if MLD_VECTOR
-    mld_vector_pointwise_acc,
-#endif
-#if MLD_VECTOR && defined(__x86_64__)
-    mld_avx512_pointwise_acc,
-#endif
-};
-
-// The operation on one path. out holds acc on entry for POINTWISE_ACC.
+// The operation on one path.
 static void run(int path, enum operation op, mld_poly *out, const mld_poly *a, const mld_poly *b) {
     switch (op) {
     case NTT:
@@ -136,9 +128,6 @@ static void run(int path, enum operation op, mld_poly *out, const mld_poly *a, c
     case POINTWISE:
         POINTWISES[path](out, a, b);
         break;
-    case POINTWISE_ACC:
-        POINTWISE_ACCS[path](out, a, b);
-        break;
     }
 }
 
@@ -150,15 +139,12 @@ static const char *const PATH_NAMES[] = {"the verifier's loop", "the signer's lo
                                          "the sixteen lanes"};
 
 // Runs op on every path from the same inputs and compares each result with
-// the verifier's loop. acc is the accumulator's value on entry, read by
-// POINTWISE_ACC alone.
-static void compare(const char *what, enum operation op, const mld_poly *a, const mld_poly *b,
-                    const mld_poly *acc) {
+// the verifier's loop.
+static void compare(const char *what, enum operation op, const mld_poly *a, const mld_poly *b) {
     mld_poly want;
-    want = *acc;
     run(0, op, &want, a, b);
     for (int path = 1; path < paths; path++) {
-        mld_poly got = *acc;
+        mld_poly got;
         run(path, op, &got, a, b);
         compared++;
         for (size_t i = 0; i < MLD_N; i++) {
@@ -176,34 +162,23 @@ static void compare(const char *what, enum operation op, const mld_poly *a, cons
 }
 
 static void compare_transforms(const char *what, const mld_poly *p) {
-    compare(what, NTT, p, p, p);
-    compare(what, INVNTT, p, p, p);
+    compare(what, NTT, p, p);
+    compare(what, INVNTT, p, p);
 }
 
-static void compare_products(const char *what, const mld_poly *a, const mld_poly *b,
-                             const mld_poly *acc) {
-    compare(what, POINTWISE, a, b, acc);
-    compare(what, POINTWISE_ACC, a, b, acc);
-}
-
-// Each product with its output written over an operand, on every path.
+// The product with its output written over an operand, on every path.
 static void compare_aliases(const mld_poly *a, const mld_poly *b) {
     mld_poly want_r;
-    mld_poly want_acc = *b;
     mld_poly_pointwise(&want_r, a, b);
-    mld_poly_pointwise_acc(&want_acc, a, b);
     for (int path = 0; path < paths; path++) {
         mld_poly over_a = *a;
         mld_poly over_b = *b;
-        mld_poly acc_b = *b;
-        // r = a o b with r at a, then at b, and acc = b + a o b with acc at b.
+        // r = a o b with r at a, then at b.
         POINTWISES[path](&over_a, &over_a, b);
         POINTWISES[path](&over_b, a, &over_b);
-        POINTWISE_ACCS[path](&acc_b, a, &acc_b);
-        compared += 3;
+        compared += 2;
         if (memcmp(&over_a, &want_r, sizeof want_r) != 0 ||
-            memcmp(&over_b, &want_r, sizeof want_r) != 0 ||
-            memcmp(&acc_b, &want_acc, sizeof want_acc) != 0) {
+            memcmp(&over_b, &want_r, sizeof want_r) != 0) {
             failures++;
             (void)fprintf(stderr,
                           "mldsa vector equivalence: a product written over an operand differs "
@@ -278,22 +253,19 @@ static void random_cases(void) {
 static void product_edge_cases(void) {
     mld_poly a;
     mld_poly b;
-    mld_poly acc;
     for (size_t i = 0; i <= EDGE_COUNT; i++) {
         for (size_t j = 0; j <= EDGE_COUNT; j++) {
             fill(&a, i == EDGE_COUNT ? 0 : EDGES[i]);
             fill(&b, j == EDGE_COUNT ? 0 : EDGES[j]);
-            fill(&acc, EDGES[(i + j) % EDGE_COUNT]);
-            compare_products("constant polynomials", &a, &b, &acc);
+            compare("constant polynomials", POINTWISE, &a, &b);
         }
     }
     for (size_t e = 0; e < EDGE_COUNT; e++) {
         fill(&b, EDGES[EDGE_COUNT - 1 - e]);
-        fill(&acc, EDGES[e]);
         for (size_t position = 0; position < MLD_N; position++) {
             fill(&a, 0);
             a.coeffs[position] = EDGES[e];
-            compare_products("one coefficient at an edge value", &a, &b, &acc);
+            compare("one coefficient at an edge value", POINTWISE, &a, &b);
         }
     }
 }
@@ -304,8 +276,6 @@ static void product_random_cases(void) {
         fill(&a_wide, 0);
         mld_poly b_wide;
         fill(&b_wide, 0);
-        mld_poly acc_wide;
-        fill(&acc_wide, 0);
         mld_poly a_entry;
         fill(&a_entry, 0);
         mld_poly b_transformed;
@@ -315,19 +285,19 @@ static void product_random_cases(void) {
             uint64_t second = rng_next();
             a_wide.coeffs[i] = (int32_t)(uint32_t)draw;
             b_wide.coeffs[i] = (int32_t)(uint32_t)(draw >> 32);
-            acc_wide.coeffs[i] = (int32_t)(uint32_t)second;
             a_entry.coeffs[i] = below(second >> 32, MLD_Q);
             b_transformed.coeffs[i] = below(draw, (1U << 28) + 1) - (1 << 27);
         }
-        compare_products("over all of int32", &a_wide, &b_wide, &acc_wide);
-        compare_products("over an entry of A and an NTT's output", &a_entry, &b_transformed,
-                         &acc_wide);
+        compare("over all of int32", POINTWISE, &a_wide, &b_wide);
+        compare("over an entry of A and an NTT's output", POINTWISE, &a_entry, &b_transformed);
         compare_aliases(&a_wide, &b_wide);
         compare_aliases(&a_entry, &b_transformed);
     }
 }
 
 #include "mldsa_eta_cases.h"
+
+#include "mldsa_row_cases.h"
 
 #include "mldsa_vector_registers.h"
 
@@ -387,6 +357,7 @@ int main(void) {
     random_cases();
     product_edge_cases();
     product_random_cases();
+    row_cases();
 #if MLD_VECTOR_ETA
 #if MLD_VECTOR_ETA_PASSES
     eta_passes = lanes;

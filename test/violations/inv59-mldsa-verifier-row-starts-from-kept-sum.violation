@@ -1,0 +1,13 @@
+invariant: INV-59
+file: src/mldsa.c
+catches: mldsa_runtime_test
+reason: a host object's verifier never starts a row's sum at 0. On
+  x86-64 a row is one call with no kept sum, so the call reads through a
+  null pointer, and on arm64 the first group adds the last row's kept
+  sums (docs/decisions.md 349). bin/mldsa_runtime_test, a host object,
+  requires mldsa87_verify_cpu to accept its signature under every value.
+
+--- old
+            (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count == MLD_L ? MLD_ROW_LAST : 0U);
+--- new
+            0U | (first + count == MLD_L ? MLD_ROW_LAST : 0U);

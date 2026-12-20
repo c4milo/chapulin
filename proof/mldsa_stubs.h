@@ -45,6 +45,29 @@ static int32_t stub_mul_reduced(int32_t a, int32_t b) {
     return nondet_coefficient();
 }
 
+// a in (-q, q) and b within MLD_NTT_MAX, the bounds of mld_mul_bounded and mld_row_product.
+static void assert_row_operands(int32_t a, int32_t b) {
+    __CPROVER_assert(a < MLD_Q && a > -MLD_Q, "row operand: a under q");
+    __CPROVER_assert(b <= MLD_NTT_MAX && b >= -MLD_NTT_MAX, "row operand: b within MLD_NTT_MAX");
+}
+
+static int32_t stub_mul_bounded(int32_t a, int32_t b) {
+    assert_row_operands(a, b);
+    return nondet_coefficient();
+}
+
+// A value in [-2^50, 2^50): the low 51 bits of a nondet word, sign extended.
+static int64_t stub_row_product(int32_t a, int32_t b) {
+    assert_row_operands(a, b);
+    return (int64_t)((uint64_t)nondet_i64() << 13) >> 13;
+}
+
+static int32_t stub_row_reduce(int64_t sum) {
+    __CPROVER_assert(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50),
+                     "mld_row_reduce: a sum of at most MLD_L products");
+    return nondet_coefficient();
+}
+
 static uint32_t stub_use_hint_coefficient(int32_t w, uint32_t hint) {
     (void)w;
     __CPROVER_assert(hint <= 1, "mld_use_hint_coefficient: the hint is a bit");
@@ -56,6 +79,9 @@ static uint32_t stub_use_hint_coefficient(int32_t w, uint32_t hint) {
 #define mld_reduce32 stub_reduce32
 #define mld_mul_zeta stub_mul_zeta
 #define mld_mul_reduced stub_mul_reduced
+#define mld_mul_bounded stub_mul_bounded
+#define mld_row_product stub_row_product
+#define mld_row_reduce stub_row_reduce
 #define mld_use_hint_coefficient stub_use_hint_coefficient
 
 #endif

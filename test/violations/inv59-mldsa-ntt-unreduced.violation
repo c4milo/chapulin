@@ -1,0 +1,17 @@
+invariant: INV-59
+file: src/mldsa_poly.c
+catches: proof/prove-one.sh mldsa_ntt
+reason: mld_poly_ntt reads its inputs as they are, with no reduction
+  first. A coefficient of int32 then runs past int32 in the butterflies,
+  and an output past MLD_NTT_MAX, the bound the sums of a row of A take
+  for a transform's output (docs/decisions.md 154 as amended). The
+  verifier's inputs stay small, so no vector notices: the mldsa_ntt
+  proof's overflow check and its bound on each output fail.
+
+--- old
+    int32_t *w = p->coeffs;
+    mld_poly_reduce(p);
+    unsigned m = 0;
+--- new
+    int32_t *w = p->coeffs;
+    unsigned m = 0;

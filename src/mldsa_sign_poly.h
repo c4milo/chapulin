@@ -8,7 +8,8 @@
 //
 // A polynomial is mldsa_poly.h's mld_poly. As in mldsa_poly.h, every
 // function takes every int32_t value in every coefficient: each one
-// reduces its inputs before it adds or multiplies them. The coefficient
+// reduces its inputs before it adds or multiplies them. mlds_poly_row is
+// the exception, under mld_poly_row's bounds. The coefficient
 // functions sit in this header, so that a harness can replace each one
 // with its contract (proof/mldsa_sign_stubs.h).
 #ifndef CH_MLDSA_SIGN_POLY_H
@@ -47,6 +48,22 @@ static inline int32_t mlds_mul_reduced(int32_t a, int32_t b) {
     return mlds_montgomery_reduce(ct_widemul_s(mlds_reduce32(a), mlds_reduce32(b)));
 }
 
+// (a * b + addend) * 2^-32 mod q, under q in absolute value, for every int32_t a, b and addend:
+// a alone is reduced, and 6291200 * 2^31 + 2^31 is below 2^31 * q.
+static inline int32_t mlds_mul_plus(int32_t a, int32_t b, int32_t addend) {
+    return mlds_montgomery_reduce(ct_widemul_s(mlds_reduce32(a), b) + addend);
+}
+
+// mldsa_poly.h's mld_row_product on ct_widemul_s, for the same operands.
+static inline int64_t mlds_row_product(int32_t a, int32_t b) {
+    return ct_widemul_s(a, b);
+}
+
+// mldsa_poly.h's mld_row_reduce on mlds_montgomery_reduce, for the same sums.
+static inline int32_t mlds_row_reduce(int64_t sum) {
+    return mlds_montgomery_reduce(sum);
+}
+
 // a mod q in [0, q), for every int32_t a. The reduced value lies in
 // (-q, q), and the mask of its sign adds q to a negative one.
 static inline int32_t mlds_freeze(int32_t a) {
@@ -71,14 +88,25 @@ void mlds_poly_invntt_tomont(mld_poly *p);
 // r = a o b * 2^-32 (FIPS 204 Algorithm 45, MultiplyNTT). r may be a or b.
 void mlds_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
-// acc = acc + a o b * 2^-32, with acc reduced before the sum. acc may be a
-// or b. The sum is under 6291200 + q, below 2^24.
-void mlds_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+// mldsa_poly.h's mld_poly_row on mlds_row_product and mlds_row_reduce: the same sums, under
+// the same bounds, with the same flags (docs/decisions.md 349). A row of A times NTT(y) or
+// NTT(s1), whose coefficients are secret.
+void mlds_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                   unsigned count, unsigned flags);
 
 // r = NTT^-1(a_hat o b_hat), each coefficient in [-(q - 1) / 2, (q - 1) / 2].
 // For a_hat = NTT(c) and b_hat = NTT(s) this is the product c * s in R_q.
 // r may be a_hat or b_hat.
 void mlds_poly_product(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat);
+
+// r = NTT^-1(a_hat o b_hat + addend_hat), each coefficient in [-(q - 1) / 2, (q - 1) / 2],
+// on mlds_mul_plus: one reduction for the product and the sum, whose 2^-32 the inverse
+// transform's 2^32 cancels.
+// For a_hat = NTT(c), b_hat = NTT(s1[j]) and addend_hat = NTT(y[j]) this is y[j] + c s1[j]
+// mod+- q, which is z[j] (FIPS 204 Algorithm 7, step 21), since |z| is under q / 2
+// (docs/decisions.md 349). r may be any of the three.
+void mlds_poly_product_plus(mld_poly *r, const mld_poly *a_hat, const mld_poly *b_hat,
+                            const mld_poly *addend_hat);
 
 // p = NTT^-1(p), each coefficient in [0, q): the row of A * v after its sum.
 void mlds_poly_invntt_freeze(mld_poly *p);
@@ -128,17 +156,17 @@ static inline void mlds_pointwise(uint32_t cpu, mld_poly *r, const mld_poly *a, 
     mlds_poly_pointwise(r, a, b);
 }
 
-static inline void mlds_pointwise_acc(uint32_t cpu, mld_poly *acc, const mld_poly *a,
-                                      const mld_poly *b) {
+static inline void mlds_row(uint32_t cpu, mld_poly *r, mld_row_sums *sum, const mld_poly *a,
+                            const mld_poly *b, unsigned count, unsigned flags) {
 #if MLD_VECTOR
     if (mlds_lanes_run(cpu)) {
-        mld_lanes_pointwise_acc(cpu, acc, a, b);
+        mld_lanes_row(cpu, r, sum, a, b, count, flags);
         return;
     }
 #else
     (void)cpu;
 #endif
-    mlds_poly_pointwise_acc(acc, a, b);
+    mlds_poly_row(r, sum, a, b, count, flags);
 }
 
 static inline void mlds_product(uint32_t cpu, mld_poly *r, const mld_poly *a_hat,
@@ -158,6 +186,25 @@ static inline void mlds_product(uint32_t cpu, mld_poly *r, const mld_poly *a_hat
     (void)cpu;
 #endif
     mlds_poly_product(r, a_hat, b_hat);
+}
+
+static inline void mlds_product_plus(uint32_t cpu, mld_poly *r, const mld_poly *a_hat,
+                                     const mld_poly *b_hat, const mld_poly *addend_hat) {
+#if MLD_VECTOR
+    if (mlds_lanes_run(cpu)) {
+        mld_lanes_product_plus(cpu, r, a_hat, b_hat, addend_hat);
+        mld_lanes_invntt_tomont(cpu, r);
+#if MLD_VECTOR_ROUND
+        mld_round_center(cpu, r);
+#else
+        mlds_poly_center(r);
+#endif
+        return;
+    }
+#else
+    (void)cpu;
+#endif
+    mlds_poly_product_plus(r, a_hat, b_hat, addend_hat);
 }
 
 static inline void mlds_invntt_freeze(uint32_t cpu, mld_poly *p) {

@@ -1,4 +1,4 @@
-// mldsa_vector.h's four entries as counts over mldsa_poly.c's loops
+// mldsa_vector.h's five entries as counts over mldsa_poly.c's loops
 // (test/mldsa_vector_count.h). bin/mldsa_runtime_test links this file in
 // place of mldsa_vector.c.
 #include "mldsa_vector_count.h"
@@ -176,9 +176,18 @@ void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     mld_poly_pointwise(r, a, b);
 }
 
-void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    mldsa_vector_counted.pointwise_acc++;
-    mld_poly_pointwise_acc(acc, a, b);
+void mld_vector_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags) {
+    mldsa_vector_counted.row++;
+    mld_poly_row(r, sum, a, b, count, flags);
+}
+
+void mld_vector_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend) {
+    mldsa_vector_counted.product_plus++;
+    for (unsigned n = 0; n < MLD_N; n++) {
+        r->coeffs[n] = mlds_mul_plus(a->coeffs[n], b->coeffs[n], addend->coeffs[n]);
+    }
 }
 
 #ifdef __x86_64__
@@ -198,9 +207,16 @@ void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     mld_vector_pointwise(r, a, b);
 }
 
-void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
+void mld_avx512_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags) {
     mldsa_vector_counted.avx512++;
-    mld_vector_pointwise_acc(acc, a, b);
+    mld_vector_row(r, sum, a, b, count, flags);
+}
+
+void mld_avx512_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend) {
+    mldsa_vector_counted.avx512++;
+    mld_vector_product_plus(r, a, b, addend);
 }
 
 // The round's calls and UseHint on sixteen lanes, each a count beside the call of eight lanes

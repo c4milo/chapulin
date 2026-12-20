@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_row_neon.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the NEON reduction of a row's sums adds t q to the sums of
+  coefficients 0 and 1 where it subtracts it. The low halves then differ
+  from 0, and the high half is not mld_montgomery_reduce's value
+  (docs/decisions.md 349). Only an arm64 compiler reads the line, so the
+  script builds bin/mldsa_vector_equiv_test for arm64 and runs it under
+  qemu-aarch64. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+    int64x2_t low = vmlsl_s32(s.low, vget_low_s32(t), vdup_n_s32(MLD_Q));
+--- new
+    int64x2_t low = vmlal_s32(s.low, vget_low_s32(t), vdup_n_s32(MLD_Q));

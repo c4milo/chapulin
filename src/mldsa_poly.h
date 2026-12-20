@@ -5,7 +5,12 @@
 // A polynomial is 256 int32_t coefficients. Every function below takes
 // every int32_t value in every coefficient: each one reduces its inputs
 // before it adds or multiplies them, so no input makes it overflow. The
-// CBMC harnesses prove that on all of int32_t (docs/verification.md).
+// CBMC harnesses prove that on all of int32_t (docs/verification.md). The
+// three sums of a row of A are the exception: they take an entry of A and
+// a transform's output under the bounds of mld_mul_bounded, and reduce
+// nothing first (docs/decisions.md 154 as amended). The harnesses prove
+// them under those bounds, and the callers' harnesses prove the callers
+// pass them.
 //
 // The arithmetic is a multiply and a shift, never a divide, and it runs
 // on public values alone. The coefficient functions sit in this header,
@@ -80,6 +85,42 @@ static inline int32_t mld_mul_reduced(int32_t a, int32_t b) {
     return mld_montgomery_reduce((int64_t)mld_reduce32(a) * mld_reduce32(b));
 }
 
+// The bound on b of the functions below with bounds, in absolute value: 2^27 - 1. mld_poly_ntt
+// writes under 6291200 + 8q, and the bound leaves room above that, so that
+// proof/mldsa_stubs.h's power-of-two contracts prove the transform meets it. Those functions
+// take a transform's output for b, and an entry of A, or another value under q, for a
+// (docs/decisions.md 154 as amended).
+#define MLD_NTT_MAX ((1 << 27) - 1)
+
+// a * b * 2^-32 mod q, under q in absolute value, for a in (-q, q) and |b| at most
+// MLD_NTT_MAX: the product is under q * 2^27, below 2^50 and so below 2^31 * q, and no operand
+// is reduced.
+static inline int32_t mld_mul_bounded(int32_t a, int32_t b) {
+    return mld_montgomery_reduce((int64_t)a * b);
+}
+
+// One product of a row's sum, a * b, for the operands mld_mul_bounded takes: under
+// q * MLD_NTT_MAX, below 2^50, in absolute value.
+static inline int64_t mld_row_product(int32_t a, int32_t b) {
+    return (int64_t)a * b;
+}
+
+// The one reduction of a row's sum: sum * 2^-32 mod q. A row holds at most MLD_L products of
+// mld_row_product, so |sum| is under MLD_L * 2^50, below 2^31 * q, and the result is under q in
+// absolute value.
+static inline int32_t mld_row_reduce(int64_t sum) {
+    return mld_montgomery_reduce(sum);
+}
+
+// A row's sums of products before their reduction, one for each coefficient.
+typedef struct {
+    int64_t coeffs[MLD_N];
+} mld_row_sums;
+
+// The flags of mld_poly_row, which say where a row's sum starts and ends.
+#define MLD_ROW_FIRST 1U // the sum starts at 0, and the call does not read sum
+#define MLD_ROW_LAST 2U  // the call reduces the sum into r, and does not write sum
+
 // FIPS 204 Algorithm 40, UseHint, at gamma2 = (q - 1) / 32: the high bits
 // r1 of w mod q, moved one step around 0..15 when hint is 1. r1 comes from
 // Algorithm 36, Decompose, as a multiply and a shift: (r + 127) >> 7 is
@@ -116,9 +157,21 @@ void mld_poly_invntt_tomont(mld_poly *p);
 // MultiplyNTT). r may be a or b.
 void mld_poly_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
-// acc = acc + a o b * 2^-32, with acc reduced before the sum. acc may be a
-// or b.
+// acc = acc + a o b * 2^-32 on mld_mul_bounded, with no reduction: a device object's sum over
+// a row of A (docs/decisions.md 154 as amended). Requires every coefficient of a in (-q, q),
+// of b at most MLD_NTT_MAX and of acc under 6q in absolute value. Each sum is then under 7q.
+// acc may be a or b where its coefficients meet both bounds.
 void mld_poly_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+
+// The sum of a row of A times a vector in the NTT domain, with one reduction for each
+// coefficient (docs/decisions.md 349). For each n, s is 0 under MLD_ROW_FIRST and sum[n]
+// otherwise, plus a[k][n] * b[k][n] for each k below count, on mld_row_product. Under
+// MLD_ROW_LAST, r[n] = mld_row_reduce(s), and otherwise sum[n] = s. Requires count from 1 to
+// MLD_L, the bounds of mld_mul_bounded on every coefficient of a[k] and of b[k], and at most
+// MLD_L products of a row across its calls. A call with MLD_ROW_FIRST and MLD_ROW_LAST reads
+// and writes no sum, and sum may be NULL. r may be any a[k] or b[k].
+void mld_poly_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                  unsigned count, unsigned flags);
 
 // r = a - b, each reduced before the difference. r may be a or b.
 void mld_poly_sub(mld_poly *r, const mld_poly *a, const mld_poly *b);

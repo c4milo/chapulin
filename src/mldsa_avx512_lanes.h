@@ -357,16 +357,6 @@ void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     avx512_wipe_registers();
 }
 
-void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    for (unsigned i = 0; i < MLD_N; i += 16) {
-        wide_lanes x = wide_reduce32(wide_load(a->coeffs + i));
-        wide_lanes y = wide_reduce32(wide_load(b->coeffs + i));
-        wide_lanes sum = wide_reduce32(wide_load(acc->coeffs + i));
-        wide_store(acc->coeffs + i, _mm512_add_epi32(sum, wide_montgomery_multiply(x, y)));
-    }
-    avx512_wipe_registers();
-}
-
 // The round's lanes on sixteen lanes (docs/decisions.md 329). Each helper computes what
 // mldsa_avx2_lanes.h's helper of the same name without wide_ computes, with the same steps.
 static inline wide_lanes wide_freeze(wide_lanes a) {

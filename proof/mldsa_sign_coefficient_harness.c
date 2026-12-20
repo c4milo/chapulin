@@ -6,6 +6,10 @@
 // - mlds_reduce32: within 6291200 and congruent to the input mod q.
 // - mlds_mul_zeta: under q for a twiddle within (q - 1) / 2 and every
 //   operand. mlds_mul_reduced: under q for every pair of operands.
+//   mlds_mul_plus: under q for every three operands.
+// - mlds_row_product: in [-2^50, 2^50) for an operand under q and one
+//   within MLD_NTT_MAX. mlds_row_reduce: under q for a sum within
+//   MLD_L * 2^50 (docs/decisions.md 349).
 // - mlds_freeze: in [0, q). mlds_center: in [-(q - 1) / 2, (q - 1) / 2].
 //   Each congruent to the input mod q.
 // - mlds_decompose, for r in [0, q): r1 in 0..15, r0 in [-gamma2, gamma2],
@@ -38,6 +42,8 @@ static void coefficients(void) {
 
     int32_t product = mlds_mul_reduced(nondet_i32(), nondet_i32());
     __CPROVER_assert(product < MLD_Q && product > -MLD_Q, "mlds_mul_reduced: under q");
+    int32_t fused = mlds_mul_plus(nondet_i32(), nondet_i32(), nondet_i32());
+    __CPROVER_assert(fused < MLD_Q && fused > -MLD_Q, "mlds_mul_plus: under q");
 
     int32_t b = nondet_i32();
     int32_t frozen = mlds_freeze(b);
@@ -48,6 +54,28 @@ static void coefficients(void) {
     __CPROVER_assert(centered >= -(MLD_Q - 1) / 2 && centered <= (MLD_Q - 1) / 2,
                      "mlds_center: in [-(q - 1) / 2, (q - 1) / 2]");
     __CPROVER_assert(((int64_t)c - centered) % MLD_Q == 0, "mlds_center: congruent mod q");
+}
+
+// mlds_row_product is ct_widemul_s itself. Under CH_CT_WIDEMUL the formula
+// that holds its 16x16 decomposition to the product did not finish in 19
+// minutes, and ctwidemul holds the decomposition to the product, so the
+// decomposition variant proves the reduction alone.
+static void row_sums(void) {
+#ifndef CH_CT_WIDEMUL
+    int32_t entry = nondet_i32();
+    __CPROVER_assume(entry < MLD_Q && entry > -MLD_Q);
+    int32_t transformed = nondet_i32();
+    __CPROVER_assume(transformed <= MLD_NTT_MAX && transformed >= -MLD_NTT_MAX);
+    int64_t product = mlds_row_product(entry, transformed);
+    __CPROVER_assert(product < ((int64_t)1 << 50) && product >= -((int64_t)1 << 50),
+                     "mlds_row_product: in [-2^50, 2^50)");
+    __CPROVER_assert(product == (int64_t)entry * transformed, "mlds_row_product: the product");
+#endif
+
+    int64_t sum = nondet_i64();
+    __CPROVER_assume(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50));
+    int32_t reduced = mlds_row_reduce(sum);
+    __CPROVER_assert(reduced < MLD_Q && reduced > -MLD_Q, "mlds_row_reduce: under q");
 }
 
 static void roundings(void) {
@@ -88,6 +116,7 @@ static void masks(void) {
 
 int main(void) {
     coefficients();
+    row_sums();
     roundings();
     masks();
     return 0;

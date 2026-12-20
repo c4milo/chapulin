@@ -1,0 +1,13 @@
+invariant: INV-62
+file: src/mldsa_sign_steps.c
+catches: mldsa_signer_test
+reason: the signer's rows end their sums one entry early: a row summed
+  an entry at a time reduces after six products, and the seventh call
+  keeps its sum, which the row never reads. Every w is then wrong
+  (docs/decisions.md 349), and bin/mldsa_signer_test compares each
+  signature with the test signer's.
+
+--- old
+    return (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count == MLD_L ? MLD_ROW_LAST : 0U);
+--- new
+    return (first == 0 ? MLD_ROW_FIRST : 0U) | (first + count + 1 == MLD_L ? MLD_ROW_LAST : 0U);

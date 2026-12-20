@@ -14,7 +14,9 @@
 // The bounds are proof/mldsa_stubs.h's: every reduced value and every
 // product is in [-2^23, 2^23), a sign extension of 24 bits. mlds_freeze's
 // contract is [0, q) and mlds_center's [-(q - 1) / 2, (q - 1) / 2], each
-// written as the low 23 bits of a nondet word under an assumption.
+// written as the low 23 bits of a nondet word under an assumption. A
+// product of a row is in [-2^50, 2^50), and its sum within MLD_L * 2^50,
+// as in proof/mldsa_stubs.h.
 #ifndef CH_PROOF_MLDSA_SIGN_STUBS_H
 #define CH_PROOF_MLDSA_SIGN_STUBS_H
 
@@ -43,6 +45,26 @@ static int32_t stub_sign_mul_reduced(int32_t a, int32_t b) {
     return nondet_sign_coefficient();
 }
 
+static int32_t stub_sign_mul_plus(int32_t a, int32_t b, int32_t addend) {
+    (void)a;
+    (void)b;
+    (void)addend;
+    return nondet_sign_coefficient();
+}
+
+// a in (-q, q) and b within MLD_NTT_MAX, the bounds of mlds_row_product.
+static int64_t stub_sign_row_product(int32_t a, int32_t b) {
+    __CPROVER_assert(a < MLD_Q && a > -MLD_Q, "row operand: a under q");
+    __CPROVER_assert(b <= MLD_NTT_MAX && b >= -MLD_NTT_MAX, "row operand: b within MLD_NTT_MAX");
+    return (int64_t)((uint64_t)nondet_i64() << 13) >> 13;
+}
+
+static int32_t stub_sign_row_reduce(int64_t sum) {
+    __CPROVER_assert(sum <= ((int64_t)MLD_L << 50) && sum >= -((int64_t)MLD_L << 50),
+                     "mlds_row_reduce: a sum of at most MLD_L products");
+    return nondet_sign_coefficient();
+}
+
 static int32_t stub_sign_freeze(int32_t a) {
     (void)a;
     int32_t r = (int32_t)(nondet_u32() >> 9);
@@ -60,6 +82,9 @@ static int32_t stub_sign_center(int32_t a) {
 #define mlds_reduce32 stub_sign_reduce32
 #define mlds_mul_zeta stub_sign_mul_zeta
 #define mlds_mul_reduced stub_sign_mul_reduced
+#define mlds_mul_plus stub_sign_mul_plus
+#define mlds_row_product stub_sign_row_product
+#define mlds_row_reduce stub_sign_row_reduce
 #define mlds_freeze stub_sign_freeze
 #define mlds_center stub_sign_center
 

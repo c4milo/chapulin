@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_row_avx512.h
+catches: test/avx512-run.sh bin/mldsa_vector_equiv_test
+builds: bin/mldsa_vector_equiv_test
+reason: the sixteen lanes' load of a row's kept sums reads the even
+  coefficients' sums into the odd ones' register, so a row summed over
+  several calls loses its odd sums (docs/decisions.md 349).
+  bin/mldsa_vector_equiv_test compares the kept sums after each call with
+  mld_poly_row's. It needs a CPU with what CH_CPU_AVX512 names, or Intel
+  SDE through SDE64; without either this reports unguarded rather than
+  caught.
+
+--- old
+    const wide_lanes odds = _mm512_set_epi64(15, 13, 11, 9, 7, 5, 3, 1);
+--- new
+    const wide_lanes odds = _mm512_set_epi64(14, 12, 10, 8, 6, 4, 2, 0);

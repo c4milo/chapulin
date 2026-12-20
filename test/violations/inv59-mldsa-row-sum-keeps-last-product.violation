@@ -1,0 +1,13 @@
+invariant: INV-59
+file: src/mldsa_poly.c
+catches: mldsa_vector_equiv_test
+reason: mld_poly_row writes each product over the sum, so a row of A z
+  holds its last product alone, and a host object's verifier, on the
+  loop, rejects every valid signature (docs/decisions.md 349).
+  bin/mldsa_vector_equiv_test holds the lanes to the loop, row for row,
+  and to a device object's lazy sums, class for class mod q.
+
+--- old
+            s += mld_row_product(a[k].coeffs[i], b[k].coeffs[i]);
+--- new
+            s = mld_row_product(a[k].coeffs[i], b[k].coeffs[i]);

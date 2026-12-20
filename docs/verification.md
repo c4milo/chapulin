@@ -1606,7 +1606,7 @@ The entries are grouped by area:
 
 #### mldsa
 
-- **Harnesses:** `mldsa` (fast), `mldsa_poly` (fast), `mldsa_ntt` (fast), `mldsa_coefficient` (fast)
+- **Harnesses:** `mldsa` (fast), `mldsa_poly` (fast), `mldsa_ntt` (fast), `mldsa_row` (fast), `mldsa_coefficient` (fast)
 - **Proves:**
   - `mldsa87_verify` and `mldsa87_challenge` are safe for every key and
     signature of every length up to one byte past its own, every message
@@ -1615,18 +1615,30 @@ The entries are grouped by area:
     object of exactly its length, so a read past a length fails. A
     verdict of 1 needs both lengths right and a context of at most 255
     bytes. Each row's hint run lies inside the signature and holds at
-    most omega positions;
-  - every function in `mldsa_poly.c` is free of overflow over
-    coefficients from all of int32_t, with the coefficient functions in
-    `mldsa_poly.h` replaced by their contracts (`proof/mldsa_stubs.h`).
-    The inverse NTT's sums double each layer and stay inside int32_t
-    after eight. Every twiddle the transforms pass is at most
-    (q - 1) / 2, and both samplers stop at their bounds over every
-    SHAKE stream;
+    most omega positions. Each row's 32-bit sum, a device object's,
+    takes an entry of A under q and a coefficient of NTT(z) within
+    `MLD_NTT_MAX` at each coefficient, and at most seven products
+    from its first (decision 349);
+  - every function in `mldsa_poly.c` but a row's sums is free of
+    overflow over coefficients from all of int32_t, with the coefficient
+    functions in `mldsa_poly.h` replaced by their contracts
+    (`proof/mldsa_stubs.h`). The inverse NTT's sums double each layer and
+    stay inside int32_t after eight. Every twiddle the transforms pass is
+    at most (q - 1) / 2, and both samplers stop at their bounds over
+    every SHAKE stream. The forward NTT writes each coefficient within
+    `MLD_NTT_MAX` for every input (`mldsa_ntt`), and one step of the
+    sampler of A keeps each coefficient below the count in [0, q)
+    (`mldsa_poly`);
+  - a row's sums under the bounds of decision 349: `mldsa_row` proves
+    `mld_poly_row` for each count from 1 to 7 and each flag, over every
+    sum a row can hold before the call, and `mldsa_poly` proves the
+    32-bit sum of `mld_poly_pointwise_acc` under 7q;
   - `mldsa_coefficient` proves each coefficient function meets its
     contract on every input: `mld_reduce32` stays within 6,291,200 and
     congruent mod q, both products stay under q, and UseHint gives a
-    value in 0..15.
+    value in 0..15. Under the bounds of decision 349 it proves
+    `mld_mul_bounded` under q, `mld_row_product` in [-2^50, 2^50) and
+    `mld_row_reduce` under q for a row's sum of seven.
 
   The composition gives up only the values. `bin/mldsa_test` holds them
   to FIPS 204 written out in the test, Decompose and UseHint at every
@@ -1638,7 +1650,7 @@ The entries are grouped by area:
 
 #### mldsa_sign
 
-- **Harnesses:** `mldsa_signer` (fast), `mldsa_signer_keygen` (fast), `mldsa_sign_keygen_row` (fast), `mldsa_sign_keygen_row0` (fast), `mldsa_sign_hint_row0` (fast), `mldsa_sign_round` (fast), `mldsa_sign_commit` (fast), `mldsa_sign_response` (fast), `mldsa_sign_hint_row` (fast), `mldsa_sign_encode` (fast), `mldsa_sign_poly` (fast), `mldsa_sign_ntt` (fast), `mldsa_sign_pack` (fast), `mldsa_sign_pack_widths` (fast), `mldsa_sign_samplers` (fast), `mldsa_sign_samplers_padded` (fast), `mldsa_sign_ball` (fast), `mldsa_sign_ball_stream` (fast), `mldsa_sign_coefficient` (fast), `mldsa_sign_coefficient_ct` (fast), `mldsa_sign_expanded` (fast), `mldsa_sign_expanded_commit` (fast)
+- **Harnesses:** `mldsa_signer` (fast), `mldsa_signer_keygen` (fast), `mldsa_sign_keygen_row` (fast), `mldsa_sign_keygen_row0` (fast), `mldsa_sign_hint_row0` (fast), `mldsa_sign_round` (fast), `mldsa_sign_commit` (fast), `mldsa_sign_response` (fast), `mldsa_sign_hint_row` (fast), `mldsa_sign_encode` (fast), `mldsa_sign_poly` (fast), `mldsa_sign_ntt` (fast), `mldsa_sign_pack` (fast), `mldsa_sign_pack_widths` (fast), `mldsa_sign_samplers` (fast), `mldsa_sign_samplers_padded` (fast), `mldsa_sign_ball` (fast), `mldsa_sign_ball_stream` (fast), `mldsa_sign_coefficient` (fast), `mldsa_sign_coefficient_ct` (fast), `mldsa_sign_row` (fast), `mldsa_sign_expanded` (fast), `mldsa_sign_expanded_commit` (fast)
 - **Proves:**
   - `mldsa87_keygen` and `mldsa87_sign` are safe for every seed, every
     key and public key of every length up to one byte past its own,
@@ -1656,24 +1668,30 @@ The entries are grouped by area:
     arrays passed 7.9 GB;
   - a row of key generation, at the first row and the last: every value
     Power2Round splits is in [0, q), and s2's, t0's and t1's bytes land
-    inside sk and pk (`mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0`);
+    inside sk and pk (`mldsa_sign_keygen_row`, `mldsa_sign_keygen_row0`).
+    The harness assumes each coefficient of NTT(s1) within
+    `MLD_NTT_MAX`, which `mldsa_sign_ntt` proves of the transform's
+    output, and the row's sums assert that bound (decision 349);
   - one round, `mlds_sign_round`, over every answer its steps can give:
     it writes sig only when it returns 1, it encodes only a round with at
     most omega hints, it clears every hint bit before the first row, and
-    y stays in the range the response requires from the commitment to
-    the response (`mldsa_sign_round`);
+    NTT(y) stays in the range the response requires from the commitment
+    to the response (`mldsa_sign_round`);
   - each step of the round, once at its real bounds, with the polynomial
     and encoding layers and the coefficient functions stubbed to their
     contracts (`proof/mldsa_sign_step_stubs.h`): every value a step
     decomposes is in [0, q), every value it checks against a norm bound
     is under 2^30, and every sum fits int32_t. The commitment reads each
     entry of A inside the matrix and the key's 15 polynomials of s1 and
-    s2 inside sk, and it leaves y in the state with each coefficient in
-    (-gamma1, gamma1] (`mldsa_sign_commit`, decision 313). A row of
+    s2 inside sk, and it leaves NTT(y) in the state with each coefficient
+    within `MLD_NTT_MAX` (`mldsa_sign_commit`, decisions 313 and 349).
+    Each call of a row's sums takes entries of A in [0, q) and a vector
+    within `MLD_NTT_MAX`, at each entry and coefficient, and a row
+    sums exactly seven products before its last call. A row of
     hints, at the first row and the last, sets bits of its own row alone
     and adds at most 256 to the count (`mldsa_sign_hint_row`,
-    `mldsa_sign_hint_row0`). The response takes that y over every value
-    in the range and squeezes no stream (`mldsa_sign_response`), and
+    `mldsa_sign_hint_row0`). The response takes that NTT(y) over every
+    value in the range and squeezes no stream (`mldsa_sign_response`), and
     the encoding writes sig's 4,627 bytes and nothing past them for
     every state (`mldsa_sign_encode`);
   - a host object's path (`-DCH_CPU_RUNTIME`, decision 191), for every
@@ -1685,17 +1703,23 @@ The entries are grouped by area:
     or 1. The response and the last row of hints, with the key's NTTs
     read from that state, keep the checks above
     (`mldsa_sign_expanded`). The commitment on the stored rows of A
-    decomposes values in [0, q) alone and leaves y in range
-    (`mldsa_sign_expanded_commit`, `mldsa_sign_expanded`).
+    decomposes values in [0, q) alone and leaves NTT(y) in range
+    (`mldsa_sign_expanded_commit`, `mldsa_sign_expanded`). Its harness
+    assumes each stored entry of A in [0, q): `mlds_expand` writes each
+    entry with a sampler, and `mldsa_poly` proves the sampler's step
+    keeps that range (decision 349).
     The commitment squeezes the streams of y in groups, and writes
     each stream inside its buffer (decision 309). CI proves
     the groups of four that an x86-64 object squeezes. An arm64 run
     under clang proves the groups of two;
-  - every function in `mldsa_sign_poly.c` is free of overflow over
-    coefficients from all of int32_t, with the coefficient functions in
-    `mldsa_sign_poly.h` replaced by their contracts
+  - every function in `mldsa_sign_poly.c` but its row's sums is free of
+    overflow over coefficients from all of int32_t, with the coefficient
+    functions in `mldsa_sign_poly.h` replaced by their contracts
     (`proof/mldsa_sign_stubs.h`). The products end centered and the
-    frozen rows in [0, q) (`mldsa_sign_poly`, `mldsa_sign_ntt`);
+    frozen rows in [0, q) (`mldsa_sign_poly`, `mldsa_sign_ntt`), and the
+    forward NTT writes each coefficient within `MLD_NTT_MAX`
+    (`mldsa_sign_ntt`). `mldsa_sign_row` proves `mlds_poly_row` as
+    `mldsa_row` proves the verifier's, the call of one entry included;
   - the encodings of `mldsa_sign_pack.c` at each width the signer packs,
     3, 4, 10, 13 and 20 bits, write 32 bytes for each bit and nothing
     past them, over every int32_t coefficient, and the range check of s1
@@ -1732,7 +1756,13 @@ The entries are grouped by area:
     native multiply and on ct.h's 16x16 decomposition: the reductions,
     the two products, the freeze and the centering, Decompose and
     Power2Round with FIPS 204's equations, and the masks
-    (`mldsa_sign_coefficient`, `mldsa_sign_coefficient_ct`).
+    (`mldsa_sign_coefficient`, `mldsa_sign_coefficient_ct`). Both prove
+    `mlds_mul_plus` under q for every three operands, and
+    `mlds_row_reduce` under q for a row's sum of seven. The native one
+    also proves `mlds_row_product` equal to the product, under 2^50. The
+    formula that held the 16x16 decomposition to the product did not
+    finish in 19 minutes, so the decomposition rests there on
+    `ctwidemul`, which holds it to the product.
 
   The composition gives up the values, which the known answers hold:
   Wycheproof's 165 signing cases, the test-only signer and the
@@ -7953,11 +7983,15 @@ also runs the round's coefficient loops on the lanes:
 (`MLD_VECTOR_ROUND`). They run on AVX2 on x86-64 (decision 317), and on
 NEON in `mldsa_round_neon.h` on arm64 (decision 322). Where the value also holds
 `CH_CPU_AVX512`, an x86-64 host object runs the two transforms and the
-two products on sixteen 32-bit lanes in 512-bit registers:
+product on sixteen 32-bit lanes in 512-bit registers:
 `mldsa_avx512_lanes.h`, which `mldsa_vector.c` alone includes, defines
-`mld_avx512_ntt`, `mld_avx512_invntt_tomont`, `mld_avx512_pointwise` and
-`mld_avx512_pointwise_acc`, and `mldsa_vector.h`'s `mld_lanes_` calls pick
-them (decision 318). Each ends with `avx512_wipe_registers`.
+`mld_avx512_ntt`, `mld_avx512_invntt_tomont` and `mld_avx512_pointwise`,
+and `mldsa_vector.h`'s `mld_lanes_` calls pick them (decision 318). Each
+ends with `avx512_wipe_registers`. A row's sums of A times a vector and
+the signer's fused product run in 64-bit sums with one reduction a
+coefficient (decision 349): on NEON in `mldsa_row_neon.h`, on AVX2 in
+`mldsa_row_avx2.h`, and on sixteen lanes in `mldsa_row_avx512.h`, which
+`mldsa_vector.c` alone includes.
 `mldsa.c` calls the file in place of
 `mldsa_poly.c`'s loops on
 arm64 in every session, and on x86-64 in a session whose `ch_cfg.cpu`
@@ -7981,7 +8015,13 @@ an intrinsic, so no harness compiles the file, and these hold it
   every pair of the edge values, on one coefficient at an edge value at
   each position, on 2,000 random triples from all of int32 and 2,000
   from a matrix entry's range and an NTT's output range, and with the
-  output written over an operand. The eta entries run on every stream of
+  output written over an operand. The row sums run on `test/mldsa_row_cases.h`'s
+  cases: every entry and vector at the edges of their bounds for each
+  count from 1 to 7, random rows in the bounds, the same rows in calls of
+  one to four entries that keep their sums, and the row written over an
+  operand. Each path's kept sums must equal `mld_poly_row`'s after each
+  call. The fused product runs on all of int32 against a loop of
+  `mlds_mul_plus`. The eta entries run on every stream of
   one byte value, on 2,000 random streams, on 6,000 streams whose
   half-bytes are 15 at a rate of one in two, one in four and every one,
   and on 8,000 streams that keep one half-byte in two, three, four and
@@ -7999,22 +8039,32 @@ an intrinsic, so no harness compiles the file, and these hold it
   offset against the bit loop of FIPS 204 Algorithms 16 and 17. Each lane formula is exact for every
   int32 input, so the test requires the same coefficients. On x86-64 it
   runs the lanes on a CPU with AVX2 alone, and it reads ymm0 to ymm15 back
-  as zero after each of the twelve entries (`test/avx2_registers.h`). On a
-  CPU with what `CH_CPU_AVX512` names it also runs the four sixteen-lane
-  entries as a fourth path against the same inputs, and reads zmm0 to
+  as zero after each of the thirteen entries (`test/avx2_registers.h`). On
+  a CPU with what `CH_CPU_AVX512` names it also runs the five sixteen-lane
+  entries of the transforms, the product, the row sums and the fused
+  product as a fourth path against the same inputs, and reads zmm0 to
   zmm31 and k1 to k7 back as zero after each (`test/avx512_registers.h`).
   `CH_REQUIRE_AVX512=1` makes a CPU without them a failure. On
   every architecture it computes each entry of `mldsa_zetas_qinv.h`, the
   table of `MLD_ZETAS[k] q^-1 mod 2^32` that the AVX2 lanes read, from
   `MLD_ZETAS` and compares.
+- `Spec.MlDsaLanes.reduce_lane_eq` proves that the reduction of a row's
+  64-bit sum on AVX2 and AVX-512, a VPMULDQ of its low 32 bits by q^-1, a
+  VPMULDQ of that product's low 32 bits by q and a VPSUBD of the high
+  halves, writes `mld_row_reduce`'s value for every sum (decision 349).
 - `Spec.MlDsaLanes.lane_eq` proves that the AVX2 Montgomery product, with
   `b q^-1 mod 2^32` from that table or from one VPMULLD, three VPMULDQ and
   a VPSUBD of the high halves, writes `mld_montgomery_reduce`'s value for
   all integers a and b. The model follows the C's casts and shifts, and
   the equivalence test above holds the C to the scalar function the model
   names (decision 314).
-- `bin/mldsa_runtime_test` links a counting copy of the four entries,
-  which runs the loops. Under every `ch_cfg.cpu` value the defined bits
+- `bin/mldsa_runtime_test` links a counting copy of the transforms, the
+  product, the row sums and the fused product, which runs the loops. It
+  counts one call of the row sums for each row of a signature's w. In a
+  key generation and a verification it counts one for each group of a
+  row's entries that the sampler of A gives: the whole row on x86-64,
+  three entries on arm64, and one entry for a key generation whose
+  session runs neither wide sampler. Under every `ch_cfg.cpu` value the defined bits
   make, it requires the exact count of calls each key generation,
   signature and verification makes into the lanes: none from a call
   without its bits, and all of them with the bits. On arm64 it requires
@@ -8047,12 +8097,20 @@ an intrinsic, so no harness compiles the file, and these hold it
   NEON eta passes, and `inv67-mldsa-round-neon-hint-bits-exchanged`,
   `inv67-mldsa-round-neon-sum-skips-a-fold` and
   `inv67-mldsa-round-neon-unpack-shifts-even-lanes` the NEON round
-  lanes. This part catches each.
+  lanes. The violations `inv67-mldsa-row-neon-high-sums-take-low-products`
+  and `inv67-mldsa-row-neon-reduce-adds-tq` change the NEON row sums,
+  `inv67-mldsa-row-avx2-store-halves-exchanged`,
+  `inv67-mldsa-row-avx2-addend-sign-of-odd-lane` and
+  `inv17-mldsa-avx2-registers-not-cleared` the AVX2 row sums and fused
+  product, and `inv48-mldsa-signer-rows-on-sha3` and
+  `inv48-mldsa-verifier-rows-without-avx2-bit` the samplers that give the
+  row sums their groups. This part catches each.
 - `test/avx512-run.sh bin/mldsa_vector_equiv_test` runs the sixteen lanes
   on a CPU with what `CH_CPU_AVX512` names, or under Intel SDE in the
   nightly's test-invariants job. The violations
   `inv67-mldsa-avx512-twiddle-order` and
-  `inv17-mldsa-avx512-registers-kept` name it. Rosetta runs no AVX-512
+  `inv17-mldsa-avx512-registers-kept` name it, and so does
+  `inv67-mldsa-row-avx512-odd-sums-load-even-ones`. Rosetta runs no AVX-512
   instruction, so a Mac checks none of this.
 - `bin/mldsa_signer_test_host`, the host library signer's Wycheproof
   test and `bin/cnsa2_server_test` sign under a value with the multiply

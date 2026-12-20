@@ -89,6 +89,19 @@ proved in 540 s and 2.4 GB with the sign extension and in 1328 s and
 copies of bit 36 straight from the circuit, where the comparison form
 makes it learn that from two 64-bit subtractions per value.
 
+**Join an array's bounds in one assumption.** CBMC 6.11.0 writes each
+assertion as an implication from the conjunction of every assumption
+before it, and converts that conjunction again for each assertion
+(`symex_target_equationt::convert_assertions`). So the clauses that
+assumptions add grow with the product of the two counts. The ML-DSA-87
+signer's stubs assumed a bound on each of a polynomial's 256
+coefficients. Then the `mldsa_sign_commit` formula held 59.7 M clauses,
+and its cbmc took 5.3 GB. With a flag that each coefficient's bound
+joins, and one assumption of the flag for each polynomial, it held
+12.1 M clauses and cbmc took 1.3 GB, and the proof's time fell from
+2,891 s to 448 s (docs/decisions.md 349). Read `--dimacs`'s header to
+see the count.
+
 **Keep harness-reachable loop bounds concrete.** Unwinding a loop
 whose trip count is a symbolic parameter copies the body to the
 worst-case product of the nested bounds. A per-layer helper taking

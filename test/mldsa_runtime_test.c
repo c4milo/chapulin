@@ -16,19 +16,23 @@
 // signer's bits" and "the verifier's bits" are the bits named above, and
 // lanes_expected states them apart from mldsa_vector.h's mld_vector_runs:
 //
-//   - mldsa87_keygen_cpu: KEYGEN_CALLS under the signer's bits, and none
+//   - mldsa87_keygen_cpu: keygen_calls under the signer's bits, and none
 //     without them;
 //   - mldsa87_sign_mu_cpu: EXPAND_CALLS once and ROUND_CALLS for each
 //     round the signature took under the signer's bits, and none without
-//     them, then CHALLENGE_CALLS for the check of the signature under the
+//     them, then challenge_calls for the check of the signature under the
 //     verifier's bits;
 //   - mldsa87_sign_cpu: as mldsa87_sign_mu_cpu, with the whole
-//     verification's calls, which are CHALLENGE_CALLS, after the rounds.
+//     verification's calls, which are challenge_calls, after the rounds.
 //     Its rounds are the rounds mldsa87_sign_mu takes for the message's
 //     mu, which the test computes as FIPS 204 Algorithm 7, step 6 does;
-//   - mldsa87_verify_cpu: CHALLENGE_CALLS under the verifier's bits;
+//   - mldsa87_verify_cpu: challenge_calls under the verifier's bits;
 //   - mldsa87_verify, which takes no value and so passes 0:
-//     CHALLENGE_CALLS on arm64, and none on x86-64.
+//     challenge_calls on arm64, and none on x86-64.
+//
+// A row of A makes one call into the row sums for each group of entries it sums (row_groups,
+// docs/decisions.md 349), so a row that sums its products one at a time where the sampler gives
+// a group fails its count.
 //
 // So a dispatcher that reads another bit fails under the values that hold one bit and not the
 // other, a step left on the loops fails its count, and a call that runs the lanes without its bits
@@ -66,6 +70,7 @@
 #include "mldsa.h"
 #include "mldsa_avx2_count.h"
 #include "mldsa_poly.h"
+#include "mldsa_runtime_calls.h"
 #include "mldsa_sha3_count.h"
 #include "mldsa_signer.h"
 #include "mldsa_stream_count.h"
@@ -83,37 +88,7 @@ noreturn void ch_assert_fail(const char *cond, const char *file, int line) {
     abort();
 }
 
-// Key generation: NTT(s1), seven transforms, then each of the eight rows of
-// A s1, seven products, the first a pointwise product and six sums, and
-// one inverse transform.
-static const mldsa_vector_calls KEYGEN_CALLS = {MLD_L, MLD_K, MLD_K,
-                                                (unsigned long)MLD_K * (MLD_L - 1), 0};
-
-// mlds_expand, once for each signature (docs/decisions.md 191): the NTT
-// of each of the seven polynomials of s1 and of the eight of s2 and of t0.
-static const mldsa_vector_calls EXPAND_CALLS = {MLD_L + 2UL * MLD_K, 0, 0, 0, 0};
-
-// One round of the rejection loop. mlds_commit: NTT(y), seven transforms,
-// the eight rows of A y as in key generation, and NTT(c). mlds_response:
-// for each of the seven polynomials of s1, c s1[j], one pointwise product
-// and one inverse transform. mlds_hint_row: for each of the eight rows,
-// the same two for s2[i] and then for t0[i].
-static const mldsa_vector_calls ROUND_CALLS = {
-    MLD_L + 1,
-    MLD_K + MLD_L + 2UL * MLD_K,
-    MLD_K + MLD_L + 2UL * MLD_K,
-    (unsigned long)MLD_K * (MLD_L - 1),
-    0,
-};
-
-// mldsa87_challenge, which mldsa87_verify runs whole: NTT(z), seven
-// transforms, and NTT(c), then for each of the eight rows the row of A z,
-// NTT(t1[i] 2^d), its product with NTT(c), and one inverse transform.
-static const mldsa_vector_calls CHALLENGE_CALLS = {
-    MLD_L + 1 + MLD_K, MLD_K, 2UL * MLD_K, (unsigned long)MLD_K * (MLD_L - 1), 0,
-};
-
-static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0, 0};
+static const mldsa_vector_calls NO_CALLS = {0, 0, 0, 0, 0, 0};
 
 // The calls into the four-way sampler for the eight rows of A, and the
 // entries they sample.
@@ -185,15 +160,20 @@ static mldsa_vector_calls expected(mldsa_vector_calls round, unsigned long round
     want.ntt = rounds * round.ntt + afters * after.ntt;
     want.invntt = rounds * round.invntt + afters * after.invntt;
     want.pointwise = rounds * round.pointwise + afters * after.pointwise;
-    want.pointwise_acc = rounds * round.pointwise_acc + afters * after.pointwise_acc;
+    want.row = rounds * round.row + afters * after.row;
+    want.product_plus = rounds * round.product_plus + afters * after.product_plus;
     want.avx512 = 0;
     return want;
 }
 
 // a plus b, count for count.
 static mldsa_vector_calls plus(mldsa_vector_calls a, mldsa_vector_calls b) {
-    mldsa_vector_calls sum = {a.ntt + b.ntt, a.invntt + b.invntt, a.pointwise + b.pointwise,
-                              a.pointwise_acc + b.pointwise_acc, 0};
+    mldsa_vector_calls sum = {a.ntt + b.ntt,
+                              a.invntt + b.invntt,
+                              a.pointwise + b.pointwise,
+                              a.row + b.row,
+                              a.product_plus + b.product_plus,
+                              0};
     return sum;
 }
 
@@ -223,15 +203,16 @@ static void check_counts(const char *row, uint32_t cpu, mldsa_vector_calls want)
     const mldsa_vector_calls *got = &mldsa_vector_counted;
     want.avx512 = mldsa_vector_avx512_calls(cpu, want);
     if (got->ntt != want.ntt || got->invntt != want.invntt || got->pointwise != want.pointwise ||
-        got->pointwise_acc != want.pointwise_acc || got->avx512 != want.avx512) {
+        got->row != want.row || got->product_plus != want.product_plus ||
+        got->avx512 != want.avx512) {
         failures++;
         (void)fprintf(stderr,
-                      "mldsa runtime: %s under 0x%x made %lu, %lu, %lu and %lu calls into the "
-                      "lanes (ntt, invntt, pointwise, pointwise_acc) and %lu into the sixteen "
-                      "lanes, not %lu, %lu, %lu, %lu and %lu\n",
-                      row, (unsigned)cpu, got->ntt, got->invntt, got->pointwise, got->pointwise_acc,
-                      got->avx512, want.ntt, want.invntt, want.pointwise, want.pointwise_acc,
-                      want.avx512);
+                      "mldsa runtime: %s under 0x%x made %lu, %lu, %lu, %lu and %lu calls into "
+                      "the lanes (ntt, invntt, pointwise, row, product_plus) and %lu into the "
+                      "sixteen lanes, not %lu, %lu, %lu, %lu, %lu and %lu\n",
+                      row, (unsigned)cpu, got->ntt, got->invntt, got->pointwise, got->row,
+                      got->product_plus, got->avx512, want.ntt, want.invntt, want.pointwise,
+                      want.row, want.product_plus, want.avx512);
     }
 }
 
@@ -388,7 +369,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     mldsa_avx2_session_cpu = cpu;
     reset_counts();
     int keygen_ok = mldsa87_keygen_cpu(cpu, sk, pk, SEED);
-    check_counts("mldsa87_keygen_cpu", cpu, expected(KEYGEN_CALLS, signer, NO_CALLS, 0));
+    check_counts("mldsa87_keygen_cpu", cpu, expected(keygen_calls(cpu), signer, NO_CALLS, 0));
     check_eta("mldsa87_keygen_cpu", cpu, MLD_VECTOR_ETA ? (unsigned long)(MLD_K + MLD_L) : 0UL);
     check_avx2("mldsa87_keygen_cpu", cpu, avx2);
     check_neon("mldsa87_keygen_cpu", cpu, 1UL);
@@ -402,7 +383,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     unsigned rounds = mldsa87_sign_mu_cpu(cpu, sig, sk, pk, MU, RND);
     check_counts("mldsa87_sign_mu_cpu", cpu,
                  plus(expected(EXPAND_CALLS, signer, NO_CALLS, 0),
-                      expected(ROUND_CALLS, signer * rounds, CHALLENGE_CALLS, verifier)));
+                      expected(ROUND_CALLS, signer * rounds, challenge_calls(cpu), verifier)));
     check_eta("mldsa87_sign_mu_cpu", cpu, 0UL);
     check_round("mldsa87_sign_mu_cpu", cpu, signer, verifier * MLD_K);
     check_avx2("mldsa87_sign_mu_cpu", cpu, avx2 * 2UL);
@@ -417,7 +398,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
         mldsa87_sign_cpu(cpu, sig, sk, sizeof sk, pk, sizeof pk, MSG, sizeof MSG, NULL, 0, RND);
     check_counts("mldsa87_sign_cpu", cpu,
                  plus(expected(EXPAND_CALLS, signer, NO_CALLS, 0),
-                      expected(ROUND_CALLS, signer * msg_rounds, CHALLENGE_CALLS, verifier)));
+                      expected(ROUND_CALLS, signer * msg_rounds, challenge_calls(cpu), verifier)));
     check_eta("mldsa87_sign_cpu", cpu, 0UL);
     check_round("mldsa87_sign_cpu", cpu, signer, verifier * MLD_K);
     check_avx2("mldsa87_sign_cpu", cpu, avx2 * 2UL);
@@ -429,7 +410,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
     reset_counts();
     int verified_cpu =
         mldsa87_verify_cpu(cpu, pk, sizeof pk, MSG, sizeof MSG, NULL, 0, sig, sizeof sig);
-    check_counts("mldsa87_verify_cpu", cpu, expected(NO_CALLS, 0, CHALLENGE_CALLS, verifier));
+    check_counts("mldsa87_verify_cpu", cpu, expected(NO_CALLS, 0, challenge_calls(cpu), verifier));
     check_eta("mldsa87_verify_cpu", cpu, 0UL);
     check_round("mldsa87_verify_cpu", cpu, 0UL, verifier * MLD_K);
     check_avx2("mldsa87_verify_cpu", cpu, avx2);
@@ -440,7 +421,7 @@ static void rows(uint32_t cpu, unsigned mu_rounds, unsigned msg_rounds) {
 
     reset_counts();
     int verified = mldsa87_verify(pk, sizeof pk, MSG, sizeof MSG, NULL, 0, sig, sizeof sig);
-    check_counts("mldsa87_verify", cpu, expected(NO_CALLS, 0, CHALLENGE_CALLS, no_value));
+    check_counts("mldsa87_verify", cpu, expected(NO_CALLS, 0, challenge_calls(0), no_value));
     check_round("mldsa87_verify", 0, 0UL, 0UL);
     check_avx2("mldsa87_verify", cpu, 0);
     check_neon("mldsa87_verify", 0, 1UL);

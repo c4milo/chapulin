@@ -3,7 +3,7 @@
 // lanes, four to a NEON register on arm64 (docs/decisions.md 172) and
 // eight to an AVX2 register on x86-64 (docs/decisions.md 174). mldsa.c
 // calls them in place of mld_poly_ntt, mld_poly_invntt_tomont,
-// mld_poly_pointwise and mld_poly_pointwise_acc, and the signer calls them
+// mld_poly_pointwise and mld_poly_row, and the signer calls them
 // through mldsa_sign_poly.h's dispatchers, each for a session whose
 // ch_cfg.cpu mld_vector_runs takes. mldsa_poly.c's and mldsa_sign_poly.c's
 // loops stay the references and a device object's path:
@@ -77,10 +77,18 @@ void mld_vector_invntt_tomont(mld_poly *p);
 // mld_poly_pointwise's product of a and b into r. r may be a or b.
 void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b);
 
-// mld_poly_pointwise_acc's sum into acc. acc may be a or b.
-void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b);
+// mld_poly_row's sums, under its bounds and its flags, on 64-bit lanes: two to a NEON register
+// and four to an AVX2 register, each product on SMULL and SMLAL or on VPMULDQ, and each sum's
+// one reduction on 64-bit lanes (mldsa_row_neon.h, mldsa_row_avx2.h, docs/decisions.md 349).
+void mld_vector_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags);
 
-// The four calls the callers make where mld_vector_runs holds. On x86-64 each runs
+// mlds_poly_product_plus's first loop: mlds_mul_plus on each coefficient, into r. r may be any
+// of the three.
+void mld_vector_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend);
+
+// The five calls the callers make where mld_vector_runs holds. On x86-64 each runs
 // mldsa_avx512.c's sixteen lanes where cpu also holds CH_CPU_AVX512, and mldsa_vector.c's eight
 // lanes otherwise (docs/decisions.md 318). On arm64 each runs mldsa_vector.c. The bit states
 // presence alone, as CH_CPU_AVX2 does: the signer's 32x32 products stay under the multiply
@@ -128,16 +136,28 @@ static inline void mld_lanes_pointwise(uint32_t cpu, mld_poly *r, const mld_poly
     mld_vector_pointwise(r, a, b);
 }
 
-static inline void mld_lanes_pointwise_acc(uint32_t cpu, mld_poly *acc, const mld_poly *a,
-                                           const mld_poly *b) {
+static inline void mld_lanes_row(uint32_t cpu, mld_poly *r, mld_row_sums *sum, const mld_poly *a,
+                                 const mld_poly *b, unsigned count, unsigned flags) {
 #ifdef __x86_64__
     if (mld_lanes_avx512(cpu)) {
-        mld_avx512_pointwise_acc(acc, a, b);
+        mld_avx512_row(r, sum, a, b, count, flags);
         return;
     }
 #endif
     (void)cpu;
-    mld_vector_pointwise_acc(acc, a, b);
+    mld_vector_row(r, sum, a, b, count, flags);
+}
+
+static inline void mld_lanes_product_plus(uint32_t cpu, mld_poly *r, const mld_poly *a,
+                                          const mld_poly *b, const mld_poly *addend) {
+#ifdef __x86_64__
+    if (mld_lanes_avx512(cpu)) {
+        mld_avx512_product_plus(r, a, b, addend);
+        return;
+    }
+#endif
+    (void)cpu;
+    mld_vector_product_plus(r, a, b, addend);
 }
 
 #endif // MLD_VECTOR

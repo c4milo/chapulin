@@ -1,0 +1,13 @@
+invariant: INV-62
+file: src/mldsa_sign_poly.c
+catches: mldsa_signer_test
+reason: the call of a row's middle entry writes its product over the kept
+  sum, so each row of w and of A s1 holds its first and last products
+  alone. A device object's signer makes every call of a row through
+  mlds_row_entry (docs/decisions.md 349), so its key pair and its
+  signatures stop matching the test-only signer's in bin/mldsa_signer_test.
+
+--- old
+            sum->coeffs[i] += mlds_row_product(a->coeffs[i], b->coeffs[i]);
+--- new
+            sum->coeffs[i] = mlds_row_product(a->coeffs[i], b->coeffs[i]);

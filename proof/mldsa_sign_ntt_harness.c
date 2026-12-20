@@ -2,7 +2,9 @@
 // UB-free, with the signed-overflow check on, over polynomials whose
 // coefficients range over all of int32_t. Every twiddle each one passes to
 // mlds_mul_zeta is at most (q - 1) / 2. The inverse NTT's sums stay inside
-// int32_t over its eight layers, as in mldsa_ntt.
+// int32_t over its eight layers, as in mldsa_ntt. The NTT's outputs are
+// within MLD_NTT_MAX, the bound the sums of a row of A take for a
+// transform's output (docs/decisions.md 154 as amended).
 //
 // The coefficient functions are replaced with their contracts
 // (proof/mldsa_sign_stubs.h), so the formula holds no multiply.
@@ -27,6 +29,10 @@ int main(void) {
     mld_poly p;
     havoc_poly(&p);
     mlds_poly_ntt(&p);
+    for (unsigned i = 0; i < MLD_N; i++) {
+        __CPROVER_assert(p.coeffs[i] <= MLD_NTT_MAX && p.coeffs[i] >= -MLD_NTT_MAX,
+                         "mlds_poly_ntt: each output within MLD_NTT_MAX");
+    }
     havoc_poly(&p);
     mlds_poly_invntt_tomont(&p);
     return 0;

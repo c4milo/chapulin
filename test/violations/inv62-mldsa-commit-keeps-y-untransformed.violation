@@ -1,0 +1,17 @@
+invariant: INV-62
+file: src/mldsa_sign_steps.c
+catches: mldsa_signer_test
+reason: mlds_commit leaves y in st->yz untransformed, so each row of w
+  sums the entries of A times y and not times NTT(y), and mlds_response
+  adds NTT^-1 of y and c s1 (docs/decisions.md 313 and 349). w1, the
+  challenge and z are then wrong, and bin/mldsa_signer_test compares each
+  signature with the test signer's.
+
+--- old
+    for (unsigned j = 0; j < MLD_L; j++) {
+        mlds_ntt(st->cpu, &st->yz[j]);
+    }
+--- new
+    for (unsigned j = 0; j < MLD_L; j++) {
+        (void)j;
+    }

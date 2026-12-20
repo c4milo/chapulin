@@ -9,9 +9,9 @@
 //    the checks of proof/mldsa_sign_response_harness.c and
 //    proof/mldsa_sign_hint_row_harness.c.
 // mldsa_sign_expanded_commit proves mlds_commit with the entries of A in
-// st->ex, and that it leaves y in st->yz, each coefficient in (-gamma1,
-// gamma1] (docs/decisions.md 313); it defines EXPANDED_COMMIT and includes
-// this file.
+// st->ex, and that it leaves NTT(y) in st->yz, each coefficient within
+// MLD_NTT_MAX (docs/decisions.md 313 and 349); it defines EXPANDED_COMMIT
+// and includes this file.
 //
 // The layers are stubbed to their contracts (proof/mldsa_sign_step_stubs.h).
 // A host object's dispatchers may run mldsa_vector.c's lanes and, on
@@ -32,7 +32,7 @@
 
 #if MLD_VECTOR
 void mld_vector_ntt(mld_poly *p) {
-    havoc_poly(p);
+    havoc_range(p, -MLD_NTT_MAX, MLD_NTT_MAX);
 }
 
 void mld_vector_invntt_tomont(mld_poly *p) {
@@ -45,11 +45,19 @@ void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     havoc_poly(r);
 }
 
-void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    assert_poly_readable(acc);
+// The row sums on the lanes, to the contract of mlds_poly_row (docs/decisions.md 349).
+void mld_vector_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags) {
+    stub_row_call(r, sum, a, b, count, flags);
+}
+
+// The fused product on the lanes, before the dispatcher's inverse transform: any coefficients.
+void mld_vector_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend) {
     assert_poly_readable(a);
     assert_poly_readable(b);
-    havoc_poly(acc);
+    assert_poly_readable(addend);
+    havoc_poly(r);
 }
 
 #ifdef __x86_64__
@@ -57,7 +65,7 @@ void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *
 // CH_CPU_AVX512, to the same contracts. bin/mldsa_vector_equiv_test holds
 // each to its loop.
 void mld_avx512_ntt(mld_poly *p) {
-    havoc_poly(p);
+    mld_vector_ntt(p);
 }
 
 void mld_avx512_invntt_tomont(mld_poly *p) {
@@ -70,11 +78,14 @@ void mld_avx512_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     havoc_poly(r);
 }
 
-void mld_avx512_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    assert_poly_readable(acc);
-    assert_poly_readable(a);
-    assert_poly_readable(b);
-    havoc_poly(acc);
+void mld_avx512_row(mld_poly *r, mld_row_sums *sum, const mld_poly *a, const mld_poly *b,
+                    unsigned count, unsigned flags) {
+    mld_vector_row(r, sum, a, b, count, flags);
+}
+
+void mld_avx512_product_plus(mld_poly *r, const mld_poly *a, const mld_poly *b,
+                             const mld_poly *addend) {
+    mld_vector_product_plus(r, a, b, addend);
 }
 #endif
 
@@ -95,7 +106,7 @@ int mld_sample_ntt_avx2(mld_poly e[MLD_AVX2_ENTRIES], const uint8_t rho[MLD_RHO_
     __CPROVER_assert(i < MLD_K && count >= 1 && count <= MLD_AVX2_ENTRIES && first + count <= MLD_L,
                      "mld_sample_ntt_avx2: entries inside the row");
     for (unsigned k = 0; k < count; k++) {
-        havoc_poly(&e[k]);
+        havoc_range(&e[k], 0, MLD_Q - 1);
     }
     return (int)nondet_bit();
 }
@@ -175,7 +186,7 @@ int mld_sample_ntt_neon(uint32_t cpu, mld_poly e[MLD_NEON_ENTRIES],
     __CPROVER_assert(i < MLD_K && count >= 1 && count <= MLD_NEON_ENTRIES && first + count <= MLD_L,
                      "mld_sample_ntt_neon: entries inside the row");
     for (unsigned k = 0; k < count; k++) {
-        havoc_poly(&e[k]);
+        havoc_range(&e[k], 0, MLD_Q - 1);
     }
     return (int)nondet_bit();
 }
@@ -207,6 +218,19 @@ int main(void) {
     st.cpu = cpu;
     st.ex = &ex;
 #ifdef EXPANDED_COMMIT
+    // mlds_expand writes each entry of A with a sampler, whose output mldsa_poly proves in [0, q).
+    // The row's sums require that bound (docs/decisions.md 349). One assumption for each entry, as
+    // proof/mldsa_sign_step_stubs.h's havoc_range writes them.
+    for (unsigned i = 0; i < MLD_K; i++) {
+        for (unsigned j = 0; j < MLD_L; j++) {
+            int in_range = 1;
+            for (unsigned n = 0; n < MLD_N; n++) {
+                in_range =
+                    in_range && ex.a_hat[i][j].coeffs[n] >= 0 && ex.a_hat[i][j].coeffs[n] < MLD_Q;
+            }
+            __CPROVER_assume(in_range);
+        }
+    }
     uint8_t mu[MLDSA_MU_LEN];
     uint8_t rho2[64];
     __CPROVER_havoc_object(mu);
@@ -217,17 +241,22 @@ int main(void) {
     __CPROVER_assert(ok == 0 || ok == 1, "mlds_commit: 0 or 1");
     for (unsigned j = 0; j < MLD_L; j++) {
         for (unsigned n = 0; n < MLD_N; n++) {
-            int32_t y = st.yz[j].coeffs[n];
-            __CPROVER_assert(y > -MLD_GAMMA1 && y <= MLD_GAMMA1, "mlds_commit: y left in st->yz");
+            int32_t y_hat = st.yz[j].coeffs[n];
+            __CPROVER_assert(y_hat <= MLD_NTT_MAX && y_hat >= -MLD_NTT_MAX,
+                             "mlds_commit: NTT(y) left in st->yz");
         }
     }
 #else
     uint32_t usable = mlds_expand(&ex, cpu, sk);
     __CPROVER_assert(usable <= 1, "mlds_expand: 0 or 1");
+    // One assumption for each polynomial (proof/mldsa_sign_step_stubs.h, havoc_range).
     for (unsigned j = 0; j < MLD_L; j++) {
+        int within = 1;
         for (unsigned n = 0; n < MLD_N; n++) {
-            __CPROVER_assume(st.yz[j].coeffs[n] > -MLD_GAMMA1 && st.yz[j].coeffs[n] <= MLD_GAMMA1);
+            within =
+                within && st.yz[j].coeffs[n] <= MLD_NTT_MAX && st.yz[j].coeffs[n] >= -MLD_NTT_MAX;
         }
+        __CPROVER_assume(within);
     }
     uint32_t reject = mlds_response(&st, sk);
     __CPROVER_assert(reject <= 1, "mlds_response: a verdict of 0 or 1");

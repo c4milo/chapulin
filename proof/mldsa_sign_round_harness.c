@@ -6,14 +6,14 @@
 //    rows' steps added;
 //  - it clears every hint bit before the first row, so a bit of an
 //    earlier round is never encoded;
-//  - every coefficient of st->yz stays in (-gamma1, gamma1] from
-//    mlds_commit to mlds_response, the range of y that the response
-//    requires (docs/decisions.md 313).
+//  - every coefficient of st->yz stays within MLD_NTT_MAX from
+//    mlds_commit to mlds_response, the range of NTT(y) that the response
+//    requires (docs/decisions.md 313 and 349).
 //
 // The steps are stubbed to their contracts, which mldsa_sign_commit,
 // mldsa_sign_response and mldsa_sign_hint_row prove: each verdict is
-// either answer, mlds_commit leaves y in st->yz with each coefficient in
-// (-gamma1, gamma1], mlds_response requires that y, and mlds_hint_row sets
+// either answer, mlds_commit leaves NTT(y) in st->yz with each coefficient
+// within MLD_NTT_MAX, mlds_response requires that NTT(y), and mlds_hint_row sets
 // any bits of its own row and adds their exact count. mlds_encode is
 // stubbed to its pointer contract.
 #include "harness.h"
@@ -30,11 +30,14 @@ int mlds_commit(mlds_round *st, const uint8_t *sk, const uint8_t mu[MLDSA_MU_LEN
     __CPROVER_assert(__CPROVER_r_ok(mu, MLDSA_MU_LEN), "mlds_commit: mu readable");
     __CPROVER_assert(__CPROVER_r_ok(rho2, 64), "mlds_commit: rho'' readable");
     __CPROVER_havoc_object(st);
+    // One assumption for each polynomial (proof/mldsa_sign_step_stubs.h, havoc_range).
     for (unsigned j = 0; j < MLD_L; j++) {
+        int within = 1;
         for (unsigned n = 0; n < MLD_N; n++) {
-            __CPROVER_assume(st->yz[j].coeffs[n] > -MLD_GAMMA1 &&
-                             st->yz[j].coeffs[n] <= MLD_GAMMA1);
+            within =
+                within && st->yz[j].coeffs[n] >= -MLD_NTT_MAX && st->yz[j].coeffs[n] <= MLD_NTT_MAX;
         }
+        __CPROVER_assume(within);
     }
     return (int)(nondet_u32() & 1U);
 }
@@ -44,8 +47,9 @@ uint32_t mlds_response(mlds_round *st, const uint8_t *sk) {
     __CPROVER_assert(__CPROVER_r_ok(sk, MLDSA87_SK_LEN), "mlds_response: sk readable");
     for (unsigned j = 0; j < MLD_L; j++) {
         for (unsigned n = 0; n < MLD_N; n++) {
-            __CPROVER_assert(st->yz[j].coeffs[n] > -MLD_GAMMA1 && st->yz[j].coeffs[n] <= MLD_GAMMA1,
-                             "mlds_response: st->yz holds the y of mlds_commit");
+            __CPROVER_assert(st->yz[j].coeffs[n] >= -MLD_NTT_MAX &&
+                                 st->yz[j].coeffs[n] <= MLD_NTT_MAX,
+                             "mlds_response: st->yz holds the NTT(y) of mlds_commit");
         }
     }
     return nondet_u32() & 1U;

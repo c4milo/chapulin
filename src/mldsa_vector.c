@@ -83,14 +83,7 @@ void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     }
 }
 
-void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    for (unsigned i = 0; i < MLD_N; i += 4) {
-        lanes x = reduce32(vld1q_s32(a->coeffs + i));
-        lanes y = reduce32(vld1q_s32(b->coeffs + i));
-        lanes sum = reduce32(vld1q_s32(acc->coeffs + i));
-        vst1q_s32(acc->coeffs + i, vaddq_s32(sum, montgomery_multiply(x, y)));
-    }
-}
+#include "mldsa_row_neon.h"
 
 // The entries of eight bytes, 16 half-bytes, a step, in 8-bit lanes and
 // then in 16-bit lanes. ZIP1 and ZIP2 put each byte's low half-byte before
@@ -361,15 +354,7 @@ void mld_vector_pointwise(mld_poly *r, const mld_poly *a, const mld_poly *b) {
     _mm256_zeroall();
 }
 
-void mld_vector_pointwise_acc(mld_poly *acc, const mld_poly *a, const mld_poly *b) {
-    for (unsigned i = 0; i < MLD_N; i += 8) {
-        lanes x = reduce32(load(a->coeffs + i));
-        lanes y = reduce32(load(b->coeffs + i));
-        lanes sum = reduce32(load(acc->coeffs + i));
-        store(acc->coeffs + i, _mm256_add_epi32(sum, montgomery_multiply(x, y)));
-    }
-    _mm256_zeroall();
-}
+#include "mldsa_row_avx2.h"
 
 // The round's lanes (MLD_VECTOR_ROUND). Each reads and writes a group of
 // eight coefficients at a time, and each verdict and count is an OR or a
@@ -493,6 +478,7 @@ uint32_t mld_vector_eta_entries(uint16_t *entries, const uint8_t *stream, size_t
 // After the pop as well: the sixteen lanes' entries carry the target attribute of AVX-512F
 // alone (docs/decisions.md 318).
 #include "mldsa_avx512_lanes.h"
+#include "mldsa_row_avx512.h"
 
 #endif // __ARM_NEON
 
