@@ -27943,6 +27943,19 @@ does nothing more.
       435,715 under `ch_cfg.cpu` 0x1, and 174,644 → 172,394, 171,628 → 170,503 and 211,595 →
       209,345 under 0xf. A key generation and a decapsulation each run six forward transforms,
       and an encapsulation three.
+    - **What the N2 timed.** Profile run 50515130360 measured commit 449668e4 against b231a93b
+      on the N2, in cycles of an operation, over 100,000 operations:
+
+      | build | keygen | encaps | decaps |
+      |---|---|---|---|
+      | gcc 16.2, 0x3067 | 43,434 → 42,956 (−1.1%) | 48,292 → 48,118 (−0.4%) | 54,578 → 54,127 (−0.8%) |
+      | gcc 16.2, 0x30e7 | 43,451 → 42,958 (−1.1%) | 48,365 → 48,053 (−0.6%) | 54,578 → 54,103 (−0.9%) |
+      | clang 23, 0x3067 | 43,246 → 42,767 (−1.1%) | 47,396 → 47,284 (−0.2%) | 53,298 → 52,876 (−0.8%) |
+      | clang 23, 0x30e7 | 54,031 → 53,634 (−0.7%) | 59,006 → 58,799 (−0.4%) | 64,867 → 64,577 (−0.4%) |
+
+      Under gcc and 0x3067 the run counts 148,953 → 146,721 instructions for a key generation,
+      170,947 → 169,806 for an encapsulation and 186,911 → 184,658 for a decapsulation. That is
+      about 375 for each forward transform, where qemu-aarch64 counts 450 under gcc 13.3.
     - **Mutations.** Each is caught: the SSE2 form of `MLK_LANES_TWISTED` without its double,
       the NEON form with one, the layer of span 4 on the entry of span 8, and one factor in
       all eight lanes of an entry that holds two, by `test/aes-runtime-qemu.sh mlkem-vector`;
