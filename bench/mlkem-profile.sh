@@ -13,13 +13,13 @@
 # Usage: bench/mlkem-profile.sh <output directory>
 #
 # PROFILE_PRIMITIVE is mlkem768, the default, or mldsa87. PROFILE_CC names
-# the compilers, cc by default. Each build takes the flags that SUPERCOP
-# kept for both implementations: -O3 -fwrapv, with -march=native
-# -mtune=native under gcc and -mcpu=native under clang, and -g and
-# -fno-omit-frame-pointer for perf. PROFILE_FLAGS=library builds each
-# chapulin tree with its library object's flags instead, as make
-# print-lib-cflags prints them, without the warnings and with -g. The
-# other library keeps SUPERCOP's flags. chapulin runs under the ch_cfg.cpu
+# the compilers, cc by default. Each build of chapulin takes its tree's
+# library object's flags, as make print-lib-cflags prints them, without
+# the warnings and with -g for perf, so a row times what make lib ships.
+# The other library takes the flags that SUPERCOP kept for it: -O3
+# -fwrapv, with -march=native -mtune=native under gcc and -mcpu=native
+# under clang, and -g and -fno-omit-frame-pointer. PROFILE_FLAGS=supercop
+# builds chapulin with SUPERCOP's flags too. chapulin runs under the ch_cfg.cpu
 # value of bench/cpu_value.sh, and once more under each value that
 # PROFILE_CPU names. PROFILE_BASE names a checkout of another chapulin
 # commit. Its rows follow each of this tree's, from its own sources and
@@ -76,7 +76,7 @@ mldsa87)
 esac
 NATIVE=$LIBRARY-native
 BASE=${PROFILE_BASE:-}
-FLAGS=${PROFILE_FLAGS:-supercop}
+FLAGS=${PROFILE_FLAGS:-library}
 if [ "$FLAGS" != supercop ] && [ "$FLAGS" != library ]; then
     echo "FAIL $BENCH_NAME: PROFILE_FLAGS is supercop or library, not $FLAGS" >&2
     exit 2

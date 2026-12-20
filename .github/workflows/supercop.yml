@@ -19,8 +19,9 @@ name: supercop
 # NTTs of both libraries, or of the functions the functions input names,
 # in a signature or a decapsulation, to the job's log and artifact, and the
 # core's stall counts to the report. The base's runs are annotated too.
-# The flags input builds chapulin with SUPERCOP's flags, -O3 among them, or
-# with the flags of the library object that make lib builds, -O2 among them.
+# The flags input builds chapulin with the flags of the library object that
+# make lib builds, -O2 among them, by default, or with SUPERCOP's flags, -O3
+# among them.
 on:
   workflow_dispatch:
     inputs:
@@ -52,12 +53,12 @@ on:
         type: string
         default: ""
       flags:
-        description: The flags of chapulin's builds in the profile, SUPERCOP's or the library object's
+        description: The flags of chapulin's builds in the profile, the library object's or SUPERCOP's
         type: choice
         options:
-          - supercop
           - library
-        default: supercop
+          - supercop
+        default: library
 
 permissions:
   contents: read

@@ -887,8 +887,13 @@ the decapsulations take 64 keys in turn, because under one key the branch predic
 branches of chapulin's rejection sampler. The workflow's `profile` input runs it on the Neoverse
 N2 runner, under the pinned gcc and clang, in place of the SUPERCOP jobs. The `base` input names
 a second commit, whose rows follow each of the commit under test, so that one runner times both.
-The `annotate` input sets `PROFILE_ANNOTATE` to the forward and inverse NTTs of both libraries
-and `PROFILE_STALLS` to 1. perf annotate then prints each instruction of those functions with its
+Each build of chapulin takes the flags of its tree's library object, as `make print-lib-cflags`
+prints them, so a row times what `make lib` ships. mlkem-native and mldsa-native take the flags
+that SUPERCOP kept for them, -O3 among them. The `flags` input set to `supercop` builds chapulin
+with those flags too. At -O3 gcc spilled about three times as many values in a pass of a
+four-state Keccak as at -O2 (decision 347), so a change is judged at the library's flags.
+The `annotate` input sets `PROFILE_ANNOTATE` to the forward and inverse NTTs of both libraries,
+or to the functions that the `functions` input names, and `PROFILE_STALLS` to 1. perf annotate then prints each instruction of those functions with its
 share of the samples, in a signature or a decapsulation, into the job's log and its artifact. The
 report gains a table of the core's stall events for each operation, each where the kernel counts
 it.
