@@ -28352,7 +28352,18 @@ does nothing more.
     - **Instructions.** Under qemu-aarch64, at -O2, one inverse NTT on NEON went from 2,702 to
       2,578 instructions under gcc 16.2 (-4.6%) and from 2,853 to 2,783 under clang 23 (-2.5%).
       llvm-mca 23's model of the N2 gives each iteration of the strided pass 122 cycles in place
-      of 144: it held 48 products, and now holds 40.
+      of 144: it held 48 products, and now holds 40. Check run 50586687511 counted the arm64
+      host object under valgrind. A signature fell by 0.48% where the lanes run. Under 0x1 the
+      signer runs the loops, whose products are `ct_widemul_s`'s pieces, and a signature fell
+      from 27,184,525 to 25,918,221 instructions (-4.66%) and a key generation by 1.53%. On
+      x86-64, against check run 50579039642, a signature fell from 5,058,574 to 5,006,606
+      instructions under 0xf (-1.03%), on the AVX2 lanes, and by 4.32% under 0x1.
+    - **Cycles.** Profile run 50586689218 timed this change against a8a2d158 on one N2. A
+      signature at 0x3067 went from 1,231,402 to 1,220,788 cycles under gcc (-0.9%) and from
+      1,183,845 to 1,173,480 under clang (-0.9%), and ran 11,958 and 15,480 fewer
+      instructions. At 0x30e7 it fell by 0.9% under gcc and 0.8% under clang. Key generation
+      and verification moved by 0.3% or less. perf's samples of `mld_vector_invntt_tomont`
+      moved both ways between the two values, so they show no gain of their own.
 
     Rejected:
 
