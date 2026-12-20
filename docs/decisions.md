@@ -25767,6 +25767,14 @@ does nothing more.
       inverse pass none. The N2 runs every vector multiply on V0 alone, and each strided
       iteration of the inverse holds 144 of them, 48 products of three. The block pass loads
       V0 and V1 to within 5% of each other, so a TBL in place of a MUL gains nothing there.
+    - **Cycles of the amendment.** Profile run 50579038088 timed both trees on one N2, as the
+      model gave. A signature at 0x3067 went from 1,233,309 to 1,231,535 cycles under gcc
+      (-0.1%) and from 1,191,828 to 1,183,790 under clang (-0.7%). Key generation and
+      verification moved by 0.4% or less. gcc's signature ran 0.7% fewer instructions, and its
+      frontend stalls fell from 9,351 to 3,967, but its backend stalls held at about 207,000.
+      perf counted 1,526 more instructions for gcc's key generation. valgrind counts 1,401
+      fewer, 7 forward NTTs of 127 and 8 inverse NTTs of 64, so perf's count varies by about
+      0.1% between two builds of one run.
     - **Figures.** Each figure is the median of five runs on GitHub's runners, at 0x3067 on the
       N2 and at 0xc3f or 0xf3f on x86-64. One runner instance can run faster than another, so
       only figures of one run compare.
