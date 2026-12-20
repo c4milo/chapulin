@@ -183,8 +183,10 @@ fi
 # Neoverse core STALL_FRONTEND and STALL_BACKEND count the cycles in which
 # no operation left the front end or the back end took none, and
 # STALL_BACKEND_MEM the backend's cycles that wait on memory. ASE_SPEC
-# counts the Advanced SIMD operations that the core executed. A column
-# whose every name perf refuses is left out, and the summary says so.
+# counts the Advanced SIMD operations that the core executed. A name
+# counts here when perf gives it a count above 0 over true, since a kernel
+# can accept an event that the core does not count and read 0 for it. A
+# column with no such name is left out, and the summary says so.
 STALL_COLUMNS=(
     "frontend stalls:stall_frontend,stalled-cycles-frontend"
     "backend stalls:stall_backend,stalled-cycles-backend"
@@ -199,7 +201,7 @@ if [ "${PROFILE_STALLS:-}" = 1 ] && [ "$EVENT" = cycles ]; then
         found=""
         IFS=, read -r -a names <<<"${column#*:}"
         for event in "${names[@]}"; do
-            if grep -q '^[0-9][0-9]*,' <<<"$(perf stat -x, -e "$event" -- true 2>&1)"; then
+            if grep -q '^[1-9][0-9]*,' <<<"$(perf stat -x, -e "$event" -- true 2>&1)"; then
                 found=$event
                 break
             fi
@@ -373,7 +375,7 @@ done
         fi
         for column in "${STALL_REFUSED[@]}"; do
             echo
-            echo "perf refused every name of $column."
+            echo "perf refused every name of $column, or counted 0 for it."
         done
         echo
     fi
