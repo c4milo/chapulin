@@ -174,10 +174,10 @@ static inline void mlds_product(uint32_t cpu, mld_poly *r, const mld_poly *a_hat
 #if MLD_VECTOR
     if (mlds_lanes_run(cpu)) {
         mld_lanes_pointwise(cpu, r, a_hat, b_hat);
-        mld_lanes_invntt_tomont(cpu, r);
 #if MLD_VECTOR_ROUND
-        mld_round_center(cpu, r);
+        mld_lanes_invntt_center(cpu, r);
 #else
+        mld_lanes_invntt_tomont(cpu, r);
         mlds_poly_center(r);
 #endif
         return;
@@ -193,10 +193,10 @@ static inline void mlds_product_plus(uint32_t cpu, mld_poly *r, const mld_poly *
 #if MLD_VECTOR
     if (mlds_lanes_run(cpu)) {
         mld_lanes_product_plus(cpu, r, a_hat, b_hat, addend_hat);
-        mld_lanes_invntt_tomont(cpu, r);
 #if MLD_VECTOR_ROUND
-        mld_round_center(cpu, r);
+        mld_lanes_invntt_center(cpu, r);
 #else
+        mld_lanes_invntt_tomont(cpu, r);
         mlds_poly_center(r);
 #endif
         return;
@@ -210,10 +210,10 @@ static inline void mlds_product_plus(uint32_t cpu, mld_poly *r, const mld_poly *
 static inline void mlds_invntt_freeze(uint32_t cpu, mld_poly *p) {
 #if MLD_VECTOR
     if (mlds_lanes_run(cpu)) {
-        mld_lanes_invntt_tomont(cpu, p);
 #if MLD_VECTOR_ROUND
-        mld_vector_freeze(p);
+        mld_lanes_invntt_freeze(cpu, p);
 #else
+        mld_lanes_invntt_tomont(cpu, p);
         mlds_poly_freeze(p);
 #endif
         return;

@@ -1,0 +1,18 @@
+invariant: INV-67
+file: src/mldsa_vector.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: on arm64 the signer's product runs the inverse NTT and then the
+  center as two calls, which give the same coefficients and load and store
+  the polynomial once more (docs/decisions.md 352). Only the count sees it:
+  bin/mldsa_runtime_test requires an arm64 signer to make no direct call of
+  mld_vector_center or mld_vector_freeze. Only an arm64 compiler reads the
+  line, so the script builds the binary for arm64 and runs it under
+  qemu-aarch64. The lane skips without docker, and this then reports
+  unguarded rather than caught.
+
+--- old
+    (void)cpu;
+    mld_vector_invntt_center(p);
+--- new
+    mld_lanes_invntt_tomont(cpu, p);
+    mld_vector_center(p);

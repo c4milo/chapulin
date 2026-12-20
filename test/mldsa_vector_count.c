@@ -77,20 +77,24 @@ unsigned long mldsa_round_counted;
 unsigned long mldsa_round_avx512_counted;
 unsigned mldsa_round_avx512_kinds;
 unsigned long mldsa_use_hint_avx512_counted;
+unsigned long mldsa_invntt_finish_counted;
+unsigned long mldsa_center_freeze_counted;
 
 #if MLD_VECTOR_ROUND && defined(__x86_64__)
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
     int wide = (cpu & CH_CPU_AVX512) != 0;
     unsigned kinds = signer != 0 && wide ? 7U : 0U;
     return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == kinds &&
-           mldsa_use_hint_avx512_counted == (wide ? hint_rows : 0UL);
+           mldsa_use_hint_avx512_counted == (wide ? hint_rows : 0UL) &&
+           mldsa_invntt_finish_counted == 0;
 }
 #elif MLD_VECTOR_ROUND
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
     (void)cpu;
     (void)hint_rows;
     return (mldsa_round_counted != 0) == (signer != 0) && mldsa_round_avx512_kinds == 0 &&
-           mldsa_use_hint_avx512_counted == 0;
+           mldsa_use_hint_avx512_counted == 0 &&
+           (mldsa_invntt_finish_counted != 0) == (signer != 0) && mldsa_center_freeze_counted == 0;
 }
 #else
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows) {
@@ -106,11 +110,27 @@ int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hi
 
 void mld_vector_center(mld_poly *p) {
     mldsa_round_counted++;
+    mldsa_center_freeze_counted++;
     mlds_poly_center(p);
 }
 
 void mld_vector_freeze(mld_poly *p) {
     mldsa_round_counted++;
+    mldsa_center_freeze_counted++;
+    mlds_poly_freeze(p);
+}
+
+// An arm64 host object's inverse NTT that ends in the center or the freeze: a count of its own,
+// and the counts and the loops of the inverse NTT (docs/decisions.md 352).
+void mld_vector_invntt_center(mld_poly *p) {
+    mldsa_invntt_finish_counted++;
+    mld_vector_invntt_tomont(p);
+    mlds_poly_center(p);
+}
+
+void mld_vector_invntt_freeze(mld_poly *p) {
+    mldsa_invntt_finish_counted++;
+    mld_vector_invntt_tomont(p);
     mlds_poly_freeze(p);
 }
 

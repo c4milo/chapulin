@@ -8045,7 +8045,11 @@ also runs the round's coefficient loops on the lanes:
 `mld_vector_center`, `mld_vector_freeze`, `mld_vector_low_check`,
 `mld_vector_hints`, `mld_vector_w1` and `mld_vector_unpack_mask`
 (`MLD_VECTOR_ROUND`). They run on AVX2 on x86-64 (decision 317), and on
-NEON in `mldsa_round_neon.h` on arm64 (decision 322). Where the value also holds
+NEON in `mldsa_round_neon.h` on arm64 (decision 322). On arm64 the center and the freeze
+after an inverse NTT run in its last pass, through `mld_vector_invntt_center` and
+`mld_vector_invntt_freeze`. `bin/mldsa_vector_equiv_test` holds both to the inverse NTT's
+loop and then the round's, at random coefficients and at each bound of the two steps
+(decision 352). Where the value also holds
 `CH_CPU_AVX512`, an x86-64 host object runs the two transforms and the
 product on sixteen 32-bit lanes in 512-bit registers:
 `mldsa_avx512_lanes.h`, which `mldsa_vector.c` alone includes, defines

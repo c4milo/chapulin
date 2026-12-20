@@ -28425,3 +28425,47 @@ does nothing more.
       layer, which costs 64 MLS on V0 for each NEON transform. Where a bound proved at each
       caller keeps eight layers under 2^31, the reduction could go. It was offered on
       2026-12-20 beside this change, and not ruled.
+352. **An arm64 host object centers or freezes the signer's inverse NTTs in their last pass.**
+     The signer centers each product after its inverse NTT, and freezes w after its own. On
+     NEON each step was a pass of its own, which loaded and stored the 256 coefficients once
+     more. Profile run 50650701428 put the two passes at 67,710 cycles of a signature on the N2
+     under gcc 16.2 at 0x3067, 5.5% of it, and at 50,836 under clang 23, 4.3%. Camilo ruled on
+     2026-12-20 to fold them into the transform, and to keep the fold only if both compilers
+     gain on the N2 at the library's flags.
+
+    - **The finish.** `mldsa_neon_ntt.h`'s strided pass takes the step after it as a constant,
+      `FINISH_NONE`, `FINISH_CENTER` or `FINISH_FREEZE`, and applies it to each vector before
+      it stores it. `mld_vector_invntt_tomont` passes the first. `mld_vector_invntt_center`
+      and `mld_vector_invntt_freeze`, in `mldsa_round_neon.h`, pass the other two. Each copy of
+      the pass holds one body, and the finish adds no branch. `mldsa_vector.h`'s
+      `mld_lanes_invntt_center` and `mld_lanes_invntt_freeze` call them on arm64, and the
+      signer's `mlds_product`, `mlds_product_plus` and `mlds_invntt_freeze` call those.
+    - **No reduction first.** The last layer writes each coefficient as a product
+      (a z - t q) / 2^32, where a and t are 32-bit values and z, 41978 or
+      `MLD_ZETA_LAST_SCALED`, is under q. Its absolute value is therefore under q, as decision
+      351 states. The freeze adds q to a negative lane, and the center then subtracts q from a
+      lane above (q - 1) / 2. Each gives the one representative mod q in its range, the value
+      of `mlds_freeze` and `mlds_center`. The center takes seven operations a vector, where
+      `round_center` takes eleven: it runs no `reduce32` and its MLS. llvm-mca 23's model of
+      the N2 gives a strided iteration with the center 176 cycles under gcc, against 123 with
+      no step after it. With `round_center` in the pass it gave 219.
+    - **x86-64.** The AVX2 and sixteen-lane arms keep the two calls. The ruling named the N2,
+      and no x86-64 figure was measured for the fold.
+    - **What holds it.** `bin/mldsa_vector_equiv_test` holds both entries to
+      `mld_poly_invntt_tomont` and then `mlds_center` or `mlds_freeze` on each coefficient. It
+      runs them on the random and edge inputs of the transforms, and on inverse NTTs whose
+      coefficients sit at each bound of the two steps: 0, 1, (q - 1) / 2, (q + 1) / 2, q - 1
+      and their negations. The 2,048,000 random coefficients of the test's seed hold none at
+      (q + 1) / 2.
+      `bin/mldsa_runtime_test` requires an arm64 signer to call the two entries and never
+      `mld_vector_center` or `mld_vector_freeze`, and an x86-64 signer never to call the
+      entries. The signer's harness stubs both to the contracts of the loops they replace.
+      Three `.violation` mutants: the center's bound one too high, the freeze that leaves a
+      negative lane, and the product's two calls on arm64. Each was caught under
+      `test/aes-runtime-qemu.sh mldsa-vector`.
+
+    Rejected:
+
+    - **`round_center` in the pass.** It reduces first, as its callers' inputs need. In the pass
+      that reduction is work with no effect on the value, and the model put it at 43 cycles of
+      each strided iteration.

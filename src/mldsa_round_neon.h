@@ -84,6 +84,16 @@ void mld_vector_freeze(mld_poly *p) {
     }
 }
 
+// The inverse NTT of mldsa_neon_ntt.h, whose strided pass centers or
+// freezes each coefficient as it stores it (docs/decisions.md 352).
+void mld_vector_invntt_center(mld_poly *p) {
+    inverse_transform(p->coeffs, FINISH_CENTER);
+}
+
+void mld_vector_invntt_freeze(mld_poly *p) {
+    inverse_transform(p->coeffs, FINISH_FREEZE);
+}
+
 uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2) {
     uint32x4_t reject = vdupq_n_u32(0);
     lanes r0;

@@ -194,8 +194,11 @@ static void check_round(const char *row, uint32_t cpu, unsigned long signer,
                         unsigned long hint_rows) {
     if (!mldsa_round_as_expected(cpu, signer, hint_rows)) {
         failures++;
-        (void)fprintf(stderr, "mldsa runtime: %s under 0x%x made %lu calls into the round lanes\n",
-                      row, (unsigned)cpu, mldsa_round_counted);
+        (void)fprintf(stderr,
+                      "mldsa runtime: %s under 0x%x made %lu calls into the round lanes, %lu "
+                      "inverse NTTs with a center or a freeze, and %lu centers or freezes\n",
+                      row, (unsigned)cpu, mldsa_round_counted, mldsa_invntt_finish_counted,
+                      mldsa_center_freeze_counted);
     }
 }
 
@@ -242,6 +245,7 @@ static void reset_counts(void) {
     mldsa_eta_counted = mldsa_eta_avx2_counted = mldsa_eta_passes_counted = 0;
     mldsa_round_counted = mldsa_round_avx512_counted = mldsa_use_hint_avx512_counted = 0;
     mldsa_round_avx512_kinds = 0;
+    mldsa_invntt_finish_counted = mldsa_center_freeze_counted = 0;
     memset(&mldsa_sha3_counted, 0, sizeof mldsa_sha3_counted);
     memset(&mldsa_avx2_counted, 0, sizeof mldsa_avx2_counted);
     memset(&keccak_neon_counted, 0, sizeof keccak_neon_counted);

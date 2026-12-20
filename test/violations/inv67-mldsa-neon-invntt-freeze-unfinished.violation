@@ -1,0 +1,15 @@
+invariant: INV-67
+file: src/mldsa_neon_ntt.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the freeze that the NEON inverse NTT runs as it stores each
+  coefficient leaves a negative coefficient negative, where mlds_freeze
+  adds q to it (docs/decisions.md 352). bin/mldsa_vector_equiv_test holds
+  mld_vector_invntt_freeze to the inverse NTT's loop and then mlds_freeze.
+  Only an arm64 compiler reads the line, so the script builds the binary
+  for arm64 and runs it under qemu-aarch64. The lane skips without docker,
+  and this then reports unguarded rather than caught.
+
+--- old
+    return vaddq_s32(a, vandq_s32(vshrq_n_s32(a, 31), vdupq_n_s32(MLD_Q)));
+--- new
+    return a;

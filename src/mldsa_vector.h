@@ -186,6 +186,13 @@ void mld_vector_center(mld_poly *p);
 // mlds_freeze on each coefficient of p.
 void mld_vector_freeze(mld_poly *p);
 
+// mld_vector_invntt_tomont, then mld_vector_center or mld_vector_freeze, in
+// one call whose last pass writes each coefficient centered or frozen. An
+// arm64 host object defines them, and mld_lanes_invntt_center and
+// mld_lanes_invntt_freeze below call them there (docs/decisions.md 352).
+void mld_vector_invntt_center(mld_poly *p);
+void mld_vector_invntt_freeze(mld_poly *p);
+
 // The first loop of mlds_hint_row: w = mlds_freeze(w - cs2) for each
 // coefficient, for w in [0, q) and cs2 in [-(q - 1) / 2, (q - 1) / 2].
 // Returns 1 when the low bits of a new coefficient reach gamma2 - beta in
@@ -241,6 +248,30 @@ static inline uint32_t mld_round_hints(uint32_t cpu, const mld_poly *w, const ml
 #endif
     (void)cpu;
     return mld_vector_hints(w, ct0, hints, count);
+}
+
+// mld_lanes_invntt_tomont, then mld_round_center: on x86-64 the two calls,
+// and on arm64 the one call whose last pass centers each coefficient as it
+// stores it (docs/decisions.md 352). The branch is on the target alone.
+static inline void mld_lanes_invntt_center(uint32_t cpu, mld_poly *p) {
+#ifdef __x86_64__
+    mld_lanes_invntt_tomont(cpu, p);
+    mld_round_center(cpu, p);
+#else
+    (void)cpu;
+    mld_vector_invntt_center(p);
+#endif
+}
+
+// mld_lanes_invntt_tomont, then mld_vector_freeze, the same way.
+static inline void mld_lanes_invntt_freeze(uint32_t cpu, mld_poly *p) {
+#ifdef __x86_64__
+    mld_lanes_invntt_tomont(cpu, p);
+    mld_vector_freeze(p);
+#else
+    (void)cpu;
+    mld_vector_invntt_freeze(p);
+#endif
 }
 
 #endif // MLD_VECTOR_ROUND

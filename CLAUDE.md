@@ -351,6 +351,8 @@ Home: github.com/c4milo.
   `mldsa_round_neon.h` in an arm64 one: the
   centered reduction, the freeze, the check of the low bits of w - cs2,
   the hints, w1Encode and the unpack of y (docs/decisions.md 317 and 322);
+  on NEON the center and the freeze after an inverse NTT run in its last
+  pass (docs/decisions.md 352);
   where the value also holds CH_CPU_AVX512, the signer runs the centered
   reduction, the check of the low bits and the hints on the sixteen lanes
   of `mldsa_avx512_lanes.h`, whose entries `mldsa_avx512.h` declares, and a

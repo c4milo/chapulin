@@ -77,11 +77,18 @@ extern unsigned long mldsa_round_avx512_counted;
 extern unsigned mldsa_round_avx512_kinds;
 extern unsigned long mldsa_use_hint_avx512_counted;
 
+// How many times the library called mld_vector_invntt_center or mld_vector_invntt_freeze, and
+// how many times mld_vector_center or mld_vector_freeze (docs/decisions.md 352).
+extern unsigned long mldsa_invntt_finish_counted;
+extern unsigned long mldsa_center_freeze_counted;
+
 // Whether the round's lanes and those calls ran as a call with `signer` calls into the signer's
 // lanes expects under cpu. The round's lanes run some calls in a host object when signer is not
 // 0, and none otherwise. On x86-64 with CH_CPU_AVX512 the sixteen lanes run some round calls of
 // each kind when signer is not 0, and hint_rows calls of UseHint. Under any other value or
-// object they run none.
+// object they run none. On arm64 the signer's inverse NTTs end in mld_vector_invntt_center or
+// mld_vector_invntt_freeze when signer is not 0, and it calls mld_vector_center and
+// mld_vector_freeze never. On x86-64 it calls neither of the first two.
 int mldsa_round_as_expected(uint32_t cpu, unsigned long signer, unsigned long hint_rows);
 
 #endif

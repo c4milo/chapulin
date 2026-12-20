@@ -1,0 +1,16 @@
+invariant: INV-67
+file: src/mldsa_neon_ntt.h
+catches: test/docker-aes-runtime-qemu.sh mldsa-vector
+reason: the center that the NEON inverse NTT runs as it stores each
+  coefficient keeps (q + 1) / 2 where mlds_center gives -(q - 1) / 2
+  (docs/decisions.md 352). The random coefficients of the test's seed hold
+  none at (q + 1) / 2, so bin/mldsa_vector_equiv_test's bound cases build
+  an inverse NTT whose coefficients sit at each bound. Only an arm64 compiler
+  reads the line, so the script builds the binary for arm64 and runs it
+  under qemu-aarch64. The lane skips without docker, and this then
+  reports unguarded rather than caught.
+
+--- old
+    lanes above = vshrq_n_s32(vsubq_s32(vdupq_n_s32((MLD_Q - 1) / 2), r), 31);
+--- new
+    lanes above = vshrq_n_s32(vsubq_s32(vdupq_n_s32((MLD_Q + 1) / 2), r), 31);

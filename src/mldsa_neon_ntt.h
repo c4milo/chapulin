@@ -275,13 +275,51 @@ static void inverse_blocks(int32_t *w, size_t first) {
     }
 }
 
+// What the strided inverse pass does to each coefficient before it stores
+// it: nothing, as mld_poly_invntt_tomont leaves it, or mlds_center, or
+// mlds_freeze. The signer calls one of the last two after every inverse
+// NTT it computes, so the pass does it while the coefficient is in a
+// register, and no second pass loads and stores the polynomial
+// (docs/decisions.md 352). Each caller passes a constant, so each copy of
+// the pass holds one of the three bodies and no branch.
+enum inverse_finish { FINISH_NONE, FINISH_CENTER, FINISH_FREEZE };
+
+// The last layer writes each coefficient as multiply_twisted(a, z, zq),
+// (a z - t q) / 2^32, where a and t are 32-bit values and z is 41978 or
+// MLD_ZETA_LAST_SCALED, each under q. So |a z - t q| is at most
+// 2^31 (q - 1) + 2^31 q, under 2^32 q, and the coefficient is under q in
+// absolute value. For such a coefficient, mlds_freeze's value is the
+// coefficient plus q where it is negative, and mlds_center's is that value
+// less q where it passes (q - 1) / 2. Each is the one representative of
+// the coefficient mod q in its range, so no reduce32 comes first.
+static inline lanes finish_freeze(lanes a) {
+    return vaddq_s32(a, vandq_s32(vshrq_n_s32(a, 31), vdupq_n_s32(MLD_Q)));
+}
+
+static inline lanes finish_center(lanes a) {
+    lanes r = finish_freeze(a);
+    lanes above = vshrq_n_s32(vsubq_s32(vdupq_n_s32((MLD_Q - 1) / 2), r), 31);
+    return vsubq_s32(r, vandq_s32(above, vdupq_n_s32(MLD_Q)));
+}
+
+static inline lanes finished(lanes v, enum inverse_finish finish) {
+    if (finish == FINISH_CENTER) {
+        return finish_center(v);
+    }
+    if (finish == FINISH_FREEZE) {
+        return finish_freeze(v);
+    }
+    return v;
+}
+
 // The inverse layers of span 16 to 128 and the multiply by 41978 =
 // 2^64 / 256 mod q. The loop's twiddle indices for those layers run down
 // from 15 to 1. The layer of span 128 does the multiply, as the loop's
 // last layer does: lo + hi times 41978, and lo - hi times
 // MLD_ZETA_LAST_SCALED, with no product by twiddle 1 (docs/decisions.md
-// 351).
-static void inverse_strided(int32_t *w) {
+// 351). Each coefficient is finished as it is stored.
+static inline __attribute__((always_inline)) void inverse_strided(int32_t *w,
+                                                                  enum inverse_finish finish) {
     const int32_t *zetas = table(MLD_ZETAS);
     const int32_t *zetas_qinv = table(MLD_ZETAS_QINV);
     const lanes z[4] = {vld1q_s32(zetas), vld1q_s32(zetas + 4), vld1q_s32(zetas + 8),
@@ -326,9 +364,20 @@ static void inverse_strided(int32_t *w) {
         }
 #pragma GCC unroll 16
         for (size_t k = 0; k < 16; k++) {
-            vst1q_s32(w + o + 16 * k, v[k]);
+            vst1q_s32(w + o + 16 * k, finished(v[k], finish));
         }
     }
+}
+
+// mld_poly_invntt_tomont, then finish on each coefficient: the reduction
+// and the layers of span 1 to 8 in the block pass, then the layers of span
+// 16 to 128 and the multiply by 41978 in the strided pass.
+static inline __attribute__((always_inline)) void inverse_transform(int32_t *w,
+                                                                    enum inverse_finish finish) {
+    for (size_t first = 0; first < MLD_N / 16; first += 4) {
+        inverse_blocks(w + 16 * first, first);
+    }
+    inverse_strided(w, finish);
 }
 
 #endif // CH_MLDSA_NEON_NTT_H

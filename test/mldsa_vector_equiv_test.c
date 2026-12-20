@@ -161,9 +161,74 @@ static void compare(const char *what, enum operation op, const mld_poly *a, cons
     }
 }
 
+#if MLD_VECTOR_ROUND && !defined(__x86_64__)
+// An arm64 host object's inverse NTT that centers or freezes each coefficient as it stores it,
+// against the verifier's loop and then mlds_center or mlds_freeze on each coefficient
+// (docs/decisions.md 352).
+static void compare_finishes(const char *what, const mld_poly *p) {
+    mld_poly want = *p;
+    mld_poly_invntt_tomont(&want);
+    mld_poly centered = *p;
+    mld_poly frozen = *p;
+    mld_vector_invntt_center(&centered);
+    mld_vector_invntt_freeze(&frozen);
+    compared += 2;
+    for (size_t i = 0; i < MLD_N; i++) {
+        int32_t center = mlds_center(want.coeffs[i]);
+        int32_t freeze = mlds_freeze(want.coeffs[i]);
+        if (centered.coeffs[i] != center || frozen.coeffs[i] != freeze) {
+            failures++;
+            (void)fprintf(stderr,
+                          "mldsa vector equivalence: invntt %s: coefficient %zu is %d centered "
+                          "and %d frozen on the lanes, and %d and %d on the loops\n",
+                          what, i, centered.coeffs[i], frozen.coeffs[i], center, freeze);
+            break;
+        }
+    }
+}
+#endif
+
+#if MLD_VECTOR_ROUND && !defined(__x86_64__)
+// The values of a coefficient at a bound of the center and the freeze, mod q.
+static const int32_t FINISH_BOUNDS[] = {
+    0, 1, -1, (MLD_Q - 1) / 2, (MLD_Q + 1) / 2, -(MLD_Q - 1) / 2, -(MLD_Q + 1) / 2, MLD_Q - 1};
+#define FINISH_BOUND_COUNT (sizeof FINISH_BOUNDS / sizeof FINISH_BOUNDS[0])
+
+// Inverse NTTs whose coefficients are congruent to the bounds, each bound at each position
+// class. mld_poly_invntt_tomont multiplies by 2^32 mod q, so the NTT of y 2^-32, which
+// mld_montgomery_reduce gives, comes back as y mod q. A coefficient that does not is a failure
+// of this case itself.
+static void finish_bound_cases(void) {
+    for (size_t shift = 0; shift < FINISH_BOUND_COUNT; shift++) {
+        mld_poly p;
+        for (size_t i = 0; i < MLD_N; i++) {
+            p.coeffs[i] = mld_montgomery_reduce(FINISH_BOUNDS[(i + shift) % FINISH_BOUND_COUNT]);
+        }
+        mld_poly_ntt(&p);
+        mld_poly back = p;
+        mld_poly_invntt_tomont(&back);
+        for (size_t i = 0; i < MLD_N; i++) {
+            int32_t bound = FINISH_BOUNDS[(i + shift) % FINISH_BOUND_COUNT];
+            if (mlds_freeze(back.coeffs[i]) != mlds_freeze(bound)) {
+                failures++;
+                (void)fprintf(stderr, "mldsa vector equivalence: the bound case misses %d\n",
+                              bound);
+                break;
+            }
+        }
+        compare_finishes("at the bounds of the center and the freeze", &p);
+    }
+}
+#endif
+
 static void compare_transforms(const char *what, const mld_poly *p) {
     compare(what, NTT, p, p);
     compare(what, INVNTT, p, p);
+#if MLD_VECTOR_ROUND && !defined(__x86_64__)
+    if (paths >= 3) {
+        compare_finishes(what, p);
+    }
+#endif
 }
 
 // The product with its output written over an operand, on every path.
@@ -355,6 +420,11 @@ int main(void) {
     constant_cases();
     single_coefficient_cases();
     random_cases();
+#if MLD_VECTOR_ROUND && !defined(__x86_64__)
+    if (paths >= 3) {
+        finish_bound_cases();
+    }
+#endif
     product_edge_cases();
     product_random_cases();
     row_cases();

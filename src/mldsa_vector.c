@@ -63,15 +63,9 @@ void mld_vector_ntt(mld_poly *p) {
     }
 }
 
-// mld_poly_invntt_tomont: the reduction and the layers of span 1 to 8 in
-// the block pass, then the layers of span 16 to 128 and the multiply by
-// 41978 in the strided pass.
+// mld_poly_invntt_tomont, with no step after it.
 void mld_vector_invntt_tomont(mld_poly *p) {
-    int32_t *w = p->coeffs;
-    for (size_t first = 0; first < MLD_N / 16; first += 4) {
-        inverse_blocks(w + 16 * first, first);
-    }
-    inverse_strided(w);
+    inverse_transform(p->coeffs, FINISH_NONE);
 }
 
 // Each group of four reads a, b and acc before it writes, so r or acc may

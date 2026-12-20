@@ -12030,6 +12030,15 @@ WIDEMUL_SPECS := \
 #   from 27 to 26 on mips32r2-gcc, where mlds_matrix_row drops one.
 #   mlkem_poly.c counts 28 and 30 on the two mips gcc specs, as at the
 #   commit before this one, so its ceilings fall from 31.
+# The center and the freeze in the inverse NTT's last pass on arm64
+#   (docs/decisions.md 352), read by instruction under clang 23.
+#   mldsa_vector.c rises from 32 to 33. Three entries now hold the
+#   inverse NTT: mld_vector_invntt_tomont, mld_vector_invntt_center and
+#   mld_vector_invntt_freeze. clang keeps inverse_blocks out of line,
+#   with no branch, and each entry calls it four times in place of a loop
+#   over the blocks. Each entry keeps the back edge of its loop over the
+#   strided layers, a CMP of the index with 12. So two back edges become
+#   three. Each reads a loop index, and none reads a coefficient.
 # sha256_hw.c, 6 and 10; sha512_hw.c, 17 and 13; sha256.c@host, 13 and 16:
 #   an update's tests of n and of the count of buffered bytes, the loop
 #   over whole blocks, a final's tests of where the padding ends and its
@@ -12903,7 +12912,7 @@ BRANCH_CEILING := \
   arm64/src/rsa_ifma.c:0 x86-64/src/rsa_ifma.c:41 arm64/src/rsa_ifma.c@512:0 x86-64/src/rsa_ifma.c@512:45 \
   arm64/src/rsa_avx2.c:0 x86-64/src/rsa_avx2.c:52 arm64/src/rsa_avx2.c@512:0 x86-64/src/rsa_avx2.c@512:92 \
   arm64/src/mlkem_vector.c:15 x86-64/src/mlkem_vector.c:15 \
-  arm64/src/mldsa_vector.c:32 x86-64/src/mldsa_vector.c:50 \
+  arm64/src/mldsa_vector.c:33 x86-64/src/mldsa_vector.c:50 \
   arm64/src/keccak_avx2.c:0 x86-64/src/keccak_avx2.c:12 arm64/src/keccak_avx512.c:0 x86-64/src/keccak_avx512.c:20 \
   arm64/src/mlkem_avx2.c:0 x86-64/src/mlkem_avx2.c:50 \
   arm64/src/mldsa_avx2.c:0 x86-64/src/mldsa_avx2.c:41 \

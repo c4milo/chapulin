@@ -125,6 +125,16 @@ void mld_vector_freeze(mld_poly *p) {
     havoc_range(p, 0, MLD_Q - 1);
 }
 
+// The inverse NTT that ends in the center or the freeze (docs/decisions.md
+// 352), to the contract of the inverse NTT's loop and then the round's.
+void mld_vector_invntt_center(mld_poly *p) {
+    havoc_range(p, -(MLD_Q - 1) / 2, (MLD_Q - 1) / 2);
+}
+
+void mld_vector_invntt_freeze(mld_poly *p) {
+    havoc_range(p, 0, MLD_Q - 1);
+}
+
 uint32_t mld_vector_low_check(mld_poly *w, const mld_poly *cs2) {
     assert_poly_readable(w);
     assert_poly_readable(cs2);
